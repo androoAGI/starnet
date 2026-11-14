@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "7f8ad25ff54e79bf73dc911197f8778c6705c8e7",
+    "sourceCommit": "5e6b365962827ddc0011a012e1f71511ef27dfea",
     "pathSetSha256": "71662dfe9288520e94a69b96d2b1199d3f365ba2be19a55202e5b870979018ea",
     "files": [
       {
@@ -1833,8 +1833,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 293764,
-        "sha256": "4210fe14d29fcd2f469c3b5524dfbb4e9e2ddba33363270d05ef7b9f736567bd"
+        "bytes": 294377,
+        "sha256": "119a9932a49a830e528fea473f3e56c1aea84288548a85ae9a87a4fa258c1f6f"
       },
       {
         "path": "frontend/css/warroom.css",
