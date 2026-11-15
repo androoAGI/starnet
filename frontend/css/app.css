@@ -614,6 +614,10 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
    ON TOP of the last transcript row. While the pill is up, reserve its height at the foot of the scroll
    so the newest line can always be read past it. Toggled by chat.js showNewPill/hideNewPill. */
 #chat-log.pill-clear { padding-bottom: 48px; }
+/* THE TAIL FLOOR (chat.js syncTail, 2026-11-15): when a run's end folds cards away under a reader at the bottom, this
+   1px marker holds the scroll height at --tail-floor so the view does not drop; the next rows fill the blank. Absolutely
+   positioned, so it adds scrollable room without joining the flex flow (no gap, no row). */
+#chat-log.tail-hold::after { content: ''; position: absolute; left: 0; width: 1px; height: 1px; top: calc(var(--tail-floor, 0px) - 1px); pointer-events: none; visibility: hidden; }
 #chat-log > * { position: relative; z-index: 1; flex: 0 0 auto; }
 #chat-log > .choice-row { z-index: 2; }
 #chat-log > .cmsg.consent, #chat-log > .cmsg.turnin, #chat-log > .cmsg.nudge { z-index: 3; }
