@@ -345,7 +345,8 @@ const Chat = (() => {
       }
       syncTail();
     }).observe(log, { childList: true });
-    log.addEventListener('scroll', () => { if (!tailSyncing && log.clientHeight) tailView = log.scrollTop + log.clientHeight; }, { passive: true });
+    const noteTailView = () => { if (!tailSyncing && log.clientHeight) tailView = log.scrollTop + log.clientHeight; };
+    log.addEventListener('scroll', noteTailView, { passive: true });
     tailView = log.scrollTop + log.clientHeight;
   }
 
