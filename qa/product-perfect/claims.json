@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "87a04097ddb5bbf43ffb6e2076060cc77688beac",
-    "pathSetSha256": "71662dfe9288520e94a69b96d2b1199d3f365ba2be19a55202e5b870979018ea",
+    "sourceCommit": "c5f8daa1c288a3925a7664f30ab38ecc2b9cb875",
+    "pathSetSha256": "e55432d695d8c80a72dd47d641ada397f708f08c9f9234ab0134f16e1dbb63dc",
     "files": [
       {
         "path": "INSTALL.md",
@@ -153,8 +153,8 @@
       },
       {
         "path": "frontend/agent-station-demo.html",
-        "bytes": 87455,
-        "sha256": "16c495d29b3312ccee69678a7483d3adaa82b24310455aad44ead566060cce0d"
+        "bytes": 87641,
+        "sha256": "2dc526c93b817221fb049cef200b5c93ac23358e0d01040b43640275baaa903c"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 950834,
-        "sha256": "26b7872386af12a9f37bc7dbca1554d5b7ae4af5838dbfae19f37f7924906b6c"
+        "bytes": 951772,
+        "sha256": "833ca737e9f690e9d17b68ebf73419117e77b0c52bc04537cce9fe85b535acdb"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -578,8 +578,8 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 123922,
-        "sha256": "14158415c50d8101cf057e595a085c4ef448d753b17c9bf93967198824a46a62"
+        "bytes": 124309,
+        "sha256": "8c893bfecae4d043d34753077650ca3e9069b29f0653ebef42974ecd8bcfdad9"
       },
       {
         "path": "frontend/app/harness.js",
@@ -1287,6 +1287,11 @@
         "sha256": "b2f369e9c8f291bb64e1508eaf8ed0a7d433b07694db4460267e754b3ce2f4e0"
       },
       {
+        "path": "frontend/app/tailfloor.js",
+        "bytes": 7402,
+        "sha256": "30b6ab18441118bad5a39afbbbead83ef7bab8c639dd7bdda08728ac0eef48e1"
+      },
+      {
         "path": "frontend/app/taskconversation.js",
         "bytes": 8259,
         "sha256": "874ff1e599bbc6be43ccfbcb3ae579ab1604be1faff58f9b714e5f663a093bac"
@@ -1623,8 +1628,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 440358,
-        "sha256": "cfaef8c452a78d45eb05b965681e481a60750b27124fbb8a8aca5c72df9f2282"
+        "bytes": 440974,
+        "sha256": "0871686bead8b5266d5ffaa80b1f16e9d329cedcf90a04260def4d3d92ee9ff3"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1833,8 +1838,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 379070,
-        "sha256": "59eff617adf63ca7c9118035e0496e62255e63003cad784c81db70e56dc4b82a"
+        "bytes": 350137,
+        "sha256": "10a1e6e735407a1c3d6f313047dbff10e8dc00c1f4913789c558ce6cbe57dc49"
       },
       {
         "path": "frontend/css/warroom.css",
@@ -1913,8 +1918,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 101620,
-        "sha256": "17ee4778588f0f4ff2e85fd6579e6f32389cc2e6dd2cb3d8d1a27c06e1ed6cdf"
+        "bytes": 101806,
+        "sha256": "bc8c40df018ce96dcc0f07308e0d6b438f36a2ec719a658370b446c6cdca73a5"
       },
       {
         "path": "frontend/js/arcade.js",

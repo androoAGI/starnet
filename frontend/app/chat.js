@@ -285,6 +285,16 @@ const Chat = (() => {
     if (log) log.classList.remove('pill-clear');
   }
 
+  /* THE TRANSCRIPT NEVER ENDS ABOVE ITS READER (2026-11-15, "the chat scrolls up a slight bit"). At a run's end the
+     brief card folds to its headline, the live card shrinks to "■ RUN COMPLETE", its rails fold away and a nudge
+     vanishes: the log got 90-120px SHORTER under a reader at the bottom and every line on screen dropped. The floor that
+     holds the view lives in tailfloor.js (TailFloor, the one resolver, shared with the group chat); COMMS tells it when
+     the Commander is reading (a gesture the scroll handler may not have read yet) and when the view follows the end. */
+  function watchTail() {
+    if (!log || typeof TailFloor !== 'object' || !TailFloor) return;
+    TailFloor.watch(log, { reading: () => userScrollHeld || Date.now() - userScrollAt < 1200, following: () => stick });
+  }
+
   /* COMMS PROCESSING TIMER — a live wall-clock readout in the header (▸ thinking · 3s) that counts how long
      the DISPLAYED stream's turn has been running. The start instant lives on the channel (Channels.startedAt),
      so the count is per-stream and survives a switch: jump to a background run and the timer shows ITS elapsed,
@@ -1288,6 +1298,7 @@ const Chat = (() => {
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
     clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
     if (log) {
+      watchTail();   // a collapse at the end never drops the reader's view (THE TRANSCRIPT NEVER ENDS ABOVE ITS READER)
       log.addEventListener('scroll', () => {
         if (historyPinPending) return;   // row()-driven replay scroll events cannot cancel the load's final pin
         /* ONLY THE COMMANDER UNSTICKS (2026-10-10). A scroll event also fires when the BROWSER moves the log — a reply
