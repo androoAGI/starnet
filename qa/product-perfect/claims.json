@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b8d35da952d8458adff7bccd3dfa4c8bc4e06b82",
+    "sourceCommit": "fa8707535bca206feb7a0964035ac9a4335fc643",
     "pathSetSha256": "e55432d695d8c80a72dd47d641ada397f708f08c9f9234ab0134f16e1dbb63dc",
     "files": [
       {
@@ -1628,8 +1628,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 440974,
-        "sha256": "0871686bead8b5266d5ffaa80b1f16e9d329cedcf90a04260def4d3d92ee9ff3"
+        "bytes": 441207,
+        "sha256": "deb9fb5a1eedd8ac3d82589e3997814aa6351a8dde92ea0ae42a43ef297a6a62"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1688,8 +1688,8 @@
       },
       {
         "path": "frontend/css/glass-comms.css",
-        "bytes": 26372,
-        "sha256": "b83c958fc6318594e884e79fb4a458516739e02d078182344e879f0d381bba9d"
+        "bytes": 26601,
+        "sha256": "3990b03e461a08c31e35fb5f8cfc871a3916cc805403436622c52ef266100bb0"
       },
       {
         "path": "frontend/css/glass-demo.css",
