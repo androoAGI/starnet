@@ -25687,6 +25687,10 @@ async function runOnceCore(o) {
     // mutations, while reads of non-protected host paths no longer need a second project-root card.
     fullAccess: unrestrictedHostNow() || executionProfile.filesystemScope === 'host-paths-except-hard-floor',
     unrestrictedHost: unrestrictedHostNow(),
+    // 0.15.4 audit B2: a run that outside content STARTED (a webhook, a watched folder, a forwarded message) keeps the
+    // protected-file floor under host-wide Full Power. 0.15.4 gave .env and .git back to Full Power for the agent's own
+    // job, and this run got them too: its payload could have any project's .env read to the model.
+    protectedFloor: untrustedEntryRun,
     // fix-sec2 review 5: once the run read outside content (its own latch, or one it inherited), a write gets no
     // host-wide pass: outside its workspace and the trusted projects it asks a watched run, and an unattended one is refused
     // review2 #12: the source itself (truthy = tainted), so the path card can say what the run read
@@ -26299,7 +26303,10 @@ async function runOnceCore(o) {
     // agent's Full Access or FULL BYPASS). bypass = Full Power's APPROVAL half (fullPowerNow): a TRUSTED PROJECT agent and a
     // REMOTE SSH agent on Full Access never wait on a card, but reach the broker's bypass tier (BELOW the hardline floor),
     // never the host-wide tier above it; unrestrictedHost = the REACH half (reachesWholeHost, withheld from both).
-    bypass: () => fullPowerNow(), unrestrictedHost: unrestrictedHostNow, hardline: hardlineFloor, sessionKey: runId,
+    // 0.15.4 audit B2: the host-wide tier sits ABOVE the .env/.git hardline (owner decision 2026-11-19, the agent's own job).
+    // A run that outside content started never reaches it: it falls to the bypass tier below the hardline, so it still
+    // raises no card, and a protected file stays refused as it was in 0.15.3.
+    bypass: () => fullPowerNow(), unrestrictedHost: () => unrestrictedHostNow() && !untrustedEntryRun, hardline: hardlineFloor, sessionKey: runId,
     grantsSession, grantsPermanent, persist: persistAllowlist,
     // Full Access is the persisted per-agent posture, so it applies on every surface and every later task.
     // The hardline floor remains above this broker and still denies protected physical/desktop effects.
