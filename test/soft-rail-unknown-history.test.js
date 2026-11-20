@@ -29,6 +29,41 @@ function ledgerWith(rows, receipts) {
 }
 const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: ts == null ? NOW - 3600000 : ts });
 
+// ---- 0. an open item that cannot sit inside the limit in force pauses nothing (0.15.4 audit S1) ----
+// A real station held exactly one receipt, left by a run interrupted seven weeks earlier (5 days here: this file's clock starts at day 10): under the shipped PER DAY limit it
+// stopped every routine, loop and line before any model call until someone settled it by hand. It is older than the day, so
+// the day's total is checkable without it.
+{
+  const old = { runId: 'old-open', agentId: 'agent', ts: NOW - 5 * DAY };
+  const { L, begun } = ledgerWith([prior(1)], [old]);
+  const B = makeBudget({ caps: { day: 25 }, ledger: L, clock, strictScope: SOFT });
+  A.eq(B.check('r-routine', 'agent', 0, NOW), null, 'PER DAY only, one receipt 5 days old: unwatched work is NOT paused');
+  A.eq(begun, ['r-routine'], 'and it books its own dispatch receipt like any run');
+  A.eq(L.unknownItems().map(i => i.runId), ['old-open'], 'the old item is still open: SPENDING LIMITS still lists it to settle');
+  // the day limit still counts what the day spent: over it, the same unwatched work stops as an ordinary cap stop
+  const { L: L2 } = ledgerWith([prior(24.9)], [old]);
+  const B2 = makeBudget({ caps: { day: 25 }, ledger: L2, clock, strictScope: SOFT });
+  const over = B2.check('r-routine', 'agent', 0.2, NOW);
+  A.eq(over && [over.scope, over.cap, !!over.paused, !!over.unknown], ['day', 25, false, false], 'over the day limit it stops as an ordinary cap stop, not a pause');
+  // an item INSIDE the day still pauses, and so does one with no time on it
+  for (const [open, why] of [[{ runId: 'today', agentId: 'agent', ts: NOW - DAY + 60000 }, 'a receipt 23 h 59 min old'], [{ runId: 'no-time', agentId: 'agent' }, 'a receipt with no time']]) {
+    const { L: L3 } = ledgerWith([prior(1)], [old, open]);
+    const v = makeBudget({ caps: { day: 25 }, ledger: L3, clock, strictScope: SOFT }).check('r-routine', 'agent', 0, NOW);
+    A.eq(v && [v.paused, v.code], [true, 'spend_history_unavailable'], why + ' still pauses unwatched work');
+  }
+  // a limit the old item CAN sit inside still pauses: all-time, and its own agent's
+  for (const [caps, why] of [[{ global: 500 }, 'an all-time limit'], [{ agent: 50 }, 'its own agent\'s limit'], [{ day: 25, global: 500 }, 'PER DAY beside an all-time limit']]) {
+    const { L: L4 } = ledgerWith([prior(1)], [old]);
+    const v = makeBudget({ caps, ledger: L4, clock, strictScope: SOFT }).check('r-routine', 'agent', 0, NOW);
+    A.eq(v && [v.paused, v.code], [true, 'spend_history_unavailable'], why + ' can contain a 5-day-old item, so it still pauses');
+  }
+  // a limit the Commander chose stays strict, as before: age waives nothing there
+  const { L: L5 } = ledgerWith([prior(1)], [old]);
+  const strict = makeBudget({ caps: { day: 25 }, ledger: L5, clock, strictScope: CHOSEN }).check('r-routine', 'agent', 0, NOW);
+  A.eq(strict && [strict.unknown, strict.code, !!strict.paused], [true, 'spend_history_unavailable', false], 'a chosen PER DAY limit still refuses over the old item (unchanged)');
+  // a history that cannot list its items (a failed save, an unreadable record) still pauses: section 5 below
+}
+
 // ---- 1. nobody watching: paused, with its exit, and no dispatch receipt ----
 {
   const { L, begun } = ledgerWith([prior(1)], [{ runId: 'open', agentId: 'agent', ts: NOW - 60000 }]);

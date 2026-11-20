@@ -229,7 +229,12 @@
         const cause = unknownCause(), u = unknownState(now, agentId);
         const first = u && u.listed && u.items.find(item => item && item.countAs && num(item.countAs.usd) > 0);
         const countAsUsd = first ? num(first.countAs.usd) : null;
-        if (!(checkOpts && checkOpts.attended === true)) {
+        // 0.15.4 audit S1: the pause is for an open item that can sit INSIDE a limit in force. One that cannot (the only
+        // limit is PER DAY and the item is older than the day) leaves that limit checkable, so it pauses nothing: a
+        // receipt left by a run interrupted weeks ago used to stop every routine until someone settled it by hand.
+        // An item with no time, a per-agent or all-time limit, or a history that cannot list its items still pauses.
+        const reaches = !(u && u.listed) || ['agent', 'day', 'global'].some(scope => capOf(baseCaps, scope) != null && u.per[scope] && u.per[scope].items > 0);
+        if (!(checkOpts && checkOpts.attended === true) && reaches) {
           return { scope: governed, unknown: true, paused: true, code: 'spend_history_unavailable', cause,
             ...(countAsUsd != null ? { countAsUsd } : {}), exit: unknownExit(cause, governed, countAsUsd) };
         }
