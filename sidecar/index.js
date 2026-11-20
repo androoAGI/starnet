@@ -8621,7 +8621,9 @@ if (Array.isArray(authoritySealBoot.migrating) && authoritySealBoot.migrating.in
   const pendingBefore = agentRosterReachPending;
   agentRosterReachRestored = true;
   agentRosterReachPending = new Set(before.keys());
-  if (saveAgentRoster()) {
+  // the stored freshness stamp does not move: this is not a push, and a roster file from before stamps (baseline 0) must
+  // still take the first push whatever its stamp (handleRoster's anti-clobber gate; test/roster-envelope.http.test.js)
+  if (saveAgentRoster(agentRosterUpdatedAt > 0 ? agentRosterUpdatedAt : 1)) {
     if (before.size) console.warn('[roster] Full Access reaches the whole computer again for ' + [...before.values()].map(a => '"' + a.name + '"').join(', ') + ' (THIS COMPUTER), as it did before 0.15.3. Pick TRUSTED PROJECT in the dossier to keep an agent to its project folders.');
     return;
   }
