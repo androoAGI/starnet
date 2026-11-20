@@ -165,6 +165,7 @@ function clampRoster(raw, lost) {
   const rows = plainObject(raw) && Array.isArray(raw.agents) ? raw.agents : (Array.isArray(raw) ? raw : []);
   return {
     version: 1,
+    reachRestored: 1,   // every agent asks first from here: there is no Full Access whose reach could be restored (index.js restoreFullAccessReach)
     agents: rows.filter(plainObject).map(row => {
       const out = {};
       for (const k of Object.keys(row)) if (k !== 'executionProfile') out[k] = row[k];
@@ -220,6 +221,9 @@ function lowerOf(name, value, cap, nowMs) {
       return out;
     });
     const out = { version: 1, agents };
+    // the reach restore's record rides the envelope (index.js restoreFullAccessReach): carried as it is, never invented
+    if (plainObject(value) && value.reachRestored === 1) out.reachRestored = 1;
+    if (plainObject(value) && Array.isArray(value.reachRestorePending)) out.reachRestorePending = value.reachRestorePending.map(String).slice(0, 200);
     const stamp = plainObject(value) ? Number(value.updatedAt) : NaN;
     if (Number.isFinite(stamp) && stamp > 0 && stamp <= nowMs) out.updatedAt = stamp;   // never a stamp from the future
     const rev = plainObject(value) ? Number(value.saveRevision) : NaN;

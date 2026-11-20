@@ -2629,6 +2629,12 @@ let agentRosterSaveRevision = 0;
    written, and the founding save writes it (saveStore's onFounded). saveAgentRoster is the roster file's one write path, so
    this holds for every writer; POST /api/roster says so with held:true. */
 let agentRosterHeld = false;
+/* THE REACH RESTORE'S RECORD (see restoreFullAccessReach below), kept in the roster's own sealed envelope so no second file
+   can read as station data. reachRestored: this roster has had the one-time restore (or was written by a station that needs
+   none); true until a stored roster says otherwise, so a station with no roster file never runs it. reachPending: the agents
+   whose reach the station restored and whose page copy still says TRUSTED PROJECT (handleRoster hands them the new reach). */
+let agentRosterReachRestored = true;
+let agentRosterReachPending = new Set();
 const AGENT_ROSTER_FILE = path.join(WORKSPACES, 'agent.roster.json');
 // CREW = every roster agent other than the one running — the same rows the [ORCHESTRATION] "YOUR TEAM" list renders.
 function crewCountFor(agentId) { let n = 0; for (const aid of agentRoster.keys()) if (aid !== agentId) n++; return n; }
@@ -2697,6 +2703,9 @@ function loadAgentRoster() {
       // file has no updatedAt → 0, so the first live push (whatever its stamp) is accepted (backward compatible).
       agentRosterUpdatedAt = Number(raw && raw.updatedAt) || 0;
       agentRosterSaveRevision = Number.isInteger(raw && raw.saveRevision) && raw.saveRevision > 0 ? raw.saveRevision : 0;
+      // a roster whose seal failed was clamped to ask-first above: it holds no Full Access to restore
+      agentRosterReachRestored = !opened.ok || raw.reachRestored === 1;
+      agentRosterReachPending = new Set((Array.isArray(raw.reachRestorePending) ? raw.reachRestorePending : []).map(String).filter(id => agentRoster.has(id)).slice(0, 200));
     }
   } catch (_) {}
 }
@@ -2732,7 +2741,8 @@ function saveAgentRoster(updatedAt) {
     const stamp = Number(updatedAt);
     const nextUpdatedAt = (Number.isFinite(stamp) && stamp > 0) ? stamp : Math.max(agentRosterUpdatedAt + 1, Date.now());
     if (!stationLife.station()) { agentRosterHeld = true; agentRosterUpdatedAt = nextUpdatedAt; return true; }   // nothing to fail: see agentRosterHeld
-    saveResilient(AGENT_ROSTER_FILE, authoritySeal.seal('agent.roster.json', { version: 1, updatedAt: nextUpdatedAt, ...(agentRosterSaveRevision > 0 ? { saveRevision: agentRosterSaveRevision } : {}), agents }));   // fsync-durable + .bak last-known-good; sealed (GHSA-2hpj #3)
+    saveResilient(AGENT_ROSTER_FILE, authoritySeal.seal('agent.roster.json', { version: 1, updatedAt: nextUpdatedAt, ...(agentRosterSaveRevision > 0 ? { saveRevision: agentRosterSaveRevision } : {}),
+      ...(agentRosterReachRestored ? { reachRestored: 1 } : {}), ...(agentRosterReachPending.size ? { reachRestorePending: [...agentRosterReachPending] } : {}), agents }));   // fsync-durable + .bak last-known-good; sealed (GHSA-2hpj #3)
     // The freshness baseline is committed state, not attempted state. Advancing it before the durable replace
     // succeeds would make a failed write reject a later retry as stale even though disk never received the value.
     agentRosterUpdatedAt = nextUpdatedAt;
@@ -8592,6 +8602,33 @@ if (Array.isArray(authoritySealBoot.migrating) && authoritySealBoot.migrating.in
     catch (e) { failNote('cron.script-digest.stamp', e); }
   }
 }
+/* FULL ACCESS REACHES THE WHOLE COMPUTER AGAIN FOR THE AGENTS THAT HAD IT (owner decision 2026-11-20, the 0.15.4 audit B1).
+   Until 0.15.0 Full Access reached the whole computer whatever the agent's reach said. 0.15.3 made TRUSTED PROJECT a fence
+   for Full Access (execution-profiles.js fencesHost) and moved nobody: TRUSTED PROJECT is what every new agent is given, so
+   an agent the Commander had put on Full Access without ever choosing a reach began raising a folder card for any path
+   outside its workspace, was refused that path unattended, and had commands naming a drive path refused, with FULL BYPASS
+   changing nothing. ONCE per roster, every agent it holds at Full Access on TRUSTED PROJECT is moved to THIS COMPUTER,
+   which is the reach it had. The fence stays a choice: after this, TRUSTED PROJECT picked in the dossier fences a Full
+   Access agent as before, and this never runs again for that roster (reachRestored rides the sealed envelope; a roster
+   the seal clamped has no Full Access to restore). Ask-first agents and every other reach are untouched. Not while the
+   seal holds everything back (nothing could be sealed): the next boot does it. A write that fails changes nothing.
+   It sits here, not beside loadAgentRoster, because saveAgentRoster needs store helpers this file sets up after that line. */
+(function restoreFullAccessReach() {
+  if (agentRosterReachRestored || authoritySeal.held) return;
+  const before = new Map();
+  for (const [id, a] of agentRoster) if (a && a.approvalMode === 'full' && a.executionProfile === 'trusted-project') before.set(id, a);
+  for (const [id, a] of before) agentRoster.set(id, Object.assign({}, a, { executionProfile: 'this-computer' }));
+  const pendingBefore = agentRosterReachPending;
+  agentRosterReachRestored = true;
+  agentRosterReachPending = new Set(before.keys());
+  if (saveAgentRoster()) {
+    if (before.size) console.warn('[roster] Full Access reaches the whole computer again for ' + [...before.values()].map(a => '"' + a.name + '"').join(', ') + ' (THIS COMPUTER), as it did before 0.15.3. Pick TRUSTED PROJECT in the dossier to keep an agent to its project folders.');
+    return;
+  }
+  for (const [id, a] of before) agentRoster.set(id, a);
+  agentRosterReachRestored = false;
+  agentRosterReachPending = pendingBefore;
+})();
 /* final review #2: a granted routine from before the station recorded what model its grants were given for is stamped ONCE
    with the model and provider it resolves to now (the trust it had before this version), so it keeps running; from here on
    another model stops its grants. Its endpoint is not stamped (the desktop app's keys may not have arrived yet at boot): a
@@ -22609,6 +22646,28 @@ async function handleRoster(req, res) {
   const rowOf = id => incomingRows.find(x => String((x && x.agentId) || '') === id) || {};
   const nameOf = id => '"' + deskProofMod.cutPoints(String(rowOf(id).name || id), 40) + '"';
   const profileOf = row => executionProfiles.normalizeId(row && row.executionProfile);
+  /* THE PAGE'S COPY OF A RESTORED REACH (restoreFullAccessReach). The page saved TRUSTED PROJECT for an agent whose reach
+     the station has since restored, and narrowing is never refused, so its first push would put the fence straight back.
+     For such an agent the station keeps THIS COMPUTER and says so (profilesRestored), and the page takes it. An agent is
+     settled, and its row read like any other from then on, once a push carries another reach for it, no longer has it on
+     Full Access, or names it in raiseProfile: that is the dossier's reach picker, so TRUSTED PROJECT is the Commander's
+     pick (asked at the desk below, like every reach change that is not a narrowing to Station Gear or Safe Cell). */
+  const reachPendingBefore = agentRosterReachPending;
+  const profilesRestored = {};
+  if (agentRosterReachPending.size) {
+    const picked = new Set((Array.isArray(body.raiseProfile) ? body.raiseProfile : []).map(String));
+    const still = new Set();
+    incomingRows = incomingRows.map(a => {
+      const id = String((a && a.agentId) || ''), prev = previousRoster.get(id);
+      if (!a || !agentRosterReachPending.has(id)) return a;
+      const behind = !picked.has(id) && a.approvalMode === 'full' && profileOf(a) === 'trusted-project' && !!prev && prev.approvalMode === 'full' && prev.executionProfile === 'this-computer';
+      if (!behind) return a;
+      still.add(id);
+      profilesRestored[id] = 'this-computer';
+      return Object.assign({}, a, { executionProfile: 'this-computer' });
+    });
+    agentRosterReachPending = still;
+  }
   const widened = [];
   for (const a of incomingRows) {
     const id = String((a && a.agentId) || ''), prev = previousRoster.get(id);
@@ -22698,9 +22757,11 @@ async function handleRoster(req, res) {
     agentRoster.clear(); for (const [id, agent] of previousRoster) agentRoster.set(id, agent);
     agentRosterRaw.clear(); for (const [id, raw] of previousRaw) agentRosterRaw.set(id, raw);
     agentRosterUpdatedAt = previousUpdatedAt; agentRosterSaveRevision = previousSaveRevision;
+    agentRosterReachPending = reachPendingBefore;
     return json(500, { ok: false, error: 'could not persist roster' });
   }
-  json(200, Object.assign({ ok: true, count: agentRoster.size, updatedAt: agentRosterUpdatedAt }, agentRosterHeld ? { held: true } : {}, clamped.length ? { clamped } : {}, profileClamped.length ? { profileClamped, profilesHeld: Object.fromEntries(profileClamped.map(id => [id, (agentRoster.get(id) || {}).executionProfile || 'station-gear'])) } : {}));
+  json(200, Object.assign({ ok: true, count: agentRoster.size, updatedAt: agentRosterUpdatedAt }, agentRosterHeld ? { held: true } : {}, clamped.length ? { clamped } : {},
+    Object.keys(profilesRestored).length ? { profilesRestored } : {}, profileClamped.length ? { profileClamped, profilesHeld: Object.fromEntries(profileClamped.map(id => [id, (agentRoster.get(id) || {}).executionProfile || 'station-gear'])) } : {}));
 }
 
 // POST /api/agent/delete { agentId } — DOSSIER › DELETE AGENT. Removes a summoned agent from the SERVER roster

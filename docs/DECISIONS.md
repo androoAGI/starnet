@@ -85,6 +85,16 @@ many of these — they win on any wording conflict.
     0.15.3 refused them; `sidecar/permissions.js`, `sidecar/pathtrust.js`). A fenced or remote Full Access
     agent stays under that floor, and the credential floor (SSH and signing keys, cloud logins, browser
     profiles) stays above every Full Power.
+  - **Amended 2026-11-20 (Andrew) — THE FENCE IS A CHOICE, NEVER AN UPDATE'S SIDE EFFECT.** Until 0.15.0 Full
+    Access reached the whole computer whatever the agent's reach said. The TRUSTED PROJECT fence (0.15.3) moved
+    nobody, and TRUSTED PROJECT is what every new agent is given, so an agent put on Full Access without anyone
+    choosing a reach began asking for every folder outside its workspace and refusing it unattended. Once per
+    roster the station moves every agent it holds at Full Access on TRUSTED PROJECT to THIS COMPUTER, the reach
+    it had (`sidecar/index.js` restoreFullAccessReach; the page takes it and says so once). After that, TRUSTED
+    PROJECT picked in the dossier fences a Full Access agent as before. Ask-first agents and FULL BYPASS over an
+    ask-first agent on TRUSTED PROJECT are untouched. **Also that day:** a run that outside content started
+    keeps the `.env`/`.git` floor under Full Power (0.15.4 had opened it to that run too), and an open spend
+    item older than the day no longer pauses unattended work under the PER DAY limit alone.
 - **Truthful telemetry is THE core law.** The app must never assert state the harness can't
   prove. Object = capability: a prop in the world is a real grant, not decoration. Tool
   surface must never exceed wired reality.
