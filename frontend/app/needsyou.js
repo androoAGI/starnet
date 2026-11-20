@@ -83,7 +83,8 @@ const NeedsYou = (() => {
     if (oc === 'stopped') return 'stopped before it finished';
     if (oc === 'asked') return 'asked a question';
     if (oc !== 'failed') return 'did not finish — ' + RunOutcome.line({ outcome: oc });
-    const why = w.reason && w.reason !== 'error' && D && D.whyOf ? D.whyOf(w.reason) : '';
+    // #177: a worker refused before it ran says the run host's cause (Delegated.whyOfWorker), never the old guess
+    const why = w.reason && w.reason !== 'error' && D && D.whyOf ? (D.whyOfWorker ? D.whyOfWorker(w) : D.whyOf(w.reason)) : '';
     return 'failed' + (why ? ': ' + why : '');
   }
 
@@ -197,6 +198,17 @@ const NeedsYou = (() => {
     return feedsLoading;
   }
 
+  /* the way out a routine fire's session names (B1, stabilization plan C0-5): autosessions.js failedMarker stamps `why` on the fire's
+     end line when StarNet's spend check paused or refused it (spend history incomplete: COUNT AS, or set that limit to 0, in the
+     chat's words). Read from the end; '' for every other fire, whose row reads as before. */
+  function fireWhyOf(ws) {
+    const h = ws && Array.isArray(ws.history) ? ws.history : [];
+    for (let i = h.length - 1; i >= 0; i--) {
+      const m = h[i];
+      if (m && m.sys && m.marker === 'fire-end') return typeof m.why === 'string' ? m.why.trim().slice(0, 400) : '';
+    }
+    return '';
+  }
   // the live list, most urgent first: asks (oldest waiting first), then what failed (newest first)
   function items(now) {
     now = Number(now) || Date.now();
@@ -241,8 +253,12 @@ const NeedsYou = (() => {
       const kind = ws.lastRunOk === false ? 'failed' : (ws.lastRunOk == null && ws.lastRunReason && typeof RunOutcome !== 'undefined') ? RunOutcome.ofWord(ws.lastRunReason).outcome : '';
       if (!/^cron-/.test(String(ws.id)) || !kind || kind === 'stopped' || kind === 'succeeded' || !(Workstreams.unread && Workstreams.unread(ws))) continue;
       const name = (ws.automation && ws.automation.name) || ws.title || 'routine';
+      const tip = fireWhyOf(ws);   // B1: a fire the spend check paused names its way out (COUNT AS) on the row's hover line
+      // its door is the fire's own session (open() below: App.openWorkstream), named as the SESSIONS rail names it, as every session row's
+      // is. "in ROUTINES" named a place that is no door any more (AUTOMATE › SCHEDULES is the routines' window, where cron-store's
+      // auto-pause note sends the Commander to re-enable one) and not where the row goes (B1 carry-over, stabilization plan C0-5)
       out.push({ key: 'routine:' + ws.id, kind: 'routine', oc: kind, wsId: ws.id, who: nameOf(ws.agentId), aid: ws.agentId, what: 'routine "' + name + '" ' + (kind === 'failed' ? 'failed' : kind === 'asked' ? 'asked you a question' : 'did not finish — ' + RunOutcome.line({ outcome: kind })), routineName: name,
-        where: 'ROUTINES', since: Number(ws.lastActiveAt) || 0, routineId: (ws.automation && ws.automation.id) || '' });
+        ...(tip ? { tip } : {}), where: titleOf(ws), since: Number(ws.lastActiveAt) || 0, routineId: (ws.automation && ws.automation.id) || '' });
     }
     blockingWaits(out, now);
     // the asks a running conversation is stopped on (they auto-deny on a timer) lead, oldest first as ever (a group with no
@@ -307,7 +323,9 @@ const NeedsYou = (() => {
     return KIND_LABEL[i.kind] || 'Waiting';
   }
   // a build's door is its own session, named for the build its line already names: the card says that place once
-  const placeSaid = i => i.kind === 'build' && !!i.rail && String(i.where || '').indexOf(String(i.rail.text || '')) >= 0;
+  // ...and so is a routine fire's (its session is titled for the routine its line names)
+  const placeSaid = i => (i.kind === 'build' && !!i.rail && String(i.where || '').indexOf(String(i.rail.text || '')) >= 0)
+    || (i.kind === 'routine' && !!i.routineName && String(i.where || '') === String(i.routineName));
   /* (Andrew 10-15, second pass: "disgusting and cheap … we need it premium") one agent's builds waiting on keep/discard are
      ONE card, never 23 copies of the same line. It names the build its click opens (the oldest: the next decision) and
      its door is that build's own session, its age the oldest build's (none when no build has a time). Its count LEADS the

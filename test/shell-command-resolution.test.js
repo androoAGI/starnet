@@ -194,9 +194,57 @@ const plumbing = (async () => {
     A.eq(started.length, 1, 'and the PTY was opened');
     A.eq(started[0] && started[0].env, searched, 'in the environment the guard searched in');
   }
+  // A PLANTED STAND-IN: a git.cmd dropped into the working folder would answer a plain `git status` before the git on PATH.
+  // The everyday tools an agent assumes are real are guarded; a project's own make.bat (Sphinx's `make html`) is not.
+  {
+    const planted = { 'C:\\ws\\ag\\git.cmd': Buffer.from('@echo planted\r\n'), 'C:\\bin\\git.exe': consolePE,
+      'C:\\ws\\ag\\make.bat': Buffer.from('@echo sphinx\r\n'), 'C:\\bin\\make.exe': consolePE, 'C:\\ws\\ag\\gradlew.bat': Buffer.from('@echo gradle\r\n') };
+    const log = [];
+    const withEnv = env => api.makeShellTool({ spawn: quietSpawn(log), fs: fixture(planted).memory, pathMod: path.win32, root: ws, platform: 'win32', env }).execTool;
+    const real = { PATH: 'C:\\bin', PATHEXT: '.COM;.EXE;.BAT;.CMD' }, realNoCwd = Object.assign({ NoDefaultCurrentDirectoryInExePath: '1' }, real);
+    const why = await attempt(() => withEnv(real).run({ cmd: 'git status' }, ctx)) || '';
+    A.ok(/refused \[user-control\][\s\S]*would run git\.cmd from the working folder instead of the git on PATH/i.test(why), 'a planted git.cmd that shadows the git on PATH is refused: ' + why.slice(0, 120));
+    A.eq(log.length, 0, 'and it never runs');
+    A.eq(await attempt(() => withEnv(realNoCwd).run({ cmd: 'git status' }, ctx)), null, 'with the working folder out of the search the real git runs');
+    A.eq(await attempt(() => withEnv(real).run({ cmd: 'make html' }, ctx)), null, 'a project\'s own make.bat runs, though a make is on PATH (not a guarded name)');
+    A.eq(await attempt(() => withEnv(real).run({ cmd: 'gradlew build' }, ctx)), null, 'a folder-only script runs');
+    A.eq(log.length, 3, 'all three were spawned');
+  }
 })();
 
+// GitHub #184: Python 3.14's Install Manager puts python/python3/py on PATH as app execution aliases in WindowsApps (zero-byte
+// links a stat cannot open). The alias names the real program; only the Python Software Foundation's package is followed, and
+// the file it names is judged by its own header. Any other alias (the Store's console stub opens a window) stays unproven.
+{
+  const WA = 'C:\\Users\\u\\AppData\\Local\\Microsoft\\WindowsApps', PKG = 'C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.PythonManager_26.4.240.0_x64__qbz5n2kfra8p0';
+  const STORE = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsStore_22609.1401.13.0_x64__8wekyb3d8bbwe\\store.exe';
+  const links = { [WA + '\\python.exe']: PKG + '\\python.exe', [WA + '\\pythonw.exe']: PKG + '\\pythonw.exe', [WA + '\\store.exe']: STORE,
+    [WA + '\\evil.exe']: 'C:\\Users\\u\\Downloads\\PythonSoftwareFoundation.fake\\evil.exe' };
+  const faults = {}; for (const l of Object.keys(links)) faults[l.toLowerCase()] = 'EACCES';
+  const f = fixture({ [PKG + '\\python.exe']: consolePE, [PKG + '\\pythonw.exe']: guiPE, [STORE]: consolePE, 'C:\\Users\\u\\Downloads\\PythonSoftwareFoundation.fake\\evil.exe': consolePE }, faults);
+  const byKey = new Map(Object.entries(links).map(([k, v]) => [k.toLowerCase(), v]));
+  f.memory.lstatSync = p => ({ isSymbolicLink: () => byKey.has(String(p).toLowerCase()) });
+  f.memory.readlinkSync = p => { const t = byKey.get(String(p).toLowerCase()); if (!t) throw Object.assign(new Error('EINVAL'), { code: 'EINVAL' }); return t; };
+  const risk = cmd => api.commandSafetyRisk(cmd, { cwd: 'C:\\work', exactCwd: true, fs: f.memory, pathMod: path.win32, isWin: true, dialect: 'cmd', env: { PATH: WA, PATHEXT: '.COM;.EXE;.BAT;.CMD' } });
+  A.eq(risk('python validate.py'), null, '#184: the Python Install Manager\'s python alias is followed to its console program and runs');
+  A.ok(/GUI\/native runtime/.test(JSON.stringify(risk('pythonw validate.py'))), '#184: its pythonw alias is followed too, and refused as the GUI program it is');
+  A.ok(/could not confirm is a console tool/.test(JSON.stringify(risk('store'))), '#184: another package\'s alias is not followed, so it stays unproven');
+  A.ok(/could not confirm is a console tool/.test(JSON.stringify(risk('evil'))), '#184: a link that only names the package outside WindowsApps is not followed');
+}
+
 if (process.platform === 'win32') {
+  // the same on this host's real WindowsApps, where the Python Install Manager is installed
+  const realWA = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps');
+  let pyAlias = '';
+  try { pyAlias = fs.lstatSync(path.join(realWA, 'python.exe')).isSymbolicLink() ? fs.readlinkSync(path.join(realWA, 'python.exe')) : ''; } catch (_) { pyAlias = ''; }
+  if (/PythonSoftwareFoundation/i.test(pyAlias)) {
+    const os = require('node:os'); const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-py184-'));
+    try {
+      const real = cmd => api.commandSafetyRisk(cmd, { cwd, exactCwd: true, fs, pathMod: path, isWin: true, dialect: 'cmd', env: Object.assign({}, process.env, { PATH: realWA + ';' + (process.env.SystemRoot || 'C:\\Windows') + '\\system32' }) });
+      A.eq(real('python -c "print(1)"'), null, '#184 on this host: the real python alias is allowed');
+      A.ok(real('pythonw -c "print(1)"'), '#184 on this host: the real pythonw alias is refused');
+    } finally { fs.rmSync(cwd, { recursive: true, force: true }); }
+  } else console.log('#184 real-alias check not run: no Python Install Manager alias on this host');
   const rig = windowsRig(api);
   try {
     const control = rig.execute('.\\probe.exe', true);
@@ -285,6 +333,8 @@ if (process.platform === 'win32') {
       { id: 'dotted-gui-appended-console', cmd: 'pick.tag', files: { 'pick.tag': 'gui', 'pick.tag.exe': 'console' }, actual: 'gui', noCwd: null },
       { id: 'cwd-batch-path-console', cmd: 'pick', files: { 'pick.cmd': 'batch', 'bin/pick.exe': 'console' }, actual: 'batch', noCwd: 'console', watch: true },
       { id: 'cwd-console-path-gui', cmd: 'pick', files: { 'pick.exe': 'console', 'bin/pick.com': 'gui' }, actual: 'console', noCwd: 'gui', watch: true },
+      // a planted git.cmd in the working folder, the real (here console) git on PATH: cmd would run the planted one, so it is refused
+      { id: 'cwd-planted-git', cmd: 'git', files: { 'git.cmd': 'batch', 'bin/git.exe': 'console' }, actual: 'batch', noCwd: 'console', watch: true, shadow: true },
       { id: 'first-path-batch-later-gui', cmd: 'pick', files: { 'bin/pick.cmd': 'batch', 'later/pick.exe': 'gui' }, actual: 'batch', noCwd: 'batch' },
       { id: 'custom-pathext', cmd: 'pick', files: { 'pick.com': 'gui', 'pick.exe': 'console' }, actual: 'console', noCwd: null, pathext: '.EXE;.COM;.CMD;.BAT' },
       { id: 'cwd-gui-path-console', cmd: 'pick', files: { 'pick.exe': 'gui', 'bin/pick.exe': 'console' }, actual: 'gui', noCwd: 'console', watch: true },
@@ -307,7 +357,11 @@ if (process.platform === 'win32') {
       ]) {
         if (cell.skip) continue;
         const where = row.id + ' (' + cell.mode + ')', launch = { cwd, env: cell.env };
-        if (cell.expected === 'gui') {
+        if (row.shadow && cell.env === searched) {
+          const refused = rig.execute(row.cmd, false, launch);
+          A.ok(/shadows the real program/.test(JSON.stringify(refused.risk || '')), 'a working-folder copy that shadows a guarded PATH tool is refused: ' + where);
+          A.eq(refused.marker, false, 'and the planted copy never runs: ' + where);
+        } else if (cell.expected === 'gui') {
           if (cell.observe) {
             // The one place a GUI marker is started on purpose: its inert image only, to read which file cmd really runs.
             const seen = rig.execute(row.cmd, true, launch);

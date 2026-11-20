@@ -119,6 +119,17 @@
     // then lowering PER RUN so runs can share the balance (the SPENDING LIMITS door); topping up stays the last
     // door — a small wallet's hold may come back as cents. Audit B11.
     managed_credit_held: { retryable: true, action: 'budget', msg: "Your StarNet balance is held by StarNet runs that are still working — nothing is lost: each run reserves up to its PER RUN limit and refunds what it doesn't spend. Wait for them to finish, lower PER RUN in SETTINGS › SPENDING LIMITS, or top up under SETTINGS → AI & MODELS." },
+    // #182 (Windows, 0.15.0: "added funds ... met with account doesn't have enough funds"): the StarNet relay's OWN refusal
+    // (the cloud's 402 insufficient_credits, after the station's one low-credit retry). It is StarNet credit, not a provider
+    // account ("billing" sent the Commander to a provider's top-up). Nothing was charged: the relay refused before forwarding.
+    // The relay says one of two things, and the words follow it (the 0.15.1 split, faf373922):
+    //  - managed_credit_short: "this call holds up to $X while it runs and the balance available is $Y". The relay holds each
+    //    open call's worst case until it settles, so part of the balance can be held by calls still running on the account;
+    //    a try in a few minutes can go through, and a low balance tops up.
+    //  - managed_credit_empty: the bare "insufficient StarNet credits", the account with nothing free to spend. The first
+    //    advice is to top up; a balance that a fresh top-up shows can still be held, said second.
+    managed_credit_short: { retryable: true, action: 'store', msg: "Not enough of your StarNet credits is free for this call right now — nothing was charged. Part of your balance may be held by calls that haven't finished on your account; it comes back as they end, so try again in a few minutes. If your balance under SETTINGS → AI & MODELS is low, top up there, or connect your own provider key." },
+    managed_credit_empty: { retryable: false, action: 'store', msg: "Your StarNet credits can't cover this call — nothing was charged. Top up under SETTINGS → AI & MODELS, or connect your own provider key. If you just added credits and they show there, part may still be held by calls that haven't finished on your account; it comes back as they end." },
     // The account service ANSWERED and refused this station's token (unlinked on the account page, or linked to a
     // different account). Topping up fixes nothing; relinking does — same PROVIDERS door as the STARNET card.
     managed_credit_link: { retryable: false, action: 'store', msg: "Your StarNet account didn't accept this station's link (it was unlinked, or it belongs to another account) — your credits are safe. Relink it under SETTINGS → AI & MODELS → STARNET MANAGED." },
@@ -139,6 +150,9 @@
        relay's own code (starnet-cloud src/app.js, outside this repo) may auto-reload a zero balance before it prices the
        call. The relay refusing the call is all the copy says. */
     call_too_expensive: { retryable: false, action: 'settings', msg: "This conversation could now cost more per message than StarNet allows for one call on this model, so StarNet refused the call. Start a fresh chat, or pick a cheaper model from the model dock in COMMS." },
+    /* The StarNet relay ended the call at its per-call time limit (a final stream error, code call_timeout): what the model wrote
+       is kept and was billed, and a resend would bill the same work again, so the station did not resend it. */
+    call_timeout:       { retryable: false, action: null, msg: "StarNet stopped this reply at its time limit for one call. What the model wrote until then is kept and was billed; it was not sent again, which would bill the same work twice. Ask for the rest as a smaller step." },
     content_policy_blocked: { retryable: false, action: null, msg: 'The model declined that request on safety grounds — try rephrasing it.' },
     // JUKEBOX is placed (the Spotify tools ARE granted) but Spotify's OAuth session isn't connected yet — the
     // real second half of the unlock chain. The door is TOOLSETS (its JUKEBOX row carries ▶ CONNECT SPOTIFY —
@@ -224,7 +238,7 @@
   const REASON_TO_KIND = {
     auth: 'auth', billing: 'billing', rate_limit: 'rate_limit', quota_exhausted: 'quota_exhausted', overloaded: 'provider_server_error',
     server_error: 'provider_server_error', timeout: 'timeout', context_overflow: 'context_overflow',
-    model_not_found: 'model_not_found', call_too_expensive: 'call_too_expensive', content_policy_blocked: 'content_policy_blocked',
+    model_not_found: 'model_not_found', call_too_expensive: 'call_too_expensive', call_timeout: 'call_timeout', content_policy_blocked: 'content_policy_blocked',
     format_error: 'unknown', endpoint_mismatch: 'endpoint_mismatch', unknown: 'unknown',
     template_refusal: 'template_refusal', unreachable: 'unreachable', tls_certificate: 'tls_certificate', local_memory: 'local_model_memory',
     local_timeout: 'local_timeout'
@@ -264,6 +278,8 @@
     forbidden: 'station_refused', wrong_owner: 'station_refused', path_refused: 'station_refused', ticket_refused: 'station_refused',
     not_found: 'station_refused', method_not_allowed: 'station_refused', conflict: 'station_refused', too_large: 'station_refused',
     frozen: 'station_refused', rate_limited: 'station_refused', upstream_error: 'station_refused', upstream_timeout: 'station_refused',
+    desk_confirm_required: 'station_refused', desk_only: 'station_refused',   // an authority change not confirmed at the desk (GHSA-2hpj #1): the station's sentence says which
+    desk_locked: 'station_refused',   // too many wrong desk codes: the station's sentence says for how long (fix-sec2 breakage 4)
     station_error: 'server_error', unavailable: 'server_error'
   });
   const STATION_GATE_CODES = { token_stale: 1, token_missing: 1, forbidden_origin: 1, forbidden_host: 1 };
@@ -423,6 +439,11 @@
       text: m => m[1] + ' kept returning the same result (' + m[2] + ' turns in a row), so StarNet stopped this unattended run as stuck. Check what it was waiting for, then run it again.' },
     { kind: 'incomplete_work', re: /Work is incomplete: the model kept announcing/i,
       text: () => 'The agent stopped before finishing: it kept saying what it would do next without actually doing it. Say "continue" to push it on, or switch to a stronger model.' },
+    // the held end (loop.js, ops-1115 T3 #187): the same failureCode, its own cause — the named calls never ran.
+    // Its OWN message only (T3s, attack A4-F5): at the start, and the name slot takes only tool names (letters, digits, _ . -;
+    // at most 80 each, at most 24, joined by ", "), so an error that quotes the phrase, or free text there, is not explained here
+    { kind: 'incomplete_work', re: /^Work is incomplete: ((?:[A-Za-z0-9_.-]{1,80}, ){0,23}[A-Za-z0-9_.-]{1,80}) (was|were) held by the Task Brief gate and never ran/i,
+      text: m => { const many = /^were$/i.test(m[2]); return 'The agent stopped before finishing: ' + m[1] + ' never ran, so ' + (many ? 'those calls' : 'that call') + ' changed nothing. ' + (many ? 'They were' : 'It was') + ' held until the task brief was settled, and the agent ended without making ' + (many ? 'them' : 'it') + ' again. Say "continue" to have the agent make ' + (many ? 'them' : 'it') + ' now, or say what to do instead.'; } },
     { kind: 'memory_unverified', re: /memory update is unverified|promise to remember above is unverified/i,
       text: () => 'The agent said it saved (or would remember) something, but nothing was written to memory — it will not remember this next time. Ask it again to save it.' },
     { kind: 'output_limit', re: /hit the model's output limit while writing a large (\S+) call/i,
@@ -611,7 +632,7 @@
      it (OpenRouter 404 "No endpoints found that support image input", 2026-10-23). Not "that model isn't available":
      the model is fine, the image is what it refused, and a vision model is the fix. OpenAI's own text-only models say
      "image_url is only supported by certain models" (400). */
-  const IMAGE_INPUT_RE = /no endpoints found that support image input|(?:does not|doesn'?t|cannot|can'?t) (?:support|accept|take|handle) (?:image|vision)|image input (?:is )?(?:not supported|unsupported)|(?:images?|vision) (?:input )?(?:is |are )?not supported (?:by|for|on) (?:this|the) model|unknown variant `image_url`|image_url is only supported by certain models/;
+  const IMAGE_INPUT_RE = /no endpoints found that support image input|\bimage_input_unsupported\b|(?:does not|doesn'?t|cannot|can'?t) (?:support|accept|take|handle) (?:image|vision)|image input (?:is )?(?:not supported|unsupported)|(?:images?|vision) (?:input )?(?:is |are )?not supported (?:by|for|on) (?:this|the) model|unknown variant `image_url`|image_url is only supported by certain models/;
   const IMAGE_INPUT_MSG = "This model can't see images — pick a vision model from the model dock in COMMS, then send again.";
   /* mirrored from errorClass.js (ACCOUNT_MODEL_REFUSED_RE) — keep the two in step: the ChatGPT Codex backend refuses a model
      this account may not run ("The 'gpt-6-astra' model is not supported when using Codex with a ChatGPT account.", 2026-10-27),
@@ -625,6 +646,12 @@
      openai-compatible adapter, or OpenRouter's "Provider returned error") is that provider refusing this request — the
      router accepted our key (a rejected key is a 401 naming nobody). xai-403-1023. */
   const UPSTREAM_NAMED_RE = /provider returned error|[\[;] ?provider [^\];]+\]/;
+  /* STARNET'S OWN MODEL SUPPLY IS OUT (the relay's 503 supply_unavailable; errorClass.js SUPPLY_UNAVAILABLE_RE — keep the two in
+     step): never the Commander's balance (that stays the relay's 402), whatever words or status carried it. */
+  const SUPPLY_RE = /\bsupply_unavailable\b|starnet'?s model supply is (?:temporarily )?out/;
+  const SUPPLY_MSG = "StarNet's model supply is temporarily out; your credits are untouched. Try again in a few minutes.";
+  // the relay's per-call time limit (a final stream error, code call_timeout), or the station's own sentence for it
+  const CALL_TIMEOUT_RE = /\bcall_timeout\b|stopped this call at its time limit for one call/;
   // the StarNet credit relay's per-call price ceiling (sidecar/providers/errorClass.js — keep the two in step)
   const CALL_TOO_EXPENSIVE_RE = /could cost more than the \$\d+(?:\.\d+)? starnet allows for one call|\bcall_too_expensive\b/;
   // quote the ceiling the relay named (it is configurable there), never a number of our own; claim nothing about what
@@ -653,7 +680,7 @@
   /* StarNet's OWN spend-ledger refusal (sidecar/loop.js stopForSpend → failureCode spend_history_unavailable; every
      cause's sentence says "the spending limits you set can't be checked"), the failure code itself, and the older
      "spend history is unavailable" wording. Local by construction — never a provider's billing. */
-  const SPEND_UNKNOWN_RE = /spending limits you set can['’]t be checked|spend[_ ]history[_ ](?:is[_ ])?unavailable/;
+  const SPEND_UNKNOWN_RE = /spending limits you set can['’]t be checked|pauses unattended work|spend[_ ]history[_ ](?:is[_ ])?unavailable/;
   // the spend_unknown headline, per cause — the loop's sentence names it; each keeps the SPENDING LIMITS door. The loop's
   // sentence ends with the way out it names for that cause (sidecar/budget.js unknownExit): a one-click one (COUNT AS, or
   // setting that limit to 0) is kept word for word, so the headline never offers less than the refusal did.
@@ -661,6 +688,13 @@
     const low = String(raw || '').toLowerCase();
     const exit = (/can['’]t be checked\.\s+(.+)$/i.exec(String(raw || '')) || [])[1] || '';
     const oneClick = /\bCOUNT AS\b|\bto 0\b/.test(exit) ? ' ' + exit.trim() : '';
+    // GHSA-2hpj #8: the shipped daily limit (one nobody set) pauses unattended work while spend history is incomplete
+    // (sidecar/loop.js, budget.js paused). Not "your limits": say it paused, and keep the way to settle.
+    if (/pauses unattended work/.test(low)) {
+      const restart = /could not be saved to disk/.test(low);
+      return "StarNet paused this unattended run: its spend history is incomplete, so the daily spending limit can't count what was spent." +
+        (restart ? ' Restart StarNet to recover it.' : (oneClick || ' Settle it in SETTINGS › SPENDING LIMITS.'));
+    }
     if (/interrupted before its spend was recorded|earlier call has no settled charge/.test(low)) {
       return "Your spending limits can't be checked — an earlier call has an unsettled charge, so this run was stopped." + (oneClick || ' Settle that run in SETTINGS › SPENDING LIMITS.');
     }
@@ -732,6 +766,9 @@
     if (UNREACHABLE_NOTE_RE.test(low)) return 'unreachable';
     // …and a silent local server's turn end, ahead of the "timed out" words inside it (and of the overflow words an older one said)
     if (LOCAL_TIMEOUT_RE.test(low)) return 'local_timeout';
+    // the StarNet relay's own typed verdicts, ahead of the status and the "credits" / "time" words inside them
+    if (SUPPLY_RE.test(low)) return 'provider_server_error';
+    if (CALL_TIMEOUT_RE.test(low)) return 'call_timeout';
     // MUST precede isTransportLoss: that predicate also matches `fetch failed`, and whichever runs first owns the
     // verdict. Upstream is the more specific (and provable) reading, so it wins.
     if (isUpstreamFetchFailure(low)) return 'provider_unreachable';
@@ -858,6 +895,10 @@
       kind = /refused this station'?s link|relink/.test(raw.toLowerCase()) ? 'managed_credit_link' : 'managed_credit_unavailable';
     } else if (/managed credits? (?:are |is )?held|balance is held by \d+ running starnet run/.test(raw.toLowerCase())) {
       kind = 'managed_credit_held';   // the balance sits in this station's own running runs' holds — never "out of credit"
+    } else if (/insufficient starnet credits/.test(raw.toLowerCase())) {
+      // #182: the relay's own refusal — StarNet credit, never a provider's billing. "this call holds up to $X" is the refusal
+      // that may be credit held by open calls (wait, or top up a low balance); the bare sentence is nothing free (top up first)
+      kind = /this call holds up to\b/.test(raw.toLowerCase()) ? 'managed_credit_short' : 'managed_credit_empty';
     } else if (/managed credit|add credits in the store|out of managed credit/.test(raw.toLowerCase())) {
       kind = 'managed_credit';
     } else
@@ -957,6 +998,10 @@
       kind = 'quota_exhausted';
     }
     const k = KINDS[kind] || KINDS.unknown;
+    // StarNet's own model supply ran out (the relay's supply_unavailable): its own words, never "your account is out of credit"
+    if (SUPPLY_RE.test(raw.toLowerCase()) && (kind === 'provider_server_error' || kind === 'server_error' || kind === 'billing' || kind === 'unknown')) {
+      return { userMessage: SUPPLY_MSG, kind: 'provider_server_error', retryable: true, action: null, provider: 'starnet', raw: raw };
+    }
     if (/^claude_cli_/.test(kind)) return { userMessage: k.msg, kind, retryable: k.retryable, action: k.action, provider: 'claude-cli', raw };
     // #158: "wait a few seconds" is only true of a few seconds: a longer stated wait is said as its own length
     if (kind === 'rate_limit') {

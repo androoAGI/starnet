@@ -44,6 +44,7 @@ const FACTORIES = [
   ['makeKeyTools', r => req(r, 'sidecar/tools/builtin/keys.js').makeKeyTools({ ownerTexts: () => null, save: noop, tainted: () => false })],
   ['makeStationInspectTool', r => req(r, 'sidecar/tools/builtin/station-inspect.js').makeStationInspectTool({ inspect: () => ({}) })],
   ['makeManualReadTool', r => req(r, 'sidecar/tools/builtin/manual-read.js').makeManualReadTool()],
+  ['makeRecipeReadTool', r => req(r, 'sidecar/tools/builtin/recipe-read.js').makeRecipeReadTool({})],
   ['makeStationShowTool', r => req(r, 'sidecar/tools/builtin/station-show.js').makeStationShowTool({ station: {} })],
   ['makeAppTools', r => req(r, 'sidecar/tools/builtin/apps.js').makeAppTools({ apps: {}, now: clock.now, compile: () => '' })],
   ['makeBrowserTools', r => req(r, 'sidecar/tools/builtin/browser.js').makeBrowserTools({ session: {} })],
@@ -195,7 +196,10 @@ function hostFacts(scenario) {
     // live terminal / background-process handles and routine / loop / task records (capability/followups.js). No census
     // scenario sets it: undefined is "unknown", which keeps every follow-up control where the matrix pins it. The dormant
     // rule is held to the whole matrix by test/dormant-followups.test.js instead.
-    followups: f.followups
+    followups: f.followups,
+    // the PREFIX cost lanes' switches (index.js prefixLaneOn), by their env suffix. No census scenario sets one: off is the
+    // matrix. test/prefix-lanes.test.js holds each lane to the whole matrix.
+    prefix: f.prefix || {}
   };
 }
 
@@ -213,7 +217,7 @@ function runOnceOptions(scenario, h) {
 /* ---- the runOnce cut ---------------------------------------------------------------------------------------- */
 // Anchors in sidecar/index.js. Each cut is [first line, last line] inclusive, both matched on a trimmed line start.
 const CUTS = [
-  ['const ownerTrusted = !!o.ownerTrusted;', 'const unattendedGrants = surface === \'interactive\''],
+  ['const ownerTrusted = !!o.ownerTrusted;', 'const unattendedGrants = (surface === \'interactive\' || authoritySeal.held)'],
   ['const remoteDesktopAuthorized = ownerTrusted && computerControl.available();', 'const remoteDesktopAuthorized = ownerTrusted && computerControl.available();'],
   ['const hostPowerWithheld = hostPowerWithheldFor(o);', 'const trigger = o.trigger || \'directive\';'],
   ['// ---- capabilities: each placed object IS a capability grant', '// QUEST V2 §A'],
@@ -300,6 +304,7 @@ async function runOnceMatrix(root, scenario, opts) {
   try { projectToolsMod = req(root, 'sidecar/capability/project-tools.js'); } catch (_) { projectToolsMod = null; }
   const ctx = {
     o, agentId: AGENT, surface: o.surface === 'interactive' ? 'interactive' : 'autonomous', isTask: !!o.isTask,
+    authoritySeal: { held: '' },   // the authority seal holds nothing in the census (fix-sec2 review 4a: a held seal withholds every grant)
     console: { log: noop, warn: noop, error: noop }, JSON, Object, Array, Set, Map, String, Number, Boolean, Promise, RegExp, Error,
     process: { env: h.deferralOff ? { SKYNET_TOOL_SEARCH: '0' } : {} },
     // host state the cut reads
@@ -343,7 +348,8 @@ async function runOnceMatrix(root, scenario, opts) {
     // facts.direct-domain is a LEAD-SET scope now (domain-task-advisory): this tree's cut reads hostScope, the parsed onlyHost,
     // where it read the prose classification; prose is advice and moves no cell
     hostScope: h.directDomain ? { kind: 'direct-domain', host: 'example.com', source: 'lead' } : null,
-    CrewDiet: req(root, 'sidecar/crew-diet.js'), ENV: () => undefined, crewCountFor: () => h.crewCount,
+    // index.js's ENV(): STARNET_<suffix>, else the older SKYNET_<suffix>, read from the census's own process.env (the kill switch)
+    CrewDiet: req(root, 'sidecar/crew-diet.js'), ENV: (suffix) => { const env = h.deferralOff ? { SKYNET_TOOL_SEARCH: '0' } : {}; return ('STARNET_' + suffix) in env ? env['STARNET_' + suffix] : env['SKYNET_' + suffix]; }, crewCountFor: () => h.crewCount,
     planConnectorDeferral: req(root, 'sidecar/tools/builtin/toolsearch.js').planConnectorDeferral,
     CONNECTOR_DEFER: { bytes: 8192, tools: 12 },
     spotifyStore: { load: async () => h.spotify ? { refreshToken: 'census' } : {} },
@@ -351,6 +357,7 @@ async function runOnceMatrix(root, scenario, opts) {
     unavailableTools: req(root, 'sidecar/capability/effective-toolsets.js').unavailableTools,
     terminalSessions: { available: () => h.pty },
     followupFactsFor: () => h.followups,
+    prefixLaneOn: suffix => h.prefix[suffix] === true,
     lastToolFootprintLog: '',
     ProjectTools: projectToolsMod
   };
@@ -408,10 +415,13 @@ async function readoutPlaced(root, scenario, sctx, opts) {
     slash: { dispatch: () => ({ ok: true, directive: { type: 'server', action: 'tools', args: {} } }) },
     slashOptions: (placed) => ({ placed }),
     slashActions: { run: async (action, args, c) => { seen.placed = c.placed; return { ok: true, text: '' }; } },
-    userExecRefusal: () => '', runUserExec: async () => ({ ok: false, text: '' })
+    userExecRefusal: () => '', runUserExec: async () => ({ ok: false, text: '' }),
+    workshopOf: () => null   // the census agent holds no away-workshop grant (slashAwayGrant reads it)
   };
   vm.createContext(ctx);
-  const body = topLevelFunctionIn(text, 'placedTypesFrom') + '\n' + fn + '\nrunSlashForChannel("/tools", sctx);';
+  // review2 #9: the readout refuses "/away on" from a chat through slashAwayGrant; a tree that has it runs its own cut
+  const awayGate = /\nfunction slashAwayGrant\(/.test(text) ? topLevelFunctionIn(text, 'slashAwayGrant') + '\n' : '';
+  const body = topLevelFunctionIn(text, 'placedTypesFrom') + '\n' + awayGate + fn + '\nrunSlashForChannel("/tools", sctx);';
   await new vm.Script(body, { filename: 'census-readout.js' }).runInContext(ctx);
   return { placed: Array.from(new Set(seen.placed || [])).sort(), failNotes };
 }
@@ -513,6 +523,7 @@ function cellsFromRunOnce(capture, rowsRoot) {
     keySaveOffered: out.keySaveOffered, crewless: out.crewless,
     // the dormant follow-up controls the projection held (a capture from before capability/followups.js has none)
     dormantFollowups: (out.projection && out.projection.dormantFollowups) || [],
+    specialistTail: (out.projection && out.projection.specialistTail) || [],
     connectorDeferral: out.connectorDeferral || { deferred: [] }, sources: (out.projection && out.projection.sources) || sources,
     injected: (out.projection && out.projection.injected) || injectedOf(h, o, out, registry) };
   const { rowsOf } = req(rowsRoot, 'sidecar/capability/project-tools.js');
@@ -554,7 +565,9 @@ async function projectMatrix(root, scenario, overrides) {
     connectorDefer: { bytes: 8192, tools: 12 },
     availability: { mediaRoute: h.mediaRoute, voiceRoute: h.voiceRoute, ptyRuntime: h.pty },
     // runOnce reads the follow-up facts only where a deferral can apply (a task run, tool search on)
-    followups: (o.isTask && !h.deferralOff) ? h.followups : undefined
+    followups: (o.isTask && !h.deferralOff) ? h.followups : undefined,
+    prefixTail: h.prefix.PREFIX_TAIL === true,
+    recipeReader: h.prefix.PREFIX_RECIPES === true
   };
   if (Array.isArray(o.groupTools)) for (const def of o.groupTools) registry.register(def);
   const { station } = PT.projectStation({ id: AGENT }, origin, role, facts);

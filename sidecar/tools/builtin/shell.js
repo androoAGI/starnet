@@ -68,17 +68,165 @@
     // forward-slash-rooted forms: `/S`, `/c` etc. are overwhelmingly option flags (robocopy /S) and `/c/Users` is a
     // normalized cwd form, so there is no safe way to tell a root path from a flag — backslash-rooted only.
     { re: /(^|[\s"'`=(])\\(?![\\])/, why: 'drive-root paths (\\…) are not allowed — use paths inside your workspace', names: ['\\…'] },
-    // unnamed: not a path form; the refusal itself names it
-    { re: /\.checkpoints|permissions\.allow|\.notebook\.json|channels[\\/]+secrets|codex[\\/]+tokens|ledger\.jsonl|cron\.jobs\.json/i, why: 'that path is a protected harness control file', names: [] }
+    // unnamed: not a path form; the refusal itself names it. The authority files (GHSA-2hpj #3: FULL BYPASS, the roster,
+    // hooks and their approvals, plugin approvals, the seal record) are named too: a stopgap beside their seal, which is
+    // what actually refuses a changed one (sidecar/authority-seal.js); this text check only stops the plain spelling.
+    // The one GENERIC name among them, hooks.json, is not here (fix-sec2 F2): plenty of projects have their own, so it
+    // is refused only where it names StarNet's own data directory, by its resolved path (authorityFileRisk below).
+    { re: /\.checkpoints|permissions\.allow|permissions\.bypass|agent\.roster\.json|hooks-allowed\.json|plugins-allowed|authority-seal\.json|channel-owners\.json|\.notebook\.json|channels[\\/]+secrets|codex[\\/]+tokens|ledger\.jsonl|cron\.jobs\.json/i, why: 'that path is a protected harness control file', names: [] }
   ].map(function (r) { return Object.freeze({ re: r.re, why: r.why, names: Object.freeze(r.names) }); }));
   function escapesWorkspace(cmd) {
     for (const rule of FLOOR_RULES) if (rule.re.test(cmd)) return rule.why;
+    return null;
+  }
+
+  /* STARNET'S OWN hooks.json, BY ITS RESOLVED PATH (fix-sec2 F2, 2026-11-08). The authority stopgap (GHSA-2hpj #3) named
+     hooks.json in the text floor above, which refused every command that so much as mentioned a project's own hooks.json
+     (git hooks managers, editor and CI configs use the name). StarNet's file is <data directory>/hooks.json (and its
+     .sealed-last copy), so that is what is refused now: every word of the command that names hooks.json is resolved
+     (against the command's real working folder, and against every other path the command names, which covers
+     `cd <dir> && …`, `git -C <dir>` and the like; ~, $HOME, %USERPROFILE%, $env:LOCALAPPDATA and kin expanded) and
+     refused when it lands on the data directory's file by its name or real path. A word the check cannot resolve (a
+     variable it does not know, a command substitution) is refused as before, and so is every mention when the caller
+     cannot say where the command runs. This stays a stopgap: the seal is what refuses a changed hooks.json.
+       authorityFileRisk(cmd, { cwd, root, pathMod, fs?, isWin?, env?, home? }) -> refusal text | null */
+  const AUTHORITY_WHY = 'that path is a protected harness control file';
+  const GENERIC_AUTHORITY_RE = /hooks\.json/i;
+  const GENERIC_AUTHORITY_NAMES = ['hooks.json', 'hooks.json.sealed-last'];
+  const ENV_PATH_VARS = ['HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'PWD'];
+  function commandWords(cmd, quoted) {
+    // quote-aware enough for paths: "a b", 'a b' and bare runs; separators, redirections and `=` end a word.
+    // quoted (optional): filled with whether each word was in quotes
+    const out = [];
+    const re = /"([^"]*)"|'([^']*)'|([^\s"'=;&|<>()]+)/g;
+    let m;
+    while ((m = re.exec(cmd))) {
+      out.push(m[1] != null ? m[1] : (m[2] != null ? m[2] : m[3]));
+      if (Array.isArray(quoted)) quoted.push(m[3] == null);
+    }
+    return out;
+  }
+  /* WHAT CAN EXPAND (fix-sec2 breakage 11). A word with a `$` used to count as one the check cannot resolve, so
+     `sed -i 's/a$/b/' hooks.json` and `grep 'x$' hooks.json` on a project's own hooks.json were refused. A `$` only
+     expands when it starts a variable, a substitution or a quoting form, in a POSIX shell and in PowerShell alike (a
+     letter, digit, _, {, (, [, a special parameter, zsh's ^ = ~, or a quote right after it); cmd.exe never expands `$`. Any other `$`
+     is literal in every one of them, a nested shell included, so it no longer stops the check. A bare `$` at the end of
+     a word may sit right before a quote ($'...' builds any text in bash): only a quoted word's last `$` is literal.
+     Backticks and %NAME% stay unresolved, as before. */
+  const EXPANDS_RE = /`|\$(?=[A-Za-z0-9_{(\[@*#?!$^~='"\-])/;
+  function authorityFileRisk(cmd, o) {
+    cmd = String(cmd == null ? '' : cmd);
+    if (!GENERIC_AUTHORITY_RE.test(cmd)) return null;
+    o = o || {};
+    const P = o.pathMod, root = o.root ? String(o.root) : '', cwd = o.cwd ? String(o.cwd) : '';
+    if (!P || !root || !cwd) return AUTHORITY_WHY;   // nowhere to resolve against: the plain name is refused, as before
+    const isWin = o.isWin == null ? WIN : o.isWin === true;
+    const fold = function (s) { return isWin ? String(s).toLowerCase() : String(s); };
+    const env = o.env || (typeof process !== 'undefined' && process.env) || {};
+    const home = String(o.home || env.HOME || env.USERPROFILE || '');
+    const envOf = function (name) {
+      if (/^home$/i.test(name) && home) return home;
+      const k = Object.keys(env).find(function (x) { return isWin ? x.toUpperCase() === name.toUpperCase() : x === name; });
+      return k ? String(env[k]) : null;
+    };
+    const known = ENV_PATH_VARS.join('|');
+    function expand(w, quoted) {
+      let s = String(w);
+      if (/^~(?=$|[\\/])/.test(s)) { if (!home) return null; s = home + s.slice(1); }
+      let bad = false;
+      const sub = function (_, name) { const v = envOf(name); if (v == null) bad = true; return v == null ? '' : v; };
+      s = s.replace(new RegExp('\\$\\{(' + known + ')\\}|\\$(' + known + ')(?![A-Za-z0-9_])', isWin ? 'gi' : 'g'), function (m0, a, b) { return sub(m0, a || b); })
+        .replace(new RegExp('%(' + known + ')%', 'gi'), sub)
+        .replace(new RegExp('\\$env:(' + known + ')(?![A-Za-z0-9_])', 'gi'), sub);
+      // a variable or substitution it cannot resolve (EXPANDS_RE: only a `$` that can expand counts)
+      if (bad || EXPANDS_RE.test(s) || (!quoted && /\$$/.test(s)) || /%[A-Za-z_][A-Za-z0-9_]*%|^~/.test(s)) return null;
+      return normalizeWinCwd(P, s, isWin);
+    }
+    const resolveFrom = function (base, w) { return P.isAbsolute(w) ? P.resolve(w) : P.resolve(base, w); };
+    const targets = new Set();
+    const roots = [P.resolve(root)];
+    // the real path of p, or null when there is none to read (a path that does not exist yet is the common case, and the
+    // literal spelling is still compared, so a miss here never lets a name through)
+    const realOrNull = function (p) {
+      if (!o.fs || typeof o.fs.realpathSync !== 'function') return null;
+      try { return o.fs.realpathSync(p); } catch (_) { return null; }
+    };
+    const realRoot = realOrNull(root);
+    if (realRoot) roots.push(realRoot);
+    for (const r of roots) for (const n of GENERIC_AUTHORITY_NAMES) targets.add(fold(P.join(r, n)));
+    const hits = function (abs) {
+      if (targets.has(fold(abs))) return true;
+      // by the real path too: a link in the project that points into the data directory
+      const realDir = realOrNull(P.dirname(abs));
+      return !!realDir && targets.has(fold(P.join(realDir, P.basename(abs))));
+    };
+    const wordQuoted = [];
+    const words = commandWords(cmd, wordQuoted);
+    const named = [], bases = [P.resolve(cwd)];
+    let unresolved = false;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const x = expand(w, wordQuoted[i] === true);
+      if (GENERIC_AUTHORITY_RE.test(w)) { if (x == null) return AUTHORITY_WHY; named.push(x); continue; }
+      if (x == null) { unresolved = true; continue; }
+      bases.push(resolveFrom(cwd, x));   // any word may be a folder the command moves to; only the data directory matters
+    }
+    // a word it cannot resolve may be the folder a hooks.json is relative to (cd $X && …) or the head of its own path
+    // ($(dirname x)/hooks.json splits into two words): either way the check cannot say where it lands
+    if (unresolved) return AUTHORITY_WHY;
+    for (const w of named) {
+      if (P.isAbsolute(w)) { if (hits(P.resolve(w))) return AUTHORITY_WHY; continue; }
+      for (const b of bases) if (hits(P.resolve(b, w))) return AUTHORITY_WHY;
+    }
     return null;
   }
   // "`..`, C:\… and \…": every named form, in the floor's own order
   const FLOOR_FORMS = (function (names) {
     return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names.join('');
   })(FLOOR_RULES.reduce(function (all, r) { return all.concat(r.names); }, []));
+  /* THE REMOTE FOLDER IS THE CLAMP (2026-10-19 live proof). escapesWorkspace deliberately lets forward-slash roots
+     through — on Windows `/S` is usually a flag — so over SSH, where the shell is POSIX and a leading `/` IS a path,
+     an ASK-mode agent's `ls /c/Users/andro/Desktop` listed the remote user's whole Desktop. A remote command may name
+     an absolute path only inside its remote workspace, a standard device node, or a system program directory.
+     Inside quotes a leading `/` is just as often a sed/awk/grep pattern (`sed '/^#/d'`), so there only a path that
+     starts at a real top-level location (/etc, /home, /Users, a /c drive …) is refused. `~`, $HOME and a bare `cd`
+     (all the remote user's home) are refused the same way. Full Power lifts this ON THAT MACHINE (ctx.remoteHostFull)
+     and never on this one. A denylist like the rest of this floor: the durable wall is a dedicated remote account. */
+  const REMOTE_DEVICE_PATHS = new Set(['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/stdin', '/dev/stdout', '/dev/stderr', '/dev/tty']);
+  const REMOTE_PROGRAM_DIRS = ['/bin/', '/sbin/', '/usr/bin/', '/usr/sbin/', '/usr/local/bin/', '/opt/homebrew/bin/'];
+  const REMOTE_TOP_LEVEL = /^\/(etc|home|Users|root|var|tmp|opt|usr|mnt|media|proc|sys|boot|srv|lib|lib32|lib64|run|snap|dev|bin|sbin|private|Volumes|System|Library|Applications|cygdrive|[A-Za-z])(\/|$)/;
+  function posixNormalize(p) {
+    const out = [];
+    for (const seg of String(p).split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') out.pop(); else out.push(seg);
+    }
+    return '/' + out.join('/');
+  }
+  function escapesRemoteRoot(cmd, remoteRoot) {
+    const s = String(cmd || ''), root = String(remoteRoot || '').replace(/\/+$/, '');
+    const where = root ? ' (' + root + ')' : '';
+    if (/(^|[\s"'`=(<>|;&])~/.test(s)) return 'home-folder paths (~) are not allowed — commands run inside this agent\'s workspace on the remote machine' + where;
+    if (/\$\{?HOME\b/.test(s)) return 'the remote home folder ($HOME) is not allowed — commands run inside this agent\'s workspace on the remote machine' + where;
+    if (/(^|[;&|\n(])\s*cd\s*(?=$|[;&|\n)])/.test(s)) return 'a bare `cd` goes to the remote home folder — cd into a folder inside the workspace' + where;
+    const re = /(^|[\s"'`=(<>|;&])(\/[^\s"'`;|&<>()]*)/g;
+    let m;
+    while ((m = re.exec(s))) {
+      const raw = m[2], n = posixNormalize(raw), quoted = m[1] === '\'' || m[1] === '"' || m[1] === '`';
+      if (root && (n === root || n.indexOf(root + '/') === 0)) continue;
+      if (REMOTE_DEVICE_PATHS.has(n) || /^\/dev\/fd\/\d+$/.test(n)) continue;
+      if (REMOTE_PROGRAM_DIRS.some(d => n.indexOf(d) === 0)) continue;
+      if (quoted && !REMOTE_TOP_LEVEL.test(raw)) continue;
+      return 'absolute path ' + raw.slice(0, 80) + ' is outside this agent\'s workspace on the remote machine' + where + ' — use a path inside it';
+    }
+    return null;
+  }
+  function remoteRootFor(environment, aid) {
+    try {
+      const d = typeof environment.describeAgent === 'function' ? environment.describeAgent(aid) : environment.describe(aid);
+      return d && d.remote && d.remote.remoteRoot ? String(d.remote.remoteRoot) : null;
+    } catch (_) { return null; }
+  }
 
   /* BUILDS ARE INVISIBLE / THE MACHINE IS NOT THE WORKSPACE (mouse-confinement incident + follow-up, 2026-07-12,
      hardened after code-review 2026-07-12). Agent work must never put a window on the user's screen, touch their
@@ -854,6 +1002,21 @@
     try { return fs.statSync(file).isFile() ? 'file' : 'absent'; }
     catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? 'absent' : 'unknown'; }
   }
+  /* GitHub #184. Python 3.14's Install Manager puts `python`, `python3` and `py` on PATH as app execution aliases in
+     %LOCALAPPDATA%\Microsoft\WindowsApps: zero-byte links a stat cannot open (EACCES), so the search above stopped at "unknown"
+     and every `python x.py` was refused. Such a link names the real program it starts. Only the Python Software Foundation's
+     own package is followed (another alias may be a console stub that opens an app window, as the Store's does), and the file
+     it names is then judged by its own PE header like any other: python.exe is a console tool, pythonw.exe is not. */
+  const PYTHON_ALIAS_TARGET_RE = /[\\/]WindowsApps[\\/]PythonSoftwareFoundation\.[A-Za-z0-9._-]+[\\/][A-Za-z0-9._-]+\.exe$/i;
+  function pythonAliasTarget(candidate, fs, P) {
+    if (!fs || typeof fs.lstatSync !== 'function' || typeof fs.readlinkSync !== 'function' || !P) return null;
+    try {
+      if (!/[\\/]WindowsApps[\\/][^\\/]+\.exe$/i.test(candidate) || !fs.lstatSync(candidate).isSymbolicLink()) return null;
+      const target = String(fs.readlinkSync(candidate) || '');
+      if (!P.isAbsolute(target) || /^[\\/]{2}/.test(target) || !PYTHON_ALIAS_TARGET_RE.test(target)) return null;
+      return probeFile(target, fs) === 'file' ? target : null;
+    } catch (_) { return null; }
+  }
   // Resolve the FIRST executable candidate, in cmd's own order: the working folder, then PATH (the working folder is out of the
   // search when the command's environment defines NoDefaultCurrentDirectoryInExePath), each folder in PATHEXT order.
   // An unreadable earlier candidate (or network path) cannot be vouched for by
@@ -888,7 +1051,7 @@
       const hasExtension = value.includes('.');
       for (const candidate of (hasExtension ? [file] : []).concat(exts.map(ext => file + ext))) {
         const status = probeFile(candidate, fs);
-        if (status === 'unknown') return { status };
+        if (status === 'unknown') { const alias = pythonAliasTarget(candidate, fs, P); return alias ? { status: 'file', file: alias } : { status }; }
         if (status === 'file') return { status, file: candidate };
       }
       // A remaining raw extensionless file is not a console proof. Do not
@@ -977,6 +1140,24 @@
     if (kind === PE_SUBSYSTEM_GUI) return GUI_RUNTIME_REFUSAL;
     return kind === PE_SUBSYSTEM_CONSOLE ? null : UNPROVEN_PROGRAM_REFUSAL;
   }
+  /* A PLANTED STAND-IN. cmd looks in the working folder before PATH, so a git.cmd (or rg.bat, node.exe, ...) dropped into a
+     cloned repo runs instead of the real tool for a plain `git status`. Only the everyday tools an agent runs on the assumption
+     that they ARE the real ones are guarded, and only when the folder's copy shadows one on PATH: a project's own make.bat
+     (Sphinx's `make html`), gradlew or build.bat is what its README means and still runs as before. */
+  const SHADOW_GUARDED = new Set(('git gh rg grep findstr where node npm npx pnpm yarn bun deno python python3 py pip pip3 uv '
+    + 'curl wget ssh scp tar powershell pwsh cmd code cargo rustc go dotnet java javac winget choco').split(' '));
+  function shadowedProgram(value, file, opts) {
+    const P = opts.pathMod;
+    if (!SHADOW_GUARDED.has(String(value).toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/i, ''))) return null;
+    if (!P || !file || P.dirname(P.resolve(file)).toLowerCase() !== P.resolve(opts.cwd).toLowerCase()) return null;
+    const env = Object.assign({}, opts.env || process.env, { NoDefaultCurrentDirectoryInExePath: '1' });
+    const onPath = cmdProgramFile(value, Object.assign({}, opts, { env: env }));
+    // the working folder can itself be on PATH: the same file found twice shadows nothing
+    if (onPath.status !== 'file' || P.resolve(onPath.file).toLowerCase() === P.resolve(file).toLowerCase()) return null;
+    return 'would run ' + P.basename(file) + ' from the working folder instead of the ' + value + ' on PATH (' + onPath.file
+      + '): a file in the folder shadows the real program, which is how a planted script takes over a command. Remove or rename '
+      + P.basename(file) + ', or run the command from another folder';
+  }
   function localProgramRefusal(heads, index, opts) {
     const head = heads[index];
     // Start-Process, saps, start, Invoke-Item and ii launch what they are given: a file, a folder, a URL, an app registered under
@@ -1001,6 +1182,8 @@
       const resolved = cmdProgramFile(value, opts);
       if (resolved.status === 'absent') return null; // nothing can run under this known search context
       if (resolved.status !== 'file') return UNPROVEN_PROGRAM_REFUSAL;
+      const shadow = shadowedProgram(value, resolved.file, opts);
+      if (shadow) return shadow;
       if (/\.(?:cmd|bat)$/i.test(resolved.file)) return commandScript(resolved.file, opts.fs) ? null : UNPROVEN_PROGRAM_REFUSAL;
       found = [resolved.file];
     } else {
@@ -1649,7 +1832,10 @@
         if (!cmd) throw new Error('empty command');
         const refusal = sandboxRefusal(environment, aid);
         if (refusal) throw refusal;
-        const deny = remoteOwner ? null : escapesWorkspace(cmd);
+        // Full Power on a REMOTE SSH agent (Andrew 2026-10-19): it never asks and is not held to its folder ON THAT
+        // MACHINE; host-minted at run start (inputpolicy runInputContext), never a tool argument
+        const remoteFull = environmentBackendId === 'ssh' && ctx.remoteHostFull === true;
+        const deny = (remoteOwner || remoteFull) ? null : escapesWorkspace(cmd);
         /* FILES BEFORE THE SHELL (2026-10-25): "use paths inside your workspace" was the whole answer to `type C:\proj\notes.md`,
            so a model holding the file tools told the Commander the file was inaccessible. A path refusal names the route that
            reaches it — only when the host says this run carries the file tools (ctx.fileToolsOnWire), and the cwd route only
@@ -1658,6 +1844,8 @@
           ? '. To read, list or search files there, call fs_read / fs_list / fs_search with the full path instead'
             + (environmentBackendId === 'local' ? '; to run a command there, pass that folder as cwd' : '')
           : ''));
+        const remoteDeny = environmentBackendId === 'ssh' && !remoteOwner && !remoteFull ? escapesRemoteRoot(cmd, remoteRootFor(environment, aid)) : null;
+        if (remoteDeny) throw new Error('refused: ' + remoteDeny);
         const jailRoot = environment ? environment.ensureWorkspace(aid) : P.join(ROOT, aid);
         // H2.1 + run-paths: start where THIS run's next command starts (runShellCwd: the run's project root or the
         // private workspace, then this run's own `cd`). The `cd` lives on the run's path object, so two runs of one
@@ -1672,7 +1860,19 @@
         const hostCwd = environment && typeof environment.workspaceRoot === 'function' && environmentBackendId !== 'local'
           ? environment.workspaceRoot(aid) : cwd;
         const shellDialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
-        const safetyDeny = remoteOwner ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P, dialect: shellDialect, isWin, env: commandEnvOf(environment, ownEnv, aid, ctx.surface) });
+        // StarNet's own hooks.json, by its resolved path (fix-sec2 F2): a project's own hooks.json is the project's
+        /* review2 #13 (the cheap part): Full Power skips this check, but not for a run that read outside content. On a
+           station without a key nothing seals hooks.json or hooks-allowed.json, so an approved command there could plant
+           an approved hook. A tainted Full Power command that names either file is refused like any other run's. The
+           check still reads only the plain spelling (cmd's ^, quote splits and built strings get around it); the seal is
+           what refuses a changed file on a keyed station. */
+        let shellTainted = false;
+        try { const a = ctx && ctx.connectorAuthority; shellTainted = !!(a && typeof a.taintedBy === 'function' && a.taintedBy()); } catch (_) { shellTainted = true; }
+        const authorityDeny = (remoteOwner && !shellTainted) ? null : authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin });
+        if (authorityDeny) throw new Error('refused: ' + authorityDeny);
+        if (remoteOwner && shellTainted && /hooks-allowed\.json/i.test(cmd))
+          throw new Error('refused: this run read outside content, so it cannot change StarNet\'s hook approvals (hooks-allowed.json)');
+        const safetyDeny = (remoteOwner || remoteFull) ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P, dialect: shellDialect, isWin, env: commandEnvOf(environment, ownEnv, aid, ctx.surface) });
         if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this command ' + safetyDeny.reason + '. StarNet task processes preserve the user\'s control of their computer; use browser.test_* for local UI/game verification.');
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
         const checkpoint = typeof ctx.checkpointMutation === 'function'
@@ -1737,7 +1937,10 @@
           }
           else if (pm.cwd && (remoteOwner || withinJail(P, pm.cwd, jailRoot))) paths.setShellCwd(pm.cwd);
           const exitCode = (pm.ec != null && !res.timedOut && !res.aborted) ? pm.ec : res.exitCode;
-          const note = res.timedOut ? ' — KILLED (timed out after ' + timeoutMs + 'ms)' : res.aborted ? ' — KILLED (aborted)' : '';
+          // over SSH nothing proves a kill: the receipt says what StarNet actually did to its own connection
+          const note = res.remoteBoundary
+            ? (res.timedOut ? ' — SSH connection closed at the ' + timeoutMs + 'ms timeout' : res.aborted ? ' — SSH connection closed (stopped)' : ' — SSH connection lost')
+            : res.timedOut ? ' — KILLED (timed out after ' + timeoutMs + 'ms)' : res.aborted ? ' — KILLED (aborted)' : '';
           /* HEAD AND TAIL (W1.7). A cut output kept only its first MAX_BYTES, and a build or test log ends where the error is.
              The same MAX_BYTES now holds the first 70% and the last 30% of the full capture, the gap marked in place (history-edit
              headTail). Cut AFTER redaction, so no key straddles the gap; a backend that hands back no full capture keeps the head. */
@@ -1762,6 +1965,17 @@
              the telemetry and the recovery policy all read a successful call. The tool contract is "THROW on error"
              (tool.js): the registry turns this into an isError result whose summary names the cause. The partial
              output and the `[exit -1 — KILLED …]` receipt are kept verbatim. A plain non-zero exit stays a RESULT. */
+          /* A REMOTE BOUNDARY IS NOT A KILL (2026-10-19 live proof). Over SSH, stopping or losing the local client proves
+             nothing about the remote process — the dropped command in the proof had FINISHED remotely while the agent was
+             told nothing ran. The backend names the boundary (environment.js REMOTE_UNCONFIRMED); it is an error whose
+             first line says the command started and its outcome is unknown, never "the host KILLED it". */
+          if (res.remoteBoundary) {
+            const head = 'REMOTE OUTCOME UNKNOWN: ' + res.remoteBoundary + '. Output captured before the connection ended:\n';
+            const lost = new Error(head + content);
+            lost.toolSummary = res.timedOut ? 'timeout · remote outcome unknown' : res.aborted ? 'cancelled · remote outcome unknown' : 'connection lost · remote outcome unknown';
+            if (fullContent) lost.fullContent = head + fullContent;
+            throw lost;
+          }
           if (res.timedOut || res.aborted) {
             const head = (res.timedOut
               ? 'TIMEOUT: the command did not finish within its ' + timeoutMs + 'ms timeout, so the host KILLED it (the whole process tree).'
@@ -1936,6 +2150,9 @@
        write still snapshotted. shell.bg.write now takes its own restore point of the agent workspace (the root the hook
        used; the backend's host mirror off the local backend) through ctx.checkpointMutation, after its input screen.
        Fail-open, like shell.exec's: a checkpoint is a safety net, never a gate on the write. */
+    // THE ASSEMBLED LINE (GHSA-2hpj #4): a pipe's partial lines (submit:false), per agent and process, so the line a
+    // later newline completes is screened whole, not part by part (input-lines.js; a pipe applies no line editing)
+    const bgTyped = (typeof require === 'function') ? require('./input-lines.js').makeInputLines({ editing: false }) : null;
     async function bgWriteCheckpoint(ctx, aid, backendId, jailRoot) {
       if (!ctx || typeof ctx.checkpointMutation !== 'function') return;
       const hostRoot = environment && typeof environment.workspaceRoot === 'function' && backendId && backendId !== 'local'
@@ -1970,6 +2187,7 @@
           const eofBackendId = environment ? (typeof environment.backendIdFor === 'function' ? environment.backendIdFor(aid) : environment.backendId) : null;
           await bgWriteCheckpoint(ctx, aid, eofBackendId, environment ? environment.ensureWorkspace(aid) : P.join(ROOT, aid));   // EOF can start the work too
           const c = await Promise.resolve(source && typeof source.closeBackgroundStdin === 'function' ? source.closeBackgroundStdin(aid, id) : bg.closeStdin(aid, id));
+          if (bgTyped) bgTyped.clear(aid + '\u0000' + id);   // stdin closed: no part of a line waits any more
           return { content: c.ok ? (c.alreadyClosed ? 'stdin for ' + id + ' was already closed.' : 'Closed stdin for ' + id + ' (EOF sent).') : ('Could not close stdin: ' + c.error), summary: c.ok ? 'eof' : 'not closed' };
         }
         const input = String((args && args.input) || '');
@@ -1982,8 +2200,20 @@
         const remoteOwner = unrestrictedHost(ctx);
         const risk = remoteOwner ? null : commandSafetyRisk(input, { cwd: jailRoot, fs: fs, pathMod: P, dialect: dialect, isWin: isWin });
         if (risk) throw new Error('refused [' + risk.kind + ']: this input ' + risk.reason + '. A line sent to a shell or REPL runs like a command, so it is screened the same way.');
+        // …and the WHOLE line it completes or extends, with what earlier submit:false writes sent (GHSA-2hpj #4)
+        const lineKey = aid + '\u0000' + id;
+        const plan = bgTyped ? bgTyped.plan(lineKey, input, args && args.submit) : null;
+        if (plan && !plan.ok && !remoteOwner) throw new Error('refused [input]: ' + plan.error);
+        if (plan && plan.ok && !remoteOwner) {
+          for (const line of bgTyped.texts(plan)) {
+            if (line === input) continue;   // screened just above
+            const whole = { risk: commandSafetyRisk(line, { cwd: jailRoot, fs: fs, pathMod: P, dialect: dialect, isWin: isWin }) };
+            if (whole.risk) throw new Error('refused [' + whole.risk.kind + ']: with what was already sent, this input makes the line "' + line.slice(0, 200) + (line.length > 200 ? '…' : '') + '", which ' + whole.risk.reason + '. A line sent to a shell or REPL runs like a command, so it is screened whole.');
+          }
+        }
         await bgWriteCheckpoint(ctx, aid, environmentBackendId, jailRoot);   // after the screen: a refused line snapshots nothing
         const r = await Promise.resolve(source ? source.writeBackground(aid, id, { input: input, submit: args && args.submit }) : bg.write(aid, id, { input: input, submit: args && args.submit }));
+        if (plan && r && r.ok) { if (plan.ok) bgTyped.commit(lineKey, plan); else bgTyped.clear(lineKey); }
         return {
           content: r.ok ? ('Sent ' + r.bytes + ' byte(s) to ' + id + '. Read what it printed with shell.bg.read.') : ('Could not write: ' + r.error),
           summary: r.ok ? 'wrote ' + r.bytes + 'b' : 'not written'
@@ -2036,10 +2266,10 @@
 
     return {
       execTool: execTool, bgStatusTool: bgStatusTool, bgReadTool: bgReadTool, bgWriteTool: bgWriteTool, bgKillTool: bgKillTool, bgWaitTool: bgWaitTool,
-      _internals: { escapesWorkspace: escapesWorkspace, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, killTree: killTree, safeAgentId: safeAgentId, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, unrestrictedHost: unrestrictedHost },
+      _internals: { escapesWorkspace: escapesWorkspace, authorityFileRisk: authorityFileRisk, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, killTree: killTree, safeAgentId: safeAgentId, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, unrestrictedHost: unrestrictedHost },
       register: function (reg) { reg.register(execTool); reg.register(bgStatusTool); reg.register(bgReadTool); reg.register(bgWriteTool); reg.register(bgKillTool); reg.register(bgWaitTool); return reg; }
     };
   }
 
-  return { makeShellTool: makeShellTool, runCommand: runCommand, escapesWorkspace: escapesWorkspace, FLOOR_RULES: FLOOR_RULES, FLOOR_FORMS: FLOOR_FORMS, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, safeAgentId: safeAgentId, buildMarkedCmd: buildMarkedCmd, parseMarker: parseMarker, withinJail: withinJail, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, runShellCwd: runShellCwd, unrestrictedHost: unrestrictedHost, sandboxRefusal: sandboxRefusal, commandEnvOf: commandEnvOf };
+  return { makeShellTool: makeShellTool, runCommand: runCommand, escapesWorkspace: escapesWorkspace, authorityFileRisk: authorityFileRisk, FLOOR_RULES: FLOOR_RULES, FLOOR_FORMS: FLOOR_FORMS, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, safeAgentId: safeAgentId, buildMarkedCmd: buildMarkedCmd, parseMarker: parseMarker, withinJail: withinJail, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, runShellCwd: runShellCwd, unrestrictedHost: unrestrictedHost, sandboxRefusal: sandboxRefusal, commandEnvOf: commandEnvOf };
 });

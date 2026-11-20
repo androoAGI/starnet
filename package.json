@@ -1,6 +1,6 @@
 {
   "name": "starnet-harness",
-  "version": "0.15.0",
+  "version": "0.15.4",
   "private": true,
   "description": "A local-first, gamified desktop harness for building and running real AI-agent teams.",
   "license": "MIT",
@@ -31,6 +31,7 @@
     "test:fast": "node scripts/timeout.mjs --label test:fast --timeout=3000000 -- npm run test:fast:raw",
     "test:fast:raw": "node scripts/run-fast-tests.mjs --deadline=2820000",
     "test": "npm run test:fast && npm run test:http",
+    "test:rules": "node scripts/test-rules.mjs",
     "website:stage": "node scripts/stage-website-deploy.mjs",
     "website:stage:check": "node scripts/stage-website-deploy.mjs --check",
     "start": "node sidecar/index.js",
@@ -177,6 +178,6 @@
   },
   "overrides": {
     "adm-zip": "0.6.1",
-    "sharp": "0.35.4"
+    "sharp": "0.35.5"
   }
 }

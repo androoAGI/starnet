@@ -36,7 +36,10 @@ function startProvider() {
         if (m) seen.parked = m[1];
         let call = null;
         if (results.length === 0) call = { id: 'brief', name: 'brief_proceed', args: { objective: 'page a large output back', deliverable: 'the middle marker', assumptions: ['The project root is already blessed'] } };
-        else if (results.length === 1) call = { id: 'big', name: 'shell_exec', args: { cmd: 'node -e "process.stdout.write(\'PARK_HEAD\\n\'+(\'x\'.repeat(99)+\'\\n\').repeat(750)+\'PARK_MIDDLE_MARKER\\n\'+(\'y\'.repeat(99)+\'\\n\').repeat(750)+\'PARK_TAIL\\n\')"' } };
+        // THE REACH FENCE (2026-11-08): this TRUSTED PROJECT agent is fenced even on Full Power, so its command meets the
+        // workspace text floor, which reads a quoted '\n' escape as a drive-root path; the newline is built instead.
+        // The output is byte-identical (the page offsets below still land on the marker).
+        else if (results.length === 1) call = { id: 'big', name: 'shell_exec', args: { cmd: 'node -e "const n=String.fromCharCode(10);process.stdout.write(\'PARK_HEAD\'+n+(\'x\'.repeat(99)+n).repeat(750)+\'PARK_MIDDLE_MARKER\'+n+(\'y\'.repeat(99)+n).repeat(750)+\'PARK_TAIL\'+n)"' } };
         // Replay the pointer EXACTLY as handed over — no normalizing, no guessing — first whole, then paged.
         else if (results.length === 2 && seen.parked) call = { id: 'readback', name: 'fs_read', args: { path: seen.parked } };
         else if (results.length === 3 && seen.parked) call = { id: 'page', name: 'fs_read', args: { path: seen.parked, offset: 74990, limit: 100 } };   // fs.read pages by CHARACTER: the marker sits at 75010
@@ -81,11 +84,14 @@ function startProvider() {
     fs.writeFileSync(path.join(fixture.workspace, 'permissions.allow.json'), JSON.stringify({ version: 1, allow: [grant], meta: { [grant]: { grantedAt: 1 } } }), 'utf8');
     fs.writeFileSync(path.join(fixture.workspace, 'projects.json'), JSON.stringify({ version: 1, projects: [{ root: path.resolve(projectRoot), displayPath: projectRoot, grantedAt: 1, lastTouchedAt: 1, isGitRepo: false }] }), 'utf8');
     await fixture.start();
-    const roster = await fixture.json('POST', '/api/roster', {
+    // Full Access is asked for by name (raise) and confirmed at the desk with the code this station printed (GHSA-2hpj #1),
+    // as the page does; a push that names no raise is held ask-first, and the run's shell_exec would wait on a card nobody answers
+    const roster = await fixture.deskJson('POST', '/api/roster', {
       updatedAt: 100,
-      agents: [{ agentId: 'park-agent', name: 'park-agent', system: 'Use the requested native tools and report only their receipts.', provider: 'openrouter', model: 'test/parked-output', approvalMode: 'full', executionProfile: 'trusted-project' }]
+      agents: [{ agentId: 'park-agent', name: 'park-agent', system: 'Use the requested native tools and report only their receipts.', provider: 'openrouter', model: 'test/parked-output', approvalMode: 'full', executionProfile: 'trusted-project' }],
+      raise: ['park-agent']
     });
-    A.eq(roster.status, 200, 'the real sidecar accepts the project test agent');
+    A.eq([roster.status, roster.body && roster.body.clamped], [200, undefined], 'the real sidecar accepts the project test agent, on Full Access');
 
     const response = await fixture.request('/api/run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

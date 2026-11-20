@@ -57,7 +57,11 @@
   // resurrected rows the Commander had deliberately removed. A deleted id lands here, rides
   // serialize()/init(), and adopt() refuses it unless the caller passes revive:true (a deliberate
   // human re-open, e.g. the OUTBOX crate's "review"). Bounded so the list can't grow unboundedly.
-  const MAX_TOMBS = 500;
+  // 20000, the sidecar's own bound (session-tombstones.js MAX_STREAMS; save-merge.js TOMBS_MAX mirrors this): at 500 a
+  // station that cleaned up thousands of routine sessions lost the oldest deletes, and every one still in the run list came
+  // back on the next boot (customer report 11-10: 72 removed routine sessions re-formed after a restart). A quiet routine
+  // run is no longer kept at all (drop(), autosessions.js), so it costs this list nothing.
+  const MAX_TOMBS = 20000;
   let tombs = [];       // string ids of deleted workstreams, oldest first
   // FORGOTTEN SESSIONS (qa/bugs/3e926b6a): the subset the Commander deleted AS A CONVERSATION (the rail's Delete, and
   // station.control session.delete, which asks them first) — del(id, { forget: true }). It rides the save as
@@ -560,6 +564,19 @@
     for (const k of ws.filter(x => x.worker === true && x.parentStreamId === id)) del(k.id, opts);
     return true;
   }
+  /* DROP a record that never held anything worth keeping — a routine run that said nothing (autosessions.js isQuietSession).
+     Unlike del() it leaves NO tombstone: nothing was deleted, the record is simply not kept, and the seams that could mint it
+     again (cron backfill) refuse a quiet run on their own. General and the open session are never dropped. */
+  function drop(id) {
+    if (!id || id === generalId || id === activeId) return false;
+    const i = ws.findIndex(w => w.id === id);
+    if (i < 0) return false;
+    const w = ws[i];
+    ws.splice(i, 1);
+    dropSeals(id);
+    if (w.worker) delegatedAgents = null;
+    return true;
+  }
   // DOSSIER › DELETE AGENT support: drop every (non-General) stream bound to a now-deleted agent so the rail
   // can't reopen a stream with no agent behind it. General is never bound to a specialist, so it's untouched;
   // if the active stream was one of the removed, activeId falls back to General (via del). Returns the count.
@@ -570,6 +587,86 @@
     // a worker's thread is the asking conversation's record of that work (its card reads it): it stays
     for (const w of ws.slice()) { if (w.conversationMode !== 'group' && w.id !== generalId && w.worker !== true && w.agentId === aid && del(w.id)) n++; }
     return n;
+  }
+
+  /* ROUTINE RUNS ARE RECEIPTS, NOT CONVERSATIONS (customer report 2026-11-08, macOS 0.15.0). Every routine fire became a
+     'cron-<runId>' session in the window save (autosessions.js), so a routine that fires often filled the browser's storage:
+     10,000 script checks were 10,000 records beside 71 conversations, and the storage warning kept coming back. Each fire's
+     transcript stays on the station, its routine's RUN HISTORY lists it, and OPEN there brings its session back (ReturnStore
+     openWork), so the window save keeps only the newest ROUTINE_KEEP fires of each routine.
+     A routine session the Commander made their own is never pruned: one they spoke in (a run of theirs is in runIds, or a row
+     they typed that never started a run), pinned, renamed, turned in, anchored to a project, holding deliverables or a goal, a
+     group chat, the open one, or one the caller names in `keep` (a run still going). Nothing else is ever touched: General, an
+     ordinary conversation, a worker's thread of a kept session. A pruned session is not a delete: no tombstone (the boot
+     backfill keeps to the same newest-fires rule instead, autosessions.js), nothing forgotten, its transcript stays on the
+     station. Its delegated workers' threads were that run's record: they go with it. -> the pruned ids
+     A FIRE STILL WAITING ON THE COMMANDER IS NO RECEIPT YET (review R56-1-D2, stabilization plan C0-5). A fire that failed, asked a
+     question or did not finish, and that the Commander has not opened, is a NEEDS YOU row only while its session is here
+     (needsyou.js reads it from the save): the keep-10 dropped it as soon as ten newer fires ran (an hourly routine that failed once
+     overnight and succeeded after), with no word. Such a fire is never pruned by the newest-ROUTINE_KEEP rule; opening it makes it
+     a receipt again. So that a routine failing on every fire (a site check during an outage, a fire the spend check pauses until
+     COUNT AS) cannot refill the save the 11-08 report emptied, each routine keeps at most its newest ROUTINE_KEEP such fires past
+     its newest ROUTINE_KEEP: an older one goes only while ROUTINE_KEEP newer unopened ones of the same routine are in NEEDS YOU. */
+  const ROUTINE_KEEP = 10;
+  const CRON_PREFIX = 'cron-';
+  // the run-outcome resolver (a browser global: runoutcome.js loads first; the sibling module under node)
+  function runOutcomeApi() {
+    if (typeof RunOutcome !== 'undefined' && RunOutcome && RunOutcome.ofWord) return RunOutcome;
+    if (typeof module !== 'undefined' && module.exports && typeof require === 'function') { try { return require('./runoutcome.js'); } catch (_) { return null; } }
+    return null;
+  }
+  // the NEEDS YOU routine row's own test (needsyou.js items): unread, and its fire failed (lastRunOk false) or ended with no verdict on
+  // an outcome word that is neither a success nor a stop (asked, cut short, a limit, refused, held: autosessions recordOutcome)
+  function awaitsCommander(w) {
+    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || !isUnread(w)) return false;
+    if (w.lastRunOk === false) return true;
+    if (w.lastRunOk != null || !w.lastRunReason) return false;
+    const R = runOutcomeApi();
+    if (!R) return String(w.lastRunReason) !== 'stopped';   // no resolver: keep it (a kept session is never a loss)
+    const kind = R.ofWord(w.lastRunReason).outcome;
+    return !!kind && kind !== 'stopped' && kind !== 'succeeded';
+  }
+  function isRoutineReceipt(w) {
+    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId) return false;
+    const auto = automationOf(w);
+    if (!auto || auto.kind !== 'routine') return false;
+    if (w.pinned || w.titleAuto === false || w.lane === 'shipped' || w.projectRoot || w.worker === true || w.parentStreamId) return false;
+    if (w.conversationMode === 'group' || w.goalLoop || w.pendingJoin || (Array.isArray(w.deliverables) && w.deliverables.length)) return false;
+    const runId = w.id.slice(CRON_PREFIX.length), fireTurn = TurnKinds && TurnKinds.runTurnId ? TurnKinds.runTurnId(runId) : '';
+    if ((Array.isArray(w.runIds) ? w.runIds : []).some(r => r !== runId && r !== w.id)) return false;   // a run of the Commander's
+    // a row the Commander typed that never started a run: no run of its own, no station row id, not the fire's seed
+    return !(Array.isArray(w.history) ? w.history : []).some(m => m && m.role === 'user' && !m.sourceRunId && !m.rowId && !(fireTurn && m.turnId === fireTurn));
+  }
+  function pruneRoutineSessions(opts) {
+    opts = opts || {};
+    const per = Number.isInteger(opts.perRoutine) && opts.perRoutine > 0 ? opts.perRoutine : ROUTINE_KEEP;
+    const keep = new Set(Array.isArray(opts.keep) ? opts.keep.map(String) : []);
+    const groups = new Map();
+    for (const w of ws) {
+      const auto = String(w.id).indexOf(CRON_PREFIX) === 0 ? automationOf(w) : null;
+      if (!auto || auto.kind !== 'routine') continue;
+      const key = auto.id || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(w);
+    }
+    const out = [];
+    groups.forEach(rows => {
+      if (rows.length <= per) return;
+      const newest = rows.slice().sort((a, b) => (+b.lastActiveAt || +b.createdAt || 0) - (+a.lastActiveAt || +a.createdAt || 0));
+      let waiting = 0;   // R56-1-D2 (header): the unopened fires that did not succeed, past the newest `per`, newest first
+      for (const w of newest.slice(per)) {
+        if (keep.has(w.id) || !isRoutineReceipt(w)) continue;
+        if (awaitsCommander(w) && waiting++ < per) continue;
+        out.push(w.id);
+      }
+    });
+    if (!out.length) return out;
+    const gone = new Set(out);
+    for (let grew = true; grew;) { grew = false; for (const w of ws) if (w.worker === true && !gone.has(w.id) && gone.has(w.parentStreamId)) { gone.add(w.id); grew = true; } }
+    for (let i = ws.length - 1; i >= 0; i--) if (gone.has(ws[i].id)) ws.splice(i, 1);
+    gone.forEach(id => dropSeals(id));
+    delegatedAgents = null;
+    return out;
   }
 
   // ---------- goal steps (org P29-sys wiring) ----------
@@ -1133,7 +1230,8 @@
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
     create, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
-    switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
+    switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
+    pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,
     finalDeliveryText, appendRun, noteRunEnd, recordDeliverable, knownDeliverable, addCost, costOf, noteModel, modelOf,
     // the rail's INBOX row reads these directly: the same sys/hidden/internal filter search and

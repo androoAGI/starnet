@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "fa8707535bca206feb7a0964035ac9a4335fc643",
-    "pathSetSha256": "e55432d695d8c80a72dd47d641ada397f708f08c9f9234ab0134f16e1dbb63dc",
+    "sourceCommit": "26885aad6873abc93f71bba0bafb56068d16afe4",
+    "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
         "path": "INSTALL.md",
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 27522,
-        "sha256": "5703898987b77082aff593a3558c3ba4e87b881eb737b05cbca84f60adbc6c3f"
+        "bytes": 4144,
+        "sha256": "494f60a4519c00ab5d21f5ff41984183c544436e38e125fb97a51b46927ba281"
       },
       {
         "path": "TERMS.md",
@@ -153,8 +153,8 @@
       },
       {
         "path": "frontend/agent-station-demo.html",
-        "bytes": 87641,
-        "sha256": "2dc526c93b817221fb049cef200b5c93ac23358e0d01040b43640275baaa903c"
+        "bytes": 87455,
+        "sha256": "16c495d29b3312ccee69678a7483d3adaa82b24310455aad44ead566060cce0d"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 488335,
-        "sha256": "73d50ce33c9ccd089b866dc70d5e51bef2846a609455183c2fbe788ecedee3be"
+        "bytes": 523969,
+        "sha256": "17feb2aa3ddb783cef27ff9c16e9395940b5e478215825048b03cab9057983d4"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -278,8 +278,8 @@
       },
       {
         "path": "frontend/app/autosessions.js",
-        "bytes": 37956,
-        "sha256": "aed2487a7bca6785870414f29b43eb0173ca5cc9e74f430a36c0219675057fc1"
+        "bytes": 48943,
+        "sha256": "01ac898e0524db705d27c5b54c3325b5ecf416f30d0059673de65064fe04a499"
       },
       {
         "path": "frontend/app/backdrop-bake-worker.js",
@@ -338,8 +338,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 756948,
-        "sha256": "8005975e2529784d4c906d69b1d145ebaa65df5c738e562a4222b1b5fcf11cc9"
+        "bytes": 757187,
+        "sha256": "1732d675dd54b421acaab8b9352133b82a8904d701acd50c5fa28677e8145f26"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 951772,
-        "sha256": "833ca737e9f690e9d17b68ebf73419117e77b0c52bc04537cce9fe85b535acdb"
+        "bytes": 959574,
+        "sha256": "04fa2093742896829b846994f916293fe8e1c93020ddc9f2b4124dc883ab2731"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -368,8 +368,8 @@
       },
       {
         "path": "frontend/app/classify.js",
-        "bytes": 9398,
-        "sha256": "6e54329df75fae0fa62f0902d316733a122ee0f446d15fc1615e794eb1087049"
+        "bytes": 23102,
+        "sha256": "797c9e8e4a245116c3cd7fa13d077da8f4bfb89c77ba8523c3140239a2054f99"
       },
       {
         "path": "frontend/app/cloudsave.js",
@@ -443,8 +443,8 @@
       },
       {
         "path": "frontend/app/data-shim.js",
-        "bytes": 6561,
-        "sha256": "8f51947e2fa30ce5f10682c540e695ad7ebb3da33adf66cd29e877d156308984"
+        "bytes": 6665,
+        "sha256": "30ffe1b9903690cb58160cab46036339f24dd6d8cce7161b31c50f19131db007"
       },
       {
         "path": "frontend/app/datareset.js",
@@ -453,8 +453,8 @@
       },
       {
         "path": "frontend/app/delegated.js",
-        "bytes": 56523,
-        "sha256": "c774155cd83a335e57cc71a4eff69adb44132cfa7239166feab83e75ca079d90"
+        "bytes": 57421,
+        "sha256": "d7c63555ce38b1427617a903dc47509fff268fe182bec0abf5547293000cf80a"
       },
       {
         "path": "frontend/app/deliverables.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 116441,
-        "sha256": "f1d57f2b8a293a969f36f95487e195c4df636de712a4302ff49fb1dc1a1a8bf4"
+        "bytes": 122505,
+        "sha256": "885035ceecfca378a6a4241a3f92e08af99b58843a6f9b424284aefdd1584511"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -578,13 +578,13 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 124309,
-        "sha256": "8c893bfecae4d043d34753077650ca3e9069b29f0653ebef42974ecd8bcfdad9"
+        "bytes": 123922,
+        "sha256": "14158415c50d8101cf057e595a085c4ef448d753b17c9bf93967198824a46a62"
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 154637,
-        "sha256": "36768c9866104a28ac25b25d5cdc7f7d4879f869c67f97bccdef3e06a6183afd"
+        "bytes": 169723,
+        "sha256": "9459c9d90eca0f6e95f26253ecce129313a7cbe5c8c7b442c866aa4775cf9fea"
       },
       {
         "path": "frontend/app/hint.js",
@@ -593,8 +593,8 @@
       },
       {
         "path": "frontend/app/historyfit.js",
-        "bytes": 8916,
-        "sha256": "d854260e01be82f04936a260526f4c1f712d2fca0a0d077e24bf95d55f99c280"
+        "bytes": 12582,
+        "sha256": "64485bb2cb7a80f7180e083fe860d23148558b90956f44b9c465604c2fb5c456"
       },
       {
         "path": "frontend/app/historyref.js",
@@ -692,6 +692,11 @@
         "sha256": "6853ab949dabc929d6816d69420cc34bf0c877cfdb0bfb71436d3b6b5abbba04"
       },
       {
+        "path": "frontend/app/litefx.js",
+        "bytes": 10516,
+        "sha256": "7f2236799a45a9473c833c755b3b5eedfef7d5d48d4259507bb6c741311744ef"
+      },
+      {
         "path": "frontend/app/logoclip.js",
         "bytes": 4016,
         "sha256": "8fb9d2499e5f46c71631eaa8b1a6422abfafe3dcf3caa07bdd94baf18e8dfb34"
@@ -733,13 +738,13 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 57397,
-        "sha256": "d4d5dc6f34efd03917e8d9c6556d10ea7692deec673a7783cc9b56b6e70bf337"
+        "bytes": 58925,
+        "sha256": "f6e959e4874b2fcb0d44cd34a46b27bce4663e2b9cbfed51ce79d1d616ed80c1"
       },
       {
         "path": "frontend/app/modelpicker.js",
-        "bytes": 9728,
-        "sha256": "9078576dc99764231f41ee3057c5069ef8117520eb34231338782462a2839e7d"
+        "bytes": 13712,
+        "sha256": "b79bd65ff90c427545a811e4f9fb1bebb9b67d3788b9ed08ff105aed129331f9"
       },
       {
         "path": "frontend/app/navdock.js",
@@ -748,8 +753,8 @@
       },
       {
         "path": "frontend/app/needsyou.js",
-        "bytes": 50854,
-        "sha256": "1209a348e2c09f73ab503d6c07ac9b10c797149e8879dd216925a555ed4c1759"
+        "bytes": 52415,
+        "sha256": "dc9d28fa40370e10fae68242962e5ab1ad209e9ebd9f5559a9b684b4938ee91e"
       },
       {
         "path": "frontend/app/nightnudge.js",
@@ -778,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 8128,
-        "sha256": "dd50de83fbe620e1f7070e108139e65836568b0afbca7afba94f6d4d1e0b2e65"
+        "bytes": 8272,
+        "sha256": "09e7caa848e8796312f1d752a917775edada0f0acf891b526480631c82de7d3a"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -793,8 +798,8 @@
       },
       {
         "path": "frontend/app/permissionsstore.js",
-        "bytes": 10220,
-        "sha256": "f175dcf29a0ec5cf98602ab3b8c6590e5c6a08956c536012ad32f73dfe2d3dd2"
+        "bytes": 10617,
+        "sha256": "3f008b5dc7e0c35772021cd973bd14bc5cf3d2526eec8826d35142005e277f90"
       },
       {
         "path": "frontend/app/personas.js",
@@ -938,8 +943,8 @@
       },
       {
         "path": "frontend/app/provider-registry.js",
-        "bytes": 33240,
-        "sha256": "cb718141b1dd4376aa772164bef80df56241da5e1fd4211bbacc222224eb9e6d"
+        "bytes": 34595,
+        "sha256": "e314531d173e8cbc14963670e792e8c52533a57a9b8113eda7a1a13f17793316"
       },
       {
         "path": "frontend/app/qr.js",
@@ -1093,8 +1098,8 @@
       },
       {
         "path": "frontend/app/remote-devices.js",
-        "bytes": 10379,
-        "sha256": "f87378c13599a8d94271e3e592130e7703054f90b5e579cc19b187daa220bf0c"
+        "bytes": 11222,
+        "sha256": "423b1161e404f9a37c4f4e2d476c95c952f51c899383ad6137fcc2447c4656f5"
       },
       {
         "path": "frontend/app/remotesessions.js",
@@ -1133,8 +1138,8 @@
       },
       {
         "path": "frontend/app/runoutcome.js",
-        "bytes": 22825,
-        "sha256": "59d1c185c822edc603f80d107243df326c38c8f65530f4c2d4baf9adf55c204e"
+        "bytes": 27603,
+        "sha256": "65edd5bc5818906b325fe49445d6de971311e4d2ef248fb2106e5a53edef0c85"
       },
       {
         "path": "frontend/app/save.js",
@@ -1188,8 +1193,8 @@
       },
       {
         "path": "frontend/app/slaglog.js",
-        "bytes": 11121,
-        "sha256": "ff5c6277f968545ab5bd8fbb36a8ad6bcd26d152577b62c74846becb0285ebe2"
+        "bytes": 11573,
+        "sha256": "b5064fd2103021bce032da8b4512dd805c1d6f162e17a1b8aeaaafd1accca92f"
       },
       {
         "path": "frontend/app/spacebg.js",
@@ -1228,8 +1233,8 @@
       },
       {
         "path": "frontend/app/stationcommands.js",
-        "bytes": 113075,
-        "sha256": "dcd487e3a70d7173cdef4028be1dc26a1d8250bfeef6726bcb19baf66c66c468"
+        "bytes": 114327,
+        "sha256": "dae59e8fbe5ff2104e67f0aff01bc885e6b884a638dc68d25ab1adba1ca6a4cd"
       },
       {
         "path": "frontend/app/stationdesign.js",
@@ -1253,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1010099,
-        "sha256": "590852ea8b27ddf369e75ee50177b2aa898db19cf555b920e7e2baa7983199b5"
+        "bytes": 1018254,
+        "sha256": "9e43afa2238d1a357c9b60768493bf2ae5fb79e6e823f0efd446101042812895"
       },
       {
         "path": "frontend/app/steering-message.js",
@@ -1285,11 +1290,6 @@
         "path": "frontend/app/systems.js",
         "bytes": 16283,
         "sha256": "b2f369e9c8f291bb64e1508eaf8ed0a7d433b07694db4460267e754b3ce2f4e0"
-      },
-      {
-        "path": "frontend/app/tailfloor.js",
-        "bytes": 7402,
-        "sha256": "30b6ab18441118bad5a39afbbbead83ef7bab8c639dd7bdda08728ac0eef48e1"
       },
       {
         "path": "frontend/app/taskconversation.js",
@@ -1388,8 +1388,8 @@
       },
       {
         "path": "frontend/app/updates.js",
-        "bytes": 35707,
-        "sha256": "c1351c5cd149f616a6f8ca76e04f648f2adbb8c93d357da77dc3c5f20c347f24"
+        "bytes": 36552,
+        "sha256": "aa7cef3904a1803899504eb30d2bafd8436cb2bf33ae066a99754e07ae56bb1e"
       },
       {
         "path": "frontend/app/userprops.js",
@@ -1408,8 +1408,8 @@
       },
       {
         "path": "frontend/app/voice-live.js",
-        "bytes": 109678,
-        "sha256": "a84d5b2499b84fc7b4767c816de262f2ccdda46e1305639066783627e76c9605"
+        "bytes": 110148,
+        "sha256": "664e569ba969f307e230d5f73d0832c971ec6d47ba7cc9691bb26f0734789f40"
       },
       {
         "path": "frontend/app/voice-state.js",
@@ -1463,8 +1463,8 @@
       },
       {
         "path": "frontend/app/windows/loops.js",
-        "bytes": 54464,
-        "sha256": "b38c1489e689403a345f16b54a56a29258d86e76f55d8e869fe5ceb53e1412cb"
+        "bytes": 55028,
+        "sha256": "51a7f61f1f3997f527febc044ad4c86128741f0703911c9fa94770d98f81c060"
       },
       {
         "path": "frontend/app/windows/messaging.js",
@@ -1483,8 +1483,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 84973,
-        "sha256": "863ed7f2283b4638b972d2a073d330bc051d692300504bec33fb17a0df7a9d92"
+        "bytes": 88966,
+        "sha256": "e65234bf99399cd7eb8333a48b78e5e408fbb75708f57415a7cddbe1b6a1426b"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -1543,8 +1543,8 @@
       },
       {
         "path": "frontend/app/workstreams.js",
-        "bytes": 78652,
-        "sha256": "941006836e9db589ce490c6abfb00eb38b7b0a6ceab7a350945d23c56ed7c8f4"
+        "bytes": 85951,
+        "sha256": "8e2e37416ec7970d2cc78d978b7ff613fc9c2b093ff3a99402eb6dcc50e98e62"
       },
       {
         "path": "frontend/app/workview.js",
@@ -1553,8 +1553,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 979688,
-        "sha256": "6a227492519f81b420e98224ea3ba23d6cf3c9c25ec09f5d1b27c3fa60c6b922"
+        "bytes": 980430,
+        "sha256": "5d32703503338bc6661b81b14a4f77dd3664af287fb1a1a5a3031555cf957c8f"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1628,8 +1628,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 441207,
-        "sha256": "deb9fb5a1eedd8ac3d82589e3997814aa6351a8dde92ea0ae42a43ef297a6a62"
+        "bytes": 440591,
+        "sha256": "f5649312e9f7ee0002f6150977b45a365342c562223f10af812408ce9dfff024"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1693,8 +1693,8 @@
       },
       {
         "path": "frontend/css/glass-demo.css",
-        "bytes": 37104,
-        "sha256": "4fba9dcc07fd9fcfc75cd2f41824916430eeab2c05a555476f24624183b61a30"
+        "bytes": 37485,
+        "sha256": "c5f7e0cda0711741025fdd990ae883cca54b3c7b4c333bab9a20f8e1f30c6d39"
       },
       {
         "path": "frontend/css/hudmode.css",
@@ -1710,6 +1710,11 @@
         "path": "frontend/css/linewatch.css",
         "bytes": 4651,
         "sha256": "105d573bee7c2f2995afe2b674f785f6cee2df824de1967dd492f8a10ba17e0c"
+      },
+      {
+        "path": "frontend/css/litefx.css",
+        "bytes": 1846,
+        "sha256": "5faabc44394f604983d6af69a52bec3b3fbbb72271de29dc33e9e1123483c700"
       },
       {
         "path": "frontend/css/marketplace.css",
@@ -1838,8 +1843,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 379070,
-        "sha256": "59eff617adf63ca7c9118035e0496e62255e63003cad784c81db70e56dc4b82a"
+        "bytes": 380313,
+        "sha256": "79dd11579d8be62440fb11e821e017823c076e0cf3a06b8a8e385c83c7c9456e"
       },
       {
         "path": "frontend/css/warroom.css",
@@ -1918,8 +1923,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 101806,
-        "sha256": "bc8c40df018ce96dcc0f07308e0d6b438f36a2ec719a658370b446c6cdca73a5"
+        "bytes": 102042,
+        "sha256": "f10cc9b2ae872870a38b4ad3e95ee5fa527fb3f9b81e12aad035c781f4d4e3dd"
       },
       {
         "path": "frontend/js/arcade.js",

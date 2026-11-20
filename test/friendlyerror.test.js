@@ -97,6 +97,30 @@ for (const raw of [
   A.ok(/credit/i.test(v.userMessage) && /AI & MODELS/.test(v.userMessage), 'the message names the credit problem and the AI & MODELS door (the same one the button opens)');
 }
 
+// ---- #182: the StarNet relay's own refusal is StarNet credit, never a provider's billing; the held case and the empty one say different first steps ----
+// (the 0.15.1 split, faf373922: an empty wallet's first advice is to top up; the held refusal's is to try again as calls end)
+{
+  // the admit refusal (the relay names this call's hold): part of the balance may be held by open calls, so waiting comes first
+  const relay = 'StarNet http 402 - insufficient StarNet credits: this call holds up to $0.4200 while it runs and the balance available is $0.0000 (requires more credits, or fewer max_tokens)';
+  const v = friendlyError(relay);
+  A.eq([v.kind, v.action, v.retryable], ['managed_credit_short', 'store', true], 'the held refusal is its own kind, with the STORE door, and can go through later');
+  A.ok(!/provider account/i.test(v.userMessage), 'it never calls StarNet credit a provider account: ' + v.userMessage);
+  A.ok(/held by calls that haven.t finished/.test(v.userMessage) && /nothing was charged/.test(v.userMessage), 'it says part of the balance can be held by open calls, and that nothing was charged');
+  A.ok(v.userMessage.indexOf('try again in a few minutes') >= 0 && v.userMessage.indexOf('try again') < v.userMessage.indexOf('top up'), 'its first advice is to try again in a few minutes, a top-up second: ' + v.userMessage);
+  A.ok(/low/.test(v.userMessage) && /top up/.test(v.userMessage), 'and it still names the top-up for a low balance');
+  A.ok(/comes back as they end/.test(v.userMessage) && !/on its own/.test(v.userMessage), 'the held credit comes back as calls end, never promised "on its own": ' + v.userMessage);
+  // the same refusal with the affordable budget the station's one low-credit retry reads
+  A.eq(friendlyError(relay + ' — can only afford 600 max_tokens').kind, 'managed_credit_short', 'the held refusal with its affordable budget too');
+  // the bare refusal (the relay found nothing free to spend: an empty wallet): the first advice is to top up, never "try again in a few minutes"
+  for (const bare of ['insufficient StarNet credits', 'StarNet http 402 - insufficient StarNet credits']) {
+    const e = friendlyError(bare);
+    A.eq([e.kind, e.action, e.retryable], ['managed_credit_empty', 'store', false], 'the bare relay refusal is the empty-wallet kind, with the STORE door (' + bare + ')');
+    const first = e.userMessage.split(/(?<=[.;])\s/)[1] || '';
+    A.ok(/^Top up under SETTINGS → AI & MODELS/.test(first), 'its first advice is to top up: ' + e.userMessage);
+    A.ok(!/try again in a few minutes|provider account/i.test(e.userMessage) && /nothing was charged/.test(e.userMessage), 'it never says wait a few minutes or a provider account, and says nothing was charged: ' + e.userMessage);
+  }
+  A.eq(friendlyError('http 402 - Insufficient credits on your OpenAI account').kind, 'billing', 'a provider\'s own 402 is still billing');
+}
 // ---- a FAILED balance check is not an empty wallet (customer report 2026-10-06: told to top up holding $79.24) ----
 {
   const v = friendlyError('Managed credits are unavailable right now — the credits service did not answer (try again, or use your own provider key).');
@@ -720,6 +744,59 @@ const wrongServerCase = (async () => {
     // a refusal that quotes no model still reads as the account refusing it
     A.ok(/won't run this model/.test(F.friendlyError(new Error('codex http 400 — The model is not supported when using Codex with a ChatGPT account.')).userMessage),
       half + ': an unnamed model still gets the account copy');
+  }
+}
+
+/* THE HELD-END SENTENCE IS FOR THE HELD END ONLY (ops-1115 lane T3s, attack A4-F5). The loop's own message "Work is
+   incomplete: <tool names> was/were held by the Task Brief gate and never ran." gets its plain sentence from the sidecar
+   copy, the browser copy and the website mirror, in the same words. Red on 8ca33b1a6: an error that only QUOTED the phrase
+   (a provider 400 echoing the transcript) lost its own explanation to that sentence, and free text in the name slot was
+   copied into it ("your payment and the refund of $500 never ran, so that call changed nothing"). Both halves are driven:
+   the node delegate and the browser ladder real users run, from the page tree and from the mirror. The kinds and headlines
+   pinned for the quoting messages are the ones 180b4060a (before the lanes) gave them. */
+{
+  const vm = require('vm');
+  const fs4 = require('fs');
+  const path4 = require('path');
+  const StopReason = require('../sidecar/stop-reason.js');
+  const inBrowser = (rel) => {
+    const sandbox = { console };
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(fs4.readFileSync(path4.join(__dirname, '..', rel), 'utf8') + '\nthis.__F = Friendly;', sandbox, { filename: rel });
+    return sandbox.__F;
+  };
+  const COPIES = [
+    ['NODE page', require('../frontend/app/friendlyerror.js')], ['NODE mirror', require('../website/app/app/friendlyerror.js')],
+    ['BROWSER page', inBrowser('frontend/app/friendlyerror.js')], ['BROWSER mirror', inBrowser('website/app/app/friendlyerror.js')]
+  ];
+  const ONE = 'Work is incomplete: fs_write was held by the Task Brief gate and never ran.';
+  const TWO = 'Work is incomplete: fs_write, shell_exec were held by the Task Brief gate and never ran.';
+  const ONE_SAYS = 'The agent stopped before finishing: fs_write never ran, so that call changed nothing. It was held until the task brief was settled, and the agent ended without making it again. Say "continue" to have the agent make it now, or say what to do instead.';
+  const TWO_SAYS = 'The agent stopped before finishing: fs_write, shell_exec never ran, so those calls changed nothing. They were held until the task brief was settled, and the agent ended without making them again. Say "continue" to have the agent make them now, or say what to do instead.';
+  A.eq([StopReason.explainStop(ONE), StopReason.explainStop(TWO)], [{ kind: 'incomplete_work', text: ONE_SAYS }, { kind: 'incomplete_work', text: TWO_SAYS }], 'SIDECAR: the exact held end gets its sentence');
+  const PROVIDER_400 = 'OpenRouter 400: {"error":{"message":"Invalid request: messages[14].content: \\"' + ONE + '\\" exceeds the context window of 8000 tokens"}}';
+  const RATE_LIMIT = 'Rate limited (429). Work is incomplete: your payment and the refund of $500 was held by the Task Brief gate and never ran';
+  const FREE_TEXT = 'Work is incomplete: your payment and the refund of $500 was held by the Task Brief gate and never ran.';
+  for (const m of [PROVIDER_400, RATE_LIMIT, FREE_TEXT]) A.eq(StopReason.explainStop(m), null, 'SIDECAR: not the held end, so no sentence from this table (the raw text goes out, as before the lanes): ' + m.slice(0, 50));
+  for (const [half, F] of COPIES) {
+    for (const [msg, says] of [[ONE, ONE_SAYS], [TWO, TWO_SAYS]]) {
+      const v = F.friendlyError(msg, null, {}), c = F.friendlyError(msg, null, { engineAlive: true, code: 'incomplete_work' });
+      A.eq([v.kind, v.userMessage, v.raw], ['incomplete_work', says, msg], half + ': the exact held end leads with its own sentence and keeps the raw line');
+      A.eq(c.userMessage, says, half + ': the same on the coded path');
+    }
+    const p = F.friendlyError(PROVIDER_400, null, {});
+    A.eq([p.kind, p.userMessage], ['context_overflow', 'This conversation got too long for the model — start a fresh chat or shorten it.'],
+      half + ': a provider 400 that echoes the phrase keeps its own explanation');
+    const r = F.friendlyError(RATE_LIMIT, null, {});
+    A.eq([r.kind, r.userMessage], ['rate_limit', 'The model provider is busy (too many requests) — wait a few seconds and try again.'],
+      half + ': a rate-limit text that carries the phrase keeps its own explanation');
+    const f = F.friendlyError(FREE_TEXT, null, {});
+    A.eq([f.kind, f.userMessage], ['unknown', 'Something went wrong on that turn — try again.'], half + ': free text in the name slot does not match');
+    A.eq(F.explainStop(FREE_TEXT), null, half + ': ...in the table itself');
+    for (const m of [PROVIDER_400, RATE_LIMIT, FREE_TEXT]) {
+      A.ok(!/payment|never ran, so/.test(F.friendlyError(m, null, { code: 'incomplete_work' }).userMessage), half + ': nothing from a quoting message is copied into a host sentence on the coded path');
+    }
   }
 }
 

@@ -56,7 +56,14 @@ const Harness = (() => {
      you have paid for another turn, which is most of what "it never works" felt like. The stored value
      is a real past measurement, it is only ever used to produce a tilde-marked projection, and the very
      next turn overwrites it — so a system-prompt or toolset change (which does move the overhead)
-     self-corrects on first use rather than persisting a lie. */
+     self-corrects on first use rather than persisting a lie.
+
+     ⛔ BUT ONLY A PLAUSIBLE ONE (user report 2026-11-19, the CTX lockout). "The next turn overwrites it" fails
+     when the projection itself stops the next turn: the composer refuses a send at 90%, so an oversized fit made
+     every new chat on that agent + model read full, /new could not escape (the fit is per model, not per chat),
+     and no run ever came to correct it. An overhead of half the run's window or more is not a per-request
+     constant (the sidecar folds a run at ~65% of it): plausibleOverhead refuses to learn one, and contextState
+     refuses to project from one already stored. ctx-overhead-selflock.test.js pins both. */
   const LS_OVERHEAD = 'starnet.ctx.overhead';
   const OVERHEAD_MAX = 40;   // bounded: a few models per provider, never an unbounded localStorage row
   // Each entry is CtxGauge.calibrate's { overhead } fit. A stored entry that is not a usable fit is
@@ -76,6 +83,16 @@ const Harness = (() => {
     } catch (_) {}
     return out;
   })();
+  // the share of the run's window past which a learned overhead is an artefact, never a harness floor
+  const OVERHEAD_MAX_SHARE = 0.5;
+  // is this { overhead } fit something a request on `model` could really carry every time? An unknown window
+  // (0) has no ceiling to judge against, and the gauge shows no fill without one anyway.
+  function plausibleOverhead(cal, model) {
+    if (!cal || !(cal.overhead >= 0)) return false;
+    const limit = contextLimitOf(model) || 0, run = runWindowOf(model) || 0;
+    const win = (run > 0 && (!limit || run < limit)) ? run : limit;
+    return !win || cal.overhead < win * OVERHEAD_MAX_SHARE;
+  }
   function rememberOverhead(key, cal) {
     if (!cal) return;
     overheadByModel[key] = cal; contextRev++;
@@ -103,10 +120,15 @@ const Harness = (() => {
 
   /* Register the conversation a run belongs to, plus our estimate of the messages it was given.
      Called by chat() the moment it latches a runId, so the bus fold below can attribute the run's
-     cost events to the right conversation and calibrate the overhead against what we actually sent. */
-  function registerRun(runId, agentId, streamId, messages) {
+     cost events to the right conversation and calibrate the overhead against what we actually sent.
+     step: the run start's windowStep, from a station that steps a long chat's window (historyfit.js stepStart): it sent
+     step.delta more dialogue tokens than this page posted (fewer when negative), by this page's own ruler. The overhead
+     fit and the next send's budget count what was sent. A station that does not step never sends one. */
+  function registerRun(runId, agentId, streamId, messages, step) {
     if (!runId) return;
     runConv[runId] = { key: convKey(agentId, streamId), sentEstimate: estOf(messages), calibrated: false, agentId: String(agentId || 'agent') };
+    const stepDelta = step && Number.isFinite(step.delta) ? Math.round(step.delta) : 0;
+    if (stepDelta) runConv[runId].stepDelta = stepDelta;
     contextRev++;
   }
 
@@ -130,7 +152,10 @@ const Harness = (() => {
        instead would have inflated the overhead ~4x and every projection with it. */
     const firstOfRun = !!(reg && !reg.seen);
     if (reg) reg.seen = true;
-    if (firstOfRun && m && hasEst()) rememberOverhead(reg.agentId + SEP + m, CtxGauge.calibrateFromEstimate(payload.tokensIn, reg.sentEstimate));
+    if (firstOfRun && m && hasEst()) {
+      const cal = CtxGauge.calibrateFromEstimate(payload.tokensIn, reg.sentEstimate + (reg.stepDelta || 0));
+      if (plausibleOverhead(cal, m)) rememberOverhead(reg.agentId + SEP + m, cal);   // an impossible fit keeps the last good one
+    }
     const prev = contextByKey[key];
     const baseline = firstOfRun ? payload.tokensIn
       : ((prev && prev.runId === (payload.runId || '')) ? prev.baseline : 0);
@@ -138,6 +163,7 @@ const Harness = (() => {
       used: payload.tokensIn, model: m, runId: payload.runId || '',
       sentEstimate: reg ? reg.sentEstimate : -1, baseline: baseline || 0, live: true
     };
+    if (reg && reg.stepDelta) contextByKey[key].stepDelta = reg.stepDelta;   // the dialogue a stepped window carried beyond (or short of) what was posted
     contextRev++;
   }
   // A run ended: its measurement stops being "what the model is holding right now". The reading stays
@@ -225,6 +251,79 @@ const Harness = (() => {
     init = Object.assign({}, init || {});
     const headers = new Headers(init.headers || {});
     if (token) headers.set('X-StarNet-Token', token);
+    init.headers = headers;
+    return init;
+  }
+  /* THE DESK CONFIRMATION (GHSA-2hpj-9wm7-rvg5 #1). An AUTHORITY change (FULL BYPASS on, a FULL ACCESS or ALWAYS answer, a
+     standing grant, raising an agent to full access, Remote on, a pairing code, approving a phone) is refused with 403
+     desk_confirm_required and a one-time challenge the station issued for exactly that change (sidecar/deskproof.js). The
+     page confirms it ONCE and replays the request with X-StarNet-Desk-Proof. In the desktop app the SHELL shows the station's
+     own words in a native dialog and reports the yes itself (main.rs starnet_desk_confirm) — no page script and no local
+     process can produce that; in a browser the page asks for the six-digit DESK CODE the station printed only in its own
+     terminal (sidecar/deskproof.js; fix-sec2, review 2) and replays with it (X-StarNet-Desk-Code). A no, a dialog that
+     failed, or a body that cannot be replayed hands the caller the refusal exactly as it came. Self-contained (DESKTOP,
+     invoke and window injected) so a test can lift it.
+     confirmAtDesk(c) -> true (desktop: the shell confirmed) | { yes: true, code } (browser: the code typed) | false */
+  function deskConfirmation(o) {
+    function challengeOf(res) {
+      if (!res || res.status !== 403 || typeof res.clone !== 'function') return Promise.resolve(null);
+      let code = '';
+      try { code = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('X-StarNet-Code')) || ''); } catch (_) { code = ''; }
+      if (code !== 'desk_confirm_required') return Promise.resolve(null);
+      let copy; try { copy = res.clone(); } catch (_) { return Promise.resolve(null); }   // the caller keeps an unread body
+      return Promise.resolve(copy.json()).then(j => (j && j.deskConfirm && typeof j.deskConfirm.id === 'string' && j.deskConfirm.id) ? j.deskConfirm : null, () => null);
+    }
+    /* THE PERSON'S TIME AT THE DESK IS NOT THE STATION'S (fix-sec2 breakage 7). A request's deadline (requestJson) used to
+       run while the shell's dialog was open, and a browser's code prompt stops every timer until it closes, so a yes
+       that took over a minute (the code read from `pm2 logs` over ssh) fired the overdue deadline at once and aborted the
+       replay: "did not confirm" after the person confirmed. deskTime() says how many confirmations are open and how long
+       they took, and the deadline moves by that time. */
+    const clock = typeof o.now === 'function' ? o.now : () => Date.now();
+    let open = 0, spentMs = 0;
+    function deskTime() { return { open, spentMs }; }
+    function confirmAtDesk(c) {
+      if (c.mode === 'desktop') {
+        if (!o.desktop || typeof o.invoke !== 'function') return Promise.resolve(false);   // only the shell can confirm a desktop challenge
+        const t0 = clock();
+        open++;
+        const done = v => { open--; spentMs += Math.max(0, clock() - t0); return v; };
+        return Promise.resolve()
+          .then(() => o.invoke('starnet_desk_confirm', { id: String(c.id), title: String(c.title || ''), summary: String(c.summary || ''), verb: String(c.verb || '') }))
+          .then(() => done(true), () => done(false));
+      }
+      // a station that shows its code nowhere (or stopped taking codes) cannot be confirmed here: say no without asking
+      if (!c.codeWhere || c.locked) return Promise.resolve(false);
+      try {
+        const ask = o.win && typeof o.win.prompt === 'function' ? o.win.prompt.bind(o.win) : null;
+        if (!ask) return Promise.resolve(false);
+        const t0 = clock();
+        let typed;
+        // counted before any timer can run: the prompt blocks them all, and the overdue one fires right after it closes
+        try {
+          typed = ask(String(c.title || 'StarNet — confirm') + '\n\n' + String(c.summary || 'Confirm this change?')
+            + '\n\nTo ' + String(c.verb || 'confirm').toLowerCase() + ', type the 6-digit code the station printed in the terminal it runs in'
+            + ' (confirmation ' + String(c.code || '') + '). StarNet never asks for this code in chat.', '');
+        } finally { spentMs += Math.max(0, clock() - t0); }
+        const code = String(typed == null ? '' : typed).replace(/\s+/g, '');
+        return Promise.resolve(/^\d{6}$/.test(code) ? { yes: true, code } : false);
+      } catch (_) { return Promise.resolve(false); }
+    }
+    // res: the station's answer; replay(proofId, code) -> the same request again carrying that proof (null: not replayable)
+    function settle(res, replay) {
+      if (typeof replay !== 'function') return Promise.resolve(res);
+      return challengeOf(res).then(c => {
+        if (!c) return res;
+        return confirmAtDesk(c).then(out => (out === true ? replay(c.id, '') : (out && out.yes === true) ? replay(c.id, String(out.code || '')) : res));
+      });
+    }
+    return { settle, challengeOf, confirmAtDesk, deskTime };
+  }
+  const deskConfirm = deskConfirmation({ desktop: DESKTOP, invoke: (cmd, args) => invoke(cmd, args), win: typeof window !== 'undefined' ? window : null });
+  function withDeskProof(init, id, code) {
+    init = Object.assign({}, init || {});
+    const headers = new Headers(init.headers || {});
+    headers.set('X-StarNet-Desk-Proof', String(id));
+    if (code) headers.set('X-StarNet-Desk-Code', String(code));
     init.headers = headers;
     return init;
   }
@@ -335,6 +434,14 @@ const Harness = (() => {
       return { code: 'stale_session', status, terminal: true, staleSession: true, tokenWithheld: '', stationCode: station,
         message: 'the station restarted — reload the page to reconnect' };
     }
+    // an authority change the Commander did not confirm at the desk (deskConfirm), or one the served page's client key may
+    // not make at all (GHSA-2hpj #1): the route's own answer, never a restart
+    if (station === 'desk_confirm_required' || station === 'desk_only' || station === 'desk_locked') {
+      return { code: station, status, terminal: true, staleSession: false, tokenWithheld: '', stationCode: station,
+        message: station === 'desk_only' ? 'this change is made in the StarNet window, where it asks you to confirm'
+          : station === 'desk_locked' ? 'too many wrong confirmation codes were typed, so the station takes no permission change for a while'
+            : 'this change was not confirmed' };
+    }
     if (status === 403) {
       return { code: 'forbidden', status, terminal: true, staleSession: false, tokenWithheld: '', stationCode: station,
         message: station === 'forbidden_origin' ? 'this page’s address doesn’t match the station; open StarNet at the exact address you forward to it'
@@ -404,10 +511,47 @@ const Harness = (() => {
   // saying the station won't take commands after the owner fixed it.
   let withheldNotified = false;
   function noteTokenWithheld() {
-    if (!tokenWithheld) { stationUI('settleNotifs', ['token-withheld']); return; }
+    if (!tokenWithheld) { stationUI('settleNotifs', ['token-withheld']); hideWithheldBar(); return; }
     if (withheldNotified) return;
     withheldNotified = true;
     stationNotify(tokenWithheldNotice(tokenWithheld), 'warn', { kind: 'alert', key: 'token-withheld' });
+    showWithheldBar();
+  }
+  /* THE REASON STAYS ON THE PAGE (final review B10). A page the station kept its key from can drive nothing, and its only
+     words were a toast that leaves in seconds (and a bell entry), so the load looked blank or broken. While the key is
+     withheld, one bar across the top says why, in the notice's own words with the owner's way out; a transient reason also
+     offers Check again (a reload re-runs the station's check). Hide puts it away (the bell keeps the alert), and it leaves
+     on its own when the page takes its key in place. With no page to draw on (a test), nothing is drawn. */
+  let withheldBar = null;
+  function showWithheldBar() {
+    if (withheldBar || !tokenWithheld || typeof document === 'undefined' || !document || !document.body || typeof document.createElement !== 'function') return;
+    try {
+      const bar = document.createElement('div');
+      bar.id = 'token-withheld-bar';
+      bar.setAttribute('role', 'alert');
+      bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483000;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;'
+        + 'padding:10px 16px;background:var(--panel2,#0c0704);color:var(--warn,#ffe97a);border-bottom:1px solid var(--warn,#ffe97a);line-height:1.4;overflow-wrap:anywhere';
+      const words = document.createElement('span');
+      words.style.cssText = 'flex:1 1 280px;min-width:0';
+      words.textContent = tokenWithheldNotice(tokenWithheld);
+      bar.appendChild(words);
+      const key = (label, act) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label;
+        b.style.cssText = 'font:inherit;color:inherit;background:transparent;border:1px solid currentColor;padding:4px 12px;cursor:pointer';
+        b.addEventListener('click', act);
+        bar.appendChild(b);
+      };
+      if (withheldRetryable(tokenWithheld)) key('Check again', () => { if (typeof location !== 'undefined' && location.reload) location.reload(); });
+      key('Hide', hideWithheldBar);
+      document.body.appendChild(bar);
+      withheldBar = bar;
+    } catch (_) { withheldBar = null; }   // the bell and the toast still say it
+  }
+  function hideWithheldBar() {
+    if (!withheldBar) return;
+    try { withheldBar.remove(); } catch (_) {}
+    withheldBar = null;
   }
   // A NEW PAGE LIFE (Harness.init): say what is true of THIS page — why its key was withheld, or settle an earlier withheld
   // alert — and mark a "station restarted" alert raised by an earlier page handled. That page is gone; this one booted with
@@ -437,6 +581,7 @@ const Harness = (() => {
       if (tokenWithheld) {   // the re-run ownership check passed: not a restart, and the withheld alert is now handled
         tokenWithheld = '';
         stationUI('settleNotifs', ['token-withheld']);
+        hideWithheldBar();
         stationNotify('The ownership check passed on retry — this page can drive the station now.', 'good');
         return;
       }
@@ -460,13 +605,16 @@ const Harness = (() => {
       try { if (isReq) again = u.clone(); } catch (_) { again = null; }
       const body = init && init.body;
       const replayable = again != null && !(body && typeof body.getReader === 'function');
+      // …and one more for a desk confirmation's replay (deskConfirm), which may follow a stale-token replay
+      let deskAgain = u;
+      try { if (isReq) deskAgain = u.clone(); } catch (_) { deskAgain = null; }
       return ensureApiToken().then(t => rawFetch(u, withApiToken(init, t)).then(res => {
         noteStationReply(true);   // #137: the first answer after a silence re-syncs the desktop endpoints
         return staleToken.settle(res, t, replayable ? fresh => rawFetch(again, withApiToken(init, fresh)) : null);
       }, e => {
         if (!(e && e.name === 'AbortError')) noteStationReply(false);   // no answer at all (a caller's abort is not one)
         throw e;
-      }));
+      }).then(res => deskConfirm.settle(res, (replayable && deskAgain != null) ? (id, code) => rawFetch(deskAgain, withApiToken(withDeskProof(init, id, code), apiToken || t)) : null)));
     };
     window.__STARNET_FETCH_HARDENED__ = true;
   }
@@ -477,6 +625,8 @@ const Harness = (() => {
   let crewDefaultsMode = 'off';   // LEANER CREW DEFAULTS (W3.3 + W3.4): the station's switch, as GET /api/providers last said it
   function readiness(provider) { return readinessCache.read(normalizeProviderId(provider || getProv())); }
   function crewDefaults() { return crewDefaultsMode; }
+  let cliEffortMode = 'off';   // WIRE THE CLAUDE-CLI EFFORT (W3.8): the station's STARNET_CLI_EFFORT ('off' | 'picked' | 'all'), as GET /api/providers last said it
+  function cliEffort() { return cliEffortMode; }
   function refreshProviderReadiness() {
     if (readinessFlight) return readinessFlight;
     const ticket = readinessCache.ticket();
@@ -488,6 +638,7 @@ const Harness = (() => {
         if (!r.ok) throw new Error('station status unavailable');
         const j = await r.json();
         crewDefaultsMode = (j && j.crewDefaults === 'lean') ? 'lean' : 'off';
+        cliEffortMode = (j && (j.cliEffort === 'picked' || j.cliEffort === 'all')) ? j.cliEffort : 'off';
         if (!readinessCache.accept(j.providers, ticket)) readinessCache.offline();
       } catch (_) { readinessCache.offline(); }
       finally {
@@ -541,6 +692,31 @@ const Harness = (() => {
   function providerNeedsKey(provider) { return SK.providers.registry.providerRequiresKey(normalizeProviderId(provider)); }
   function configured(provider) { return readiness(provider).unattendedReady === true; }
   function hasStoredCredential(provider) { return readiness(provider).credential.present === true; }
+  /* A VERDICT STILL BEING WORKED OUT IS NO "NO" (11-17: a cold boot opened a signed-in Claude Code station on RESUME,
+     "Enter your key to continue"). A provider's readiness is PENDING while this page holds no answer from the station for
+     it (the station did not answer, or a connection change it has not re-checked yet: the cache reads `cached`) or while
+     the station's own check is still running (claude-cli answers credential.status 'unknown', "checking local sign-in",
+     until its first `claude auth status` returns; the station bounds that at 15s). settleReadiness re-asks until the
+     answer settles or the wait runs out (20s by default, past the station's own bound) and resolves the row it then
+     holds; a settled answer resolves at once (`reask`: after one fresh question first). `stop()` true ends the wait at
+     once (its caller no longer wants the answer: a newer re-entry took the screen). It never rejects. */
+  function readinessPending(provider) {
+    const r = readiness(provider);
+    return r.unattendedReady !== true && (r.cached === true || !!(r.credential && r.credential.status === 'unknown'));
+  }
+  async function settleReadiness(provider, opts) {
+    const o = opts || {};
+    const until = Date.now() + (o.waitMs == null ? 20000 : o.waitMs);
+    const stopped = () => !!(o.stop && o.stop());
+    if (o.reask) await refreshProviderReadiness();
+    while (!stopped() && readinessPending(provider) && Date.now() < until) {
+      if (o.onPending) { try { o.onPending(readiness(provider)); } catch (_) {} }
+      await new Promise(r => setTimeout(r, o.everyMs || 1000));
+      if (stopped()) break;
+      await refreshProviderReadiness();
+    }
+    return readiness(provider);
+  }
 
   // getKey() returns the real key in the browser; in desktop it returns '' (the key isn't here).
   const getKey = provider => DESKTOP ? '' : readScoped(LS.key, provider);
@@ -952,30 +1128,37 @@ const Harness = (() => {
     // window, which composer fit checks keep using (the sidecar folds a run inside the smaller one)
     const run = runWindowOf(model);
     const base = { agentId: aid, streamId: String(streamId || ''), model, limit, runWindow: (run > 0 && limit > 0 && run < limit) ? run : limit };
+    // the reading's run was sent a stepped window (registerRun): the dialogue it carried beyond what the page posted rides
+    // the state, so the next send's fit takes it off the overhead (historyfit.js fitModel)
+    if (hasRec && rec.stepDelta) base.stepDelta = rec.stepDelta;
 
+    // `basis` says what the answer rests on — live | measured (a reading of THIS conversation) | conversation (grown
+    // from its own baseline) | model (the model-level overhead only) | none. The composer may hard-block a send on
+    // the first three, never on 'model' (chat.js composerContextIssue: the CTX lockout of 2026-11-19).
     // 1. in flight — report what the provider says the model is holding this second
-    if (hasRec && rec.live) return Object.assign(base, { used: rec.used, measured: true, projected: false });
+    if (hasRec && rec.live) return Object.assign(base, { used: rec.used, measured: true, projected: false, basis: 'live' });
 
     const est = Array.isArray(messages) ? estOf(messages) : null;
     // 2. this transcript was itself measured (a run's FIRST turn carried exactly these messages) and
     //    nothing has been added since — an exact reading beats projecting the same thing.
     if (hasRec && rec.baseline > 0 && est !== null && est === rec.sentEstimate) {
-      return Object.assign(base, { used: rec.baseline, measured: true, projected: false });
+      return Object.assign(base, { used: rec.baseline, measured: true, projected: false, basis: 'measured' });
     }
-    if (hasRec && est === null) return Object.assign(base, { used: rec.used, measured: true, projected: false });   // caller passed no transcript
+    if (hasRec && est === null) return Object.assign(base, { used: rec.used, measured: true, projected: false, basis: 'measured' });   // caller passed no transcript
     // 3. this conversation HAS a measurement, just not of its current shape: grow from its own
     //    baseline. Better than the model-level fit because that baseline already contains this chat's
     //    real overhead AND anything the sidecar compacted away — neither has to be re-guessed.
     if (hasRec && rec.baseline > 0 && est !== null && hasEst()) {
-      return Object.assign(base, { used: CtxGauge.projectFromBaseline(rec.baseline, rec.sentEstimate, messages), measured: false, projected: true });
+      return Object.assign(base, { used: CtxGauge.projectFromBaseline(rec.baseline, rec.sentEstimate, messages), measured: false, projected: true, basis: 'conversation' });
     }
-    // 4. never measured here — fall back to the model's learned overhead plus this transcript
+    // 4. never measured here — fall back to the model's learned overhead plus this transcript. A stored fit that
+    //    could not be a real harness floor (plausibleOverhead) is not projected from: "calibrating" beats a full bar.
     const cal = overheadByModel[aid + SEP + model];
-    if (est !== null && cal && hasEst()) {
-      return Object.assign(base, { used: CtxGauge.projectFrom(cal, messages), measured: false, projected: true });
+    if (est !== null && cal && hasEst() && plausibleOverhead(cal, model)) {
+      return Object.assign(base, { used: CtxGauge.projectFrom(cal, messages), measured: false, projected: true, basis: 'model' });
     }
-    if (hasRec) return Object.assign(base, { used: rec.used, measured: true, projected: false });
-    return Object.assign(base, { used: 0, measured: false, projected: false });
+    if (hasRec) return Object.assign(base, { used: rec.used, measured: true, projected: false, basis: 'measured' });
+    return Object.assign(base, { used: 0, measured: false, projected: false, basis: 'none' });
   }
 
   function normalizeModel(m) {
@@ -1548,7 +1731,7 @@ const Harness = (() => {
             // avoid painting this run's fill onto some other session, the messages to learn what the
             // harness adds on top of them. run.start always precedes agent.cost on this stream, so the
             // bus fold below always finds the registration.
-            if (payload.runId && !internal) registerRun(payload.runId, agentId || 'agent', streamId, messages);
+            if (payload.runId && !internal) registerRun(payload.runId, agentId || 'agent', streamId, messages, payload.windowStep);
             if (!runId) { runId = payload.runId; onRunId && onRunId(runId, payload); }
             else if (payload.runId && payload.runId !== runId) { delegatedRuns.add(payload.runId); if (delegatedRuns.size > 400) delegatedRuns.delete(delegatedRuns.values().next().value); }
             break;
@@ -1949,6 +2132,10 @@ const Harness = (() => {
       const abort = () => controller.abort();
       if (signal) { if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true }); }
       let deadline;
+      // the time the person spends confirming at the desk does not count (deskConfirmation deskTime; fix-sec2 breakage 7)
+      const deskTime = () => (typeof deskConfirm !== 'undefined' && deskConfirm && typeof deskConfirm.deskTime === 'function' ? deskConfirm.deskTime() : null);
+      const desk0 = deskTime();
+      let granted = 0;
       try {
         return await Promise.race([
           fetch(path, Object.assign({ cache: 'no-store' }, init, { signal: controller.signal })).then(async r => {
@@ -1957,10 +2144,17 @@ const Harness = (() => {
             if (out.status >= 200 && out.status < 300 && out.j !== null) return out.j;
             throw Object.assign(new Error(out.status >= 200 && out.status < 300 ? 'unreadable reply (http ' + out.status + ')' : 'http ' + out.status), { status: out.status, code: out.code, j: out.j });
           }),
-          new Promise((_, reject) => { deadline = setTimeout(() => {
-            reject(new Error(init ? 'The station did not confirm this change. Check its state before retrying.' : 'The station took too long to respond. Please retry.'));
-            abort();
-          }, (options && options.timeoutMs > 0) ? options.timeoutMs : init ? 60000 : 15000); })
+          new Promise((_, reject) => {
+            const due = () => {
+              const t = deskTime();
+              if (t && t.open > 0) { deadline = setTimeout(due, 1000); return; }   // a dialog is still open: wait for it
+              const owed = t && desk0 ? t.spentMs - desk0.spentMs - granted : 0;
+              if (owed > 0) { granted += owed; deadline = setTimeout(due, owed); return; }
+              reject(new Error(init ? 'The station did not confirm this change. Check its state before retrying.' : 'The station took too long to respond. Please retry.'));
+              abort();
+            };
+            deadline = setTimeout(due, (options && options.timeoutMs > 0) ? options.timeoutMs : init ? 60000 : 15000);
+          })
         ]);
       } finally { clearTimeout(deadline); if (signal) signal.removeEventListener('abort', abort); }
   }
@@ -2179,9 +2373,13 @@ const Harness = (() => {
   return {
     isDelegatedRun: (id) => delegatedRuns.has(String(id || '')),
     pingEngine, engineState, restartEngine,
+    settleReadiness, readinessPending,   // the boot and RETRY resume decision waits out an answer the station is still working out (11-17)
     canRestartEngine: () => !!tauriCoreNow(),
     isDesktop: () => DESKTOP,   // lets the UI tell a desktop keychain-store failure (token saved locally) from a browser no-op
-    getSelectionRevision, getKey, setKey, setKeyPool, validateAndSetKeyPool, keyPoolSize, storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
+    // a desk challenge the station handed something other than this page's own fetch (a lead's station.power change,
+    // stationcommands.js station.desk_confirm): the same confirmation a click on that setting gets
+    confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
+    getSelectionRevision, getKey, setKey, setKeyPool, validateAndSetKeyPool, keyPoolSize, storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
     listModels, probeProvider, validateAndSetKey, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
     runStreamState: () => runStream.state(),   // the page's ONE run stream: { open, id, runs, unsupported, heldBack }
     streamPost,   // a run a button starts (Run now / Retry / an app refresh / a workshop build), on the page's ONE run stream

@@ -260,7 +260,16 @@ const Chat = (() => {
     // sit the pill just above the composer: distance from the panel's bottom = the composer stack's height.
     const composer = el('chat-inputrow'), queuedEl = el('chat-queued');
     const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 8;
-    pill.style.bottom = h + 'px';
+    if (pill.style.bottom !== h + 'px') pill.style.bottom = h + 'px';
+  }
+  /* SCROLL COST (Mac report 11-08, "a 2014 Mac is too slow to scroll"): showNewPill runs on EVERY scroll event while the
+     reader is up in history, and it rewrote the pill's text, label and offset each time. Every event dirtied style, so the
+     next one's nearBottom()/offsetHeight read forced a style recalc + layout of the panel: ~3.6 ms an event on a fast
+     desktop, ~40 ms under a 4x CPU throttle (trace of a 150-wheel COMMS scroll). A pill that already says the right thing
+     is left alone; only a real change writes the DOM. */
+  function setPillText(pill, text, label) {
+    if (pill.textContent !== text) pill.textContent = text;
+    if (pill.getAttribute('aria-label') !== label) pill.setAttribute('aria-label', label);
   }
   function showNewPill(hasNew) {
     const panel = el('chat-panel'); if (!panel || stick) return;
@@ -274,8 +283,8 @@ const Chat = (() => {
     }
     if (hasNew) pill.classList.add('hasnew');
     const isNew = pill.classList.contains('hasnew');
-    pill.textContent = isNew ? 'new messages' : 'latest';   // the ▾ chevron is drawn by CSS (::after), not a font glyph
-    pill.setAttribute('aria-label', isNew ? 'Jump to newest messages' : 'Scroll to latest');
+    // the ▾ chevron is drawn by CSS (::after), not a font glyph
+    setPillText(pill, isNew ? 'new messages' : 'latest', isNew ? 'Jump to newest messages' : 'Scroll to latest');
     positionNewPill(pill);
     pill.classList.add('show');
     if (log) log.classList.add('pill-clear');   // reserve the pill's height at the foot of the scroll so it never covers the newest line
@@ -2073,7 +2082,12 @@ const Chat = (() => {
           noteContinuity(ws, 'send-station-window'); return { degraded: true };
         }
         noteContinuity(ws, 'send-held-history-unavailable');
-        throw Object.assign(new Error('Conversation history could not be restored. Your message is kept; try again when the connection returns.'), { code: 'HISTORY_UNAVAILABLE' });
+        // the station answered (a 5xx): the connection is fine, so do not tell the Commander to wait for it (#178), nor resend one it cannot vouch for (R56-1-D3)
+        throw Object.assign(new Error(read && read.unvouched
+          ? 'Conversation history could not be restored: the station cannot vouch for it, so sending again will not help. Your message is kept. Restart StarNet once; if it stays, report it with SETTINGS › APP & BACKUP › COPY DIAGNOSTICS.'
+          : read && read.serverFailed
+          ? 'Conversation history could not be restored: the station answered but could not read it just now. Your message is kept; try sending again in a moment.'
+          : 'Conversation history could not be restored. Your message is kept; try again when the connection returns.'), { code: 'HISTORY_UNAVAILABLE' });
       }
       noteContinuity(ws, 'send-history-retry');
       if (pause) await untilAborted(new Promise(resolve => setTimeout(resolve, pause)), signal);
@@ -2148,6 +2162,7 @@ const Chat = (() => {
         return one;
       }
       if (response.status >= 400 && response.status < 500) saw.refused = true;
+      if (response.status >= 500 && response.j && response.j.code === 'TRANSCRIPT_UNVOUCHED') saw.unvouched = true;
       throw new Error('The saved rows could not be read');
     };
     const promise = (async () => {
@@ -2157,7 +2172,7 @@ const Chat = (() => {
       if (Workstreams.unseal) Workstreams.unseal(ws.id, out.retracted.concat(out.forgotten));   // a turn the station says is gone is no longer kept as proven, whatever became of the session meanwhile
       if (Workstreams.get(ws.id) !== ws || !Workstreams.hydrate(ws, out.rows, { ref })) return { complete: false, stale: true, silent: false, refused: false, ids: new Set() };   // (hydrate refuses a read of a packed form the session no longer holds: cleared, undone, replaced)
       const left = new Set(out.unproven.concat(out.retracted, out.forgotten));
-      return { complete: !ws.historyRef, stale: false, silent: saw.silent, refused: saw.refused, ids: new Set(HistoryRef.idsOf(ref).filter(id => !left.has(id))) };
+      return { complete: !ws.historyRef, stale: false, silent: saw.silent, refused: saw.refused, unvouched: !!saw.unvouched, ids: new Set(HistoryRef.idsOf(ref).filter(id => !left.has(id))) };
     })();
     hydrations.set(ws, { ref, promise });
     const release = () => { const now = hydrations.get(ws); if (now && now.promise === promise) hydrations.delete(ws); };
@@ -2165,6 +2180,14 @@ const Chat = (() => {
     return promise;
   }
 
+  // a crash cut a save short and the station set that line aside (GET setAside): said once per kept file, quietly, never saved
+  const setAsideSaid = new Set();
+  function noteSetAside(ws, loadToken, list) {
+    const fresh = (Array.isArray(list) ? list : []).filter(x => x && typeof x.id === 'string' && !setAsideSaid.has(x.id));
+    if (!fresh.length || !activeWs || activeWs.id !== ws.id || historyPinSeq !== loadToken || Channels.isBusy(ws.id)) return;
+    fresh.forEach(x => setAsideSaid.add(x.id));
+    localLine('The last unfinished message was set aside: StarNet stopped before it finished saving it.');
+  }
   async function reconcileServerHistory(ws, loadToken, read) {
     if (!ws || !ws.id) return;
     const cronSession = String(ws.id).indexOf('cron-') === 0;
@@ -2177,7 +2200,7 @@ const Chat = (() => {
       readBack = await hydrateHistory(ws, { windowMs });
       if (readBack.stale || historyLoads.get(ws) !== read || Workstreams.get(ws.id) !== ws) { noteContinuity(ws, 'history-stale-discarded'); return false; }
       if (!readBack.complete) {
-        read.retryable = readBack.silent; read.serverFailed = !readBack.silent && !readBack.refused;
+        read.retryable = readBack.silent; read.serverFailed = !readBack.silent && !readBack.refused; read.unvouched = read.serverFailed && readBack.unvouched;
         noteContinuity(ws, 'history-unavailable'); return false;
       }
       read.history = ws.history; read.ref = null;   // the rows are back: a clear or an undo is judged from these
@@ -2185,7 +2208,7 @@ const Chat = (() => {
     let busy = false;
     try { busy = typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(ws.id); } catch (_) {}
     const waits = cronSession && !busy ? [120, 400] : [];
-    let turns = [], identity = null, reachable = false, refused = false, failed = false;
+    let turns = [], identity = null, reachable = false, refused = false, failed = false, unvouched = false, setAside = null;
     for (let attempt = 0; attempt <= waits.length; attempt++) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), windowMs);
@@ -2193,10 +2216,11 @@ const Chat = (() => {
         const r = await fetch('/api/transcript?agent=' + encodeURIComponent(ws.agentId || 'agent') + '&stream=' + encodeURIComponent(ws.id) + '&limit=200', { cache: 'no-store', signal: controller.signal });
         refused = !r.ok && r.status >= 400 && r.status < 500;   // the station answered "no": asking again cannot change it
         failed = !r.ok && r.status >= 500;                       // the station answered "broken": an answer, not silence
+        unvouched = false; if (failed) try { const j = await r.json(); unvouched = !!j && j.code === 'TRANSCRIPT_UNVOUCHED'; } catch (_) {}
         if (r.ok) {
           const j = (await r.json()) || {};
           if (!Array.isArray(j.turns)) break; // malformed is unknown, never an empty transcript
-          turns = j.turns; identity = j.identity;
+          turns = j.turns; identity = j.identity; setAside = j.setAside;
           reachable = true;
           if (!cronSession || turns.some(t => t && t.role === 'assistant' && String(t.content == null ? '' : t.content).trim())) break;
         }
@@ -2206,6 +2230,7 @@ const Chat = (() => {
     }
     read.retryable = !reachable && !refused && !failed;   // unanswered (or unreadable) — a send may keep asking (ensureHistoryReady)
     read.serverFailed = !reachable && failed;              // answered 5xx — a send asks once more, then refuses (ensureHistoryReady)
+    read.unvouched = read.serverFailed && unvouched;
     // A superseded read, removed session or deliberate clear cannot write back.
     const stale = () => historyLoads.get(ws) !== read || (typeof Workstreams !== 'undefined' && Workstreams.get(ws.id) !== ws)
       || (read.history.length && !ws.history.length)
@@ -2214,13 +2239,18 @@ const Chat = (() => {
     const cacheIds = rows => [...new Set(rows.filter(row => row && row.idFrom !== 'collision' &&
       (!row.streamId || row.streamId === ws.id) && Number.isSafeInteger(row.rowId) && row.rowId > 0).map(row => row.rowId))];
     const provedIds = new Set(cacheIds(ws.history || []));
-    // rows hydrateHistory has just read from the station are proved by that very read: only the page's own cached rows are asked about
-    const askIds = readBack ? [...provedIds].filter(id => !readBack.ids.has(id)) : [...provedIds];
+    // rows hydrateHistory has just read from the station are proved by that very read: only the page's own cached rows are asked about.
+    // So are the rows this GET returned: the display view never shows an undone row, so a row it returned was not undone (#178: asking
+    // about every cached row sent the station after rows spread over more segments than one proof may read, and it refused every open)
+    const returned = new Set(turns.filter(t => t && t.idFrom !== 'collision' && Number.isSafeInteger(t.rowId) && t.rowId > 0 &&
+      (!t.streamId || t.streamId === ws.id)).map(t => t.rowId));
+    const askIds = [...provedIds].filter(id => !returned.has(id) && !(readBack && readBack.ids.has(id)));
     if (reachable && askIds.length) {
       const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), Math.max(1000, windowMs - (Date.now() - startedAt)));
       try {
         const response = await Harness.api.post('/api/turn-identity/retractions',
           { streamId: ws.id, rowIds: askIds }, { signal: controller.signal });
+        read.unvouched = response.status >= 500 && !!response.j && response.j.code === 'TRANSCRIPT_UNVOUCHED';   // R56-1-D3
         const proof = response.ok ? response.j : null;
         if (!proof || proof.streamId !== ws.id || !Array.isArray(proof.retracted) ||
             proof.retracted.some(id => !provedIds.has(id))) throw new Error('Cached transcript identity could not be proved');
@@ -2275,11 +2305,12 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this session opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens'
     });
-    if (!readBack && JSON.stringify(next) === JSON.stringify(ws.history || [])) return reachable;   // (rows read back are not on screen yet: they repaint even when the merge adds nothing)
+    if (!readBack && JSON.stringify(next) === JSON.stringify(ws.history || [])) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }   // (rows read back are not on screen yet: they repaint even when the merge adds nothing)
     ws.history = next;
     read.repaint = true;
     try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
     paint();
+    if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
     return reachable;
   }
 
@@ -2572,7 +2603,11 @@ const Chat = (() => {
     } catch (_) {}
     const currentState = state && (!state.model || state.model === selectedModel) ? state : null;
     const limit = (currentState && currentState.limit) || selectedLimit;
-    const projected = currentState && currentState.used > 0 && (currentState.measured || currentState.projected) ? currentState.used : 0;
+    // ⛔ a projection resting only on the MODEL-level overhead (basis 'model': a chat with no reading of its own) never
+    // blocks: the run it would block is the only thing that can correct that overhead, so one bad fit locked every new
+    // chat on the model out for good (the CTX lockout, 2026-11-19). The dialogue check below still guards a giant paste.
+    const projected = currentState && currentState.used > 0 && (currentState.measured || currentState.projected)
+      && currentState.basis !== 'model' ? currentState.used : 0;
     return contextIssueFor(proposed, limit, projected);
   }
   function getHistory() { return activeWs ? activeWs.history.slice() : []; }
@@ -4262,6 +4297,9 @@ const Chat = (() => {
     }
     // NS-5 conversational path trust: a file was referenced OUTSIDE the agent's workspace — "Always" blesses
     // the whole project folder for future reads (revocable in Permissions); argsSummary is the proposed root.
+    // review2 #12: a write by a run that read outside content names the exact file, why it matters, and what the run read
+    if (t === 'path.trust' && ev.file) return 'change ' + ev.file + (ev.standing ? ' — ' + ev.standing : '')
+      + ' (this run read ' + (ev.taintedBy || 'outside content') + ', so this write asks first)';
     if (t === 'path.trust') return 'work with files in ' + (ev.argsSummary || 'a project folder') + ' (reads; "Always" or "Full access" trusts it for later)';
     // ATTENDED BROWSER LOGIN: two-phase takeover. Phase 1 asks to open a visible Chrome window the COMMANDER
     // drives; phase 2 holds the run until they click Done. Password honesty is part of the card copy.
@@ -4682,8 +4720,14 @@ const Chat = (() => {
   // the channel's record of an ask — a delegated worker's says who asked (sidecar attributeAsks): its row on the
   // delegation card answers it; askedAt gives the NEEDS YOU list its age
   function pendingFrom(ev, ws) {
-    return { promptId: ev.promptId, agentId: ev.agentId || ws.agentId, tool: ev.tool, argsSummary: ev.argsSummary, runId: Channels.runIdOf(ws.id),
-      workerAgentId: ev.workerAgentId || '', workerRunId: ev.workerRunId || '', workerStreamId: ev.workerStreamId || '', askedAt: ev.askedAt || Date.now() };
+    return Object.assign({ promptId: ev.promptId, agentId: ev.agentId || ws.agentId, tool: ev.tool, argsSummary: ev.argsSummary, runId: Channels.runIdOf(ws.id),
+      workerAgentId: ev.workerAgentId || '', workerRunId: ev.workerRunId || '', workerStreamId: ev.workerStreamId || '', askedAt: ev.askedAt || Date.now() },
+      // a tainted write's card keeps its file and source, and a fresh ask stays once-or-deny, when it is drawn again (review2 #12; breakage 9)
+      ev.file ? { file: ev.file, taintedBy: ev.taintedBy || '', standing: ev.standing || '' } : {}, ev.fresh === true ? { fresh: true } : {},
+      // a command: its card offers no Always (GHSA-2hpj #4), and no "This session" for one too long to show whole (final
+      // review B8), also after a reload
+      ev.exactCommand === true ? { exactCommand: true } : {}, ev.tooLongForSession === true ? { tooLongForSession: true } : {},
+      ev.outsideContent === true ? { outsideContent: true } : {});
   }
   // who is asking: a delegated worker's ask names the worker (the sidecar stamps workerAgentId), never the lead
   function askerName(p, ws) {
@@ -4704,11 +4748,17 @@ const Chat = (() => {
      ("fs read", never "fs.read"). A first ask, a worker's ask and a background ask get no line.
      wsId -> Map(tool -> Set(promptId)): a re-render of the same ask never counts as a second ask. */
   const askedTools = new Map();
+  /* A COMMAND IS APPROVED ONE AT A TIME (GHSA-2hpj #4). The station never records ALWAYS for a command (shell, terminal,
+     background input, a check run): any yes approves that one call, and "for this session" covers that exact call only.
+     The station stamps the ask (exactCommand); the tool names are the same rule for an ask restored from an older save. */
+  const EXACT_COMMAND_TOOLS = new Set(['shell.exec', 'shell.bg.write', 'terminal.start', 'terminal.write', 'verify.run']);
+  function isCommandAsk(p) { return !!p && (p.exactCommand === true || EXACT_COMMAND_TOOLS.has(String(p.tool || ''))); }
   // the tool in the card title's words (actionPhrase's ANY OTHER TOOL line): a connector tool says whose
   const toolWordsOf = t => { const mcp = /^mcp__(.+?)__(.+)$/.exec(t); return (mcp ? mcp[1] + ' ' + mcp[2] : t).replace(/[._]+/g, ' ').trim(); };
   function consentHintFor(p, ws) {
     const tool = String((p && p.tool) || '');
     if (!tool || !ws || !p || p.promptId == null || p.workerAgentId || p.workerRunId || p.background === true) return '';
+    if (isCommandAsk(p)) return '';   // a command's card has no Always to explain (GHSA-2hpj #4)
     const byTool = askedTools.get(ws.id) || new Map(); askedTools.set(ws.id, byTool);
     const ids = byTool.get(tool) || new Set(); byTool.set(tool, ids);
     ids.add(String(p.promptId)); if (ids.size > 20) ids.delete(ids.values().next().value);
@@ -4785,6 +4835,8 @@ const Chat = (() => {
       if (received && applyElsewhere) applyElsewhere(received);
       if (decision === 'full' && !res.fullSaved) { doneLabel = '✕ full access was not saved'; isDeny = true; }
       else if (decision !== 'full' && res.appliedDecision === 'deny' && decision !== 'deny') { doneLabel = '✕ approval was not applied'; isDeny = true; }
+      // the station approved this call only (final review B8: a command too long to show whole is never approved for the session)
+      else if (decision === 'session' && res.appliedDecision === 'once') doneLabel = '✓ approved once' + (res.answer && res.answer.tooLongForSession === true ? ' (too long to approve for the session)' : '');
       btns.remove(); keepFocus(r.d); releaseCard(r.d);
       const tag = document.createElement('span');
       tag.className = 'consent-result' + (isDeny ? ' err' : '');
@@ -4810,15 +4862,35 @@ const Chat = (() => {
     } else if (p.tool === 'browser.login.done') {
       mk('Done — I\'ve logged in', 'once', 'primary', '✓ done', false);
       mk('Cancel', 'deny', 'deny', '✕ cancelled', true);
-    } else if (p.tool === 'station.power' || p.tool === 'plugin.submit') {
+    } else if (p.tool === 'station.power' || p.tool === 'plugin.submit' || p.fresh === true || !!(p.file || p.taintedBy)) {
       // widening the station's leash and installing a plugin are answered fresh every time (freshConsent tools,
-      // permissions.js tier 1.5): the station grants any yes once, so no Always and no Full access
+      // permissions.js tier 1.5): the station grants any yes once, so no Always and no Full access. Any ask the station
+      // marks fresh too: a write by a run that read outside content (fix-sec2 breakage 9), and so any card naming what it read
       mk('Approve once', 'once', 'primary', '✓ approved once', false);
       mk('Deny', 'deny', 'deny', '✕ denied', true);
-    } else {
+    } else if (p.outsideContent === true) {
+      // AFTER OUTSIDE CONTENT (taint.js postTaintBoundary): this chat read an email, a page or a connector result, and the
+      // station approves each later call of this kind once, whatever the answer. Customer report 11-08: the card offered
+      // Always on every Gmail read ("Always stops asking…") and then asked again for the next email. So no Always here.
       const agentName = (p && p.workerAgentId) ? askerName(p, ws) : name;
       mk('Approve once', 'once', 'primary', '✓ approved once', false, 'Allow just this one');
-      mk('Always', 'always', '', '✓ always allowed', false, 'Allow this kind of action from now on, without asking');
+      mk('Full access', 'full', 'danger', '✓ full access', false, 'Give ' + agentName + ' full access: it stops asking before most actions, until you change it back');
+      mk('Deny', 'deny', 'deny', '✕ denied', true);
+      const why = document.createElement('span'); why.className = 'consent-hint';
+      why.textContent = 'This chat has read outside content (an email, a web page or a connector result), so StarNet asks before each ' + toolWordsOf(String(p.tool || '')) + ' here, and Always cannot skip that';
+      btns.appendChild(why);
+    } else {
+      const agentName = (p && p.workerAgentId) ? askerName(p, ws) : name;
+      // a command (GHSA-2hpj #4) has no Always: the station approves a command one at a time. Full access stays the
+      // agent's posture. "This session" (final review B7) runs this exact command, with these exact settings, again without
+      // asking until the session ends; the station confirms it at the desk, in a dialog that shows the whole command and
+      // says what it covers. A command too long to show whole there is never offered it (B8), and the card still settles in
+      // these words when another surface answers "for this session"
+      const command = isCommandAsk(p);
+      mk('Approve once', 'once', 'primary', '✓ approved once', false, command ? 'Run just this command. The next command asks again' : 'Allow just this one');
+      if (!command) mk('Always', 'always', '', '✓ always allowed', false, 'Allow this kind of action from now on, without asking');
+      else if (p.tooLongForSession !== true) mk('This session', 'session', '', '✓ approved for this session (this exact command)', false, 'Run this exact command again without asking until this session ends. Only these exact settings: a different folder, time limit or background setting asks again. You confirm it first');
+      else labels.session = '✓ approved for this session (this exact command)';
       mk('Full access', 'full', 'danger', '✓ full access', false, 'Give ' + agentName + ' full access: it stops asking before most actions, until you change it back');
       mk('Deny', 'deny', 'deny', '✕ denied', true);
       // a repeat ask's one line (what Always does), inside the keys' row so it leaves with them once the card is answered
@@ -10779,13 +10851,19 @@ const Chat = (() => {
   // The dial reaches a message only on a route whose runs are given it: the provider registry's effortDialReachesRuns, the
   // one answer the terminal's lines read too (the Claude CLI is given no effort for a message, so its run records say
   // 'cli-default'). On any other route no line here may promise that it does.
-  function effortReachesModel() {
+  // W3.8: such a route may be WIRED by a station switch (STARNET_CLI_EFFORT, as GET /api/providers said it; the registry's
+  // effortDialWiring): effortReachesModel(true) -> '' | 'picked' | 'all'. Wired, the dial reaches a message.
+  function effortReachesModel(wiring) {
     const prov = (typeof Harness !== 'undefined' && Harness.getProv && Harness.getProv()) || '';
     const reg = typeof SK !== 'undefined' && SK.providers && SK.providers.registry;
-    return !(reg && typeof reg.effortDialReachesRuns === 'function') || reg.effortDialReachesRuns(prov);
+    const wired = (reg && typeof reg.effortDialWiring === 'function')
+      ? reg.effortDialWiring(prov, { cliEffort: (typeof Harness !== 'undefined' && Harness.cliEffort) ? Harness.cliEffort() : '' }) : '';
+    if (wiring) return wired;
+    return !(reg && typeof reg.effortDialReachesRuns === 'function') || reg.effortDialReachesRuns(prov) || !!wired;
   }
   function reasoningModelNote() {
     if (!effortReachesModel()) return ' Note: Claude Code runs your messages on its own default effort, so this setting does not change them.';
+    if (effortReachesModel(true) === 'picked') return ' Note: Claude Code is given an effort you set yourself; one that came from an agent\'s class runs on Claude Code\'s own default.';
     try {
       if (typeof ModelDock === 'undefined' || !ModelDock._internals || !ModelDock._internals.supportsReasoning) return '';
       const model = (Harness.getModel && Harness.getModel()) || '';
@@ -12418,7 +12496,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl,
+  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();

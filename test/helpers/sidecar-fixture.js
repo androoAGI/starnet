@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { bootToken } = require('../_httpToken.js');
 const { allocatePort, portBindable, BIND_REFUSED } = require('./ports.js');
+const { makeDeskCodeReader } = require('./desk-code.js');
 
 const HOST = '127.0.0.1';
 const DEFAULT_ENTRY = path.resolve(__dirname, '..', '..', 'sidecar', 'index.js');
@@ -68,6 +69,8 @@ class SidecarFixture {
     this.baseUrl = '';
     this.token = '';
     this._output = '';
+    // the desk codes this station prints on its own console, read as the person at it reads them (desk-code.js)
+    this.desk = makeDeskCodeReader();
     this._disposed = false;
     active.add(this);
   }
@@ -101,6 +104,11 @@ class SidecarFixture {
     // startFloorProbe): no live traffic from a gate. A test that wants the probe sets it back on in its env.
     // Readiness may ask the local CLI for auth status without a Settings page. Never discover a real
     // installed account in a test fixture; callers testing CLI behavior can supply their fixture bin.
+    // The fixture is this station's operator and reads its console for desk codes (this.desk). On Linux and macOS that
+    // console is a socket pair, which the station treats as a kept log and writes no code to, so the fixture says the
+    // operator's choice outright (scripts/run-test-list.mjs buildStepEnv does the same for every gate step). It is set after
+    // the test's own env: many tests blank every STARNET_/SKYNET_ variable they find (their hermeticEnv), the gate's included;
+    // a test that wants the station's own rule passes '0'.
     const quiet = { SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: path.join(this.profile, 'fixture-cli-absent.cmd') };
     const env = Object.assign({}, process.env, hermeticProfile, quiet, this.env, extraEnv || {}, {
       SKYNET_PORT: String(this.port),
@@ -108,12 +116,14 @@ class SidecarFixture {
       SKYNET_WORKSPACES: this.workspace,
       STARNET_WORKSPACES: this.workspace
     });
+    if (!env.STARNET_DESK_CODE_TO_LOG && !env.SKYNET_DESK_CODE_TO_LOG) env.STARNET_DESK_CODE_TO_LOG = '1';
+    this._childEnv = env;
     const child = spawn(process.execPath, [this.entry].concat(this.args), {
       env,
       stdio: ['ignore', 'pipe', 'pipe']
     });
     this.child = child;
-    const onData = data => { this._output += data.toString(); };
+    const onData = data => { this._output += data.toString(); this.desk.feed(data); };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
 
@@ -207,11 +217,38 @@ class SidecarFixture {
     return { status: response.status, body: value, text, headers: response.headers };
   }
 
+  /* deskJson: json(), and when the station answers with its desk challenge (an authority change: an owner code, Full
+     Access, a standing grant...), the same request again with the code this station printed for it, as the person at
+     the station would type it. A test that means to make the change uses this; json() keeps showing the refusal. */
+  async deskJson(method, route, body, options) {
+    const send = extra => this.json(method, route, body,
+      Object.assign({}, options || {}, { headers: Object.assign({}, (options && options.headers) || {}, extra || {}) }));
+    let first = await send();
+    /* A DESKTOP-MODE station (STARNET_DESKTOP_SHELL with its IPC token) takes an authority change only from the StarNet
+       window's own key, and only after its shell reported the person's yes in the native dialog (POST /api/desk/approve,
+       guarded by the IPC token). A test that set both keys plays the window and the shell here, with the words the
+       station issued; one that did not gets the refusal as it came. */
+    const e = this._childEnv || {};
+    const api = e.STARNET_API_TOKEN || e.SKYNET_API_TOKEN || '', ipc = e.STARNET_IPC_TOKEN || e.SKYNET_IPC_TOKEN || '';
+    const code = first && first.body && typeof first.body === 'object' ? first.body.code : '';
+    if (first.status === 403 && code === 'desk_only' && api) first = await send({ 'X-StarNet-Token': api });
+    const ch = first.status === 403 && first.body && first.body.code === 'desk_confirm_required' && first.body.deskConfirm;
+    if (ch && ch.mode === 'desktop' && ipc) {
+      const ok = await fetch(this.baseUrl + '/api/desk/approve', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-StarNet-Token': ipc, Origin: this.baseUrl },
+        body: JSON.stringify({ id: ch.id, title: ch.title, summary: ch.summary, verb: ch.verb }) });
+      if (ok.status !== 200) return first;
+      return send(Object.assign(api ? { 'X-StarNet-Token': api } : {}, { 'X-StarNet-Desk-Proof': ch.id }));
+    }
+    return this.desk.confirm(first, send);
+  }
+
   async dispose() {
     if (this._disposed) return;
     this._disposed = true;
     await this.stop();
     removeTree(this.workspace);
+    if (this.workspace) removeTree(this.workspace + '.recovery-owner.json.generations');   // final review B12: what a station leaves beside it
     removeTree(this.profile);
     active.delete(this);
   }
@@ -224,6 +261,7 @@ process.once('exit', () => {
       try { child.kill(); } catch (_) {}
     }
     removeTree(fixture.workspace);
+    if (fixture.workspace) removeTree(fixture.workspace + '.recovery-owner.json.generations');
   }
 });
 

@@ -1,6 +1,6 @@
 [package]
 name = "skynet-desktop"
-version = "0.15.0"
+version = "0.15.4"
 description = "StarNet native desktop shell for the gamified AI-agent harness"
 authors = ["StarNet"]
 edition = "2021"
@@ -15,7 +15,11 @@ sha2 = "0.10"
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
+# default-features off drops the updater's "zip" feature (zip, plus tar/flate2 on Linux): it only unpacks a Windows
+# .zip installer or a Linux .AppImage.tar.gz, and StarNet ships neither (createUpdaterArtifacts: true signs the
+# -setup.exe itself; macOS always unpacks .app.tar.gz with tar/flate2, which the plugin keeps on macOS). Dependabot
+# 18/19/20: zip 4.6.1, critical. rustls-tls is the other default and stays.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 # Lane 4D: opt-in launch-at-login (Windows Run key / macOS LaunchAgent / Linux .desktop autostart).
 tauri-plugin-autostart = "2"
 # Host-gesture gate: native blocking confirm dialogs for OS-launch commands (open/reveal).
@@ -25,12 +29,21 @@ tauri-plugin-dialog = "2"
 # Secret Service (dbus) with keyutils fallback — without these, non-Windows builds
 # compile but have NO store and every keychain call errors at runtime.
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native", "sync-secret-service"] }
+# GHSA-2hpj #10 (update_verify.rs): unpack a macOS update exactly as tauri-plugin-updater will, to check its code
+# signature before the swap. The same tar 0.4 / flate2 1 the plugin links (one entry each in Cargo.lock). Every target
+# builds them so `cargo test` runs the unpack tests anywhere; only macOS calls the unpack, the release LTO drops it elsewhere.
+tar = "0.4"
+flate2 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 # Redacting what the sidecar prints before it reaches sidecar.log (sidecar_output.rs). Already in the tree via tauri.
 regex = "1"
+# macOS update staging (update_staging.rs): tempfile::env::override_temp_dir moves tauri-plugin-updater's temp dirs onto
+# StarNet.app's own volume. Must stay the SAME tempfile 3.x the updater plugin links (one entry in Cargo.lock), or the
+# override would set a different crate's default.
+tempfile = "3.20"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_WindowsAndMessaging"] }

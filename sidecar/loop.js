@@ -1300,6 +1300,16 @@
       const n = d && d.function && d.function.name;
       if (n) deferredDefs.set(wireKey(n), d);
     }
+    /* NATIVE DEFERRAL (W2.4; o.nativeDefer is the host's STARNET_NATIVE_DEFER, off unless set). A route whose adapter can
+       declare a deferred tool up front and load it by reference (provider.deferredToolsKey: the native Anthropic API,
+       per model, providers/anthropic.js NATIVE DEFERRAL) does not need its tools array to change at a reveal. This is
+       what the loop tells it: every definition the run holds deferred, as given, and which tool result revealed which
+       of them. The reveal below still appends to `tools` exactly as before: every other route sends that list, and the
+       ruler and the loop's own checks read it. A name the run already advertises is never listed as deferred. */
+    const nativeDefer = (o.nativeDefer === true && deferredDefs.size) ? (() => {
+      const listed = new Set(tools.map(t => wireKey(t && t.function && t.function.name)));
+      return { deferred: Array.from(deferredDefs.values()).filter(d => !listed.has(wireKey(d.function.name))), reveals: [] };
+    })() : null;
     const limits = o.limits || {};
     // Missing/zero means the Commander did not opt into a turn ceiling. Operational
     // protections (tool timeout, repeat guard, cancellation) still apply independently.
@@ -1530,10 +1540,50 @@
     const FR_MAX = (_fr === false) ? 0 : (_fr && _fr.max != null ? Math.max(0, Math.floor(_fr.max)) : 2);
     let frUsed = 0;
     let failureRecoveryPending = null;   // { names: tools that FAILED, held: tools the Task Brief gate HELD (nothing ran) }
-    // A held call is not a failure: its note says held, and it is sent at most once (the hold's own result already says
-    // what to do). The failure ladder above keeps its own budget. limits.failureRecovery === false disables both.
-    const FR_HELD_MAX = 1;
+    // A held call is not a failure: its note says held, and it is sent once per held tool (the hold's own result already
+    // says what to do): a later, DIFFERENT held call gets its own note, at most FR_HELD_MAX in a run. The failure ladder
+    // above keeps its own budget. limits.failureRecovery === false disables both.
+    const FR_HELD_MAX = 3;
     let frHeldUsed = 0;
+    // THE HELD LEDGER (ops-1115 T3, #187): a held call stays undone until the SAME tool comes back not held. Another tool's ok
+    // (brief_proceed's own included) used to null the whole ledger, so a model that settled the brief and said "done"
+    // ended done with nothing run. The failed names keep their own rule (this turn's failures replace them). Keyed by the
+    // wire name (fs.write and fs_write are one tool); the value is the name the notes show.
+    const heldPending = new Map();
+    const heldSince = new Map();      // key -> the batch that held it (this pending spell)
+    const heldLast = new Map();       // key -> the latest batch that held it (base kept only the latest held batch pending)
+    const heldNamed = new Set();      // keys a held note has named
+    let frNames = [];
+    let batchSeq = 0, governedOkSeq = -1;   // the last batch in which a tool the brief gate governs came back ok
+    let anyOkSeq = -1;                      // the last batch in which ANY call came back ok (base cleared its held note on it)
+    /* THE HOST ENDS A RUN INCOMPLETE ONLY WHEN IT CAN PROVE THE HELD WORK DID NOT HAPPEN (ops-1115 T3, wave 4). The loop
+       cannot see the Task Brief: the host lends the gate's own predicate as o.briefGate = { unlocked(keys), governs(call) }
+       (index.js; TaskBriefPolicy.canMutate). unlocked: true only when the gate would no longer hold those calls. governs:
+       false only for a tool the gate never holds (a read, an exempt call, the brief tools). Absent, throwing or not
+       exactly true/false: nothing is proved and the run ends as it always did. */
+    const briefGate = (o.briefGate && typeof o.briefGate.unlocked === 'function' && typeof o.briefGate.governs === 'function') ? o.briefGate : null;
+    const gateGoverns = (c) => { if (!briefGate) return true; try { return briefGate.governs({ name: c.name, args: c.args }) !== false; } catch (e) { failNote('loop.briefGate.governs', e); return true; } };
+    const heldWorkProvedUndone = (keys) => {
+      if (!briefGate || !keys.length) return false;
+      for (const k of keys) if (!heldNamed.has(k) || !(heldSince.get(k) > governedOkSeq)) return false;   // (a) named, (d) nothing governed ran since
+      try { return briefGate.unlocked(keys.slice()) === true; } catch (e) { failNote('loop.briefGate.unlocked', e); return false; }   // (c)
+    };
+    /* WHICH HELD CALLS A HELD-ONLY NOTE NAMES (completion round 1). The note is held to the same proof as the end: it is
+       sent for a pending call (1) the way base sent it (no call came back ok since that call was last held), or (2) when
+       it leads to an end the host could prove: every pending call held since the last governed ok, and the gate would let
+       them run now. Otherwise no note: work done by another tool (fs_edit or the shell after a held fs_write) or a held
+       look the model no longer needs ends on the model's own reply, exactly as at base. Without o.briefGate only (1)
+       applies, which is base's rule (plus one note per different held tool, FR_HELD_MAX). */
+    const heldNoteKeys = () => {
+      const keys = Array.from(heldPending.keys()), unnamed = keys.filter(k => !heldNamed.has(k));
+      if (!unnamed.length) return [];
+      if (briefGate && keys.every(k => heldSince.get(k) > governedOkSeq)) {
+        let open = false;
+        try { open = briefGate.unlocked(keys.slice()) === true; } catch (e) { failNote('loop.briefGate.unlocked', e); }
+        if (open) return unnamed;
+      }
+      return unnamed.filter(k => heldLast.get(k) >= anyOkSeq);
+    };
     // every turn-buying host note, counted by its tag (NUDGE_TAGS): returned as `nudges`, kept on the run row
     const nudgeCounts = Object.create(null);
     const nudged = (tag) => { nudgeCounts[tag] = (nudgeCounts[tag] || 0) + 1; };
@@ -1569,6 +1619,18 @@
        to a run without it until the first batch. */
     const ageing = (o.batchedAgeing === true && HistoryEdit && typeof HistoryEdit.makeAgeing === 'function')
       ? HistoryEdit.makeAgeing({ originOf: m => (toolOrigin ? toolOrigin.get(m) || null : null) }) : null;
+    /* THE RATES A BATCH IS WEIGHED WITH: the CURRENT route's, asked of its cost engine each time (a provider fallback
+       swaps `cost`). A priced route answers its cache rates (cost.cacheRates). An unpriced one has none and never ages,
+       with ONE exception the host turns on (o.ageingSignIn: STARNET_AGEING_SIGNIN, off by default): a sign-in whose
+       model the price table documents is weighed at that model's list rates as a proxy (cost.signInCacheRates: the list
+       read, a write never under 1.25x), and its batch's note says so. A Claude sign-in, every other sign-in and a local
+       model answer null there too. With it off this is cacheRates alone, as before. */
+    const ageingRates = () => {
+      if (!cost) return null;
+      const priced = typeof cost.cacheRates === 'function' ? cost.cacheRates(model) : null;
+      if (priced || o.ageingSignIn !== true || typeof cost.signInCacheRates !== 'function') return priced;
+      return cost.signInCacheRates(model);
+    };
     /* THE REQUEST VIEW (history-edit makeRequestView): on a provider that binds thinking to its prefix, the blocks an
        edit invalidated are deleted from their turns (once, in place; from an aged copy's original too), and so is every
        block the run's first request would replay (a recovered history: the view never saw the prefix it was made on);
@@ -1577,6 +1639,14 @@
     const bindsThinking = () => {
       if (!provider || typeof provider.bindsThinking !== 'function') return false;
       try { return provider.bindsThinking(model) === true; } catch (e) { failNote('loop.bindsThinking', e); return false; }
+    };
+    /* NATIVE DEFERRAL: asked of the CURRENT provider before each request (a fallback can change it, and an adapter stops
+       for a model the API refused). null = this request sends `tools` as before: the switch is off, nothing is deferred,
+       the route declares no such capability, or its adapter says not this model. Otherwise the adapter's own account of
+       the tools array the request will carry (see the request view below). An adapter that throws is the old path. */
+    const nativeDeferKey = (outgoing) => {
+      if (!nativeDefer || !nativeDefer.deferred.length || !provider || typeof provider.deferredToolsKey !== 'function') return null;
+      try { return provider.deferredToolsKey({ model, tools, messages: outgoing, nativeDefer }) || null; } catch (e) { failNote('loop.nativeDefer', e); return null; }
     };
     // What the provider is sent, and what the context meter measures: `messages` with stale screen captures replaced by
     // placeholders and aged bodies by their stubs (views — never an edit). Asked of the CURRENT provider each time (a
@@ -1596,6 +1666,23 @@
       (TOOL_IMAGE_KEEP > 0 && holdsHistory()) ? Math.max(TOOL_IMAGE_STEP, HELD_IMAGE_TURNS - TOOL_IMAGE_KEEP) : TOOL_IMAGE_STEP);
     const viewOf = (msgs) => (ageing ? ageing.view(screensView(msgs)) : screensView(msgs));
     const wireMessages = () => viewOf(messages);
+    /* A PAID FOLD FROM THE RUN'S OWN PREFIX (W2.7, history-edit.js prefixFold). Off unless the host turns it on
+       (o.foldFromPrefix: STARNET_FOLD_FROM_PREFIX), and then no request and no fold differs from before. With it on, a paid
+       fold sends the run's own next request with the summarize instruction appended, where the route, the cache and the
+       window allow, so the provider reads the conversation from its prompt cache instead of being sent it again as text.
+       lastSent: what the last request that reached the provider carried (history-edit sentMark) and when it went out. */
+    const foldFromPrefix = o.foldFromPrefix === true && !!HistoryEdit && typeof HistoryEdit.prefixFold === 'function';
+    let lastSent = null;
+    // The fields every request of this run carries besides its messages, tools and signal: the main call's, and a fold
+    // from the prefix's, which hits the run's cache only while it carries the very same ones.
+    const requestFields = (req) => {
+      if (typeof o.isTask === 'boolean') req.isTask = o.isTask;
+      if (o.runId) req.runId = o.runId;   // run attribution: only a profile that names a runIdHeader sends it (starnet)
+      if (o.cacheSystemPrefix) req.cacheSystemPrefix = o.cacheSystemPrefix;
+      if (o.reasoningEffort) req.reasoningEffort = o.reasoningEffort;   // a per-run override (station self-talk: the aux effort); absent = the provider's own default
+      if (outputCapTokens > 0) req.maxTokens = outputCapTokens;   // the ceiling a provider named (output_cap)
+      return req;
+    };
     /* THE HOST PARKER, NOTED (W1.7): a park that fails leaves its body unsaved, and says so. The host parker (index.js)
        swallows its own errors and answers null; elideToolResult never asks it to save quoted words (its one refusal), so
        a null or a missing path is a failed write, noted like a throw. onNothing(tool) words the note. */
@@ -1811,6 +1898,51 @@
       try { const t = Number(clock.now()); return isFinite(t) ? t : 0; }
       catch (e) { failNote('loop.wait.clock', e); return 0; }
     }
+    /* A RUNAWAY TOOL CALL ENDS (the #178 report's last run: "cancelled with the model stream open but nothing shown yet for
+       8m 31s (writing todo arguments)"). Streamed tool arguments show the Commander nothing, and every chunk resets the
+       provider's idle watchdog, so one call whose arguments never ended (a model repeating itself inside a todo list) ran,
+       and billed, until someone cancelled it. One call's streamed arguments now stop at TOOL_ARGS_MAX_CHARS, and, with the
+       injected clock on a hosted model, after TOOL_ARGS_MAX_MS of streaming (a local runtime can be slow enough to need
+       longer for a real file, so only the size counts there). The attempt is aborted, so the provider stops generating;
+       the call is never run, and the run ends saying which tool, how much and how long, never a retry of the same
+       runaway. While a call's arguments stream, the wait line says how much has been written. limits.toolArgsMaxChars /
+       limits.toolArgsMaxMs override the ceilings (a non-positive value turns one off). */
+    const ceilingOf = (v, dflt) => (typeof v === 'number' && !isNaN(v)) ? (v > 0 ? v : Infinity) : dflt;
+    const TOOL_ARGS_MAX_CHARS = ceilingOf(limits.toolArgsMaxChars, 1024 * 1024);
+    const TOOL_ARGS_MAX_MS = ceilingOf(limits.toolArgsMaxMs, 10 * 60 * 1000);
+    const TOOL_ARGS_NOTE_STEP = 32 * 1024;   // the wait line's "N KB written" moves in these steps
+    const hasClock = !!(clock && typeof clock.now === 'function');
+    /* A LOCAL RUNTIME is one the adapter already knows is local: the OLLAMA card's native wire (localRuntime), or an endpoint on
+       this computer or this network (endpointFacts(model).local: loopback or a private address, endpoint-facts.js), which is
+       where LM Studio, vLLM, llama.cpp or Jan sit on the CUSTOM card (review56 R56-1-D1: a 12 KB page from a slow local model
+       there ran past the time ceiling and was never written). Read off the provider and model the call streams on. */
+    function localEndpoint() {
+      if (!provider) return false;
+      if (provider.localRuntime) return true;
+      if (typeof provider.endpointFacts !== 'function') return false;
+      try { const f = provider.endpointFacts(model); return !!(f && f.local === true); }
+      catch (e) { failNote('loop.endpointFacts', e); return false; }
+    }
+    // An abort linked to the run's: aborting it stops the provider call in flight and leaves the run running. A run
+    // signal that is no event target (a caller's plain { aborted } object) is handed on as it always was, and cannot abort.
+    // ONE link serves every call of the run (callAbort below, released by end()): claude-cli keeps its child across a
+    // run's turns only while each turn hands it the SAME signal, so a fresh link per call started a new child every turn.
+    function attemptAbort(parent) {
+      if (typeof AbortController !== 'function' || !parent || typeof parent.addEventListener !== 'function') return { signal: parent, abortable: false, abort() {}, release() {} };
+      const ctl = new AbortController(), follow = () => { try { ctl.abort(); } catch (e) { failNote('loop.attempt.abort', e); } };
+      if (parent.aborted) follow();
+      else parent.addEventListener('abort', follow, { once: true });
+      return { signal: ctl.signal, abortable: true, abort: follow,
+        release() { if (typeof parent.removeEventListener === 'function') parent.removeEventListener('abort', follow); } };
+    }
+    let callAbort = null;   // the run's one link; replaced only after a runaway call aborted it
+    function callAbortFor() {
+      if (callAbort && callAbort.abortable && callAbort.signal.aborted && !signal.aborted) { callAbort.release(); callAbort = null; }
+      if (!callAbort) callAbort = attemptAbort(signal);
+      return callAbort;
+    }
+    function sizeText(chars) { return chars >= 1024 * 1024 ? (chars / (1024 * 1024)).toFixed(1) + ' MB' : Math.max(1, Math.round(chars / 1024)) + ' KB'; }
+    function spanText(ms) { const s = Math.max(0, Math.round(ms / 1000)); return s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's'; }
     // One wait: `beatNow` emits a first heartbeat immediately (a retried attempt going out — see its call site).
     function startWaiting(phase, beatNow) {
       if (!waitTicker) return NO_WAIT;
@@ -1994,6 +2126,7 @@
       }
     }
     function end(reason, extra) {
+      if (callAbort) { callAbort.release(); callAbort = null; }
       // A provider that keeps a live process for this run (claude-cli's persistent child) lets it go as the run ends,
       // instead of idling it out. Every adapter the run could have used: the primary, the current one, each fallback.
       for (const p of new Set([o.provider, provider].concat(fallbacks.map(f => f && f.provider)))) {
@@ -2412,12 +2545,37 @@
         if (stop) { compactionSpendStop = stop; return false; }
         return !signal.aborted;
       };
-      try { r = await summarize(foldOlder, prevSummary, { provider, model, cost, generationReceipt, beforeAttempt, settleAttempt }); }   // prevSummary => the summarizer MERGE-updates it (H5.2)
+      const live = { provider, model, cost, generationReceipt, beforeAttempt, settleAttempt };
+      /* W2.7 (the switch on only): where the route, the cache and the window allow (history-edit prefixFold, the one
+         decision), the summarizer is handed the run's own next request to append its instruction to, what the last
+         request carried of it (read), and what stays word for word after the summary (the kept tail). */
+      let prefixWhy = '';
+      if (foldFromPrefix) {
+        let route = null;
+        try { route = (provider && typeof provider.prefixFold === 'function') ? provider.prefixFold(model) : null; } catch (e) { failNote('loop.provider.prefixFold', e); }
+        const wire = wireMessages();
+        // what the last request left is cached for the provider and model it went to: after a rotation or a fallback
+        // (another adapter, another model) this run has sent nothing there
+        const sameRoute = !!lastSent && lastSent.provider === provider && lastSent.model === model;
+        const where = HistoryEdit.prefixFold({ on: true, route, holdsHistory: holdsHistory(), force: !!force, last: sameRoute ? lastSent : null, messages: wire, tools,
+          now: hasClock ? waitClock() : undefined, promptTokens: anchor, windowTokens: windowTokens() });
+        if (where.ok) {
+          const head = plan.tail.find(m => m && m.role !== 'system') || null;
+          // the run's requests declare its deferred tools up front while native deferral is on (W2.4): the fold carries the same flag, so its tools array is theirs
+          const foldRequest = requestFields({ model, messages: wire, tools });
+          if (nativeDeferKey(wire)) foldRequest.nativeDefer = nativeDefer;
+          live.prefix = { request: foldRequest, read: where.read, kept: plan.tail.length,
+            keptHead: head ? fidelity.contentText(head.content) : '' };
+        } else prefixWhy = where.why;
+      }
+      try { r = await summarize(foldOlder, prevSummary, live); }   // prevSummary => the summarizer MERGE-updates it (H5.2)
       catch (e) {
         if (e && e.localModelTimeout === true && !signal.aborted) { compactionFatal = e; usageReading = null; return false; }   // ends the turn (above)
         if (++compactionFails >= 2) compactionOff = true; usageReading = null; return false;   // summarizer threw -> skip
       }
       if (signal.aborted) return false;
+      // W2.7: a fold from the prefix that was tried and not taken is noted: the chunked fold ran in its place
+      if (r && typeof r === 'object' && r.prefixFallback) failNote('loop.compaction.prefixFold', new Error('the fold from the run\'s own prefix was not taken (' + r.prefixFallback + '); the chunked fold ran'));
       const summary = (typeof r === 'string') ? r : ((r && r.summary) || '');
       /* A CUT-OFF OR REFUSED SUMMARY IS A FAILED ONE (compaction-summarizer.js rejectReason): a fragment like
          "Audit config files. VALUE_01=" or "I'm sorry, but I can't..." must never replace the history. `rejected`
@@ -2449,6 +2607,9 @@
       if (r && typeof r === 'object') {   // chunked-fold telemetry (additive): how many summarizer calls, and whether the input was cut
         if (r.chunks > 0) compactEv.chunks = r.chunks;
         if (r.truncatedChars > 0) compactEv.truncatedChars = r.truncatedChars;
+        // W2.7 (the switch on only): the summary came from the run's own cached prefix, or why it did not
+        if (r.prefix === true) compactEv.prefix = true;
+        else if (foldFromPrefix) compactEv.prefixWhy = String(r.prefixFallback || r.prefixSkipped || prefixWhy || '');
       }
       if (onFold) {
         try {
@@ -2561,7 +2722,11 @@
             : b.cause === 'check' ? 'The spending check failed'
             : 'Spend history could not be read';
           const exit = String(b.exit || 'see SETTINGS › SPENDING LIMITS');
-          const message = what + ', so the spending limits you set can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.';
+          // GHSA-2hpj #8: the shipped daily limit nobody chose pauses unattended work (budget.js paused) rather than refusing a
+          // limit "you set": say that, and keep "can’t be checked." before the way out (friendlyerror.js reads the exit after it)
+          const message = b.paused === true
+            ? what + ', so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.'
+            : what + ', so the spending limits you set can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.';
           emit('agent.run.error', { agentId, runId, message, transient: false, failureCode: 'spend_history_unavailable' });
           return end('error', { failureStage: 'budget', failureCode: 'spend_history_unavailable' });
         }
@@ -2689,13 +2854,14 @@
           const batch = await ageing.plan(screensView(messages), {
             requests: turns, maxIters, holdsHistory: holdsHistory(), park: ageingParker, measure: ageingRuler, standIn: standInPark,
             anchors: cacheAnchors(), isHistoryEnd: isRunContextNote, stable: typeof o.cacheSystemPrefix === 'string' ? o.cacheSystemPrefix : '',
-            rates: () => ((cost && typeof cost.cacheRates === 'function') ? cost.cacheRates(model) : null)
+            rates: ageingRates
           });
           if (batch) failNote('loop.historyEdit.aged', 'batched ageing from message ' + batch.editAt + ': ' + batch.results + ' tool result(s) and '
             + batch.args + ' write argument(s) left the request view (' + batch.freedChars + ' characters; the run keeps every full body); payback '
             + Math.round(batch.saving) + ' > ' + Math.round(batch.rewrite) + ' = ' + batch.remaining + ' requests credited x ' + Math.round(batch.freed)
             + ' freed x read ' + batch.read + (batch.assumed ? ' (assumed)' : '') + ' against ' + Math.round(batch.suffix) + ' re-written from message '
-            + batch.from + ' x (write ' + batch.write + ' - read) on ' + String(model));
+            + batch.from + ' x (write ' + batch.write + ' - read) on ' + String(model)
+            + (batch.proxy ? '; SIGN-IN PROXY: this route is a sign-in plan that publishes no cache weights, so the batch was weighed at the model\'s list cache rates (the list read, a write of at least 1.25x), not at what the plan counts' : ''));
         } catch (e) { failNote('loop.historyEdit.ageing', e); }
       }
       const turnStart = turns;
@@ -2754,26 +2920,47 @@
            line is replaced the moment the retry actually goes out instead of lingering until the next tick. */
         const waiting = startWaiting('first_byte', retrySent);
         retrySent = false;
+        const attempt = callAbortFor();   // a runaway tool call (below) stops this call alone
+        const argsStream = new Map();           // tool index -> { name, chars, startedAt, noted } while its arguments stream
+        let runaway = null, adapterWait = null;
         try {
+          // NATIVE DEFERRAL: non-null when this request declares the run's deferred tools up front. It then stands for
+          // the tools array in the view below: a reveal leaves that array as it was, so it is not an edit.
+          const outgoing = wireMessages();
+          const deferKey = nativeDeferKey(outgoing);
           // stale screen captures -> placeholders; then the thinking any history edit invalidated is stripped (binding models)
-          const view = requestView ? requestView.messages(wireMessages(), { tools, binds: bindsThinking() }) : null;
+          const view = requestView ? requestView.messages(outgoing, { tools: deferKey || tools, binds: bindsThinking() }) : null;
           // a strip is recorded where the API's own drops were (providers.anthropic.thinking_dropped): a strip on every turn shows
           if (view && view.stripped > 0) failNote('loop.historyEdit.thinkingStripped', view.unproven
             ? 'the run\'s first request on ' + String(model) + ' replays the thinking of ' + view.stripped + ' turn(s) it never saw produced (a recovered history: its tools, system prompt or turns may differ from when that thinking was made); those blocks were removed before the request'
             : 'a history edit at message ' + view.editAt + ' unbound the thinking of ' + view.stripped + ' earlier turn(s) on ' + String(model) + '; those blocks were removed before the request');
-          const req = { model, messages: view ? view.messages : wireMessages(), tools, signal, stream: true };
-          if (typeof o.isTask === 'boolean') req.isTask = o.isTask;
-          if (o.runId) req.runId = o.runId;   // run attribution: only a profile that names a runIdHeader sends it (starnet)
-          if (o.cacheSystemPrefix) req.cacheSystemPrefix = o.cacheSystemPrefix;
-          if (o.reasoningEffort) req.reasoningEffort = o.reasoningEffort;   // a per-run override (station self-talk: the aux effort); absent = the provider's own default
-          if (outputCapTokens > 0) req.maxTokens = outputCapTokens;   // the ceiling a provider named (output_cap)
+          const req = requestFields({ model, messages: view ? view.messages : outgoing, tools, signal: attempt.signal, stream: true });
+          if (deferKey) req.nativeDefer = nativeDefer;
+          // W3.7: the conversation this run continues and the time of this request, for the Claude Code replay ledger
+          // (providers/cli-replay-ledger.js). Only when the host names one (index.js cliReplayStream: STARNET_CLI_REPLAY_LEDGER);
+          // without it the request has no such field and every adapter's bytes are as before.
+          // The host's forget epoch rides it (cliReplayEpoch): a note written before a session was deleted or a memory forgotten is
+          // never replayed. An epoch that cannot be read sends no replay at all (today's bytes).
+          if (o.cliReplayStream) {
+            let epoch = '';
+            let known = true;
+            if (typeof o.cliReplayEpoch === 'function') { try { epoch = String(o.cliReplayEpoch()); } catch (e) { failNote('loop.cliReplay.epoch', e); known = false; } }
+            if (known) req.replay = { stream: String(o.cliReplayStream), at: (clock && typeof clock.now === 'function') ? waitClock() : null, epoch };
+          }
           if (retriesUsed > 0) req.preStreamRetries = 0;              // the ladder owns pacing: one request per rung
           if (localBusyResent) req.localBusyResent = true;            // this rung is a busy local server's one re-send
+          // W2.7: what this request carries and when it goes out, kept once its stream has run to its end (lastSent)
+          const sending = foldFromPrefix ? Object.assign(HistoryEdit.sentMark(req.messages, tools), { at: hasClock ? waitClock() : null, provider, model }) : null;
           for await (const ev of provider.stream(req)) {
             if (signal.aborted) break;
+            // a runaway call was aborted: drain what the adapter already holds (its next read sees the abort, cancels the
+            // response body and ends the stream), never act on it
+            if (runaway) continue;
             waiting.mark();
             if (ev.type === 'generation') { noteGeneration(ev.id); continue; }   // reconciliation metadata, not billed usage or visible output
-            if (ev.type === 'waiting') { waiting.note(ev.phase, ev.note, ev); continue; }   // the adapter's wait facts, not stream output (#99)
+            // the adapter's wait facts, not stream output (#99); only a streaming-phase note heads a tool call's "N KB written" line
+            // (a note from before the stream opened, like "sent without the images", describes the request, not the call)
+            if (ev.type === 'waiting') { if (ev.phase === 'streaming') adapterWait = ev; waiting.note(ev.phase, ev.note, ev); continue; }
             if (ev.type === 'billing') { if (ev.perCall === false) billedPerCall = false; continue; }   // the adapter's billing fact for this call, not stream output (80de2a75)
             if (!sawStreamEvent) { sawStreamEvent = true; waiting.phase('streaming'); }
             if (ev.type === 'text') {
@@ -2795,13 +2982,39 @@
               else streamedTextChunks.push(delta);
             }
             else if (ev.type === 'reasoning') { if (ev.block) acc.reasoning.push(ev.block); }
-            else if (ev.type === 'tool_start') { acc.toolCalls[ev.index] = { id: ev.id, name: ev.name, args: '' }; waiting.resume('streaming'); }
-            else if (ev.type === 'tool_args') { if (acc.toolCalls[ev.index]) acc.toolCalls[ev.index].args += (ev.chunk || ''); waiting.resume('streaming'); }
+            else if (ev.type === 'tool_start') {
+              acc.toolCalls[ev.index] = { id: ev.id, name: ev.name, args: '' }; waiting.resume('streaming');
+              argsStream.set(ev.index, { name: String(ev.name || 'tool'), chars: 0, startedAt: hasClock ? waitClock() : null, noted: 0, local: localEndpoint() });
+            }
+            else if (ev.type === 'tool_args') {
+              const chunk = String(ev.chunk || '');
+              if (acc.toolCalls[ev.index]) acc.toolCalls[ev.index].args += chunk;
+              waiting.resume('streaming');
+              const call = acc.toolCalls[ev.index] ? argsStream.get(ev.index) : null;
+              if (call) {
+                call.chars += chunk.length;
+                const tookMs = call.startedAt != null ? Math.max(0, waitClock() - call.startedAt) : 0;
+                const timed = call.startedAt != null && !call.local;
+                if (call.chars > TOOL_ARGS_MAX_CHARS || (timed && tookMs > TOOL_ARGS_MAX_MS)) {
+                  runaway = { name: call.name, chars: call.chars, ms: tookMs, bySize: call.chars > TOOL_ARGS_MAX_CHARS };
+                  if (!attempt.abortable) break;   // nothing to abort the call with: stop reading it
+                  attempt.abort();
+                  continue;
+                }
+                const step = Math.floor(call.chars / TOOL_ARGS_NOTE_STEP);
+                if (step > call.noted) {
+                  call.noted = step;
+                  const base = adapterWait && adapterWait.note ? String(adapterWait.note) : 'writing ' + call.name + ' arguments';
+                  waiting.note('streaming', base + ' · ' + sizeText(call.chars) + ' written', adapterWait);
+                }
+              }
+            }
             else if (ev.type === 'usage') { usage = ev.usage; noteGeneration(usage && usage.generation_id); if (cost) emit('cost.estimate', Object.assign({ agentId, runId }, cost.estimate(usage, model))); }
             else if (ev.type === 'done') { lastFinishReason = ev.finishReason; sawTruncation = !!ev.truncated; if (ev.bindingDropped) unboundDrop = ev.bindingDropped; }   // A3: remember WHY the turn stopped
-            // 'tool_done' needs no action here
+            else if (ev.type === 'tool_done') argsStream.delete(ev.index);   // its arguments are whole: no longer streaming
           }
           streamClosed = !signal.aborted;
+          if (sending && streamClosed && sawStreamEvent) lastSent = sending;   // the provider answered it: its prefix is what the cache holds
         } catch (e) { streamErr = e; }
         finally { waiting.stop(); }
         /* THE BACKSTOP (history-edit view.unbound): a prefix change the view did not make still reached the API, which
@@ -2811,6 +3024,15 @@
           const lost = requestView.unbound(messages, unboundDrop.first);
           acc.reasoning = [];
           failNote('loop.historyEdit.unbound', 'the API dropped ' + unboundDrop.blocks + ' replayed thinking block(s) on ' + String(model) + ' for a prefix change the request view did not make; the thinking of ' + lost + ' earlier turn(s) and of this response was removed, so the next request replays none of it');
+        }
+        if (runaway && !signal.aborted) {
+          // never retried: the same prompt tends to run away the same way, and every attempt is billed while it streams
+          fatal = { reason: 'tool_args_runaway', retryable: false,
+            message: 'stopped the model: it ' + (runaway.bySize
+              ? 'wrote more than ' + sizeText(TOOL_ARGS_MAX_CHARS) + ' of arguments for one `' + runaway.name + '` call'
+              : 'kept writing the arguments of one `' + runaway.name + '` call for ' + spanText(runaway.ms) + ' (' + sizeText(runaway.chars) + ')')
+              + ' without finishing them. A call that size is almost always the model repeating itself, so it was not run. Send the request again, or ask for a smaller step.' };
+          break;
         }
         // a call that bills nothing per call (claude-cli on a subscription sign-in) cost nothing when cut: never a floor
         if (signal.aborted && sawStreamEvent && !streamClosed && billedPerCall) streamCut = true;
@@ -2948,6 +3170,7 @@
             if (fb.cost) cost = fb.cost;                          // cross-provider: price subsequent turns by the new provider's catalog
             if (typeof fb.billingClassOf === 'function') nextBillingClassOf = fb.billingClassOf;   // its route's payer, from its first attempt
             provider = fb.provider;
+            lastSent = null;   // W2.7: nothing this run sent is cached for the credential, adapter or model it moves to
             if (typeof fb.maxCostUsd === 'number' && fb.maxCostUsd > 0) maxCostUsd = fb.maxCostUsd;
             if (typeof fb.maxUnpricedTokens === 'number' && fb.maxUnpricedTokens > 0) maxUnpricedTokens = fb.maxUnpricedTokens;
             if (fb.model) model = fb.model;   // the next agent.cost carries the switched model — the visible failover signal
@@ -3303,15 +3526,33 @@
         // authorized path. Reject that premature stop at the engine seam, not just in prompt prose. A later
         // successful call clears the pending failure; a model that still cannot recover gets two chances and
         // may then report the exact blocker honestly. A call the Task Brief gate HELD did not fail and did not run
-        // (LOOP TRUTH, W1.11): when only held calls are pending the note says exactly that, once (FR_HELD_MAX).
+        // (LOOP TRUTH, W1.11): when only held calls are pending the note says exactly that, once per held tool (FR_HELD_MAX).
         const frHeldOnly = !!failureRecoveryPending && !failureRecoveryPending.names.length;
-        if (!empty && !graceUsed && failureRecoveryPending && (frHeldOnly ? (FR_MAX > 0 && frHeldUsed < FR_HELD_MAX) : frUsed < FR_MAX)
-            && tools.length > 0 && !endsOnChoiceMarker(text)) {
+        let noteKeys = [];
+        if (!empty && !graceUsed && failureRecoveryPending
+            && (frHeldOnly ? (FR_MAX > 0 && frHeldUsed < FR_HELD_MAX) : frUsed < FR_MAX)
+            && tools.length > 0 && !endsOnChoiceMarker(text)
+            && (!frHeldOnly || (noteKeys = heldNoteKeys()).length)) {
           if (frHeldOnly) frHeldUsed++; else frUsed++;
           const hasSearch = tools.some(t => wireKey(t && t.function && t.function.name) === 'tool_search');
-          const recovery = nudgePremise('failure_recovery', { failed: failureRecoveryPending.names, held: failureRecoveryPending.held, search: hasSearch });
+          const recovery = nudgePremise('failure_recovery', { failed: failureRecoveryPending.names, held: frHeldOnly ? noteKeys.map(k => heldPending.get(k)) : failureRecoveryPending.held, search: hasSearch });
           messages.push({ role: 'system', content: '<failure_recovery>' + recovery + HOST_CHECK + '</failure_recovery>' }); nudged('failure_recovery');
+          for (const k of noteKeys) heldNamed.add(k);   // only the calls this note named; a mixed note names only the failure
           continue;
+        }
+        // HELD WORK NEVER RAN (ops-1115 T3, #187): a held note named the calls, the failed ladder is spent or idle, and the
+        // model ends again with them still unmade, the gate would let them run now, and no tool the gate governs came back
+        // ok since they were held. Only then is it provably not a delivery: end as the continuation guard does. Anything
+        // short of that proof (a question while the brief is open, work done by another tool) ends exactly as before.
+        if (!empty && !graceUsed && failureRecoveryPending && failureRecoveryPending.held.length
+            && (!failureRecoveryPending.names.length || frUsed >= FR_MAX) && tools.length > 0 && !endsOnChoiceMarker(text)
+            && heldWorkProvedUndone(Array.from(heldPending.keys()))) {
+          const held = failureRecoveryPending.held;
+          const explanation = 'Work is incomplete: ' + held.join(', ') + ' ' + (held.length > 1 ? 'were' : 'was') + ' held by the Task Brief gate and never ran.';
+          assistant.content = text + '\n\n' + explanation;
+          emit('agent.token', { agentId, runId, delta: '\n\n' + explanation });
+          emit('agent.run.error', { agentId, runId, message: explanation, transient: false, failureCode: 'incomplete_work' });
+          return end('error', { failureStage: 'completion', failureCode: 'incomplete_work' });
         }
         // VERIFY-ON-STOP: the run CHANGED code and is now trying to finish without having run anything against
         // it. Spend one bounded turn asking for evidence instead of shipping an unproven claim of done. Gated
@@ -3596,13 +3837,17 @@
       for (const r of results) {
         const reveal = r.control && r.control.revealTools;
         if (!Array.isArray(reveal)) continue;
+        const names = [];
         for (const name of reveal) {
           const key = wireKey(name);
           const def = deferredDefs.get(key);
           if (!def) continue;
           deferredDefs.delete(key);
           tools.push(def);
+          names.push(def.function.name);
         }
+        // NATIVE DEFERRAL: which tool result revealed them (the adapter puts the reference on that result)
+        if (nativeDefer && names.length) nativeDefer.reveals.push({ id: r.callId, names });
       }
 
       /* TERMINAL TOOL EVIDENCE. A tool may prove that the exact requested subject cannot be reached (the
@@ -3613,6 +3858,7 @@
       if (stopTools) {
         tools.splice(0, tools.length);
         deferredDefs.clear();
+        if (nativeDefer) nativeDefer.deferred = [];   // nothing is declared up front either: the turn is tool-free
         messages.push({ role: 'system', content: stopTools.prompt ? hostFenced(stopTools.prompt, 'terminal_evidence') : '<terminal_evidence>The requested subject is unavailable. Use the tool result above and answer now without more tools.</terminal_evidence>' });
       }
 
@@ -3631,14 +3877,26 @@
 
       // Arm recovery only for non-terminal technical failures. One successful alternate call disarms it;
       // a mixed batch retains only the names that failed so the next turn knows what still needs another route.
-      // A call the Task Brief gate HELD is pending too (the work is still undone), but as held, never as failed.
+      // A call the Task Brief gate HELD is pending too (the work is still undone), but as held, never as failed: it stays
+      // in heldPending until the same tool comes back not held, whatever other tools do in between.
       const recoverableFailures = [], heldCalls = [];
+      batchSeq++;
       for (const c of calls) {
         const r = results.find(x => x.callId === c.id);
-        if (r && r.isError && !terminalHumanDecision(r)) (isGateHeld(r) ? heldCalls : recoverableFailures).push(String(c.name || 'tool'));
+        const name = String(c.name || 'tool'), k = wireKey(name);
+        // The same tool coming back NOT held settles it: it ran (an ok; a failure the failed ladder below owns) or the
+        // Commander declined it. Another tool's ok never does.
+        if (r && isGateHeld(r)) { if (!heldPending.has(k)) { heldPending.set(k, name); heldSince.set(k, batchSeq); } heldLast.set(k, batchSeq); }
+        else if (r) { heldPending.delete(k); heldSince.delete(k); heldLast.delete(k); }
+        if (r && r.isError && !terminalHumanDecision(r)) (isGateHeld(r) ? heldCalls : recoverableFailures).push(name);
       }
-      if (recoverableFailures.length || heldCalls.length) failureRecoveryPending = { names: Array.from(new Set(recoverableFailures)), held: Array.from(new Set(heldCalls)) };
-      else if (results.some(r => r && r.ok && !r.isError)) failureRecoveryPending = null;
+      // a tool the gate governs came back ok while held work is pending: it may have done that work (fs_edit for a held
+      // fs_write), so from here the host cannot prove the held calls changed nothing
+      if (heldPending.size && calls.some(c => { const r = results.find(x => x.callId === c.id); return r && r.ok && !r.isError && !isGateHeld(r) && gateGoverns(c); })) governedOkSeq = batchSeq;
+      if (results.some(r => r && r.ok && !r.isError)) anyOkSeq = batchSeq;
+      if (recoverableFailures.length || heldCalls.length) frNames = Array.from(new Set(recoverableFailures));
+      else if (results.some(r => r && r.ok && !r.isError)) frNames = [];
+      failureRecoveryPending = (frNames.length || heldPending.size) ? { names: frNames, held: Array.from(heldPending.values()) } : null;
 
       // (8) LOOP GUARD — break out of a run that keeps making the SAME failing tool call. Warn once, then stop.
       const lgWarnedNow = new Set();   // wire names nudged this turn (the breaker's same-tool nudge stays quiet for them)

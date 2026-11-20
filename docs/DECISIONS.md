@@ -48,6 +48,43 @@ many of these — they win on any wording conflict.
   caps, checkpoints, truthful telemetry, OS account privileges, elevation prompts, credentials,
   unavailable hardware, and disconnected external services remain real engineering/runtime facts,
   not StarNet permission denials. ASK and narrower execution modes remain restricted as labeled.
+  - **Amended 2026-10-19 (Andrew): a REMOTE SSH agent keeps its machine.** When an agent's reach is
+  ANOTHER MACHINE, per-agent Full Access or the station master bypass means it never asks and its
+  shell is not held to its remote folder ON THAT MACHINE — it is never routed to, and never gains
+  host paths, apps, screen or input on, this computer. Only choosing THIS COMPUTER as its reach
+  brings it here (`sidecar/index.js` remoteMachineNow / forceLocalForAgent).
+  - **Amended 2026-11-08 (Andrew, "build fence") — THE REACH FENCE.** Full Power is two halves: APPROVAL
+    (never stop to ask) and REACH (the whole host). An agent whose reach is **TRUSTED PROJECT** keeps the
+    approval half and never gets the reach half, under per-agent Full Access AND the station-wide bypass:
+    no cards inside its workspace and approved project folders, a path outside them asks on a watched run and
+    is refused on an unattended one, the terminal keeps the workspace floor, the hardline floor stays, and
+    screen/input control needs the desktop lease. It keeps Full Power's whole TOOL kit (every family, switches
+    overridden): the fence narrows reach, never tools. Every other reach is unchanged (Full Power = whole computer).
+    One predicate decides it everywhere: `sidecar/execution-profiles.js` `reachesWholeHost` / `fencesHost`.
+    Asked for by a user running unattended "departments" who wanted no approvals but not their whole PC.
+  - **Amended 2026-11-19 (Andrew) — FULL POWER NEVER ASKS.** "Full power is full power": once the Commander
+    sets an agent to Full Access (or turns FULL BYPASS on) it stays zero prompts, for every tool, whatever the run
+    has read. 0.15.2 and 0.15.3 (GHSA-2hpj #2 and #6) asked before EVERY shell command, and before a request that
+    attaches a file, once a chat had read outside content, and refused both on unattended runs; a customer on
+    0.15.3 reported the card on every command. That half of the advisory fix is reversed
+    (`sidecar/taint.js` `postTaintBoundary`). Never re-add a per-call card, or an unattended refusal, on a Full
+    Access agent's own job. What still holds: a run that outside content STARTED (a webhook or watched-folder
+    payload, a forwarded message: `untrustedEntry`) keeps the taint lock, a fresh-consent tool still asks, and
+    the hardline and credential floors stay above Full Power.
+    **LOCKED ON once set (same day):** "once the user sets it to Full Access it should be locked on full power".
+    0.15.2 and 0.15.3 raised a "Keep Full Access?" desk dialog when the Commander changed a Full Access agent's
+    model, provider, instructions or skills, and dropped the agent to ask-first when the window's push did not
+    ask. The StarNet window, the headless model and personality routes, and a config import now keep it at Full
+    Access with no question (`sidecar/index.js` handleRoster). Turning Full Access ON is still confirmed once at
+    the desk. Only a client-key caller under the desktop shell (never the window) still drops it.
+    **An update keeps it:** the one-time permission-seal upgrade seals FULL BYPASS and every agent's Full Access
+    as they are (0.15.2 and 0.15.3 sealed them off, so every updater had to turn each agent on again;
+    `sidecar/authority-seal.js`). **No write card either:** a Full Access agent's own job writes host files
+    after reading outside content with no card and no unattended refusal (`sidecar/index.js` runPathTrust).
+    **`.env` and `.git` again:** whole-host Full Power reaches them, as this decision always said (0.15.2 and
+    0.15.3 refused them; `sidecar/permissions.js`, `sidecar/pathtrust.js`). A fenced or remote Full Access
+    agent stays under that floor, and the credential floor (SSH and signing keys, cloud logins, browser
+    profiles) stays above every Full Power.
 - **Truthful telemetry is THE core law.** The app must never assert state the harness can't
   prove. Object = capability: a prop in the world is a real grant, not decoration. Tool
   surface must never exceed wired reality.

@@ -27,8 +27,11 @@ mod sidecar_output;
 mod sidecar_reap;
 mod sidecar_startup;
 mod terminal_session;
+mod update_staging;
 mod webview_recovery;
 mod window_visibility;
+// GHSA-2hpj #10: the update's own platform signer, checked before the updater installs it (VerifiedUpdate below)
+mod update_verify;
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -1957,6 +1960,18 @@ fn set_sidecar_branded_env<V: AsRef<OsStr>>(cmd: &mut Command, legacy_name: &str
     }
 }
 
+/// Final review #5: once the workspace holds the sidecar's seal record (`authority-seal.json`), say so in the credential
+/// store beside the key (credentials::mark_authority_sealed). Checked before each launch and once the sidecar listens
+/// (the upgrade's first sealed boot writes the record during its own start). A failure is logged and changes nothing.
+fn note_authority_sealed(state: &AppState) {
+    if !state.workspaces.join("authority-seal.json").is_file() {
+        return;
+    }
+    if let Err(error) = credentials::mark_authority_sealed(&state.workspaces) {
+        log_startup(&state.startup_log, format!("authority-sealed record not saved: {error}"));
+    }
+}
+
 fn sidecar_command(state: &AppState, entry: &Path, node: &Path) -> Command {
     let mut cmd = Command::new(node);
     // Clear inherited material: only this OS account's verified keychain entry
@@ -1974,6 +1989,14 @@ fn sidecar_command(state: &AppState, entry: &Path, node: &Path) -> Command {
             eprintln!("[connectors] {error}");
             cmd.env("STARNET_CONNECTOR_KEY_ERROR", &error);
         }
+    }
+    // Final review #5: whether this workspace's permission files were sealed before, from the credential store (never
+    // inherited). A record that exists now is noted first, so it holds even if it is later deleted with every trace.
+    cmd.env_remove("STARNET_AUTHORITY_SEALED");
+    cmd.env_remove("SKYNET_AUTHORITY_SEALED");
+    note_authority_sealed(state);
+    if credentials::authority_sealed(&state.workspaces) {
+        set_sidecar_branded_env(&mut cmd, "STARNET_AUTHORITY_SEALED", "1");
     }
     cmd.arg(entry)
         // The sidecar can load the native Windows desktop driver, but that alone grants nothing:
@@ -2141,6 +2164,9 @@ fn spawn_sidecar(state: &AppState) -> bool {
                     }
                 }
                 record_boot_output(state, &output, listening, exited);
+                if listening {
+                    note_authority_sealed(state);
+                }
                 return listening;
             }
             Err(e) if cfg!(windows) && e.raw_os_error() == Some(32) && attempt < 20 => {
@@ -3586,6 +3612,80 @@ fn install_webview_crash_recovery(win: &tauri::WebviewWindow) {
     }
 }
 
+/// #181 (Mac, 0.15.0: WAKE -> "testing the wire..." -> back to PRESS ANY KEY, nothing in startup.log). macOS can stop a
+/// WKWebView's web content process (memory pressure, a WebKit content crash), and Tauri's default answer reloads the
+/// page with only a debug log line: the reporter's logs showed the page booting again while the sidecar ran on, and a
+/// first run, which has no save yet, landed back on its title with every choice gone. This replaces that default:
+///   - the stop is said in startup.log, as WebView2's are (on_webview_process_failed);
+///   - recovery spends the same budget (3 in 10 min), so a page that dies on every load is left as it is and the log
+///     says to restart, instead of reloading forever;
+///   - the reload carries #webview-recovered, so the page can say what happened and resume a setup in progress.
+/// It runs from WebKit's own delegate callback, so the reload hops to another thread and back onto the event loop
+/// (as schedule_main_window_rebuild does), never re-entering the runtime from inside that callback.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn on_web_content_terminated(webview: &tauri::Webview) {
+    let app = webview.app_handle().clone();
+    let log = startup_log_path(&app);
+    let label = webview.label().to_string();
+    if let Some(state) = app.try_state::<AppState>() {
+        if state.shutting_down.load(Ordering::SeqCst) {
+            log_startup(&log, format!("webview-recovery: macOS ended the web content process of '{label}' during shutdown; ignored"));
+            return;
+        }
+        if !state.webview_recovery.try_spend(Instant::now()) {
+            log_startup(
+                &log,
+                format!("webview-recovery: macOS stopped the web content process of '{label}'; recovery budget spent (3 in 10 min), leaving the window as-is; restart StarNet to recover"),
+            );
+            return;
+        }
+    }
+    let webview = webview.clone();
+    let task_app = app.clone();
+    std::thread::spawn(move || {
+        let task_log = log.clone();
+        let queued = task_app.run_on_main_thread(move || {
+            let marked = webview.url().map(|mut url| {
+                url.set_fragment(Some(webview_recovery::RECOVERED_FRAGMENT));
+                url
+            });
+            let how = match marked.and_then(|url| webview.navigate(url)) {
+                Ok(()) => "reloading the page (marked #webview-recovered)".to_string(),
+                Err(e) => match webview.reload() {
+                    Ok(()) => format!("reloading the page (unmarked: {e})"),
+                    Err(e2) => format!("reload FAILED ({e2}); restart StarNet to recover"),
+                },
+            };
+            log_startup(
+                &task_log,
+                format!("webview-recovery: macOS stopped the web content process of '{label}'; {how}"),
+            );
+        });
+        if let Err(e) = queued {
+            log_startup(&log, format!("webview-recovery: macOS stopped a web content process; could not queue the reload ({e})"));
+        }
+    });
+}
+
+/// The builder hook for on_web_content_terminated: macOS only (Tauri has no such hook elsewhere; WebView2's
+/// ProcessFailed is wired per window in install_webview_crash_recovery).
+trait WebContentRecovery {
+    fn with_web_content_recovery(self) -> Self;
+}
+
+impl WebContentRecovery for tauri::Builder<tauri::Wry> {
+    fn with_web_content_recovery(self) -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            self.on_web_content_process_terminate(on_web_content_terminated)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            self
+        }
+    }
+}
+
 #[cfg(windows)]
 fn on_webview_process_failed(
     app: &AppHandle,
@@ -4468,6 +4568,56 @@ async fn starnet_reveal_path(
     Ok(())
 }
 
+/// THE DESK PROOF (GHSA-2hpj-9wm7-rvg5 #1). The sidecar refuses an AUTHORITY change (FULL BYPASS on, a FULL ACCESS or
+/// ALWAYS answer, a standing grant, raising an agent to full access, Remote on, a pairing code, approving a phone) until
+/// this shell reports that a person confirmed it here: a renderer click or a page token is not a host gesture (the law
+/// confirm_host_launch keeps). The page passes the challenge the sidecar issued (sidecar/deskproof.js); this command shows
+/// its words in a blocking native dialog and, only on yes, reports them back with the per-launch IPC token
+/// (POST /api/desk/approve), which no page and no child process holds. The sidecar accepts the approval only for the
+/// exact words it issued, so a page cannot show one thing and approve another. Nothing is cached: the next change asks again.
+#[tauri::command]
+async fn starnet_desk_confirm(
+    id: String,
+    title: String,
+    summary: String,
+    verb: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    desk_confirm_words_ok(&id, &title, &summary, &verb)?;
+    if !confirm_host_launch(&app, &title, &summary, &verb) {
+        return Err(format!("desk confirmation {HOST_GESTURE_DECLINED}"));
+    }
+    let body = serde_json::json!({
+        "id": id,
+        "title": title,
+        "summary": summary,
+        "verb": verb,
+    })
+    .to_string();
+    post_sidecar_json(&state, "/api/desk/approve", &body, "desk confirmation")
+}
+
+/// The challenge a page hands over must look like one the sidecar issues: an id of its shape, and words with no control
+/// character but a line break, within the sidecar's caps. Anything else is refused before any dialog shows.
+fn desk_confirm_words_ok(id: &str, title: &str, summary: &str, verb: &str) -> Result<(), String> {
+    let id_ok = id.len() >= 19
+        && id.len() <= 67
+        && id.starts_with("dc_")
+        && id[3..]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let clean = |s: &str, max: usize| {
+        !s.trim().is_empty()
+            && s.chars().count() <= max
+            && !s.chars().any(|c| c.is_control() && c != '\n')
+    };
+    if !id_ok || !clean(title, 120) || !clean(summary, 1200) || !clean(verb, 40) {
+        return Err("that confirmation is not one StarNet issued".to_string());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod artifact_open_tests {
     use super::{resolve_artifact_path, safe_native_artifact_extension, strip_verbatim};
@@ -4845,6 +4995,39 @@ async fn starnet_update_check(
     })
 }
 
+/// macOS update staging (customer report 2026-11-07, "cross device link"; the why is in update_staging.rs). When
+/// StarNet.app and $TMPDIR are on different volumes, point tempfile's process-wide default temp dir at a folder beside
+/// the bundle: tauri-plugin-updater builds its two macOS temp dirs with `tempfile::Builder::tempdir()`, and this crate's
+/// tempfile is the plugin's (one tempfile 3.x in Cargo.lock), so both of its renames stay on one volume. Returns the
+/// folder to tidy after the install. Err is a sentence for the person: nothing has been downloaded or changed.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn prepare_update_staging() -> Result<Option<PathBuf>, String> {
+    let Some(bundle) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| update_staging::bundle_of(&exe))
+    else {
+        return Ok(None);
+    };
+    let system_temp = std::env::temp_dir();
+    let staging = update_staging::plan(
+        &bundle,
+        &system_temp,
+        &update_staging::same_volume,
+        &|dir: &Path| std::fs::create_dir_all(dir),
+    )?;
+    if let update_staging::Staging::Beside(dir) = staging {
+        // set once per process; a retry finds it already set to this same folder
+        let _ = tempfile::env::override_temp_dir(&dir);
+    }
+    // an override from an earlier attempt names a folder tidied since that attempt: make it again
+    let effective = tempfile::env::temp_dir();
+    if effective != system_temp {
+        let _ = std::fs::create_dir_all(&effective);
+        return Ok(Some(effective));
+    }
+    Ok(None)
+}
+
 /// Download, verify, and install the pending update. On Windows the updater exits
 /// the app as the installer starts; on other desktop platforms we restart after a
 /// successful install so the user lands on the new version.
@@ -4854,6 +5037,11 @@ async fn starnet_update_install(
     pending_update: State<'_, PendingUpdate>,
     on_event: Channel<UpdateInstallEvent>,
 ) -> Result<(), String> {
+    // macOS: keep the plugin's staging on StarNet.app's own volume, or refuse up front (update_staging.rs). Runs before
+    // the pending update is taken, so a refusal leaves it in place for the next try.
+    #[cfg(target_os = "macos")]
+    let staging_dir = prepare_update_staging()?;
+
     let update = {
         let mut guard = pending_update
             .0
@@ -4865,7 +5053,7 @@ async fn starnet_update_install(
     };
 
     let mut started = false;
-    let install_result = update
+    let install_result = VerifiedUpdate(&update)
         .download_and_install(
             |chunk_length, content_length| {
                 if !started {
@@ -4880,6 +5068,12 @@ async fn starnet_update_install(
         )
         .await;
 
+    // the plugin's temp dirs have removed themselves by now: the folder is empty, and remove_dir never recurses
+    #[cfg(target_os = "macos")]
+    if let Some(dir) = &staging_dir {
+        let _ = std::fs::remove_dir(dir);
+    }
+
     if let Err(e) = install_result {
         if let Ok(mut guard) = pending_update.0.lock() {
             *guard = Some(update);
@@ -4889,6 +5083,37 @@ async fn starnet_update_install(
 
     let _ = on_event.send(UpdateInstallEvent::Installing);
     app.restart()
+}
+
+/// THE UPDATE'S OWN SIGNER (GHSA-2hpj-9wm7-rvg5 #10). The pending update, downloaded and minisign-checked by the plugin
+/// (Update::download), then checked against the platform signer the release train signs every build with
+/// (update_verify.rs: codesign + a Developer ID requirement pinned to StarNet's team on macOS, Authenticode + the
+/// release's publisher on Windows) before the plugin installs those SAME bytes (Update::install). Shaped like
+/// Update::download_and_install so the install command reads the same; its error is the sentence the Update Center
+/// shows, and nothing has been installed or moved when it returns one.
+struct VerifiedUpdate<'a>(&'a Update);
+
+impl VerifiedUpdate<'_> {
+    async fn download_and_install<C: FnMut(usize, Option<u64>), D: FnOnce()>(
+        &self,
+        on_chunk: C,
+        on_download_finish: D,
+    ) -> Result<(), String> {
+        let bytes = self
+            .0
+            .download(on_chunk, on_download_finish)
+            .await
+            .map_err(|e| e.to_string())?;
+        // codesign / PowerShell take seconds: off the async runtime
+        let bytes = tauri::async_runtime::spawn_blocking(move || {
+            update_verify::verify_update_bytes(&bytes).map(|()| bytes)
+        })
+        .await
+        .map_err(|e| {
+            format!("the code signature check could not finish ({e}). Nothing was installed.")
+        })??;
+        self.0.install(&bytes).map_err(|e| e.to_string())
+    }
 }
 
 /// P1.5 build provenance: the app version + the git commit/dirty state this binary was compiled from (stamped by
@@ -5511,6 +5736,8 @@ fn main() {
         // the webview gets no dialog capability; the prompt is minted and answered at the host.
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // #181: macOS web content process stops are logged, budgeted and resumed (on_web_content_terminated)
+        .with_web_content_recovery()
         .invoke_handler(tauri::generate_handler![
             harness_store_key,
             harness_store_provider_key,
@@ -5526,6 +5753,7 @@ fn main() {
             harness_clear_credits_token,
             starnet_open_artifact,
             starnet_reveal_path,
+            starnet_desk_confirm,
             open_external_url,
             starnet_toggle_fullscreen,
             starnet_set_keep_awake,

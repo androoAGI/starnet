@@ -468,6 +468,7 @@ const REPORTED = {
     ["reason: 'link_check_failed', detail:", NR("a rewind refused because the destination could not be scanned for links; a restore result")]
   ],
   'sidecar/index.js': [
+    ["if (!r.ok) return respondFail(res, r.reason === 'gone' ? 404 : 409", NR("a desk confirmation refused (deskproof.js approve: gone / words-differ / forbidden), not a run's end (GHSA-2hpj #1)")],
     ["out.reason === 'link_in_path'", NR("a rewind refused for a link on its destination: the restore endpoint's answer")],
     ["out.reason === 'uncaptured_in_path'", NR("a rewind refused for a file no restore point holds: the restore endpoint's answer")],
     ["credits link self-heal declined: ' + r.reason", NR("the credits link's self-heal refusal")],
@@ -568,6 +569,7 @@ const REPORTED = {
     ["reason: effective.reason || 'error',", "the worker row's raw end word: markWorkerOutcome stamps a non-success outcome on the row (row.outcome) a few lines below, and workerOk / deliveryReasonOf / workerReason read it"],
     ["settle(r); return { status: 'error', reason: r.reason, result: r.result, usd: 0 };", "a worker whose run threw or the host stopped: status 'error' with the stop's own reason (hostStopRow), never 'done'"],
     ["settle(r); return { status: 'error', reason: r.reason, result: r.result, usd: r.usd, taintedBy", "the same host-stopped worker"],
+    ["settle(r); return { status: 'error', reason: r.reason, result: r.result, usd: 0, failureCode", "a clone the run host refused before it ran (#177): status 'error' with refusedRow's reason ('refused', or 'cancelled' for a run stopped while queued) and the host's own code, never 'done'"],
     ["out.dispatchDelivery = { state: row.dispatchDelivery.state, reason: row.dispatchDelivery.reason", "the dispatch delivery's reason (deliveryReasonOf, outcome-aware); the row's outcome is picked beside it"]
   ],
   'sidecar/tools/builtin/browser.js': [
@@ -2094,8 +2096,8 @@ const RAISED = { agentId: 'agent', runId: 'r-raised', reason: 'done', outcome: '
       const routineWireRow = j => ({ provider: 'openrouter', model: 'm-' + j.id, source: 'routine' });
       let snap = null;
       try {
-        snap = new Function('cronHealth', 'cronArmed', 'cronTimer', 'CRON_TICK_MS', 'cronJobs', 'cronDriver', 'cronHalted', 'cronArmSet', 'cronDegraded', 'CRON_MAX_CONSECUTIVE_FAILURES', 'cronStore', 'routineWireRow', 'SchedulerState',
-          src + '\nreturn cronStateSnapshot(1000);')({ lastTickAt: 0, lastSuccessAt: 0, lastTickError: null }, true, 1, 60000, [{ id: 'jrun' }, { id: 'jsettling' }, { id: 'jidle' }], { leases }, false, true, null, 5, { MAX_PENDING_DELIVERIES: 9 }, routineWireRow, require('../sidecar/scheduler-state.js'));
+        snap = new Function('cronHealth', 'cronArmed', 'cronTimer', 'CRON_TICK_MS', 'cronJobs', 'cronDriver', 'cronHalted', 'cronArmSet', 'cronDegraded', 'CRON_MAX_CONSECUTIVE_FAILURES', 'cronStore', 'routineWireRow', 'SchedulerState', 'cronScriptStale',
+          src + '\nreturn cronStateSnapshot(1000);')({ lastTickAt: 0, lastSuccessAt: 0, lastTickError: null }, true, 1, 60000, [{ id: 'jrun' }, { id: 'jsettling' }, { id: 'jidle' }], { leases }, false, true, null, 5, { MAX_PENDING_DELIVERIES: 9 }, routineWireRow, require('../sidecar/scheduler-state.js'), () => false);
       } catch (e) { snap = { error: String((e && e.message) || e) }; }
       const one = id => ((snap && snap.jobs) || []).find(x => x && x.id === id) || {};
       A.ok(!!src && one('jrun').inFlight === true && one('jrun').inFlightRunId === 'fx' && one('jsettling').inFlight !== true && one('jsettling').inFlightRunId === 'fy' && !one('jidle').inFlight && !one('jidle').inFlightRunId

@@ -3024,6 +3024,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const id = String((a && a.executionProfile) || '');
     return EXECUTION_PROFILES.some(p => p.id === id) ? id : EXECUTION_PROFILE_DEFAULT;
   }
+  // THE REACH FENCE — the page's copy of sidecar/execution-profiles.js fencesHost (one id, locked together by
+  // test/reach-fence.test.js): the reach Full Power never widens past the approved project folders.
+  function reachFencedId(id) { return id === 'trusted-project'; }
   // SANDBOX UNAVAILABLE chip (truthful telemetry): the sidecar's /api/execution-profiles row carries
   // environment.backendMatched from the router's real resolution. When the requested sandbox (Docker /
   // SSH) is not there, the router REFUSES commands rather than quietly running them on the host — so the
@@ -3075,14 +3078,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function approvalCard(a) {
     const full = !!(a && a.approvalMode === 'full');
+    const fenced = reachFencedId(executionProfileId(a));
+    // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19) — the card says where it applies
+    const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
     return '<div class="cf-card" id="ag-approval-card">' +
       '<div class="cf-head"><span class="cf-file">✋ approval prompts</span></div>' +
-      '<div class="cf-desc">ASK respects the selected reach profile and pauses before risky calls. FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control. <code>/yolo</code> is the Full Power shortcut.</div>' +
+      '<div class="cf-desc">' + (remote
+        ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
+        : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
+          ? 'FULL POWER never asks, but this agent\'s reach is TRUSTED PROJECT, so it still reaches only your approved project folders: nothing else on this computer.'
+          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.') + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
-        chip('full', 'FULL POWER', 'uses the whole local computer without approval prompts', full) +
+        chip('full', 'FULL POWER', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
       '</div>' +
       '<div id="ag-approval-msg" class="msg"></div>' +
     '</div>';
@@ -3343,7 +3353,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         const ok = access.config.setApproval(a && a.id, id);
         if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
-        notify(id === 'full' ? '⚡ ' + ((a && a.name) || 'agent') + ' now has Full Power over the local computer' : '✋ ' + ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        notify(id === 'full' ? '⚡ ' + ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : '✋ ' + ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
@@ -7052,6 +7062,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       return Promise.resolve();
     }
     host.innerHTML = '<p class="set-about" role="status">Checking your account connection…</p>';
+    let statusAnswered = false;   // #182: a station with no link answers 404 at once, so a status read that never answered means one may be saved
     // /api/credits 404s when credits are unconfigured — that is the honesty law, not an error, and
     // api.get throws on any non-2xx. Catching to {configured:false} keeps the 404 on the normal path.
     // The wait outlasts the sidecar's worst case for this FULL read: a link self-heal (/v1/whoami 8s + one /v1/balance
@@ -7064,6 +7075,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       .then(j => {
         if (!current()) return;
         if (!j || typeof j.configured !== 'boolean') throw new Error('invalid credits status');
+        statusAnswered = true;
         if (j && j.configured) return renderCreditsConfigured(body, host, j);
         // unconfigured → is this station LINKABLE (STARNET_CLOUD_URL wired)? If so, offer LINK STATION. Otherwise
         // render NOTHING (honesty law: a bare BYOK install shows no STORE surface at all).
@@ -7078,7 +7090,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             else renderCreditsUnavailable(body, host);
           });
       })
-      .catch(() => { if (current()) renderCreditsUnavailable(body, host); });
+      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered); });
   }
 
   function creditsUnlinkErrorMarkup() {
@@ -7086,12 +7098,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ? '<p class="msg bad" role="alert">' + esc(_creditsUnlinkError) + '</p>' : '';
   }
 
-  function renderCreditsUnavailable(body, host) {
+  /* #182 (Windows, 0.15.0: "now I can't sign off the station"). When the account could not be read at all this card offered
+     only RETRY, and UNLINK lived on the balance card it could not reach, so signing the station out and back in (the
+     reporter's usual way out of a stuck balance) was gone exactly when it was needed. A station whose status read did not
+     answer keeps UNLINK here: it forgets the link on this machine only (no cloud call; handleCreditsUnlink), the credits
+     stay on the account, and relinking is one pairing code. */
+  function renderCreditsUnavailable(body, host, linkMayBeSaved) {
     host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about" role="alert">Could not check your account connection. Retry to load your balance or linking options.</p>' +
-      '<button class="bb sm" id="credits-retry">↻ RETRY</button>';
+      '<button class="bb sm" id="credits-retry">↻ RETRY</button>' +
+      (linkMayBeSaved ? '<div class="set-row" style="margin-top:.6em"><span class="dim" style="font-size:.85em">Still stuck? Sign this station out of its StarNet account, then link it again — your credits stay on your account.</span>' +
+        '<button class="bb xs" id="credits-unlink" title="forget this station’s link" style="margin-left:auto">UNLINK</button></div>' : '');
     host.querySelector('#credits-retry').addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); });
+    wireCreditsUnlink(body, host.querySelector('#credits-unlink'));
   }
 
   // A ledger entry's own name for itself. The backend sends `label` for rows that are not model calls
@@ -7179,7 +7199,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // arm/confirm, same idiom as key remove and permission revoke. It used to raise a native
     // window.confirm, which the OS paints: a grey system dialog over the CRT, and the one thing
     // this station never does. ArmConfirm keeps the decision inside the world.
-    const unlink = host.querySelector('#credits-unlink');
+    wireCreditsUnlink(body, host.querySelector('#credits-unlink'));
+  }
+
+  // UNLINK on either card (the balance card, or the unavailable one: #182): the same two halves, the same two-step confirm.
+  function wireCreditsUnlink(body, unlink) {
     const doUnlink = () => {
       if (_creditsUnlinkPending) return;
       _creditsUnlinkPending = true;
@@ -7339,6 +7363,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // BUDGET panel — read the live caps + real spend from the sidecar, fill the four inputs, wire SAVE / RESET.
   // Caps persist server-side and apply live; this is the ONLY UI for money limits (previously env-var-only).
   const BG_KEYS = ['perRun', 'perAgent', 'perDay', 'global'];
+  /* SPENDING MORE IS CONFIRMED AT THE DESK (GHSA-2hpj; sidecar/index.js budget-raise, budget-resume, budget-settle). Raising or
+     removing a limit, RESUME, and a settlement that reopens spending come back with the station's desk challenge, which the
+     fetch wrapper confirms and replays (harness.js deskConfirmation). What reaches here unconfirmed was a no, a station that
+     takes no confirmation from this page, or a lockout: say that, with nothing changed. Lowering a limit never asks. */
+  function budgetDeskWords(r, what) {
+    const code = r && r.code;
+    if (code === 'desk_confirm_required') return what + ': it was not confirmed, so nothing changed';
+    if (code === 'desk_only') return what + ': this is changed in the StarNet window, where it asks you to confirm; nothing changed';
+    if (code === 'desk_locked') return what + ': too many wrong confirmation codes were typed, so the station takes no change like this for a while';
+    return '';
+  }
   // How a run is named in the STORE's RECENT ACTIVITY and in an unsettled row's tip — the same words on both, so the
   // Commander can match a charge to its row. A skill evaluation run id is 'skill-eval-<evaluation>-<n>-<phase>-<digest>'
   // (skill-evaluation-runner.js), so its first 8 chars are the same for every one: name its evaluation, serial and phase.
@@ -7456,7 +7491,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           ? 'Spend history unavailable — it could not be saved to disk, so your spending limits can’t be checked. Restart StarNet to recover it.'
           : (acc.readError === 'UNSETTLED_SPEND' && open)
             ? 'Spend history unavailable — ' + missing +
-              '. Limits you chose refuse paid calls until this is settled; the shipped soft rail stays unenforced. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
+              // GHSA-2hpj #8 (sidecar/budget.js): the shipped daily limit keeps counting, at each item's estimate, and pauses unattended work
+              '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate and pauses routines and other unattended work until then. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
             : 'Spend history unavailable — the spend record could not be read, so your spending limits can’t be checked. Restart StarNet; if this stays, the spend files in your workspaces folder are damaged.';
       } else if (spendEl) {
         const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
@@ -7487,9 +7523,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const settleRun = (r, payload, btns) => {
       btns.forEach(b => { b.disabled = true; }); setMsg('settling…');
       Harness.api.post('/api/budget/settle', Object.assign({ runId: r.runId }, payload))
-        .then(({ ok, j }) => {
+        .then((reply) => {
+          const { ok, j } = reply;
           if (!ok) {
-            setMsg((j && j.error) || 'could not settle that run'); sfx('bad'); btns.forEach(b => { b.disabled = false; });
+            setMsg(budgetDeskWords(reply, 'not settled') || (j && j.error) || 'could not settle that run'); sfx('bad'); btns.forEach(b => { b.disabled = false; });
             // a failed settle still changed the server (a failed write drops the run and turns accounting into a write
             // error; a 404 means it was already settled or gone): repaint the rows + spend line from the server's truth
             refresh();
@@ -7600,8 +7637,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         btn.addEventListener('click', () => {
           btn.disabled = true; setMsg('resuming…');
           Harness.api.post('/api/budget/resume', { scope })
-            .then(({ ok, j }) => {
-              if (!ok) { setMsg((j && j.error) || 'could not resume'); sfx('bad'); btn.disabled = false; return; }
+            .then((reply) => {
+              const { ok, j } = reply;
+              if (!ok) { setMsg(budgetDeskWords(reply, 'not resumed') || (j && j.error) || 'could not resume'); sfx('bad'); btn.disabled = false; return; }
               setMsg('✓ ' + scope + ' pool resumed — runs may continue this session', true); sfx('click');
               refresh();   // repaint pools + spend from the server truth (the hit row clears only when the governor says so)
             })
@@ -7634,8 +7672,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!Object.keys(payload).length) { setMsg('no changes to save', true); return; }
       setMsg('saving…');
       Harness.api.post('/api/budget/caps', payload)
-        .then(({ ok, j }) => {
-          if (!ok) { setMsg((j && j.error) || 'could not save limits'); sfx('bad'); return; }
+        .then((reply) => {
+          const { ok, j } = reply;
+          if (!ok) { setMsg(budgetDeskWords(reply, 'limits not saved') || (j && j.error) || 'could not save limits'); sfx('bad'); return; }
           paint(j); setMsg('✓ limits saved & applied', true); sfx('click');
         })
         .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
@@ -7646,7 +7685,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const payload = {}; BG_KEYS.forEach(k => { payload[k] = null; });
       setMsg('resetting…');
       Harness.api.post('/api/budget/caps', payload)
-        .then(({ ok, j }) => { if (!ok) { setMsg((j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); })
+        .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); })
         .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
     });
   }
@@ -9520,6 +9559,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const n = present.length;
         const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
         const asks = n - noPrompt;
+        // who holds Full Power over THIS computer: a REMOTE SSH agent's stays on its own machine (Andrew 2026-10-19)
+        const remoteN = present.filter(a => executionProfileId(a) === 'remote-ssh').length;
+        const hostFullN = bypassOn ? n - remoteN : present.filter(a => a && a.approvalMode === 'full' && executionProfileId(a) !== 'remote-ssh').length;
+        const remoteFullN = bypassOn ? remoteN : noPrompt - hostFullN;
         // Whole sentences per branch rather than glued fragments — a concatenated subject and verb
         // disagree the moment the crew count is 1 ("Your one crew member stops and ask you").
         const everyone = (verbSingular, verbPlural) => n === 1
@@ -9527,7 +9570,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : 'All ' + n + ' of your crew ' + verbPlural;
         let head;
         if (!n) head = 'No crew on the station yet. Nothing can run until you summon someone.';
-        else if (bypassOn) head = everyone('has', 'have') + ' Full Power over the local computer — the whole-station switch is ON.';
+        else if (bypassOn) {
+          // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19): never count it as holding this computer
+          const localN = n - remoteN;
+          head = !remoteN ? everyone('has', 'have') + ' Full Power over the local computer — the whole-station switch is ON.'
+            : !localN ? everyone('has', 'have') + ' Full Power on ' + (n === 1 ? 'its' : 'their') + ' own remote machine' + (n === 1 ? '' : 's') + ' and none over this computer — the whole-station switch is ON.'
+            : localN + ' of your ' + n + ' crew ' + (localN === 1 ? 'has' : 'have') + ' Full Power over the local computer; ' + remoteN + ' on another machine ' + (remoteN === 1 ? 'keeps' : 'keep') + ' it there — the whole-station switch is ON.';
+        }
         else if (!noPrompt) head = everyone('stops and asks', 'stop and ask') + ' you before anything risky.';
         else if (!asks) head = everyone('runs', 'run') + ' without stopping to ask you.';
         else head = asks + ' of your ' + n + ' crew ask before anything risky; ' + noPrompt + ' run' + (noPrompt === 1 ? 's' : '') + ' without asking.';
@@ -9537,8 +9586,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         glanceWrap.classList.toggle('loud', bypassOn);
         glanceWrap.innerHTML =
           '<p class="pg-line">' + esc(head) + '</p>' +
-          ((bypassOn || noPrompt) ? '<p class="pg-floor">FULL POWER is host-wide: it may use protected files, arbitrary commands, visible apps, and screen/input control. Full Power applies watched or unattended.' +
-            (bypassOn && !snap.envFullAccess ? ' Turn the whole-station override off under <b>Advanced</b> below.' : '') + '</p>' : '');
+          (hostFullN ? '<p class="pg-floor">FULL POWER is host-wide: it may use protected files, arbitrary commands, visible apps, and screen/input control. Full Power applies watched or unattended.' +
+            (bypassOn && !snap.envFullAccess ? ' Turn the whole-station override off under <b>Advanced</b> below.' : '') + '</p>' : '') +
+          // only remote holders: say what their Full Power is, not the host-wide paragraph about a state nobody here holds
+          (remoteFullN ? '<p class="pg-floor">FULL POWER on a REMOTE SSH agent stays on its own machine: there it never asks and is not held to its folder. It gets nothing on this computer.' +
+            (!hostFullN && bypassOn && !snap.envFullAccess ? ' Turn the whole-station override off under <b>Advanced</b> below.' : '') + '</p>' : '') +
+          // a station with no credential-store key does not seal its permission files (GHSA-2hpj #3): said here, plainly
+          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">This station has no credential-store key, so its permission files are not sealed: a program running as you could change who has Full Access. The StarNet app seals them.</p>' : '');
       };
       /* ── THE POSTURE FRONT DOOR ────────────────────────────────────────────────────────────────────
          A posture is a SHORTCUT FOR SETTING VALUES, never a badge. It highlights only when every one of
@@ -9665,6 +9719,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<button class="ov-vchip' + (full ? ' sel' : '') + '" data-ap-flip="' + esc(String(a.id)) + '" data-ap-to="full" data-name="NO — JUST DO IT" aria-pressed="' + (full ? 'true' : 'false') + '">NO — JUST DO IT</button>';
           // the EFFECTIVE posture — what this agent will actually do on its next risky call
           const effFull = full || overridden;
+          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Power never asks but
+          // still reaches only the approved project folders, so the stored reach DOES limit it and is named as the limit
+          const fenced = effFull && reachFencedId(id);
           /* THE ROW COLLAPSES (2026-08-14, Andrew: "it will be annoying for people who have 10+ agents").
              MEASURED on trunk before changing anything: one expanded row is 394px, so the pane runs 1322px
              at ONE agent and 4454px at ten — 7.4 screens, with the crew block alone 3996px of it, i.e. 90%
@@ -9691,7 +9748,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // and "whole-station override is ON · returns to FU…" cut off the one fact it is there for (the badge says FULL POWER)
           const stateLine = overridden
             ? (AP ? 'returns to ' + AP.label : 'returns to its custom mix') + ' when the whole-station override is off'
-            : (AP ? AP.agentBlurb : full ? 'full power · the whole local computer' : 'asks first · ' + p.short);
+            : (AP ? AP.agentBlurb : fenced ? 'full power · only my project folders' : full ? (id === 'remote-ssh' ? 'full power · on its own remote machine' : 'full power · the whole local computer') : 'asks first · ' + p.short);
           const postureChips = STATION_POSTURES.map(P =>
             '<button class="ov-vchip pc-posture' + (AP && AP.id === P.id ? ' sel' : '') + (P.id === 'open' ? ' danger' : '') + '" data-agent-posture="' + P.id + '" data-agent="' + esc(String(a.id)) + '"' +
               ' title="' + esc(P.agentBlurb) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '"' + (can && canAsk ? '' : ' disabled') + '>' + esc(P.label) + '</button>').join('');
@@ -9704,9 +9761,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<span class="pc-caret" aria-hidden="true">▸</span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
-            (AP ? '' : '<p class="pc-plain">A custom mix — ' + (full
-              // approvalMode 'full' is the whole local computer (unrestrictedHostNow): the saved reach limits nothing, so it is never named as a limit
-              ? 'it has <b>full power</b> over the whole local computer; the saved reach below does not limit it'
+            (AP ? '' : '<p class="pc-plain">A custom mix — ' + (fenced
+              // TRUSTED PROJECT is the one reach Full Power keeps (execution-profiles.js reachesWholeHost)
+              ? 'it has <b>full power</b> inside <b>' + esc(p.plainLabel.toLowerCase()) + '</b> only: nothing else on this computer'
+              : full
+              // approvalMode 'full' with any other reach is the whole local computer (unrestrictedHostNow): the saved reach limits nothing
+              ? (id === 'remote-ssh'
+                // REMOTE SSH keeps its machine under Full Power (index.js remoteMachineNow): there the reach IS the limit
+                ? 'it has <b>full power on its own remote machine</b> and none over this computer'
+                : 'it has <b>full power</b> over the whole local computer; the saved reach below does not limit it')
               : 'it reaches <b>' + esc(p.plainLabel.toLowerCase()) + '</b> and asks before risky steps') + '. Pick an answer above to reset it, or fine-tune below.</p>') +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +
             '<div class="pc-axis">' +
@@ -9714,13 +9777,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // `pc-reach-chips` lays the five rungs out as an EVEN grid rather than a flex-wrap (an ordered scale
               // must read as one). (CSS-only; the chips themselves are unchanged.)
               (can ? '<div class="ov-vchips pc-chips pc-reach-chips">' + reachChips + '</div>' : '<span class="pc-plain">' + esc(p.label) + '</span>') +
-              '<p class="pc-plain">' + (effFull ? 'Full Power currently overrides this stored reach profile; the profile applies again when Full Power is turned off.' : esc(p.plain)) + '</p>' +
+              '<p class="pc-plain">' + (fenced ? esc(p.plain) + ' Full Power does not widen it.'
+                : effFull ? (id === 'remote-ssh'
+                  ? 'Full Power keeps it on the other machine: there it never asks and is not held to its folder. It gets nothing on this computer.'
+                  : 'Full Power currently overrides this stored reach profile; the profile applies again when Full Power is turned off.') : esc(p.plain)) + '</p>' +
               '<p class="mc-hint pc-truth">' + sandboxChip(row) + 'routes next command to <b>' + esc(routed) + '</b> · availability <b>' + esc(availability) + '</b> · files: ' + esc(p.files) + ' · tools: ' + esc(p.tools) + ' · desktop ' + esc(p.desktop) + '</p>' +
             '</div>' +
             '<div class="pc-axis pc-ask-axis">' +
               '<span class="pc-q">AUTHORITY' + (overridden ? ' <span class="pc-ovr">— OVERRIDDEN BY WHOLE-STATION FULL POWER</span>' : '') + '</span>' +
               (canAsk ? '<div class="ov-vchips pc-chips">' + askChips + '</div>' : '') +
-              '<p class="pc-plain">' + (overridden
+              '<p class="pc-plain">' + (fenced
+                ? 'It never stops to ask' + (overridden ? ' (the whole-station Full Power switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
+                : id === 'remote-ssh' && (overridden || full)
+                // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19, index.js remoteMachineNow)
+                ? (overridden ? 'The whole-station Full Power switch is ON. ' : '') + 'On its own remote machine it never asks and may run any command, outside its folder too. It has no authority over this computer: no host files, apps, screen or input.'
+                  + (overridden && !full ? ' Turn that switch off and it goes back to stopping for your yes, as selected here.' : '')
+                : overridden
                 ? 'The whole-station Full Power switch is ON, so this agent has host-wide authority right now. ' + (full
                   ? 'It is also set to retain Full Power on its own.'
                   : 'Turn that switch off and it goes back to stopping for your yes, as selected here.')

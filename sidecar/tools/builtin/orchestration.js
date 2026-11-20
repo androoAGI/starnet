@@ -96,6 +96,42 @@
       try { ctx.emit('crew.tool_step', step); } catch (_) {}
     };
   }
+  /* A WORKER THAT COULD NOT START SAYS WHY (#177). The run host ends every up-front refusal with one balanced receipt on the
+     run's own emit (RunTable.refuseRun: a start, an agent.run.error carrying its sentence, failureCode and transient flag, an
+     end with no turns) and returns nothing. Every empty return here read "the concurrent-agent cap was full, or a provider
+     sign-in is needed" and was retried, so a worker refused for a sign-in, a balance, a model that cannot run tasks or a
+     recovery journal that could not be saved was described wrongly and sent again for nothing. watchRefusal hands the run an
+     emit that keeps that receipt (matched by the run's own id) and passes every event on unchanged; refusalOf reads it back:
+     the host's own sentence, its code, and whether trying again can help. A run stopped while it waited its turn in its
+     session ends 'cancelled' with no error: it was stopped, not refused. A host that leaves no receipt keeps the old reading. */
+  function watchRefusal(sink, runId) {
+    const seen = { error: null, end: '' }, id = String(runId || '');
+    const emit = (name, payload) => {
+      if (id && payload && String(payload.runId || '') === id) {
+        if (name === 'agent.run.error' && !seen.error) seen.error = payload;
+        else if (name === 'agent.run.end') seen.end = String(payload.reason || '');
+      }
+      return typeof sink === 'function' ? sink(name, payload) : undefined;
+    };
+    return { emit, seen };
+  }
+  function refusalOf(seen) {
+    const e = seen && seen.error;
+    const said = e && e.message != null ? String(e.message).replace(/\s+/g, ' ').trim().slice(0, 600) : '';
+    if (said) return { said, failureCode: String(e.failureCode || '').slice(0, 80), transient: e.transient === true };
+    if (seen && seen.end === 'cancelled') return { stopped: true };
+    return null;
+  }
+  // the row of a worker the run host refused before it ran: its own words and code (never the old guess), and whether a
+  // retry can help. null = no receipt: the caller keeps its old row.
+  function refusedRow(agentId, refusal, lead) {
+    if (!refusal) return null;
+    if (refusal.stopped) return { agentId, reason: 'cancelled', result: lead + ': it was stopped while it waited for its turn in that session', usd: 0 };
+    const row = { agentId, reason: 'refused', transient: refusal.transient, usd: 0,
+      result: lead + ': ' + refusal.said + (refusal.transient ? ' (this can pass on its own; dispatching it again later may work)' : ' (dispatching it again will not help until that is fixed)') };
+    if (refusal.failureCode) row.failureCode = refusal.failureCode;
+    return row;
+  }
   // a delegated worker's added kit, on top of the autonomous full office (compute/web/files/memory/studio/jukebox):
   // the WORKBENCH (terminal). Paired with the SHARED lead consent broker, writes follow the lead's APPROVAL posture.
   // Commands do NOT in ASK mode: a worker runs surface:'autonomous', so the run authority withholds shell.exec /
@@ -212,6 +248,84 @@
      done", /api/overseer and the subagent_stop hook (child_reason) reported a cut worker as ended 'done'. A refused worker's record keeps
      the refusal's own end word ('refusal', review 8.1): the ledger's 'refused' is a worker that could not start. */
   function workerReason(row) { return (row && row.reason === 'error' && row.outcome === 'refused') ? 'refusal' : RunOutcome.reasonOf(row); }
+  /* WHAT HAPPENED TO ONE WORKER (ops-1115 T5, W1). A worker that started and then failed (a rate limit, a sign-in, a spend cap, a
+     step limit) came back as a row with no cause: only a refusal kept its code. workerVerdict(row, result, receipt) reads the row's
+     outcome (workerOk, RunOutcome.ofRow, never the bare end word) and the run's own facts: status done | timeout | refused | stopped |
+     cut_short | failed; failureCode and transient from the runOnce result, else from the run's receipt (watchRefusal: its agent.run.error, read
+     also when a result exists); why: one sentence, the run's error message, else `said` (the host's own sentence on a row whose text is
+     the host's: a run that threw, a refusal with no receipt, a result that failed its schema), else RunOutcome.line; startedWork: false
+     only for a refusal with no tool run (the only kind a dispatch may send again, C12). stampVerdict puts the additive fields on the
+     row: status (kept as it is on a team.resume row, whose status is the ledger's), and on a row that is not done failureCode, transient
+     and why. Never isError (C11): a failed worker is a fact for the lead, not a broken tool call. */
+  const WHY_MAX = 200;
+  const verdicts = (typeof WeakMap === 'function') ? new WeakMap() : null;   // row -> its verdict (startedWork rides here, not on the row)
+  /* A REASON IS PLAIN TEXT (ops-1115 T5s). The why can be a provider's error body or the loop breaker's sentence, which names the tools a
+     model called: a NUL, an ANSI escape or a right-to-left override rode in it into the row, the UNFINISHED prefix and the next worker's
+     opening. plainText removes the C0 and C1 control characters (DEL included) and the Unicode direction controls (U+202A to U+202E,
+     U+2066 to U+2069) after a line break or a tab has become a space, as before. Words and marks are kept; nothing is escaped. */
+  const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
+  const noControls = text => String(text == null ? '' : text).replace(CONTROL_CHARS, '');
+  const plainText = text => noControls(String(text == null ? '' : text).replace(/\s+/g, ' ')).replace(/ {2,}/g, ' ').trim();
+  function oneSentence(text) {
+    const s = plainText(text);
+    const m = /^.{12,}?[.!?](?=\s|$)/.exec(s);
+    const first = m ? m[0] : s;
+    return first.length > WHY_MAX ? first.slice(0, WHY_MAX - 1) + '…' : first;
+  }
+  // the verdict a worker row's outcome reads as: a success, a refusal, a stop, an UNFINISHED end (cut_short), else a failed hand-off
+  // (an error, a run with no terminal outcome). THE FAMILY LAW (runoutcome.js look; away-briefing review 8.1, linewatch review 9.3): a
+  // limit, a question, an empty reply or a stop is never FAILED — a cut reply, a step limit (WORKER_MAX_ITERS ends bounded workers by
+  // design), a spend cap, a question, an empty reply and an interruption read cut_short; a STOP reads its own status, stopped (stopped
+  // while queued, by its lead's stop, or by the host: hostStopRow's 'cancelled' / 'stalled'), counted apart in the summary. So the
+  // summary's failed count and the UNFINISHED text rewrite stay the failed workers' alone. A timeout and a refusal before the run
+  // started are the row's own words.
+  const UNFINISHED_OUTCOMES = new Set(['cut_short', 'step_limit', 'out_of_budget', 'asked', 'empty', 'interrupted']);
+  function verdictStatus(r) {
+    if (r.reason === 'timeout') return 'timeout';
+    if (r.reason === 'refused') return 'refused';
+    if (workerOk(r)) return 'done';
+    if (r.reason === 'stalled') return 'stopped';   // the host's liveness stop (hostStopRow): an end word outside the run vocabulary
+    const word = RunOutcome.ofRow(r).outcome;
+    if (word === 'refused' || word === 'stopped') return word;
+    if (UNFINISHED_OUTCOMES.has(word)) return 'cut_short';
+    return 'failed';
+  }
+  // `said` may be a function of the status (the main row paths: a stop's own words only for a row that reads stopped)
+  function workerVerdict(row, result, receipt, said) {
+    const r = row || {};
+    const status = verdictStatus(r);
+    const ran = !!result && ((Number(result.toolsOk) || 0) > 0 || (Array.isArray(result.toolTrace) && result.toolTrace.length > 0));
+    const v = { status, why: '', startedWork: !(status === 'refused' && !ran) };
+    if (status === 'done') return v;
+    const ref = receipt ? refusalOf(receipt.seen) : null;
+    const err = ref && ref.said ? ref : null;
+    const code = String((result && result.failureCode) || (err && err.failureCode) || r.failureCode || '').slice(0, 80);
+    if (code) v.failureCode = code;
+    // review N3: the run's error says transient only when it carries the flag (refusalOf reads a missing flag as false); unknown is omitted
+    const errTransient = err ? receipt.seen.error.transient : undefined;
+    const transient = (result && typeof result.transient === 'boolean') ? result.transient : (err ? errTransient : r.transient);
+    if (typeof transient === 'boolean') v.transient = transient;
+    const host = typeof said === 'function' ? said(status) : said;
+    v.why = oneSentence(status === 'timeout' ? 'ran out of time' : err ? err.said : host ? host : RunOutcome.line(RunOutcome.ofRow(code ? Object.assign({}, r, { failureCode: code }) : r)));
+    return v;
+  }
+  function stampVerdict(row, result, receipt, said, keepStatus) {
+    const v = workerVerdict(row, result, receipt, said);
+    if (!keepStatus) row.status = v.status;
+    if (v.status !== 'done') {
+      if (v.failureCode) row.failureCode = v.failureCode;
+      if (typeof v.transient === 'boolean') row.transient = v.transient;
+      row.why = v.why;
+    }
+    if (verdicts) verdicts.set(row, v);
+    return v;
+  }
+  const stamped = row => !!(verdicts && row && verdicts.has(row));
+  // a refusal before any work that can pass on its own: the one row a dispatch sends again (#177, C12), at most once
+  function retryable(row) {
+    const v = verdicts && row ? verdicts.get(row) : null;
+    return !!v && row.reason === 'refused' && row.transient !== false && v.startedWork === false;
+  }
   function aggregateBudget(ctx) {
     const n = Number(ctx && ctx.outputMax);
     return (Number.isFinite(n) && n > 0) ? Math.floor(n) : AGG_DEFAULT_BUDGET;
@@ -356,6 +470,19 @@
     const code = r && typeof r === 'object' ? String(r.code || '') : '';
     return (code === 'parent_cancelled' || code === 'worker_stalled') ? code : '';
   }
+  // the one-sentence why of a worker the host stopped (workerVerdict's `said`)
+  const hostStopWhy = code => code === 'worker_stalled'
+    ? 'the host stopped it: it made no progress for longer than the liveness threshold' : 'the run that started it was cancelled, so the host stopped it too';
+  /* what stopped a worker whose row reads stopped, when its signal says (workerVerdict's `said` on the main row paths): the host's
+     coded stop; a foreground worker's dispatch call stopped (its lead's Stop, E-STOP, the call's own timeout); a background worker's
+     own Stop (subagents.interrupt aborts with no code). Nothing known = RunOutcome.line's 'stopped before it finished'. */
+  const stopSaid = (signal, background) => st => {
+    if (st !== 'stopped') return '';
+    const code = hostStopCode(signal);
+    if (code) return hostStopWhy(code);
+    if (!(signal && signal.aborted)) return '';
+    return background ? 'a Stop on this worker ended it before it finished' : 'the dispatch that started it was stopped, so it stopped too';
+  };
   function hostStopRow(code, partial) {
     return {
       reason: code === 'worker_stalled' ? 'stalled' : 'cancelled',
@@ -571,6 +698,14 @@
     // user-visible text for a row whose `result` carries a model-directed note (the timeout row): never shown to the Commander
     const shownText = new WeakMap();
     const userTextOf = (row) => shownText.has(row) ? shownText.get(row) : String((row && row.result) || '');
+    /* A FAILED WORKER'S TEXT SAYS SO (ops-1115 T5). The lead read a failed worker's last narration as its answer. Its row now opens
+       UNFINISHED (why) and keeps that narration whole; the Commander's delivery keeps the worker's own words (shownText), as a
+       timeout's does. Only a row whose text is the worker's own: a done, timeout or cut_short row is unchanged. */
+    function markUnfinished(row, v) {
+      if (!v || v.status !== 'failed' || typeof row.result !== 'string') return;
+      shownText.set(row, userTextOf(row));
+      row.result = 'UNFINISHED (' + v.why + '). Last message before it stopped: ' + row.result;
+    }
     const workerName = (aid) => { const id = (crewNow && crewNow.get && crewNow.get(aid)) || null; return String((id && id.name) || aid || 'worker').toUpperCase(); };
     let crewNow = null;
     /* A WORKER'S FILES ARE WHERE ITS RUN PUT THEM (run-paths review M2). A worker names a saved file relative to ITS run's
@@ -590,9 +725,42 @@
       try { const got = await deps.handoffFiles(aid, artifacts, { projectRoot: workerRoot(aid, runId, handed) }); return Array.isArray(got) ? got.filter(f => f && f.abs) : []; }
       catch (e) { failNote('dispatch.handoff-files', e); return []; }
     }
+    /* THE FAILED LINES (ops-1115 T5, bounded by T5s). One line per earlier worker that failed, was refused or was stopped: no text of
+       its own and no read grant. A stopped worker is named STOPPED (a stop is never a failure); every other unusable row FAILED. A
+       worker that saved files is not described as having handed on nothing: its line names them as UNFINISHED output, by the names
+       its row lists (plain, bounded; no path is resolved). The lines have a BOUNDED SHARE of the hand-off: at most FAILED_LINES_MAX
+       whole lines within FAILED_TEXT_MAX characters, then one host line that counts the rest, so the delivered blocks always keep
+       at least EARLIER_MAX - FAILED_TEXT_MAX - 2 and the whole hand-off stays within EARLIER_MAX. `named` is the rows whose line is in
+       the text: the hand-off's taint follows them (a row that is only counted puts no words in). */
+    const FAILED_LINES_MAX = 6, FAILED_TEXT_MAX = 2000, FAILED_MORE_ROOM = 120, FAILED_FILES_MAX = 5, FAILED_FILE_NAME_MAX = 80;
+    function failedLine(r) {
+      const names = (Array.isArray(r.artifacts) ? r.artifacts : []).map(a => noControls(a && a.path).trim()).filter(Boolean);
+      const shown = names.slice(0, FAILED_FILES_MAX).map(n => n.length > FAILED_FILE_NAME_MAX ? n.slice(0, FAILED_FILE_NAME_MAX - 1) + '…' : n);
+      return '— ' + workerName(r.agentId) + ' (' + (r.status === 'stopped' ? 'STOPPED' : 'FAILED') + ' — ' + (r.why || 'it did not run') + '): '
+        + (shown.length
+          ? 'it did not finish. It saved these files before it stopped (UNFINISHED output; do not present them as complete): ' + shown.join(', ') + (names.length > shown.length ? ' and ' + (names.length - shown.length) + ' more' : '')
+          : 'it handed on nothing; do not assume its output exists.');
+    }
+    function failedLines(failedRows) {
+      const lines = [], named = [];
+      let used = 0;
+      for (let i = 0; i < failedRows.length && lines.length < FAILED_LINES_MAX; i++) {
+        const line = failedLine(failedRows[i]);
+        const next = used + (lines.length ? 2 : 0) + line.length;
+        // a line that is not the last leaves room for the line that counts the rest
+        if (next + (i < failedRows.length - 1 ? FAILED_MORE_ROOM : 0) > FAILED_TEXT_MAX) break;
+        lines.push(line); named.push(failedRows[i]); used = next;
+      }
+      const rest = failedRows.length - named.length;
+      if (rest > 0) lines.push('— ' + (named.length ? 'and ' + rest + ' more' : String(rest)) + ' earlier worker'
+        + (rest === 1 ? ' failed or was stopped: do not assume its output exists.' : 's failed or were stopped: do not assume their output exists.'));
+      return { text: lines.join('\n\n'), named };
+    }
     async function earlierHandoff(rows) {
       const usable = (rows || []).filter(r => r && (r.reason === 'done' || r.reason === 'timeout'));
-      if (!usable.length) return null;
+      // a worker that failed or was refused is NAMED, never silently left out: its dependant must not build on input that does not exist
+      const failedRows = (rows || []).filter(r => r && usable.indexOf(r) < 0);
+      if (!usable.length && !failedRows.length) return null;
       const reads = [], blocks = [];
       for (const r of usable) {
         const files = await resolveHandoffFiles(r.agentId, r.artifacts, r.runId, handedRoot.get(r));
@@ -604,7 +772,11 @@
         blocks.push('— ' + workerName(r.agentId) + (unfinished ? ' (UNFINISHED — ' + unfinished + ')' : '') + ':\n'
           + (clipped || '(returned no text)') + (files.length ? '\nFiles: ' + files.map(f => f.abs).join(', ') : ''));
       }
-      return { text: blocks.join('\n\n').slice(0, EARLIER_MAX), reads, taint: taintOfRows(usable) || '' };
+      // the failed lines ride whole after the delivered blocks, in their bounded share (failedLines); the cap shortens the blocks first
+      const failed = failedLines(failedRows);
+      const handed = blocks.join('\n\n').slice(0, Math.max(0, EARLIER_MAX - (failed.text ? failed.text.length + 2 : 0)));
+      // RELAYED TAINT: the hand-off carries the taint of every row whose text it carries, the delivered rows and each failed row it names
+      return { text: [handed, failed.text].filter(Boolean).join('\n\n'), reads, taint: taintOfRows(usable.concat(failed.named)) || '' };
     }
     /* A WORKER'S CLOCK STOPS WHILE IT WAITS ON THE COMMANDER. The slice is for the worker's work: an fs_write approval
        sitting unanswered (the Commander was in BUILD MODE) used to drain it, and the worker was cut off with its draft
@@ -1013,7 +1185,7 @@
 
         const runWorker = async (job, o2) => {
           o2 = o2 || {};
-          if (job.error) return { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 };
+          if (job.error) { const bad = { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 }; stampVerdict(bad, null, null, job.error); return bad; }
           const wire = workerWire(job.ident, job.agentId);   // the worker's OWN provider+model when resolvable (see workerWire)
           // PER-WORKER WALL CLOCK (2026-07-26 audit finding A). Before this, the ONLY clock was the registry's
           // tool timeout over the WHOLE dispatch: one slow worker ate the shared budget, the registry rejected, and
@@ -1027,7 +1199,11 @@
           // minted up front (not inline in the runOnce call) so the row can carry the SAME id the run was filed
           // under — the page's delivery uses it to append the run to the session and to stay idempotent.
           const workerRunId = o2.runId || newId();
+          let result;
+          const receipt = watchRefusal(o2.emit || childEmit, workerRunId);   // #177: the host's own reason if it refuses this run
           const finish = async (row, deliver) => {
+            // every row says what happened (workerVerdict); a row with host-written text (a throw, a refusal, a failed schema) gives its why
+            if (!stamped(row)) stampVerdict(row, result, receipt, row.result);
             row.runId = workerRunId;
             if (bound) row.bound = BOUNDED_LABEL;   // every row of a bounded worker says who bounded it
             if (job.onlyHost) row.onlyHost = job.onlyHost;   // ...and of a scoped one, the host its lead confined it to
@@ -1079,7 +1255,6 @@
             shownText.set(row, partial);
             return row;
           };
-          let result;
           const handoff = o2.handoff || null;
           const contractedPrompt = openingMessage(job.prompt, job.context, job.resultSchema, handoff && handoff.text);
           const previousMessages = job.sessionContext && job.sessionContext.messages || [];
@@ -1102,7 +1277,7 @@
               ...workerPrompt((job.ident && job.ident.system) || ''),
               messages: previousMessages.concat([{ role: 'user', content: contractedPrompt }]),
               agentId: job.agentId, isTask: true,
-              emit: o2.emit || childEmit,      // lifecycle/cost ride the lead/global stream -> the floor lights the worker
+              emit: receipt.emit,              // lifecycle/cost ride the lead/global stream -> the floor lights the worker (o2.emit || childEmit)
               signal: ac ? ac.signal : parentSignal,   // own controller when this worker has a wall clock (see above)
               runId: workerRunId, trigger: 'directive', surface: 'autonomous',
               parentRunId: ctx && ctx.runId, delegatedBy: (ctx && ctx.agentId) || '',
@@ -1143,7 +1318,7 @@
             if (child) child.detach();
           }
           if (timedOut) return finish(timeoutRow(result));   // keep whatever partial text the aborted run did produce
-          if (!result) return finish({ agentId: job.agentId, reason: 'refused', result: 'worker could not start — the station\'s concurrent-agent cap was full at that instant, or a provider sign-in is needed. A parallel dispatch already runs in waves sized to the free capacity and retries a refusal once, so a refusal that survives means the cap is genuinely saturated: raise MAX_CONCURRENT_AGENTS in SETTINGS, or dispatch these workers in a follow-up call.', usd: 0 });
+          if (!result) return finish(refusedRow(job.agentId, refusalOf(receipt.seen), 'worker could not start') || { agentId: job.agentId, reason: 'refused', result: 'worker could not start — the station\'s concurrent-agent cap was full at that instant, or a provider sign-in is needed. A parallel dispatch already runs in waves sized to the free capacity and retries a refusal once, so a refusal that survives means the cap is genuinely saturated: raise MAX_CONCURRENT_AGENTS in SETTINGS, or dispatch these workers in a follow-up call.', usd: 0 });
           const firstText = lastAssistant(result.messages) || '(the worker returned no text)';
           const contract = await enforceStructured(job.resultSchema, firstText, async (errors) => {
             const spent = Number(result.usd) || 0;
@@ -1183,7 +1358,10 @@
             agentId: job.agentId, reason: 'invalid-result',
             result: 'Worker output failed its result schema after one bounded repair attempt. No completion was accepted.',
             usd: totalUsd, runId: workerRunId, repairRunId: contract.repairRunId || '', validation: contract.validation,
-            artifacts: artifacts.map(a => Object.assign({}, a, { agentId: job.agentId, workspace: job.agentId }))
+            artifacts: artifacts.map(a => Object.assign({}, a, { agentId: job.agentId, workspace: job.agentId })),
+            // RELAYED TAINT (T5s): the row carries the worker's file names and its validation errors, so it carries its taint, as
+            // team.spawn's and team.resume's rows for a failed schema do
+            taintedBy: taintOfRun(result, repaired) || undefined
           });
           const effective = repaired || result;
           const row = {
@@ -1204,6 +1382,7 @@
             tokens: (Number(result.tokens) || 0) + (Number(repaired && repaired.tokens) || 0)
           };
           markWorkerOutcome(row, effective);   // a cut-short worker's row says so (outcome cut_short): never handed on as finished
+          markUnfinished(row, stampVerdict(row, effective, receipt, stopSaid(parentSignal, o2.background === true)));   // what happened, and a failed worker's text says UNFINISHED (why)
           const rowTaint = taintOfRun(result, repaired);
           if (rowTaint) row.taintedBy = rowTaint;
           if (wire.note) row.note = wire.note;   // honest credential-fallback disclosure (never silent)
@@ -1237,7 +1416,7 @@
               const r = await runWorker(job, { runId: h.runId, signal: h.signal, emit: h.emit, steer: h.steer, background: true, stall: h });
               return { status: workerOk(r) ? 'done' : 'error', reason: workerReason(r), result: r.result, usd: r.usd || 0,
                 structuredResult: r.structuredResult, validation: r.validation, repairRunId: r.repairRunId, artifacts: r.artifacts,
-                taintedBy: r.taintedBy || '' };
+                taintedBy: r.taintedBy || '', failureCode: r.failureCode || '' };   // #177: a refused worker's record keeps the host's code
             });
           });
           const startedRows = started.map(startedHandle).concat(overflowRows());
@@ -1278,13 +1457,31 @@
           const handoff = (!args.parallel && out.length) ? await earlierHandoff(out) : null;
           const done = await Promise.all(waves[w].map(j => runWorker(j, { wallMs: share, handoff })));
           for (const r of done) out.push(r);
+          /* SEQUENTIAL RETRY AT ONCE (ops-1115 T5). A worker refused before it started, by a refusal that can pass (a full gate), was
+             retried only after every wave, so the worker listed after it (the one that needs its output) ran first on nothing. A
+             sequential wave is one worker: it is retried once, now, with the same hand-off and its share of the clock that is left.
+             A worker that started work is never sent again (retryable, C12). Parallel keeps the end pass: a full slot gets the later window.
+             Review N1 (completion, wave 4): refused AGAIN here, it keeps the end pass's retry too — a gate still full a moment later
+             must not cost it the free slot the later workers leave; a refusal does no work and costs nothing. The last worker has no
+             dependant to protect, so it keeps the base's one end-of-dispatch retry alone. */
+          const i = out.length - 1;
+          if (!args.parallel && w < waves.length - 1 && retryable(out[i])) {
+            const leftNow = leftAt(w);
+            if (leftNow > 0) {
+              const again = await runWorker(jobs[i], { wallMs: Math.max(1, Math.floor(leftNow / (waves.length - w))), handoff });
+              out[i] = (again.reason === 'refused') ? Object.assign(again, { retried: true }) : again;
+            }
+          }
         }
         /* ONE RETRY PASS for a refusal. A 'refused' row means the admission gate was full at that instant — a
            sibling wave, another agent's run, or a cron beat holding the last slot. Waves make that rare instead of
            systematic, but a race can still lose one, and a refused worker did NO work and cost NOTHING, so
-           retrying it is free. `out` is built in job order, so out[i] pairs with jobs[i] (overflow is appended after). */
+           retrying it is free. `out` is built in job order, so out[i] pairs with jobs[i] (overflow is appended after).
+           #177: only a refusal that can pass is retried: the host marks a full gate, a sign-in it may still refresh or a
+           balance check that did not answer transient; a model that cannot run tasks, a sign-in that needs the Commander or
+           a recovery journal that could not be saved refuses the same way again, so it is reported at once. */
         for (let i = 0; i < out.length && i < jobs.length; i++) {
-          if (out[i].reason !== 'refused') continue;
+          if (out[i].reason !== 'refused' || out[i].transient === false) continue;
           const left = hasClock ? dispatchBudgetMs - (now() - startedAt - heldTotal - family.heldMs()) : Math.floor(dispatchBudgetMs / jobs.length);
           if (left <= 0) break;
           const retryHandoff = (!args.parallel && i > 0) ? await earlierHandoff(out.slice(0, i)) : null;
@@ -1296,11 +1493,15 @@
         const ok = out.filter(workerOk).length;
         const late = out.filter(r => r.reason === 'timeout').length;
         const unrun = out.filter(r => r.reason === 'not-dispatched').length - overflow.length;
+        // the counts of what did not succeed, from each row's verdict (workerVerdict), after the prefix the leads already read
+        const failedN = out.filter(r => r.status === 'failed').length, refusedN = out.filter(r => r.status === 'refused').length;
+        const stoppedN = out.filter(r => r.status === 'stopped').length;   // a stop is counted apart, never failed
         // every worker's row survives the result cap: fair-share its text, spill the whole text per worker
         const fit = await fitAggregate(out, { budget: aggregateBudget(ctx), what: r => 'worker ' + r.agentId + '\'s result', park: workerParker(ctx, 'team.dispatch'), scrub: scrubTextOf(ctx) });
         return withTaint({
           content: JSON.stringify(fit.rows),
           summary: 'dispatched ' + jobs.length + ' worker(s), ' + ok + ' done'
+            + (failedN > 0 ? ', ' + failedN + ' failed' : '') + (refusedN > 0 ? ', ' + refusedN + ' refused' : '') + (stoppedN > 0 ? ', ' + stoppedN + ' stopped' : '')
             + (late ? ', ' + late + ' out of time' : '')
             + (unrun > 0 ? ', ' + unrun + ' never started (wall clock)' : '')
             + boundNote(out.filter(r => r.bound === BOUNDED_LABEL).length)
@@ -1399,6 +1600,8 @@
             let result;
             const contractedPrompt = openingMessage(prompt, task.context, task.resultSchema);
             const watched = clonePool(h);
+            // #177: the host's own reason if it refuses this clone (the durable record + the lead stream still get every event)
+            const receipt = watchRefusal((n, p) => { try { h.emit(n, p); } catch (_) {} childEmit(n, p); }, h.runId);
             try {
               result = await runOnce({
               ...projectOptions(ctx), ...connectorOptions(ctx), ...watched.options,
@@ -1407,7 +1610,7 @@
                                                             // composes its own caps for its (narrowed) toolset
                 messages: [{ role: 'user', content: contractedPrompt }],
                 agentId: ephemeralId, isTask: true,
-                emit: (n, p) => { try { h.emit(n, p); } catch (_) {} childEmit(n, p); },   // durable record + lead stream
+                emit: receipt.emit,                         // durable record + lead stream
                 signal: h.signal, runId: h.runId,
                 parentRunId: ctx && ctx.runId, delegatedBy: (ctx && ctx.agentId) || '',
                 trigger: 'directive', surface: 'autonomous',
@@ -1425,6 +1628,7 @@
               const stopped = hostStopCode(h.signal);
               const r = stopped ? Object.assign({ label, agentId: ephemeralId, usd: 0 }, hostStopRow(stopped, ''))
                 : { label, agentId: ephemeralId, reason: 'error', result: 'subagent run failed: ' + ((e && e.message) || e), usd: 0 };
+              stampVerdict(r, null, receipt, stopped ? hostStopWhy(stopped) : r.result);
               settle(r); return { status: 'error', reason: r.reason, result: r.result, usd: 0 };
             } finally { watched.end(); }
             // Stopped by the HOST (its parent run was cancelled, or the liveness check found it hung): say which,
@@ -1433,11 +1637,15 @@
             if (hostStopped) {
               const r = Object.assign({ label, agentId: ephemeralId, usd: (result && result.usd) || 0 }, hostStopRow(hostStopped, result ? lastAssistant(result.messages) : ''));
               if (taintOfRun(result)) r.taintedBy = taintOfRun(result);
+              stampVerdict(r, result, receipt, hostStopWhy(hostStopped));
               settle(r); return { status: 'error', reason: r.reason, result: r.result, usd: r.usd, taintedBy: r.taintedBy || '' };
             }
             if (!result) {
-              const r = { label, agentId: ephemeralId, reason: 'refused', result: 'subagent could not start — the concurrency cap (STARNET_MAX_CONCURRENT_AGENTS) is full or a sign-in is needed. Try fewer at once.', usd: 0 };
-              settle(r); return { status: 'error', reason: 'refused', result: r.result, usd: 0 };
+              const typed = refusedRow(ephemeralId, refusalOf(receipt.seen), 'subagent could not start');
+              const r = typed ? Object.assign({ label }, typed)
+                : { label, agentId: ephemeralId, reason: 'refused', result: 'subagent could not start — the concurrency cap (STARNET_MAX_CONCURRENT_AGENTS) is full or a sign-in is needed. Try fewer at once.', usd: 0 };
+              stampVerdict(r, null, receipt, r.result);
+              settle(r); return { status: 'error', reason: r.reason, result: r.result, usd: 0, failureCode: r.failureCode || '' };
             }
             const firstText = lastAssistant(result.messages) || '(the subagent returned no text)';
             const contract = await enforceStructured(task.resultSchema, firstText, async (errors) => {
@@ -1479,10 +1687,15 @@
             if (artifacts.length) r.artifacts = artifacts.map(a => Object.assign({}, a, { agentId: ephemeralId, workspace: ephemeralId }));
             if (taintOfRun(result, repaired)) r.taintedBy = taintOfRun(result, repaired);
             if (!(task.resultSchema && !contract.ok)) markWorkerOutcome(r, repaired || result);
+            // what happened (workerVerdict); a failed clone's text says UNFINISHED (why); a failed schema's row keeps the host's sentence
+            const verdict = stampVerdict(r, repaired || result, receipt, task.resultSchema && !contract.ok ? r.result : stopSaid(h.signal, true));
+            if (!(task.resultSchema && !contract.ok)) markUnfinished(r, verdict);
             settle(r);
+            // the clone's code rides its ledger record (completion, wave 4): a background clone that started and then failed names its cause
+            // to the card, team.subagents and the subagent_stop hook (RunOutcome.ofWorker), as a background dispatch worker's does
             return { status: workerOk(r) ? 'done' : 'error', reason: workerReason(r), result: r.result, usd: r.usd,
               structuredResult: r.structuredResult, validation: r.validation, repairRunId: r.repairRunId, artifacts: r.artifacts,
-              taintedBy: r.taintedBy || '' };
+              taintedBy: r.taintedBy || '', failureCode: r.failureCode || '' };
           };
           // a FOREGROUND clone's result already went back to the lead inside its run: only a background one is the overseer's
           // to report on (parentStreamId set), or the Commander would get that result a second time
@@ -1718,7 +1931,6 @@
         const crew = roster() || new Map();
         const ident = crew.get(rec.agentId);
         if (!ident) return { status: 'error', reason: 'error', result: 'worker is no longer in the live roster', usd: 0 };
-        const finish = async row => { await finalizeWorkerDelivery(h.runId, row); return row; };
         const wire = workerWire(ident, rec.agentId);   // same cross-provider resolution as a fresh dispatch
         let result;
         const bound = boundOf(rec);   // the record keeps the lead's bounded:true (subagents.js); never re-read from rec.prompt
@@ -1727,6 +1939,9 @@
         const contractedPrompt = openingMessage(rec.prompt || '', handoffContext(rec.context), rec.resultSchema);
         // its stall clock stops while the run's spend pool holds its call (watchedPool: the liveness sweep covers it too)
         const watched = watchedPool(ctx, null, null, h);
+        const receipt = watchRefusal(h.emit, h.runId);   // #177: the host's own reason if it refuses the restart
+        // the row says what happened (workerVerdict) beside its ledger status, which stays the subagent manager's; a host-written text gives its why
+        const finish = async row => { if (!stamped(row)) stampVerdict(row, result, receipt, row.result, true); await finalizeWorkerDelivery(h.runId, row); return row; };
         try {
           result = await runOnce({
             ...projectOptions(ctx, rec), ...resumeConnectorOptions(ctx, rec), ...watched.options,
@@ -1740,7 +1955,7 @@
             dispatchDelivery: { state: 'pending' },
             sessionPrompt: rec.streamId ? rec.prompt : undefined,
             agentId: rec.agentId, isTask: true,
-            emit: h.emit, signal: h.signal, runId: h.runId,
+            emit: receipt.emit, signal: h.signal, runId: h.runId,
             parentRunId: ctx && ctx.runId, delegatedBy: (ctx && ctx.agentId) || '',
             trigger: 'directive', surface: 'autonomous',
             consent: ctx && ctx.consent,
@@ -1758,7 +1973,10 @@
         } catch (e) {
           return finish({ status: 'error', reason: 'error', result: 'worker run failed: ' + ((e && e.message) || e), usd: 0 });
         } finally { watched.end(); }
-        if (!result) return finish({ status: 'error', reason: 'refused', result: 'worker could not restart', usd: 0 });
+        if (!result) {
+          const typed = refusedRow(rec.agentId, refusalOf(receipt.seen), 'worker could not restart');
+          return finish(typed ? Object.assign({ status: 'error' }, typed) : { status: 'error', reason: 'refused', result: 'worker could not restart', usd: 0 });
+        }
         const firstText = lastAssistant(result.messages) || '(the worker returned no text)';
         const contract = await enforceStructured(rec.resultSchema, firstText, async (errors) => {
           const spent = Number(result.usd) || 0;
@@ -1805,6 +2023,9 @@
         // (review 5.1) the resumed generation settles as the background starts do: its row names a non-success outcome, so the record's
         // reason (workerReason) and its durable delivery (deliveryReasonOf) read cut_short — a cut resume settled error / 'done'
         if (!invalid) markWorkerOutcome(row, repaired || result);
+        // what happened, read before its reason becomes the ledger's word; a failed worker's text says UNFINISHED (why)
+        const verdict = stampVerdict(row, repaired || result, receipt, invalid ? row.result : stopSaid(h.signal, true), true);
+        if (!invalid) markUnfinished(row, verdict);
         row.reason = workerReason(row);
         return finish(row);
       };

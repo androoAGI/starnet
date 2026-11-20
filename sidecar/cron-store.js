@@ -19,6 +19,7 @@
      claimOnceFire(jobs, id, { now })            -> jobs'           // G4.5: stamp a one-shot fire-claim (advance-before-run analog)
      renewOnceHeartbeat(jobs, id, { now })       -> jobs'           // NS-0: bump a one-shot's liveness heartbeat while in flight
      markRun(jobs, id, result, { now, ... })     -> jobs'           // record an outcome (+ transient backoff; clears the fire-claim)
+     markHeld(jobs, id, hold, { now })           -> jobs'           // a held fire's receipt: lastHold { at, binding, say } (ops-1115 T1)
      removeJob(jobs, id)                         -> jobs'           // delete
      getJob(jobs, id)                            -> CronJob | null
      loadEnvelope(rawObjOrString)               -> { version, jobs } // tolerant, fail-closed
@@ -103,6 +104,11 @@
 
   // fields a user may edit via updateJob. `id`, timestamps, run-state and counters are NOT editable here.
   const EDITABLE = ['name', 'prompt', 'agentId', 'model', 'provider', 'deliver', 'skills', 'script', 'scriptTimeoutMs', 'workdir', 'contextFrom', 'monitorMode', 'misfire', 'unattendedGrants', 'noAgent', 'enabledToolsets', 'attachToSession', 'origin', 'runsLine', 'dockId'];
+  const SCRIPT_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+  // what drove the routine when the desk said yes to its grants (index.js routineDriveFor, final review #2): the model and
+  // provider it resolves to, and the endpoint ('-' when it was not known then); since GHSA-2hpj NEW-1 also the agent's own
+  // instructions and the routine's skills as they were then (a fourth part; granted-context.js instructionsDigest)
+  const GRANT_DRIVE_RE = /^d1:[0-9a-f]{32}:(?:[0-9a-f]{32}|-)(?::[0-9a-f]{32})?$/;
 
   /* UNATTENDED CAPABILITY GRANT (2026-07-25) — the capability families the Commander explicitly approved for
      THIS routine to use with nobody watching. Default EMPTY: a routine grants nothing extra unless the user
@@ -231,6 +237,11 @@
       unattendedGrants: normGrants(spec.unattendedGrants),
       skills: normList(spec.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/),
       script: spec.script != null ? String(spec.script) : null,
+      // the bytes of the script the desk's yes for its grants was given to (review2 #3). Set by the station only: not in
+      // EDITABLE, so a patch never writes it; updateJob takes it from ctx.scriptDigest when the station records a yes.
+      scriptDigest: SCRIPT_DIGEST_RE.test(String(spec.scriptDigest || '')) ? String(spec.scriptDigest) : null,
+      // final review #2: set by the station only, like scriptDigest (not in EDITABLE; updateJob takes ctx.grantDrive)
+      grantDrive: GRANT_DRIVE_RE.test(String(spec.grantDrive || '')) ? String(spec.grantDrive) : null,
       scriptTimeoutMs: spec.scriptTimeoutMs != null ? Math.min(120000, Math.max(1000, parseInt(spec.scriptTimeoutMs, 10) || 30000)) : 30000,
       workdir: spec.workdir != null ? String(spec.workdir) : null,
       contextFrom: spec.contextFrom == null ? null : normList(spec.contextFrom, 8, ID_RE),
@@ -307,6 +318,8 @@
     return mapJob(jobs, id, (job) => {
       const next = Object.assign({}, job);
       for (const k of EDITABLE) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
+      if (Object.prototype.hasOwnProperty.call(ctx, 'scriptDigest')) next.scriptDigest = SCRIPT_DIGEST_RE.test(String(ctx.scriptDigest || '')) ? String(ctx.scriptDigest) : null;
+      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null;
       if (Object.prototype.hasOwnProperty.call(patch, 'misfire')) next.misfire = normMisfire(patch.misfire);
       // dockId: a safe id or nothing (a cleared/garbage value removes the key — the job fires at the entry dock)
       if (Object.prototype.hasOwnProperty.call(patch, 'dockId')) { if (ID_RE.test(String(patch.dockId == null ? '' : patch.dockId))) next.dockId = String(patch.dockId); else delete next.dockId; }
@@ -345,6 +358,7 @@
         }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
+        next.occurrenceScope = null;
       }
       if (['agentId', 'model', 'provider', 'deliver', 'origin'].some(k => Object.prototype.hasOwnProperty.call(patch, k))) {
         next.blockedConfig = null;
@@ -371,7 +385,7 @@
         // auto-disable reason is cleared (otherwise one more failure would re-pause it instantly).
         // The pre-pause retry anchor goes with it — a resumed job advances from ITS re-anchored
         // nextRunAt, never the grid of the failure it was paused during.
-        consecutiveFailures: 0, disabledReason: null, disabledAt: null, retryAnchorAt: null, retryCount: 0
+        consecutiveFailures: 0, disabledReason: null, disabledAt: null, retryAnchorAt: null, retryCount: 0, occurrenceScope: null
       });
     });
   }
@@ -405,7 +419,7 @@
       if (job.schedule && job.schedule.kind === 'once' && job.lastRunAt) return job;   // settled one-shot: never re-armable
       // a manual trigger owns the next fire completely — a stale retry anchor advancing from an old grid
       // after the triggered run settles would phase-shift the schedule the Commander just touched.
-      const next = Object.assign({}, job, { enabled: true, state: 'scheduled', nextRunAt: iso(now), retryAnchorAt: null });
+      const next = Object.assign({}, job, { enabled: true, state: 'scheduled', nextRunAt: iso(now), retryAnchorAt: null, occurrenceScope: null });
       const waiting = job.personAskedAt != null && job.personAskedAt === job.nextRunAt;   // a person's fire not taken yet
       if ((ctx && ctx.personAsked === true) || waiting) next.personAskedAt = iso(now);
       else delete next.personAskedAt;
@@ -423,8 +437,23 @@
       if (!(job.schedule && job.schedule.kind === 'once') || job.lastRunAt) return job;
       const next = Object.assign({}, job, { fireClaim: null, heartbeatAt: null });
       if (retryAt != null) next.nextRunAt = iso(retryAt);
+      // (ops-1115 T1) the hold's receipt rides this same write (info.hold, at info.now), so a held one-shot pays one write
+      if (info && info.hold) { const h = holdOf(info.hold, info.now); if (!sameHold(job.lastHold, h)) next.lastHold = h; }
       return next;
     });
+  }
+
+  /* markHeld — HELD ON THE RECORD (ops-1115 T1): the unattended hold (W3.1) held a recurring routine's fire. The additive
+     job.lastHold = { at, binding, say } is the receipt the routine's card shows; lastStatus, the streaks, nextRunAt and NEEDS
+     YOU are untouched (a hold is no run and no failure), and markRun removes it on the next real fire. The same hold again
+     returns the job unchanged (its first time kept). Pure: `now` is injected. Older builds ignore the field (loadEnvelope). */
+  function holdOf(hold, now) {
+    return { at: iso(now || 0), binding: String((hold && hold.binding) || '').slice(0, 60), say: String((hold && hold.say) || '').slice(0, 240) };
+  }
+  function sameHold(was, h) { return !!was && typeof was === 'object' && was.binding === h.binding && was.say === h.say; }
+  function markHeld(jobs, id, hold, ctx) {
+    const h = holdOf(hold, ctx && ctx.now);
+    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h })));
   }
 
   function removeJob(jobs, id) { return (jobs || []).filter(j => !(j && j.id === id)); }
@@ -755,11 +784,15 @@
     });
   }
 
+  // ctx.taint: the WRITING run's taint source (host-proven), or none. A note a tainted run wrote carries it, and the run that
+  // reads it back inherits it (GHSA-2hpj #5): otherwise a page read today could steer tomorrow's untainted fire. A write
+  // replaces the whole note, so a clean write clears the stamp.
   function setNotepad(jobs, id, text, ctx) {
     ctx = ctx || {};
     return mapJob(jobs, id, (job) => Object.assign({}, job, {
       notepad: String(text == null ? '' : text).slice(0, 8000),
-      notepadUpdatedAt: iso(ctx.now || 0)
+      notepadUpdatedAt: iso(ctx.now || 0),
+      notepadTaint: typeof ctx.taint === 'string' && ctx.taint.trim() ? ctx.taint.trim().slice(0, 200) : null
     }));
   }
 
@@ -788,6 +821,14 @@
          its outcome 'stopped') records lastStatus 'stopped', leaves the failure streak exactly as it was (it neither resets nor counts toward
          the consecutive-failure auto-pause), and never flags the routine 'error'. */
       const stopped = !ok && (result.status === 'stopped' || result.outcome === 'stopped');
+      /* A SPEND-CHECK PAUSE IS NO BROKEN ROUTINE (B1, stabilization plan C0-5). While spend history is incomplete (an open or
+         damaged spend item) the shipped soft rail pauses unattended work and a limit the Commander chose refuses it (budget.js
+         check: paused / strict); both end the run 'error' with failureCode spend_history_unavailable (loop.js stopForSpend),
+         and the fire hands that code on (cron-driver finishFire). Counting it toward the auto-pause switched a station's hourly
+         routines off within five hours of one stale receipt, and settling the receipt turned none of them back on. Such a fire
+         stays a FAILURE (lastStatus and state 'error', its code kept: NEEDS YOU lists it with its way out, COUNT AS; a stop it
+         would skip), leaves the streak exactly as it was, never trips the auto-pause, and the routine stays on its schedule. */
+      const spendPaused = !ok && !stopped && String(result.failureCode || '') === 'spend_history_unavailable';
       /* PAUSED WHILE IT RAN (review r7): pausing a routine writes pauseJob (enabled false, state 'paused') BEFORE its running fire is
          aborted, and the settlement then rewrote 'paused' to 'error' (or 'scheduled'), re-armed nextRunAt and — with prior failures —
          relabelled the Commander's own pause 'consecutive-failures'. deliveriesHeld read false, so the result went out at once instead
@@ -800,6 +841,7 @@
       const askedWhilePaused = pausedByYou && result.pausedAtStart === true;
       const isOnce = !!(job.schedule && job.schedule.kind === 'once');
       const next = Object.assign({}, job);
+      delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
       next.lastReason = result.reason != null ? String(result.reason) : null;
       // TYPED OUTCOMES (additive): the run's outcome code (frontend/app/runoutcome.js) — a 'done' reason can still be cut_short
@@ -835,6 +877,8 @@
         // permanently (+backoff per transient). The first transient of this occurrence stamps the anchor
         // (nextRunAt still holds the advance-before-run value); later retries keep the original.
         next.retryAnchorAt = job.retryAnchorAt || job.nextRunAt || null;
+        // GHSA-2hpj #9: and the occurrence's idempotency scope, from its FIRST fire, so a retry never re-sends what it already sent
+        next.occurrenceScope = job.occurrenceScope || (typeof result.idempotencyScope === 'string' && result.idempotencyScope ? result.idempotencyScope.slice(0, 200) : null);
         // RAMPED BACKOFF (2026-10-01): 1×, 3×, 9× the base (90s → 4.5m → 13.5m by default). A fixed 90s burned
         // all three retries inside ~5 minutes — shorter than most provider blips and network drops it exists for.
         next.nextRunAt = iso(now + backoffMs * Math.pow(3, Math.min(job.retryCount || 0, 3)));
@@ -862,8 +906,10 @@
       if (askedWhilePaused) next.finalization.pausedAtStart = true;   // a RUN NOW pressed on the paused routine: its result goes out (header)
       next.retryCount = 0;
       next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
-      // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it.
-      next.consecutiveFailures = ok ? 0 : stopped ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
+      next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it. A stop and a
+      // spend-check pause (B1, header) leave it as it was.
+      next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
       next.lastRunAt = iso(now);
       next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + 1 });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
@@ -883,7 +929,7 @@
       } else if (stopped) {
         next.state = 'scheduled';              // a stop is no failure: the routine stays on its schedule (nextRunAt as planTick advanced it)
         next.nextRunAt = job.nextRunAt || armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz);
-      } else if (maxConsecutive > 0 && next.consecutiveFailures >= maxConsecutive) {
+      } else if (!spendPaused && maxConsecutive > 0 && next.consecutiveFailures >= maxConsecutive) {
         // AUTO-DISABLE: N terminal failures in a row means the routine is broken, not unlucky — re-arming it
         // forever would spend forever. Pause it durably with a governed reason; the finalization (which rides
         // the normal delivery path) tells the Commander, and resumeJob clears the streak on re-enable.
@@ -893,10 +939,11 @@
         next.disabledReason = 'consecutive-failures';
         next.disabledAt = iso(now);
         next.finalization.error = String(next.finalization.error || 'The run failed.')
-          + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from ROUTINES.';
+          // ENABLE is on the routine's row in AUTOMATE › SCHEDULES (windows/routines.js); ROUTINES is no door any more
+          + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from AUTOMATE › SCHEDULES.';
       } else {
         next.nextRunAt = armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt;  // re-arm defensively
-        next.state = 'error';                  // visible, but enabled stays true
+        next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }
       return next;
     });
@@ -916,12 +963,34 @@
 
   /* GRANTS BIND TO THE APPROVED INSTRUCTION (2026-09-23 security audit). Returns the unattended grants an AGENT
      edit must drop: rewriting a granted routine's prompt would otherwise inherit the Commander's standing
-     workbench/connectors power for an instruction the Commander never saw. Pure; the Commander's own edit path
-     (POST /api/cron/update) does not call this. */
+     workbench/connectors power for an instruction the Commander never saw. Kept as the agent-edit name of
+     grantsRevokedByEdit below, which since review2 #2 covers every field that changes what the routine runs. */
   function grantsRevokedByAgentEdit(current, patch) {
-    if (!current || !patch || !Object.prototype.hasOwnProperty.call(patch, 'prompt')) return [];
-    if (String(patch.prompt == null ? '' : patch.prompt) === String(current.prompt == null ? '' : current.prompt)) return [];
-    return normGrants(current.unattendedGrants);
+    return grantsRevokedByEdit(current, patch);
+  }
+  /* WHAT A GRANT WAS GIVEN TO (fix-sec2, review2 #2). A grant covers what the routine RUNS: its task, its script (and
+     whether it runs with no agent), which agent runs it, the folder it runs in, the toolsets and skills it carries, the
+     routines whose output it reads first, and whether it may buy a whole line. Changing any of them on a granted routine
+     revokes every grant it holds, whoever makes the change; the Commander's own edit keeps them only with the desk's yes
+     for the changed routine (POST /api/cron/update keepGrants). A rename, a new schedule or delivery target leaves what it
+     runs alone. Pure: the caller drops the grants (or asks the desk).
+     THE MODEL IS WHAT RUNS IT (final review #2, 2026-11-08). A routine's model and provider pick the model that reads the
+     prompt and calls the tools its grants allow: the page key switched a granted routine to a model on an endpoint it
+     controlled, and that model ran the terminal unattended. Both are run fields now. */
+  const RUN_FIELDS = ['prompt', 'script', 'noAgent', 'agentId', 'workdir', 'enabledToolsets', 'skills', 'contextFrom', 'runsLine', 'model', 'provider'];
+  function runValue(k, v) {
+    if (k === 'noAgent' || k === 'runsLine') return v === true;
+    if (k === 'provider') return String(v == null ? '' : v).trim().toLowerCase();
+    if (k === 'model') return String(v == null ? '' : v).trim();
+    if (k === 'enabledToolsets' || k === 'skills' || k === 'contextFrom') return Array.isArray(v) ? JSON.stringify(v.map(String)) : '';
+    return String(v == null ? '' : v);
+  }
+  function runChanged(current, patch) {
+    if (!current || !patch) return false;
+    return RUN_FIELDS.some(k => Object.prototype.hasOwnProperty.call(patch, k) && runValue(k, patch[k]) !== runValue(k, current[k]));
+  }
+  function grantsRevokedByEdit(current, patch) {
+    return runChanged(current, patch) ? normGrants(current.unattendedGrants) : [];
   }
 
   function toEnvelope(jobs, intakeReceiptFor) {
@@ -939,10 +1008,13 @@
     createJob: createJob,
     updateJob: updateJob,
     grantsRevokedByAgentEdit: grantsRevokedByAgentEdit,
+    grantsRevokedByEdit: grantsRevokedByEdit,
+    RUN_FIELDS: RUN_FIELDS,
     pauseJob: pauseJob,
     resumeJob: resumeJob,
     triggerJob: triggerJob,
     releaseHeldOnce: releaseHeldOnce,
+    markHeld: markHeld,
     claimOnceFire: claimOnceFire,
     renewOnceHeartbeat: renewOnceHeartbeat,
     markRun: markRun,

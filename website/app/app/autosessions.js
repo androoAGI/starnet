@@ -155,8 +155,11 @@ const AutoSessions = ((TurnMerge) => {
   // the honest error line a FAILED routine's session ends on (foldTurns; the backfill for a session that never said so)
   // review r8: in the fire's OUTCOME's words — a question is no failure ("⚠ Routine failed — clarifying"), a cut reply or a limit did not
   // finish; only a failed fire says "Routine failed". What rides after the leading word (an auto-pause) is kept
-  function failedMarker(reason) {
+  // `words` (B1): a spend-check pause's way out in the chat's words (spendPauseWords), said in place of its bare reason; it rides as
+  // the marker's `why` too, which the fire's NEEDS YOU row shows (needsyou.js)
+  function failedMarker(reason, words) {
     const said = String(reason || 'run failed').trim(), kind = unsucceededKind(said), rest = said.slice(said.split(' (')[0].length);
+    if (kind === 'failed' && words) return { role: 'system', sys: true, content: '⚠ Routine failed — ' + words + rest, error: true, marker: 'fire-end', why: String(words) };
     const content = kind === 'asked' ? '▲ Routine asked a question — answer it here' + rest
       : kind !== 'failed' ? '⚠ Routine did not finish — ' + RunOutcome.line({ outcome: kind }) + rest
       : '⚠ Routine failed — ' + said;
@@ -168,6 +171,56 @@ const AutoSessions = ((TurnMerge) => {
   const saysFailed = history => (Array.isArray(history) ? history : []).some(m => m && m.sys && (m.error || m.marker === 'fire-end') && !m.transcriptPending);
   function transcriptHasReadableOutput(turns) {
     return (Array.isArray(turns) ? turns : []).some(t => t && t.role === 'assistant' && String(t.content == null ? '' : t.content).trim());
+  }
+  // a transcript that is a quiet run's: no assistant prose, or only the exact [SILENT] reply
+  function transcriptIsQuiet(turns) {
+    return !(Array.isArray(turns) ? turns : []).some(t => t && t.role === 'assistant' && String(t.content == null ? '' : t.content).trim()
+      && String(t.content).trim() !== '[SILENT]');
+  }
+
+  /* A QUIET RUN MAKES NO SESSION (customer report 11-10: 5,800 routine sessions, nearly all "routine ran, nothing to report",
+     filled browser storage). A fire that SUCCEEDED and said nothing — no reply, or the exact [SILENT] — is in RUN HISTORY
+     (GET /api/cron/history) and its durable transcript; a rail row repeating "nothing to report" every minute is only weight.
+     A quiet session is dropped (Workstreams.drop, no tombstone) once it settles, the boot backfill never forms one, and the
+     ones an older build saved are cleared at boot. Anything a person did to it, or anything it holds beyond the routine's own
+     prompt and the quiet marker, keeps it: the open session, a pin, a rename, a follow-up, a deliverable, a second run, a
+     failed / stopped / unread-transcript line, a run still going. A packed history (save v7) is judged by its row count: the
+     prompt alone may be packed, never a second row. */
+  const QUIET_MARK = '— routine ran, nothing to report —';
+  function isQuietSession(ws) {
+    if (!ws || !validStream(ws.id) || !hasWS()) return false;
+    if (Workstreams.activeId && Workstreams.activeId() === ws.id) return false;
+    if (ws.pinned || ws.titleAuto === false || ws.goalLoop || ws.worker || ws.parentStreamId || ws.conversationMode === 'group') return false;
+    if (Array.isArray(ws.deliverables) && ws.deliverables.length) return false;
+    if (ws.lastRunOk !== true || (Array.isArray(ws.runIds) && ws.runIds.length > 1)) return false;
+    if (hasCh() && Channels.isBusy && Channels.isBusy(ws.id)) return false;
+    let marker = false, users = 0;
+    for (const m of (Array.isArray(ws.history) ? ws.history : [])) {
+      if (!m) continue;
+      if (m.sys) { if (m.content === QUIET_MARK && !m.error && !m.transcriptPending) { marker = true; continue; } return false; }
+      if (m.role === 'user') { users++; continue; }
+      return false;
+    }
+    if (!marker) return false;
+    let packed = 0;
+    if (ws.historyRef) {
+      const HR = typeof HistoryRef !== 'undefined' ? HistoryRef : null;
+      if (!HR || !HR.countOf || !HR.isRef) return false;
+      packed = HR.countOf(ws.historyRef) - ws.historyRef.filter(el => !(HR.isRef(el) || (HR.isStub && HR.isStub(el)))).length;
+    }
+    return users + packed <= 1;
+  }
+  function dropIfQuiet(ws) {
+    if (!isQuietSession(ws) || !Workstreams.drop || !Workstreams.drop(ws.id)) return false;
+    if (hasCh() && Channels.end) Channels.end(ws.id);
+    return true;
+  }
+  // the quiet sessions an older build saved: cleared once per boot, before the backfill reads the run list
+  function pruneQuiet() {
+    if (!hasWS() || !Workstreams.all) return 0;
+    let n = 0;
+    for (const ws of Workstreams.all().slice()) if (validStream(ws && ws.id) && dropIfQuiet(ws)) n++;
+    return n;
   }
 
   // cron.result can beat the final transcript append. Retry only that short persistence window and remember whether
@@ -203,8 +256,9 @@ const AutoSessions = ((TurnMerge) => {
       const map = Object.create(null);
       for (const j of jobs) {
         if (!j || !j.id) continue;
-        map[j.id] = { id: j.id, name: String(j.name || '').trim(), agentId: String(j.agentId || 'agent'), prompt: String(j.prompt || ''),
-          fires: firesOfRecord(j), inFlight: j.inFlight === true, inFlightRunId: j.inFlightRunId ? String(j.inFlightRunId) : '' };   // its fires' outcomes (settleOf), and the fire running now (stillFiring)
+        map[j.id] = { id: j.id, name: String(j.name || '').trim(), agentId: String(j.agentId || 'agent'), prompt: String(j.prompt || ''), noAgent: j.noAgent === true,
+          fires: firesOfRecord(j), inFlight: j.inFlight === true, inFlightRunId: j.inFlightRunId ? String(j.inFlightRunId) : '',   // its fires' outcomes (settleOf), and the fire running now (stillFiring)
+          last: lastFailureOf(j) };   // its LAST fire's failure words, bound to that fire (spendPauseWords)
       }
       routines = map;
       catalogueRead = true;
@@ -212,6 +266,23 @@ const AutoSessions = ((TurnMerge) => {
     return routines;
   }
   function routineFor(jobId) { return (routines && routines[jobId]) || null; }
+  /* A FIRE THE SPEND CHECK PAUSED SAYS ITS WAY OUT (B1, stabilization plan C0-5). While spend history is incomplete, StarNet
+     pauses an unattended fire (the shipped daily limit) or refuses it (a limit the Commander chose): failureCode
+     spend_history_unavailable. It is a failure, and the routine stays on (cron-store markRun), so every fire lands here until
+     the spend item is settled; "⚠ Routine failed — error" told nobody how. The record's own sentence (lastError, the loop's
+     stopForSpend words, bound to its lastRunId) is said in the chat's words (friendlyerror.js spendUnknownMessage), which keep
+     its one-click exit: COUNT AS, or setting that limit to 0. Any other failure keeps its words as before. */
+  const SPEND_PAUSE = 'spend_history_unavailable';
+  function lastFailureOf(j) {
+    if (!j || !j.lastRunId || j.lastStatus !== 'error' || typeof j.lastError !== 'string' || !j.lastError) return null;
+    return { runId: String(j.lastRunId), failureCode: String(j.lastFailureCode || ''), error: j.lastError.slice(0, 2000) };
+  }
+  function spendPauseWords(jobId, runId) {
+    const job = routineFor(jobId), last = job && job.last;
+    if (!last || last.runId !== String(runId || '') || last.failureCode !== SPEND_PAUSE) return '';
+    if (typeof Friendly === 'undefined' || !Friendly || typeof Friendly.friendlyError !== 'function') return '';
+    try { const v = Friendly.friendlyError(last.error); return v && v.kind === 'spend_unknown' ? String(v.userMessage || '') : ''; } catch (_) { return ''; }
+  }
 
   // ---- session lifecycle ----------------------------------------------------------------------
   // Adopt (idempotent) the session for one cron run and mark it busy WITHOUT stealing focus. `job`
@@ -246,7 +317,7 @@ const AutoSessions = ((TurnMerge) => {
   // Fold a completed run's durable transcript into its session, clear busy, persist, re-render.
   // `endedAt` (optional, epoch ms): the run record's REAL end time — passed by the heal/backfill paths that
   // learn about a run after the fact, so the session's "last worked" stamp is the run's, not the poll's.
-  async function completeSession(runId, outcome, reason, endedAt) {
+  async function completeSession(runId, outcome, reason, endedAt, words) {
     if (!hasWS()) return;
     const id = streamOf(runId);
     if (!validStream(id)) return;
@@ -258,10 +329,13 @@ const AutoSessions = ((TurnMerge) => {
 
     const loaded = await fetchTranscript(ws.agentId, id);
 
-    foldTurns(ws, loaded.turns, outcome, reason, loaded.fetchOk, endedAt);
+    foldTurns(ws, loaded.turns, outcome, reason, loaded.fetchOk, endedAt, words);
     if (hasCh()) Channels.end(id);   // clear the busy/running channel state
+    // a fire that succeeded and said nothing keeps no session (isQuietSession)
+    if ((outcome === 'ok' || outcome === 'silent') && loaded.fetchOk && dropIfQuiet(ws)) { refreshRail(); persist(); return; }
     // if this session is the one on screen, re-render it so the folded output is visible immediately.
     if (hasChat() && Workstreams.activeId && Workstreams.activeId() === id) Chat.load(ws);
+    pruneReceipts();
     refreshRail();
     persist();
   }
@@ -272,7 +346,7 @@ const AutoSessions = ((TurnMerge) => {
   // styled line (not agent speech), and historyWindow() EXCLUDES sys markers so a frontend-authored string is never
   // replayed back to the model as a prior assistant turn. `fetchOk` distinguishes a transcript-fetch FAILURE (say
   // so honestly) from a run that genuinely produced no readable output. Idempotent-ish — replaces history.
-  function foldTurns(ws, turns, outcome, reason, fetchOk, endedAt) {
+  function foldTurns(ws, turns, outcome, reason, fetchOk, endedAt, words) {
     const sysMarker = (text, error, pending) => { const m = { role: 'system', sys: true, content: String(text) }; if (error) m.error = true; if (pending) m.transcriptPending = true; return m; };
     const next = [];
     for (const t of (turns || [])) {
@@ -290,7 +364,7 @@ const AutoSessions = ((TurnMerge) => {
     const saidSomething = next.some(m => m.role === 'assistant' || m.sys);
     // a FAILED run must never look like it produced nothing: append an honest error line from the outcome.
     if (outcome === 'failed') {
-      next.push(failedMarker(reason));
+      next.push(failedMarker(reason, words));
     } else if (outcome === 'stopped') {
       // a STOPPED fire (review r7): no verdict, and no clean "routine ran, nothing to report" either — a stop usually lands while the run is
       // still thinking, before any reply, and that marker is what a succeeded [SILENT] run says. Said as the HUD says it.
@@ -357,11 +431,44 @@ const AutoSessions = ((TurnMerge) => {
   function stopReconcilePoll() { if (reconcilePoll) { clearInterval(reconcilePoll); reconcilePoll = null; } }
 
   // ---- boot backfill: sessions for cron runs that finished while the browser was CLOSED ---------
+  /* WHICH FIRES A BOOT MAY BRING BACK (customer report 2026-11-08: a cleaned-up save had 72 routine records imported again on
+     the next start). Only each routine's newest ROUTINE_KEEP fires, counted with the sessions the save already holds for it and
+     the ones the Commander deleted: a fire the window save pruned (Workstreams.pruneRoutineSessions) or a delete left behind
+     stays on the station, where its routine's RUN HISTORY opens it.
+     A FIRE THAT DID NOT SUCCEED WHILE THE PAGE WAS CLOSED STILL FORMS (review R56-1-D2): one that failed, asked or did not finish, and
+     is newer than every session the save holds for its routine (so this page never formed it, and never showed it), forms past the
+     newest ROUTINE_KEEP, unread, so its NEEDS YOU row says so; up to ROUTINE_KEEP of them per routine, the window save's own bound
+     for unopened fires (Workstreams.pruneRoutineSessions). One the save once held and pruned had newer sessions there: it stays on
+     the station. -> Set of the stream ids not in the save that may form */
+  function waitsOnCommander(run) {
+    const runId = String(run.streamId).slice(STREAM_PREFIX.length);
+    return settleOf(null, runId, String(run.runId || '') === runId ? run : null).outcome === 'failed';   // failed, asked or did not finish
+  }
+  function fireSlots(runs) {
+    const keepN = (hasWS() && Number.isInteger(Workstreams.ROUTINE_KEEP) && Workstreams.ROUTINE_KEEP > 0) ? Workstreams.ROUTINE_KEEP : 10;
+    const keyOf = run => String((run && run.cronJobId) || '');
+    const held = (hasWS() && typeof Workstreams.all === 'function' ? Workstreams.all() : [])
+      .filter(w => w && validStream(w.id)).map(w => ({ key: String((w.automation && w.automation.id) || ''), ts: +w.lastActiveAt || +w.createdAt || 0 }));
+    const fresh = runs.filter(run => run && validStream(run.streamId) && !(hasWS() && Workstreams.get(run.streamId)))
+      .sort((a, b) => (+b.ts || 0) - (+a.ts || 0));
+    const taken = Object.create(null), waiting = Object.create(null), out = new Set();
+    for (const run of fresh) {
+      const key = keyOf(run), ts = +run.ts || 0;
+      const heldNewer = held.filter(h => h.key === key && h.ts > ts).length;
+      if (heldNewer + (taken[key] || 0) >= keepN) {
+        if (heldNewer || (waiting[key] || 0) >= keepN || !waitsOnCommander(run)) continue;
+        waiting[key] = (waiting[key] || 0) + 1;   // R56-1-D2 (header): a fire from while the page was closed that still waits on the Commander
+      } else taken[key] = (taken[key] || 0) + 1;   // a deleted fire holds its place too: what the Commander removed does not let an older one back
+      if (!(hasWS() && typeof Workstreams.isDeleted === 'function' && Workstreams.isDeleted(run.streamId))) out.add(run.streamId);
+    }
+    return out;
+  }
   async function backfill(options) {
     if (backfilling || !hasWS()) return;
     backfilling = true;
     try {
       await loadRoutines();   // names first so backfilled rows are titled
+      pruneQuiet();           // the quiet sessions an older build kept (isQuietSession)
       let runs = [];
       try {
         const r = await fetch('/api/runs?agent=*&limit=100', { cache: 'no-store' });
@@ -379,6 +486,7 @@ const AutoSessions = ((TurnMerge) => {
         const want = String(sid).slice(STREAM_PREFIX.length);
         if (!byStream[sid] || String(run.runId || '') === want) byStream[sid] = run;
       }
+      const slots = fireSlots(Object.keys(byStream).map(k => byStream[k]));
       const seen = Object.create(null);
       for (const run of Object.keys(byStream).map(k => byStream[k])) {
         const sid = run && run.streamId;
@@ -405,12 +513,17 @@ const AutoSessions = ((TurnMerge) => {
         // its routine's record still names an earlier fire, so the row is no settlement — a reload mid-line settled it ok and cleared busy.
         // Its session stays (or, the page closed, forms) busy; the live cron.result or the busy reconcile settles it.
         const fireJob = job || routineFor((existing && existing.automation && existing.automation.id) || '');   // a line hop's row names no routine
+        // a fire older than its routine's newest ROUTINE_KEEP (pruned, deleted, or never here) stays on the station: RUN HISTORY opens it
+        if (!existing && !slots.has(sid)) continue;
         if (!fireOf(runId) && stillFiring(fireJob, runId)) {
+          if (!existing && fireJob && fireJob.noAgent) continue;   // a script check still running: no session (receipts, below)
           if (!existing || !(hasReadableOutput(existing.history) || packedRows(existing))) beginSession(runId, fireJob);
           continue;
         }
         const defining = String(run.runId || '') === runId;
         const settle = settleOf(existing, runId, defining ? run : null);   // the fire's outcome, else the defining row's
+        // a script-only check that did not fail is a receipt (its routine's RUN HISTORY), never a new session
+        if (!existing && fireJob && fireJob.noAgent && settle.outcome !== 'failed') continue;
         if (existing && (hasReadableOutput(existing.history) || packedRows(existing))) {
           // Transcript dedupe is not metadata dedupe: upgrade saved cron streams with real provenance/outcome.
           if (defining || settle.byFire) {
@@ -424,16 +537,25 @@ const AutoSessions = ((TurnMerge) => {
           if (hasCh()) Channels.end(sid);
           continue;
         }
+        // A QUIET RUN FORMS NO SESSION (isQuietSession): a while-away fire that succeeded and said nothing is read first and
+        // skipped. The run is DONE (it is in the run list), so its transcript is whole: one read, no persistence-race retries.
+        let early = null;
+        if (!existing && settle.outcome === 'ok') {
+          early = await fetchTranscript(String(run.agentId || 'agent'), sid, options || { waits: [] });
+          if (early.fetchOk && transcriptIsQuiet(early.turns)) continue;
+        }
         // adopt (idempotent) — an existing seed-only session is preserved by adopt; a while-away run is already DONE.
         // A run that finished while the station was CLOSED arrives UNREAD (lastReadAt 0: the Commander has never
         // opened it), so the rail lamp shows what ran while you were gone. A session already on this page keeps its own.
         Workstreams.adopt({ id: sid, title: jobName || String(run.title || 'Routine').split('\n')[0].slice(0, 80) || 'Routine', agentId: String(run.agentId || 'agent'), lane: 'active', history: (existing && existing.history) || [], automation: { kind: 'routine', id: run.cronJobId || '', name: jobName || run.title || 'Routine' }, lastReadAt: existing ? undefined : 0 });
         const ws = Workstreams.get(sid);
         if (!ws) continue;
-        const loaded = await fetchTranscript(ws.agentId, sid, options);
+        const loaded = early && early.fetchOk ? early : await fetchTranscript(ws.agentId, sid, options);
         foldTurns(ws, loaded.turns, settle.outcome, settle.why, loaded.fetchOk, run.ts);   // run.ts = real end time, never boot time
         if (hasCh()) Channels.end(sid);   // a backfilled run is DONE → clear any wedged busy/running state
+        if (settle.outcome === 'ok' && loaded.fetchOk) dropIfQuiet(ws);   // a session a reload left mid-run, whose fire then said nothing
       }
+      pruneReceipts();
       refreshRail();
       persist();
     } finally { backfilling = false; }
@@ -442,11 +564,22 @@ const AutoSessions = ((TurnMerge) => {
   // ---- App bridges (fail-soft: the module still forms sessions even if a bridge is missing) -----
   function refreshRail() { try { if (hasApp() && App.refreshRail) App.refreshRail(); } catch (_) {} }
   function persist() { try { if (hasApp() && App.persist) App.persist(); } catch (_) {} }
+  // the window save keeps the newest fires of each routine (Workstreams.pruneRoutineSessions); a run still going is never pruned
+  function pruneReceipts() {
+    try {
+      if (!hasWS() || typeof Workstreams.pruneRoutineSessions !== 'function') return;
+      const busy = hasCh() && Channels.busyIds ? Channels.busyIds() : [];
+      Workstreams.pruneRoutineSessions({ keep: busy });
+    } catch (_) {}
+  }
 
   // ---- U.bus wiring (read-only) ----------------------------------------------------------------
   function onFire(p) {
     if (!p || !p.runId) return;
     let job = routineFor(p.jobId);
+    // a SCRIPT-ONLY check (noAgent) is a receipt, not a conversation (customer report 2026-11-08: 10,000 checks were 10,000
+    // sessions): no busy row per fire. Its routine's RUN HISTORY holds every fire; a failed one forms its session (onResult).
+    if (job && job.noAgent) return;
     if (!job && p.jobId) {
       // unknown routine → refresh the catalogue, then (re)seed the session's title once names arrive.
       loadRoutines().then(() => { const j = routineFor(p.jobId); const ws = Workstreams.get && Workstreams.get(streamOf(p.runId)); if (j && ws && (ws.title === 'Routine' || !ws.title)) { ws.title = j.name || 'Routine'; if (ws.agentId === 'agent' && j.agentId) ws.agentId = j.agentId; if (!ws.history.length && !packedRows(ws) && j.prompt) ws.history.push(seedRow(p.runId, j.prompt)); refreshRail(); persist(); } });
@@ -471,7 +604,14 @@ const AutoSessions = ((TurnMerge) => {
       // the fire ended — 'cancelled' is a stop ('cancelled (stale-lease)' / '(paused: …)' ride after it), never "⚠ Routine failed — cancelled"
       else if (!p.runOutcome && typeof RunOutcome !== 'undefined' && RunOutcome.resolve({ reason: String(p.reason || '').split(' (')[0] }).outcome === 'stopped') outcome = 'stopped';
     }
-    return completeSession(p.runId, outcome, p.reason);
+    // a script-only check (onFire): a fire that did not fail stays a receipt; a failure forms its session, titled, so it can be read
+    const job = routineFor(p.jobId);
+    if (job && job.noAgent && hasWS() && !Workstreams.get(streamOf(p.runId))) {
+      if (outcome !== 'failed') return;
+      beginSession(p.runId, Object.assign({ id: p.jobId || '' }, job));
+    }
+    // B1: a fire the spend check paused says its way out (spendPauseWords: the record loadRoutines just read for this failed fire)
+    return completeSession(p.runId, outcome, p.reason, undefined, outcome === 'failed' ? spendPauseWords(p.jobId, p.runId) : '');
   }
 
   function init() {
@@ -487,7 +627,7 @@ const AutoSessions = ((TurnMerge) => {
   }
   function reset() { routines = null; stopReconcilePoll(); }   // a fresh Commander re-reads the catalogue; sessions are cleared by Workstreams.reset()
 
-  return { init, reset, _internals: { onResult, beginSession, completeSession, foldTurns, recordOutcome, outcomeOfRun, whyOfRun, fireOf, settleOf, backfill, reconcileBusy, fetchTranscript, hasReadableOutput, loadRoutines, routineFor, validStream, streamOf } };
+  return { init, reset, _internals: { onFire, onResult, fireSlots, beginSession, completeSession, foldTurns, recordOutcome, outcomeOfRun, whyOfRun, fireOf, settleOf, backfill, reconcileBusy, fetchTranscript, hasReadableOutput, loadRoutines, isQuietSession, pruneQuiet, transcriptIsQuiet, routineFor, validStream, streamOf } };
 })(typeof module !== 'undefined' && module.exports ? require('./turnmerge.js') : globalThis.TurnMerge);
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { AutoSessions };

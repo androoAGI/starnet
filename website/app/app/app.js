@@ -318,6 +318,13 @@ const App = (() => {
   }
   function approvalClause(a) {
     const full = a && a.approvalMode === 'full';
+    // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): TRUSTED PROJECT keeps Full Power's no-asking but not
+    // its whole-computer reach, so the clause must not tell the agent it has the whole computer. Self-contained on purpose:
+    // the CLI lifts this function out of app.js by name (bin/lib/app-modules.js), so it may call no app.js helper.
+    if (full && String(a.executionProfile || '') === 'trusted-project') return '\n\nAUTHORITY — FULL POWER INSIDE YOUR PROJECT FOLDERS: the Commander lets you work without pausing for approval in your own workspace and in the project folders they approved. Your reach is TRUSTED PROJECT, so nothing else on this computer is yours: other host paths, terminal commands that name drive or parent paths, and screen/input control are outside it, and the harness refuses them. When the work truly needs another folder, say which one and why; on a watched run the harness asks the Commander to approve it, and an unattended run is refused. Never try to route around the fence.';
+    // REMOTE SSH (Andrew 2026-10-19): Full Power on an agent whose reach is ANOTHER MACHINE stays on that machine —
+    // the sidecar never grants it this computer (index.js remoteMachineNow), so the prompt must not claim it either
+    if (full && String(a.executionProfile || '') === 'remote-ssh') return '\n\nAUTHORITY — FULL POWER ON YOUR REMOTE MACHINE: your shell commands run over SSH on another machine the Commander chose for you. Do not pause for approval, and do not claim a StarNet policy restriction there: your commands may use any path on that machine. You have NO authority over the Commander\'s local computer — your file tools work in your synced workspace, and you have no screen or input control. Report only real prerequisites outside StarNet\'s control (for example a missing login on that machine, or a dropped connection), and keep trying viable routes before declaring one.';
     if (full) return '\n\nAUTHORITY — FULL POWER: the Commander explicitly authorized the whole local computer. Do not pause for approval and do not claim a StarNet policy restriction: use every available tool, arbitrary host commands, host files, visible apps, and screen/input control needed to complete the request. This authority is general, not task-specific. Report only real prerequisites outside StarNet\'s control (for example a missing login, unavailable hardware, an OS elevation prompt, or a disconnected service), and keep trying viable routes before declaring one.';
     return '\n\nAPPROVAL — ASK FIRST: actions that write files, run commands, or reach the network need the Commander\'s approval — but you NEVER ask for it in a chat message. The approval system cannot see chat text; typed replies like "I approve" grant nothing. Instead, just make the tool call: the harness pauses it and shows the Commander a real approval prompt with Approve/Deny buttons, and the decision comes back to you automatically. Reasoning over what you already have needs no approval.';
   }
@@ -452,7 +459,7 @@ const App = (() => {
         if (focused && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(eff);
         a.reasoningEffort = eff;
         const storedAgent = agents.get(a.id); if (storedAgent) storedAgent.reasoningEffort = eff;
-        noteEffortSource(a, 'pin'); if (storedAgent && storedAgent !== a) noteEffortSource(storedAgent, 'pin');   // W3.3: a hand pick
+        noteEffortSource(a, 'pin', true); if (storedAgent && storedAgent !== a) noteEffortSource(storedAgent, 'pin', true);   // W3.3: a hand pick; W3.8: one that names this effort
       }
       // Away-workshop grant (W3): a plain per-agent consent flag. NOT a system-prompt field — it only
       // changes what an autonomous run is allowed to WRITE inside its own jail. Reaches the sidecar via
@@ -496,7 +503,10 @@ const App = (() => {
     // agent that never had one keeps its class effort.
     const hasEffort = (arguments.length >= 4);
     const e = String(effort || '').trim();
-    if (m ? hasEffort : hadPin) { a.reasoningEffort = (m && e) ? e : null; noteEffortSource(a, 'pin'); }   // W3.3: a pinned effort is a hand pick
+    const effortWas = a.reasoningEffort || null;
+    // W3.3: a pinned effort is a hand pick. W3.8: a pin saved with ANOTHER effort names it; one saved with the effort the agent
+    // already had keeps the pick mark it had (undefined: left alone)
+    if (m ? hasEffort : hadPin) { a.reasoningEffort = (m && e) ? e : null; noteEffortSource(a, 'pin', (a.reasoningEffort || null) !== effortWas ? !!a.reasoningEffort : undefined); }
     if (agent && a.id === agent.id) {   // focused agent — apply live so the next run reflects the pin at once
       if (m) {
         if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(m);
@@ -593,6 +603,9 @@ const App = (() => {
     if (r.degraded) return 'This station’s data was written by a newer StarNet — update the app.';
     if (r.behind) return 'Another window saved newer station changes first; try again in a moment.';
     if (r.stale) return 'Another window sent a newer crew list first; try again in a moment.';
+    if (r.desk) return r.desk === 'desk_only' ? 'Full Access is turned on in the StarNet window, where it asks you to confirm.'
+      : r.desk === 'desk_locked' ? 'Full Access was not confirmed: too many wrong confirmation codes were typed, so the station takes no permission change for a while.'
+        : 'Full Access was not confirmed.';
     return 'The station refused it' + (r.error ? ' (' + r.error.slice(0, 120) + ')' : '') + '.';
   }
 
@@ -605,7 +618,10 @@ const App = (() => {
     if (!a || EXECUTION_PROFILE_IDS.indexOf(id) < 0) return Promise.resolve(false);
     const before = executionProfileOf(a);
     a.executionProfile = id;
+    // a wider profile is a raise the station confirms at the desk (fix-sec2 review 7): this push asks for it by name
+    if (NARROW_EXECUTION_PROFILES.indexOf(id) < 0 && id !== before) pendingProfileRaise.add(a.id);
     return Promise.resolve(pushRoster()).then(ok => {
+      if (ok && executionProfileOf(a) !== id) return false;   // the station kept the profile it holds (profileClamped)
       if (!ok) { a.executionProfile = before; persist(); return false; }
       persist();
       return true;
@@ -965,12 +981,18 @@ const App = (() => {
     if (model || catalogInvalid) {
       if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(provider);
       if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(model);
+      const effortWas = agent.reasoningEffort || null;
       agent.model = model; agent.provider = provider; agent.reasoningEffort = effort;   // #4: keep model+provider+effort TOGETHER on the agent
       noteWirePin(agent);
       const stored = agents.get(agent.id);
       if (stored) { stored.model = model; stored.provider = provider; stored.reasoningEffort = effort; }
       // W3.3: a dock press (a model or an effort) is the Commander's own pick; a catalog-driven change keeps the marker it had
-      if (sel.reason === 'model' || sel.reason === 'effort') { noteEffortSource(agent, 'pin'); if (stored && stored !== agent) noteEffortSource(stored, 'pin'); }
+      // W3.8: only the effort press names an effort. A model press or a catalog change carries the dial along: the pick mark
+      // stays while the effort did (undefined: left alone), and goes when the press moved it to a level nobody picked
+      const effortMoved = (effort || null) !== effortWas;
+      const pick = sel.reason === 'effort' ? true : (effortMoved ? false : undefined);
+      if (sel.reason === 'model' || sel.reason === 'effort') { noteEffortSource(agent, 'pin', pick); if (stored && stored !== agent) noteEffortSource(stored, 'pin', pick); }
+      else if (effortMoved) { delete agent.effortPicked; if (stored) delete stored.effortPicked; }
       const gtM = el('gt-model'); if (gtM) gtM.textContent = model;
       syncChannels();
       pushRoster();
@@ -1001,7 +1023,8 @@ const App = (() => {
              approvalMode: a.approvalMode || 'ask', executionProfile: executionProfileOf(a), workshop: !!a.workshop, purpose: a.purpose || null, specialtyId: a.specialtyId || null, docs: a.docs,
              skills: Array.isArray(a.skills) ? a.skills.slice() : [],   // Class Loadouts S1: per-agent skill package persists
              stats: a.stats || null, createdAt: a.createdAt,
-             ...((a.effortSource === 'class' || a.effortSource === 'pin') ? { effortSource: a.effortSource } : {}) };   // W3.3: only when set
+             ...((a.effortSource === 'class' || a.effortSource === 'pin') ? { effortSource: a.effortSource } : {}),   // W3.3: only when set
+             ...(a.effortPicked === true ? { effortPicked: true } : {}) };   // W3.8: only when set
   }
   // restore summoned crew from a save (older saves have no `agents[]` → just the hero, exactly as before).
   // DATA only — world bodies are spawned in enterGame once World.init has run.
@@ -1022,6 +1045,7 @@ const App = (() => {
                   skills: Array.isArray(s.skills) ? s.skills.slice() : [],   // Class Loadouts S1: restore the per-agent skill package
                   docs: s.docs, stats: (s.stats && typeof s.stats === 'object') ? s.stats : null, createdAt: s.createdAt || Date.now() };
       if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && (s.effortSource === 'class' || s.effortSource === 'pin')) a.effortSource = s.effortSource;   // W3.3
+      if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && s.effortPicked === true) a.effortPicked = true;   // W3.8
       agentDocs(a);
       a.systemPrompt = composeSystemPrompt(a);
       agents.set(a.id, a);
@@ -1157,15 +1181,36 @@ const App = (() => {
   // only while the switch is on. While it is off, a call here (a hand pick, a loadout) drops THIS agent's marker, so a push
   // while on re-derives it (effortSourceOf: an effort equal to the class default reads as 'class'); a marker an earlier lean
   // period wrote on another agent stays on it and in the save, and effortSourceOf sends none while off
-  function noteEffortSource(a, source) {
+  // `pick` (W3.8, THE EFFORT PICK below): true = this hand action named the effort, false = the effort moved without one,
+  // left out = the pick mark stays as it is
+  function noteEffortSource(a, source, pick) {
     if (!a) return;
     if (source && a.reasoningEffort && crewDefaultsOn()) a.effortSource = source;
     else if (a.effortSource) delete a.effortSource;
+    if (pick !== undefined) noteEffortPick(a, pick);
   }
+  /* W3.8 (STARNET_CLI_EFFORT): THE EFFORT PICK. On the Claude sign-in route the station sends a run's effort to the CLI only
+     when the Commander set it THEMSELVES (the sidecar's effortPickedFor reads this mark off the roster row). The mark is
+     written at the hand action that names an effort: the dock's effort press, /reasoning and /fast (applyConfig), a pin
+     saved with another effort, the summon card's own effort. It is NOT the W3.3 marker above: 'pin' there means "not
+     written by the class" and also covers an effort a model press carried along, one copied from the Overseer at summon,
+     and one guessed for an agent from before that switch. Those are not picks, and neither is a class default. Written
+     only while the switch is on; while it is off a call here drops this agent's mark (nobody vouches for it any more).
+     The hand actions say it through noteEffortSource's third argument, the one function they already call. */
+  function cliEffortOn() { return typeof Harness !== 'undefined' && !!Harness.cliEffort && Harness.cliEffort() !== 'off'; }
+  function noteEffortPick(a, picked) {
+    if (!a) return;
+    if (picked && a.reasoningEffort && cliEffortOn()) a.effortPicked = true;
+    else if (a.effortPicked) delete a.effortPicked;
+  }
+  // the mark a roster row carries to the sidecar, only while the switch is on and only when set (it rides effortSourceOf)
+  function effortPickOf(a) { return (a && a.effortPicked === true && a.reasoningEffort && cliEffortOn()) ? { effortPicked: true } : {}; }
   // the marker a roster row carries to the sidecar's crew effort rule, only while the switch is on: an agent's own marker, else
   // (an agent from before the switch) an effort equal to its class default is the class's and anything else is a pin
   // (Andrew 2026-11-08). The Overseer's effort is the Commander's own dial: never a class default.
-  function effortSourceOf(a) {
+  // W3.8: the row's pick mark rides with it (effortPickOf), so the roster push spreads one function, as before.
+  function effortSourceOf(a) { return Object.assign(crewEffortSourceOf(a), effortPickOf(a)); }
+  function crewEffortSourceOf(a) {
     if (!a || !a.reasoningEffort || !crewDefaultsOn()) return {};
     if (a.effortSource === 'class' || a.effortSource === 'pin') return { effortSource: a.effortSource };
     const spec = (a.id !== 'agent' && a.specialtyId && typeof Specialties !== 'undefined' && Specialties.get) ? Specialties.get(a.specialtyId) : null;
@@ -1184,7 +1229,9 @@ const App = (() => {
       if (m) a.model = m;
     }
     if (spec.reasoningEffort && !(pin && pin.effort)) a.reasoningEffort = spec.reasoningEffort;   // applied default; user can re-tune per agent
-    noteEffortSource(a, (spec.reasoningEffort && !(pin && pin.effort)) ? 'class' : 'pin');   // W3.3: the class's default, or a pick (the bay's, or the copied one)
+    // W3.3: the class's default, or a pick (the bay's, or the copied one). W3.8: only the summon card's own effort is an effort
+    // pick (never the class's, never the copied one)
+    noteEffortSource(a, (spec.reasoningEffort && !(pin && pin.effort)) ? 'class' : 'pin', !!(pin && pin.effort));
     // per-agent skills: the class package. Recorded on the agent + pushed in the roster (sidecar unions them
     // ADD-only over the global prefs). Deduped copy so the frozen catalog array is never shared/mutated.
     if (Array.isArray(spec.skills) && spec.skills.length) {
@@ -1559,6 +1606,57 @@ const App = (() => {
   // the rows of this page's last ACCEPTED roster push (agentId -> its JSON): a page behind the station sends which rows it
   // changed since, so the station merges them row by row instead of refusing it (sidecar handleRoster, mergeRosterRows)
   let rosterAccepted = new Map();
+  // agents this page means to RAISE to full access on its next roster push although the station never saw them ask-first
+  // (onboarding's FULL ACCESS pick: the first push has no accepted row to compare with). GHSA-2hpj #1: see pushRoster.
+  const pendingRaise = new Set();
+  // fix-sec2 review 7: rows whose wider execution profile the next push asks the desk to confirm (setAgentExecutionProfile)
+  const pendingProfileRaise = new Set();
+  const NARROW_EXECUTION_PROFILES = ['station-gear', 'safe-cell'];
+  /* THE STATION KEPT THESE AGENTS ASK-FIRST (GHSA-2hpj #1): a raise it was never asked to confirm (a page booting from a save
+     that says FULL ACCESS the station does not hold), or one the Commander did not confirm at the desk. This page's copy
+     says so too, so the dossier never shows FULL ACCESS that the runs do not have. */
+  /* THE PERMISSION FILES' SEAL (GHSA-2hpj #3): GET /api/permissions carries the station's notices about it (sealed
+     once on the upgrade; a file changed outside StarNet and not obeyed). Each one is shown once per page. */
+  const shownSealNotices = new Set();
+  function showSealNotices(r) {
+    const notices = r && r.authoritySeal && Array.isArray(r.authoritySeal.notices) ? r.authoritySeal.notices : [];
+    for (const n of notices) {
+      const id = String(n && n.kind) + '|' + String(n && n.name || '') + '|' + String(n && n.at || '');
+      if (!n || typeof n.text !== 'string' || !n.text || shownSealNotices.has(id)) continue;
+      shownSealNotices.add(id);
+      // the one-time upgrade notice names every agent whose Full Access was not carried over: a 4-second toast cut at 400
+      // characters lost most of the names, and the station holds its notices only until it restarts. So it is shown whole
+      // and also kept in the bell (one entry, keyed), where it survives the toast and the restart (2026-11-14).
+      const upgrade = n.kind === 'migrated';
+      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(n.text.slice(0, upgrade ? 4000 : 400), (n.kind === 'migrated' || n.kind === 'info') ? 'info' : 'warn',
+        undefined, upgrade ? { kind: 'result', key: 'authority-seal-upgrade-' + String(n.at || '') } : undefined);
+    }
+  }
+  // a wider profile a roster push did not ask for: the station kept its own, and so does this page (fix-sec2 review 7)
+  function settleClampedProfiles(body, rows) {
+    const names = [];
+    for (const id of body.profileClamped) {
+      const a = agents.get(String(id)) || (agent && agent.id === id ? agent : null);
+      const held = (body.profilesHeld && typeof body.profilesHeld[String(id)] === 'string') ? body.profilesHeld[String(id)] : 'station-gear';
+      if (a) { a.executionProfile = held; names.push(a.name || a.id); }
+      try { const row = JSON.parse(rows.get(String(id))); row.executionProfile = held; rows.set(String(id), JSON.stringify(row)); } catch (_) { /* not a row this push carried */ }
+    }
+    if (!names.length) return;
+    persist();
+    if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(names.join(', ') + ' keep' + (names.length === 1 ? 's' : '') + ' the narrower profile — a wider one is chosen in the dossier, where StarNet asks you to confirm it.', 'warn');
+  }
+  function settleRefusedRaise(ids, why) {
+    const names = [];
+    for (const id of (ids || [])) {
+      const a = agents.get(String(id)) || (agent && agent.id === id ? agent : null);
+      if (a && a.approvalMode === 'full') { a.approvalMode = 'ask'; names.push(a.name || a.id); }
+    }
+    if (!names.length) return;
+    persist();
+    if (typeof StationUI === 'undefined') return;
+    if (StationUI.setRoster) StationUI.setRoster(liveAgents());
+    if (StationUI.notify) StationUI.notify(names.join(', ') + (names.length === 1 ? ' still asks' : ' still ask') + ' first — ' + why, 'warn');
+  }
   /* S3 — MAKE THE METERS LOAD-BEARING (without gating anything).
      Until now every reader of an agent's stats was a display surface: the level chip, the dossier, /whoami.
      Nothing in the station ACTED on them, so a TRUSTED veteran and a stranger were identical to delegation —
@@ -1604,8 +1702,34 @@ const App = (() => {
       const rows = new Map(list.map(r => [r.agentId, JSON.stringify(r)]));
       const rosterBase = { known: Array.from(rosterAccepted.keys()), changed: list.filter(r => rosterAccepted.get(r.agentId) !== rows.get(r.agentId)).map(r => r.agentId) };
       const base = (typeof CloudSave !== 'undefined' && CloudSave.revision && CloudSave.writerId) ? { saveRevision: CloudSave.revision(), saveClient: CloudSave.writerId(), rosterBase } : {};
-      lastRosterPush = fetch('/api/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ agents: list, updatedAt: Date.now() }, base)) })
+      /* RAISING AN AGENT TO FULL ACCESS (GHSA-2hpj #1): a row this page last pushed ask-first and now pushes FULL ACCESS (or one
+         onboarding picked FULL ACCESS for) is a raise this page asks for by name (`raise`); the station refuses it until the
+         Commander confirms it at the desk, which the hardened fetch (harness.js) shows and replays. A push that names no raise
+         cannot raise anyone: the station keeps those agents ask-first and names them in `clamped` (settleRefusedRaise). */
+      const wasFull = id => { const row = rosterAccepted.get(id); try { return !!row && JSON.parse(row).approvalMode === 'full'; } catch (_) { return false; } };
+      const raise = list.filter(r => r.approvalMode === 'full' && (pendingRaise.has(r.agentId) || (rosterAccepted.has(r.agentId) && !wasFull(r.agentId)))).map(r => r.agentId);
+      pendingRaise.clear();
+      const raiseProfile = list.filter(r => NARROW_EXECUTION_PROFILES.indexOf(r.executionProfile) < 0 && pendingProfileRaise.has(r.agentId)).map(r => r.agentId);
+      pendingProfileRaise.clear();
+      /* KEEPING FULL ACCESS THROUGH AN EDIT (fix-sec2 review2 #6): the station keeps a FULL ACCESS agent at Full Access through a
+         change to what drives it (its instructions, model, provider, skills) only when the push asks and the Commander
+         confirms at the desk; otherwise it asks first from then on. A FULL ACCESS row this page changed since its last
+         accepted push (or its first push, after an update that changed how prompts are composed) asks; the station asks the
+         desk only when what drives the agent really changed, never for the crew line or what it learned. */
+      const keepFull = list.filter(r => r.approvalMode === 'full' && raise.indexOf(r.agentId) < 0
+        && (!rosterAccepted.has(r.agentId) || (wasFull(r.agentId) && rosterBase.changed.indexOf(r.agentId) >= 0))).map(r => r.agentId);
+      lastRosterPush = fetch('/api/roster', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ agents: list, updatedAt: Date.now() }, base, raise.length ? { raise } : {}, raiseProfile.length ? { raiseProfile } : {}, keepFull.length ? { keepFull } : {})) })
         .then(async r => {
+          // the station's own name for its refusal (X-StarNet-Code): an unconfirmed raise is the desk's answer, never a lost station
+          let deskCode = '';
+          try { deskCode = String((r && r.headers && typeof r.headers.get === 'function' && r.headers.get('X-StarNet-Code')) || ''); } catch (_) { deskCode = ''; }
+          if (deskCode === 'desk_confirm_required' || deskCode === 'desk_only' || deskCode === 'desk_locked') {
+            let refusal = null;
+            try { refusal = await r.clone().json(); } catch (_) { refusal = null; }
+            rosterRefusal = { desk: deskCode, error: String((refusal && refusal.error) || '') };
+            settleRefusedRaise(raise.concat(keepFull), rosterRefusalWords());
+            throw new Error('roster refused: desk confirmation');
+          }
           if (r && r.ok === false) throw new Error('roster HTTP ' + r.status);
           // EL-11 FIX 1: the sidecar answers REFUSALS as HTTP 200 { ok:false, ... } (degraded workspace /
           // stale stamp) — Response.ok alone never proves the roster landed. Parse the body; ok:false is a
@@ -1619,6 +1743,11 @@ const App = (() => {
             throw new Error('roster refused: ' + (body.error || (body.stale ? 'stale push' : 'unknown')));
           }
           rosterAccepted = rows; rosterRefusal = null;
+          if (body && Array.isArray(body.clamped) && body.clamped.length) {
+            for (const id of body.clamped) { try { const row = JSON.parse(rows.get(String(id))); row.approvalMode = 'ask'; rows.set(String(id), JSON.stringify(row)); } catch (_) {} }
+            settleRefusedRaise(body.clamped, 'Full Access is turned on in the dossier, where StarNet asks you to confirm it.');
+          }
+          if (body && Array.isArray(body.profileClamped) && body.profileClamped.length) settleClampedProfiles(body, rows);
           if (rosterPushFailed) { rosterPushFailed = false; try { console.info('[roster] sidecar roster sync recovered.'); } catch (_) {} }
           return true;
         })
@@ -1924,9 +2053,10 @@ const App = (() => {
     if (p !== normalizeProviderId(pickedProvider)) return;
     // DEFAULT = the curated MODEL_PICKS[provider][0] — NOT the alphabetical regex hit the old code used (which
     // drifted onto stale slugs while the right answer sat one inch below in the picks). defaultModelFor() covers
-    // providers without a curated pick (custom / ollama).
-    const picks = MODEL_PICKS[p];
-    let defId = (picks && picks[0] && picks[0].id) || defaultModelFor(p);
+    // providers without a curated pick (custom / ollama). The picks are read through modelPicksFor: OpenRouter's first
+    // one follows the catalog that was just loaded (W3.11), every other provider's are the curated list as written.
+    const picks = modelPicksFor(p, list);
+    let defId = (picks[0] && picks[0].id) || defaultModelFor(p);
     // A LOCAL catalog is exactly what is installed. The seed slug ('llama3.1') is only a name Ollama resolves if that
     // exact tag was pulled; prefilling it over a machine that has only qwen3:8b woke the agent on a model that does not
     // exist and failed its first run. Default to an installed model instead — one Ollama says can call tools.
@@ -1955,6 +2085,9 @@ const App = (() => {
       if (!inp.value) inp.value = defId || FALLBACK[0];   // default-fill even offline so WAKE works; the Commander can overtype
       inp.placeholder = 'type a model slug — e.g. ' + (defId || 'gpt-5.5');
     }
+    // the chip row was drawn before this catalog arrived: draw it from the picks the field was just filled from (an
+    // offline catalog is an empty list here, so the row is the curated picks as written)
+    buildModelPicks(list);
     if (el('model-pop') && !el('model-pop').hidden) renderModelPop();   // live-refresh an open popover after a provider switch
     // OLLAMA status = the catalog truth for this machine: a non-empty live list IS "ollama detected"; an empty one
     // reads "not detected yet" with the setup pointer — never a claim the sidecar didn't earn.
@@ -2034,6 +2167,24 @@ const App = (() => {
       { label: 'Llama 3.1 8B', id: 'llama3.1-8b', tag: '' }
     ]
   });
+  /* OPENROUTER'S DEEPEST PICK FOLLOWS THE CATALOG (cost audit W3.11, 2026-11-14). A provider's first pick is the model a new
+     Commander's empty field is filled with. OpenRouter's stayed Opus 4.8 ($5 / $25 per million tokens) after OpenRouter
+     listed Opus 5.5: the same "deepest" tier, the current generation, $4 / $20. The first pick becomes Opus 5.5 ONLY when
+     the LIVE catalog this page just loaded lists that exact id. A catalog that does not list it, an empty one, or the
+     offline seed list (rows marked fallback) keeps the pick as written above, so nothing is ever prefilled that the
+     provider did not name. Nothing else moves: no other provider's picks (StarNet credit, OpenAI, Anthropic, the Claude
+     CLI and Codex are untouched), no tier (deepest stays deepest; nobody is moved to a smaller model), and never a model
+     someone already chose (loadModels fills only an EMPTY field; a saved roster model is not read here at all).
+     ONE rule, read by the prefill (loadModels) and by the chip row (buildModelPicks), so the chip marked "deepest" is
+     always the model the field was filled with. `provider` is used as the caller has it, exactly as MODEL_PICKS was. */
+  const OPENROUTER_DEEPEST_WAS = 'anthropic/claude-opus-4.8';
+  const OPENROUTER_DEEPEST_NOW = Object.freeze({ label: 'Opus 5.5', id: 'anthropic/claude-opus-5.5', tag: 'deepest' });
+  function modelPicksFor(provider, catalog) {
+    const picks = MODEL_PICKS[provider] || [];
+    if (provider !== 'openrouter' || !picks.length || picks[0].id !== OPENROUTER_DEEPEST_WAS) return picks;
+    const listed = Array.isArray(catalog) && catalog.some(m => m && m.fallback !== true && m.id === OPENROUTER_DEEPEST_NOW.id);
+    return listed ? [OPENROUTER_DEEPEST_NOW].concat(picks.slice(1)) : picks;
+  }
   /* ---------- PHOSPHOR tint picker (the console-wide theme, surfaced at commission) ----------
      The station already ships four CRT phosphors (style.css body.theme-*) persisted by StationUI. We
      surface that choice up-front so the Commander sets the whole station's colour the moment they build
@@ -2045,7 +2196,7 @@ const App = (() => {
   // mutation/network call), threaded through pushRoster → /api/roster. `np` is the nameplate readout.
   const APPROVAL = Object.freeze([
     Object.freeze({ id: 'ask',  label: 'ASK FOR APPROVAL', icon: '✋', desc: 'stops to check with you before it writes, runs, or reaches out', np: 'asks for approval' }),
-    Object.freeze({ id: 'full', label: 'FULL POWER', icon: '⚡', desc: 'uses the whole local computer without approval prompts',          np: 'full power' })
+    Object.freeze({ id: 'full', label: 'FULL POWER', icon: '⚡', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full power' })
   ]);
   const approvalById = id => APPROVAL.find(a => a.id === id) || APPROVAL[0];
   function applyTheme(t) {
@@ -2105,11 +2256,12 @@ const App = (() => {
     const nm = el('np-mode'); if (nm) nm.textContent = approvalById(pickedApproval).np;
   }
 
-  function buildModelPicks() {
+  // catalog: the live catalog loadModels just loaded for the picked provider (none on the first draw, before it arrives)
+  function buildModelPicks(catalog) {
     const wrap = el('model-picks'); if (!wrap) return;
     wrap.innerHTML = '';
     if (isOAuthProviderId(pickedProvider)) return;   // discovered live per account; no static menu
-    (MODEL_PICKS[pickedProvider] || []).forEach(m => {
+    modelPicksFor(pickedProvider, catalog).forEach(m => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'mp-chip'; b.dataset.id = m.id; b.title = m.id;
       b.appendChild(document.createTextNode(m.label));
@@ -2673,6 +2825,7 @@ const App = (() => {
     if (seq !== claudeCliSeq || pickedProvider !== 'claude-cli') return claudeCliState;
     if (!j || typeof j.installed !== 'boolean') { paintClaudeCli('offline', '○ couldn’t check Claude Code right now — press CHECK AGAIN.'); return null; }
     claudeCliState = j;
+    resumeReask();
     if (claudeCliFlow && j.signingIn) { paintClaudeCli('signing', '◐ finish signing in in the browser window Claude Code opened…'); pollClaudeCli(); return j; }
     claudeCliFlow = null;
     if (!j.installed) {
@@ -2680,6 +2833,9 @@ const App = (() => {
       claudeCliTimer = setTimeout(refreshClaudeCliStatus, 5000);   // installing it flips this tile on its own
       return j;
     }
+    // an UNCERTAIN answer (the CLI did not answer `claude auth status` within the station's bound, or answered nothing
+    // readable) is no "signed out": the station records it as unavailable (noteAccountAuth's rule), and so does this tile
+    if (!j.loggedIn && j.error && j.code !== 'provider_not_configured') { paintClaudeCli('offline', '○ Claude Code didn’t answer its sign-in check — press CHECK AGAIN.'); return j; }
     if (!j.loggedIn) { paintClaudeCli('signedout', '○ Claude Code is installed — sign in with your Claude account.'); return j; }
     paintClaudeCli('connected', '● Signed in to Claude' + claudeCliWho(j) + ' — pick a model and WAKE.');
     return j;
@@ -2697,6 +2853,7 @@ const App = (() => {
     SFX.open(); clearClaudeWakeMsg();
     paintClaudeCli('connected', '● Signed in to Claude' + claudeCliWho(claudeCliState) + ' — pick a model and WAKE.');
     loadModels('claude-cli');   // the catalog was offline while signed out; it is live now
+    resumeReask();
   }
   async function startClaudeSignIn() {
     SFX.click(); stopClaudeCliTimer(); clearClaudeWakeMsg();
@@ -3191,6 +3348,7 @@ const App = (() => {
     setTimeout(() => {
       try {
         if (!recovery) { const n = el('in-name'); if (n) n.focus(); }
+        else if (resumeUnsettled(Harness.readiness(Harness.getProv()))) { const b = el('btn-back'); if (b) b.focus(); }   // the banner says press RETRY AUTO-RESUME
         else if (pickedProvider === 'starnet') { const c = el('btn-starnet-link'); if (c) c.focus(); }
         else if (isOAuthProviderId(pickedProvider)) { const c = el('btn-codex-signin'); if (c) c.focus(); }
         else { const k = el('in-key'); if (k && el('key-block') && !el('key-block').classList.contains('hidden')) k.focus(); else { const c = el('btn-codex-signin'); if (c) c.focus(); } }
@@ -3202,6 +3360,69 @@ const App = (() => {
   // disconnect): swap the GENESIS header for a RESUME banner, lock the identity fields (name · skin · voice ·
   // approval) READ-ONLY so resume can't re-spec the agent, and keep the key/provider section + WAKE live. A
   // fresh first run passes recovery=false, which clears all of this back to the CREATE YOUR OVERSEER console.
+  // What RESUME asks for is what the STATION reports for the saved provider, never a guess (11-17: a keyless Claude Code
+  // station was told to enter a key). An answer the station has not settled (none from it, an answer kept from before it
+  // went quiet, or its own check unanswered) is said as that, for every provider, with the key that re-asks; a READY
+  // answer (it landed after RESUME opened) is said as ready; "Enter your key" only when the station reports a key
+  // provider's key missing or refused; any other settled no asks to reconnect that provider.
+  function resumeUnsettled(r) {
+    const st = r && r.credential ? r.credential.status : '';
+    return !r || r.cached === true || st === 'unknown' || st === 'unavailable';
+  }
+  function resumeAskLine(provider) {
+    const p = normalizeProviderId(provider);
+    const r = (typeof Harness !== 'undefined' && Harness.readiness) ? Harness.readiness(p) : null;
+    if (resumeUnsettled(r)) return providerLabel(p) + ' has not confirmed its connection yet — press RETRY AUTO-RESUME.';
+    if (r.unattendedReady === true) return providerLabel(p) + ' is ready — press RETRY AUTO-RESUME.';
+    if (providerNeedsKey(p)) return 'Enter your key to continue.';
+    return 'Reconnect ' + providerLabel(p) + ' below to continue.';
+  }
+  // The RESUME banner, re-painted from the station's latest answer (applyRecoveryMode, each answer watchResume reads, a WAKE
+  // that bounced, and each answer the screen's own Claude Code tile hears). It speaks for the SAVED provider, the one RETRY
+  // AUTO-RESUME resumes: a WAKE that bounced has already switched the station to the provider it tried (third review).
+  function paintResumeBanner() {
+    const banner = el('cc-recovery'); if (!banner || banner.classList.contains('hidden')) return;
+    banner.innerHTML = '▮ RESUMING <b>' + U.esc(banner.dataset.agentName || 'your agent') + '</b> — your agent is safe. ' + U.esc(resumeAskLine((resumingSaved && savedStationProv(resumingSaved)) || Harness.getProv()));
+  }
+  // The Claude Code tile just heard `claude auth status` (which feeds the station): while RESUME shows, re-ask the station and
+  // re-paint the banner from its answer, so the banner never contradicts the tile beside it (second review).
+  function resumeReask() {
+    if (!resumingSaved || !el('screen-connect').classList.contains('active')) return;
+    Promise.resolve(Harness.refreshProviderReadiness()).then(() => paintResumeBanner(), () => {});
+  }
+  /* RESUME KEEPS ASKING (11-17 review): RESUME that opened on an answer the station had not settled (none within the boot's
+     wait, or Claude Code's sign-in check ran past the station's own bound) keeps asking the station, bounded (every 2s for
+     60s). Each answer re-paints the banner, so it never goes stale under a tile that has since confirmed; a READY answer on
+     a screen the Commander has not touched resumes exactly as RETRY AUTO-RESUME would (the screen's own Claude Code tile
+     runs a fresh `claude auth status`, which feeds the station). ANY touch of the screen ends it: the Commander's own click,
+     key or edit anywhere on RESUME (a provider or model picked, the model catalog opened — it lives inside the screen —, a
+     key typed, RESTORE BACKUP), as do a re-entry, a WAKE and a restore (second review: it resumed under an open model
+     catalog, over a model just picked, and beside a restore). A modifier key on its own is not a touch (third review: Alt
+     on the way to another window, or a screenshot chord, ended the asking). */
+  const RESUME_IDLE_KEYS = /^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|NumLock|ScrollLock|Fn|FnLock|PrintScreen)$/;
+  let resumeWatch = 0, resumeTouchWired = false;
+  function watchResume(provider) {
+    const screen = el('screen-connect'), dialog = el('ov-model-dialog');
+    if (!resumeTouchWired && screen.addEventListener) {
+      resumeTouchWired = true;
+      ['pointerdown', 'keydown', 'input', 'change'].forEach(t => screen.addEventListener(t, e => { if (e.isTrusted && !(e.type === 'keydown' && RESUME_IDLE_KEYS.test(e.key || ''))) resumeWatch++; }, true));
+    }
+    const mine = ++resumeWatch, ticket = doorSeq, p = normalizeProviderId(provider), until = Date.now() + 60000;
+    const untouched = () => mine === resumeWatch && ticket === doorSeq && !waking && !!resumingSaved && !(dialog && dialog.open)
+      && screen.classList.contains('active') && screen.classList.contains('recovery')
+      && normalizeProviderId(pickedProvider) === p && (el('in-key').value || '') === prefilledKey;
+    (async () => {
+      while (Date.now() < until) {
+        await new Promise(r => setTimeout(r, 2000));
+        if (!untouched()) return;
+        await Harness.refreshProviderReadiness();
+        if (!untouched()) return;
+        paintResumeBanner();
+        if (Harness.configured(p)) { reentry(); return; }
+        if (!resumeUnsettled(Harness.readiness(p))) return;   // a settled "no" (signed out, a key refused) waits for the Commander
+      }
+    })().catch(() => {});
+  }
   function applyRecoveryMode(recovery, savedAgent) {
     const screen = el('screen-connect');
     if (screen) screen.classList.toggle('recovery', recovery);
@@ -3222,8 +3443,10 @@ const App = (() => {
       const nm = (savedAgent && savedAgent.name) || 'your agent';
       if (banner) {
         banner.classList.remove('hidden');
-        banner.innerHTML = '▮ RESUMING <b>' + U.esc(nm) + '</b> — your agent is safe. Enter your key to continue.';
+        banner.dataset.agentName = nm;
+        paintResumeBanner();
       }
+      if (resumeUnsettled(Harness.readiness(Harness.getProv()))) watchResume(Harness.getProv());
       if (title) title.textContent = '▮ RESUME ' + nm.toUpperCase();
       if (sub) sub.innerHTML = 'your station is intact — this only re-connects the <b>brain</b>. Identity stays as you left it.';
       if (mode) mode.textContent = 'RESUME';
@@ -3248,6 +3471,7 @@ const App = (() => {
   // context move: in RESUME it re-runs auto-resume (a fresh credential check may now pass straight in); on a
   // fresh first run it's a no-op beyond dropping any in-flight codex poll (the create screen is the root).
   async function onConnectBack() {
+    if (restoring) return;   // a restored backup is being written: it re-enters with the restored save itself
     SFX.click(); stopCodexPoll();
     const saved = resumableSave().doc;   // #121: the in-memory save when the browser cache could not hold it
     if (saved && saved.agent) {
@@ -3256,8 +3480,10 @@ const App = (() => {
       // back to this screen even after the link was healthy again. Re-read the sidecar's live answer first.
       if (savedStationProv(saved) === 'starnet' && Harness.refreshCreditsConfigured) {
         const back = el('btn-back'); if (back) back.disabled = true;
+        const ticket = doorSeq;
         try { await Harness.refreshCreditsConfigured(); } catch (_) {}
         finally { if (back) back.disabled = false; }
+        if (ticket !== doorSeq) return;   // ONE DOOR: a WAKE or another re-entry entered while the link was re-read
       }
       reentry(); return;
     }
@@ -3278,7 +3504,41 @@ const App = (() => {
     return { doc: Save.has() ? Save.load() : null, memory: false };
   }
 
-  function reentry() {
+  /* THE RESUME DECISION, one for boot and every re-entry: a saved station goes straight back in when a key is in hand, on
+     codex (its tokens live on the station; a dead one surfaces as a run error that asks for a new sign-in), or when the
+     STATION says the saved provider is ready. An answer the station is still working out (Harness.settleReadiness: no
+     answer yet, or Claude Code's first sign-in check still running) is waited for, bounded, before RESUME is chosen:
+     11-17 a cold boot showed a signed-in Claude Code station "Enter your key to continue" because the station's first
+     `claude auth status` had not returned yet. */
+  async function savedCanResume(opts) {
+    if (Harness.getKey() || Harness.getProv() === 'codex') return true;
+    if (Harness.settleReadiness) await Harness.settleReadiness(Harness.getProv(), opts);
+    return !!(Harness.configured && Harness.configured());
+  }
+  // The boot veil says what that wait is for, in the station's own words: "checking CLAUDE CODE sign-in" only while the
+  // station's fresh answer reports its check running (credential 'unknown'; the cache's no-answer row reads 'unknown' too,
+  // but `cached`); with no answer from the station yet, "establishing local uplink".
+  function bootVeilLine(row) {
+    const line = document.querySelector('#screen-boot .boot-line'); if (!line) return;
+    const dots = line.querySelector('.boot-dots');
+    line.textContent = (row && row.cached === false && row.credential && row.credential.status === 'unknown')
+      ? 'checking ' + providerLabel(row.provider) + ' sign-in' : 'establishing local uplink';
+    if (dots) line.appendChild(dots);
+  }
+
+  /* ONE DOOR (11-17 review). RESUME has two ways in, and both wait on the station: WAKE (onWake: the station re-checks the
+     sign-in, one real call, then resume) and a re-entry (RETRY AUTO-RESUME, a restored backup: reentry re-asks, then
+     resumes or re-renders RESUME). Their answers can land in either order, so `doorSeq` decides who acts: each re-entry
+     takes a ticket when it starts, whoever ENTERS the station takes one as it enters, and an answer that lands holding an
+     older ticket stands down (no screen change, no entry). Before it, RETRY pressed during a WAKE resumed the station and
+     the WAKE then fell through to its new-Overseer path over it (the saved Overseer's memory wiped), or entered twice.
+     A RESTORED BACKUP replaces the very save the others would resume, so it takes the door as it starts writing, holds
+     WAKE and RETRY (`restoring`) until it re-enters with the restored save, and never starts beside a WAKE in flight or
+     under a running station (second review: the old save resumed, then the restore entered over it). */
+  let doorSeq = 0, restoring = false;
+  async function reentry() {
+    const seq = ++doorSeq;
+    const current = () => seq === doorSeq;
     const resumable = resumableSave();
     // FORWARD-VERSION GATE (P0.3): a re-entry (disconnect / back / recovery) must not fall through to a fresh
     // create when the stored save is from a NEWER build — Save.load() returns null for it, which would look like
@@ -3289,9 +3549,15 @@ const App = (() => {
       migrateLegacyReasoning(saved);   // before any saved effort reaches the wire (0.12.5 reasoning migration)
       if (savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));
       if (saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
-      if (Harness.getKey() || (Harness.configured && Harness.configured()) || Harness.getProv() === 'codex') {
-        resumingSaved = null; resumeInto(saved); return;
+      // RETRY re-asks, never re-reads (#76's rule, for every provider); an answer still being worked out holds the boot veil
+      // (only while this re-entry still holds the door: a superseded one never covers the screen its successor chose)
+      const ready = await savedCanResume({ reask: true, stop: () => !current(),
+        onPending: row => { if (!current()) return; if (!el('screen-boot').classList.contains('active')) show('screen-boot'); bootVeilLine(row); } });
+      if (!current()) return;   // a newer re-entry, or a WAKE that entered meanwhile, owns the outcome
+      if (ready) {
+        doorSeq++; resumingSaved = null; resumeInto(saved); return;   // entering takes the door: a WAKE still testing its wire stands down
       }
+      doorSeq++;   // re-rendering RESUME takes the door too: a WAKE pressed while this re-entry was asking (it holds this ticket) stands down, so the re-armed button never runs a second attempt beside it (third review)
       resumingSaved = saved;
       show('screen-connect'); initConnect(saved.agent.name, true, saved.agent);
       el('connect-msg').textContent = '';
@@ -3311,12 +3577,21 @@ const App = (() => {
     else { if (b.dataset.idleLabel != null) { b.textContent = b.dataset.idleLabel; delete b.dataset.idleLabel; } b.disabled = false; }
   }
   async function onWake() {
-    if (waking) return;
+    if (waking || restoring) return;   // one attempt at a time; a restored backup being written re-enters by itself
     waking = true;
+    resumeWatch++;   // a WAKE ends RESUME's own asking: this attempt asks the station for itself
+    // ONE DOOR: this attempt may act only while no re-entry has taken the screen since it began; entering takes the door
+    // and keeps it (a bounce after its own entry is still its own to release)
+    let ticket = doorSeq;
+    const door = { open: () => ticket === doorSeq, enter: () => { ticket = ++doorSeq; } };
     try {
-      const entered = await onWakeAttempt();
-      if (!entered) { waking = false; wakeBtnBusy(false); }   // validation bounce (absent/edited key or model) — release so the user can retry
+      const entered = await onWakeAttempt(door);
+      // a validation bounce (absent/edited key or model) releases the latch so the user can retry, and the RESUME banner
+      // takes the station's answer this attempt read. An attempt a re-entry overtook leaves the screen to that re-entry
+      // (it re-renders RESUME, re-arming WAKE, or enters): it never resets the button of a newer WAKE.
+      if (!entered && door.open()) { waking = false; wakeBtnBusy(false); paintResumeBanner(); }
     } catch (e) {
+      if (!door.open()) return;   // overtaken: the error belongs to a screen this attempt no longer owns
       waking = false; wakeBtnBusy(false);
       // #39: after a sidecar restart the refusal surfaced as "Failed to fetch", which reads like the user's own network.
       const refused = refusedPageLine();
@@ -3349,8 +3624,86 @@ const App = (() => {
     } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 140) }; }
   }
 
-  // Returns TRUE once it commits to entering the station (WAKING latched), FALSE on any validation bounce.
-  async function onWakeAttempt() {
+
+  /* #181 (Mac, 0.15.0: Claude sign-in -> WAKE -> "testing the wire..." -> back to PRESS ANY KEY). macOS stopped the page's web
+     content process during the wire test and the desktop host reloaded the page; a first run has no save yet, so the reload
+     landed on the title and every choice was gone. For the length of a wire test the setup choices are kept here, and a page
+     that comes back while one was running returns to the connect screen with them, saying what happened. Kept: name,
+     provider, model, endpoint, character and voice. Never a key (keys live in the keychain and the sidecar), and never FULL
+     approval, which has its own two-press confirm: a restored setup asks again at the safe default. The host logs the stop in
+     startup.log and marks its reload #webview-recovered (src-tauri main.rs on_web_content_terminated). */
+  const WAKE_DRAFT_KEY = 'starnet.wakeDraft.v1', WAKE_DRAFT_MS = 15 * 60 * 1000, WEBVIEW_RECOVERED_FRAGMENT = 'webview-recovered';
+  let pageRecoveredByHost = false;
+  function takeRecoveryMarker() {
+    try {
+      if (location.hash !== '#' + WEBVIEW_RECOVERED_FRAGMENT) return false;
+      history.replaceState(null, '', location.pathname + location.search);
+      return true;
+    } catch (_) { return false; }
+  }
+  function saveWakeDraft(model, baseUrl) {
+    try {
+      localStorage.setItem(WAKE_DRAFT_KEY, JSON.stringify({ at: Date.now(), name: String(el('in-name').value || '').slice(0, 18),
+        provider: pickedProvider, model: String(model || '').slice(0, 200), baseUrl: String(baseUrl || '').slice(0, 2048),
+        skin: pickedSkin, persona: pickedPersona, traits: pickedTraits, customVoice: String(pickedCustomVoice || '').slice(0, 2000) }));
+    } catch (_) {}
+  }
+  function clearWakeDraft() { try { localStorage.removeItem(WAKE_DRAFT_KEY); } catch (_) {} }
+  // read once and gone: a draft older than WAKE_DRAFT_MS (or from the future) is a stale leftover, not a setup in progress
+  function takeWakeDraft(now) {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(WAKE_DRAFT_KEY) || 'null'); } catch (_) { d = null; }
+    clearWakeDraft();
+    const t = Date.now(), at = d && Number(d.at);
+    if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isFinite(at) || at > (now || t) + 60000 || (now || t) - at > WAKE_DRAFT_MS) return null;
+    return d;
+  }
+  // a dial is a whole step 0-3 (personas.js TRAITS, PROFANITY) and a toggle is on or off: nothing else, and no text, comes back
+  function wakeDraftTraits(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const k of Object.keys(raw).slice(0, 24)) {
+      const v = raw[k];
+      if (/^[a-z][a-zA-Z0-9_]{0,31}$/.test(k) && (typeof v === 'boolean' || (Number.isInteger(v) && v >= 0 && v <= 3))) out[k] = v;
+    }
+    return out;
+  }
+  function restoreWakeDraft(d, recovered) {
+    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    // the input event keeps the nameplate and the 18-character counter in step, as typing does
+    if (str(d.name, 18) && el('in-name')) { el('in-name').value = str(d.name, 18); el('in-name').dispatchEvent(new Event('input')); }
+    if (str(d.skin, 64)) pickedSkin = str(d.skin, 64);         // buildSkins falls back to the default for an unknown id
+    if (str(d.persona, 64)) pickedPersona = str(d.persona, 64);  // buildVoice does the same for an unknown persona
+    pickedTraits = wakeDraftTraits(d.traits);
+    pickedCustomVoice = str(d.customVoice, 2000);
+    pickedApproval = 'ask';
+    buildSkins(); buildVoice(); buildApproval(); updateNameplate();
+    const prov = str(d.provider, 40);
+    const chip = prov && Array.from(document.querySelectorAll('.provider-row .prov')).find(b => b.dataset.prov === prov);
+    if (chip) { userPickedProvider = true; selectProviderUI(prov); }
+    if (str(d.baseUrl, 2048) && el('in-base-url')) el('in-base-url').value = str(d.baseUrl, 2048);
+    if (str(d.model, 200) && el('in-model')) { el('in-model').value = str(d.model, 200); updateHint(); }
+    if (typeof OverseerSetup !== 'undefined') {
+      if (OverseerSetup.showStep) OverseerSetup.showStep('brain', false);
+      if (chip && OverseerSetup.beginConnection) OverseerSetup.beginConnection();
+    }
+    const msg = el('connect-msg');
+    if (msg) {
+      msg.className = 'msg';
+      msg.textContent = (recovered
+        ? 'macOS stopped StarNet’s display while it tested the wire, and StarNet reloaded it. '
+        : 'StarNet stopped before the wire test finished. ')
+        // R3-D2: approval is the one choice a restore never brings back (pickedApproval above: FULL POWER keeps its own confirm), so
+        // the message says so, and how to choose it again: its picker is on the Your Overseer step, which this restore does not open
+        + 'Your choices are kept, except Working style: it is back to ASK FOR APPROVAL. To use FULL POWER, choose it again under Your Overseer › Working style. '
+        + 'Then press WAKE to try again. If it happens again, restart StarNet; startup.log has the details.';
+    }
+  }
+
+  // Returns TRUE once it commits to entering the station (WAKING latched), FALSE on any validation bounce. `door` (onWake's
+  // ONE DOOR ticket): an attempt a re-entry overtook while it waited on the station stands down, returning TRUE so it never
+  // releases a latch or writes a line on the screen that re-entry now owns.
+  async function onWakeAttempt(door) {
     SFX.boot(); SFX.open();
     stopCodexPoll();   // leaving the connect screen — drop any in-flight sign-in poll
     stopStarnetLinkPoll();   // …and any in-flight StarNet pairing poll (same screen-exit rule)
@@ -3394,6 +3747,9 @@ const App = (() => {
       // Only a successful finite zero may deny WAKE. A failed/unknown read is unavailable, never "$0".
       msg.textContent = 'checking your StarNet credits…';
       const creditState = await refreshStarnetGenesisStatus();
+      // ONE DOOR, after EVERY wait: an attempt a re-entry overtook (RETRY resumed the station, or re-rendered RESUME) paints
+      // nothing and writes no model or provider: the live wire is the station's, never this stale screen's (second review)
+      if (door && !door.open()) return true;
       if (!creditState || !creditState.answered || (creditState.linked && creditState.balanceUsd == null)) {
         msg.className = 'msg bad';
         msg.textContent = 'StarNet couldn’t confirm your credit balance right now. Your credits are safe — try WAKE again in a moment.';
@@ -3404,6 +3760,7 @@ const App = (() => {
       Harness.setModel(model); Harness.setProv('starnet');
     } else if (pickedProvider === 'claude-cli') {
       await refreshClaudeCliStatus();   // collect local status; the common row below decides eligibility (including extra accounts)
+      if (door && !door.open()) return true;
       Harness.setModel(model); Harness.setProv('claude-cli');
       wireVia = 'your Claude sign-in';
     } else if (isOAuthProviderId(pickedProvider)) {
@@ -3419,8 +3776,10 @@ const App = (() => {
       // #89 (browser build): each save also hands the station its copy for routines; when it could not, the same
       // warning SETTINGS shows says so — the wake goes on (chat carries its key), but routines would not have it
       const warnStation = res => { if (typeof StationUI !== 'undefined' && StationUI.warnIfStationLacksKey) StationUI.warnIfStationLacksKey(res); };
-      if (providerNeedsBaseUrl(pickedProvider)) {
-        if (Harness.setBaseUrl) warnStation(await Harness.setBaseUrl(baseUrl, pickedProvider));
+      if (providerNeedsBaseUrl(pickedProvider) && Harness.setBaseUrl) {
+        const endpoint = await Harness.setBaseUrl(baseUrl, pickedProvider);
+        if (door && !door.open()) return true;
+        warnStation(endpoint);
       }
       // DEV auto-resume eligibility is not proof of a credential for the chosen provider.
       const configured = !!(Harness.hasStoredCredential && Harness.hasStoredCredential(pickedProvider));
@@ -3447,7 +3806,11 @@ const App = (() => {
       }
       // Only (re)store when a key was actually typed — desktop keeps the existing keychain key on blank.
       // setKey is async in desktop (writes the keychain + pushes it to the sidecar); await so the run has it.
-      if (key) warnStation(await (Harness.validateAndSetKey ? Harness.validateAndSetKey(key, pickedProvider, model) : Harness.setKey(key, pickedProvider)));
+      if (key) {
+        const stored = await (Harness.validateAndSetKey ? Harness.validateAndSetKey(key, pickedProvider, model) : Harness.setKey(key, pickedProvider));
+        if (door && !door.open()) return true;
+        warnStation(stored);
+      }
       Harness.setModel(model); Harness.setProv(pickedProvider);
       if (pickedProvider === 'openai') wireVia = key ? 'the OpenAI API key you typed' : 'the OpenAI API key stored on this station';
     }
@@ -3458,6 +3821,7 @@ const App = (() => {
     // ANSWERED. A dead wire keeps the Commander at the console with the honest reason; there is no world where
     // the ceremony silently degrades because the model never actually spoke.
     await Harness.refreshProviderReadiness();
+    if (door && !door.open()) return true;   // ONE DOOR: a re-entry took the screen meanwhile (no wire call on its behalf)
     const readiness = Harness.readiness(Harness.getProv());
     if (!readiness.unattendedReady) {
       msg.className = 'msg bad';
@@ -3466,7 +3830,12 @@ const App = (() => {
     }
     wakeBtnBusy(true);
     msg.textContent = 'testing the wire — one real call to ' + model + '…';
+    if (!resumingSaved) saveWakeDraft(model, baseUrl);   // #181: a page that dies during the test comes back to these choices
     const wire = await preflightWire();
+    clearWakeDraft();
+    // ONE DOOR: RETRY / a restored backup re-entered while the wire was tested. That re-entry resumed the station or
+    // re-rendered RESUME; this attempt must not resume a second time, nor fall through to the new-Overseer path below.
+    if (door && !door.open()) return true;
     if (!wire.ok) {
       wakeBtnBusy(false);
       msg.className = 'msg bad';
@@ -3507,6 +3876,7 @@ const App = (() => {
     msg.textContent = '';
 
     wakeBtnBusy(true);   // COMMIT POINT: past every validation gate — show WAKING… and hold the latch through enterGame
+    if (door) door.enter();   // ONE DOOR: entering takes the door (a re-entry still waiting on the station stands down)
     if (resumingSaved) {
       const s = resumingSaved; resumingSaved = null;
       // Resume with the provider that just passed preflight (OpenAI may resolve to Codex).
@@ -3545,6 +3915,7 @@ const App = (() => {
               approvalMode: (pickedApproval === 'full' ? 'full' : 'ask'), executionProfile: (pickedApproval === 'full' ? 'this-computer' : 'trusted-project'), purpose: null, onboarded: false, createdAt: newCommanderEpoch };   // legacy approval choice seeds an honest host profile; the two axes are independently changeable in the dossier
     agentDocs(agent);                              // seed identity.md (overseer-aware) / purpose.md / operating-manual.md
     registerHero(agent);   // found the multi-agent registry with the hero BEFORE composing — rosterClause reads the registry, and a same-session re-wake must not see the prior crew
+    if (agent.approvalMode === 'full') pendingRaise.add(agent.id);   // the first roster push asks the desk to confirm the FULL ACCESS pick (GHSA-2hpj #1)
     agent.systemPrompt = composeSystemPrompt(agent);
     Harness.resetTotals();
     Workstreams.reset();   // a fresh General stream for the new agent
@@ -4035,7 +4406,7 @@ const App = (() => {
         return result;
       },
       api: {
-        load: () => Harness.api.get('/api/permissions'),
+        load: () => Harness.api.get('/api/permissions').then(r => { showSealNotices(r); return r; }),
         grant: key => Harness.api.post('/api/permissions/grant', { key }).then(r => r.ok ? r.j : { ok: false, reason: (r.j && r.j.reason) || 'permission grant failed' }),
         revoke: key => Harness.api.post('/api/permissions/revoke', { key }).then(r => r.ok ? r.j : { ok: false, reason: (r.j && r.j.reason) || 'permission revoke failed' }),
         bypass: on => Harness.api.post('/api/permissions/bypass', { on: on === true }).then(r => r.ok ? r.j : { ok: false, reason: (r.j && r.j.reason) || 'bypass switch failed' })
@@ -6206,6 +6577,7 @@ const App = (() => {
 
   /* ---------- boot ---------- */
   async function init() {
+    pageRecoveredByHost = takeRecoveryMarker();   // #181: read (and strip) the host's recovery mark before anything else
     if (Harness.init) await Harness.init();   // desktop: load the keychain "configured?" flag first
     if (typeof StationUI !== 'undefined') StationUI.init();   // applies saved theme/CRT settings, wires the bottom bar
     if (typeof Updates !== 'undefined' && typeof StationUI !== 'undefined') Updates.init({ notify: StationUI.notify, rerender: key => StationUI.invalidate(key, null, { fresh: true }) });   // the Update Center repaints next frame, its controls showing the new state
@@ -6237,7 +6609,13 @@ const App = (() => {
 
     // data portability — the safety net for the localStorage-fragile agent. Export bundles nonsecret
     // starnet.* records + a memory snapshot into one file; import restores them on any browser.
-    const dataStatus = m => { const n = el('data-status'); if (n) n.textContent = m || ''; };
+    // (the prior-install gate has its own RESTORE BACKUP on the same file input, and #data-status is hidden while that gate
+    //  is up: there the line also goes to the gate's own status, so a refused or failed restore is never only a beep)
+    const dataStatus = m => {
+      const n = el('data-status'); if (n) n.textContent = m || '';
+      const gate = el('screen-lineage'), gateLine = el('lineage-status');
+      if (m && gate && gateLine && gate.classList.contains('active')) gateLine.textContent = m;
+    };
     el('btn-export').onclick = async () => {
       SFX.click(); dataStatus('exporting…');
       const r = await Backup.exportAll();
@@ -6246,23 +6624,46 @@ const App = (() => {
         : (r && r.line || 'export failed'));
     };
     const fileImport = el('file-import');
-    el('btn-import').onclick = () => { SFX.click(); fileImport.value = ''; fileImport.click(); };
+    el('btn-import').onclick = () => { SFX.click(); resumeWatch++; fileImport.value = ''; fileImport.click(); };
     fileImport.onchange = async () => {
       const f = fileImport.files && fileImport.files[0];
       if (!f) return;
-      const r = await Backup.importFile(f);
+      // ONE DOOR (second review): a restore replaces the save every other way in would resume. Never under a station that
+      // already opened (the file chooser can outlast a WAKE that entered), never beside a WAKE still connecting; otherwise it
+      // takes the door before the save is replaced (a RETRY still waiting on the station stands down) and holds WAKE and
+      // RETRY until the restored save has re-entered (third review: through its re-entry's own question to the station, not
+      // only the import). One restore at a time: a second backup picked meanwhile is not started.
+      if (el('screen-game').classList.contains('active')) return;
+      if (restoring) { dataStatus('a backup is still being restored — wait for it to finish'); SFX.bad(); return; }
+      if (waking) { dataStatus('the station is still connecting — wait for it to finish, then pick the backup again'); SFX.bad(); return; }
+      doorSeq++;   // the restore takes the door (this also ends RESUME's own asking: the watch holds a ticket)
+      restoring = true;
+      let r;
+      try { r = await Backup.importFile(f); }
+      catch (e) { r = { ok: false, error: (e && e.message) || 'the backup could not be read' }; }
       // bad(), not a bespoke error() — that cue never existed, so the `&&` guard silently swallowed
       // the only audible signal a restore had failed. bad() is the station's negative-outcome voice.
-      if (!r.ok) { dataStatus('import failed — ' + r.error); SFX.bad(); return; }
+      if (!r.ok) {
+        restoring = false;
+        dataStatus('import failed — ' + r.error); SFX.bad();
+        // a RETRY this restore overtook may have left its veil up: settle the screen the way that RETRY would have (only
+        // then: a restore that failed on RESUME, or on the prior-install gate's own RESTORE BACKUP, stays where it was)
+        if (el('screen-boot').classList.contains('active')) reentry();
+        return;
+      }
       SFX.boot();
       const mem = (typeof r.memoriesRestored === 'number') ? r.memoriesRestored
         : (r.memories ? r.memories + ' in file' : 0);
-      dataStatus('restored ' + (r.agentName || 'agent') + ' — ' + (r.records == null ? r.keys : r.records) + ' records'
+      const restoredLine = 'restored ' + (r.agentName || 'agent') + ' — ' + (r.records == null ? r.keys : r.records) + ' records'
         + (mem ? ' + ' + mem + ' memories' : '')
         // a memory the Commander forgot is not resurrected by an old backup (Memory Core › declined can restore it)
-        + (r.memoriesForgotten ? ' · ' + r.memoriesForgotten + ' forgotten ' + (r.memoriesForgotten > 1 ? 'memories' : 'memory') + ' left out' : ''));
+        + (r.memoriesForgotten ? ' · ' + r.memoriesForgotten + ' forgotten ' + (r.memoriesForgotten > 1 ? 'memories' : 'memory') + ' left out' : '');
+      dataStatus(restoredLine);
       gateActive = false;
-      reentry();   // resume straight into the restored agent (or its RESUME screen if creds are still missing)
+      // resume straight into the restored agent (or its RESUME screen if creds are still missing); WAKE and RETRY stay held
+      // until that re-entry has landed, so neither can resume the save this restore just replaced. A second backup refused
+      // meanwhile wrote "still being restored": once this restore is done the line says what it restored again.
+      try { await reentry(); } finally { restoring = false; dataStatus(restoredLine); }
     };
 
     // FORWARD-VERSION GATE (P0.3), step 1 — the LOCAL cache. Save.load() returns null for a future save (so no
@@ -6337,7 +6738,7 @@ const App = (() => {
       // and if that is slow/blocked, awaiting it here strands boot on the connect screen forever (the seeded DEV
       // shoot regression). The catalog is cosmetic for resume (dropdown/pricing/context gauge), so fire it in the
       // BACKGROUND and enter the station immediately — pricing fills in a beat later, the floor never waits.
-      const canResume = !!(Harness.getKey() || (Harness.configured && Harness.configured()) || Harness.getProv() === 'codex');
+      const canResume = await savedCanResume({ onPending: bootVeilLine });   // waits out a verdict the station is still working out (11-17)
       if (canResume) {
         if (Harness.getProv && Harness.getProv() !== 'codex' && Harness.listModels) { Promise.resolve(Harness.listModels()).catch(() => {}); }
         resumeInto(saved); return;
@@ -6347,6 +6748,8 @@ const App = (() => {
       // Here the model dropdown DOES want the catalog, but bound the wait so a hung network can't strand the
       // recovery screen either — a timeout just yields an empty dropdown the Commander can still type a slug into.
       if (Harness.getProv && Harness.getProv() !== 'codex' && Harness.listModels) await Harness.listModels();
+      // the station's first answer after a silent boot can land READY while the catalog loads: then it resumes, never RESUME
+      if (Harness.configured && Harness.configured()) { resumeInto(saved); return; }
       resumingSaved = saved;
       show('screen-connect'); initConnect(saved.agent.name, true, saved.agent);
       return;
@@ -6358,6 +6761,9 @@ const App = (() => {
     if (lineage && lineage.priorInstallEvidence === true) {
       showPriorStateGate(lineage); return;
     }
+    // #181: a page that came back while a wire test was running returns to its connect screen with the choices it had
+    const draft = takeWakeDraft();
+    if (draft) { startCreation(); if (document.getElementById('screen-connect')) restoreWakeDraft(draft, pageRecoveredByHost); return; }
     // FIRST RUN (no save) — the key-art boot splash, then PRESS ANY KEY → CREATE YOUR OVERSEER.
     showSplash();
   }
