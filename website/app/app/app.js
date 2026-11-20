@@ -1727,7 +1727,10 @@ const App = (() => {
             let refusal = null;
             try { refusal = await r.clone().json(); } catch (_) { refusal = null; }
             rosterRefusal = { desk: deskCode, error: String((refusal && refusal.error) || '') };
-            settleRefusedRaise(raise.concat(keepFull), rosterRefusalWords());
+            // only the agents the dialog asked about go back to ask-first. The station keeps a Full Access agent through
+            // every window change and ignores keepFull (0.15.4), so a refusal is never about those: lowering them here took
+            // Full Access from an agent the Commander was not asked about (the 0.15.4 audit, S5).
+            settleRefusedRaise(raise, rosterRefusalWords());
             throw new Error('roster refused: desk confirmation');
           }
           if (r && r.ok === false) throw new Error('roster HTTP ' + r.status);

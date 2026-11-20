@@ -351,7 +351,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentPersonality(')), 'the headless personality route drops a Full Access agent only for a client-key caller under the shell');
     A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentModel(')), 'and so does the headless model route');
     A.ok(!/next\.approvalMode = 'ask';\s*importNotes\.push/.test(IDX), 'a config import that swaps a Full Access agent\'s model or provider leaves it at Full Access');
-    A.ok(/keepFull\.length \? \{ keepFull \} : \{\}/.test(read('frontend/app/app.js')) && /settleRefusedRaise\(raise\.concat\(keepFull\), rosterRefusalWords\(\)\)/.test(read('frontend/app/app.js')), 'the page asks to keep Full Access through an edit, and shows ask-first when the desk says no');
+    A.ok(/keepFull\.length \? \{ keepFull \} : \{\}/.test(read('frontend/app/app.js')) && /settleRefusedRaise\(raise, rosterRefusalWords\(\)\)/.test(read('frontend/app/app.js')) && !/raise\.concat\(keepFull\)/.test(read('frontend/app/app.js')), 'the page still sends keepFull (older stations read it), and on a desk refusal puts back only the agents the dialog asked about (behaviour in test/declined-raise-keeps-others.test.js)');
     // review2 breakages 1 and 2 (behaviour in test/roster-raise.http.test.js)
     A.ok(roster.indexOf('x-starnet-desk-proof') < 0, 'which question a push is asked is decided by its body, never by a proof header');
     A.ok(/if \(!prev && profileOf\(a\) === NEW_AGENT_EXECUTION_PROFILE\) continue;/.test(roster) && /const NEW_AGENT_EXECUTION_PROFILE = 'trusted-project';/.test(IDX), 'a new agent with the product default profile is not a raise');
