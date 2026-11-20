@@ -1,6 +1,6 @@
 # StarNet v0.15.4: cut record
 
-The record of how v0.15.4 was cut, gated and published. Written on 2026-11-20 from about 00:30Z, after Publish.
+The record of how v0.15.4 was cut, gated and published. Written on 2026-11-20 between about 00:20Z and 00:26Z, after Publish.
 
 - **TIP is the tagged commit.** This file lands on `agent/release-0154` after the tag. It is not part of what shipped.
 - **Sources.** The release session's cut log (`gen-trees/_logs/release-0154/PLAN.md`), the committed waiver `docs/releases/0.15.4/SOAK_WAIVER.md`, the local gate logs and receipts in `gen-trees/_logs/release-0154/` (written `<logs>/` below; not in this repo), the release session's transcript for Andrew's words, and the CI runs. Run IDs, commits, counts, times and digests were read from `gh`, `git` or an evidence file while this was written.
@@ -56,7 +56,7 @@ All on TIP 124b20a6b unless stated.
 
 Draft review (`<logs>/draft-review.cjs`, output `<logs>/draft-review.txt`): 20 checks PASS. The release was a draft, 9 assets, `latest.json` version 0.15.4 for exactly `windows-x86_64`, `darwin-aarch64` and `darwin-x86_64`, each URL pinned to the tag, each signature equal to its `.sig` asset, draft body and manifest notes equal to the tagged `RELEASE_NOTES.md`.
 
-`npm run release:verify-host -- --expect-version 0.15.4` after Publish: ALL CHECKS PASSED (`<logs>/verify-host-0154.txt`). starnetos.com, read in a browser at about 00:25Z: v0.15.4 and three v0.15.4 download links. No website deploy was made.
+`npm run release:verify-host -- --expect-version 0.15.4` after Publish: ALL CHECKS PASSED (`<logs>/verify-host-0154.txt`). starnetos.com, read in a browser at about 00:19Z: v0.15.4 and three v0.15.4 download links. No website deploy was made.
 
 ### 3.1 Reruns
 
