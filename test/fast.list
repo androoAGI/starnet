@@ -1795,6 +1795,7 @@ test/stop-no-retitle.test.js
 test/world-await-tags.test.js
 test/summon-lines.test.js
 test/group-stop-truth.test.js
+test/group-failed-reason.test.js
 test/crew-card-fit.test.js
 test/comms-render-seams.test.js
 test/markdown-everywhere.test.js

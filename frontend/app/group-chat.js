@@ -744,6 +744,18 @@ const GroupChat = (() => {
     setGroupPlaceholder();
     const states = $('gc-states'), stateNodes = [];
     const VERB = { queued: 'queued', held: 'ready', connecting: 'connecting…', running: 'working', 'waiting for answer': 'waiting for your answer', 'waiting for approval': 'needs approval', stopping: 'stopping', failed: 'failed', unfinished: 'did not finish', interrupted: 'interrupted', stopped: 'stopped' };
+    /* A TURN THAT ENDED BADLY SAYS WHY (support report 2026-11-20: every group turn read "LARRY failed · RETRY" and nothing
+       else, while the turn carried its reason — the provider's own refusal — the whole time). A failed or interrupted turn's
+       reason goes through the same classifier the one-on-one chat uses (Friendly.friendlyError: "ChatGPT won't run X on
+       your account — pick a different model…"); a reason it does not recognise is shown as the station recorded it, never
+       swapped for a generic "try again". An unfinished turn's reason is already RunOutcome's sentence. */
+    const endedWhy = t => {
+      const raw = String(t.reason || '').trim();
+      if (!raw || !['failed', 'interrupted', 'unfinished'].includes(t.state)) return '';
+      if (t.state === 'unfinished' || typeof Friendly === 'undefined' || !Friendly.friendlyError) return raw.slice(0, 300);
+      const v = Friendly.friendlyError(new Error(raw), null, { engineAlive: true });
+      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : raw).slice(0, 300);
+    };
     const pendingQ = (group.questions || []).find(q => q.state === 'pending');
     const needsYou = t => t.state === 'waiting for approval' || t.state === 'held' || (t.state === 'queued' && group.paused);
     let continueShown = false;
@@ -764,7 +776,8 @@ const GroupChat = (() => {
       const what = t.quiet && ['connecting', 'running'].includes(t.state) ? 'no recent activity; still running'
         : t.state === 'queued' && group.paused ? 'paused — CONTINUE runs it, or send a new message'
         : t.state === 'queued' && pendingQ && pendingQ.agentId !== t.agentId ? 'waits for your answer to ' + name(pendingQ.agentId)
-        : t.reason && t.state === 'queued' ? t.reason : VERB[t.state] || t.state;
+        : t.reason && t.state === 'queued' ? t.reason
+        : endedWhy(t) ? VERB[t.state] + ' — ' + endedWhy(t) : VERB[t.state] || t.state;
       const phrase = t.approval && typeof Chat !== 'undefined' && Chat.consentPhrase ? String(Chat.consentPhrase(t.approval) || '').trim() : '';
       const said = t.approval ? (phrase ? 'wants to ' + phrase : 'needs approval: ' + String(t.approval.tool || 'an action')) : what;
       row.append(h('span', { class: 'gc-dot', 'aria-hidden': 'true' }, '●'), h('span', { class: 'gc-verb', style: colorOf(t.agentId) && (!tone || t.approval) ? 'color:' + colorOf(t.agentId) : '' }, name(t.agentId)), h('span', { class: t.approval ? 'gc-what gc-asks' : 'gc-what' }, said));
