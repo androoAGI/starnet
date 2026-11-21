@@ -642,6 +642,7 @@ test/web.fence.test.js
 test/web.fetch-jina.test.js
 test/web.calm.test.js
 test/web.reach.test.js
+test/search.quality.test.js
 test/web.pinned-dispatcher.test.js
 test/safe-egress.real-socket.test.js
 test/web.body-ceiling.test.js
