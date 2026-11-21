@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "5f96a4e995685c18ae246740542a2b4449df485b",
+    "sourceCommit": "7ef7f1e19524ad41bc28c3b229938c5442d5a803",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 31011,
-        "sha256": "15c30e6c4bff260bcb9bd23741d7f14e12619f55182b0ca731121a00cf94ed5c"
+        "bytes": 31500,
+        "sha256": "f969a12021886ac6f3aec6afc90eee1002e9bdfb4ad4eacef4f0a5d72952f536"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 959574,
-        "sha256": "04fa2093742896829b846994f916293fe8e1c93020ddc9f2b4124dc883ab2731"
+        "bytes": 961347,
+        "sha256": "9883c7bd684c8e3cc80076637c92142326e8429592e69f9000936002176ae8bc"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -583,8 +583,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 169723,
-        "sha256": "9459c9d90eca0f6e95f26253ecce129313a7cbe5c8c7b442c866aa4775cf9fea"
+        "bytes": 170038,
+        "sha256": "1714454446778c867fcc8a782ada4b26f6e4216f70c6547d2ee0b50ed9073896"
       },
       {
         "path": "frontend/app/hint.js",
