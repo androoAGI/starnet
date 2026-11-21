@@ -122,6 +122,18 @@ function fakeProvider(argsRaw, browserFixture) {
   }] });
   journal.toolIntent('auto-run', { callId: 'auto-read-call', name: 'fs.read', argsRaw: '{"path":"counter.log"}', mutating: false, boundaryModel: 'prepared-dispatch-v1' });
   journal.toolDispatch('auto-run', { callId: 'auto-read-call', name: 'fs.read', mutating: false });
+  // a continuation that was itself interrupted (support 11-20): just as safe, but resumed again only on the Commander's yes
+  if (!browserFixture) {
+    journal.begin({ runId: 'again-run', agentId, streamId: 'again-stream', trigger: 'directive', model: 'fixture-model', recoveryOf: 'earlier-run' });
+    journal.checkpoint('again-run', { phase: 'initial', turn: 0, messages: [
+      { role: 'system', content: 'Fixture system' }, { role: 'user', content: 'Safely continue after restart.' }
+    ] });
+    journal.checkpoint('again-run', { phase: 'assistant', turn: 1, messages: [{
+      role: 'assistant', content: '', tool_calls: [{ id: 'again-read-call', type: 'function', function: { name: 'fs_read', arguments: '{"path":"counter.log"}' } }]
+    }] });
+    journal.toolIntent('again-run', { callId: 'again-read-call', name: 'fs.read', argsRaw: '{"path":"counter.log"}', mutating: false, boundaryModel: 'prepared-dispatch-v1' });
+    journal.toolDispatch('again-run', { callId: 'again-read-call', name: 'fs.read', mutating: false });
+  }
   // MID-FILE damage stays forensic-only. (A lone torn FINAL record is the ordinary crash signature and stays
   // actionable since 2026-09-22 — proven by the torn-run fixture below.)
   const corruptFile = path.join(ws, '.run-journal', crypto.createHash('sha256').update('corrupt-run').digest('hex') + '.jsonl');
@@ -195,6 +207,20 @@ function fakeProvider(argsRaw, browserFixture) {
     A.eq([tornResolved.status, tornResolved.body.recovery && tornResolved.body.recovery.canContinue], [200, true], 'the torn-tail journal resolves and becomes continuable');
     const autoRow = listed.body.recoveries.find(x => x.runId === 'auto-run');
     A.ok(autoRow.canAutoContinue && autoRow.operationalState === 'recoverable', 'uncertainty-free interrupted run advertises automatic recovery');
+    A.ok(!autoRow.canAskToContinue && autoRow.recoveryOf === '', 'a first interruption is not an ask');
+    const againRow = listed.body.recoveries.find(x => x.runId === 'again-run');
+    A.eq([againRow.canAutoContinue, againRow.canAskToContinue, againRow.recoveryOf, againRow.operationalState], [false, true, 'earlier-run', 'recoverable'],
+      'a continuation interrupted again is safe to resume but never automatically');
+    const againUnasked = await request('POST', '/api/run-recoveries/continue', {
+      runId: 'again-run', agentId, recoveryToken: againRow.recoveryToken, continuationId: 'again-unasked', mode: 'automatic'
+    });
+    A.eq([againUnasked.status, againUnasked.body.askFirst], [409, true], 'the automatic route refuses it without the Commander\'s yes');
+    const againStill = (await request('GET', '/api/run-recoveries')).body.recoveries.find(x => x.runId === 'again-run');
+    A.ok(againStill && !againStill.continuation, 'the refusal prepared nothing');
+    const againAsked = await request('POST', '/api/run-recoveries/continue', {
+      runId: 'again-run', agentId, recoveryToken: againRow.recoveryToken, continuationId: 'again-asked', mode: 'automatic', commanderAsked: true
+    });
+    A.ok(againAsked.status === 200 && againAsked.body.continuationToken, 'with the yes it prepares one continuation');
     const autoPrepared = await request('POST', '/api/run-recoveries/continue', {
       runId: 'auto-run', agentId, recoveryToken: autoRow.recoveryToken,
       continuationId: 'automatic-fixture', mode: 'automatic'

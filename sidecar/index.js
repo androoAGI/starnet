@@ -33305,10 +33305,19 @@ function canContinueRunRecovery(r) {
   if (!r || r.status !== 'resolved' || (r.continuation && r.continuation.state !== 'ready') || runRecoveryForgotten(r)) return false;
   try { RunRecovery.continuationPlan(r); return true; } catch (_) { return false; }
 }
-function canAutoContinueRunRecovery(r) {
+/* ONE AUTOMATIC RETRY PER INTERRUPTION CHAIN (support 11-20, "charged for failed runs"). A run that is itself a recovery
+   continuation (its journal's begin names recoveryOf) and was interrupted AGAIN is never continued on its own: whatever
+   stopped the source (a station crash mid-tool) usually stops the retry the same way, and each pass re-sends the whole
+   context on the Commander's own provider key. The page used to continue every new interrupted run automatically, so a
+   crash that repeats looped paid continuations until the day spending limit stopped it. Such a run is still safe to
+   continue (canAskToContinue): the page asks first, and its yes is the only thing the automatic route accepts for it. */
+function runRecoveryWasContinuation(r) { return !!(r && r.meta && String(r.meta.recoveryOf || '')); }
+function canSafelyResumeRunRecovery(r) {
   if (!r || r.status !== 'resumable' || (r.continuation && r.continuation.state !== 'ready') || runRecoveryForgotten(r)) return false;
   try { RunRecovery.automaticContinuationPlan(r); return true; } catch (_) { return false; }
 }
+function canAutoContinueRunRecovery(r) { return !runRecoveryWasContinuation(r) && canSafelyResumeRunRecovery(r); }
+function canAskToContinueRunRecovery(r) { return runRecoveryWasContinuation(r) && canSafelyResumeRunRecovery(r); }
 function runRecoveryOperationalState(r) {
   if (!r) return 'failed_actionable';
   const c = r.continuation;
@@ -33352,6 +33361,8 @@ function runRecoveryDto(r) {
     canResolve: r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
     canContinue: canContinueRunRecovery(r),
     canAutoContinue: canAutoContinueRunRecovery(r),
+    canAskToContinue: canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
+    recoveryOf: String((r.meta && r.meta.recoveryOf) || ''),   // additive: the interrupted run this one was continuing
     operationalState: runRecoveryOperationalState(r),
     resolution: r.resolution ? {
       resolutionId: String(r.resolution.resolutionId || ''),
@@ -33486,6 +33497,10 @@ async function handleRunRecoveryContinue(req, res) {
   try { current = inspectRunRecovery(runId); }
   catch (_) { return json(404, { error: 'recovery not found' }); }
   if (String((current.meta && current.meta.agentId) || '') !== agentId) return respondFail(res, 403, 'wrong_owner', 'forbidden');
+  // an interrupted continuation is resumed again only on the Commander's yes (canAskToContinueRunRecovery)
+  if (automatic && runRecoveryWasContinuation(current) && body.commanderAsked !== true) {
+    return json(409, { error: 'This run was interrupted again while it was being recovered, so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
+  }
   if (current.continuation) {
     if (current.continuation.continuationId !== continuationId) return json(409, { error: 'a different continuation already exists' });
     if (String(current.continuation.mode || 'reviewed') !== (automatic ? 'automatic' : 'reviewed')) {
