@@ -11,7 +11,8 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const chat = fs.readFileSync(path.join(root, 'frontend', 'app', 'chat.js'), 'utf8');
 const harness = fs.readFileSync(path.join(root, 'frontend', 'app', 'harness.js'), 'utf8');
-const index = fs.readFileSync(path.join(root, 'sidecar', 'index.js'), 'utf8');
+const { readSidecarIndex } = require('./helpers/source.js');
+const index = readSidecarIndex();
 const src = A.fnBody(chat, 'async function recoverSafeRun');
 
 A.ok(/commanderAsked: true/.test(harness) && /prepareAutomaticRecovery\(row, opts\)/.test(harness), 'the client sends the Commander\'s yes only when the caller passes it');
