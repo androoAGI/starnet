@@ -148,6 +148,17 @@ function textOf(el) { return (el.textContent || '') + el.children.map(textOf).jo
       A.ok(e.tooOld() && r.includes('no ' + f.path) && r.includes('needs Safari ' + table.safari + '+'), 'F3: an engine without ' + f.path + ' is below the floor, and the report names it: ' + (r.split('\n').find(l => /web engine/.test(l)) || 'no web engine line'));
       A.ok(/NEEDS A NEWER macOS/.test(txt) && txt.includes('Safari ' + table.safari) && txt.includes('macOS 11 Big Sur') && txt.includes('macOS 12.3 Monterey') && !/RELOAD/.test(txt), 'F4: and the banner says which macOS and Safari, without RELOAD (' + f.path + ')');
     }
+    // below the floor with EVERY module loaded (support 11-14: setup's model dialog could not work and "Use this model ID"
+    // did nothing): the banner still names the real cause; at the floor with every module loaded there is none
+    for (const f of floor.floorApis(table)) {
+      const e = engine({ drops: [f.path], mac: true });
+      e.ready();
+      const b = e.banner(), txt = b ? textOf(b) : '';
+      A.ok(/NEEDS A NEWER macOS/.test(txt) && !/RELOAD/.test(txt), 'F4: every module loaded but no ' + f.path + ': the newer-macOS banner still shows');
+    }
+    const clean = engine({ mac: true });
+    clean.ready();
+    A.eq(clean.banner(), null, 'F4: at the floor with every module loaded, no banner');
     // an engine below the floor on another OS names the APIs it lacks
     const linux = engine({ drops: ['structuredClone'], missing: ['World'] });
     linux.ready();
