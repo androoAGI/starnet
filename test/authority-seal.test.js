@@ -193,8 +193,8 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
   // ---- 3. clampRoster ----
   {
     const c = S.clampRoster({ version: 1, updatedAt: 9e15, saveRevision: 99, agents: [{ agentId: 'a', name: 'NOVA', approvalMode: 'full', executionProfile: 'this-computer', system: 's', model: 'm' }, 'junk'] });
-    A.eq(c, { version: 1, agents: [{ agentId: 'a', name: 'NOVA', approvalMode: 'ask', system: 's', model: 'm' }] }, 'a refused roster keeps who the agents are, asks first, drops the envelope and the future stamp');
-    A.eq(S.clampRoster(null), { version: 1, agents: [] }, 'a refused non-roster is an empty roster');
+    A.eq(c, { version: 1, reachRestored: 1, agents: [{ agentId: 'a', name: 'NOVA', approvalMode: 'ask', system: 's', model: 'm' }] }, 'a refused roster keeps who the agents are, asks first, drops the envelope and the future stamp, and is marked as having no Full Access reach left to restore (index.js restoreFullAccessReach)');
+    A.eq(S.clampRoster(null), { version: 1, reachRestored: 1, agents: [] }, 'a refused non-roster is an empty roster');
   }
 
   // ---- 4. connector-vault deriveKey ----
@@ -495,6 +495,10 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
     A.eq(b2.boot(d2.list).reconciled, [], 'a sealed file is not reconciled');
     A.ok(!d2.last['permissions.bypass.json'], 'its stale copy is dropped');
     A.eq(b2.open('permissions.bypass.json', d2.files['permissions.bypass.json']).value.on, false, 'and the sealed file stands');
+    // the reach restore's record rides the envelope through a reconcile: carried when there, never invented
+    const carried = S.lowerOf('agent.roster.json', { version: 1, reachRestored: 1, reachRestorePending: ['a'], agents: [] }, { agents: [] }, 5000).value;
+    A.eq([carried.reachRestored, carried.reachRestorePending, S.lowerOf('agent.roster.json', { version: 1, agents: [] }, { agents: [] }, 5000).value.reachRestored], [1, ['a'], undefined],
+      'a lowered roster carries the record of the reach restore when the value had it, and gains none when it had not');
     const low = S.lowerOf('agent.roster.json', { version: 1, updatedAt: 9e15, agents: [] }, { agents: [] }, 5000);
     A.ok(!('updatedAt' in low.value), 'a stamp from the future is not taken');
     A.eq(S.lowerOf('cron.jobs.json', {}, {}, 1), null, 'a file with no rule is never reconciled');

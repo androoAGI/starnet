@@ -128,8 +128,8 @@ A.ok(perms.indexOf('terminalAutonomy(call, tool)) return { allow: true') <
 A.ok(/terminalGrant: \(call, tool\) => !execution\.taintedBy\(\) && unattendedGrants\.indexOf\('workbench'\) >= 0,/.test(src),
   'terminal standing grants apply only before untrusted content, and an owner DM is not one (final review #1)');
 // since the reach fence, what the desk bound is Full Power's APPROVAL half (fullPowerNow); unrestrictedHostNow is its reach half
-A.ok(/bypass: \(\) => fullPowerNow\(\), unrestrictedHost: unrestrictedHostNow,/.test(src),
-  'the consent broker is bypassed only by what the desk bound (Full Access / FULL BYPASS), never by an owner DM alone (final review #1)');
+A.ok(/bypass: \(\) => fullPowerNow\(\), unrestrictedHost: \(\) => unrestrictedHostNow\(\) && !untrustedEntryRun, hardline: hardlineFloor,/.test(src),
+  'the consent broker is bypassed only by what the desk bound (Full Access / FULL BYPASS), never by an owner DM alone (final review #1); its host-wide tier is closed to a run that outside content started');
 A.ok(/\(surface === 'interactive' \|\| authoritySeal\.held\) \? \[\] : Array\.from\(normalizeUnattendedGrants\(o\.unattendedGrants\)\)/.test(src),
   'the grant is ignored on the watched surface, where floor placement governs (and while the seal is held, review 4c)');
 

@@ -51,7 +51,7 @@ A.ok(/const fullPowerNow = \(\) => stationBypassNow\(\) \|\| agentFullAccessNow\
 // through the profile's fence, and a REMOTE SSH agent's Full Power is never authority over THIS computer
 A.ok(/const unrestrictedHostNow = \(\) => executionProfiles\.reachesWholeHost\(executionProfile, fullPowerNow\(\)\) && !remoteMachineNow\(\)/.test(src), 'host-wide reach = Full Power through the reach fence, never for a REMOTE SSH agent');
 // final review #1: an owner's DM is card-free only through what the desk bound (Full Power's approval half), fenced or remote
-A.ok(/bypass: \(\) => fullPowerNow\(\), unrestrictedHost: unrestrictedHostNow,/.test(src), 'the consent broker never asks under Full Power, fenced or remote, and only a whole-host run skips the hardline');
+A.ok(/bypass: \(\) => fullPowerNow\(\), unrestrictedHost: \(\) => unrestrictedHostNow\(\) && !untrustedEntryRun, hardline: hardlineFloor,/.test(src), 'the consent broker never asks under Full Power, fenced or remote, and only a whole-host run on the agent\'s own job skips the hardline (a run that outside content started never does: test/payload-run-protected-floor.e2e.test.js)');
 A.ok(/fullAccess: \(\) => agentFullAccessNow\(\) && !remoteMachineNow\(\), hostFenced: reachFenced,/.test(src), 'the run authority learns the fence, and a REMOTE SSH agent lends this computer nothing');
 A.ok(/forceLocalForAgent: \(agentId\) => \{[\s\S]{0,160}executionProfile === 'remote-ssh'\) return false/.test(src), 'the router never forces a REMOTE SSH agent onto this computer');
 A.ok(/runInputContext\(accessSurface, isTask, remoteDesktopAuthorized, unrestrictedHostNow\(\), remoteFullPowerNow\(\)\)/.test(src), 'the remote-only Full Power flag reaches the tool context');

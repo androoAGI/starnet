@@ -2318,8 +2318,11 @@ const Harness = (() => {
     const j = await r.json();
     return Array.isArray(j && j.recoveries) ? j.recoveries : [];
   }
-  async function prepareAutomaticRecovery(row) {
+  // opts.commanderAsked: the Commander said yes to resuming a run that was interrupted again during its own recovery
+  // (the sidecar refuses an automatic continuation of such a run without it).
+  async function prepareAutomaticRecovery(row, opts) {
     row = row || {};
+    const asked = !!(opts && opts.commanderAsked === true);
     const continuationId = row.continuation && row.continuation.state === 'ready'
       ? String(row.continuation.continuationId || '')
       : ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : ('auto-' + Date.now()));
@@ -2327,7 +2330,8 @@ const Harness = (() => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         runId: String(row.runId || ''), agentId: String(row.agentId || ''),
-        recoveryToken: String(row.recoveryToken || ''), continuationId, mode: 'automatic'
+        recoveryToken: String(row.recoveryToken || ''), continuationId, mode: 'automatic',
+        ...(asked ? { commanderAsked: true } : {})
       })
     });
     const j = await r.json().catch(() => ({}));

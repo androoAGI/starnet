@@ -192,6 +192,13 @@ function scriptPrompt(decision) {
     A.ok(gitOk && gitOk.unrestrictedHost === true, 'Full Power writes inside a project .git');
     await rejects(h.pt.guard(path.join(home, 'proj', '.env'), { scope: 'write', surface: 'autonomous', fullAccess: true }),
       'without the whole-host reach, Full Access still does not reach the .env floor');
+    // ...except on a run that outside content STARTED (o.protectedFloor, the 0.15.4 audit B2): that run keeps .env and .git
+    await rejects(h.pt.guard(path.join(home, 'proj', '.env'), { scope: 'read', surface: 'autonomous', unrestrictedHost: true, protectedFloor: true }),
+      'a payload-started run does not READ a project .env under Full Power');
+    await rejects(h.pt.guard(path.join(home, 'proj', '.git', 'config'), { scope: 'write', surface: 'autonomous', unrestrictedHost: true, protectedFloor: true }),
+      'a payload-started run does not write inside a project .git under Full Power');
+    const floorRest = await h.pt.guard(path.join(home, 'notes.ssh.txt'), { scope: 'read', surface: 'autonomous', unrestrictedHost: true, protectedFloor: true });
+    A.ok(floorRest && floorRest.unrestrictedHost === true, 'a payload-started run still reads the rest of this computer under Full Power');
     const power = await h.pt.guard(path.join(home, 'notes.ssh.txt'), { scope: 'read', surface: 'autonomous', unrestrictedHost: true });
     A.ok(power && power.unrestrictedHost === true, 'Full Power still reaches the rest of this computer');
     // a symlink named innocently that points INTO a credential store is caught on its real target. Non-admin

@@ -482,7 +482,11 @@
     try {
       state.dcl = true;
       try { account(); } catch (_) { state.accounting = null; }   // never in the way of the fatal check below
-      if (check()) { sendReport(); return; }
+      // BELOW THE FLOOR IS SAID EVEN WHEN EVERY MODULE LOADED (support 11-14, "it will not let me click 'use this model
+      // id'"): a WebKit without the floor's APIs can load every script and then fail at the first one it lacks. Setup's
+      // model picker is a <dialog>: without showModal it never opens, and an engine that has no <dialog> at all draws
+      // its contents inline, where "Use this model ID" does nothing. The banner names the real cause instead.
+      if (check() && !belowFloor()) { sendReport(); return; }
       // a shared/ retry is still in flight: hold the banner until it loads (→ reload) or gives up (→ render).
       if (state.retry.pending && !state.retry.exhausted) { state.retry.deferred = true; return; }
       render();

@@ -757,6 +757,30 @@ const Chat = (() => {
     const owned = rows.filter(r => r && r.streamId === ws.id && r.agentId === (ws.agentId || 'agent'))
       .sort((a, b) => (+b.startedAt || 0) - (+a.startedAt || 0));
     const safe = owned.find(r => r.canAutoContinue && !recoveryClaims.has(r.runId));
+    /* INTERRUPTED AGAIN WHILE RECOVERING (support 11-20, "charged for failed runs"): the station retries a run on its own
+       once. A continuation that was cut off too is offered, never sent — each retry re-sends the whole conversation on
+       the Commander's provider key, and a crash that repeats used to loop paid retries until the day limit stopped it. */
+    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId));
+    if (again) {
+      if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId)) {
+        recoveryNotices.add(again.runId);
+        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. Each retry is billed by your model provider. Continue it once more?', true);
+        choices([
+          { label: 'Continue', value: 'continue' },
+          { label: 'Leave it', value: 'leave', quiet: true }
+        ], async picked => {
+          if (!picked || picked.value !== 'continue' || !isActiveWs(ws) || Channels.isBusy(ws.id) || recoveryClaims.has(again.runId)) return;
+          recoveryClaims.add(again.runId);
+          let recovery;
+          try { recovery = await Harness.prepareAutomaticRecovery(again, { commanderAsked: true }); }
+          catch (_) { recoveryClaims.delete(again.runId); toolLine('the continuation could not be prepared. Nothing was sent; use Try again.', true); return; }
+          if (!isActiveWs(ws) || Channels.isBusy(ws.id)) { recoveryClaims.delete(again.runId); return; }
+          toolLine('continuing from the last durable step.');
+          await send(String(again.userTitle || 'Continue the interrupted task.'), { retry: true, recoveryResume: true, recovery });
+        });
+      }
+      return 'asked';
+    }
     if (!safe) {
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {

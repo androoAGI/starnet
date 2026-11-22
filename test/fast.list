@@ -519,6 +519,7 @@ test/aux-env-knobs.test.js
 test/run-journal.test.js
 test/run-recovery-continuation.test.js
 test/run-recovery-ui.test.js
+test/recovery-ask-again.test.js
 test/run-journal.loop.test.js
 test/longhaul-retention.test.js
 test/autonomy-ledger.test.js
@@ -1532,6 +1533,8 @@ test/save-journal-page-lock.test.js
 test/growth-fold.test.js
 test/save-merge.test.js
 test/roster-push-base.test.js
+test/declined-raise-keeps-others.test.js
+test/reach-restore.page.test.js
 test/desk-proof.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js
@@ -1793,6 +1796,7 @@ test/stop-no-retitle.test.js
 test/world-await-tags.test.js
 test/summon-lines.test.js
 test/group-stop-truth.test.js
+test/group-failed-reason.test.js
 test/crew-card-fit.test.js
 test/comms-render-seams.test.js
 test/markdown-everywhere.test.js

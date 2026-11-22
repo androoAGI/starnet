@@ -44,7 +44,10 @@ function setup(receipt, caps, strictScope, knownUsd) {
     const { B } = setup(receipt, { day: 25 }, () => false, 26);
     // GHSA-2hpj #8: the shipped soft rail no longer goes unenforced while history is unknown
     const paused = B.check('soft-next', 'agent', 0, NOW);
-    A.eq(paused && [paused.paused, paused.unknown, paused.code, paused.scope], [true, true, 'spend_history_unavailable', 'day'], receipt.runId + ': shipped soft rail pauses unattended work while history unknown');
+    // 0.15.4 audit S1: an item older than the day cannot sit inside PER DAY, so it pauses nothing; with $26 on record the
+    // same unattended work stops as an ordinary cap stop instead (test/soft-rail-unknown-history.test.js section 0)
+    if (receipt.runId === 'old-capped') A.eq(paused && [!!paused.paused, !!paused.unknown, paused.scope, paused.usd >= 26], [false, false, 'day', true], receipt.runId + ': an item older than the day does not pause the shipped PER DAY rail; the $26 on record stops the run as a cap stop');
+    else A.eq(paused && [paused.paused, paused.unknown, paused.code, paused.scope], [true, true, 'spend_history_unavailable', 'day'], receipt.runId + ': shipped soft rail pauses unattended work while history unknown');
     A.ok(paused && /COUNT AS|enter its charge/.test(paused.exit), receipt.runId + ': the pause names explicit settlement');
     const watched = B.check('soft-watched', 'agent', 0, NOW, null, null, { attended: true });
     A.ok(watched && watched.scope === 'day' && !watched.unknown && watched.usd >= 26 && /COUNT AS|enter its charge/.test(watched.exit), receipt.runId + ': a watched run counts the $26 on record and stops at the shipped cap: ' + JSON.stringify(watched));

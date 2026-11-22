@@ -242,12 +242,15 @@
       // project's own .env (owner decision 2026-11-19 restores them). The CREDENTIAL floor stays, on the path as named
       // and on the real target a link resolves to: SSH and signing keys, cloud logins, browser profiles. The OS remains
       // the authority on the rest.
+      // o.protectedFloor (0.15.4 audit B2): the host sets it on a run that outside content STARTED. That run keeps the
+      // whole floor (.env, .git and credentials) on a host-wide read or write, as 0.15.3 did for every Full Power run.
       if (unrestrictedHost && !taintedWrite) {
+        const keepFloor = o.protectedFloor === true;
         const credOf = (p) => { const c = credentialFloor(p); return c ? 'reading ' + p + ' is blocked by the credential floor (' + c + ') — no setting reaches it, Full Power included' : null; };
-        const fhr = credOf(norm);
+        const fhr = keepFloor ? hardlineReason(raw, norm) : credOf(norm);
         if (fhr) throw new Error(fhr);
         const freal = await realpathDeepest(norm);
-        const frhr = credOf(freal);
+        const frhr = keepFloor ? hardlineReason(freal, freal) : credOf(freal);
         if (frhr) throw new Error(frhr + ' (reached via ' + norm + ')');
         return { base: (P.parse(norm).root || P.dirname(norm)), abs: norm, unrestrictedHost: true };
       }

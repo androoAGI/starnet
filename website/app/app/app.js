@@ -1645,6 +1645,28 @@ const App = (() => {
     persist();
     if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(names.join(', ') + ' keep' + (names.length === 1 ? 's' : '') + ' the narrower profile — a wider one is chosen in the dossier, where StarNet asks you to confirm it.', 'warn');
   }
+  /* THE STATION RESTORED A FULL ACCESS AGENT'S REACH (sidecar restoreFullAccessReach, owner decision 2026-11-20). This page's
+     saved copy still said TRUSTED PROJECT; the station kept THIS COMPUTER and named the agent in profilesRestored. Take it:
+     the reach, the instructions that state it (approvalClause), the accepted row, and say so once. */
+  function settleRestoredProfiles(restored, rows) {
+    const names = [];
+    for (const id of Object.keys(restored || {})) {
+      const to = String(restored[id] || '');
+      const a = agents.get(String(id)) || (agent && agent.id === id ? agent : null);
+      if (!a || EXECUTION_PROFILE_IDS.indexOf(to) < 0) continue;
+      a.executionProfile = to;
+      try { a.systemPrompt = composeSystemPrompt(a); if (agent && agent.id === a.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(a.systemPrompt); } catch (_) { /* the next boot recomposes it */ }
+      try { const row = JSON.parse(rows.get(String(id))); row.executionProfile = to; rows.set(String(id), JSON.stringify(row)); } catch (_) { /* not a row this push carried */ }
+      names.push(a.name || a.id);
+    }
+    if (!names.length) return;
+    persist();
+    if (typeof StationUI !== 'undefined') {
+      if (StationUI.setRoster) StationUI.setRoster(liveAgents());
+      if (StationUI.notify) StationUI.notify(names.join(', ') + (names.length === 1 ? ' reaches' : ' reach') + ' the whole computer again, as Full Access did before 0.15.3. To keep ' + (names.length === 1 ? 'it' : 'one') + ' to its project folders, pick TRUSTED PROJECT in its dossier.', 'info');
+    }
+    pushRoster();   // the recomposed instructions, and the reach this page now holds
+  }
   function settleRefusedRaise(ids, why) {
     const names = [];
     for (const id of (ids || [])) {
@@ -1727,7 +1749,10 @@ const App = (() => {
             let refusal = null;
             try { refusal = await r.clone().json(); } catch (_) { refusal = null; }
             rosterRefusal = { desk: deskCode, error: String((refusal && refusal.error) || '') };
-            settleRefusedRaise(raise.concat(keepFull), rosterRefusalWords());
+            // only the agents the dialog asked about go back to ask-first. The station keeps a Full Access agent through
+            // every window change and ignores keepFull (0.15.4), so a refusal is never about those: lowering them here took
+            // Full Access from an agent the Commander was not asked about (the 0.15.4 audit, S5).
+            settleRefusedRaise(raise, rosterRefusalWords());
             throw new Error('roster refused: desk confirmation');
           }
           if (r && r.ok === false) throw new Error('roster HTTP ' + r.status);
@@ -1748,6 +1773,7 @@ const App = (() => {
             settleRefusedRaise(body.clamped, 'Full Access is turned on in the dossier, where StarNet asks you to confirm it.');
           }
           if (body && Array.isArray(body.profileClamped) && body.profileClamped.length) settleClampedProfiles(body, rows);
+          if (body && body.profilesRestored && typeof body.profilesRestored === 'object') settleRestoredProfiles(body.profilesRestored, rows);
           if (rosterPushFailed) { rosterPushFailed = false; try { console.info('[roster] sidecar roster sync recovered.'); } catch (_) {} }
           return true;
         })
