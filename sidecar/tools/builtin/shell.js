@@ -60,23 +60,30 @@
   const FLOOR_RULES = Object.freeze([
     { re: /(^|[\s"'`=(])\.\.([\\/]|$)/, why: 'parent-directory (..) paths are not allowed — commands run inside your own workspace', names: ['`..`'] },
     { re: /(^|[\s"'`=(])[A-Za-z]:[\\/]/, why: 'drive-absolute paths (C:\\…) are not allowed — use paths inside your workspace', names: ['C:\\…'] },
-    // unnamed: a \\server path starts with \…, the form the drive-root row names
-    { re: /(^|[\s"'`=(])\\\\[^\s\\]/, why: 'UNC paths (\\\\server) are not allowed', names: [] },
+    // unnamed: a \\server path starts with \…, the form the drive-root row names.
+    // winShell (support 11-21, a POSIX heredoc refused as "UNC paths"): this row and the drive-root row are paths only to a
+    // Windows shell. In a POSIX shell a backslash is an ESCAPE, never a separator: `'\\n'`, `echo -e '\t…'`, `sed 's/ \+/ /'`
+    // name no folder, and `\\server` / `\Users` are not paths there at all. A caller that knows the command runs in a POSIX
+    // shell (escapesWorkspace(cmd, 'posix')) skips both rows; a caller that does not say keeps every row, as before.
+    { re: /(^|[\s"'`=(])\\\\[^\s\\]/, why: 'UNC paths (\\\\server) are not allowed', names: [], winShell: true },
     // Windows drive-ROOT-relative paths: a leading BACKSLASH with no drive letter (`type \Users\x`, `cd \`) resolves
     // to the root of the CURRENT drive — i.e. OUTSIDE the workspace, just like C:\. Block a single leading backslash
     // in path position that is NOT the start of a `\\server` UNC (that's caught above). We deliberately do NOT block
     // forward-slash-rooted forms: `/S`, `/c` etc. are overwhelmingly option flags (robocopy /S) and `/c/Users` is a
     // normalized cwd form, so there is no safe way to tell a root path from a flag — backslash-rooted only.
-    { re: /(^|[\s"'`=(])\\(?![\\])/, why: 'drive-root paths (\\…) are not allowed — use paths inside your workspace', names: ['\\…'] },
+    { re: /(^|[\s"'`=(])\\(?![\\])/, why: 'drive-root paths (\\…) are not allowed — use paths inside your workspace', names: ['\\…'], winShell: true },
     // unnamed: not a path form; the refusal itself names it. The authority files (GHSA-2hpj #3: FULL BYPASS, the roster,
     // hooks and their approvals, plugin approvals, the seal record) are named too: a stopgap beside their seal, which is
     // what actually refuses a changed one (sidecar/authority-seal.js); this text check only stops the plain spelling.
     // The one GENERIC name among them, hooks.json, is not here (fix-sec2 F2): plenty of projects have their own, so it
     // is refused only where it names StarNet's own data directory, by its resolved path (authorityFileRisk below).
     { re: /\.checkpoints|permissions\.allow|permissions\.bypass|agent\.roster\.json|hooks-allowed\.json|plugins-allowed|authority-seal\.json|channel-owners\.json|\.notebook\.json|channels[\\/]+secrets|codex[\\/]+tokens|ledger\.jsonl|cron\.jobs\.json/i, why: 'that path is a protected harness control file', names: [] }
-  ].map(function (r) { return Object.freeze({ re: r.re, why: r.why, names: Object.freeze(r.names) }); }));
-  function escapesWorkspace(cmd) {
-    for (const rule of FLOOR_RULES) if (rule.re.test(cmd)) return rule.why;
+  ].map(function (r) { return Object.freeze({ re: r.re, why: r.why, names: Object.freeze(r.names), winShell: r.winShell === true }); }));
+  // shellDialect: the shell that will run cmd ('cmd' | 'powershell' | 'posix'); only an explicit 'posix' skips the
+  // Windows-shell rows, so an unknown shell is held to the whole floor
+  function escapesWorkspace(cmd, shellDialect) {
+    const posix = shellDialect === 'posix';
+    for (const rule of FLOOR_RULES) if (!(posix && rule.winShell) && rule.re.test(cmd)) return rule.why;
     return null;
   }
 
@@ -1835,7 +1842,9 @@
         // Full Power on a REMOTE SSH agent (Andrew 2026-10-19): it never asks and is not held to its folder ON THAT
         // MACHINE; host-minted at run start (inputpolicy runInputContext), never a tool argument
         const remoteFull = environmentBackendId === 'ssh' && ctx.remoteHostFull === true;
-        const deny = (remoteOwner || remoteFull) ? null : escapesWorkspace(cmd);
+        // the shell that runs it decides what a backslash is (the same rule as shellDialect below)
+        const deny = (remoteOwner || remoteFull) ? null
+          : escapesWorkspace(cmd, environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix'));
         /* FILES BEFORE THE SHELL (2026-10-25): "use paths inside your workspace" was the whole answer to `type C:\proj\notes.md`,
            so a model holding the file tools told the Commander the file was inaccessible. A path refusal names the route that
            reaches it — only when the host says this run carries the file tools (ctx.fileToolsOnWire), and the cwd route only

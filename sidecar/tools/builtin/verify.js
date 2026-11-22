@@ -78,10 +78,11 @@
           else throw new Error('no check command given and no package.json found — pass { "cmd": "<your check>" }');
         }
         const hostWide = shell.unrestrictedHost(ctx);
-        const deny = hostWide ? null : (escapesWorkspace(cmd) || shell.authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin }));   // fix-sec2 F2
+        const checkDialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
+        const deny = hostWide ? null : (escapesWorkspace(cmd, checkDialect) || shell.authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin }));   // fix-sec2 F2
         if (deny) throw new Error('refused: ' + deny);
         const safetyDeny = hostWide ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P,
-          dialect: environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix'), isWin: isWin,
+          dialect: checkDialect, isWin: isWin,
           env: shell.commandEnvOf(environment, ownEnv, aid, ctx.surface) });
         if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this check ' + safetyDeny.reason + '. verify.run cannot change the user\'s screen, session, processes, input, or network exposure; use browser.test_* for local UI/game verification.');
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
