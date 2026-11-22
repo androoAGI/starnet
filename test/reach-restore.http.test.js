@@ -122,6 +122,12 @@ const roster0150 = rows => ({ version: 1, updatedAt: Date.now() - 86400000, agen
     const late = await push(CREW);
     A.ok(late.status === 200 && disk('forge').executionProfile === 'this-computer', 'a late push of the old copy does not move FORGE off THIS COMPUTER: ' + JSON.stringify(late.body));
     // the Commander picks TRUSTED PROJECT for FORGE in the dossier: the picker names the agent (raiseProfile) and the desk confirms
+    // the desk asks it as what it is, keeping FORGE to its project folders, never "widen … Allow" (audit 11-22)
+    const asked = await push(CREW, { raiseProfile: ['forge'] });
+    const ask = (asked.body && asked.body.deskConfirm) || {};
+    note('the fence-back question: ' + JSON.stringify([ask.title, ask.verb, ask.summary]));
+    A.ok(asked.status === 403 && /keep an agent to its project folders/.test(String(ask.title)) && ask.verb === 'Keep to projects'
+      && /"Forge"|FORGE|Forge/i.test(String(ask.summary)) && !/widen/i.test(String(ask.title) + String(ask.summary)), 'putting the fence back is asked as keeping FORGE to its project folders, not as a grant');
     const chosen = await st.viaDesk('POST', '/api/roster', { updatedAt: ++stamp, agents: CREW.map(rowOf), raiseProfile: ['forge'] });
     note('TRUSTED PROJECT picked for FORGE at the desk: ' + chosen.status + ' ' + JSON.stringify(chosen.body));
     A.ok(chosen.status === 200 && !(chosen.body && (chosen.body.profilesRestored || chosen.body.profileClamped)), 'TRUSTED PROJECT picked for FORGE in the dossier and confirmed at the desk is accepted as it comes');
