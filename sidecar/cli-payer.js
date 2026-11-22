@@ -16,7 +16,7 @@
    A call that bills per call after all (noteCall(false): a key the CLI used) drops the verdict at once, so the next
    admission is metered again without waiting for the answer to age out.
 
-   makeCliPayer({ probe() -> Promise<status>, now() -> ms, ttlMs? }) ->
+   makeCliPayer({ probe() -> Promise<status>, now() -> ms (required: no clock = never fresh), ttlMs? }) ->
      refresh()                     re-asks when the answer is stale; resolves the verdict, never throws
      subscriptionNow()             true only on a fresh subscription answer
      classFor(cls, profile)        the class admission uses: 'subscription' for a metered per-call route on a fresh subscription
@@ -39,16 +39,16 @@ const { perCallRoute } = require('./billing-class.js');   // the one rule for wh
 function makeCliPayer(opts) {
   opts = opts || {};
   const probe = typeof opts.probe === 'function' ? opts.probe : null;
-  const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
+  const now = typeof opts.now === 'function' ? opts.now : null;   // injected clock; without one nothing is ever fresh (metered)
   const ttlMs = Number(opts.ttlMs) > 0 ? Number(opts.ttlMs) : DEFAULT_TTL_MS;
   let verdict = false, at = 0, asked = false, pending = null;
 
-  function fresh() { return asked && now() - at < ttlMs; }
+  function fresh() { return !!now && asked && now() - at < ttlMs; }
   function subscriptionNow() { return fresh() && verdict === true; }
   function refresh() {
     if (fresh()) return Promise.resolve(verdict);
     if (pending) return pending;
-    if (!probe) return Promise.resolve(false);
+    if (!probe || !now) return Promise.resolve(false);
     pending = Promise.resolve()
       .then(() => probe())
       .then(st => verdictOf(st), () => false)
@@ -59,7 +59,7 @@ function makeCliPayer(opts) {
     return (cls === 'metered' && perCallRoute(profile) && subscriptionNow()) ? 'subscription' : cls;
   }
   function noteCall(subscription) {
-    if (subscription === false) { verdict = false; at = now(); asked = true; }
+    if (subscription === false) { verdict = false; at = now ? now() : 0; asked = true; }
   }
   return { refresh, subscriptionNow, classFor, noteCall, verdictOf };
 }

@@ -79,6 +79,9 @@ const admitRun = (g, providerId) => g.admit('run', { providerId, agentId: 'a', r
   const broken = makeCliPayer({ probe: async () => { throw new Error('no cli'); }, now: () => 0 });
   A.eq(await broken.refresh(), false, 'a failed check resolves, never throws');
   A.eq(broken.classFor('metered', CLI), 'metered', 'and holds like an unknown one');
+  const clockless = makeCliPayer({ probe: async () => PLAN });
+  A.eq(await clockless.refresh(), false, 'without an injected clock the answer is never fresh');
+  A.eq(clockless.classFor('metered', CLI), 'metered', 'so the route stays metered');
 
   // 7. the CLI's own status names a key it will bill and the API provider (fake child, real host parser)
   function host(json, env) {
