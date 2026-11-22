@@ -7,6 +7,8 @@
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.openaiCompatible = factory(root.SK.providers.provider, root.SK.providers.errorClass, root.SK.providers.prices, root.SK.providers.toolschema, root.SK.providers.ollamaNative, root.SK.providers.endpointFacts); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (provider, errorClass, prices, toolschema, ollamaNative, endpointFacts) {
   'use strict';
+  // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
+  const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
   const normalizeFinish = provider.normalizeFinish;
   const { note: failNote } = (typeof require === 'function') ? require('../failopen.js') : { note: function (tag, e) { console.warn('[failopen] ' + tag + ':', (e && e.message) || e); } };
@@ -1163,7 +1165,7 @@
           res = await doFetch(native ? nativeBase + '/api/chat' : baseUrl + chatPath, {
             method: 'POST',
             headers: headerBag(key, wireHeaders === undefined ? opts.headers : wireHeaders),
-            body: JSON.stringify(payload),
+            body: wireJson(payload),
             signal: guard.signal
           });
         } catch (e) {

@@ -15292,11 +15292,28 @@ function dispatchRoute(req, res) {
   return serveStatic(req, res);
 }
 
+/* THE PAGE'S WHOLE STORE rides these two bodies (an update's bundle and the RECOVERY BUNDLE): the open agent's save as one
+   JSON string plus every other station key. One save alone may be 16 MiB (the save route's cap), and sent as a string
+   inside JSON its quotes and backslashes are escaped again, so the old 16 MiB cap here refused exactly the large stations
+   that most need a bundle ("request body too large", support report 2026-11-22). Bound: the save cap twice over for the
+   re-escaping, plus a full 10 MiB browser storage area at 6 bytes per UTF-16 unit (a \u00XX escape) = ~64 MiB; 96 MiB
+   leaves room. The bundle writer itself allows ~448 MB (station-recovery BUNDLE_MAX_CHARS), so this is never the tighter
+   limit again. Past it the answer says what happened in words, never the bare reader message. */
+const BROWSER_STORE_BODY_MAX = 96 << 20;
+function browserStoreTooLarge(json, code) {
+  return json(413, { ok: false, code, tooLarge: true, limitBytes: BROWSER_STORE_BODY_MAX,
+    error: 'this window holds more than ' + (BROWSER_STORE_BODY_MAX >> 20) + ' MiB of station data, more than one request can carry. Nothing was written.' });
+}
+
 async function handleUpdatePrepare(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body;
-  try { body = JSON.parse(await readBody(req, 16 << 20, res)) || {}; }
-  catch (_) { if (!res.headersSent) json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_JSON', error: 'bad json' }); return; }
+  try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
+  catch (e) {
+    if (res.headersSent) return;
+    if (e && e.tooLarge) return browserStoreTooLarge(json, 'UPDATE_PREPARE_TOO_LARGE');
+    return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_JSON', error: 'bad json' });
+  }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_BODY' });
   const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore)
     ? body.browserStore : {};
@@ -15312,8 +15329,12 @@ async function handleUpdatePrepare(req, res) {
 async function handleRecoveryBackup(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body;
-  try { body = JSON.parse(await readBody(req, 16 << 20, res)) || {}; }
-  catch (_) { if (!res.headersSent) json(400, { ok: false, code: 'BACKUP_BAD_JSON', error: 'this window could not send its state to the station' }); return; }
+  try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
+  catch (e) {
+    if (res.headersSent) return;
+    if (e && e.tooLarge) return browserStoreTooLarge(json, 'BACKUP_TOO_LARGE');
+    return json(400, { ok: false, code: 'BACKUP_BAD_JSON', error: 'this window could not send its state to the station' });
+  }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'BACKUP_BAD_BODY', error: 'bad request' });
   const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore) ? body.browserStore : {};
   const result = await updatePreparation.createBackup({ dir: backupFile.defaultExportDir(os.homedir()), browserStore, timeoutMs: 8000 });

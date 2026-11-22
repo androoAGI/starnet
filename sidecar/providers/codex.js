@@ -27,6 +27,8 @@
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.codex = factory(root.SK.providers.provider, root.SK.providers.errorClass, root.SK.providers.toolschema); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (provider, errorClass, toolschema) {
   'use strict';
+  // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
+  const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
   const normalizeFinish = provider.normalizeFinish;
   const classifyApiError = errorClass.classifyApiError;
@@ -477,7 +479,7 @@
               // the cache route this backend actually honors (measured; see PROMPT-CACHE ROUTING) — the body key alone caches nothing
               ...(body.prompt_cache_key ? { 'session_id': body.prompt_cache_key } : {})
             },
-            body: JSON.stringify(body),
+            body: wireJson(body),
             signal: guard.signal
           });
         } catch (e) {
