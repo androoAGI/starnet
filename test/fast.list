@@ -743,6 +743,7 @@ test/goalloop.test.js
 test/interview.test.js
 test/intake-plain-questions.test.js
 test/onboarding.test.js
+test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
 test/onboard-fresh-launcher.test.js
 test/codex-configured.test.js
