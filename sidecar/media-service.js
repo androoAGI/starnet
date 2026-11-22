@@ -18,6 +18,15 @@ const STT_MAX_BYTES = 10 * 1024 * 1024;
 const STT_PROMPT = 'Transcribe this audio verbatim. Output ONLY the transcribed words, nothing else. If there is no speech, output nothing.';
 const STT_GROQ_MODEL = 'whisper-large-v3-turbo';
 const STT_OPENAI_MODEL = 'whisper-1';
+/* Every other provider StarNet holds a key for that can HEAR. Mistral (Voxtral) and Together (Whisper) take the same
+   multipart /audio/transcriptions upload as Groq and OpenAI; Gemini hears inline audio through generateContent. The rest
+   (Anthropic, DeepSeek, xAI, Perplexity, Cerebras, Kimi, Fireworks' chat host, local Ollama) take no audio input at all.
+   These are GAP legs (decision 1): they run after the local engine, so a station that transcribes for free keeps doing so. */
+const STT_MISTRAL_MODEL = 'voxtral-mini-latest';
+const STT_TOGETHER_MODEL = 'openai/whisper-large-v3';
+const STT_GAP_WHISPER = [['mistral', STT_MISTRAL_MODEL], ['together', STT_TOGETHER_MODEL]];
+// Gemini documents these audio types and not WebM, so a WebM recording is never sent there to fail.
+const GEMINI_STT_MIME = { wav: 'audio/wav', mp3: 'audio/mp3', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac', m4a: 'audio/mp4', mp4: 'audio/mp4' };
 /* VERSIONED voice-cache keys (bug 81812888). Before 0efc04afe an Edge stream cut before turn.end was cached as a
    whole clip under the full sentence's key and replayed cut in half for good. The fix stopped new truncations but
    left every poisoned clip on disk, so each key now starts with a version segment: a clip written under an older
@@ -838,7 +847,8 @@ function makeMediaService(options) {
   function sttStatus() {
     const or = credentialFor('openrouter');
     const primary = !!(providerRuntimeKey('groq', '') || providerRuntimeKey('openai', '') || (or.key && or.rank !== 'gap'));
-    const cloud = primary || !!or.key;
+    const gapKeyed = ['mistral', 'together', 'gemini'].some(p => !!providerRuntimeKey(p, ''));
+    const cloud = primary || !!or.key || gapKeyed;
     const local = (() => { try { return !!localVoice.status().available; } catch (_) { return false; } })();
     const native = (() => { try { return !!nativeStt.status().available; } catch (_) { return false; } })();
     const preferred = primary ? 'cloud' : local ? 'local' : native ? 'native' : 'none';
@@ -846,7 +856,7 @@ function makeMediaService(options) {
   }
 
   /* The STT ladder (Groq whisper → OpenAI whisper → OpenRouter audio-in chat → the local engine → a 'gap' OpenRouter
-     credential). A failure is { ok:false, reason, outcome }: `outcome` is the typed SpeechOutcome over every leg tried;
+     credential → Mistral Voxtral → Together Whisper → Gemini inline audio). A failure is { ok:false, reason, outcome }: `outcome` is the typed SpeechOutcome over every leg tried;
      `reason` stays the LAST leg's legacy text (what callers have always shown). `apiKey`: an OpenRouter key the page sent
      with this request (openRouterPageKey), which goes where the station's own credential would have gone and to the
      endpoint that key resolves to. Otherwise the OpenRouter leg is the station's credential (credentialFor), placed by its
@@ -869,9 +879,11 @@ function makeMediaService(options) {
     const keyFirst = !!pageKey || (!!key && station.rank !== 'gap');
     const groqKey = providerRuntimeKey('groq', '');
     const openaiKey = providerRuntimeKey('openai', '');
+    const gapWhisper = STT_GAP_WHISPER.map(([engine, model]) => [engine, model, providerRuntimeKey(engine, '')]).filter(g => !!g[2]);
+    const geminiKey = providerRuntimeKey('gemini', '');
     const localReady = (() => { try { return !!localVoice.status().available; } catch (_) { return false; } })();
-    if (!groqKey && !openaiKey && !key && !localReady) {
-      lad.fail(SO.leg('keyed', 'no_key', { detail: 'no Groq, OpenAI or OpenRouter credential, and no local engine' }));
+    if (!groqKey && !openaiKey && !key && !gapWhisper.length && !geminiKey && !localReady) {
+      lad.fail(SO.leg('keyed', 'no_key', { detail: 'no speech-capable credential (Groq, OpenAI, OpenRouter, Mistral, Together or Gemini), and no local engine' }));
       return failed('no key');
     }
     format = (format === 'x-wav' || format === 'wave') ? 'wav' : (format || 'webm');
@@ -913,6 +925,40 @@ function makeMediaService(options) {
       }
       return null;
     };
+    // the Gemini leg: inline audio through generateContent at the endpoint saved with its key, the same models the
+    // OpenRouter leg asks for, named natively
+    const gemini = async () => {
+      const mime = GEMINI_STT_MIME[String(format).toLowerCase()];
+      if (!mime) {
+        lastReason = 'gemini: cannot take ' + format + ' audio';
+        lad.fail(SO.leg('gemini', 'bad_input', { detail: 'Gemini takes no ' + format + ' audio' }));
+        return null;
+      }
+      const base = legBase('gemini', geminiKey);
+      const audio = audioBuf.toString('base64');
+      for (const model of sttModels) {
+        const nativeModel = String(model).replace(/^google\//, '');
+        let response;
+        try {
+          response = await fetchFn(base + '/models/' + encodeURIComponent(nativeModel) + ':generateContent', voiceFetchOpts({
+            method: 'POST',
+            headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: mime, data: audio } }, { text: STT_PROMPT }] }] })
+          }, 120000));
+        } catch (error) { lastReason = 'network: ' + ((error && error.message) || error); lad.fail(SO.errorLeg('gemini', error)); continue; }
+        if (!response.ok) {
+          let detail = '';
+          try { detail = (await response.text()).slice(0, 200); } catch (_) { detail = ''; }
+          lastReason = nativeModel + ' → gemini ' + response.status + (detail ? ' — ' + detail : '');
+          lad.fail(SO.httpLeg('gemini', response.status, detail, response.headers, lastReason));
+          continue;
+        }
+        let json; try { json = await response.json(); } catch (_) { lastReason = 'bad json from ' + nativeModel; lad.fail(SO.leg('gemini', 'bad_response', { detail: lastReason })); continue; }
+        const parts = (json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [];
+        return heard('gemini', parts.map(p => (p && typeof p.text === 'string' && !p.thought) ? p.text : '').join('').trim());
+      }
+      return null;
+    };
     const viaGroq = groqKey ? await whisper('groq', groqKey, STT_GROQ_MODEL) : null;
     if (viaGroq) return viaGroq;
     const viaOpenAI = openaiKey ? await whisper('openai', openaiKey, STT_OPENAI_MODEL) : null;
@@ -944,6 +990,12 @@ function makeMediaService(options) {
     }
     const viaGap = key && !keyFirst ? await openRouter() : null;   // a 'gap' credential only fills a gap
     if (viaGap) return viaGap;
+    for (const [engine, model, k] of gapWhisper) {
+      const via = await whisper(engine, k, model);
+      if (via) return via;
+    }
+    const viaGemini = geminiKey ? await gemini() : null;
+    if (viaGemini) return viaGemini;
     return failed(lastReason);
   }
 
