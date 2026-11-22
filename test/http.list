@@ -208,6 +208,7 @@ test/atlas-events.emit.e2e.test.js
 test/openai-compat.e2e.test.js
 test/station-recovery.e2e.test.js
 test/station-recovery-backup.http.test.js
+test/recovery-backup-large-store.http.test.js
 test/station-recovery-boot-quiet.http.test.js
 test/recovery-temp-sweep.http.test.js
 test/workspace-recovery-fresh-start.http.test.js
