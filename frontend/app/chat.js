@@ -750,8 +750,15 @@ const Chat = (() => {
     /* INTERRUPTED AGAIN WHILE RECOVERING (support 11-20, "charged for failed runs"): the station retries a run on its own
        once. A continuation that was cut off too is offered, never sent — each retry re-sends the whole conversation on
        the Commander's provider key, and a crash that repeats used to loop paid retries until the day limit stopped it. */
-    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId));
-    if (again) {
+    /* "Leave it" is kept in this browser (audit 11-22): the journal stays resumable, so a page-memory answer came back as
+       the same question on every reload and launch. A run left once is not offered again here; typing still continues it. */
+    let left = [];
+    try { left = JSON.parse((typeof localStorage !== 'undefined' && localStorage && localStorage.getItem('starnet.recoveryLeft.v1')) || '[]'); } catch (_) { left = []; }
+    if (!Array.isArray(left)) left = [];
+    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId) && !left.includes(r.runId));
+    // newest first (owned is sorted so): a newer run that needs review is never hidden behind an older run's offer
+    const newerReview = again && owned.find(r => r.operationalState === 'needs_review' && (+r.startedAt || 0) > (+again.startedAt || 0));
+    if (again && !newerReview) {
       if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId)) {
         recoveryNotices.add(again.runId);
         toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. Each retry is billed by your model provider. Continue it once more?', true);
@@ -759,6 +766,10 @@ const Chat = (() => {
           { label: 'Continue', value: 'continue' },
           { label: 'Leave it', value: 'leave', quiet: true }
         ], async picked => {
+          if (picked && picked.value === 'leave') {
+            try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('starnet.recoveryLeft.v1', JSON.stringify(left.concat(again.runId).slice(-50))); } catch (_) { /* this page still remembers it */ }
+            return;
+          }
           if (!picked || picked.value !== 'continue' || !isActiveWs(ws) || Channels.isBusy(ws.id) || recoveryClaims.has(again.runId)) return;
           recoveryClaims.add(again.runId);
           let recovery;
