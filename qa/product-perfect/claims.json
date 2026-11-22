@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "442bfa8af4c1ce20663211226a13e48ff3e4c2dc",
+    "sourceCommit": "df849d7135779849a0446c81517250c4f4e45efd",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 523969,
-        "sha256": "17feb2aa3ddb783cef27ff9c16e9395940b5e478215825048b03cab9057983d4"
+        "bytes": 526131,
+        "sha256": "9930a510639baf6916e64264a9a04b13e051ccbcf9e557ca16a84f5299c655e3"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 31011,
-        "sha256": "15c30e6c4bff260bcb9bd23741d7f14e12619f55182b0ca731121a00cf94ed5c"
+        "bytes": 31500,
+        "sha256": "f969a12021886ac6f3aec6afc90eee1002e9bdfb4ad4eacef4f0a5d72952f536"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 960512,
-        "sha256": "83697162ca9ba39f5ef533ec7902d3e4eb9f178dc1952ab4878aeae4ede7650c"
+        "bytes": 962285,
+        "sha256": "f9c3df0976f6cd579081b5b014a39b3e38de683b465c250f0616cd46752634e7"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -578,13 +578,13 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 124985,
-        "sha256": "7b4258e6ff89575512c3bfabad1b74df58cbc02351dfdf5f05263fc1e5415500"
+        "bytes": 126135,
+        "sha256": "e6bac2396f1867f4a65577cbb141e604281e5f85dfecf2a6f6608fa8f2098bac"
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 169723,
-        "sha256": "9459c9d90eca0f6e95f26253ecce129313a7cbe5c8c7b442c866aa4775cf9fea"
+        "bytes": 170038,
+        "sha256": "1714454446778c867fcc8a782ada4b26f6e4216f70c6547d2ee0b50ed9073896"
       },
       {
         "path": "frontend/app/hint.js",
