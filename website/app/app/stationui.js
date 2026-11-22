@@ -11547,6 +11547,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return false; }
   }
 
+  // The "Quest suggestions" fold under GOALS. Closed by default; a PAUSED refresh opens it and says so on the fold
+  // itself, because a stopped engine folded shut is the silent failure this card exists to prevent.
+  function questRefreshFoldHtml() {
+    const inner = questRefreshHtml();   // syncs the store first, so the paused read below is this render's
+    const s = (typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status) ? QuestRefreshStore.status() : null;
+    const paused = !!(s && s.paused);
+    return '<details class="q-refresh-options"' + (paused ? ' open' : '') + '><summary>Quest suggestions '
+      + (paused ? '<span class="q-section-note q-paused-note">Paused &mdash; needs you</span>' : '<span class="q-section-note">Direction &amp; refresh</span>')
+      + '</summary>' + inner + '</details>';
+  }
   function questRefreshHtml() {
     const QRS = (typeof QuestRefreshStore !== 'undefined') ? QuestRefreshStore : null;
     if (QRS && QRS.sync) { try { QRS.sync(); } catch (_) {} }   // throttled — no-ops the network unless the poll window elapsed
@@ -11581,10 +11591,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // The engine's own reason is kept verbatim on the row; these say what it MEANS for the Commander. A
     // rejected cycle is the confusing one — it reads as a failure when it is the station refusing to invent
     // a quest it cannot ground, so it says that outright rather than leaving "rejected" to be guessed at.
+    // A SKIP has no plain line: its reason IS the sentence. "the cycle did not need to run" stood over seven weeks of
+    // "no default model" skips on a live station (2026-11-22) — the panel said all was well while nothing could arrive.
     const OUTCOME_PLAIN = {
       rejected: 'the station had nothing it could honestly ground — no quest was invented',
-      none: 'your direction is already covered',
-      skipped: 'the cycle did not need to run'
+      none: 'your direction is already covered'
     };
     let lastReason = last ? String(last.reason || '') : '';
     let lastRawTip = '';
@@ -11599,8 +11610,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const reasonHtml = plain
       ? '<span title="' + esc(lastReason) + '">' + esc(plain) + '</span>'
       : (lastRawTip ? '<span title="' + esc(lastRawTip) + '">' + esc(lastReason) + '</span>' : esc(lastReason));
+    // PAUSED (the engine's own verdict, GET /api/quests/refresh `paused`): no quest can arrive until the Commander fixes
+    // what the reason names — the row says "paused", in the error colour, never a quiet "skipped".
+    const isPaused = !!(s && s.paused && last && last.at === s.paused.at);
     const lastHtml = last
-      ? '<div class="sub q-refresh-last"><span class="q-outcome q-oc-' + esc(last.outcome || 'skipped') + '">' + esc(OUTCOME_LABEL[last.outcome] || last.outcome || '—') + '</span> '
+      ? '<div class="sub q-refresh-last"><span class="q-outcome q-oc-' + esc(isPaused ? 'error' : (last.outcome || 'skipped')) + '">' + esc(isPaused ? 'paused' : (OUTCOME_LABEL[last.outcome] || last.outcome || '—')) + '</span> '
           + reasonHtml
           + (last.title ? ' &mdash; &ldquo;' + esc(last.title) + '&rdquo;' : '')
           + ' <span class="dim">&middot; ' + esc(qrRel(last.at)) + '</span></div>'
@@ -12102,7 +12116,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + pane('available', '', () => questBriefingHtml() + proposalsHtml + filtersHtml + journalHtml
         + (deferred.length ? '<details class="q-deferred"><summary>Saved for later / blocked (' + deferred.length + ')</summary><div class="gx-tros q-grid">' + deferred.map(tro).join('') + '</div></details>' : '')
         + (otherGoals.length ? '<details class="q-other-goals"><summary>Other goals (' + otherGoals.length + ')</summary><div class="gx-tros q-grid">' + otherGoals.map(tro).join('') + '</div></details>' : ''))
-      + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + '<details class="q-refresh-options"><summary>Quest suggestions <span class="q-section-note">Direction &amp; refresh</span></summary>' + questRefreshHtml() + '</details>')
+      + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + questRefreshFoldHtml())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
       + pane('completed', 'q-journal-history', () => journeyChaptersHtml() + '<div class="gx-tros q-grid q-done">' + (done.map(tro).join('') || '<div class="q-journal-empty"><h3>No completed quests yet</h3><p>Finished quests and their results will appear here.</p></div>') + '</div>')
       + '</div>';

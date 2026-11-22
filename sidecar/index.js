@@ -12855,10 +12855,22 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
   const baseUrl = providerRuntimeBaseUrl(providerId, '');
   const key = cronKeyFor(providerId);
-  if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
+  // A Claude sign-in's liveness is a CACHED probe (accountLive kicks `claude auth status` and answers from the cache).
+  // The boot look fires 3 s after start, before any probe has answered, so it read "not set up" and spent the day's
+  // cycle (2026-11-22: a claude-cli Overseer's station skipped every refresh this way). Wait for the probe here.
+  if (normalizeProvider(providerId) === 'claude-cli') { try { await refreshClaudeCliAccountAuth(''); } catch (_) {} }
+  if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
   const auxModel = resolveAuxModel();
-  let model = auxModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
-  if (!model) { questRefreshNote({ outcome: 'skipped', reason: 'no default model configured (set DEFAULT_MODEL)' }); return; }
+  // THE MODEL COMES WITH THE PROVIDER (2026-11-22). The provider above is the station wire's (runWireFor: the Overseer's
+  // pin, what an unpinned agent follows), so the model is that same wire's — never half a pair. It used to fall straight
+  // to STARNET_DEFAULT_MODEL, which a desktop install never sets: every refresh on such a station skipped "no default
+  // model" while every agent ran fine. The aux model (the Commander's explicit choice) still wins; the env default stays
+  // the last resort for a headless sidecar with no roster.
+  const stationWire = cronWireFor(null);
+  const wireModel = (stationWire && !stationWire.unknownProvider && normalizeProvider(stationWire.provider || '') === normalizeProvider(providerId))
+    ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
+  let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
+  if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
   const ac = new AbortController();
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
@@ -12881,6 +12893,13 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const openGenStationWide = rec.quests.filter(q => questActionable(q) && q.kind === 'generated' && q.agentId == null && (q.goalId || null) === ((capturedGoal || {}).id || null)).length;
     if (QuestRefresh.slateFull(openGenStationWide)) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'slate full — ' + openGenStationWide + ' open generated quests already await; complete, pause, or dismiss one to earn a fresh cycle' });
+      return;
+    }
+    // A GUESS AWAITING A VERDICT BUYS NOTHING NEW (2026-11-22). Quests planned under an inferred goal are staged until the
+    // Commander answers it; an automatic cycle in that state re-planned the same staged slate and threw the old one away (a
+    // live station paid 20 cycles for staged batches it never saw). The Commander's own REFRESH QUESTS still runs.
+    if (why !== 'manual' && QuestRefresh.awaitingVerdict(questRefreshState, capturedGoal)) {
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: QuestRefresh.pendingQuests(questRefreshState).length + ' suggested quests wait for you to confirm or correct the goal the station guessed' });
       return;
     }
     // PROGRESSION: the most recently completed quests feed the directive so each refresh proposes the NEXT
@@ -12910,7 +12929,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       dossierBlock: dossierBlock,
       activityBlock: activityBlock,
       interestsBlock: interestsBlock,
-      openQuests: open.map(q => ({ title: q.title })),
+      openQuests: open.map(q => ({ title: q.title })).concat(QuestRefresh.pendingQuests(questRefreshState).map(q => ({ title: q.title }))),
       completedQuests: completed.map(q => ({ title: q.title })),
       deniedTitles: rec.deniedTitles,
       propKeys: QUESTREFRESH_PROP_KEYS
@@ -12925,7 +12944,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     // ceiling). A manual refresh changes the cadence, not the spending authority; only an explicit budget resume does.
     const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: why === 'manual' ? 'commander' : 'background' });
     if (blocked) {
-      questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › SPENDING LIMITS before refreshing quests'
         : 'spending cap reached (' + blocked.scope + ') — resume spending or raise the cap before refreshing quests' });
       return;
@@ -12939,7 +12958,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     // #118: the pinned Codex default can be a slug this account refuses. The SAME sign-in's live list keeps the pinned
     // slug while it still offers it (no silent move to a costlier flagship), names its top model only when it does not,
     // and the pinned slug stays when the list is offline, empty or silent. An explicit aux model is the Commander's and wins.
-    if (usingCodex && !auxModel) model = await codexLiveDefaultModel(() => provider.listModels(), CODEX_DEFAULT_MODEL, 10000);
+    if (usingCodex && !auxModel && !wireModel) model = await codexLiveDefaultModel(() => provider.listModels(), CODEX_DEFAULT_MODEL, 10000);   // the Overseer's own pin is a choice too
     const cost = makeCostEngine({ priceOf: provider.priceOf });
     const directive = QuestRefresh.buildDirective(evidenceCtx);
     // ONE streamed completion (the scout/reflection aux plumbing), spend reconciled + booked below.
@@ -12959,8 +12978,9 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress)].filter(Boolean).join('\n');
     // dedupe against the titles the model was SHOWN (scrubbed) as well as the stored ones: more dedupe is never less safe
     const shownTitles = evidenceCtx.openQuests.concat(evidenceCtx.completedQuests).map(q => q.title);
+    const stagedTitles = QuestRefresh.pendingQuests(questRefreshState).map(q => q.title);   // a staged suggestion is already on offer
     const parsed = QuestRefresh.parse(out, {
-      openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles),   // done work is never re-proposed
+      openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles, stagedTitles),   // done work is never re-proposed
       deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding
     });
 
@@ -21300,6 +21320,7 @@ function handleQuestsRefreshStatus(req, res) {
     due: d.fire, why: d.why, binding: d.binding,
     inFlight: questRefreshingNow,
     openCount: questRefreshOpenCount(),
+    paused: QuestRefresh.paused(s),   // non-null = no quest can arrive until the Commander fixes what it names
     ledger: s.ledger.slice(-20)
   }));
 }

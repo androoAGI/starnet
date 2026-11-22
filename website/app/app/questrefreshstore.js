@@ -55,10 +55,19 @@ const QuestRefreshStore = (() => {
       binding: j.binding || null,
       inFlight: !!j.inFlight,
       openCount: Number(j.openCount) || 0,
+      // non-null = the engine is STOPPED until the Commander fixes what `reason` names (sidecar QuestRefresh.paused)
+      paused: (j.paused && typeof j.paused === 'object' && String(j.paused.reason || '').trim())
+        ? { reason: String(j.paused.reason).trim(), at: Number(j.paused.at) || 0, outcome: String(j.paused.outcome || '') } : null,
       ledger: ledger
     };
   }
 
+  // what the DIRECTION card paints: the star, the pause, the in-flight button, the due line and the latest attempt row
+  function sigOf(s) {
+    const last = s.ledger.length ? s.ledger[s.ledger.length - 1] : null;
+    return JSON.stringify([s.northStar && [s.northStar.text, s.northStar.status, s.northStar.source], s.paused && s.paused.at,
+      s.inFlight, s.due, s.dueAt, s.enabled, last && [last.at, last.outcome, last.reason]]);
+  }
   async function refetch() {
     if (inflight) return;
     inflight = true;
@@ -67,7 +76,15 @@ const QuestRefreshStore = (() => {
       if (res.ok) {
         const j = await res.json().catch(() => null);
         const s = shape(j);
-        if (s) { cache = s; lastFetch = Date.now(); maybeBeat(); }
+        if (s) {
+          // REPAINT ON NEW TRUTH (2026-11-22). The tick polls this status with the QUEST LOG open, but nothing repainted
+          // the card when it changed: a cycle that finished — or a refresh that PAUSED — kept showing the last paint
+          // ("no refresh has run yet") until something else happened to redraw the log. Poke only when what the card
+          // shows moved; poke is a no-op with the log closed, and the re-render's own sync() is throttled (no loop).
+          const before = cache ? sigOf(cache) : null;
+          cache = s; lastFetch = Date.now(); maybeBeat();
+          if (before !== sigOf(s)) poke();   // the first answer counts: the card may have painted before any status arrived
+        }
       }
     } catch (_) { /* fail-soft: keep the last-good cache, never blank the panel */ }
     finally { inflight = false; }

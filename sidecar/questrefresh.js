@@ -118,7 +118,7 @@
       if (Array.isArray(raw.ledger)) {
         s.ledger = raw.ledger.filter(e => e && typeof e === 'object')
           .slice(-LEDGER_CAP)
-          .map(e => ({ at: Number.isFinite(e.at) ? Math.floor(e.at) : 0, outcome: str(e.outcome), reason: str(e.reason).slice(0, 200), title: str(e.title).slice(0, 60), ...stampOf(e) }));
+          .map(e => ({ at: Number.isFinite(e.at) ? Math.floor(e.at) : 0, outcome: str(e.outcome), reason: str(e.reason).slice(0, 200), title: str(e.title).slice(0, 60), ...(e.blocked === true ? { blocked: true } : {}), ...stampOf(e) }));
       }
     }
     return s;
@@ -342,8 +342,30 @@
   function note(state, entry, opts) {
     const now = Number(opts && opts.now) || 0;
     const s = normalize(state);
-    const e = { at: now, outcome: str(entry && entry.outcome), reason: str(entry && entry.reason).slice(0, 200), title: str(entry && entry.title).slice(0, 60), ...stampOf(entry) };
+    // `blocked`: the cycle could not run for a reason only the Commander can fix (no model, no sign-in, a spending stop).
+    // A skip that is the engine choosing to wait (slate full, nothing known yet, a guess awaiting a verdict) carries none.
+    const e = { at: now, outcome: str(entry && entry.outcome), reason: str(entry && entry.reason).slice(0, 200), title: str(entry && entry.title).slice(0, 60), ...(entry && entry.blocked === true ? { blocked: true } : {}), ...stampOf(entry) };
     return Object.assign({}, s, { ledger: s.ledger.concat([e]).slice(-LEDGER_CAP) });
+  }
+
+  /* paused — is the refresh STOPPED until the Commander acts? The latest attempt decides: a blocked skip or an error
+     means no quest can arrive until something is fixed, so the quest log must say so, never "nothing was needed"
+     (a live station showed "the cycle did not need to run" for 7 weeks of "no default model" skips). Returns
+     { reason, at, outcome } or null. Pure. */
+  function paused(state) {
+    const s = normalize(state);
+    const last = s.ledger[s.ledger.length - 1];
+    if (!last || !(last.blocked || last.outcome === 'error')) return null;
+    return { reason: last.reason, at: last.at, outcome: last.outcome };
+  }
+
+  /* awaitingVerdict — quests planned under an INFERRED goal are staged until the Commander confirms or corrects it.
+     While that is so (and the Commander has no goal of their own, which would supersede the guess), an automatic
+     cycle can only re-plan the same staged slate: it must wait instead of paying again. Pure. */
+  function awaitingVerdict(state, goal) {
+    if (goal && str(goal.text).trim()) return false;
+    const s = normalize(state);
+    return !!(s.proposedNorthStar && s.pendingQuests.length);
   }
 
   /* drop(state, match) -> { state, removed }: the forget registry's purge. `match(item)` names what quotes a deleted session: the proposed
@@ -450,7 +472,7 @@
 
   return {
     fresh, normalize, decide, progressContext, goalBinding, buildDirective, parse, parseContract, hasEvidence, slateFull,
-    note, stampCycle, stampMint, setNorthStar, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
+    note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
     stageQuests, pendingQuests, clearPendingQuests, drop,
     REFRESH_EVERY_MS, CAUGHT_UP_GAP_MS, MATERIAL_CHANGE_GAP_MS, MAX_MINTS_PER_CYCLE, OPEN_GENERATED_CAP, LEDGER_CAP, DECLINED_NS_CAP, CONTRACT_TYPES,
     _internals: { norm: norm, grabFrom: grabFrom, MIN_FACT_KEY: MIN_FACT_KEY, MAX_STEPS: MAX_STEPS }

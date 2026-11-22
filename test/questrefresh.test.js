@@ -225,4 +225,32 @@ for (const change of [{ id: 'new' }, { text: 'Learn music' }, { milestoneId: 'm2
   A.eq(R.decide(idle, { now: t0 + 24.01 * H, openCount: 0, contextKey: 'same' }).why, 'daily', 'the daily cadence still refreshes an idle station once a day');
   A.eq(R.decide(idle, { now: t0 + 0.2 * H, openCount: 0, contextKey: 'moved' }).fire, true, 'real progress (the context moved) still earns a cycle');
 }
+
+// 2026-11-22 — PAUSED IS SAID, NEVER HIDDEN. A live station showed "the cycle did not need to run" over seven weeks of
+// skips that were really "no default model": a skip the Commander must fix is `blocked`, and paused() reads the latest.
+{
+  let p = R.fresh();
+  A.eq(R.paused(p), null, 'a never-run refresh is not paused');
+  p = R.note(p, { outcome: 'skipped', reason: 'slate full — 3 open' }, { now: 10 });
+  A.eq(R.paused(p), null, 'the engine choosing to wait is not a pause');
+  p = R.note(p, { outcome: 'skipped', blocked: true, reason: 'no model to plan quests on' }, { now: 20 });
+  A.eq(R.paused(p), { reason: 'no model to plan quests on', at: 20, outcome: 'skipped' }, 'a blocked skip pauses the refresh, naming why');
+  A.eq(R.paused(R.normalize(JSON.parse(JSON.stringify(p)))) && R.paused(R.normalize(JSON.parse(JSON.stringify(p)))).at, 20, 'the blocked flag survives a save round-trip');
+  A.ok(!('blocked' in R.normalize(p).ledger[0]), 'a plain skip stores no blocked flag (old saves load unchanged)');
+  A.eq(R.paused(R.note(p, { outcome: 'error', reason: 'fetch failed' }, { now: 30 })).outcome, 'error', 'an error pauses too');
+  A.eq(R.paused(R.note(p, { outcome: 'minted', reason: 'ok' }, { now: 40 })), null, 'the next real cycle clears the pause');
+  A.eq(R.paused(R.note(p, { outcome: 'skipped', blocked: 'yes', reason: 'x' }, { now: 50 })), null, 'only a literal true blocks');
+}
+
+// 2026-11-22 — A GUESS AWAITING A VERDICT BUYS NOTHING NEW: staged quests under an unconfirmed inferred goal hold the
+// automatic cycle until the Commander answers; their own goal supersedes the guess, and a verdict releases it.
+{
+  const staged = R.stageQuests(R.proposeNorthStar(R.fresh(), { text: 'Ship the shop' }, { now: 1 }), [{ title: 'List one product', contract: { type: 'attest', key: '' } }]);
+  A.eq(R.awaitingVerdict(staged, null), true, 'an unconfirmed guess with staged quests waits for the Commander');
+  A.eq(R.awaitingVerdict(staged, { text: 'Grow the channel' }), false, 'the Commander\'s own goal supersedes the guess: plan on it');
+  A.eq(R.awaitingVerdict(R.proposeNorthStar(R.fresh(), { text: 'Ship the shop' }, { now: 1 }), null), false, 'a guess with nothing staged does not hold the cycle');
+  A.eq(R.awaitingVerdict(R.confirmNorthStar(staged, { now: 2 }), null), false, 'a confirm releases the hold');
+  A.eq(R.awaitingVerdict(R.declineNorthStar(staged, { now: 2 }), null), false, 'a decline releases the hold');
+  A.eq(R.awaitingVerdict(R.fresh(), null), false, 'a fresh state never holds');
+}
 A.report();

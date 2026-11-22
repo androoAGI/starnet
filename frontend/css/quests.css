@@ -56,6 +56,7 @@
 .quests-win .gx-quests .q-progress-section > summary { padding: 0; min-height: 24px; }
 .quests-win .q-progress-section > .q-section-body { padding: 16px 0 0; }
 .quests-win .q-section-note { font-size: 12px; color: var(--ph-dim); }
+.quests-win .q-section-note.q-paused-note { color: #e88; }   /* the .q-oc-error colour: the refresh is stopped until the Commander acts */
 /* Station milestones (org pass 10-14, P28 polish): the count sits beside the name and the TROPHY CASE door at the row end — the
    fold chevron stays the row's one arrow */
 .quests-win .q-milestones > summary .q-section-count { margin-left: 0; }
