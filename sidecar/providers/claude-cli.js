@@ -794,6 +794,9 @@
           const st = { installed: true, loggedIn, authMethod: (j && j.authMethod && j.authMethod !== 'none') ? String(j.authMethod) : (keyed ? 'api_key' : '') };
           if (j && typeof j.email === 'string' && j.email) st.email = j.email.slice(0, 200);
           if (j && typeof j.subscriptionType === 'string' && j.subscriptionType) st.subscription = j.subscriptionType.slice(0, 40);
+          // who a call will bill (cli-payer.js): a key the CLI sees, and the API provider it names (Bedrock/Vertex bill elsewhere)
+          if (keyed) st.keyed = true;
+          if (j && typeof j.apiProvider === 'string' && j.apiProvider) st.apiProvider = j.apiProvider.slice(0, 40);
           if (!loggedIn) st.error = notSignedIn();
           finish(st);
         });

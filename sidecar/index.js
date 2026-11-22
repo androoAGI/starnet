@@ -1648,7 +1648,11 @@ function budgetScopeIsExplicit(scope) {
 }
 // THE ONE GOVERNOR (billing-class.js makeGovernor): every paid call path asks it before its call; it answers by the route's payer,
 // and a check that throws refuses with its exit named (noted here), never "not blocked".
-const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: id => billing.classOf(id), onError: (kind, e) => failNote('governor.' + kind, e) });
+// CLAUDE CODE ON A PLAN IS NOT HELD BY DOLLARS (support 11-21, cli-payer.js): before any call the route classes as metered (one
+// route, two payers); the CLI's own free sign-in answer, kept a few minutes, says when it is a claude.ai subscription right now,
+// so the governor answers it as one. An API key, any other sign-in, or no answer keeps the route's own class.
+const cliPayer = require('./cli-payer.js').makeCliPayer({ probe: () => require('./providers/claude-cli.js').makeCliHost().authStatus(), now: () => Date.now() });
+const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: id => cliPayer.classFor(billing.classOf(id), getProviderProfile(id)), onError: (kind, e) => failNote('governor.' + kind, e) });
 /* ---- managed credits (config-gated). Shares the SAME spend ledger as the run finalizer, so a managed run's
    final truth lands in one place. INERT (configured() === false) unless CREDITS_URL is set — then admission can
    reserve/refund against a managed account and the STORE surface + /api/credits come alive. */
@@ -26597,6 +26601,8 @@ async function runOnceCore(o) {
   // S3: a station key let go of before this run reached its adapter (a turn queued behind another, a pre-run await) sends nothing
   { const gone = runKeyGone(provider); if (gone) { endUnstarted(gone, false); return; } }
   let activeProviderId = providerId;
+  // a Claude Code run asks who the CLI bills before its first admission (cli-payer.js): a plan is not held by the dollar limits
+  if (BillingClass.perCallRoute(getProviderProfile(providerId))) await cliPayer.refresh();
   auxVisionProvider = provider; studioModelProvider = provider;   // late-bind the aux vision route + the studio model's catalog to the run's real provider (see makeImageTools above)
   let cost = makeCostEngine({ priceOf: provider.priceOf, route: providerId });   // route: read by signInCacheRates alone (batched ageing's sign-in proxy), never by a price
 
@@ -28909,6 +28915,9 @@ async function runOnceCore(o) {
     const finalTurns = (result && result.turns) || 0;
     const finalTokens = (result && result.tokens) || (thrownCalled ? runEntry.tokens : 0);
     const finalCachedTokens = (result && result.cachedTokens) || 0;   // the cache-served part of finalTokens' input (additive on both rows)
+    // a Claude Code run whose only route billed per call (a key after all): the next admission is metered at once (cli-payer.js)
+    if (runRoutes.length === 1 && BillingClass.perCallRoute(getProviderProfile(providerId)) && Array.isArray(result && result.billingClasses)
+      && result.billingClasses.indexOf('metered') >= 0) cliPayer.noteCall(false);
     // THE ROWS' PAYER (billing-class.js runRowClass): what the attempts were — a Claude Code sign-in run is a subscription run.
     // These flags describe the rows; the run's dollars (finalUsd) and its pool settle keep the route rule (runUnmetered).
     const rowClass = billing.runRowClass({ routes: runRoutes, attempts: result && result.billingClasses });
