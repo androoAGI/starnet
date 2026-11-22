@@ -296,12 +296,67 @@ const Chat = (() => {
 
   /* THE TRANSCRIPT NEVER ENDS ABOVE ITS READER (2026-11-15, "the chat scrolls up a slight bit"). At a run's end the
      brief card folds to its headline, the live card shrinks to "■ RUN COMPLETE", its rails fold away and a nudge
-     vanishes: the log got 90-120px SHORTER under a reader at the bottom and every line on screen dropped. The floor that
-     holds the view lives in tailfloor.js (TailFloor, the one resolver, shared with the group chat); COMMS tells it when
-     the Commander is reading (a gesture the scroll handler may not have read yet) and when the view follows the end. */
+     vanishes: the log got 90-120px SHORTER under a reader at the bottom, the browser clamped scrollTop to the new end and
+     every line on screen dropped by that much. Following the bottom cannot undo that (there is nothing below to follow),
+     so the log keeps a floor instead: its content may not end above the bottom of the view the reader last had. The
+     space a collapse frees stays as blank room under the last line (the abspos #chat-log::after marker at --tail-floor
+     holds the scroll height; it takes no part in the flex flow) and the next rows fill it. A reader who scrolls up drops
+     the floor to their own view, so it never strands blank space above them; the blank is capped so at least TAIL_KEEP
+     px of real transcript stay on screen. Resizes are caught by a ResizeObserver (after layout, before paint, so the
+     clamp is never painted) and removals by a MutationObserver; the same pass re-pins a following reader when the log
+     grows or shrinks without a scroll event (the working card landing, the message box growing). */
+  const TAIL_KEEP = 120;
+  let tailFloor = 0, tailView = 0, tailCal = 0, tailSyncing = false;
+  // the content's natural end in the log's layout px: exact while no floor is set (scrollHeight), else the last laid-out
+  // row's bottom + the log's end padding, calibrated against the exact value from the last pass that had no floor
+  function tailNatural() {
+    let n = log.lastElementChild;
+    while (n && !n.offsetParent) n = n.previousElementSibling;
+    const est = (n ? n.offsetTop + n.offsetHeight : 0) + (parseFloat(getComputedStyle(log).paddingBottom) || 0);
+    if (!tailFloor) { tailCal = log.scrollHeight - est; return log.scrollHeight; }
+    return est + tailCal;
+  }
+  function syncTail() {
+    if (!log || tailSyncing) return;
+    const ch = log.clientHeight; if (!ch) return;   // COMMS has no layout (behind CREW / ACTIVITY / cinema): nothing on screen to keep
+    tailSyncing = true;
+    try {
+      // the Commander is scrolling (a gesture the scroll handler may not have read yet): their view is the truth, never moved
+      const reading = userScrollHeld || Date.now() - userScrollAt < 1200;
+      if (reading) tailView = log.scrollTop + ch;
+      const nat = tailNatural();
+      const want = Math.min(tailView, nat + Math.max(0, ch - TAIL_KEEP));
+      const floor = want > nat + 1 ? Math.round(want) : 0;
+      if (floor !== tailFloor) {
+        tailFloor = floor;
+        if (floor) log.style.setProperty('--tail-floor', floor + 'px'); else log.style.removeProperty('--tail-floor');
+        log.classList.toggle('tail-hold', !!floor);
+      }
+      const max = log.scrollHeight - ch;
+      if (reading) { /* hands off: the scroll handler decides follow vs read */ }
+      else if (stick) { if (log.scrollTop < max - 1) log.scrollTop = log.scrollHeight; }
+      else if (floor && log.scrollTop + ch < tailView - 1) log.scrollTop = Math.min(max, tailView - ch);   // undo the browser's clamp for a reader parked above the end
+      tailView = log.scrollTop + ch;
+    } finally { tailSyncing = false; }
+  }
   function watchTail() {
-    if (!log || typeof TailFloor !== 'object' || !TailFloor) return;
-    TailFloor.watch(log, { reading: () => userScrollHeld || Date.now() - userScrollAt < 1200, following: () => stick });
+    if (!log || log.__tailWatched || typeof ResizeObserver !== 'function') return;
+    log.__tailWatched = true;
+    const ro = new ResizeObserver(syncTail);
+    ro.observe(log);
+    for (const c of log.children) ro.observe(c);
+    if (typeof MutationObserver === 'function') new MutationObserver(recs => {
+      for (const r of recs) {
+        // a whole-log clear (a session switch / reload repaint) starts a new transcript: no floor from the old one
+        if (r.removedNodes.length && !r.previousSibling && !r.nextSibling) tailView = 0;
+        for (const a of r.addedNodes) if (a.nodeType === 1) ro.observe(a);
+        for (const d of r.removedNodes) if (d.nodeType === 1) ro.unobserve(d);
+      }
+      syncTail();
+    }).observe(log, { childList: true });
+    const noteTailView = () => { if (!tailSyncing && log.clientHeight) tailView = log.scrollTop + log.clientHeight; };
+    log.addEventListener('scroll', noteTailView, { passive: true });
+    tailView = log.scrollTop + log.clientHeight;
   }
 
   /* COMMS PROCESSING TIMER — a live wall-clock readout in the header (▸ thinking · 3s) that counts how long

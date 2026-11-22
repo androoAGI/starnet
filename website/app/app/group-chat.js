@@ -290,9 +290,6 @@ const GroupChat = (() => {
     trayScroll.append(questions, states, preview); tray.append(trayScroll, files);
     trayScroll.addEventListener('scroll', () => trayEdge(trayScroll), { passive: true });
     root.append(transcript, tray, recipient, h('div', { id: 'gc-notice', role: 'status' }));
-    // a reply landing (its draft swapped for the message, the "NAME · running" strip under the log gone) never drops the
-    // view under a reader at the end: the shared floor (tailfloor.js) holds it, and paint() pins through it
-    if (typeof TailFloor === 'object' && TailFloor) TailFloor.watch(transcript);
     $('chat-log').before(root);
     const row = $('chat-inputrow'); if (row) row.before(mentions); else root.append(mentions);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitPeople($('gc-header')?.querySelector?.('.gc-people'))).observe(header);
@@ -318,7 +315,7 @@ const GroupChat = (() => {
       #group-chat .bb,#gc-add-agents{margin:0;padding:3px 8px;min-height:26px;font-size:13px;line-height:18px;letter-spacing:1px;border:1px solid var(--ph-faint);border-radius:3px;background:var(--panel2);color:var(--ph);box-shadow:var(--raise)}
       #group-chat .bb:hover,#gc-add-agents:hover{border-color:var(--ph);background:var(--ph-faint)}
       #group-chat :focus-visible,.gc-picker :focus-visible{outline:1px solid var(--ph);outline-offset:2px}
-      #gc-log{position:relative;flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;background:transparent;user-select:text;scrollbar-color:var(--ph-dim) transparent}
+      #gc-log{flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;background:transparent;user-select:text;scrollbar-color:var(--ph-dim) transparent}
       #gc-log>.gc-message{flex:0 0 auto;margin:0;overflow-wrap:anywhere;white-space:normal}#gc-log .body{margin:0}
       body #chat-panel #gc-log .gc-message.agent .who{color:var(--gc-c,var(--ph))}
       #gc-log .gc-message .who.gc-who{cursor:pointer;user-select:none;border:0;background:none;padding:0;font:inherit;text-transform:uppercase;text-align:left;width:auto;min-height:0;box-shadow:none}
@@ -846,7 +843,7 @@ const GroupChat = (() => {
     if (Chat.refreshGroupControls) Chat.refreshGroupControls();
     // follow the newest message LAST: the turn-state, question and file strips below the log were just rebuilt, and
     // they take height from it — scrolling before they grew left the newest reply hidden under them
-    if (bottom) { if (log.__tailFloor) log.__tailFloor.follow(); else log.scrollTop = log.scrollHeight; }
+    if (bottom) log.scrollTop = log.scrollHeight;
   }
   function renderMessageAttachments(row, id, files) {
     const view = h('div', { class: 'chat-attach-view gc-attachments', 'aria-label': 'Message attachments' });
