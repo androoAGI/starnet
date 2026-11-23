@@ -45,7 +45,7 @@ function page(answerExtra) {
     fetch: stationFetch,
     CloudSave: { revision: () => 41, writerId: () => 'win-1', markDegraded() {} },
     Harness: { getProv: () => 'openrouter' },
-    StationUI: { setRoster() {}, notify: (m, k) => notes.push({ m, k }) },
+    StationUI: { setRoster() {}, notify: (m, k, c, o) => notes.push({ m, k, o }) },
     Chat: { setSystem: s => chatSystems.push(s) },
     composeSystemPrompt: a => 'composed:' + a.id + ':' + a.approvalMode + ':' + a.executionProfile,
     liveAgents: () => crew, stationDefaultWire: () => ({ provider: 'openrouter' }), rosterRole: () => 'r', rosterTrack: () => '', effortSourceOf: () => ({}),
@@ -75,6 +75,7 @@ function page(answerExtra) {
     A.eq(p.notes.length, 1, 'the Commander is told once');
     A.ok(p.notes.length === 1 && p.notes[0].k === 'info' && /^ADA reaches the whole computer again, as Full Access did before 0\.15\.3\. To keep it to its project folders, pick TRUSTED PROJECT in its dossier\.$/.test(p.notes[0].m),
       'in plain words, with the way back to the fence: ' + (p.notes[0] && p.notes[0].m));
+    A.ok(p.notes[0] && p.notes[0].o && p.notes[0].o.kind === 'result' && /^reach-restored-/.test(p.notes[0].o.key || ''), 'and it is kept in the bell, not only a 4-second toast (audit 11-22)');
     A.eq(p.posts.length, 2, 'the page pushes once more by itself, and then stops (no loop)');
     A.eq([p.rowOf(p.posts[1], 'a').executionProfile, p.rowOf(p.posts[1], 'a').system, p.posts[1].answer.profilesRestored], ['this-computer', 'composed:a:full:this-computer', undefined],
       'that second push carries ADA on THIS COMPUTER with her recomposed instructions, and the station has nothing more to hand over');

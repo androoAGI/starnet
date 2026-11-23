@@ -5874,7 +5874,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // lists, and an unchanged answer rebuilt the whole window anyway — the one data repaint left on a second open
     const was = st.list === undefined ? undefined : JSON.stringify(st.list);
     OAuthAccounts.for(pid).accounts().then(j => { st.list = j; }).catch(() => { st.list = null; })
-      .finally(() => { st.pending = false; st.at = Date.now(); if (JSON.stringify(st.list) !== was) scheduleSettingsRepaint(); });
+      .finally(() => {
+        st.pending = false; st.at = Date.now();
+        // a check the station had not finished when it answered: read once more when it has (the check is bounded)
+        if (st.list && st.list.accounts.some(a => a && a.checking)) setTimeout(() => refreshOAuthAccounts(pid, true), 3000);
+        if (JSON.stringify(st.list) === was) return;
+        scheduleSettingsRepaint();
+        // #193: the read above is when the station asks the provider about a sign-in nobody asked about, so the card's
+        // own verdict (readiness) may have just changed with the rows. Skipped on the first read of a page session:
+        // the card was painted from a readiness read made a moment earlier.
+        if (was !== undefined) accountsChanged(pid);
+      });
+  }
+  // a provider's sign-ins changed (a sign-in, a removal, a check that landed): the card re-reads its verdict, and a
+  // probe answer cached before the change (its reason line) is dropped rather than shown under the new verdict
+  function accountsChanged(pid) {
+    invalidateProviderHealth(pid);
+    const h = H();
+    if (h && h.refreshProviderReadiness) Promise.resolve(h.refreshProviderReadiness()).then(scheduleSettingsRepaint, scheduleSettingsRepaint);
   }
   if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('provider.fallback', p => { if (p && p.toAccount) STACKABLE_OAUTH.forEach(pid => refreshOAuthAccounts(pid, true)); });
   function stackClock(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
@@ -5882,10 +5899,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // warning (two rows with one email add no usage), and the extra account's own actions.
   function stackRowHtml(a, i, all, o) {
     const label = String((a && a.label) || ('account ' + (i + 1))).toUpperCase();
-    const dupAt = o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1;
+    // #193: the station's account state machine (sidecar/signin-accounts.js) says what a ChatGPT / Grok / Kimi row IS
+    // (a.state) and which earlier row holds the same account (a.duplicateOf: the token's own identity, never a guess
+    // from the email). A Claude Code row has no such state: its CLI reports an email, and two rows with one email match.
+    const machine = !!(a && a.state);
+    const dupAt = machine ? (a.duplicateOf ? all.findIndex(x => x && x.label === a.duplicateOf) : -1)
+      : (o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1);
+    const signedInWords = !machine ? '● SIGNED IN'
+      : a.state === 'verified' ? '● SIGNED IN · VERIFIED'
+      : a.state === 'rejected' ? '✕ SIGNED IN · THE PROVIDER REFUSED IT'
+      : a.state === 'unverified' ? (a.checking ? '◐ SIGNED IN · CHECKING…' : '● SIGNED IN · UNVERIFIED') : '● SIGNED IN';
     const state = !o.signedIn ? '<span class="key-stat bad">' + (o.outLabel || '○ NOT SIGNED IN') + '</span>'
       : a.coolingUntil > Date.now() ? '<span class="key-stat">◐ HIT A LIMIT · NEXT TRY AFTER ' + esc(stackClock(a.coolingUntil)) + '</span>'
-      : '<span class="key-stat on">● SIGNED IN</span>';
+      : '<span class="key-stat ' + (machine && a.state === 'rejected' ? 'bad' : 'on') + '">' + signedInWords + '</span>'
+        // an unverified row says what the station's own check saw: never a bare UNVERIFIED
+        + (machine && a.state === 'unverified' && !a.checking && a.checkError ? '<span class="key-stat bad">' + esc(String(a.checkError).slice(0, 200)) + '</span>' : '');
     return '<div class="key-row prov-acct' + (o.signedIn ? '' : ' expired') + '" data-account="' + esc((a && a.account) || '') + '">' +
       '<span class="conn-dot"></span>' +
       '<div class="key-main">' +
@@ -5906,9 +5934,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const j = st.list;
     if (!j || !j.accounts.length) return '';
     const all = j.accounts, extras = all.slice(1);
-    if (!all[0].connected && !extras.length && !st.box) return '';   // nothing signed in yet: the card's own ⏼ SIGN IN is the door
+    if (!all[0].connected && !all[0].expired && !extras.length && !st.box) return '';   // nothing signed in yet: the card's own ⏼ SIGN IN is the door
     const isIn = x => !!x.connected;
-    const rows = extras.length ? all.map((a, i) => stackRowHtml(a, i, all, {
+    // #193: every account that is signed in, expired or an extra has its row. The first sign-in's row used to be drawn
+    // only while an extra existed, so removing a duplicate made BOTH rows vanish though the first stayed signed in.
+    const rows = (extras.length || all[0].connected || all[0].expired) ? all.map((a, i) => stackRowHtml(a, i, all, {
       signedIn: isIn(a), isIn, outLabel: a.expired ? '⚠ SIGN-IN EXPIRED' : '○ NOT SIGNED IN', outMask: a.expired ? 'sign in again' : '',
       signInAct: 'prov-oauth-acct-signin', removeAct: 'prov-oauth-acct-remove' })).join('') : '';
     const flowing = OAuthAccounts.for(pid).active();
@@ -5942,7 +5972,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const box = claudeCard.account ? claudeFlowBoxHtml(flowing, flowing || !!claudeCard.msg, true) : '';
     const canAdd = !flowing && 1 + extras.length < claudeAccountsMax;
     return '<div class="prov-accounts">' +
-      (extras.length ? all.map(row).join('') : '') +
+      // #193: the first sign-in's row does not depend on an extra existing (removing the last extra hid both rows)
+      ((extras.length || isIn(claudeCliSt)) ? all.map(row).join('') : '') +
       box +
       '<div class="prov-accounts-add">' +
         (canAdd ? '<button class="bb sm" data-act="prov-claude-add" title="sign in another Claude account — Claude Code keeps each sign-in, StarNet never sees them">＋ ADD ACCOUNT</button>' : '') +
@@ -6819,7 +6850,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             onConnected: () => {
               st.box = null;
               notify('✓ another ' + provName(acctPid) + ' account connected — runs continue on it when an account hits its limit', 'good');
-              refreshOAuthAccounts(acctPid, true); rerender('settings');
+              accountsChanged(acctPid); refreshOAuthAccounts(acctPid, true); rerender('settings');
             }
           };
           Promise.resolve(account ? eng.signIn(account, cb) : eng.add(cb)).catch(() => {});
@@ -6845,7 +6876,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 rmBtn.disabled = true;
                 const r = await eng.remove(id);
                 notify(r.ok ? '✓ ' + label.toLowerCase() + ' removed' : 'couldn’t remove ' + label.toLowerCase() + ' — try again', r.ok ? 'good' : 'bad');
-                refreshOAuthAccounts(acctPid, true); rerender('settings');
+                accountsChanged(acctPid); refreshOAuthAccounts(acctPid, true); rerender('settings');
               }
             });
           }
@@ -6990,6 +7021,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : '✓ signed in to ' + provName(pid) + ' — click its card to make it your active brain', 'good');
         if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
         if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
+        // #193: the station asked the provider about this sign-in before it answered "connected", so the card's verdict
+        // and the account row are re-read now; a probe answer from before the sign-in ("not signed in") is dropped
+        accountsChanged(pid); refreshOAuthAccounts(pid, true);
         rerender('settings');
       }
     });
@@ -7050,6 +7084,54 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (_creditsLinkPoll) { clearInterval(_creditsLinkPoll); _creditsLinkPoll = null; }
   }
 
+  /* #182 A TOP-UP SHOWS BY ITSELF. Adding credits happens in the browser, and when the Commander came back the STORE
+     still showed the balance it had read before: nothing re-read it, the provider card and the model dock kept their own
+     older answer, and the only way to see the payment was ↻ REFRESH (which repainted the STORE alone). After ＋ ADD
+     CREDITS or MANAGE PLAN the station now watches its own balance: a fresh read every few seconds until the balance
+     changes or the watch runs out, then every surface that shows it is told. The watch outlives a SETTINGS repaint (it
+     is not the STORE's DOM), reads through the same /api/credits the STORE uses (the sidecar re-reads the cloud on
+     each), and stops on unlink. Nothing here claims a payment arrived: it reports the balance the cloud reports. */
+  const TOPUP_WATCH_EVERY_MS = 5000, TOPUP_WATCH_FOR_MS = 15 * 60 * 1000;
+  let _topupWatch = null;   // { from, until, timer, busy }
+  function topupWatching() { return !!_topupWatch; }
+  function stopTopupWatch() { if (_topupWatch) { clearTimeout(_topupWatch.timer); _topupWatch = null; } }
+  // every surface that paints the balance or "no credits": the STORE and its provider card (a SETTINGS repaint), the
+  // model dock and the key call-to-action. One place, so ↻ REFRESH and the watch can not drift apart.
+  function creditsChanged() {
+    forgetCreditsReads();
+    return Promise.resolve(typeof refreshCreditsProvider === 'function' ? refreshCreditsProvider() : null).catch(() => null).then(() => {
+      if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
+      if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
+      scheduleSettingsRepaint();
+    });
+  }
+  function startTopupWatch(fromUsd) {
+    stopTopupWatch();
+    const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: Date.now() + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
+    const tick = () => {
+      if (_topupWatch !== watch) return;
+      if (Date.now() > watch.until) { stopTopupWatch(); scheduleSettingsRepaint(); return; }
+      watch.busy = true;
+      Harness.api.get('/api/credits?history=0', { timeoutMs: 20000 }).then(j => {
+        if (_topupWatch !== watch) return;
+        const now = (j && j.configured && typeof j.balanceUsd === 'number' && isFinite(j.balanceUsd)) ? j.balanceUsd : null;
+        if (j && j.configured === false) { stopTopupWatch(); return; }   // unlinked or revoked meanwhile: nothing to watch
+        if (now == null) return;                                         // the cloud did not answer this time: keep watching
+        if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
+        if (Math.abs(now - watch.from) < 0.000001) return;
+        stopTopupWatch();
+        if (typeof notify === 'function') notify(now > watch.from
+          ? '✓ credits added — your balance is now ' + fmtUsd(now)
+          : 'your StarNet balance is now ' + fmtUsd(now), 'good');
+        return creditsChanged();
+      }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
+        watch.busy = false;
+        if (_topupWatch === watch) watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
+      });
+    };
+    watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
+  }
+
   function wireCredits(body) {
     const host = body.querySelector('#credits-store');
     if (!host) return;
@@ -7063,6 +7145,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     host.innerHTML = '<p class="set-about" role="status">Checking your account connection…</p>';
     let statusAnswered = false;   // #182: a station with no link answers 404 at once, so a status read that never answered means one may be saved
+    let linkOnFile = false;       // ...and a status that DID answer "not configured" while the station still holds a link says so (linkSaved)
     // /api/credits 404s when credits are unconfigured — that is the honesty law, not an error, and
     // api.get throws on any non-2xx. Catching to {configured:false} keeps the 404 on the normal path.
     // The wait outlasts the sidecar's worst case for this FULL read: a link self-heal (/v1/whoami 8s + one /v1/balance
@@ -7076,7 +7159,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!current()) return;
         if (!j || typeof j.configured !== 'boolean') throw new Error('invalid credits status');
         statusAnswered = true;
+        linkOnFile = j.linkSaved === true;
         if (j && j.configured) return renderCreditsConfigured(body, host, j);
+        stopTopupWatch();   // no live account: nothing to watch
         // unconfigured → is this station LINKABLE (STARNET_CLOUD_URL wired)? If so, offer LINK STATION. Otherwise
         // render NOTHING (honesty law: a bare BYOK install shows no STORE surface at all).
         return creditsRead('/api/credits/linkable')
@@ -7087,10 +7172,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 ? 'This station’s previous link was removed from your account. Link it again to reconnect your balance.'
                 : '');
             else if (lk && lk.available === false && lk.cloud === false && !_creditsUnlinkError) host.innerHTML = '';
-            else renderCreditsUnavailable(body, host);
+            else renderCreditsUnavailable(body, host, linkOnFile);
           });
       })
-      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered); });
+      // #182: UNLINK stays reachable whenever a link may be on this machine: the status never answered, or it answered
+      // and said one is saved (the linking options then failed to load)
+      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered || linkOnFile); });
   }
 
   function creditsUnlinkErrorMarkup() {
@@ -7177,6 +7264,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       (j.linkSaved && j.accountId ? '<div class="set-row"><span class="dim">ACCOUNT</span><span class="dim" style="margin-left:auto">' + esc(String(j.accountId)) + '</span></div>' : '') +
       creditsPlanRows(j) +
       '<div class="set-row"><span class="dim">BALANCE</span><b class="credits-bal" style="margin-left:auto">' + esc(bal) + '</b></div>' +
+      // #182: a call is admitted against the balance minus what calls still open hold. When the account's cloud reports
+      // a hold, say it: a funded balance with every run refused was unexplainable from this card.
+      (typeof j.heldUsd === 'number' && j.heldUsd > 0 && typeof j.availableUsd === 'number'
+        ? '<div class="set-row"><span class="dim">AVAILABLE NOW</span><b class="credits-avail" style="margin-left:auto">' + esc(fmtUsd(j.availableUsd)) + '</b></div>' +
+          '<div class="set-row dim" style="font-size:.85em">' + esc(fmtUsd(j.heldUsd)) + ' is held by calls that are still open. It frees when they finish; a new run can spend only what is available now.</div>'
+        : '') +
+      (topupWatching() ? '<div class="set-row dim credits-watch" role="status" style="font-size:.85em">◐ watching your balance — it updates here by itself when a payment or plan change arrives</div>' : '') +
       (reach ? '<div class="set-row dim">⚠ the credits service didn’t answer — the balance shown may be stale.</div>' : '') +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="credits-buy">＋ ADD CREDITS ↗</button>' +
@@ -7190,11 +7284,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         (j.linked ? 'This station is linked to your account.' : 'Link saved locally; the cloud check is unavailable, so runs wait for verification.') + '</span>' +
         '<button class="bb xs" id="credits-unlink" title="forget this station’s link" style="margin-left:auto">UNLINK</button></div>' : '');
     const buy = host.querySelector('#credits-buy');
-    if (buy) buy.addEventListener('click', () => { sfx('click'); openExternal(j.purchaseUrl); });
+    // the balance this card shows is where the watch starts from (#182 A TOP-UP SHOWS BY ITSELF)
+    const leaveToPay = url => { sfx('click'); openExternal(url); startTopupWatch(j.balanceUsd); wireCredits(body); };
+    if (buy) buy.addEventListener('click', () => leaveToPay(j.purchaseUrl));
     const manage = host.querySelector('#credits-manage');
-    if (manage) manage.addEventListener('click', () => { sfx('click'); openExternal(j.manageUrl || j.purchaseUrl); });
+    if (manage) manage.addEventListener('click', () => leaveToPay(j.manageUrl || j.purchaseUrl));
     const ref = host.querySelector('#credits-refresh');
-    if (ref) ref.addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); });
+    // ↻ REFRESH re-reads the balance for every surface that shows it, not the STORE alone (the provider card and the
+    // model dock kept saying NO CREDITS beside a funded STORE)
+    if (ref) ref.addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); creditsChanged(); });
     // UNLINK gives up a money-spending credential, so it is destructive → the house two-step
     // arm/confirm, same idiom as key remove and permission revoke. It used to raise a native
     // window.confirm, which the OS paints: a grey system dialog over the CRT, and the one thing
@@ -7203,6 +7301,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   // UNLINK on either card (the balance card, or the unavailable one: #182): the same two halves, the same two-step confirm.
+  const CREDITS_UNLINK_NATIVE_MS = 12000;   // how long the shell's keychain clear may take before it counts as failed
   function wireCreditsUnlink(body, unlink) {
     const doUnlink = () => {
       if (_creditsUnlinkPending) return;
@@ -7214,8 +7313,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // leaving a money-spending credential behind while claiming it is gone would be the exact
       // dishonesty delete_credential_honest exists to prevent.
       const kcInvoke = tauriInvoke();
+      stopTopupWatch();
+      // #182 ("now I can't sign off the station"): the shell call had no limit, so a keychain that never answered left
+      // this card on "Unlinking this station…" with no control at all. Past the limit it is a failed clear: the card
+      // says so and UNLINK is offered again.
       const forgetKeychain = kcInvoke
-        ? Promise.resolve().then(() => kcInvoke('harness_clear_credits_token')).then(() => true).catch(() => false)
+        ? Promise.race([
+            Promise.resolve().then(() => kcInvoke('harness_clear_credits_token')).then(() => true).catch(() => false),
+            new Promise(resolve => setTimeout(() => resolve(false), CREDITS_UNLINK_NATIVE_MS))
+          ])
         : Promise.resolve(true);
       let stage = 'keychain';
       return forgetKeychain
@@ -7492,7 +7598,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (acc.readError === 'UNSETTLED_SPEND' && open)
             ? 'Spend history unavailable — ' + missing +
               // GHSA-2hpj #8 (sidecar/budget.js): the shipped daily limit keeps counting, at each item's estimate, and pauses unattended work
-              '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate and pauses routines and other unattended work until then. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
+              // only for an item that can sit inside the day (e9bffd538: one older than 24 hours pauses nothing)
+              '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate, and pauses routines and other unattended work while the charge is from the last 24 hours. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
             : 'Spend history unavailable — the spend record could not be read, so your spending limits can’t be checked. Restart StarNet; if this stays, the spend files in your workspaces folder are damaged.';
       } else if (spendEl) {
         const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);

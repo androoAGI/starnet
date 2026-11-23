@@ -42,6 +42,8 @@
   const TEXT_MAX = 12000;
   const Challenge = req('./browserchallenge.js');
   const { looksChallenged, looksBlockedText, CHALLENGE_TITLES } = Challenge;
+  const Quality = req('./searchquality.js');   // an ad is never a result; an off-topic engine is a dry engine (11-20)
+  const AD_RE = 'new RegExp(' + JSON.stringify(Quality.AD_URL_SOURCE) + ", 'i')";   // the same test, inside the page
 
   // In-page result extractors. DOM queries, not regex-over-HTML: the browser already parsed the page,
   // and selector drift is easier to see and fix than regex drift. Each returns [{title,url,snippet}].
@@ -64,7 +66,7 @@
         }
       } catch (e) {}
       const title = (a.innerText || '').trim();
-      if (!/^https?:/.test(url) || !title) continue;
+      if (!/^https?:/.test(url) || !title || ${AD_RE}.test(url)) continue;
       const sn = li.querySelector('.b_caption p, p');
       out.push({ title, url, snippet: sn ? (sn.innerText || '').trim().slice(0, 320) : '' });
       if (out.length >= ${RESULTS_MAX}) break;
@@ -74,7 +76,11 @@
   /* Engine order is EMPIRICAL (live-probed 2026-07-31 in real headless Chrome):
        · bing serves real results (10 anchors) — PRIMARY.
        · html.duckduckgo.com serves a duck-CAPTCHA (202) even to a real browser — not listed.
-       · duckduckgo.com (the JS app) is the second try; its extractor targets the data-testid DOM. */
+       · duckduckgo.com (the JS app) is the second try; its extractor targets the data-testid DOM.
+     ORDER IS NOT TRUST (live-found 2026-11-20): headless Bing geolocates the machine and can ignore the place in
+     the query (a PC read as Mexico City got hymn lyrics, then WhatsApp threads, for "plumbers Manchester book
+     online"). So "first non-empty wins" is now "first ON-TOPIC wins": search() runs every engine's rows through
+     searchquality.judgeRelevance, and an engine whose rows barely mention the query counts as dry. */
   const EXTRACT_DDG_MAIN = `(() => {
     const out = [];
     for (const row of document.querySelectorAll('[data-testid="result"], article[data-nrn]')) {
@@ -82,7 +88,8 @@
       if (!a) continue;
       const url = a.href || '';
       const title = (a.innerText || '').trim();
-      if (!/^https?:/.test(url) || !title) continue;
+      // an ad row wears the organic markup; its link bounces through duckduckgo.com/y.js (live 11-20: 3 of 12 rows)
+      if (!/^https?:/.test(url) || !title || ${AD_RE}.test(url)) continue;
       const sn = row.querySelector('[data-testid="result-snippet"]');
       out.push({ title, url, snippet: sn ? (sn.innerText || '').trim().slice(0, 320) : '' });
       if (out.length >= ${RESULTS_MAX}) break;
@@ -205,8 +212,10 @@
       });
     }
 
-    /* search(query, { signal, onLaunched }) -> { engine, results:[{title,url,snippet}] } — results:[] when every engine
-       is dry. Engines are tried in order inside ONE queue slot; first non-empty wins. onLaunched() fires once the
+    /* search(query, { signal, onLaunched }) -> { engine, results:[{title,url,snippet}], offTopic?:[engineId] } — results:[]
+       when every engine is dry. Engines are tried in order inside ONE queue slot; the first ON-TOPIC one wins (ads
+       dropped, then searchquality.judgeRelevance). When no engine passes, the engine with the most on-topic rows
+       answers with ONLY those rows (offTopic names the engines passed over); none at all -> results:[] + offTopic. onLaunched() fires once the
        browser has STARTED — at once for a warm one, else when its first page answers (a slow page counts: the browser
        is up) — so a caller can bound the start without ever cutting short a healthy browser's reading (review 10-14). */
     function search(query, opts) {
@@ -229,6 +238,8 @@
         // deliberately NOT unref'd: an operational wait must hold the event loop open (an unref'd
         // timer here let the whole test process drain and exit mid-poll); only the IDLE timer unrefs
         const sleepMs = (ms) => new Promise(res => setTimeout(res, ms));
+        const offTopic = [];                     // engines that answered, but not about this query
+        let best = { engine: '', rows: [] };     // the most on-topic rows any of them had
         for (const eng of ENGINES) {
           if (signal && signal.aborted) break;
           try {
@@ -246,9 +257,14 @@
               // an eval that errored (context destroyed mid-redirect) is a RETRY, not an empty page
               if (raw && raw.ok === false) continue;
               const val = raw && raw.value !== undefined ? raw.value : raw;
-              rows = Array.isArray(val) ? val.filter(r => r && r.url && r.title) : [];
+              rows = Quality.dropAds(Array.isArray(val) ? val.filter(r => r && r.url && r.title) : []);
             }
-            if (rows.length) { armIdle(); return { engine: eng.id, results: rows.slice(0, RESULTS_MAX) }; }
+            if (rows.length) {
+              const verdict = Quality.judgeRelevance(query, rows);
+              if (verdict.pass) { armIdle(); return offTopic.length ? { engine: eng.id, results: rows.slice(0, RESULTS_MAX), offTopic } : { engine: eng.id, results: rows.slice(0, RESULTS_MAX) }; }
+              offTopic.push(eng.id);
+              if (verdict.onTopic.length > best.rows.length) best = { engine: eng.id, rows: verdict.onTopic };
+            }
           } catch (e) {
             // the browser itself could not start: the next engine would only relaunch it — stop, and say so
             const lf = launchFailureOf(e);
@@ -267,7 +283,8 @@
           }
         }
         armIdle();
-        return { engine: '', results: [] };
+        if (best.rows.length) return { engine: best.engine, results: best.rows.slice(0, RESULTS_MAX), offTopic };
+        return offTopic.length ? { engine: '', results: [], offTopic } : { engine: '', results: [] };
       });
     }
 

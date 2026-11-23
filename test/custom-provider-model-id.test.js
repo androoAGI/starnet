@@ -50,13 +50,13 @@ function sidecarValidate(endpointFetch) {
     providerUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerRequiresKey: registry.providerRequiresKey,
     providerRequiresBaseUrl: registry.providerRequiresBaseUrl, providerRuntimeBaseUrl: (id, explicit) => String(explicit || ''),
     providerRuntimeKey: () => '', selectProvider: opts => factory.selectProvider({ ...opts, fetch: endpointFetch }),
-    noteKeyCheckFailure() {}, redact: s => s,
+    noteKeyCheckFailure() {}, redact: s => s, providerLabelOf: id => id, accountLabelOf: () => 'account 1',
     credStore: require('./helpers/credential-store-sandbox.js').sandboxStore({}),
     providerReadiness: () => ({ configured: false, unattendedReady: false }),
     providerVerification: require('../sidecar/provider-readiness.js').makeProviderReadiness({ now: () => 1000,
       digest: s => require('crypto').createHash('sha256').update(s).digest('hex') })
   };
-  const functions = ['cleanProviderKey', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderValidate'].map(n => functionSourceIn(sidecar, n)).join('\n');
+  const functions = ['cleanProviderKey', 'checkedWhere', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderValidate'].map(n => functionSourceIn(sidecar, n)).join('\n');
   const handle = new Function(...Object.keys(deps), functions + '\nreturn handleProviderValidate;')(...Object.values(deps));
   return async body => {
     let out = null;

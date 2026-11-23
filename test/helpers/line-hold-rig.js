@@ -102,6 +102,8 @@ function makeRig(o) {
   const put = r => { state = J.normalizeAll(JSON.parse(JSON.stringify(r.state))); return r.job ? J.get(state, r.job.id) : null; };   // saved, then read back
   rig.jobs = { start: x => { counts.start++; return put(J.start(state, x)); }, get: id => J.get(state, id),
     finish: (id, x) => { counts.finish++; return put(J.finish(state, id, x)); }, mark: (id, s) => put(J.mark(state, id, s)), all: () => state.jobs };
+  // the stage ledger's port (GitHub #191), as the host wires it: the same saved-then-read-back writer (o.stages false = a host of before it)
+  if (o.stages !== false) rig.jobs.stage = (id, s) => put(J.stage(state, id, s));
   if (o.hold !== false) rig.jobs.hold = (id, rev, c) => { counts.hold++; return put(J.checkpoint(state, id, rev, c)); };
   rig.day = { spent: () => 0, note: (l, usd) => notes.push(usd) };   // the day ledger the chain notes every paid stage into (a test may swap in the real one)
   rig.roster = new Map((o.agents || ['drafter', 'reviewer', 'publisher', 'fixer']).map(a => [a, { agentId: a }]));   // the crew the station knows (a resume refuses a deleted agent)
@@ -170,6 +172,7 @@ function makeRig(o) {
       start: x => host.mutate(st => J.start(st, x)),
       finish: (id, x) => { counts.finish++; return host.mutate(st => J.finish(st, id, x)); },
       get: id => J.get(host.jobs(), id), mark: (id, st) => host.mutate(x => J.mark(x, id, st)), all: () => host.jobs().jobs,
+      stage: (id, s) => host.mutate(st => J.stage(st, id, s)),
       hold: (id, rev, c) => { counts.hold++; return host.hold(id, rev, c); }
     });
     rig.day = { spent: l => host.ledger.spentToday(l), note: (l, usd) => { notes.push(usd); host.ledger.note(l, usd); } };

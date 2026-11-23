@@ -143,6 +143,22 @@
   function cleanBaseUrl(value) {
     return String(value || DEFAULT_BASE).trim().replace(/\/+$/, '');
   }
+  /* #190 A BASE URL WRITTEN THE SDK WAY. This adapter adds /messages and /models to a base that already ends in the API
+     version (https://api.anthropic.com/v1). Anthropic's SDKs and Claude Code read ANTHROPIC_BASE_URL as the ROOT and add
+     /v1/... themselves (https://api.anthropic.com, https://gateway.example/anthropic), and that variable reaches a station
+     started from a Claude Code session: every request then answered HTTP 404 and no key could be saved. Both forms work:
+       ends in a version (/v1)   used as written, nothing else is ever asked
+       a bare host               the SDK form first (base + /v1), the base as written if that path is not there
+       any other path            as written first (a gateway saved in this adapter's form), base + /v1 if that is not there
+     Only a 404 asks the other form, and the form that ANSWERED OK is kept for the process (rootFound), so a healthy
+     endpoint pays nothing. When neither form is there the first answer stands: an unknown model is a 404 too. */
+  const VERSIONED_BASE = /\/v\d+[a-z0-9]*$/i;
+  const BARE_HOST = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+$/i;
+  const rootFound = new Map();   // base as configured -> the root that answered
+  function rootCandidates(base) {
+    if (VERSIONED_BASE.test(base) || /[?#]/.test(base)) return [base];
+    return BARE_HOST.test(base) ? [base + '/v1', base] : [base, base + '/v1'];
+  }
   function headerBag(key, accept, betas) {
     const h = {
       'anthropic-version': ANTHROPIC_VERSION,
@@ -437,6 +453,26 @@
     if (!doFetch) throw new Error('anthropic provider requires fetch (Node 18+) or opts.fetch');
     const key = opts.key || '';
     const baseUrl = cleanBaseUrl(opts.baseUrl);
+    // #190: every request goes out through dial(), which finds the API root under this base (rootCandidates)
+    const roots = rootCandidates(baseUrl);
+    const askedOf = new WeakMap();   // an answer -> the URL(s) asked to get it, in order: the key check names them
+    const drop = r => { if (r && r.body && typeof r.body.cancel === 'function') Promise.resolve(r.body.cancel()).catch(e => failNote('providers.anthropic.root.drop', e)); };
+    async function dial(suffix, init) {
+      const settled = rootFound.get(baseUrl);
+      const first = (settled || roots[0]) + suffix;
+      const res = await doFetch(first, init);
+      askedOf.set(res, [first]);
+      if (settled || roots.length < 2) return res;
+      if (res.ok) { rootFound.set(baseUrl, roots[0]); return res; }
+      if (res.status !== 404) return res;
+      const second = roots[1] + suffix;
+      const other = await doFetch(second, init);
+      if (other.status === 404) { drop(other); askedOf.set(res, [first, second]); return res; }
+      askedOf.set(other, [first, second]);
+      if (other.ok) rootFound.set(baseUrl, roots[1]);
+      drop(res);
+      return other;
+    }
     // an explicit caller default only: an unknown window is 0, so a run's setup waits briefly for the real one
     const defaultContext = Number(opts.defaultContext || 0) || 0;
     // The composition root already resolves this (registry profile `defaultReasoningEffort: 'medium'` for
@@ -1043,7 +1079,7 @@
         // the streaming body (a connect expiry rejects as a `timeout`, a user-cancel as AbortError).
         const guard = timeouts.connectGuard(signal);
         try {
-          res = await doFetch(baseUrl + '/messages', {
+          res = await dial('/messages', {
             method: 'POST',
             headers: headerBag(key, null, betasFor(body)),
             body: wireJson(body),
@@ -1110,7 +1146,7 @@
       let res = null;
       try {
         if (own) { catalogStatus = 0; catalogError = null; }
-        res = await doFetch(baseUrl + '/models', { headers: headerBag(key, 'application/json') });
+        res = await dial('/models', { headers: headerBag(key, 'application/json') });
         if (!res.ok) { if (own) catalogStatus = Number(res.status) || 0; return []; }
         const j = await res.json();
         const raw = Array.isArray(j.data) ? j.data : (Array.isArray(j.models) ? j.models : []);
@@ -1177,9 +1213,13 @@
       return 'none';
     }
 
-    function verifyCredential(o) {
-      return provider.verifyResponse(doFetch, baseUrl + '/models', { headers: headerBag(key, 'application/json'), signal: o && o.signal },
+    // `asked` on the result: the URL(s) this check asked, so a refusal can say where it went (#190)
+    async function verifyCredential(o) {
+      let mine = [(rootFound.get(baseUrl) || roots[0]) + '/models'];   // what a request that never got an answer was sent to
+      const viaRoot = async (url, init) => { const res = await dial('/models', init); mine = askedOf.get(res) || mine; return res; };
+      const result = await provider.verifyResponse(viaRoot, baseUrl + '/models', { headers: headerBag(key, 'application/json'), signal: o && o.signal },
         j => (Array.isArray(j.data) ? j.data : []).map(normalizeModel).filter(Boolean), !!key, classifyApiError);
+      return Object.assign(result, { asked: mine });
     }
     /* WHERE A READ CAN LAND AFTER A HISTORY EDIT (W2.1, history-edit.js readFloor): every request this adapter caches
        carries explicit breakpoints (buildBody: the static prefix, the sliding tail, and with cache TTL 'mixed' the end of
@@ -1199,5 +1239,5 @@
     return { stream, listModels, verifyCredential, warmCatalog, catalogHttpStatus, catalogFetchError, contextLimit, outputLimit, priceOf, supportsTools, reasoningEfforts, bindsThinking, effortAsSent, cacheAnchors, nativeDefer, deferredToolsKey, prefixFold };
   }
 
-  return { makeAnthropicProvider, _internals: { messagesToAnthropic, toAnthropicTools, normalizeUsage, normalizeModel, cleanBaseUrl, headerBag, firstUnbound, deferRefused } };
+  return { makeAnthropicProvider, _internals: { messagesToAnthropic, toAnthropicTools, normalizeUsage, normalizeModel, cleanBaseUrl, rootCandidates, rootFound, headerBag, firstUnbound, deferRefused } };
 });

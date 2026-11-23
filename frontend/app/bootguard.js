@@ -47,7 +47,7 @@
   const state = {
     uncaught: 0, rejections: 0, scriptFailures: 0,
     errors: [], rejected: [], scripts: [], where: [],
-    missing: [], checked: false, fired: false, startedAt: Date.now(),
+    missing: [], checked: false, fired: false, loadedAll: false, startedAt: Date.now(),
     // shared/ catalog retry ledger — see header (4). attempts counts retries scheduled since page load;
     // pending is the retry currently in flight (verify() defers the banner while one is); recovered marks a
     // retry that loaded, after which the page reloads once so every dependent module binds the real catalog.
@@ -441,6 +441,12 @@
     const reloadBtn = doc.createElement('button'); reloadBtn.type = 'button'; reloadBtn.className = 'btn-xl bgf-reload'; reloadBtn.textContent = '⟳ RELOAD';
     reloadBtn.onclick = () => { try { root.location.reload(); } catch (_) {} };
     acts.appendChild(copyBtn); if (!old) acts.appendChild(reloadBtn);   // RELOAD cannot update a web engine
+    if (old && state.loadedAll) {
+      lead.textContent += ' every part of StarNet loaded, so you can carry on: most of it works, but some windows (like setup’s model picker) may not until you update.';
+      const goBtn = doc.createElement('button'); goBtn.type = 'button'; goBtn.className = 'btn bgf-continue'; goBtn.textContent = '▸ CONTINUE ANYWAY';
+      goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} };
+      acts.appendChild(goBtn);
+    }
     card.appendChild(head); card.appendChild(lead); card.appendChild(list); card.appendChild(pre); card.appendChild(acts);
     wrap.appendChild(card);
     doc.body.appendChild(wrap);
@@ -486,7 +492,11 @@
       // id'"): a WebKit without the floor's APIs can load every script and then fail at the first one it lacks. Setup's
       // model picker is a <dialog>: without showModal it never opens, and an engine that has no <dialog> at all draws
       // its contents inline, where "Use this model ID" does nothing. The banner names the real cause instead.
-      if (check() && !belowFloor()) { sendReport(); return; }
+      const loaded = check();
+      if (loaded && !belowFloor()) { sendReport(); return; }
+      // every module ran on an engine below the floor: most of StarNet works (it did in 0.15.4), so the banner says why and
+      // lets the Commander carry on instead of blocking a station that runs (audit 11-22)
+      state.loadedAll = !!loaded;
       // a shared/ retry is still in flight: hold the banner until it loads (→ reload) or gives up (→ render).
       if (state.retry.pending && !state.retry.exhausted) { state.retry.deferred = true; return; }
       render();
