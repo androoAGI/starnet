@@ -115,7 +115,9 @@
     const prog = bareProgram(tokens[0].value).replace(/^[({]+/, '');
     const val = function (i) { return String(tokens[i].value); };
     const unquoted = function (i) { return String(tokens[i].raw).replace(/"[^"]*"|'[^']*'/g, ''); };
-    const next = function (i, role, unlessFile) { if (tokens[i + 1] && !(unlessFile && /(?:^|=)@/.test(val(i + 1)))) roles[i + 1] = role; };
+    // unlessFile: curl and gh read a FILE where a value holds an @ (`-d @body.json`, `--data-urlencode name@file`, `-F k=@file`),
+    // so such a value stays a path
+    const next = function (i, role, unlessFile) { if (tokens[i + 1] && !(unlessFile && /@/.test(val(i + 1)))) roles[i + 1] = role; };
     if (TEXT_HEADS.has(prog)) {
       for (let i = 1; i < tokens.length; i++) { if (/[<>]/.test(unquoted(i))) break; roles[i] = 'text'; }
     } else if (INLINE_EVAL_HEAD_RE.test(prog)) {
@@ -133,7 +135,8 @@
         break;
       }
     } else if (PATTERN_TOOLS.has(prog)) {
-      let got = false;
+      // `rg --files <dir>` and `ag -g <name> <dir>` search for no text: their first plain word is a folder
+      let got = tokens.some(function (t, n) { return n > 0 && (/^--(?:files|type-list)$/.test(String(t.value)) || ((prog === 'ag' || prog === 'ack') && String(t.value) === '-g')); });
       for (let i = 1; i < tokens.length; i++) {
         const v = val(i);
         if (prog === 'findstr') {
@@ -204,10 +207,15 @@
       if (role === 'code') {
         blank(paths, t); blank(dots, t);
         for (const i of [0, 1]) { const m = FLOOR_RULES[i].re.exec(raw); if (m) return fail(i, shown(raw, m) + ' in inline code'); }
-        if (!posix) { const v = codeBackslash(raw, cwds, ctx); if (v) return fail(v.row, v.resolved); }
+        // as written, and as the language reads it: in a JS or Python string `\\` is one backslash, so `'\\Users\\dev\\x'` is the
+        // path \Users\dev\x and `'\\\\server\\share'` is \\server\share
+        if (!posix) {
+          const v = codeBackslash(raw, cwds, ctx) || codeBackslash(raw.replace(/\\\\/g, '\\'), cwds, ctx);
+          if (v) return fail(v.row, v.resolved);
+        }
         continue;
       }
-      const pieces = String(t.value).split(/[=<>,;()]+/).filter(function (p) { return p.split(/[\\/]/).includes('..'); });
+      const pieces = String(t.value).split(/[=<>,;()@]+/).filter(function (p) { return p.split(/[\\/]/).includes('..'); });
       if (!pieces.length) continue;
       if (!cwds || !roots.length) return fail(0, 'the folder this command runs in is not known' + (step.at.why ? ' (' + step.at.why + ')' : '') + ', so where `' + clip(String(t.value), 60) + '` lands cannot be read');
       for (const piece of pieces) {
@@ -220,8 +228,9 @@
       blank(dots, t);   // every `..` in this word lands inside the folders this run may use
     }
     // `\"` is an escaped quote to the program that reads it; only the whole word "\" is the drive root. A redirection target is a
-    // path whatever it is glued to.
-    const prepare = function (s) { return s.replace(/(^|[\s=(])"\\"(?=$|[\s&|<>)])/g, '$1 \\ ').replace(/\\"/g, '_"').replace(/([<>])(?=\S)/g, '$1 '); };
+    // path whatever it is glued to, and so is what follows an @ (curl's `-d @file`, `-F f=@file`: the old text check had no
+    // row for it, so `curl -d @C:\Users\me\secret.txt` passed the floor).
+    const prepare = function (s) { return s.replace(/(^|[\s=(])"\\"(?=$|[\s&|<>)])/g, '$1 \\ ').replace(/\\"/g, '_"').replace(/([<>@])(?=\S)/g, '$1 '); };
     const dotText = prepare(dots.join('')), pathText = prepare(paths.join(''));
     const dm = DOTDOT_WORD_RE.exec(dotText);
     if (dm) return fail(0, shown(dotText, dm));
