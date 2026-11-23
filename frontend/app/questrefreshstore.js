@@ -206,9 +206,11 @@ const QuestRefreshStore = (() => {
     if (t.length < 4) return { ok: false, started: false, error: 'say the goal in a few words' };
     let out = { ok: false, started: false, error: 'could not save the goal' };
     try {
-      const res = await fetch('/api/quests/refresh/goal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
-      const j = await res.json().catch(() => null);
-      out = j && typeof j === 'object' ? { ok: !!j.ok, started: !!j.started, error: j.error || '' } : out;
+      // the shared JSON exchange (deadline, token, honest refusal wording), never a bare fetch (fetch-truth ratchet)
+      if (typeof Harness === 'undefined' || !Harness.api || !Harness.api.post) throw new Error('no station');
+      const r = await Harness.api.post('/api/quests/refresh/goal', { text: t });
+      const j = r && r.j;
+      out = j && typeof j === 'object' ? { ok: !!(r.ok && j.ok), started: !!j.started, error: j.error || (r.ok ? '' : Harness.api.why(r)) } : out;
     } catch (_) { out = { ok: false, started: false, error: 'could not reach the station' }; }
     if (out.ok) {
       try {

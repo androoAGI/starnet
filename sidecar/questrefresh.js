@@ -231,11 +231,11 @@
       lines.push('QUESTS THE COMMANDER DISMISSED FOREVER (never re-propose): ' + denied.slice(-20).join('; '));
     }
     // quest plan Phase 5: WHY they said no — the signal that makes tomorrow's slate sharper than today's
-    const rejected = (Array.isArray(ctx.rejected) ? ctx.rejected : []).filter(r => r && str(r.title).trim() && REJECT_MEANING[r.reason]);
+    const rejected = (Array.isArray(ctx.rejected) ? ctx.rejected : []).filter(r => r && str(r.title).trim() && REJECT_MEANING[r.why]);
     if (rejected.length) {
       lines.push('');
       lines.push('WHAT THE COMMANDER TURNED DOWN, AND WHY (learn from it — this is their direct feedback):');
-      for (const r of rejected.slice(-20)) lines.push('• "' + str(r.title).trim() + '" — ' + REJECT_MEANING[r.reason]);
+      for (const r of rejected.slice(-20)) lines.push('• "' + str(r.title).trim() + '" — ' + REJECT_MEANING[r.why]);
     }
     lines.push('');
     lines.push('HARD CONSTRAINTS:');
@@ -314,7 +314,7 @@
     const seenTitles = (Array.isArray(opts.openTitles) ? opts.openTitles : []).map(norm).filter(Boolean);
     const denied = (Array.isArray(opts.deniedTitles) ? opts.deniedTitles : []).map(norm).filter(Boolean);
     const planningGoal = PLAN_ARTIFACT_RE.test(str(opts.goalText)) || PLANNING_GOAL_RE.test(str(opts.goalText));
-    const rejectedTitles = (Array.isArray(opts.rejected) ? opts.rejected : []).filter(r => r && r.reason === 'wrong_direction').map(r => norm(r.title)).filter(Boolean);
+    const rejectedTitles = (Array.isArray(opts.rejected) ? opts.rejected : []).filter(r => r && r.why === 'wrong_direction').map(r => norm(r.title)).filter(Boolean);
     const bannedWords = rejectedShapeWords(opts.rejected, opts.goalText);
     const quests = [];
     for (const block of blocks) {
@@ -382,7 +382,7 @@
     const goal = questWords(goalText);
     const seen = new Map();
     for (const r of (Array.isArray(rejected) ? rejected : [])) {
-      if (!r || r.reason !== 'wrong_direction') continue;
+      if (!r || r.why !== 'wrong_direction') continue;
       for (const w of questWords(r.title)) if (!goal.has(w)) seen.set(w, (seen.get(w) || 0) + 1);
     }
     return Array.from(seen).filter(([, n]) => n >= 2).map(([w]) => w);

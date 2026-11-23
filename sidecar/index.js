@@ -12934,7 +12934,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       openQuests: open.map(q => ({ title: q.title })).concat(QuestRefresh.pendingQuests(questRefreshState).map(q => ({ title: q.title }))),
       completedQuests: completed.map(q => ({ title: q.title })),
       deniedTitles: rec.deniedTitles,
-      rejected: questStore.list().filter(q => q.status === 'dismissed' && q.dismissReason).sort((a, b) => (a.dismissedAt || 0) - (b.dismissedAt || 0)).slice(-20).map(q => ({ title: q.title, reason: q.dismissReason })),   // quest plan Phase 5: what the Commander turned down, and why
+      rejected: questStore.list().filter(q => q.status === 'dismissed' && q.dismissReason).sort((a, b) => (a.dismissedAt || 0) - (b.dismissedAt || 0)).slice(-20).map(q => ({ title: q.title, why: q.dismissReason })),   // quest plan Phase 5: what the Commander turned down, and why
       propKeys: QUESTREFRESH_PROP_KEYS
     });
     // COLD-STATE HONESTY: a station that knows nothing yet has nothing to ground a quest in. Skip the model

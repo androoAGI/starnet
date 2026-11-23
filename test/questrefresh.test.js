@@ -156,10 +156,10 @@ A.eq(R.parse('QUEST: No why\nCONTRACT: attest', { propKeys: PROPS }).quests.leng
 /* ---------- quest plan Phase 5 (2026-11-23): why the Commander said no reaches every refresh ---------- */
 {
   const rejected = [
-    { title: 'Write a LinkedIn post about the launch', reason: 'wrong_direction' },
-    { title: 'Schedule LinkedIn posts for the week', reason: 'wrong_direction' },
-    { title: 'Comment on ten LinkedIn threads', reason: 'wrong_direction' },
-    { title: 'Rebuild the whole website', reason: 'too_big' }
+    { title: 'Write a LinkedIn post about the launch', why: 'wrong_direction' },
+    { title: 'Schedule LinkedIn posts for the week', why: 'wrong_direction' },
+    { title: 'Comment on ten LinkedIn threads', why: 'wrong_direction' },
+    { title: 'Rebuild the whole website', why: 'too_big' }
   ];
   const one = (title, extra) => R.parse(['QUEST: ' + title, 'REWARD: a real result', 'CONTRACT: attest', 'WHY: grow the channel with research'].join('\n'),
     Object.assign({ propKeys: PROPS, grounding: 'grow the channel with research', rejected }, extra || {})).quests.map(q => q.title);
