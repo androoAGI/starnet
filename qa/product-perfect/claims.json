@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "df849d7135779849a0446c81517250c4f4e45efd",
+    "sourceCommit": "1d9b3539e982ea88d77b817732e8735d752fec91",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -158,8 +158,8 @@
       },
       {
         "path": "frontend/app/agentid.js",
-        "bytes": 4177,
-        "sha256": "70fbbcf5f7d5737becb3339a2a7c7ef63acbae5a14d2e2b9c93282413722237f"
+        "bytes": 4193,
+        "sha256": "a154a0d9b09d96d10a9a29db80f2e352351909f5298351789290a65c4e2076a9"
       },
       {
         "path": "frontend/app/agentportraits.js",
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 526131,
-        "sha256": "9930a510639baf6916e64264a9a04b13e051ccbcf9e557ca16a84f5299c655e3"
+        "bytes": 526639,
+        "sha256": "52da2a322db035c8873d361a3eea3a878a23cea244ab62324ab5162ed6733af0"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 122505,
-        "sha256": "885035ceecfca378a6a4241a3f92e08af99b58843a6f9b424284aefdd1584511"
+        "bytes": 123339,
+        "sha256": "e16cc8067f14a81327a2ffbe8c6750371c308dbc6afa5ca932a6166f3e03f5f7"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -583,8 +583,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 170038,
-        "sha256": "1714454446778c867fcc8a782ada4b26f6e4216f70c6547d2ee0b50ed9073896"
+        "bytes": 170069,
+        "sha256": "73f9b1100b9a1e6c0ece498ece9e4cca6a5d74194b465dc14f1f77d42cf21cdf"
       },
       {
         "path": "frontend/app/hint.js",
@@ -738,8 +738,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 58925,
-        "sha256": "f6e959e4874b2fcb0d44cd34a46b27bce4663e2b9cbfed51ce79d1d616ed80c1"
+        "bytes": 58981,
+        "sha256": "d357a1fa2ee7444390645b5d6d9891ef0b199ada17496cca1077287253f66a31"
       },
       {
         "path": "frontend/app/modelpicker.js",
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 8272,
-        "sha256": "09e7caa848e8796312f1d752a917775edada0f0acf891b526480631c82de7d3a"
+        "bytes": 8287,
+        "sha256": "a3211c62e3c38675488cc13d1107c8953d797b405e06b55a47a37c2fd6e59722"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -943,8 +943,8 @@
       },
       {
         "path": "frontend/app/provider-registry.js",
-        "bytes": 34595,
-        "sha256": "e314531d173e8cbc14963670e792e8c52533a57a9b8113eda7a1a13f17793316"
+        "bytes": 37193,
+        "sha256": "32fd4c1cebe688e958d4d9456a48a537ec7e14f9b73170be29df441d359194d8"
       },
       {
         "path": "frontend/app/qr.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1018254,
-        "sha256": "9e43afa2238d1a357c9b60768493bf2ae5fb79e6e823f0efd446101042812895"
+        "bytes": 1018779,
+        "sha256": "2dda935a75ad47694464084f83f4383bb521d2bbad04fc86fa40f90934617c74"
       },
       {
         "path": "frontend/app/steering-message.js",
@@ -1473,8 +1473,8 @@
       },
       {
         "path": "frontend/app/windows/messaging.js",
-        "bytes": 64588,
-        "sha256": "8aebba8c10188a16ccdfb9c94cf6674c537d19dc4bfae144f419a028e76c002d"
+        "bytes": 64619,
+        "sha256": "016d5929a1dc837a5b3a73bf2fbc705868a9a17e1ae6534cf97636aaf05be112"
       },
       {
         "path": "frontend/app/windows/outbox.js",
@@ -1928,8 +1928,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102228,
-        "sha256": "19e8b7c7e80241c9790819d521a30e2c6cc4eca956e1e010845249fb6a567d57"
+        "bytes": 102333,
+        "sha256": "a709f97bf7fbf5b26dc79ee5c22a9bade6a6d635c8c5b3e2f58df211d23de80b"
       },
       {
         "path": "frontend/js/arcade.js",
