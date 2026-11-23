@@ -349,7 +349,7 @@
       if (v.h > span) continue;
       const ax = R.x1 + ((W - v.w) >> 1), ay = y0 + Math.max(0, (span - v.h) >> 1);
       const tries = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [-3, 0], [3, 0], [-4, 0], [4, 0], [-2, 1], [2, 1], [-2, -1], [2, -1], [-5, 0], [5, 0], [-5, 1], [5, 1]];
-      for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h }; break; }
+      for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v }; break; }
       if (hero) break;
     }
     layLanes(hero);
@@ -378,6 +378,7 @@
       return g;
     };
     const queue = vs(recipe.fill), target = recipe.density || 0.26, used = new Set();
+    if (hero) used.add(hero.v);   // the hero stands once: quarters got its rest corner twice, guitar and all, a few tiles apart
     let turn = seed % Math.max(1, queue.length);
     let again = area < 300 ? 0 : 3, spare = 0;
     const SPARE = vs(['grove', 'reading_pair', 'coffee_point']);
@@ -395,6 +396,23 @@
       const t = recipe.must.needs[0], sp = S.spec(t);
       for (let y = R.y1; sp && !mustDone && y + sp.h - 1 <= R.y2; y++) for (let x = R.x1; !mustDone && x + sp.w - 1 <= R.x2; x++) if (!blocks(sp, x, y)) mustDone = add(t, x, y, 0);
     }
+    /* WALL GROUPS STAND AGAINST THE BACK WALL (2026-11-22, Andrew: "it makes everything ugly"). A bar, a row of lockers, a vending
+       machine and a fridge are tall pieces drawn face-on, and the only wall this view shows behind a piece is the north one. The
+       fill below works from the largest empty floor, which is never the back row, so nearly every wall group went to the FRONT
+       wall: a vending machine standing in open floor with its back to nothing, while two thirds of the back wall stayed bare.
+       So they take the back wall first, from each corner inward, a pairing group with its twin across the room. */
+    for (const v of queue) {
+      if (!v.wall || used.has(v)) continue;
+      let stood = false;
+      for (let k = 0; k <= W - v.w - 2 && !stood; k++) for (const [x, east] of [[R.x1 + 1 + k, false], [R.x2 - k - v.w, true]]) {
+        // (a clear tile either side of the centre piece: a fridge hard against the whiteboard hides its edge)
+        if ((centre.length && x + v.w - 1 >= spanL - 1 && x <= spanR + 1) || !clearsNorthDoor(x, v.w) || !placeSet(east ? mirrored(v) : v, x, R.y1)) continue;
+        stood = true; used.add(v);
+        const mx = R.x1 + R.x2 - (x + v.w - 1);
+        if (v.pair && Math.abs(mx - x) >= v.w && clearsNorthDoor(mx, v.w)) placeSet(east ? v : mirrored(v), mx, R.y1);
+        break;
+      }
+    }
     for (let round = 0; round < (area >= 300 ? 48 : 24) && coverage() < target; round++) {
       const rect = largestRect(gridNow(), W, H);
       if ((!rect || rect.area < 6) && area >= 300 && pad === 2 && coverage() < target * 0.75) { pad = 1; skip.clear(); used.clear(); again = 1; continue; }
@@ -406,12 +424,13 @@
       let pick = null;
       for (let k = 0; k < queue.length; k++) {
         const v = queue[(turn + k) % queue.length];
-        if (v.w > rect.w || v.h > rect.h || (used.has(v) && !v.repeat) || (v.wall && !onWallRow && !onFront)) continue;
+        if (v.w > rect.w || v.h > rect.h || (used.has(v) && !v.repeat) || v.wall) continue;   // a wall group had its turn on the back wall: here it stood a row or two off it
         pick = v; turn = (turn + k + 1) % queue.length; break;
       }
       if (!pick && again > 0) { again--; used.clear(); continue; }
       if (!pick && area >= 300 && pad === 2 && coverage() < target * 0.75) { pad = 1; skip.clear(); used.clear(); again = 1; continue; }
-      if (!pick && area >= 300 && spare < 4) for (const v of SPARE) if (v.w <= rect.w && v.h <= rect.h && (!v.wall || onWallRow || onFront)) { pick = v; spare++; break; }
+      // (a small room too, twice: with its wall groups on the back wall, a gym's whole front half stood bare)
+      if (!pick && spare < (area >= 300 ? 4 : 2)) for (const v of SPARE) if (v.w <= rect.w && v.h <= rect.h && !v.wall) { pick = v; spare++; break; }
       if (!pick) { block(X0, Y0, rect); continue; }
       const ax = X0 + ((rect.w - pick.w) >> 1), ay = pick.wall ? (onWallRow ? Y0 : Y0 + rect.h - pick.h) : Y0 + ((rect.h - pick.h) >> 1);
       const onLeft = ax + pick.w / 2 < R.x1 + W / 2;
@@ -425,20 +444,26 @@
     const emit = S.EMIT || {};
     const lights = () => { const out = []; for (const p of c.placed) if (emit[p.t]) out.push({ x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2 }); for (const p of c.existing || []) if (emit[p.t]) out.push({ x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2 }); return out; };
     const lampSp = S.spec('arc_floorlight'), lamps = Math.max(2, Math.round(area / 55));
-    if (lampSp) for (let n = 0; n < lamps; n++) {
+    // (2026-11-22: in PAIRS, mirrored across the room. One at a time, each in the darkest spot left, they landed anywhere: beside one
+    // chair of six, under a table's end. A lamp either side of the room reads as lighting; a lone one reads as something dropped.)
+    if (lampSp) for (let n = 0; n < lamps; n += 2) {
       const have = lights();
-      let best = null;
-      for (let y = R.y1 + 1; y <= R.y2 - 1; y++) for (let x = R.x1 + 1; x <= R.x2 - 1; x++) {
+      const okAt = (x, y) => {
         const k = tileKey(x, y);
-        if (occ.has(k) || lane.has(k) || !freeOf(lampSp, x, y)) continue;
-        let near = false;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = occ.get(tileKey(x + dx, y + dy)); if (o && o !== 'flat') near = true; }
-        if (!near) continue;
-        const d = have.length ? Math.min(...have.map(h => Math.hypot(h.x - x - 0.5, h.y - y - 0.5))) : 99;
-        if (!best || d > best.d) best = { x, y, d };
+        if (occ.has(k) || lane.has(k) || !freeOf(lampSp, x, y)) return false;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = occ.get(tileKey(x + dx, y + dy)); if (o && o !== 'flat') return true; }
+        return false;
+      };
+      const far = (x, y) => have.length ? Math.min(...have.map(h => Math.hypot(h.x - x - 0.5, h.y - y - 0.5))) : 99;
+      let best = null;
+      for (let y = R.y1 + 1; y <= R.y2 - 1; y++) for (let x = R.x1 + 1; x < R.x1 + R.x2 - x; x++) {
+        const mx = R.x1 + R.x2 - x;
+        if (mx - x < 4 || !okAt(x, y) || !okAt(mx, y)) continue;
+        const d = Math.min(far(x, y), far(mx, y));
+        if (!best || d > best.d) best = { x, mx, y, d };
       }
       if (!best || best.d < 5) break;
-      add('arc_floorlight', best.x, best.y, 0);
+      add('arc_floorlight', best.x, best.y, 0); add('arc_floorlight', best.mx, best.y, 0);
     }
     // ---- the inlay: the hero stands on its own field of another floor, one tile proud of it. A one-tile ring and door runners were
     // tried first: once a palette's accent could actually be seen they read as hazard tape
@@ -448,7 +473,7 @@
       for (let y = hero.y - 1; y <= hero.y + hero.h; y++) for (let x = hero.x - 1; x <= hero.x + hero.w; x++) if (x >= R.x1 && x <= R.x2 && y >= R.y1 && y <= R.y2) list.push([x, y]);
       if (list.length) paint.push({ style: recipe.accent, tiles: list });
     }
-    return { hero, paint, added: c.placed.length - placedBefore };
+    return { hero: hero ? { x: hero.x, y: hero.y, w: hero.w, h: hero.h } : null, paint, added: c.placed.length - placedBefore };
   }
 
   /* ---------- CRITIQUE ---------- */

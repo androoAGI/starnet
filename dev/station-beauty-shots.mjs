@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { launchChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
+import { launchChrome, connectCDP, evalJS, sleep, capture } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp } from '../scripts/lib/seed.mjs';
 
 const args = process.argv.slice(2);
@@ -71,6 +71,7 @@ try {
       writeFileSync(join(OUT, sc.name + '-' + label + '.png'), Buffer.from(png.split(',')[1], 'base64'));
     };
     await shoot('station', 'World.renderStill(2400, { noBodies: true })');
+    if (sc.live) await capture(cdp, OUT, sc.name + '-live');   // the stage itself, as the frame loop draws it
     const props = await evalJS(cdp, `window.__beautySt.props().map(p => ({ id: p.id, t: p.t, x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, r: p.r || 0, room: window.__beautySt.roomAt(p.x, p.y) }))`);
     for (const rm of built.rooms) {
       if (rm.kind === 'corridor' && !sc.halls) continue;
