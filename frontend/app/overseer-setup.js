@@ -21,7 +21,7 @@ window.OverseerSetup = (() => {
       : provider === 'claude-cli' ? 'Sign in with your Claude subscription, then choose a model.'
       : provider === 'custom' ? 'Enter your endpoint, then choose or enter a model ID.'
       : provider === 'openai' ? 'Sign in with ChatGPT or add an OpenAI API key.'
-      : ['grok','kimi','codex'].includes(provider) ? 'Sign in, then choose a model from your account.'
+      : ['grok','kimi','codex','gemini-oauth'].includes(provider) ? 'Sign in, then choose a model from your account.'
       : 'Add your provider’s API key, then choose a model.';
     const logo = el('ov-connection-logo');
     if (logo) {

@@ -9,6 +9,9 @@
   'use strict';
   // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
   const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
+  // CODE ASSIST MODE (opts.codeAssist): the same GenerateContent body, sent to Google's Code Assist backend for a Google
+  // sign-in (GEMINI OAUTH) instead of the public API for a key — see code-assist.js. Node-only, like wireJson.
+  const codeAssistLib = (typeof require === 'function') ? require('./code-assist.js') : null;
 
   const classifyApiError = errorClass.classifyApiError;
   const timeouts = provider.timeouts;
@@ -266,7 +269,19 @@
     const doFetch = opts.fetch || (typeof fetch !== 'undefined' ? fetch : null);
     if (!doFetch) throw new Error('gemini provider requires fetch (Node 18+) or opts.fetch');
     const key = opts.key || '';
-    const baseUrl = cleanBaseUrl(opts.baseUrl);
+    /* opts.codeAssist = { token, projectId?, resolveProject?, sessionId? } — a Google sign-in, not a key. Requests go to
+       cloudcode-pa v1internal:streamGenerateContent with the bearer token, wrapped {model, project, user_prompt_id,
+       request}; each SSE frame arrives wrapped {response:{…}}. The project comes from the stored sign-in, else ONE
+       resolveProject() (code-assist.js setupUser) before the first request. The model roster is code-assist.js MODELS
+       (the backend publishes none), and a subscription call is never priced per token (priceOf null, like codex). */
+    const ca = (opts.codeAssist && codeAssistLib) ? opts.codeAssist : null;
+    let caProject = ca ? String(ca.projectId || '') : '';
+    let caPromptSeq = 0;
+    const baseUrl = ca ? codeAssistLib.ENDPOINT : cleanBaseUrl(opts.baseUrl);
+    async function ensureCaProject() {
+      if (!ca || caProject || typeof ca.resolveProject !== 'function') return;
+      caProject = String((await ca.resolveProject()) || '');
+    }
     const defaultContext = Number(opts.defaultContext || 0) || 0;
     // The composition root has resolved this and handed it here since the seam existed; the adapter ignored it.
     const defaultEffort = normalizeGeminiEffort(opts.reasoningEffort || 'medium');
@@ -365,7 +380,7 @@
       maybeRewarmCatalog();
       const body = buildBody(req);
       let res;
-      try { res = await requestWithRetry(req.model, body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length)); }
+      try { await ensureCaProject(); res = await requestWithRetry(req.model, body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length)); }
       catch (e) { if (isAbort(e, req.signal)) return; throw e; }
       const reader = timeouts.idleGuardedReader(res.body.getReader(), { signal: req.signal, url: res.url || baseUrl });
       const dec = new TextDecoder();
@@ -467,7 +482,7 @@
             const p = parseLine(line);
             if (!p) continue;
             if (p.done) { sawSentinel = true; break; }
-            yield* emitFrom(p.json);
+            yield* emitFrom(ca ? codeAssistLib.unwrapResponse(p.json) : p.json);
           }
         }
         if (!sawSentinel) {
@@ -475,7 +490,7 @@
           if (buf.trim()) {
             const p = parseLine(buf);
             if (p && p.done) sawSentinel = true;
-            else if (p && p.json) yield* emitFrom(p.json);
+            else if (p && p.json) yield* emitFrom(ca ? codeAssistLib.unwrapResponse(p.json) : p.json);
           }
         }
         // STREAM-END TRUTH (truthful-telemetry law): always emit exactly ONE terminal event, and say honestly
@@ -501,12 +516,19 @@
         // the streaming body (a connect expiry rejects as a `timeout`, a user-cancel as AbortError).
         const guard = timeouts.connectGuard(signal);
         try {
-          res = await doFetch(baseUrl + '/' + modelPath(model) + ':streamGenerateContent?alt=sse', {
-            method: 'POST',
-            headers: headerBag(key),
-            body: wireJson(body),
-            signal: guard.signal
-          });
+          res = ca
+            ? await doFetch(codeAssistLib.methodUrl('streamGenerateContent') + '?alt=sse', {
+              method: 'POST',
+              headers: Object.assign(codeAssistLib.headers(ca.token, stripModelPrefix(model)), { Accept: 'text/event-stream' }),
+              body: wireJson(codeAssistLib.wrapRequest(stripModelPrefix(model), caProject, body, (ca.sessionId || 'starnet') + '########' + (++caPromptSeq))),
+              signal: guard.signal
+            })
+            : await doFetch(baseUrl + '/' + modelPath(model) + ':streamGenerateContent?alt=sse', {
+              method: 'POST',
+              headers: headerBag(key),
+              body: wireJson(body),
+              signal: guard.signal
+            });
         } catch (e) {
           if (isAbort(e, signal)) throw e;
           provider.runtime.stampRequestHost(e, baseUrl);   // a TLS/socket cause names no host: say which one we dialled
@@ -528,7 +550,8 @@
         const errBody = eb.parsed ? eb.data : null;
         let detail = eb.parsed ? ((errBody && errBody.error && (errBody.error.message || errBody.error.status || errBody.error.code)) || JSON.stringify(errBody)) : (res.statusText || '');
         if (eb.stalled) detail += ' (error body did not finish)';
-        const err = new Error('gemini http ' + res.status + ' - ' + detail);
+        // a Google sign-in's failures sign as 'gemini oauth http …' so the page's door lands on the GEMINI (GOOGLE) card
+        const err = new Error((ca ? 'gemini oauth' : 'gemini') + ' http ' + res.status + ' - ' + detail);
         err.status = res.status;
         err.headers = res.headers;
         /* KEEP THE PROVIDER'S ERROR BODY (same law as codex.js). The message above keeps only error.message, but the
@@ -564,6 +587,8 @@
     }
     // Every /models page, read live. [] on any failure.
     async function fetchList() {
+      // Code Assist publishes no model list: the roster Gemini CLI itself runs (code-assist.js MODELS).
+      if (ca) return codeAssistLib.MODELS.map(m => normalizeModel({ name: m.id, displayName: m.name, inputTokenLimit: m.context_length })).filter(Boolean);
       try {
         const models = new Map(), seenTokens = new Set();
         let pageToken = '';
@@ -622,7 +647,7 @@
     // which silently disabled the per-run spend ceiling and the day/global pools (loop.js only stops when
     // spentUsd crosses the cap). Resolved off the dated list-rate table, independent of catalog warm state so
     // the cap works from the first turn; an unrecognized model still returns null and stays 'unpriced'.
-    function priceOf(id) { return prices.priceOf('gemini', routedToNative(id)); }
+    function priceOf(id) { return ca ? null : prices.priceOf('gemini', routedToNative(id)); }   // a Google sign-in: flat-rate, no per-token price
     // the catalog's max output for this model (provider.js outputLimit: outputTokenLimit); 0 = not known yet
     function outputLimit(id) { const m = findModel(id); return (m && Number(m.max_completion_tokens)) || 0; }
     function supportsTools(id) { const m = findModel(id); return m ? m.supportsTools : true; }
@@ -642,7 +667,21 @@
       return cfg.thinkingBudget === 0 ? 'none' : effortFor(String(id || '').toLowerCase(), perRequest);
     }
 
-    function verifyCredential(o) {
+    async function verifyCredential(o) {
+      // A Google sign-in is proven by Code Assist answering for it: the project setup either names a project or carries
+      // Google's own refusal, which is returned as the reason (never a guess).
+      if (ca) {
+        try {
+          if (typeof ca.resolveProject === 'function') caProject = '';   // ask Google afresh, not the stored answer
+          await ensureCaProject();
+          if (!caProject) return { ok: false, credentialVerified: false, status: 'unverified', reachable: true, error: 'Google named no project for this account' };
+          return { ok: true, credentialVerified: true, status: 'verified', reachable: true, models: await fetchList() };
+        } catch (e) {
+          const rejected = !!(e && e.reloginRequired);
+          return { ok: false, credentialVerified: false, status: rejected ? 'rejected' : 'unavailable', reachable: !(e && e.code === 'code_assist_network_error'),
+            httpStatus: (e && e.status) || undefined, error: (e && e.message) || 'Google Code Assist could not be reached' };
+        }
+      }
       return provider.verifyResponse(doFetch, baseUrl + '/models', { headers: headerBag(key, 'application/json'), signal: o && o.signal },
         j => (Array.isArray(j.models) ? j.models : (Array.isArray(j.data) ? j.data : [])).map(normalizeModel).filter(Boolean), !!key, classifyApiError);
     }

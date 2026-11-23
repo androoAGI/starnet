@@ -45,7 +45,7 @@ const EPHEMERAL_TOP = new Set(['.browser-profile', '.browsers', '.starnet-worksp
 // still holds. The restored station's first boot records it from its own files.
 const LIFECYCLE = new Set(LIFECYCLE_FILES);
 const EPHEMERAL_FILES = new Set(['cron.lock', 'proc-ledger.json', '.starnet-workspace-owner.json', '.migration-pending'].concat(LIFECYCLE_FILES));
-const SYSTEM_SECRET_TOP = new Set(['.secrets', 'codex', 'grok', 'kimi']);
+const SYSTEM_SECRET_TOP = new Set(['.secrets', 'codex', 'grok', 'kimi', 'gemini-oauth']);
 
 function sha256(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
 function slash(p) { return String(p || '').replace(/\\/g, '/').replace(/^\.\//, ''); }

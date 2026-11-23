@@ -150,6 +150,7 @@ pub(crate) fn known_provider(provider: &str) -> Option<&'static str> {
         "gemini" | "google" | "google-ai" | "google-gemini" => "gemini",
         "grok" | "grok-oauth" | "xai-oauth" | "supergrok" => "grok",
         "kimi" | "moonshot" | "kimi-code" | "kimi-oauth" | "kimi-for-coding" => "kimi",
+        "gemini-oauth" | "google-gemini-cli" | "gemini-cli" | "google-oauth" => "gemini-oauth",
         "starnet" | "starnet-cloud" | "managed" => "starnet",
         "xai" | "x-ai" => "xai",
         "groq" => "groq",
