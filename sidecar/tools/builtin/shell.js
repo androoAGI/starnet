@@ -201,6 +201,18 @@
     const fail = function (i, resolved) { return { why: FLOOR_RULES[i].why, rule: 'floor/' + FLOOR_IDS[i], resolved: resolved }; };
     const shown = function (s, m) { return 'matched `' + clip(s.slice(m.index, m.index + 60).trim(), 60) + '`'; };
     const cwds = step.at.cwds, roots = (ctx.roots || []).filter(Boolean);
+    /* WHERE THIS STEP RUNS (review 11-23). The rows below read the words a command spells; a chain that walks out of its
+       folders first (`cd..`, `cd\Users`, `chdir\Windows`, `cd.\..\..`, `pushd ..` twice) runs what follows outside them
+       whatever those later words say. resolveChain already knows the folder each step starts in: a step that starts outside
+       every folder this run may use is refused, by its resolved folder. `cd .. && x` was refused by its `..` word; the
+       spellings with no space after cd were not (v0.15.4 refused them only as unproven programs, the shell-floor lane
+       exempted them). Only for a command whose start folder is known and inside (exactCwd), so a caller that cannot say
+       where it starts keeps the word rules alone. */
+    if (cwds && roots.length && ctx.exactCwd === true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
+      for (const cwd of cwds) {
+        if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return fail(0, '`' + clip(text, 60) + '` would run in ' + cwd + ', which an earlier `cd` in this command moved to, outside ' + roots[0]);
+      }
+    }
     for (let n = 0; n < tokens.length; n++) {
       const t = tokens[n], role = roles[n], raw = String(t.raw);
       if (role === 'text' || role === 'pattern') { blank(paths, t); blank(dots, t); continue; }
@@ -264,6 +276,16 @@
     const last = FLOOR_RULES.length - 1, control = FLOOR_RULES[last].re.exec(cmd);
     if (control) return { why: FLOOR_RULES[last].why, rule: 'floor/' + FLOOR_IDS[last], resolved: 'matched `' + clip(cmd.slice(control.index, control.index + 60).trim(), 60) + '`' };
     for (const step of chain.steps) { const v = floorOfHead(step, posix, ctx); if (v) return v; }
+    // a command that LEAVES its shell outside the folders (`cd\Users` alone): the shell tool starts the run's next command
+    // where this one ended, and counts that start folder as the run's own, so the walk-out lands one call later
+    const roots = (ctx.roots || []).filter(Boolean), P = ctx.pathMod;
+    if (roots.length && ctx.exactCwd === true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
+      for (const end of chain.ends || []) {
+        for (const cwd of end || []) {
+          if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return { why: FLOOR_RULES[0].why, rule: 'floor/' + FLOOR_IDS[0], resolved: 'this command leaves its shell in ' + cwd + ', outside ' + roots[0] + ', where the next command would start' };
+        }
+      }
+    }
     return null;
   }
 
@@ -1630,7 +1652,9 @@
     if (head.dialect === 'cmd') {
       const mv = /^(cd|chdir|pushd)([.\\/].*)?$/i.exec(raw0), verb = mv ? mv[1].toLowerCase() : exeName(raw0);
       if (mv) {
-        let target = ((mv[2] || '') + ' ' + rest).replace(/^\s*\/d(?=\s|$)/i, '').trim();
+        // a redirection is not part of the folder (`cd\Users 2>nul` moves to \Users): read without it, or the target holds a
+        // `>` and the folder reads as unknown
+        let target = ((mv[2] || '') + ' ' + rest).replace(/^\s*\/d(?=\s|$)/i, '').replace(/\s*\d?(?:>>?|<)&?\s*(?:"[^"]*"|[^\s"]+)/g, '').trim();
         if (/^"[^"]*"$/.test(target)) target = target.slice(1, -1);
         if (target) {
           if (verb === 'pushd') st.stack.push(st.cwds && st.cwds.slice());
@@ -1725,7 +1749,11 @@
       steps.push(step);
       applyEffects(head, headTokens(head), st, chain, step.verdict, opts);
     }
-    return { analysis: analysis, steps: steps };
+    // ends: where each scope's folder stands once its last command ran (null = not known). The shell tool keeps the folder a
+    // command leaves for the run's NEXT command (the local backend's marker read-back), so where a chain ends matters too.
+    const ends = [];
+    states.forEach(function (st) { ends.push(st.cwds && st.cwds.slice()); });
+    return { analysis: analysis, steps: steps, ends: ends };
   }
   function describeStep(step) {
     const v = step.verdict || {}, spelled = v.spelled || headValue(step.head);
