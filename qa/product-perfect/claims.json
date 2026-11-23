@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "df849d7135779849a0446c81517250c4f4e45efd",
+    "sourceCommit": "267305daf991c4ccf968cdf6dda78867575e20f9",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -1223,13 +1223,13 @@
       },
       {
         "path": "frontend/app/stationbake.js",
-        "bytes": 390550,
-        "sha256": "6a8ab3152cf6dc14c1638f90e517f859c434299c6dc1339e8f482cfb34e71992"
+        "bytes": 393707,
+        "sha256": "f31044eea48f99c9d9deb4f5b8826a4c841663cdcab179ad67f30bbcec9a8854"
       },
       {
         "path": "frontend/app/stationbuilder.js",
-        "bytes": 431274,
-        "sha256": "528616b17985fc2ce82a2cd045b1d60271fd5d9c7c28d8fc8ac188f75777df46"
+        "bytes": 433814,
+        "sha256": "8628103a4bc88f11111cc2609a2eecbfa2a47c516032da7260dc9ae887cb70b5"
       },
       {
         "path": "frontend/app/stationcommands.js",
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 58328,
-        "sha256": "39665d52bfc5966725ba4562968cea91bad24f972c0d9502cc14da8a996ec675"
+        "bytes": 60525,
+        "sha256": "040b7423db525f7ebb164c695c4fa922c15f4854457df63c402a0b583a7b11da"
       },
       {
         "path": "frontend/app/stationquests.js",
