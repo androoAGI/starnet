@@ -861,6 +861,44 @@ const World = (() => {
   let sentinelCv = null, sentinelCtx = null;
   let probeAtlas = null, probeAtlasCtx = null, probeBatch = null;
   let probeEpoch = 0, pendingProbe = null, completedProbeBatch = null, probeAsyncFailed = false, timedOutProbe = null;
+  /* PNG STRIP DECODE (2026-11-22, Andrew: "Starnet feels quite slow … not snappy and smooth"). The async probe's strip
+     came back through createImageBitmap(blob) and a draw into the readback canvas, and that draw + getImageData waited on
+     the GPU: ~20 ms on the main thread, four times a second, on his real station (a visible hitch at 60 draws/s). The
+     strip is a 1-row PNG of N pixels, so its alpha is read from the encoded bytes instead: walk the chunks, inflate IDAT
+     (DecompressionStream 'deflate' = zlib), undo the one row's filter (the row above a first row is all zero: Up = None,
+     Paeth = Sub, Average = half the left byte). Nothing touches a canvas. Anything unexpected (no DecompressionStream,
+     not 8-bit RGBA/RGB, interlaced, another size, a bad stream) answers null and the caller keeps the bitmap path. */
+  async function pngAlphaStrip(blob, n) {
+    try {
+      if (typeof DecompressionStream !== 'function' || typeof Response !== 'function' || !blob || typeof blob.arrayBuffer !== 'function') return null;
+      const b = new Uint8Array(await blob.arrayBuffer());
+      const u32 = o => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+      if (b.length < 33 || b[0] !== 137 || b[1] !== 80 || b[2] !== 78 || b[3] !== 71) return null;
+      let o = 8, w = 0, h = 0, depth = 0, type = -1, interlace = 0;
+      const idat = [];
+      while (o + 8 <= b.length) {
+        const len = u32(o), d = o + 8, t = String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]);
+        if (d + len > b.length) return null;
+        if (t === 'IHDR') { w = u32(d); h = u32(d + 4); depth = b[d + 8]; type = b[d + 9]; interlace = b[d + 12]; }
+        else if (t === 'IDAT') idat.push(b.slice(d, d + len));
+        else if (t === 'IEND') break;
+        o = d + len + 4;
+      }
+      const ch = type === 6 ? 4 : type === 2 ? 3 : 0;
+      if (w !== n || h !== 1 || depth !== 8 || !ch || interlace || !idat.length) return null;
+      const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+      const f = raw[0];
+      if (raw.length < 1 + w * ch || f > 4) return null;
+      const px = new Uint8Array(w * ch);
+      for (let i = 0; i < px.length; i++) {
+        const v = raw[1 + i], left = i >= ch ? px[i - ch] : 0;
+        px[i] = f === 1 || f === 4 ? (v + left) & 255 : f === 3 ? (v + (left >> 1)) & 255 : v;
+      }
+      const alpha = new Uint8Array(w);
+      for (let i = 0; i < w; i++) alpha[i] = ch === 4 ? px[i * 4 + 3] : 255;
+      return alpha;
+    } catch (_) { return null; }
+  }
   function resetLossProbe() {
     sentinelCv = sentinelCtx = probeAtlas = probeAtlasCtx = probeBatch = null;
     probeEpoch++; pendingProbe = completedProbeBatch = null;
@@ -894,27 +932,35 @@ const World = (() => {
       if(probeAtlas.width!==requests.length||probeAtlas.height!==1){probeAtlas.width=requests.length;probeAtlas.height=1;}
       probeAtlasCtx.clearRect(0,0,requests.length,1);
       for(let i=0;i<requests.length;i++){const [c,x,y]=requests[i];probeAtlasCtx.drawImage(c,x,y,1,1,i,0,1,1);}
+      const batchOf = alphaAt => {
+        const batch=new Map();
+        requests.forEach(([c,x,y],i)=>{if(!batch.has(c))batch.set(c,new Map());batch.get(c).set(x+','+y,alphaAt(i));});
+        return batch;
+      };
       const read = image => {
         if(!sentinelCtx){sentinelCv=document.createElement('canvas');sentinelCtx=sentinelCv.getContext('2d',{willReadFrequently:true});}
         if(sentinelCv.width!==requests.length||sentinelCv.height!==1){sentinelCv.width=requests.length;sentinelCv.height=1;}
         sentinelCtx.globalCompositeOperation='copy';sentinelCtx.drawImage(image,0,0);
-        const rgba=sentinelCtx.getImageData(0,0,requests.length,1).data,batch=new Map();
-        requests.forEach(([c,x,y],i)=>{if(!batch.has(c))batch.set(c,new Map());batch.get(c).set(x+','+y,rgba[i*4+3]);});
-        return batch;
+        const rgba=sentinelCtx.getImageData(0,0,requests.length,1).data;
+        return batchOf(i=>rgba[i*4+3]);
       };
       if(!probeAsyncFailed && probeAtlas.toBlob && typeof createImageBitmap==='function'){
         const job={started:now,epoch:probeEpoch};pendingProbe=job;
         // Encoding the tiny alpha strip requests an asynchronous readback. The
         // animation callback never waits for queued GPU work to complete.
         probeAtlas.toBlob(async blob=>{
-          let bitmap;
+          let bitmap,decoded=false;
           try {
             if(!blob)throw Error('probe snapshot unavailable');
-            bitmap=await createImageBitmap(blob);
-            if(pendingProbe===job&&job.epoch===probeEpoch)completedProbeBatch=read(bitmap);
+            // PNG STRIP DECODE (pngAlphaStrip): the strip's alpha straight from the encoded bytes. Only when that cannot
+            // be read does the blob go back through a bitmap and the readback canvas, as before
+            const alpha=await pngAlphaStrip(blob,requests.length);
+            if(alpha){decoded=true;if(pendingProbe===job&&job.epoch===probeEpoch)completedProbeBatch=batchOf(i=>alpha[i]);}
+            else{bitmap=await createImageBitmap(blob);if(pendingProbe===job&&job.epoch===probeEpoch)completedProbeBatch=read(bitmap);}
           }catch(_){/* timeout uses the synchronous backstop if graphics remain unavailable */}
           finally{
-            if(bitmap){bitmap.close();if(timedOutProbe===job){timedOutProbe=null;probeAsyncFailed=false;}}
+            if(bitmap)bitmap.close();
+            if((bitmap||decoded)&&timedOutProbe===job){timedOutProbe=null;probeAsyncFailed=false;}
             if(pendingProbe===job&&completedProbeBatch)pendingProbe=null;
           }
         });
@@ -1984,18 +2030,20 @@ const World = (() => {
                   or its drawn head-top does — on screen or off, the overlay is clamped to the canvas edge (a bubble over a
                   body that holds still is static while it is up: its vanishing is a due change, below)
          crate  — a real or ghost crate riding or sinking, a queue jam bobbing, a hand-off or SEND TO crate in flight
-         prop   — an on-screen prop with live content (a worked or lit prop: run output, a progress strip, heat; a filter
-                  scanning; the OUTBOX flare; a lit bay; an arcade/TV/jukebox in use — a body resting on a couch is not);
-                  a drawn prop whose art moves on its own clock (PropSprites.clockNext: every native draw, an occupied
-                  screen's sweep, fish, wax, steam, plasma, a ripple, a wall screen's scan line); a harness pulse decaying
-                  (a tool-fire surge, a connector packet, a workbench flash: PropSprites.pulsing)
+         prop   — an on-screen prop with live HARNESS content (a lit workstation: run output, a progress strip, heat; a
+                  filter scanning; the OUTBOX flare; a lit bay), and the art clock of a drawn prop carrying such a signal
+                  (PropSprites.clockNext); a harness pulse decaying (a tool-fire surge, a connector packet, a workbench
+                  flash: PropSprites.pulsing). NOT a prop's own art loop with no harness signal behind it — fish, wax,
+                  steam, plasma, a wall screen's scan line, the arcade/TV/heavy bag a crewmate uses: that is AMBIENT PROP
+                  ART (propsprites.js, 2026-11-22), drawn at its true phase on every still frame
          sky    — a meteor or the bolide crossing, the belt's ember shower or fireball, a city's cars driving (review 10-21:
                   separate objects crossing the screen, never drift), the sky still baking (SpaceBG)
          fx     — a canvas overlay animating: desk and dock flashes, the pin flourish, the FIRST SHIP pulse, a SHIPPED
                   pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening, arrival, kindling
                   and flood, the dawn veil easing, a truth flare, the CRT roll bar sweeping
          belt   — an ENERGIZED belt tile in frame (its rollers march; a cold line's rollers are parked)
-       AMBIENT — never motion, redrawn whole at the still pace: the sky's slow layers (star drift and twinkle, the gas
+       AMBIENT — never motion, redrawn whole at the still pace: a prop's own art loop (AMBIENT PROP ART, PropSprites.ambientNext:
+         wall screens, the TV, a lava lamp, incubators, steam, coffee machines, a crewmate's arcade), the sky's slow layers (star drift and twinkle, the gas
          breathing, ocean swell, a city's clouds and beacons), light flicker (fixture and prop light modulation,
          and the dust motes drifting in the light pools, under a device px per still frame), and alpha-only glow pulses
          (the await tag and its caret, LINK DOWN, bay lamps, routing nags, a prop's lamp/heat/band/hologram/indicator
@@ -2021,10 +2069,6 @@ const World = (() => {
     'glanceCd', 'lookCd', 'noticeCd', 'chatTrackCd', 'neighborGlanceCd', 'mimicCd', 'exploreCd', 'quirkCd', 'offbeatCd', 'ackCd',
     'revisitCd', 'pauseCd', 'beltWatchCd', 'yieldCd', 'summonGlanceCd', 'roundsCd', 'napCd', 'lookBackCd', 'deskVisitCd',
     'cursorGazeCd', 'barJoinCd', 'nextFidget']);
-  // a body resting on these leaves the prop's art as it was: a couch, a stool or chair, the bench press (static art), a
-  // beanbag, a bunk (the sleeper's quilt breath is the prop's own clock: PropSprites.clockNext). NOT the heavy bag ('bag'):
-  // a body boxing it is active punching, and the bag swings
-  const REST_USE = Object.freeze({ couch: 1, seat: 1, bench: 1, beanbag: 1, bed: 1 });
   // the hero's maybeGlance, by goal (see heroGlanceAt): the idle TAIL re-rolls its glance on every tick until one fires; a
   // BRANCH goal rolls once and re-arms glanceCd either way; NONE never glances
   const GLANCE_TAIL = Object.freeze({ inspect: 1, tend: 1, gaze: 1, rounds: 1 });
@@ -2038,7 +2082,6 @@ const World = (() => {
   function stillBegin() { stillNow = false; stillKick = false; stillMark = ''; stillDueAcc = Infinity; }
   function stillMove(why) { if (!stillMark) stillMark = why; }                     // an in-draw motion source (the prop pass, the queue jam, the roll bar)
   function noteDue(t, now) { if (t > now && t < stillDueAcc) stillDueAcc = t; }
-  function restingOn(p) { const u = propUse(p); return !u || !!REST_USE[u.kind]; }
   function bodyOnScreen(b) {
     if (!cv) return true;
     const m = STILL_BODY_PAD * scale, x = bodyPosX(b) * scale + panX, y = bodyPosY(b) * scale + panY;
@@ -7364,7 +7407,8 @@ const World = (() => {
         // and everything else — props, crates, bodies — is drawn ON them. Decals carry no seat/mount/live
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
         if (isFlatProp(p.t)) { decals.push(p); continue; }
-        const work = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p) || leisureProps.has(p.id);
+        const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p);
+        const work = harnessWork || leisureProps.has(p.id);
         // G0.2/G0.3 live desk truth: a LIT assigned workstation carries its agent's real activity heat
         // (token/tool-driven, heatFor) + a task-progress fraction ONLY when a real one was published
         // (deskProgFor — a live harness run has none and renders none).
@@ -7373,9 +7417,11 @@ const World = (() => {
           occupied: workstationOccupied(p), still: reduceMotion()
         });
         if (p.t === 'filter') live = Object.assign({}, live, { scanning: scanningTiles.has(p.x + ':' + p.y), still: reduceMotion() });
-        // STILL: live content on screen — run output, a progress strip, heat, a scan, a flare, a cabinet in use — is motion
-        // (a body resting on a couch leaves the couch as drawn)
-        if (!stillMark && ((work && !(leisureProps.has(p.id) && restingOn(p))) || (live && (live.heat > 0 || live.prog != null || live.scanning)))
+        // STILL: live HARNESS content on screen — run output, a progress strip, heat, a scan, a flare, a lit bay — is motion.
+        // A crewmate's leisure use (the arcade, the TV, the heavy bag, a couch) is not: its art loop is AMBIENT PROP ART
+        // (propsprites.js), drawn at its true phase on every still frame, and the body using it is judged as a body
+        // (Andrew 2026-11-22: an idle station must not redraw at the full pace because a crewmate plays the arcade)
+        if (!stillMark && (harnessWork || (live && (live.heat > 0 || live.prog != null || live.scanning)))
           && propOnScreen(p)) stillMove('prop');
         // A stool/chair sorts just BEHIND its sitter; a couch sorts just IN FRONT so the tall sofa back
         // occludes the sitter's lower body. Beds/beanbags never set `seated` and never enter this branch.
@@ -7417,6 +7463,9 @@ const World = (() => {
         // OCCUPIED BED: the base pass holds the quilt back so the sleeper can be drawn between the
         // frame and the covers (drawOver, below). Same copy-on-write idiom as the nameplate above.
         if (sleeper) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { sleeper: true });
+        // a prop lit only by a crewmate's leisure use: PropSprites reports its art loop as AMBIENT, never motion (copy-on-write:
+        // the station's own prop record is never written)
+        if (work && !harnessWork) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { leisureUse: true });
         items.push({ y: sy, draw: () => { if (propOnScreen(dp)) drawLitProp(dp, work, live); } });
         if (PropSprites.lightOf) {
           const lt = PropSprites.lightOf(dp, work, reduceMotion(), live);

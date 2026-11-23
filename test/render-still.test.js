@@ -1087,13 +1087,15 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   A.ok(!!gate && A.fnBody(code, 'function stillVerdict(now)').includes('(' + gate + ')'), "the verdict's focus-ease term is the ease's own gate in frameBody (" + gate + ')');
 }
 
-// ---- 7b. THE PROP LOOP: a body resting on a prop leaves its art as drawn; a body working one is motion (final fixes 10-21) ----
-// The real lines of drawScene's prop pass (who holds which prop, its `work`, its `live`, the STILL mark), run per prop on the
-// real REST_USE / restingOn, with each prop's use kind read from the real catalog in propsprites.js.
+// ---- 7b. THE PROP LOOP: a crewmate's leisure use leaves the floor still; harness work on a prop is motion ----
+// The real lines of drawScene's prop pass (who holds which prop, its `work`, its `live`, the STILL mark), run per prop, with
+// each prop's use kind read from the real catalog in propsprites.js. AMBIENT PROP ART (2026-11-22, Andrew: "Starnet feels
+// quite slow … I barely have anything even running"): a crewmate boxing the bag or watching the TV is the BODY's motion if
+// any, the prop's art loop is ambient — only a lit workstation, the OUTBOX flare, a lit bay, heat, progress or a scan mark it.
 {
   const sceneSrc = A.fnBody(code, 'function drawScene(now, dt, slices)');
   const lp = sceneSrc.indexOf('const leisureProps = new Set();'), lpEnd = sceneSrc.indexOf('\n', sceneSrc.indexOf('for (const body of [agent, ...crew])', lp));
-  const wk = sceneSrc.indexOf('const work = ('), wkEnd = sceneSrc.indexOf("stillMove('prop');", wk) + "stillMove('prop');".length;
+  const wk = sceneSrc.indexOf('const harnessWork = ('), wkEnd = sceneSrc.indexOf("stillMove('prop');", wk) + "stillMove('prop');".length;
   A.ok(lp > 0 && lpEnd > lp && wk > lpEnd && wkEnd > wk && wkEnd - wk < 1600, '(the prop pass lines are found in drawScene)');
   const extra = `var outboxLit = false, scanningTiles = new Set();
 function bayLit() { return false; } function workstationLit() { return false; } function isWorkstationProp() { return false; }
@@ -1123,9 +1125,17 @@ this.propPass = propPass;`;
   holding('couch', 'a body on a couch', null);
   holding('stool', 'a body perched on a stool', null);
   holding('benchpress', 'a body on the bench press (static art)', null);
-  holding('punchbag', 'a body boxing the heavy bag (kind bag: active punching, the bag swings)', 'prop');
-  holding('tv', 'a body using the TV (its screen plays)', 'prop');
+  holding('punchbag', 'a body boxing the heavy bag (its swing is ambient prop art)', null);
+  holding('tv', 'a body using the TV (its screen loop is ambient prop art)', null);
+  holding('arcade', 'a body playing the arcade (its screen loop is ambient prop art)', null);
   A.ok(verdict().stillNow, '...and with no prop held the floor is still');
+  // harness work on a prop is motion: a lit workstation (run output) and a lit bay
+  sb.workstationLit = p => p.id === 'p_desk'; sb.geo = { props: [{ id: 'p_desk', t: 'desk', x: 10, y: 10, w: 2, h: 1 }] };
+  A.ok(verdict().stillWhy === 'prop', 'a lit workstation (harness work on it) → prop');
+  sb.workstationLit = () => false; sb.bayLit = p => p.id === 'p_bay'; sb.geo = { props: [{ id: 'p_bay', t: 'bay', x: 10, y: 10, w: 2, h: 2 }] };
+  A.ok(verdict().stillWhy === 'prop', 'a lit bay → prop');
+  sb.bayLit = () => false; sb.geo = null;
+  A.ok(verdict().stillNow, '...and with the harness quiet the floor is still again');
 }
 
 // ---- 8. the wiring in the real world.js ---------------------------------------------------------------------------
@@ -1139,8 +1149,12 @@ A.ok(/function stillBegin\(\) \{[^}]*stillDueAcc = Infinity;/.test(code) && !/fu
 const sceneSrc = A.fnBody(code, 'function drawScene(now, dt, slices)');
 A.ok(/^function drawScene\(now, dt, slices\) \{\s*if \(!slices\) slices = \[\[dt, now\]\];\s*if \(typeof PropSprites !== 'undefined' && PropSprites\.clockBegin\) PropSprites\.clockBegin\(\);/.test(sceneSrc),
   "every scene pass starts the props' clock readout afresh (PropSprites.clockBegin)");
-A.ok(/if \(!stillMark && \(\(work && !\(leisureProps\.has\(p\.id\) && restingOn\(p\)\)\) \|\| \(live && \(live\.heat > 0 \|\| live\.prog != null \|\| live\.scanning\)\)\)\s*&& propOnScreen\(p\)\) stillMove\('prop'\);/.test(sceneSrc),
-  'the prop pass marks an on-screen prop with live content (work, heat, a progress strip, a scan) as motion');
+A.ok(/if \(!stillMark && \(harnessWork \|\| \(live && \(live\.heat > 0 \|\| live\.prog != null \|\| live\.scanning\)\)\)\s*&& propOnScreen\(p\)\) stillMove\('prop'\);/.test(sceneSrc),
+  'the prop pass marks an on-screen prop with live HARNESS content (work, heat, a progress strip, a scan) as motion');
+A.ok(/const harnessWork = \(p\.t === 'outbox' && outboxLit\) \|\| \(p\.t === 'bay' && bayLit\(p, now\)\) \|\| workstationLit\(p\);\s*const work = harnessWork \|\| leisureProps\.has\(p\.id\);/.test(sceneSrc),
+  '...harness work is the OUTBOX flare, a lit bay or a lit workstation; leisure use only lights the prop');
+A.ok(/if \(work && !harnessWork\) dp = Object\.assign\(dp === p \? Object\.assign\(\{\}, p\) : dp, \{ leisureUse: true \}\);/.test(sceneSrc),
+  '...and a prop lit only by leisure is drawn as leisureUse (copy-on-write: the station record is never written)');
 A.ok(/stillMove\('crate'\);[^\n]*\n\s*for \(let i = 0; i < shown; i\+\+\) drawWaitCrate/.test(A.fnBody(code, 'function drawQueueJam(now)')), 'a standing queue jam (its crates bob) marks the frame moving');
 {
   const crt = A.fnBody(code, 'function drawCRT(now)');

@@ -1099,6 +1099,7 @@ test/stationbake.readback.test.js
 test/stationbake.plate-parity.test.mjs
 test/stationbake.offcanvas.test.mjs
 test/canvas-loss-recovery.test.js
+test/probe-png-strip.test.js
 test/render-pacing.test.js
 test/litefx.test.js
 test/webview-recovery-draft.test.js
