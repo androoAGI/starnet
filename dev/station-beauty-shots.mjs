@@ -12,16 +12,15 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createRequire } from 'node:module';
 import { launchChrome, connectCDP, evalJS, sleep, capture } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp } from '../scripts/lib/seed.mjs';
+import ports from '../test/helpers/ports.js';
 
 const args = process.argv.slice(2);
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 const OUT = resolve(pos[0] || '.worldshots/station-beauty');
 // both ports from the OS: several agents shoot on this machine at once, and a fixed pair collided with another run
-const { allocatePorts } = createRequire(import.meta.url)('../test/helpers/ports.js');
-const [PORT, CDP_PORT] = await allocatePorts(2);
+const [PORT, CDP_PORT] = await ports.allocatePorts(2);
 const URL = `http://127.0.0.1:${PORT}/`;
 mkdirSync(OUT, { recursive: true });
 
