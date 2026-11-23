@@ -5,21 +5,23 @@
 // applies it to a fresh world model, loads it into the page's World and saves World.renderStillOfTiles of every room
 // (the stage's own scene pass, never a screenshot of the live canvas).
 //
-//   node dev/station-beauty-shots.mjs <outDir> [scenes.json] [--port 9561]
+//   node dev/station-beauty-shots.mjs <outDir> [scenes.json]
 //
 // scenes.json: [ { "name": "noir", "request": { "layout": { ... }, "replace": true } } ]. Without it: every style in
 // three palettes.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import { launchChrome, connectCDP, evalJS, sleep, capture } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp } from '../scripts/lib/seed.mjs';
 
 const args = process.argv.slice(2);
-const flag = (f, d) => { const i = args.indexOf(f); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 const OUT = resolve(pos[0] || '.worldshots/station-beauty');
-const PORT = Number(flag('--port', 9561)), CDP_PORT = PORT + 1;
+// both ports from the OS: several agents shoot on this machine at once, and a fixed pair collided with another run
+const { allocatePorts } = createRequire(import.meta.url)('../test/helpers/ports.js');
+const [PORT, CDP_PORT] = await allocatePorts(2);
 const URL = `http://127.0.0.1:${PORT}/`;
 mkdirSync(OUT, { recursive: true });
 
