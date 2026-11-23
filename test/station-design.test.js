@@ -407,4 +407,42 @@ for (const c of T.catalog) {
   A.ok(typeof makeStationTools === 'function', 'the tools load');
 }
 
+/* ---- variety (2026-11-23): a room is furnished from its own style, never from one filler shared by all of them ----
+   Counted before this was locked: the plants-and-bench grove stood in 71 of 126 rooms, a comms room took three mail bays, and a
+   small lounge whose doorway was in its front wall stood a television wall and nothing else. */
+{
+  const V = SD.VIGNETTES, named = r => (r.hero || []).concat(r.fill || [], r.spare || [], (r.must && r.must.v) || []);
+  const recipes = Object.keys(SD.RECIPES).map(id => [id, SD.RECIPES[id]]).concat(...Object.keys(SD.VARIANTS).map(id => SD.VARIANTS[id].map((v, i) => [id + ' variant ' + (i + 1), v])));
+  for (const [id, r] of recipes) for (const g of named(r)) A.ok(V[g], id + ': names a group that exists (' + g + ')');
+  for (const id of Object.keys(V)) {
+    A.eq(V[id].id, id, id + ': carries its own name');
+    for (const [t, x, y] of V[id].p) { const sp = Sprites.spec(t); A.ok(sp, id + ': ' + t + ' is a real piece'); if (sp && !sp.flat) A.ok(x >= 0 && y >= 0 && x + sp.w <= V[id].w && y + sp.h <= V[id].h, id + ': ' + t + ' stands inside its group'); }
+  }
+  // the groups added for variety are scenery: none of them hands a room a capability it did not ask for
+  const NEW = ['glass_bench', 'music_corner', 'pet_corner', 'easel_corner', 'photo_set', 'spectators', 'break_bench', 'briefing_stand', 'intel_island', 'mail_bay', 'packing_line', 'sorting_line', 'thread_store', 'salvage_heap', 'cold_store', 'culture_table', 'cooldown', 'locker_bench', 'weights_pair', 'potting_bench'];
+  for (const id of NEW) { A.ok(V[id] && !V[id].wall, id + ': a floor group'); for (const [t] of (V[id] || { p: [] }).p) { const c = Sprites.CATALOG.find(q => q.id === t); A.ok(c && c.tier !== 'functional', id + ': ' + t + ' is cosmetic'); } }
+  // only a garden (and the square) reaches for the grove: every other family has fallbacks of its own
+  for (const s of STYLES) if (SD.FAMILY[s] !== 'green' && SD.FAMILY[s] !== 'living') for (const r of [SD.RECIPES[s]].concat(SD.VARIANTS[s] || [])) A.ok(named(Object.assign({ spare: SD.RECIPES[s].spare }, r)).indexOf('grove') < 0, s + ': does not fall back to the grove');
+
+  const seen = [];
+  const SDx = Object.assign({}, SD, { compose: c => { const r = SD.compose(c); if (c.recipe !== SD.RECIPES.bridge) seen.push({ area: (c.R.x2 - c.R.x1 + 1) * (c.R.y2 - c.R.y1 + 1), groups: r.groups, hero: r.hero }); return r; } });
+  const envx = Object.assign({}, env, { StationDesign: SDx });
+  const groves = { n: 0, rooms: 0 };
+  for (const size of ['small', 'medium', 'large']) for (const style of STYLES) {
+    seen.length = 0;
+    const rooms = [0, 1, 2].map(n => ({ name: (style + ' ' + size + ' ' + n).toUpperCase(), style, size }));
+    const pl = SB.planBuild(fresh().serialize(), { layout: { pattern: 'diamond', rooms }, replace: true }, envx);
+    A.ok(pl.ok, style + ' ' + size + ': plans (' + (pl.error || '') + ')');
+    A.eq(seen.length, 3, style + ' ' + size + ': three rooms composed');
+    for (const r of seen) {
+      groves.rooms++; if (r.groups.indexOf('grove') >= 0) groves.n++;
+      A.ok(r.groups.length >= 1 && r.hero, style + ' ' + size + ': the room has a main group');
+      const count = {}; for (const g of r.groups) count[g] = (count[g] || 0) + 1;
+      for (const g of Object.keys(count)) A.ok(V[g].repeat || count[g] <= 2, style + ' ' + size + ': ' + g + ' stands at most twice (' + count[g] + ')');
+      if (r.area >= 150) A.ok(new Set(r.groups).size >= 2, style + ' ' + size + ': more than one kind of group (' + r.groups.join(' ') + ')');
+    }
+  }
+  A.ok(groves.n * 6 <= groves.rooms, 'the grove stands in under one room in six (' + groves.n + ' of ' + groves.rooms + ')');
+}
+
 A.report('station-design');

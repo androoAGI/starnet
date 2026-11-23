@@ -3362,6 +3362,18 @@
         if (a && a.ok) { placed.push({ id: a.id, t, x, y, w: s.w, h: s.h, r: 0, block: s.blocks !== false }); k++; }
       }
     }
+    /* ...and never the piece that closes off one already standing (2026-11-23). A square is furnished as a room first, then its
+       edge rows are lined here. A bench of this run went down hard against the front of a bench that had a screen behind it and a
+       table at each end: nobody could walk up to that bench any more, and the whole layout was refused for it. pruneUnreachable
+       takes back only what this run placed and cannot itself be reached, so the piece at fault stayed. */
+    for (let i = placed.length - 1; i >= 0; i--) {
+      const p = placed[i]; if (!p.block) continue;
+      const mine = new Set(placed.map(q => q.id));
+      const beside = st.props().filter(q => !mine.has(q.id) && q.block !== false && q.x <= p.x + p.w && q.x + (q.w || 1) >= p.x && q.y <= p.y + p.h && q.y + (q.h || 1) >= p.y);
+      if (!beside.length) continue;
+      const g2 = st.projectGeometry(), o = spawnTile(st.serialize(), g2);
+      if (beside.some(q => !sideReachable(g2, o, { x: q.x, y: q.y, w: q.w || 1, h: q.h || 1 }))) { st.removeProp(p.id); placed.splice(i, 1); }
+    }
     pruneUnreachable(st, placed);
     return { ok: true, props: placed.map(({ id, gone, ...p }) => p) };
   }
