@@ -11299,12 +11299,26 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      Every value is engine truth: `pct`/`done`/`total` come from Goals.progress, `isNext` marks the one
      actionable front, and `inFlight` means a real bound build is running (so Accept is withheld rather
      than offered twice — a second accept would double-mint the build and double-spend a paid run). */
+  // the goal the Commander STATED (quest plan Phase 2) — the north star in their own words, or null
+  function statedGoal() {
+    const qrs = typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status ? QuestRefreshStore.status() : null;
+    return qrs && qrs.northStar && qrs.northStar.source === 'goal' ? qrs.northStar : null;
+  }
   function questBriefingHtml() {
     const brief = typeof GoalStore !== 'undefined' && GoalStore.briefing ? GoalStore.briefing() : null;
     const goal = brief && brief.goal;
     const jump = (view, label) => '<button class="consent-btn q-brief-view" data-view="' + view + '">' + label + '</button>';
     if (!goal) {
       const reached = brief && brief.completedGoal;
+      // ONE GOAL (quest plan Phase 2/6): a goal the Commander STATED is the north star even before it has a step plan.
+      // Telling them to "start with something that matters" right after they said what matters reads as not listening.
+      // Truthful about the level: Commander points need a goal with an observable result (the journey's rule), so an
+      // unplanned stated goal says what planning it adds instead of implying its quests already count.
+      const stated = !reached ? statedGoal() : null;
+      if (stated) return '<section class="q-return-card" aria-label="Your goal"><span class="q-ns-eyebrow">YOUR GOAL</span>'
+        + '<h3>' + esc(stated.text) + '</h3><p>Your next steps toward it are below. Mark one done by saying what happened.</p>'
+        + '<p class="sub dim">Plan it in steps (what success looks like, and a first step) and the steps you finish count toward your Commander level.</p>'
+        + '<div class="q-return-actions">' + jump('goals', 'PLAN IT IN STEPS') + '</div></section>';
       return '<section class="q-return-card" aria-label="Your next move"><span class="q-ns-eyebrow">' + (reached ? 'A CHAPTER TO KEEP' : 'YOUR NEXT MOVE') + '</span>'
         + '<h3>' + (reached ? esc(reached.text) : 'Start with something that matters to you') + '</h3>'
         + (reached ? '<p>You confirmed this outcome.</p><details class="q-return-proof"><summary>Revisit the result</summary><p>' + esc(reached.outcomeEvidence || '') + '</p></details>'
@@ -11557,8 +11571,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   // the own-words goal box (quest plan Phase 2): hidden behind "Not quite" on a guess, open when no goal exists yet
-  function goalBoxHtml(value, behindGuess) {
-    return '<div class="q-ns-own"' + (behindGuess ? ' hidden' : '') + '>'
+  function goalBoxHtml(value, behindGuess, folded) {
+    return '<div class="q-ns-own"' + (behindGuess || folded ? ' hidden' : '') + '>'
       + '<input class="q-ns-goal" maxlength="280" aria-label="Your goal, in your own words" placeholder="the goal, in your own words…" value="' + esc(value || '') + '">'
       + '<div class="consent-btns q-mt"><button class="consent-btn q-ns-save">SAVE MY GOAL</button>'
       + (behindGuess ? '<button class="consent-btn deny q-ns-drop">DROP THE GUESS</button>' : '') + '</div></div>';
@@ -11585,7 +11599,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           + '<button class="consent-btn deny q-ns-no">Not quite</button>'
           + '</div>'
           + goalBoxHtml(ns.text, true)
-        : '';
+        // an adopted star stays editable (quest plan Phase 2): CHANGE MY GOAL opens the same own-words box, prefilled
+        : '<div class="consent-btns q-mt"><button class="consent-btn q-ns-change">CHANGE MY GOAL</button></div>' + goalBoxHtml(ns.text, false, true);
       // the quests planned toward the GUESS (staged server-side, never minted until a verdict) — shown, labelled as such
       const staged = proposed && s.pendingTitles && s.pendingTitles.length
         ? '<div class="sub q-ns-staged"><span class="dim">if that’s right, these quests come next:</span>'
@@ -11855,7 +11870,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }).join('') + '</div>' : '';
     return '<details class="q-life-goal q-life-manage"' + (goals.length ? '' : ' open') + '><summary>Start a goal</summary>'
       + '<p class="sub">A rough idea is enough. Shape it with StarNet or write your own plan.</p>'
-      + '<label>I want to…<input class="q-new-goal" maxlength="280" placeholder="Learn to play a song, change careers, build a business…"></label>'
+      + '<label>I want to…<input class="q-new-goal" maxlength="280" placeholder="Learn to play a song, change careers, build a business…"' + (!goals.length && statedGoal() ? ' value="' + esc(statedGoal().text) + '"' : '') + '></label>'
       + '<button class="consent-btn q-goal-suggest">HELP SHAPE MY PLAN</button><p class="sub dim">Uses your current AI model to suggest an editable plan. Saving and starting work are separate actions.</p>'
       + '<div class="q-plan-feedback" role="status" aria-live="polite"></div><div class="q-plan-proposal"></div>'
       + '<details class="q-goal-starters"><summary>Or adapt a starting point</summary><div class="q-journey-actions"><button class="consent-btn q-goal-template" data-template="app">BUILD &amp; LAUNCH</button><button class="consent-btn q-goal-template" data-template="automation">RECLAIM MY TIME</button><button class="consent-btn q-goal-template" data-template="creative">MAKE SOMETHING</button></div></details>'
@@ -12708,6 +12723,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     wireVerdict(body.querySelector('.q-ns-drop'), 'decline', 'warn');
     // "Not quite" opens the own-words box (prefilled with the guess) instead of only rejecting it (quest plan Phase 2)
     const ownBox = body.querySelector('.q-ns-own');
+    const nsChange = body.querySelector('.q-ns-change');
+    if (nsChange && ownBox) nsChange.addEventListener('click', ev => {
+      ev.stopPropagation();
+      ownBox.hidden = !ownBox.hidden;
+      const inp = ownBox.querySelector('.q-ns-goal');
+      if (inp && !ownBox.hidden) { inp.focus(); try { inp.select(); } catch (_) {} }
+    });
     if (nsNo && ownBox) nsNo.addEventListener('click', ev => {
       ev.stopPropagation();
       ownBox.hidden = false;

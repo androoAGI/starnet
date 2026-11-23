@@ -58,7 +58,7 @@ const renderVm = require('vm');
 let returnBrief = { goal: null, completedGoal: null };
 const returnCtx = renderVm.createContext({ GoalStore: { briefing: () => returnBrief },
   esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), qrRel: () => 'recently' });
-renderVm.runInContext(station.slice(station.indexOf('  function questBriefingHtml()'), station.indexOf('  function questTrackHtml(')), returnCtx);
+renderVm.runInContext(station.slice(station.indexOf('  function statedGoal()'), station.indexOf('  function questTrackHtml(')), returnCtx);
 A.ok(returnCtx.questBriefingHtml().includes('EXPLORE WITH MY CREW'), 'an undefined ambition has a usable exploration entry');
 returnBrief.completedGoal = { text: 'My finished project', outcomeEvidence: '<script>unsafe</script>' };
 const chapter = returnCtx.questBriefingHtml();
@@ -335,4 +335,20 @@ A.ok(progressMarkup.includes('Linked to another goal'), 'missing goal records do
 A.ok(progressMarkup.includes('Linked to your current focus: Learn &lt;piano&gt;'), 'metric editor explains the same focus used by metric creation');
 journeySnapshot = { metrics: [] };
 A.ok(ctx.journeyHtml().includes('No focused goal. This metric will be tracked independently'), 'no-focus editor explains that the new metric will be independent');
+// ONE GOAL on the screen (quest plan Phase 2/6, found live): a STATED goal leads NEXT STEPS even before it has a step
+// plan, says honestly that only a planned goal moves the Commander level, prefills the plan form, and stays editable.
+{
+  const briefSrc = station.slice(station.indexOf('  function statedGoal()'), station.indexOf('    const latest = brief.latest'));
+  const sctx = vm.createContext({ esc: s => String(s).replace(/</g, '&lt;'),
+    QuestRefreshStore: { status: () => ({ northStar: { text: 'Grow the <channel>', source: 'goal', status: 'adopted' } }) },
+    GoalStore: { briefing: () => ({ goal: null, completedGoal: null }) } });
+  vm.runInContext(briefSrc + '\n}', sctx);
+  const card = sctx.questBriefingHtml();
+  A.ok(/YOUR GOAL/.test(card) && card.includes('Grow the &lt;channel') && !/Start with something that matters/.test(card), 'a stated goal leads NEXT STEPS instead of "start with something that matters"');
+  A.ok(/count toward your Commander level/.test(card) && /PLAN IT IN STEPS/.test(card), 'the card says only a planned goal moves the level, and offers the plan');
+  sctx.QuestRefreshStore = { status: () => ({ northStar: { text: 'a guess', source: 'model', status: 'proposed' } }) };
+  A.ok(/Start with something that matters/.test(sctx.questBriefingHtml()), 'a GUESSED star is never presented as the Commander goal');
+  A.ok(/!goals\.length && statedGoal\(\) \? ' value="' \+ esc\(statedGoal\(\)\.text\)/.test(station), 'the Start a goal form is prefilled with the stated goal');
+  A.ok(/q-ns-change">CHANGE MY GOAL<\/button><\/div>' \+ goalBoxHtml\(ns\.text, false, true\)/.test(station), 'an adopted north star stays editable: CHANGE MY GOAL opens the own-words box');
+}
 A.report('quest-log-window.test');
