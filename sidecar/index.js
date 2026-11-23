@@ -18379,7 +18379,9 @@ function deskWords(action, d) {
       summary: 'Run this command on every "' + o.event + '" event, as you, with no prompt?\n\n' + o.command };
     case 'plugin-allow': return { title: 'StarNet — approve a plugin', verb: 'Approve plugin',
       summary: 'Approve the plugin "' + o.name + '" and run its code inside StarNet?\n\nOnly this exact code (' + o.digest + ') is approved; any change to it needs your approval again.' };
-    case 'execution-profile': return { title: 'StarNet — widen what an agent can reach', verb: 'Allow',
+    case 'execution-profile': if (o.fence) return { title: 'StarNet — keep an agent to its project folders', verb: 'Keep to projects',
+      summary: 'Keep ' + o.fence + ' to TRUSTED PROJECT?\n\nIt will reach only the project folders you approve, no longer the rest of this computer. You can give it THIS COMPUTER again in its dossier.' };
+      return { title: 'StarNet — widen what an agent can reach', verb: 'Allow',
       // final review B5: a Full Access raise confirmed with the profile is asked as one plain question (o.question)
       summary: (o.question ? String(o.question) : 'Let ' + o.names + '?') + '\n\nTHIS COMPUTER reaches every path on this computer except the protected ones, a trusted project reaches the project folders you approve, and Remote SSH runs on the machine you name.' };
     default: return { title: 'StarNet — confirm', summary: 'Confirm this change?', verb: 'Confirm' };
@@ -22727,7 +22729,11 @@ async function handleRoster(req, res) {
           .concat(widened.filter(id => both.indexOf(id) < 0).map(id => nameOf(id) + ' the ' + label(id) + ' profile'));
         question = 'Give ' + parts.join(', and ') + '?';
       }
-      if (!deskGate(req, res, 'execution-profile', scope, { names: profiles.join(', and '), question })) return;
+      // THE WAY BACK TO THE FENCE (audit 11-22): THIS COMPUTER → TRUSTED PROJECT still asks the desk, but it is asked as what it is
+      // (keeping an agent to its project folders), never as "widen … Allow", so a Commander putting the fence back is not
+      // read a grant and does not decline it by mistake
+      const fence = !askingRaise && widened.every(id => { const p = previousRoster.get(id); return !!p && p.executionProfile === 'this-computer' && profileOf(rowOf(id)) === 'trusted-project'; });
+      if (!deskGate(req, res, 'execution-profile', scope, { names: profiles.join(', and '), question, fence: fence ? widened.map(nameOf).join(', ') : '' })) return;
       if (askingRaise) raised.length = 0;   // confirmed with the profile above
     } else {
       profileClamped = widened;

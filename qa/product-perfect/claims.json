@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "df849d7135779849a0446c81517250c4f4e45efd",
-    "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
+    "sourceCommit": "d05e44ef85478be5a41708133ea2ddadeff6268e",
+    "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
         "path": "INSTALL.md",
@@ -153,8 +153,8 @@
       },
       {
         "path": "frontend/agent-station-demo.html",
-        "bytes": 87641,
-        "sha256": "2dc526c93b817221fb049cef200b5c93ac23358e0d01040b43640275baaa903c"
+        "bytes": 87455,
+        "sha256": "16c495d29b3312ccee69678a7483d3adaa82b24310455aad44ead566060cce0d"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 526131,
-        "sha256": "9930a510639baf6916e64264a9a04b13e051ccbcf9e557ca16a84f5299c655e3"
+        "bytes": 526450,
+        "sha256": "66cb4d063eb41e077fbd662716d44157ab7ebbd30ae9003504d1b88e1f052878"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 31500,
-        "sha256": "f969a12021886ac6f3aec6afc90eee1002e9bdfb4ad4eacef4f0a5d72952f536"
+        "bytes": 32262,
+        "sha256": "d5fab2c8e9a5ce68f6d6d7d3c566096f87f92c3a613b57ef5652c91c6ab6e43e"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 962285,
-        "sha256": "f9c3df0976f6cd579081b5b014a39b3e38de683b465c250f0616cd46752634e7"
+        "bytes": 962435,
+        "sha256": "8d45d630ec835a083dbd316de0ce8a374bef2c9ef655acebbe38e4b855c9ff73"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -578,8 +578,8 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 126135,
-        "sha256": "e6bac2396f1867f4a65577cbb141e604281e5f85dfecf2a6f6608fa8f2098bac"
+        "bytes": 127008,
+        "sha256": "3d540d80d2f7c25de98ab68333541912ec31f1206e7cda87a1030b77a97515c3"
       },
       {
         "path": "frontend/app/harness.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1018254,
-        "sha256": "9e43afa2238d1a357c9b60768493bf2ae5fb79e6e823f0efd446101042812895"
+        "bytes": 1018401,
+        "sha256": "d687909a712c76cc39a68c6369c5f52f750b7072ff94e1da01a65879824cedc4"
       },
       {
         "path": "frontend/app/steering-message.js",
@@ -1290,11 +1290,6 @@
         "path": "frontend/app/systems.js",
         "bytes": 16283,
         "sha256": "b2f369e9c8f291bb64e1508eaf8ed0a7d433b07694db4460267e754b3ce2f4e0"
-      },
-      {
-        "path": "frontend/app/tailfloor.js",
-        "bytes": 7402,
-        "sha256": "30b6ab18441118bad5a39afbbbead83ef7bab8c639dd7bdda08728ac0eef48e1"
       },
       {
         "path": "frontend/app/taskconversation.js",
@@ -1633,8 +1628,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 441207,
-        "sha256": "deb9fb5a1eedd8ac3d82589e3997814aa6351a8dde92ea0ae42a43ef297a6a62"
+        "bytes": 440591,
+        "sha256": "f5649312e9f7ee0002f6150977b45a365342c562223f10af812408ce9dfff024"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1928,8 +1923,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102228,
-        "sha256": "19e8b7c7e80241c9790819d521a30e2c6cc4eca956e1e010845249fb6a567d57"
+        "bytes": 102042,
+        "sha256": "f10cc9b2ae872870a38b4ad3e95ee5fa527fb3f9b81e12aad035c781f4d4e3dd"
       },
       {
         "path": "frontend/js/arcade.js",

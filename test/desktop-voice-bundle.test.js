@@ -74,6 +74,15 @@ assert.match(
 assert.match(stage, /\^\(win\|darwin\|linux\)-\(x64\|arm64\)\$/, 'the staging script validates release target names');
 assert.match(stage, /pruneOnnxBinaries\(dest\)/, 'foreign ONNX native binaries are removed from the staged closure');
 assert.match(stage, /if \(!pruned\.kept\.length\)/, 'the build fails closed when no target ONNX runtime survives');
+assert.match(stage, /if \(pruned\.missing\.length\)/, 'the build fails closed when ANY onnxruntime-node copy lacks the target binding (v0.15.4 Intel Mac)');
+assert.match(stage, /if \(kept\.length === keptBefore\) missing\.push/, 'each onnxruntime-node copy is checked on its own, not the bundle as a whole');
+// The main (Transformers 4) copy must be a version that still ships darwin/x64: onnxruntime-node 1.24.x dropped it.
+const ortCopies = Object.entries(lock.packages).filter(([k]) => /(^|\/)onnxruntime-node$/.test(k));
+assert.ok(ortCopies.length >= 2, 'both onnxruntime-node copies are in the lockfile');
+for (const [k, v] of ortCopies) {
+  const [maj, min] = String(v.version).split('.').map(Number);
+  assert.ok(maj === 1 && min <= 23, k + ' is ' + v.version + ': onnxruntime-node 1.24+ ships no Intel Mac (darwin/x64) binding');
+}
 assert.match(stage, /for \(const dep of runtimeDeps\)/, 'every declared production dependency must exist in the staged tree');
 assert.match(stage, /DROP_ANYWHERE = new Set\(\['onnxruntime-web', 'adm-zip'\]\)/, 'browser ONNX and the build-only ZIP downloader are not shipped in the Node sidecar bundle');
 assert.match(stage, /build-only adm-zip leaked into the shipped runtime closure/, 'the build fails closed if the vulnerable postinstall-only ZIP package survives staging');

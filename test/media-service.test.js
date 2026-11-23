@@ -271,6 +271,64 @@ async function invokeTts(overrides, body) {
     assert.deepEqual(dialed, ['http://stt.invalid/groq/audio/transcriptions', 'http://stt.invalid/openai/audio/transcriptions']);
   }
 
+  // Every other provider that can HEAR fills the gap (support 11-20: an Intel Mac whose local engine could not load, with
+  // only a chat key): Mistral Voxtral and Together Whisper by the multipart upload, Gemini by inline audio. They run after
+  // the local engine, never before it, and never change what the desk prefers.
+  {
+    const engine = ok => ({
+      status: () => ({ available: true }), transcribe: async () => { if (!ok) throw new Error('Cannot find module'); return 'local words'; },
+      defaultVoice: () => 'af_heart', edgeVoiceFor: () => 'en-US-ChristopherNeural', synthesize: async () => { throw new Error('unused'); }
+    });
+    const calls = [];
+    const keys = { mistral: 'mistral-key', together: 'together-key', gemini: 'gemini-key' };
+    const baseUrls = { mistral: 'https://mistral.invalid/v1', together: 'https://together.invalid/v1', gemini: 'https://gemini.invalid/v1beta' };
+    const refuseAll = async (url, init) => { calls.push({ url, init }); return { ok: false, status: 503, text: async () => 'busy' }; };
+
+    const working = await make({ keys, baseUrls, localVoice: engine(true), fetch: refuseAll });
+    assert.deepEqual(await working.transcribeAudioBuffer(wav, 'wav'), { ok: true, text: 'local words' }, 'a working local engine still answers first, for free');
+    assert.deepEqual(calls, [], '...and no chat key is billed for speech');
+    assert.deepEqual(working.sttStatus(), { available: true, preferred: 'local', cloud: true, local: true, native: false }, 'cloud is reported; the preference does not move');
+
+    const keyedOnly = await make({ keys, baseUrls });
+    assert.deepEqual(keyedOnly.sttStatus(), { available: true, preferred: 'none', cloud: true, local: false, native: false }, 'a chat key that can hear makes speech available');
+
+    const broken = await make({ keys, baseUrls, localVoice: engine(false), fetch: refuseAll });
+    const failed = await broken.transcribeAudioBuffer(wav, 'wav');
+    assert.equal(failed.ok, false);
+    assert.deepEqual(calls.map(c => c.url), [
+      'https://mistral.invalid/v1/audio/transcriptions',
+      'https://together.invalid/v1/audio/transcriptions',
+      'https://gemini.invalid/v1beta/models/gemini-3.1-flash-lite-preview:generateContent',
+      'https://gemini.invalid/v1beta/models/gemini-2.5-flash:generateContent'
+    ], 'a failed local engine falls through Mistral, Together, then each Gemini model');
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer mistral-key');
+    assert.ok(calls[0].init.body.includes(Buffer.from('voxtral-mini-latest')), 'Mistral is asked for Voxtral');
+    assert.ok(calls[0].init.body.includes(wav), '...with our audio bytes');
+    assert.equal(calls[1].init.headers.Authorization, 'Bearer together-key');
+    assert.ok(calls[1].init.body.includes(Buffer.from('openai/whisper-large-v3')), 'Together is asked for Whisper large v3');
+    assert.equal(calls[2].init.headers['x-goog-api-key'], 'gemini-key');
+    const gemBody = JSON.parse(calls[2].init.body);
+    assert.deepEqual(gemBody.contents[0].parts[0], { inline_data: { mime_type: 'audio/wav', data: wav.toString('base64') } }, 'Gemini hears the audio inline');
+    assert.match(gemBody.contents[0].parts[1].text, /Transcribe this audio verbatim/);
+    assert.deepEqual(failed.outcome.legs.map(l => l.engine), ['local', 'mistral', 'together', 'gemini', 'gemini'], 'the typed outcome names every leg it tried, one per Gemini model');
+    calls.splice(0);
+
+    const geminiHears = await make({ keys: { gemini: 'gemini-key' }, baseUrls, fetch: async (url, init) => {
+      calls.push({ url, init });
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: ' heard by gemini ' }] } }] }) };
+    } });
+    assert.deepEqual(await geminiHears.transcribeAudioBuffer(Buffer.from('m4a-bytes'), 'm4a'), { ok: true, text: 'heard by gemini' }, 'a Mac recording reaches Gemini, thought parts dropped');
+    assert.equal(JSON.parse(calls[0].init.body).contents[0].parts[0].inline_data.mime_type, 'audio/mp4');
+    calls.splice(0);
+    const webm = await geminiHears.transcribeAudioBuffer(Buffer.from('webm-bytes'), 'webm');
+    assert.equal(webm.ok, false);
+    assert.deepEqual(calls, [], 'a WebM recording is never sent to Gemini, which documents no WebM audio');
+    assert.match(webm.reason, /gemini: cannot take webm audio/);
+
+    const mistralHears = await make({ keys: { mistral: 'mistral-key' }, baseUrls, fetch: async () => ({ ok: true, status: 200, json: async () => ({ text: ' heard by mistral ' }) }) });
+    assert.deepEqual(await mistralHears.transcribeAudioBuffer(Buffer.from('webm-bytes'), 'webm'), { ok: true, text: 'heard by mistral' }, 'Mistral takes the WebM a Windows recorder makes');
+  }
+
   // Local Live chooses its serving engine once. An Edge-pinned session bypasses Kokoro, while a
   // Kokoro-pinned session fails silent instead of changing to a different voice for one sentence.
   {
