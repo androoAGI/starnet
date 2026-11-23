@@ -81,7 +81,9 @@ function winFiles() {
   f[WIN_ROOT + '\\scripts\\run.js'] = text('console.log("run")\n');
   f[WIN_ROOT + '\\scripts\\gen-docs.js'] = text('require("fs").writeFileSync("out.md", "x")\n');
   f[WIN_ROOT + '\\scripts\\deploy.ps1'] = text('param([string]$Stage)\nWrite-Output "deploy $Stage"\n');
-  f[WIN_ROOT + '\\scripts\\setup.bat'] = text('@echo off\r\necho setting up\r\n');
+  f[WIN_ROOT + '\\scripts\\setup.bat'] = text('@echo off\r\nrem a script that names itself in what it prints moves nothing\r\necho setup.bat ran\r\n');
+  f[WIN_ROOT + '\\scripts\\enter.bat'] = text('@echo off\r\ncd /d "%~dp0"\r\n');
+  f[WIN_ROOT + '\\scripts\\chain.bat'] = text('@echo off\r\ncall other.bat\r\n');
   f[WIN_ROOT + '\\scripts\\open-ui.ps1'] = text('Start-Process notepad.exe readme.txt\n');
   f[WIN_ROOT + '\\scripts\\clicker.py'] = text('import pyautogui\npyautogui.click(10, 10)\n');
   f[WIN_ROOT + '\\04_POLE_TRADING_WORK\\validate_diagnostic.py'] = text('print("ok")\n');
@@ -190,7 +192,7 @@ const WIN_ORDINARY = [
   'git log --oneline | more', 'dir /b | sort', 'type data.csv | python scripts\\build.py', 'npm test > out\\test.log 2>&1',
   'python scripts\\build.py > out\\build.log 2>&1 && type out\\build.log', 'git status && npm test && python scripts\\build.py',
   'set NODE_ENV=test&& npm test', 'if exist package.json npm test', '.venv\\Scripts\\activate.bat && python -m pytest',
-  'call .venv\\Scripts\\activate.bat && pip list',
+  'call .venv\\Scripts\\activate.bat && pip list', 'scripts\\setup.bat && node -e "console.log(\'a\\tb\')"', 'scripts\\setup.bat && git status',
   // --- inline code, patterns and text: a backslash here is an escape, not a folder ---
   'python -c "print(1)"', 'python -c "print(\'a\\nb\')"', 'python -c "import re; print(re.sub(r\'\\s+\', \' \', \'a  b\'))"',
   'python -c "print(\'\\n\'.join([\'a\', \'b\']))"', 'node -e "console.log(1)"', 'node -e "console.log(\'a\\tb\')"',
@@ -289,6 +291,8 @@ const WIN_REFUSE = [
   { cmd: 'cd %TEMP% & git.exe status', risk: 'user-control' },
   { cmd: 'set PATH=tools\\viewer;%PATH% && viewer', risk: 'machine-state' },
   { cmd: 'set PATH=tools\\viewer& git status', risk: 'user-control' },
+  { cmd: 'scripts\\enter.bat && git status', risk: 'user-control', says: /could not confirm/ },
+  { cmd: 'scripts\\chain.bat && git status', risk: 'user-control', says: /could not confirm/ },
   { cmd: 'ren tools\\viewer\\viewer.exe node.exe & cd tools\\viewer & node -v', risk: 'user-control' },
   // the machine
   { cmd: 'shutdown /s /t 0', risk: 'machine-state' },

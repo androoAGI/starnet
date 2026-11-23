@@ -1585,8 +1585,11 @@
       // anything else that sets a variable sets it to something this did not read
       let m; anySet.lastIndex = 0;
       while ((m = anySet.exec(l))) { vars.set(m[1].toLowerCase(), null); changed = true; }
-      if (/(?:^|[\s(&|])path\s+[^\s]/i.test(l) || /\.(?:bat|cmd)(?![A-Za-z0-9])/i.test(l)) { vars.set('path', null); changed = true; }
-      if (touchesCwd.test(l) || /\.(?:bat|cmd)(?![A-Za-z0-9])/i.test(l)) { cwd = true; changed = true; }
+      // another batch file it runs (a `call`, or a .bat / .cmd where a command starts) sets and moves what this did not read;
+      // the name in an echo or an argument (`echo setup.bat ran`) runs nothing
+      const runsBatch = /(?:^|[\s(&|])call\s+(?!:)/i.test(l) || /(?:^|[&|(]\s*|\bdo\s+|\belse\s+|\)\s*)"?[^\s"&|()<>]*\.(?:bat|cmd)"?(?=\s|$|[&|)])/i.test(l);
+      if (/(?:^|[\s(&|])path\s+[^\s]/i.test(l) || runsBatch) { vars.set('path', null); changed = true; }
+      if (touchesCwd.test(l) || runsBatch) { cwd = true; changed = true; }
     }
     const out = { cwd: cwd };
     if (['pathext', 'nodefaultcurrentdirectoryinexepath', 'comspec'].some(function (k) { return vars.has(k); })) out.path = null;
