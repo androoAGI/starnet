@@ -199,6 +199,7 @@ test/claude-cli-replay-ledger.test.js
 test/claude-cli-lifecycle.test.js
 test/provider-accounts.test.js
 test/claude-cli-login.test.js
+test/claude-cli-auth-share.test.js
 test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
 test/provider.gemini.test.js

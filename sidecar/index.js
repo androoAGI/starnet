@@ -15391,6 +15391,18 @@ server.listen(PORT, '127.0.0.1', async () => {
   if (DEV_MODE) console.log('     ⚡ DEV SEED MODE — onboarding auto-skipped; the page resumes the seeded agent.');
   console.log(bar + '\n');
   try { openaiCompat.announce(); } catch (_) {}   // one honest boot line: is the /v1 external-harness API live?
+  // BOOT TIMING (2026-11-22): a 30 s cold start had no line between the spawn and this banner to say where it went
+  console.log('  · boot: listening ' + Math.round(process.uptime() * 1000) + ' ms after this engine started');
+  /* CLAUDE CODE, ASKED AT ONCE (2026-11-22): a station whose brain is Claude Code holds its boot until the CLI answers
+     `claude auth status` (the page waits up to 20 s for that verdict before it resumes or shows RESUME), and the first
+     launch of the CLI after a reboot is slow. Ask now, as the engine starts listening, instead of when the page first
+     asks: the page's question then joins this one (refreshClaudeCliAccountAuth shares a running check). A failure here
+     is the same honest answer the page would have got. */
+  try {
+    const boot = saveStore.load('agent');
+    const brain = boot && ((boot.agent && boot.agent.provider) || boot.prov);
+    if (brain === 'claude-cli') refreshClaudeCliAccountAuth('').catch(e => failNote('boot.claudecli', e));
+  } catch (e) { failNote('boot.claudecli', e); }
   // start a checkout's git describe now (async, never blocks), so the first /api/version or run reads it answered
   try { versionSource.read(); } catch (e) { failNote('version.boot', e); }
   media.startFloorProbe();   // one background check of the free Edge voice floor, logged + kept in /api/tts/status
