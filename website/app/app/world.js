@@ -870,7 +870,8 @@ const World = (() => {
      not 8-bit RGBA/RGB, interlaced, another size, a bad stream) answers null and the caller keeps the bitmap path. */
   async function pngAlphaStrip(blob, n) {
     try {
-      if (typeof DecompressionStream !== 'function' || typeof Response !== 'function' || !blob || typeof blob.arrayBuffer !== 'function') return null;
+      const Inflate = typeof DecompressionStream === 'function' ? DecompressionStream : null;   // Safari 16.4+: older engines keep the bitmap path
+      if (!Inflate || typeof Response !== 'function' || !blob || typeof blob.arrayBuffer !== 'function') return null;
       const b = new Uint8Array(await blob.arrayBuffer());
       const u32 = o => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
       if (b.length < 33 || b[0] !== 137 || b[1] !== 80 || b[2] !== 78 || b[3] !== 71) return null;
@@ -886,7 +887,7 @@ const World = (() => {
       }
       const ch = type === 6 ? 4 : type === 2 ? 3 : 0;
       if (w !== n || h !== 1 || depth !== 8 || !ch || interlace || !idat.length) return null;
-      const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+      const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new Inflate('deflate'))).arrayBuffer());
       const f = raw[0];
       if (raw.length < 1 + w * ch || f > 4) return null;
       const px = new Uint8Array(w * ch);
