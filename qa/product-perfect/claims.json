@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "df849d7135779849a0446c81517250c4f4e45efd",
+    "sourceCommit": "041157680021c174c58127e77e822da55af913f8",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -923,8 +923,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 816242,
-        "sha256": "ea16ab09cb61b493cd3186028d3a35b88c67040104d6528a8ab260b1d78e32cd"
+        "bytes": 817859,
+        "sha256": "06356e9561d0c9266d9976053e7d466af464d0698602be55bce2a95e8e4f6a6c"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1558,8 +1558,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 980430,
-        "sha256": "5d32703503338bc6661b81b14a4f77dd3664af287fb1a1a5a3031555cf957c8f"
+        "bytes": 983997,
+        "sha256": "6a3313a1cee2125d30cffa46e4d7a0d464414c6a0b87b189a82ec3bbf42aaede"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1938,8 +1938,8 @@
       },
       {
         "path": "frontend/js/assets.js",
-        "bytes": 56612,
-        "sha256": "1f66f5c9fc405447eef65ce17a7ee46bf5d4d988c4b5c6eb9906ac161049dec6"
+        "bytes": 57426,
+        "sha256": "059d1e5336bdae6e0fe61c2b669fdb3f274b588a73b33d03538b73e6268259a6"
       },
       {
         "path": "frontend/js/audio.js",
