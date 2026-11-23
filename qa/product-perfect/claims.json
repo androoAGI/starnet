@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1d9b3539e982ea88d77b817732e8735d752fec91",
+    "sourceCommit": "8c3fe81989462b0798002ac04e52aa2455772fda",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -28,8 +28,8 @@
       },
       {
         "path": "PRIVACY.md",
-        "bytes": 16744,
-        "sha256": "bd241e68336f42ed03b83738679e7d64bfc87656153e8311540e096f7be6aa4b"
+        "bytes": 16881,
+        "sha256": "b2a603556516835c066da2bde8ca23e2da4aae716cdbd5760b80496036498265"
       },
       {
         "path": "README.md",
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 8287,
-        "sha256": "a3211c62e3c38675488cc13d1107c8953d797b405e06b55a47a37c2fd6e59722"
+        "bytes": 8410,
+        "sha256": "01ea99b8f7eb008dcf47c3f2c729e3416bc43a0885443b668fa9b853e9b97dae"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1018779,
-        "sha256": "2dda935a75ad47694464084f83f4383bb521d2bbad04fc86fa40f90934617c74"
+        "bytes": 1018827,
+        "sha256": "157c0737812ae25adf3ad0fedb155510996533235f37f9107d884f09bddb6ae4"
       },
       {
         "path": "frontend/app/steering-message.js",
