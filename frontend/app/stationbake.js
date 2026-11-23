@@ -184,6 +184,7 @@ const StationBake = (() => {
   let crownRects = [];
   let cornerFaceRects = [];
   let doorOcclusion = [];   // solid entrance surfaces, kept for the entity depth pass
+  let faceRuns = new Map(); // a tall north face that stands over another room's floor, one record per run (see occludeFloorBehind)
   const crown = (b, x, y, w, h, color) => {
     b.fillStyle = color; b.fillRect(x, y, w, h);
     if (w > 0 && h > 0) crownRects.push([x, y, w, h]);
@@ -2138,6 +2139,43 @@ const StationBake = (() => {
     // horizontal one, no light reaches — it is the darkest line in the room, and it is what tells
     // the eye "the floor stops here".
     b.fillStyle = shade(pal.base, -0.62); b.fillRect(X, Y + inFace, T, 1);
+    occludeFloorBehind(e, X, Y, up, capH);
+  }
+  /* A TALL FACE STANDS IN FRONT OF WHAT IS BEHIND IT (2026-11-22, Andrew with a frame: "chairs go through the walls, vending
+     machine through the walls underneath it"). The face was written to rise "over void/hull only, never over walkable
+     floor", which held while it rose 22px: two tiles. At 30px plus its crown it reaches 34px, so a room standing one or
+     two tiles north of another has its last rows under that room's back wall, and everything standing on them was drawn
+     after the bake: a vending machine, a desk's chair, a body walking by, straight through the wall. The face keeps its
+     height. Where it covers floor it is handed to the entity depth pass as the doorways are, so what stands behind it is
+     behind it. One record per run of tiles, so a wall costs the frame one draw. */
+  function cornerOver(X, Y, xLo, xHi, yLo) {
+    const key = 'c' + X + ',' + Y;
+    if (faceRuns.has(key)) return faceRuns.get(key);
+    let behind = false;
+    for (let ty = Math.floor(yLo / T); ty < Math.round(Y / T) && !behind; ty++) for (let tx = Math.floor(xLo / T); tx <= Math.floor((xHi - 1) / T) && !behind; tx++)
+      behind = tx >= 0 && ty >= 0 && tx < G.COLS && ty < G.ROWS && G.zoneGrid[G.idx(tx, ty)] != null;
+    const occ = behind ? { x: Math.floor(xLo), y: Math.floor(yLo), w: Math.ceil(xHi) - Math.floor(xLo), h: Y - Math.floor(yLo), sortY: Y + 0.5, rects: [], wall: true } : null;
+    if (occ) doorOcclusion.push(occ);
+    faceRuns.set(key, occ);
+    return occ;
+  }
+  function occludeFloorBehind(e, X, Y, up, capH) {
+    const at = (x, y) => x < 0 || y < 0 || x >= G.COLS || y >= G.ROWS ? null : G.zoneGrid[G.idx(x, y)];
+    const top = Y - up - capH;
+    let behind = false;
+    for (let ty = Math.floor(top / T); ty < e.y && !behind; ty++) behind = at(e.x, ty) != null;
+    if (!behind) return;
+    const key = Y + ":" + top, runs = faceRuns.get(key) || [];
+    if (!runs.length) faceRuns.set(key, runs);
+    let run = runs.find(r => r.x + r.w === X) || null;
+    const after = runs.find(r => r.x === X + T) || null;
+    if (run) run.w += T;
+    else if (after) { run = after; run.x = X; run.w += T; }
+    else { run = { x: X, y: top, w: T, h: Y - top, sortY: Y + 0.5, rects: [[X, top, T, Y - top]], wall: true }; runs.push(run); doorOcclusion.push(run); }
+    // a tile that closes the gap between two runs joins them
+    const next = run !== after ? runs.find(r => r !== run && r.x === run.x + run.w) : null;
+    if (next) { run.w += next.w; runs.splice(runs.indexOf(next), 1); doorOcclusion.splice(doorOcclusion.indexOf(next), 1); }
+    run.rects[0] = [run.x, run.y, run.w, run.h];
   }
 
   /* ---------- WALL RECIPES — one per material, each painting ONE tile's interior face ----------
@@ -3550,6 +3588,9 @@ const StationBake = (() => {
           // Record the face AFTER clipping to the silhouette and nearer walls.
           // A raised corner is an interior wall, even above the floor footprint.
           if (interior) cornerFaceRects.push([cx0, y0, cx1 - cx0, yEnd - y0]);
+          // ...and where this corner rises over another room's floor it stands in front of what is there, as the straight
+          // face beside it does (occludeFloorBehind)
+          if (outY < 0 && y0 < Y) { const occ = cornerOver(X, Y, xLo, xHi, yLo); if (occ) occ.rects.push([cx0, y0, cx1 - cx0, Math.min(yEnd, Y) - y0]); }
           // the ring's crown tones join the straights' in the ambient cut — a corner that stayed
           // under full ambient beside a lifted straight would be the same inversion, just localised.
           if (c === pal.cap || c === lit) crownRects.push([cx0, y0, cx1 - cx0, yEnd - y0]);
@@ -5273,6 +5314,7 @@ const StationBake = (() => {
     crownRects = [];       // ...and the crown rects the ambient cut reads back
     cornerFaceRects = [];  // actual curved wall pixels, shared with the light receiver
     doorOcclusion = [];
+    faceRuns = new Map();
     crownReach = new Map();   // ...and the corner crown's measured reach, which the mask erase reads back
     VX = viewport ? viewport.x : 0; VY = viewport ? viewport.y : 0;
     CW = viewport ? viewport.w : W; CH = viewport ? viewport.h : H;
