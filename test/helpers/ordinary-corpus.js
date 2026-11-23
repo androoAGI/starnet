@@ -139,8 +139,8 @@ function nixWorld() {
   f[NIX_ROOT + '/my scripts/hello world.py'] = text('print("hello")\n');
   f[NIX_ROOT + '/venv/bin/python'] = ELF;
   f[NIX_ROOT + '/venv/bin/pytest'] = text('#!/home/dev/proj/venv/bin/python\nimport sys\nfrom pytest import console_main\nsys.exit(console_main())\n');
-  f[NIX_ROOT + '/node_modules/eslint/bin/eslint.js'] = text('#!/usr/bin/env node\nrequire("../lib/cli").execute(process.argv)\n');
-  f[NIX_ROOT + '/node_modules/electron/cli.js'] = text('#!/usr/bin/env node\nconst proc = require("child_process")\nproc.spawn(require("./"), process.argv.slice(2), { stdio: "inherit" })\n');
+  f[NIX_ROOT + '/node_modules/eslint/bin/eslint.js'] = text('#!/usr/bin/env node\nprocess.exitCode = runCli(process.argv)\n');
+  f[NIX_ROOT + '/node_modules/electron/cli.js'] = text('#!/usr/bin/env node\n// starts the app binary beside this file with the arguments it was given\nlaunch(process.argv.slice(2))\n');
   f[NIX_ROOT + '/bin/tool'] = ELF;
   f[NIX_ROOT + '/build/app'] = ELF;
   f[NIX_ROOT + '/Demo.app/Contents/MacOS/Demo'] = ELF;
