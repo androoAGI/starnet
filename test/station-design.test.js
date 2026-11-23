@@ -156,6 +156,13 @@ for (const c of T.catalog) {
   const PLANS = ['axis', 'enfilade', 'colony', 'campus', 'pinwheel', 'court', 'terrace'];
   const LINE = [{ name: 'WORKS', lines: [{ line: 'build_test' }] }];
   const prints = {};
+  // (Andrew 11-22, with a frame: "chairs go through the walls, vending machine through the walls underneath it") north to south,
+  // floors touch or stand three tiles apart: a back wall is drawn 34px tall, so any closer it covers the last rows of the room behind
+  const underAWall = st => { const out = new Set(); for (const a of st.rooms()) for (const q of a.rects) for (let xx = q.x1; xx <= q.x2; xx++) { if (st.roomAt(xx, q.y2 + 1)) continue; for (const k of [2, 3]) { const id = st.roomAt(xx, q.y2 + k); if (id) { out.add(a.name + ' above ' + st.rooms().find(r => r.id === id).name); break; } } } return [...out].join(', '); };
+  for (const pattern of ['diamond', 'concourse']) for (const rooms of [ROOMS, ROOMS.slice(0, 2)]) {
+    const st = fresh(), pl = SB.planBuild(st.serialize(), { layout: { pattern, rooms }, replace: true }, env);
+    if (pl.ok && SB.apply(st, pl.plan, env).ok) A.eq(underAWall(st), '', pattern + ' with ' + rooms.length + ' rooms: no room stands its back wall over the floor of another');
+  }
   const ringOf = st => { const h = st.rooms().find(x => x.kind === 'bridge' || x.name === 'HOME').rects[0]; return st.rooms().filter(r => r.kind === 'corridor').some(c => { const q = c.rects[0]; return q.x1 <= h.x1 - 4 && q.x2 >= h.x2 + 4; }); };
   for (const pattern of PLANS) {
     for (const rooms of [ROOMS, ROOMS.slice(0, 2), ROOMS.concat(LINE)]) {
@@ -176,6 +183,7 @@ for (const c of T.catalog) {
       const seen = new Set([start.join()]), todo = [start];
       while (todo.length) { const [x, y] = todo.pop(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + a) + ',' + (y + b); if (!seen.has(k) && g.walkable(x + a, y + b) && g.canStep(x, y, x + a, y + b)) { seen.add(k); todo.push([x + a, y + b]); } } }
       for (const q of rooms) { const rm = room(st, q.name); A.ok(rm, tag + ': ' + q.name + ' stands'); }
+      A.eq(underAWall(st), '', tag + ': no room stands its back wall over the floor of another');
       {
         if (rooms === ROOMS) prints[pattern] = st.rooms().filter(x => x.kind !== 'corridor').map(x => { const b = x.rects[0]; return [x.name, b.x1 - hub.x1, b.y1 - hub.y1, b.x2 - b.x1, b.y2 - b.y1].join(); }).sort().join('|');
         const found = st.rooms().filter(x => x.kind !== 'corridor' && x.name !== 'HOME');
