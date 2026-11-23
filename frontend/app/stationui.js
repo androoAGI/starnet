@@ -5874,7 +5874,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // lists, and an unchanged answer rebuilt the whole window anyway — the one data repaint left on a second open
     const was = st.list === undefined ? undefined : JSON.stringify(st.list);
     OAuthAccounts.for(pid).accounts().then(j => { st.list = j; }).catch(() => { st.list = null; })
-      .finally(() => { st.pending = false; st.at = Date.now(); if (JSON.stringify(st.list) !== was) scheduleSettingsRepaint(); });
+      .finally(() => {
+        st.pending = false; st.at = Date.now();
+        // a check the station had not finished when it answered: read once more when it has (the check is bounded)
+        if (st.list && st.list.accounts.some(a => a && a.checking)) setTimeout(() => refreshOAuthAccounts(pid, true), 3000);
+        if (JSON.stringify(st.list) === was) return;
+        scheduleSettingsRepaint();
+        // #193: the read above is when the station asks the provider about a sign-in nobody asked about, so the card's
+        // own verdict (readiness) may have just changed with the rows. Skipped on the first read of a page session:
+        // the card was painted from a readiness read made a moment earlier.
+        if (was !== undefined) accountsChanged(pid);
+      });
+  }
+  // a provider's sign-ins changed (a sign-in, a removal, a check that landed): the card re-reads its verdict, and a
+  // probe answer cached before the change (its reason line) is dropped rather than shown under the new verdict
+  function accountsChanged(pid) {
+    invalidateProviderHealth(pid);
+    const h = H();
+    if (h && h.refreshProviderReadiness) Promise.resolve(h.refreshProviderReadiness()).then(scheduleSettingsRepaint, scheduleSettingsRepaint);
   }
   if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('provider.fallback', p => { if (p && p.toAccount) STACKABLE_OAUTH.forEach(pid => refreshOAuthAccounts(pid, true)); });
   function stackClock(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
@@ -5882,10 +5899,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // warning (two rows with one email add no usage), and the extra account's own actions.
   function stackRowHtml(a, i, all, o) {
     const label = String((a && a.label) || ('account ' + (i + 1))).toUpperCase();
-    const dupAt = o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1;
+    // #193: the station's account state machine (sidecar/signin-accounts.js) says what a ChatGPT / Grok / Kimi row IS
+    // (a.state) and which earlier row holds the same account (a.duplicateOf: the token's own identity, never a guess
+    // from the email). A Claude Code row has no such state: its CLI reports an email, and two rows with one email match.
+    const machine = !!(a && a.state);
+    const dupAt = machine ? (a.duplicateOf ? all.findIndex(x => x && x.label === a.duplicateOf) : -1)
+      : (o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1);
+    const signedInWords = !machine ? '● SIGNED IN'
+      : a.state === 'verified' ? '● SIGNED IN · VERIFIED'
+      : a.state === 'rejected' ? '✕ SIGNED IN · THE PROVIDER REFUSED IT'
+      : a.state === 'unverified' ? (a.checking ? '◐ SIGNED IN · CHECKING…' : '● SIGNED IN · UNVERIFIED') : '● SIGNED IN';
     const state = !o.signedIn ? '<span class="key-stat bad">' + (o.outLabel || '○ NOT SIGNED IN') + '</span>'
       : a.coolingUntil > Date.now() ? '<span class="key-stat">◐ HIT A LIMIT · NEXT TRY AFTER ' + esc(stackClock(a.coolingUntil)) + '</span>'
-      : '<span class="key-stat on">● SIGNED IN</span>';
+      : '<span class="key-stat ' + (machine && a.state === 'rejected' ? 'bad' : 'on') + '">' + signedInWords + '</span>'
+        // an unverified row says what the station's own check saw: never a bare UNVERIFIED
+        + (machine && a.state === 'unverified' && !a.checking && a.checkError ? '<span class="key-stat bad">' + esc(String(a.checkError).slice(0, 200)) + '</span>' : '');
     return '<div class="key-row prov-acct' + (o.signedIn ? '' : ' expired') + '" data-account="' + esc((a && a.account) || '') + '">' +
       '<span class="conn-dot"></span>' +
       '<div class="key-main">' +
@@ -5906,9 +5934,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const j = st.list;
     if (!j || !j.accounts.length) return '';
     const all = j.accounts, extras = all.slice(1);
-    if (!all[0].connected && !extras.length && !st.box) return '';   // nothing signed in yet: the card's own ⏼ SIGN IN is the door
+    if (!all[0].connected && !all[0].expired && !extras.length && !st.box) return '';   // nothing signed in yet: the card's own ⏼ SIGN IN is the door
     const isIn = x => !!x.connected;
-    const rows = extras.length ? all.map((a, i) => stackRowHtml(a, i, all, {
+    // #193: every account that is signed in, expired or an extra has its row. The first sign-in's row used to be drawn
+    // only while an extra existed, so removing a duplicate made BOTH rows vanish though the first stayed signed in.
+    const rows = (extras.length || all[0].connected || all[0].expired) ? all.map((a, i) => stackRowHtml(a, i, all, {
       signedIn: isIn(a), isIn, outLabel: a.expired ? '⚠ SIGN-IN EXPIRED' : '○ NOT SIGNED IN', outMask: a.expired ? 'sign in again' : '',
       signInAct: 'prov-oauth-acct-signin', removeAct: 'prov-oauth-acct-remove' })).join('') : '';
     const flowing = OAuthAccounts.for(pid).active();
@@ -5942,7 +5972,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const box = claudeCard.account ? claudeFlowBoxHtml(flowing, flowing || !!claudeCard.msg, true) : '';
     const canAdd = !flowing && 1 + extras.length < claudeAccountsMax;
     return '<div class="prov-accounts">' +
-      (extras.length ? all.map(row).join('') : '') +
+      // #193: the first sign-in's row does not depend on an extra existing (removing the last extra hid both rows)
+      ((extras.length || isIn(claudeCliSt)) ? all.map(row).join('') : '') +
       box +
       '<div class="prov-accounts-add">' +
         (canAdd ? '<button class="bb sm" data-act="prov-claude-add" title="sign in another Claude account — Claude Code keeps each sign-in, StarNet never sees them">＋ ADD ACCOUNT</button>' : '') +
@@ -6819,7 +6850,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             onConnected: () => {
               st.box = null;
               notify('✓ another ' + provName(acctPid) + ' account connected — runs continue on it when an account hits its limit', 'good');
-              refreshOAuthAccounts(acctPid, true); rerender('settings');
+              accountsChanged(acctPid); refreshOAuthAccounts(acctPid, true); rerender('settings');
             }
           };
           Promise.resolve(account ? eng.signIn(account, cb) : eng.add(cb)).catch(() => {});
@@ -6845,7 +6876,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 rmBtn.disabled = true;
                 const r = await eng.remove(id);
                 notify(r.ok ? '✓ ' + label.toLowerCase() + ' removed' : 'couldn’t remove ' + label.toLowerCase() + ' — try again', r.ok ? 'good' : 'bad');
-                refreshOAuthAccounts(acctPid, true); rerender('settings');
+                accountsChanged(acctPid); refreshOAuthAccounts(acctPid, true); rerender('settings');
               }
             });
           }
@@ -6990,6 +7021,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : '✓ signed in to ' + provName(pid) + ' — click its card to make it your active brain', 'good');
         if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
         if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
+        // #193: the station asked the provider about this sign-in before it answered "connected", so the card's verdict
+        // and the account row are re-read now; a probe answer from before the sign-in ("not signed in") is dropped
+        accountsChanged(pid); refreshOAuthAccounts(pid, true);
         rerender('settings');
       }
     });

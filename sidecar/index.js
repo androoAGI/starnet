@@ -230,6 +230,7 @@ const { DEFAULT_MODEL: CODEX_DEFAULT_MODEL, liveDefaultModel: codexLiveDefaultMo
 const codexAuth = require('./providers/codex-auth.js');
 const codexTokenStore = require('./providers/codex-token-store.js');
 const codexAuthState = require('./providers/codex-auth-state.js');
+const signinAccounts = require('./signin-accounts.js');   // the account state machine (#193)
 // Grok / Kimi ride the STANDARD RFC 8628 device-code grant (one generic module), reusing codex-auth-state's
 // pure dead-token machinery. Codex keeps its own proprietary wire above — these are additive, never a reroute.
 const oauthDevice = require('./providers/oauth-device.js');
@@ -6473,6 +6474,7 @@ async function refreshCodexTokensOnce() {
   codexTokens = codexAuthState.withoutDeadMarker(Object.assign({}, codexTokens, next));
   codexAuthDead = null;
   saveCodexTokens(codexTokens);
+  verifyAccountSoon('codex', '').catch(swallow('signin.account-check'));   // R3: the renewed token starts unverified
   return codexTokens.access_token;
 }
 
@@ -6634,6 +6636,7 @@ async function refreshOAuthTokensOnce(id, entry) {
   entry.tokens = codexAuthState.withoutDeadMarker(Object.assign({}, entry.tokens, next));
   entry.authDead = null;
   saveOAuthTokens(id, entry.tokens);
+  verifyAccountSoon(id, '').catch(swallow('signin.account-check'));   // R3: the renewed token starts unverified
   return entry.tokens.access_token;
 }
 /* ---- SUBSCRIPTION STACKING for the OAuth subscriptions (ChatGPT/Codex, Grok, Kimi): EXTRA sign-in accounts ----
@@ -6706,6 +6709,7 @@ async function ensureAccountAccessToken(entry, force, staleToken) {
     entry.tokens = codexAuthState.withoutDeadMarker(Object.assign({}, entry.tokens, next));
     entry.authDead = null;
     saveAccountTokens(entry, entry.tokens);
+    verifyAccountSoon(entry.pid, entry.id).catch(swallow('signin.account-check'));   // R3: the renewed token starts unverified
     return entry.tokens.access_token;
   })().finally(() => { entry.refreshInFlight = null; });
   return entry.refreshInFlight;
@@ -6724,6 +6728,87 @@ function oauthPrimaryStatus(pid) {
   if (pid === 'codex') return { tokens: codexTokens, dead: codexAuthDead, persistError: codexPersistError };
   const e = oauthProviders[pid] || {};
   return { tokens: e.tokens, dead: e.authDead, persistError: e.persistError };
+}
+/* THE ACCOUNT STATE MACHINE'S HOST (#193, sidecar/signin-accounts.js). signinEntries(pid) is every sign-in entry of an
+   OAuth subscription, the first sign-in first, with the facts the machine reads: whether a token is stored, the dead
+   marker, who the token says it is, and what the provider confirmed for that exact token (providerVerification's slot
+   '<pid>@<account>'). Never a token on a wire: accountRows() is what a route answers. */
+function signinEntries(pid) {
+  const url = providerRuntimeBaseUrl(pid, '');
+  const one = (account, tokens, dead, persistError) => {
+    const token = (tokens && typeof tokens.access_token === 'string') ? tokens.access_token.trim() : '';
+    const slot = pid + '@' + (account || 'primary');
+    return { account, tokens: tokens || null, dead: dead || null, persistError: persistError || '', hasToken: !!token, slot,
+      identity: token ? signinAccounts.identity(pid, tokens) : '',
+      evidence: (token && !dead) ? providerVerification.sync(slot, token, url).status : 'unverified' };
+  };
+  const prim = oauthPrimaryStatus(pid);
+  const out = [one('', prim.tokens, prim.dead, prim.persistError)];
+  for (const a of providerAccounts.list(pid)) {
+    const e = oauthAccountEntry(pid, a.id);
+    if (e) out.push(Object.assign(one(a.id, e.tokens, e.authDead, e.persistError), { entry: e }));
+  }
+  return out;
+}
+/* R3: THE STATION ASKS BY ITSELF. Before, only a page probe could confirm a sign-in, and a page probes a provider once
+   per page session, so a sign-in made (or a token renewed) after that read "SIGNED IN · UNVERIFIED" for good.
+   verifyAccountSoon(pid, account) asks the provider about that account's current token: when a sign-in completes, after
+   a token renewal, and when Settings reads the accounts. One check per account at a time, and not again for the same
+   token within a minute. It can only ADD proof: an answer that is not a confirmation is kept as the check's reason
+   (shown beside the account) and is never recorded as a rejection, so a station that checks by itself can not take a
+   working sign-in out of a run's account chain. */
+const ACCOUNT_RECHECK_MS = 60 * 1000;
+const accountChecks = new Map();   // slot -> { mark (a digest of the token asked about), at, promise?, verified, error }
+function accountCheckMark(token) { return crypto.createHash('sha256').update(String(token || '')).digest('hex'); }
+function verifyAccountSoon(pid, account) {
+  const id = String(account || '');
+  const cur = signinEntries(pid).find(e => e.account === id);
+  if (!cur || !cur.hasToken || cur.dead || cur.evidence !== 'unverified') return Promise.resolve(null);
+  const mark = accountCheckMark(cur.tokens.access_token), seen = accountChecks.get(cur.slot);
+  if (seen && seen.promise) return seen.promise;
+  if (seen && seen.mark === mark && Date.now() - seen.at < ACCOUNT_RECHECK_MS) return Promise.resolve(seen);
+  const record = { mark, at: Date.now(), verified: false, error: '', promise: null };
+  record.promise = verifyProviderPair(pid, { account: id }, false, null, { proofOnly: true })
+    .then(r => r, e => ({ credentialVerified: false, error: String((e && e.message) || e || 'the check failed') }))
+    .then(r => {
+      record.promise = null; record.at = Date.now();
+      record.verified = !!(r && r.credentialVerified);
+      record.error = record.verified ? '' : redact(String((r && r.error) || 'the provider answered but did not confirm this sign-in')).slice(0, 300);
+      return record;
+    });
+  accountChecks.set(cur.slot, record);
+  return record.promise;
+}
+// the checks a read may wait for, bounded: a slow provider never holds a route past `ms`
+function settleAccountChecks(pid, accounts, ms) {
+  const waits = accounts.map(a => verifyAccountSoon(pid, a).catch(swallow('signin.account-check', null)));
+  let timer = null;
+  const bound = new Promise(resolve => { timer = setTimeout(resolve, ms); if (timer.unref) timer.unref(); });
+  return Promise.race([Promise.all(waits), bound]).finally(() => clearTimeout(timer));
+}
+// what a route answers for each entry: the machine's state, the copy it duplicates, and the station's last check
+function accountRows(pid) {
+  const entries = signinEntries(pid), projected = signinAccounts.project(pid, entries);
+  return entries.map((e, i) => {
+    const p = projected[i], check = accountChecks.get(e.slot);
+    const fresh = check && e.hasToken && check.mark === accountCheckMark(e.tokens.access_token);
+    return Object.assign({ account: e.account, primary: i === 0, email: accountEmailOf(e.tokens), label: p.label, state: p.state,
+      duplicateOf: p.duplicateOf >= 0 ? projected[p.duplicateOf].label : '',
+      checking: !!(fresh && check.promise), checkError: (fresh && !check.promise && p.state === 'unverified') ? check.error : '' },
+      codexAuthState.statusPayload({ tokens: e.tokens, dead: e.dead, persistError: e.persistError }),
+      pid === 'kimi' && e.hasToken ? { region: i === 0 ? kimiPrimaryRegion() : ((e.entry && e.entry.region) || kimiRegion.LEGACY_REGION) } : {});
+  });
+}
+// R1: a sign-in that would add an account another entry already holds. `replacing`: the extra this sign-in is for, null = new.
+function refuseDuplicateAccount(pid, tokens, replacing) {
+  const entries = signinEntries(pid);
+  const verdict = signinAccounts.admit(pid, entries, signinAccounts.identity(pid, tokens), replacing);
+  if (verdict.ok) return null;
+  const email = accountEmailOf(tokens), label = oauthLabel(pid);
+  return { status: 'error', code: 'account_duplicate', duplicateOf: verdict.label,
+    error: 'That is the same ' + label + ' account as ' + verdict.label.toUpperCase() + (email ? ' (' + email + ')' : '') +
+      ': a second sign-in to one account adds no usage, so nothing was added. Sign out of ' + label +
+      ' in your browser, or open the sign-in page in a private window, then add the other account.' };
 }
 
 // channel.* / workitem.* / queue.* telemetry: validated + redacted, logged to the sidecar console AND
@@ -31524,7 +31609,8 @@ async function handleCodexPoll(req, res) {
     codexAuthDead = null;   // a completed device sign-in supersedes any recorded dead-token state (fresh envelope carries no marker)
     saveCodexTokens(codexTokens);
     console.log('  · ChatGPT subscription connected (Codex OAuth) — agents can now run on it');
-    json(200, { status: 'connected' });
+    await settleAccountChecks('codex', [''], 4000);   // R3: the page's next read already carries the provider's answer
+    json(200, { status: 'connected', state: accountRows('codex')[0].state });
   } catch (e) {
     json(502, { status: 'error', error: (e && e.message) || 'ChatGPT sign-in failed', code: (e && e.code) || 'device_code_poll_error' });
   }
@@ -31663,9 +31749,15 @@ function noteKeyCheckFailure(route, id, result, candidate) {
    address nor where that address came from, so a base URL inherited from the environment (ANTHROPIC_BASE_URL set the SDK
    way) read as a bad key. A key check names the URL it asked, or the base URL when the adapter does not report one, with
    its credential parts masked (credStore.maskedUrl), and the layer that supplied it. A sign-in check names the account. */
+// 'account N' as Settings numbers a provider's sign-ins: the first sign-in is 1, the extras follow oldest first
+function accountLabelOf(pid, account) {
+  const at = account ? providerAccounts.list(pid).findIndex(a => a.id === String(account)) : -1;
+  return 'account ' + (account ? (at >= 0 ? at + 2 : '(removed)') : 1);
+}
 function checkedWhere(id, o) {
   const label = providerLabelOf(id);
-  if (o.account != null) return ' · checked ' + label + ' account ' + (o.email || (o.account ? '#' + o.account : '(the first sign-in)'));
+  // a sign-in is named by its row number, as Settings numbers it: an email stays in Settings (this line reaches the log)
+  if (o.account != null) return ' · checked ' + label + ' ' + accountLabelOf(id, o.account);
   const end = o.endpoint || {};
   const from = end.source === 'environment' ? 'from the ' + (end.env || 'environment') + ' environment variable'
     : end.source === 'keychain' ? 'saved on this station'
@@ -31681,7 +31773,7 @@ function checkedWhere(id, o) {
   return ' · asked ' + (asked.length ? asked.join(', then ') : base) + (from ? ' (base URL ' + from + ')' : '');
 }
 // Probe and candidate validation share the adapter contract. Catalogs are never authentication proofs.
-async function verifyProviderPair(id, body, candidateOnly, onCredential) {
+async function verifyProviderPair(id, body, candidateOnly, onCredential, opts) {
   const profile = getProviderProfile(id);
   const oauth = registryProviderUsesCodex(id) || registryProviderUsesDeviceOAuth(id);
   const candidate = cleanProviderKey(body.key);
@@ -31696,10 +31788,14 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential) {
   if (providerRequiresBaseUrl(id) && !baseUrl) return { ok: false, credentialVerified: false, status: 'missing', error: 'a base URL is required' };
   let slot = providerVerification.keySlot(id, key), account = '', adapter;
   if (oauth) {
-    const acct = orderedAccountChain(id)[0];
+    // body.account names ONE sign-in ('' the first, an extra's id): the station's own check and a page asking about a
+    // row. Absent: the account a run would open on.
+    const named = typeof body.account === 'string';
+    const acct = named ? { id: body.account } : orderedAccountChain(id)[0];
     account = acct && acct.id || '';
     const entry = account ? oauthAccountEntry(id, account) : null;
-    where = checkedWhere(id, { account, email: accountEmailOf((entry || oauthPrimaryStatus(id) || {}).tokens) });
+    if (account && !entry) return { ok: false, provider: id, credentialVerified: false, status: 'missing', error: 'no such ' + providerLabelOf(id) + ' account' };
+    where = checkedWhere(id, { account });
     if (typeof onCredential === 'function') onCredential('', baseUrl, where);   // a refused refresh below names the account too
     key = entry ? await ensureAccountAccessToken(entry) : registryProviderUsesCodex(id) ? await ensureCodexAccessToken() : await ensureOAuthAccessToken(id);
     if (typeof onCredential === 'function') onCredential(key, baseUrl, where);
@@ -31723,7 +31819,8 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential) {
     const latest = currentPair();
     if (oauth) providerVerification.sync(slot, latest[0], latest[1]);
     else credStore.syncReadiness(id);
-    providerVerification.note(slot, key, baseUrl, result, row);
+    // proofOnly (the station's own check, verifyAccountSoon): a confirmation is recorded, anything else is only reported
+    if (!(opts && opts.proofOnly) || result.credentialVerified === true) providerVerification.note(slot, key, baseUrl, result, row);
     // Adapter errors can contain a server echo. Remove the in-memory candidate/token before global redaction.
     let error = String(result.error || '');
     if (result.cause) error += ' (' + String(result.cause) + ')';
@@ -31943,7 +32040,8 @@ async function handleOAuthPoll(req, res, id) {
     saveOAuthTokens(id, entry.tokens);
     entry.pending.delete(login_id);
     console.log('  · ' + oauthLabel(id) + ' subscription connected (device OAuth) — agents can now run on it');
-    json(200, { status: 'connected' });
+    await settleAccountChecks(id, [''], 4000);   // R3: the page's next read already carries the provider's answer
+    json(200, { status: 'connected', state: accountRows(id)[0].state });
   } catch (e) {
     entry.pending.delete(login_id);
     json(502, { status: 'error', error: (e && e.message) || (oauthLabel(id) + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
@@ -31998,19 +32096,11 @@ async function handleOAuthAccounts(req, res, pid, verb) {
   const label = oauthLabel(pid);
   try {
     if (verb === 'accounts') {
-      const prim = oauthPrimaryStatus(pid);
-      const rows = [Object.assign({ account: '', primary: true, email: accountEmailOf(prim.tokens) }, codexAuthState.statusPayload(prim))];
-      for (const a of providerAccounts.list(pid)) {
-        const e = oauthAccountEntry(pid, a.id);
-        if (!e) continue;
-        rows.push(Object.assign({ account: a.id, primary: false, email: accountEmailOf(e.tokens) },
-          codexAuthState.statusPayload({ tokens: e.tokens, dead: e.authDead, persistError: e.persistError }),
-          pid === 'kimi' && e.tokens && e.tokens.access_token ? { region: e.region || kimiRegion.LEGACY_REGION } : {}));
-      }
-      if (pid === 'kimi' && prim.tokens && prim.tokens.access_token) rows[0].region = kimiPrimaryRegion();
-      const accounts = rows.map((r, i) => {
+      // Settings is looking: ask the provider about every signed-in account nobody asked about yet (R3), briefly
+      await settleAccountChecks(pid, accountRows(pid).filter(r => r.state === 'unverified').map(r => r.account), 2500);
+      const accounts = accountRows(pid).map(r => {
         noteAccountAuth(pid, r.account, { installed: true, loggedIn: !!r.connected });
-        return Object.assign(r, { label: 'account ' + (i + 1), coolingUntil: credPool.coolingUntil('account:' + pid + ':' + (r.account || 'primary')) || 0 });
+        return Object.assign(r, { coolingUntil: credPool.coolingUntil('account:' + pid + ':' + (r.account || 'primary')) || 0 });
       });
       return json(200, { accounts, max: 1 + providerAccounts.MAX });
     }
@@ -32064,6 +32154,10 @@ async function handleOAuthAccounts(req, res, pid, verb) {
         return json(502, { status: 'error', error: (e && e.message) || (label + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
       }
       accountLogins.delete(id);
+      // R1 (#193): the same account a second time adds no usage. Refused before anything is stored: a new account gets
+      // no folder, and an extra being signed in again keeps what it had.
+      const duplicate = refuseDuplicateAccount(pid, tokens, p.account || null);
+      if (duplicate) return json(409, duplicate);
       // only NOW does a new account get its folder: a sign-in that never finished leaves nothing behind
       const acctId = p.account || providerAccounts.add(pid).id;
       const entry = oauthAccountEntry(pid, acctId);
@@ -32073,14 +32167,18 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       saveAccountTokens(entry, entry.tokens);
       noteAccountAuth(pid, acctId, { installed: true, loggedIn: true });
       console.log('  · another ' + label + ' subscription account connected — runs continue on it when an account hits its limit');
-      return json(200, { status: 'connected', account: acctId });
+      await settleAccountChecks(pid, [acctId], 4000);   // R3
+      const row = accountRows(pid).find(r => r.account === acctId);
+      return json(200, { status: 'connected', account: acctId, state: row ? row.state : 'unverified' });
     }
 
     if (verb === 'remove') {
       const id = String(body.account || '');
       if (!id || !oauthAccountEntry(pid, id)) return json(404, { ok: false, error: 'no such ' + label + ' account', code: 'account_not_found' });
+      // R2: this entry only. Its own token entry, its sign-in verdict and its check go; nothing of another entry is read.
       oauthAccountEntries.delete(pid + ':' + id);
       accountAuthSeen.delete(pid + ':' + id);
+      accountChecks.delete(pid + '@' + id);
       return json(200, { ok: providerAccounts.remove(pid, id) });
     }
     json(404, { error: 'unknown verb' });

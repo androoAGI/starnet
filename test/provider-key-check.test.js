@@ -128,7 +128,7 @@ async function sharedRouteProof() {
       oauthPrimaryStatus: () => ({ tokens: { access_token: savedKey } }),
       credStore: { syncReadiness() {}, urlSecretParts: secretReader.urlSecretParts, maskedUrl: secretReader.maskedUrl,
         endpointOf: () => ({ url: base, source: 'keychain', env: '' }) },   // what a failed check names (checkedWhere)
-      providerLabelOf: id => id.toUpperCase(), accountEmailOf: () => 'fixture@example.test',
+      providerLabelOf: id => id.toUpperCase(), accountLabelOf: () => 'account 1',
       selectProvider: options => ({ verifyCredential: async () => {
         const actualKey = options.key || options.token;
         calls.push(actualKey);

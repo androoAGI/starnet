@@ -144,7 +144,7 @@ async function say(p) {
         credStore: require('./helpers/credential-store-sandbox.js').sandboxStore(scope),
         providerRuntimeKey: (id, offered) => offered || '',
         selectProvider: opts => factory.selectProvider({ ...opts, fetch: endpointFetch }),
-        providerLabelOf: id => (registry.getProviderProfile(id) || {}).label || id, accountEmailOf: () => '',
+        providerLabelOf: id => (registry.getProviderProfile(id) || {}).label || id, accountLabelOf: () => 'account 1',
         redact: s => s, keyCheckNoted: new Map(), recordDiagError() {}, console: { warn: l => lines.push(l) }, failNote: (tag, e) => { throw e; },
         providerReadiness: () => ({ configured: false, unattendedReady: false }),
         providerVerification: require('../sidecar/provider-readiness.js').makeProviderReadiness({ now: () => 1000,

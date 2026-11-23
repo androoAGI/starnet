@@ -50,7 +50,7 @@ function sidecarValidate(endpointFetch) {
     providerUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerRequiresKey: registry.providerRequiresKey,
     providerRequiresBaseUrl: registry.providerRequiresBaseUrl, providerRuntimeBaseUrl: (id, explicit) => String(explicit || ''),
     providerRuntimeKey: () => '', selectProvider: opts => factory.selectProvider({ ...opts, fetch: endpointFetch }),
-    noteKeyCheckFailure() {}, redact: s => s, providerLabelOf: id => id, accountEmailOf: () => '',
+    noteKeyCheckFailure() {}, redact: s => s, providerLabelOf: id => id, accountLabelOf: () => 'account 1',
     credStore: require('./helpers/credential-store-sandbox.js').sandboxStore({}),
     providerReadiness: () => ({ configured: false, unattendedReady: false }),
     providerVerification: require('../sidecar/provider-readiness.js').makeProviderReadiness({ now: () => 1000,
