@@ -79,6 +79,22 @@ const floor = () => ({ floor: geometry({ maxIter: 2 }, AFTER), entry: { agentId:
     A.eq([res.delivered, rec.status, Object.prototype.hasOwnProperty.call(rec, 'stages'), rec.runs.map(r => r.agentId)], [true, 'delivered', false, ['publisher', 'reviewer', 'drafter']], 'delivered: the ledger is gone, the runs are the record');
   }
 
+  /* ---- 1b. A DOOR THAT REPORTS NO ENTRY VERDICT (a routine's fire): the walk itself marks the entry stage done ---- */
+  {
+    const rig = makeRig(floor());
+    rig.reply = x => x.agentId === 'reviewer' ? APPROVED : 'live';
+    const entryRun = 'run-fire-1', streamId = 'cron-run-fire-1', seenAt = [];
+    const job = rig.runner.open({ line: rig.lineId, entry: 'schedule', text: 'the nightly post', streamId });
+    rig.runner.track(job, entryRun);   // the routine seam: the run is tracked with no verdict, then written down as begun
+    rig.runner.began(job, { runId: entryRun, agentId: 'drafter', dockId: 'p2', entry: true });
+    rig.rows.set(entryRun, { runId: entryRun, streamId, agentId: 'drafter', dockId: 'p2', reason: 'done', outcome: 'succeeded', startedAt: 1, usd: 0.02, projectRoot: rig.dir });
+    rig.beforeCall = () => seenAt.push(shape(rig.record(job.id).stages));
+    const line = await rig.runner.runLineJob({ job, seed: { agentId: 'drafter', dockId: 'p2', lineId: rig.lineId, runId: entryRun, streamId, since: 1, text: 'a first draft',
+      originalText: 'the nightly post', entryUsd: 0.02, origin: rig.facts.schedule(entryRun), taints: [] }, profile: rig.runner.profiles.channel({}) });
+    A.eq(seenAt[0], [['drafter', 'p2', 'done'], ['reviewer', 'p3', 'running']], 'when the reviewer calls the provider the fire\'s entry stage already reads done, never still running');
+    A.eq(rig.settle(job, line).delivered, true, 'and the routine\'s job delivers as it always did');
+  }
+
   /* ---- 2. FAIL CLOSED: a stage whose record cannot be saved does not run ---- */
   {
     const rig = makeRig(floor());

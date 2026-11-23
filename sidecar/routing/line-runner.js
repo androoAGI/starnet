@@ -547,8 +547,14 @@ function makeLineRunner(deps) {
     const j = job || {};
     if (!chain) throw new Error('makeLineRunner: a chain is required to run a line');
     const runHop = hopRunner(j.profile);
-    if (j.job && j.seed) book.track(j.job, j.seed.runId);
     const seed = j.seed || {};
+    /* THE WALK STARTS ON THE ENTRY RUN'S FINISHED WORK, so that stage is 'done' on the saved record before any later stage is written
+       beside it (GitHub #191). The hub reports its entry run's own verdict before it calls here and that one is kept; a routine's fire
+       reports none, and its entry stage would otherwise read 'running' while the reviewer worked. */
+    if (j.job && j.seed) {
+      const had = j.job.runs.get(String(seed.runId));
+      book.track(j.job, seed.runId, had || (j.resumed ? null : { text: String(seed.text == null ? '' : seed.text), usd: seed.entryUsd, outcome: 'succeeded' }));
+    }
     // the floor plan this walk STARTS on: a hold is bound to it, and the station vouches (hold.authority) that the floor is still that one
     // when the walk parks — a floor edited mid-walk refuses the hold, since the gate it stopped at was read from the old floor
     let startedOn = null;
