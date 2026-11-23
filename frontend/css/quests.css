@@ -270,3 +270,6 @@
 .gx-quests .q-ns-own input.q-ns-goal { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 8px; }
 .gx-quests .q-ns-staged { margin-top: 6px; }
 .gx-quests .q-ns-staged-row { padding-left: 8px; }
+/* quest plan Phase 3: an outcome quest's "I did it" sits on the card, not behind a fold */
+.quests-win .q-did-it { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(var(--ph-rgb),.16); }
+.quests-win .q-did-it textarea.q-quest-evidence { min-height: 44px; }

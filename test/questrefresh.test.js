@@ -108,29 +108,51 @@ A.eq(p1.quests[0].steps, [{ key: 's1', label: 'final cut' }, { key: 's2', label:
 A.eq(p1.quests[1].contract, { type: 'prop', key: 'dish' }, 'prop contract clamps to the vocabulary');
 A.ok(p1.quests[1].groundedIn.indexOf('guest research') >= 0, 'WHY becomes groundedIn');
 A.eq(R.normalize({ pendingQuests: p1.quests }).pendingQuests.map(q => q.domain), ['creative', 'research'], 'pending refresh slate preserves mastery domains across restart');
-const badDomain = R.parse('QUEST: Valid without a domain\nDOMAIN: money\nCONTRACT: attest\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' });
+const badDomain = R.parse('QUEST: Valid without a domain\nREWARD: a real result\nDOMAIN: money\nCONTRACT: attest\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' });
 A.eq(badDomain.quests[0].domain, null, 'an invented domain never enters the mastery taxonomy');
 
 // denylist + intra-reply dedup + the per-cycle cap
 const DUPED = [
   'NORTH_STAR: x',
-  'QUEST: Same title', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Same title', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Old chore', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Fresh one', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Also fine', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Over the cap', 'CONTRACT: attest', 'WHY: grow the channel with research'
+  'QUEST: Same title', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Same title', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Old chore', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Fresh one', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Also fine', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Over the cap', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research'
 ].join('\n');
 const p2 = R.parse(DUPED, { openTitles: [], deniedTitles: ['old chore'], propKeys: PROPS, grounding: 'grow the channel with research' });
 A.eq(p2.quests.map(q => q.title), ['Same title', 'Fresh one', 'Also fine'], 'intra-reply dup + denylisted title dropped; cap at 3 holds');
 
 // grounding guard: an invented WHY dies at the parse seam
-const INVENTED = ['QUEST: Buy a boat', 'CONTRACT: attest', 'WHY: sailing maximizes nautical synergy'].join('\n');
+const INVENTED = ['QUEST: Buy a boat', 'REWARD: a boat', 'CONTRACT: attest', 'WHY: sailing maximizes nautical synergy'].join('\n');
 A.eq(R.parse(INVENTED, { openTitles: [], deniedTitles: [], propKeys: PROPS, grounding: GROUNDING }).quests.length, 0, 'a WHY citing nothing observed is rejected');
 
 // load-bearing fields: a block missing CONTRACT or WHY is malformed
 A.eq(R.parse('QUEST: No contract\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' }).quests.length, 0, 'missing contract -> dropped');
 A.eq(R.parse('QUEST: No why\nCONTRACT: attest', { propKeys: PROPS }).quests.length, 0, 'missing WHY -> dropped');
+
+/* ---------- quest plan Phase 3 (2026-11-23): the shape rules ---------- */
+{
+  const one = (title, extra) => R.parse(['QUEST: ' + title, 'REWARD: a real result', 'CONTRACT: attest', 'WHY: grow the channel with research'].join('\n'),
+    Object.assign({ propKeys: PROPS, grounding: 'grow the channel with research' }, extra || {})).quests.map(q => q.title);
+  A.eq(R.parse('QUEST: No reward\nCONTRACT: attest\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' }).quests.length, 0, 'a quest that names no real result (REWARD) is dropped');
+  A.eq(R.parse('QUEST: Know the niche\nREWARD: x\nCONTRACT: fact ships a video every week\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' }).quests.length, 0, 'a generated quest never proves itself by a remembered phrase');
+  A.eq(one('Build the Automation Scorecard'), [], 'a plan about plans is dropped');
+  A.eq(one('Draft the channel growth blueprint'), [], 'a blueprint too');
+  A.eq(one('Publish the content matrix'), [], 'and a matrix');
+  A.eq(one('Build the Automation Scorecard', { goalText: 'Plan the studio launch strategy' }), ['Build the Automation Scorecard'], 'unless planning IS the goal');
+  A.eq(one('Publish episode 4'), ['Publish episode 4'], 'an outcome passes');
+  A.eq(one('Identify first platform to connect', { openTitles: ['Identify the first platform connection'] }), [], 'a reworded duplicate of an open quest is dropped');
+  A.eq(one('Identify first platform to connect', { deniedTitles: ['identify the first platform connection'] }), [], 'and of a dismissed one');
+  A.eq(one('Publish episode 4', { openTitles: ['Publish episode 3'] }), ['Publish episode 4'], 'a different number is a different quest');
+  A.eq(one('Email three sponsors', { openTitles: ['Email three sponsors about the April episode'] }), [], 'a title inside a longer open one is the same quest');
+  A.eq(one('Email three podcast guests', { openTitles: ['Email three sponsors'] }), ['Email three podcast guests'], 'sharing a verb is not a duplicate');
+  const d = R.buildDirective({});
+  A.ok(/OUTCOMES FIRST/.test(d) && /plan about plans/.test(d), 'the planner is told outcomes come first and plans about plans are out');
+  A.ok(!/fact <phrase>/.test(d), 'the planner is no longer offered the fact contract');
+}
+
 
 // NONE sentinel (with and without a north-star line)
 A.eq(R.parse('NONE', {}).none, true, 'bare NONE is the sentinel');

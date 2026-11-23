@@ -12983,7 +12983,8 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const stagedTitles = QuestRefresh.pendingQuests(questRefreshState).map(q => q.title);   // a staged suggestion is already on offer
     const parsed = QuestRefresh.parse(out, {
       openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles, stagedTitles),   // done work is never re-proposed
-      deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding
+      deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding,
+      goalText: (capturedGoal && capturedGoal.text) || ((QuestRefresh.normalize(questRefreshState).northStar || {}).text || '')   // a planning goal may plan; any other never gets plans about plans
     });
 
     // NORTH STAR: the Commander's own active goal ALWAYS outranks an inference and is adopted silently (a goal
@@ -29108,7 +29109,12 @@ async function runOnceCore(o) {
       for (const _aq of QuestSweeps.artifactQuestKeys(questStore.openForAgent(agentId, Date.now()), agentId)) {
         try {
           const { abs: _aAbs } = await RunPaths.readRelative(runPaths, _aq.key, k => fsJail.resolveInside(agentId, k));   // relative keys only, never path trust
-          if (fs.existsSync(_aAbs)) await completeQuestRecommendationIds(await questStore.completeByContract('artifact', _aq.key, Date.now()));
+          let _aHit = fs.existsSync(_aAbs);
+          if (!_aHit) {   // quest plan Phase 3: the key's path was the planner's guess — a file THIS run wrote under that name answers it
+            const _aDel = QuestSweeps.deliverableFor(_aq.key, execution.artifactList());
+            if (_aDel) _aHit = fs.existsSync(path.isAbsolute(_aDel) ? _aDel : (await RunPaths.readRelative(runPaths, _aDel, k => fsJail.resolveInside(agentId, k))).abs);
+          }
+          if (_aHit) await completeQuestRecommendationIds(await questStore.completeByContract('artifact', _aq.key, Date.now()));
         } catch (_) { /* a non-path or escaping key simply never completes — truthful telemetry */ }
       }
     })().catch(swallow('quest.artifactsweep'));

@@ -234,11 +234,12 @@
     lines.push('HARD CONSTRAINTS:');
     lines.push('- First, state the NORTH_STAR: the ONE long-term goal the evidence shows the Commander is chasing. With an active goal above, restate it. Otherwise infer it — and ground it in the evidence.');
     lines.push('- Then propose 1-' + MAX_MINTS_PER_CYCLE + ' quests, each a CONCRETE NEXT STEP toward the north star that no open quest already covers. Fewer is better; never pad with busywork or generic chores.');
+    lines.push('- OUTCOMES FIRST. The best quest is a real-world result that moves the goal (the first listing is live, the first sale lands, a client signs, the episode is published) — proven by the Commander (attest). A file is only ever a step toward an outcome, never the outcome itself.');
+    lines.push('- Never propose a plan about plans (a scorecard, blueprint, matrix, framework, roadmap, audit, or assessment) unless planning IS the goal. Propose the action the plan would have recommended instead.');
     lines.push('- Every quest MUST declare exactly one completion CONTRACT the harness can honestly verify:');
+    lines.push('    attest            — a real-world outcome the Commander confirms ("I did it"). The default.');
+    lines.push('    artifact <path>   — a deliverable an agent writes (workspace-relative path); any file of that name completes it.');
     lines.push('    prop <key>        — a station capability goes live. Keys allowed: ' + (Array.isArray(ctx.propKeys) && ctx.propKeys.length ? ctx.propKeys.join(', ') : 'compute') + '.');
-    lines.push('    artifact <path>   — a named deliverable file exists in the workspace (workspace-relative path).');
-    lines.push('    fact <phrase>     — the harness learns this concrete fact about the Commander (a short phrase that would appear verbatim in a saved memory).');
-    lines.push('    attest            — for real-world outcomes only the Commander can verify; an agent proposes, the Commander confirms.');
     lines.push('- EXECUTION names who acts: commander (real-world action), agent (delegated work), or together. Real-world practice, attendance, conversations, and habits use attest; creating a plan never proves the person performed it.');
     lines.push('- DOMAIN names the closest mastery track. It never changes completion authority and only counts after verified completion.');
     lines.push('- WHY must cite the REAL evidence above (the dossier line, activity, or goal that motivates the quest) — never a generic pitch.');
@@ -252,7 +253,7 @@
     lines.push('EXECUTION: <commander | agent | together>');
     lines.push('WHY_NOW: <the current bottleneck or prerequisite this action addresses>');
     lines.push('DOMAIN: <building | research | writing | growth | operations | creative | planning | support>');
-    lines.push('CONTRACT: <prop <key> | artifact <path> | fact <phrase> | attest>');
+    lines.push('CONTRACT: <attest | artifact <path> | prop <key>>');
     lines.push('STEPS: <2-' + MAX_STEPS + ' short steps, separated by ; >');
     lines.push('WHY: <one sentence citing the evidence above>');
     return lines.join('\n');
@@ -305,6 +306,7 @@
     const grounding = str(opts.grounding).toLowerCase();
     const seenTitles = (Array.isArray(opts.openTitles) ? opts.openTitles : []).map(norm).filter(Boolean);
     const denied = (Array.isArray(opts.deniedTitles) ? opts.deniedTitles : []).map(norm).filter(Boolean);
+    const planningGoal = PLAN_ARTIFACT_RE.test(str(opts.goalText)) || PLANNING_GOAL_RE.test(str(opts.goalText));
     const quests = [];
     for (const block of blocks) {
       if (quests.length >= MAX_MINTS_PER_CYCLE) break;
@@ -316,8 +318,14 @@
       const why = grabFrom(block, 'WHY').slice(0, WHY_MAX);
       const contract = parseContract(grabFrom(block, 'CONTRACT'), opts.propKeys);
       if (!title || !why || !contract) continue;              // load-bearing fields — a partial block is malformed
+      // quest plan Phase 3 (2026-11-23): a quest names the real result it moves (REWARD), never proves itself by a
+      // remembered phrase (a 'fact' fired only on a word-for-word memory match — honest, but almost never reachable),
+      // and is never a plan about plans unless planning IS the Commander's goal.
+      if (!reward || contract.type === 'fact') continue;
+      if (!planningGoal && PLAN_ARTIFACT_RE.test(title)) continue;
       const nt = norm(title);
       if (!nt || seenTitles.indexOf(nt) >= 0 || denied.indexOf(nt) >= 0) continue;   // dup / dismissed-forever
+      if (seenTitles.some(t => sameQuest(t, nt)) || denied.some(t => sameQuest(t, nt))) continue;   // a reworded duplicate is a duplicate
       if (grounding) {                                        // WHY grounding (the invented-pitch guard)
         const toks = why.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4);
         if (toks.length && !toks.some(t => grounding.indexOf(t) !== -1)) continue;
@@ -330,6 +338,34 @@
       quests.push({ executionMode: ['commander', 'agent', 'together'].includes(mode) ? mode : (contract.type === 'attest' ? 'commander' : 'agent'), whyNow: grabFrom(block, 'WHY_NOW').slice(0, 300), title: title, desc: desc, reward: reward, domain: domain, contract: contract, steps: steps, groundedIn: why });
     }
     return { none: false, northStar: northStar, quests: quests };
+  }
+
+  /* ---- quest plan Phase 3 (2026-11-23): the shape rules ----
+     PLANS ABOUT PLANS. The rule that every quest must be provable pushed the planner toward quests that end in a document:
+     a live station was handed "Automation Scorecard" and "Blueprint X" while its real goal never moved. A title naming
+     a planning artifact is dropped — unless the Commander's goal is itself a planning goal. */
+  const PLAN_ARTIFACT_RE = /\b(scorecards?|blueprints?|matri(?:x|ces)|frameworks?|roadmaps?|playbooks?|rubrics?|audits?|assessments?|inventor(?:y|ies)|strategy (?:doc|docs|document|memo)|swot)\b/i;
+  const PLANNING_GOAL_RE = /\b(plan|planning|strategy|strategi[sz]e|consult(?:ing|ant)?|analy[sz]e|analysis|research)\b/i;
+  /* REWORDED DUPLICATES. Exact titles let "Identify the first platform connection" come back four times as
+     "Identify first platform to connect". Two titles are the same quest when their meaningful words (stemmed, ≥3 chars,
+     minus filler) overlap by ≥ 0.75 (Jaccard) — or when one's ≥2 words are all inside the other's. */
+  const FILLER = new Set(['the', 'and', 'for', 'with', 'your', 'you', 'our', 'from', 'into', 'onto', 'that', 'this', 'one', 'first', 'next', 'new', 'get', 'make']);
+  function questWords(t) {
+    const out = new Set();
+    for (const w of norm(t).split(/[^a-z0-9]+/)) {
+      if ((w.length < 3 && !/^\d+$/.test(w)) || FILLER.has(w)) continue;   // a number always counts: episode 3 is not episode 4
+      out.add(w.length > 5 ? w.replace(/(?:ations?|ions?|ings?|ers?|ed|es|s)$/, '') : w);
+    }
+    return out;
+  }
+  function sameQuest(a, b) {
+    const A = questWords(a), B = questWords(b);
+    if (!A.size || !B.size) return false;
+    let both = 0;
+    for (const w of A) if (B.has(w)) both++;
+    if (both / (A.size + B.size - both) >= 0.75) return true;
+    const small = A.size <= B.size ? A : B;
+    return small.size >= 2 && both === small.size;
   }
 
   // same-line field grab (the prospect.js/scout.js idiom — horizontal-whitespace classes so an EMPTY field
