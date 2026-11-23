@@ -46,7 +46,12 @@ try {
   let ready = false;
   for (let i = 0; i < 120 && !ready; i++) { ready = await evalJS(cdp, "typeof World !== 'undefined' && typeof StationBuilder !== 'undefined' && typeof App !== 'undefined' && !!(App.station && App.station()) && !!World.stationDoc()"); if (!ready) await sleep(500); }
   if (!ready) throw new Error('the page never reached the station');
-  await sleep(2500);
+  // The painted prop art decodes after boot, four views at a time. Until it has, every prop draws its old procedural
+  // stand-in, and a still shot in that window shows a look the app no longer ships (it fooled a before/after once).
+  const art = await evalJS(cdp, `(async () => { await PropRemaster.ready; await PropRemaster.whenRecovered(); const s = PropRemaster.status(); return { views: s.views.length, failures: s.failures, lost: s.lost }; })()`);
+  if (!art || !art.views || art.lost) throw new Error('the painted prop art is not loaded (' + JSON.stringify(art) + '): refusing to shoot stand-ins');
+  console.log('painted prop art: ' + art.views + ' views' + (art.failures.length ? ', ' + art.failures.length + ' failed' : ''));
+  await sleep(1500);
   const report = [];
   for (const sc of scenes) {
     const built = await evalJS(cdp, `(() => {
@@ -74,7 +79,11 @@ try {
     };
     await shoot('station', 'World.renderStill(2400, { noBodies: true })');
     if (sc.live) await capture(cdp, OUT, sc.name + '-live');   // the stage itself, as the frame loop draws it
-    const props = await evalJS(cdp, `window.__beautySt.props().map(p => ({ id: p.id, t: p.t, x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, r: p.r || 0, room: window.__beautySt.roomAt(p.x, p.y) }))`);
+    const props = await evalJS(cdp, `window.__beautySt.props().map(p => ({ id: p.id, t: p.t, x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, r: p.r || 0, room: window.__beautySt.roomAt(p.x, p.y),
+      painted: (r => { const turned = r && PropSprites.viewAt && PropSprites.viewAt(p.t, r);   // a facing the prop does not offer draws its south art
+        return !turned ? PropRemaster.enabled(p.t, 's') : r === 2 ? PropRemaster.enabled(p.t, 'n') : PropRemaster.enabled(p.t, 'e') || PropRemaster.enabled(p.t, 'w'); })((p.r | 0) & 3) }))`);
+    const standIns = [...new Set(props.filter(p => !p.painted).map(p => p.t + (p.r ? ':r' + p.r : '')))];
+    if (standIns.length) console.log('  ' + sc.name + ': NO painted art for ' + standIns.join(', '));
     for (const rm of built.rooms) {
       if (rm.kind === 'corridor' && !sc.halls) continue;
       const xs = rm.rects.map(q => q.x1), ys = rm.rects.map(q => q.y1), xe = rm.rects.map(q => q.x2), ye = rm.rects.map(q => q.y2);
@@ -83,7 +92,7 @@ try {
       await shoot(label, `World.renderStillOfTiles(${JSON.stringify(b)}, 1400, { noBodies: true })`);
       rm.box = b; rm.props = props.filter(p => p.room === rm.id);
     }
-    report.push({ scene: sc.name, summary: built.summary, review: built.review, rooms: built.rooms });
+    report.push({ scene: sc.name, summary: built.summary, review: built.review, standIns, rooms: built.rooms });
     console.log(sc.name + ': ' + built.rooms.filter(r => r.kind !== 'corridor').length + ' rooms shot');
   }
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
