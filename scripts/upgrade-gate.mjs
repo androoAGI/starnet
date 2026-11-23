@@ -97,6 +97,7 @@ async function runScenario(sc, fromTree, toTree, opts) {
   const note = m => { if (opts.verbose) process.stdout.write('    . ' + sc.id + ': ' + m + '\n'); };
   try {
     const port = await rig.allocatePort();
+    if (sc.open) await sc.open(ctx);   // a scenario's own loopback services (a sign-in provider's endpoint)
     if (sc.plans) Object.assign(llm.plans, sc.plans(ctx));
     const env = Object.assign(rig.modelEnv(llm), sc.env ? sc.env(ctx) : {});
 
@@ -135,6 +136,7 @@ async function runScenario(sc, fromTree, toTree, opts) {
     return run;
   } finally {
     if (st) { try { await st.stop(); } catch (_) { /* gone */ } }
+    if (sc.close) { try { await sc.close(ctx); } catch (_) { /* gone */ } }
     await llm.close();
     if (opts.keep) process.stdout.write('    kept: ' + sb.root + '\n'); else sb.cleanup();
   }

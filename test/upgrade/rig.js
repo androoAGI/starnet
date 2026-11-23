@@ -107,7 +107,7 @@ function boot(treeDir, sb, port, extraEnv, opts) {
   if (!fs.existsSync(entry)) return Promise.reject(new Error('no sidecar/index.js under ' + treeDir));
   const timeoutMs = (opts && opts.timeoutMs) || 150000;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [entry], { cwd: treeDir, env: stationEnv(sb, port, extraEnv), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, ['--require', path.join(__dirname, 'net-guard.js'), entry], { cwd: treeDir, env: stationEnv(sb, port, extraEnv), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let buf = '', done = false;
     const listening = new RegExp('Open in your browser:\\s+http://127\\.0\\.0\\.1:' + port + '(?!\\d)');
     const finish = (err, val) => { if (done) return; done = true; clearTimeout(timer); err ? reject(err) : resolve(val); };
