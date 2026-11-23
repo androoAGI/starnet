@@ -136,6 +136,10 @@ A.eq([...STEPS], ['preflight', 'bump', 'notes', 'relock', 'gates', 'preflight-po
   A.eq(r.stoppedAt, 'preflight', 'lane without --allow-lane stops');
 }
 
+// the receipt `npm run test:upgrade` writes for a commit (the ritual and the preflight only read it)
+const upgradeReceipt = head => JSON.stringify({ commit: head, gate: 'upgrade', green: true, at: 'x', from: [{ tag: 'v0.10.7', sha: 'f'.repeat(40), version: '0.10.7' }], carried: [], lastLine: 'test:upgrade: OK — 31 check(s) hold across v0.10.7 -> ' + head.slice(0, 9) });
+const UPGRADE = head => '.dogfood/gate-receipts/' + head + '.upgrade.json';
+
 // ── happy path on trunk: bump → notes STOP → (notes written) → relock → gates STOP → (log) → post preflight → tag → push-stop ──
 {
   const io = fakeRepo();
@@ -157,6 +161,7 @@ A.eq([...STEPS], ['preflight', 'bump', 'notes', 'relock', 'gates', 'preflight-po
   A.eq(r2.stoppedAt, 'gates', 'run 2 stops at gates');
   A.ok(r2.steps.find(s => s.id === 'gates').lines.some(l => /npm run test:fast 2>&1 \| tee gate-fast.log/.test(l)), 'gates stop prints the exact command');
   A.ok(r2.steps.find(s => s.id === 'gates').lines.some(l => /never the exit code/.test(l)), 'gates stop states the last-line law');
+  A.ok(r2.steps.find(s => s.id === 'gates').lines.some(l => /^\s+npm run test:upgrade\b/.test(l)), 'gates stop names the upgrade gate too');
   A.eq(Object.keys(io.st.tags), [], 'no tag before gates');
 
   // a RED log is refused
@@ -176,6 +181,15 @@ A.eq([...STEPS], ['preflight', 'bump', 'notes', 'relock', 'gates', 'preflight-po
   // a green log newer than HEAD is accepted → receipt written → tag
   io.st.files['gate-fast.log'] = 'lots of output\nrun-fast-tests: OK — 654 step(s) green\n';
   io.st.files['gate-fast.log#mtime'] = (io.st.commitTs + 100) * 1000;
+  // ...but a green fast gate alone does not tag: nothing has shown an EXISTING station survives this update
+  const r4b = runRitual(Object.assign({ gatesProvenBy: ['gate-fast.log'] }, CTX), io);
+  A.eq(r4b.stoppedAt, 'gates', 'a green fast gate without the upgrade gate still stops at gates');
+  A.ok(/test:upgrade has no green receipt/.test(JSON.stringify(r4b.steps.find(s => s.id === 'gates'))), 'and the stop says the upgrade gate is what is missing');
+  A.eq(Object.keys(io.st.tags), [], 'no tag without the upgrade gate');
+  // a receipt for ANOTHER commit does not count
+  io.st.files[UPGRADE('9'.repeat(40))] = upgradeReceipt('9'.repeat(40));
+  A.eq(runRitual(CTX, io).stoppedAt, 'gates', 'an upgrade receipt for another commit does not count');
+  io.st.files[UPGRADE(io.st.head)] = upgradeReceipt(io.st.head);
   const r5 = runRitual(Object.assign({ gatesProvenBy: ['gate-fast.log'] }, CTX), io);
   const receiptPath = '.dogfood/gate-receipts/' + io.st.head + '.fast.json';
   A.ok(io.writes.includes(receiptPath), 'receipt written for HEAD');
@@ -198,6 +212,7 @@ A.eq([...STEPS], ['preflight', 'bump', 'notes', 'relock', 'gates', 'preflight-po
 {
   const io = fakeRepo({ version: '0.10.8', subject: 'qa(claims): re-lock the release surface for v0.10.8', notes: '# StarNet v0.10.8\n\n- notes\n' });
   io.st.files['.dogfood/gate-receipts/' + HEAD + '.fast.json'] = JSON.stringify({ commit: HEAD, gate: 'fast', green: true, steps: 654, at: 'x' });
+  io.st.files[UPGRADE(HEAD)] = upgradeReceipt(HEAD);
   const r = runRitual(Object.assign({ requireHttp: true }, CTX), io);
   A.eq(r.stoppedAt, 'gates', 'fast-only receipt stops when --require-http');
   const r2 = runRitual(CTX, io);
@@ -229,6 +244,7 @@ A.eq([...STEPS], ['preflight', 'bump', 'notes', 'relock', 'gates', 'preflight-po
   io.st.notes = '# StarNet v0.10.8\n\n- hotfix\n';
   runRitual(lane, io);                      // relock → gates stop
   io.st.files['gate-fast.log#mtime'] = (io.st.commitTs + 10) * 1000;
+  io.st.files[UPGRADE(io.st.head)] = upgradeReceipt(io.st.head);
   const r = runRitual(Object.assign({ gatesProvenBy: ['gate-fast.log'] }, lane), io);
   A.eq(r.stoppedAt, 'tag', 'lane stops at tag');
   A.eq(r.exitCode, 3, 'lane merge-stop exit code 3');
@@ -240,6 +256,7 @@ A.eq([...STEPS], ['preflight', 'bump', 'notes', 'relock', 'gates', 'preflight-po
 {
   const io = fakeRepo({ version: '0.10.8', subject: 'qa(claims): re-lock the release surface for v0.10.8', notes: '# StarNet v0.10.8\n\n- n\n', tags: { 'v0.10.8': 'e'.repeat(40) } });
   io.st.files['.dogfood/gate-receipts/' + HEAD + '.fast.json'] = JSON.stringify({ commit: HEAD, gate: 'fast', green: true, steps: 1 });
+  io.st.files[UPGRADE(HEAD)] = upgradeReceipt(HEAD);
   const r = runRitual({ version: '0.10.8', keyFile: KEY }, io);
   A.ok(['preflight-post', 'tag'].includes(r.stoppedAt), 'existing tag elsewhere stops before tagging (at ' + r.stoppedAt + ')');
   A.eq(io.st.tags['v0.10.8'], 'e'.repeat(40), 'tag not moved');

@@ -65,7 +65,8 @@ function summaryLine(label, sum, from, to) {
       + (sum.counts.REPAIRED ? ' (' + sum.counts.REPAIRED + ' repaired)' : '') + (sum.counts.CARRIED ? ', ' + sum.counts.CARRIED + ' already broken on the release' : '');
   }
   const parts = [];
-  if (sum.counts.BROKE) parts.push(sum.counts.BROKE + ' thing(s) an existing station does are BROKEN by the update');
+  // worded without the letters o-k: a careless grep of a last line for "ok" must never match a red one
+  if (sum.counts.BROKE) parts.push('the update breaks ' + sum.counts.BROKE + ' thing(s) an existing station does');
   if (sum.counts.ERROR) parts.push(sum.counts.ERROR + ' could not be observed');
   if (!sum.total) parts.push('nothing was observed');
   return label + ': RED — ' + parts.join(', ') + ' across ' + pair;

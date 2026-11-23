@@ -218,7 +218,7 @@ async function main() {
     if (!s.green) allGreen = false;
     if (s.carried.length) process.stdout.write('\nalready broken on ' + r.from.ref + ', still broken (not this update\'s doing; each needs its own decision):\n  ' + s.carried.join('\n  ') + '\n');
     if (s.repaired.length) process.stdout.write('\nrepaired since ' + r.from.ref + ':\n  ' + s.repaired.join('\n  ') + '\n');
-    if (s.broke.length) process.stdout.write('\nBROKEN by the update from ' + r.from.ref + ':\n  ' + s.broke.join('\n  ') + '\n');
+    if (s.broke.length) process.stdout.write('\nthe update from ' + r.from.ref + ' breaks:\n  ' + s.broke.join('\n  ') + '\n');
     lines.push(J.summaryLine(LABEL, s, r.from.ref, r.to.ref === 'worktree' ? r.to.sha.slice(0, 9) : r.to.ref));
   }
 

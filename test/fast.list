@@ -1379,6 +1379,7 @@ test/updater-key-passphrase.test.js
 test/release-preflight.test.js
 test/release-gate-text-encoding.test.js
 test/release-ritual.test.js
+test/upgrade-gate.test.js
 test/release-notes-security-wording.test.js
 test/release-notes-dossier-tabs.test.js
 test/release-installer-selection.test.mjs
