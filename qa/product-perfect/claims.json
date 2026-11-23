@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3cdd8f4df4cadd3c11c53a2b410c54b5eb61fd76",
+    "sourceCommit": "89af5d785071c31ce3470e3f0f5f3d19456030ff",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 527165,
-        "sha256": "e1bd07a28e69a76fafeb61f251f5dd80a07a1278c55edccf2e8745c5619b7f7f"
+        "bytes": 527157,
+        "sha256": "d000fd4bd299ee84f8008ca4834e45331e9e222951b2e0c789297b679dff1b97"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -1843,8 +1843,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 380313,
-        "sha256": "79dd11579d8be62440fb11e821e017823c076e0cf3a06b8a8e385c83c7c9456e"
+        "bytes": 391531,
+        "sha256": "8ab2424c8bc1afc9341db4b741c759f81b2d95011377852506491c50bec42084"
       },
       {
         "path": "frontend/css/warroom.css",
@@ -1923,8 +1923,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102042,
-        "sha256": "f10cc9b2ae872870a38b4ad3e95ee5fa527fb3f9b81e12aad035c781f4d4e3dd"
+        "bytes": 102026,
+        "sha256": "87417636b40d2eaaae7d229760836aae5aadb5480f4ea419979f0f2cbcc144e0"
       },
       {
         "path": "frontend/js/arcade.js",
