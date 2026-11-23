@@ -2337,6 +2337,7 @@
     const rm = probe.rooms().find(r => r.id === roomId); if (!rm) return [];
     const R = rm.rects[0], g = probe.projectGeometry(), belts = probe.serialize().belts || {}, lane = new Set();
     for (const d of doorTiles(probe, g, roomId)) for (let k = 0; k < 3; k++) lane.add((d.x + d.dx * k) + ',' + (d.y + d.dy * k));
+    for (const k of underBackWall(probe, roomId)) lane.add(k);
     const solidAt = (x, y) => probe.props().some(p => { const s2 = S.spec(p.t); return !(s2 && s2.flat) && x >= p.x && x < p.x + (p.w || 1) && y >= p.y && y < p.y + (p.h || 1); });
     const clear = (x, y) => probe.roomAt(x, y) === roomId && !belts[x + ',' + y] && !lane.has(x + ',' + y) && !solidAt(x, y);
     const deskOk = (x, y) => { if (x < R.x1 + 1 || x + sp.w - 1 > R.x2 - 1) return false; for (let k = -1; k <= sp.w; k++) for (const yy of [y, y + 1]) if (!clear(x + k, yy)) return false; return true; };   // the desk, its seat row, a tile each side
@@ -2424,9 +2425,35 @@
     let id = null;
     for (let x = r.x1; x <= r.x2 && !id; x++) id = other(x, r.y1 - 1) || other(x, r.y2 + 1);
     for (let y = r.y1; y <= r.y2 && !id; y++) id = other(r.x1 - 1, y) || other(r.x2 + 1, y);
-    if (!id) return null;
+    if (!id) return faceClash(st, r);
     const rm = st.rooms().find(x => x.id === id);
     return !rm ? 'another room' : rm.kind === 'corridor' ? 'a hallway' : rm.name;
+  }
+  /* NORTH TO SOUTH, FLOORS TOUCH OR STAND THREE TILES APART (2026-11-22, Andrew with a frame: "chairs go through the walls,
+     vending machine through the walls underneath it"). A back wall is drawn 34px tall, close to three tiles, rising from the
+     top edge of its room. One or two tiles south of other floor it stands over that floor's last rows, and whatever is
+     furnished there ends up behind a wall. The enfilade made such pairs when it doubled back, and a north-south hallway of 2
+     made one by request. The name of the floor a rect would stand that close to, or null. Whoever is allowed to touch it is
+     not excused: a hallway covers only its own columns. */
+  const FACE_GAP = 3;
+  function faceClash(st, r) {
+    const nameOf = id => { const rm = st.rooms().find(x => x.id === id); return (!rm ? 'another room' : rm.kind === 'corridor' ? 'a hallway' : rm.name) + ' with under ' + FACE_GAP + ' clear tiles between them north to south (the back wall of one would hide the last rows of the other)'; };
+    for (let x = r.x1; x <= r.x2; x++) for (const [y0, dy] of [[r.y1, -1], [r.y2, 1]]) {
+      if (st.roomAt(x, y0 + dy)) continue;   // they touch here: an open join, or the hallway between them
+      for (let k = 2; k <= FACE_GAP; k++) { const id = st.roomAt(x, y0 + dy * k); if (id) return nameOf(id); }
+    }
+    return null;
+  }
+  // ...and on a station that already has such a pair (laid by hand, or before the rule): the tiles of a room that lie under the back
+  // wall of the floor south of it. Nothing is furnished there, and no desk seats its agent there: it would stand behind a wall.
+  function underBackWall(st, roomId) {
+    const out = new Set(), rm = st.rooms().find(r => r.id === roomId); if (!rm) return out;
+    for (const q of rm.rects) for (let x = q.x1; x <= q.x2; x++) {
+      if (st.roomAt(x, q.y2 + 1)) continue;
+      const gap = st.roomAt(x, q.y2 + 2) ? 1 : st.roomAt(x, q.y2 + 3) ? 2 : 0; if (!gap) continue;
+      for (let k = 0; k <= FACE_GAP - 1 - gap; k++) out.add(x + ',' + (q.y2 - k));
+    }
+    return out;
   }
 
   /* Every place a W × H room may stand on one SIDE of the room T: against T through a hallway `len` tiles long (0 = the
@@ -2434,6 +2461,7 @@
      sits in the middle of the stretch both rooms face, and the wall it meets must really be T's floor (T may be L-shaped). */
   function placementsOn(st, T, side, W, H, len, align, kind, hangs) {
     const B = bboxOf(T), horiz = side === 'east' || side === 'west', out = [];
+    if (!horiz && len > 0 && len < FACE_GAP) len = FACE_GAP;   // a shorter hallway north to south stands one back wall over the other room's floor (faceClash)
     const lo = horiz ? B.y1 : B.x1, hi = horiz ? B.y2 : B.x2, span = horiz ? H : W, centre = lo + ((hi - lo + 1 - span) >> 1);
     let offs, why = '';
     if (align === 'start') offs = [lo]; else if (align === 'end') offs = [hi - span + 1]; else if (align === 'center') offs = [centre];
@@ -3183,6 +3211,7 @@
     const mark = (x, y, w, h, kind) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) { const k = xx + ',' + yy; if (kind !== 'flat' || !occ.has(k)) occ.set(k, kind); } };
     for (const p of st.props()) mark(p.x, p.y, p.w || 1, p.h || 1, kindOf(S.spec(p.t)));
     for (const k of deskSeats(st, roomId, S).keys()) reserve.add(k);   // a desk's seat row stays clear: it brings its own chair
+    for (const k of underBackWall(st, roomId)) reserve.add(k);
     const blocks = (sp, x, y) => {
       const flat = !!sp.flat, onTop = !!(sp.stack || sp.mount === 'surface'), solid = sp.blocks !== false;
       for (let yy = y; yy < y + sp.h; yy++) for (let xx = x; xx < x + sp.w; xx++) {
@@ -3764,8 +3793,9 @@
     // south: rooms west of the arm, walking south
     if (arms[1].length) {
       const ax = pick('south', B.x2 - vw + 1, B.x1, vw); if (ax == null) return fail(arms[1][0]);
-      const L = along(arms[1], false), rect = { x1: ax, y1: B.y2 + 1, x2: ax + vw - 1, y2: B.y2 + L }, a = K.corridor(rect, true); if (!a) return fail(arms[1][0]);
-      let y = B.y2 + 3;
+      // (the first room stands FACE_GAP below the main room, not 2: its back wall rose over the main room's last row)
+      const L = along(arms[1], false) + FACE_GAP - 2, rect = { x1: ax, y1: B.y2 + 1, x2: ax + vw - 1, y2: B.y2 + L }, a = K.corridor(rect, true); if (!a) return fail(arms[1][0]);
+      let y = B.y2 + 1 + FACE_GAP;
       for (const q of arms[1]) { const x2 = ax - 4; if (!K.attach(q, a, { x1: x2 - q.w + 1, y1: y, x2, y2: y + q.h - 1 }, 'south')) return fail(q); y += q.h + 3; }
     }
     // west: rooms north of the arm, walking west
@@ -3778,8 +3808,8 @@
     // north: rooms east of the arm, walking north
     if (arms[3].length) {
       const ax = pick('north', B.x1, B.x2 - vw + 1, vw); if (ax == null) return fail(arms[3][0]);
-      const L = along(arms[3], false), rect = { x1: ax, y1: B.y1 - L, x2: ax + vw - 1, y2: B.y1 - 1 }, a = K.corridor(rect, true); if (!a) return fail(arms[3][0]);
-      let y2 = B.y1 - 3;
+      const L = along(arms[3], false) + FACE_GAP - 2, rect = { x1: ax, y1: B.y1 - L, x2: ax + vw - 1, y2: B.y1 - 1 }, a = K.corridor(rect, true); if (!a) return fail(arms[3][0]);
+      let y2 = B.y1 - 1 - FACE_GAP;
       for (const q of arms[3]) { const x1 = ax + vw + 3; if (!K.attach(q, a, { x1, y1: y2 - q.h + 1, x2: x1 + q.w - 1, y2 }, 'north')) return fail(q); y2 -= q.h + 3; }
     }
     return { ok: true, halls: K.halls, rooms: K.rooms };
