@@ -11,7 +11,15 @@
    declares MOUSEINPUT, KEYBDINPUT and HARDWAREINPUT at native alignment: 40 bytes on x64, 28 on x86. The structures are
    built and sent in C# (TypeText), not field by field from PowerShell, and a failure carries what Windows said: the Win32
    error, how many events were taken and the structure size (#189 asked for the native error). A line break is the Enter
-   key and a tab the Tab key, so a multi-line text arrives as lines in an editor that ignores a typed U+000A. */
+   key and a tab the Tab key, so a multi-line text arrives as lines in an editor that ignores a typed U+000A.
+
+   ONE CHARACTER AT A TIME, AT A PACE AN EDITOR CAN FOLLOW (live proof in Notepad, 2026-11-22). After each character the
+   driver waits for the foreground window's thread to come back to its message loop (a sent WM_NULL is answered only
+   there) and then a few milliseconds more, at most nine seconds for a whole text. Sent with no pause at all the text was
+   exact in a Notepad .log tab; in a .txt tab, where Windows 11 Notepad spell-checks and autocorrects as you type, the
+   same text arrived with characters repeated and its Enter ahead of words typed before it, and at any pace Notepad
+   rewrote "héllo" to "hello" by itself. That is the editor changing what was typed, which no pace can promise away:
+   the tool result says "input dispatched; verify the outcome" for that reason. */
 'use strict';
 
 const CP = require('../../child-env.js').guardChildProcess(require('node:child_process'));
@@ -25,6 +33,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 public static class StarNetNative {
   [DllImport("user32.dll", SetLastError=true)] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll", SetLastError=true)] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
@@ -44,16 +53,26 @@ public static class StarNetNative {
   static INPUT Key(ushort vk, ushort scan, uint flags) { INPUT i = new INPUT(); i.type = 1; i.U.ki.wVk = vk; i.U.ki.wScan = scan; i.U.ki.dwFlags = flags; return i; }
   // One key press per UTF-16 unit (KEYEVENTF_UNICODE = 4, KEYEVENTF_KEYUP = 2); Enter for a line break and Tab for a tab.
   // Returns null when every event was taken, else what Windows said.
+  [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out UIntPtr result);
+  // The foreground window's thread has come back to its message loop (a sent WM_NULL is answered only there), then paceMs more.
+  static void Settle(IntPtr window, int paceMs) {
+    UIntPtr ignored;
+    if (window != IntPtr.Zero) SendMessageTimeout(window, 0, UIntPtr.Zero, IntPtr.Zero, 0x0002, 300, out ignored);
+    if (paceMs > 0) Thread.Sleep(paceMs);
+  }
   public static string TypeText(string text) {
     int size = InputSize();
+    int paceMs = text.Length > 0 ? Math.Min(5, 9000 / text.Length) : 0;
+    IntPtr window = GetForegroundWindow();
     for (int n = 0; n < text.Length; n++) {
       char ch = text[n];
       if (ch == '\r' && n + 1 < text.Length && text[n + 1] == '\n') continue;
-      INPUT[] pair = (ch == '\n' || ch == '\r') ? new INPUT[] { Key(0x0D, 0, 0), Key(0x0D, 0, 2) }
+      INPUT[] keys = (ch == '\n' || ch == '\r') ? new INPUT[] { Key(0x0D, 0, 0), Key(0x0D, 0, 2) }
         : ch == '\t' ? new INPUT[] { Key(0x09, 0, 0), Key(0x09, 0, 2) }
         : new INPUT[] { Key(0, (ushort)ch, 4), Key(0, (ushort)ch, 4 | 2) };
-      uint sent = SendInput(2, pair, size);
+      uint sent = SendInput(2, keys, size);
       if (sent != 2) return "SendInput failed at character " + (n + 1) + " of " + text.Length + ": Windows took " + sent + " of 2 events (Win32 error " + Marshal.GetLastWin32Error() + ", INPUT size " + size + " bytes)";
+      Settle(window, paceMs);
     }
     return null;
   }
