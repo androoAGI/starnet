@@ -7622,6 +7622,8 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
   // Lazy closures: the durable job store is initialized below before any entry can dispatch work.
   jobs: { start: rec => lineJobsSet(state => LineJobs.start(state, rec)), finish: (id, rec) => lineJobsSet(state => LineJobs.finish(state, id, rec)),
     get: id => LineJobs.get(lineJobs, id), mark: (id, status) => lineJobsSet(state => LineJobs.mark(state, id, status)), all: () => lineJobs.jobs,
+    // (GitHub #191) a stage written on its job's saved record before its run starts, and how it ended: the same verified writer
+    stage: (id, stage) => lineJobsSet(state => LineJobs.stage(state, id, stage)),
     hold: (id, revision, continuation) => lineJobsHold(id, revision, continuation) },
   /* THE HOLD'S HOST PROOFS (line-hold lane, S3): a walk that stops at a reviewer's gate is saved as a held continuation on its own job
      (line-runner.js parkLine). The station names how the job came in (originOf), the floor plan it ran on (planHash), an exact receipt for
@@ -9042,6 +9044,9 @@ function placeCronWorkitem(agentId, prompt, runId, dockId, opts) {
     const job = opts && opts.runsLine && cronLine ? lineRunner.open({ line: cronLine, entry: opts.entry || 'schedule',
       text: prompt, streamId: 'cron-' + runId, stopHandle: opts.stopHandle }) : null;
     if (job) lineRunner.track(job, runId);
+    // (GitHub #191) the routine's entry stage is on its job's saved record before the fire's run starts. A record that cannot be saved is
+    // noted and the fire goes on as it always did: this seam places a crate and has no refusal of its own (the fire's own admission does)
+    if (job) { try { lineRunner.began(job, { runId, agentId, dockId: dk || admit.dockOf(agentId) || null, entry: true }); } catch (e) { failNote('cron.stageBegin', e); } }
     if (runId) cronItems.set(runId, { agentId, workitemId, dockId: dk || admit.dockOf(agentId) || null, lineId: cronLine, byFire: !!(opts && opts.byFire), signal: opts && opts.signal, job });
   try {
     const depth = bumpQueue(agentId, +1);
@@ -28487,7 +28492,11 @@ async function runOnceCore(o) {
         cronJobName: isRoutineTrigger(trigger) ? String(o.cronJobName || '').slice(0, 200) : '',
         initialTaint: execution.rowTaint() || '',   // additive: a continuation of this run restores it (replayedTaint); rowTaint, so a page read before the journal began is not hidden by the attachment
         untrustedEntry: untrustedEntryRun === true,   // additive: a continuation keeps Full Access off (recoverySourceEntryUntrusted)
-        idempotencyScope: idempotencyScope || ''   // additive: a continuation dedupes connector writes under the SAME work item (consumeRunRecoveryContinuation)
+        idempotencyScope: idempotencyScope || '',   // additive: a continuation dedupes connector writes under the SAME work item (consumeRunRecoveryContinuation)
+        // additive (GitHub #191): a work line's stage names the line, the bay and the crate it works at and the job it is a stage of, from
+        // the host's own routing (never from the prompt), so the journal of a run that is still out says where it is working
+        lineId: o.lineId ? String(o.lineId).slice(0, 120) : '', dockId: o.dockId ? String(o.dockId).slice(0, 120) : '',
+        workitemId: o.workitemId ? String(o.workitemId).slice(0, 120) : '', lineJobId: LineJobs.isId(o.lineJobId) ? String(o.lineJobId) : ''
       });
       runJournal.checkpoint(runId, { phase: 'initial', turn: 0, messages: msgs });
       execution.startJournal();

@@ -76,6 +76,8 @@
   const RunOutcome = (typeof require === 'function') ? require('../../frontend/app/runoutcome.js') : null;
   // THE ONE HOP EXECUTOR (line-job-runner): a work line's later stages run through sidecar/routing/line-runner.js, never a copy here
   const LineRunner = (typeof require === 'function') ? require('../routing/line-runner.js') : null;
+  // (GitHub #191) a stage whose record could not be saved before it ran: the line runner's one sentence
+  const STAGE_UNSAVED = (LineRunner && LineRunner.STAGE_UNSAVED) || 'the station could not save this stage before it ran, so nothing was bought for it';
   // the intake's crate rides to the OUTBOX only when the work line delivered the whole job (review 4.3: the routine's rule too)
   const lineDelivered = (typeof require === 'function') ? require('../routing/line-fire.js').lineDelivered : function (l) { return !l || typeof l !== 'object' || (!l.stopped && !l.partial); };
   const NO_END_NOTE = '\n\n(the run ended without reporting how it finished — this reply may be incomplete.)';
@@ -2252,7 +2254,15 @@
         }
         if (!markAttempt({ runId: runId, replay: !!priorAttempt && attempt === 0 })) { withdrawn = true; throw ledgerHeld(); }
         entryRan = null;
-        try {
+        /* THE ENTRY STAGE IS WRITTEN DOWN FIRST (GitHub #191): this run, its agent and its bay go on the job's saved record before the
+           run starts (line-runner.js began), so a job that is out names the stage working on it. A record that cannot be saved runs
+           nothing: the message ends with that reason, exactly as a later stage's does. */
+        let stageSaved = true;
+        if (lineJob && lineRunner && typeof lineRunner.began === 'function') {
+          try { lineRunner.began(lineJob, { runId: runId, agentId: agentId, dockId: dockId || null, entry: true }); }
+          catch (e) { failNote('channels.hub.stageBegin', e); stageSaved = false; state.errMsg = STAGE_UNSAVED; }
+        }
+        if (stageSaved) try {
           entryRan = await runOnce({
             key: usingCodex ? '' : sec.key, model: sec.model, provider, baseUrl: sec.baseUrl || sec.base_url || '', reasoningEffort, system, messages, agentId, isTask, wireSource: sec.wireSource || undefined,
             emit: sink, signal: ac.signal, runId, lineId, trigger: 'event',
@@ -2287,6 +2297,7 @@
             broadcast: true,   // P1: mirror this routed run's lifecycle to the station floor over SSE — it has no browser-local stream
             // LINE WATCH (additive): the run row records the line + bay it worked AT (the per-line stats and bay lamps)
             lineId: lineId || undefined, dockId: dockId || undefined,
+            lineJobId: lineJob ? lineJob.id : undefined,   // (GitHub #191) the run's recovery journal names the job it is a stage of
             // A channel task is real work the agent should learn from, exactly like a COMMS task. Admission is
             // already owner-gated upstream (adapter.js ownerOk: a non-owner DM never reaches this host, a group
             // must be whitelisted), and each record is stamped with its origin (channel:<name>) so the Commander
