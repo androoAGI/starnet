@@ -163,7 +163,16 @@ function props(remaster, industrial) {
   PS.setNow(1000); PS.clockBegin();
   A.eq(PS.clockNext(), Infinity, 'clockBegin: nothing drawn yet, nothing moving');
   PS.draw({ t: 'crate', x: 3, y: 3, w: 1, h: 1, id: 'c1' }, false);
-  A.eq(PS.clockNext(), 1000, 'a NATIVE prop draw runs on its own clock: motion (unsure is motion — even a crate)');
+  A.eq(PS.ambientNext(), 1000, 'a NATIVE prop draw runs on its own clock (unsure is moving — even a crate)...');
+  A.eq(PS.clockNext(), Infinity, '...but with no harness signal on it that loop is AMBIENT PROP ART, never motion (2026-11-22)');
+  PS.clockBegin(); PS.draw({ t: 'crate', x: 3, y: 3, w: 1, h: 1, id: 'c1' }, true);
+  A.ok(PS.clockNext() === 1000 && PS.ambientNext() === Infinity, '...the same draw with harness work on it is motion');
+  PS.clockBegin(); PS.draw({ t: 'crate', x: 3, y: 3, w: 1, h: 1, id: 'c1', leisureUse: true }, true);
+  A.ok(PS.clockNext() === Infinity && PS.ambientNext() === 1000, "...a prop lit only by a crewmate's leisure use stays ambient");
+  for (const live of [{ heat: 0.4 }, { prog: 0.5 }, { scanning: true }]) {
+    PS.clockBegin(); PS.draw({ t: 'crate', x: 3, y: 3, w: 1, h: 1, id: 'c1' }, false, live);
+    A.eq(PS.clockNext(), 1000, '...live harness content (' + Object.keys(live)[0] + ') on it is motion');
+  }
   PS.setNow(0); PS.clockBegin(); PS.draw({ t: 'fishtank', x: 3, y: 3, w: 2, h: 1, id: 'f1' }, false);
   A.eq(PS.clockNext(), Infinity, 'a draw with the clock frozen (now = 0: a shadow silhouette) never counts');
   PS.setNow(2000); PS.clockBegin();
@@ -205,17 +214,20 @@ function props(remaster, industrial) {
   const PS = props(PR);
   PS.setCtx(recorder());
   const drawAt = (t, f, work, live) => { PS.setNow(t); PS.clockBegin(); PS.draw(Object.assign({ x: 3, y: 3, w: 2, h: 1, id: 'p1' }, f), work, live); return PS.clockNext(); };
+  const ambAt = (t, f, work, live) => { drawAt(t, f, work, live); return PS.ambientNext(); };   // AMBIENT PROP ART: no harness signal
   A.eq(drawAt(1000, { t: 'desk' }), Infinity, 'a remastered prop whose art is static reports Infinity');
   A.ok(stub.calls === 1 && stub.state.now === 1000, '(the remaster drew it, on the frame clock)');
   stub.change = 1050;
-  A.eq(drawAt(1000, { t: 'desk' }), 1050, "...a stepped remaster layer reports its next edge (an occupied screen's beam)");
+  A.eq(drawAt(1000, { t: 'desk' }, true), 1050, "...a stepped remaster layer reports its next edge (a worked screen's beam)");
+  A.ok(drawAt(1000, { t: 'desk' }) === Infinity && PS.ambientNext() === 1050, '...with no harness signal that edge is ambient');
   stub.change = 1000;
-  A.eq(drawAt(1000, { t: 'fishtank' }), 1000, '...a moving remaster overlay is motion');
+  A.eq(ambAt(1000, { t: 'fishtank' }), 1000, '...a moving remaster overlay is its art loop (ambient)');
+  A.eq(drawAt(1000, { t: 'fishtank' }, true), 1000, '...and motion with harness work on it');
   stub.change = Infinity; stub.native = true;
-  A.eq(drawAt(1000, { t: 'tank' }), 1000, '...a native layer painted into the remaster on the live clock is motion');
+  A.eq(ambAt(1000, { t: 'tank' }), 1000, '...a native layer painted into the remaster on the live clock moves (ambient)');
   A.eq(drawAt(1000, { t: 'tank' }, false, { still: true }), Infinity, '...and frozen under reduced motion (still) it is not');
   stub.native = false; stub.ret = false;
-  A.eq(drawAt(1000, { t: 'desk' }), 1000, '...a prop the remaster declines (a custom box) falls back to its native draw: motion');
+  A.eq(ambAt(1000, { t: 'desk' }), 1000, '...a prop the remaster declines (a custom box) falls back to its native draw: it moves (ambient)');
   stub.ret = true;
   PS.setNow(2000); PS.pulseProp('p1', 'dish', true);
   A.eq(drawAt(2300, { t: 'comms_dish' }), 2300, "...a tool-fire surge drawn on a static prop is motion while it decays");
@@ -236,14 +248,17 @@ function props(remaster, industrial) {
   const PS = props(undefined, it);
   PS.setCtx(recorder());
   const drawAt = (t, f, work, live) => { PS.setNow(t); PS.clockBegin(); PS.draw(Object.assign({ x: 3, y: 3, w: 2, h: 1, id: 'd1' }, f), work, live); return PS.clockNext(); };
+  const ambAt = (t, f, work, live) => { drawAt(t, f, work, live); return PS.ambientNext(); };
   A.eq(drawAt(1000, { t: 'desk' }), Infinity, "the workstation art (IndustrialTextures) of a vacant desk is its static plate: not motion");
   A.ok(it.calls === 1 && it.state.now === 1000, '(F.desk handed its body to IndustrialTextures.workstation, on the frame clock)');
   it.next = 1050;
-  A.eq(drawAt(1000, { t: 'desk2' }), 1050, "...an occupied desk's screen sweep steps every 175 ms: its next edge is due");
+  A.eq(drawAt(1000, { t: 'desk2' }, true), 1050, "...a worked desk's screen sweep steps every 175 ms: its next edge is due");
+  A.eq(ambAt(1000, { t: 'desk2' }), 1050, "...an occupied but unworked desk's sweep is ambient");
   A.eq(drawAt(1000, { t: 'seatchair', w: 1 }), Infinity, '...a chair (IndustrialTextures art) is static');
   A.eq(drawAt(1000, { t: 'crate', w: 1 }), Infinity, '...so is a crate');
   A.eq(drawAt(1000, { t: 'bridge_consolebank', w: 9 }), Infinity, '...and the bridge furniture');
-  A.eq(drawAt(1000, { t: 'lavalamp', w: 1 }), 1000, '...while a native draw that does not say is still motion');
+  A.eq(ambAt(1000, { t: 'lavalamp', w: 1 }), 1000, '...while a native draw that does not say moves on its clock: the lava lamp is AMBIENT PROP ART');
+  A.eq(PS.clockNext(), Infinity, '...never motion: an idle lava lamp no longer holds the floor at the motion pace');
   const itSrc = read('frontend/app/industrialtextures.js');
   A.ok(/const t = Math\.max\(0, Number\(state && state\.now\) \|\| 0\); wsChangeAt = t > 0 \? \(Math\.floor\(t \/ 175\) \+ 1\) \* 175 : Infinity;/.test(itSrc)
     && /function workstation\(ctx, x, y, w, h, facing = 's', state\) \{\s*wsChangeAt = Infinity;/.test(itSrc) && /workstationNext: \(\) => wsChangeAt/.test(itSrc),

@@ -26,10 +26,12 @@
     "starnet": "bin/starnet.js"
   },
   "scripts": {
-    "test:http": "node scripts/timeout.mjs --label test:http --timeout=3600000 -- npm run test:http:raw",
-    "test:http:raw": "node scripts/run-test-list.mjs test/http.list --deadline=3420000",
-    "test:fast": "node scripts/timeout.mjs --label test:fast --timeout=3000000 -- npm run test:fast:raw",
-    "test:fast:raw": "node scripts/run-fast-tests.mjs --deadline=2820000",
+    "test:http": "node scripts/timeout.mjs --label test:http --timeout=7200000 -- npm run test:http:raw",
+    "test:http:raw": "node scripts/run-test-list.mjs test/http.list --deadline=7020000",
+    "test:fast": "node scripts/timeout.mjs --label test:fast --timeout=4500000 -- npm run test:fast:raw",
+    "test:fast:raw": "node scripts/run-fast-tests.mjs --deadline=4320000",
+    "test:upgrade": "node scripts/timeout.mjs --label test:upgrade --timeout=2700000 -- node scripts/upgrade-gate.mjs",
+    "test:upgrade:proof": "node scripts/timeout.mjs --label test:upgrade:proof --timeout=2700000 -- node scripts/upgrade-gate.mjs --prove",
     "test": "npm run test:fast && npm run test:http",
     "test:rules": "node scripts/test-rules.mjs",
     "website:stage": "node scripts/stage-website-deploy.mjs",

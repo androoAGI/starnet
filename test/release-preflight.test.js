@@ -103,6 +103,8 @@ A.ok(!parseGateLog('').ok, 'empty log rejected');
   A.eq(byId(r, 'website').status, 'PASS', 'website in sync');
   A.eq(byId(r, 'gate-fast').status, 'WARN', 'gate at HEAD is informational pre-bump');
   A.ok(/gate NOT proven at HEAD/.test(byId(r, 'gate-fast').detail), 'gate row says NOT proven');
+  A.eq(byId(r, 'gate-upgrade').status, 'WARN', 'the upgrade gate is informational pre-bump');
+  A.ok(/NOT proven at HEAD/.test(byId(r, 'gate-upgrade').detail) && /npm run test:upgrade/.test(byId(r, 'gate-upgrade').fix), 'and its row names the command');
   A.eq(byId(r, 't0').status, 'WARN', 'T0 owed');
   A.eq(byId(r, 'g1').status, 'WARN', 'G1 owed');
   A.eq(byId(r, 'soak').status, 'WARN', 'soak owed');
@@ -211,6 +213,7 @@ A.ok(!parseGateLog('').ok, 'empty log rejected');
   A.eq(byId(r2, 'gate-fast').status, 'WARN', 'a receipt naming another commit does not count');
   const post = Object.assign({}, CTX, { phase: 'post-bump', version: '0.10.7' });
   const r3 = runPreflight(post, fakeRepo());
+  A.eq(byId(r3, 'gate-upgrade').status, 'FAIL', 'post-bump: a missing upgrade-gate receipt is HARD (an existing station is not proven to survive the update)');
   A.eq(byId(r3, 'gate-fast').status, 'FAIL', 'post-bump: missing gate receipt is HARD');
   A.ok(/--gates-proven-by/.test(byId(r3, 'gate-fast').fix), 'post-bump remediation names --gates-proven-by');
   A.eq(byId(r3, 'pins').status, 'PASS', 'post-bump: pins == target PASS');
@@ -280,6 +283,42 @@ A.ok(!parseGateLog('').ok, 'empty log rejected');
   A.ok(/^\[FAIL\] on trunk/m.test(text), 'render prefixes status');
   A.ok(/fix: cd to the integration tree/.test(text), 'render prints the fix under red rows');
   A.ok(/PREFLIGHT FAIL .*Do not bump, do not tag\./.test(text), 'render verdict line');
+}
+
+// ── the upgrade gate: the receipt must be for HEAD, green, and from the newest RELEASED tag ──
+{
+  const head = 'a'.repeat(40);
+  const tags = { 'tag --list v*': 'v0.10.5\nv0.10.6\nv0.10.7\nv0.10.7-rc.1\nvnext\n' };
+  const rec = (over) => JSON.stringify(Object.assign({ commit: head, gate: 'upgrade', green: true, at: '2026-08-21T11:00:00Z', from: [{ tag: 'v0.10.7', sha: 'f'.repeat(40), version: '0.10.7' }],
+    carried: [], lastLine: 'test:upgrade: OK — 31 check(s) hold across v0.10.7 -> aaaaaaaaa' }, over || {}));
+  const at = '.dogfood/gate-receipts/' + head + '.upgrade.json';
+  const post = Object.assign({}, CTX, { phase: 'post-bump' });
+
+  const ok = runPreflight(CTX, fakeRepo({ files: { [at]: rec() }, git: tags }));
+  A.eq(byId(ok, 'gate-upgrade').status, 'PASS', 'a green receipt for HEAD from the newest released tag passes');
+  A.ok(/from v0\.10\.7/.test(byId(ok, 'gate-upgrade').detail) && /31 check\(s\) hold/.test(byId(ok, 'gate-upgrade').detail), 'and the row says what was proven');
+
+  const stale = runPreflight(post, fakeRepo({ files: { [at]: rec({ from: [{ tag: 'v0.10.5' }] }) }, git: tags }));
+  A.eq(byId(stale, 'gate-upgrade').status, 'FAIL', 'post-bump: a receipt that updates from an OLDER release is not the fleet\'s update');
+  A.ok(/not from v0\.10\.7/.test(byId(stale, 'gate-upgrade').detail) && /--from v0\.10\.7/.test(byId(stale, 'gate-upgrade').fix), 'and the row names the release to run from');
+  A.eq(byId(runPreflight(CTX, fakeRepo({ files: { [at]: rec({ from: [{ tag: 'v0.10.5' }] }) }, git: tags })), 'gate-upgrade').status, 'WARN', 'pre-bump the same receipt is a warning');
+
+  const both = runPreflight(post, fakeRepo({ files: { [at]: rec({ from: [{ tag: 'v0.10.5' }, { tag: 'v0.10.7' }] }) }, git: tags }));
+  A.eq(byId(both, 'gate-upgrade').status, 'PASS', 'a receipt covering several releases passes when the newest is among them');
+
+  for (const [why, body] of [['another commit', rec({ commit: 'b'.repeat(40) })], ['a red run', rec({ green: false })], ['another gate', rec({ gate: 'fast' })], ['not JSON', '{nope']]) {
+    A.eq(byId(runPreflight(post, fakeRepo({ files: { [at]: body }, git: tags })), 'gate-upgrade').status, 'FAIL', 'post-bump: a receipt that is ' + why + ' does not count');
+  }
+
+  const carried = runPreflight(post, fakeRepo({ files: { [at]: rec({ carried: ['routine-grants/granted-routine-runs-after-model-change'] }) }, git: tags }));
+  A.eq(byId(carried, 'gate-upgrade').status, 'PASS', 'a thing already broken on the release does not fail the row');
+  A.ok(/still broken as on the release: routine-grants\/granted-routine-runs-after-model-change/.test(byId(carried, 'gate-upgrade').detail), 'but the row names it every time');
+
+  // the target's own tag (already cut) and a later tag are not "the release the fleet runs": the newest tag BELOW the target is
+  const cut = runPreflight(post, fakeRepo({ files: { [at]: rec() }, git: { 'tag --list v*': 'v0.10.7\nv0.10.8\nv0.11.0\n' } }));
+  A.eq(byId(cut, 'gate-upgrade').status, 'PASS', 'the newest tag below the target is the one the receipt must come from');
+
+  A.eq(byId(runPreflight(post, fakeRepo({ files: { [at]: rec() } })), 'gate-upgrade').status, 'PASS', 'a repository with no release tag yet still takes a green receipt for HEAD');
 }
 
 A.report();

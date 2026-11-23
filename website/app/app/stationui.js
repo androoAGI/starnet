@@ -7152,7 +7152,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // 8s), then the activity history on the healed adapter (8s) = 24s. api.get's 15s default gave up first and painted
     // "could not check" over a funded account that was about to answer (E29, 10-07).
     return creditsRead('/api/credits', { timeoutMs: 26000 }).catch(error => {
-      if (/http 404\b/.test(String(error && error.message || error))) return { configured: false };
+      // #182: the station's 404 carries a body, and that body is where it says a link is still saved (linkSaved); api.get
+      // hands it over on the error as .j. Dropping it here left UNLINK off the card on the one path it was added for.
+      if (/http 404\b/.test(String(error && error.message || error))) {
+        const said = error && error.j;
+        return { configured: false, linkSaved: !!(said && said.configured === false && said.linkSaved === true) };
+      }
       throw error;
     })
       .then(j => {

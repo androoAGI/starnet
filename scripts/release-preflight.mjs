@@ -28,6 +28,13 @@
  * tag: pins must already equal the target, RELEASE_NOTES must be real (no TODO scaffold, no HTML
  * comment), the claims lock must be current, and a fresh green gate receipt for HEAD is a HARD requirement.
  *
+ * THE UPGRADE GATE (2026-11-22). 0.15.3 and 0.15.4 shipped nine regressions that all hit state a station ALREADY HELD
+ * (a Full Access agent fenced, one old receipt pausing every routine, a model change stripping routine grants), each green
+ * in test:fast and test:http because those boot a fresh station on the candidate. `npm run test:upgrade` boots the newest
+ * RELEASED tag, lets it write a real station, then boots the candidate on those folders and asks both the same questions;
+ * a green run of committed code writes `.dogfood/gate-receipts/<full-sha>.upgrade.json`. This checklist reads that
+ * receipt: it must be for HEAD and from the newest released tag. Post-bump it is a HARD row.
+ *
  * GATE RECEIPTS. `npm run test:fast` writes no durable artifact of its own, so this lane defines one:
  * `.dogfood/gate-receipts/<full-sha>.<fast|http>.json` (gitignored, machine-local), written ONLY by
  * release-ritual.mjs after it verified a gate LOG whose last line is the runner's green summary
@@ -263,6 +270,33 @@ export function runPreflight(ctx, io) {
       : 'informational pre-bump: the BINDING gate runs AFTER the bump, BEFORE the tag (MISTAKES.md "Gate order" — v0.2.0/v0.2.1 were burned by skipping it)'));
     if (found.http) rows.push(row('gate-http', 'test:http green at HEAD', 'PASS', found.http.steps + ' step(s) green · ' + (found.http.at || '')));
     else rows.push(row('gate-http', 'test:http green at HEAD', 'WARN', 'not proven at HEAD', 'required when sidecar/ship/route code changed since the last cut (starnet-backend-law): `npm run test:http 2>&1 | tee gate-http.log` → --gates-proven-by gate-http.log'));
+  }
+
+  // ── upgrade gate: an existing station survives this update (the receipt `npm run test:upgrade` writes for HEAD) ──
+  {
+    const hard = phase === 'post-bump';
+    const label = 'test:upgrade green at HEAD (an existing station survives the update)';
+    // the release the fleet runs today: the highest vX.Y.Z tag below the target (the target's own tag may already exist post-bump)
+    const released = (gitLines(io, ['tag', '--list', 'v*']) || []).map(t => t.trim()).filter(t => /^v\d+\.\d+\.\d+$/.test(t))
+      .filter(t => !(target && SEMVER_RE.test(target)) || compareSemver(t.slice(1), target) < 0)
+      .sort((a, b) => compareSemver(a.slice(1), b.slice(1)));
+    const newest = released.length ? released[released.length - 1] : null;
+    let rec = null;
+    if (head) {
+      const t = io.readText(GATE_RECEIPT_DIR + '/' + head + '.upgrade.json');
+      if (t != null) { try { const r = JSON.parse(stripBom(t)); if (r && r.commit === head && r.green === true && r.gate === 'upgrade') rec = r; } catch {} }
+    }
+    const froms = rec && Array.isArray(rec.from) ? rec.from.map(f => f && f.tag).filter(Boolean) : [];
+    const run = 'npm run test:upgrade' + (newest ? '   (updates a station from ' + newest + ' to this commit; a green run of committed code writes the receipt itself)' : '');
+    if (!rec) rows.push(row('gate-upgrade', label, hard ? 'FAIL' : 'WARN', 'NOT proven at HEAD (no receipt at ' + GATE_RECEIPT_DIR + '/' + (head ? head.slice(0, 9) + '…' : '<sha>') + '.upgrade.json)',
+      hard ? run + ' — a red run names each thing the update breaks on a station that already exists; fix it, or migrate the stored setting, before the tag'
+        : 'informational pre-bump: the BINDING run is on the bumped HEAD, before the tag. ' + run));
+    else if (newest && !froms.includes(newest)) rows.push(row('gate-upgrade', label, hard ? 'FAIL' : 'WARN', 'the receipt updates from ' + (froms.join(', ') || '(no tag)') + ', not from ' + newest + ' — the release the fleet runs today',
+      'npm run test:upgrade -- --from ' + newest));
+    else {
+      const carried = Array.isArray(rec.carried) ? rec.carried : [];
+      rows.push(row('gate-upgrade', label, 'PASS', 'from ' + (froms.join(', ') || '(unknown tag)') + ' · ' + (rec.lastLine || 'green') + (carried.length ? ' · still broken as on the release: ' + carried.slice(0, 4).join(', ') + (carried.length > 4 ? ', …' : '') : '')));
+    }
   }
 
   // ── T0 / G1 / soak receipts (post-draft gates — pre-tag they are OWED, never silently green) ──
