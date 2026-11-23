@@ -7,6 +7,8 @@
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.gemini = factory(root.SK.providers.provider, root.SK.providers.errorClass, root.SK.providers.prices, root.SK.providers.toolschema); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (provider, errorClass, prices, toolschema) {
   'use strict';
+  // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
+  const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
   const classifyApiError = errorClass.classifyApiError;
   const timeouts = provider.timeouts;
@@ -502,7 +504,7 @@
           res = await doFetch(baseUrl + '/' + modelPath(model) + ':streamGenerateContent?alt=sse', {
             method: 'POST',
             headers: headerBag(key),
-            body: JSON.stringify(body),
+            body: wireJson(body),
             signal: guard.signal
           });
         } catch (e) {

@@ -7,6 +7,8 @@
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.anthropic = factory(root.SK.providers.provider, root.SK.providers.errorClass, root.SK.providers.prices, root.SK.providers.toolschema, root.SK.providers.cacheTtl, root.SK.providers.effortClamp); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (provider, errorClass, prices, toolschema, cacheTtl, effortClamp) {
   'use strict';
+  // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
+  const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
   const normalizeFinish = provider.normalizeFinish;
   const { note: failNote } = (typeof require === 'function') ? require('../failopen.js') : { note: function (tag, e) { console.warn('[failopen] ' + tag + ':', (e && e.message) || e); } };
@@ -1044,7 +1046,7 @@
           res = await doFetch(baseUrl + '/messages', {
             method: 'POST',
             headers: headerBag(key, null, betasFor(body)),
-            body: JSON.stringify(body),
+            body: wireJson(body),
             signal: guard.signal
           });
         } catch (e) {

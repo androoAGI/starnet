@@ -15,6 +15,8 @@
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.openrouter = factory(root.SK.providers.provider, root.SK.providers.errorClass, root.SK.providers.toolschema, root.SK.providers.cacheTtl); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (provider, errorClass, toolschema, cacheTtl) {
   'use strict';
+  // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
+  const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
   const normalizeFinish = provider.normalizeFinish;
   const classifyApiError = errorClass.classifyApiError;
@@ -599,7 +601,7 @@
           res = await doFetch(baseUrl + '/chat/completions', {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + (key || ''), 'Content-Type': 'application/json', 'HTTP-Referer': referer, 'X-Title': 'STARNET' },
-            body: JSON.stringify(body),
+            body: wireJson(body),
             signal: guard.signal   // caller-cancel + a disarmable connect-timeout ceiling on the POST itself
           });
         } catch (e) {
