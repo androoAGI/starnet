@@ -1,0 +1,75 @@
+'use strict';
+/* A CHAIN THAT WALKS OUT OF ITS FOLDERS IS REFUSED BY WHERE IT RUNS (review 11-23, before 0.15.5).
+   The shell floor (shell.js floorOfHead) reads the words a command spells: `cd .. && type secret.txt` is refused by its
+   `..` word. cmd.exe also takes `cd..`, `cd\Users`, `chdir\Windows` and `cd.\..\..` with no space; the shell-floor lane
+   exempted those heads from the unproven-program check (isCmdSearchHead), and nothing else refused them, so an agent
+   fenced to its project folders could leave them and read or delete outside. resolveChain already knew the folder each
+   step starts in. This test pins:
+     - every walk-out spelling, on cmd.exe and a POSIX shell, is refused by the step that would run outside;
+     - a chain that moves around INSIDE its folders still runs (no new refusal for ordinary work);
+     - a caller that does not know where the command starts keeps the word rules only. */
+const A = require('./_assert.js');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Shell = require('../sidecar/tools/builtin/shell.js');
+
+const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'floor-walkout-'));
+fs.mkdirSync(path.join(ws, 'sub', 'deep'), { recursive: true });
+fs.mkdirSync(path.join(ws, 'build'), { recursive: true });
+const start = path.join(ws, 'sub');
+const isWin = process.platform === 'win32';
+
+function verdict(cmd, dialect, o) {
+  o = o || {};
+  const P = dialect === 'posix' && !isWin ? path.posix : path;
+  return Shell.floorVerdict(cmd, dialect, Object.assign({ fs, pathMod: P, cwd: start, exactCwd: true, roots: [ws], isWin, env: process.env }, o));
+}
+
+if (isWin) {
+  // cmd.exe: the forms the review reproduced (each was allowed on the merged shell-floor lane)
+  const OUT = [
+    'cd.. && cd.. && type secret.txt',
+    'cd\\Users && dir',
+    'cd\\ && type Windows\\win.ini',
+    'chdir\\Windows && del x.txt',
+    'cd.\\..\\.. && type x',
+    'cd/ && dir',
+    'pushd .. && cd.. && dir',
+    'cd .. && cd .. && type secret.txt',
+  ];
+  for (const cmd of OUT) {
+    const v = verdict(cmd, 'cmd');
+    A.ok(!!v, 'cmd.exe: a chain that walks out is refused: ' + cmd);
+    if (v) A.ok(/outside|parent-directory/.test(String(v.why) + ' ' + String(v.resolved)), 'and it says why: ' + cmd + ' -> ' + v.resolved);
+  }
+  // moving around inside the folders this run may use is ordinary work
+  const IN = [
+    'cd.. && dir',
+    'cd .. && dir',
+    'cd deep && dir',
+    'cd deep && cd.. && dir',
+    'cd.. && cd build && dir',
+    'cd\\ 2>nul',
+    'git status && git log -1',
+    'pushd deep && dir && popd && dir',
+  ];
+  for (const cmd of IN) A.eq(verdict(cmd, 'cmd'), null, 'cmd.exe: a chain that stays inside still runs: ' + cmd);
+  // with no known start folder the word rules alone apply (as before): `cd..` reads as a word, not a path
+  A.eq(Shell.floorVerdict('cd.. && cd.. && dir', 'cmd', { fs, pathMod: path, cwd: start, exactCwd: false, roots: [ws], isWin, env: process.env }),
+    null, 'cmd.exe: an unknown start folder keeps the word rules only');
+}
+
+// a POSIX shell: `cd ../..` is a `..` word already; the step rule holds for the same walk
+{
+  const P = isWin ? null : path.posix;
+  if (P) {
+    A.ok(!!verdict('cd ../.. && cat secret.txt', 'posix'), 'POSIX: a chain that walks out is refused');
+    A.ok(!!verdict('cd / && cat etc/passwd', 'posix'), 'POSIX: cd / then a relative read is refused');
+    A.eq(verdict('cd .. && ls', 'posix'), null, 'POSIX: a chain that stays inside still runs');
+    A.eq(verdict('cd deep && ls && cd ../.. && ls', 'posix'), null, 'POSIX: back to the start folder is inside');
+  }
+}
+
+fs.rmSync(ws, { recursive: true, force: true });
+A.report('shell-floor-cd-walkout');

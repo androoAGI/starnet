@@ -201,6 +201,18 @@
     const fail = function (i, resolved) { return { why: FLOOR_RULES[i].why, rule: 'floor/' + FLOOR_IDS[i], resolved: resolved }; };
     const shown = function (s, m) { return 'matched `' + clip(s.slice(m.index, m.index + 60).trim(), 60) + '`'; };
     const cwds = step.at.cwds, roots = (ctx.roots || []).filter(Boolean);
+    /* WHERE THIS STEP RUNS (review 11-23). The rows below read the words a command spells; a chain that walks out of its
+       folders first (`cd..`, `cd\Users`, `chdir\Windows`, `cd.\..\..`, `pushd ..` twice) runs what follows outside them
+       whatever those later words say. resolveChain already knows the folder each step starts in: a step that starts outside
+       every folder this run may use is refused, by its resolved folder. `cd .. && x` was refused by its `..` word; the
+       spellings with no space after cd were not (v0.15.4 refused them only as unproven programs, the shell-floor lane
+       exempted them). Only for a command whose start folder is known and inside (exactCwd), so a caller that cannot say
+       where it starts keeps the word rules alone. */
+    if (cwds && roots.length && ctx.exactCwd === true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
+      for (const cwd of cwds) {
+        if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return fail(0, '`' + clip(text, 60) + '` would run in ' + cwd + ', which an earlier `cd` in this command moved to, outside ' + roots[0]);
+      }
+    }
     for (let n = 0; n < tokens.length; n++) {
       const t = tokens[n], role = roles[n], raw = String(t.raw);
       if (role === 'text' || role === 'pattern') { blank(paths, t); blank(dots, t); continue; }
