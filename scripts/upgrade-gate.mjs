@@ -33,11 +33,11 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rig = require('../test/upgrade/rig.js');
+const { allocatePort } = require('../test/helpers/ports.js');
 const J = require('../test/upgrade/judge.js');
 
 const LABEL = 'test:upgrade';
 const SCENARIO_DIR = join(ROOT, 'test', 'upgrade', 'scenarios');
-const TREES = join(ROOT, '.dogfood', 'upgrade-gate', 'trees');
 const RECEIPTS = join(ROOT, '.dogfood', 'gate-receipts');
 const RELEASE_CODE = ['sidecar', 'shared', 'frontend/app', 'package.json'];
 const SCENARIO_TIMEOUT_MS = 12 * 60 * 1000;
@@ -96,7 +96,7 @@ async function runScenario(sc, fromTree, toTree, opts) {
   let st = null;
   const note = m => { if (opts.verbose) process.stdout.write('    . ' + sc.id + ': ' + m + '\n'); };
   try {
-    const port = await rig.allocatePort();
+    const port = await allocatePort();
     if (sc.open) await sc.open(ctx);   // a scenario's own loopback services (a sign-in provider's endpoint)
     if (sc.plans) Object.assign(llm.plans, sc.plans(ctx));
     const env = Object.assign(rig.modelEnv(llm), sc.env ? sc.env(ctx) : {});
@@ -160,12 +160,13 @@ function printScenario(s, fromLabel, toLabel) {
 }
 
 async function gatePair(fromRef, toRef, scenarios, opts) {
-  const fromTree = rig.extractTree(ROOT, fromRef, TREES);
+  const fromTree = rig.extractTree(ROOT, fromRef);
   fromTree.label = fromRef + ' (' + rig.versionOf(fromTree.dir) + ')';
   let toTree;
   if (toRef === 'worktree') toTree = { dir: ROOT, ref: 'worktree', sha: rig.git(ROOT, ['rev-parse', 'HEAD']).trim() };
-  else toTree = rig.extractTree(ROOT, toRef, TREES);
-  toTree.label = (toRef === 'worktree' ? 'this tree @ ' + toTree.sha.slice(0, 9) : toRef) + ' (' + rig.versionOf(toTree.dir) + ')';
+  else toTree = rig.extractTree(ROOT, toRef);
+  // say so when what runs is NOT the commit named: uncommitted release code is judged, but it is not that commit
+  toTree.label = (toRef === 'worktree' ? 'this tree @ ' + toTree.sha.slice(0, 9) + (releaseCodeClean().length ? ' + uncommitted changes' : '') : toRef) + ' (' + rig.versionOf(toTree.dir) + ')';
   process.stdout.write('\n' + LABEL + ': an existing station on ' + fromTree.label + ', updated to ' + toTree.label + ' — ' + scenarios.length + ' scenario(s)\n');
   const judged = [];
   for (const sc of scenarios) {

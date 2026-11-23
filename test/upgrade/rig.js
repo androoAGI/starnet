@@ -33,16 +33,21 @@ const KEYHEX = 'c'.repeat(64);
 const FAKE_KEY = 'sk-or-v1-upgrade-gate-fake';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* What a release needs to boot and to found a station the way it defines one: its sidecar, the shared contract, the page
-   modules the sidecar loads, its version, and its own test helpers (test/helpers/station.js writes "a founded station" in
-   that release's shape). node_modules is not in a tag: the tree is extracted under the repository, so node resolves
-   packages from the repository's own install. */
-const TREE_PATHS = ['sidecar', 'shared', 'frontend', 'package.json', 'test/helpers', 'test/fixtures/station-record-cases.json'];
+/* What a release needs to boot and to found a station the way it defines one: its sidecar, the shared contract, its page,
+   its version, and the two helpers by which that release's own tests write "a founded station" (test/helpers/station.js
+   and the floor it saves). Only those two helpers: the rest of a tag's test/helpers holds fixture keys, and a release
+   tree is code to run, not evidence.
+
+   WHERE A TREE LIVES: under the OS temp folder, never in the repository (.dogfood is shareable evidence and is linted as
+   such). node_modules is not in a tag, so each tree gets a junction to the repository's install, and node resolves the
+   release's packages from it. */
+const TREE_PATHS = ['sidecar', 'shared', 'frontend', 'package.json', 'test/helpers/station.js', 'test/helpers/saved-floor.js', 'test/fixtures/station-record-cases.json'];
+const TREES_ROOT = path.join(os.tmpdir(), 'starnet-upgrade-trees');
 /* THE ART IS NOT EXTRACTED. frontend/assets is 1.3 GB of sprites in every tag; a release tree gets the page's code as the
    tag committed it and a junction to the working tree's art. A sprite the release had and the candidate dropped is a 404
    on the old page; what this gate judges is stored state and behaviour, not pixels. */
 const ART = 'frontend/assets';
-const TREE_FORMAT = 2;   // bump to re-extract cached trees when what a tree holds changes
+const TREE_FORMAT = 3;   // bump to re-extract cached trees when what a tree holds changes
 
 function git(repo, args, opts) {
   const r = spawnSync('git', args, Object.assign({ cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 }, opts || {}));
@@ -52,11 +57,22 @@ function git(repo, args, opts) {
 
 function extractTree(repo, ref, intoRoot) {
   const sha = git(repo, ['rev-parse', '--verify', ref + '^{commit}']).trim();
-  const dir = path.join(intoRoot, sha.slice(0, 12));
+  const dir = path.join(intoRoot || TREES_ROOT, sha.slice(0, 12));
   const stamp = path.join(dir, '.extracted');
-  try { if (JSON.parse(fs.readFileSync(stamp, 'utf8')).format === TREE_FORMAT) return { dir, sha, ref }; } catch (_) { /* not extracted yet, or an older shape */ }
-  const artLink = path.join(dir, ART);
-  try { if (fs.lstatSync(artLink).isSymbolicLink()) fs.unlinkSync(artLink); } catch (_) { /* no link */ }   // never recurse through the junction
+  const artLink = path.join(dir, ART), modLink = path.join(dir, 'node_modules');
+  // a cached tree is reused only when it is whole AND its two junctions lead into THIS checkout (the cache is shared by every worktree)
+  const leadsTo = (link, target) => { try { return fs.realpathSync(link).toLowerCase() === fs.realpathSync(target).toLowerCase(); } catch (_) { return false; } };
+  try {
+    if (JSON.parse(fs.readFileSync(stamp, 'utf8')).format === TREE_FORMAT && fs.existsSync(path.join(dir, 'sidecar', 'index.js'))) {
+      for (const [link, target] of [[artLink, path.join(repo, ART)], [modLink, path.join(repo, 'node_modules')]]) {
+        if (leadsTo(link, target)) continue;
+        try { if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link); } catch (_) { /* no link */ }
+        if (fs.existsSync(target)) fs.symlinkSync(target, link, 'junction');
+      }
+      return { dir, sha, ref };
+    }
+  } catch (_) { /* not extracted yet, or an older shape */ }
+  for (const link of [artLink, modLink]) { try { if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link); } catch (_) { /* no link */ } }   // never recurse through a junction
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const present = TREE_PATHS.filter(p => spawnSync('git', ['cat-file', '-e', sha + ':' + p], { cwd: repo, windowsHide: true }).status === 0);
@@ -66,8 +82,10 @@ function extractTree(repo, ref, intoRoot) {
   const x = spawnSync('tar', ['-xf', path.basename(tar)], { cwd: dir, encoding: 'utf8', windowsHide: true });
   if (x.status !== 0) throw new Error('could not unpack ' + ref + ': ' + String(x.stderr || x.error || '').trim().split(/\r?\n/)[0]);
   fs.rmSync(tar, { force: true });
-  const art = path.join(repo, ART);
+  const art = path.join(repo, ART), mods = path.join(repo, 'node_modules');
   if (fs.existsSync(art) && !fs.existsSync(artLink)) fs.symlinkSync(art, artLink, 'junction');
+  if (!fs.existsSync(mods)) throw new Error('this checkout has no node_modules: run npm install (a worktree links the integration tree\'s)');
+  fs.symlinkSync(mods, modLink, 'junction');
   fs.writeFileSync(stamp, JSON.stringify({ ref, sha, format: TREE_FORMAT, at: new Date().toISOString() }) + '\n');
   return { dir, sha, ref };
 }
@@ -312,7 +330,7 @@ const cut = (s, n) => String(s == null ? '(nothing)' : s).replace(/\s+/g, ' ').s
 const modelEnv = llm => ({ SKYNET_OPENROUTER_BASE: llm.base, STARNET_OPENROUTER_BASE: llm.base, SKYNET_OPENROUTER_KEY: FAKE_KEY, STARNET_OPENROUTER_KEY: FAKE_KEY,
   SKYNET_DEFAULT_MODEL: 'test/model', STARNET_DEFAULT_MODEL: 'test/model', SKYNET_CONSENT_TIMEOUT_MS: '4000', STARNET_CONSENT_TIMEOUT_MS: '4000' });
 
-module.exports = { HOST, API, IPC, KEYHEX, FAKE_KEY, TREE_PATHS, sleep, git, extractTree, versionOf, makeSandbox, stationEnv, boot, allocatePort,
+module.exports = { HOST, API, IPC, KEYHEX, FAKE_KEY, TREE_PATHS, TREES_ROOT, sleep, git, extractTree, versionOf, makeSandbox, stationEnv, boot, allocatePort,
   probeModel, told, made, requestsFor, lines, resultOf, watchedRun, runNow, fireDigest, findFile, cut, textOf, modelEnv };
 
 /* ───────────────────────────── the page's own verdict on a save ───────────────────────────── */
