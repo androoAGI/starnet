@@ -11547,16 +11547,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return false; }
   }
 
-  // The "Quest suggestions" fold under GOALS. Closed by default; a PAUSED refresh opens it and says so on the fold
-  // itself, because a stopped engine folded shut is the silent failure this card exists to prevent.
-  function questRefreshFoldHtml() {
-    const inner = questRefreshHtml();   // syncs the store first, so the paused read below is this render's
-    const s = (typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status) ? QuestRefreshStore.status() : null;
-    const paused = !!(s && s.paused);
-    return '<details class="q-refresh-options"' + (paused ? ' open' : '') + '><summary>Quest suggestions '
-      + (paused ? '<span class="q-section-note q-paused-note">Paused &mdash; needs you</span>' : '<span class="q-section-note">Direction &amp; refresh</span>')
-      + '</summary>' + inner + '</details>';
-  }
   function questRefreshHtml() {
     const QRS = (typeof QuestRefreshStore !== 'undefined') ? QuestRefreshStore : null;
     if (QRS && QRS.sync) { try { QRS.sync(); } catch (_) {} }   // throttled — no-ops the network unless the poll window elapsed
@@ -12116,7 +12106,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + pane('available', '', () => questBriefingHtml() + proposalsHtml + filtersHtml + journalHtml
         + (deferred.length ? '<details class="q-deferred"><summary>Saved for later / blocked (' + deferred.length + ')</summary><div class="gx-tros q-grid">' + deferred.map(tro).join('') + '</div></details>' : '')
         + (otherGoals.length ? '<details class="q-other-goals"><summary>Other goals (' + otherGoals.length + ')</summary><div class="gx-tros q-grid">' + otherGoals.map(tro).join('') + '</div></details>' : ''))
-      + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + questRefreshFoldHtml())
+      + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + (() => {
+        // The "Quest suggestions" fold. Closed by default; a PAUSED refresh opens it and says so on the fold itself,
+        // because a stopped engine folded shut is the silent failure this card exists to prevent.
+        const inner = questRefreshHtml();   // syncs the store first, so the paused read below is this render's
+        const qs = (typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status) ? QuestRefreshStore.status() : null;
+        const paused = !!(qs && qs.paused);
+        return '<details class="q-refresh-options"' + (paused ? ' open' : '') + '><summary>Quest suggestions '
+          + (paused ? '<span class="q-section-note q-paused-note">Paused &mdash; needs you</span>' : '<span class="q-section-note">Direction &amp; refresh</span>')
+          + '</summary>' + inner + '</details>';
+      })())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
       + pane('completed', 'q-journal-history', () => journeyChaptersHtml() + '<div class="gx-tros q-grid q-done">' + (done.map(tro).join('') || '<div class="q-journal-empty"><h3>No completed quests yet</h3><p>Finished quests and their results will appear here.</p></div>') + '</div>')
       + '</div>';

@@ -12858,7 +12858,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   // A Claude sign-in's liveness is a CACHED probe (accountLive kicks `claude auth status` and answers from the cache).
   // The boot look fires 3 s after start, before any probe has answered, so it read "not set up" and spent the day's
   // cycle (2026-11-22: a claude-cli Overseer's station skipped every refresh this way). Wait for the probe here.
-  if (normalizeProvider(providerId) === 'claude-cli') { try { await refreshClaudeCliAccountAuth(''); } catch (_) {} }
+  if (normalizeProvider(providerId) === 'claude-cli') await refreshClaudeCliAccountAuth('');   // never rejects: a failed probe records 'unavailable'
   if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
   const auxModel = resolveAuxModel();
   // THE MODEL COMES WITH THE PROVIDER (2026-11-22). The provider above is the station wire's (runWireFor: the Overseer's
@@ -12867,7 +12867,9 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   // model" while every agent ran fine. The aux model (the Commander's explicit choice) still wins; the env default stays
   // the last resort for a headless sidecar with no roster.
   const stationWire = cronWireFor(null);
-  const wireModel = (stationWire && !stationWire.unknownProvider && normalizeProvider(stationWire.provider || '') === normalizeProvider(providerId))
+  // a PIN only: the wire's environment level ('env') is the default rule below (and Codex's live-list check), not a choice
+  const wireModel = (stationWire && !stationWire.unknownProvider && stationWire.source !== 'env' && stationWire.source !== 'none'
+      && normalizeProvider(stationWire.provider || '') === normalizeProvider(providerId))
     ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
   let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
   if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
