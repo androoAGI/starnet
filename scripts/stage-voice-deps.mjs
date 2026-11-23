@@ -73,8 +73,11 @@ const mb = bytes => (bytes / 1024 / 1024).toFixed(1) + ' MB';
    supports. An installer only ever runs on the platform it was built for, so the rest is dead weight — and
    it is the single biggest line item in the bundle. Prune in place, after copying, so the source tree is
    never mutated. (Written without the literal glob: a `napi-v*` followed by a slash closes this comment.) */
+/* Every onnxruntime-node COPY must keep a loadable binding for the target, not just one of them. v0.15.4
+   shipped Intel Macs a main copy (1.24.3, which has no darwin/x64 build) beside Kokoro's 1.21.0 copy that
+   did; an "any copy kept something" check passed, and Live listening died with "Cannot find module". */
 function pruneOnnxBinaries(root) {
-  let freed = 0, kept = [];
+  let freed = 0, kept = [], missing = [];
   const walk = d => {
     let entries;
     try { entries = readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
@@ -82,6 +85,7 @@ function pruneOnnxBinaries(root) {
       if (!e.isDirectory()) continue;
       const p = join(d, e.name);
       if (e.name === 'bin' && /onnxruntime-node$/.test(d)) {
+        const keptBefore = kept.length;
         for (const napi of readdirSync(p, { withFileTypes: true })) {
           if (!napi.isDirectory()) continue;
           const napiDir = join(p, napi.name);
@@ -93,17 +97,18 @@ function pruneOnnxBinaries(root) {
               if (!arch.isDirectory()) continue;
               const archDir = join(platDir, arch.name);
               if (arch.name !== ARCH) { freed += dirSize(archDir); rmSync(archDir, { recursive: true, force: true }); }
-              else kept.push(archDir.slice(root.length + 1));
+              else if (existsSync(join(archDir, 'onnxruntime_binding.node'))) kept.push(archDir.slice(root.length + 1));
             }
           }
         }
+        if (kept.length === keptBefore) missing.push(d.slice(root.length + 1));
         continue;
       }
       walk(p);
     }
   };
   walk(root);
-  return { freed, kept };
+  return { freed, kept, missing };
 }
 
 // Tauri's resource copy can retain files that disappeared from a later staged tree. Purge the exact
@@ -199,6 +204,11 @@ for (const dep of runtimeDeps) {
 if (!pruned.kept.length) {
   console.error('stage-voice-deps: FAILED — no onnxruntime binary kept for ' + PLATFORM + '/' + ARCH +
     '. The bundle would ship an engine it cannot load.');
+  process.exit(1);
+}
+if (pruned.missing.length) {
+  console.error('stage-voice-deps: FAILED — no onnxruntime binding for ' + PLATFORM + '/' + ARCH + ' in: ' +
+    pruned.missing.join(', ') + '. That copy cannot load on this target; pin a version that ships it.');
   process.exit(1);
 }
 

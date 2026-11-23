@@ -178,6 +178,7 @@
   },
   "overrides": {
     "adm-zip": "0.6.1",
+    "onnxruntime-node@1.24.3": "1.23.2",
     "sharp": "0.35.5"
   }
 }

@@ -1663,7 +1663,10 @@ const App = (() => {
     persist();
     if (typeof StationUI !== 'undefined') {
       if (StationUI.setRoster) StationUI.setRoster(liveAgents());
-      if (StationUI.notify) StationUI.notify(names.join(', ') + (names.length === 1 ? ' reaches' : ' reach') + ' the whole computer again, as Full Access did before 0.15.3. To keep ' + (names.length === 1 ? 'it' : 'one') + ' to its project folders, pick TRUSTED PROJECT in its dossier.', 'info');
+      // kept in the bell too (audit 11-22): a 4-second toast is gone before a Commander who looked away reads it, and this
+      // changes what an agent may do (the seal upgrade notice moved to the bell for the same reason, 2026-11-14)
+      if (StationUI.notify) StationUI.notify(names.join(', ') + (names.length === 1 ? ' reaches' : ' reach') + ' the whole computer again, as Full Access did before 0.15.3. To keep ' + (names.length === 1 ? 'it' : 'one') + ' to its project folders, pick TRUSTED PROJECT in its dossier.', 'info',
+        undefined, { kind: 'result', key: 'reach-restored-' + names.join(',') });
     }
     pushRoster();   // the recomposed instructions, and the reach this page now holds
   }

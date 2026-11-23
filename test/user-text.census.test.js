@@ -29,6 +29,7 @@ const ALLOW = {
   'sidecar/providers/claude-cli.js#textOf': 'provider wire mapper: the CLI prompt, with image placeholders',
   'sidecar/providers/provider.js#contentText': 'provider wire helper over any role\'s content (a non-string non-array content is String()-ed)',
   'sidecar/loop.js#sourceGroundingRequested': 'a classifier over the EXPANDED input (deliberately sees attached text), not a reader of the directive',
+  'sidecar/media-service.js#gemini': 'a speech model RESPONSE (the transcript, thought parts dropped), not a user message',
   'sidecar/tools/builtin/image.js#textFromResponse': 'the image model\'s RESPONSE text, not a user message',
   'sidecar/tools/builtin/cua-runtime.js#data': 'a tool RESULT\'s text parts, not a user message',
   'sidecar/mcp/translate.js#renderContent': 'an MCP tool RESULT (resources, images, audio rendered as placeholders), not a user message',

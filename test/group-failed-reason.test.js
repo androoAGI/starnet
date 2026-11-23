@@ -113,9 +113,22 @@ async function paint(turn, withFriendly) {
   what = p.rows[0] ? byClass(p.rows[0], 'gc-what').map(e => e.textContent).join(' ') : '';
   A.eq(what, 'interrupted — ' + ODD, 'an interrupted turn says why too');
 
-  p = await paint({ state: 'failed', reason: 'x'.repeat(900) }, true);
+  p = await paint({ state: 'failed', reason: 'word '.repeat(200) }, true);
   what = p.rows[0] ? byClass(p.rows[0], 'gc-what').map(e => e.textContent).join(' ') : '';
   A.eq(what.length, 'failed — '.length + 300, 'a very long reason is cut to 300 characters');
+
+  /* audit 11-22: a reason the classifier does not know is readable and safe, still never a generic "try again" */
+  const whatOf = async reason => { const q = await paint({ state: 'failed', reason }, true); return q.rows[0] ? byClass(q.rows[0], 'gc-what').map(e => e.textContent).join(' ') : ''; };
+  what = await whatOf('anthropic http 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 250000 tokens > 200000 maximum"}}');
+  A.eq(what, 'failed — anthropic http 400 — prompt is too long: 250000 tokens > 200000 maximum', 'a provider JSON body reads as its own message: ' + what);
+  what = await whatOf("ENOENT: no such file or directory, open 'C:\\Users\\andro\\secret\\notes.json'");
+  A.ok(/…notes\.json/.test(what) && !/Users|andro|secret/.test(what), 'a path on this computer is cut to its file name: ' + what);
+  what = await whatOf('/home/sam/projects/app/run.log: permission denied');
+  A.ok(/…run\.log/.test(what) && !/sam|projects/.test(what), 'a POSIX home path too: ' + what);
+  what = await whatOf('upstream said token=sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345 is bad');
+  A.ok(/\[key hidden\]/.test(what) && !/ABCDEFGHIJ/.test(what), 'a key-shaped token is hidden: ' + what);
+  what = await whatOf('The operation was aborted due to timeout');
+  A.eq(what, 'failed — the model took too long to answer (timed out)', 'a timeout is not read as the Commander\'s STOP: ' + what);
 
   A.report('group-failed-reason');
 })().catch(e => { console.error(e); process.exit(1); });
