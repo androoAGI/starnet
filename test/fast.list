@@ -311,6 +311,7 @@ test/grace.test.js
 test/shell-session.test.js
 test/shell-remote-ssh.test.js
 test/shell-posix-escapes.test.js
+test/shell-floor-cd-walkout.test.js
 test/shell-bg.test.js
 test/shell-bg-io.test.js
 test/shell-visible-window.test.js
