@@ -185,6 +185,7 @@ test/edgetts-clock-skew.test.js
 test/desktop-voice-bundle.test.js
 test/transcript.compaction.e2e.test.js
 test/provider.anthropic.test.js
+test/anthropic-sdk-base-url.test.js
 test/provider-wire-json.test.js
 test/provider.anthropic.thinking-binding.test.js
 test/provider.claude-cli.test.js
@@ -198,6 +199,8 @@ test/claude-cli-cache-keepers.test.js
 test/claude-cli-replay-ledger.test.js
 test/claude-cli-lifecycle.test.js
 test/provider-accounts.test.js
+test/signin-accounts.invariant.test.js
+test/signin-error-names-account.test.js
 test/claude-cli-login.test.js
 test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
@@ -229,6 +232,7 @@ test/credits.test.js
 test/managed-credit-held.test.js
 test/credits-link.test.js
 test/credits-store-recovery.test.js
+test/credits-topup-shows.test.js
 test/friendlyerror.test.js
 test/friendlyerror-codes.test.js
 test/stop-reason.test.js
@@ -306,6 +310,8 @@ test/keepawake.test.js
 test/grace.test.js
 test/shell-session.test.js
 test/shell-remote-ssh.test.js
+test/shell-posix-escapes.test.js
+test/shell-floor-cd-walkout.test.js
 test/shell-bg.test.js
 test/shell-bg-io.test.js
 test/shell-visible-window.test.js
@@ -315,6 +321,7 @@ test/shell-machine-state.test.js
 test/shell-local-program.test.js
 test/shell-wrapper-quoting.test.js
 test/shell-command-resolution.test.js
+test/shell-ordinary-corpus.test.js
 test/procledger.test.js
 test/inputguard.test.js
 test/timeout.test.js
@@ -645,6 +652,7 @@ test/web.fence.test.js
 test/web.fetch-jina.test.js
 test/web.calm.test.js
 test/web.reach.test.js
+test/search.quality.test.js
 test/web.pinned-dispatcher.test.js
 test/safe-egress.real-socket.test.js
 test/web.body-ceiling.test.js
@@ -742,6 +750,7 @@ test/goalloop.test.js
 test/interview.test.js
 test/intake-plain-questions.test.js
 test/onboarding.test.js
+test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
 test/onboard-fresh-launcher.test.js
 test/codex-configured.test.js
@@ -1457,6 +1466,7 @@ test/line-hold.approve-shown.test.js
 test/line-hold.routine-policy.test.js
 test/line-hold.refusals.test.js
 test/line-hold.stuck.test.js
+test/line-jobs.stage-ledger.test.js
 test/line-continuation.test.js
 test/line-continuation.transitions.test.js
 test/line-entry.test.js

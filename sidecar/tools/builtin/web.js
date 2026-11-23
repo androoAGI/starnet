@@ -48,6 +48,7 @@
   const FETCH_MAX_CHARS   = 6000;   // web_fetch truncation
   const net = require('node:net');
   const responseProvenance = require('../response-provenance.js');
+  const SearchQuality = require('./searchquality.js');   // a duckduckgo.com/y.js ad bounce is never a result (11-20)
   /* RAW-BODY CEILING, applied BEFORE anything parses the response.
      htmlToText is a chain of lazy `[\s\S]*?` replaces — quadratic in the input — and the clamp to
      FETCH_MAX_CHARS ran AFTER it. Measured on a page of repeated "<script>": 64KB -> 55ms, 256KB -> 880ms,
@@ -425,7 +426,7 @@
     while ((m = re.exec(html)) && out.length < 12) {
       const url = unwrapDDG(m[1]);
       const title = stripTags(m[2]);
-      if (!url || !title) continue;
+      if (!url || !title || SearchQuality.isSearchAd(url)) continue;
       // snippet lives just after the title link in a .result__snippet element
       const tail = html.slice(m.index, m.index + 2500);
       const sm = tail.match(/class="result__snippet"[^>]*>([\s\S]{0,1200}?)<\/a>/i) ||
@@ -443,7 +444,7 @@
     while ((m = re.exec(html)) && out.length < 12) {
       const url = unwrapDDG(m[1]);
       const title = stripTags(m[2]);
-      if (!url || !title) continue;
+      if (!url || !title || SearchQuality.isSearchAd(url)) continue;
       const tail = html.slice(m.index, m.index + 2500);
       const sm = tail.match(/class="result-snippet"[^>]*>([\s\S]{0,1200}?)<\/td>/i);
       out.push({ title, url, snippet: sm ? clamp(stripTags(sm[1]), SNIPPET_MAX_CHARS) : '' });
@@ -673,6 +674,8 @@
             throw new Error(browserNote);
           }
           if (r && r.launchFailed) { browserNote = String(r.reason || 'web search\'s background browser could not start'); throw new Error(browserNote); }
+          // engines that answered about something else are named, so "0 results" never hides "wrong results"
+          if (r && r.offTopic && r.offTopic.length && !(r.results && r.results.length)) throw new Error('results from ' + r.offTopic.join(', ') + ' were off-topic for the query');
           return (r && r.results) || [];
         }]);
       }

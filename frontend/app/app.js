@@ -4636,6 +4636,11 @@ const App = (() => {
     if (opts.awaitingPurpose && typeof Onboarding !== 'undefined') {
       // THE AWAKENING — a guided first meeting that authors identity/purpose/context/operating-manual.md
       // while the room rises from dark to first light. Replaces the old single "what is my purpose?" beat.
+      /* THE AGENT BEING MET, NOT THE ONE ON THE LINE (support 11-21, "existing station blocked by onboarding"): `agent` is
+         whoever COMMS is focused on, and a rail click on a crew member's session refocuses it while the questions are up.
+         The answers, the live prompt the generated beats read, and the onboarded mark then landed on that crew member, the
+         lead was saved not onboarded, and every relaunch opened GET ACQUAINTED again. Every write names the met agent. */
+      const met = agent;
       Onboarding.start({
         name: agent.name,
         role: agent.role || 'orchestrator',                  // the first agent wakes as the station's ORCHESTRATOR — the ceremony frames it as the lead
@@ -4643,7 +4648,7 @@ const App = (() => {
         wake: !!opts.wake,
         persona: (typeof Personas !== 'undefined') ? Personas.get(agent.personaId) : null,   // the voice was chosen on the create screen — the awakening acknowledges it instead of re-asking
         specialty: opts.specialty || null,                   // (reserved) a pre-specced wake skips re-asking the mission; the orchestrator authors it live
-        commit: applyAgentConfig,                            // each answer folds a real doc into the live prompt + persists
+        commit: patch => applyAgentConfig(patch, met.id),    // each answer folds a real doc into the met agent's prompt + persists
         /* CHOOSE YOUR STATION (2026-09-28): the awakening's last question builds a work preset over the UNTOUCHED
            starter room, through the same StationTemplates.build + replaceLayout path Build mode's Presets use
            (one undo slot; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
@@ -4656,11 +4661,11 @@ const App = (() => {
             catch (e) { return { ok: false, msg: e && e.message }; }
           }
         } : null,
-        getSystem: () => agent ? agent.systemPrompt : '',    // Interview 2.0: the generated beats (wakemind.js) reason on the LIVE prompt (persona + dossier already folded in)
-        done: () => { if (agent) agent.onboarded = true; persist(); if (typeof KeyCTA !== 'undefined' && KeyCTA.arm) KeyCTA.arm(); },   // the awakening landed — mark onboarded so a later refresh resumes into the game, not back into the ceremony; arm the keyless-brain CTA (shows only if no key is truly stored)
+        getSystem: () => met.systemPrompt || '',             // Interview 2.0: the generated beats (wakemind.js) reason on the met agent's LIVE prompt (persona + dossier already folded in)
+        done: () => { met.onboarded = true; persist(); if (typeof KeyCTA !== 'undefined' && KeyCTA.arm) KeyCTA.arm(); },   // the awakening landed — mark onboarded so a later refresh resumes into the game, not back into the ceremony; arm the keyless-brain CTA (shows only if no key is truly stored)
         notify: (typeof StationUI !== 'undefined') ? StationUI.notify : null,
         // FIRST COMMAND — once the awakening lands, the agent itself teaches the Commander the one real loop (tutorial.js)
-        taught: () => { if (typeof Tutorial !== 'undefined' && Tutorial.firstCommand) Tutorial.firstCommand({ name: agent.name }); }
+        taught: () => { if (typeof Tutorial !== 'undefined' && Tutorial.firstCommand) Tutorial.firstCommand({ name: met.name }); }
       });
     }
     // A returning (already-onboarded) hero skips the awakening, so its `done` callback never re-fires — arm the
@@ -4670,12 +4675,13 @@ const App = (() => {
     // V3 S5: a keyless wake banked an interview IOU — the first session that boots with a LIVE brain offers
     // to pay it (one gentle nudge; declining hands the gap to hunt mode). Delayed so COMMS settles first.
     if (!opts.awaitingPurpose && typeof Onboarding !== 'undefined' && Onboarding.offerDeferred) {
-      setTimeout(() => { try { Onboarding.offerDeferred({
-        name: agent ? agent.name : 'AGENT',
-        docs: agent ? agentDocs(agent) : null,
-        commit: applyAgentConfig,
-        getSystem: () => agent ? agent.systemPrompt : '',
-        persona: (typeof Personas !== 'undefined' && agent) ? Personas.get(agent.personaId) : null,
+      // the deferred interview is the lead's, whoever is on the line by the time it is offered or answered (support 11-21)
+      setTimeout(() => { try { const lead = agents.get('agent') || agent; Onboarding.offerDeferred({
+        name: lead ? lead.name : 'AGENT',
+        docs: lead ? agentDocs(lead) : null,
+        commit: patch => applyAgentConfig(patch, lead && lead.id),
+        getSystem: () => lead ? lead.systemPrompt : '',
+        persona: (typeof Personas !== 'undefined' && lead) ? Personas.get(lead.personaId) : null,
         notify: (typeof StationUI !== 'undefined') ? StationUI.notify : null
       }); } catch (_) {} }, 4000);
     }

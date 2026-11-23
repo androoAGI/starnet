@@ -83,7 +83,11 @@
     // The distinction matters for linked stations: the account page can revoke a device while this app
     // still has its old keychain token. Local presence must never keep painting "LINKED" after the cloud
     // has rejected it.
-    const cache = { balanceUsd: null, at: 0, observedBalanceUsd: null, observedAt: 0, subscription: null, manageUrl: '', authStatus: 'unknown', lastErrorStatus: 0 };
+    // `cloudHeldUsd` / `cloudAvailableUsd` (#182): the backend's own count of what its open calls hold and what can be
+    // spent now (balance − holds), from the same /v1/balance read. null = this backend does not report them (an older
+    // cloud, or a read that failed): then the station says nothing about holds rather than assume none.
+    const cache = { balanceUsd: null, at: 0, observedBalanceUsd: null, observedAt: 0, subscription: null, manageUrl: '', authStatus: 'unknown', lastErrorStatus: 0,
+      cloudHeldUsd: null, cloudAvailableUsd: null };
 
     /* ---- LOW-BALANCE WARNING ------------------------------------------------------------------
        Without this, a managed run just stops at $0 with no warning — the user's first signal that
@@ -248,6 +252,9 @@
           if (j && j.manageUrl) cache.manageUrl = str(j.manageUrl);
           cache.authStatus = 'valid';
           cache.lastErrorStatus = 0;
+          const fin = v => (typeof v === 'number' && isFinite(v) && v >= 0) ? v : null;
+          cache.cloudHeldUsd = fin(j && j.heldUsd);
+          cache.cloudAvailableUsd = fin(j && j.availableUsd);
           setBalance(b);
         }
         return b;
@@ -258,6 +265,7 @@
         const status = Number(e && e.status) || 0;
         if (seq === authoritySeq) {
           setBalance(null);
+          cache.cloudHeldUsd = null; cache.cloudAvailableUsd = null;
           cache.lastErrorStatus = status;
           cache.authStatus = (status === 401 || status === 403) ? 'invalid' : 'unavailable';
         }
@@ -373,7 +381,10 @@
           subscription: cache.subscription,                 // null until the backend reports one
           manageUrl: cache.manageUrl || purchaseUrl,        // where "manage subscription" opens in the browser
           authStatus: cache.authStatus,
-          lastErrorStatus: cache.lastErrorStatus
+          lastErrorStatus: cache.lastErrorStatus,
+          // what the backend's open calls hold, and what can be spent now: null when it does not say (#182)
+          cloudHeldUsd: cache.observedBalanceUsd == null ? null : cache.cloudHeldUsd,
+          cloudAvailableUsd: cache.observedBalanceUsd == null ? null : cache.cloudAvailableUsd
         };
       }
     };

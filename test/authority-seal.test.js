@@ -374,7 +374,8 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
     // review2 #13: Full Power (remoteOwner) skips it only for an untainted run; a run that read outside content is asked too
     A.ok(/const authorityDeny = \(remoteOwner && !shellTainted\) \? null : authorityFileRisk\(cmd, \{ cwd: hostCwd, root: ROOT,/.test(shellSrc), 'shell.exec asks it with its working folder and the data directory (Full Power skips it only when the run is untainted)');
     A.ok(/shell\.authorityFileRisk\(cmd, \{ cwd: hostCwd, root: ROOT,/.test(read('sidecar/tools/builtin/verify.js')), 'verify.run asks it');
-    A.ok(/Shell\.escapesWorkspace\(command\) \|\| Shell\.authorityFileRisk\(command, \{ cwd, root: ROOT,/.test(read('sidecar/tools/builtin/terminal.js')), 'the terminal asks it');
+    // 2026-11-22: the floor is asked first, from the folder the terminal runs in (Shell.floorVerdict); the authority file check follows it
+    A.ok(/Shell\.floorVerdict\(command, isWin \? 'cmd' : 'posix',[\s\S]{0,400}?Shell\.authorityFileRisk\(command, \{ cwd, root: ROOT,/.test(read('sidecar/tools/builtin/terminal.js')), 'the terminal asks it');
     try { if (linked) fs.unlinkSync(path.join(PROJ, 'sn')); } catch (_) { try { fs.rmdirSync(path.join(PROJ, 'sn')); } catch (_) {} }
     fs.rmSync(tmp, { recursive: true, force: true });
   }
