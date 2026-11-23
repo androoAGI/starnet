@@ -775,22 +775,23 @@
        check and the sign-in tile each asked on their own, so a boot launched the CLI (a 378 MB exe) several times at once
        on a cold disk. Callers asking the same CLI about the same identity while a check runs now share that check; each
        gets its own copy of the answer, and the next question after it settles is asked fresh. */
-    function authStatus() {
+    function sharedAuthStatus() {
       const cmd = command();
-      if (!cmd) return askAuthStatus();
+      if (!cmd) return authStatus();
       const ce = childEnv();
-      const key = JSON.stringify([cmd.file, cmd.pre, ce.CLAUDE_CONFIG_DIR || '', !!String(ce.ANTHROPIC_API_KEY || '').trim()]);
+      const key = JSON.stringify([cmd.file, cmd.pre, ce.CLAUDE_CONFIG_DIR || '', cliSeesKey()]);
       const owner = opts.spawn || (opts.env && opts.env !== process.env ? opts.env : REAL_CLI);
       let book = AUTH_ASKING.get(owner);
       if (!book) { book = new Map(); AUTH_ASKING.set(owner, book); }
       let asking = book.get(key);
       if (!asking) {
-        asking = askAuthStatus().finally(() => { if (book.get(key) === asking) book.delete(key); });
+        asking = authStatus().finally(() => { if (book.get(key) === asking) book.delete(key); });
         book.set(key, asking);
       }
       return asking.then(st => Object.assign({}, st));
     }
-    function askAuthStatus() {
+    function cliSeesKey() { return !!String(childEnv().ANTHROPIC_API_KEY || '').trim(); }   // only a key the CLI will actually see
+    function authStatus() {
       return new Promise(resolve => {
         const cmd = command();
         if (!cmd) return resolve({ installed: false, loggedIn: false, error: notInstalled() });
@@ -807,7 +808,7 @@
         child.on('close', () => {
           let j = null;
           try { j = JSON.parse(out.trim()); } catch (_) { j = null; }
-          const keyed = !!String(childEnv().ANTHROPIC_API_KEY || '').trim();   // only a key the CLI will actually see
+          const keyed = cliSeesKey();
           if ((!j || typeof j.loggedIn !== 'boolean') && !keyed) {
             return finish({ installed: true, loggedIn: false,
               error: Object.assign(new Error('Claude Code returned no usable local sign-in status'), { code: 'status_unavailable' }) });
@@ -840,7 +841,7 @@
         child.on('close', code => finish(code === 0));
       });
     }
-    return { spawn, fs, os, path, env, platform, isFile, command, notInstalled, notSignedIn, childEnv, killTree, authStatus, logout };
+    return { spawn, fs, os, path, env, platform, isFile, command, notInstalled, notSignedIn, childEnv, killTree, authStatus: sharedAuthStatus, logout };
   }
 
   /* the CLI's own model names and aliases -> the list-rate table's ids (an alias follows the newest of its family). `haiku`
