@@ -47,7 +47,9 @@ const SCOPES = [
 const REDIRECT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8085;
 const CALLBACK_PATH = '/oauth2callback';
-const REFRESH_SKEW_SECONDS = 60;
+/* A Google access token lives ~1 hour. Refresh once it has under 5 minutes left: the adapter reads the token afresh
+   before every turn (gemini.js ensureCaToken), so this is the margin ONE turn gets, not a whole run. */
+const REFRESH_SKEW_SECONDS = 5 * 60;
 const LOGIN_TTL_S = 10 * 60;   // an abandoned sign-in's listener is closed after this long
 
 function authError(providerId, message, code, relogin) {

@@ -918,9 +918,10 @@
         // subscription sign-in is a RECONNECT case, never a key-field case. (grok+403 never reaches here —
         // grok_oauth_unavailable above catches it first, by design.)
         || /(grok|kimi).*http 40[13]/.test(raw.toLowerCase())
-        // GEMINI OAUTH (a Google sign-in): never signed in, or a 401 on its token. A 403 is Google refusing the ACCOUNT
+        // GEMINI OAUTH (a Google sign-in): never signed in, or a 401 on its token (at inference, or at the Code Assist
+        // project setup a run's first request makes: code-assist.js call()). A 403 is Google refusing the ACCOUNT
         // (ineligible tier, terms), which a reconnect cannot fix — it keeps Google's own sentence instead.
-        || /\bgemini[-_ ]oauth[_ -]?not[_ -]?connected|not signed in to gemini oauth|gemini oauth http 401/.test(raw.toLowerCase())) {
+        || /\bgemini[-_ ]oauth[_ -]?not[_ -]?connected|not signed in to gemini oauth|gemini oauth http 401|google code assist refused [a-z]+ \(http 401\)/.test(raw.toLowerCase())) {
       kind = 'oauth';
     } else
     // Harness pre-flight misconfig ("no API key set" / "no model selected") is UI-level — catch before delegating
@@ -1044,7 +1045,7 @@
     if (kind === 'oauth') {
       const low = raw.toLowerCase();
       // loose contains-match (an underscore like "grok_not_connected" is a word char, so \b would miss it).
-      const provider = /grok/.test(low) ? 'grok' : /kimi/.test(low) ? 'kimi' : /gemini/.test(low) ? 'gemini-oauth' : 'codex';
+      const provider = /grok/.test(low) ? 'grok' : /kimi/.test(low) ? 'kimi' : /gemini|google code assist/.test(low) ? 'gemini-oauth' : 'codex';
       const nm = provider === 'grok' ? 'Grok' : provider === 'kimi' ? 'Kimi' : provider === 'gemini-oauth' ? 'Gemini' : null;
       // NEVER signed in is not "expired". The sidecar says "not signed in" / "sign in to <X> first" (or the
       // provider's *_not_connected code); a sign-in that died mid-life keeps the reconnect wording. The door

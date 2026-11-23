@@ -114,8 +114,8 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     A.ok(dead && dead.message.indexOf('RT-1') < 0, 'no refresh token in the error');
     let flaky = null; try { await g.refreshTokens({ refresh_token: 'RT-1', now: 1, fetch: async () => json({ error: 'backendError' }, 503) }); } catch (e) { flaky = e; }
     A.ok(flaky && !flaky.reloginRequired, 'a Google 5xx leaves the sign-in standing');
-    A.ok(g.accessTokenIsExpiring({ expires_at: 100000 }, 100000 - 30000), 'inside the 60s skew -> refresh');
-    A.ok(!g.accessTokenIsExpiring({ expires_at: 100000 }, 100000 - 120000), 'well before expiry -> keep');
+    A.ok(g.accessTokenIsExpiring({ expires_at: 1000000 }, 1000000 - 120000), 'two minutes left is inside the 5-minute margin -> refresh (a turn never starts on a token about to die)');
+    A.ok(!g.accessTokenIsExpiring({ expires_at: 1000000 }, 1000000 - 400000), 'well before expiry -> keep');
   }
 
   // ---------------- PROJECT SETUP ----------------
@@ -151,6 +151,27 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     const f = async () => json({ allowedTiers: [], ineligibleTiers: [{ reasonCode: 'VALIDATION_REQUIRED', reasonMessage: 'Verify your account', validationUrl: 'https://accounts.google.com/verify' }] , currentTier: { id: 'free-tier' } });
     let e = null; try { await codeAssist.setupUser({ fetch: f, token: 'AT' }); } catch (x) { e = x; }
     A.ok(e && e.code === 'code_assist_validation_required' && /accounts\.google\.com\/verify/.test(e.message), 'account verification carries Google\'s link');
+  }
+  // REVIEW 11-23 #1: an account NOT yet onboarded that Google refuses hears Google's reason, and is never onboarded
+  // onto a tier Google did not offer (the 2026-06-18 personal-account case: no allowed tier, an ineligible one).
+  {
+    const f = recordingFetch(() => json({ allowedTiers: [], ineligibleTiers: [{ reasonCode: 'INELIGIBLE_ACCOUNT', reasonMessage: 'Gemini Code Assist for individuals is no longer available' }] }));
+    let e = null; try { await codeAssist.setupUser({ fetch: f, token: 'AT', delay: async () => {} }); } catch (x) { e = x; }
+    A.ok(e && e.code === 'code_assist_ineligible' && /no longer available/.test(e.message), 'no current tier + no offered tier + an ineligible one -> Google\'s own refusal');
+    A.eq(f.calls.length, 1, 'and no onboardUser on a made-up tier');
+  }
+  {
+    const f = recordingFetch(() => json({ allowedTiers: [{ id: 'free-tier', isDefault: true }], ineligibleTiers: [{ reasonCode: 'VALIDATION_REQUIRED', reasonMessage: 'Verify your account', validationUrl: 'https://accounts.google.com/verify' }] }));
+    let e = null; try { await codeAssist.setupUser({ fetch: f, token: 'AT', delay: async () => {} }); } catch (x) { e = x; }
+    A.ok(e && e.code === 'code_assist_validation_required' && e.validationUrl === 'https://accounts.google.com/verify', 'an account that must verify itself gets Google\'s link before any onboarding');
+    A.eq(f.calls.length, 1, 'no onboardUser before verification');
+  }
+  {
+    const f = recordingFetch(url => /loadCodeAssist/.test(url) ? json({ allowedTiers: [{ id: 'standard-tier' }] })
+      : /onboardUser/.test(url) ? json({ done: true, response: { cloudaicompanionProject: { id: 'p-legacy' } } }) : json({}, 500));
+    const r = await codeAssist.setupUser({ fetch: f, token: 'AT', delay: async () => {} });
+    A.eq(JSON.parse(f.calls[1].init.body).tierId, 'legacy-tier', 'tiers offered but none default -> the legacy tier (Gemini CLI getOnboardTier)');
+    A.eq(r.projectId, 'p-legacy', 'and its project');
   }
   {
     let e = null; try { await codeAssist.setupUser({ fetch: async () => json({ error: { message: 'The caller does not have permission' } }, 403), token: 'AT' }); } catch (x) { e = x; }
@@ -194,6 +215,73 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     let e = null; try { await collect(p, { model: 'gemini-3-flash', messages: [{ role: 'user', content: 'x' }] }); } catch (x) { e = x; }
     A.ok(e && /^gemini oauth http 403/.test(e.message), 'errors sign as "gemini oauth http" (the GEMINI (GOOGLE) card\'s door)');
     A.ok(e && /no longer available/.test(e.message), 'Google\'s own sentence survives');
+  }
+  // REVIEW 11-23 #3: the bearer token is read afresh before EVERY turn (the host's refresh), never held for the
+  // adapter's life; the project lookup uses that current token.
+  {
+    let n = 0; const seenByResolve = [];
+    const f = recordingFetch(() => sse(line({ response: { candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] } }) + '\n'));
+    const p = makeGeminiProvider({ fetch: f, codeAssist: { token: 'AT-built', getToken: async () => 'AT-fresh-' + (++n),
+      resolveProject: async (tok) => { seenByResolve.push(tok); return 'proj'; } } });
+    await collect(p, { model: 'gemini-3-flash', messages: [{ role: 'user', content: 'a' }] });
+    await collect(p, { model: 'gemini-3-flash', messages: [{ role: 'user', content: 'b' }] });
+    A.eq(f.calls.map(c => c.init.headers.Authorization), ['Bearer AT-fresh-1', 'Bearer AT-fresh-2'], 'each turn sends the token the host hands it then');
+    A.eq(seenByResolve, ['AT-fresh-1'], 'the project lookup runs once, with the current token');
+    const kf = recordingFetch(() => sse(line({ response: { candidates: [{ content: { parts: [{ text: 'x' }] }, finishReason: 'STOP' }] } }) + '\n'));
+    const keep = makeGeminiProvider({ fetch: kf, codeAssist: { token: 'AT-built', projectId: 'p', getToken: async () => '' } });
+    await collect(keep, { model: 'gemini-3-flash', messages: [{ role: 'user', content: 'c' }] });
+    A.eq(kf.calls[0].init.headers.Authorization, 'Bearer AT-built', 'an empty answer from the host keeps the token the adapter was built with');
+  }
+
+  // REVIEW 11-23 #2 #4 #5: the host asks Google's verdict on a FINISHED sign-in before the tokens replace anything,
+  // for the primary sign-in AND an added account; a 401/408/429/network failure is not a verdict on the account.
+  {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'sidecar', 'index.js'), 'utf8');
+    const re = src.match(/const GEMINI_REFUSAL_RE = (\/.+\/);/);
+    const fn = src.match(/async function geminiCheckSignIn\(tokens, label\) \{[\s\S]*?\n\}\n/);
+    A.ok(re && fn, 'the sign-in verdict lives in one place (geminiCheckSignIn)');
+    const build = (setupUser) => new Function('codeAssist', 'process', 'console', 'const GEMINI_REFUSAL_RE = ' + re[1] + ';\n' + fn[0] + '\nreturn geminiCheckSignIn;')(
+      { setupUser }, { env: {} }, { warn() {} });
+    const refuse = code => build(async () => { const e = new Error('Google said no (' + code + ')'); e.code = code; throw e; });
+    for (const code of ['code_assist_ineligible', 'code_assist_validation_required', 'code_assist_project_required', 'code_assist_numeric_project', 'code_assist_http_400', 'code_assist_http_403', 'code_assist_http_404']) {
+      const r = await refuse(code)({ access_token: 'AT' }, 'Gemini OAuth');
+      A.ok(r.refused && r.refused.code === code && !r.tokens, code + ' refuses the account: nothing to store');
+    }
+    for (const code of ['code_assist_http_401', 'code_assist_http_408', 'code_assist_http_429', 'code_assist_network_error']) {
+      const r = await refuse(code)({ access_token: 'AT' }, 'Gemini OAuth');
+      A.ok(!r.refused && r.tokens && r.tokens.access_token === 'AT', code + ' keeps the sign-in (its first run asks again)');
+    }
+    const ok = await build(async () => ({ projectId: 'proj-7', tierId: 'standard-tier', tierName: 'Standard' }))({ access_token: 'AT', email: 'a@b' }, 'x');
+    A.eq(ok.tokens, { access_token: 'AT', email: 'a@b', project_id: 'proj-7', tier: 'standard-tier', tier_name: 'Standard' }, 'an answered setup is stamped on the tokens before they are stored');
+    const pollAt = src.indexOf('async function handleOAuthPoll(');
+    const poll = src.slice(pollAt, pollAt + 4000);
+    A.ok(poll.indexOf('geminiCheckSignIn(signedIn') > 0 && poll.indexOf('geminiCheckSignIn(signedIn') < poll.indexOf('entry.tokens = signedIn'),
+      'the primary sign-in hears the verdict BEFORE its tokens replace a working sign-in');
+    A.ok(!/clearOAuthTokens\(id\); entry\.tokens = null/.test(poll), 'a refused re-sign-in never erases the sign-in that was there');
+    const acctAt = src.indexOf("if (verb === 'account-poll')");
+    const acct = src.slice(acctAt, acctAt + 4000);
+    A.ok(acct.indexOf('geminiCheckSignIn(tokens') > 0 && acct.indexOf('geminiCheckSignIn(tokens') < acct.indexOf('providerAccounts.add(pid)'),
+      'an added Google account hears the same verdict before its folder exists');
+    // REVIEW 11-23 #3 (host half): the adapter gets the sign-in's own refresh path
+    A.ok(/getToken = !found \? null[\s\S]{0,200}ensureOAuthAccessToken\('gemini-oauth'\)[\s\S]{0,80}ensureAccountAccessToken\(found\.entry\)/.test(src), 'getToken refreshes through the primary or the account single-flight');
+    // REVIEW 11-23 #7: no listener outlives a logout, a removed account or the station
+    const shutAt = src.indexOf('function gracefulShutdown(');
+    A.ok(/closeGeminiSignInListeners\(\)/.test(src.slice(shutAt, src.indexOf('\nfunction ', shutAt + 10))), 'shutdown closes every Google sign-in listener');
+    const outAt = src.indexOf('function handleOAuthLogout(');
+    A.ok(/closeGeminiSignInListeners\(\)/.test(src.slice(outAt, outAt + 900)), 'logout closes them');
+    // REVIEW 11-23 #8: the stored Google address is what Settings shows
+    const em = src.match(/function accountEmailOf\(tokens\) \{[\s\S]*?\n\}\n/);
+    const accountEmailOf = new Function('codexAuth', em[0] + '\nreturn accountEmailOf;')({ decodeJwtClaims: () => null });
+    A.eq(accountEmailOf({ access_token: 'ya29.opaque', email: 'me@gmail.com' }), 'me@gmail.com', 'a Google sign-in shows the address read at sign-in');
+    A.eq(accountEmailOf({ access_token: 'ya29.opaque' }), '', 'and nothing when it has none');
+  }
+  // REVIEW 11-23 #6: a dead token at the Code Assist project setup routes to the GEMINI (GOOGLE) re-sign-in door
+  {
+    const FE = require('../frontend/app/friendlyerror.js');
+    const v = FE.friendlyError('Google Code Assist refused loadCodeAssist (HTTP 401): Request had invalid authentication credentials.');
+    A.ok(v && v.kind === 'oauth' && v.provider === 'gemini-oauth', 'a setup 401 is the Gemini sign-in\'s door, not a generic error');
+    const v2 = FE.friendlyError('Google Code Assist refused loadCodeAssist (HTTP 403): The caller does not have permission');
+    A.ok(!(v2 && v2.kind === 'oauth'), 'a 403 refusal keeps Google\'s sentence, never a reconnect door');
   }
   {
     // the API-key path is untouched

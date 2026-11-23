@@ -120,10 +120,16 @@ async function setupUser(opts) {
     throw refusalFrom(load);
   }
 
-  // Not onboarded yet: the account's default tier (Gemini CLI getOnboardTier), legacy when Google names none.
-  const tiers = Array.isArray(load.allowedTiers) ? load.allowedTiers : [];
-  const tier = tiers.find(t => t && t.isDefault) || { id: LEGACY_TIER, name: '' };
-  if (!tier.id && !tiers.length) throw refusalFrom(load);
+  /* Not onboarded yet. Google's refusal comes FIRST (Gemini CLI validateLoadCodeAssistResponse): an account that must
+     verify itself, or one with no tier it may take but ineligible ones, hears Google's own sentence (and link), never
+     an onboarding attempt on a tier Google did not offer. Otherwise the account's default tier (getOnboardTier),
+     legacy when Google lists tiers but marks none default, or lists none and refuses none. */
+  const tiers = Array.isArray(load.allowedTiers) ? load.allowedTiers.filter(t => t && t.id) : [];
+  const inel = Array.isArray(load.ineligibleTiers) ? load.ineligibleTiers.filter(Boolean) : [];
+  const offered = tiers.find(t => t.isDefault);
+  if (inel.some(t => /VALIDATION_REQUIRED/i.test(String(t.reasonCode || '')))) throw refusalFrom(load);
+  if (!offered && inel.length) throw refusalFrom(load);
+  const tier = offered || { id: LEGACY_TIER, name: '' };
   const free = tier.id === FREE_TIER;
   const onboardBody = free
     ? { tierId: tier.id, metadata: Object.assign({}, CLIENT_METADATA) }   // FREE: never a project (Precondition Failed)

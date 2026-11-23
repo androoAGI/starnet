@@ -278,9 +278,17 @@
     let caProject = ca ? String(ca.projectId || '') : '';
     let caPromptSeq = 0;
     const baseUrl = ca ? codeAssistLib.ENDPOINT : cleanBaseUrl(opts.baseUrl);
+    /* The bearer token is read AFRESH before every turn (ca.getToken: the host's single-flight refresh), never held
+       for the adapter's life: a Google access token lives about an hour, and a run that started near its end would
+       otherwise 401 mid-run on a sign-in that is perfectly valid. ca.token is the token the adapter was built with. */
+    let caToken = ca ? String(ca.token || '') : '';
+    async function ensureCaToken() {
+      if (!ca || typeof ca.getToken !== 'function') return;
+      caToken = String((await ca.getToken()) || '') || caToken;
+    }
     async function ensureCaProject() {
       if (!ca || caProject || typeof ca.resolveProject !== 'function') return;
-      caProject = String((await ca.resolveProject()) || '');
+      caProject = String((await ca.resolveProject(caToken)) || '');
     }
     const defaultContext = Number(opts.defaultContext || 0) || 0;
     // The composition root has resolved this and handed it here since the seam existed; the adapter ignored it.
@@ -380,7 +388,7 @@
       maybeRewarmCatalog();
       const body = buildBody(req);
       let res;
-      try { await ensureCaProject(); res = await requestWithRetry(req.model, body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length)); }
+      try { await ensureCaToken(); await ensureCaProject(); res = await requestWithRetry(req.model, body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length)); }
       catch (e) { if (isAbort(e, req.signal)) return; throw e; }
       const reader = timeouts.idleGuardedReader(res.body.getReader(), { signal: req.signal, url: res.url || baseUrl });
       const dec = new TextDecoder();
@@ -519,7 +527,7 @@
           res = ca
             ? await doFetch(codeAssistLib.methodUrl('streamGenerateContent') + '?alt=sse', {
               method: 'POST',
-              headers: Object.assign(codeAssistLib.headers(ca.token, stripModelPrefix(model)), { Accept: 'text/event-stream' }),
+              headers: Object.assign(codeAssistLib.headers(caToken, stripModelPrefix(model)), { Accept: 'text/event-stream' }),
               body: wireJson(codeAssistLib.wrapRequest(stripModelPrefix(model), caProject, body, (ca.sessionId || 'starnet') + '########' + (++caPromptSeq))),
               signal: guard.signal
             })
@@ -672,6 +680,7 @@
       // Google's own refusal, which is returned as the reason (never a guess).
       if (ca) {
         try {
+          await ensureCaToken();
           if (typeof ca.resolveProject === 'function') caProject = '';   // ask Google afresh, not the stored answer
           await ensureCaProject();
           if (!caProject) return { ok: false, credentialVerified: false, status: 'unverified', reachable: true, error: 'Google named no project for this account' };

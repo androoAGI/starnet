@@ -6563,7 +6563,42 @@ async function geminiSetupProject(token, found) {
 function geminiCodeAssistFor(token) {
   const found = geminiOAuthEntryForToken(token);
   const stored = found && found.entry.tokens && found.entry.tokens.project_id;
-  return { projectId: stored || '', sessionId: geminiSessionId, resolveProject: async () => (await geminiSetupProject(token, found)).projectId };
+  // getToken: the SAME sign-in's token, refreshed through its single-flight path, read before every turn (gemini.js
+  // ensureCaToken), so a run that outlives the hour-long Google access token keeps going.
+  const getToken = !found ? null
+    : found.entry === oauthProviders['gemini-oauth'] ? () => ensureOAuthAccessToken('gemini-oauth')
+    : () => ensureAccountAccessToken(found.entry);
+  return { projectId: stored || '', sessionId: geminiSessionId, getToken,
+    resolveProject: async (current) => (await geminiSetupProject(current || token, found)).projectId };
+}
+/* A FINISHED Google sign-in is only useful once Code Assist names a project for it, so it is asked BEFORE the tokens
+   replace anything: an account Google will not serve (ineligible tier, account verification, a project it needs, a
+   400/403/404 refusal) hears Google's own sentence at sign-in, is never stored, and never displaces a working
+   sign-in. A network failure, a 401, a 408 or a 429 is not a verdict on the account: the sign-in is kept and its
+   first run asks again. -> { tokens } (project_id/tier stamped when Google answered) or { refused: Error }. */
+const GEMINI_REFUSAL_RE = /^code_assist_(ineligible|validation_required|project_required|numeric_project|http_(400|403|404))$/;
+// Every Google sign-in's loopback listener (google-oauth.js closeAll): the primary's, each extra account's, and any
+// half-finished add. Called on logout, on removing an account, and at shutdown, so none holds 127.0.0.1:8085.
+function closeGeminiSignInListeners() {
+  const seen = new Set();
+  const close = (auth) => { if (auth && typeof auth.closeAll === 'function' && !seen.has(auth)) { seen.add(auth); auth.closeAll(); } };
+  const prim = oauthProviders['gemini-oauth'];
+  if (prim) { close(prim.auth); for (const p of prim.pending.values()) close(p && p.auth); }
+  for (const e of oauthAccountEntries.values()) if (e.pid === 'gemini-oauth') close(e.auth);
+  for (const p of accountLogins.values()) if (p.pid === 'gemini-oauth') close(p.auth);
+}
+async function geminiCheckSignIn(tokens, label) {
+  try {
+    const r = await codeAssist.setupUser({ fetch: globalThis.fetch, token: tokens.access_token, projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT_ID || '' });
+    return { tokens: Object.assign({}, tokens, { project_id: r.projectId, tier: r.tierId || '', tier_name: r.tierName || '' }) };
+  } catch (e) {
+    if (e && GEMINI_REFUSAL_RE.test(String(e.code || ''))) {
+      console.warn('  · ' + label + ' signed in, but Google Code Assist refused the account (' + e.code + ')');
+      return { refused: e };
+    }
+    console.warn('  · ' + label + ' project setup deferred to the first run: ' + ((e && e.message) || e));
+    return { tokens };
+  }
 }
 // Extra inference headers for a device-OAuth provider (kimi's X-Msh-* set; grok needs none). The registry
 // profile carries the STATIC kimi headers; these add the runtime OS version + device id, merged by the factory.
@@ -6754,6 +6789,8 @@ async function ensureAccountAccessToken(entry, force, staleToken) {
 // so the Commander can tell accounts apart and spot the same account signed in twice. Never on the bus.
 function accountEmailOf(tokens) {
   try {
+    // a Google sign-in's access token is opaque: its address was read from Google's userinfo at sign-in (google-oauth.js)
+    if (tokens && typeof tokens.email === 'string' && tokens.email) return tokens.email.slice(0, 200);
     const c = codexAuth.decodeJwtClaims(String((tokens && (tokens.id_token || tokens.access_token)) || '')) || {};
     const p = c['https://api.openai.com/profile'] || {};
     const email = typeof c.email === 'string' ? c.email : (typeof p.email === 'string' ? p.email : '');
@@ -15693,6 +15730,7 @@ function gracefulShutdown(signal, code) {
   try { if (typeof subagents !== 'undefined' && subagents && subagents.interruptAll) subagents.interruptAll(); } catch (_) {}   // stop watchable background workers
   try { if (typeof connectors !== 'undefined' && connectors && connectors.close) Promise.resolve(connectors.close()).catch(() => {}); } catch (_) {}   // close MCP connectors (stdio children get taskkill/SIGTERM)
   try { shutdownClaudeCliLogins(); } catch (e) { failNote('claudecli.login.shutdown', e); }   // a half-finished `claude auth login` never outlives the station
+  try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.shutdown', e); }   // no Google sign-in listener outlives the station
   // a git describe in flight never outlives the station: the exit below waits for the kill to land (win32: taskkill /T
   // answered; a station that exits first ends that taskkill, and git's own children live on), inside afterBrowser's bound
   let versionStopped = Promise.resolve();
@@ -31959,27 +31997,22 @@ async function handleOAuthPoll(req, res, id) {
     }
     // poll resolved to the normalized token envelope — a completed device sign-in supersedes any dead marker.
     // kimi: the credential carries its region from here on; refreshes and inference follow it (#70).
-    entry.tokens = Object.assign({}, poll, entry.deviceId ? { device_id: entry.deviceId } : {}, pending.region ? { region: pending.region } : {});
+    let signedIn = Object.assign({}, poll, entry.deviceId ? { device_id: entry.deviceId } : {}, pending.region ? { region: pending.region } : {});
+    if (id === 'gemini-oauth') {
+      // Google's verdict on the account comes BEFORE the new tokens replace anything (geminiCheckSignIn)
+      const check = await geminiCheckSignIn(signedIn, oauthLabel(id));
+      if (check.refused) {
+        entry.pending.delete(login_id);
+        const e = check.refused;
+        return json(200, { status: 'error', error: e.message, code: e.code, validationUrl: e.validationUrl || undefined });
+      }
+      signedIn = check.tokens;
+    }
+    entry.tokens = signedIn;
     if (pending.region) { entry.region = pending.region; entry.auth = auth; }
     entry.authDead = null;
     saveOAuthTokens(id, entry.tokens);
     entry.pending.delete(login_id);
-    if (id === 'gemini-oauth') {
-      /* A Google sign-in is only useful once Code Assist names a project for it. Ask NOW, so an account Google will
-         not serve (ineligible tier, account verification, a project it needs) hears Google's own sentence at sign-in
-         instead of at its first run — and is not left looking connected. A network failure keeps the sign-in: the
-         first run asks again. */
-      try { await geminiSetupProject(entry.tokens.access_token, { entry, save: (t) => saveOAuthTokens(id, t) }); }
-      catch (e) {
-        const refused = e && /^code_assist_(ineligible|validation_required|project_required|numeric_project|http_4\d\d)$/.test(String(e.code || ''));
-        if (refused) {
-          clearOAuthTokens(id); entry.tokens = null;
-          console.warn('  · ' + oauthLabel(id) + ' signed in, but Google Code Assist refused the account (' + e.code + ')');
-          return json(200, { status: 'error', error: e.message, code: e.code, validationUrl: e.validationUrl || undefined });
-        }
-        console.warn('  · ' + oauthLabel(id) + ' project setup deferred to the first run: ' + ((e && e.message) || e));
-      }
-    }
     console.log('  · ' + oauthLabel(id) + ' subscription connected (' + (id === 'gemini-oauth' ? 'Google sign-in' : 'device OAuth') + ') — agents can now run on it');
     json(200, { status: 'connected' });
   } catch (e) {
@@ -32018,6 +32051,7 @@ function handleOAuthLogout(req, res, id) {
   if (!entry) return json(404, { error: 'unknown provider' });
   if (!clearOAuthTokens(id)) return json(500, { error: 'logout could not be persisted; credentials remain connected', code: 'oauth_logout_persist_failed' });
   entry.tokens = null;
+  if (id === 'gemini-oauth') { try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.logout-listeners', e); } }
   json(200, { connected: false });
 }
 
@@ -32102,6 +32136,12 @@ async function handleOAuthAccounts(req, res, pid, verb) {
         return json(502, { status: 'error', error: (e && e.message) || (label + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
       }
       accountLogins.delete(id);
+      if (pid === 'gemini-oauth') {
+        // the same verdict the primary sign-in gets, before an account folder exists or an old sign-in is replaced
+        const check = await geminiCheckSignIn(tokens, 'another ' + label + ' account');
+        if (check.refused) return json(200, { status: 'error', error: check.refused.message, code: check.refused.code, validationUrl: check.refused.validationUrl || undefined });
+        tokens = check.tokens;
+      }
       // only NOW does a new account get its folder: a sign-in that never finished leaves nothing behind
       const acctId = p.account || providerAccounts.add(pid).id;
       const entry = oauthAccountEntry(pid, acctId);
@@ -32117,6 +32157,8 @@ async function handleOAuthAccounts(req, res, pid, verb) {
     if (verb === 'remove') {
       const id = String(body.account || '');
       if (!id || !oauthAccountEntry(pid, id)) return json(404, { ok: false, error: 'no such ' + label + ' account', code: 'account_not_found' });
+      { const gone = oauthAccountEntries.get(pid + ':' + id);   // a Google account's sign-in listener goes with it
+        if (gone && gone.auth && typeof gone.auth.closeAll === 'function') { try { gone.auth.closeAll(); } catch (e) { failNote('gemini-oauth.remove-listener', e); } } }
       oauthAccountEntries.delete(pid + ':' + id);
       accountAuthSeen.delete(pid + ':' + id);
       return json(200, { ok: providerAccounts.remove(pid, id) });
