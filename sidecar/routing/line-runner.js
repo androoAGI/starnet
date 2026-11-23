@@ -25,6 +25,10 @@
      durable row). open({ id?, line, entry, text, streamId, name?, retryOf?, from?, handedIn?, stopHandle? }) returns one live handle;
      settle(handle, { line?, runs?, output?, stop?, stopCode?, stopped?, stopCause?, onLine?, error?, refusedSaid? }) returns its one
      result. Only a result whose rows succeeded and whose walk reached an actual OUTBOX can deliverCrate(result, payload).
+     THE STAGE LEDGER (GitHub #191): with jobs.stage(id, stage) (LineJobs.stage through the host's verified writer) began(handle, { runId,
+     agentId, dockId, entry? }) writes a stage on its job's saved record BEFORE that stage's run starts, and track(handle, runId, verdict)
+     writes how it ended. A stage whose record cannot be saved does not run (STAGE_UNSAVED, the resumed walk's own rule and words): the hub
+     calls began for the entry run, runLineJob for every hop. A resumed walk keeps its own ledger (the continuation's attempts).
      THE HOLD (line-hold lane, S3): with jobs.hold(id, 0, continuation) (the host's verified writer) and hold { originOf(record, facts),
      planHash(), receiptFor(file) } a walk that stops AT A GATE for a person is saved as a held continuation on its own job (parkLine)
      before anyone settles it. Settling a PARKED job finishes nothing and releases nothing: its result is { held: true, delivered: false,
@@ -58,6 +62,7 @@ const { TaskIntent } = require('../../frontend/app/fork.js');   // the held-call
 
 const UPSTREAM_TAINT = 'upstream agent output';
 const FAULT_SAID = 'the station hit an internal fault and stopped this run';   // index.js hopStoppedSaid's fault words
+const STAGE_UNSAVED = 'the station could not save this stage before it ran, so nothing was bought for it';   // one sentence for every stage, first walk or resumed
 const HOP_RENEW_MS = 15000;   // a streaming hop renews its fire's lease at most this often (the stale window is minutes)
 const say = (o, name, payload) => { try { o(name, payload); } catch (e) { failNote('line-runner.tap', e); } };   // a telemetry tap never fails the hop
 const sha = v => crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');   // a digest of what a stage was handed / handed back (the resumed hop's saved receipts)
@@ -138,8 +143,28 @@ function makeJobBook(d, now, newId) {
     active.set(id, job);
     return job;
   }
+  /* A STAGE IS ABOUT TO RUN (GitHub #191): its run, its agent and its bay go on the job's SAVED record first, so the record names the stage
+     that is working before that stage's first model call (it used to say runs: [] until the job ended, and a station that died mid-stage
+     left a record that could not say where). Throws when the record cannot be saved: the caller then runs nothing for the stage. A host
+     with no stage port, a job with no record and a job whose saved walk owns its own attempts (a resumed one) write nothing here. */
+  function began(job, stage) {
+    const s = stage || {};
+    if (!job || job.result || job.resumed || !s.runId || typeof jobs.stage !== 'function') return null;
+    const label = typeof d.label === 'function' ? d.label(s.agentId) : '';
+    return jobs.stage(job.id, { begin: true, runId: String(s.runId), agentId: String(s.agentId || ''), dockId: s.dockId || null,
+      name: label && label !== s.agentId ? String(label) : '', entry: s.entry === true, at: now() });
+  }
   function track(job, runId, verdict) {
-    if (job && !job.result && runId) job.runs.set(String(runId), verdict || null);
+    if (!job || job.result || !runId) return;
+    job.runs.set(String(runId), verdict || null);
+    // how the stage ended, on the same saved record (the run's own durable row stays the authority at the settle: a write that fails
+    // here is noted and costs the job nothing)
+    if (verdict && !job.resumed && typeof jobs.stage === 'function') {
+      const code = hopStopCode(verdict), usd = verdict.usd;
+      const outcome = RunOutcome.isOutcome(verdict.outcome) ? verdict.outcome : (code ? (code === 'stopped' ? 'stopped' : 'failed') : 'succeeded');
+      try { jobs.stage(job.id, { runId: String(runId), at: now(), outcome, usd: (typeof usd === 'number' && isFinite(usd) && usd > 0) ? usd : 0 }); }
+      catch (e) { failNote('line-runner.stageEnd', e); }
+    }
   }
   function preview(job, facts) {
     const f = Object.assign({ label: d.label }, facts);
@@ -296,7 +321,7 @@ function makeJobBook(d, now, newId) {
   }
   // a resumed handle whose end could not be written: let go of it, so the owner's retry (the same decision again) can open a fresh one
   function forget(job) { if (job && !job.result && active.get(job.id) === job) active.delete(job.id); }
-  return { open, openResumed, get: id => active.get(String(id)) || null, track, preview, settle, settleResumed, parkResumed, forget, outcomeOf, deliverCrate, mark, stop, reap };
+  return { open, openResumed, get: id => active.get(String(id)) || null, began, track, preview, settle, settleResumed, parkResumed, forget, outcomeOf, deliverCrate, mark, stop, reap };
 }
 
 function hopVerdict(ret, sinkFacts) {
@@ -370,6 +395,12 @@ function makeLineRunner(deps) {
       // denied: every tool the person refused (the step test reads it as it is). notRun: per tool name, how many of its refused /
       // gate-held calls were NOT followed by a call of that tool that ran — the held call the model made again after brief_proceed
       // (or a refused one made again and allowed) did run, so it is no fact of the stage (T4 review B1)
+      // THE STAGE IS WRITTEN DOWN FIRST (GitHub #191; runLineJob's h.beforeRun -> the job book's began): a stage whose record could not
+      // be saved does not run, and says so in the resumed walk's own words
+      if (typeof h.beforeRun === 'function') {
+        try { h.beforeRun(runId); }
+        catch (e) { failNote('line-runner.stageBegin', e); return { text: '', usd: 0, error: STAGE_UNSAVED, stopped: false, stopCode: 'station_fault', stop: null, lineStop: null, tools: 0, denied: [], ms: 0, runId: null, workitemId: h.workitemId || null }; }
+      }
       const hs = { errMsg: null, usd: 0, end: null, stopped: false, tools: 0, calls: {}, denied: [], notRun: { denied: new Map(), held: new Map() } };
       const notRun = (m, t, d) => m.set(t, (m.get(t) || 0) + d);
       const stillNotRun = m => Array.from(m).filter(e => e[1] > 0).map(e => e[0]).slice(0, 6);
@@ -442,6 +473,7 @@ function makeLineRunner(deps) {
           surface: 'autonomous', reflect: true, unattendedGrants: [],
           station: (typeof p.station === 'function' ? p.station(h) : null) || undefined,   // the hop's OWN bay room (multi-bay)
           lineId: h.lineId || undefined, dockId: h.dockId || undefined, workitemId: h.workitemId || crateId || undefined,
+          lineJobId: h.jobId || undefined,   // (GitHub #191) the run's recovery journal names the job it is a stage of
           lineHop: !h.entry || undefined,
           ...(h.revisePass ? { crewRetry: true } : {})   // a stage in a review loop's failed pass: its effort steps up one rung (W3.3)
         }));
@@ -515,8 +547,14 @@ function makeLineRunner(deps) {
     const j = job || {};
     if (!chain) throw new Error('makeLineRunner: a chain is required to run a line');
     const runHop = hopRunner(j.profile);
-    if (j.job && j.seed) book.track(j.job, j.seed.runId);
     const seed = j.seed || {};
+    /* THE WALK STARTS ON THE ENTRY RUN'S FINISHED WORK, so that stage is 'done' on the saved record before any later stage is written
+       beside it (GitHub #191). The hub reports its entry run's own verdict before it calls here and that one is kept; a routine's fire
+       reports none, and its entry stage would otherwise read 'running' while the reviewer worked. */
+    if (j.job && j.seed) {
+      const had = j.job.runs.get(String(seed.runId));
+      book.track(j.job, seed.runId, had || (j.resumed ? null : { text: String(seed.text == null ? '' : seed.text), usd: seed.entryUsd, outcome: 'succeeded' }));
+    }
     // the floor plan this walk STARTS on: a hold is bound to it, and the station vouches (hold.authority) that the floor is still that one
     // when the walk parks — a floor edited mid-walk refuses the hold, since the gate it stopped at was read from the old floor
     let startedOn = null;
@@ -530,6 +568,10 @@ function makeLineRunner(deps) {
     const line = await chain.advance(Object.assign({}, seed, product ? { product } : null, j.job ? {
       jobId: j.job.id, deferTerminal: release => { j.job.terminalRelease = release; }
     } : null, { runAgent: async h => {
+      if (j.job) {
+        h.jobId = j.job.id;
+        if (!j.resumed) h.beforeRun = runId => book.began(j.job, { runId, agentId: h.agentId, dockId: h.dockId });
+      }
       const r = await (typeof j.hop === 'function' ? j.hop(h, runHop) : runHop(h));
       book.track(j.job, r.runId, Object.assign({ agentId: h.agentId, dockId: h.dockId }, r));
       return r;
@@ -564,7 +606,7 @@ function makeLineRunner(deps) {
       const att = { runId, node: { agentId: String(h.agentId || ''), dockId: h.dockId ? String(h.dockId) : null }, branchId: h.branchId ? String(h.branchId) : null, workitemId: String(h.workitemId || ''),
         inputDigest: sha([String(h.text == null ? '' : h.text), Array.isArray(h.handoffReads) ? h.handoffReads : []]), at: now() };
       try { durable.intent(att); }
-      catch (e) { failNote('line-runner.intent', e); return refusedHop(h, 'the station could not save this stage before it ran, so nothing was bought for it'); }
+      catch (e) { failNote('line-runner.intent', e); return refusedHop(h, STAGE_UNSAVED); }
       let r = null;
       try { r = await runHop(h); }
       catch (e) { r = { text: '', usd: 0, error: 'run failed: ' + ((e && e.message) || e), stopCode: 'stage_failed', runId }; }
@@ -704,4 +746,4 @@ function steptest(o) {
 
 const PROFILES = Object.freeze({ channel, schedule, manual, steptest });
 
-module.exports = { makeLineRunner, hopVerdict, outcomeOf, profiles: PROFILES, UPSTREAM_TAINT };
+module.exports = { makeLineRunner, hopVerdict, outcomeOf, profiles: PROFILES, UPSTREAM_TAINT, STAGE_UNSAVED };
