@@ -40,16 +40,28 @@ const PropSprites = (() => {
      native draw that is not frozen counts: unsure is motion), a remaster / projection overlay that moves, a tool-fire surge;
      a later value: the next phase edge of a stepped one (an occupied screen's beam, a motion strip, a sleeper's quilt);
      Infinity: everything drawn is static art, alpha-only glow or frozen (reduced motion). A draw with the clock frozen
-     (now = 0: shadow silhouettes) never counts. The world resets it at the top of each scene pass and reads it after. */
-  let clockAt = Infinity, drawClock = Infinity, drawWrapped = false;
+     (now = 0: shadow silhouettes) never counts. The world resets it at the top of each scene pass and reads it after.
+     AMBIENT PROP ART (Andrew, 2026-11-22: "Starnet feels quite slow … I barely have anything even running"). His idle
+     station burned ~1.9 cores: a dozen props whose art loops on its own clock (wall screens, the TV, a lava lamp,
+     incubators, a steam vent, coffee machines, the arcade a crewmate plays) each read as motion, so the floor never went
+     still and was redrawn whole at the full pace forever. A prop's own art loop with no harness signal behind it is
+     AMBIENT, like the star twinkle: drawn at its true phase on every still frame (30/s), it reports to ambientAt and never
+     holds the floor at the motion pace. What stays MOTION is what the harness says is happening on it: a lit workstation,
+     the OUTBOX flare, a lit bay (work that is not only a crewmate's leisure use), activity heat, a progress strip, a
+     filter's scan, a tool-fire / connector / workbench pulse (o.fired), and the surge below. ambientNext() is a readout. */
+  let clockAt = Infinity, ambientAt = Infinity, drawClock = Infinity, drawWrapped = false;
   // a native draw that hands its whole body to IndustrialTextures (a workstation, a chair, a crate, bridge furniture) knows its
   // clock exactly: it says so here (nativeIs), and draw() / the remaster fallback use that instead of "native = motion"
   let nativeClock = NaN;
   const nativeIs = t => { nativeClock = t; };
   const itWorkstationClock = () => (IndustrialTextures.workstationNext ? IndustrialTextures.workstationNext() : now);
-  function clockBegin() { clockAt = Infinity; }
+  function clockBegin() { clockAt = Infinity; ambientAt = Infinity; }
   function clockNext() { return clockAt; }
+  function ambientNext() { return ambientAt; }
   function noteClock(t) { if (now > 0 && !buildingShadowSilhouette && t < clockAt) clockAt = t; }
+  function noteAmbient(t) { if (now > 0 && !buildingShadowSilhouette && t < ambientAt) ambientAt = t; }
+  // a drawn prop carries a harness signal: its art changing is what the harness is doing, so it is motion (AMBIENT PROP ART)
+  const propSignal = (f, o) => !!((o.work && !(f && f.leisureUse)) || o.heat > 0 || o.prog != null || o.scanning || o.fired);
   // what the remaster just drew reports for itself (PropRemaster.lastChange); a build without the readout is motion
   const remasterClock = () => (typeof PropRemaster !== 'undefined' && PropRemaster.lastChange ? PropRemaster.lastChange() : now);
 
@@ -11435,8 +11447,10 @@ const PropSprites = (() => {
       _curId = f.t; inkBegin(f.t); drawWrapped = false; nativeClock = NaN;
       try { view.fn(X, Y, W, H, o); } finally { inkEnd(); _curId = null; }
     }
-    // STILL: what the remaster reported; else a native draw's declared clock; else a plain native draw runs on its own clock
-    noteClock(drawWrapped ? drawClock : nativeClock === nativeClock ? nativeClock : now);
+    // STILL: what the remaster reported; else a native draw's declared clock; else a plain native draw runs on its own clock.
+    // A prop with a harness signal on it is motion; its own art loop alone is ambient (AMBIENT PROP ART, above)
+    const artClock = drawWrapped ? drawClock : nativeClock === nativeClock ? nativeClock : now;
+    if (propSignal(f, o)) noteClock(artClock); else noteAmbient(artClock);
     /* the status overlays below stay in SCREEN space on the EFFECTIVE box: a progress bar or a
        tool-fire charge bar reads left-to-right regardless of which way its prop is turned. */
     // G0.3 ACTIVITY-HEAT WASH: real token/tool flow burns the working screens brighter + shimmers faster
@@ -12028,7 +12042,7 @@ const PropSprites = (() => {
     setCtx(c) { ctx = c; },
     setNow(t) { now = t; },
     // the world's STILL pacer readouts (see STILL READOUT and pulsing)
-    clockBegin, clockNext, pulsing,
+    clockBegin, clockNext, ambientNext, pulsing,
     // v13 LOCAL COLOUR knob (see CHROMA above) — live-tunable like the CRT LAB's own dials, so the
     // value is DIALLED on a real deck and copied back into the constant, never guessed.
     setChroma(k) { CHROMA = (k == null ? 1 : +k) || 1; _cboost.clear(); },

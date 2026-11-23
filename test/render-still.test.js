@@ -38,7 +38,7 @@ const code = strip(world);
 const pFrom = world.indexOf('  const PACE_VISIBLE_MS'), pTo = world.indexOf('  function renderPace()');
 const vFrom = world.indexOf('  /* STILL VERDICT'), vTo = world.indexOf('  // ---- end STILL VERDICT');
 A.ok(pFrom > 0 && pTo > pFrom && pTo - pFrom < 16000, 'world.js carries the RENDER PACING block before renderPace()');   // a slicing sanity bound (+ THE TIMER MARGIN)
-A.ok(vFrom > pTo && vTo > vFrom && vTo - vFrom < 24000, 'world.js carries the STILL VERDICT block after renderPace()');
+A.ok(vFrom > pTo && vTo > vFrom && vTo - vFrom < 28000, 'world.js carries the STILL VERDICT block after renderPace()');   // a slicing sanity bound (+ CREW LIFE)
 const renderPaceSrc = A.fnBody(world, '  function renderPace()');
 const frameSrc = A.fnBody(code, 'function frame(now, force)');
 const isTalkKindSrc = A.fnBody(code, 'function isTalkKind(kind)');
@@ -331,7 +331,7 @@ function walkerScene(w, b) {
 {
   // (a) a crew body walking OFF screen with its speech bubble up: drawBubble clamps the bubble to the canvas edge and it slides
   // with the body (setActivityFor's 'working…' lasts 4.2 s while a summoned body walks to an off-camera desk) → normal pace
-  const w = makeWorld(60), mate = body({ id: 'm', px: -400, py: 100, state: 'walk', say: { text: 'working…', until: 1e9 } });
+  const w = makeWorld(60), mate = body({ id: 'm', px: -400, py: 100, state: 'walk', working: true, workUntil: 1e12, say: { text: 'working…', until: 1e9 } });
   w.sb.crew = [mate];
   let last = 0;
   w.sb.scene = { step(now) { w.env.draws.push(now); const dt = last ? now - last : 0; last = now; mate.py += 0.03 * dt; } };
@@ -341,6 +341,25 @@ function walkerScene(w, b) {
   mate.say = { text: '', until: 0 };
   w.runUntil(3000);
   A.eq(w.W.renderPace().mode, 'still', '...and once the bubble is gone the off-screen walker changes nothing you can see: still');
+}
+{
+  // CREW LIFE (2026-11-23): a crewmate wandering ON screen is drawn 30x a second, its walk covers the same ground per second,
+  // and the hero walking beside it is still drawn 60x a second
+  const w = makeWorld(60), mate = body({ id: 'm', px: 300, py: 150, state: 'walk' }), hero = body({ id: 'h' });
+  w.sb.crew = [mate]; w.sb.agent = hero;
+  let last = 0, heroWalks = false;
+  w.sb.scene = { step(now) { w.env.draws.push(now); const dt = last ? now - last : 0; last = now; mate.px += 0.03 * dt; if (heroWalks) hero.px += 0.03 * dt; } };
+  w.W.frame(0); w.runUntil(1000);
+  const x0 = mate.px, f0 = w.W.renderPace().lifeFrames;
+  w.runUntil(2000);
+  const n = count(w.env.draws, 1000, 2000), rp = w.W.renderPace();
+  A.ok(n >= 29 && n <= 31 && rp.mode === 'still' && rp.stillLife === 1, 'CREW LIFE: a crewmate wandering on screen is drawn 30x a second (' + n + ', ' + rp.mode + ')');
+  A.ok(Math.abs(mate.px - x0 - 30) < 0.5, '...and its walk covers the same ground per second (' + (mate.px - x0).toFixed(2) + ' world px)');
+  A.ok(rp.lifeFrames - f0 >= 29, '...and renderPace counts those frames as crew life (' + (rp.lifeFrames - f0) + ')');
+  heroWalks = true; hero.state = 'walk';
+  w.runUntil(3000); w.runUntil(4000);
+  const m = count(w.env.draws, 3000, 4000);
+  A.ok(m >= 59 && m <= 61 && w.W.st().stillWhy === 'body', 'the hero walking beside it is still drawn 60x a second (' + m + ')');
 }
 {
   // (b) an OFF-SCREEN initiator's decision starts an ON-SCREEN partner walking (planHuddle / a border meeting write the
@@ -933,43 +952,88 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   flip('input', "the hero's mic listening", () => { sb.Voice = { isListening: () => true, isSpeaking: () => false }; }, () => { delete sb.Voice; });
   flip('speech', "the hero's voice speaking", () => { sb.Voice = { isListening: () => false, isSpeaking: () => true }; }, () => { delete sb.Voice; });
   // bodies (hero and crew alike)
-  flip('body', 'a body walking', () => { mate.state = 'walk'; }, () => { mate.state = 'idle'; });
+  flip('body', 'a body walking', () => { hero.state = 'walk'; }, () => { hero.state = 'idle'; });
   flip('body', 'a body moved', () => { hero.px += 1; });
-  flip('body', 'a body turned', () => { mate.dir = 'west'; });
+  flip('body', 'a body turned', () => { hero.dir = 'west'; });
   flip('body', 'a body changed pose (a blink)', () => { hero._pose = 'set.blink.south'; });
-  flip('body', 'a body changed drawn frame', () => { mate._renderFrame = 1; });
+  flip('body', 'a body changed drawn frame', () => { hero._renderFrame = 1; });
   flip('body', 'a body pivoting', () => { hero._rW = 3; }, () => { hero._rW = 0; });
-  flip('body', 'a pose dissolving', () => { mate._renderPoseFade = 0.4; }, () => { mate._renderPoseFade = null; });
+  flip('body', 'a pose dissolving', () => { hero._renderPoseFade = 0.4; }, () => { hero._renderPoseFade = null; });
   flip('body', 'a body working (typing; its desk shows the run)', () => { hero.working = true; }, () => { hero.working = false; });
-  flip('body', 'a body speaking', () => { mate.speaking = true; }, () => { mate.speaking = false; });
-  flip('body', 'a body talking (silent exchange)', () => { mate.talking = true; }, () => { mate.talking = false; });
+  flip('body', 'a body speaking', () => { hero.speaking = true; }, () => { hero.speaking = false; });
+  flip('body', 'a body talking (silent exchange)', () => { hero.talking = true; }, () => { hero.talking = false; });
   flip('body', 'a wake ripple', () => { mate.wakeAt = now; });
   flip('body', 'a level-up surge', () => { mate.levelUpAt = now; });
   flip('body', 'a summoned worker glowing', () => { mate.workUntil = now + 900; });
-  flip('body', "a body's drawn geometry moving on the clock (the idle bob, the speech accent easing out: _renderLive)", () => { mate._renderLive = true; }, () => { mate._renderLive = false; });
-  flip('body', 'a decision: the goal changed (what it starts shows next tick)', () => { mate.goal = 'inspect'; });
+  flip('body', "a body's drawn geometry moving on the clock (the idle bob, the speech accent easing out: _renderLive)", () => { hero._renderLive = true; }, () => { hero._renderLive = false; });
+  flip('body', 'a decision: the goal changed (what it starts shows next tick)', () => { hero.goal = 'inspect'; }, () => { hero.goal = null; });
   flip('body', 'a decision: the state changed', () => { hero.state = 'social'; }, () => { hero.state = 'idle'; });
-  flip('body', 'a body holding a walk target (about to step)', () => { mate.target = { x: 1, y: 1 }; }, () => { mate.target = null; });
-  flip('body', 'a social plan still to walk (stepSocial paths it next tick)', () => { mate.social = { phase: 'walk' }; }, () => { mate.social = null; });
-  flip('body', 'a gather plan still to walk (stepGather paths it next tick)', () => { mate.gather = { arrived: false }; }, () => { mate.gather = null; });
+  flip('body', 'a body holding a walk target (about to step)', () => { hero.target = { x: 1, y: 1 }; }, () => { hero.target = null; });
+  flip('body', 'a social plan still to walk (stepSocial paths it next tick)', () => { hero.social = { phase: 'walk' }; }, () => { hero.social = null; });
+  flip('body', 'a gather plan still to walk (stepGather paths it next tick)', () => { hero.gather = { arrived: false }; }, () => { hero.gather = null; });
   flip('body', 'a chase due to repath toward the cursor', () => { mate.chase = { phase: 'pursue', repathAt: now - 1 }; }, () => { mate.chase = null; });
   flip('body', "the hero's glance roll pending (maybeGlance rolls every tick once glanceCd lapses)", () => { hero.glanceCd = now - 1; }, () => { hero.glanceCd = Infinity; });
   flip('body', "the hero at a prop with its fidget lapsed", () => { hero.goal = 'use'; hero.glanceCd = 0; hero.nextFidget = now - 1; }, () => { hero.goal = null; hero.glanceCd = Infinity; hero.nextFidget = 0; });
-  flip('speech', 'a peer-chatter line', () => { mate.chatter = { until: now + 800 }; }, () => { mate.chatter = null; });
+  flip('speech', 'a peer-chatter line', () => { hero.chatter = { until: now + 800 }; }, () => { hero.chatter = null; });
   // a canvas-clamped overlay follows its body (review 10-21): drawBubble / drawNameplate clamp to the canvas and track the head
   const offWalk = (over) => () => { Object.assign(mate, { px: -400, py: 100 }, over); mate.px -= 3; };   // off the left edge, and it moved this frame
-  const homeMate = () => { Object.assign(mate, { px: 300, py: 150, say: null, state: 'idle' }); sb.hoverAgent = null; };
-  flip('speech', 'a body walking OFF screen with its speech bubble up (the bubble slides along the canvas edge)', offWalk({ state: 'walk', say: { text: 'working…', until: now + 4200 } }), homeMate);
+  const homeMate = () => { Object.assign(mate, { px: 300, py: 150, say: null, state: 'idle', working: false, workUntil: 0 }); sb.hoverAgent = null; };
+  flip('speech', 'a summoned worker walking OFF screen with its speech bubble up (the bubble slides along the canvas edge)', offWalk({ state: 'walk', working: true, workUntil: now + 3600000, say: { text: 'working…', until: now + 4200 } }), homeMate);
   flip('speech', 'the hero walking off screen with its bubble up', () => {
     Object.assign(hero, { px: -400, py: 100, say: { text: 'on my way', until: now + 3000 } }); hero.px -= 3;
   }, () => { Object.assign(hero, { px: 200, py: 150, say: null }); });
   flip('speech', 'the hovered body walking off screen (its nameplate is clamped to the canvas too)', () => { offWalk({ state: 'walk' })(); sb.hoverAgent = mate; }, homeMate);
-  flip('speech', 'an off-screen body with its bubble up whose drawn geometry bobs (_renderLive)', () => { Object.assign(mate, { px: -400, py: 100, say: { text: 'hm', until: now + 3000 }, _renderLive: true }); verdict(); }, () => { mate._renderLive = false; homeMate(); });
-  flip('speech', "a planted body breathing under its bubble (the bubble rounds to whole px: _renderDrift)", () => { mate.say = { text: 'ok', until: now + 3000 }; mate._renderDrift = true; }, () => { mate._renderDrift = false; mate.say = null; });
+  flip('speech', 'an off-screen hero with its bubble up whose drawn geometry bobs (_renderLive)', () => { Object.assign(hero, { px: -400, py: 100, say: { text: 'hm', until: now + 3000 }, _renderLive: true }); verdict(); }, () => { Object.assign(hero, { px: 200, py: 150, say: null, _renderLive: false }); });
+  flip('speech', "a planted body breathing under its bubble (the bubble rounds to whole px: _renderDrift)", () => { hero.say = { text: 'ok', until: now + 3000 }; hero._renderDrift = true; }, () => { hero._renderDrift = false; hero.say = null; });
   flip('speech', 'the hovered body breathing under its nameplate', () => { sb.hoverAgent = mate; mate._renderDrift = true; }, () => { mate._renderDrift = false; sb.hoverAgent = null; });
+  // CREW LIFE (Andrew 2026-11-23, "Yes, try 30/s"): a crewmate's own wandering and chatter is drawn at the still pace
+  const life = (label, mutate, revert) => {
+    mutate();
+    const s = verdict(), rp = W.renderPace();
+    A.ok(s.stillNow && rp.stillLife === 1, 'CREW LIFE: a crewmate ' + label + ' → still pace, one life body' + (s.stillNow ? '' : ' [got ' + s.stillWhy + ']') + (rp.stillLife === 1 ? '' : ' [stillLife ' + rp.stillLife + ']'));
+    if (revert) revert();
+    now += 2000; settle();
+  };
+  life('walking', () => { mate.state = 'walk'; }, () => { mate.state = 'idle'; });
+  life('moved', () => { mate.px += 1; });
+  life('turned', () => { mate.dir = 'west'; });
+  life('blinking (pose changed)', () => { mate._pose = 'set.blink.south'; });
+  life('on its next drawn frame', () => { mate._renderFrame = 1; });
+  life('dissolving a pose', () => { mate._renderPoseFade = 0.4; }, () => { mate._renderPoseFade = null; });
+  life('pivoting', () => { mate._rW = 3; }, () => { mate._rW = 0; });
+  life('talking in a huddle (crew speaking = setTalking)', () => { mate.talking = true; mate.speaking = true; }, () => { mate.talking = false; mate.speaking = false; });
+  life('bobbing (_renderLive)', () => { mate._renderLive = true; }, () => { mate._renderLive = false; });
+  life('deciding (goal changed)', () => { mate.goal = 'inspect'; }, () => { mate.goal = null; });
+  life('holding a walk target', () => { mate.target = { x: 1, y: 1 }; }, () => { mate.target = null; });
+  life('on a social walk', () => { mate.social = { phase: 'walk' }; }, () => { mate.social = null; });
+  life('walking to an assembly', () => { mate.gather = { arrived: false }; }, () => { mate.gather = null; });
+  life('with a peer-chatter line up', () => { mate.chatter = { until: now + 800 }; }, () => { mate.chatter = null; });
+  life('wandering OFF screen with an idle bubble up', offWalk({ state: 'walk', say: { text: 'hm', until: now + 4200 } }), homeMate);
+  life('breathing under its bubble', () => { mate.say = { text: 'ok', until: now + 3000 }; mate._renderDrift = true; }, () => { mate._renderDrift = false; mate.say = null; });
+  {
+    mate.state = 'walk'; mate.idleUntil = now + 700; mate._renderNextAt = now + 90; const s = verdict();
+    A.ok(s.stillNow && Math.abs(s.stillDue - (now + 700)) > 1e-6 && Math.abs(s.stillDue - (now + 90)) > 1e-6, "CREW LIFE: a wandering crewmate's own edges (its decision clock, next drawn frame) book nothing: they land within a still tick");
+    mate.state = 'idle'; mate.idleUntil = Infinity; mate._renderNextAt = 0; now += 2000; settle();
+  }
+  // ...and what stays motion, whatever the crewmate is doing
+  flip('body', 'CREW LIFE ends at harness work: a crewmate working walks at the normal pace', () => { mate.working = true; mate.state = 'walk'; }, () => { mate.working = false; mate.state = 'idle'; });
+  flip('body', 'CREW LIFE ends at a live run (workUntil) on its way to its desk', () => { mate.workUntil = now + 3600000; mate.px += 2; }, () => { mate.workUntil = 0; });
+  flip('body', 'CREW LIFE ends at your approval: a crewmate awaiting it', () => { mate.pendingApprovals = new Set(['c1']); mate.px += 2; }, () => { mate.pendingApprovals = null; });
+  flip('body', 'CREW LIFE ends at your approval: a crewmate walking to wait for it', () => { mate.goal = 'awaitwalk'; mate.state = 'walk'; }, () => { mate.goal = null; mate.state = 'idle'; });
+  flip('body', 'CREW LIFE ends at your cursor: a crewmate chasing it', () => { mate.chase = { phase: 'pursue', repathAt: now + 500, endAt: now + 3000, hardUntil: now + 9000 }; mate.px += 2; }, () => { mate.chase = null; });
+  flip('body', 'CREW LIFE ends at your cursor: a crewmate mimicking it', () => { mate.mimic = { until: now + 450 }; mate.dir = 'east'; }, () => { mate.mimic = null; });
+  flip('speech', 'CREW LIFE ends under your hover: its nameplate tracks it', () => { sb.hoverAgent = mate; mate.px += 2; }, () => { sb.hoverAgent = null; });
   // the floor's movers
   flip('crate', 'a crate riding', () => { sb.convey = { boxCount: () => 1 }; }, () => { sb.convey = null; });
-  flip('crate', 'a ghost projection riding', () => { sb.geo = { belts: [] }; sb.ghost = { nextChange: n => n }; }, () => { sb.ghost = null; sb.geo = null; });
+  // LINE LOOPS (2026-11-23): the projection's crate looping a half-built line is a WOULD-demo, never work: the still pace
+  {
+    sb.geo = { belts: [] }; sb.ghost = { nextChange: n => n };
+    const g0 = W.renderPace().loopFrames, s = settle();
+    A.ok(s.stillNow && W.renderPace().loopFrames - g0 === 2, 'LINE LOOPS: the ghost projection riding → still pace, counted in loopFrames' + (s.stillNow ? '' : ' [got ' + s.stillWhy + ']'));
+    sb.convey = { boxCount: () => 1 };
+    A.ok(verdict().stillWhy === 'crate', '...and a REAL crate riding beside it is still motion (crate)');
+    sb.convey = null; sb.ghost = null; sb.geo = null; now += 2000; settle();
+  }
   flip('crate', 'a hand-off box in flight', () => { sb.handoffBoxes.push({}); }, () => { sb.handoffBoxes.length = 0; });
   flip('crate', 'a SEND TO crate in flight', () => { sb.sendCrates.push({ t0: now, born: now - 100 }); }, () => { sb.sendCrates.length = 0; });
   flip('crate', 'a queue jam bobbing (drawQueueJam)', () => {}, null, () => W.stillMove('crate'));
@@ -977,8 +1041,24 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   flip('prop', "a drawn prop whose art moves on its clock (PropSprites.clockNext: a native draw, fish, a screen's sweep)", () => { sb.PropSprites = { clockNext: () => now }; }, () => { delete sb.PropSprites; });
   flip('prop', 'a harness pulse decaying (a tool-fire surge, a connector packet: PropSprites.pulsing)', () => { sb.PropSprites = { pulsing: () => true, clockNext: () => Infinity }; }, () => { delete sb.PropSprites; });
   flip('sky', 'a meteor crossing the sky (SpaceBG.nextChange)', () => { sb.SpaceBG = { nextChange: n => n }; }, () => { delete sb.SpaceBG; });
-  flip('belt', 'an energized belt in frame (no plan: every tile live)', () => { sb.geo = { belts: [{ x: 4, y: 4 }] }; sb.beltLiveSet = null; }, () => { sb.geo = null; });
-  flip('belt', 'an energized belt in frame (on the compiled live route)', () => { sb.geo = { belts: [{ x: 4, y: 4 }, { x: 5, y: 4 }] }; sb.beltLiveSet = { '5,4': true }; }, () => { sb.geo = null; sb.beltLiveSet = null; });
+  // LINE LOOPS (2026-11-23): an energized line's rollers march with nothing on them — drawn at the still pace, counted in loopFrames
+  const loop = (label, mutate, revert) => {
+    mutate(); const l0 = W.renderPace().loopFrames, s = settle();
+    A.ok(s.stillNow && W.renderPace().loopFrames - l0 === 2, 'LINE LOOPS: ' + label + ' → still pace, counted in loopFrames' + (s.stillNow ? '' : ' [got ' + s.stillWhy + ']'));
+    revert(); settle();
+  };
+  loop('an energized belt in frame (no plan: every tile live)', () => { sb.geo = { belts: [{ x: 4, y: 4 }] }; sb.beltLiveSet = null; }, () => { sb.geo = null; });
+  loop('an energized belt in frame (on the compiled live route)', () => { sb.geo = { belts: [{ x: 4, y: 4 }, { x: 5, y: 4 }] }; sb.beltLiveSet = { '5,4': true }; }, () => { sb.geo = null; sb.beltLiveSet = null; });
+  {
+    sb.geo = { belts: [{ x: 4, y: 4 }] }; sb.beltLiveSet = null; sb.convey = { boxCount: () => 1 };
+    A.ok(verdict().stillWhy === 'crate', '...and a REAL crate riding that belt is still motion (crate)');
+    sb.convey = null; sb.geo = null; settle();
+  }
+  {
+    const l0 = W.renderPace().loopFrames; sb.geo = { belts: [{ x: 400, y: 400 }] }; sb.beltLiveSet = null; settle();
+    A.ok(W.renderPace().loopFrames === l0, '...and an energized belt out of frame counts no loop frame');
+    sb.geo = null; settle();
+  }
   // canvas overlays and ceremonies
   flip('fx', 'the CRT roll bar sweeping (drawCRT)', () => {}, null, () => W.stillMove('fx'));
   flip('fx', 'a desk flash', () => { sb.deskFlash.set('a', { at: now }); }, () => sb.deskFlash.clear());
@@ -1087,13 +1167,15 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   A.ok(!!gate && A.fnBody(code, 'function stillVerdict(now)').includes('(' + gate + ')'), "the verdict's focus-ease term is the ease's own gate in frameBody (" + gate + ')');
 }
 
-// ---- 7b. THE PROP LOOP: a body resting on a prop leaves its art as drawn; a body working one is motion (final fixes 10-21) ----
-// The real lines of drawScene's prop pass (who holds which prop, its `work`, its `live`, the STILL mark), run per prop on the
-// real REST_USE / restingOn, with each prop's use kind read from the real catalog in propsprites.js.
+// ---- 7b. THE PROP LOOP: a crewmate's leisure use leaves the floor still; harness work on a prop is motion ----
+// The real lines of drawScene's prop pass (who holds which prop, its `work`, its `live`, the STILL mark), run per prop, with
+// each prop's use kind read from the real catalog in propsprites.js. AMBIENT PROP ART (2026-11-22, Andrew: "Starnet feels
+// quite slow … I barely have anything even running"): a crewmate boxing the bag or watching the TV is the BODY's motion if
+// any, the prop's art loop is ambient — only a lit workstation, the OUTBOX flare, a lit bay, heat, progress or a scan mark it.
 {
   const sceneSrc = A.fnBody(code, 'function drawScene(now, dt, slices)');
   const lp = sceneSrc.indexOf('const leisureProps = new Set();'), lpEnd = sceneSrc.indexOf('\n', sceneSrc.indexOf('for (const body of [agent, ...crew])', lp));
-  const wk = sceneSrc.indexOf('const work = ('), wkEnd = sceneSrc.indexOf("stillMove('prop');", wk) + "stillMove('prop');".length;
+  const wk = sceneSrc.indexOf('const harnessWork = ('), wkEnd = sceneSrc.indexOf("stillMove('prop');", wk) + "stillMove('prop');".length;
   A.ok(lp > 0 && lpEnd > lp && wk > lpEnd && wkEnd > wk && wkEnd - wk < 1600, '(the prop pass lines are found in drawScene)');
   const extra = `var outboxLit = false, scanningTiles = new Set();
 function bayLit() { return false; } function workstationLit() { return false; } function isWorkstationProp() { return false; }
@@ -1123,9 +1205,17 @@ this.propPass = propPass;`;
   holding('couch', 'a body on a couch', null);
   holding('stool', 'a body perched on a stool', null);
   holding('benchpress', 'a body on the bench press (static art)', null);
-  holding('punchbag', 'a body boxing the heavy bag (kind bag: active punching, the bag swings)', 'prop');
-  holding('tv', 'a body using the TV (its screen plays)', 'prop');
+  holding('punchbag', 'a body boxing the heavy bag (its swing is ambient prop art)', null);
+  holding('tv', 'a body using the TV (its screen loop is ambient prop art)', null);
+  holding('arcade', 'a body playing the arcade (its screen loop is ambient prop art)', null);
   A.ok(verdict().stillNow, '...and with no prop held the floor is still');
+  // harness work on a prop is motion: a lit workstation (run output) and a lit bay
+  sb.workstationLit = p => p.id === 'p_desk'; sb.geo = { props: [{ id: 'p_desk', t: 'desk', x: 10, y: 10, w: 2, h: 1 }] };
+  A.ok(verdict().stillWhy === 'prop', 'a lit workstation (harness work on it) → prop');
+  sb.workstationLit = () => false; sb.bayLit = p => p.id === 'p_bay'; sb.geo = { props: [{ id: 'p_bay', t: 'bay', x: 10, y: 10, w: 2, h: 2 }] };
+  A.ok(verdict().stillWhy === 'prop', 'a lit bay → prop');
+  sb.bayLit = () => false; sb.geo = null;
+  A.ok(verdict().stillNow, '...and with the harness quiet the floor is still again');
 }
 
 // ---- 8. the wiring in the real world.js ---------------------------------------------------------------------------
@@ -1139,8 +1229,12 @@ A.ok(/function stillBegin\(\) \{[^}]*stillDueAcc = Infinity;/.test(code) && !/fu
 const sceneSrc = A.fnBody(code, 'function drawScene(now, dt, slices)');
 A.ok(/^function drawScene\(now, dt, slices\) \{\s*if \(!slices\) slices = \[\[dt, now\]\];\s*if \(typeof PropSprites !== 'undefined' && PropSprites\.clockBegin\) PropSprites\.clockBegin\(\);/.test(sceneSrc),
   "every scene pass starts the props' clock readout afresh (PropSprites.clockBegin)");
-A.ok(/if \(!stillMark && \(\(work && !\(leisureProps\.has\(p\.id\) && restingOn\(p\)\)\) \|\| \(live && \(live\.heat > 0 \|\| live\.prog != null \|\| live\.scanning\)\)\)\s*&& propOnScreen\(p\)\) stillMove\('prop'\);/.test(sceneSrc),
-  'the prop pass marks an on-screen prop with live content (work, heat, a progress strip, a scan) as motion');
+A.ok(/if \(!stillMark && \(harnessWork \|\| \(live && \(live\.heat > 0 \|\| live\.prog != null \|\| live\.scanning\)\)\)\s*&& propOnScreen\(p\)\) stillMove\('prop'\);/.test(sceneSrc),
+  'the prop pass marks an on-screen prop with live HARNESS content (work, heat, a progress strip, a scan) as motion');
+A.ok(/const harnessWork = \(p\.t === 'outbox' && outboxLit\) \|\| \(p\.t === 'bay' && bayLit\(p, now\)\) \|\| workstationLit\(p\);\s*const work = harnessWork \|\| leisureProps\.has\(p\.id\);/.test(sceneSrc),
+  '...harness work is the OUTBOX flare, a lit bay or a lit workstation; leisure use only lights the prop');
+A.ok(/if \(work && !harnessWork\) dp = Object\.assign\(dp === p \? Object\.assign\(\{\}, p\) : dp, \{ leisureUse: true \}\);/.test(sceneSrc),
+  '...and a prop lit only by leisure is drawn as leisureUse (copy-on-write: the station record is never written)');
 A.ok(/stillMove\('crate'\);[^\n]*\n\s*for \(let i = 0; i < shown; i\+\+\) drawWaitCrate/.test(A.fnBody(code, 'function drawQueueJam(now)')), 'a standing queue jam (its crates bob) marks the frame moving');
 {
   const crt = A.fnBody(code, 'function drawCRT(now)');
