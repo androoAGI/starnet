@@ -12092,13 +12092,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : '';
     // Selection is presentation state only. Keep it on the stable window body across background data pokes;
     // if a selected quest completes/disappears, fall back to the first remaining quest in this category.
+    /* NEXT STEPS (quest plan Phase 6): the log leads with the Commander's GOAL PATH only. Station setup, fixes and the
+       questions about you are their own lists one tap over, never mixed into the path. Nothing is dropped: every open
+       quest is in exactly one list, and each list says how many it holds. With no list chosen yet, an empty goal path
+       hands the view to the first list that has something in it, so a new station never opens on a blank page. */
     const categories = [
-      ['all', 'All quests', () => true],
-      ['missions', 'Missions', q => ['ledger', 'work', 'idea'].includes(q.kind)],
-      ['station', 'Station', q => ['station', 'station-gap', 'maintenance'].includes(q.kind)],
+      ['missions', 'Goal path', q => ['ledger', 'work', 'idea'].includes(q.kind)],
+      ['station', 'Station setup', q => ['station', 'station-gap', 'maintenance'].includes(q.kind)],
       ['commander', 'About you', q => q.kind === 'dossier']
     ];
-    const category = categories.find(c => c[0] === body.dataset.questCategory) || categories[0];
+    const category = categories.find(c => c[0] === body.dataset.questCategory)
+      || categories.find(c => open.some(c[2])) || categories[0];
     const listed = open.filter(category[2]);
     const selected = listed.find(q => q.id === body.dataset.questSelected) || listed[0];
     body.dataset.questSelected = selected ? selected.id : '';
@@ -12107,7 +12111,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const journalCount = Number.isFinite(commanderLevel)
       ? '<div class="q-journal-count"><strong>' + commanderLevel + '</strong><span>Commander<br>level</span></div>'
       : '<div class="q-journal-count"><strong>' + open.length + '</strong><span>available quests</span></div>';
-    const filtersHtml = '<nav class="q-filters" aria-label="Quest categories">' + categories.map(c =>
+    const filtersHtml = '<nav class="q-filters" aria-label="Quest lists">' + categories.map(c =>
       '<button class="q-filter" data-category="' + c[0] + '" aria-pressed="' + (c === category) + '">' + c[1]
       + ' <span>' + open.filter(c[2]).length + '</span></button>').join('') + '</nav>';
     const journalHtml = '<div class="q-journal q-open"><nav class="q-mission-list" aria-label="Available quests">'
@@ -12118,15 +12122,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + esc(q.title) + '</span></span><span class="q-mission-arrow" aria-hidden="true">›</span></button>').join('')
       + '</nav><section class="q-briefing q-grid" id="quest-briefing" aria-label="Quest briefing">'
       + (selected ? tro(selected, 0) : '<div class="q-journal-empty"><span aria-hidden="true">◇</span><h3>'
-        + (open.length ? 'No quests in this category' : 'All caught up') + '</h3><p>'
-        + (open.length ? 'Choose another category to find your next action.' : 'Set a direction or refresh your quests when you are ready for what comes next.') + '</p></div>')
+        + (open.length ? (category[0] === 'missions' ? 'No goal steps open' : 'Nothing open in this list') : 'All caught up') + '</h3><p>'
+        + (open.length ? (category[0] === 'missions' ? 'Set or confirm your goal in GOALS, and your next steps toward it land here.' : 'Choose another list to find your next action.') : 'Set a direction or refresh your quests when you are ready for what comes next.') + '</p></div>')
       + '</section></div>';
     const questViews = [
       ['pass', 'PASS', 'Your battle pass: every point comes from real progress on your goals. Tiers give titles and frames only, never tools.'],
-      ['available', 'NOW', 'Your next move, open work, and station quests.'],
+      ['available', 'NEXT STEPS', 'Your next steps toward your goal. Station setup and questions about you are their own lists.'],
       ['goals', 'GOALS', 'Define what you want to achieve long term, then choose a goal to focus on. Its plan breaks the goal into smaller steps.'],
       ['progress', 'PROGRESS', 'Your recorded progress across all goals: planned steps, tracked metrics, and earned achievements.'],
-      ['completed', 'HISTORY', 'Your goals, results, reflections, and changes of direction.']
+      ['completed', 'TROPHIES', 'What you actually got done: every finished quest with its proof, and the chapters of your journey.']
     ];
     body.classList.add('quests-content');
     /* LAZY PANES (the render contract): an open builds only the view on screen. A view is built the first time its tab is
@@ -12162,7 +12166,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           + '</summary>' + inner + '</details>';
       })())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
-      + pane('completed', 'q-journal-history', () => journeyChaptersHtml() + '<div class="gx-tros q-grid q-done">' + (done.map(tro).join('') || '<div class="q-journal-empty"><h3>No completed quests yet</h3><p>Finished quests and their results will appear here.</p></div>') + '</div>')
+      + pane('completed', 'q-journal-history', () => {
+        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own fold below (moved, never dropped).
+        const won = done.filter(categories[0][2]), setup = done.filter(q => !categories[0][2](q));
+        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
+          + (setup.length ? '<details class="q-setup-done"><summary>Station setup done (' + setup.length + ')</summary><div class="gx-tros q-grid q-done">' + setup.map(tro).join('') + '</div></details>' : '')
+          + journeyChaptersHtml();
+      })
       + '</div>';
     // Stable field identities keep a background refresh from transplanting a draft into another chapter.
     body.querySelectorAll('.q-life-goal input, .q-life-goal textarea, .q-life-report textarea, .q-metric input, .q-metric-create input').forEach(el => {
@@ -12716,7 +12726,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const r = await QuestRefreshStore.setGoal(text);
         if (r && r.ok) { sfx('click'); notify(r.started ? '◆ goal saved — planning your quests toward it now' : '◆ goal saved — ' + (r.error || 'quests will steer by it'), 'gold'); }
         else { nsSave.disabled = false; notify('could not save the goal: ' + ((r && r.error) || 'unavailable'), 'bad'); }
-        rerender('quests', false);
+        // no repaint here: setGoal's refetch pokes the log when the north star it shows actually moved (ratchet law)
       };
       nsSave.addEventListener('click', save);
       if (inp) inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); save(ev); } });
