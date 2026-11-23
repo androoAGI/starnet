@@ -273,3 +273,6 @@
 /* quest plan Phase 3: an outcome quest's "I did it" sits on the card, not behind a fold */
 .quests-win .q-did-it { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(var(--ph-rgb),.16); }
 .quests-win .q-did-it textarea.q-quest-evidence { min-height: 44px; }
+/* quest plan Phase 5: the "why not?" strip a ledger quest's ✕ opens */
+.quests-win .q-why-not { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid rgba(var(--ph-rgb),.16); border-radius: 8px; }
+.quests-win .q-why-not .consent-btns { flex-wrap: wrap; margin-top: 6px; }

@@ -452,7 +452,7 @@ const { makeEvaluationAccounting } = require('./skill-evaluation-accounting.js')
 const TaskPostconditions = require('./task-postconditions.js');        // SOP lane: the typed acceptance authority (mid-run probe + end-of-run verdict)
 const RecipeDrift = require('./recipe-drift.js');                      // golden-run drift: latest recipe run vs its own good history (pure, from run rows)
 const { makeProvenanceIndex } = require('./deliverable-provenance.js'); // WHO made a deliverable + WHAT project it belongs to, derived from the run log
-const { makeQuestStore } = require('./quest-store.js'); // QUEST V2 §A: station-wide harness-owned quest ledger (contract-enforced)
+const { makeQuestStore, DISMISS_REASONS: QUEST_DISMISS_REASONS } = require('./quest-store.js'); // QUEST V2 §A: station-wide harness-owned quest ledger (contract-enforced)
 const { makeJourneyStore } = require('./journey-store.js'); // Commander journey: verified outcomes -> mastery/adaptation/evolution (never XP or gating)
 const { makeQuestTools } = require('./tools/builtin/quests.js'); // QUEST V2 §B: quest.update — the agent's read/write reach into the ledger
 const { questBlock, withQuests } = require('./questinject.js'); // QUEST V2 §B: fold an agent's OPEN quests into its system prompt (pure, dossierinject idiom)
@@ -12934,6 +12934,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       openQuests: open.map(q => ({ title: q.title })).concat(QuestRefresh.pendingQuests(questRefreshState).map(q => ({ title: q.title }))),
       completedQuests: completed.map(q => ({ title: q.title })),
       deniedTitles: rec.deniedTitles,
+      rejected: questStore.list().filter(q => q.status === 'dismissed' && q.dismissReason).sort((a, b) => (a.dismissedAt || 0) - (b.dismissedAt || 0)).slice(-20).map(q => ({ title: q.title, reason: q.dismissReason })),   // quest plan Phase 5: what the Commander turned down, and why
       propKeys: QUESTREFRESH_PROP_KEYS
     });
     // COLD-STATE HONESTY: a station that knows nothing yet has nothing to ground a quest in. Skip the model
@@ -12984,6 +12985,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const parsed = QuestRefresh.parse(out, {
       openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles, stagedTitles),   // done work is never re-proposed
       deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding,
+      rejected: evidenceCtx.rejected,   // a wrong-direction SHAPE never comes back, reworded or not
       goalText: (capturedGoal && capturedGoal.text) || ((QuestRefresh.normalize(questRefreshState).northStar || {}).text || '')   // a planning goal may plan; any other never gets plans about plans
     });
 
@@ -21259,8 +21261,11 @@ async function handleQuestsDismiss(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
   const id = String(body.id || '');
   if (!id) return json(400, { ok: false, error: 'which quest?' });
-  let did; try { did = await questStore.dismiss(id, Date.now()); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
-  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', String(body.reason || 'wrong_thing'), Date.now()).catch(swallow('recledger.verdict', null));
+  // quest plan Phase 5: WHY the Commander said no stays on the quest and reaches every later refresh
+  const why = QUEST_DISMISS_REASONS.indexOf(String(body.reason || '')) >= 0 ? String(body.reason) : null;
+  let did; try { did = await questStore.dismiss(id, Date.now(), why); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
+  const ledgerReason = why === 'wrong_direction' ? 'wrong_thing' : why === 'already_done' ? 'already_done' : why === 'too_big' ? 'unspecified' : String(body.reason || 'wrong_thing');
+  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', ledgerReason, Date.now()).catch(swallow('recledger.verdict', null));
   // dismissing the last open quest of a step whose other quests were completed settles that step.
   if (did) await advanceGoalFromQuests();
   if (did) { try { questRefreshTick(); } catch (_) {} }   // caught-up nudge (QUEST V3) — same early look as confirm

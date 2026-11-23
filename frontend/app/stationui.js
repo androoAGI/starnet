@@ -12055,6 +12055,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + '<div class="q-card-meta">' + kindHtml + '<span class="q-card-state">' + (q.status === 'done' ? '✓ COMPLETED' : isPaused(q) ? 'SAVED / BLOCKED' : 'AVAILABLE QUEST') + '</span>'
         + (dis ? '<button class="q-dismiss" data-qid="' + esc(q.id) + '" title="Dismiss — the station will never raise this again">&#10005;</button>' : '')
         + '</div>'
+        // quest plan Phase 5: a ledger quest's ✕ asks WHY (one tap = the answer); the reason reaches every later refresh
+        + (dis && q.kind === 'ledger' ? '<div class="q-why-not" data-qid="' + esc(q.id) + '" hidden><span class="sub">Why not? The station learns from your answer.</span><div class="consent-btns">'
+          + '<button class="consent-btn deny q-why" data-reason="wrong_direction">WRONG DIRECTION</button>'
+          + '<button class="consent-btn q-why" data-reason="too_big">TOO BIG</button>'
+          + '<button class="consent-btn q-why" data-reason="already_done">ALREADY DONE</button>'
+          + '<button class="consent-btn q-why" data-reason="not_now">NOT NOW</button></div></div>' : '')
         + '<div class="q-hd"><span class="gl" aria-hidden="true">' + (q.status === 'done' ? '&#9733;' : '&#9671;') + '</span><h3 class="nm">' + esc(q.title) + '</h3></div>'
         + '<div class="sub">' + esc(q.status === 'done' ? ('▸ ' + q.reward) : q.desc) + '</div>'
         + cwHtml + (q.status === 'done' ? '' : rewardHtml) + attestHtml + declineHtml + actionRow + lifeActions + '</div>';
@@ -12570,6 +12576,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (QSS && QSS.dismiss && QSS.dismiss(q));
         if (took) { sfx('click'); rerender('quests', false); }
       };
+      // quest plan Phase 5: a ledger quest's ✕ opens its WHY strip instead of a bare confirm — the answer IS the confirm
+      const whyStrip = Array.from(body.querySelectorAll('.q-why-not')).find(el => el.dataset.qid === b.dataset.qid);
+      if (whyStrip) {
+        b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); whyStrip.hidden = !whyStrip.hidden; sfx('click'); });
+        whyStrip.querySelectorAll('.q-why').forEach(w => w.addEventListener('click', async ev => {
+          ev.stopPropagation();
+          if (!QLS) return;
+          whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = true; });
+          const reason = w.dataset.reason;
+          // NOT NOW is not a dismissal: the quest is saved for tomorrow (the existing disposition), never denylisted
+          const r = reason === 'not_now' ? (QLS.disposition ? await QLS.disposition(b.dataset.qid, 'later', '') : null)
+            : (QLS.dismiss ? await QLS.dismiss(b.dataset.qid, reason) : null);
+          if (r && r.ok) { sfx('click'); notify(reason === 'not_now' ? 'saved for tomorrow' : '◆ noted — the next suggestions take that into account', 'good'); }
+          else { whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = false; }); notify('could not record that', 'bad'); }
+          rerender('quests', false);
+        }));
+        return;
+      }
       if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) {
         // arming shouldn't bubble to the tile; keep restLabel = the ✕ glyph so disarm restores it.
         b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); });

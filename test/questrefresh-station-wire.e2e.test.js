@@ -44,7 +44,7 @@ process.stdin.on('end', () => {
   const quest = /quest master/.test(system + input);
   const at2 = (system + input).indexOf("THE COMMANDER'S GOAL");   // the directive may arrive JSON-escaped on stdin: keep a window, not a line
   const said = at2 >= 0 ? [null, (system + input).slice(at2, at2 + 220)] : null;
-  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ quest, model: m >= 0 ? args[m + 1] : null, statedGoal: said ? said[1] : null }) + '\\n');
+  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ quest, model: m >= 0 ? args[m + 1] : null, statedGoal: said ? said[1] : null, turnedDown: (system + input).indexOf('WHAT THE COMMANDER TURNED DOWN') >= 0 }) + '\\n');
   const text = quest ? ${JSON.stringify(REPLY)} : 'nothing durable.';
   out({ type: 'system', subtype: 'init', apiKeySource: 'none', tools: [] });
   out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
@@ -181,6 +181,26 @@ async function firstOutcome(f) {
       const bad = await f.json('POST', '/api/run', { provider: 'claude-cli', model: 'haiku', agentId: 'agent', isTask: true, placed: [], system: 'you are NOVA.',
         messages: [{ role: 'user', content: 'Just say hi.' }], questId: '../../etc' });
       A.eq(bad.status, 200, 'a malformed quest id is ignored, never a failed run');
+    } finally { await f.dispose(); }
+  }
+  // 5. WHY THE COMMANDER SAID NO (quest plan Phase 5): a dismissal carries its reason, the quest keeps it, and the next
+  //    refresh is told what was turned down and why.
+  {
+    const f = await stationOnClaude();
+    try {
+      await firstOutcome(f);
+      const q = (((await (await f.request('/api/quests')).json()).quests) || []).find(x => x.title === 'Publish episode 3' && x.status === 'open');
+      A.ok(q && q.id, 'fixture: an open quest to turn down');
+      const d = await f.json('POST', '/api/quests/dismiss', { id: q.id, reason: 'wrong_direction' });
+      A.eq([d.status, d.body && d.body.ok], [200, true], 'the dismissal with a reason is accepted');
+      const after = (((await (await f.request('/api/quests')).json()).quests) || []).find(x => x.id === q.id);
+      A.eq(after && [after.status, after.dismissReason], ['dismissed', 'wrong_direction'], 'the quest keeps WHY it was dismissed');
+      fs.writeFileSync(logFile, '');
+      const run = await f.json('POST', '/api/quests/refresh/run', {});
+      A.eq(run.body && run.body.started, true, 'a refresh starts');
+      for (const until = Date.now() + 20000; Date.now() < until && !calls().some(c => c.quest);) await sleep(200);
+      const planned = calls().filter(c => c.quest);
+      A.ok(planned.length === 1 && planned[0].turnedDown === true, 'the next refresh is told what was turned down and why: ' + JSON.stringify(planned));
     } finally { await f.dispose(); }
   }
   fs.rmSync(fakeRoot, { recursive: true, force: true });

@@ -153,6 +153,27 @@ A.eq(R.parse('QUEST: No why\nCONTRACT: attest', { propKeys: PROPS }).quests.leng
   A.ok(!/fact <phrase>/.test(d), 'the planner is no longer offered the fact contract');
 }
 
+/* ---------- quest plan Phase 5 (2026-11-23): why the Commander said no reaches every refresh ---------- */
+{
+  const rejected = [
+    { title: 'Write a LinkedIn post about the launch', reason: 'wrong_direction' },
+    { title: 'Schedule LinkedIn posts for the week', reason: 'wrong_direction' },
+    { title: 'Comment on ten LinkedIn threads', reason: 'wrong_direction' },
+    { title: 'Rebuild the whole website', reason: 'too_big' }
+  ];
+  const one = (title, extra) => R.parse(['QUEST: ' + title, 'REWARD: a real result', 'CONTRACT: attest', 'WHY: grow the channel with research'].join('\n'),
+    Object.assign({ propKeys: PROPS, grounding: 'grow the channel with research', rejected }, extra || {})).quests.map(q => q.title);
+  A.eq(one('Draft a LinkedIn carousel'), [], 'three wrong-direction LinkedIn quests: a new LinkedIn quest, in any wording, is not proposed');
+  A.eq(one('Post a LinkedIn update', { goalText: 'Grow my LinkedIn audience to 5k' }), ['Post a LinkedIn update'], 'unless LinkedIn is part of the goal itself');
+  A.eq(one('Schedule posts for the week on LinkedIn'), [], 'a reworded wrong direction is dropped');
+  A.eq(one('Rebuild the homepage hero'), ['Rebuild the homepage hero'], 'too big is not a ban: a smaller step toward it may come');
+  A.eq(one('Publish episode 4'), ['Publish episode 4'], 'unrelated quests pass');
+  A.eq(one('Draft a LinkedIn carousel', { rejected: rejected.slice(0, 1) }), ['Draft a LinkedIn carousel'], 'one dismissal blocks only its own wording, not the whole word');
+  const d = R.buildDirective({ rejected });
+  A.ok(/WHAT THE COMMANDER TURNED DOWN, AND WHY/.test(d) && /"Rebuild the whole website" — too big: propose a much smaller first step/.test(d), 'the planner is told each rejection with its reason');
+  A.ok(!/TURNED DOWN/.test(R.buildDirective({ rejected: [{ title: 'x y z', reason: 'bogus' }] })), 'an unknown reason says nothing');
+}
+
 
 // NONE sentinel (with and without a north-star line)
 A.eq(R.parse('NONE', {}).none, true, 'bare NONE is the sentinel');

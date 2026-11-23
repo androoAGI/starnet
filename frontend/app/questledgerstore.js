@@ -134,10 +134,10 @@ const QuestLedgerStore = (() => {
     lastFetch = 0; await refetch();   // immediate: the attest badge clears (yes→done, no→open again) without waiting a poll
     return out;
   }
-  async function dismiss(id) {
+  async function dismiss(id, reason) {   // quest plan Phase 5: reason = wrong_direction | too_big | already_done (optional)
     let out = { ok: false };
     try {
-      const res = await fetch('/api/quests/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: String(id) }) });
+      const res = await fetch('/api/quests/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reason ? { id: String(id), reason: String(reason) } : { id: String(id) }) });
       const j = await res.json().catch(() => null);
       out = { ok: !!(res.ok && j && j.ok !== false) };
     } catch (_) { out = { ok: false }; }

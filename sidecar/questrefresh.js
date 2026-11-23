@@ -230,6 +230,13 @@
       lines.push('');
       lines.push('QUESTS THE COMMANDER DISMISSED FOREVER (never re-propose): ' + denied.slice(-20).join('; '));
     }
+    // quest plan Phase 5: WHY they said no — the signal that makes tomorrow's slate sharper than today's
+    const rejected = (Array.isArray(ctx.rejected) ? ctx.rejected : []).filter(r => r && str(r.title).trim() && REJECT_MEANING[r.reason]);
+    if (rejected.length) {
+      lines.push('');
+      lines.push('WHAT THE COMMANDER TURNED DOWN, AND WHY (learn from it — this is their direct feedback):');
+      for (const r of rejected.slice(-20)) lines.push('• "' + str(r.title).trim() + '" — ' + REJECT_MEANING[r.reason]);
+    }
     lines.push('');
     lines.push('HARD CONSTRAINTS:');
     lines.push('- First, state the NORTH_STAR: the ONE long-term goal the evidence shows the Commander is chasing. With an active goal above, restate it. Otherwise infer it — and ground it in the evidence.');
@@ -307,6 +314,8 @@
     const seenTitles = (Array.isArray(opts.openTitles) ? opts.openTitles : []).map(norm).filter(Boolean);
     const denied = (Array.isArray(opts.deniedTitles) ? opts.deniedTitles : []).map(norm).filter(Boolean);
     const planningGoal = PLAN_ARTIFACT_RE.test(str(opts.goalText)) || PLANNING_GOAL_RE.test(str(opts.goalText));
+    const rejectedTitles = (Array.isArray(opts.rejected) ? opts.rejected : []).filter(r => r && r.reason === 'wrong_direction').map(r => norm(r.title)).filter(Boolean);
+    const bannedWords = rejectedShapeWords(opts.rejected, opts.goalText);
     const quests = [];
     for (const block of blocks) {
       if (quests.length >= MAX_MINTS_PER_CYCLE) break;
@@ -326,6 +335,8 @@
       const nt = norm(title);
       if (!nt || seenTitles.indexOf(nt) >= 0 || denied.indexOf(nt) >= 0) continue;   // dup / dismissed-forever
       if (seenTitles.some(t => sameQuest(t, nt)) || denied.some(t => sameQuest(t, nt))) continue;   // a reworded duplicate is a duplicate
+      if (rejectedTitles.some(t => sameQuest(t, nt))) continue;                                   // a reworded wrong direction too
+      if (bannedWords.length) { const tw = questWords(nt); if (bannedWords.some(w => tw.has(w))) continue; }   // and its shape
       if (grounding) {                                        // WHY grounding (the invented-pitch guard)
         const toks = why.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4);
         if (toks.length && !toks.some(t => grounding.indexOf(t) !== -1)) continue;
@@ -357,6 +368,24 @@
       out.add(w.length > 5 ? w.replace(/(?:ations?|ions?|ings?|ers?|ed|es|s)$/, '') : w);
     }
     return out;
+  }
+  /* quest plan Phase 5 (2026-11-23): what a dismissal reason MEANS to the planner, and the deterministic guard behind it.
+     A word that sits in two or more quests the Commander called the WRONG DIRECTION names a rejected shape ("scorecard"
+     after three scorecards): a new title carrying it is dropped — unless the word is part of their goal itself, so
+     "channel" can never be banned from a channel-growth goal. */
+  const REJECT_MEANING = {
+    wrong_direction: 'wrong direction: never propose this kind of quest again, in any wording',
+    too_big: 'too big: propose a much smaller first step toward the same result instead',
+    already_done: 'already done: treat it as finished and build on it'
+  };
+  function rejectedShapeWords(rejected, goalText) {
+    const goal = questWords(goalText);
+    const seen = new Map();
+    for (const r of (Array.isArray(rejected) ? rejected : [])) {
+      if (!r || r.reason !== 'wrong_direction') continue;
+      for (const w of questWords(r.title)) if (!goal.has(w)) seen.set(w, (seen.get(w) || 0) + 1);
+    }
+    return Array.from(seen).filter(([, n]) => n >= 2).map(([w]) => w);
   }
   function sameQuest(a, b) {
     const A = questWords(a), B = questWords(b);

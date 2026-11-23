@@ -145,9 +145,15 @@ function normQuest(r) {
     createdAt: numOr(r.createdAt, 0),
     completedAt: num(r.completedAt),
     dismissedAt: num(r.dismissedAt),
+    dismissReason: DISMISS_REASONS.indexOf(r.dismissReason) >= 0 ? r.dismissReason : null,
     ...stampOf(r)
   };
 }
+
+/* WHY THE COMMANDER SAID NO (quest plan Phase 5, 2026-11-23). A dismissal blocked only that exact title, so reworded
+   versions of the same wrong idea kept coming back. The reason now stays on the quest and reaches every refresh:
+   wrong_direction (never this kind of quest again), too_big (offer a smaller first step), already_done (build on it). */
+const DISMISS_REASONS = ['wrong_direction', 'too_big', 'already_done'];
 
 // the on-disk shape, normalized so a partial/legacy/absent file always loads to a full, safe record.
 function normalize(stored) {
@@ -489,7 +495,7 @@ function makeQuestStore(deps) {
 
   // DISMISS forever (anti-nag): status → dismissed AND the normalized title is denylisted permanently, so the
   // same quest can never be re-minted. Returns true only when it actually took (a known, not-already-dismissed).
-  function dismiss(id, now) {
+  function dismiss(id, now, reason) {
     let out = false;
     return durable.update(STORE_KEY, (cur) => {
       const rec = normalize(cur);
@@ -497,6 +503,7 @@ function makeQuestStore(deps) {
       if (!q || q.status === 'dismissed') return undefined;
       q.status = 'dismissed';
       q.dismissedAt = numOr(now, 0);
+      q.dismissReason = DISMISS_REASONS.indexOf(reason) >= 0 ? reason : null;
       const nt = normTitle(q.title);
       if (nt && rec.deniedTitles.indexOf(nt) < 0) {
         rec.deniedTitles.push(nt);
@@ -514,4 +521,4 @@ function makeQuestStore(deps) {
   };
 }
 
-module.exports = { makeQuestStore, normalize, DOMAINS, actionable, _internals: { validContract, normTitle, validSteps, normQuest, domainOrNull } };
+module.exports = { makeQuestStore, normalize, DOMAINS, DISMISS_REASONS, actionable, _internals: { validContract, normTitle, validSteps, normQuest, domainOrNull } };
