@@ -2337,6 +2337,7 @@
     const rm = probe.rooms().find(r => r.id === roomId); if (!rm) return [];
     const R = rm.rects[0], g = probe.projectGeometry(), belts = probe.serialize().belts || {}, lane = new Set();
     for (const d of doorTiles(probe, g, roomId)) for (let k = 0; k < 3; k++) lane.add((d.x + d.dx * k) + ',' + (d.y + d.dy * k));
+    for (const k of underBackWall(probe, roomId)) lane.add(k);
     const solidAt = (x, y) => probe.props().some(p => { const s2 = S.spec(p.t); return !(s2 && s2.flat) && x >= p.x && x < p.x + (p.w || 1) && y >= p.y && y < p.y + (p.h || 1); });
     const clear = (x, y) => probe.roomAt(x, y) === roomId && !belts[x + ',' + y] && !lane.has(x + ',' + y) && !solidAt(x, y);
     const deskOk = (x, y) => { if (x < R.x1 + 1 || x + sp.w - 1 > R.x2 - 1) return false; for (let k = -1; k <= sp.w; k++) for (const yy of [y, y + 1]) if (!clear(x + k, yy)) return false; return true; };   // the desk, its seat row, a tile each side
@@ -2442,6 +2443,17 @@
       for (let k = 2; k <= FACE_GAP; k++) { const id = st.roomAt(x, y0 + dy * k); if (id) return nameOf(id); }
     }
     return null;
+  }
+  // ...and on a station that already has such a pair (laid by hand, or before the rule): the tiles of a room that lie under the back
+  // wall of the floor south of it. Nothing is furnished there, and no desk seats its agent there: it would stand behind a wall.
+  function underBackWall(st, roomId) {
+    const out = new Set(), rm = st.rooms().find(r => r.id === roomId); if (!rm) return out;
+    for (const q of rm.rects) for (let x = q.x1; x <= q.x2; x++) {
+      if (st.roomAt(x, q.y2 + 1)) continue;
+      const gap = st.roomAt(x, q.y2 + 2) ? 1 : st.roomAt(x, q.y2 + 3) ? 2 : 0; if (!gap) continue;
+      for (let k = 0; k <= FACE_GAP - 1 - gap; k++) out.add(x + ',' + (q.y2 - k));
+    }
+    return out;
   }
 
   /* Every place a W × H room may stand on one SIDE of the room T: against T through a hallway `len` tiles long (0 = the
@@ -3199,6 +3211,7 @@
     const mark = (x, y, w, h, kind) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) { const k = xx + ',' + yy; if (kind !== 'flat' || !occ.has(k)) occ.set(k, kind); } };
     for (const p of st.props()) mark(p.x, p.y, p.w || 1, p.h || 1, kindOf(S.spec(p.t)));
     for (const k of deskSeats(st, roomId, S).keys()) reserve.add(k);   // a desk's seat row stays clear: it brings its own chair
+    for (const k of underBackWall(st, roomId)) reserve.add(k);
     const blocks = (sp, x, y) => {
       const flat = !!sp.flat, onTop = !!(sp.stack || sp.mount === 'surface'), solid = sp.blocks !== false;
       for (let yy = y; yy < y + sp.h; yy++) for (let xx = x; xx < x + sp.w; xx++) {
