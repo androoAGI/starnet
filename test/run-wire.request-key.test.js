@@ -37,7 +37,7 @@ const STATION_OR = 'sk-or-STATION-KEYCHAIN', STATION_ANT = 'sk-ant-STATION-KEYCH
 // below gets the REAL store, built from its own stubs (test/helpers/credential-store-sandbox.js installStore)
 const FUNCS = ['providerRuntimeKey', 'providerRuntimeBaseUrl', 'providerHasCredential',
   'runWireEnv', 'runWireFor', 'runWireOfRun', 'voiceCatalogEntry', 'listModelsForProvider', 'applyVoiceTurnRoute',
-  'cleanProviderKey', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderProbe', 'handleProviderValidate'];
+  'cleanProviderKey', 'checkedWhere', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderProbe', 'handleProviderValidate'];
 const LIFTED = FUNCS.map(n => { const s = sidecarFunctionSource(n); A.ok(s.length > 20, 'fixture: ' + n + ' is lifted'); return s; });
 
 /* One station. o.page: the #89 page copies (stale: saved with the OLD endpoints); o.keys: the keychain push; o.voice: the
@@ -83,6 +83,7 @@ function station(o) {
     },
     readBody: async () => JSON.stringify(c.reqBody || {}),
     noteKeyCheckFailure: () => {}, failNote: () => {}, redact: s => s,
+    providerLabelOf: id => id, accountEmailOf: () => '',   // what a failed check names (checkedWhere)
     AbortController, setTimeout, clearTimeout, console: { warn() {}, log() {} }
   };
   vm.createContext(installStore(c));

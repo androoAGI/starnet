@@ -126,7 +126,9 @@ async function sharedRouteProof() {
       providerVerification: { keySlot: () => 'slot', ticket: () => ({}), note() {}, sync() {} },
       orderedAccountChain: () => [{ id: '' }], ensureCodexAccessToken: async () => savedKey,
       oauthPrimaryStatus: () => ({ tokens: { access_token: savedKey } }),
-      credStore: { syncReadiness() {}, urlSecretParts: secretReader.urlSecretParts },
+      credStore: { syncReadiness() {}, urlSecretParts: secretReader.urlSecretParts, maskedUrl: secretReader.maskedUrl,
+        endpointOf: () => ({ url: base, source: 'keychain', env: '' }) },   // what a failed check names (checkedWhere)
+      providerLabelOf: id => id.toUpperCase(), accountEmailOf: () => 'fixture@example.test',
       selectProvider: options => ({ verifyCredential: async () => {
         const actualKey = options.key || options.token;
         calls.push(actualKey);
@@ -138,7 +140,7 @@ async function sharedRouteProof() {
       providerReadiness: () => ({ configured: false }), redact: String, keyCheckNoted: new Map(),
       recordDiagError: line => errors.push(line), console: { warn: line => lines.push(line) }, failNote: (tag, e) => { throw e; }
     };
-    const names = Object.keys(deps), bodies = ['cleanProviderKey', 'noteKeyCheckFailure', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderProbe', 'handleProviderValidate'].map(sidecarFunctionSource).join('\n');
+    const names = Object.keys(deps), bodies = ['cleanProviderKey', 'noteKeyCheckFailure', 'checkedWhere', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderProbe', 'handleProviderValidate'].map(sidecarFunctionSource).join('\n');
     const handlers = new Function(...names, bodies + '\nreturn { probe: handleProviderProbe, validate: handleProviderValidate };')(...names.map(name => deps[name]));
     return { calls, lines, errors, responses, setVerdict: value => { verdict = value; }, async request(route, body) {
       let status, wire;

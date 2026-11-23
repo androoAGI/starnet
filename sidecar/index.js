@@ -31659,6 +31659,27 @@ function noteKeyCheckFailure(route, id, result, candidate) {
     recordDiagError(line);
   } catch (e) { failNote('providers.keycheck.note', e); }
 }
+/* EVERY FAILED CHECK SAYS WHAT IT ASKED (#190, #193). "the provider's model list answered HTTP 404" named neither the
+   address nor where that address came from, so a base URL inherited from the environment (ANTHROPIC_BASE_URL set the SDK
+   way) read as a bad key. A key check names the URL it asked, or the base URL when the adapter does not report one, with
+   its credential parts masked (credStore.maskedUrl), and the layer that supplied it. A sign-in check names the account. */
+function checkedWhere(id, o) {
+  const label = providerLabelOf(id);
+  if (o.account != null) return ' · checked ' + label + ' account ' + (o.email || (o.account ? '#' + o.account : '(the first sign-in)'));
+  const end = o.endpoint || {};
+  const from = end.source === 'environment' ? 'from the ' + (end.env || 'environment') + ' environment variable'
+    : end.source === 'keychain' ? 'saved on this station'
+    : end.source === 'page' ? 'saved in Settings'
+    : end.source === 'explicit' ? 'sent with this check'
+    : end.source === 'default' ? 'StarNet\'s default for ' + label : '';
+  // masked where a credential stands, and the user:password@ part dropped whole: a user name is not a secret to the
+  // store, but a check's words reach the log and the diagnostics tail
+  const shown = u => String(credStore.maskedUrl(u) || '').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, '$1');
+  const asked = (Array.isArray(o.asked) ? o.asked : []).map(shown).filter(Boolean);
+  const base = shown(o.baseUrl || end.url || '');
+  if (!asked.length && !base) return '';
+  return ' · asked ' + (asked.length ? asked.join(', then ') : base) + (from ? ' (base URL ' + from + ')' : '');
+}
 // Probe and candidate validation share the adapter contract. Catalogs are never authentication proofs.
 async function verifyProviderPair(id, body, candidateOnly, onCredential) {
   const profile = getProviderProfile(id);
@@ -31666,8 +31687,11 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential) {
   const candidate = cleanProviderKey(body.key);
   let key = candidateOnly ? candidate : providerRuntimeKey(id, candidate);
   const baseUrl = providerRuntimeBaseUrl(id, body.baseUrl || body.base_url || '', candidateOnly ? candidate : undefined, candidate, !!candidate);
+  // what a failure names (checkedWhere): the endpoint and its layer for a key, the account for a sign-in
+  const endpoint = credStore.endpointOf(id, body.baseUrl || body.base_url || '', candidateOnly ? candidate : undefined, candidate, !!candidate);
+  let where = oauth ? '' : checkedWhere(id, { endpoint, baseUrl });
   // Private route diagnostic only: keep the exact resolved pair out of every wire result.
-  if (!oauth && typeof onCredential === 'function') onCredential(key, baseUrl);
+  if (!oauth && typeof onCredential === 'function') onCredential(key, baseUrl, where);
   if (providerRequiresKey(id) && !key) return { ok: false, credentialVerified: false, status: 'missing', error: 'a candidate key is required' };
   if (providerRequiresBaseUrl(id) && !baseUrl) return { ok: false, credentialVerified: false, status: 'missing', error: 'a base URL is required' };
   let slot = providerVerification.keySlot(id, key), account = '', adapter;
@@ -31675,8 +31699,10 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential) {
     const acct = orderedAccountChain(id)[0];
     account = acct && acct.id || '';
     const entry = account ? oauthAccountEntry(id, account) : null;
+    where = checkedWhere(id, { account, email: accountEmailOf((entry || oauthPrimaryStatus(id) || {}).tokens) });
+    if (typeof onCredential === 'function') onCredential('', baseUrl, where);   // a refused refresh below names the account too
     key = entry ? await ensureAccountAccessToken(entry) : registryProviderUsesCodex(id) ? await ensureCodexAccessToken() : await ensureOAuthAccessToken(id);
-    if (typeof onCredential === 'function') onCredential(key, baseUrl);
+    if (typeof onCredential === 'function') onCredential(key, baseUrl, where);
     slot = id + '@' + (account || 'primary');
     adapter = selectProvider({ provider: id, fetch: globalThis.fetch, token: key, baseUrl,
       headers: id === 'kimi' ? (entry ? kimiMshHeaders(entry.deviceId) : oauthInferenceHeaders(id)) : undefined });
@@ -31704,17 +31730,20 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential) {
     for (const secret of [key, candidate, baseUrl, ...credStore.urlSecretParts(baseUrl)]) {
       if (secret) error = error.split(String(secret)).join('[credential]');
     }
+    // appended after the scrub: the adapter's own words lose the endpoint, the check then names it masked
+    if (!oauth && Array.isArray(result.asked) && result.asked.length) where = checkedWhere(id, { endpoint, baseUrl, asked: result.asked });
+    if (error) error = (ctrl.signal.aborted ? 'credential validation timed out after 15s' : redact(error).slice(0, 400)) + where;
     return { ok: !!result.ok, provider: id, reachable: !!result.reachable,
       catalogAvailable: !!(result.models && result.models.some(m => m && m.id)),
       modelCount: result.models ? result.models.filter(m => m && m.id).length : 0,
       credentialVerified: !!result.credentialVerified, verificationStatus: result.status,
       ...(result.httpStatus ? { status: result.httpStatus } : {}),
-      ...(error ? { error: ctrl.signal.aborted ? 'credential validation timed out after 15s' : redact(error).slice(0, 400) } : {}),
+      ...(error ? { error } : {}),
       readiness: providerReadiness(id) };
   } finally { clearTimeout(timer); }
 }
 async function providerCheckRoute(req, res, candidateOnly) {
-  let id = '', candidate = '', checkedKey = '', checkedEndpoint = '';
+  let id = '', candidate = '', checkedKey = '', checkedEndpoint = '', checkedAt = '';
   const json = obj => {
     if (obj.credentialVerified === false && (checkedKey || candidate)) noteKeyCheckFailure(candidateOnly ? 'validate' : 'probe', id, obj, checkedKey || candidate);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -31728,12 +31757,12 @@ async function providerCheckRoute(req, res, candidateOnly) {
   if (candidateOnly && (providerUsesCodex(id) || providerUsesDeviceOAuth(id) || id === 'claude-cli')) {
     return json({ ok: false, provider: id, credentialVerified: false, error: 'this provider does not accept an API key' });
   }
-  try { return json(await verifyProviderPair(id, body, candidateOnly, (key, endpoint) => { checkedKey = key; checkedEndpoint = endpoint; })); }
+  try { return json(await verifyProviderPair(id, body, candidateOnly, (key, endpoint, where) => { checkedKey = key || checkedKey; checkedEndpoint = endpoint; checkedAt = where || ''; })); }
   catch (e) {
     let error = String(e && e.message || 'credential verification failed');
     const endpoint = String(body.baseUrl || body.base_url || '');
     for (const secret of [checkedKey, candidate, checkedEndpoint, endpoint, ...credStore.urlSecretParts(checkedEndpoint), ...credStore.urlSecretParts(endpoint)]) if (secret) error = error.split(String(secret)).join('[credential]');
-    return json({ ok: false, provider: id, reachable: false, credentialVerified: false, error: redact(error), readiness: providerReadiness(id) });
+    return json({ ok: false, provider: id, reachable: false, credentialVerified: false, error: redact(error) + checkedAt, readiness: providerReadiness(id) });
   }
 }
 async function handleProviderProbe(req, res) { return providerCheckRoute(req, res, false); }
