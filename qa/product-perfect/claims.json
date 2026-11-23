@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d05e44ef85478be5a41708133ea2ddadeff6268e",
+    "sourceCommit": "ce3c1f5f27c1f0210a63adfde3f84d6a2f4b618a",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 962435,
-        "sha256": "8d45d630ec835a083dbd316de0ce8a374bef2c9ef655acebbe38e4b855c9ff73"
+        "bytes": 962723,
+        "sha256": "14f6ced22ee298bc1221ea02d762fc49125b5ba905c9c2c2e2f63fa95c7ba04e"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -583,8 +583,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 170038,
-        "sha256": "1714454446778c867fcc8a782ada4b26f6e4216f70c6547d2ee0b50ed9073896"
+        "bytes": 170197,
+        "sha256": "6709a14790af8727ae3533de857572ad296cc39fe1fa8dca38b81ee1191f4559"
       },
       {
         "path": "frontend/app/hint.js",
@@ -773,8 +773,8 @@
       },
       {
         "path": "frontend/app/onboarding.js",
-        "bytes": 74242,
-        "sha256": "8938800e1bf2c666412fd365094b2af6610930d02d372e3ae08421ffea06112b"
+        "bytes": 76985,
+        "sha256": "9e82e9fffc80232b6948c4063c2161515cbe1c751b7b0565e5e8cb0078c9534e"
       },
       {
         "path": "frontend/app/outputbrowser.js",
@@ -958,13 +958,13 @@
       },
       {
         "path": "frontend/app/questledgerstore.js",
-        "bytes": 13786,
-        "sha256": "6a01a39a213db53e26175f2d45189b3a17832bf073520f0c5678945efdfa879c"
+        "bytes": 14227,
+        "sha256": "9bd695ed27afb80b1bf7cbb4c7bde881e26a5ac1229ac512b990e800a9c98085"
       },
       {
         "path": "frontend/app/questrefreshstore.js",
-        "bytes": 11924,
-        "sha256": "14d3192b3ad29a47a517e9633d54a06d33033fd54c0bae3f3f9672ded610d06a"
+        "bytes": 15343,
+        "sha256": "2e7d9db1191881e31e0fe5bf406fe60d3534775f8ef04e54a2687367b59511ca"
       },
       {
         "path": "frontend/app/quests.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1018401,
-        "sha256": "d687909a712c76cc39a68c6369c5f52f750b7072ff94e1da01a65879824cedc4"
+        "bytes": 1028193,
+        "sha256": "b790c082558e949f363981da7b1bc2d9931b42f10bc68a92b48652de59317120"
       },
       {
         "path": "frontend/app/steering-message.js",
@@ -1768,8 +1768,8 @@
       },
       {
         "path": "frontend/css/quests.css",
-        "bytes": 26879,
-        "sha256": "a2c25fd4f7c9b70383f6de55ef893766ed8bf4258bbac51cff5bec81de8472c3"
+        "bytes": 27903,
+        "sha256": "5dddc9befa6b7afa10595632141e24eff16c391e6f104787f245d2a9d65c3163"
       },
       {
         "path": "frontend/css/readability.css",
