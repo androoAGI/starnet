@@ -63,7 +63,10 @@ const QuestLedgerStore = (() => {
       milestoneId: (r && r.milestoneId) || null,
       executionMode: (r && r.executionMode) || (c.type === 'attest' ? 'commander' : 'agent'),
       whyNow: String((r && r.whyNow) || ''),
-      disposition: r && r.disposition || null
+      disposition: r && r.disposition || null,
+      // quest plan Phase 4: the run a hand-off bound to this quest (the server's binding — cleared when that run stalls)
+      runId: (r && typeof r.runId === 'string' && r.runId) || null,
+      stalledReason: (r && r.stalledAt != null && r.stalledReason) ? String(r.stalledReason) : null
     };
   }
 

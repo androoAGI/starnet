@@ -304,5 +304,16 @@ const attestContract = () => ({ type: 'attest', key: '' });
     A.ok((await s.mint({ title: 'Legacy unbound', kind: 'generated', contract: attestContract() }, 100)).ok, 'legacy unbound scope remains separate');
     A.ok((await s.mint({ title: 'Agent-specific old focus', kind: 'generated', agentId: 'hero', goalId: 'goal:old', contract: attestContract() }, 100)).ok, 'agent scope remains independent within a goal');
   }
+  // quest plan Phase 4: a finished hand-off run releases its binding — only its own, never a newer one
+  {
+    const s = freshStore();
+    const q = await s.mint({ title: 'Handed quest', contract: attestContract() }, 100);
+    await s.bindRun(q.id, 'run-1', 'hero');
+    A.eq(await s.releaseRun(q.id, 'run-0'), false, 'releaseRun: an older run never clears a newer binding');
+    A.eq(s.get(q.id).runId, 'run-1', 'releaseRun: the binding stands');
+    A.eq(await s.releaseRun(q.id, 'run-1'), true, 'releaseRun: the bound run releases it');
+    A.eq([s.get(q.id).runId, s.get(q.id).status], [null, 'open'], 'releaseRun: released, still open');
+    A.eq(await s.releaseRun(q.id, ''), false, 'releaseRun: no run id, no change');
+  }
   A.report('quest-store.test');
 })();

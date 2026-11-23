@@ -11144,6 +11144,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return present.find(a => a && a.id === 'agent') || present[0] || null;
   }
   function workshopGrantOn() { const h = heroAgent(); return !!(h && h.workshop); }
+  // the agent a quest is handed to: the one that minted it, else the lead (questOpenSession binds the same one)
+  function questAgentName(q) {
+    const id = (q && q.agentId && String(q.agentId)) || '';
+    const a = (id && Array.isArray(present) ? present.find(x => x && String(x.id) === id) : null) || heroAgent();
+    return String((a && (a.name || a.id)) || 'your agent');
+  }
 
   // §C — the honest "what makes this quest complete", in plain words, per kind. Ledger quests derive it from
   // their real completion contract; the v1 kinds get accurate copy matching each generator's true semantics
@@ -11249,9 +11255,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const ask = 'Help me with this quest: ' + String(q.title || '').trim()
         + (q.desc ? ' — ' + String(q.desc).trim() : '')
         + (cw ? '\n\nIt counts as done when: ' + cw : '');
-      const startsWork = !existing && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
+      // quest plan Phase 4: a ledger quest handed to its agent always starts (a re-hand after a stalled run is the retry),
+      // and the run carries the quest id so the sidecar binds it — the run's end settles the quest, not a guess here.
+      const handed = q.kind === 'ledger' && q.executionMode === 'agent';
+      const startsWork = (!existing || handed) && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
       if (startsWork) {
-        Chat.send(ask);
+        Chat.send(ask, handed ? { questId: q.id } : undefined);
         notify('Quest started — the work is running in its own session.', 'good');
       } else if (Chat.prefill) {
         Chat.prefill(ask + '\n\n');
@@ -12000,7 +12009,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // §C — a GO affordance where a real, openable destination exists (never invents a window): dossier asks →
       // the Commander dossier; work/build → the TASK BOARD; a floor gap → BUILD MODE. Absent target → no button.
       const goDest = questGoDest(q);
-      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="Open where you do this next">' + esc(q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
+      // quest plan Phase 4: an agent's ledger quest is HANDED to that agent by name — its run is bound to the quest
+      const handTo = goDest === 'session' && q.kind === 'ledger' && q.executionMode === 'agent';
+      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + (handTo ? 'Start a run on this quest; it settles the quest when it ends' : 'Open where you do this next') + '"' + (handTo && q.runId ? ' disabled' : '') + '>'
+        + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
       // §C — EVERY open row answers "what do I do next": the honest completion condition in words.
       const cw = q.status !== 'done' ? questCompletesWhen(q) : '';
       const cwHtml = cw ? '<div class="sub q-cw"><span class="q-field-label">OBJECTIVE</span><span class="q-objective-mark" aria-hidden="true">◇</span> ' + esc(cw) + '</div>' : '';
@@ -12031,6 +12043,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const lifeActions = q.kind === 'ledger' && q.status !== 'done' ? '<div class="q-life-quest" data-qid="' + esc(q.id) + '">'
         + '<div class="sub q-owner">' + esc(q.executionMode === 'commander' ? 'YOUR ACTION' : q.executionMode === 'together' ? 'YOU + STARNET' : 'STARNET CAN HELP') + '</div>'
         + (q.whyNow ? '<div class="sub">Why now: ' + esc(q.whyNow) + '</div>' : '')
+        // quest plan Phase 4: the server's own binding — a handed quest in progress, or the hand-off run that stopped
+        + (q.runId && !pend ? '<div class="sub q-handed">&#9203; ' + esc(questAgentName(q)) + ' is working on it &mdash; its run settles this quest.</div>' : '')
+        + (!q.runId && q.stalledReason ? '<div class="sub q-handed q-handed-stalled">The hand-off run stopped (' + esc(q.stalledReason) + '). Hand it over again when you&rsquo;re ready.</div>' : '')
         + (isPaused(q) ? '<div class="sub">' + esc(q.disposition.type === 'later' ? 'Saved for tomorrow' : q.disposition.type === 'too_big' ? 'Needs a smaller step' : 'Blocked') + (q.disposition.reason ? ': ' + esc(q.disposition.reason) : '') + '</div><button class="consent-btn q-quest-disposition" data-action="resume">RESUME</button>'
           : '<details><summary>CHANGE THIS RECOMMENDATION</summary><label>What needs to change?<input id="q-reason-' + esc(q.id) + '" class="q-disposition-reason" value="' + esc(questDrafts.get(q.id)?.reason || '') + '" maxlength="240" placeholder="For example: waiting for a reply, or only 15 minutes available"></label>'
             + '<div class="consent-btns"><button class="consent-btn q-quest-disposition" data-action="later">TOMORROW</button><button class="consent-btn q-quest-disposition" data-action="blocked">BLOCKED</button><button class="consent-btn q-quest-disposition" data-action="too_big">TOO BIG</button></div></details>')

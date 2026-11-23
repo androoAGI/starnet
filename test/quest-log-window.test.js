@@ -102,7 +102,11 @@ A.ok(/return 'session'/.test(station) && !/GO ▸ task board/.test(station), 'wo
 A.ok(/function questOpenSession/.test(station) && /\.find\(s => s && !s\.archived && s\.title === title\)/.test(station), 'START QUEST is idempotent by title (a second click returns to the same conversation)');
 A.ok(/Chat\.prefill\(/.test(station.slice(station.indexOf('function questOpenSession'), station.indexOf('function questSessionTitle') + 4000)), 'a quest the Commander performs, a revisit, or a busy COMMS keeps the PREFILL path');
 { const qos = station.slice(station.indexOf('function questOpenSession'), station.indexOf('function questOpenSession') + 3000);
-  A.ok(/const startsWork = !existing && q\.executionMode === 'agent' && Chat\.send && !\(Chat\.isBusy && Chat\.isBusy\(\)\)/.test(qos), 'START QUEST sends only for an AGENT quest, only into its brand-new session, only when COMMS is free'); }
+  A.ok(/const startsWork = \(!existing \|\| handed\) && q\.executionMode === 'agent' && Chat\.send && !\(Chat\.isBusy && Chat\.isBusy\(\)\)/.test(qos), 'START QUEST sends only for an AGENT quest, only into its brand-new session (or a ledger quest handed again), only when COMMS is free');
+  // quest plan Phase 4: a handed ledger quest's run carries its id (the sidecar binds and settles it), and the HAND button
+  // is disabled while the server says a run holds it — so a re-hand in the same session can never double-send
+  A.ok(/Chat\.send\(ask, handed \? \{ questId: q\.id \} : undefined\)/.test(qos), 'a handed quest\'s run carries the quest id');
+  A.ok(/HAND TO ' \+ questAgentName\(q\)/.test(station) && /\(handTo && q\.runId \? ' disabled' : ''\)/.test(station), 'the hand-off names the agent and is disabled while a run holds the quest'); }
 A.ok(/q\.agentId && String\(q\.agentId\)/.test(station), 'a ledger quest binds its OWN agent; agent-less kinds fall to the hero');
 A.ok(/q\.id === 'st:crew'/.test(stationFns) && /return 'recruit'/.test(stationFns), 'the recruit quest routes to Recruitment Bay, never Refit');
 A.ok(/App\.openSummonBay/.test(station.slice(station.indexOf("body.querySelectorAll('.q-go')"), station.indexOf("body.querySelectorAll('.q-attest-yes')"))), 'the recruit destination opens the real Recruitment Bay surface');

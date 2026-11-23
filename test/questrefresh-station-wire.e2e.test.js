@@ -153,6 +153,36 @@ async function firstOutcome(f) {
       A.eq(bad.status, 400, 'a goal of a word or less is refused');
     } finally { await f.dispose(); }
   }
+  // 4. HAND TO AN AGENT (quest plan Phase 4): the Commander hands an open outcome quest to the agent. The run carries the
+  //    quest id, the sidecar binds the quest to that run, and the finished run's report becomes a PROPOSED completion the
+  //    Commander confirms — the agent never closes an outcome quest alone.
+  {
+    const f = await stationOnClaude();
+    try {
+      await firstOutcome(f);
+      const listed = await (await f.request('/api/quests')).json();
+      const q = ((listed && listed.quests) || []).find(x => x.title === 'Publish episode 3' && x.status === 'open');
+      A.ok(q && q.id, 'fixture: the boot look minted an open outcome quest to hand over');
+      const run = await f.json('POST', '/api/run', { provider: 'claude-cli', model: 'haiku', agentId: 'agent', isTask: true, placed: [], system: 'you are NOVA.',
+        messages: [{ role: 'user', content: 'Help me with this quest: Publish episode 3' }], questId: q.id });
+      A.eq(run.status, 200, 'the hand-off run is admitted');
+      const end = String(run.text || '').trim().split('\n').map(l => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean).findLast(e => e.name === 'agent.run.end');
+      A.eq(end && end.payload && end.payload.reason, 'done', 'the hand-off run finished');
+      let after = null;
+      for (const until = Date.now() + 8000; Date.now() < until;) {
+        after = ((await (await f.request('/api/quests')).json()).quests || []).find(x => x.id === q.id);
+        if (after && after.attest && !after.runId) break;
+        await sleep(150);
+      }
+      A.eq(after && after.status, 'open', 'the outcome quest is not closed by the agent');
+      A.eq(after && after.runId, null, 'the finished run released its binding — the card never says "working" after the run');
+      A.ok(after && after.attest && after.attest.confirmed === null && /^Your agent reports: /.test(after.attest.evidence) && end && after.attest.runId === end.payload.runId,
+        'the run\'s report waits for the Commander as a proposed completion: ' + JSON.stringify(after && after.attest));
+      const bad = await f.json('POST', '/api/run', { provider: 'claude-cli', model: 'haiku', agentId: 'agent', isTask: true, placed: [], system: 'you are NOVA.',
+        messages: [{ role: 'user', content: 'Just say hi.' }], questId: '../../etc' });
+      A.eq(bad.status, 200, 'a malformed quest id is ignored, never a failed run');
+    } finally { await f.dispose(); }
+  }
   fs.rmSync(fakeRoot, { recursive: true, force: true });
   A.report();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -333,6 +333,21 @@ function makeQuestStore(deps) {
     }).then(() => out);
   }
 
+  // RELEASE a finished run's binding (quest plan Phase 4): the hand-off run is over, so the quest is no longer "in progress".
+  // Only when it is still bound to THAT run — a newer hand-off's binding is never cleared by an older run's end.
+  function releaseRun(id, runId) {
+    let out = false;
+    const rid = String(runId == null ? '' : runId);
+    return durable.update(STORE_KEY, (cur) => {
+      const rec = normalize(cur);
+      const q = rec.quests.find(x => x.id === String(id));
+      if (!q || !rid || q.runId !== rid) return undefined;
+      q.runId = null;
+      out = true;
+      return rec;
+    }).then(() => out);
+  }
+
   // MECHANICAL SWEEP: complete EVERY open quest whose contract matches (type,key). Returns the completed ids.
   //   run → matches contract.key===key OR the bound runId===key (the run finishing 'done' is the done-signal).
   //   prop/fact/artifact → matches contract.key===key (harness proved the capability/fact/deliverable).
@@ -494,7 +509,7 @@ function makeQuestStore(deps) {
 
   return {
     read, list, get, openForAgent,
-    mint, forget, setDisposition, reportCompletion, tickStep, bindRun, completeByContract, stallRun, attest, confirmAttest, dismiss,
+    mint, forget, setDisposition, reportCompletion, tickStep, bindRun, releaseRun, completeByContract, stallRun, attest, confirmAttest, dismiss,
     _durable: durable
   };
 }

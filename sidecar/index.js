@@ -24242,6 +24242,7 @@ async function handleRun(req, res) {
     return res.end(JSON.stringify({ error: e.message }));
   }
   const recipeId = (body && body.recipeId && /^[A-Za-z0-9_-]{1,60}$/.test(String(body.recipeId))) ? String(body.recipeId) : null;   // provenance spine (lane A): the launching recipe (bounded; bad → none, never a crash)
+  const questId = (body && body.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(body.questId))) ? String(body.questId) : '';   // quest plan Phase 4: the quest the Commander handed to this agent (bounded; bad → none)
   // PROJECT-SCOPED SESSION (ref-parity): an anchored session sends its projectRoot; the folder context line
   // is injected ONLY when that root is STILL a standing blessed path grant (isBlessedRoot — the same live check
   // the scanner uses). An un-blessed/revoked/garbage root injects NOTHING: the run must never assert folder
@@ -24628,6 +24629,7 @@ async function handleRun(req, res) {
       // it is never injected as model authority and cannot widen tools/permissions.
       postconditions: body && body.postconditions,
       recipeId,        // provenance spine (lane A): rides to the durable run row so a rating can be attributed
+      questId,         // quest plan Phase 4: the run is bound to the handed quest; its end settles that quest
       // DELIVERABLE ORGANIZATION: the project this run is scoped to rides to the durable run row, so the FILES the
       // run produces can be filed under the thing the Commander was working ON (not just under a runId). Recorded
       // only when the root is STILL blessed — the same proof gate projectLine uses above. An unblessed root files
@@ -24960,6 +24962,12 @@ async function runOnceCore(o) {
     try { o = await applyVoiceTurnRoute(o); } catch (e) { failNote('voiceChat.route', e); }
   }
   const { key, system: rawSystem, agentId = 'agent', signal, runId } = o;
+  /* HAND TO AN AGENT (quest plan Phase 4, 2026-11-23): a quest the Commander handed to this agent is bound to THIS run, so
+     the card shows it in progress and the run's end settles it: a failed run stalls it (stallRun, below, matches the
+     binding), a finished one completes a mechanical contract through its own sweep, and an outcome (attest) quest gets
+     the agent's report as a PROPOSED completion the Commander confirms with one click. The agent never closes it alone. */
+  const handedQuestId = (o.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(o.questId))) ? String(o.questId) : '';
+  if (handedQuestId && runId) questStore.bindRun(handedQuestId, runId, agentId).catch(swallow('quest.bind'));
   let messages = o.messages === undefined ? [] : o.messages;   // let: the attachment references are expanded below, once the root is final
   // LINE WATCH (additive, sweep 2026-09-25): WHICH bay this run works at, and the crate it picked up when the host
   // knows it — so the floor lights the right bay for an agent that crews several (never the oldest crate's bay).
@@ -29098,6 +29106,14 @@ async function runOnceCore(o) {
       const _qOc = leadOutcome();   // a thrown run stalls its quests, never completes them
       if (_qOc.ok) questStore.completeByContract('run', runId, Date.now()).then(completeQuestRecommendationIds).catch(swallow('quest.complete'));
       else questStore.stallRun(runId, _qOc.reason, Date.now()).catch(swallow('quest.stall'));
+      const _hq = (_qOc.ok && handedQuestId) ? questStore.get(handedQuestId) : null;   // Phase 4: the handed outcome quest, still bound to this run
+      const _hqText = result && typeof result.text === 'string' ? result.text.trim() : '';
+      if (_hq && _hq.status === 'open' && _hq.runId === runId) {   // the run is over: propose the outcome, then release the binding (the card never says "working" after the run)
+        const _hqPropose = (_hq.contract && _hq.contract.type === 'attest' && _hqText)
+          ? questStore.attest(handedQuestId, { agentId, runId, evidence: 'Your agent reports: ' + _hqText.slice(0, 1800) }, Date.now()).catch(swallow('quest.handoff.attest'))
+          : Promise.resolve();
+        _hqPropose.then(() => questStore.releaseRun(handedQuestId, runId)).catch(swallow('quest.handoff.release'));
+      }
     } catch (_) {}
     // QUEST V2 §A — the ARTIFACT-contract sweep: a quest keyed to a deliverable completes ONLY when that file
     // provably exists where THIS run's relative paths land (its path object: the project in a project run, the private
