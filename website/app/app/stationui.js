@@ -11144,6 +11144,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return present.find(a => a && a.id === 'agent') || present[0] || null;
   }
   function workshopGrantOn() { const h = heroAgent(); return !!(h && h.workshop); }
+  // the agent a quest is handed to: the one that minted it, else the lead (questOpenSession binds the same one)
+  function questAgentName(q) {
+    const id = (q && q.agentId && String(q.agentId)) || '';
+    const a = (id && Array.isArray(present) ? present.find(x => x && String(x.id) === id) : null) || heroAgent();
+    return String((a && (a.name || a.id)) || 'your agent');
+  }
 
   // §C — the honest "what makes this quest complete", in plain words, per kind. Ledger quests derive it from
   // their real completion contract; the v1 kinds get accurate copy matching each generator's true semantics
@@ -11249,9 +11255,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const ask = 'Help me with this quest: ' + String(q.title || '').trim()
         + (q.desc ? ' — ' + String(q.desc).trim() : '')
         + (cw ? '\n\nIt counts as done when: ' + cw : '');
-      const startsWork = !existing && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
+      // quest plan Phase 4: a ledger quest handed to its agent always starts (a re-hand after a stalled run is the retry),
+      // and the run carries the quest id so the sidecar binds it — the run's end settles the quest, not a guess here.
+      const handed = q.kind === 'ledger' && q.executionMode === 'agent';
+      const startsWork = (!existing || handed) && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
       if (startsWork) {
-        Chat.send(ask);
+        Chat.send(ask, handed ? { questId: q.id } : undefined);
         notify('Quest started — the work is running in its own session.', 'good');
       } else if (Chat.prefill) {
         Chat.prefill(ask + '\n\n');
@@ -11547,6 +11556,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return false; }
   }
 
+  // the own-words goal box (quest plan Phase 2): hidden behind "Not quite" on a guess, open when no goal exists yet
+  function goalBoxHtml(value, behindGuess) {
+    return '<div class="q-ns-own"' + (behindGuess ? ' hidden' : '') + '>'
+      + '<input class="q-ns-goal" maxlength="280" aria-label="Your goal, in your own words" placeholder="the goal, in your own words…" value="' + esc(value || '') + '">'
+      + '<div class="consent-btns q-mt"><button class="consent-btn q-ns-save">SAVE MY GOAL</button>'
+      + (behindGuess ? '<button class="consent-btn deny q-ns-drop">DROP THE GUESS</button>' : '') + '</div></div>';
+  }
   function questRefreshHtml() {
     const QRS = (typeof QuestRefreshStore !== 'undefined') ? QuestRefreshStore : null;
     if (QRS && QRS.sync) { try { QRS.sync(); } catch (_) {} }   // throttled — no-ops the network unless the poll window elapsed
@@ -11561,19 +11577,36 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const unconf = proposed ? ' <span class="q-nstag q-unconf" title="the station inferred this — confirm or correct it">unconfirmed</span>' : '';
       // propose-and-confirm: an inferred star is never silently adopted — the Commander confirms (adopt) or
       // corrects (decline → denylisted, re-inferred next cycle). A Commander-set goal needs no verdict.
+      // "Not quite" opens the own-words box prefilled with the guess (quest plan Phase 2): the Commander corrects it in
+      // their own words rather than only rejecting it; DROP THE GUESS keeps the old decline (re-inferred next cycle).
       const verdictRow = proposed
         ? '<div class="consent-btns q-mt q-ns-verdict">'
           + '<button class="consent-btn q-ns-yes">That’s it ✓</button>'
           + '<button class="consent-btn deny q-ns-no">Not quite</button>'
           + '</div>'
+          + goalBoxHtml(ns.text, true)
+        : '';
+      // the quests planned toward the GUESS (staged server-side, never minted until a verdict) — shown, labelled as such
+      const staged = proposed && s.pendingTitles && s.pendingTitles.length
+        ? '<div class="sub q-ns-staged"><span class="dim">if that’s right, these quests come next:</span>'
+          + s.pendingTitles.map(t => '<div class="q-ns-staged-row">&middot; ' + esc(t) + '</div>').join('') + '</div>'
         : '';
       starHtml = '<div class="q-northstar"><span class="q-ns-eyebrow">NORTH STAR &middot; <span class="q-ns-src">' + esc(srcTag) + '</span>' + unconf + '</span>'
         + '<div class="q-ns-text">&#9670; ' + esc(ns.text) + '</div>'
         + (ns.groundedIn ? '<div class="sub q-ns-why">' + esc(ns.groundedIn) + '</div>' : '')
-        + verdictRow + '</div>';
+        + staged + verdictRow + '</div>';
     } else {
+      // NO GOAL YET: ask for it in the Commander's own words (prefilled with a goal they already stated in the dossier,
+      // never an inference). Saving is the one goal record — the refresh plans toward it at once.
+      let said = '';
+      try {
+        const own = (typeof DossierStore !== 'undefined' && DossierStore.beliefs ? (DossierStore.beliefs('goals') || []) : [])
+          .filter(b => b && String(b.text || '').trim() && (b.weight === 'stated' || b.weight === 'synth'));
+        said = own.length ? String(own[own.length - 1].text).trim() : '';
+      } catch (_) {}
       starHtml = '<div class="q-northstar"><span class="q-ns-eyebrow">NORTH STAR</span>'
-        + '<div class="sub q-ns-text dim">not set yet &mdash; the station learns your long-term goal from your goal arc, dossier, and real activity.</div></div>';
+        + '<div class="sub q-ns-text dim">not set yet &mdash; tell the station the goal you’re working toward and every suggested quest steers by it.</div>'
+        + goalBoxHtml(said, false) + '</div>';
     }
     // LAST OUTCOME — the most recent honest attempt (minted/none/rejected/skipped/error) the refresher recorded.
     const last = s && s.ledger && s.ledger.length ? s.ledger[s.ledger.length - 1] : null;
@@ -11976,7 +12009,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // §C — a GO affordance where a real, openable destination exists (never invents a window): dossier asks →
       // the Commander dossier; work/build → the TASK BOARD; a floor gap → BUILD MODE. Absent target → no button.
       const goDest = questGoDest(q);
-      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="Open where you do this next">' + esc(q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
+      // quest plan Phase 4: an agent's ledger quest is HANDED to that agent by name — its run is bound to the quest
+      const handTo = goDest === 'session' && q.kind === 'ledger' && q.executionMode === 'agent';
+      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + (handTo ? 'Start a run on this quest; it settles the quest when it ends' : 'Open where you do this next') + '"' + (handTo && q.runId ? ' disabled' : '') + '>'
+        + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
       // §C — EVERY open row answers "what do I do next": the honest completion condition in words.
       const cw = q.status !== 'done' ? questCompletesWhen(q) : '';
       const cwHtml = cw ? '<div class="sub q-cw"><span class="q-field-label">OBJECTIVE</span><span class="q-objective-mark" aria-hidden="true">◇</span> ' + esc(cw) + '</div>' : '';
@@ -12007,15 +12043,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const lifeActions = q.kind === 'ledger' && q.status !== 'done' ? '<div class="q-life-quest" data-qid="' + esc(q.id) + '">'
         + '<div class="sub q-owner">' + esc(q.executionMode === 'commander' ? 'YOUR ACTION' : q.executionMode === 'together' ? 'YOU + STARNET' : 'STARNET CAN HELP') + '</div>'
         + (q.whyNow ? '<div class="sub">Why now: ' + esc(q.whyNow) + '</div>' : '')
+        // quest plan Phase 4: the server's own binding — a handed quest in progress, or the hand-off run that stopped
+        + (q.runId && !pend ? '<div class="sub q-handed">&#9203; ' + esc(questAgentName(q)) + ' is working on it &mdash; its run settles this quest.</div>' : '')
+        + (!q.runId && q.stalledReason ? '<div class="sub q-handed q-handed-stalled">The hand-off run stopped (' + esc(q.stalledReason) + '). Hand it over again when you&rsquo;re ready.</div>' : '')
         + (isPaused(q) ? '<div class="sub">' + esc(q.disposition.type === 'later' ? 'Saved for tomorrow' : q.disposition.type === 'too_big' ? 'Needs a smaller step' : 'Blocked') + (q.disposition.reason ? ': ' + esc(q.disposition.reason) : '') + '</div><button class="consent-btn q-quest-disposition" data-action="resume">RESUME</button>'
           : '<details><summary>CHANGE THIS RECOMMENDATION</summary><label>What needs to change?<input id="q-reason-' + esc(q.id) + '" class="q-disposition-reason" value="' + esc(questDrafts.get(q.id)?.reason || '') + '" maxlength="240" placeholder="For example: waiting for a reply, or only 15 minutes available"></label>'
             + '<div class="consent-btns"><button class="consent-btn q-quest-disposition" data-action="later">TOMORROW</button><button class="consent-btn q-quest-disposition" data-action="blocked">BLOCKED</button><button class="consent-btn q-quest-disposition" data-action="too_big">TOO BIG</button></div></details>')
-        + (q.contract && q.contract.type === 'attest' ? '<details><summary>I COMPLETED THIS</summary><label>What happened?<textarea id="q-evidence-' + esc(q.id) + '" class="q-quest-evidence" data-dirty="' + (questDrafts.get(q.id)?.dirty ? '1' : '0') + '" maxlength="2000" placeholder="Describe your action and its result">' + esc(questDrafts.get(q.id)?.evidence || '') + '</textarea></label><button class="consent-btn q-quest-report">RECORD MY RESULT</button></details>' : '')
+        + (q.contract && q.contract.type === 'attest' ? '<div class="q-did-it"><label>Did it? Say what happened &mdash; a line is enough.<textarea id="q-evidence-' + esc(q.id) + '" class="q-quest-evidence" rows="2" data-dirty="' + (questDrafts.get(q.id)?.dirty ? '1' : '0') + '" maxlength="2000" placeholder="e.g. the listing went live at 3pm, 2 views so far">' + esc(questDrafts.get(q.id)?.evidence || '') + '</textarea></label><button class="consent-btn q-quest-report">I DID IT &#10003;</button></div>' : '')
         + '</div>' : '';
       return '<div class="gx-tro q-card ' + (q.status === 'done' ? 'on' : 'off') + (glow ? ' q-celebrate' : '') + '" style="--ci:' + (i || 0) + '">'
         + '<div class="q-card-meta">' + kindHtml + '<span class="q-card-state">' + (q.status === 'done' ? '✓ COMPLETED' : isPaused(q) ? 'SAVED / BLOCKED' : 'AVAILABLE QUEST') + '</span>'
         + (dis ? '<button class="q-dismiss" data-qid="' + esc(q.id) + '" title="Dismiss — the station will never raise this again">&#10005;</button>' : '')
         + '</div>'
+        // quest plan Phase 5: a ledger quest's ✕ asks WHY (one tap = the answer); the reason reaches every later refresh
+        + (dis && q.kind === 'ledger' ? '<div class="q-why-not" data-qid="' + esc(q.id) + '" hidden><span class="sub">Why not? The station learns from your answer.</span><div class="consent-btns">'
+          + '<button class="consent-btn deny q-why" data-reason="wrong_direction">WRONG DIRECTION</button>'
+          + '<button class="consent-btn q-why" data-reason="too_big">TOO BIG</button>'
+          + '<button class="consent-btn q-why" data-reason="already_done">ALREADY DONE</button>'
+          + '<button class="consent-btn q-why" data-reason="not_now">NOT NOW</button></div></div>' : '')
         + '<div class="q-hd"><span class="gl" aria-hidden="true">' + (q.status === 'done' ? '&#9733;' : '&#9671;') + '</span><h3 class="nm">' + esc(q.title) + '</h3></div>'
         + '<div class="sub">' + esc(q.status === 'done' ? ('▸ ' + q.reward) : q.desc) + '</div>'
         + cwHtml + (q.status === 'done' ? '' : rewardHtml) + attestHtml + declineHtml + actionRow + lifeActions + '</div>';
@@ -12047,13 +12092,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : '';
     // Selection is presentation state only. Keep it on the stable window body across background data pokes;
     // if a selected quest completes/disappears, fall back to the first remaining quest in this category.
+    /* NEXT STEPS (quest plan Phase 6): the log leads with the Commander's GOAL PATH only. Station setup, fixes and the
+       questions about you are their own lists one tap over, never mixed into the path. Nothing is dropped: every open
+       quest is in exactly one list, and each list says how many it holds. With no list chosen yet, an empty goal path
+       hands the view to the first list that has something in it, so a new station never opens on a blank page. */
     const categories = [
-      ['all', 'All quests', () => true],
-      ['missions', 'Missions', q => ['ledger', 'work', 'idea'].includes(q.kind)],
-      ['station', 'Station', q => ['station', 'station-gap', 'maintenance'].includes(q.kind)],
+      ['missions', 'Goal path', q => ['ledger', 'work', 'idea'].includes(q.kind)],
+      ['station', 'Station setup', q => ['station', 'station-gap', 'maintenance'].includes(q.kind)],
       ['commander', 'About you', q => q.kind === 'dossier']
     ];
-    const category = categories.find(c => c[0] === body.dataset.questCategory) || categories[0];
+    const category = categories.find(c => c[0] === body.dataset.questCategory)
+      || categories.find(c => open.some(c[2])) || categories[0];
     const listed = open.filter(category[2]);
     const selected = listed.find(q => q.id === body.dataset.questSelected) || listed[0];
     body.dataset.questSelected = selected ? selected.id : '';
@@ -12062,7 +12111,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const journalCount = Number.isFinite(commanderLevel)
       ? '<div class="q-journal-count"><strong>' + commanderLevel + '</strong><span>Commander<br>level</span></div>'
       : '<div class="q-journal-count"><strong>' + open.length + '</strong><span>available quests</span></div>';
-    const filtersHtml = '<nav class="q-filters" aria-label="Quest categories">' + categories.map(c =>
+    const filtersHtml = '<nav class="q-filters" aria-label="Quest lists">' + categories.map(c =>
       '<button class="q-filter" data-category="' + c[0] + '" aria-pressed="' + (c === category) + '">' + c[1]
       + ' <span>' + open.filter(c[2]).length + '</span></button>').join('') + '</nav>';
     const journalHtml = '<div class="q-journal q-open"><nav class="q-mission-list" aria-label="Available quests">'
@@ -12073,15 +12122,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + esc(q.title) + '</span></span><span class="q-mission-arrow" aria-hidden="true">›</span></button>').join('')
       + '</nav><section class="q-briefing q-grid" id="quest-briefing" aria-label="Quest briefing">'
       + (selected ? tro(selected, 0) : '<div class="q-journal-empty"><span aria-hidden="true">◇</span><h3>'
-        + (open.length ? 'No quests in this category' : 'All caught up') + '</h3><p>'
-        + (open.length ? 'Choose another category to find your next action.' : 'Set a direction or refresh your quests when you are ready for what comes next.') + '</p></div>')
+        + (open.length ? (category[0] === 'missions' ? 'No goal steps open' : 'Nothing open in this list') : 'All caught up') + '</h3><p>'
+        + (open.length ? (category[0] === 'missions' ? 'Set or confirm your goal in GOALS, and your next steps toward it land here.' : 'Choose another list to find your next action.') : 'Set a direction or refresh your quests when you are ready for what comes next.') + '</p></div>')
       + '</section></div>';
     const questViews = [
       ['pass', 'PASS', 'Your battle pass: every point comes from real progress on your goals. Tiers give titles and frames only, never tools.'],
-      ['available', 'NOW', 'Your next move, open work, and station quests.'],
+      ['available', 'NEXT STEPS', 'Your next steps toward your goal. Station setup and questions about you are their own lists.'],
       ['goals', 'GOALS', 'Define what you want to achieve long term, then choose a goal to focus on. Its plan breaks the goal into smaller steps.'],
       ['progress', 'PROGRESS', 'Your recorded progress across all goals: planned steps, tracked metrics, and earned achievements.'],
-      ['completed', 'HISTORY', 'Your goals, results, reflections, and changes of direction.']
+      ['completed', 'TROPHIES', 'What you actually got done: every finished quest with its proof, and the chapters of your journey.']
     ];
     body.classList.add('quests-content');
     /* LAZY PANES (the render contract): an open builds only the view on screen. A view is built the first time its tab is
@@ -12117,7 +12166,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           + '</summary>' + inner + '</details>';
       })())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
-      + pane('completed', 'q-journal-history', () => journeyChaptersHtml() + '<div class="gx-tros q-grid q-done">' + (done.map(tro).join('') || '<div class="q-journal-empty"><h3>No completed quests yet</h3><p>Finished quests and their results will appear here.</p></div>') + '</div>')
+      + pane('completed', 'q-journal-history', () => {
+        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own fold below (moved, never dropped).
+        const won = done.filter(categories[0][2]), setup = done.filter(q => !categories[0][2](q));
+        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
+          + (setup.length ? '<details class="q-setup-done"><summary>Station setup done (' + setup.length + ')</summary><div class="gx-tros q-grid q-done">' + setup.map(tro).join('') + '</div></details>' : '')
+          + journeyChaptersHtml();
+      })
       + '</div>';
     // Stable field identities keep a background refresh from transplanting a draft into another chapter.
     body.querySelectorAll('.q-life-goal input, .q-life-goal textarea, .q-life-report textarea, .q-metric input, .q-metric-create input').forEach(el => {
@@ -12531,6 +12586,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (QSS && QSS.dismiss && QSS.dismiss(q));
         if (took) { sfx('click'); rerender('quests', false); }
       };
+      // quest plan Phase 5: a ledger quest's ✕ opens its WHY strip instead of a bare confirm — the answer IS the confirm
+      const whyStrip = Array.from(body.querySelectorAll('.q-why-not')).find(el => el.dataset.qid === b.dataset.qid);
+      if (whyStrip) {
+        b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); whyStrip.hidden = !whyStrip.hidden; sfx('click'); });
+        whyStrip.querySelectorAll('.q-why').forEach(w => w.addEventListener('click', async ev => {
+          ev.stopPropagation();
+          if (!QLS) return;
+          whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = true; });
+          const reason = w.dataset.reason;
+          // NOT NOW is not a dismissal: the quest is saved for tomorrow (the existing disposition), never denylisted
+          const r = reason === 'not_now' ? (QLS.disposition ? await QLS.disposition(b.dataset.qid, 'later', '') : null)
+            : (QLS.dismiss ? await QLS.dismiss(b.dataset.qid, reason) : null);
+          if (r && r.ok) { sfx('click'); notify(reason === 'not_now' ? 'saved for tomorrow' : '◆ noted — the next suggestions take that into account', 'good'); }
+          else { whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = false; }); notify('could not record that', 'bad'); }
+          rerender('quests', false);
+        }));
+        return;
+      }
       if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) {
         // arming shouldn't bubble to the tile; keep restLabel = the ✕ glyph so disarm restores it.
         b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); });
@@ -12632,7 +12705,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       rerender('quests', false);
     }); };
     wireVerdict(nsYes, 'confirm', 'gold');
-    wireVerdict(nsNo, 'decline', 'warn');
+    wireVerdict(body.querySelector('.q-ns-drop'), 'decline', 'warn');
+    // "Not quite" opens the own-words box (prefilled with the guess) instead of only rejecting it (quest plan Phase 2)
+    const ownBox = body.querySelector('.q-ns-own');
+    if (nsNo && ownBox) nsNo.addEventListener('click', ev => {
+      ev.stopPropagation();
+      ownBox.hidden = false;
+      const inp = ownBox.querySelector('.q-ns-goal');
+      if (inp) { inp.focus(); try { inp.select(); } catch (_) {} }
+    });
+    const nsSave = body.querySelector('.q-ns-save');
+    if (nsSave) {
+      const inp = body.querySelector('.q-ns-goal');
+      const save = async ev => {
+        if (ev) ev.stopPropagation();
+        if (typeof QuestRefreshStore === 'undefined' || !QuestRefreshStore.setGoal || !inp) return;
+        const text = String(inp.value || '').trim();
+        if (text.length < 4) { notify('say the goal in a few words', 'warn'); inp.focus(); return; }
+        nsSave.disabled = true;
+        const r = await QuestRefreshStore.setGoal(text);
+        if (r && r.ok) { sfx('click'); notify(r.started ? '◆ goal saved — planning your quests toward it now' : '◆ goal saved — ' + (r.error || 'quests will steer by it'), 'gold'); }
+        else { nsSave.disabled = false; notify('could not save the goal: ' + ((r && r.error) || 'unavailable'), 'bad'); }
+        // no repaint here: setGoal's refetch pokes the log when the north star it shows actually moved (ratchet law)
+      };
+      nsSave.addEventListener('click', save);
+      if (inp) inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); save(ev); } });
+    }
   }
 
   /* ============== lifecycle ============== */

@@ -58,6 +58,8 @@ const QuestRefreshStore = (() => {
       // non-null = the engine is STOPPED until the Commander fixes what `reason` names (sidecar QuestRefresh.paused)
       paused: (j.paused && typeof j.paused === 'object' && String(j.paused.reason || '').trim())
         ? { reason: String(j.paused.reason).trim(), at: Number(j.paused.at) || 0, outcome: String(j.paused.outcome || '') } : null,
+      // the quests planned toward a GUESSED goal: shown labelled as a guess, minted only when the Commander confirms it
+      pendingTitles: Array.isArray(j.pendingTitles) ? j.pendingTitles.map(t => String(t || '').trim()).filter(Boolean).slice(0, 5) : [],
       ledger: ledger
     };
   }
@@ -66,7 +68,7 @@ const QuestRefreshStore = (() => {
   function sigOf(s) {
     const last = s.ledger.length ? s.ledger[s.ledger.length - 1] : null;
     return JSON.stringify([s.northStar && [s.northStar.text, s.northStar.status, s.northStar.source], s.paused && s.paused.at,
-      s.inFlight, s.due, s.dueAt, s.enabled, last && [last.at, last.outcome, last.reason]]);
+      s.inFlight, s.due, s.dueAt, s.enabled, last && [last.at, last.outcome, last.reason], s.pendingTitles]);
   }
   async function refetch() {
     if (inflight) return;
@@ -195,12 +197,38 @@ const QuestRefreshStore = (() => {
     return out;
   }
 
+  /* ---- write: the Commander's goal IN THEIR OWN WORDS (POST /api/quests/refresh/goal — quest plan Phase 2). One goal, one
+     record: the sidecar adopts it as the north star the refresh plans toward, and the SAME words land in the dossier as a
+     stated goals belief, so the browser's goal path (GoalStore reads that belief) is steering by the identical text.
+     The server starts a refresh at once; the store follows it to the end like run(). Returns { ok, started, error }. */
+  async function setGoal(text) {
+    const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (t.length < 4) return { ok: false, started: false, error: 'say the goal in a few words' };
+    let out = { ok: false, started: false, error: 'could not save the goal' };
+    try {
+      const res = await fetch('/api/quests/refresh/goal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
+      const j = await res.json().catch(() => null);
+      out = j && typeof j === 'object' ? { ok: !!j.ok, started: !!j.started, error: j.error || '' } : out;
+    } catch (_) { out = { ok: false, started: false, error: 'could not reach the station' }; }
+    if (out.ok) {
+      try {
+        if (typeof DossierStore !== 'undefined' && DossierStore.upsert) {
+          const known = (DossierStore.beliefs ? (DossierStore.beliefs('goals') || []) : []).some(b => b && nrm(b.text) === nrm(t));
+          if (!known) DossierStore.upsert('goals', { text: t, source: 'commander', weight: 'stated' });
+        }
+      } catch (_) {}
+    }
+    lastFetch = 0; await refetch();
+    if (out.started) watchSettle();
+    return out;
+  }
+
   // init on enter-game: a clean fetch so the first quest-log render already has the status (the tick keeps it fresh).
   function init() { cache = null; lastFetch = 0; running = false; beaten.clear(); refetch(); }
   // a fresh Commander inherits no cached status (mirrors the sibling stores' reset).
   function reset() { cache = null; lastFetch = 0; running = false; watching = false; beaten.clear(); }
 
-  return { init, sync, status, isRunning, run, verdict, reset, _shape: shape };
+  return { init, sync, status, isRunning, run, verdict, setGoal, reset, _shape: shape };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { QuestRefreshStore };
