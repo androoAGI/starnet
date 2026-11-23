@@ -302,3 +302,26 @@ const modelEnv = llm => ({ SKYNET_OPENROUTER_BASE: llm.base, STARNET_OPENROUTER_
 
 module.exports = { HOST, API, IPC, KEYHEX, FAKE_KEY, TREE_PATHS, sleep, git, extractTree, versionOf, makeSandbox, stationEnv, boot, allocatePort,
   probeModel, told, made, requestsFor, lines, resultOf, watchedRun, runNow, fireDigest, findFile, cut, textOf, modelEnv };
+
+/* ───────────────────────────── the page's own verdict on a save ───────────────────────────── */
+
+/* What a tree's PAGE makes of a save document: its frontend/app/save.js, loaded as the page loads it, reading the document
+   from its cache. -> { status: 'ok' | 'none' | 'future' | 'error', version, doc } ('future' = the page refuses the save;
+   'none' = it would start a new game). */
+function pageSaveVerdict(treeDir, doc) {
+  const vm = require('vm');
+  const map = new Map([['starnet.save', JSON.stringify(doc)]]);
+  const storage = { get length() { return map.size; }, key: i => Array.from(map.keys())[i] || null, getItem: k => map.has(String(k)) ? map.get(String(k)) : null,
+    setItem: (k, v) => { map.set(String(k), String(v)); }, removeItem: k => { map.delete(String(k)); } };
+  const Workstreams = require(path.join(treeDir, 'frontend', 'app', 'workstreams.js'));
+  const sandbox = { localStorage: storage, Workstreams, console: { warn() {}, log() {}, error() {} } };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(treeDir, 'frontend', 'app', 'save.js'), 'utf8') + '\n;globalThis.__Save = Save;', sandbox, { filename: 'frontend/app/save.js' });
+  const v = sandbox.__Save.loadStatus();
+  return { status: v.status, version: v.version, doc: v.doc ? JSON.parse(JSON.stringify(v.doc)) : null };
+}
+
+const digest = v => require('crypto').createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+
+Object.assign(module.exports, { pageSaveVerdict, digest });
