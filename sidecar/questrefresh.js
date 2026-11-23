@@ -195,6 +195,10 @@
         lines.push('THE STEP YOU ARE PLANNING NOW: ' + str(ctx.nextStep).trim());
         lines.push('Propose the quests that, completed together, finish this step. The station marks the step done once every quest planned for it is settled, then plans the step after it — so never propose work for later steps yet.');
       }
+    } else if (ctx.northStar && ctx.northStar.source === 'goal' && str(ctx.northStar.text).trim()) {
+      // the Commander SAID this (interview, quest log): it is the goal, never an inference the evidence may revise
+      lines.push('THE COMMANDER\'S GOAL (in their own words — this IS the north star; never override it):');
+      lines.push(str(ctx.northStar.text).trim());
     } else if (ctx.northStar && str(ctx.northStar.text).trim()) {
       lines.push('CURRENT NORTH STAR (inferred previously — keep it unless the evidence below clearly shifted):');
       lines.push(str(ctx.northStar.text).trim());
@@ -413,6 +417,16 @@
     return next;
   }
 
+  /* THE COMMANDER'S OWN WORDS (quest plan Phase 2, 2026-11-23). The goal typed at the end of the interview or in the
+     quest log is adopted as a 'goal' star at once — it is theirs, so there is nothing to confirm. It supersedes a
+     pending guess AND the quests staged for that guess: those were planned toward a direction now replaced. */
+  const STATED_GROUNDING = 'the Commander, in their own words';
+  function setCommanderGoal(state, text, opts) {
+    const t = str(text).replace(/\s+/g, ' ').trim();
+    if (!t) return normalize(state);
+    return Object.assign({}, setNorthStar(state, { text: t, groundedIn: STATED_GROUNDING, source: 'goal' }, opts), { pendingQuests: [] });
+  }
+
   // the EFFECTIVE north star the panel shows + the directive grounds on: a pending PROPOSAL (labelled
   // 'proposed'/unconfirmed) takes visual precedence over the last adopted one, else the adopted star, else null.
   // Truthful telemetry: the status flag is what lets the UI say "unconfirmed" instead of asserting adoption.
@@ -431,6 +445,7 @@
     const text = str(ns && ns.text).trim().slice(0, NORTH_STAR_MAX);
     if (!text) return s;
     const nt = norm(text);
+    if (s.northStar && s.northStar.source === 'goal') return s;                 // the Commander's own goal is never re-guessed
     if (s.northStar && norm(s.northStar.text) === nt) return s;                 // already the adopted star — no proposal
     if (s.declinedNorthStars.indexOf(nt) >= 0) return s;                        // declined forever — never re-propose
     if (s.proposedNorthStar && norm(s.proposedNorthStar.text) === nt) return s; // same proposal already pending — keep it
@@ -472,7 +487,7 @@
 
   return {
     fresh, normalize, decide, progressContext, goalBinding, buildDirective, parse, parseContract, hasEvidence, slateFull,
-    note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
+    note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, setCommanderGoal, STATED_GROUNDING, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
     stageQuests, pendingQuests, clearPendingQuests, drop,
     REFRESH_EVERY_MS, CAUGHT_UP_GAP_MS, MATERIAL_CHANGE_GAP_MS, MAX_MINTS_PER_CYCLE, OPEN_GENERATED_CAP, LEDGER_CAP, DECLINED_NS_CAP, CONTRACT_TYPES,
     _internals: { norm: norm, grabFrom: grabFrom, MIN_FACT_KEY: MIN_FACT_KEY, MAX_STEPS: MAX_STEPS }

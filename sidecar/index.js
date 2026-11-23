@@ -12944,7 +12944,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     }
     // Standalone auxiliary calls bypass runAgentLoop, so the governor admits this one too (REFRESH QUESTS runs past the token
     // ceiling). A manual refresh changes the cadence, not the spending authority; only an explicit budget resume does.
-    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: why === 'manual' ? 'commander' : 'background' });
+    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background' });
     if (blocked) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › SPENDING LIMITS before refreshing quests'
@@ -15155,6 +15155,7 @@ const ROUTES = [
   { m: 'GET', qsplit: '/api/quests/refresh', h: handleQuestsRefreshStatus },   // QUEST V3: north star + refresh ledger + due state
   { m: 'POST', exact: '/api/quests/refresh/run', h: handleQuestsRefreshRun },               // QUEST V3: force a refresh cycle NOW (manual override)
   { m: 'POST', exact: '/api/quests/refresh/northstar', h: handleQuestsRefreshNorthStar },  // QUEST V3: confirm/decline a proposed (inferred) north star
+  { m: 'POST', exact: '/api/quests/refresh/goal', h: handleQuestsRefreshGoal },  // quest plan Phase 2: the Commander's goal in their own words
   // W7 — OPEN the deliverable, don't display its code. Two routes let the Commander RUN/OPEN what an agent built:
   //   POST /api/workshop/open — shell-open a REAL jailed file with the OS default app (interactive user-click only).
   { m: 'POST', exact: '/api/workshop/open', h: handleWorkshopOpen },
@@ -21317,6 +21318,7 @@ function handleQuestsRefreshStatus(req, res) {
     northStar: eff,
     northStarProposed: !!s.proposedNorthStar,
     pendingQuestCount: s.pendingQuests.length,
+    pendingTitles: s.pendingQuests.map(q => q.title),   // the quests staged behind a guessed goal, shown labelled as such (never minted until confirmed)
     lastCycleAt: s.lastCycleAt,
     dueAt: s.lastCycleAt + QuestRefresh.REFRESH_EVERY_MS,
     due: d.fire, why: d.why, binding: d.binding,
@@ -21352,6 +21354,39 @@ async function handleQuestsRefreshNorthStar(req, res) {
   }
   const s = QuestRefresh.normalize(questRefreshState);
   json(200, { ok: true, applied: had, decision: decision, minted: minted, northStar: QuestRefresh.effectiveNorthStar(s), northStarProposed: !!s.proposedNorthStar });
+}
+
+// POST /api/quests/refresh/goal { text } — the Commander's goal IN THEIR OWN WORDS (quest plan Phase 2, 2026-11-23): the
+// end-of-interview card, or the quest log's own-words box (no goal yet, or "Not quite" on a guess). It becomes the
+// adopted north star at once (nothing to confirm — it is theirs), replaces a pending guess (denylisted when the words
+// differ, so it is never re-proposed) together with the quests staged for it, and starts a refresh so the first quests
+// arrive now rather than at the next daily cycle. Honest reply: the star as stored + whether a refresh really started.
+async function handleQuestsRefreshGoal(req, res) {
+  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
+  const text = String((body && body.text) || '').replace(/\s+/g, ' ').trim().slice(0, 280).replace(/[\uD800-\uDBFF]$/, '');   // never half an emoji
+  if (text.length < 4) return json(400, { ok: false, error: 'say the goal in a few words' });
+  const before = QuestRefresh.normalize(questRefreshState);
+  const guess = before.proposedNorthStar;
+  const sameAsGuess = !!(guess && QuestRefresh._internals.norm(guess.text) === QuestRefresh._internals.norm(text));
+  if (guess && !sameAsGuess) questRefreshState = QuestRefresh.declineNorthStar(questRefreshState, { now: Date.now() });
+  questRefreshState = QuestRefresh.setCommanderGoal(questRefreshState, text, { now: Date.now() });
+  persistQuestRefresh();
+  if (guess) {
+    const decided = await recommendationLedger.verdictTarget('northstar', 'pending', sameAsGuess ? 'completed' : 'declined', sameAsGuess ? 'completed' : 'wrong_thing', Date.now()).catch(swallow('recledger.verdict', null));
+    if (decided) await recommendationLedger.outcome(decided.id, { adopted: sameAsGuess }, Date.now()).catch(swallow('recledger.outcome'));
+  }
+  let started = false, why = '';
+  if (process.env.SKYNET_QUEST_REFRESH === '0') why = 'quest refresh is disabled (SKYNET_QUEST_REFRESH=0)';
+  else if (questRefreshingNow) why = 'a refresh cycle is already running';
+  else {
+    questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
+    persistQuestRefresh();
+    questRefreshingNow = true; started = true;
+    runQuestRefreshCycle('goal').catch(swallow('aux.questrefresh.envelope')).finally(() => { questRefreshingNow = false; });
+  }
+  const s = QuestRefresh.normalize(questRefreshState);
+  json(200, { ok: true, northStar: QuestRefresh.effectiveNorthStar(s), started: started, error: started ? undefined : why });
 }
 
 // POST /api/workshop/grant { agentId, on } — record/clear the Commander's "Build things while I'm away" consent

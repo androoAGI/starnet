@@ -11547,6 +11547,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return false; }
   }
 
+  // the own-words goal box (quest plan Phase 2): hidden behind "Not quite" on a guess, open when no goal exists yet
+  function goalBoxHtml(value, behindGuess) {
+    return '<div class="q-ns-own"' + (behindGuess ? ' hidden' : '') + '>'
+      + '<input class="q-ns-goal" maxlength="280" aria-label="Your goal, in your own words" placeholder="the goal, in your own words…" value="' + esc(value || '') + '">'
+      + '<div class="consent-btns q-mt"><button class="consent-btn q-ns-save">SAVE MY GOAL</button>'
+      + (behindGuess ? '<button class="consent-btn deny q-ns-drop">DROP THE GUESS</button>' : '') + '</div></div>';
+  }
   function questRefreshHtml() {
     const QRS = (typeof QuestRefreshStore !== 'undefined') ? QuestRefreshStore : null;
     if (QRS && QRS.sync) { try { QRS.sync(); } catch (_) {} }   // throttled — no-ops the network unless the poll window elapsed
@@ -11561,19 +11568,36 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const unconf = proposed ? ' <span class="q-nstag q-unconf" title="the station inferred this — confirm or correct it">unconfirmed</span>' : '';
       // propose-and-confirm: an inferred star is never silently adopted — the Commander confirms (adopt) or
       // corrects (decline → denylisted, re-inferred next cycle). A Commander-set goal needs no verdict.
+      // "Not quite" opens the own-words box prefilled with the guess (quest plan Phase 2): the Commander corrects it in
+      // their own words rather than only rejecting it; DROP THE GUESS keeps the old decline (re-inferred next cycle).
       const verdictRow = proposed
         ? '<div class="consent-btns q-mt q-ns-verdict">'
           + '<button class="consent-btn q-ns-yes">That’s it ✓</button>'
           + '<button class="consent-btn deny q-ns-no">Not quite</button>'
           + '</div>'
+          + goalBoxHtml(ns.text, true)
+        : '';
+      // the quests planned toward the GUESS (staged server-side, never minted until a verdict) — shown, labelled as such
+      const staged = proposed && s.pendingTitles && s.pendingTitles.length
+        ? '<div class="sub q-ns-staged"><span class="dim">if that’s right, these quests come next:</span>'
+          + s.pendingTitles.map(t => '<div class="q-ns-staged-row">&middot; ' + esc(t) + '</div>').join('') + '</div>'
         : '';
       starHtml = '<div class="q-northstar"><span class="q-ns-eyebrow">NORTH STAR &middot; <span class="q-ns-src">' + esc(srcTag) + '</span>' + unconf + '</span>'
         + '<div class="q-ns-text">&#9670; ' + esc(ns.text) + '</div>'
         + (ns.groundedIn ? '<div class="sub q-ns-why">' + esc(ns.groundedIn) + '</div>' : '')
-        + verdictRow + '</div>';
+        + staged + verdictRow + '</div>';
     } else {
+      // NO GOAL YET: ask for it in the Commander's own words (prefilled with a goal they already stated in the dossier,
+      // never an inference). Saving is the one goal record — the refresh plans toward it at once.
+      let said = '';
+      try {
+        const own = (typeof DossierStore !== 'undefined' && DossierStore.beliefs ? (DossierStore.beliefs('goals') || []) : [])
+          .filter(b => b && String(b.text || '').trim() && (b.weight === 'stated' || b.weight === 'synth'));
+        said = own.length ? String(own[own.length - 1].text).trim() : '';
+      } catch (_) {}
       starHtml = '<div class="q-northstar"><span class="q-ns-eyebrow">NORTH STAR</span>'
-        + '<div class="sub q-ns-text dim">not set yet &mdash; the station learns your long-term goal from your goal arc, dossier, and real activity.</div></div>';
+        + '<div class="sub q-ns-text dim">not set yet &mdash; tell the station the goal you’re working toward and every suggested quest steers by it.</div>'
+        + goalBoxHtml(said, false) + '</div>';
     }
     // LAST OUTCOME — the most recent honest attempt (minted/none/rejected/skipped/error) the refresher recorded.
     const last = s && s.ledger && s.ledger.length ? s.ledger[s.ledger.length - 1] : null;
@@ -12632,7 +12656,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       rerender('quests', false);
     }); };
     wireVerdict(nsYes, 'confirm', 'gold');
-    wireVerdict(nsNo, 'decline', 'warn');
+    wireVerdict(body.querySelector('.q-ns-drop'), 'decline', 'warn');
+    // "Not quite" opens the own-words box (prefilled with the guess) instead of only rejecting it (quest plan Phase 2)
+    const ownBox = body.querySelector('.q-ns-own');
+    if (nsNo && ownBox) nsNo.addEventListener('click', ev => {
+      ev.stopPropagation();
+      ownBox.hidden = false;
+      const inp = ownBox.querySelector('.q-ns-goal');
+      if (inp) { inp.focus(); try { inp.select(); } catch (_) {} }
+    });
+    const nsSave = body.querySelector('.q-ns-save');
+    if (nsSave) {
+      const inp = body.querySelector('.q-ns-goal');
+      const save = async ev => {
+        if (ev) ev.stopPropagation();
+        if (typeof QuestRefreshStore === 'undefined' || !QuestRefreshStore.setGoal || !inp) return;
+        const text = String(inp.value || '').trim();
+        if (text.length < 4) { notify('say the goal in a few words', 'warn'); inp.focus(); return; }
+        nsSave.disabled = true;
+        const r = await QuestRefreshStore.setGoal(text);
+        if (r && r.ok) { sfx('click'); notify(r.started ? '◆ goal saved — planning your quests toward it now' : '◆ goal saved — ' + (r.error || 'quests will steer by it'), 'gold'); }
+        else { nsSave.disabled = false; notify('could not save the goal: ' + ((r && r.error) || 'unavailable'), 'bad'); }
+        rerender('quests', false);
+      };
+      nsSave.addEventListener('click', save);
+      if (inp) inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); save(ev); } });
+    }
   }
 
   /* ============== lifecycle ============== */

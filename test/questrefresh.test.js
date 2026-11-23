@@ -253,4 +253,20 @@ for (const change of [{ id: 'new' }, { text: 'Learn music' }, { milestoneId: 'm2
   A.eq(R.awaitingVerdict(R.declineNorthStar(staged, { now: 2 }), null), false, 'a decline releases the hold');
   A.eq(R.awaitingVerdict(R.fresh(), null), false, 'a fresh state never holds');
 }
+
+// 2026-11-23 — THE GOAL IN THE COMMANDER'S OWN WORDS (quest plan Phase 2): adopted at once, it replaces the guess and the
+// quests staged behind it, no later guess displaces it, and the planner is told it is theirs, not an inference.
+{
+  const staged = R.stageQuests(R.proposeNorthStar(R.fresh(), { text: 'Become a streamer' }, { now: 1 }), [{ title: 'Draft a schedule', contract: { type: 'attest', key: '' } }]);
+  const g = R.setCommanderGoal(staged, '  Grow the   channel to 10k subs ', { now: 5 });
+  A.eq([g.northStar.text, g.northStar.source, g.northStar.status, g.northStar.groundedIn], ['Grow the channel to 10k subs', 'goal', 'adopted', R.STATED_GROUNDING], 'the Commander\'s words are the adopted goal');
+  A.eq([g.proposedNorthStar, g.pendingQuests.length], [null, 0], 'the guess and its staged quests are gone');
+  A.eq(R.setCommanderGoal(g, '   ', { now: 6 }).northStar.text, 'Grow the channel to 10k subs', 'a blank statement never blanks the goal');
+  A.eq(R.proposeNorthStar(g, { text: 'Become a streamer instead' }, { now: 7 }).proposedNorthStar, null, 'a later guess never displaces the Commander\'s own goal');
+  A.ok(R.proposeNorthStar(R.confirmNorthStar(R.proposeNorthStar(R.fresh(), { text: 'A' }, { now: 1 }), { now: 2 }), { text: 'B' }, { now: 3 }).proposedNorthStar, 'a confirmed GUESS can still be revised by a newer guess (unchanged)');
+  const d = R.buildDirective({ northStar: g.northStar });
+  A.ok(/THE COMMANDER'S GOAL \(in their own words[^\n]*\nGrow the channel to 10k subs/.test(d), 'the planner is told the goal is the Commander\'s own');
+  A.ok(!/inferred previously/.test(d), 'never as an inference the evidence may revise');
+  A.ok(/inferred previously/.test(R.buildDirective({ northStar: { text: 'A guess', source: 'model' } })), 'an adopted guess still reads as an inference');
+}
 A.report();

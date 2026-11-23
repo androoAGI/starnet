@@ -266,3 +266,7 @@
 @media (prefers-reduced-motion: reduce) {
   .quests-win .bp-streak.lit .bp-flame, .quests-win .bp-here, .quests-win .bp .bp-claim, .quests-win .bp-claimbar, .quests-win .bp-flash .bp-box { animation: none; }
 }
+/* quest plan Phase 2: the own-words goal box under NORTH STAR + the quests staged behind a guess */
+.gx-quests .q-ns-own input.q-ns-goal { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 8px; }
+.gx-quests .q-ns-staged { margin-top: 6px; }
+.gx-quests .q-ns-staged-row { padding-left: 8px; }

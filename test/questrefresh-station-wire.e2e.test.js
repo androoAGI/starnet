@@ -42,7 +42,9 @@ let input = '';
 process.stdin.on('data', d => { input += d; });
 process.stdin.on('end', () => {
   const quest = /quest master/.test(system + input);
-  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ quest, model: m >= 0 ? args[m + 1] : null }) + '\\n');
+  const at2 = (system + input).indexOf("THE COMMANDER'S GOAL");   // the directive may arrive JSON-escaped on stdin: keep a window, not a line
+  const said = at2 >= 0 ? [null, (system + input).slice(at2, at2 + 220)] : null;
+  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ quest, model: m >= 0 ? args[m + 1] : null, statedGoal: said ? said[1] : null }) + '\\n');
   const text = quest ? ${JSON.stringify(REPLY)} : 'nothing durable.';
   out({ type: 'system', subtype: 'init', apiKeySource: 'none', tools: [] });
   out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
@@ -68,7 +70,8 @@ const COMMON = { HOME: home, USERPROFILE: home, STARNET_CLAUDE_BIN: shim, FAKE_C
 
 // found the station through its real door, pin the Overseer to the Claude sign-in, then seed what a due refresh needs and
 // boot again: the second boot's 3-second look is the seam under test, with the CLI's auth state still unknown.
-async function stationOnClaude(extraEnv) {
+async function stationOnClaude(extraEnv, opts) {
+  opts = opts || {};
   const f = SidecarFixture.create({ prefix: 'sk-qwire-', env: Object.assign({}, COMMON, extraEnv || {}) });
   await f.start();
   const at = Date.now();
@@ -79,8 +82,9 @@ async function stationOnClaude(extraEnv) {
   await f.stop();
   fs.writeFileSync(path.join(f.workspace, '_commander.autonomy.json'), JSON.stringify({ v: 1, posture: { v: 1, initiative: 'propose', reach: 'observe', leashPerDay: 3 }, beliefs: null }));
   fs.writeFileSync(path.join(f.workspace, '_commander.dossier.json'), JSON.stringify({ block: 'COMMANDER DOSSIER\n- Goals: grow the youtube channel to sustainable income' }));
-  fs.writeFileSync(path.join(f.workspace, '_commander.goals.json'), JSON.stringify({ goal: { text: 'Grow the channel to 10k subs', done: 1, total: 4, pct: 25, next: 'publish episode 3' } }));
+  if (!opts.noArc) fs.writeFileSync(path.join(f.workspace, '_commander.goals.json'), JSON.stringify({ goal: { text: 'Grow the channel to 10k subs', done: 1, total: 4, pct: 25, next: 'publish episode 3' } }));
   for (const name of ['_station.questrefresh.json', '_station.questrefresh.json.bak']) fs.rmSync(path.join(f.workspace, name), { force: true });
+  if (opts.refreshState) fs.writeFileSync(path.join(f.workspace, '_station.questrefresh.json'), JSON.stringify({ v: 1, state: opts.refreshState }));
   fs.writeFileSync(logFile, '');
   await f.start();   // deliberately NO auth warm-up: the boot look meets the CLI exactly as a real launch does
   return f;
@@ -121,6 +125,32 @@ async function firstOutcome(f) {
       A.eq([last.outcome, last.blocked], ['skipped', true], 'a missing sign-in is a blocked skip: ' + JSON.stringify(last));
       A.ok(s.paused && /claude/i.test(s.paused.reason), 'GET /api/quests/refresh names the pause: ' + JSON.stringify(s.paused));
       A.eq(calls().filter(c => c.quest).length, 0, 'and no planning call was made');
+    } finally { await f.dispose(); }
+  }
+  // 3. THE GOAL IN THE COMMANDER'S OWN WORDS (quest plan Phase 2): a station with no goal arc holds a GUESSED goal and the
+  //    quests staged behind it. The Commander types their own goal: it is adopted at once, the guess and its staged quests
+  //    go, and a refresh starts that plans toward those exact words and mints its quest.
+  {
+    const now = Date.now();
+    const guess = { text: 'Become a full-time streamer', groundedIn: 'inferred from the dossier + recent activity', at: now - 60000, source: 'model', status: 'proposed' };
+    const f = await stationOnClaude({}, { noArc: true, refreshState: { v: 1, northStar: null, proposedNorthStar: guess,
+      pendingQuests: [{ title: 'Draft a streaming schedule', desc: 'plan', reward: 'a plan', contract: { type: 'attest', key: '' }, steps: [], executionMode: 'commander', whyNow: '', groundedIn: '' }],
+      declinedNorthStars: [], lastCycleAt: now, lastMintAt: 0, contextKey: '', ledger: [] } });
+    try {
+      const before = await (await f.request('/api/quests/refresh')).json();
+      A.eq([before.northStarProposed, before.pendingTitles], [true, ['Draft a streaming schedule']], 'the guess and the quest staged behind it are visible before the Commander speaks');
+      const r = await f.json('POST', '/api/quests/refresh/goal', { text: 'Grow the channel to 10k subs' });
+      A.eq(r.status, 200, 'POST /api/quests/refresh/goal answers 200');
+      A.eq(r.body && r.body.northStar && [r.body.northStar.text, r.body.northStar.source, r.body.northStar.status], ['Grow the channel to 10k subs', 'goal', 'adopted'], 'the goal is adopted as the Commander\'s own: ' + JSON.stringify(r.body));
+      A.eq(r.body && r.body.started, true, 'and a refresh started at once');
+      const s = await firstOutcome(f);
+      A.eq([s.northStarProposed, s.pendingQuestCount], [false, 0], 'the guess and its staged quests are gone');
+      const q = calls().filter(c => c.quest);
+      A.eq(q.length, 1, 'one planning call');
+      A.ok(/^THE COMMANDER'S GOAL \(in their own words[^]*Grow the channel to 10k subs/.test((q[0] && q[0].statedGoal) || ''), 'the planner was told the Commander\'s goal in their own words: ' + (q[0] && q[0].statedGoal));
+      A.ok(s.ledger.some(e => e.outcome === 'minted'), 'the first quest was minted toward it: ' + JSON.stringify(s.ledger.slice(-2)));
+      const bad = await f.json('POST', '/api/quests/refresh/goal', { text: ' x ' });
+      A.eq(bad.status, 400, 'a goal of a word or less is refused');
     } finally { await f.dispose(); }
   }
   fs.rmSync(fakeRoot, { recursive: true, force: true });
