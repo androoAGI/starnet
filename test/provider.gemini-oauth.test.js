@@ -236,7 +236,7 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
   // REVIEW 11-23 #2 #4 #5: the host asks Google's verdict on a FINISHED sign-in before the tokens replace anything,
   // for the primary sign-in AND an added account; a 401/408/429/network failure is not a verdict on the account.
   {
-    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'sidecar', 'index.js'), 'utf8');
+    const src = require('./helpers/source.js').readSidecarSource();
     const re = src.match(/const GEMINI_REFUSAL_RE = (\/.+\/);/);
     const fn = src.match(/async function geminiCheckSignIn\(tokens, label\) \{[\s\S]*?\n\}\n/);
     A.ok(re && fn, 'the sign-in verdict lives in one place (geminiCheckSignIn)');

@@ -53,7 +53,7 @@ A.ok(/const urls = kimiRegion\.oauthUrls\(region\);[\s\S]{0,200}deviceUrl: urls\
 A.ok(!/auth\.kimi\.com\/api\/oauth/.test(src), 'no hard-coded kimi.com OAuth URL is left in index.js');
 A.ok(/const region = id === 'kimi' \? kimiRegion\.regionOfTokens\(tokens\) : '';/.test(src), 'the primary entry boots in its stored credential\'s region');
 A.ok(/entry\.region = pid === 'kimi' \? kimiRegion\.regionOfTokens\(tokens\) : '';/.test(src), 'each extra account boots in its OWN stored region');
-A.ok(/pending\.region \? \{ region: pending\.region \} : \{\}\);\s*if \(pending\.region\) \{ entry\.region = pending\.region; entry\.auth = auth; \}/.test(src), 'a completed primary sign-in stamps its region on the credential and adopts its auth host');
+A.ok(/let signedIn = Object\.assign\(\{\}, poll, [^\n]*pending\.region \? \{ region: pending\.region \} : \{\}\);[\s\S]{0,800}?entry\.tokens = signedIn;\s*if \(pending\.region\) \{ entry\.region = pending\.region; entry\.auth = auth; \}/.test(src), 'a completed primary sign-in stamps its region on the credential and adopts its auth host');
 A.ok(/tokens = Object\.assign\(\{\}, poll, \{ device_id: p\.deviceId \}, p\.region \? \{ region: p\.region \} : \{\}\);/.test(src), 'a completed extra-account sign-in stamps its region too');
 A.ok(/if \(opts && normalizeProvider\(opts\.provider\) === 'kimi'\) \{\s*opts = Object\.assign\(\{\}, opts, \{ baseUrl: kimiRegion\.resolveBaseUrl\(opts\.kimiRegion \|\| kimiPrimaryRegion\(\), opts\.baseUrl\) \}\);/.test(src),
   'selectProvider resolves EVERY kimi adapter\'s base from its sign-in region');
