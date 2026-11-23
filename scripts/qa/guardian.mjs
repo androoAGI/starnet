@@ -573,7 +573,10 @@ if (INVOKED_DIRECTLY) {
     // Reset the pinned checkout to the target trunk head, clean of any prior cycle's spew.
     const reset = git(['reset', '--hard', sha], PIN_DIR);
     if (reset.code !== 0) return { ok: false, reason: 'git reset --hard ' + shortSha(sha) + ' failed: ' + (reset.err || reset.out) };
-    git(['clean', '-fd', '.bugloops', '.uishots', '.uishots-x', '.uigolden', '.uiaudit'], PIN_DIR); // best-effort scrub of gate artifacts
+    // -x: every one of these is a gitignored OUTPUT folder, and without it git clean leaves ignored files alone. A cycle whose golden or
+    // journeys step never got as far as writing its report then copied the PREVIOUS cycle's report and failure shots into its
+    // bundle (10-30: ten "flagged frames" from a report older than the cycle). The reviewed baseline is committed (scripts/goldens.json).
+    git(['clean', '-fdx', '.bugloops', '.uishots', '.uishots-x', '.uigolden', '.uiaudit', '.uijourneys'], PIN_DIR); // best-effort scrub of gate artifacts
     log('refreshing pinned dependencies...');
     const inst = spawnSync(npmCmd, ['install', '--no-audit', '--no-fund'], { cwd: PIN_DIR, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' });
     if ((inst.status == null ? 1 : inst.status) !== 0) return { ok: false, reason: 'npm install in pinned checkout failed: ' + str(inst.stderr).slice(-400) };

@@ -1,0 +1,16 @@
+{
+  "why": "The gate's own proof. 0.15.4 broke these for a station last run on 0.15.0 (the 2026-11-20 update audit: B1 the fenced Full Access agent, B3 the model change that strips routine grants, S1 the old receipt that pauses every routine). Pointed at that pair of RELEASES the gate must find every one, or it is not a gate.",
+  "from": "v0.15.0",
+  "to": "v0.15.4",
+  "broke": [
+    "full-access-reach/watched-read-outside",
+    "full-access-reach/watched-write-outside",
+    "full-access-reach/watched-shell-drive-path",
+    "full-access-reach/routine-read-outside",
+    "full-access-reach/routine-write-outside",
+    "full-access-reach/routine-shell-drive-path",
+    "routine-grants/granted-routine-runs-after-model-change",
+    "routine-grants/script-routine-runs-after-model-change",
+    "unsettled-receipt/routine-runs"
+  ]
+}
