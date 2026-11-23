@@ -162,5 +162,19 @@ const floor = () => ({ floor: geometry({ maxIter: 2 }, AFTER), entry: { agentId:
     const begin = index.slice(index.indexOf('runJournal.begin({'), index.indexOf('runJournal.checkpoint(runId, { phase: \'initial\''));
     for (const field of ['lineId:', 'dockId:', 'workitemId:', 'lineJobId:']) A.ok(begin.includes(field), 'the run journal\'s BEGIN names ' + field.slice(0, -1));
   }
+  /* ---- 7. THE WORKFLOWS WINDOW says it (the window's own code over the booted record) ---- */
+  {
+    const { openWindow } = require('./helpers/workflows-window.js');
+    const win = openWindow({ present: [{ id: 'drafter', name: 'Drafter' }, { id: 'reviewer', name: 'Reviewer' }] });
+    const base = { id: 'job-dddddddddddd', line: 'L1', text: 'write a post', streamId: 's1', status: 'running', outcome: 'running', startedAt: 10, entry: 'sample' };
+    const cut = J.normalizeAll(J.boot(J.normalizeAll({ jobs: [Object.assign({}, base, { stages: [
+      { runId: 'run-1', agentId: 'drafter', dockId: 'p2', name: 'Drafter', entry: true, state: 'done', at: 11, endedAt: 12, outcome: 'succeeded', usd: 0.25 },
+      { runId: 'run-2', agentId: 'reviewer', dockId: 'p3', name: 'Reviewer', state: 'running', at: 13 }] })] }), 99).state).jobs[0];
+    const said = win.page(cut);
+    A.ok(/INTERRUPTED 2 steps/.test(said) && said.includes('The station stopped while Reviewer was working on this job'), 'the job page names the stage the station stopped in and counts both steps: ' + said.slice(0, 160));
+    A.ok(/1 · DRAFTER/i.test(said) && /2 · REVIEWER was interrupted/i.test(said), 'and lists the step that ran and the one that was cut');
+    const legacy = J.boot(J.normalizeAll({ jobs: [base] }), 99).state.jobs[0];
+    A.ok(/INTERRUPTED 0 steps/.test(win.page(legacy)) && win.page(legacy).includes('The station stopped while this job was out'), 'a record with no ledger reads as it always did');
+  }
   A.report('line-jobs.stage-ledger');
 })().catch(error => { console.error(error && error.stack || error); process.exitCode = 1; });
