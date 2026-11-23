@@ -296,7 +296,7 @@ async function postLoop(kind, opts) {
 
   // ================================ 5. EVERY UP-FRONT REFUSAL NAMES ITS CODE ================================
   const REFUSAL_NAMES = ['emit', 'agentId', 'runId', 'trigger', 'model', 'runStartExtra', 'o', 'e', 'scan', 'concurrencyGate', 'refusal', 'agentModelBlocker',
-    'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'RunTable'];
+    'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere', 'RunTable'];
   // run-table S2: each refusal is ONE refuse({...}) call through runOnceCore's own refuse() (RunTable.refuseRun over the run's chain), so
   // the site is sliced as that call, from its marker to its balanced close, and run with the declaration and the REAL sidecar/run-table.js
   const REFUSE_DECL = (CORE.match(/^\s*const refuse = \(r, startModel\) => [^\n]*$/m) || [''])[0];
@@ -321,6 +321,7 @@ async function postLoop(kind, opts) {
     const sc = Object.assign({ agentId: 'agent', runId: 'r-ref', trigger: 'directive', model: 'm', runStartExtra: {}, o: { noAgent: false }, e: new Error('boom'),
       scan: { error: 'blocked: the script output carried an instruction' }, concurrencyGate: { max: () => 4 }, refusal: null, agentModelBlocker: 'Model unavailable for agent chat',
       imageBlocker: 'Image task blocked: this agent has no STUDIO.', ref: 'weekly-digest', saved: null, providerId: 'grok', oauthLabel: () => 'Grok (xAI)',
+      signInWhere: (pid, account) => ' · ' + pid + ' account ' + (account ? account : 1),   // a sign-in refusal names its account (index.js signInWhere)
       RunTable: require('../sidecar/run-table.js') }, scope || {});
     sc.emit = stationSink((n, p) => out.push([n, p]));
     try { new Function(...REFUSAL_NAMES, REFUSE_DECL + '\n' + call)(...REFUSAL_NAMES.map(k => sc[k])); }

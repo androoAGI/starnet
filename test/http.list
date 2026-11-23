@@ -302,6 +302,7 @@ test/claude-cli-compact-tools.e2e.test.js
 test/prompt-on-demand.e2e.test.js
 test/byok-linked-credit.e2e.test.js
 test/managed-run-cap.e2e.test.js
+test/managed-no-output-free.e2e.test.js
 test/managed-credit-refusal.e2e.test.js
 test/workflow-project.e2e.test.js
 test/workflow-project-multibay.e2e.test.js
@@ -314,6 +315,7 @@ test/remote.e2e.test.js
 test/remote.relay.e2e.test.js
 test/subscription-stacking.e2e.test.js
 test/subscription-stacking-oauth.e2e.test.js
+test/signin-account-states.e2e.test.js
 test/signin-seatbelt.e2e.test.js
 test/governor.every-call.test.js
 test/apps.http.test.js

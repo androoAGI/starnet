@@ -46,26 +46,28 @@ const KEYS = { 'sk-ant-api03-good': 200, 'sk-ant-api03-empty': 200, 'sk-ant-usr-
   try {
     await fixture.start();
     const check = (key, at) => fixture.json('POST', '/api/providers/validate', { provider: 'anthropic', key, baseUrl: at || baseUrl });
+    // #190: every failed check ends with the URL it asked and where the base URL came from; the verdict's own words are unchanged
+    const asked = ' · asked ' + baseUrl + '/models (base URL sent with this check)';
 
     const refused = await check('sk-ant-usr-refused');
     A.eq(refused.status, 200, 'validate answers 200 with a verdict');
     A.eq(refused.body.credentialVerified, false, 'a 401 key is not verified');
     A.eq(refused.body.status, 401, 'the provider status rides the answer');
-    A.eq(refused.body.error, 'provider rejected this key (HTTP 401)', 'a 401 from /v1/models reads as a rejected key (got ' + JSON.stringify(refused.body.error) + ')');
+    A.eq(refused.body.error, 'provider rejected this key (HTTP 401)' + asked, 'a 401 from /v1/models reads as a rejected key (got ' + JSON.stringify(refused.body.error) + ')');
     A.ok(String(refused.body.error || '').indexOf('no usable models') < 0, 'never "no usable models" for a key the provider refused');
     A.eq(refused.body.reachable, true, 'the endpoint answered, so it is reachable');
 
     const scoped = await check('sk-ant-api03-scoped');
-    A.eq(scoped.body.error, 'provider rejected this key (HTTP 403)', 'a 403 reads as a rejected key too');
+    A.eq(scoped.body.error, 'provider rejected this key (HTTP 403)' + asked, 'a 403 reads as a rejected key too');
 
     const empty = await check('sk-ant-api03-empty');
     A.eq(empty.body.credentialVerified, false, 'an accepted key with no models is still not verified');
-    A.eq(empty.body.error, 'provider returned no usable models for this key', 'an accepted key with an EMPTY catalog keeps the old (true) line');
+    A.eq(empty.body.error, 'provider returned no usable models for this key' + asked, 'an accepted key with an EMPTY catalog keeps the old (true) line');
 
     const busy = await check('sk-ant-api03-busy');
     A.eq(busy.body.credentialVerified, false, 'a 529 model list is not a verified key');
     A.eq(busy.body.status, 529, 'and carries the status');
-    A.eq(busy.body.error, "the provider's model list answered HTTP 529", 'a non-refusal status names the model list answer (got ' + JSON.stringify(busy.body.error) + ')');
+    A.eq(busy.body.error, "the provider's model list answered HTTP 529" + asked, 'a non-refusal status names the model list answer (got ' + JSON.stringify(busy.body.error) + ')');
     A.ok(String(busy.body.error || '').indexOf('credential probe') < 0, 'never "credential probe": no credential probe ran on this path');
 
     const unreached = await check('sk-ant-api03-good', deadBaseUrl);

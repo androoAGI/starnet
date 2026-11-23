@@ -185,6 +185,7 @@ test/edgetts-clock-skew.test.js
 test/desktop-voice-bundle.test.js
 test/transcript.compaction.e2e.test.js
 test/provider.anthropic.test.js
+test/anthropic-sdk-base-url.test.js
 test/provider-wire-json.test.js
 test/provider.anthropic.thinking-binding.test.js
 test/provider.claude-cli.test.js
@@ -198,6 +199,8 @@ test/claude-cli-cache-keepers.test.js
 test/claude-cli-replay-ledger.test.js
 test/claude-cli-lifecycle.test.js
 test/provider-accounts.test.js
+test/signin-accounts.invariant.test.js
+test/signin-error-names-account.test.js
 test/claude-cli-login.test.js
 test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
@@ -229,6 +232,7 @@ test/credits.test.js
 test/managed-credit-held.test.js
 test/credits-link.test.js
 test/credits-store-recovery.test.js
+test/credits-topup-shows.test.js
 test/friendlyerror.test.js
 test/friendlyerror-codes.test.js
 test/stop-reason.test.js
