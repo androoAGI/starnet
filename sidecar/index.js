@@ -6678,7 +6678,7 @@ function saveAccountTokens(entry, obj) {
 // A fresh access token for one extra account (force = the server said the token is dead: refresh regardless).
 async function ensureAccountAccessToken(entry, force, staleToken) {
   if (!entry.tokens || !entry.tokens.access_token) {
-    const e = new Error('This ' + oauthLabel(entry.pid) + ' account is not signed in — sign it in again in Settings → PROVIDERS.');
+    const e = new Error('This ' + oauthLabel(entry.pid) + ' account (' + accountLabelOf(entry.pid, entry.id) + ') is not signed in — sign it in again in Settings → PROVIDERS.');
     e.code = entry.pid + '_not_connected'; e.reloginRequired = true; throw e;
   }
   if (staleToken && entry.tokens.access_token !== staleToken) return entry.tokens.access_token;
@@ -6703,6 +6703,8 @@ async function ensureAccountAccessToken(entry, force, staleToken) {
       if (superseded()) return gone();
       const marker = codexAuthState.deadMarkerFromError(e, new Date().toISOString());
       if (marker) { entry.authDead = marker; entry.tokens = codexAuthState.withDeadMarker(entry.tokens, marker); saveAccountTokens(entry, entry.tokens); }
+      // the stored marker keeps the provider's own words; the error a run reads says WHICH account could not be renewed
+      if (e && typeof e.message === 'string') e.message += signInWhere(entry.pid, entry.id, signInServiceOf(entry.pid, entry.region));
       throw e;
     }
     if (superseded()) return gone();
@@ -17282,7 +17284,8 @@ async function handleCredits(req, res) {
      request. Every other read keeps the 404 contract (no STORE surface) its callers and tests are built on. The self-heal
      above has already run either way. */
   const probe = /(?:\?|&)probe=1(?:&|$)/.test(String(req && req.url || ''));
-  if (!credits.configured()) { res.writeHead(probe ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ configured: false })); }
+  // linkSaved (#182): a link this station still holds while its credits are not live (true only then) keeps UNLINK on the page
+  if (!credits.configured()) { res.writeHead(probe ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(Object.assign({ configured: false }, (!CREDITS_URL && creditsLink.hasSaved()) ? { linkSaved: true } : {}))); }
   const summaryOnly = /(?:\?|&)history=0(?:&|$)/.test(String(req && req.url || ''));
   // History is display-only. Start it beside the authoritative balance read so a slow activity endpoint cannot
   // double the STORE wait; the creator/WAKE summary path skips it entirely.
@@ -17325,6 +17328,10 @@ async function handleCredits(req, res) {
     balanceObservedAt: snap.observedAt || null,
     balanceStatus: snap.authStatus === 'valid' && typeof snap.observedBalanceUsd === 'number'
       ? (snap.observedBalanceUsd > 0 ? 'funded' : 'zero') : 'unavailable',
+    // #182: the cloud admits a call against balance − what its open calls hold. When it reports that sum the STORE
+    // can say why a funded account is refused ("$X held by calls still open"). null: this cloud does not report it.
+    heldUsd: snap.cloudHeldUsd == null ? null : snap.cloudHeldUsd,
+    availableUsd: snap.cloudAvailableUsd == null ? null : snap.cloudAvailableUsd,
     purchaseUrl: snap.purchaseUrl,           // external link the STORE opens; this app renders no payment form
     perRun: effectiveCaps.perRun,            // the user's per-run cap (0 = none chosen); > 0 is the reservation a run holds
     managedRunDefaultUsd: MANAGED_PER_RUN_DEFAULT > 0 ? MANAGED_PER_RUN_DEFAULT : null,   // #53: reserved (clamped to the balance) while perRun is 0
@@ -26686,7 +26693,7 @@ async function runOnceCore(o) {
     let codexToken;
     try { codexToken = await ensureCodexAccessToken(); }
     catch (e) {
-      refuse({ transient: !(e && e.reloginRequired), message: 'ChatGPT sign-in needed: ' + ((e && e.message) || e), failureCode: 'auth' });
+      refuse({ transient: !(e && e.reloginRequired), message: 'ChatGPT sign-in needed: ' + ((e && e.message) || e) + signInWhere('codex', ''), failureCode: 'auth' });
       return;
     }
     provider = selectProvider({ provider: providerId, fetch: globalThis.fetch, token: codexToken, renewToken: forceRefreshCodexAccessToken, baseUrl, reasoningEffort });
@@ -26697,7 +26704,7 @@ async function runOnceCore(o) {
     let oauthToken;
     try { oauthToken = await ensureOAuthAccessToken(providerId); }
     catch (e) {
-      refuse({ transient: !(e && e.reloginRequired), message: oauthLabel(providerId) + ' sign-in needed: ' + ((e && e.message) || e), failureCode: 'auth' });
+      refuse({ transient: !(e && e.reloginRequired), message: oauthLabel(providerId) + ' sign-in needed: ' + ((e && e.message) || e) + signInWhere(providerId, ''), failureCode: 'auth' });
       return;
     }
     provider = selectProvider({ provider: providerId, fetch: globalThis.fetch, token: oauthToken, headers: oauthInferenceHeaders(providerId), baseUrl, reasoningEffort });
@@ -31590,7 +31597,7 @@ async function handleCodexStart(req, res) {
     const d = await codexAuth.startDeviceLogin({ fetch: globalThis.fetch });
     json(200, { user_code: d.user_code, verification_uri: d.verification_uri, device_auth_id: d.device_auth_id, interval: d.interval, expires_in: d.expires_in });
   } catch (e) {
-    json(502, { error: (e && e.message) || 'failed to start ChatGPT sign-in', code: (e && e.code) || 'device_code_request_failed' });
+    json(502, { error: ((e && e.message) || 'failed to start ChatGPT sign-in') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_request_failed' });
   }
 }
 
@@ -31612,7 +31619,7 @@ async function handleCodexPoll(req, res) {
     await settleAccountChecks('codex', [''], 4000);   // R3: the page's next read already carries the provider's answer
     json(200, { status: 'connected', state: accountRows('codex')[0].state });
   } catch (e) {
-    json(502, { status: 'error', error: (e && e.message) || 'ChatGPT sign-in failed', code: (e && e.code) || 'device_code_poll_error' });
+    json(502, { status: 'error', error: ((e && e.message) || 'ChatGPT sign-in failed') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_poll_error' });
   }
 }
 
@@ -31753,6 +31760,21 @@ function noteKeyCheckFailure(route, id, result, candidate) {
 function accountLabelOf(pid, account) {
   const at = account ? providerAccounts.list(pid).findIndex(a => a.id === String(account)) : -1;
   return 'account ' + (account ? (at >= 0 ? at + 2 : '(removed)') : 1);
+}
+/* EVERY SIGN-IN ERROR NAMES THE ACCOUNT IT WAS FOR (#193). "Token exchange returned status 403." and "ChatGPT sign-in
+   needed: Codex token refresh failed" named neither which of up to eight sign-ins failed nor which service refused, so a
+   Commander with two accounts could not tell which to sign in again. signInWhere(pid, account, url): the provider, the
+   account by its Settings number (null = an account being added, which has none yet) and the host that was asked. Never
+   an email: these words reach the run's error, the log and a channel. */
+function signInWhere(pid, account, url) {
+  const host = (/^[a-z][a-z0-9+.-]*:\/\/([^/?#@]+@)?([^/?#]+)/i.exec(String(url || '')) || [])[2] || '';
+  return ' · ' + oauthLabel(pid) + ' ' + (account == null ? 'new account' : accountLabelOf(pid, account)) + (host ? ' · asked ' + host : '');
+}
+// the sign-in service a provider's device sign-in and token renewal ask
+function signInServiceOf(pid, region) {
+  if (pid === 'codex') return codexAuth.CODEX_ISSUER;
+  const cfg = oauthDeviceConfig(pid, '', region);
+  return (cfg && cfg.tokenUrl) || '';
 }
 function checkedWhere(id, o) {
   const label = providerLabelOf(id);
@@ -32012,7 +32034,7 @@ async function handleOAuthStart(req, res, id) {
     json(200, Object.assign({ login_id, device_auth_id: login_id, user_code: d.user_code, verification_uri: d.verification_uri, verification_uri_complete: d.verification_uri_complete, interval: d.interval, expires_in: d.expires_in },
       pick.region ? { region: pick.region } : {}));
   } catch (e) {
-    json(502, { error: (e && e.message) || ('failed to start ' + oauthLabel(id) + ' sign-in'), code: (e && e.code) || 'device_code_request_failed' });
+    json(502, { error: ((e && e.message) || ('failed to start ' + oauthLabel(id) + ' sign-in')) + signInWhere(id, '', signInServiceOf(id, pick.region)), code: (e && e.code) || 'device_code_request_failed' });
   }
 }
 
@@ -32044,7 +32066,7 @@ async function handleOAuthPoll(req, res, id) {
     json(200, { status: 'connected', state: accountRows(id)[0].state });
   } catch (e) {
     entry.pending.delete(login_id);
-    json(502, { status: 'error', error: (e && e.message) || (oauthLabel(id) + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
+    json(502, { status: 'error', error: ((e && e.message) || (oauthLabel(id) + ' sign-in failed')) + signInWhere(id, '', signInServiceOf(id, pending.region)), code: (e && e.code) || 'device_code_poll_error' });
   }
 }
 
@@ -32151,7 +32173,7 @@ async function handleOAuthAccounts(req, res, pid, verb) {
         }
       } catch (e) {
         accountLogins.delete(id);
-        return json(502, { status: 'error', error: (e && e.message) || (label + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
+        return json(502, { status: 'error', error: ((e && e.message) || (label + ' sign-in failed')) + signInWhere(pid, p.account || null, signInServiceOf(pid, p.region)), code: (e && e.code) || 'device_code_poll_error' });
       }
       accountLogins.delete(id);
       // R1 (#193): the same account a second time adds no usage. Refused before anything is stored: a new account gets

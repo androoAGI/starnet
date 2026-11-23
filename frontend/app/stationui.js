@@ -7084,6 +7084,54 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (_creditsLinkPoll) { clearInterval(_creditsLinkPoll); _creditsLinkPoll = null; }
   }
 
+  /* #182 A TOP-UP SHOWS BY ITSELF. Adding credits happens in the browser, and when the Commander came back the STORE
+     still showed the balance it had read before: nothing re-read it, the provider card and the model dock kept their own
+     older answer, and the only way to see the payment was ↻ REFRESH (which repainted the STORE alone). After ＋ ADD
+     CREDITS or MANAGE PLAN the station now watches its own balance: a fresh read every few seconds until the balance
+     changes or the watch runs out, then every surface that shows it is told. The watch outlives a SETTINGS repaint (it
+     is not the STORE's DOM), reads through the same /api/credits the STORE uses (the sidecar re-reads the cloud on
+     each), and stops on unlink. Nothing here claims a payment arrived: it reports the balance the cloud reports. */
+  const TOPUP_WATCH_EVERY_MS = 5000, TOPUP_WATCH_FOR_MS = 15 * 60 * 1000;
+  let _topupWatch = null;   // { from, until, timer, busy }
+  function topupWatching() { return !!_topupWatch; }
+  function stopTopupWatch() { if (_topupWatch) { clearTimeout(_topupWatch.timer); _topupWatch = null; } }
+  // every surface that paints the balance or "no credits": the STORE and its provider card (a SETTINGS repaint), the
+  // model dock and the key call-to-action. One place, so ↻ REFRESH and the watch can not drift apart.
+  function creditsChanged() {
+    forgetCreditsReads();
+    return Promise.resolve(typeof refreshCreditsProvider === 'function' ? refreshCreditsProvider() : null).catch(() => null).then(() => {
+      if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
+      if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
+      scheduleSettingsRepaint();
+    });
+  }
+  function startTopupWatch(fromUsd) {
+    stopTopupWatch();
+    const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: Date.now() + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
+    const tick = () => {
+      if (_topupWatch !== watch) return;
+      if (Date.now() > watch.until) { stopTopupWatch(); scheduleSettingsRepaint(); return; }
+      watch.busy = true;
+      Harness.api.get('/api/credits?history=0', { timeoutMs: 20000 }).then(j => {
+        if (_topupWatch !== watch) return;
+        const now = (j && j.configured && typeof j.balanceUsd === 'number' && isFinite(j.balanceUsd)) ? j.balanceUsd : null;
+        if (j && j.configured === false) { stopTopupWatch(); return; }   // unlinked or revoked meanwhile: nothing to watch
+        if (now == null) return;                                         // the cloud did not answer this time: keep watching
+        if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
+        if (Math.abs(now - watch.from) < 0.000001) return;
+        stopTopupWatch();
+        if (typeof notify === 'function') notify(now > watch.from
+          ? '✓ credits added — your balance is now ' + fmtUsd(now)
+          : 'your StarNet balance is now ' + fmtUsd(now), 'good');
+        return creditsChanged();
+      }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
+        watch.busy = false;
+        if (_topupWatch === watch) watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
+      });
+    };
+    watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
+  }
+
   function wireCredits(body) {
     const host = body.querySelector('#credits-store');
     if (!host) return;
@@ -7097,6 +7145,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     host.innerHTML = '<p class="set-about" role="status">Checking your account connection…</p>';
     let statusAnswered = false;   // #182: a station with no link answers 404 at once, so a status read that never answered means one may be saved
+    let linkOnFile = false;       // ...and a status that DID answer "not configured" while the station still holds a link says so (linkSaved)
     // /api/credits 404s when credits are unconfigured — that is the honesty law, not an error, and
     // api.get throws on any non-2xx. Catching to {configured:false} keeps the 404 on the normal path.
     // The wait outlasts the sidecar's worst case for this FULL read: a link self-heal (/v1/whoami 8s + one /v1/balance
@@ -7110,7 +7159,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!current()) return;
         if (!j || typeof j.configured !== 'boolean') throw new Error('invalid credits status');
         statusAnswered = true;
+        linkOnFile = j.linkSaved === true;
         if (j && j.configured) return renderCreditsConfigured(body, host, j);
+        stopTopupWatch();   // no live account: nothing to watch
         // unconfigured → is this station LINKABLE (STARNET_CLOUD_URL wired)? If so, offer LINK STATION. Otherwise
         // render NOTHING (honesty law: a bare BYOK install shows no STORE surface at all).
         return creditsRead('/api/credits/linkable')
@@ -7121,10 +7172,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 ? 'This station’s previous link was removed from your account. Link it again to reconnect your balance.'
                 : '');
             else if (lk && lk.available === false && lk.cloud === false && !_creditsUnlinkError) host.innerHTML = '';
-            else renderCreditsUnavailable(body, host);
+            else renderCreditsUnavailable(body, host, linkOnFile);
           });
       })
-      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered); });
+      // #182: UNLINK stays reachable whenever a link may be on this machine: the status never answered, or it answered
+      // and said one is saved (the linking options then failed to load)
+      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered || linkOnFile); });
   }
 
   function creditsUnlinkErrorMarkup() {
@@ -7211,6 +7264,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       (j.linkSaved && j.accountId ? '<div class="set-row"><span class="dim">ACCOUNT</span><span class="dim" style="margin-left:auto">' + esc(String(j.accountId)) + '</span></div>' : '') +
       creditsPlanRows(j) +
       '<div class="set-row"><span class="dim">BALANCE</span><b class="credits-bal" style="margin-left:auto">' + esc(bal) + '</b></div>' +
+      // #182: a call is admitted against the balance minus what calls still open hold. When the account's cloud reports
+      // a hold, say it: a funded balance with every run refused was unexplainable from this card.
+      (typeof j.heldUsd === 'number' && j.heldUsd > 0 && typeof j.availableUsd === 'number'
+        ? '<div class="set-row"><span class="dim">AVAILABLE NOW</span><b class="credits-avail" style="margin-left:auto">' + esc(fmtUsd(j.availableUsd)) + '</b></div>' +
+          '<div class="set-row dim" style="font-size:.85em">' + esc(fmtUsd(j.heldUsd)) + ' is held by calls that are still open. It frees when they finish; a new run can spend only what is available now.</div>'
+        : '') +
+      (topupWatching() ? '<div class="set-row dim credits-watch" role="status" style="font-size:.85em">◐ watching your balance — it updates here by itself when a payment or plan change arrives</div>' : '') +
       (reach ? '<div class="set-row dim">⚠ the credits service didn’t answer — the balance shown may be stale.</div>' : '') +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="credits-buy">＋ ADD CREDITS ↗</button>' +
@@ -7224,11 +7284,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         (j.linked ? 'This station is linked to your account.' : 'Link saved locally; the cloud check is unavailable, so runs wait for verification.') + '</span>' +
         '<button class="bb xs" id="credits-unlink" title="forget this station’s link" style="margin-left:auto">UNLINK</button></div>' : '');
     const buy = host.querySelector('#credits-buy');
-    if (buy) buy.addEventListener('click', () => { sfx('click'); openExternal(j.purchaseUrl); });
+    // the balance this card shows is where the watch starts from (#182 A TOP-UP SHOWS BY ITSELF)
+    const leaveToPay = url => { sfx('click'); openExternal(url); startTopupWatch(j.balanceUsd); wireCredits(body); };
+    if (buy) buy.addEventListener('click', () => leaveToPay(j.purchaseUrl));
     const manage = host.querySelector('#credits-manage');
-    if (manage) manage.addEventListener('click', () => { sfx('click'); openExternal(j.manageUrl || j.purchaseUrl); });
+    if (manage) manage.addEventListener('click', () => leaveToPay(j.manageUrl || j.purchaseUrl));
     const ref = host.querySelector('#credits-refresh');
-    if (ref) ref.addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); });
+    // ↻ REFRESH re-reads the balance for every surface that shows it, not the STORE alone (the provider card and the
+    // model dock kept saying NO CREDITS beside a funded STORE)
+    if (ref) ref.addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); creditsChanged(); });
     // UNLINK gives up a money-spending credential, so it is destructive → the house two-step
     // arm/confirm, same idiom as key remove and permission revoke. It used to raise a native
     // window.confirm, which the OS paints: a grey system dialog over the CRT, and the one thing
@@ -7237,6 +7301,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   // UNLINK on either card (the balance card, or the unavailable one: #182): the same two halves, the same two-step confirm.
+  const CREDITS_UNLINK_NATIVE_MS = 12000;   // how long the shell's keychain clear may take before it counts as failed
   function wireCreditsUnlink(body, unlink) {
     const doUnlink = () => {
       if (_creditsUnlinkPending) return;
@@ -7248,8 +7313,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // leaving a money-spending credential behind while claiming it is gone would be the exact
       // dishonesty delete_credential_honest exists to prevent.
       const kcInvoke = tauriInvoke();
+      stopTopupWatch();
+      // #182 ("now I can't sign off the station"): the shell call had no limit, so a keychain that never answered left
+      // this card on "Unlinking this station…" with no control at all. Past the limit it is a failed clear: the card
+      // says so and UNLINK is offered again.
       const forgetKeychain = kcInvoke
-        ? Promise.resolve().then(() => kcInvoke('harness_clear_credits_token')).then(() => true).catch(() => false)
+        ? Promise.race([
+            Promise.resolve().then(() => kcInvoke('harness_clear_credits_token')).then(() => true).catch(() => false),
+            new Promise(resolve => setTimeout(() => resolve(false), CREDITS_UNLINK_NATIVE_MS))
+          ])
         : Promise.resolve(true);
       let stage = 'keychain';
       return forgetKeychain
