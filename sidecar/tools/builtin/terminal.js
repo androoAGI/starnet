@@ -73,10 +73,15 @@ function makeTerminalTools(deps) {
   function safety(command, cwd, ctx, exactCwd) {
     if (remoteOwner(ctx)) return null;
     // StarNet's own hooks.json by its resolved path (fix-sec2 F2), from where this terminal runs
-    const escaped = Shell.escapesWorkspace(command, isWin ? 'cmd' : 'posix') || Shell.authorityFileRisk(command, { cwd, root: ROOT, pathMod: P, fs, isWin });
-    if (escaped) return { kind: 'workspace', reason: escaped };
+    // a new terminal's folder is known, so the floor is asked from it (shell.js floorVerdict); text typed later is held to the plain text check
+    const env = exactCwd === true ? envFor(ctx && ctx.surface) : undefined;
+    const floor = Shell.floorVerdict(command, isWin ? 'cmd' : 'posix', exactCwd === true ? { fs, pathMod: P, cwd, exactCwd: true, roots: [cwd], isWin, env } : undefined);
+    if (floor) return { kind: 'workspace', reason: floor.why + Shell.ruleTag(floor.rule, '', floor.resolved) };
+    const escaped = Shell.authorityFileRisk(command, { cwd, root: ROOT, pathMod: P, fs, isWin });
+    if (escaped) return { kind: 'workspace', reason: escaped + Shell.ruleTag('floor/control-file', '', '') };
     // a new terminal's program is searched for in the environment its PTY is given (manager.start gets envFor); text typed later proves nothing
-    return Shell.commandSafetyRisk(command, { cwd, exactCwd: exactCwd === true, fs, pathMod: P, dialect: isWin ? 'cmd' : 'posix', isWin, env: exactCwd === true ? envFor(ctx && ctx.surface) : undefined });
+    const risk = Shell.commandSafetyRisk(command, { cwd, exactCwd: exactCwd === true, fs, pathMod: P, dialect: isWin ? 'cmd' : 'posix', isWin, env });
+    return risk ? Object.assign({}, risk, { reason: risk.reason + Shell.ruleTag(risk.kind, risk.rule, risk.resolved) }) : null;
   }
   /* THE REAL FOLDER IS ONE OF THIS RUN'S (review round 2). A junction inside the private workspace named as the cwd
      ("jx" -> a folder elsewhere) passed every lexical check and opened the PTY outside. Unless a remote-owner authority

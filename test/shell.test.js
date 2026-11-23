@@ -69,7 +69,7 @@ const killedBy = (p) => p.then(r => { throw new Error('expected a killed command
     A.ok(!/as cwd/.test(hinted), 'no execution environment: cwd cannot leave the jail, so the cwd route is not offered');
     A.ok(/fs_read/.test(refusalOf(tool, { cmd: 'type ..\\notes.md' }, ctx({ fileToolsOnWire: true }))), 'a parent-directory refusal names the file tools too');
     A.ok(!/fs_read/.test(refusalOf(tool, { cmd: 'cat .checkpoints/index.json' }, ctx({ fileToolsOnWire: true }))), 'a protected-file refusal never points at the file tools');
-    const localTool = makeShellTool({ environment: { backendIdFor: () => 'local', refusalFor: () => null } }).execTool;
+    const localTool = makeShellTool({ environment: { backendIdFor: () => 'local', refusalFor: () => null, ensureWorkspace: () => require('node:path').resolve('ws-agent'), getCwd: () => require('node:path').resolve('ws-agent') } }).execTool;
     const localRefusal = refusalOf(localTool, { cmd: 'powershell -NoProfile -Command "Get-Content \'C:\\proj\\notes.md\'"' }, ctx({ fileToolsOnWire: true }));
     A.ok(/fs_read/.test(localRefusal) && /pass that folder as cwd/.test(localRefusal), 'local backend: the refusal names the file tools and the cwd route');
 
