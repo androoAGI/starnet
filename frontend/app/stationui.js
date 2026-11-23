@@ -6084,7 +6084,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function providerLogoHtml(id) {
-    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id) + '.svg';
+    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id === 'gemini-oauth' ? 'gemini' : id) + '.svg';
     return '<span class="prov-logo' + (id === 'starnet' ? ' prov-logo-starnet' : '') + '" aria-hidden="true" style="--provider-icon:url(&quot;' + esc(new URL('assets/brand/' + asset, document.baseURI).href) + '&quot;)"></span>';
   }
 
@@ -6477,7 +6477,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         // ---- grok / kimi OAuth row actions — the SHARED path: same wiring as codex, but through the generalized
         //      engine OAuthSignIn.for(pid) and this provider's own inline device-code surface. No Harness store. ----
-        const oauthAct = act && act.match(/^(grok|kimi)-(resign|logout)$/);
+        const oauthAct = act && act.match(/^(grok|kimi|gemini-oauth)-(resign|logout)$/);
         if (oauthAct) {
           const pid = oauthAct[1];
           const engine = (typeof OAuthSignIn !== 'undefined') ? OAuthSignIn.for(pid) : null;

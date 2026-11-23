@@ -6549,7 +6549,7 @@ function geminiOAuthEntryForToken(token) {
     for (const e of oauthAccountEntries.values()) {
       if (e.pid === 'gemini-oauth' && e.tokens && e.tokens.access_token === token) return { entry: e, save: (t) => saveAccountTokens(e, t) };
     }
-  } catch (_) {}
+  } catch (e) { failNote('gemini-oauth.entry-lookup', e); }
   return null;
 }
 async function geminiSetupProject(token, found) {

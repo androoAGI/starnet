@@ -61,7 +61,7 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     A.eq(L.hit('/elsewhere').status, 404, 'only the callback path answers');
     const page = L.hit('/oauth2callback?state=' + encodeURIComponent(d.device_code) + '&code=THE-CODE');
     A.eq(page.status, 200, 'the real callback is accepted');
-    A.ok(/Signed in to Google/.test(page.html), 'the browser is told it can close the tab');
+    A.ok(/Close this tab/.test(page.html) && !/Signed in/.test(page.html), 'the browser is told to close the tab, without claiming a sign-in that has not been exchanged yet');
 
     const f = recordingFetch((url) => url.indexOf('oauth2.googleapis.com/token') >= 0
       ? json({ access_token: 'AT-1', refresh_token: 'RT-1', expires_in: 3599, token_type: 'Bearer' })

@@ -29,6 +29,9 @@
    rather than guessing. */
 'use strict';
 
+// tagged fail-open: a swallowed error stays visible (per-tag count + throttled warn)
+const { note: failNote } = require('../failopen.js');
+
 const PUBLIC_CLIENT_ID = '681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com';
 // Gemini CLI's installed-app client secret — published in google-gemini/gemini-cli packages/core/src/code_assist/oauth2.ts,
 // "not treated as a secret" for an installed application (Google's own comment there) — hence the inline scanner allow.
@@ -67,7 +70,7 @@ function timeoutSignal() {
     const n = v != null && String(v).trim() !== '' ? parseInt(v, 10) : NaN;
     const ms = (isFinite(n) && n > 0) ? n : 30000;
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
-  } catch (_) {}
+  } catch (e) { failNote('google-oauth.timeout-signal', e); }
   return undefined;
 }
 function escapeHtml(s) {
@@ -95,7 +98,7 @@ function nodeListen(preferredPort, onRequest) {
       server.once('error', reject);
       server.listen(port, REDIRECT_HOST, () => {
         server.removeListener('error', reject);
-        resolve({ port: server.address().port, close: () => { try { server.close(); } catch (_) {} } });
+        resolve({ port: server.address().port, close: () => { try { server.close(); } catch (e) { failNote('google-oauth.listener-close', e); } } });
       });
     });
   }
@@ -146,7 +149,7 @@ function makeGoogleOAuth(config) {
         if (err) { l.error = err; return { status: 400, html: page('Sign-in cancelled', 'Google said: ' + err + '. You can close this tab.') }; }
         if (!code) { l.error = 'no_code'; return { status: 400, html: page('Sign-in failed', 'Google sent no authorization code.') }; }
         l.code = code;
-        return { status: 200, html: page('Signed in to Google', 'You can close this tab and return to StarNet.') };
+        return { status: 200, html: page('Back to StarNet', 'Google answered. Close this tab: StarNet finishes the sign-in and shows the result.') };
       });
     } catch (e) {
       logins.delete(state);
@@ -189,7 +192,7 @@ function makeGoogleOAuth(config) {
       const j = await resp.json();
       if (j && typeof j.error === 'string') { code = j.error; desc = String(j.error_description || ''); }
       else if (j && j.error && typeof j.error === 'object') { code = String(j.error.status || j.error.code || ''); desc = String(j.error.message || ''); }
-    } catch (_) {}
+    } catch (e) { failNote('google-oauth.error-body', e); }
     return { code: code.toLowerCase(), desc };
   }
   async function postToken(doFetch, fields) {
@@ -223,7 +226,7 @@ function makeGoogleOAuth(config) {
     try {
       const u = await doFetch(USERINFO_URL, { headers: { Authorization: 'Bearer ' + tokens.access_token }, signal: timeoutSignal() });
       if (u && u.ok) { const j = await u.json(); if (j && typeof j.email === 'string' && j.email) tokens.email = j.email; }
-    } catch (_) {}
+    } catch (e) { failNote('google-oauth.userinfo', e); }
     return tokens;
   }
 
