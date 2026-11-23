@@ -202,6 +202,7 @@ test/provider-accounts.test.js
 test/signin-accounts.invariant.test.js
 test/signin-error-names-account.test.js
 test/claude-cli-login.test.js
+test/claude-cli-auth-share.test.js
 test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
 test/provider.gemini.test.js

@@ -661,6 +661,9 @@
     return { name, args: head + (head.length > 1 ? ',' : '') + JSON.stringify(open[1]) + ':' + JSON.stringify(open[2]).slice(0, -1) };
   }
 
+  // the `claude auth status` checks running now, per CLI host owner (an injected spawn or env in tests, else the real CLI)
+  const AUTH_ASKING = new WeakMap();
+  const REAL_CLI = {};
   /* The local-CLI plumbing the provider AND the sign-in driver share: find the binary, build its station-free env,
      kill its process tree, ask `claude auth status`. */
   function makeCliHost(opts) {
@@ -767,7 +770,27 @@
       } catch (e) { failNote('claudecli.killtree', e); killDirect(child); report(e); }
     }
     /* `claude auth status` is a free, local check (no model call). Resolves the proven state, never throws:
-       { installed, loggedIn, authMethod, email?, subscription?, error? } — booleans/labels only, never a token. */
+       { installed, loggedIn, authMethod, email?, subscription?, error? } — booleans/labels only, never a token.
+       ONE QUESTION AT A TIME (2026-11-22, a 30 s cold start): the station's readiness, the provider's catalog, the payer
+       check and the sign-in tile each asked on their own, so a boot launched the CLI (a 378 MB exe) several times at once
+       on a cold disk. Callers asking the same CLI about the same identity while a check runs now share that check; each
+       gets its own copy of the answer, and the next question after it settles is asked fresh. */
+    function sharedAuthStatus() {
+      const cmd = command();
+      if (!cmd) return authStatus();
+      const ce = childEnv();
+      const key = JSON.stringify([cmd.file, cmd.pre, ce.CLAUDE_CONFIG_DIR || '', cliSeesKey()]);
+      const owner = opts.spawn || (opts.env && opts.env !== process.env ? opts.env : REAL_CLI);
+      let book = AUTH_ASKING.get(owner);
+      if (!book) { book = new Map(); AUTH_ASKING.set(owner, book); }
+      let asking = book.get(key);
+      if (!asking) {
+        asking = authStatus().finally(() => { if (book.get(key) === asking) book.delete(key); });
+        book.set(key, asking);
+      }
+      return asking.then(st => Object.assign({}, st));
+    }
+    function cliSeesKey() { return !!String(childEnv().ANTHROPIC_API_KEY || '').trim(); }   // only a key the CLI will actually see
     function authStatus() {
       return new Promise(resolve => {
         const cmd = command();
@@ -785,7 +808,7 @@
         child.on('close', () => {
           let j = null;
           try { j = JSON.parse(out.trim()); } catch (_) { j = null; }
-          const keyed = !!String(childEnv().ANTHROPIC_API_KEY || '').trim();   // only a key the CLI will actually see
+          const keyed = cliSeesKey();
           if ((!j || typeof j.loggedIn !== 'boolean') && !keyed) {
             return finish({ installed: true, loggedIn: false,
               error: Object.assign(new Error('Claude Code returned no usable local sign-in status'), { code: 'status_unavailable' }) });
@@ -818,7 +841,7 @@
         child.on('close', code => finish(code === 0));
       });
     }
-    return { spawn, fs, os, path, env, platform, isFile, command, notInstalled, notSignedIn, childEnv, killTree, authStatus, logout };
+    return { spawn, fs, os, path, env, platform, isFile, command, notInstalled, notSignedIn, childEnv, killTree, authStatus: sharedAuthStatus, logout };
   }
 
   /* the CLI's own model names and aliases -> the list-rate table's ids (an alias follows the newest of its family). `haiku`
