@@ -1470,8 +1470,10 @@
      executable of a macOS .app bundle. The floor used to refuse every `./x` by its spelling while `x/y` ran unread. */
   function judgePosixPath(head, value, cwd, o, explicit) {
     const fs = o.fs, P = o.pathMod;
-    let real = P.resolve(cwd, value);
-    try { if (typeof fs.realpathSync === 'function') real = fs.realpathSync(real); } catch (_) { /* no such file: probed below */ }
+    const named = P.resolve(cwd, value);
+    // the file a link points at (node_modules/.bin/x); a path with no file behind it stays as named and is probed below
+    const linked = (function () { try { return typeof fs.realpathSync === 'function' ? fs.realpathSync(named) : null; } catch (_) { return null; } })();
+    const real = linked || named;
     const seen = probeFile(real, fs);
     if (seen === 'absent') return V('absent', null, { file: real, spelled: value });
     if (seen !== 'file') return explicit ? V('unproven', 'unreadable', { file: real, spelled: value, note: 'it could not be read' }) : V('none');
