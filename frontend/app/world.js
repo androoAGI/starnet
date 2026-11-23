@@ -2005,6 +2005,8 @@ const World = (() => {
         : pace > PACE_VISIBLE_MS + 0.5 ? 'budget' : 'visible',
       still: stillNow, stillWhy: stillWhy || null, stillDueMs: stillDue < Infinity ? Math.max(0, Math.round(stillDue - now)) : null,
       stillFrames, stillWhyCounts: Object.assign({}, stillWhyN),   // cumulative: a bench window's still share and what kept it moving
+      stillLife, lifeFrames,   // CREW LIFE: crewmates wandering on the last still frame · cumulative still frames drawn with crew life moving
+      loopFrames,              // LINE LOOPS: cumulative still frames drawn with the ghost projection riding or live rollers in frame
       // cumulative: the due changes a still floor waited on, how many drew later than a vsync (+1 ms), and how late (THE STILL
       // BOOKING), and the callbacks frame()'s pace check sent back undrawn (skippedFrames: a rAF per draw above ~1 is spin)
       dueDraws, dueLate, dueLatMaxMs: +dueLatMax.toFixed(1), dueLatAvgMs: dueDraws ? +(dueLatSum / dueDraws).toFixed(1) : null, skippedFrames,
@@ -2021,7 +2023,9 @@ const World = (() => {
          camera — pan or zoom moved since the last frame, a scripted move or a focus ease is running, the hand hold
          input  — a hand on the window within INPUT_HOLD_MS (hover tags, nameplates, the gaze that follows the cursor),
                   the hero's mic listening
-         body   — an on-screen body moved, turned, or changed pose, drawn frame, goal or state; is walking, holds a walk
+         body   — (the hero, or a crewmate on harness work or following your cursor: a crewmate's own wandering and chatter
+                  is CREW LIFE, 2026-11-23, drawn at the still pace — see crewLife)
+                  an on-screen body moved, turned, or changed pose, drawn frame, goal or state; is walking, holds a walk
                   target, pivots or dissolves a pose; is working, speaking or talking; wears a wake ripple, level-up or
                   working glow; or its drawn geometry moves on the clock (SPRITES.drawBody's _renderLive: the idle bob, the
                   speech accent while it shows). Also a decision the very next tick acts on: a social or gather plan still
@@ -2030,7 +2034,8 @@ const World = (() => {
                   canvas overlay that follows a body (its speech bubble, the hovered body's nameplate) while that body moves
                   or its drawn head-top does — on screen or off, the overlay is clamped to the canvas edge (a bubble over a
                   body that holds still is static while it is up: its vanishing is a due change, below)
-         crate  — a real or ghost crate riding or sinking, a queue jam bobbing, a hand-off or SEND TO crate in flight
+         crate  — a real crate riding or sinking, a queue jam bobbing, a hand-off or SEND TO crate in flight (the GHOST
+                  projection's crate looping a half-built line is GHOST LIFE, 2026-11-23: drawn at the still pace)
          prop   — an on-screen prop with live HARNESS content (a lit workstation: run output, a progress strip, heat; a
                   filter scanning; the OUTBOX flare; a lit bay), and the art clock of a drawn prop carrying such a signal
                   (PropSprites.clockNext); a harness pulse decaying (a tool-fire surge, a connector packet, a workbench
@@ -2042,7 +2047,8 @@ const World = (() => {
          fx     — a canvas overlay animating: desk and dock flashes, the pin flourish, the FIRST SHIP pulse, a SHIPPED
                   pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening, arrival, kindling
                   and flood, the dawn veil easing, a truth flare, the CRT roll bar sweeping
-         belt   — an ENERGIZED belt tile in frame (its rollers march; a cold line's rollers are parked)
+         (belt  — an ENERGIZED belt tile in frame, its rollers marching with no crate on them, was motion until 2026-11-23:
+                  it is a LINE LOOP now, drawn at the still pace like the ghost projection; a real crate on it is crate)
        AMBIENT — never motion, redrawn whole at the still pace: a prop's own art loop (AMBIENT PROP ART, PropSprites.ambientNext:
          wall screens, the TV, a lava lamp, incubators, steam, coffee machines, a crewmate's arcade), the sky's slow layers (star drift and twinkle, the gas
          breathing, ocean swell, a city's clouds and beacons), light flicker (fixture and prop light modulation,
@@ -2077,6 +2083,8 @@ const World = (() => {
   const GLANCE_NONE = Object.freeze({ sleep: 1, firstwake: 1, mimic: 1, chase: 1 });
   let stillMark = '', stillCamS = NaN, stillCamX = NaN, stillCamY = NaN, stillDueAcc = Infinity;
   let stillFrames = 0;                         // drawn frames judged still (renderPace readout: a bench window's still share)
+  let stillLife = 0, lifeFrames = 0;           // CREW LIFE: life bodies moving on the last still frame · still frames drawn with crew life moving
+  let stillLoop = false, loopFrames = 0;       // LINE LOOPS: the ghost rode or live rollers were in frame on the last judged frame · still frames drawn so
   const stillWhyN = {};                        // drawn frames judged moving, by stillWhy (a dozen fixed keys: no growth)
   let liveBeltOf = null, liveBeltFor = null, liveBeltBox = null;   // the energized tiles' bounding box (tile units), re-measured on a new layout or plan
   // frameBody's first act: this frame judges itself, and its draw passes may add due changes (noteDue) from here on
@@ -2160,6 +2168,25 @@ const World = (() => {
     if (b === agent) { const g = heroGlanceAt(b, now); if (g <= now) return 'body'; noteDue(g, now); }
     return '';
   }
+  /* CREW LIFE (Andrew, 2026-11-23, "Yes, try 30/s", asked: "drawing the idle crew's wandering and chatting at 30/s, with
+     camera moves, your character and real work staying at 60 or more"). His 26-body floor never went still: some crewmate
+     was always strolling, turning or mid-huddle, so the 10-21 tier drew the whole station at 60 for crew nobody was steering.
+     A CREW body (never the hero) whose motion is its own inner life is now drawn at the still pace: wandering, a turn, a
+     blink, a social walk or huddle and its chatter, an assembly. Its walk covers the same ground per second (the sim reads
+     the real clock); only the redraw rate halves. Still motion at the normal pace, whatever the crew does:
+       · a crewmate on harness work: working or its run live (workUntil), waiting on your approval (pendingApprovals, the
+         await goals), or its wake ripple / level-up surge;
+       · a crewmate following YOUR cursor (chase, mimic) or under your hover (its nameplate tracks it);
+       · the hero, the camera, input, voice, crates, props with harness signal, the sky, fx and belts, all as before.
+     A life body's own due changes (its decision clocks, blink and frame edges) are not booked: at 30/s each one lands within
+     a still tick. renderPace: stillLife (life bodies moving on the last still frame), lifeFrames (still frames drawn with
+     crew life moving). */
+  function crewLife(b, now) {
+    if (b === agent || b.working || (b.workUntil && now < b.workUntil)) return false;
+    if ((b.pendingApprovals && b.pendingApprovals.size) || b.goal === 'awaiting' || b.goal === 'awaitwalk') return false;
+    if ((b.wakeAt && now - b.wakeAt < 1500) || (b.levelUpAt && now - b.levelUpAt < 1200)) return false;
+    return !(b.chase || b.mimic || (overlaysOn && b === hoverAgent));
+  }
   // an energized belt in frame: its rollers march. No plan = every tile draws live (Conveyor's legacy default)
   function liveBeltsInFrame() {
     const belts = geo && geo.belts;
@@ -2182,7 +2209,9 @@ const World = (() => {
       if (c.t0) return 'crate';
       noteDue(c.born + HANDOFF_GRACE_MS, now);
     }
-    if (ghost && ghost.nextChange && geo && geo.belts) { const g = ghost.nextChange(now); if (g <= now) return 'crate'; noteDue(g, now); }   // ticked only where belts are (drawScene)
+    // LINE LOOPS (2026-11-23, with CREW LIFE): the projection's crate looping a half-built line is a WOULD-demo, never work
+    // (ghostline.js: real telemetry owns the belt). While it rides it is drawn at the still pace; its next spawn is due.
+    if (ghost && ghost.nextChange && geo && geo.belts) { const g = ghost.nextChange(now); if (g <= now) stillLoop = true; else noteDue(g, now); }   // ticked only where belts are (drawScene)
     if (typeof PropSprites !== 'undefined') {
       if (PropSprites.pulsing && PropSprites.pulsing(now)) return 'prop';   // a tool-fire surge / connector packet / workbench flash decaying
       if (PropSprites.clockNext) { const c = PropSprites.clockNext(); if (c <= now) return 'prop'; noteDue(c, now); }   // this frame's drawn props
@@ -2215,9 +2244,18 @@ const World = (() => {
     }
     // every body every frame, even once a source has decided: a baseline left stale reads as motion later (never as stillness)
     if (agent) { const w = bodyStillWhy(agent, now); if (!why) why = w; }
-    for (let i = 0; i < crew.length; i++) { const w = bodyStillWhy(crew[i], now); if (!why) why = w; }
+    let life = 0; stillLoop = false;
+    for (let i = 0; i < crew.length; i++) {
+      const b = crew[i], due0 = stillDueAcc, w = bodyStillWhy(b, now);
+      // CREW LIFE: a crewmate's own wandering and chatting is drawn at the still pace, and its edges ride that pace too
+      if (w && crewLife(b, now)) { life++; stillDueAcc = due0; continue; }
+      if (!why) why = w;
+    }
+    stillLife = why ? 0 : life;
     if (!why) why = fxStillWhy(now);
-    if (!why && liveBeltsInFrame()) why = 'belt';
+    // LINE LOOPS: an energized line's rollers march whether or not anything rides them — the glow says "a complete route
+    // runs here", the march is its loop. Drawn at the still pace; a REAL crate on the belt is crate motion above.
+    if (!why && liveBeltsInFrame()) stillLoop = true;
     // the cinecam's next cut (a hold ending, a still subject's 3 s grace, the hands-off takeover), an encounter or assembly beat
     if (camLock && camLock.source === 'cine') noteDue(cineHoldUntil, now);
     noteDue(cineWalkAt + 3000, now); noteDue(camUserAt + cineIdleMs, now);
@@ -2237,7 +2275,7 @@ const World = (() => {
     if (!linkStaleDim && lastSseEventAt) noteDue(lastSseEventAt + LINK_STALE_MS, now);   // the link goes stale: LINK DOWN, telemetry dims
     stillWhy = why; stillNow = !why; stillDue = stillDueAcc;
     dueWatch = stillNow ? stillDue : Infinity;   // the draw that lands this change records how late it came
-    if (stillNow) stillFrames++; else stillWhyN[why] = (stillWhyN[why] || 0) + 1;
+    if (stillNow) { stillFrames++; if (stillLife) lifeFrames++; if (stillLoop) loopFrames++; } else stillWhyN[why] = (stillWhyN[why] || 0) + 1;
     // the next frame was booked before this one ran, from the PREVIOUS verdict (frame() books first, so a throw cannot kill the
     // loop). Moving, or the change already due: a pending still wait must not stand (next vsync, normal pace). Still: book again
     // from THIS verdict, so the one callback left alive lands the earliest drawing vsync (stillBookAt), not a bare rAF that
