@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f29c4735269bb97c15c528f4cc6a38ba4a8035c8",
+    "sourceCommit": "894ff454e6193e2daca97a95c216ecf2ea87bf74",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -1558,8 +1558,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 997184,
-        "sha256": "f970942e913ee5547dc71e4b4f2144420b88ea5773900e49283dc31faf3e13f4"
+        "bytes": 987843,
+        "sha256": "b8bb3a7d9d0f602f238aa3e8fec23dca249758a64abc50738cd61eb60e5c3561"
       },
       {
         "path": "frontend/app/worldlab.js",
