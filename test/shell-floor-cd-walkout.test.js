@@ -37,6 +37,13 @@ if (isWin) {
     'cd/ && dir',
     'pushd .. && cd.. && dir',
     'cd .. && cd .. && type secret.txt',
+    // alone: nothing in it runs outside, but the shell tool starts the run's next command where this one ended
+    'cd\\Users',
+    'cd\\ 2>nul',
+    'cd\\Users 2>nul',
+    'cd\\Users >nul && type .ssh\\id_rsa',
+    'cd.. && cd..',
+    'chdir\\Windows',
   ];
   for (const cmd of OUT) {
     const v = verdict(cmd, 'cmd');
@@ -50,7 +57,10 @@ if (isWin) {
     'cd deep && dir',
     'cd deep && cd.. && dir',
     'cd.. && cd build && dir',
-    'cd\\ 2>nul',
+    'cd..',
+    'mkdir out && cd out',
+    'cd deep > log.txt && dir',
+    'cd deep 2>&1 && dir',
     'git status && git log -1',
     'pushd deep && dir && popd && dir',
   ];
@@ -71,5 +81,32 @@ if (isWin) {
   }
 }
 
-fs.rmSync(ws, { recursive: true, force: true });
-A.report('shell-floor-cd-walkout');
+// through the REAL shell.exec, built as the sidecar builds it (fs, pathMod, root, a local execution backend): a walk-out is
+// refused and never handed to the backend; ordinary chains run
+(async () => {
+  if (isWin) {
+    const { echoMarker } = require('./helpers/shell-marker.js');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'floor-walkout-exec-'));
+    const jail = path.join(base, 'local', 'jere');
+    const ran = [];
+    const local = {
+      backendId: 'local',
+      ensureWorkspace: () => { fs.mkdirSync(path.join(jail, 'sub'), { recursive: true }); return jail; },
+      workspaceRoot: () => jail, getCwd: () => jail, rememberCwd: () => {},
+      execute: o => { ran.push(o.cmd); return Promise.resolve({ out: 'ok\n' + echoMarker(o.cmd, jail, 0), exitCode: 0, ms: 0, truncated: false, timedOut: false, aborted: false }); }
+    };
+    const shell = Shell.makeShellTool({ environment: local, fs, pathMod: path, root: path.join(base, 'local'), spawn: () => { throw new Error('no spawn'); }, clock: { now: () => 0 }, platform: 'win32' }).execTool;
+    const tryRun = async cmd => { const n = ran.length; try { await shell.run({ cmd }, { agentId: 'jere' }); return { ok: true, sent: ran.length > n }; } catch (e) { return { ok: false, sent: ran.length > n, why: String(e.message) }; } };
+    for (const cmd of ['cd.. && cd.. && type secret.txt', 'cd\\Users && dir', 'chdir\\Windows && del x.txt', 'cd\\Users']) {
+      const r = await tryRun(cmd);
+      A.ok(!r.ok && !r.sent && /^refused: /.test(r.why), 'shell.exec refuses and never runs: ' + cmd + (r.why ? ' -> ' + r.why.slice(0, 120) : ''));
+    }
+    for (const cmd of ['cd sub && cd.. && dir', 'git status']) {
+      const r = await tryRun(cmd);
+      A.ok(r.ok && r.sent, 'shell.exec still runs: ' + cmd + (r.why ? ' -> ' + r.why.slice(0, 120) : ''));
+    }
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+  fs.rmSync(ws, { recursive: true, force: true });
+  A.report('shell-floor-cd-walkout');
+})().catch(e => { console.error(e); process.exit(1); });
