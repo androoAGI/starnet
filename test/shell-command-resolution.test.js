@@ -66,8 +66,13 @@ A.ok(base.risk('npm run unsafe'), 'package script scanning survives the resolved
 A.ok(base.risk('console-probe', { exactCwd: false }), 'a live terminal write cannot claim the stored starting cwd is current');
 A.ok(/shell\.exec/.test((base.risk('console-probe', { exactCwd: false }) || {}).reason || ''), 'unknown-cwd refusal names the known-cwd execution owner');
 A.eq(base.risk('echo harmless', { exactCwd: false }), null, 'a native builtin needs no external file proof');
-A.ok(base.risk('(console-probe.exe)'), 'a group does not acquire direct-program proof');
-A.ok(base.risk('echo x & console-probe'), 'a later bare external cannot use an earlier cwd snapshot');
+// 2026-11-22, the one resolver: a group and a later place in the line are judged where they stand. The console program runs
+// there, the GUI one is refused there, and a folder the line moves to without spelling it out proves nothing.
+A.eq(base.risk('(console-probe.exe)'), null, 'a console program in a group is the same console program');
+A.ok(/GUI.native/.test(JSON.stringify(base.risk('(probe.exe)'))), 'and a GUI program in a group is refused as one');
+A.eq(base.risk('echo x & console-probe'), null, 'a later bare external is found from the folder the line stands in');
+A.ok(/GUI.native/.test(JSON.stringify(base.risk('echo x & probe'))), 'and the GUI program that folder holds is refused as one');
+A.ok(base.risk('cd %X% & console-probe'), 'a later bare external after a move the line does not spell out is unproven');
 for (const cmd of ['console-probe 2>&1', 'console-probe 2>&1 > out.txt', 'console-probe 1>&2', 'echo harmless 2>&1']) A.eq(base.risk(cmd), null, 'descriptor duplication is not an executable head: ' + cmd);
 for (const cmd of ['console-probe 2>&1 & probe', 'echo harmless 2>&1 && probe', 'console-probe 2>&1 | probe']) A.ok(base.risk(cmd), 'a real separator after redirection still exposes the next program: ' + cmd);
 for (const cmd of ['echo harmless ^>&1', 'echo harmless 2^>&1', 'echo harmless ^^^>&1']) A.ok(base.risk(cmd), 'escaped redirection operator leaves a real separator/numeric executable: ' + cmd);

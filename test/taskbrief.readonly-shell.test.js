@@ -251,7 +251,8 @@ A.eq([{ cmd: 'ls', background: true }, { cmd: 'ls', background: 'true' }, { cmd:
 const { makeRegistry } = require('../sidecar/tools/registry.js');
 const Shell = require('../sidecar/tools/builtin/shell.js');
 const reg = makeRegistry();
-const made = Shell.makeShellTool({ environment: { backendIdFor: () => 'local', refusalFor: () => null } });
+// the floor is asked where the command runs, so the rig's environment says where that is (a workspace, nothing else)
+const made = Shell.makeShellTool({ environment: { backendIdFor: () => 'local', refusalFor: () => null, ensureWorkspace: () => require('node:path').resolve('ws-agent'), getCwd: () => require('node:path').resolve('ws-agent') } });
 reg.register(made.execTool);
 const shellExec = reg.get('shell.exec');
 const call = args => ({ id: 'c1', name: 'shell.exec', args: args, argsRaw: JSON.stringify(args) });

@@ -306,6 +306,7 @@ test/keepawake.test.js
 test/grace.test.js
 test/shell-session.test.js
 test/shell-remote-ssh.test.js
+test/shell-posix-escapes.test.js
 test/shell-bg.test.js
 test/shell-bg-io.test.js
 test/shell-visible-window.test.js
@@ -315,6 +316,7 @@ test/shell-machine-state.test.js
 test/shell-local-program.test.js
 test/shell-wrapper-quoting.test.js
 test/shell-command-resolution.test.js
+test/shell-ordinary-corpus.test.js
 test/procledger.test.js
 test/inputguard.test.js
 test/timeout.test.js
@@ -742,6 +744,7 @@ test/goalloop.test.js
 test/interview.test.js
 test/intake-plain-questions.test.js
 test/onboarding.test.js
+test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
 test/onboard-fresh-launcher.test.js
 test/codex-configured.test.js
