@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "47775306f4fc4a92a6db44cac49adbbd817ab0be",
+    "sourceCommit": "d09fb9d02f0fe6d10a766923633fb1b296a6df28",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -963,8 +963,8 @@
       },
       {
         "path": "frontend/app/questrefreshstore.js",
-        "bytes": 15343,
-        "sha256": "2e7d9db1191881e31e0fe5bf406fe60d3534775f8ef04e54a2687367b59511ca"
+        "bytes": 15503,
+        "sha256": "c03024a0ee81794e5cd294dea540be8200317e7fbd5e36ba19318d0b1138d4f5"
       },
       {
         "path": "frontend/app/quests.js",
