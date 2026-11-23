@@ -3411,7 +3411,7 @@ const App = (() => {
   // AUTO-RESUME resumes: a WAKE that bounced has already switched the station to the provider it tried (third review).
   function paintResumeBanner() {
     const banner = el('cc-recovery'); if (!banner || banner.classList.contains('hidden')) return;
-    banner.innerHTML = '▮ RESUMING <b>' + U.esc(banner.dataset.agentName || 'your agent') + '</b> — your agent is safe. ' + U.esc(resumeAskLine((resumingSaved && savedStationProv(resumingSaved)) || Harness.getProv()));
+    banner.innerHTML = 'RESUMING <b>' + U.esc(banner.dataset.agentName || 'your agent') + '</b> — your agent is safe. ' + U.esc(resumeAskLine((resumingSaved && savedStationProv(resumingSaved)) || Harness.getProv()));
   }
   // The Claude Code tile just heard `claude auth status` (which feeds the station): while RESUME shows, re-ask the station and
   // re-paint the banner from its answer, so the banner never contradicts the tile beside it (second review).
@@ -3476,7 +3476,7 @@ const App = (() => {
         paintResumeBanner();
       }
       if (resumeUnsettled(Harness.readiness(Harness.getProv()))) watchResume(Harness.getProv());
-      if (title) title.textContent = '▮ RESUME ' + nm.toUpperCase();
+      if (title) title.textContent = 'RESUME ' + nm.toUpperCase();
       if (sub) sub.innerHTML = 'your station is intact — this only re-connects the <b>brain</b>. Identity stays as you left it.';
       if (mode) mode.textContent = 'RESUME';
       if (wake) wake.textContent = '⏼ RESUME STATION ▸';
