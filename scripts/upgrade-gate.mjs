@@ -79,10 +79,10 @@ function loadScenarios(only) {
 
 // a release's own port can be slow to come free after its process ends; a refused bind is retried on the same port,
 // because the page's stored state is bound to the origin and the three boots of a scenario must share one
-async function bootOn(tree, sb, port, env) {
+async function bootOn(tree, sb, port, env, mode) {
   let last;
   for (let i = 0; i < 5; i++) {
-    try { return await rig.boot(tree, sb, port, env); }
+    try { return await rig.boot(tree, sb, port, env, { mode }); }
     catch (e) { last = e; if (!/EADDRINUSE|EACCES|could not bind|address already in use/i.test(String(e.message))) throw e; await rig.sleep(800); }
   }
   throw last;
@@ -92,7 +92,7 @@ async function runScenario(sc, fromTree, toTree, opts) {
   const run = { id: sc.id, title: sc.title };
   const sb = rig.makeSandbox(sc.id);
   const llm = await rig.probeModel(sc.models || ['test/model', 'other/model'], {});
-  const ctx = { sb, llm, state: {}, cut: rig.cut, from: fromTree, to: toTree, phase: 'seed', tree: fromTree };
+  const ctx = { sb, llm, state: {}, cut: rig.cut, from: fromTree, to: toTree, phase: 'seed', tree: fromTree, evidence: join(ROOT, '.dogfood', 'upgrade-gate', 'evidence', sc.id) };
   let st = null;
   const note = m => { if (opts.verbose) process.stdout.write('    . ' + sc.id + ': ' + m + '\n'); };
   try {
@@ -105,9 +105,10 @@ async function runScenario(sc, fromTree, toTree, opts) {
     try {
       const helper = join(fromTree.dir, 'test', 'helpers', 'station.js');
       if (!existsSync(helper)) throw new Error(fromTree.ref + ' carries no test/helpers/station.js: this gate cannot found a station in that release\'s shape');
-      require(helper).seedActiveStation(sb.ws);
+      // a scenario about the first run starts on a workspace with no station; every other one on a station the release founded
+      if (!sc.fresh) require(helper).seedActiveStation(sb.ws);
       if (sc.prepare) await sc.prepare(ctx);
-      st = await bootOn(fromTree.dir, sb, port, env);
+      st = await bootOn(fromTree.dir, sb, port, env, sc.mode);
       note('seeding on ' + fromTree.label);
       await sc.seed(st, ctx);
       if (st) { await st.stop(); st = null; }
@@ -118,7 +119,7 @@ async function runScenario(sc, fromTree, toTree, opts) {
     // ── 2. what the station does on the release, after an ordinary restart ──
     try {
       ctx.phase = 'from'; ctx.tree = fromTree; llm.reset();
-      st = await bootOn(fromTree.dir, sb, port, env);
+      st = await bootOn(fromTree.dir, sb, port, env, sc.mode);
       note('observing ' + fromTree.label);
       run.from = await sc.observe(st, ctx);
     } catch (e) { run.fromError = (e && e.stack) || String(e); }
@@ -128,7 +129,7 @@ async function runScenario(sc, fromTree, toTree, opts) {
     try {
       sb.restore();
       ctx.phase = 'to'; ctx.tree = toTree; llm.reset();
-      st = await bootOn(toTree.dir, sb, port, env);
+      st = await bootOn(toTree.dir, sb, port, env, sc.mode);
       note('observing ' + toTree.label);
       run.to = await sc.observe(st, ctx);
     } catch (e) { run.toError = ((e && e.stack) || String(e)) + (st ? '\n--- station output (tail) ---\n' + st.out().slice(-2000) : ''); }

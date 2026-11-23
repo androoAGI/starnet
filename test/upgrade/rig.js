@@ -37,7 +37,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
    modules the sidecar loads, its version, and its own test helpers (test/helpers/station.js writes "a founded station" in
    that release's shape). node_modules is not in a tag: the tree is extracted under the repository, so node resolves
    packages from the repository's own install. */
-const TREE_PATHS = ['sidecar', 'shared', 'frontend/app', 'package.json', 'test/helpers', 'test/fixtures/station-record-cases.json'];
+const TREE_PATHS = ['sidecar', 'shared', 'frontend', 'package.json', 'test/helpers', 'test/fixtures/station-record-cases.json'];
+/* THE ART IS NOT EXTRACTED. frontend/assets is 1.3 GB of sprites in every tag; a release tree gets the page's code as the
+   tag committed it and a junction to the working tree's art. A sprite the release had and the candidate dropped is a 404
+   on the old page; what this gate judges is stored state and behaviour, not pixels. */
+const ART = 'frontend/assets';
+const TREE_FORMAT = 2;   // bump to re-extract cached trees when what a tree holds changes
 
 function git(repo, args, opts) {
   const r = spawnSync('git', args, Object.assign({ cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 }, opts || {}));
@@ -49,17 +54,21 @@ function extractTree(repo, ref, intoRoot) {
   const sha = git(repo, ['rev-parse', '--verify', ref + '^{commit}']).trim();
   const dir = path.join(intoRoot, sha.slice(0, 12));
   const stamp = path.join(dir, '.extracted');
-  if (fs.existsSync(stamp)) return { dir, sha, ref };
+  try { if (JSON.parse(fs.readFileSync(stamp, 'utf8')).format === TREE_FORMAT) return { dir, sha, ref }; } catch (_) { /* not extracted yet, or an older shape */ }
+  const artLink = path.join(dir, ART);
+  try { if (fs.lstatSync(artLink).isSymbolicLink()) fs.unlinkSync(artLink); } catch (_) { /* no link */ }   // never recurse through the junction
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const present = TREE_PATHS.filter(p => spawnSync('git', ['cat-file', '-e', sha + ':' + p], { cwd: repo, windowsHide: true }).status === 0);
-  for (const need of ['sidecar', 'shared', 'frontend/app', 'package.json']) if (!present.includes(need)) throw new Error(ref + ' has no ' + need + ': not a StarNet release tree');
+  for (const need of ['sidecar', 'shared', 'frontend', 'package.json']) if (!present.includes(need)) throw new Error(ref + ' has no ' + need + ': not a StarNet release tree');
   const tar = path.join(dir, '.tree.tar');
-  git(repo, ['archive', '--format=tar', '-o', tar, sha].concat(present), { encoding: 'buffer' });
+  git(repo, ['archive', '--format=tar', '-o', tar, sha].concat(present, [':(exclude)' + ART]), { encoding: 'buffer' });
   const x = spawnSync('tar', ['-xf', path.basename(tar)], { cwd: dir, encoding: 'utf8', windowsHide: true });
   if (x.status !== 0) throw new Error('could not unpack ' + ref + ': ' + String(x.stderr || x.error || '').trim().split(/\r?\n/)[0]);
   fs.rmSync(tar, { force: true });
-  fs.writeFileSync(stamp, JSON.stringify({ ref, sha, at: new Date().toISOString() }) + '\n');
+  const art = path.join(repo, ART);
+  if (fs.existsSync(art) && !fs.existsSync(artLink)) fs.symlinkSync(art, artLink, 'junction');
+  fs.writeFileSync(stamp, JSON.stringify({ ref, sha, format: TREE_FORMAT, at: new Date().toISOString() }) + '\n');
   return { dir, sha, ref };
 }
 
@@ -89,7 +98,10 @@ const PASS_ENV = new Set(['PATH', 'PATHEXT', 'COMSPEC', 'SYSTEMROOT', 'WINDIR', 
   'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'COMMONPROGRAMFILES', 'PROGRAMDATA', 'ALLUSERSPROFILE', 'PUBLIC',
   'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TZ']);
 
-function stationEnv(sb, port, extra) {
+/* mode 'desktop' (the default): the station as the desktop app runs it (the shell's IPC key, the window's own key, a keyed
+   seal). mode 'bare': the station a browser tab owns (no shell): the page it serves holds the owner's key, which is what a
+   scenario driving the real page in a browser needs. */
+function stationEnv(sb, port, extra, mode) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (v != null && PASS_ENV.has(k.toUpperCase())) env[k] = String(v);
   return Object.assign(env, {
@@ -97,9 +109,8 @@ function stationEnv(sb, port, extra) {
     SKYNET_PORT: String(port), STARNET_PORT: String(port), SKYNET_WORKSPACES: sb.ws, STARNET_WORKSPACES: sb.ws,
     SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: path.join(sb.profile, 'no-claude-cli.cmd'), SKYNET_AUX_BUDGET: '0',
     SKYNET_FULL_ACCESS: '', STARNET_FULL_ACCESS: '', STARNET_DEV: '', SKYNET_DEV: '',
-    SKYNET_DESKTOP_SHELL: '1', STARNET_DESKTOP_SHELL: '1', SKYNET_IPC_TOKEN: IPC, STARNET_IPC_TOKEN: IPC, SKYNET_API_TOKEN: API, STARNET_API_TOKEN: API,
-    STARNET_CONNECTOR_ENCRYPTION_KEY: KEYHEX, STARNET_DESK_CODE_TO_LOG: '1'
-  }, extra || {});
+    SKYNET_API_TOKEN: API, STARNET_API_TOKEN: API, STARNET_DESK_CODE_TO_LOG: '1'
+  }, mode === 'bare' ? {} : { SKYNET_DESKTOP_SHELL: '1', STARNET_DESKTOP_SHELL: '1', SKYNET_IPC_TOKEN: IPC, STARNET_IPC_TOKEN: IPC, STARNET_CONNECTOR_ENCRYPTION_KEY: KEYHEX }, extra || {});
 }
 
 function boot(treeDir, sb, port, extraEnv, opts) {
@@ -107,7 +118,7 @@ function boot(treeDir, sb, port, extraEnv, opts) {
   if (!fs.existsSync(entry)) return Promise.reject(new Error('no sidecar/index.js under ' + treeDir));
   const timeoutMs = (opts && opts.timeoutMs) || 150000;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--require', path.join(__dirname, 'net-guard.js'), entry], { cwd: treeDir, env: stationEnv(sb, port, extraEnv), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, ['--require', path.join(__dirname, 'net-guard.js'), entry], { cwd: treeDir, env: stationEnv(sb, port, extraEnv, opts && opts.mode), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let buf = '', done = false;
     const listening = new RegExp('Open in your browser:\\s+http://127\\.0\\.0\\.1:' + port + '(?!\\d)');
     const finish = (err, val) => { if (done) return; done = true; clearTimeout(timer); err ? reject(err) : resolve(val); };
@@ -202,6 +213,7 @@ function probeModel(names, plans) {
   };
   const srv = http.createServer((req, res) => {
     if (req.url.includes('/models')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [].concat(names).map(id => ({ id, context_length: 8000, supported_parameters: ['tools'], pricing: { prompt: '0.000001', completion: '0.000002' } })) })); }
+    if (req.url.includes('/auth/key')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: { label: 'Upgrade Gate Local Wire' } })); }   // the first-run key check
     if (!req.url.includes('/chat/completions')) { res.writeHead(404); return res.end(); }
     let raw = ''; req.on('data', d => { raw += d; }); req.on('end', () => {
       let b = {}; try { b = JSON.parse(raw); } catch (_) { b = {}; }
@@ -324,4 +336,50 @@ function pageSaveVerdict(treeDir, doc) {
 
 const digest = v => require('crypto').createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
-Object.assign(module.exports, { pageSaveVerdict, digest });
+/* ───────────────────────────── a real browser on the station's page ───────────────────────────── */
+
+/* Headless Chrome on the page a station serves, with its profile INSIDE the sandbox: what the page keeps in the browser
+   (localStorage) is snapshotted and restored with everything else, and the three boots of a scenario share one port, so
+   the origin that state is bound to never changes. close() ends Chrome the polite way first, so its storage is flushed.
+   -> { cdp, eval(expr), press(key), waitFor(expr, ms, each), goto(url), shot(file), exceptions, consoleErrors, close() } */
+async function openBrowser(sb) {
+  const { pathToFileURL } = require('url');
+  const lib = await import(pathToFileURL(path.join(__dirname, '..', '..', 'scripts', 'lib', 'cdp.mjs')).href);
+  const cdpPort = await allocatePort();
+  const profileDir = path.join(sb.root, 'chrome-profile');
+  fs.mkdirSync(profileDir, { recursive: true });
+  const { proc } = lib.launchChrome({ cdpPort, win: '1440,900', profileDir });
+  proc.on('error', () => {});
+  let exited = false; proc.on('exit', () => { exited = true; });
+  let cdp;
+  try { cdp = await lib.connectCDP(cdpPort); }
+  catch (e) { try { proc.kill(); } catch (_) { /* gone */ } throw e; }
+  const diag = lib.collectDiagnostics(cdp);
+  await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
+  const KEYS = { Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 } };
+  const ev = expr => lib.evalJS(cdp, expr);
+  return {
+    cdp, eval: ev, exceptions: diag.exceptions, consoleErrors: diag.consoleMsgs,
+    goto: url => cdp.send('Page.navigate', { url }),
+    async press(name) { const k = KEYS[name]; await cdp.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown' }, k)); await cdp.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, k)); },
+    async waitFor(expr, ms, each) {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(400)) { if (each) await each(); if (await ev(expr).catch(() => false)) return true; }
+      return !!(await ev(expr).catch(() => false));
+    },
+    async shot(file) { try { const r = await cdp.send('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); } catch (_) { /* a shot is evidence, never a failure */ } },
+    async close() {
+      try {
+        const v = await (await fetch('http://127.0.0.1:' + cdpPort + '/json/version')).json();
+        const ws = new WebSocket(v.webSocketDebuggerUrl);
+        await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
+        ws.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+      } catch (_) { /* fall through to the kill */ }
+      for (let i = 0; i < 60 && !exited; i++) await sleep(100);
+      if (!exited) { try { spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }); } catch (_) { /* not Windows */ } try { proc.kill('SIGKILL'); } catch (_) { /* gone */ } }
+      for (let i = 0; i < 30 && !exited; i++) await sleep(100);
+      await sleep(500);   // the profile's files are released a moment after the last process ends
+    }
+  };
+}
+
+Object.assign(module.exports, { pageSaveVerdict, digest, openBrowser });
