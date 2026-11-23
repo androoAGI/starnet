@@ -18,7 +18,8 @@
  *                                    qa/product-perfect/claims.json, committed as its OWN commit.
  *                                    (The audit reads the COMMIT, never the tree; RELEASE_NOTES.md is
  *                                    in the locked surface, so every bump owes this.)
- *   5. gates                         STOP until a fresh green receipt exists for HEAD. Prints the
+ *   5. gates                         STOP until a fresh green receipt exists for HEAD: test:fast, and
+ *                                    test:upgrade (an existing station survives the update). Prints the
  *                                    exact commands. Accepts --gates-proven-by <log> and verifies the
  *                                    log's LAST LINE is the runner's green summary (never the exit
  *                                    code), and that the log is newer than HEAD's commit. Writes
@@ -214,13 +215,16 @@ export function runRitual(ctx, io) {
     }
     const fast = head ? gateReceipt(io, head, 'fast') : null;
     const http = head ? gateReceipt(io, head, 'http') : null;
-    if (fast && (http || !ctx.requireHttp)) { s.status = 'done'; s.lines.push('test:fast green at HEAD (' + fast.steps + ' steps, ' + fast.at + ')' + (http ? ' · test:http green (' + http.steps + ' steps)' : ' · test:http: no receipt (required only if sidecar/ship/route code changed — pass --require-http to insist)')); }
-    else if (dry && !bumpDone(io, target)) { s.lines.push('would STOP until a green receipt for the bumped HEAD exists:', '  npm run test:fast 2>&1 | tee gate-fast.log', '  npm run test:http 2>&1 | tee gate-http.log      (when sidecar/ship/route code changed)', '  node scripts/release-ritual.mjs --version ' + target + ' --gates-proven-by gate-fast.log --gates-proven-by gate-http.log'); }
+    // the upgrade gate writes its own receipt (a green run of committed code); the ritual only reads it
+    const upgrade = head ? gateReceipt(io, head, 'upgrade') : null;
+    if (fast && upgrade && (http || !ctx.requireHttp)) { s.status = 'done'; s.lines.push('test:upgrade green at HEAD (' + (upgrade.lastLine || 'an existing station survives the update') + ')'); s.lines.push('test:fast green at HEAD (' + fast.steps + ' steps, ' + fast.at + ')' + (http ? ' · test:http green (' + http.steps + ' steps)' : ' · test:http: no receipt (required only if sidecar/ship/route code changed — pass --require-http to insist)')); }
+    else if (dry && !bumpDone(io, target)) { s.lines.push('would STOP until a green receipt for the bumped HEAD exists:', '  npm run test:fast 2>&1 | tee gate-fast.log', '  npm run test:http 2>&1 | tee gate-http.log      (when sidecar/ship/route code changed)', '  npm run test:upgrade                            (an existing station survives the update; writes its own receipt)', '  node scripts/release-ritual.mjs --version ' + target + ' --gates-proven-by gate-fast.log --gates-proven-by gate-http.log'); }
     else {
-      stop(s, 'no fresh green gate receipt for HEAD ' + head.slice(0, 9) + (fast ? ' (test:http required by --require-http and missing)' : ''), [
+      stop(s, 'no fresh green gate receipt for HEAD ' + head.slice(0, 9) + (fast && !upgrade ? ' (test:upgrade has no green receipt: an existing station is not proven to survive this update)' : fast ? ' (test:http required by --require-http and missing)' : ''), [
         'the gate runs AFTER the bump and BEFORE the tag (MISTAKES.md "Gate order" — v0.2.0 + v0.2.1 were burned by skipping it):',
         '  npm run test:fast 2>&1 | tee gate-fast.log',
         '  npm run test:http 2>&1 | tee gate-http.log      (when sidecar/ship/route code changed)',
+        '  npm run test:upgrade                            (boots the newest released tag, makes a real station, updates it to HEAD; a green run writes its own receipt)',
         'then: node scripts/release-ritual.mjs --version ' + target + (ctx.allowLane ? ' --allow-lane' : '') + ' --gates-proven-by gate-fast.log [--gates-proven-by gate-http.log]',
         'the ritual reads the LOG\'s last line ("run-fast-tests: OK — N step(s) green"), never the exit code.'
       ]);

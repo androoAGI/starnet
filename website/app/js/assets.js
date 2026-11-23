@@ -479,12 +479,22 @@ const SPRITES = (() => {
 
   /* one walk in-between: drawing a crossfaded into drawing c by t, composed in PREMULTIPLIED space
      ('lighter' adds a·(1-t) + c·t) so pixels both drawings cover stay fully opaque mid-blend. Two
-     plain alpha draws over the floor would let the floor show through the body at t = 0.5. One
-     shared scratch canvas: drawBody copies it out synchronously before the next body is drawn. */
-  let tweenCanvas = null;
+     plain alpha draws over the floor would let the floor show through the body at t = 0.5.
+     A RING of scratch canvases, not one (2026-11-22, Andrew: "Starnet feels quite slow"). With ONE shared canvas every
+     walker overwrote the bitmap the stage had just been handed for the walker before it, while the stage's own frame
+     still referenced it: Chromium copies the texture on write, so each in-between cost ~280 us (measured on his real
+     station: 640 draws/s, ~18% of a core, the single costliest call in the frame) against ~16 us for a canvas drawn
+     once and then sampled. Each in-between now takes the next canvas of the ring, so none is redrawn while a frame
+     that sampled it is in flight; a ring smaller than one frame's walkers would only cost the copy again, never a
+     wrong picture. drawBody still draws it out synchronously. */
+  const TWEEN_RING = 48;
+  const tweenRing = [];
+  let tweenAt = 0;
   function tweenFrame(a, c, t) {
     const w = Math.max(a.width, c.width) | 0, h = Math.max(a.height, c.height) | 0;
-    if (!tweenCanvas) tweenCanvas = document.createElement('canvas');
+    tweenAt = (tweenAt + 1) % TWEEN_RING;
+    let tweenCanvas = tweenRing[tweenAt];
+    if (!tweenCanvas) tweenCanvas = tweenRing[tweenAt] = document.createElement('canvas');
     if (tweenCanvas.width !== w || tweenCanvas.height !== h) { tweenCanvas.width = w; tweenCanvas.height = h; }
     const g = tweenCanvas.getContext('2d');
     if (!g || (g.isContextLost && g.isContextLost())) return t < 0.5 ? a : c;

@@ -98,6 +98,7 @@ merge, tag on the merge):
    ```
    npm run test:fast 2>&1 | tee gate-fast.log
    npm run test:http 2>&1 | tee gate-http.log      # when sidecar/ship/route code changed
+   npm run test:upgrade                            # an EXISTING station survives the update (§1.4b); writes its own receipt
    node scripts/qa/receipt-lint.mjs gate-fast.log gate-http.log   # must pass first (§1.4a)
    npm run release:ritual -- --version <ver> --gates-proven-by gate-fast.log --gates-proven-by gate-http.log
    ```
@@ -274,7 +275,40 @@ re-lock commit touches only `qa/product-perfect/claims.json`; no stray files snu
 ```
 npm run test:fast 2>&1 | tee gate-fast.log
 npm run test:http 2>&1 | tee gate-http.log     # when sidecar/ship/route code changed
+npm run test:upgrade                           # always (§1.4b)
 ```
+
+#### 1.4b The upgrade gate: an existing station survives the update
+
+`test:fast` and `test:http` boot a FRESH station on the candidate, so they cannot see a change that
+breaks a setting a station already holds. 0.15.3 and 0.15.4 shipped nine such regressions, every one
+green in both gates (a Full Access agent fenced, one old receipt pausing every routine, a model change
+stripping a routine's grants).
+
+`npm run test:upgrade` boots the newest RELEASED tag (`git archive`, so it is the code users run),
+lets that release write a real station on scratch folders, then boots the candidate on the same
+folders and asks both the same questions. Seven stations: a Full Access agent on the default reach,
+routines with an unattended grant, one old unsettled receipt (left by a real crashed run), a
+subscription sign-in, a 200-row session, the lead mid-onboarding (the release's own first run in a
+headless browser), a 12-agent crew.
+
+| Verdict | Meaning |
+|---|---|
+| HELD | true on the release, true on the candidate |
+| **BROKE** | true on the release, false on the candidate. **RED: fix it, or migrate the stored setting** |
+| REPAIRED | false on the release, true on the candidate |
+| CARRIED | false on both: already broken in the release users run. Listed every run, never red |
+| **ERROR** | a side could not be observed. **RED** (a gate that ran nothing proved nothing) |
+
+The last line is the verdict (`test:upgrade: OK — N check(s) hold across vX -> <sha>`). A green run of
+COMMITTED release code over the whole scenario set writes `.dogfood/gate-receipts/<sha>.upgrade.json`;
+`release:preflight` (post-bump) and the ritual's gates step refuse to go on without one for HEAD from
+the newest released tag. People skip versions: `npm run test:upgrade -- --from v0.15.0 --from v0.15.4`
+judges both in one run. `npm run test:upgrade:proof` is the gate's own proof: pointed at
+v0.15.0 -> v0.15.4 it must find every regression in `test/upgrade/known-regressions.json`.
+
+A new hardening that changes what an existing setting DOES owes a scenario check here and a migration
+or a visible notice in the product. A new scenario is one file in `test/upgrade/scenarios/`.
 
 Read the LAST LINE of each log — `run-fast-tests: OK — N step(s) green` — never the exit code. The
 bump changes the shipped version, and any test coupled to it will fail the train's CI gate AFTER the

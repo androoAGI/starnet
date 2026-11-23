@@ -208,17 +208,24 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     assert.ok(!s.calls.includes('/api/credits/unlink'), 'the station half was not run on an unproven keychain clear');
   }
   {
-    // the status answered "not configured" but a link is still saved, and the linking options would not load
-    const s = fixture({ get: route => route.startsWith('/api/credits/linkable') ? new Error('http 502') : { configured: false, linkSaved: true } });
+    // the status answered "not configured" but a link is still saved, and the linking options would not load.
+    // The station says not-configured as a 404 WITH a body (sidecar handleCredits), and the page's reader throws on a 404
+    // carrying that body as .j (harness.js requestJson): the fixture answers the same way, never as a 200 (11-23: the
+    // first version fed a 200 here and passed while the real page dropped the body, so UNLINK never appeared)
+    const notConfigured = body => Object.assign(new Error('http 404'), { status: 404, code: 'http_404', j: body });
+    const s = fixture({ get: route => route.startsWith('/api/credits/linkable') ? new Error('http 502') : notConfigured({ configured: false, linkSaved: true }) });
     await s.paint();
     assert.match(s.host.html, /Could not check your account connection/);
     assert.ok(s.host.querySelector('#credits-unlink'), 'a station that still holds a link can sign out from this card');
-    const cloudSaysNo = fixture({ get: route => route.startsWith('/api/credits/linkable') ? { available: false, cloud: true } : { configured: false, linkSaved: true } });
+    const cloudSaysNo = fixture({ get: route => route.startsWith('/api/credits/linkable') ? { available: false, cloud: true } : notConfigured({ configured: false, linkSaved: true }) });
     await cloudSaysNo.paint();
     assert.ok(cloudSaysNo.host.querySelector('#credits-unlink'), 'the same when the linking options answered "not available"');
-    const noLink = fixture({ get: route => route.startsWith('/api/credits/linkable') ? new Error('http 502') : { configured: false } });
+    const noLink = fixture({ get: route => route.startsWith('/api/credits/linkable') ? new Error('http 502') : notConfigured({ configured: false }) });
     await noLink.paint();
     assert.equal(noLink.host.querySelector('#credits-unlink'), null, 'a station with no link is offered no UNLINK');
+    const bare404 = fixture({ get: route => route.startsWith('/api/credits/linkable') ? new Error('http 502') : new Error('http 404') });
+    await bare404.paint();
+    assert.equal(bare404.host.querySelector('#credits-unlink'), null, 'a 404 with no body reads as no link, as before');
   }
 
   console.log('credits-topup-shows.test: OK');
