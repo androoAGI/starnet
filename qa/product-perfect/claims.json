@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3cdd8f4df4cadd3c11c53a2b410c54b5eb61fd76",
+    "sourceCommit": "942e59ccfbb39a7e253b19400da53fa564c41f48",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 527165,
-        "sha256": "e1bd07a28e69a76fafeb61f251f5dd80a07a1278c55edccf2e8745c5619b7f7f"
+        "bytes": 529640,
+        "sha256": "a8e93c6d6b079d4c0aab4743a934bce43356e90687843b241fd5021e1b07ba77"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 962435,
-        "sha256": "8d45d630ec835a083dbd316de0ce8a374bef2c9ef655acebbe38e4b855c9ff73"
+        "bytes": 962896,
+        "sha256": "1615f3099019fcd4464a1533ebe32944296766007de96cefed4479fbbd596d75"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1027178,
-        "sha256": "12bd57750c7ef2603dd245925169c8890d394d69fb0fe4d52cd2d08bd1b7d942"
+        "bytes": 1027794,
+        "sha256": "c1d56b47cc950b8dbb82dd0c9c81165620976568d2c11bafb53bf9706f507148"
       },
       {
         "path": "frontend/app/steering-message.js",
