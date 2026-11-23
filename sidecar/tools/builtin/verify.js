@@ -66,7 +66,8 @@
         // its project root or private workspace, then the run's own `cd` — the folder shell.exec and fs.* agree on
         const jailRoot = environment ? environment.ensureWorkspace(aid) : P.join(ROOT, aid);
         if (!pathsResolver) pathsResolver = RunPaths.makeResolver({ pathMod: P, root: ROOT, environment });
-        const cwd = shell.runShellCwd({ paths: RunPaths.pathsFor(ctx, pathsResolver, aid), environment: environment, backendId: environmentBackendId,
+        const runPaths = RunPaths.pathsFor(ctx, pathsResolver, aid);
+        const cwd = shell.runShellCwd({ paths: runPaths, environment: environment, backendId: environmentBackendId,
           agentId: aid, jailRoot: jailRoot, pathMod: P, fs: fs, root: ROOT, isWin: isWin, remoteOwner: shell.unrestrictedHost(ctx), confine: true });
         // Local execution may be inside a nested project after shell.cd. Inspect the
         // exact directory that will execute; only mapped backends need the host root.
@@ -78,12 +79,17 @@
           else throw new Error('no check command given and no package.json found — pass { "cmd": "<your check>" }');
         }
         const hostWide = shell.unrestrictedHost(ctx);
-        const deny = hostWide ? null : (escapesWorkspace(cmd) || shell.authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin }));   // fix-sec2 F2
-        if (deny) throw new Error('refused: ' + deny);
+        const checkDialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
+        // the floor is asked where the check runs and which folders this run may use (shell.js floorVerdict), as shell.exec asks it
+        const checkEnv = shell.commandEnvOf(environment, ownEnv, aid, ctx.surface);
+        const floor = hostWide ? null : shell.floorVerdict(cmd, checkDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, roots: [jailRoot, runPaths.root, hostCwd], isWin: isWin, env: checkEnv });
+        if (floor) throw new Error('refused: ' + floor.why + shell.ruleTag(floor.rule, '', floor.resolved));
+        const deny = hostWide ? null : shell.authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin });   // fix-sec2 F2
+        if (deny) throw new Error('refused: ' + deny + shell.ruleTag('floor/control-file', '', ''));
         const safetyDeny = hostWide ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P,
-          dialect: environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix'), isWin: isWin,
-          env: shell.commandEnvOf(environment, ownEnv, aid, ctx.surface) });
-        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this check ' + safetyDeny.reason + '. verify.run cannot change the user\'s screen, session, processes, input, or network exposure; use browser.test_* for local UI/game verification.');
+          dialect: checkDialect, isWin: isWin,
+          env: checkEnv });
+        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this check ' + safetyDeny.reason + '. verify.run cannot change the user\'s screen, session, processes, input, or network exposure; use browser.test_* for local UI/game verification.' + shell.ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
         const checkpoint = typeof ctx.checkpointMutation === 'function'
           ? Promise.resolve().then(function () { return ctx.checkpointMutation(hostCwd, 'verify.run', { always: true }); }).catch(function () { return null; })

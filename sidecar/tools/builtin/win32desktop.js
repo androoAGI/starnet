@@ -3,7 +3,23 @@
    This is intentionally separate from computer.js: the generic tool owns validation and the run-context
    boundary, while this module only translates an already-authorized action to the interactive Windows session.
    The PowerShell program is constant; action data travels as JSON in an environment variable, never as a
-   command fragment. */
+   command fragment.
+
+   THE INPUT STRUCTURE IS THE WHOLE UNION (GitHub #196). SendInput takes the size of one INPUT and refuses any other. The
+   union used to declare KEYBDINPUT alone, so on x64 it measured 32 bytes where Windows expects 40 (MOUSEINPUT is the
+   widest member), every SendInput call returned 0, and typing was dead in every Windows app ("SendInput failed"). It now
+   declares MOUSEINPUT, KEYBDINPUT and HARDWAREINPUT at native alignment: 40 bytes on x64, 28 on x86. The structures are
+   built and sent in C# (TypeText), not field by field from PowerShell, and a failure carries what Windows said: the Win32
+   error, how many events were taken and the structure size (#189 asked for the native error). A line break is the Enter
+   key and a tab the Tab key, so a multi-line text arrives as lines in an editor that ignores a typed U+000A.
+
+   ONE CHARACTER AT A TIME, AT A PACE AN EDITOR CAN FOLLOW (live proof in Notepad, 2026-11-22). After each character the
+   driver waits for the foreground window's thread to come back to its message loop (a sent WM_NULL is answered only
+   there) and then a few milliseconds more, at most nine seconds for a whole text. Sent with no pause at all the text was
+   exact in a Notepad .log tab; in a .txt tab, where Windows 11 Notepad spell-checks and autocorrects as you type, the
+   same text arrived with characters repeated and its Enter ahead of words typed before it, and at any pace Notepad
+   rewrote "héllo" to "hello" by itself. That is the editor changing what was typed, which no pace can promise away:
+   the tool result says "input dispatched; verify the outcome" for that reason. */
 'use strict';
 
 const CP = require('../../child-env.js').guardChildProcess(require('node:child_process'));
@@ -17,6 +33,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 public static class StarNetNative {
   [DllImport("user32.dll", SetLastError=true)] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll", SetLastError=true)] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
@@ -27,22 +44,45 @@ public static class StarNetNative {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
   [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public INPUTUNION U; }
-  [StructLayout(LayoutKind.Explicit)] public struct INPUTUNION { [FieldOffset(0)] public KEYBDINPUT ki; }
+  [StructLayout(LayoutKind.Explicit)] public struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; [FieldOffset(0)] public HARDWAREINPUT hi; }
+  [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public UIntPtr dwExtraInfo; }
   [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public UIntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Sequential)] public struct HARDWAREINPUT { public uint uMsg; public ushort wParamL; public ushort wParamH; }
   [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint nInputs, INPUT[] inputs, int cbSize);
+  public static int InputSize() { return Marshal.SizeOf(typeof(INPUT)); }
+  static INPUT Key(ushort vk, ushort scan, uint flags) { INPUT i = new INPUT(); i.type = 1; i.U.ki.wVk = vk; i.U.ki.wScan = scan; i.U.ki.dwFlags = flags; return i; }
+  // One key press per UTF-16 unit (KEYEVENTF_UNICODE = 4, KEYEVENTF_KEYUP = 2); Enter for a line break and Tab for a tab.
+  // Returns null when every event was taken, else what Windows said.
+  [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out UIntPtr result);
+  // The foreground window's thread has come back to its message loop (a sent WM_NULL is answered only there), then paceMs more.
+  static void Settle(IntPtr window, int paceMs) {
+    UIntPtr ignored;
+    if (window != IntPtr.Zero) SendMessageTimeout(window, 0, UIntPtr.Zero, IntPtr.Zero, 0x0002, 300, out ignored);
+    if (paceMs > 0) Thread.Sleep(paceMs);
+  }
+  public static string TypeText(string text) {
+    int size = InputSize();
+    int paceMs = text.Length > 0 ? Math.Min(5, 9000 / text.Length) : 0;
+    IntPtr window = GetForegroundWindow();
+    for (int n = 0; n < text.Length; n++) {
+      char ch = text[n];
+      if (ch == '\r' && n + 1 < text.Length && text[n + 1] == '\n') continue;
+      INPUT[] keys = (ch == '\n' || ch == '\r') ? new INPUT[] { Key(0x0D, 0, 0), Key(0x0D, 0, 2) }
+        : ch == '\t' ? new INPUT[] { Key(0x09, 0, 0), Key(0x09, 0, 2) }
+        : new INPUT[] { Key(0, (ushort)ch, 4), Key(0, (ushort)ch, 4 | 2) };
+      uint sent = SendInput(2, keys, size);
+      if (sent != 2) return "SendInput failed at character " + (n + 1) + " of " + text.Length + ": Windows took " + sent + " of 2 events (Win32 error " + Marshal.GetLastWin32Error() + ", INPUT size " + size + " bytes)";
+      Settle(window, paceMs);
+    }
+    return null;
+  }
 }
 '@
 function Emit($value) { [Console]::Out.Write(($value | ConvertTo-Json -Compress -Depth 4)) }
 function Mouse($flag, $data) { [StarNetNative]::mouse_event([uint32]$flag, 0, 0, [uint32]$data, [UIntPtr]::Zero) }
 # Avoid Move: PowerShell resolves its built-in Move-Item alias before a same-named function.
 function Set-StarNetCursorPosition($x, $y) { if (-not [StarNetNative]::SetCursorPos([int]$x, [int]$y)) { throw 'SetCursorPos failed' } }
-function UnicodeText([string]$text) {
-  foreach ($ch in $text.ToCharArray()) {
-    $down = New-Object StarNetNative+INPUT; $down.type = 1; $down.U.ki.wScan = [uint16][char]$ch; $down.U.ki.dwFlags = 0x0004
-    $up = New-Object StarNetNative+INPUT; $up.type = 1; $up.U.ki.wScan = [uint16][char]$ch; $up.U.ki.dwFlags = 0x0004 -bor 0x0002
-    if ([StarNetNative]::SendInput(2, @($down, $up), [Runtime.InteropServices.Marshal]::SizeOf([type][StarNetNative+INPUT])) -ne 2) { throw 'SendInput failed' }
-  }
-}
+function UnicodeText([string]$text) { $failed = [StarNetNative]::TypeText($text); if ($failed) { throw $failed } }
 function SendKey([string]$key) {
   $map = @{ 'enter' = '{ENTER}'; 'tab' = '{TAB}'; 'escape' = '{ESC}'; 'esc' = '{ESC}'; 'space' = ' '; 'backspace' = '{BACKSPACE}'; 'delete' = '{DELETE}'; 'del' = '{DELETE}'; 'up' = '{UP}'; 'down' = '{DOWN}'; 'left' = '{LEFT}'; 'right' = '{RIGHT}'; 'home' = '{HOME}'; 'end' = '{END}'; 'pageup' = '{PGUP}'; 'pagedown' = '{PGDN}' }
   $k = $key.Trim().ToLowerInvariant(); $send = $map[$k]; if (-not $send) { $send = '{' + $key.Trim().ToUpperInvariant() + '}' }
@@ -74,6 +114,9 @@ try {
     $h = [StarNetNative]::GetAncestor([StarNetNative]::WindowFromPoint($pt), 2); $title = New-Object Text.StringBuilder 1024; [void][StarNetNative]::GetWindowText($h, $title, $title.Capacity)
     [uint32]$windowPid = 0; [void][StarNetNative]::GetWindowThreadProcessId($h, [ref]$windowPid); $proc = ''; try { $proc = (Get-Process -Id $windowPid -ErrorAction Stop).ProcessName } catch { $proc = '' }
     Emit @{ title = $title.ToString(); process = $proc; pid = $windowPid }
+  } elseif ($request.kind -eq 'inputSize') {
+    # what SendInput will be told one INPUT measures, and what this process's pointer size makes right (40 on x64, 28 on x86)
+    Emit @{ size = [StarNetNative]::InputSize(); pointer = [IntPtr]::Size }
   } elseif ($request.kind -eq 'capture') {
     $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
     $bmp = New-Object Drawing.Bitmap $vs.Width, $vs.Height
@@ -127,6 +170,7 @@ function makeWin32DesktopDriver(opts) {
     capture: () => invoke({ kind: 'capture' }),
     foreground: () => invoke({ kind: 'foreground' }),
     windowAt: (x, y) => invoke({ kind: 'windowAt', x: Number(x) || 0, y: Number(y) || 0 }),
+    inputSize: () => invoke({ kind: 'inputSize' }),
     _invoke: invoke
   };
 }

@@ -60,23 +60,210 @@
   const FLOOR_RULES = Object.freeze([
     { re: /(^|[\s"'`=(])\.\.([\\/]|$)/, why: 'parent-directory (..) paths are not allowed — commands run inside your own workspace', names: ['`..`'] },
     { re: /(^|[\s"'`=(])[A-Za-z]:[\\/]/, why: 'drive-absolute paths (C:\\…) are not allowed — use paths inside your workspace', names: ['C:\\…'] },
-    // unnamed: a \\server path starts with \…, the form the drive-root row names
-    { re: /(^|[\s"'`=(])\\\\[^\s\\]/, why: 'UNC paths (\\\\server) are not allowed', names: [] },
+    // unnamed: a \\server path starts with \…, the form the drive-root row names.
+    // winShell (support 11-21, a POSIX heredoc refused as "UNC paths"): this row and the drive-root row are paths only to a
+    // Windows shell. In a POSIX shell a backslash is an ESCAPE, never a separator: `'\\n'`, `echo -e '\t…'`, `sed 's/ \+/ /'`
+    // name no folder, and `\\server` / `\Users` are not paths there at all. A caller that knows the command runs in a POSIX
+    // shell (escapesWorkspace(cmd, 'posix')) skips both rows; a caller that does not say keeps every row, as before.
+    { re: /(^|[\s"'`=(])\\\\[^\s\\]/, why: 'UNC paths (\\\\server) are not allowed', names: [], winShell: true },
     // Windows drive-ROOT-relative paths: a leading BACKSLASH with no drive letter (`type \Users\x`, `cd \`) resolves
     // to the root of the CURRENT drive — i.e. OUTSIDE the workspace, just like C:\. Block a single leading backslash
     // in path position that is NOT the start of a `\\server` UNC (that's caught above). We deliberately do NOT block
     // forward-slash-rooted forms: `/S`, `/c` etc. are overwhelmingly option flags (robocopy /S) and `/c/Users` is a
     // normalized cwd form, so there is no safe way to tell a root path from a flag — backslash-rooted only.
-    { re: /(^|[\s"'`=(])\\(?![\\])/, why: 'drive-root paths (\\…) are not allowed — use paths inside your workspace', names: ['\\…'] },
+    { re: /(^|[\s"'`=(])\\(?![\\])/, why: 'drive-root paths (\\…) are not allowed — use paths inside your workspace', names: ['\\…'], winShell: true },
     // unnamed: not a path form; the refusal itself names it. The authority files (GHSA-2hpj #3: FULL BYPASS, the roster,
     // hooks and their approvals, plugin approvals, the seal record) are named too: a stopgap beside their seal, which is
     // what actually refuses a changed one (sidecar/authority-seal.js); this text check only stops the plain spelling.
     // The one GENERIC name among them, hooks.json, is not here (fix-sec2 F2): plenty of projects have their own, so it
     // is refused only where it names StarNet's own data directory, by its resolved path (authorityFileRisk below).
     { re: /\.checkpoints|permissions\.allow|permissions\.bypass|agent\.roster\.json|hooks-allowed\.json|plugins-allowed|authority-seal\.json|channel-owners\.json|\.notebook\.json|channels[\\/]+secrets|codex[\\/]+tokens|ledger\.jsonl|cron\.jobs\.json/i, why: 'that path is a protected harness control file', names: [] }
-  ].map(function (r) { return Object.freeze({ re: r.re, why: r.why, names: Object.freeze(r.names) }); }));
-  function escapesWorkspace(cmd) {
-    for (const rule of FLOOR_RULES) if (rule.re.test(cmd)) return rule.why;
+  ].map(function (r) { return Object.freeze({ re: r.re, why: r.why, names: Object.freeze(r.names), winShell: r.winShell === true }); }));
+  /* escapesWorkspace(cmd, shellDialect, ctx?) -> the refusal text, or null.
+     shellDialect: the shell that will run cmd ('cmd' | 'powershell' | 'posix'); only an explicit 'posix' skips the
+     Windows-shell rows, so an unknown shell is held to the whole floor.
+     ctx (optional): { fs, pathMod, cwd, exactCwd, roots, env, isWin }: where the command really runs and the folders it
+     may use. WITHOUT it the floor is the plain text check it always was: every row, on the whole string. WITH it the
+     same rows are asked of what each WORD of the command IS (floorVerdict below). */
+  function escapesWorkspace(cmd, shellDialect, ctx) {
+    const v = floorVerdict(cmd, shellDialect, ctx);
+    return v ? v.why : null;
+  }
+  /* A PATH FORM IS JUDGED WHERE A PATH CAN BE (2026-11-22, the "works in my terminal" family). The rows above are text
+     tests, and a backslash, a `..` or `C:\` is not always a path:
+       text     what echo / printf print, a commit message, a request body: never opened as a file      -> not read as a path
+       pattern  what grep / rg / findstr / Select-String search for, a jq filter, git's --grep / --format -> not read as a path
+       code     inline program text (python -c, node -e, an awk or sed script): it CAN open a file, so `..` and `C:\`
+                stay refused as text, a \\host\share must be written out to count, and a \name is a path only when that
+                name exists at the root of the drive (`'\n'`, `r'\s+'`, `\"hi\"` name nothing; `'\Users\x'` does)
+       path     everything else, as before, with two repairs: `\"` is an escaped quote (only the whole word "\" is the
+                drive root), and a redirection target is a path whatever it is glued to (`echo x>\evil.txt`).
+     And `..` in a path word is judged by WHERE IT LANDS, from the folder that command of the line runs in (resolveChain
+     carries a `cd`): inside the folders this run may use it is a relative path like any other, outside them it is
+     refused with the place it resolved to. The old text test let `cd .. && dir` through (it wanted a slash or the end of
+     the line after the dots) and refused `cd sub && type ..\notes.txt`.
+     A command this cannot read with certainty (an opaque wrapper, a body it cannot place) is held to the whole text. */
+  const FLOOR_IDS = ['parent-directory', 'drive-absolute', 'unc', 'drive-root', 'control-file'];
+  const DOTDOT_WORD_RE = /(^|[\s"'`=(<>])\.\.(?=[\\/\s&|;)<>"']|$)/;
+  const TEXT_HEADS = new Set(['echo', 'printf', 'rem', 'title', 'write-host', 'write-output', 'write-verbose', 'write-information', 'write-warning', 'write-error', 'write-debug']);
+  const PATTERN_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'findstr', 'select-string', 'sls', 'jq']);
+  const SCRIPT_TOOLS = new Set(['awk', 'gawk', 'mawk', 'nawk', 'sed', 'gsed']);
+  // the role of each word of one command: 'path' unless the program it is handed to reads it as something else
+  function tokenRoles(tokens) {
+    const roles = tokens.map(function () { return 'path'; });
+    if (!tokens.length) return roles;
+    const prog = bareProgram(tokens[0].value).replace(/^[({]+/, '');
+    const val = function (i) { return String(tokens[i].value); };
+    const unquoted = function (i) { return String(tokens[i].raw).replace(/"[^"]*"|'[^']*'/g, ''); };
+    // unlessFile: curl and gh read a FILE where a value holds an @ (`-d @body.json`, `--data-urlencode name@file`, `-F k=@file`),
+    // so such a value stays a path
+    const next = function (i, role, unlessFile) { if (tokens[i + 1] && !(unlessFile && /@/.test(val(i + 1)))) roles[i + 1] = role; };
+    if (TEXT_HEADS.has(prog)) {
+      for (let i = 1; i < tokens.length; i++) { if (/[<>]/.test(unquoted(i))) break; roles[i] = 'text'; }
+    } else if (INLINE_EVAL_HEAD_RE.test(prog)) {
+      for (let i = 1; i < tokens.length - 1; i++) if (INLINE_EVAL_FLAG_RE.test(val(i))) { roles[i + 1] = 'code'; break; }
+    } else if (SCRIPT_TOOLS.has(prog)) {
+      const sed = prog === 'sed' || prog === 'gsed';
+      let given = false;
+      for (let i = 1; i < tokens.length; i++) {
+        const v = val(i);
+        if (v === '-e' || v === '--expression') { next(i, 'code'); given = true; i++; continue; }
+        if (v === '-f' || v === '--file') { given = true; i++; continue; }
+        if (!sed && (v === '-F' || v === '-v')) { if (v === '-F') next(i, 'pattern'); i++; continue; }
+        if (v[0] === '-' && v.length > 1) continue;
+        if (!given) roles[i] = 'code';
+        break;
+      }
+    } else if (PATTERN_TOOLS.has(prog)) {
+      // `rg --files <dir>` and `ag -g <name> <dir>` search for no text: their first plain word is a folder
+      let got = tokens.some(function (t, n) { return n > 0 && (/^--(?:files|type-list)$/.test(String(t.value)) || ((prog === 'ag' || prog === 'ack') && String(t.value) === '-g')); });
+      for (let i = 1; i < tokens.length; i++) {
+        const v = val(i);
+        if (prog === 'findstr') {
+          if (/^\/c:/i.test(v)) { roles[i] = 'pattern'; got = true; }
+          else if (v[0] !== '/' && !got) { roles[i] = 'pattern'; got = true; }
+          continue;
+        }
+        if (/^(?:-e|--regexp|-pattern)$/i.test(v)) { next(i, 'pattern'); got = true; i++; continue; }
+        if (/^(?:--arg|--argjson|--slurpfile|--rawfile)$/.test(v)) { i += 2; continue; }
+        if (/^(?:-A|-B|-C|-m|-f|-g|-t|-T|-L|--include|--exclude|--exclude-dir|--max-count|--file|--glob|--type)$/.test(v)
+          || /^-(?:path|literalpath|include|exclude|context|encoding)$/i.test(v)) { i++; continue; }
+        if (v[0] === '-' && v.length > 1) continue;
+        if (!got) { roles[i] = 'pattern'; got = true; }
+      }
+    } else if (prog === 'git') {
+      for (let i = 1; i < tokens.length; i++) {
+        const v = val(i);
+        if (/^(?:-m|--message)$/.test(v)) { next(i, 'text'); i++; }
+        else if (/^(?:-S|-G)$/.test(v)) { next(i, 'pattern'); i++; }
+        else if (/^(?:--message=|--grep=|--format=|--pretty=|--author=|--committer=|-S.|-G.)/.test(v)) roles[i] = 'pattern';
+      }
+      const sub = tokens.findIndex(function (t, n) { return n > 0 && String(t.value)[0] !== '-'; });
+      if (sub > 0 && val(sub) === 'grep') {
+        for (let i = sub + 1; i < tokens.length; i++) {
+          if (val(i) === '-e') { next(i, 'pattern'); break; }
+          if (val(i)[0] !== '-') { roles[i] = 'pattern'; break; }
+        }
+      }
+    } else if (prog === 'curl') {
+      for (let i = 1; i < tokens.length; i++) if (/^(?:-d|--data|--data-raw|--data-binary|--data-urlencode|--json|-H|--header|-A|--user-agent|-e|--referer|-X|--request)$/.test(val(i))) { next(i, 'text', true); i++; }
+    } else if (prog === 'gh') {
+      for (let i = 1; i < tokens.length; i++) if (/^(?:-b|--body|-t|--title|-m|--message|-n|--notes|-f|--field|-F|--raw-field|-q|--jq)$/.test(val(i))) { next(i, 'text', true); i++; }
+    }
+    return roles;
+  }
+  // a backslash in inline code: a path only when it names something. -> null | { row, resolved }
+  function codeBackslash(raw, cwds, ctx) {
+    const unc = /(^|[\s"'`=(,])\\\\[^\s\\"'`]+\\(?!\\)[^\s\\"'`]/.exec(raw);
+    if (unc) return { row: 2, resolved: 'matched `' + clip(raw.slice(unc.index, unc.index + 40).trim(), 40) + '` in inline code' };
+    const re = /(^|[\s"'`=(,])\\(?!\\)([^\\/\s"'`]*)/g;
+    let m;
+    while ((m = re.exec(raw))) {
+      const seg = m[2];
+      if (!seg) continue;                                    // \" or a backslash by itself: an escape, no name follows it
+      if (!cwds || !ctx.fs || typeof ctx.fs.existsSync !== 'function') return { row: 3, resolved: 'matched `\\' + clip(seg, 40) + '` in inline code, and the drive it would be read from is not known' };
+      for (const cwd of cwds) {
+        const at = ctx.pathMod.join(ctx.pathMod.parse(cwd).root || cwd, seg);
+        let there = true;
+        if (!/^[\\/]{2}/.test(at)) { try { there = ctx.fs.existsSync(at); } catch (_) { there = true; } }
+        if (there) return { row: 3, resolved: '`\\' + clip(seg, 40) + '` in inline code names ' + at + ', which exists' };
+      }
+    }
+    return null;
+  }
+  function floorOfHead(step, posix, ctx) {
+    const head = step.head, P = ctx.pathMod, text = String(head.text);
+    const limit = head.bodyAt != null ? head.bodyAt : text.length;
+    const tokens = headTokens(head).filter(function (t) { return t.start < limit; });
+    const roles = tokenRoles(tokens);
+    const paths = text.slice(0, limit).split(''), dots = paths.slice();
+    const blank = function (arr, t) { for (let i = t.start; i < Math.min(t.end, limit); i++) arr[i] = ' '; };
+    const fail = function (i, resolved) { return { why: FLOOR_RULES[i].why, rule: 'floor/' + FLOOR_IDS[i], resolved: resolved }; };
+    const shown = function (s, m) { return 'matched `' + clip(s.slice(m.index, m.index + 60).trim(), 60) + '`'; };
+    const cwds = step.at.cwds, roots = (ctx.roots || []).filter(Boolean);
+    for (let n = 0; n < tokens.length; n++) {
+      const t = tokens[n], role = roles[n], raw = String(t.raw);
+      if (role === 'text' || role === 'pattern') { blank(paths, t); blank(dots, t); continue; }
+      if (role === 'code') {
+        blank(paths, t); blank(dots, t);
+        for (const i of [0, 1]) { const m = FLOOR_RULES[i].re.exec(raw); if (m) return fail(i, shown(raw, m) + ' in inline code'); }
+        // as written, and as the language reads it: in a JS or Python string `\\` is one backslash, so `'\\Users\\dev\\x'` is the
+        // path \Users\dev\x and `'\\\\server\\share'` is \\server\share
+        if (!posix) {
+          const v = codeBackslash(raw, cwds, ctx) || codeBackslash(raw.replace(/\\\\/g, '\\'), cwds, ctx);
+          if (v) return fail(v.row, v.resolved);
+        }
+        continue;
+      }
+      const pieces = String(t.value).split(/[=<>,;()@]+/).filter(function (p) { return p.split(/[\\/]/).includes('..'); });
+      if (!pieces.length) continue;
+      if (!cwds || !roots.length) return fail(0, 'the folder this command runs in is not known' + (step.at.why ? ' (' + step.at.why + ')' : '') + ', so where `' + clip(String(t.value), 60) + '` lands cannot be read');
+      for (const piece of pieces) {
+        if (/[%!$`~]/.test(piece) || /^[A-Za-z]:(?![\\/])/.test(piece)) return fail(0, '`' + clip(piece, 60) + '` is built by expansion, so where it lands cannot be read');
+        for (const cwd of cwds) {
+          const to = P.resolve(cwd, piece);
+          if (!roots.some(function (r) { return pathInside(P, to, r); })) return fail(0, '`' + clip(piece, 60) + '` resolves to ' + to + ', outside ' + roots[0]);
+        }
+      }
+      blank(dots, t);   // every `..` in this word lands inside the folders this run may use
+    }
+    // `\"` is an escaped quote to the program that reads it; only the whole word "\" is the drive root. A redirection target is a
+    // path whatever it is glued to, and so is what follows an @ (curl's `-d @file`, `-F f=@file`: the old text check had no
+    // row for it, so `curl -d @C:\Users\me\secret.txt` passed the floor).
+    const prepare = function (s) { return s.replace(/(^|[\s=(])"\\"(?=$|[\s&|<>)])/g, '$1 \\ ').replace(/\\"/g, '_"').replace(/([<>@])(?=\S)/g, '$1 '); };
+    const dotText = prepare(dots.join('')), pathText = prepare(paths.join(''));
+    const dm = DOTDOT_WORD_RE.exec(dotText);
+    if (dm) return fail(0, shown(dotText, dm));
+    for (const i of [1, 2, 3]) {
+      if (posix && FLOOR_RULES[i].winShell) continue;
+      const m = FLOOR_RULES[i].re.exec(pathText);
+      if (m) return fail(i, shown(pathText, m));
+    }
+    return null;
+  }
+  // -> null | { why, rule, resolved }
+  function floorVerdict(cmd, shellDialect, ctx) {
+    cmd = String(cmd == null ? '' : cmd);
+    const posix = shellDialect === 'posix';
+    const strict = function () {
+      for (let i = 0; i < FLOOR_RULES.length; i++) {
+        const rule = FLOOR_RULES[i];
+        if (posix && rule.winShell) continue;
+        const m = rule.re.exec(cmd);
+        if (m) return { why: rule.why, rule: 'floor/' + FLOOR_IDS[i], resolved: 'matched `' + clip(cmd.slice(m.index, m.index + 60).trim(), 60) + '`' };
+      }
+      return null;
+    };
+    if (!ctx || !ctx.pathMod) return strict();
+    let chain;
+    try { chain = resolveChain(cmd, Object.assign({}, ctx, { dialect: shellDialect })); }
+    catch (e) { shellFailNote('shell.floor.resolve', e); return strict(); }
+    const a = chain.analysis;
+    if (a.opaqueWrapper || a.opaqueBody || a.opaquePowerShell || !chain.steps.length || chain.steps.length > MAX_CHAIN_HEADS) return strict();
+    // the control-file row is a name, not a path form: the whole text, as before
+    const last = FLOOR_RULES.length - 1, control = FLOOR_RULES[last].re.exec(cmd);
+    if (control) return { why: FLOOR_RULES[last].why, rule: 'floor/' + FLOOR_IDS[last], resolved: 'matched `' + clip(cmd.slice(control.index, control.index + 60).trim(), 60) + '`' };
+    for (const step of chain.steps) { const v = floorOfHead(step, posix, ctx); if (v) return v; }
     return null;
   }
 
@@ -778,8 +965,10 @@
 
   /* `lead`: this text's first head is the first thing the command runs (the whole command's first head, or a body that runs first
      in a statement that does). `inherited`: the text sits inside a group already. */
-  function analyzeCommands(cmd, depth, dialect, lead, inherited) {
+  function analyzeCommands(cmd, depth, dialect, lead, inherited, scope) {
     dialect = normalizeDialect(dialect);
+    // scope: the shell process this text runs in. A `cd` or a `set` reaches the later commands of its own scope only (resolveChain).
+    scope = scope || { parent: null, dialect: dialect };
     const result = { heads: [], opaquePowerShell: false, opaqueWrapper: false, opaqueBody: false };
     const text = String(cmd == null ? '' : cmd);
     // nested deeper than this reads: refused, never left unjudged
@@ -810,7 +999,7 @@
       }
       const tokens = shellTokens(segment, dialect);
       if (!tokens.length) continue;
-      const own = { text: segment, dialect: dialect, grouped: part.grouped || inherited === true, lead: leadIn && firstPart };
+      const own = { text: segment, dialect: dialect, grouped: part.grouped || inherited === true, lead: leadIn && firstPart, scope: scope, callOp: callOp };
       result.heads.push(own);
       if (dialect === 'powershell' || dialect === 'posix') {
         // what kind of word starts the statement, for the PATH proof; a target only the running shell knows is refused
@@ -839,6 +1028,7 @@
       } else if (verb === 'powershell' || verb === 'powershell.exe' || verb === 'pwsh' || verb === 'pwsh.exe') {
         const invocation = parsePowerShellInvocation(segment, tokens, dialect);
         nestedDialect = 'powershell'; nested = invocation.nested;
+        own.movesFolder = tokens.slice(1).some(t => { const o = resolvePowerShellCliOption(parsePowerShellFlag(t.value)); return !!o && (o.name === 'workingdirectory' || o.name === 'wd'); });
         if (invocation.opaque) result.opaquePowerShell = true;
         if (invocation.opaqueWrapper) result.opaqueWrapper = true;
       } else if (/^(?:sh|bash|zsh|dash|ksh)(?:\.exe)?$/.test(verb)) {
@@ -846,10 +1036,26 @@
         const i = tokens.findIndex((t, n) => n > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(t.value));
         if (i >= 0) { nestedDialect = 'posix'; nested = unwrapCommandArg(afterToken(segment, tokens[i]), nestedDialect); }
       }
-      if (nested) take(analyzeCommands(nested, (depth || 0) + 1, nestedDialect, false, own.grouped));
-      if (dialect === 'powershell') for (const inner of psInnerStatements(segment)) take(analyzeCommands(inner, (depth || 0) + 1, 'powershell', false, own.grouped));
-      // a body that runs first in a statement that runs first is the first command, and a group makes nothing provable
-      for (const body of bodies) take(analyzeCommands(body.text, (depth || 0) + 1, 'cmd', own.lead && body.first, own.grouped));
+      /* WHERE THE BODY SITS, AND WHOSE PROCESS RUNS IT (the one resolver). `bodyAt`: where in this head's text the command it
+         hands on begins, so the words before it are this head's own and the body is read once, as the commands it is.
+         `call`, an if / for body and a PowerShell block run in THIS shell (same scope: their `cd` stays); cmd /c,
+         powershell -Command and sh -c start another (a child scope: it begins where this one stands and gives nothing back);
+         forfiles runs its command from the folder of each file it finds, which this cannot know (adrift). */
+      const inner = dialect === 'powershell' ? psInnerStatements(segment) : [];
+      if (nested || bodies.length || inner.length) own.wrapper = true;
+      if (nested) { const at = segment.lastIndexOf(nested); if (at > 0) own.bodyAt = at; }
+      else if (bodies.length) { const at = segment.indexOf(bodies[0].text); if (at > 0) own.bodyAt = at; }
+      const sameShell = verb === 'call' || verb === 'start-process' || verb === 'saps';
+      const childScope = sameShell ? scope : { parent: scope, dialect: nestedDialect, adrift: own.movesFolder === true };
+      if (nested) take(analyzeCommands(nested, (depth || 0) + 1, nestedDialect, false, own.grouped, childScope));
+      for (const statement of inner) take(analyzeCommands(statement, (depth || 0) + 1, 'powershell', false, own.grouped, scope));
+      // a body that runs first in a statement that runs first is the first command
+      const bodyScope = verb === 'forfiles' || verb === 'forfiles.exe' ? { parent: scope, dialect: 'cmd', adrift: true } : scope;
+      for (const body of bodies) {
+        const child = analyzeCommands(body.text, (depth || 0) + 1, 'cmd', own.lead && body.first, own.grouped, bodyScope);
+        for (const h of child.heads) h.conditional = true;   // an if may skip it, a for may run it any number of times
+        take(child);
+      }
     }
     return result;
   }
@@ -995,7 +1201,7 @@
   function isCmdSearchHead(head, value) {
     // Spaces, Unicode and dotted basenames are valid filenames too. There is
     // no lexical exemption for a name the resolver cannot establish.
-    return head.dialect === 'cmd' && !!value && !CMD_BUILTINS.has(value.toLowerCase());
+    return head.dialect === 'cmd' && !!value && !CMD_BUILTINS.has(value.toLowerCase()) && !/^(?:cd|chdir)[.\\/]/i.test(value);
   }
   // 'file' | 'absent' | 'unknown'. Only a clear "not there" is absent: a store alias answers EACCES and may be what runs.
   function probeFile(file, fs) {
@@ -1027,10 +1233,10 @@
     // names cannot silently become an uninspected bare invocation. cmd ends a program name at , ; = ( and at a space of any
     // width or a control character (`probe,x` runs probe.exe with the argument ,x), so a name holding one is not a file whose
     // name can be looked up as it is spelled.
-    if (/[\\/:%!"<>|?*,;=(\u0000-\u001f\u007f-\u009f]/.test(value) || /[. ]$/.test(value) || /[\p{Z}\p{Cf}]/u.test(value.replace(/ /g, ''))) return { status: 'unknown' };
+    if (/[\\/:%!"<>|?*,;=(\u0000-\u001f\u007f-\u009f]/.test(value) || /[. ]$/.test(value) || /[\p{Z}\p{Cf}]/u.test(value.replace(/ /g, ''))) return { status: 'unknown', why: 'cmd would not read this name as it is spelled (an expansion, a separator or an odd space in it)' };
     const rawPath = String(envEntry(env, 'PATH') != null ? envEntry(env, 'PATH') : '');
     const exts = String(envEntry(env, 'PATHEXT') || DEFAULT_PATHEXT).split(';').map(e => e.trim()).filter(Boolean);
-    if (rawPath.includes('"') || !exts.length || exts.some(e => !/^\.[A-Za-z0-9]+$/.test(e))) return { status: 'unknown' };
+    if (rawPath.includes('"') || !exts.length || exts.some(e => !/^\.[A-Za-z0-9]+$/.test(e))) return { status: 'unknown', why: 'PATH holds a quote, or PATHEXT is not a list of extensions' };
     const noCwd = cmdSkipsCwd(env);
     // an empty PATH entry reads as the working folder; whether cmd still does with the folder switched off is not known
     return searchFolders(value, opts, (noCwd ? [] : [opts.cwd]).concat(rawPath.split(P.delimiter)), noCwd ? '' : opts.cwd, exts);
@@ -1041,9 +1247,9 @@
     const fs = opts.fs, P = opts.pathMod;
     for (const entry of entries) {
       const dir = String(entry || blank || '').trim();
-      if (!dir) return { status: 'unknown' };
+      if (!dir) return { status: 'unknown', why: 'PATH has an empty entry, and what it stands for here is not known' };
       const folder = P.resolve(opts.cwd, dir);
-      if (/^[\\/]{2}/.test(folder)) return { status: 'unknown' };
+      if (/^[\\/]{2}/.test(folder)) return { status: 'unknown', why: 'PATH has a network folder (' + folder + ') ahead of the program, and a network path is never read before consent' };
       const file = P.join(folder, value);
       // Native cmd ignores an extensionless raw file in favor of PATHEXT.
       // A dotted filename is tried exactly before appended extensions. The
@@ -1051,12 +1257,12 @@
       const hasExtension = value.includes('.');
       for (const candidate of (hasExtension ? [file] : []).concat(exts.map(ext => file + ext))) {
         const status = probeFile(candidate, fs);
-        if (status === 'unknown') { const alias = pythonAliasTarget(candidate, fs, P); return alias ? { status: 'file', file: alias } : { status }; }
+        if (status === 'unknown') { const alias = pythonAliasTarget(candidate, fs, P); return alias ? { status: 'file', file: alias } : { status, file: candidate, why: 'the search stops at this file, which exists but could not be read (an app execution alias, or no permission)' }; }
         if (status === 'file') return { status, file: candidate };
       }
       // A remaining raw extensionless file is not a console proof. Do not
       // infer runnable-file semantics outside the demonstrated search case.
-      if (!hasExtension && probeFile(file, fs) !== 'absent') return { status: 'unknown' };
+      if (!hasExtension && probeFile(file, fs) !== 'absent') return { status: 'unknown', file: file, why: 'a file of that name with no extension is in the way' };
     }
     return { status: 'absent' };
   }
@@ -1068,9 +1274,12 @@
     const env = opts.env || process.env, P = opts.pathMod;
     const rawPath = String(envEntry(env, 'PATH') != null ? envEntry(env, 'PATH') : '');
     const exts = String(envEntry(env, 'PATHEXT') || DEFAULT_PATHEXT).split(';').map(e => e.trim()).filter(Boolean);
-    if (rawPath.includes('"') || !exts.length || exts.some(e => !/^\.[A-Za-z0-9]+$/.test(e)) || /[. ]$/.test(value)) return { status: 'unknown' };
+    if (rawPath.includes('"') || !exts.length || exts.some(e => !/^\.[A-Za-z0-9]+$/.test(e)) || /[. ]$/.test(value)) return { status: 'unknown', why: 'PATH holds a quote, PATHEXT is not a list of extensions, or the name ends in a dot or a space' };
     if (!rawPath.trim()) return { status: 'absent' };
-    return searchFolders(value, opts, rawPath.split(P.delimiter), '', (scripts ? ['.ps1'] : []).concat(exts));
+    // An empty entry (a PATH that ends in `;`, or `;;`) holds nothing for PowerShell: read off the real PowerShell 5.1, where a
+    // program beside the command stays "not recognized" with one and runs with `.` on PATH. It used to stop the search as
+    // "unknown", which refused every cmdlet on a machine whose PATH ends in a semicolon.
+    return searchFolders(value, opts, rawPath.split(P.delimiter).filter(e => String(e || '').trim()), '', (scripts ? ['.ps1'] : []).concat(exts));
   }
   function commandScript(file, fs) {
     try {
@@ -1110,35 +1319,18 @@
     return out.length ? out : null;
   }
   const GUI_RUNTIME_REFUSAL = 'launches a GUI/native runtime on the user\'s interactive desktop';
-  const UNPROVEN_PROGRAM_REFUSAL = 'runs a local program StarNet could not confirm is a console tool, so it may open a window on the user\'s desktop. Use shell.exec with a known working directory and one existing console program as its own command, not after other commands in a chain or inside a shell wrapper/group. A live terminal write cannot prove its current directory; scripts still need readable source, for example `python x.py` or `powershell -File x.ps1`';
+  const UNPROVEN_HEAD = 'runs a local program StarNet could not confirm is a console tool, so it may open a window on the user\'s desktop.';
+  const UNPROVEN_PROGRAM_REFUSAL = UNPROVEN_HEAD + ' Use shell.exec with a known working directory and name an existing console program; a live terminal write cannot prove its current directory, and scripts need readable source, for example `python x.py` or `powershell -File x.ps1`';
   // `^&`, a backtick, `$(...)` or a PowerShell `(...)` argument can run another command this parse does not split out.
   // A caret before anything but an operator or a quote is data: `git.exe show HEAD^`. `^"` flips the quoting a later parse sees.
-  // Read in any dialect and inside quotes on purpose: the first head can itself be a wrapper spelled .exe, whose text is
-  // re-read. So `git.exe commit -m "a `b`"` is refused where `git commit` with the same words runs. That costs a respelling.
+  // A backtick and `$(` are substitutions to PowerShell and sh, and to a wrapper that re-reads its text (cmd, powershell, sh spelled
+  // as programs). To cmd running any other program they are characters: `git commit -m "document the `--flag` option"` is data.
+  const SHELL_WRAPPER_RE = /^(?:cmd|powershell|pwsh|sh|bash|zsh|dash|ksh|wsl)(?:\.exe)?$/i;
   function mayHideACommand(head) {
-    const text = String(head.text);
-    if (/\^[&|<>^"]|`|\$\(/.test(text)) return true;
-    return head.dialect === 'powershell' && /\(/.test(afterToken(text, headTokens(head)[0] || { end: 0 }));
-  }
-  /* A head reaches its proof only as the first command, typed directly. No wrapper vouches for one: `cmd /c x` and `powershell -c x`
-     re-read their text, so what they run next cannot be proven from here. A program spelled as local stays refused there. */
-  function nothingRunsFirst(heads, index) {
-    return heads[index].lead === true && !heads[index].grouped && !mayHideACommand(heads[index]);
-  }
-  /* A bare word PowerShell (or an sh started from a cmd line) runs is found along PATH, wherever in the line it stands: no earlier
-     statement of the same line is read to change PATH, and the working folder is not on it. Its file answers for it: a console
-     program runs, a GUI one is refused, a batch shim must be readable (and its source is scanned), a .ps1 script, a file that is
-     neither, and anything the search cannot establish are unproven. A word PATH does not hold is a cmdlet, an alias or an error:
-     nothing runs from a file. */
-  function namedProgramRefusal(head, opts) {
-    if (!opts.fs || !opts.pathMod || !opts.cwd || !opts.pathMod.isAbsolute(opts.cwd)) return UNPROVEN_PROGRAM_REFUSAL;
-    const resolved = pathProgramFile(head.psName, opts, head.dialect === 'powershell');
-    if (resolved.status === 'absent') return null;
-    if (resolved.status !== 'file') return UNPROVEN_PROGRAM_REFUSAL;
-    if (/\.(?:cmd|bat)$/i.test(resolved.file)) return commandScript(resolved.file, opts.fs) ? null : UNPROVEN_PROGRAM_REFUSAL;
-    const kind = peSubsystem(resolved.file, opts.fs);
-    if (kind === PE_SUBSYSTEM_GUI) return GUI_RUNTIME_REFUSAL;
-    return kind === PE_SUBSYSTEM_CONSOLE ? null : UNPROVEN_PROGRAM_REFUSAL;
+    const text = String(head.text), first = headTokens(head)[0] || { end: 0, value: '' };
+    if (/\^[&|<>^"]/.test(text)) return true;
+    if (/`|\$\(/.test(text) && (head.dialect !== 'cmd' || SHELL_WRAPPER_RE.test(exeName(first.value)))) return true;
+    return head.dialect === 'powershell' && /\(/.test(afterToken(text, first));
   }
   /* A PLANTED STAND-IN. cmd looks in the working folder before PATH, so a git.cmd (or rg.bat, node.exe, ...) dropped into a
      cloned repo runs instead of the real tool for a plain `git status`. Only the everyday tools an agent runs on the assumption
@@ -1158,45 +1350,433 @@
       + '): a file in the folder shadows the real program, which is how a planted script takes over a command. Remove or rename '
       + P.basename(file) + ', or run the command from another folder';
   }
-  function localProgramRefusal(heads, index, opts) {
-    const head = heads[index];
-    // Start-Process, saps, start, Invoke-Item and ii launch what they are given: a file, a folder, a URL, an app registered under
-    // App Paths. No search of PATH bounds that, so whatever they are given is unproven.
-    if (head && head.launcher === true) return UNPROVEN_PROGRAM_REFUSAL;
-    const text = head && head.text != null ? head.text : String(head || '');
-    const isWin = opts.isWin !== undefined ? opts.isWin : process.platform === 'win32';
-    const first = headTokens(head)[0] || {};
-    const value = String(first.value || '');
-    const explicit = LOCAL_PROGRAM_RE.test(text) || /\.exe$/i.test(value);
-    const searched = isWin && isCmdSearchHead(head, value);
-    // PowerShell, and an sh started from a cmd line, on a Windows host (a whole line in sh is another host's affair)
-    const foreign = isWin && !explicit && (head.dialect === 'powershell' || head.dialect === 'posix') && normalizeDialect(opts.dialect) !== 'posix';
-    if (foreign && head.psKind === 'path') return UNPROVEN_PROGRAM_REFUSAL;
-    if (foreign && head.psKind === 'word') return namedProgramRefusal(head, opts);
-    if (!explicit && !searched) return null;
-    // counts every head, siblings too: a stand-in for the nesting analyzeCommands reads (depth 8), past which a head goes unjudged
-    if (!isWin || opts.exactCwd !== true || opts.dialect === 'posix' || !opts.fs || !opts.pathMod || !opts.cwd || !opts.pathMod.isAbsolute(opts.cwd) || heads.length > 8
-      || !nothingRunsFirst(heads, index)) return UNPROVEN_PROGRAM_REFUSAL;
-    let found;
-    if (!explicit && searched) {
-      const resolved = cmdProgramFile(value, opts);
-      if (resolved.status === 'absent') return null; // nothing can run under this known search context
-      if (resolved.status !== 'file') return UNPROVEN_PROGRAM_REFUSAL;
-      const shadow = shadowedProgram(value, resolved.file, opts);
-      if (shadow) return shadow;
-      if (/\.(?:cmd|bat)$/i.test(resolved.file)) return commandScript(resolved.file, opts.fs) ? null : UNPROVEN_PROGRAM_REFUSAL;
-      found = [resolved.file];
-    } else {
-      if (!/\.exe$/i.test(value)) return UNPROVEN_PROGRAM_REFUSAL;
-      found = localProgramFiles(value, Object.assign({}, opts, { dialect: head.dialect || opts.dialect }));
+
+  /* ===================================================================================================================
+     THE ONE RESOLVER (2026-11-22; GitHub #167, #184, #163 and the "works in my terminal, refused in StarNet" family).
+     Every question this floor asks about a command is one question: WHAT FILE DOES THIS WORD RUN, FROM WHICH FOLDER. It
+     used to be answered in four places with four sets of exceptions, and wherever one of them could not answer, the
+     command was refused: every command after the first in a chain (`git status && git log`, `cd src && node app.js`),
+     every script or program spelled as a path (`scripts\setup.bat`, `.\gradlew.bat`, `./configure`, `& .\deploy.ps1`),
+     and every PowerShell command on a machine whose PATH ends in a semicolon.
+
+     resolveChain walks the commands of a line in the order they run and carries what a shell carries: the working folder
+     (a `cd`, `pushd` or Set-Location to a folder written out in the command) and whether PATH is still the one the
+     command began with. Each command is then judged by the file it resolves to AT ITS OWN PLACE in the line:
+       console  a console program (its PE header says so; a native binary on POSIX)      -> runs
+       script   a batch, PowerShell or shell script that can be read                       -> runs, and its source is scanned
+       gui      a GUI program (PE subsystem; a macOS .app bundle)                          -> refused
+       absent   no such file                                                               -> the shell reports it (first command only)
+       unproven anything this cannot read or place                                         -> refused, saying what stopped it
+     WHAT A CHAIN STILL CANNOT PROVE, and so refuses (each has its row in test/shell-ordinary-corpus.test.js):
+       - the folder or PATH moved somewhere the command does not spell out (`cd %TEMP%`, `set PATH=...`);
+       - an earlier command writes the very file a later one runs (`copy x git.exe & git.exe`, `echo .. > run.cmd & run.cmd`);
+       - an earlier command brings outside files into the folder (git pull / clone / checkout, tar, curl ...) and a later
+         one runs a script or a program from the project: StarNet has not read what arrived. A console program found
+         on PATH still runs after it, and the run then leaves the working folder out of cmd's search (pinSearch), so a
+         git.cmd that arrived with the checkout cannot stand in for git.
+     NOT PROVEN: a console program can open a window itself, and a program the chain runs can write anything (the residual
+     the owner accepted on 2026-11-01). This is a guard against accidents, not OS containment. */
+  const MAX_CHAIN_HEADS = 24;
+  const V = function (kind, rule, more) { return Object.assign({ kind: kind, rule: rule || null }, more || {}); };
+  const pathExts = function (env) { return String(envEntry(env, 'PATHEXT') || DEFAULT_PATHEXT).split(';').map(function (e) { return e.trim(); }).filter(Boolean); };
+  const foldName = function (P, s) { return P && P.sep === '\\' ? String(s).toLowerCase() : String(s); };
+  function probeDir(dir, fs) { try { return fs.statSync(dir).isDirectory(); } catch (_) { return false; } }
+  // ELF, Mach-O (both byte orders, 32 and 64 bit) and a universal binary
+  const NATIVE_MAGIC = ['7f454c46', 'feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe'];
+  function fileMagic(file, fs) {
+    let fd = null;
+    try { fd = fs.openSync(file, 'r'); const b = Buffer.alloc(4); return fs.readSync(fd, b, 0, 4, 0) === 4 ? b.toString('hex') : ''; }
+    catch (_) { return ''; } finally { if (fd != null) { try { fs.closeSync(fd); } catch (e) { shellFailNote('shell.magic-close', e); } } }
+  }
+  function peVerdict(files, spelled, how, fs) {
+    const kinds = files.map(function (f) { return peSubsystem(f, fs); });
+    const gui = files.findIndex(function (f, i) { return kinds[i] === PE_SUBSYSTEM_GUI; });
+    if (gui >= 0) return V('gui', 'gui-program', { file: files[gui], files: files, spelled: spelled, note: 'a Windows GUI-subsystem program' });
+    const odd = files.findIndex(function (f, i) { return kinds[i] !== PE_SUBSYSTEM_CONSOLE; });
+    if (odd >= 0) return V('unproven', 'not-a-console-program', { file: files[odd], files: files, spelled: spelled, note: 'its header does not read as a console program' });
+    return V('console', null, { file: files[0], files: files, spelled: spelled, how: how });
+  }
+  function scriptVerdict(file, spelled, kind, how, fs) {
+    const script = commandScript(file, fs);
+    if (!script) return V('unproven', 'unreadable-script', { file: file, spelled: spelled, note: 'a script StarNet could not read' });
+    return V('script', null, { file: file, files: [file], spelled: spelled, how: how, script: { text: script.text, kind: kind.kind, dialect: kind.dialect } });
+  }
+  const CMD_SCRIPT = { kind: 'shell', dialect: 'cmd' }, PS_SCRIPT = { kind: 'shell', dialect: 'powershell' };
+  // A program spelled as a path on a Windows host: the file is the one the path names, with cmd's (or PowerShell's) extensions tried.
+  function judgeWindowsPath(head, value, cwd, o) {
+    const fs = o.fs, P = o.pathMod, ps = head.dialect === 'powershell';
+    if (/^[\\/]{2}/.test(value)) return V('unproven', 'network-path', { spelled: value, note: 'a network path is never read before consent' });
+    if (/[%!$`*?"<>|]/.test(value) || /^~/.test(value)) return V('unproven', 'dynamic-name', { spelled: value, note: 'the name is built by expansion, so the file it runs is not known' });
+    if (value.includes('/') && !ps) return V('unproven', 'slash-in-cmd', { spelled: value, note: 'cmd reads / as a switch, so the file it runs is not known' });
+    const base = P.resolve(cwd, value);
+    if (/^[\\/]{2}/.test(base)) return V('unproven', 'network-path', { spelled: value, note: 'a network path is never read before consent' });
+    const byExt = function (file, ext) {
+      if (ext === '.exe' || ext === '.com') {
+        const found = localProgramFiles(value + (file === base ? '' : file.slice(base.length)), Object.assign({}, o, { dialect: head.dialect || o.dialect }));
+        return found ? peVerdict(found, value, 'named', fs) : V('unproven', 'unreadable', { file: file, spelled: value, note: 'the file, or another that would run in its place, could not be read' });
+      }
+      if (ext === '.cmd' || ext === '.bat') return scriptVerdict(file, value, CMD_SCRIPT, 'named', fs);
+      if (ext === '.ps1' && ps) return scriptVerdict(file, value, PS_SCRIPT, 'named', fs);
+      return V('unproven', 'file-association', { file: file, spelled: value, note: 'Windows opens a ' + (ext || 'file of no type') + ' file with whatever app is registered for it; run it with its interpreter, for example `python x.py` or `powershell -File x.ps1`' });
+    };
+    const named = P.extname(base).toLowerCase();
+    if (named === '.exe' || named === '.com' || named === '.cmd' || named === '.bat' || named === '.ps1') {
+      const seen = probeFile(base, fs);
+      if (seen === 'file') return byExt(base, named);
+      return seen === 'absent' ? V('unproven', 'not-found', { file: base, spelled: value, note: 'no such file' })
+        : V('unproven', 'unreadable', { file: base, spelled: value, note: 'it could not be read' });
     }
-    if (!found) return UNPROVEN_PROGRAM_REFUSAL;
-    const kinds = found.map(f => peSubsystem(f, opts.fs));
-    if (kinds.some(k => k === PE_SUBSYSTEM_GUI)) return GUI_RUNTIME_REFUSAL;
-    if (!kinds.every(k => k === PE_SUBSYSTEM_CONSOLE)) return UNPROVEN_PROGRAM_REFUSAL;
-    const bare = exeName(value).replace(/\.exe$/i, '') + ' ' + afterToken(text, first);
-    // Only this head's own floors: the caller's loop walks every nested head itself, so this must not prove them again.
-    return inputIsolationRisk(bare, Object.assign({}, opts, { dialect: head.dialect || opts.dialect, floorsOnly: true }));
+    // no program extension: the shell appends its own, in order
+    for (const ext of (ps ? ['.ps1'] : []).concat(pathExts(o.env || process.env).map(function (e) { return e.toLowerCase(); }))) {
+      const seen = probeFile(base + ext, fs);
+      if (seen === 'unknown') return V('unproven', 'unreadable', { file: base + ext, spelled: value, note: 'it could not be read' });
+      if (seen === 'file') return byExt(base + ext, ext);
+    }
+    return probeFile(base, fs) === 'absent' ? V('unproven', 'not-found', { file: base, spelled: value, note: 'no such file' }) : byExt(base, named);
+  }
+  // A bare name on a Windows host: cmd's search (the working folder, then PATH), or PATH alone for a name spelled with .exe in PowerShell.
+  function judgeBareName(head, value, cwd, o) {
+    const P = o.pathMod, fs = o.fs;
+    const inCwd = function (file) { return foldName(P, P.dirname(P.resolve(file))) === foldName(P, P.resolve(cwd)); };
+    if (/\.exe$/i.test(value)) {
+      const found = localProgramFiles(value, Object.assign({}, o, { dialect: head.dialect || o.dialect }));
+      if (found) return peVerdict(found, value, found.some(inCwd) ? 'cwd' : 'path', fs);
+      const seen = head.dialect === 'cmd' ? cmdProgramFile(value, o) : pathProgramFile(value, o, false);
+      return seen.status === 'absent' ? V('absent', null, { spelled: value })
+        : V('unproven', 'search-stopped', { file: seen.file || null, spelled: value, note: seen.why || 'the search met a file it could not read' });
+    }
+    const r = cmdProgramFile(value, o);
+    if (r.status === 'absent') return V('absent', null, { spelled: value });
+    if (r.status !== 'file') return V('unproven', 'search-stopped', { file: r.file || null, spelled: value, note: r.why || 'the search met a file it could not read' });
+    const shadow = shadowedProgram(value, r.file, o);
+    if (shadow) return V('refuse', 'shadowed-program', { text: shadow, file: r.file, files: [r.file], spelled: value });
+    const how = inCwd(r.file) ? 'cwd' : 'path';
+    if (/\.(?:cmd|bat)$/i.test(r.file)) return scriptVerdict(r.file, value, CMD_SCRIPT, how, fs);
+    return peVerdict([r.file], value, how, fs);
+  }
+  /* A bare word PowerShell (or an sh started from a cmd line) runs is found along PATH, wherever in the line it stands, and the
+     working folder is not on it. Its file answers for it: a console program runs, a GUI one is refused, a batch shim must be
+     readable (and its source is scanned), a .ps1 script, a file that is neither, and anything the search cannot establish are
+     unproven. A word PATH does not hold is a cmdlet, an alias or an error: nothing runs from a file. */
+  function judgeForeignWord(head, o) {
+    const r = pathProgramFile(head.psName, o, head.dialect === 'powershell');
+    if (r.status === 'absent') return V('none', null, { spelled: head.psName, note: 'a shell command, not a file on PATH' });
+    if (r.status !== 'file') return V('unproven', 'search-stopped', { file: r.file || null, spelled: head.psName, note: r.why || 'the search met a file it could not read' });
+    if (/\.(?:cmd|bat)$/i.test(r.file)) return scriptVerdict(r.file, head.psName, CMD_SCRIPT, 'path', o.fs);
+    return peVerdict([r.file], head.psName, 'path', o.fs);
+  }
+  /* POSIX has no "console" header, so a program spelled as a path is read for what it is: a script (a shebang, a known
+     extension, or plain text the shell would run itself) is read and scanned; a native binary runs unless it is the
+     executable of a macOS .app bundle. The floor used to refuse every `./x` by its spelling while `x/y` ran unread. */
+  function judgePosixPath(head, value, cwd, o, explicit) {
+    const fs = o.fs, P = o.pathMod;
+    const named = P.resolve(cwd, value);
+    // the file a link points at (node_modules/.bin/x); a path with no file behind it stays as named and is probed below
+    const linked = (function () { try { return typeof fs.realpathSync === 'function' ? fs.realpathSync(named) : null; } catch (_) { return null; } })();
+    const real = linked || named;
+    const seen = probeFile(real, fs);
+    if (seen === 'absent') return V('absent', null, { file: real, spelled: value });
+    if (seen !== 'file') return explicit ? V('unproven', 'unreadable', { file: real, spelled: value, note: 'it could not be read' }) : V('none');
+    if (/\.app[\\/]Contents[\\/]MacOS[\\/][^\\/]+$/i.test(real)) return V('gui', 'gui-program', { file: real, files: [real], spelled: value, note: 'the executable of a macOS application bundle' });
+    if (/\.exe$/i.test(real)) return V('unproven', 'not-a-console-program', { file: real, spelled: value, note: 'a Windows program on a POSIX host' });
+    if (NATIVE_MAGIC.includes(fileMagic(real, fs))) return V('console', null, { file: real, files: [real], spelled: value, how: 'named' });
+    const script = commandScript(real, fs);
+    if (!script) return V('unproven', 'unreadable-script', { file: real, spelled: value, note: 'a script StarNet could not read' });
+    const shebang = /^#![^\n]*?(?:[\\/]|\s)(\w[\w.+-]*)\s*(?:\n|$)/.exec(script.text.slice(0, 300));
+    const byName = sourceKindOf(real);
+    const kind = shebang ? (/^(?:sh|bash|zsh|dash|ksh|ash)$/.test(shebang[1]) ? { kind: 'shell', dialect: 'posix' } : { kind: 'code', dialect: null })
+      : (/\.[A-Za-z0-9]+$/.test(P.basename(real)) ? byName : { kind: 'shell', dialect: 'posix' });
+    return V('script', null, { file: real, files: [real], spelled: value, how: 'named', script: { text: script.text, kind: kind.kind, dialect: kind.dialect } });
+  }
+  const headValue = function (head) { return String((headTokens(head)[0] || {}).value || ''); };
+  const isPosixRun = function (opts) { const isWin = opts.isWin !== undefined ? opts.isWin : process.platform === 'win32'; return !isWin || normalizeDialect(opts.dialect) === 'posix'; };
+  // 'explicit' (spelled as a program: .\x, ./x, x.exe) | 'path' | 'bare' | null (a builtin, a cmdlet argument, an expression: no file)
+  function proofKind(head, opts) {
+    if (head.launcher === true) return 'explicit';
+    const value = headValue(head), explicit = LOCAL_PROGRAM_RE.test(String(head.text)) || /\.exe$/i.test(value);
+    if (isPosixRun(opts)) {
+      if (explicit) return 'explicit';
+      return /\//.test(value) && !/[$`~*?]/.test(value) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(value) ? 'path' : null;
+    }
+    if (explicit) return 'explicit';
+    if (head.dialect === 'powershell' || head.dialect === 'posix') return head.psKind === 'path' ? 'path' : head.psKind === 'word' ? 'bare' : null;
+    return isCmdSearchHead(head, value) ? (/[\\/:]/.test(value) ? 'path' : 'bare') : null;
+  }
+  // one command, one working folder
+  function judgeProgramAt(head, cwd, opts) {
+    const o = Object.assign({}, opts, { cwd: cwd }), value = headValue(head), kind = proofKind(head, opts);
+    if (!kind) return V('none');
+    if (isPosixRun(opts)) {
+      if (/[$`~*?]/.test(value)) return V('unproven', 'dynamic-name', { spelled: value, note: 'the name is built by expansion, so the file it runs is not known' });
+      return /[\\/]/.test(value) ? judgePosixPath(head, value, cwd, o, kind === 'explicit')
+        : V('unproven', 'not-a-console-program', { spelled: value, note: 'a Windows program name on a POSIX host' });
+    }
+    if (kind !== 'explicit' && (head.dialect === 'powershell' || head.dialect === 'posix')) {
+      if (kind === 'bare') return judgeForeignWord(head, o);
+      return head.dialect === 'powershell' ? judgeWindowsPath(head, String(head.psName), cwd, o)
+        : V('unproven', 'sh-path', { spelled: String(head.psName), note: 'a path run by sh from a Windows command line is not read' });
+    }
+    if (mayHideACommand(head)) return V('unproven', 'may-hide-a-command', { spelled: value, note: 'a caret, a backtick or a substitution in it can run a command this cannot read' });
+    return /[\\/:]/.test(value) ? judgeWindowsPath(head, value, cwd, o) : judgeBareName(head, value, cwd, o);
+  }
+  const VERDICT_RANK = { none: 0, console: 1, script: 2, absent: 3, unproven: 4, gui: 5, refuse: 6 };
+  // one command, every folder it may run in (a `cd` to a folder that does not exist yet leaves two)
+  function judgeStep(heads, step, opts) {
+    const head = step.head, at = step.at, kind = opts.floorsOnly ? null : proofKind(head, opts);
+    if (!kind) return V('none');
+    const value = headValue(head);
+    if (head.launcher === true) return V('unproven', 'launcher', { spelled: value, note: 'Start-Process, start and Invoke-Item open whatever they are given: a file, a folder, a URL, an app' });
+    if (heads.length > MAX_CHAIN_HEADS) return V('unproven', 'too-many-commands', { spelled: value, note: 'more than ' + MAX_CHAIN_HEADS + ' commands in one line' });
+    if (!at.cwds || !opts.fs || !opts.pathMod) {
+      if (isPosixRun(opts) && kind !== 'explicit') return V('none');
+      return V('unproven', 'folder-unknown', { spelled: value, note: at.why || 'the folder this command runs in is not known' });
+    }
+    if (!at.pathKnown && !/[\\/:]/.test(kind === 'bare' && head.psName ? String(head.psName) : value)) return V('unproven', 'search-path-changed', { spelled: value, note: at.pathWhy || 'an earlier command in this line changes PATH' });
+    let worst = null;
+    const files = [];
+    const searched = at.env ? Object.assign({}, opts, { env: at.env }) : opts;   // a script before it may have left another PATH
+    for (const cwd of at.cwds) {
+      const v = judgeProgramAt(head, cwd, searched);
+      for (const f of v.files || (v.file ? [v.file] : [])) if (!files.includes(f)) files.push(f);
+      if (!worst || VERDICT_RANK[v.kind] > VERDICT_RANK[worst.kind]) worst = v;
+    }
+    if (worst.kind === 'console' || worst.kind === 'script') worst = Object.assign({}, worst, { files: files });
+    return Object.assign({ proof: kind }, worst);
+  }
+
+  // ---- what a command leaves behind for the ones after it ----
+  const SEARCH_VARS_RE = /^(?:path|pathext|nodefaultcurrentdirectoryinexepath|comspec)$/i;
+  const WRITERS = new Set(('copy xcopy robocopy move ren rename mklink cp mv ln tee install rsync scp expand certutil bitsadmin curl wget '
+    + 'copy-item cpi move-item mi rename-item rni new-item ni set-content add-content ac out-file').split(' '));
+  // commands whose purpose is to bring outside files into the folder: what arrives has not been read
+  const IMPORTERS = new Set(('tar bsdtar unzip 7z 7za 7zr expand expand-archive curl wget aria2c invoke-webrequest iwr irm invoke-restmethod '
+    + 'start-bitstransfer bitsadmin certutil gh scp sftp rsync robocopy xcopy').split(' '));
+  const GIT_IMPORTS = new Set('clone pull checkout switch merge rebase reset restore stash cherry-pick revert am apply submodule worktree bisect lfs'.split(' '));
+  /* What a batch script does to the shell that runs it. -> { path, cwd }: path undefined = PATH as it was, a string = the PATH
+     the script leaves (every step of it read exactly), null = a PATH this cannot place; cwd = it may move the working folder.
+     A script that calls setlocal before it changes anything and never calls endlocal gives its changes back when it ends
+     (npm.cmd, gradlew.bat). Otherwise its plain `set NAME=VALUE` lines are followed in order, with %NAME% read from what the
+     script set so far and then from the command's own environment, %~dp0 as the script's folder, and `if [not] defined NAME`
+     decided when NAME is known: that is all a venv's activate.bat does, so `activate.bat && python -m pytest` resolves python
+     in the venv. Anything else that touches the search (a set inside a block, a for, an undecided if, after a goto; set /a,
+     set /p; delayed expansion; another batch file it runs) leaves it unknown, and a later bare name is then refused. */
+  function batchEffects(text, env, file, P) {
+    const lines = String(text).split(/\r?\n/).map(function (l) { return l.replace(/^\s*@?\s*/, '').trim(); }).filter(function (l) { return l && !/^(?:rem(?:\s|$)|::)/i.test(l); });
+    const touchesCwd = /(?:^|[\s(&|])(?:cd|chdir|pushd|popd)(?=[\s.\\/]|$)/i;
+    const anySet = /(?:^|[\s(&|])set\s+(?:\/[ap]\s+)?"?([^=\s"]+)=/gi;
+    const givesBack = !lines.some(function (l) { return /(?:^|[\s(&|])endlocal(?:\s|$|&)/i.test(l); });
+    const jumps = lines.some(function (l) { return /(?:^|[\s(&|])(?:goto(?:\s|:)|call\s+:)/i.test(l); });
+    const vars = new Map();   // lower-case name -> the value the script leaves, or null when it cannot be read
+    const get = function (name) { const k = name.toLowerCase(); if (vars.has(k)) return vars.get(k); const v = envEntry(env, name); return v == null ? '' : String(v); };
+    const expand = function (value) {
+      if (/![^!\s]+!|%%|%~(?!dp0)/i.test(value)) return null;
+      let bad = false;
+      const out = value.replace(/%~dp0/gi, function () { return P.dirname(file) + P.sep; }).replace(/%([^%\s]+)%/g, function (m0, name) {
+        if (/[:~]/.test(name)) { bad = true; return ''; }
+        const v = get(name); if (v == null) bad = true; return v || '';
+      });
+      return bad ? null : out;
+    };
+    let depth = 0, cwd = false, changed = false;
+    for (let l of lines) {
+      if (l[0] === ':') continue;                                             // a label
+      if (/^setlocal(?:\s|$)/i.test(l) && depth === 0 && !changed && givesBack) return { cwd: false };
+      if (l[0] === ')') { depth = Math.max(0, depth - 1); l = l.replace(/^\)\s*(?:else(?=[\s(]|$)\s*)?/i, ''); if (!l) continue; }
+      let conditional = depth > 0 || jumps;
+      const cond = /^if\s+(?:\/i\s+)?(not\s+)?defined\s+(\S+)\s+([\s\S]*)$/i.exec(l);
+      if (cond) {
+        const v = get(cond[2]);
+        if (v == null) conditional = true;
+        else if ((v !== '') === !!cond[1]) { if (/\(\s*$/.test(l)) depth++; continue; }   // not taken
+        l = cond[3].trim();
+      }
+      if (/\(\s*$/.test(l)) { depth++; l = l.replace(/\(\s*$/, '').trim(); if (cond && !l) continue; }
+      const plain = /^set\s+(?!\/)"?([^=\s"]+)=([^"]*)"?\s*$/i.exec(l);
+      if (plain) { vars.set(plain[1].toLowerCase(), conditional ? null : expand(plain[2])); changed = true; continue; }
+      // anything else that sets a variable sets it to something this did not read
+      let m; anySet.lastIndex = 0;
+      while ((m = anySet.exec(l))) { vars.set(m[1].toLowerCase(), null); changed = true; }
+      // another batch file it runs (a `call`, or a .bat / .cmd where a command starts) sets and moves what this did not read;
+      // the name in an echo or an argument (`echo setup.bat ran`) runs nothing
+      const runsBatch = /(?:^|[\s(&|])call\s+(?!:)/i.test(l) || /(?:^|[&|(]\s*|\bdo\s+|\belse\s+|\)\s*)"?[^\s"&|()<>]*\.(?:bat|cmd)"?(?=\s|$|[&|)])/i.test(l);
+      if (/(?:^|[\s(&|])path\s+[^\s]/i.test(l) || runsBatch) { vars.set('path', null); changed = true; }
+      if (touchesCwd.test(l) || runsBatch) { cwd = true; changed = true; }
+    }
+    const out = { cwd: cwd };
+    if (['pathext', 'nodefaultcurrentdirectoryinexepath', 'comspec'].some(function (k) { return vars.has(k); })) out.path = null;
+    else if (vars.has('path')) out.path = vars.get('path');
+    return out;
+  }
+  function moveTo(st, target, opts, conditional) {
+    const P = opts.pathMod, fs = opts.fs;
+    if (!st.cwds) return;
+    const next = [];
+    let sure = !conditional;
+    for (const c of st.cwds) {
+      const to = P.resolve(c, target);
+      if (/^[\\/]{2}/.test(to)) { st.cwds = null; st.why = 'a network folder is never read'; return; }
+      next.push(to);
+      if (!probeDir(to, fs)) sure = false;   // not there yet (`mkdir x && cd x`), or the `cd` fails and a plain `&` carries on where it stood
+    }
+    const seen = new Set(), out = [];
+    for (const c of (sure ? next : st.cwds.concat(next))) { const k = foldName(P, c); if (!seen.has(k)) { seen.add(k); out.push(c); } }
+    if (out.length > 6) { st.cwds = null; st.why = 'the folder this command runs in could be any of several'; } else st.cwds = out;
+  }
+  function loseFolder(st, head) { st.cwds = null; st.why = '`' + clip(head.text, 60) + '` moves to a folder the command does not spell out'; }
+  function applyEffects(head, tokens, st, chain, verdict, opts) {
+    if (!tokens.length) return;
+    const raw0 = String(tokens[0].value), rest = afterToken(head.text, tokens[0]);
+    const conditional = head.conditional === true || /^[({]/.test(raw0);
+    if (head.dialect === 'cmd') {
+      const mv = /^(cd|chdir|pushd)([.\\/].*)?$/i.exec(raw0), verb = mv ? mv[1].toLowerCase() : exeName(raw0);
+      if (mv) {
+        let target = ((mv[2] || '') + ' ' + rest).replace(/^\s*\/d(?=\s|$)/i, '').trim();
+        if (/^"[^"]*"$/.test(target)) target = target.slice(1, -1);
+        if (target) {
+          if (verb === 'pushd') st.stack.push(st.cwds && st.cwds.slice());
+          if (/[%!^*?<>|"]/.test(target) || /^[\\/]{2}/.test(target) || /^[A-Za-z]:(?![\\/])/.test(target)) loseFolder(st, head);
+          else moveTo(st, target, opts, conditional);
+        }
+      } else if (verb === 'popd') { if (st.stack.length) st.cwds = st.stack.pop(); }
+      else if (verb === 'set') {
+        const m = /^(?:\/[ap]\s+)?"?\s*([^=\s"]+)\s*=/i.exec(rest);
+        if (m && SEARCH_VARS_RE.test(m[1])) { st.pathKnown = false; st.pathWhy = '`' + clip(head.text, 60) + '` changes how programs are found'; }
+      } else if (verb === 'path' && rest) { st.pathKnown = false; st.pathWhy = '`' + clip(head.text, 60) + '` changes PATH'; }
+      // a batch script runs in THIS cmd: what it sets or where it moves stays for the commands after it
+      if (verdict && verdict.kind === 'script' && verdict.script && verdict.script.dialect === 'cmd') {
+        const fx = batchEffects(verdict.script.text, st.env || opts.env || process.env, String(verdict.file || ''), opts.pathMod);
+        if (fx.path === null) { st.pathKnown = false; st.pathWhy = clip(String(verdict.spelled || raw0), 60) + ' changes PATH in a way StarNet could not follow, so which program a later name runs is not known; run that program by its path instead'; }
+        else if (typeof fx.path === 'string') {
+          // the PATH the script leaves is the PATH the commands after it search
+          const base = st.env || opts.env || process.env, next = {};
+          for (const k of Object.keys(base)) if (k.toLowerCase() !== 'path') next[k] = base[k];
+          next.PATH = fx.path; st.env = next;
+        }
+        if (fx.cwd) { st.cwds = null; st.why = clip(String(verdict.spelled || raw0), 60) + ' moves the working folder'; }
+      }
+    } else if (head.dialect === 'powershell') {
+      const verb = exeName(raw0);
+      if (/\$env:\s*path\s*\+?=/i.test(head.text)) { st.pathKnown = false; st.pathWhy = '`' + clip(head.text, 60) + '` changes PATH'; }
+      if (/^(?:cd|chdir|sl|set-location|push-location|pushd)$/.test(verb)) {
+        let arg = null;
+        for (let i = 1; i < tokens.length && !arg; i++) {
+          const v = String(tokens[i].value);
+          if (/^-(?:path|literalpath)$/i.test(v)) arg = tokens[i + 1] || null;
+          else if (v[0] !== '-') arg = tokens[i];
+        }
+        if (verb === 'push-location' || verb === 'pushd') st.stack.push(st.cwds && st.cwds.slice());
+        const word = arg ? psCommandWord(String(arg.raw)) : null;
+        if (!word || word.expands || !word.name || /[*?\[\]~]/.test(word.name) || /^[\\/]{2}/.test(word.name) || /^[A-Za-z]+:(?![\\/])/.test(word.name)) loseFolder(st, head);
+        else moveTo(st, word.name, opts, conditional);
+      } else if (verb === 'pop-location' || verb === 'popd') { if (st.stack.length) st.cwds = st.stack.pop(); }
+    } else {
+      const verb = exeName(raw0).replace(/^[({]+/, '');
+      if (verb === 'cd' || verb === 'pushd') {
+        const arg = tokens[1] ? String(tokens[1].value).replace(/\)+$/, '') : '';
+        if (verb === 'pushd') st.stack.push(st.cwds && st.cwds.slice());
+        if (!arg || arg === '-' || /[$`*?~\[\]{}]/.test(String(tokens[1].raw))) loseFolder(st, head);
+        else moveTo(st, arg, opts, conditional);
+      } else if (verb === 'popd') { if (st.stack.length) st.cwds = st.stack.pop(); }
+    }
+    // files it writes, and whether it brings outside files in
+    if (head.wrapper === true) return;
+    const prog = exeName(raw0).replace(/^[({]+/, '').replace(/\.(?:exe|com|cmd|bat)$/i, '');
+    const wrote = function (word) { for (const piece of String(word).split(/[<>=,;"'|]+/)) { const b = exeName(piece.trim()); if (b) chain.written.add(b); } };
+    const redirect = /(?:^|[^\^])>>?\s*("[^"]*"|'[^']*'|[^\s&|<>()]+)/g;
+    let m;
+    while ((m = redirect.exec(head.text))) wrote(m[1]);
+    const args = tokens.slice(1).map(function (t) { return String(t.value); });
+    const writer = WRITERS.has(prog) || ((prog === 'sed' || prog === 'perl') && args.some(function (a) { return /^-[A-Za-z]*i/.test(a); }));
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (writer) wrote(a);
+      else if (/^(?:-o|--output|--out|--outfile|-outfile|-destination)$/i.test(a) && args[i + 1] != null) wrote(args[i + 1]);
+      else if (/^(?:--output=|--out=|--outfile=|\/out:|\/Fe:?)/i.test(a)) wrote(a.replace(/^[^=:]*[=:]/, ''));
+    }
+    if (!chain.importer) {
+      let sub = '';
+      if (prog === 'git') for (let i = 0; i < args.length; i++) { if (/^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(args[i])) { i++; continue; } if (args[i][0] !== '-') { sub = args[i].toLowerCase(); break; } }
+      const bulk = WRITERS.has(prog) && args.some(function (a) { return /[*?]/.test(a) || /^(?:-r|-R|-a|--recursive|\/s|\/e|-Recurse)$/i.test(a); });
+      if (IMPORTERS.has(prog) || GIT_IMPORTS.has(sub) || bulk) chain.importer = clip(head.text, 60);
+    }
+  }
+  /* resolveChain(cmd, opts) -> { analysis, steps: [{ head, at, verdict }] }. `at` is what holds when that command starts:
+     cwds (every folder it may run in; null = not known, with `why`), pathKnown, written (file names earlier commands write)
+     and importer (the earlier command that brought outside files in). opts: { cwd, exactCwd, fs, pathMod, dialect, isWin, env }. */
+  function resolveChain(cmd, opts) {
+    opts = opts || {};
+    const analysis = analyzeCommands(String(cmd == null ? '' : cmd), 0, opts.dialect);
+    const P = opts.pathMod, heads = analysis.heads;
+    const exact = opts.exactCwd === true && !!opts.fs && !!P && !!opts.cwd && P.isAbsolute(opts.cwd);
+    const states = new Map(), chain = { written: new Set(), importer: null }, steps = [];
+    for (let i = 0; i < heads.length; i++) {
+      const head = heads[i];
+      let st = states.get(head.scope);
+      if (!st) {
+        const up = head.scope && head.scope.parent ? states.get(head.scope.parent) : null;
+        st = up ? { cwds: up.cwds && up.cwds.slice(), pathKnown: up.pathKnown, stack: [], why: up.why, pathWhy: up.pathWhy, env: up.env }
+          : { cwds: exact ? [P.resolve(opts.cwd)] : null, pathKnown: true, stack: [], why: exact ? '' : 'the folder this command runs in is not known', pathWhy: '', env: null };
+        if (head.scope && head.scope.adrift) { st.cwds = null; st.why = 'the command is started from another folder (forfiles, or a shell given its own working directory)'; }
+        states.set(head.scope, st);
+      }
+      const at = { index: i, cwds: st.cwds && st.cwds.slice(), pathKnown: st.pathKnown, why: st.why, pathWhy: st.pathWhy, env: st.env, written: new Set(chain.written), importer: chain.importer };
+      const step = { head: head, at: at, verdict: null, pin: false };
+      step.verdict = judgeStep(heads, step, opts);
+      steps.push(step);
+      applyEffects(head, headTokens(head), st, chain, step.verdict, opts);
+    }
+    return { analysis: analysis, steps: steps };
+  }
+  function describeStep(step) {
+    const v = step.verdict || {}, spelled = v.spelled || headValue(step.head);
+    const what = '`' + clip(spelled, 80) + '`';
+    if (v.file) return what + ' resolved to ' + v.file + (v.note ? ' (' + v.note + ')' : '');
+    if (v.note) return what + ' resolved to no file (' + v.note + ')';
+    if (step.head.dialect === 'cmd' && CMD_BUILTINS.has(exeName(spelled))) return what + ' is a cmd builtin, not a file';
+    return v.kind === 'absent' ? what + ' resolved to no file (not in the working folder or on PATH)' : what + ' was not looked up as a file';
+  }
+  // every name a later command's program answers to: a command before it that writes one of them makes the proof stale
+  function protectedNames(v, env) {
+    const names = new Set();
+    for (const f of v.files || (v.file ? [v.file] : [])) names.add(exeName(f));
+    const spelled = exeName(v.spelled || '');
+    if (spelled) { names.add(spelled); if (!/\.[a-z0-9]+$/.test(spelled)) for (const e of pathExts(env)) names.add(spelled + e.toLowerCase()); }
+    return names;
+  }
+  /* The refusal for one command of the line, or null. { reason, rule, resolved } */
+  function programRefusal(heads, step, opts) {
+    const v = step.verdict, head = step.head, at = step.at;
+    if (!v || v.kind === 'none') return null;
+    const out = function (reason, rule) { return { reason: reason, rule: rule, resolved: describeStep(step) }; };
+    if (v.kind === 'refuse') return out(v.text, v.rule);
+    if (v.kind === 'gui') return out(GUI_RUNTIME_REFUSAL, 'gui-program');
+    if (v.kind === 'unproven') return out(UNPROVEN_PROGRAM_REFUSAL, 'unproven-program/' + v.rule);
+    if (v.kind === 'absent') {
+      // nothing ran before it, so nothing can have made it: the shell reports the missing program itself
+      if (heads.slice(0, at.index).every(function (h) { return h.wrapper === true; })) return null;
+      return out(UNPROVEN_HEAD + ' No such program exists now, and an earlier command in this line could create it, so it cannot be read before it runs; run it as a separate command', 'unproven-program/not-found');
+    }
+    for (const n of protectedNames(v, opts.env || process.env)) {
+      if (at.written.has(n)) return out(UNPROVEN_HEAD + ' An earlier command in this line writes ' + n + ', so the program this one runs cannot be read before it runs; run it as a separate command', 'chain/names-its-program');
+    }
+    if (at.importer) {
+      // a console program found on PATH: PowerShell and sh never search the working folder, and cmd is told not to (pinSearch)
+      const onPath = v.kind === 'console' && v.how === 'path';
+      if (!onPath || (head.dialect === 'cmd' && opts.canPinSearch !== true)) {
+        return out(UNPROVEN_HEAD + ' An earlier command in this line (`' + at.importer + '`) brings in files StarNet has not read, and this one runs a script or a program StarNet would have to read first; run it as a separate command', 'chain/after-import');
+      }
+      if (head.dialect === 'cmd') step.pin = true;
+    }
+    // a program spelled as a path is judged again under its bare name, so the name-based floors read it as they read the bare spelling
+    if (v.proof === 'explicit' || v.proof === 'path') {
+      const first = headTokens(head)[0] || { end: 0 };
+      const bare = exeName(headValue(head)).replace(/\.exe$/i, '') + ' ' + afterToken(String(head.text), first);
+      for (const cwd of at.cwds || [opts.cwd]) {
+        const again = inputIsolationRisk(bare, Object.assign({}, opts, { cwd: cwd, dialect: head.dialect || opts.dialect, floorsOnly: true }));
+        if (again) return out(again, 'rejudged-by-name');
+      }
+    }
+    return null;
   }
   const CODE_FILE_RE = /\.(?:[cm]?js|ts|tsx|jsx|ps1|py|rb|php|sh|bash|cmd|bat|rs|cs|c|cc|cpp)$/i;
   const SCAN_SKIP_RE = /^(?:node_modules|\.git|dist|build|coverage|\.cache|\.vite|target)$/i;
@@ -1250,39 +1830,27 @@
       // Preserve the established outer-dialect source scan: shell-like text
       // inside referenced code and comments still follows the same bounded
       // queue. The new resolved batch source does not change that contract.
-      for (const parsedHead of commandHeads(text, dialect)) {
+      // The command itself (qi 0) is read with the resolver's answers: each head's script (a batch shim, a .ps1, a shell script,
+      // whatever the head resolved to) is scanned as the source it is, and a file a head names is looked for in the folder
+      // THAT head runs in, so `cd scripts && python x.py` reads scripts\x.py and not a stranger of the same name beside it.
+      const chain = qi === 0 ? opts.chain : null;
+      const parsedHeads = chain ? chain.analysis.heads : commandHeads(text, dialect);
+      for (let hi = 0; hi < parsedHeads.length; hi++) {
+        const parsedHead = parsedHeads[hi], step = chain ? chain.steps[hi] : null;
         const head = (parsedHead && parsedHead.text != null ? parsedHead.text : String(parsedHead || '')).replace(/^\s*@/, '');
-        // A bare developer shim is still a script. Resolve its actual first
-        // file, then feed its bytes through the existing shell-source scans.
-        const firstValue = String((headTokens(parsedHead)[0] || {}).value || '');
-        const isWin = opts.isWin !== undefined ? opts.isWin : process.platform === 'win32';
-        if (qi === 0 && parsedHead.lead === true && !opts.floorsOnly && isWin && opts.exactCwd === true && fs && P && cwd && P.isAbsolute(cwd)
-          && !parsedHead.grouped && isCmdSearchHead(parsedHead, firstValue)) {
-          const resolved = cmdProgramFile(firstValue, opts);
-          if (resolved.status === 'file' && /\.(?:cmd|bat)$/i.test(resolved.file)) {
-            const script = commandScript(resolved.file, fs);
-            if (script) enqueue(script.text, baseDir, 'shell', 'cmd');
-          }
-        }
-        // the same for a bare word PowerShell or sh finds along PATH, wherever in the line it stands
-        if (qi === 0 && parsedHead.psKind === 'word' && !parsedHead.launcher && !opts.floorsOnly && isWin && fs && P && cwd && P.isAbsolute(cwd)
-          && (parsedHead.dialect === 'powershell' || parsedHead.dialect === 'posix') && normalizeDialect(dialect) !== 'posix') {
-          const resolved = pathProgramFile(parsedHead.psName, opts, parsedHead.dialect === 'powershell');
-          if (resolved.status === 'file' && /\.(?:cmd|bat)$/i.test(resolved.file)) {
-            const script = commandScript(resolved.file, fs);
-            if (script) enqueue(script.text, baseDir, 'shell', 'cmd');
-          }
-        }
+        const bases = step && step.at.cwds && step.at.cwds.length ? step.at.cwds : [baseDir];
+        if (step && step.verdict && step.verdict.script) enqueue(step.verdict.script.text, bases[0], step.verdict.script.kind, step.verdict.script.dialect);
+        for (const base of bases) {
         let m = head.match(/^(?:npm|npm\.cmd)\s+(?:--[A-Za-z0-9_-]+(?:=[^\s]+)?\s+)*(?:run\s+)?([A-Za-z0-9:_-]+)\b/i);
         if (m) {
-          const pkg = packageAt(baseDir);
+          const pkg = packageAt(base);
           const name = /^(?:test|start|stop|restart)$/i.test(m[1]) ? m[1].toLowerCase() : m[1];
           enqueue(pkg.scripts['pre' + name], pkg.root);
           enqueue(pkg.scripts[name], pkg.root);
           enqueue(pkg.scripts['post' + name], pkg.root);
         }
         m = head.match(/^(?:pnpm|yarn)(?:\.cmd)?\s+(?:run\s+)?([A-Za-z0-9:_-]+)\b/i);
-        if (m) { const pkg = packageAt(baseDir); enqueue(pkg.scripts[m[1]], pkg.root); }
+        if (m) { const pkg = packageAt(base); enqueue(pkg.scripts[m[1]], pkg.root); }
 
         const refs = [];
         const interpreted = head.match(/^(?:(?:node|node\.exe|python|python\d*(?:\.exe)?|py(?:\.exe)?|ruby|php|tsx|ts-node|bun|deno|bash|sh)(?:\s+run)?)(?:\s+--?[A-Za-z0-9_-]+(?:=[^\s]+)?)*\s+(?!-[eEpP]\b)("[^"]+"|'[^']+'|[^\s&|;]+)/i);
@@ -1293,14 +1861,17 @@
         if (direct && CODE_FILE_RE.test(unquoteToken(direct[1]))) refs.push(direct[1]);
         for (const raw of refs) {
           const rel = unquoteToken(raw);
-          if (!CODE_FILE_RE.test(rel) || !P || !baseDir || P.isAbsolute(rel) || /(^|[\\/])\.\.([\\/]|$)/.test(rel)) continue;
-          let src = readSmall(fs, P.resolve(baseDir, rel), 2 << 20);
+          if (!CODE_FILE_RE.test(rel) || !P || !base || P.isAbsolute(rel)) continue;
+          let src = readSmall(fs, P.resolve(base, rel), 2 << 20);
           // command text may spell the path Windows-style (scripts\smoke.mjs — normal inside .cmd files).
           // On a posix host that backslash is a filename CHARACTER, the literal path never exists, and the
           // nested scan silently goes blind to the referenced script (CI-linux gate escape, 2026-07-20).
           // Retry with separators normalized so the isolation floor sees the same files on every host.
-          if (!src && rel.indexOf('\\') >= 0) src = readSmall(fs, P.resolve(baseDir, rel.replace(/\\/g, '/')), 2 << 20);
-          if (src) { const k = sourceKindOf(rel); enqueue(src, baseDir, k.kind, k.dialect); }
+          if (!src && rel.indexOf('\\') >= 0) src = readSmall(fs, P.resolve(base, rel.replace(/\\/g, '/')), 2 << 20);
+          // a source an earlier command of the same line wrote, or that arrived with files it brought in, is not the one read here
+          if (step && (step.at.importer || step.at.written.has(exeName(rel))) && !out.stale) out.stale = { ref: rel, importer: step.at.importer || '', step: step };
+          if (src) { const k = sourceKindOf(rel); enqueue(src, base, k.kind, k.dialect); }
+        }
         }
       }
     }
@@ -1339,31 +1910,56 @@
     }
     return cwd;
   }
-  function inputIsolationRisk(cmd, opts) {
+  /* inputIsolationVerdict(cmd, opts) -> null | { pinSearch: true } | { reason, rule, resolved }. `rule` names the check that
+     fired and `resolved` says what the command's program turned out to be (GitHub #184: "how to obtain the worker's actual
+     executable-resolution and console-classification diagnostics"): the refusal carries both. */
+  function inputIsolationVerdict(cmd, opts) {
     opts = opts || {};
-    const c = String(cmd == null ? '' : cmd), dialect = opts.dialect;
-    const analysis = analyzeCommands(c, 0, dialect);
-    if (analysis.opaqueWrapper || analysis.opaqueBody) return UNPROVEN_PROGRAM_REFUSAL;
-    const heads = analysis.heads;
-    if (heads.some(h => BROWSER_NAMES.has(exeName((headTokens(h)[0] || {}).value)))) {
-      return 'launches a browser outside StarNet\'s synthetic-input CDP sandbox — use browser.test_navigate/browser.test_input';
+    const c = String(cmd == null ? '' : cmd);
+    const chain = resolveChain(c, opts), analysis = chain.analysis, heads = analysis.heads;
+    const culprit = function (test) {
+      const hit = chain.steps.find(function (st) { try { return !!test(st.head); } catch (_) { return false; } });
+      return hit ? describeStep(hit) : '';
+    };
+    if (analysis.opaqueWrapper || analysis.opaqueBody) return { reason: UNPROVEN_PROGRAM_REFUSAL, rule: 'unproven-program/unreadable-command', resolved: 'the command text could not be read with certainty, so no program in it was resolved' };
+    const isBrowser = h => BROWSER_NAMES.has(exeName((headTokens(h)[0] || {}).value));
+    if (heads.some(isBrowser)) {
+      return { reason: 'launches a browser outside StarNet\'s synthetic-input CDP sandbox — use browser.test_navigate/browser.test_input', rule: 'browser-launch', resolved: culprit(isBrowser) };
     }
-    const entries = commandSourceEntries(c, opts);
+    const entries = commandSourceEntries(c, Object.assign({}, opts, { chain: chain }));
     const sources = entries.map(e => e.text);
     const expanded = sources.join('\n');
-    const activeHead = heads.some(h => {
+    const isActive = h => {
       const text = canonicalHead(h);
       return !/^echo(?:\.exe)?\b/i.test(text) && (NATIVE_INPUT_RE.test(text) || USER_SESSION_RE.test(text) || OPAQUE_LAUNCH_RE.test(text));
-    });
-    if (activeHead || sources.slice(1).some(s => NATIVE_INPUT_RE.test(s) || USER_SESSION_RE.test(s) || OPAQUE_LAUNCH_RE.test(s))) {
-      return 'can inject/capture input, launch opaque code, or alter the user\'s interactive session';
+    };
+    const inSource = 'found in a script or file the command runs';
+    if (heads.some(isActive) || sources.slice(1).some(s => NATIVE_INPUT_RE.test(s) || USER_SESSION_RE.test(s) || OPAQUE_LAUNCH_RE.test(s))) {
+      return { reason: 'can inject/capture input, launch opaque code, or alter the user\'s interactive session', rule: 'input-or-session', resolved: culprit(isActive) || inSource };
     }
-    if (sources.some(s => /(?:^|\s)--open(?:[=\s]|$)/i.test(s))) return 'opens a framework/browser window on the user\'s screen — keep dev servers headless';
-    if (BROWSER_AUTOMATION_RE.test(expanded)) return 'runs browser automation outside StarNet\'s owned pointer-lock emulator — use browser.test_*';
-    if (entries.some(e => e.kind === 'code' ? guiRuntimeInCode(e.text) : guiRuntimeInCommand(e.text, e.dialect))) return GUI_RUNTIME_REFUSAL;
-    if (!opts.floorsOnly) for (let i = 0; i < heads.length; i++) { const refusal = localProgramRefusal(heads, i, opts); if (refusal) return refusal; }
+    if (sources.some(s => /(?:^|\s)--open(?:[=\s]|$)/i.test(s))) return { reason: 'opens a framework/browser window on the user\'s screen — keep dev servers headless', rule: 'opens-window-flag', resolved: culprit(h => /(?:^|\s)--open(?:[=\s]|$)/i.test(h.text)) || inSource };
+    if (BROWSER_AUTOMATION_RE.test(expanded)) return { reason: 'runs browser automation outside StarNet\'s owned pointer-lock emulator — use browser.test_*', rule: 'browser-automation', resolved: culprit(h => BROWSER_AUTOMATION_RE.test(h.text)) || inSource };
+    if (entries.some(e => e.kind === 'code' ? guiRuntimeInCode(e.text) : guiRuntimeInCommand(e.text, e.dialect))) {
+      return { reason: GUI_RUNTIME_REFUSAL, rule: 'gui-runtime-by-name', resolved: culprit(h => guiRuntimeInCommand(h.text, h.dialect)) || inSource };
+    }
+    if (opts.floorsOnly) return null;
+    if (entries.stale) {
+      const st = entries.stale;
+      return { reason: UNPROVEN_HEAD + ' An earlier command in this line ' + (st.importer ? '(`' + st.importer + '`) brings in files StarNet has not read' : 'writes ' + exeName(st.ref))
+        + ', so ' + clip(st.ref, 80) + ' cannot be read before it runs; run it as a separate command', rule: st.importer ? 'chain/after-import' : 'chain/names-its-source', resolved: describeStep(st.step) };
+    }
+    for (const step of chain.steps) { const refusal = programRefusal(heads, step, opts); if (refusal) return refusal; }
+    const pinned = chain.steps.find(s => s.pin === true);
+    if (pinned) {
+      // leaving the working folder out of cmd's search must not change what any command of the line runs
+      const local = chain.steps.find(s => s.head.dialect === 'cmd' && s.verdict && s.verdict.how === 'cwd' && s.verdict.proof === 'bare');
+      if (local) return { reason: UNPROVEN_HEAD + ' An earlier command in this line (`' + pinned.at.importer + '`) brings in files StarNet has not read, and `' + clip(headValue(local.head), 60)
+        + '` is run from the working folder, so nothing can keep a file that arrived from standing in for a later program; run the commands separately', rule: 'chain/after-import', resolved: describeStep(pinned) };
+      return { pinSearch: true };
+    }
     return null;
   }
+  function inputIsolationRisk(cmd, opts) { const v = inputIsolationVerdict(cmd, opts); return v && v.reason ? v.reason : null; }
 
   // --- machine-state floor --- head-anchored rules (verb at the start of a command head) + a few whole-string
   // rules for signatures that are distinctive enough to match anywhere (registry hive refs, PS cmdlet names).
@@ -1451,18 +2047,42 @@
 
   // One decision seam for every agent-controlled command runner. shell.exec and
   // verify.run must stay in parity as new user-control floors are added.
-  function commandSafetyRisk(cmd, opts) {
+  /* commandSafety(cmd, opts) -> { risk: null | { kind, reason, rule, resolved }, pinSearch }. pinSearch: the command is a chain
+     in which a console program found on PATH follows a command that brings outside files in; the caller then starts it with
+     PIN_SEARCH_PREFIX, so cmd leaves the working folder out of its search and a file that arrived cannot stand in for the
+     program that was read. Only a caller that can do that says opts.canPinSearch; for the others such a chain is refused. */
+  const PIN_SEARCH_PREFIX = 'set "NoDefaultCurrentDirectoryInExePath=1"&';
+  function commandSafety(cmd, opts) {
     opts = opts || {};
     const dialect = opts.dialect || (opts.isWin === false ? 'posix' : undefined);
+    const o = Object.assign({}, opts, { dialect });
+    let chain = null;
+    const culprit = function (test) {
+      try {
+        chain = chain || resolveChain(cmd, o);
+        const hit = chain.steps.find(function (st) { try { return !!test(st.head); } catch (_) { return false; } });
+        return hit ? describeStep(hit) : '';
+      } catch (e) { shellFailNote('shell.safety.resolve', e); return ''; }
+    };
     const visible = opensVisibleWindow(cmd, dialect);
-    if (visible) return { kind: 'visible-desktop', reason: visible };
+    if (visible) return { risk: { kind: 'visible-desktop', reason: visible, rule: 'opens-a-window', resolved: culprit(h => !!opensVisibleWindow(h.text, h.dialect)) }, pinSearch: false };
     const machine = breaksMachineState(cmd, dialect);
-    if (machine) return { kind: 'machine-state', reason: machine };
+    if (machine) {
+      const byHead = h => MACHINE_HEAD_RULES.some(r => r.re.test(canonicalHead(h)));
+      const resolved = culprit(byHead);
+      return { risk: { kind: 'machine-state', reason: machine, rule: resolved ? 'machine-command' : 'machine-signature', resolved: resolved }, pinSearch: false };
+    }
     const network = exposesNetwork(cmd);
-    if (network) return { kind: 'network-exposure', reason: network };
-    const input = inputIsolationRisk(cmd, Object.assign({}, opts, { dialect }));
-    if (input) return { kind: 'user-control', reason: input };
-    return null;
+    if (network) return { risk: { kind: 'network-exposure', reason: network, rule: 'binds-all-interfaces', resolved: '' }, pinSearch: false };
+    const input = inputIsolationVerdict(cmd, o);
+    const refusal = input ? input.reason : null;   // the refusal text of a command that never ran (not how a run ended)
+    if (refusal) return { risk: { kind: 'user-control', reason: refusal, rule: input.rule, resolved: input.resolved || '' }, pinSearch: false };
+    return { risk: null, pinSearch: !!(input && input.pinSearch) };
+  }
+  function commandSafetyRisk(cmd, opts) { return commandSafety(cmd, opts).risk; }
+  // the tail every refusal carries: the rule that fired, and what the command's program resolved to
+  function ruleTag(family, rule, resolved) {
+    return ' [rule: ' + family + (rule ? '/' + rule : '') + (resolved ? '; ' + resolved : '') + ']';
   }
 
   /* H2.1 — persistent session cwd. A command runs in one shell invocation, so a `cd` only survives if we
@@ -1835,15 +2455,10 @@
         // Full Power on a REMOTE SSH agent (Andrew 2026-10-19): it never asks and is not held to its folder ON THAT
         // MACHINE; host-minted at run start (inputpolicy runInputContext), never a tool argument
         const remoteFull = environmentBackendId === 'ssh' && ctx.remoteHostFull === true;
-        const deny = (remoteOwner || remoteFull) ? null : escapesWorkspace(cmd);
         /* FILES BEFORE THE SHELL (2026-10-25): "use paths inside your workspace" was the whole answer to `type C:\proj\notes.md`,
            so a model holding the file tools told the Commander the file was inaccessible. A path refusal names the route that
            reaches it — only when the host says this run carries the file tools (ctx.fileToolsOnWire), and the cwd route only
            where cwd may leave the workspace (the local backend). */
-        if (deny) throw new Error('refused: ' + deny + (/^(parent-directory|drive-absolute|drive-root)/.test(deny) && ctx.fileToolsOnWire === true
-          ? '. To read, list or search files there, call fs_read / fs_list / fs_search with the full path instead'
-            + (environmentBackendId === 'local' ? '; to run a command there, pass that folder as cwd' : '')
-          : ''));
         const remoteDeny = environmentBackendId === 'ssh' && !remoteOwner && !remoteFull ? escapesRemoteRoot(cmd, remoteRootFor(environment, aid)) : null;
         if (remoteDeny) throw new Error('refused: ' + remoteDeny);
         const jailRoot = environment ? environment.ensureWorkspace(aid) : P.join(ROOT, aid);
@@ -1860,6 +2475,16 @@
         const hostCwd = environment && typeof environment.workspaceRoot === 'function' && environmentBackendId !== 'local'
           ? environment.workspaceRoot(aid) : cwd;
         const shellDialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
+        const commandEnv = commandEnvOf(environment, ownEnv, aid, ctx.surface);
+        // the shell that runs it decides what a backslash is, and the folder it runs in decides where a `..` lands: the floor is
+        // asked with both (floorVerdict), and may use this run's own folders: its workspace, its project, the folder it starts in
+        const floor = (remoteOwner || remoteFull) ? null
+          : floorVerdict(cmd, shellDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, roots: [jailRoot, paths.root, hostCwd], isWin: isWin, env: commandEnv });
+        const deny = floor ? floor.why : null;
+        if (deny) throw new Error('refused: ' + deny + (/^(parent-directory|drive-absolute|drive-root)/.test(deny) && ctx.fileToolsOnWire === true
+          ? '. To read, list or search files there, call fs_read / fs_list / fs_search with the full path instead'
+            + (environmentBackendId === 'local' ? '; to run a command there, pass that folder as cwd' : '')
+          : '') + ruleTag(floor.rule, '', floor.resolved));
         // StarNet's own hooks.json, by its resolved path (fix-sec2 F2): a project's own hooks.json is the project's
         /* review2 #13 (the cheap part): Full Power skips this check, but not for a run that read outside content. On a
            station without a key nothing seals hooks.json or hooks-allowed.json, so an approved command there could plant
@@ -1872,8 +2497,12 @@
         if (authorityDeny) throw new Error('refused: ' + authorityDeny);
         if (remoteOwner && shellTainted && /hooks-allowed\.json/i.test(cmd))
           throw new Error('refused: this run read outside content, so it cannot change StarNet\'s hook approvals (hooks-allowed.json)');
-        const safetyDeny = (remoteOwner || remoteFull) ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P, dialect: shellDialect, isWin, env: commandEnvOf(environment, ownEnv, aid, ctx.surface) });
-        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this command ' + safetyDeny.reason + '. StarNet task processes preserve the user\'s control of their computer; use browser.test_* for local UI/game verification.');
+        // canPinSearch: this tool starts the command itself, so it can start a chain with cmd's search pinned to PATH (commandSafety)
+        const safety = (remoteOwner || remoteFull) ? { risk: null, pinSearch: false }
+          : commandSafety(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P, dialect: shellDialect, isWin, env: commandEnv, canPinSearch: shellDialect === 'cmd' });
+        const safetyDeny = safety.risk;
+        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this command ' + safetyDeny.reason + '. StarNet task processes preserve the user\'s control of their computer; use browser.test_* for local UI/game verification.' + ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
+        const runCmd = safety.pinSearch ? PIN_SEARCH_PREFIX + cmd : cmd;   // what the shell is handed; receipts and the ledger keep cmd
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
         const checkpoint = typeof ctx.checkpointMutation === 'function'
           ? Promise.resolve().then(function () { return ctx.checkpointMutation(hostCwd, 'shell.exec', { always: true }); }).catch(function () { return null; })
@@ -1885,8 +2514,8 @@
           const started = environment && typeof environment.startBackground === 'function'
             // ctx.surface (host authority, from runInputContext) rides along so the backend hands this child only
             // the service keys the Commander granted for unattended use — see servicekeys.runEnv.
-            ? environment.startBackground({ agentId: aid, cmd: cmd, cwd: cwd, isWin: isWin, surface: ctx.surface })
-            : bg.start({ agentId: aid, cmd: cmd, cwd: cwd, isWin: isWin });
+            ? environment.startBackground({ agentId: aid, cmd: runCmd, cwd: cwd, isWin: isWin, surface: ctx.surface })
+            : bg.start({ agentId: aid, cmd: runCmd, cwd: cwd, isWin: isWin });
           return Promise.resolve(started).then(function (r) {
           const content = r.ok
             ? 'Started background process ' + r.bgId + ' in your workspace. It keeps running while you work — check it with shell.bg.status (id "' + r.bgId + '"), read its full log with shell.bg.read, send it input with shell.bg.write, stop it with shell.bg.kill.'
@@ -1918,8 +2547,8 @@
         const nonce = markerNonce();   // S1: this call's marker token — printed content cannot forge the cwd or exit code (code the command runs could; it already has shell reach)
         const run = checkpoint.then(function () {
           return environment && typeof environment.execute === 'function'
-            ? environment.execute({ agentId: aid, cmd: buildMarkedCmd(cmd, markerIsWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, surface: ctx.surface, ledgerCmd: redact(cmd), breakaway: forPerson })
-            : runCommand({ spawn: forPerson ? breakaway.spawnVia(spawn) : spawn, cmd: buildMarkedCmd(cmd, isWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, isWin: isWin, ledger: ledger, ledgerCmd: ledger ? redact(cmd) : '', env: ownEnv || undefined });
+            ? environment.execute({ agentId: aid, cmd: buildMarkedCmd(runCmd, markerIsWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, surface: ctx.surface, ledgerCmd: redact(cmd), breakaway: forPerson })
+            : runCommand({ spawn: forPerson ? breakaway.spawnVia(spawn) : spawn, cmd: buildMarkedCmd(runCmd, isWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, isWin: isWin, ledger: ledger, ledgerCmd: ledger ? redact(cmd) : '', env: ownEnv || undefined });
         });
         return run.then(function (res) {
           // recover the final cwd + the REAL exit code from THIS call's marker; keep the cwd only inside the allowed envelope.
@@ -2199,7 +2828,7 @@
         const dialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
         const remoteOwner = unrestrictedHost(ctx);
         const risk = remoteOwner ? null : commandSafetyRisk(input, { cwd: jailRoot, fs: fs, pathMod: P, dialect: dialect, isWin: isWin });
-        if (risk) throw new Error('refused [' + risk.kind + ']: this input ' + risk.reason + '. A line sent to a shell or REPL runs like a command, so it is screened the same way.');
+        if (risk) throw new Error('refused [' + risk.kind + ']: this input ' + risk.reason + '. A line sent to a shell or REPL runs like a command, so it is screened the same way.' + ruleTag(risk.kind, risk.rule, risk.resolved));
         // …and the WHOLE line it completes or extends, with what earlier submit:false writes sent (GHSA-2hpj #4)
         const lineKey = aid + '\u0000' + id;
         const plan = bgTyped ? bgTyped.plan(lineKey, input, args && args.submit) : null;
@@ -2266,10 +2895,10 @@
 
     return {
       execTool: execTool, bgStatusTool: bgStatusTool, bgReadTool: bgReadTool, bgWriteTool: bgWriteTool, bgKillTool: bgKillTool, bgWaitTool: bgWaitTool,
-      _internals: { escapesWorkspace: escapesWorkspace, authorityFileRisk: authorityFileRisk, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, killTree: killTree, safeAgentId: safeAgentId, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, unrestrictedHost: unrestrictedHost },
+      _internals: { escapesWorkspace: escapesWorkspace, floorVerdict: floorVerdict, commandSafety: commandSafety, resolveChain: resolveChain, authorityFileRisk: authorityFileRisk, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, killTree: killTree, safeAgentId: safeAgentId, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, unrestrictedHost: unrestrictedHost },
       register: function (reg) { reg.register(execTool); reg.register(bgStatusTool); reg.register(bgReadTool); reg.register(bgWriteTool); reg.register(bgKillTool); reg.register(bgWaitTool); return reg; }
     };
   }
 
-  return { makeShellTool: makeShellTool, runCommand: runCommand, escapesWorkspace: escapesWorkspace, authorityFileRisk: authorityFileRisk, FLOOR_RULES: FLOOR_RULES, FLOOR_FORMS: FLOOR_FORMS, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, safeAgentId: safeAgentId, buildMarkedCmd: buildMarkedCmd, parseMarker: parseMarker, withinJail: withinJail, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, runShellCwd: runShellCwd, unrestrictedHost: unrestrictedHost, sandboxRefusal: sandboxRefusal, commandEnvOf: commandEnvOf };
+  return { makeShellTool: makeShellTool, runCommand: runCommand, escapesWorkspace: escapesWorkspace, floorVerdict: floorVerdict, commandSafety: commandSafety, resolveChain: resolveChain, ruleTag: ruleTag, PIN_SEARCH_PREFIX: PIN_SEARCH_PREFIX, authorityFileRisk: authorityFileRisk, FLOOR_RULES: FLOOR_RULES, FLOOR_FORMS: FLOOR_FORMS, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, safeAgentId: safeAgentId, buildMarkedCmd: buildMarkedCmd, parseMarker: parseMarker, withinJail: withinJail, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, runShellCwd: runShellCwd, unrestrictedHost: unrestrictedHost, sandboxRefusal: sandboxRefusal, commandEnvOf: commandEnvOf };
 });

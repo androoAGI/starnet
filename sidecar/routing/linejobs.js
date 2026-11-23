@@ -32,6 +32,13 @@
    claimed decision refused when the station's authority changed while it waited, with the reason on the record (resumeRefused) and the job
    still held; boot turns a stage that was written down as an intent and never recorded into an UNCERTAIN attempt, which nothing runs.
    list() keeps every held row beside its limit (a hold is the one record nobody else finds: the window's page of the newest 100 used to lose it).
+   THE STAGES OF AN UNFINISHED JOB (GitHub #191; additive `stages`): a job that is out says which of its stages started and how each
+   stands - { runId, agentId, dockId, name?, entry?, state, at, endedAt?, outcome?, usd? }, oldest first, state 'running' | 'done' |
+   'interrupted' | 'uncertain'. stage() writes a stage down BEFORE its run starts and again when the run reported back, so the saved record
+   names the run, the agent and the bay that are working now beside every stage that already ran - it used to say runs: [] until the job
+   ended. A job with a saved walk reads its stages off the continuation's attempts (one ledger, never two); a FINISHED job keeps none
+   (its `runs` are its stages' durable rows). boot() turns a stage the station stopped in into 'interrupted', names it in the record's
+   sentence and its stop, and counts what the finished stages cost.
    Pure: state in, state out ({ jobs: [...] }, newest last). The sidecar persists it (makeDomainStore → line-jobs.json). */
 'use strict';
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // the line's stop codes and outcomes (LINE_STOPS / LINE_OUTCOMES)
@@ -78,6 +85,29 @@ function normNote(n) {
   return { kind: n.kind, at: num(n.at), dockId: key(n.dockId) || null, role: str(n.role, 48), field: n.field === 'hands' ? 'hands' : 'does',
     text: str(n.text, MAX_NOTE), was: str(n.was, MAX_NOTE), why: str(n.why, 400) };
 }
+// (additive, GitHub #191) one stage of an unfinished job: the run, the agent and the bay, and how it stands (header: THE STAGES)
+const STAGE_STATES = Object.assign(Object.create(null), { running: 1, done: 1, interrupted: 1, uncertain: 1 });
+function normStage(s) {
+  if (!s || typeof s !== 'object' || !key(s.runId) || !STAGE_STATES[s.state]) return null;
+  const out = { runId: key(s.runId), agentId: key(s.agentId), dockId: key(s.dockId) || null, state: s.state, at: num(s.at) };
+  const name = str(s.name, 48).replace(/\s+/g, ' ').trim();
+  if (name) out.name = name;
+  if (s.entry === true) out.entry = true;
+  if (num(s.endedAt)) out.endedAt = num(s.endedAt);
+  if (OUTCOME_RE.test(str(s.outcome, 24))) out.outcome = str(s.outcome, 24);
+  if (typeof s.usd === 'number' && isFinite(s.usd) && s.usd >= 0) out.usd = s.usd;
+  return out;
+}
+// a saved walk's attempts, read as stages: an intent is a stage working now, an observed one ran, an uncertain one may have been bought.
+// A walk the station stopped under is 'uncertain' as a whole (boot): its open intent is then no stage at work, it is the uncertain one
+const ATTEMPT_STAGE = { intent: 'running', observed: 'done', uncertain: 'uncertain' };
+function stagesOfWalk(c) {
+  return (Array.isArray(c.attempts) ? c.attempts : []).map(a => normStage({ runId: a.runId, agentId: a.node && a.node.agentId, dockId: a.node && a.node.dockId,
+    state: (c.phase === 'uncertain' && a.state === 'intent') ? 'uncertain' : ATTEMPT_STAGE[a.state], at: a.at, endedAt: a.endedAt, outcome: a.outcome, usd: a.usd })).filter(Boolean).slice(-MAX_RUNS);
+}
+// a stage as the run row the WORKFLOWS window lists (a job the station stopped under shows what ran, and the stage it stopped in)
+const stageRun = s => normRun({ runId: s.runId, agentId: s.agentId, dockId: s.dockId, reason: RunOutcome.reasonOf({ outcome: s.outcome || 'interrupted' }),
+  usd: s.usd, outcome: s.outcome || 'interrupted' });
 // (additive, line-job-runner) where the walk stopped: a typed code, its one sentence, and the stage it stopped at
 function normStop(x) {
   if (!x || typeof x !== 'object' || !RunOutcome.isLineStop(x.code)) return null;
@@ -129,6 +159,11 @@ function normJob(j) {
   if (RunOutcome.LINE_OUTCOMES.indexOf(j.outcome) >= 0) job.outcome = j.outcome;
   const stop = normStop(j.stop);
   if (stop) job.stop = stop;
+  // (additive, GitHub #191) the stages of an unfinished job; a job with a saved walk reads them off that walk below
+  if (!owns(j, 'continuation') && Array.isArray(j.stages)) {
+    const stages = j.stages.map(normStage).filter(Boolean).slice(-MAX_RUNS);
+    if (stages.length) job.stages = stages;
+  }
   if (owns(j, 'continuation')) {
     const c = Continuation.inspect(j.continuation, job);
     job.continuation = c.value; // includes opaque future/invalid JSON: never silently drop it
@@ -155,6 +190,7 @@ function normJob(j) {
       job.status = 'interrupted'; job.outcome = 'interrupted'; job.endedAt = null;
       job.error = c.ok ? 'saved human hold has no held checkpoint' : c.issue.message;
     }
+    if (c.ok && job.endedAt == null) { const stages = stagesOfWalk(c.value); if (stages.length) job.stages = stages; }
   } else if (job.status === 'held') {
     job.status = 'interrupted'; job.outcome = 'interrupted'; job.endedAt = null;
     job.error = 'saved human hold has no continuation';
@@ -294,10 +330,38 @@ function finish(state, id, o) {
       || new Set(runs.map(r => r.runId)).size !== runs.length || runs.some(r => !t.runIds.includes(r.runId)
         || !c.value.attempts.some(a => a.runId === r.runId && a.usd === r.usd))) throw new Error('line finish does not match its exact continuation result');
   }
+  // (a finished job keeps no stage ledger: its `runs` are the durable rows of the stages it had)
   const job = normJob(Object.assign({}, state.jobs[i], { status: o.status, endedAt: o.at, usd: o.usd, output: o.output, error: o.error, runs: o.runs, unapproved: o.unapproved,
-    outcome: o.outcome, stop: o.stop || null }));
+    outcome: o.outcome, stop: o.stop || null, stages: undefined }));
   const jobs = state.jobs.slice(); jobs[i] = job;
   return { state: withJobs(state, retain(jobs)), job };
+}
+/* A STAGE OF A JOB THAT IS OUT (header: THE STAGES). s: { begin: true, runId, agentId, dockId?, name?, entry?, at } writes the stage down as
+   'running' - the caller does this BEFORE the stage's run starts, and runs nothing when it throws; { runId, at, outcome, usd } marks that
+   stage 'done' with how its run ended. Only a running job with no saved walk keeps this ledger (a saved walk's attempts are its own:
+   line-resume.js writes each one before it is bought); anything else answers job: null and writes nothing. A new ENTRY attempt replaces an
+   entry attempt that never reported back (the hub's retry of a refused start). */
+function stage(state, id, s) {
+  writable(state);
+  const i = idx(state, id), o = s || {};
+  if (i < 0) return { state, job: null };
+  const prior = state.jobs[i];
+  if (prior.status !== 'running' || prior.endedAt != null || owns(prior, 'continuation') || owns(prior, 'entryAdmission')) return { state, job: null };
+  const cur = Array.isArray(prior.stages) ? prior.stages : [];
+  let next;
+  if (o.begin === true) {
+    const st = normStage({ runId: o.runId, agentId: o.agentId, dockId: o.dockId, name: o.name, entry: o.entry === true, state: 'running', at: o.at });
+    if (!st || !st.agentId) return { state, job: null };
+    next = cur.filter(x => x.runId !== st.runId && !(st.entry && x.entry && x.state === 'running')).concat([st]).slice(-MAX_RUNS);
+  } else {
+    const k = cur.findIndex(x => x.runId === key(o.runId));
+    if (k < 0 || cur[k].state !== 'running') return { state, job: null };
+    next = cur.slice();
+    next[k] = normStage(Object.assign({}, cur[k], { state: 'done', endedAt: num(o.at) || cur[k].at, outcome: o.outcome, usd: o.usd }));
+  }
+  const job = normJob(Object.assign({}, prior, { stages: next }));
+  const jobs = state.jobs.slice(); jobs[i] = job;
+  return { state: withJobs(state, jobs), job };
 }
 // a step-through test paused on you (or carrying on): a live record moves between running and paused, its outcome with it
 function mark(state, id, status) {
@@ -383,7 +447,19 @@ function boot(state, at, ownedIds) {
     if (j.status !== 'running') return j;
     changed = true;
     const continued = owns(j, 'continuation');
-    const why = continued ? 'the station stopped during this saved walk; its exact run receipts must be reconciled before continuing' : BOOT_WHY;
+    /* THE STAGE THE STATION STOPPED IN (GitHub #191, #189): the record wrote each stage down before its run started, so it names the one
+       that was working (the last of them when a split had several out), keeps the ones that finished, and counts what those cost. A
+       record written before the ledger names none and says what it always said. */
+    const ledger = continued ? [] : (Array.isArray(j.stages) ? j.stages : []);
+    const cut = ledger.filter(x => x.state === 'running'), at0 = cut[cut.length - 1] || null;
+    const stages = ledger.map(x => x.state === 'running' ? normStage(Object.assign({}, x, { state: 'interrupted', endedAt: num(at) || x.at, outcome: 'interrupted' })) : x);
+    const saved = continued ? Continuation.inspect(j.continuation, j) : null;
+    const open = saved && saved.ok && saved.value.phase === 'intent' ? saved.value.attempts.filter(a => a.state === 'intent').pop() : null;
+    const why = open ? 'the station stopped while ' + open.node.agentId + ' was working on this job, so it is not known whether that stage was paid for and nothing runs it again — STOP closes the job; what already ran is counted'
+      : continued ? 'the station stopped during this saved walk; its exact run receipts must be reconciled before continuing'
+      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job — send it again') : BOOT_WHY;
+    const where = open ? { agentId: open.node.agentId, dockId: open.node.dockId } : at0 ? { agentId: at0.agentId, dockId: at0.dockId } : null;
+    const stop = Object.assign({ code: 'restart', why }, where && where.agentId ? { agentId: where.agentId } : null, where && where.dockId ? { dockId: where.dockId } : null);
     /* (line-hold lane, S4) a resumed job's stage was written down as an INTENT before it was bought. If the station died before its result
        was written, whether it was bought is not known: the saved attempt turns UNCERTAIN, the one phase nothing runs from (a person
        reconciles it), so the same stage is never paid for twice. An invalid or any other saved walk is left exactly as it is. */
@@ -395,7 +471,9 @@ function boot(state, at, ownedIds) {
         catch (e) { carried = null; }
       }
     }
-    return Object.assign({}, j, { status: 'interrupted', outcome: 'interrupted', stop: { code: 'restart', why }, endedAt: continued ? null : num(at) || j.startedAt, error: why }, carried ? { continuation: carried } : null);
+    return Object.assign({}, j, { status: 'interrupted', outcome: 'interrupted', stop, endedAt: continued ? null : num(at) || j.startedAt, error: why },
+      stages.length ? { stages, runs: stages.slice().reverse().map(stageRun).filter(Boolean), usd: stages.reduce((n, x) => n + (x.state === 'done' ? num(x.usd) : 0), 0) } : null,
+      carried ? { continuation: carried } : null);
   });
   return { state: withJobs(state, jobs), changed };
 }
@@ -588,7 +666,7 @@ function forgetUnfinished(state, bound, why, at) {
     if (!waiting || !bound(j)) continue;
     const next = Object.assign({}, j, { status: 'failed', outcome: 'failed', endedAt: num(j.endedAt) || num(at) || 1, text: '', output: '', error: str(why, 400),
       stop: { code: 'refused', why: str(why, 400) } });
-    for (const k of ['continuation', 'continuationIssue', 'entryAdmission', 'entryIssue', 'resumeRefused', 'handedIn', 'unapproved']) delete next[k];
+    for (const k of ['continuation', 'continuationIssue', 'entryAdmission', 'entryIssue', 'resumeRefused', 'handedIn', 'unapproved', 'stages']) delete next[k];
     jobs[i] = normJob(next);
     ids.push(j.id);
   }
@@ -601,6 +679,6 @@ function forgetVia(mutate, bound, why, at) {
   return ids.length;
 }
 
-module.exports = { start, finish, mark, note, link, again, latest, byStream, boot, list, get, isId, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

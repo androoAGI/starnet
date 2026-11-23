@@ -234,6 +234,7 @@ test/line-entry.invocation.http.test.js
 test/line-hold.restart.http.test.js
 test/line-hold.e2e.http.test.js
 test/line-hold.wiring.http.test.js
+test/workflow-faults.soak.http.test.js
 test/routing.saved-station-grants.e2e.test.js
 test/routing.saved-floor-authority.e2e.test.js
 test/routing.held-floor-away.e2e.test.js
