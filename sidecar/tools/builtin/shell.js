@@ -2061,7 +2061,8 @@
     const network = exposesNetwork(cmd);
     if (network) return { risk: { kind: 'network-exposure', reason: network, rule: 'binds-all-interfaces', resolved: '' }, pinSearch: false };
     const input = inputIsolationVerdict(cmd, o);
-    if (input && input.reason) return { risk: { kind: 'user-control', reason: input.reason, rule: input.rule, resolved: input.resolved || '' }, pinSearch: false };
+    const refusal = input ? input.reason : null;   // the refusal text of a command that never ran (not how a run ended)
+    if (refusal) return { risk: { kind: 'user-control', reason: refusal, rule: input.rule, resolved: input.resolved || '' }, pinSearch: false };
     return { risk: null, pinSearch: !!(input && input.pinSearch) };
   }
   function commandSafetyRisk(cmd, opts) { return commandSafety(cmd, opts).risk; }
