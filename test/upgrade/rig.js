@@ -63,7 +63,9 @@ function extractTree(repo, ref, intoRoot) {
   // a cached tree is reused only when it is whole AND its two junctions lead into THIS checkout (the cache is shared by every worktree)
   const leadsTo = (link, target) => { try { return fs.realpathSync(link).toLowerCase() === fs.realpathSync(target).toLowerCase(); } catch (_) { return false; } };
   try {
-    if (JSON.parse(fs.readFileSync(stamp, 'utf8')).format === TREE_FORMAT && fs.existsSync(path.join(dir, 'sidecar', 'index.js'))) {
+    const stamped = JSON.parse(fs.readFileSync(stamp, 'utf8')).format === TREE_FORMAT;
+    const whole = fs.existsSync(path.join(dir, 'sidecar', 'index.js'));   // its presence only: the release's sidecar is spawned, never read as text
+    if (stamped && whole) {
       for (const [link, target] of [[artLink, path.join(repo, ART)], [modLink, path.join(repo, 'node_modules')]]) {
         if (leadsTo(link, target)) continue;
         try { if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link); } catch (_) { /* no link */ }
