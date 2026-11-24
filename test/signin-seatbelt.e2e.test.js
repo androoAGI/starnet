@@ -7,7 +7,8 @@
    Codex, Grok and OpenRouter endpoints pushed to one local fake through the desktop's token-gated runtime push (the
    subscription-stacking-oauth.e2e pattern: fakes at the transport edge only). STARNET_MAX_SUBSCRIPTION_TOKENS=60000.
    Every model turn of the task calls a tool and books 40,000 tokens; the fake keeps calling tools for 4 turns, then answers.
-     - ChatGPT (Codex): the run ends 'budget' before its 3rd call (2 calls: 80,000 >= 60,000); agent.run.end carries
+     - ChatGPT (Codex): the run ends 'budget' before its 2nd call (40,000 + the next 40,000 would pass 60,000; support 11-23:
+       it used to send that call and stop at 80,000), budgetProjected; agent.run.end carries
        subscriptionCapTokens 60000, and the stop text it leaves — the sentence channels and routines print
        (stop-reason.js) and the COMMS stop line (chat.js budgetStopLine) — names SIGN-IN TOKEN CEILING, and the server's
        names STARNET_MAX_SUBSCRIPTION_TOKENS too. Its ledger row is a subscription row.
@@ -124,8 +125,8 @@ function startFake() {
         A.eq(row && [row.billingClass, row.unmetered], ['metered', false], 'openrouter: its ledger row is metered');
         continue;
       }
-      A.eq([end.reason, calls.length], ['budget', 2], r.provider + ': the run stops at the seatbelt before its 3rd call (40,000 tokens a call, a 60,000 ceiling)');
-      A.eq([end.budgetScope, end.subscriptionCapTokens, end.subscriptionModel, end.subscriptionTokens], ['run', 60000, r.model, 80000], r.provider + ': agent.run.end names the ceiling, the model and how far it went');
+      A.eq([end.reason, calls.length], ['budget', 1], r.provider + ': the run stops before the call that would pass the seatbelt (40,000 tokens a call, a 60,000 ceiling)');
+      A.eq([end.budgetScope, end.subscriptionCapTokens, end.subscriptionModel, end.subscriptionTokens, end.budgetProjected], ['run', 60000, r.model, 40000, true], r.provider + ': agent.run.end names the ceiling, the model, how far it went, and that it stopped before the ceiling');
       const server = stopSentence(end.reason, end);
       A.ok(/SIGN-IN TOKEN CEILING/.test(server) && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(server) && /60,000-token/.test(server) && !/SPENDING LIMITS/.test(server), r.provider + ': the stop channels and routines print names the knob: ' + server);
       const comms = budgetStopLine(end.budgetScope, end.budgetCapUsd, end.budgetCapIsBalance, null, { model: end.subscriptionModel, capTokens: end.subscriptionCapTokens }, end.budgetProjected);

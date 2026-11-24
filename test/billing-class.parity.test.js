@@ -120,15 +120,16 @@ const loopPart = (async () => {
   for (const id of SIGN_IN_PLANS) {
     const p = toolProvider(CODEX_USAGE);
     const { r, end } = await drive(p, { billingClassOf: classifierOf(id) });
-    A.eq([r.reason, p.calls(), end.subscriptionCapTokens, r.subscriptionTokens], ['budget', 3, 100000, 120000],
-      id + ': a sign-in attempt that reports no subscription flag counts — the run stops at the 100,000-token seatbelt after 3 calls (was max_iters after 8)');
+    // 40,000 a call: two calls (80,000), never the third that passes 100,000 (support 11-23: was 3 calls, 120,000; before the seatbelt, max_iters after 8)
+    A.eq([r.reason, p.calls(), end.subscriptionCapTokens, r.subscriptionTokens, end.budgetProjected], ['budget', 2, 100000, 80000, true],
+      id + ': a sign-in attempt that reports no subscription flag counts — the run stops before the call that would pass the 100,000-token seatbelt');
     A.eq(r.billingClasses, ['subscription'], id + ': the run reports what its attempts were');
     A.ok(/SIGN-IN TOKEN CEILING/.test(r.budgetNote || '') && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(r.budgetNote || ''), id + ': the loop\'s own stop note names the knob: ' + r.budgetNote);
   }
   {
     const p = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0, subscription: true }));
     const { r } = await drive(p, { billingClassOf: classifierOf('claude-cli') });
-    A.eq([r.reason, p.calls(), r.billingClasses], ['budget', 3, ['subscription']], 'claude-cli: a subscription login counts, as before');
+    A.eq([r.reason, p.calls(), r.billingClasses], ['budget', 2, ['subscription']], 'claude-cli: a subscription login counts; a route whose payer is known per call is measured once its last attempt was a sign-in, and stopped before the call that would pass the seatbelt (support 11-23: was 3 calls)');
     const k = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 }));
     const key = await drive(k, { billingClassOf: classifierOf('claude-cli') });
     A.eq([key.r.reason, k.calls(), key.r.billingClasses], ['max_iters', 8, ['metered']], 'claude-cli: an API-key login is metered and never meets the seatbelt');
@@ -143,8 +144,8 @@ const loopPart = (async () => {
     const primary = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.001 }), { failFirst: true });
     const plan = toolProvider(CODEX_USAGE);
     const { r } = await drive(primary, { billingClassOf: classifierOf('openrouter'), fallbacks: [{ provider: plan, providerId: 'codex', model: 'gpt-5.5', billingClassOf: classifierOf('codex') }] }, { maxSubscriptionTokens: 60000 });
-    A.eq([r.reason, primary.calls(), plan.calls(), r.billingClasses], ['budget', 1, 2, ['metered', 'subscription']],
-      'a key run that falls back onto a ChatGPT plan: its own failed attempt never counts, the plan\'s two calls reach the 60,000 seatbelt');
+    A.eq([r.reason, primary.calls(), plan.calls(), r.billingClasses], ['budget', 1, 1, ['metered', 'subscription']],
+      'a key run that falls back onto a ChatGPT plan: its own failed attempt never counts, the plan\'s 40,000-token call leaves no room for a second under the 60,000 seatbelt (support 11-23: was 2 calls, 80,000)');
     const plan2 = toolProvider(CODEX_USAGE, { failFirst: true });
     const key2 = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.001 }));
     const back = await drive(plan2, { billingClassOf: classifierOf('codex'), fallbacks: [{ provider: key2, providerId: 'openrouter', model: 'o/m', billingClassOf: classifierOf('openrouter') }] }, { maxSubscriptionTokens: 60000 });

@@ -228,11 +228,12 @@ function burnProvider(tokensPerTurn, priceOf) {
       dispatch: async () => ({ ok: true, content: 'ok' }), tools: noopTool, model: 'claude-opus-5-5', agentId: 'a', runId,
       limits: Object.assign({ maxCostUsd: 1.00, maxIters: 10, grace: false, maxUnpricedTokens: 2000000 }, limits) }).then(res => ({ res, seq: s.seq })); };
 
-    // uncached 400k/turn, ceiling 1,000,000 -> the 3rd turn crosses it -> 'budget' before a 4th call
+    // uncached 400k/turn, ceiling 1,000,000 -> the 3rd call would pass it -> 'budget' before it goes out (support 11-23: it used
+    // to go out and stop the run at 1,200,000); the 3rd turn is counted, its call is not sent
     const { res, seq } = await run(subProvider(400000, 0, 0), { maxSubscriptionTokens: 1000000 }, 's1');
     A.eq([res.reason, res.turns, res.usd], ['budget', 3, 0], 'a $0 subscription run stops at its token ceiling (the $ cap never could)');
-    A.eq([res.subscriptionModel, res.subscriptionTokens, res.subscriptionCapTokens], ['claude-opus-5-5', 1200000, 1000000], 'the stop names the model, the tokens and the ceiling');
-    A.ok(/1,200,000 subscription tokens/.test(res.budgetNote) && /Runtime limits/.test(res.budgetNote), 'budgetNote names the ceiling and its lever: ' + res.budgetNote);
+    A.eq([res.subscriptionModel, res.subscriptionTokens, res.subscriptionCapTokens, res.budgetProjected], ['claude-opus-5-5', 800000, 1000000, true], 'the stop names the model, the tokens and the ceiling, and that it stopped before it');
+    A.ok(/800,000 subscription tokens/.test(res.budgetNote) && /next call would pass the 1,000,000-token/.test(res.budgetNote) && /Runtime limits/.test(res.budgetNote), 'budgetNote names the ceiling and its lever: ' + res.budgetNote);
     A.eq(res.unpricedModel, undefined, 'a priced $0 turn is never filed as unpriced');
     const endEv = seq.find(e => e.name === 'agent.run.end');
     A.eq([endEv.payload.budgetScope, endEv.payload.subscriptionModel, endEv.payload.subscriptionCapTokens], ['run', 'claude-opus-5-5', 1000000], 'agent.run.end carries the additive subscription fields');

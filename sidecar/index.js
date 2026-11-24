@@ -25664,8 +25664,15 @@ async function runOnceCore(o) {
      metered crew it starts by the PER RUN setting. A pool with one member decides nothing: a run that never
      delegates is governed by its loop's own check exactly as before. */
   const spendPoolCapUsd = billing.spendPoolCapFor({ runCapUsd, policy: runBilling.policy, perRunUsd: effectiveCaps.perRun });
-  const spendPool = RunSpendPool.isRunSpendPool(o.spendPool) ? o.spendPool : RunSpendPool.makeRunSpendPool({ capUsd: spendPoolCapUsd });
+  // ...and its SIGN-IN TOKEN CEILING (support 11-23): a worker joins the ceiling of the run that started it, never a fresh one
+  const spendPool = RunSpendPool.isRunSpendPool(o.spendPool) ? o.spendPool : RunSpendPool.makeRunSpendPool({ capUsd: spendPoolCapUsd, capTokens: CAPS.maxSubscriptionTokens });
   spendPool.join(runId);
+  // the loop's view of the family's sign-in ceiling, bound to this run (loop.js signinPool; run-spend-pool.js signinAdmit)
+  const signinPool = typeof spendPool.signinAdmit === 'function' ? {
+    admit: (used, next) => spendPool.signinAdmit(runId, used, next),
+    booked: (used) => spendPool.signinBooked ? spendPool.signinBooked(runId, used) : spendPool.signinSettle(runId, used),
+    settle: (used) => spendPool.signinSettle(runId, used)
+  } : null;
 
   // never for /v1 (o.toolsOptional): its taskKey is per-AGENT, so a durable brief left clarifying by one client would
   // swallow the next client's request as the answer (#96 follow-up). Each /v1 request carries its own messages.
@@ -28730,7 +28737,11 @@ async function runOnceCore(o) {
     // while this run is mid-turn sees its latest call; the first tool call after a model call means that call is over
     if (payload && payload.runId === runId) {
       if (name === 'agent.cost' && !providerUnmetered) spendPool.booked(runId, Number(payload.usd) || 0);
-      else if (name === 'agent.tool_call') spendPool.idle(runId);
+      else if (name === 'agent.tool_call') {
+        spendPool.idle(runId);
+        // ...and its sign-in reservation: a tool call means the call that asked for it is over (a worker it starts never waits on it)
+        if (typeof spendPool.signinSettle === 'function') spendPool.signinSettle(runId);
+      }
     }
     if (name === 'agent.run.start' && payload && payload.runId === runId && (runStartExtra.turnId || runStartExtra.directiveRowId) && payload.turnId === undefined) payload = Object.assign({}, payload, TurnDirective.startFields(runStartExtra));   // turn identity: the lead's start names its turn and directive row
     // LINE WATCH: the loop's own run.start is the normal path's — it must name the bay/crate like every early-exit
@@ -28904,6 +28915,7 @@ async function runOnceCore(o) {
         maxSubscriptionTokens: CAPS.maxSubscriptionTokens
       },
       billingClassOf: runBilling.classify,   // each attempt's payer (billing-class.js); a provider fallback carries its own
+      signinPool,   // the run family's SIGN-IN TOKEN CEILING: the run and every worker it starts share it
       budget: runBudget, context: ctxMgr, summarize, onFold: persistFold, fallbacks, initialFallback,   // onFold: a paid fold's summary is kept before the loop goes on (persistFold above)
       microCompaction: !/^(0|false|off|no)$/i.test(String(ENV('COMPACT_MICRO') || '').trim()),   // free elision tier before any paid fold (off: STARNET_COMPACT_MICRO=0)
       // W2.1 batched ageing: old tool results and successful write arguments leave the request view in batches that pay
@@ -29154,6 +29166,7 @@ async function runOnceCore(o) {
     try { ledger.record({ runId, agentId, turns: finalTurns, usd: finalUsd, tokens: finalTokens, cachedTokens: finalCachedTokens, model: finalModel, billingClass: rowBillingClass, unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, ...generationFields(result), reasoningEffort: effortRan() }); } catch (_) {}
     // the shared PER RUN pool takes this run's final spend before the run that started it reads the result (d3a76db3)
     spendPool.settle(runId, runUnmetered ? 0 : finalUsd);
+    if (typeof spendPool.signinSettle === 'function') { try { spendPool.signinSettle(runId); } catch (_) {} }   // a reservation a thrown run left
     // managed-credit SETTLE: reconcile the reservation to the real spend — refund the unused headroom to the
     // account (billing.js caps finalUsd at the reservation). Inert/no-op unless this run actually reserved credit.
     // no result = the run THREW before its loop returned (bug 812c3bfb): it is settled as an error, never a finished run
