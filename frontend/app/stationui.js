@@ -12141,7 +12141,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const goDest = questGoDest(q);
       // quest plan Phase 4: an agent's ledger quest is HANDED to that agent by name — its run is bound to the quest
       const handTo = goDest === 'session' && q.kind === 'ledger' && q.executionMode === 'agent';
-      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + (handTo ? 'Start a run on this quest; it settles the quest when it ends' : 'Open where you do this next') + '"' + (handTo && q.runId ? ' disabled' : '') + '>'
+      // busy = the handed run is still out, or its report waits for the Commander's verdict: a second hand-off would
+      // start another run over a report nobody has judged (found live 2026-11-23). NOT YET clears the report → HAND TO again.
+      const handBusy = handTo && (q.runId || q.attest);
+      const handTip = !handTo ? 'Open where you do this next'
+        : q.runId ? 'Your agent is working on this quest'
+        : q.attest ? 'Your agent reported back: confirm it or say not yet'
+        : 'Start a run on this quest; when it ends, its report waits for your confirmation';
+      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + handTip + '"' + (handBusy ? ' disabled' : '') + '>'
         + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
       // §C — EVERY open row answers "what do I do next": the honest completion condition in words.
       const cw = q.status !== 'done' ? questCompletesWhen(q) : '';
