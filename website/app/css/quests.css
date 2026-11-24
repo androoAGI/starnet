@@ -51,11 +51,12 @@
 .quests-win .gx-quests textarea { min-height: 90px; resize: vertical; }
 .quests-win .gx-quests :is(input,textarea)::placeholder { color: var(--ph-dim); opacity: .75; }
 .quests-win .gx-quests label { display: block; font-size: 14px; line-height: 1.4; color: var(--ph); margin: 14px 0; }
-.quests-win .gx-quests :is(.q-track,.q-life-manage,.q-refresh-options,.q-progress-section,.q-deferred,.q-other-goals,.q-metric-editor) { padding: 18px; margin: 0 0 14px; border: 1px solid rgba(var(--ph-rgb),.18); border-radius: 12px; background: var(--quest-glass); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.07); }
+.quests-win .gx-quests :is(.q-track,.q-life-manage,.q-refresh-options,.q-progress-section,.q-deferred,.q-other-goals,.q-setup-done,.q-metric-editor) { padding: 18px; margin: 0 0 14px; border: 1px solid rgba(var(--ph-rgb),.18); border-radius: 12px; background: var(--quest-glass); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.07); }
 .quests-win .gx-quests summary { font-size: 16px; line-height: 1.4; color: var(--ph-bright); letter-spacing: .1px; }
 .quests-win .gx-quests .q-progress-section > summary { padding: 0; min-height: 24px; }
 .quests-win .q-progress-section > .q-section-body { padding: 16px 0 0; }
 .quests-win .q-section-note { font-size: 12px; color: var(--ph-dim); }
+.quests-win .q-section-note.q-paused-note { color: #e88; }   /* the .q-oc-error colour: the refresh is stopped until the Commander acts */
 /* Station milestones (org pass 10-14, P28 polish): the count sits beside the name and the TROPHY CASE door at the row end — the
    fold chevron stays the row's one arrow */
 .quests-win .q-milestones > summary .q-section-count { margin-left: 0; }
@@ -265,3 +266,13 @@
 @media (prefers-reduced-motion: reduce) {
   .quests-win .bp-streak.lit .bp-flame, .quests-win .bp-here, .quests-win .bp .bp-claim, .quests-win .bp-claimbar, .quests-win .bp-flash .bp-box { animation: none; }
 }
+/* quest plan Phase 2: the own-words goal box under NORTH STAR + the quests staged behind a guess */
+.gx-quests .q-ns-own input.q-ns-goal { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 8px; }
+.gx-quests .q-ns-staged { margin-top: 6px; }
+.gx-quests .q-ns-staged-row { padding-left: 8px; }
+/* quest plan Phase 3: an outcome quest's "I did it" sits on the card, not behind a fold */
+.quests-win .q-did-it { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(var(--ph-rgb),.16); }
+.quests-win .q-did-it textarea.q-quest-evidence { min-height: 44px; }
+/* quest plan Phase 5: the "why not?" strip a ledger quest's ✕ opens */
+.quests-win .q-why-not { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid rgba(var(--ph-rgb),.16); border-radius: 8px; }
+.quests-win .q-why-not .consent-btns { flex-wrap: wrap; margin-top: 6px; }

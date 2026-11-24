@@ -22,7 +22,7 @@ A.ok(!/last run was interrupted and can\\'t resume/.test(chat), 'obsolete uncond
 
 // Execute the actual recovery function against deferred fakes; no app, network or provider.
 const recoverySource = A.fnBody(chat, 'async function recoverSafeRun');
-A.ok(recoverySource.length > 1000 && recoverySource.length < 5000 && !recoverySource.includes('async function probeReconnect'), 'exact recovery function located');
+A.ok(recoverySource.length > 1000 && recoverySource.length < 7000 && !recoverySource.includes('async function probeReconnect'), 'exact recovery function located');
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 let controlsCompleted = false;
 process.once('beforeExit', () => { if (!controlsCompleted) { console.error('recovery announcement controls did not complete'); process.exitCode = 1; } });

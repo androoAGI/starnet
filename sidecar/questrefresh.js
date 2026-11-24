@@ -118,7 +118,7 @@
       if (Array.isArray(raw.ledger)) {
         s.ledger = raw.ledger.filter(e => e && typeof e === 'object')
           .slice(-LEDGER_CAP)
-          .map(e => ({ at: Number.isFinite(e.at) ? Math.floor(e.at) : 0, outcome: str(e.outcome), reason: str(e.reason).slice(0, 200), title: str(e.title).slice(0, 60), ...stampOf(e) }));
+          .map(e => ({ at: Number.isFinite(e.at) ? Math.floor(e.at) : 0, outcome: str(e.outcome), reason: str(e.reason).slice(0, 200), title: str(e.title).slice(0, 60), ...(e.blocked === true ? { blocked: true } : {}), ...stampOf(e) }));
       }
     }
     return s;
@@ -195,6 +195,10 @@
         lines.push('THE STEP YOU ARE PLANNING NOW: ' + str(ctx.nextStep).trim());
         lines.push('Propose the quests that, completed together, finish this step. The station marks the step done once every quest planned for it is settled, then plans the step after it — so never propose work for later steps yet.');
       }
+    } else if (ctx.northStar && ctx.northStar.source === 'goal' && str(ctx.northStar.text).trim()) {
+      // the Commander SAID this (interview, quest log): it is the goal, never an inference the evidence may revise
+      lines.push('THE COMMANDER\'S GOAL (in their own words — this IS the north star; never override it):');
+      lines.push(str(ctx.northStar.text).trim());
     } else if (ctx.northStar && str(ctx.northStar.text).trim()) {
       lines.push('CURRENT NORTH STAR (inferred previously — keep it unless the evidence below clearly shifted):');
       lines.push(str(ctx.northStar.text).trim());
@@ -226,15 +230,23 @@
       lines.push('');
       lines.push('QUESTS THE COMMANDER DISMISSED FOREVER (never re-propose): ' + denied.slice(-20).join('; '));
     }
+    // quest plan Phase 5: WHY they said no — the signal that makes tomorrow's slate sharper than today's
+    const rejected = (Array.isArray(ctx.rejected) ? ctx.rejected : []).filter(r => r && str(r.title).trim() && REJECT_MEANING[r.why]);
+    if (rejected.length) {
+      lines.push('');
+      lines.push('WHAT THE COMMANDER TURNED DOWN, AND WHY (learn from it — this is their direct feedback):');
+      for (const r of rejected.slice(-20)) lines.push('• "' + str(r.title).trim() + '" — ' + REJECT_MEANING[r.why]);
+    }
     lines.push('');
     lines.push('HARD CONSTRAINTS:');
     lines.push('- First, state the NORTH_STAR: the ONE long-term goal the evidence shows the Commander is chasing. With an active goal above, restate it. Otherwise infer it — and ground it in the evidence.');
     lines.push('- Then propose 1-' + MAX_MINTS_PER_CYCLE + ' quests, each a CONCRETE NEXT STEP toward the north star that no open quest already covers. Fewer is better; never pad with busywork or generic chores.');
+    lines.push('- OUTCOMES FIRST. The best quest is a real-world result that moves the goal (the first listing is live, the first sale lands, a client signs, the episode is published) — proven by the Commander (attest). A file is only ever a step toward an outcome, never the outcome itself.');
+    lines.push('- Never propose a plan about plans (a scorecard, blueprint, matrix, framework, roadmap, audit, or assessment) unless planning IS the goal. Propose the action the plan would have recommended instead.');
     lines.push('- Every quest MUST declare exactly one completion CONTRACT the harness can honestly verify:');
+    lines.push('    attest            — a real-world outcome the Commander confirms ("I did it"). The default.');
+    lines.push('    artifact <path>   — a deliverable an agent writes (workspace-relative path); any file of that name completes it.');
     lines.push('    prop <key>        — a station capability goes live. Keys allowed: ' + (Array.isArray(ctx.propKeys) && ctx.propKeys.length ? ctx.propKeys.join(', ') : 'compute') + '.');
-    lines.push('    artifact <path>   — a named deliverable file exists in the workspace (workspace-relative path).');
-    lines.push('    fact <phrase>     — the harness learns this concrete fact about the Commander (a short phrase that would appear verbatim in a saved memory).');
-    lines.push('    attest            — for real-world outcomes only the Commander can verify; an agent proposes, the Commander confirms.');
     lines.push('- EXECUTION names who acts: commander (real-world action), agent (delegated work), or together. Real-world practice, attendance, conversations, and habits use attest; creating a plan never proves the person performed it.');
     lines.push('- DOMAIN names the closest mastery track. It never changes completion authority and only counts after verified completion.');
     lines.push('- WHY must cite the REAL evidence above (the dossier line, activity, or goal that motivates the quest) — never a generic pitch.');
@@ -248,7 +260,7 @@
     lines.push('EXECUTION: <commander | agent | together>');
     lines.push('WHY_NOW: <the current bottleneck or prerequisite this action addresses>');
     lines.push('DOMAIN: <building | research | writing | growth | operations | creative | planning | support>');
-    lines.push('CONTRACT: <prop <key> | artifact <path> | fact <phrase> | attest>');
+    lines.push('CONTRACT: <attest | artifact <path> | prop <key>>');
     lines.push('STEPS: <2-' + MAX_STEPS + ' short steps, separated by ; >');
     lines.push('WHY: <one sentence citing the evidence above>');
     return lines.join('\n');
@@ -301,6 +313,9 @@
     const grounding = str(opts.grounding).toLowerCase();
     const seenTitles = (Array.isArray(opts.openTitles) ? opts.openTitles : []).map(norm).filter(Boolean);
     const denied = (Array.isArray(opts.deniedTitles) ? opts.deniedTitles : []).map(norm).filter(Boolean);
+    const planningGoal = PLAN_ARTIFACT_RE.test(str(opts.goalText)) || PLANNING_GOAL_RE.test(str(opts.goalText));
+    const rejectedTitles = (Array.isArray(opts.rejected) ? opts.rejected : []).filter(r => r && r.why === 'wrong_direction').map(r => norm(r.title)).filter(Boolean);
+    const bannedWords = rejectedShapeWords(opts.rejected, opts.goalText);
     const quests = [];
     for (const block of blocks) {
       if (quests.length >= MAX_MINTS_PER_CYCLE) break;
@@ -312,8 +327,16 @@
       const why = grabFrom(block, 'WHY').slice(0, WHY_MAX);
       const contract = parseContract(grabFrom(block, 'CONTRACT'), opts.propKeys);
       if (!title || !why || !contract) continue;              // load-bearing fields — a partial block is malformed
+      // quest plan Phase 3 (2026-11-23): a quest names the real result it moves (REWARD), never proves itself by a
+      // remembered phrase (a 'fact' fired only on a word-for-word memory match — honest, but almost never reachable),
+      // and is never a plan about plans unless planning IS the Commander's goal.
+      if (!reward || contract.type === 'fact') continue;
+      if (!planningGoal && PLAN_ARTIFACT_RE.test(title)) continue;
       const nt = norm(title);
       if (!nt || seenTitles.indexOf(nt) >= 0 || denied.indexOf(nt) >= 0) continue;   // dup / dismissed-forever
+      if (seenTitles.some(t => sameQuest(t, nt)) || denied.some(t => sameQuest(t, nt))) continue;   // a reworded duplicate is a duplicate
+      if (rejectedTitles.some(t => sameQuest(t, nt))) continue;                                   // a reworded wrong direction too
+      if (bannedWords.length) { const tw = questWords(nt); if (bannedWords.some(w => tw.has(w))) continue; }   // and its shape
       if (grounding) {                                        // WHY grounding (the invented-pitch guard)
         const toks = why.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4);
         if (toks.length && !toks.some(t => grounding.indexOf(t) !== -1)) continue;
@@ -326,6 +349,52 @@
       quests.push({ executionMode: ['commander', 'agent', 'together'].includes(mode) ? mode : (contract.type === 'attest' ? 'commander' : 'agent'), whyNow: grabFrom(block, 'WHY_NOW').slice(0, 300), title: title, desc: desc, reward: reward, domain: domain, contract: contract, steps: steps, groundedIn: why });
     }
     return { none: false, northStar: northStar, quests: quests };
+  }
+
+  /* ---- quest plan Phase 3 (2026-11-23): the shape rules ----
+     PLANS ABOUT PLANS. The rule that every quest must be provable pushed the planner toward quests that end in a document:
+     a live station was handed "Automation Scorecard" and "Blueprint X" while its real goal never moved. A title naming
+     a planning artifact is dropped — unless the Commander's goal is itself a planning goal. */
+  const PLAN_ARTIFACT_RE = /\b(scorecards?|blueprints?|matri(?:x|ces)|frameworks?|roadmaps?|playbooks?|rubrics?|audits?|assessments?|inventor(?:y|ies)|strategy (?:doc|docs|document|memo)|swot)\b/i;
+  const PLANNING_GOAL_RE = /\b(plan|planning|strategy|strategi[sz]e|consult(?:ing|ant)?|analy[sz]e|analysis|research)\b/i;
+  /* REWORDED DUPLICATES. Exact titles let "Identify the first platform connection" come back four times as
+     "Identify first platform to connect". Two titles are the same quest when their meaningful words (stemmed, ≥3 chars,
+     minus filler) overlap by ≥ 0.75 (Jaccard) — or when one's ≥2 words are all inside the other's. */
+  const FILLER = new Set(['the', 'and', 'for', 'with', 'your', 'you', 'our', 'from', 'into', 'onto', 'that', 'this', 'one', 'first', 'next', 'new', 'get', 'make']);
+  function questWords(t) {
+    const out = new Set();
+    for (const w of norm(t).split(/[^a-z0-9]+/)) {
+      if ((w.length < 3 && !/^\d+$/.test(w)) || FILLER.has(w)) continue;   // a number always counts: episode 3 is not episode 4
+      out.add(w.length > 5 ? w.replace(/(?:ations?|ions?|ings?|ers?|ed|es|s)$/, '') : w);
+    }
+    return out;
+  }
+  /* quest plan Phase 5 (2026-11-23): what a dismissal reason MEANS to the planner, and the deterministic guard behind it.
+     A word that sits in two or more quests the Commander called the WRONG DIRECTION names a rejected shape ("scorecard"
+     after three scorecards): a new title carrying it is dropped — unless the word is part of their goal itself, so
+     "channel" can never be banned from a channel-growth goal. */
+  const REJECT_MEANING = {
+    wrong_direction: 'wrong direction: never propose this kind of quest again, in any wording',
+    too_big: 'too big: propose a much smaller first step toward the same result instead',
+    already_done: 'already done: treat it as finished and build on it'
+  };
+  function rejectedShapeWords(rejected, goalText) {
+    const goal = questWords(goalText);
+    const seen = new Map();
+    for (const r of (Array.isArray(rejected) ? rejected : [])) {
+      if (!r || r.why !== 'wrong_direction') continue;
+      for (const w of questWords(r.title)) if (!goal.has(w)) seen.set(w, (seen.get(w) || 0) + 1);
+    }
+    return Array.from(seen).filter(([, n]) => n >= 2).map(([w]) => w);
+  }
+  function sameQuest(a, b) {
+    const A = questWords(a), B = questWords(b);
+    if (!A.size || !B.size) return false;
+    let both = 0;
+    for (const w of A) if (B.has(w)) both++;
+    if (both / (A.size + B.size - both) >= 0.75) return true;
+    const small = A.size <= B.size ? A : B;
+    return small.size >= 2 && both === small.size;
   }
 
   // same-line field grab (the prospect.js/scout.js idiom — horizontal-whitespace classes so an EMPTY field
@@ -342,8 +411,30 @@
   function note(state, entry, opts) {
     const now = Number(opts && opts.now) || 0;
     const s = normalize(state);
-    const e = { at: now, outcome: str(entry && entry.outcome), reason: str(entry && entry.reason).slice(0, 200), title: str(entry && entry.title).slice(0, 60), ...stampOf(entry) };
+    // `blocked`: the cycle could not run for a reason only the Commander can fix (no model, no sign-in, a spending stop).
+    // A skip that is the engine choosing to wait (slate full, nothing known yet, a guess awaiting a verdict) carries none.
+    const e = { at: now, outcome: str(entry && entry.outcome), reason: str(entry && entry.reason).slice(0, 200), title: str(entry && entry.title).slice(0, 60), ...(entry && entry.blocked === true ? { blocked: true } : {}), ...stampOf(entry) };
     return Object.assign({}, s, { ledger: s.ledger.concat([e]).slice(-LEDGER_CAP) });
+  }
+
+  /* paused — is the refresh STOPPED until the Commander acts? The latest attempt decides: a blocked skip or an error
+     means no quest can arrive until something is fixed, so the quest log must say so, never "nothing was needed"
+     (a live station showed "the cycle did not need to run" for 7 weeks of "no default model" skips). Returns
+     { reason, at, outcome } or null. Pure. */
+  function paused(state) {
+    const s = normalize(state);
+    const last = s.ledger[s.ledger.length - 1];
+    if (!last || !(last.blocked || last.outcome === 'error')) return null;
+    return { reason: last.reason, at: last.at, outcome: last.outcome };
+  }
+
+  /* awaitingVerdict — quests planned under an INFERRED goal are staged until the Commander confirms or corrects it.
+     While that is so (and the Commander has no goal of their own, which would supersede the guess), an automatic
+     cycle can only re-plan the same staged slate: it must wait instead of paying again. Pure. */
+  function awaitingVerdict(state, goal) {
+    if (goal && str(goal.text).trim()) return false;
+    const s = normalize(state);
+    return !!(s.proposedNorthStar && s.pendingQuests.length);
   }
 
   /* drop(state, match) -> { state, removed }: the forget registry's purge. `match(item)` names what quotes a deleted session: the proposed
@@ -391,6 +482,16 @@
     return next;
   }
 
+  /* THE COMMANDER'S OWN WORDS (quest plan Phase 2, 2026-11-23). The goal typed at the end of the interview or in the
+     quest log is adopted as a 'goal' star at once — it is theirs, so there is nothing to confirm. It supersedes a
+     pending guess AND the quests staged for that guess: those were planned toward a direction now replaced. */
+  const STATED_GROUNDING = 'the Commander, in their own words';
+  function setCommanderGoal(state, text, opts) {
+    const t = str(text).replace(/\s+/g, ' ').trim();
+    if (!t) return normalize(state);
+    return Object.assign({}, setNorthStar(state, { text: t, groundedIn: STATED_GROUNDING, source: 'goal' }, opts), { pendingQuests: [] });
+  }
+
   // the EFFECTIVE north star the panel shows + the directive grounds on: a pending PROPOSAL (labelled
   // 'proposed'/unconfirmed) takes visual precedence over the last adopted one, else the adopted star, else null.
   // Truthful telemetry: the status flag is what lets the UI say "unconfirmed" instead of asserting adoption.
@@ -409,6 +510,7 @@
     const text = str(ns && ns.text).trim().slice(0, NORTH_STAR_MAX);
     if (!text) return s;
     const nt = norm(text);
+    if (s.northStar && s.northStar.source === 'goal') return s;                 // the Commander's own goal is never re-guessed
     if (s.northStar && norm(s.northStar.text) === nt) return s;                 // already the adopted star — no proposal
     if (s.declinedNorthStars.indexOf(nt) >= 0) return s;                        // declined forever — never re-propose
     if (s.proposedNorthStar && norm(s.proposedNorthStar.text) === nt) return s; // same proposal already pending — keep it
@@ -450,7 +552,7 @@
 
   return {
     fresh, normalize, decide, progressContext, goalBinding, buildDirective, parse, parseContract, hasEvidence, slateFull,
-    note, stampCycle, stampMint, setNorthStar, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
+    note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, setCommanderGoal, STATED_GROUNDING, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
     stageQuests, pendingQuests, clearPendingQuests, drop,
     REFRESH_EVERY_MS, CAUGHT_UP_GAP_MS, MATERIAL_CHANGE_GAP_MS, MAX_MINTS_PER_CYCLE, OPEN_GENERATED_CAP, LEDGER_CAP, DECLINED_NS_CAP, CONTRACT_TYPES,
     _internals: { norm: norm, grabFrom: grabFrom, MIN_FACT_KEY: MIN_FACT_KEY, MAX_STEPS: MAX_STEPS }

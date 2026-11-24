@@ -145,9 +145,15 @@ function normQuest(r) {
     createdAt: numOr(r.createdAt, 0),
     completedAt: num(r.completedAt),
     dismissedAt: num(r.dismissedAt),
+    dismissReason: DISMISS_REASONS.indexOf(r.dismissReason) >= 0 ? r.dismissReason : null,
     ...stampOf(r)
   };
 }
+
+/* WHY THE COMMANDER SAID NO (quest plan Phase 5, 2026-11-23). A dismissal blocked only that exact title, so reworded
+   versions of the same wrong idea kept coming back. The reason now stays on the quest and reaches every refresh:
+   wrong_direction (never this kind of quest again), too_big (offer a smaller first step), already_done (build on it). */
+const DISMISS_REASONS = ['wrong_direction', 'too_big', 'already_done'];
 
 // the on-disk shape, normalized so a partial/legacy/absent file always loads to a full, safe record.
 function normalize(stored) {
@@ -333,6 +339,21 @@ function makeQuestStore(deps) {
     }).then(() => out);
   }
 
+  // RELEASE a finished run's binding (quest plan Phase 4): the hand-off run is over, so the quest is no longer "in progress".
+  // Only when it is still bound to THAT run — a newer hand-off's binding is never cleared by an older run's end.
+  function releaseRun(id, runId) {
+    let out = false;
+    const rid = String(runId == null ? '' : runId);
+    return durable.update(STORE_KEY, (cur) => {
+      const rec = normalize(cur);
+      const q = rec.quests.find(x => x.id === String(id));
+      if (!q || !rid || q.runId !== rid) return undefined;
+      q.runId = null;
+      out = true;
+      return rec;
+    }).then(() => out);
+  }
+
   // MECHANICAL SWEEP: complete EVERY open quest whose contract matches (type,key). Returns the completed ids.
   //   run → matches contract.key===key OR the bound runId===key (the run finishing 'done' is the done-signal).
   //   prop/fact/artifact → matches contract.key===key (harness proved the capability/fact/deliverable).
@@ -474,7 +495,7 @@ function makeQuestStore(deps) {
 
   // DISMISS forever (anti-nag): status → dismissed AND the normalized title is denylisted permanently, so the
   // same quest can never be re-minted. Returns true only when it actually took (a known, not-already-dismissed).
-  function dismiss(id, now) {
+  function dismiss(id, now, reason) {
     let out = false;
     return durable.update(STORE_KEY, (cur) => {
       const rec = normalize(cur);
@@ -482,6 +503,7 @@ function makeQuestStore(deps) {
       if (!q || q.status === 'dismissed') return undefined;
       q.status = 'dismissed';
       q.dismissedAt = numOr(now, 0);
+      q.dismissReason = DISMISS_REASONS.indexOf(reason) >= 0 ? reason : null;
       const nt = normTitle(q.title);
       if (nt && rec.deniedTitles.indexOf(nt) < 0) {
         rec.deniedTitles.push(nt);
@@ -494,9 +516,9 @@ function makeQuestStore(deps) {
 
   return {
     read, list, get, openForAgent,
-    mint, forget, setDisposition, reportCompletion, tickStep, bindRun, completeByContract, stallRun, attest, confirmAttest, dismiss,
+    mint, forget, setDisposition, reportCompletion, tickStep, bindRun, releaseRun, completeByContract, stallRun, attest, confirmAttest, dismiss,
     _durable: durable
   };
 }
 
-module.exports = { makeQuestStore, normalize, DOMAINS, actionable, _internals: { validContract, normTitle, validSteps, normQuest, domainOrNull } };
+module.exports = { makeQuestStore, normalize, DOMAINS, DISMISS_REASONS, actionable, _internals: { validContract, normTitle, validSteps, normQuest, domainOrNull } };

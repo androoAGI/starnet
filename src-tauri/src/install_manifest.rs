@@ -42,6 +42,11 @@ pub const PRESENCE_BUDGET: Duration = Duration::from_millis(1500);
 /// How long the startup-failure text waits for a running content pass (the engine is down by then, so the hash
 /// competes with nothing). Skipped when the presence pass already named a file.
 pub const FAILURE_WAIT: Duration = Duration::from_secs(3);
+/// How long the content pass holds off after the first spawn returns, so it never reads the disk while the window and
+/// the engine are still loading. It hashes every listed file: 0.8 s on a warm disk, but 20.8 s on the cold disk after a
+/// reboot (2026-11-22), and there it ran through the page's first load and the first `claude auth status`. Anything that
+/// wants the verdict before then (wait_settled, the startup-failure text) wakes it at once, so no answer waits on it.
+pub const CONTENT_PASS_DELAY: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(45) };
 /// How many damaged files startup.log names before it says how many more there are.
 pub const NAMED_IN_LOG: usize = 20;
 /// tauri.conf.json productName: on Linux the bundle's resources sit in <exe dir>/../lib/<productName>.
@@ -610,6 +615,8 @@ struct IntegrityState {
     /// what the content pass hashes once the first spawn has returned
     pending: Option<(Manifest, PathBuf)>,
     hashing: bool,
+    /// someone is waiting for the verdict: the content pass stops holding off for the boot and starts now
+    wanted: bool,
 }
 
 impl Default for Integrity {
@@ -625,6 +632,7 @@ impl Integrity {
                 verdict: Verdict::NotChecked("the check has not run yet".to_string()),
                 pending: None,
                 hashing: false,
+                wanted: false,
             }),
             settled: Condvar::new(),
         }
@@ -642,6 +650,10 @@ impl Integrity {
     pub fn wait_settled(&self, timeout: Duration) -> Verdict {
         let deadline = Instant::now() + timeout;
         let mut state = self.lock();
+        if state.hashing && !state.wanted {
+            state.wanted = true;
+            self.settled.notify_all();
+        }
         while state.hashing {
             let now = Instant::now();
             if now >= deadline {
@@ -663,6 +675,15 @@ impl Integrity {
         } else {
             self.wait_settled(wait)
         }
+    }
+
+    /// The content pass's hold-off: up to `delay`, or until someone waits for the verdict.
+    fn hold_for_boot(&self, delay: Duration) {
+        if delay.is_zero() {
+            return;
+        }
+        let state = self.lock();
+        let _ = self.settled.wait_timeout_while(state, delay, |s| !s.wanted);
     }
 
     fn settle(&self, verdict: Verdict) {
@@ -721,9 +742,33 @@ fn not_checked(integrity: &Integrity, why: String) -> Vec<String> {
     lines
 }
 
+/// The hashing thread reads at background priority (Windows lowers its disk and memory priority too), so a long pass
+/// on a cold disk yields to the station instead of competing with it.
+/// Declared here rather than through windows-sys: build.rs compiles this module too, and windows-sys is not one of its
+/// dependencies.
+#[cfg(windows)]
+fn background_io() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut core::ffi::c_void;
+        fn SetThreadPriority(thread: *mut core::ffi::c_void, priority: i32) -> i32;
+    }
+    const THREAD_MODE_BACKGROUND_BEGIN: i32 = 0x0001_0000;
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+    }
+}
+#[cfg(not(windows))]
+fn background_io() {}
+
 /// After the first spawn returns: hash every listed file on a background thread, then settle the verdict and hand the
 /// startup.log lines to `log`. Does nothing when the presence pass left nothing to check (dev build, no manifest).
 pub fn start_content_pass(integrity: &Arc<Integrity>, log: impl Fn(String) + Send + 'static) {
+    start_content_pass_after(integrity, CONTENT_PASS_DELAY, log)
+}
+
+/// The content pass after a hold-off of `delay` (CONTENT_PASS_DELAY in the app), at background I/O priority.
+pub fn start_content_pass_after(integrity: &Arc<Integrity>, delay: Duration, log: impl Fn(String) + Send + 'static) {
     let job = {
         let mut state = integrity.lock();
         let job = state.pending.take();
@@ -737,6 +782,8 @@ pub fn start_content_pass(integrity: &Arc<Integrity>, log: impl Fn(String) + Sen
     let spawned = std::thread::Builder::new()
         .name("install-integrity".to_string())
         .spawn(move || {
+            shared.hold_for_boot(delay);
+            background_io();
             let started = Instant::now();
             let pass = content_pass(&root, &manifest.entries, &sha256_file);
             let verdict = Verdict::after_content(manifest.entries.len(), pass);
@@ -1293,6 +1340,15 @@ mod tests {
         assert_eq!(integrity.verdict(), Verdict::Checking { files });
         start_content_pass(&integrity, |_| {});
         assert!(integrity.wait_settled(Duration::from_secs(10)).is_damaged());
+        // the boot hold-off: the pass reads nothing while the station loads, and anyone asking for the verdict wakes it
+        let integrity = Arc::new(Integrity::new());
+        presence_at(&integrity, &embedded, Some(fx.install.clone()), false, Duration::ZERO);
+        start_content_pass_after(&integrity, Duration::from_secs(600), |_| {});
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(integrity.verdict(), Verdict::Checking { files }, "held off for the boot");
+        let asked = Instant::now();
+        assert!(integrity.verdict_for_failure(Duration::from_secs(10)).is_damaged());
+        assert!(asked.elapsed() < Duration::from_secs(10), "a waiter wakes the held pass: {:?}", asked.elapsed());
     }
 
     #[test]

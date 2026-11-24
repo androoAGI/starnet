@@ -232,6 +232,7 @@ const { DEFAULT_MODEL: CODEX_DEFAULT_MODEL, liveDefaultModel: codexLiveDefaultMo
 const codexAuth = require('./providers/codex-auth.js');
 const codexTokenStore = require('./providers/codex-token-store.js');
 const codexAuthState = require('./providers/codex-auth-state.js');
+const signinAccounts = require('./signin-accounts.js');   // the account state machine (#193)
 // Grok / Kimi ride the STANDARD RFC 8628 device-code grant (one generic module), reusing codex-auth-state's
 // pure dead-token machinery. Codex keeps its own proprietary wire above — these are additive, never a reroute.
 const oauthDevice = require('./providers/oauth-device.js');
@@ -454,7 +455,7 @@ const { makeEvaluationAccounting } = require('./skill-evaluation-accounting.js')
 const TaskPostconditions = require('./task-postconditions.js');        // SOP lane: the typed acceptance authority (mid-run probe + end-of-run verdict)
 const RecipeDrift = require('./recipe-drift.js');                      // golden-run drift: latest recipe run vs its own good history (pure, from run rows)
 const { makeProvenanceIndex } = require('./deliverable-provenance.js'); // WHO made a deliverable + WHAT project it belongs to, derived from the run log
-const { makeQuestStore } = require('./quest-store.js'); // QUEST V2 §A: station-wide harness-owned quest ledger (contract-enforced)
+const { makeQuestStore, DISMISS_REASONS: QUEST_DISMISS_REASONS } = require('./quest-store.js'); // QUEST V2 §A: station-wide harness-owned quest ledger (contract-enforced)
 const { makeJourneyStore } = require('./journey-store.js'); // Commander journey: verified outcomes -> mastery/adaptation/evolution (never XP or gating)
 const { makeQuestTools } = require('./tools/builtin/quests.js'); // QUEST V2 §B: quest.update — the agent's read/write reach into the ledger
 const { questBlock, withQuests } = require('./questinject.js'); // QUEST V2 §B: fold an agent's OPEN quests into its system prompt (pure, dossierinject idiom)
@@ -6475,6 +6476,7 @@ async function refreshCodexTokensOnce() {
   codexTokens = codexAuthState.withoutDeadMarker(Object.assign({}, codexTokens, next));
   codexAuthDead = null;
   saveCodexTokens(codexTokens);
+  verifyAccountSoon('codex', '').catch(swallow('signin.account-check'));   // R3: the renewed token starts unverified
   return codexTokens.access_token;
 }
 
@@ -6709,6 +6711,7 @@ async function refreshOAuthTokensOnce(id, entry) {
   entry.tokens = codexAuthState.withoutDeadMarker(Object.assign({}, entry.tokens, next));
   entry.authDead = null;
   saveOAuthTokens(id, entry.tokens);
+  verifyAccountSoon(id, '').catch(swallow('signin.account-check'));   // R3: the renewed token starts unverified
   return entry.tokens.access_token;
 }
 /* ---- SUBSCRIPTION STACKING for the OAuth subscriptions (ChatGPT/Codex, Grok, Kimi): EXTRA sign-in accounts ----
@@ -6750,7 +6753,7 @@ function saveAccountTokens(entry, obj) {
 // A fresh access token for one extra account (force = the server said the token is dead: refresh regardless).
 async function ensureAccountAccessToken(entry, force, staleToken) {
   if (!entry.tokens || !entry.tokens.access_token) {
-    const e = new Error('This ' + oauthLabel(entry.pid) + ' account is not signed in — sign it in again in Settings → PROVIDERS.');
+    const e = new Error('This ' + oauthLabel(entry.pid) + ' account (' + accountLabelOf(entry.pid, entry.id) + ') is not signed in — sign it in again in Settings → PROVIDERS.');
     e.code = entry.pid + '_not_connected'; e.reloginRequired = true; throw e;
   }
   if (staleToken && entry.tokens.access_token !== staleToken) return entry.tokens.access_token;
@@ -6775,12 +6778,15 @@ async function ensureAccountAccessToken(entry, force, staleToken) {
       if (superseded()) return gone();
       const marker = codexAuthState.deadMarkerFromError(e, new Date().toISOString());
       if (marker) { entry.authDead = marker; entry.tokens = codexAuthState.withDeadMarker(entry.tokens, marker); saveAccountTokens(entry, entry.tokens); }
+      // the stored marker keeps the provider's own words; the error a run reads says WHICH account could not be renewed
+      if (e && typeof e.message === 'string') e.message += signInWhere(entry.pid, entry.id, signInServiceOf(entry.pid, entry.region));
       throw e;
     }
     if (superseded()) return gone();
     entry.tokens = codexAuthState.withoutDeadMarker(Object.assign({}, entry.tokens, next));
     entry.authDead = null;
     saveAccountTokens(entry, entry.tokens);
+    verifyAccountSoon(entry.pid, entry.id).catch(swallow('signin.account-check'));   // R3: the renewed token starts unverified
     return entry.tokens.access_token;
   })().finally(() => { entry.refreshInFlight = null; });
   return entry.refreshInFlight;
@@ -6801,6 +6807,87 @@ function oauthPrimaryStatus(pid) {
   if (pid === 'codex') return { tokens: codexTokens, dead: codexAuthDead, persistError: codexPersistError };
   const e = oauthProviders[pid] || {};
   return { tokens: e.tokens, dead: e.authDead, persistError: e.persistError };
+}
+/* THE ACCOUNT STATE MACHINE'S HOST (#193, sidecar/signin-accounts.js). signinEntries(pid) is every sign-in entry of an
+   OAuth subscription, the first sign-in first, with the facts the machine reads: whether a token is stored, the dead
+   marker, who the token says it is, and what the provider confirmed for that exact token (providerVerification's slot
+   '<pid>@<account>'). Never a token on a wire: accountRows() is what a route answers. */
+function signinEntries(pid) {
+  const url = providerRuntimeBaseUrl(pid, '');
+  const one = (account, tokens, dead, persistError) => {
+    const token = (tokens && typeof tokens.access_token === 'string') ? tokens.access_token.trim() : '';
+    const slot = pid + '@' + (account || 'primary');
+    return { account, tokens: tokens || null, dead: dead || null, persistError: persistError || '', hasToken: !!token, slot,
+      identity: token ? signinAccounts.identity(pid, tokens) : '',
+      evidence: (token && !dead) ? providerVerification.sync(slot, token, url).status : 'unverified' };
+  };
+  const prim = oauthPrimaryStatus(pid);
+  const out = [one('', prim.tokens, prim.dead, prim.persistError)];
+  for (const a of providerAccounts.list(pid)) {
+    const e = oauthAccountEntry(pid, a.id);
+    if (e) out.push(Object.assign(one(a.id, e.tokens, e.authDead, e.persistError), { entry: e }));
+  }
+  return out;
+}
+/* R3: THE STATION ASKS BY ITSELF. Before, only a page probe could confirm a sign-in, and a page probes a provider once
+   per page session, so a sign-in made (or a token renewed) after that read "SIGNED IN · UNVERIFIED" for good.
+   verifyAccountSoon(pid, account) asks the provider about that account's current token: when a sign-in completes, after
+   a token renewal, and when Settings reads the accounts. One check per account at a time, and not again for the same
+   token within a minute. It can only ADD proof: an answer that is not a confirmation is kept as the check's reason
+   (shown beside the account) and is never recorded as a rejection, so a station that checks by itself can not take a
+   working sign-in out of a run's account chain. */
+const ACCOUNT_RECHECK_MS = 60 * 1000;
+const accountChecks = new Map();   // slot -> { mark (a digest of the token asked about), at, promise?, verified, error }
+function accountCheckMark(token) { return crypto.createHash('sha256').update(String(token || '')).digest('hex'); }
+function verifyAccountSoon(pid, account) {
+  const id = String(account || '');
+  const cur = signinEntries(pid).find(e => e.account === id);
+  if (!cur || !cur.hasToken || cur.dead || cur.evidence !== 'unverified') return Promise.resolve(null);
+  const mark = accountCheckMark(cur.tokens.access_token), seen = accountChecks.get(cur.slot);
+  if (seen && seen.promise) return seen.promise;
+  if (seen && seen.mark === mark && Date.now() - seen.at < ACCOUNT_RECHECK_MS) return Promise.resolve(seen);
+  const record = { mark, at: Date.now(), verified: false, error: '', promise: null };
+  record.promise = verifyProviderPair(pid, { account: id }, false, null, { proofOnly: true })
+    .then(r => r, e => ({ credentialVerified: false, error: String((e && e.message) || e || 'the check failed') }))
+    .then(r => {
+      record.promise = null; record.at = Date.now();
+      record.verified = !!(r && r.credentialVerified);
+      record.error = record.verified ? '' : redact(String((r && r.error) || 'the provider answered but did not confirm this sign-in')).slice(0, 300);
+      return record;
+    });
+  accountChecks.set(cur.slot, record);
+  return record.promise;
+}
+// the checks a read may wait for, bounded: a slow provider never holds a route past `ms`
+function settleAccountChecks(pid, accounts, ms) {
+  const waits = accounts.map(a => verifyAccountSoon(pid, a).catch(swallow('signin.account-check', null)));
+  let timer = null;
+  const bound = new Promise(resolve => { timer = setTimeout(resolve, ms); if (timer.unref) timer.unref(); });
+  return Promise.race([Promise.all(waits), bound]).finally(() => clearTimeout(timer));
+}
+// what a route answers for each entry: the machine's state, the copy it duplicates, and the station's last check
+function accountRows(pid) {
+  const entries = signinEntries(pid), projected = signinAccounts.project(pid, entries);
+  return entries.map((e, i) => {
+    const p = projected[i], check = accountChecks.get(e.slot);
+    const fresh = check && e.hasToken && check.mark === accountCheckMark(e.tokens.access_token);
+    return Object.assign({ account: e.account, primary: i === 0, email: accountEmailOf(e.tokens), label: p.label, state: p.state,
+      duplicateOf: p.duplicateOf >= 0 ? projected[p.duplicateOf].label : '',
+      checking: !!(fresh && check.promise), checkError: (fresh && !check.promise && p.state === 'unverified') ? check.error : '' },
+      codexAuthState.statusPayload({ tokens: e.tokens, dead: e.dead, persistError: e.persistError }),
+      pid === 'kimi' && e.hasToken ? { region: i === 0 ? kimiPrimaryRegion() : ((e.entry && e.entry.region) || kimiRegion.LEGACY_REGION) } : {});
+  });
+}
+// R1: a sign-in that would add an account another entry already holds. `replacing`: the extra this sign-in is for, null = new.
+function refuseDuplicateAccount(pid, tokens, replacing) {
+  const entries = signinEntries(pid);
+  const verdict = signinAccounts.admit(pid, entries, signinAccounts.identity(pid, tokens), replacing);
+  if (verdict.ok) return null;
+  const email = accountEmailOf(tokens), label = oauthLabel(pid);
+  return { status: 'error', code: 'account_duplicate', duplicateOf: verdict.label,
+    error: 'That is the same ' + label + ' account as ' + verdict.label.toUpperCase() + (email ? ' (' + email + ')' : '') +
+      ': a second sign-in to one account adds no usage, so nothing was added. Sign out of ' + label +
+      ' in your browser, or open the sign-in page in a private window, then add the other account.' };
 }
 
 // channel.* / workitem.* / queue.* telemetry: validated + redacted, logged to the sidecar console AND
@@ -7699,6 +7786,8 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
   // Lazy closures: the durable job store is initialized below before any entry can dispatch work.
   jobs: { start: rec => lineJobsSet(state => LineJobs.start(state, rec)), finish: (id, rec) => lineJobsSet(state => LineJobs.finish(state, id, rec)),
     get: id => LineJobs.get(lineJobs, id), mark: (id, status) => lineJobsSet(state => LineJobs.mark(state, id, status)), all: () => lineJobs.jobs,
+    // (GitHub #191) a stage written on its job's saved record before its run starts, and how it ended: the same verified writer
+    stage: (id, stage) => lineJobsSet(state => LineJobs.stage(state, id, stage)),
     hold: (id, revision, continuation) => lineJobsHold(id, revision, continuation) },
   /* THE HOLD'S HOST PROOFS (line-hold lane, S3): a walk that stops at a reviewer's gate is saved as a held continuation on its own job
      (line-runner.js parkLine). The station names how the job came in (originOf), the floor plan it ran on (planHash), an exact receipt for
@@ -9119,6 +9208,9 @@ function placeCronWorkitem(agentId, prompt, runId, dockId, opts) {
     const job = opts && opts.runsLine && cronLine ? lineRunner.open({ line: cronLine, entry: opts.entry || 'schedule',
       text: prompt, streamId: 'cron-' + runId, stopHandle: opts.stopHandle }) : null;
     if (job) lineRunner.track(job, runId);
+    // (GitHub #191) the routine's entry stage is on its job's saved record before the fire's run starts. A record that cannot be saved is
+    // noted and the fire goes on as it always did: this seam places a crate and has no refusal of its own (the fire's own admission does)
+    if (job) { try { lineRunner.began(job, { runId, agentId, dockId: dk || admit.dockOf(agentId) || null, entry: true }); } catch (e) { failNote('cron.stageBegin', e); } }
     if (runId) cronItems.set(runId, { agentId, workitemId, dockId: dk || admit.dockOf(agentId) || null, lineId: cronLine, byFire: !!(opts && opts.byFire), signal: opts && opts.signal, job });
   try {
     const depth = bumpQueue(agentId, +1);
@@ -12932,10 +13024,24 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
   const baseUrl = providerRuntimeBaseUrl(providerId, '');
   const key = cronKeyFor(providerId);
-  if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
+  // A Claude sign-in's liveness is a CACHED probe (accountLive kicks `claude auth status` and answers from the cache).
+  // The boot look fires 3 s after start, before any probe has answered, so it read "not set up" and spent the day's
+  // cycle (2026-11-22: a claude-cli Overseer's station skipped every refresh this way). Wait for the probe here.
+  if (normalizeProvider(providerId) === 'claude-cli') await refreshClaudeCliAccountAuth('');   // never rejects: a failed probe records 'unavailable'
+  if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
   const auxModel = resolveAuxModel();
-  let model = auxModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
-  if (!model) { questRefreshNote({ outcome: 'skipped', reason: 'no default model configured (set DEFAULT_MODEL)' }); return; }
+  // THE MODEL COMES WITH THE PROVIDER (2026-11-22). The provider above is the station wire's (runWireFor: the Overseer's
+  // pin, what an unpinned agent follows), so the model is that same wire's — never half a pair. It used to fall straight
+  // to STARNET_DEFAULT_MODEL, which a desktop install never sets: every refresh on such a station skipped "no default
+  // model" while every agent ran fine. The aux model (the Commander's explicit choice) still wins; the env default stays
+  // the last resort for a headless sidecar with no roster.
+  const stationWire = cronWireFor(null);
+  // a PIN only: the wire's environment level ('env') is the default rule below (and Codex's live-list check), not a choice
+  const wireModel = (stationWire && !stationWire.unknownProvider && stationWire.source !== 'env' && stationWire.source !== 'none'
+      && normalizeProvider(stationWire.provider || '') === normalizeProvider(providerId))
+    ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
+  let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
+  if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
   const ac = new AbortController();
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
@@ -12958,6 +13064,13 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const openGenStationWide = rec.quests.filter(q => questActionable(q) && q.kind === 'generated' && q.agentId == null && (q.goalId || null) === ((capturedGoal || {}).id || null)).length;
     if (QuestRefresh.slateFull(openGenStationWide)) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'slate full — ' + openGenStationWide + ' open generated quests already await; complete, pause, or dismiss one to earn a fresh cycle' });
+      return;
+    }
+    // A GUESS AWAITING A VERDICT BUYS NOTHING NEW (2026-11-22). Quests planned under an inferred goal are staged until the
+    // Commander answers it; an automatic cycle in that state re-planned the same staged slate and threw the old one away (a
+    // live station paid 20 cycles for staged batches it never saw). The Commander's own REFRESH QUESTS still runs.
+    if (why !== 'manual' && QuestRefresh.awaitingVerdict(questRefreshState, capturedGoal)) {
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: QuestRefresh.pendingQuests(questRefreshState).length + ' suggested quests wait for you to confirm or correct the goal the station guessed' });
       return;
     }
     // PROGRESSION: the most recently completed quests feed the directive so each refresh proposes the NEXT
@@ -12987,9 +13100,10 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       dossierBlock: dossierBlock,
       activityBlock: activityBlock,
       interestsBlock: interestsBlock,
-      openQuests: open.map(q => ({ title: q.title })),
+      openQuests: open.map(q => ({ title: q.title })).concat(QuestRefresh.pendingQuests(questRefreshState).map(q => ({ title: q.title }))),
       completedQuests: completed.map(q => ({ title: q.title })),
       deniedTitles: rec.deniedTitles,
+      rejected: questStore.list().filter(q => q.status === 'dismissed' && q.dismissReason).sort((a, b) => (a.dismissedAt || 0) - (b.dismissedAt || 0)).slice(-20).map(q => ({ title: q.title, why: q.dismissReason })),   // quest plan Phase 5: what the Commander turned down, and why
       propKeys: QUESTREFRESH_PROP_KEYS
     });
     // COLD-STATE HONESTY: a station that knows nothing yet has nothing to ground a quest in. Skip the model
@@ -13000,9 +13114,9 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     }
     // Standalone auxiliary calls bypass runAgentLoop, so the governor admits this one too (REFRESH QUESTS runs past the token
     // ceiling). A manual refresh changes the cadence, not the spending authority; only an explicit budget resume does.
-    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: why === 'manual' ? 'commander' : 'background' });
+    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background' });
     if (blocked) {
-      questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › SPENDING LIMITS before refreshing quests'
         : 'spending cap reached (' + blocked.scope + ') — resume spending or raise the cap before refreshing quests' });
       return;
@@ -13016,7 +13130,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     // #118: the pinned Codex default can be a slug this account refuses. The SAME sign-in's live list keeps the pinned
     // slug while it still offers it (no silent move to a costlier flagship), names its top model only when it does not,
     // and the pinned slug stays when the list is offline, empty or silent. An explicit aux model is the Commander's and wins.
-    if (usingCodex && !auxModel) model = await codexLiveDefaultModel(() => provider.listModels(), CODEX_DEFAULT_MODEL, 10000);
+    if (usingCodex && !auxModel && !wireModel) model = await codexLiveDefaultModel(() => provider.listModels(), CODEX_DEFAULT_MODEL, 10000);   // the Overseer's own pin is a choice too
     const cost = makeCostEngine({ priceOf: provider.priceOf });
     const directive = QuestRefresh.buildDirective(evidenceCtx);
     // ONE streamed completion (the scout/reflection aux plumbing), spend reconciled + booked below.
@@ -13036,9 +13150,12 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress)].filter(Boolean).join('\n');
     // dedupe against the titles the model was SHOWN (scrubbed) as well as the stored ones: more dedupe is never less safe
     const shownTitles = evidenceCtx.openQuests.concat(evidenceCtx.completedQuests).map(q => q.title);
+    const stagedTitles = QuestRefresh.pendingQuests(questRefreshState).map(q => q.title);   // a staged suggestion is already on offer
     const parsed = QuestRefresh.parse(out, {
-      openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles),   // done work is never re-proposed
-      deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding
+      openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles, stagedTitles),   // done work is never re-proposed
+      deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding,
+      rejected: evidenceCtx.rejected,   // a wrong-direction SHAPE never comes back, reworded or not
+      goalText: (capturedGoal && capturedGoal.text) || ((QuestRefresh.normalize(questRefreshState).northStar || {}).text || '')   // a planning goal may plan; any other never gets plans about plans
     });
 
     // NORTH STAR: the Commander's own active goal ALWAYS outranks an inference and is adopted silently (a goal
@@ -15221,6 +15338,7 @@ const ROUTES = [
   { m: 'GET', qsplit: '/api/quests/refresh', h: handleQuestsRefreshStatus },   // QUEST V3: north star + refresh ledger + due state
   { m: 'POST', exact: '/api/quests/refresh/run', h: handleQuestsRefreshRun },               // QUEST V3: force a refresh cycle NOW (manual override)
   { m: 'POST', exact: '/api/quests/refresh/northstar', h: handleQuestsRefreshNorthStar },  // QUEST V3: confirm/decline a proposed (inferred) north star
+  { m: 'POST', exact: '/api/quests/refresh/goal', h: handleQuestsRefreshGoal },  // quest plan Phase 2: the Commander's goal in their own words
   // W7 — OPEN the deliverable, don't display its code. Two routes let the Commander RUN/OPEN what an agent built:
   //   POST /api/workshop/open — shell-open a REAL jailed file with the OS default app (interactive user-click only).
   { m: 'POST', exact: '/api/workshop/open', h: handleWorkshopOpen },
@@ -15481,6 +15599,18 @@ server.listen(PORT, '127.0.0.1', async () => {
   try { openaiCompat.announce(); } catch (_) {}   // one honest boot line: is the /v1 external-harness API live?
   // start a checkout's git describe now (async, never blocks), so the first /api/version or run reads it answered
   try { versionSource.read(); } catch (e) { failNote('version.boot', e); }
+  // BOOT TIMING (2026-11-22): a 30 s cold start had no line between the spawn and this banner to say where it went
+  console.log('  · boot: listening ' + Math.round(process.uptime() * 1000) + ' ms after this engine started');
+  /* CLAUDE CODE, ASKED AT ONCE (2026-11-22): a station whose brain is Claude Code holds its boot until the CLI answers
+     `claude auth status` (the page waits up to 20 s for that verdict before it resumes or shows RESUME), and the first
+     launch of the CLI after a reboot is slow. Ask now, as the engine starts listening, instead of when the page first
+     asks: the page's question then joins this one (refreshClaudeCliAccountAuth shares a running check). A failure here
+     is the same honest answer the page would have got. */
+  try {
+    const boot = saveStore.load('agent');
+    const brain = boot && ((boot.agent && boot.agent.provider) || boot.prov);
+    if (brain === 'claude-cli') refreshClaudeCliAccountAuth('').catch(e => failNote('boot.claudecli', e));
+  } catch (e) { failNote('boot.claudecli', e); }
   media.startFloorProbe();   // one background check of the free Edge voice floor, logged + kept in /api/tts/status
   // STARNET REMOTE: reopen the phone door only if the Commander left Remote switched on
   try {
@@ -17286,7 +17416,8 @@ async function handleCredits(req, res) {
      request. Every other read keeps the 404 contract (no STORE surface) its callers and tests are built on. The self-heal
      above has already run either way. */
   const probe = /(?:\?|&)probe=1(?:&|$)/.test(String(req && req.url || ''));
-  if (!credits.configured()) { res.writeHead(probe ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ configured: false })); }
+  // linkSaved (#182): a link this station still holds while its credits are not live (true only then) keeps UNLINK on the page
+  if (!credits.configured()) { res.writeHead(probe ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(Object.assign({ configured: false }, (!CREDITS_URL && creditsLink.hasSaved()) ? { linkSaved: true } : {}))); }
   const summaryOnly = /(?:\?|&)history=0(?:&|$)/.test(String(req && req.url || ''));
   // History is display-only. Start it beside the authoritative balance read so a slow activity endpoint cannot
   // double the STORE wait; the creator/WAKE summary path skips it entirely.
@@ -17329,6 +17460,10 @@ async function handleCredits(req, res) {
     balanceObservedAt: snap.observedAt || null,
     balanceStatus: snap.authStatus === 'valid' && typeof snap.observedBalanceUsd === 'number'
       ? (snap.observedBalanceUsd > 0 ? 'funded' : 'zero') : 'unavailable',
+    // #182: the cloud admits a call against balance − what its open calls hold. When it reports that sum the STORE
+    // can say why a funded account is refused ("$X held by calls still open"). null: this cloud does not report it.
+    heldUsd: snap.cloudHeldUsd == null ? null : snap.cloudHeldUsd,
+    availableUsd: snap.cloudAvailableUsd == null ? null : snap.cloudAvailableUsd,
     purchaseUrl: snap.purchaseUrl,           // external link the STORE opens; this app renders no payment form
     perRun: effectiveCaps.perRun,            // the user's per-run cap (0 = none chosen); > 0 is the reservation a run holds
     managedRunDefaultUsd: MANAGED_PER_RUN_DEFAULT > 0 ? MANAGED_PER_RUN_DEFAULT : null,   // #53: reserved (clamped to the balance) while perRun is 0
@@ -18468,7 +18603,9 @@ function deskWords(action, d) {
       summary: 'Run this command on every "' + o.event + '" event, as you, with no prompt?\n\n' + o.command };
     case 'plugin-allow': return { title: 'StarNet — approve a plugin', verb: 'Approve plugin',
       summary: 'Approve the plugin "' + o.name + '" and run its code inside StarNet?\n\nOnly this exact code (' + o.digest + ') is approved; any change to it needs your approval again.' };
-    case 'execution-profile': return { title: 'StarNet — widen what an agent can reach', verb: 'Allow',
+    case 'execution-profile': if (o.fence) return { title: 'StarNet — keep an agent to its project folders', verb: 'Keep to projects',
+      summary: 'Keep ' + o.fence + ' to TRUSTED PROJECT?\n\nIt will reach only the project folders you approve, no longer the rest of this computer. You can give it THIS COMPUTER again in its dossier.' };
+      return { title: 'StarNet — widen what an agent can reach', verb: 'Allow',
       // final review B5: a Full Access raise confirmed with the profile is asked as one plain question (o.question)
       summary: (o.question ? String(o.question) : 'Let ' + o.names + '?') + '\n\nTHIS COMPUTER reaches every path on this computer except the protected ones, a trusted project reaches the project folders you approve, and Remote SSH runs on the machine you name.' };
     default: return { title: 'StarNet — confirm', summary: 'Confirm this change?', verb: 'Confirm' };
@@ -21322,8 +21459,11 @@ async function handleQuestsDismiss(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
   const id = String(body.id || '');
   if (!id) return json(400, { ok: false, error: 'which quest?' });
-  let did; try { did = await questStore.dismiss(id, Date.now()); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
-  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', String(body.reason || 'wrong_thing'), Date.now()).catch(swallow('recledger.verdict', null));
+  // quest plan Phase 5: WHY the Commander said no stays on the quest and reaches every later refresh
+  const why = QUEST_DISMISS_REASONS.indexOf(String(body.reason || '')) >= 0 ? String(body.reason) : null;
+  let did; try { did = await questStore.dismiss(id, Date.now(), why); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
+  const ledgerReason = why === 'wrong_direction' ? 'wrong_thing' : why === 'already_done' ? 'already_done' : why === 'too_big' ? 'unspecified' : String(body.reason || 'wrong_thing');
+  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', ledgerReason, Date.now()).catch(swallow('recledger.verdict', null));
   // dismissing the last open quest of a step whose other quests were completed settles that step.
   if (did) await advanceGoalFromQuests();
   if (did) { try { questRefreshTick(); } catch (_) {} }   // caught-up nudge (QUEST V3) — same early look as confirm
@@ -21382,11 +21522,13 @@ function handleQuestsRefreshStatus(req, res) {
     northStar: eff,
     northStarProposed: !!s.proposedNorthStar,
     pendingQuestCount: s.pendingQuests.length,
+    pendingTitles: s.pendingQuests.map(q => q.title),   // the quests staged behind a guessed goal, shown labelled as such (never minted until confirmed)
     lastCycleAt: s.lastCycleAt,
     dueAt: s.lastCycleAt + QuestRefresh.REFRESH_EVERY_MS,
     due: d.fire, why: d.why, binding: d.binding,
     inFlight: questRefreshingNow,
     openCount: questRefreshOpenCount(),
+    paused: QuestRefresh.paused(s),   // non-null = no quest can arrive until the Commander fixes what it names
     ledger: s.ledger.slice(-20)
   }));
 }
@@ -21416,6 +21558,39 @@ async function handleQuestsRefreshNorthStar(req, res) {
   }
   const s = QuestRefresh.normalize(questRefreshState);
   json(200, { ok: true, applied: had, decision: decision, minted: minted, northStar: QuestRefresh.effectiveNorthStar(s), northStarProposed: !!s.proposedNorthStar });
+}
+
+// POST /api/quests/refresh/goal { text } — the Commander's goal IN THEIR OWN WORDS (quest plan Phase 2, 2026-11-23): the
+// end-of-interview card, or the quest log's own-words box (no goal yet, or "Not quite" on a guess). It becomes the
+// adopted north star at once (nothing to confirm — it is theirs), replaces a pending guess (denylisted when the words
+// differ, so it is never re-proposed) together with the quests staged for it, and starts a refresh so the first quests
+// arrive now rather than at the next daily cycle. Honest reply: the star as stored + whether a refresh really started.
+async function handleQuestsRefreshGoal(req, res) {
+  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
+  const text = String((body && body.text) || '').replace(/\s+/g, ' ').trim().slice(0, 280).replace(/[\uD800-\uDBFF]$/, '');   // never half an emoji
+  if (text.length < 4) return json(400, { ok: false, error: 'say the goal in a few words' });
+  const before = QuestRefresh.normalize(questRefreshState);
+  const guess = before.proposedNorthStar;
+  const sameAsGuess = !!(guess && QuestRefresh._internals.norm(guess.text) === QuestRefresh._internals.norm(text));
+  if (guess && !sameAsGuess) questRefreshState = QuestRefresh.declineNorthStar(questRefreshState, { now: Date.now() });
+  questRefreshState = QuestRefresh.setCommanderGoal(questRefreshState, text, { now: Date.now() });
+  persistQuestRefresh();
+  if (guess) {
+    const decided = await recommendationLedger.verdictTarget('northstar', 'pending', sameAsGuess ? 'completed' : 'declined', sameAsGuess ? 'completed' : 'wrong_thing', Date.now()).catch(swallow('recledger.verdict', null));
+    if (decided) await recommendationLedger.outcome(decided.id, { adopted: sameAsGuess }, Date.now()).catch(swallow('recledger.outcome'));
+  }
+  let started = false, why = '';
+  if (process.env.SKYNET_QUEST_REFRESH === '0') why = 'quest refresh is disabled (SKYNET_QUEST_REFRESH=0)';
+  else if (questRefreshingNow) why = 'a refresh cycle is already running';
+  else {
+    questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
+    persistQuestRefresh();
+    questRefreshingNow = true; started = true;
+    runQuestRefreshCycle('goal').catch(swallow('aux.questrefresh.envelope')).finally(() => { questRefreshingNow = false; });
+  }
+  const s = QuestRefresh.normalize(questRefreshState);
+  json(200, { ok: true, northStar: QuestRefresh.effectiveNorthStar(s), started: started, error: started ? undefined : why });
 }
 
 // POST /api/workshop/grant { agentId, on } — record/clear the Commander's "Build things while I'm away" consent
@@ -22816,7 +22991,11 @@ async function handleRoster(req, res) {
           .concat(widened.filter(id => both.indexOf(id) < 0).map(id => nameOf(id) + ' the ' + label(id) + ' profile'));
         question = 'Give ' + parts.join(', and ') + '?';
       }
-      if (!deskGate(req, res, 'execution-profile', scope, { names: profiles.join(', and '), question })) return;
+      // THE WAY BACK TO THE FENCE (audit 11-22): THIS COMPUTER → TRUSTED PROJECT still asks the desk, but it is asked as what it is
+      // (keeping an agent to its project folders), never as "widen … Allow", so a Commander putting the fence back is not
+      // read a grant and does not decline it by mistake
+      const fence = !askingRaise && widened.every(id => { const p = previousRoster.get(id); return !!p && p.executionProfile === 'this-computer' && profileOf(rowOf(id)) === 'trusted-project'; });
+      if (!deskGate(req, res, 'execution-profile', scope, { names: profiles.join(', and '), question, fence: fence ? widened.map(nameOf).join(', ') : '' })) return;
       if (askingRaise) raised.length = 0;   // confirmed with the profile above
     } else {
       profileClamped = widened;
@@ -24266,6 +24445,7 @@ async function handleRun(req, res) {
     return res.end(JSON.stringify({ error: e.message }));
   }
   const recipeId = (body && body.recipeId && /^[A-Za-z0-9_-]{1,60}$/.test(String(body.recipeId))) ? String(body.recipeId) : null;   // provenance spine (lane A): the launching recipe (bounded; bad → none, never a crash)
+  const questId = (body && body.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(body.questId))) ? String(body.questId) : '';   // quest plan Phase 4: the quest the Commander handed to this agent (bounded; bad → none)
   // PROJECT-SCOPED SESSION (ref-parity): an anchored session sends its projectRoot; the folder context line
   // is injected ONLY when that root is STILL a standing blessed path grant (isBlessedRoot — the same live check
   // the scanner uses). An un-blessed/revoked/garbage root injects NOTHING: the run must never assert folder
@@ -24652,6 +24832,7 @@ async function handleRun(req, res) {
       // it is never injected as model authority and cannot widen tools/permissions.
       postconditions: body && body.postconditions,
       recipeId,        // provenance spine (lane A): rides to the durable run row so a rating can be attributed
+      questId,         // quest plan Phase 4: the run is bound to the handed quest; its end settles that quest
       // DELIVERABLE ORGANIZATION: the project this run is scoped to rides to the durable run row, so the FILES the
       // run produces can be filed under the thing the Commander was working ON (not just under a runId). Recorded
       // only when the root is STILL blessed — the same proof gate projectLine uses above. An unblessed root files
@@ -24984,6 +25165,12 @@ async function runOnceCore(o) {
     try { o = await applyVoiceTurnRoute(o); } catch (e) { failNote('voiceChat.route', e); }
   }
   const { key, system: rawSystem, agentId = 'agent', signal, runId } = o;
+  /* HAND TO AN AGENT (quest plan Phase 4, 2026-11-23): a quest the Commander handed to this agent is bound to THIS run, so
+     the card shows it in progress and the run's end settles it: a failed run stalls it (stallRun, below, matches the
+     binding), a finished one completes a mechanical contract through its own sweep, and an outcome (attest) quest gets
+     the agent's report as a PROPOSED completion the Commander confirms with one click. The agent never closes it alone. */
+  const handedQuestId = (o.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(o.questId))) ? String(o.questId) : '';
+  if (handedQuestId && runId) questStore.bindRun(handedQuestId, runId, agentId).catch(swallow('quest.bind'));
   let messages = o.messages === undefined ? [] : o.messages;   // let: the attachment references are expanded below, once the root is final
   // LINE WATCH (additive, sweep 2026-09-25): WHICH bay this run works at, and the crate it picked up when the host
   // knows it — so the floor lights the right bay for an agent that crews several (never the oldest crate's bay).
@@ -26690,7 +26877,7 @@ async function runOnceCore(o) {
     let codexToken;
     try { codexToken = await ensureCodexAccessToken(); }
     catch (e) {
-      refuse({ transient: !(e && e.reloginRequired), message: 'ChatGPT sign-in needed: ' + ((e && e.message) || e), failureCode: 'auth' });
+      refuse({ transient: !(e && e.reloginRequired), message: 'ChatGPT sign-in needed: ' + ((e && e.message) || e) + signInWhere('codex', ''), failureCode: 'auth' });
       return;
     }
     provider = selectProvider({ provider: providerId, fetch: globalThis.fetch, token: codexToken, renewToken: forceRefreshCodexAccessToken, baseUrl, reasoningEffort });
@@ -26701,7 +26888,7 @@ async function runOnceCore(o) {
     let oauthToken;
     try { oauthToken = await ensureOAuthAccessToken(providerId); }
     catch (e) {
-      refuse({ transient: !(e && e.reloginRequired), message: oauthLabel(providerId) + ' sign-in needed: ' + ((e && e.message) || e), failureCode: 'auth' });
+      refuse({ transient: !(e && e.reloginRequired), message: oauthLabel(providerId) + ' sign-in needed: ' + ((e && e.message) || e) + signInWhere(providerId, ''), failureCode: 'auth' });
       return;
     }
     provider = selectProvider({ provider: providerId, fetch: globalThis.fetch, token: oauthToken, headers: oauthInferenceHeaders(providerId), baseUrl, reasoningEffort });
@@ -28576,7 +28763,11 @@ async function runOnceCore(o) {
         cronJobName: isRoutineTrigger(trigger) ? String(o.cronJobName || '').slice(0, 200) : '',
         initialTaint: execution.rowTaint() || '',   // additive: a continuation of this run restores it (replayedTaint); rowTaint, so a page read before the journal began is not hidden by the attachment
         untrustedEntry: untrustedEntryRun === true,   // additive: a continuation keeps Full Access off (recoverySourceEntryUntrusted)
-        idempotencyScope: idempotencyScope || ''   // additive: a continuation dedupes connector writes under the SAME work item (consumeRunRecoveryContinuation)
+        idempotencyScope: idempotencyScope || '',   // additive: a continuation dedupes connector writes under the SAME work item (consumeRunRecoveryContinuation)
+        // additive (GitHub #191): a work line's stage names the line, the bay and the crate it works at and the job it is a stage of, from
+        // the host's own routing (never from the prompt), so the journal of a run that is still out says where it is working
+        lineId: o.lineId ? String(o.lineId).slice(0, 120) : '', dockId: o.dockId ? String(o.dockId).slice(0, 120) : '',
+        workitemId: o.workitemId ? String(o.workitemId).slice(0, 120) : '', lineJobId: LineJobs.isId(o.lineJobId) ? String(o.lineJobId) : ''
       });
       runJournal.checkpoint(runId, { phase: 'initial', turn: 0, messages: msgs });
       execution.startJournal();
@@ -29122,6 +29313,14 @@ async function runOnceCore(o) {
       const _qOc = leadOutcome();   // a thrown run stalls its quests, never completes them
       if (_qOc.ok) questStore.completeByContract('run', runId, Date.now()).then(completeQuestRecommendationIds).catch(swallow('quest.complete'));
       else questStore.stallRun(runId, _qOc.reason, Date.now()).catch(swallow('quest.stall'));
+      const _hq = (_qOc.ok && handedQuestId) ? questStore.get(handedQuestId) : null;   // Phase 4: the handed outcome quest, still bound to this run
+      const _hqText = result && typeof result.text === 'string' ? result.text.trim() : '';
+      if (_hq && _hq.status === 'open' && _hq.runId === runId) {   // the run is over: propose the outcome, then release the binding (the card never says "working" after the run)
+        const _hqPropose = (_hq.contract && _hq.contract.type === 'attest' && _hqText)
+          ? questStore.attest(handedQuestId, { agentId, runId, evidence: 'Your agent reports: ' + _hqText.slice(0, 1800) }, Date.now()).catch(swallow('quest.handoff.attest'))
+          : Promise.resolve();
+        _hqPropose.then(() => questStore.releaseRun(handedQuestId, runId)).catch(swallow('quest.handoff.release'));
+      }
     } catch (_) {}
     // QUEST V2 §A — the ARTIFACT-contract sweep: a quest keyed to a deliverable completes ONLY when that file
     // provably exists where THIS run's relative paths land (its path object: the project in a project run, the private
@@ -29133,7 +29332,12 @@ async function runOnceCore(o) {
       for (const _aq of QuestSweeps.artifactQuestKeys(questStore.openForAgent(agentId, Date.now()), agentId)) {
         try {
           const { abs: _aAbs } = await RunPaths.readRelative(runPaths, _aq.key, k => fsJail.resolveInside(agentId, k));   // relative keys only, never path trust
-          if (fs.existsSync(_aAbs)) await completeQuestRecommendationIds(await questStore.completeByContract('artifact', _aq.key, Date.now()));
+          let _aHit = fs.existsSync(_aAbs);
+          if (!_aHit) {   // quest plan Phase 3: the key's path was the planner's guess — a file THIS run wrote under that name answers it
+            const _aDel = QuestSweeps.deliverableFor(_aq.key, execution.artifactList());
+            if (_aDel) _aHit = fs.existsSync(path.isAbsolute(_aDel) ? _aDel : (await RunPaths.readRelative(runPaths, _aDel, k => fsJail.resolveInside(agentId, k))).abs);
+          }
+          if (_aHit) await completeQuestRecommendationIds(await questStore.completeByContract('artifact', _aq.key, Date.now()));
         } catch (_) { /* a non-path or escaping key simply never completes — truthful telemetry */ }
       }
     })().catch(swallow('quest.artifactsweep'));
@@ -31594,7 +31798,7 @@ async function handleCodexStart(req, res) {
     const d = await codexAuth.startDeviceLogin({ fetch: globalThis.fetch });
     json(200, { user_code: d.user_code, verification_uri: d.verification_uri, device_auth_id: d.device_auth_id, interval: d.interval, expires_in: d.expires_in });
   } catch (e) {
-    json(502, { error: (e && e.message) || 'failed to start ChatGPT sign-in', code: (e && e.code) || 'device_code_request_failed' });
+    json(502, { error: ((e && e.message) || 'failed to start ChatGPT sign-in') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_request_failed' });
   }
 }
 
@@ -31613,9 +31817,10 @@ async function handleCodexPoll(req, res) {
     codexAuthDead = null;   // a completed device sign-in supersedes any recorded dead-token state (fresh envelope carries no marker)
     saveCodexTokens(codexTokens);
     console.log('  · ChatGPT subscription connected (Codex OAuth) — agents can now run on it');
-    json(200, { status: 'connected' });
+    await settleAccountChecks('codex', [''], 4000);   // R3: the page's next read already carries the provider's answer
+    json(200, { status: 'connected', state: accountRows('codex')[0].state });
   } catch (e) {
-    json(502, { status: 'error', error: (e && e.message) || 'ChatGPT sign-in failed', code: (e && e.code) || 'device_code_poll_error' });
+    json(502, { status: 'error', error: ((e && e.message) || 'ChatGPT sign-in failed') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_poll_error' });
   }
 }
 
@@ -31748,24 +31953,75 @@ function noteKeyCheckFailure(route, id, result, candidate) {
     recordDiagError(line);
   } catch (e) { failNote('providers.keycheck.note', e); }
 }
+/* EVERY FAILED CHECK SAYS WHAT IT ASKED (#190, #193). "the provider's model list answered HTTP 404" named neither the
+   address nor where that address came from, so a base URL inherited from the environment (ANTHROPIC_BASE_URL set the SDK
+   way) read as a bad key. A key check names the URL it asked, or the base URL when the adapter does not report one, with
+   its credential parts masked (credStore.maskedUrl), and the layer that supplied it. A sign-in check names the account. */
+// 'account N' as Settings numbers a provider's sign-ins: the first sign-in is 1, the extras follow oldest first
+function accountLabelOf(pid, account) {
+  const at = account ? providerAccounts.list(pid).findIndex(a => a.id === String(account)) : -1;
+  return 'account ' + (account ? (at >= 0 ? at + 2 : '(removed)') : 1);
+}
+/* EVERY SIGN-IN ERROR NAMES THE ACCOUNT IT WAS FOR (#193). "Token exchange returned status 403." and "ChatGPT sign-in
+   needed: Codex token refresh failed" named neither which of up to eight sign-ins failed nor which service refused, so a
+   Commander with two accounts could not tell which to sign in again. signInWhere(pid, account, url): the provider, the
+   account by its Settings number (null = an account being added, which has none yet) and the host that was asked. Never
+   an email: these words reach the run's error, the log and a channel. */
+function signInWhere(pid, account, url) {
+  const host = (/^[a-z][a-z0-9+.-]*:\/\/([^/?#@]+@)?([^/?#]+)/i.exec(String(url || '')) || [])[2] || '';
+  return ' · ' + oauthLabel(pid) + ' ' + (account == null ? 'new account' : accountLabelOf(pid, account)) + (host ? ' · asked ' + host : '');
+}
+// the sign-in service a provider's device sign-in and token renewal ask
+function signInServiceOf(pid, region) {
+  if (pid === 'codex') return codexAuth.CODEX_ISSUER;
+  const cfg = oauthDeviceConfig(pid, '', region);
+  return (cfg && cfg.tokenUrl) || '';
+}
+function checkedWhere(id, o) {
+  const label = providerLabelOf(id);
+  // a sign-in is named by its row number, as Settings numbers it: an email stays in Settings (this line reaches the log)
+  if (o.account != null) return ' · checked ' + label + ' ' + accountLabelOf(id, o.account);
+  const end = o.endpoint || {};
+  const from = end.source === 'environment' ? 'from the ' + (end.env || 'environment') + ' environment variable'
+    : end.source === 'keychain' ? 'saved on this station'
+    : end.source === 'page' ? 'saved in Settings'
+    : end.source === 'explicit' ? 'sent with this check'
+    : end.source === 'default' ? 'StarNet\'s default for ' + label : '';
+  // masked where a credential stands, and the user:password@ part dropped whole: a user name is not a secret to the
+  // store, but a check's words reach the log and the diagnostics tail
+  const shown = u => String(credStore.maskedUrl(u) || '').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, '$1');
+  const asked = (Array.isArray(o.asked) ? o.asked : []).map(shown).filter(Boolean);
+  const base = shown(o.baseUrl || end.url || '');
+  if (!asked.length && !base) return '';
+  return ' · asked ' + (asked.length ? asked.join(', then ') : base) + (from ? ' (base URL ' + from + ')' : '');
+}
 // Probe and candidate validation share the adapter contract. Catalogs are never authentication proofs.
-async function verifyProviderPair(id, body, candidateOnly, onCredential) {
+async function verifyProviderPair(id, body, candidateOnly, onCredential, opts) {
   const profile = getProviderProfile(id);
   const oauth = registryProviderUsesCodex(id) || registryProviderUsesDeviceOAuth(id);
   const candidate = cleanProviderKey(body.key);
   let key = candidateOnly ? candidate : providerRuntimeKey(id, candidate);
   const baseUrl = providerRuntimeBaseUrl(id, body.baseUrl || body.base_url || '', candidateOnly ? candidate : undefined, candidate, !!candidate);
+  // what a failure names (checkedWhere): the endpoint and its layer for a key, the account for a sign-in
+  const endpoint = credStore.endpointOf(id, body.baseUrl || body.base_url || '', candidateOnly ? candidate : undefined, candidate, !!candidate);
+  let where = oauth ? '' : checkedWhere(id, { endpoint, baseUrl });
   // Private route diagnostic only: keep the exact resolved pair out of every wire result.
-  if (!oauth && typeof onCredential === 'function') onCredential(key, baseUrl);
+  if (!oauth && typeof onCredential === 'function') onCredential(key, baseUrl, where);
   if (providerRequiresKey(id) && !key) return { ok: false, credentialVerified: false, status: 'missing', error: 'a candidate key is required' };
   if (providerRequiresBaseUrl(id) && !baseUrl) return { ok: false, credentialVerified: false, status: 'missing', error: 'a base URL is required' };
   let slot = providerVerification.keySlot(id, key), account = '', adapter;
   if (oauth) {
-    const acct = orderedAccountChain(id)[0];
+    // body.account names ONE sign-in ('' the first, an extra's id): the station's own check and a page asking about a
+    // row. Absent: the account a run would open on.
+    const named = typeof body.account === 'string';
+    const acct = named ? { id: body.account } : orderedAccountChain(id)[0];
     account = acct && acct.id || '';
     const entry = account ? oauthAccountEntry(id, account) : null;
+    if (account && !entry) return { ok: false, provider: id, credentialVerified: false, status: 'missing', error: 'no such ' + providerLabelOf(id) + ' account' };
+    where = checkedWhere(id, { account });
+    if (typeof onCredential === 'function') onCredential('', baseUrl, where);   // a refused refresh below names the account too
     key = entry ? await ensureAccountAccessToken(entry) : registryProviderUsesCodex(id) ? await ensureCodexAccessToken() : await ensureOAuthAccessToken(id);
-    if (typeof onCredential === 'function') onCredential(key, baseUrl);
+    if (typeof onCredential === 'function') onCredential(key, baseUrl, where);
     slot = id + '@' + (account || 'primary');
     adapter = selectProvider({ provider: id, fetch: globalThis.fetch, token: key, baseUrl,
       headers: id === 'kimi' ? (entry ? kimiMshHeaders(entry.deviceId) : oauthInferenceHeaders(id)) : undefined });
@@ -31786,24 +32042,28 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential) {
     const latest = currentPair();
     if (oauth) providerVerification.sync(slot, latest[0], latest[1]);
     else credStore.syncReadiness(id);
-    providerVerification.note(slot, key, baseUrl, result, row);
+    // proofOnly (the station's own check, verifyAccountSoon): a confirmation is recorded, anything else is only reported
+    if (!(opts && opts.proofOnly) || result.credentialVerified === true) providerVerification.note(slot, key, baseUrl, result, row);
     // Adapter errors can contain a server echo. Remove the in-memory candidate/token before global redaction.
     let error = String(result.error || '');
     if (result.cause) error += ' (' + String(result.cause) + ')';
     for (const secret of [key, candidate, baseUrl, ...credStore.urlSecretParts(baseUrl)]) {
       if (secret) error = error.split(String(secret)).join('[credential]');
     }
+    // appended after the scrub: the adapter's own words lose the endpoint, the check then names it masked
+    if (!oauth && Array.isArray(result.asked) && result.asked.length) where = checkedWhere(id, { endpoint, baseUrl, asked: result.asked });
+    if (error) error = (ctrl.signal.aborted ? 'credential validation timed out after 15s' : redact(error).slice(0, 400)) + where;
     return { ok: !!result.ok, provider: id, reachable: !!result.reachable,
       catalogAvailable: !!(result.models && result.models.some(m => m && m.id)),
       modelCount: result.models ? result.models.filter(m => m && m.id).length : 0,
       credentialVerified: !!result.credentialVerified, verificationStatus: result.status,
       ...(result.httpStatus ? { status: result.httpStatus } : {}),
-      ...(error ? { error: ctrl.signal.aborted ? 'credential validation timed out after 15s' : redact(error).slice(0, 400) } : {}),
+      ...(error ? { error } : {}),
       readiness: providerReadiness(id) };
   } finally { clearTimeout(timer); }
 }
 async function providerCheckRoute(req, res, candidateOnly) {
-  let id = '', candidate = '', checkedKey = '', checkedEndpoint = '';
+  let id = '', candidate = '', checkedKey = '', checkedEndpoint = '', checkedAt = '';
   const json = obj => {
     if (obj.credentialVerified === false && (checkedKey || candidate)) noteKeyCheckFailure(candidateOnly ? 'validate' : 'probe', id, obj, checkedKey || candidate);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -31817,12 +32077,12 @@ async function providerCheckRoute(req, res, candidateOnly) {
   if (candidateOnly && (providerUsesCodex(id) || providerUsesDeviceOAuth(id) || id === 'claude-cli')) {
     return json({ ok: false, provider: id, credentialVerified: false, error: 'this provider does not accept an API key' });
   }
-  try { return json(await verifyProviderPair(id, body, candidateOnly, (key, endpoint) => { checkedKey = key; checkedEndpoint = endpoint; })); }
+  try { return json(await verifyProviderPair(id, body, candidateOnly, (key, endpoint, where) => { checkedKey = key || checkedKey; checkedEndpoint = endpoint; checkedAt = where || ''; })); }
   catch (e) {
     let error = String(e && e.message || 'credential verification failed');
     const endpoint = String(body.baseUrl || body.base_url || '');
     for (const secret of [checkedKey, candidate, checkedEndpoint, endpoint, ...credStore.urlSecretParts(checkedEndpoint), ...credStore.urlSecretParts(endpoint)]) if (secret) error = error.split(String(secret)).join('[credential]');
-    return json({ ok: false, provider: id, reachable: false, credentialVerified: false, error: redact(error), readiness: providerReadiness(id) });
+    return json({ ok: false, provider: id, reachable: false, credentialVerified: false, error: redact(error) + checkedAt, readiness: providerReadiness(id) });
   }
 }
 async function handleProviderProbe(req, res) { return providerCheckRoute(req, res, false); }
@@ -31975,7 +32235,7 @@ async function handleOAuthStart(req, res, id) {
     json(200, Object.assign({ login_id, device_auth_id: login_id, user_code: d.user_code, verification_uri: d.verification_uri, verification_uri_complete: d.verification_uri_complete, interval: d.interval, expires_in: d.expires_in },
       pick.region ? { region: pick.region } : {}));
   } catch (e) {
-    json(502, { error: (e && e.message) || ('failed to start ' + oauthLabel(id) + ' sign-in'), code: (e && e.code) || 'device_code_request_failed' });
+    json(502, { error: ((e && e.message) || ('failed to start ' + oauthLabel(id) + ' sign-in')) + signInWhere(id, '', signInServiceOf(id, pick.region)), code: (e && e.code) || 'device_code_request_failed' });
   }
 }
 
@@ -32014,10 +32274,11 @@ async function handleOAuthPoll(req, res, id) {
     saveOAuthTokens(id, entry.tokens);
     entry.pending.delete(login_id);
     console.log('  · ' + oauthLabel(id) + ' subscription connected (' + (id === 'gemini-oauth' ? 'Google sign-in' : 'device OAuth') + ') — agents can now run on it');
-    json(200, { status: 'connected' });
+    await settleAccountChecks(id, [''], 4000);   // R3: the page's next read already carries the provider's answer
+    json(200, { status: 'connected', state: accountRows(id)[0].state });
   } catch (e) {
     entry.pending.delete(login_id);
-    json(502, { status: 'error', error: (e && e.message) || (oauthLabel(id) + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
+    json(502, { status: 'error', error: ((e && e.message) || (oauthLabel(id) + ' sign-in failed')) + signInWhere(id, '', signInServiceOf(id, pending.region)), code: (e && e.code) || 'device_code_poll_error' });
   }
 }
 
@@ -32070,19 +32331,11 @@ async function handleOAuthAccounts(req, res, pid, verb) {
   const label = oauthLabel(pid);
   try {
     if (verb === 'accounts') {
-      const prim = oauthPrimaryStatus(pid);
-      const rows = [Object.assign({ account: '', primary: true, email: accountEmailOf(prim.tokens) }, codexAuthState.statusPayload(prim))];
-      for (const a of providerAccounts.list(pid)) {
-        const e = oauthAccountEntry(pid, a.id);
-        if (!e) continue;
-        rows.push(Object.assign({ account: a.id, primary: false, email: accountEmailOf(e.tokens) },
-          codexAuthState.statusPayload({ tokens: e.tokens, dead: e.authDead, persistError: e.persistError }),
-          pid === 'kimi' && e.tokens && e.tokens.access_token ? { region: e.region || kimiRegion.LEGACY_REGION } : {}));
-      }
-      if (pid === 'kimi' && prim.tokens && prim.tokens.access_token) rows[0].region = kimiPrimaryRegion();
-      const accounts = rows.map((r, i) => {
+      // Settings is looking: ask the provider about every signed-in account nobody asked about yet (R3), briefly
+      await settleAccountChecks(pid, accountRows(pid).filter(r => r.state === 'unverified').map(r => r.account), 2500);
+      const accounts = accountRows(pid).map(r => {
         noteAccountAuth(pid, r.account, { installed: true, loggedIn: !!r.connected });
-        return Object.assign(r, { label: 'account ' + (i + 1), coolingUntil: credPool.coolingUntil('account:' + pid + ':' + (r.account || 'primary')) || 0 });
+        return Object.assign(r, { coolingUntil: credPool.coolingUntil('account:' + pid + ':' + (r.account || 'primary')) || 0 });
       });
       return json(200, { accounts, max: 1 + providerAccounts.MAX });
     }
@@ -32133,9 +32386,13 @@ async function handleOAuthAccounts(req, res, pid, verb) {
         }
       } catch (e) {
         accountLogins.delete(id);
-        return json(502, { status: 'error', error: (e && e.message) || (label + ' sign-in failed'), code: (e && e.code) || 'device_code_poll_error' });
+        return json(502, { status: 'error', error: ((e && e.message) || (label + ' sign-in failed')) + signInWhere(pid, p.account || null, signInServiceOf(pid, p.region)), code: (e && e.code) || 'device_code_poll_error' });
       }
       accountLogins.delete(id);
+      // R1 (#193): the same account a second time adds no usage. Refused before anything is stored: a new account gets
+      // no folder, and an extra being signed in again keeps what it had.
+      const duplicate = refuseDuplicateAccount(pid, tokens, p.account || null);
+      if (duplicate) return json(409, duplicate);
       if (pid === 'gemini-oauth') {
         // the same verdict the primary sign-in gets, before an account folder exists or an old sign-in is replaced
         const check = await geminiCheckSignIn(tokens, 'another ' + label + ' account');
@@ -32151,16 +32408,20 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       saveAccountTokens(entry, entry.tokens);
       noteAccountAuth(pid, acctId, { installed: true, loggedIn: true });
       console.log('  · another ' + label + ' subscription account connected — runs continue on it when an account hits its limit');
-      return json(200, { status: 'connected', account: acctId });
+      await settleAccountChecks(pid, [acctId], 4000);   // R3
+      const row = accountRows(pid).find(r => r.account === acctId);
+      return json(200, { status: 'connected', account: acctId, state: row ? row.state : 'unverified' });
     }
 
     if (verb === 'remove') {
       const id = String(body.account || '');
       if (!id || !oauthAccountEntry(pid, id)) return json(404, { ok: false, error: 'no such ' + label + ' account', code: 'account_not_found' });
+      // R2: this entry only. Its own token entry, its sign-in verdict and its check go; nothing of another entry is read.
       { const gone = oauthAccountEntries.get(pid + ':' + id);   // a Google account's sign-in listener goes with it
         if (gone && gone.auth && typeof gone.auth.closeAll === 'function') { try { gone.auth.closeAll(); } catch (e) { failNote('gemini-oauth.remove-listener', e); } } }
       oauthAccountEntries.delete(pid + ':' + id);
       accountAuthSeen.delete(pid + ':' + id);
+      accountChecks.delete(pid + '@' + id);
       return json(200, { ok: providerAccounts.remove(pid, id) });
     }
     json(404, { error: 'unknown verb' });

@@ -290,9 +290,6 @@ const GroupChat = (() => {
     trayScroll.append(questions, states, preview); tray.append(trayScroll, files);
     trayScroll.addEventListener('scroll', () => trayEdge(trayScroll), { passive: true });
     root.append(transcript, tray, recipient, h('div', { id: 'gc-notice', role: 'status' }));
-    // a reply landing (its draft swapped for the message, the "NAME · running" strip under the log gone) never drops the
-    // view under a reader at the end: the shared floor (tailfloor.js) holds it, and paint() pins through it
-    if (typeof TailFloor === 'object' && TailFloor) TailFloor.watch(transcript);
     $('chat-log').before(root);
     const row = $('chat-inputrow'); if (row) row.before(mentions); else root.append(mentions);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitPeople($('gc-header')?.querySelector?.('.gc-people'))).observe(header);
@@ -318,7 +315,7 @@ const GroupChat = (() => {
       #group-chat .bb,#gc-add-agents{margin:0;padding:3px 8px;min-height:26px;font-size:13px;line-height:18px;letter-spacing:1px;border:1px solid var(--ph-faint);border-radius:3px;background:var(--panel2);color:var(--ph);box-shadow:var(--raise)}
       #group-chat .bb:hover,#gc-add-agents:hover{border-color:var(--ph);background:var(--ph-faint)}
       #group-chat :focus-visible,.gc-picker :focus-visible{outline:1px solid var(--ph);outline-offset:2px}
-      #gc-log{position:relative;flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;background:transparent;user-select:text;scrollbar-color:var(--ph-dim) transparent}
+      #gc-log{flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;background:transparent;user-select:text;scrollbar-color:var(--ph-dim) transparent}
       #gc-log>.gc-message{flex:0 0 auto;margin:0;overflow-wrap:anywhere;white-space:normal}#gc-log .body{margin:0}
       body #chat-panel #gc-log .gc-message.agent .who{color:var(--gc-c,var(--ph))}
       #gc-log .gc-message .who.gc-who{cursor:pointer;user-select:none;border:0;background:none;padding:0;font:inherit;text-transform:uppercase;text-align:left;width:auto;min-height:0;box-shadow:none}
@@ -355,7 +352,7 @@ const GroupChat = (() => {
       #gc-preview{overflow-wrap:anywhere}#gc-preview .gc-doc .body{white-space:pre-wrap}#gc-preview .gc-doc .body:has(.md-p,.md-h,.md-list){white-space:normal}#gc-preview a{color:var(--ph);font-size:11px;letter-spacing:1px}#gc-preview .gc-message{margin-top:6px}
       #gc-states{padding:0 12px 4px}#gc-states:empty{display:none}
       .gc-state{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:4px 0 2px;padding:6px 11px;border-left:2px solid var(--ph);border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--ph-faint),rgba(0,0,0,.25));font-size:15px;letter-spacing:.5px;color:var(--ph-bright)}
-      .gc-state .gc-dot{flex:0 0 auto;color:var(--ph);text-shadow:0 0 6px var(--ph-glow);animation:1s steps(1) infinite comms-blink}.gc-state .gc-verb{letter-spacing:1.5px;text-transform:uppercase}.gc-state .gc-what{color:var(--text);font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .gc-state .gc-dot{flex:0 0 auto;color:var(--ph);text-shadow:0 0 6px var(--ph-glow);animation:1s steps(1) infinite comms-blink}.gc-state .gc-verb{letter-spacing:1.5px;text-transform:uppercase}.gc-state .gc-what{color:var(--text);font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere}
       .gc-state.hold{border-left-color:var(--gold);background:linear-gradient(180deg,color-mix(in srgb,var(--gold) 14%,transparent),rgba(0,0,0,.25))}.gc-state.hold .gc-dot,.gc-state.hold .gc-verb{color:var(--gold);animation:none;text-shadow:none}
       .gc-state.bad{border-left-color:var(--bad)}.gc-state.bad .gc-dot,.gc-state.bad .gc-verb{color:var(--bad);animation:none;text-shadow:none}
       .gc-state .gc-inspect summary{cursor:pointer;list-style:none;text-wrap:pretty}.gc-state .gc-inspect summary::-webkit-details-marker{display:none}.gc-state .gc-inspect summary::before{content:'▸ '}.gc-state .gc-inspect[open] summary::before{content:'▾ '}#gc-states .gc-state .gc-what.gc-asks{flex:1 1 auto;font-size:var(--sn-type-control,16px)!important;line-height:1.4;color:var(--ph-bright);overflow:visible;overflow-wrap:anywhere;white-space:normal;text-wrap:pretty}.gc-state .gc-ok-row{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}.gc-state .gc-inspect pre{max-height:240px;overflow:auto;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-family:inherit}.gc-state .gc-ok{min-width:8em;min-height:36px;padding:6px 14px;font:inherit;font-size:var(--sn-type-control,16px);line-height:1.2;letter-spacing:.2px;color:var(--ph-bright);border:1px solid var(--beat-edge);border-radius:5px;background:rgba(var(--ph-rgb),.04);box-shadow:inset 0 1px 0 var(--beat-light);text-shadow:none;cursor:pointer}.gc-state .gc-ok.lit{border-color:rgba(var(--gold-rgb),.55);background:linear-gradient(140deg,rgba(var(--gold-rgb),.15),rgba(var(--ph-rgb),.04))}.gc-state .gc-ok.deny{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent);background:color-mix(in srgb,var(--bad) 5%,transparent)}.gc-state .gc-ok:hover:not(:disabled){background:var(--beat-hover)}.gc-state .gc-ok:disabled{opacity:.55;cursor:default}.gc-state .gc-ok:focus-visible{outline:2px solid var(--ph);outline-offset:2px}#gc-states .gc-state .gc-approval:not(.gc-inspect){font-size:var(--sn-type-control,16px)!important;color:var(--ph-bright);opacity:1}#gc-states .gc-state .gc-inspect :is(summary,pre){font-size:var(--sn-type-control,16px)!important;line-height:1.45}.gc-state .gc-approval{flex:1 0 100%;font-size:14px;line-height:1.45;color:var(--text);opacity:.9;overflow-wrap:anywhere}.gc-state .bb{margin-left:auto!important;font-size:15px!important;min-height:34px!important;padding:0 14px!important}.gc-state .bb+.bb{margin-left:0!important}
@@ -757,12 +754,27 @@ const GroupChat = (() => {
        reason goes through the same classifier the one-on-one chat uses (Friendly.friendlyError: "ChatGPT won't run X on
        your account — pick a different model…"); a reason it does not recognise is shown as the station recorded it, never
        swapped for a generic "try again". An unfinished turn's reason is already RunOutcome's sentence. */
+    /* A reason the classifier does not know is still shown as recorded, but readable and safe (audit 11-22): a provider's
+       JSON body says its own "message", not the braces around it; a key-shaped token is hidden; a path on this computer is
+       cut to its file name (the row is on screen, and in screenshots people send us). */
+    const plainReason = raw => {
+      let s = raw;
+      const m = /"message"\s*:\s*"((?:[^"\\]|\\.){4,}?)"/.exec(s), brace = s.indexOf('{');
+      if (m && brace >= 0) s = s.slice(0, brace).replace(/[\s:—-]+$/, '') + (brace > 0 ? ' — ' : '') + m[1].replace(/\\(.)/g, '$1');
+      return s
+        .replace(/\b(?:sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}/gi, '[key hidden]')
+        .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[hidden]')
+        .replace(/(?:[A-Za-z]:\\|\\\\|\/(?:Users|home|root|var|tmp|private|mnt|opt)\/)[^\s'"]*?([^\\/\s'"]+)(?=['"\s,;)]|$)/g, '…$1');
+    };
     const endedWhy = t => {
       const raw = String(t.reason || '').trim();
       if (!raw || !['failed', 'interrupted', 'unfinished'].includes(t.state)) return '';
-      if (t.state === 'unfinished' || typeof Friendly === 'undefined' || !Friendly.friendlyError) return raw.slice(0, 300);
+      if (t.state === 'unfinished') return raw.slice(0, 300);
+      if (typeof Friendly === 'undefined' || !Friendly.friendlyError) return plainReason(raw).slice(0, 300);
       const v = Friendly.friendlyError(new Error(raw), null, { engineAlive: true });
-      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : raw).slice(0, 300);
+      // a timeout is not the Commander's STOP: the one-on-one classifier reads "aborted due to timeout" as a user abort
+      if (v && v.kind === 'user_abort' && /time(?:d)?[\s-]?out/i.test(raw)) return 'the model took too long to answer (timed out)';
+      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : plainReason(raw)).slice(0, 300);
     };
     const pendingQ = (group.questions || []).find(q => q.state === 'pending');
     const needsYou = t => t.state === 'waiting for approval' || t.state === 'held' || (t.state === 'queued' && group.paused);
@@ -846,7 +858,7 @@ const GroupChat = (() => {
     if (Chat.refreshGroupControls) Chat.refreshGroupControls();
     // follow the newest message LAST: the turn-state, question and file strips below the log were just rebuilt, and
     // they take height from it — scrolling before they grew left the newest reply hidden under them
-    if (bottom) { if (log.__tailFloor) log.__tailFloor.follow(); else log.scrollTop = log.scrollHeight; }
+    if (bottom) log.scrollTop = log.scrollHeight;
   }
   function renderMessageAttachments(row, id, files) {
     const view = h('div', { class: 'chat-attach-view gc-attachments', 'aria-label': 'Message attachments' });

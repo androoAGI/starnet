@@ -294,16 +294,6 @@ const Chat = (() => {
     if (log) log.classList.remove('pill-clear');
   }
 
-  /* THE TRANSCRIPT NEVER ENDS ABOVE ITS READER (2026-11-15, "the chat scrolls up a slight bit"). At a run's end the
-     brief card folds to its headline, the live card shrinks to "■ RUN COMPLETE", its rails fold away and a nudge
-     vanishes: the log got 90-120px SHORTER under a reader at the bottom and every line on screen dropped. The floor that
-     holds the view lives in tailfloor.js (TailFloor, the one resolver, shared with the group chat); COMMS tells it when
-     the Commander is reading (a gesture the scroll handler may not have read yet) and when the view follows the end. */
-  function watchTail() {
-    if (!log || typeof TailFloor !== 'object' || !TailFloor) return;
-    TailFloor.watch(log, { reading: () => userScrollHeld || Date.now() - userScrollAt < 1200, following: () => stick });
-  }
-
   /* COMMS PROCESSING TIMER — a live wall-clock readout in the header (▸ thinking · 3s) that counts how long
      the DISPLAYED stream's turn has been running. The start instant lives on the channel (Channels.startedAt),
      so the count is per-stream and survives a switch: jump to a background run and the timer shows ITS elapsed,
@@ -760,8 +750,15 @@ const Chat = (() => {
     /* INTERRUPTED AGAIN WHILE RECOVERING (support 11-20, "charged for failed runs"): the station retries a run on its own
        once. A continuation that was cut off too is offered, never sent — each retry re-sends the whole conversation on
        the Commander's provider key, and a crash that repeats used to loop paid retries until the day limit stopped it. */
-    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId));
-    if (again) {
+    /* "Leave it" is kept in this browser (audit 11-22): the journal stays resumable, so a page-memory answer came back as
+       the same question on every reload and launch. A run left once is not offered again here; typing still continues it. */
+    let left = [];
+    try { left = JSON.parse((typeof localStorage !== 'undefined' && localStorage && localStorage.getItem('starnet.recoveryLeft.v1')) || '[]'); } catch (_) { left = []; }
+    if (!Array.isArray(left)) left = [];
+    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId) && !left.includes(r.runId));
+    // newest first (owned is sorted so): a newer run that needs review is never hidden behind an older run's offer
+    const newerReview = again && owned.find(r => r.operationalState === 'needs_review' && (+r.startedAt || 0) > (+again.startedAt || 0));
+    if (again && !newerReview) {
       if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId)) {
         recoveryNotices.add(again.runId);
         toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. Each retry is billed by your model provider. Continue it once more?', true);
@@ -769,6 +766,10 @@ const Chat = (() => {
           { label: 'Continue', value: 'continue' },
           { label: 'Leave it', value: 'leave', quiet: true }
         ], async picked => {
+          if (picked && picked.value === 'leave') {
+            try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('starnet.recoveryLeft.v1', JSON.stringify(left.concat(again.runId).slice(-50))); } catch (_) { /* this page still remembers it */ }
+            return;
+          }
           if (!picked || picked.value !== 'continue' || !isActiveWs(ws) || Channels.isBusy(ws.id) || recoveryClaims.has(again.runId)) return;
           recoveryClaims.add(again.runId);
           let recovery;
@@ -1331,7 +1332,6 @@ const Chat = (() => {
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
     clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
     if (log) {
-      watchTail();   // a collapse at the end never drops the reader's view (THE TRANSCRIPT NEVER ENDS ABOVE ITS READER)
       log.addEventListener('scroll', () => {
         if (historyPinPending) return;   // row()-driven replay scroll events cannot cancel the load's final pin
         /* ONLY THE COMMANDER UNSTICKS (2026-10-10). A scroll event also fires when the BROWSER moves the log — a reply
@@ -11574,6 +11574,7 @@ const Chat = (() => {
     // provenance SPINE: WHICH recipe launched this run (null for everything else). Rides RUN_META (so rateWork can
     // attribute the verdict to the recipe) and the /api/run body (so the durable run row carries it).
     const recipeId = (opts && opts.recipeId != null && String(opts.recipeId).trim()) ? String(opts.recipeId).slice(0, 60) : null;
+    const questId = (opts && opts.questId != null && String(opts.questId).trim()) ? String(opts.questId).slice(0, 80) : null;   // quest plan Phase 4: a handed quest
     // GOAL LOOP: is THIS turn a loop-driven continuation (kickGoal) rather than a real user message? A real user
     // message mid-loop PREEMPTS the loop; a continuation is judged and may fire the next one. Captured here so the
     // teardown routes correctly even if the active loop is paused/cleared mid-run.
@@ -11835,6 +11836,7 @@ const Chat = (() => {
         goalContinuation: (goalContinuation && !recoveryResume) || undefined,   // the goal loop's own step: the station files it as one (kind goal-step), never as the Commander's wording
         connectorContinuationOf: opts && opts.connectorContinuationOf,
         recipeId: recipeId || undefined,   // provenance spine: the launching recipe rides to the durable run row (undefined for non-recipe runs)
+        questId: questId || undefined,     // quest plan Phase 4: the run is bound to the quest the Commander handed over
         projectRoot: runRoot || undefined,   // project-anchored session: the sidecar injects the folder context ONLY if the root is still a standing blessed grant (truthful)
         placed: (typeof World !== 'undefined' && World.heroCaps) ? World.heroCaps(ws.agentId || 'agent') : [],   // THE MOAT: this run's TOOL reach = the agent's REAL placed props (dish→web · cabinet→files · workbench→terminal · …); compute is the freebie
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)

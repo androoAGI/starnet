@@ -5875,7 +5875,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // lists, and an unchanged answer rebuilt the whole window anyway — the one data repaint left on a second open
     const was = st.list === undefined ? undefined : JSON.stringify(st.list);
     OAuthAccounts.for(pid).accounts().then(j => { st.list = j; }).catch(() => { st.list = null; })
-      .finally(() => { st.pending = false; st.at = Date.now(); if (JSON.stringify(st.list) !== was) scheduleSettingsRepaint(); });
+      .finally(() => {
+        st.pending = false; st.at = Date.now();
+        // a check the station had not finished when it answered: read once more when it has (the check is bounded)
+        if (st.list && st.list.accounts.some(a => a && a.checking)) setTimeout(() => refreshOAuthAccounts(pid, true), 3000);
+        if (JSON.stringify(st.list) === was) return;
+        scheduleSettingsRepaint();
+        // #193: the read above is when the station asks the provider about a sign-in nobody asked about, so the card's
+        // own verdict (readiness) may have just changed with the rows. Skipped on the first read of a page session:
+        // the card was painted from a readiness read made a moment earlier.
+        if (was !== undefined) accountsChanged(pid);
+      });
+  }
+  // a provider's sign-ins changed (a sign-in, a removal, a check that landed): the card re-reads its verdict, and a
+  // probe answer cached before the change (its reason line) is dropped rather than shown under the new verdict
+  function accountsChanged(pid) {
+    invalidateProviderHealth(pid);
+    const h = H();
+    if (h && h.refreshProviderReadiness) Promise.resolve(h.refreshProviderReadiness()).then(scheduleSettingsRepaint, scheduleSettingsRepaint);
   }
   if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('provider.fallback', p => { if (p && p.toAccount) STACKABLE_OAUTH.forEach(pid => refreshOAuthAccounts(pid, true)); });
   function stackClock(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
@@ -5883,10 +5900,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // warning (two rows with one email add no usage), and the extra account's own actions.
   function stackRowHtml(a, i, all, o) {
     const label = String((a && a.label) || ('account ' + (i + 1))).toUpperCase();
-    const dupAt = o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1;
+    // #193: the station's account state machine (sidecar/signin-accounts.js) says what a ChatGPT / Grok / Kimi row IS
+    // (a.state) and which earlier row holds the same account (a.duplicateOf: the token's own identity, never a guess
+    // from the email). A Claude Code row has no such state: its CLI reports an email, and two rows with one email match.
+    const machine = !!(a && a.state);
+    const dupAt = machine ? (a.duplicateOf ? all.findIndex(x => x && x.label === a.duplicateOf) : -1)
+      : (o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1);
+    const signedInWords = !machine ? '● SIGNED IN'
+      : a.state === 'verified' ? '● SIGNED IN · VERIFIED'
+      : a.state === 'rejected' ? '✕ SIGNED IN · THE PROVIDER REFUSED IT'
+      : a.state === 'unverified' ? (a.checking ? '◐ SIGNED IN · CHECKING…' : '● SIGNED IN · UNVERIFIED') : '● SIGNED IN';
     const state = !o.signedIn ? '<span class="key-stat bad">' + (o.outLabel || '○ NOT SIGNED IN') + '</span>'
       : a.coolingUntil > Date.now() ? '<span class="key-stat">◐ HIT A LIMIT · NEXT TRY AFTER ' + esc(stackClock(a.coolingUntil)) + '</span>'
-      : '<span class="key-stat on">● SIGNED IN</span>';
+      : '<span class="key-stat ' + (machine && a.state === 'rejected' ? 'bad' : 'on') + '">' + signedInWords + '</span>'
+        // an unverified row says what the station's own check saw: never a bare UNVERIFIED
+        + (machine && a.state === 'unverified' && !a.checking && a.checkError ? '<span class="key-stat bad">' + esc(String(a.checkError).slice(0, 200)) + '</span>' : '');
     return '<div class="key-row prov-acct' + (o.signedIn ? '' : ' expired') + '" data-account="' + esc((a && a.account) || '') + '">' +
       '<span class="conn-dot"></span>' +
       '<div class="key-main">' +
@@ -5907,9 +5935,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const j = st.list;
     if (!j || !j.accounts.length) return '';
     const all = j.accounts, extras = all.slice(1);
-    if (!all[0].connected && !extras.length && !st.box) return '';   // nothing signed in yet: the card's own ⏼ SIGN IN is the door
+    if (!all[0].connected && !all[0].expired && !extras.length && !st.box) return '';   // nothing signed in yet: the card's own ⏼ SIGN IN is the door
     const isIn = x => !!x.connected;
-    const rows = extras.length ? all.map((a, i) => stackRowHtml(a, i, all, {
+    // #193: every account that is signed in, expired or an extra has its row. The first sign-in's row used to be drawn
+    // only while an extra existed, so removing a duplicate made BOTH rows vanish though the first stayed signed in.
+    const rows = (extras.length || all[0].connected || all[0].expired) ? all.map((a, i) => stackRowHtml(a, i, all, {
       signedIn: isIn(a), isIn, outLabel: a.expired ? '⚠ SIGN-IN EXPIRED' : '○ NOT SIGNED IN', outMask: a.expired ? 'sign in again' : '',
       signInAct: 'prov-oauth-acct-signin', removeAct: 'prov-oauth-acct-remove' })).join('') : '';
     const flowing = OAuthAccounts.for(pid).active();
@@ -5943,7 +5973,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const box = claudeCard.account ? claudeFlowBoxHtml(flowing, flowing || !!claudeCard.msg, true) : '';
     const canAdd = !flowing && 1 + extras.length < claudeAccountsMax;
     return '<div class="prov-accounts">' +
-      (extras.length ? all.map(row).join('') : '') +
+      // #193: the first sign-in's row does not depend on an extra existing (removing the last extra hid both rows)
+      ((extras.length || isIn(claudeCliSt)) ? all.map(row).join('') : '') +
       box +
       '<div class="prov-accounts-add">' +
         (canAdd ? '<button class="bb sm" data-act="prov-claude-add" title="sign in another Claude account — Claude Code keeps each sign-in, StarNet never sees them">＋ ADD ACCOUNT</button>' : '') +
@@ -6820,7 +6851,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             onConnected: () => {
               st.box = null;
               notify('✓ another ' + provName(acctPid) + ' account connected — runs continue on it when an account hits its limit', 'good');
-              refreshOAuthAccounts(acctPid, true); rerender('settings');
+              accountsChanged(acctPid); refreshOAuthAccounts(acctPid, true); rerender('settings');
             }
           };
           Promise.resolve(account ? eng.signIn(account, cb) : eng.add(cb)).catch(() => {});
@@ -6846,7 +6877,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 rmBtn.disabled = true;
                 const r = await eng.remove(id);
                 notify(r.ok ? '✓ ' + label.toLowerCase() + ' removed' : 'couldn’t remove ' + label.toLowerCase() + ' — try again', r.ok ? 'good' : 'bad');
-                refreshOAuthAccounts(acctPid, true); rerender('settings');
+                accountsChanged(acctPid); refreshOAuthAccounts(acctPid, true); rerender('settings');
               }
             });
           }
@@ -6994,6 +7025,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : '✓ signed in to ' + provName(pid) + ' — click its card to make it your active brain', 'good');
         if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
         if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
+        // #193: the station asked the provider about this sign-in before it answered "connected", so the card's verdict
+        // and the account row are re-read now; a probe answer from before the sign-in ("not signed in") is dropped
+        accountsChanged(pid); refreshOAuthAccounts(pid, true);
         rerender('settings');
       }
     });
@@ -7054,6 +7088,54 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (_creditsLinkPoll) { clearInterval(_creditsLinkPoll); _creditsLinkPoll = null; }
   }
 
+  /* #182 A TOP-UP SHOWS BY ITSELF. Adding credits happens in the browser, and when the Commander came back the STORE
+     still showed the balance it had read before: nothing re-read it, the provider card and the model dock kept their own
+     older answer, and the only way to see the payment was ↻ REFRESH (which repainted the STORE alone). After ＋ ADD
+     CREDITS or MANAGE PLAN the station now watches its own balance: a fresh read every few seconds until the balance
+     changes or the watch runs out, then every surface that shows it is told. The watch outlives a SETTINGS repaint (it
+     is not the STORE's DOM), reads through the same /api/credits the STORE uses (the sidecar re-reads the cloud on
+     each), and stops on unlink. Nothing here claims a payment arrived: it reports the balance the cloud reports. */
+  const TOPUP_WATCH_EVERY_MS = 5000, TOPUP_WATCH_FOR_MS = 15 * 60 * 1000;
+  let _topupWatch = null;   // { from, until, timer, busy }
+  function topupWatching() { return !!_topupWatch; }
+  function stopTopupWatch() { if (_topupWatch) { clearTimeout(_topupWatch.timer); _topupWatch = null; } }
+  // every surface that paints the balance or "no credits": the STORE and its provider card (a SETTINGS repaint), the
+  // model dock and the key call-to-action. One place, so ↻ REFRESH and the watch can not drift apart.
+  function creditsChanged() {
+    forgetCreditsReads();
+    return Promise.resolve(typeof refreshCreditsProvider === 'function' ? refreshCreditsProvider() : null).catch(() => null).then(() => {
+      if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
+      if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
+      scheduleSettingsRepaint();
+    });
+  }
+  function startTopupWatch(fromUsd) {
+    stopTopupWatch();
+    const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: Date.now() + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
+    const tick = () => {
+      if (_topupWatch !== watch) return;
+      if (Date.now() > watch.until) { stopTopupWatch(); scheduleSettingsRepaint(); return; }
+      watch.busy = true;
+      Harness.api.get('/api/credits?history=0', { timeoutMs: 20000 }).then(j => {
+        if (_topupWatch !== watch) return;
+        const now = (j && j.configured && typeof j.balanceUsd === 'number' && isFinite(j.balanceUsd)) ? j.balanceUsd : null;
+        if (j && j.configured === false) { stopTopupWatch(); return; }   // unlinked or revoked meanwhile: nothing to watch
+        if (now == null) return;                                         // the cloud did not answer this time: keep watching
+        if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
+        if (Math.abs(now - watch.from) < 0.000001) return;
+        stopTopupWatch();
+        if (typeof notify === 'function') notify(now > watch.from
+          ? '✓ credits added — your balance is now ' + fmtUsd(now)
+          : 'your StarNet balance is now ' + fmtUsd(now), 'good');
+        return creditsChanged();
+      }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
+        watch.busy = false;
+        if (_topupWatch === watch) watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
+      });
+    };
+    watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
+  }
+
   function wireCredits(body) {
     const host = body.querySelector('#credits-store');
     if (!host) return;
@@ -7067,20 +7149,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     host.innerHTML = '<p class="set-about" role="status">Checking your account connection…</p>';
     let statusAnswered = false;   // #182: a station with no link answers 404 at once, so a status read that never answered means one may be saved
+    let linkOnFile = false;       // ...and a status that DID answer "not configured" while the station still holds a link says so (linkSaved)
     // /api/credits 404s when credits are unconfigured — that is the honesty law, not an error, and
     // api.get throws on any non-2xx. Catching to {configured:false} keeps the 404 on the normal path.
     // The wait outlasts the sidecar's worst case for this FULL read: a link self-heal (/v1/whoami 8s + one /v1/balance
     // 8s), then the activity history on the healed adapter (8s) = 24s. api.get's 15s default gave up first and painted
     // "could not check" over a funded account that was about to answer (E29, 10-07).
     return creditsRead('/api/credits', { timeoutMs: 26000 }).catch(error => {
-      if (/http 404\b/.test(String(error && error.message || error))) return { configured: false };
+      // #182: the station's 404 carries a body, and that body is where it says a link is still saved (linkSaved); api.get
+      // hands it over on the error as .j. Dropping it here left UNLINK off the card on the one path it was added for.
+      if (/http 404\b/.test(String(error && error.message || error))) {
+        const said = error && error.j;
+        return { configured: false, linkSaved: !!(said && said.configured === false && said.linkSaved === true) };
+      }
       throw error;
     })
       .then(j => {
         if (!current()) return;
         if (!j || typeof j.configured !== 'boolean') throw new Error('invalid credits status');
         statusAnswered = true;
+        linkOnFile = j.linkSaved === true;
         if (j && j.configured) return renderCreditsConfigured(body, host, j);
+        stopTopupWatch();   // no live account: nothing to watch
         // unconfigured → is this station LINKABLE (STARNET_CLOUD_URL wired)? If so, offer LINK STATION. Otherwise
         // render NOTHING (honesty law: a bare BYOK install shows no STORE surface at all).
         return creditsRead('/api/credits/linkable')
@@ -7091,10 +7181,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 ? 'This station’s previous link was removed from your account. Link it again to reconnect your balance.'
                 : '');
             else if (lk && lk.available === false && lk.cloud === false && !_creditsUnlinkError) host.innerHTML = '';
-            else renderCreditsUnavailable(body, host);
+            else renderCreditsUnavailable(body, host, linkOnFile);
           });
       })
-      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered); });
+      // #182: UNLINK stays reachable whenever a link may be on this machine: the status never answered, or it answered
+      // and said one is saved (the linking options then failed to load)
+      .catch(() => { if (current()) renderCreditsUnavailable(body, host, !statusAnswered || linkOnFile); });
   }
 
   function creditsUnlinkErrorMarkup() {
@@ -7181,6 +7273,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       (j.linkSaved && j.accountId ? '<div class="set-row"><span class="dim">ACCOUNT</span><span class="dim" style="margin-left:auto">' + esc(String(j.accountId)) + '</span></div>' : '') +
       creditsPlanRows(j) +
       '<div class="set-row"><span class="dim">BALANCE</span><b class="credits-bal" style="margin-left:auto">' + esc(bal) + '</b></div>' +
+      // #182: a call is admitted against the balance minus what calls still open hold. When the account's cloud reports
+      // a hold, say it: a funded balance with every run refused was unexplainable from this card.
+      (typeof j.heldUsd === 'number' && j.heldUsd > 0 && typeof j.availableUsd === 'number'
+        ? '<div class="set-row"><span class="dim">AVAILABLE NOW</span><b class="credits-avail" style="margin-left:auto">' + esc(fmtUsd(j.availableUsd)) + '</b></div>' +
+          '<div class="set-row dim" style="font-size:.85em">' + esc(fmtUsd(j.heldUsd)) + ' is held by calls that are still open. It frees when they finish; a new run can spend only what is available now.</div>'
+        : '') +
+      (topupWatching() ? '<div class="set-row dim credits-watch" role="status" style="font-size:.85em">◐ watching your balance — it updates here by itself when a payment or plan change arrives</div>' : '') +
       (reach ? '<div class="set-row dim">⚠ the credits service didn’t answer — the balance shown may be stale.</div>' : '') +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="credits-buy">＋ ADD CREDITS ↗</button>' +
@@ -7194,11 +7293,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         (j.linked ? 'This station is linked to your account.' : 'Link saved locally; the cloud check is unavailable, so runs wait for verification.') + '</span>' +
         '<button class="bb xs" id="credits-unlink" title="forget this station’s link" style="margin-left:auto">UNLINK</button></div>' : '');
     const buy = host.querySelector('#credits-buy');
-    if (buy) buy.addEventListener('click', () => { sfx('click'); openExternal(j.purchaseUrl); });
+    // the balance this card shows is where the watch starts from (#182 A TOP-UP SHOWS BY ITSELF)
+    const leaveToPay = url => { sfx('click'); openExternal(url); startTopupWatch(j.balanceUsd); wireCredits(body); };
+    if (buy) buy.addEventListener('click', () => leaveToPay(j.purchaseUrl));
     const manage = host.querySelector('#credits-manage');
-    if (manage) manage.addEventListener('click', () => { sfx('click'); openExternal(j.manageUrl || j.purchaseUrl); });
+    if (manage) manage.addEventListener('click', () => leaveToPay(j.manageUrl || j.purchaseUrl));
     const ref = host.querySelector('#credits-refresh');
-    if (ref) ref.addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); });
+    // ↻ REFRESH re-reads the balance for every surface that shows it, not the STORE alone (the provider card and the
+    // model dock kept saying NO CREDITS beside a funded STORE)
+    if (ref) ref.addEventListener('click', () => { sfx('click'); forgetCreditsReads(); wireCredits(body); creditsChanged(); });
     // UNLINK gives up a money-spending credential, so it is destructive → the house two-step
     // arm/confirm, same idiom as key remove and permission revoke. It used to raise a native
     // window.confirm, which the OS paints: a grey system dialog over the CRT, and the one thing
@@ -7207,6 +7310,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   // UNLINK on either card (the balance card, or the unavailable one: #182): the same two halves, the same two-step confirm.
+  const CREDITS_UNLINK_NATIVE_MS = 12000;   // how long the shell's keychain clear may take before it counts as failed
   function wireCreditsUnlink(body, unlink) {
     const doUnlink = () => {
       if (_creditsUnlinkPending) return;
@@ -7218,8 +7322,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // leaving a money-spending credential behind while claiming it is gone would be the exact
       // dishonesty delete_credential_honest exists to prevent.
       const kcInvoke = tauriInvoke();
+      stopTopupWatch();
+      // #182 ("now I can't sign off the station"): the shell call had no limit, so a keychain that never answered left
+      // this card on "Unlinking this station…" with no control at all. Past the limit it is a failed clear: the card
+      // says so and UNLINK is offered again.
       const forgetKeychain = kcInvoke
-        ? Promise.resolve().then(() => kcInvoke('harness_clear_credits_token')).then(() => true).catch(() => false)
+        ? Promise.race([
+            Promise.resolve().then(() => kcInvoke('harness_clear_credits_token')).then(() => true).catch(() => false),
+            new Promise(resolve => setTimeout(() => resolve(false), CREDITS_UNLINK_NATIVE_MS))
+          ])
         : Promise.resolve(true);
       let stage = 'keychain';
       return forgetKeychain
@@ -7496,7 +7607,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (acc.readError === 'UNSETTLED_SPEND' && open)
             ? 'Spend history unavailable — ' + missing +
               // GHSA-2hpj #8 (sidecar/budget.js): the shipped daily limit keeps counting, at each item's estimate, and pauses unattended work
-              '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate and pauses routines and other unattended work until then. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
+              // only for an item that can sit inside the day (e9bffd538: one older than 24 hours pauses nothing)
+              '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate, and pauses routines and other unattended work while the charge is from the last 24 hours. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
             : 'Spend history unavailable — the spend record could not be read, so your spending limits can’t be checked. Restart StarNet; if this stays, the spend files in your workspaces folder are damaged.';
       } else if (spendEl) {
         const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
@@ -11147,6 +11259,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return present.find(a => a && a.id === 'agent') || present[0] || null;
   }
   function workshopGrantOn() { const h = heroAgent(); return !!(h && h.workshop); }
+  // the agent a quest is handed to: the one that minted it, else the lead (questOpenSession binds the same one)
+  function questAgentName(q) {
+    const id = (q && q.agentId && String(q.agentId)) || '';
+    const a = (id && Array.isArray(present) ? present.find(x => x && String(x.id) === id) : null) || heroAgent();
+    return String((a && (a.name || a.id)) || 'your agent');
+  }
 
   // §C — the honest "what makes this quest complete", in plain words, per kind. Ledger quests derive it from
   // their real completion contract; the v1 kinds get accurate copy matching each generator's true semantics
@@ -11252,9 +11370,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const ask = 'Help me with this quest: ' + String(q.title || '').trim()
         + (q.desc ? ' — ' + String(q.desc).trim() : '')
         + (cw ? '\n\nIt counts as done when: ' + cw : '');
-      const startsWork = !existing && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
+      // quest plan Phase 4: a ledger quest handed to its agent always starts (a re-hand after a stalled run is the retry),
+      // and the run carries the quest id so the sidecar binds it — the run's end settles the quest, not a guess here.
+      const handed = q.kind === 'ledger' && q.executionMode === 'agent';
+      const startsWork = (!existing || handed) && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
       if (startsWork) {
-        Chat.send(ask);
+        Chat.send(ask, handed ? { questId: q.id } : undefined);
         notify('Quest started — the work is running in its own session.', 'good');
       } else if (Chat.prefill) {
         Chat.prefill(ask + '\n\n');
@@ -11293,12 +11414,26 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      Every value is engine truth: `pct`/`done`/`total` come from Goals.progress, `isNext` marks the one
      actionable front, and `inFlight` means a real bound build is running (so Accept is withheld rather
      than offered twice — a second accept would double-mint the build and double-spend a paid run). */
+  // the goal the Commander STATED (quest plan Phase 2) — the north star in their own words, or null
+  function statedGoal() {
+    const qrs = typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status ? QuestRefreshStore.status() : null;
+    return qrs && qrs.northStar && qrs.northStar.source === 'goal' ? qrs.northStar : null;
+  }
   function questBriefingHtml() {
     const brief = typeof GoalStore !== 'undefined' && GoalStore.briefing ? GoalStore.briefing() : null;
     const goal = brief && brief.goal;
     const jump = (view, label) => '<button class="consent-btn q-brief-view" data-view="' + view + '">' + label + '</button>';
     if (!goal) {
       const reached = brief && brief.completedGoal;
+      // ONE GOAL (quest plan Phase 2/6): a goal the Commander STATED is the north star even before it has a step plan.
+      // Telling them to "start with something that matters" right after they said what matters reads as not listening.
+      // Truthful about the level: Commander points need a goal with an observable result (the journey's rule), so an
+      // unplanned stated goal says what planning it adds instead of implying its quests already count.
+      const stated = !reached ? statedGoal() : null;
+      if (stated) return '<section class="q-return-card" aria-label="Your goal"><span class="q-ns-eyebrow">YOUR GOAL</span>'
+        + '<h3>' + esc(stated.text) + '</h3><p>Your next steps toward it are below. Mark one done by saying what happened.</p>'
+        + '<p class="sub dim">Plan it in steps (what success looks like, and a first step) and the steps you finish count toward your Commander level.</p>'
+        + '<div class="q-return-actions">' + jump('goals', 'PLAN IT IN STEPS') + '</div></section>';
       return '<section class="q-return-card" aria-label="Your next move"><span class="q-ns-eyebrow">' + (reached ? 'A CHAPTER TO KEEP' : 'YOUR NEXT MOVE') + '</span>'
         + '<h3>' + (reached ? esc(reached.text) : 'Start with something that matters to you') + '</h3>'
         + (reached ? '<p>You confirmed this outcome.</p><details class="q-return-proof"><summary>Revisit the result</summary><p>' + esc(reached.outcomeEvidence || '') + '</p></details>'
@@ -11550,6 +11685,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return false; }
   }
 
+  // the own-words goal box (quest plan Phase 2): hidden behind "Not quite" on a guess, open when no goal exists yet
+  function goalBoxHtml(value, behindGuess, folded) {
+    return '<div class="q-ns-own"' + (behindGuess || folded ? ' hidden' : '') + '>'
+      + '<input class="q-ns-goal" maxlength="280" aria-label="Your goal, in your own words" placeholder="the goal, in your own words…" value="' + esc(value || '') + '">'
+      + '<div class="consent-btns q-mt"><button class="consent-btn q-ns-save">SAVE MY GOAL</button>'
+      + (behindGuess ? '<button class="consent-btn deny q-ns-drop">DROP THE GUESS</button>' : '') + '</div></div>';
+  }
   function questRefreshHtml() {
     const QRS = (typeof QuestRefreshStore !== 'undefined') ? QuestRefreshStore : null;
     if (QRS && QRS.sync) { try { QRS.sync(); } catch (_) {} }   // throttled — no-ops the network unless the poll window elapsed
@@ -11564,19 +11706,37 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const unconf = proposed ? ' <span class="q-nstag q-unconf" title="the station inferred this — confirm or correct it">unconfirmed</span>' : '';
       // propose-and-confirm: an inferred star is never silently adopted — the Commander confirms (adopt) or
       // corrects (decline → denylisted, re-inferred next cycle). A Commander-set goal needs no verdict.
+      // "Not quite" opens the own-words box prefilled with the guess (quest plan Phase 2): the Commander corrects it in
+      // their own words rather than only rejecting it; DROP THE GUESS keeps the old decline (re-inferred next cycle).
       const verdictRow = proposed
         ? '<div class="consent-btns q-mt q-ns-verdict">'
           + '<button class="consent-btn q-ns-yes">That’s it ✓</button>'
           + '<button class="consent-btn deny q-ns-no">Not quite</button>'
           + '</div>'
+          + goalBoxHtml(ns.text, true)
+        // an adopted star stays editable (quest plan Phase 2): CHANGE MY GOAL opens the same own-words box, prefilled
+        : '<div class="consent-btns q-mt"><button class="consent-btn q-ns-change">CHANGE MY GOAL</button></div>' + goalBoxHtml(ns.text, false, true);
+      // the quests planned toward the GUESS (staged server-side, never minted until a verdict) — shown, labelled as such
+      const staged = proposed && s.pendingTitles && s.pendingTitles.length
+        ? '<div class="sub q-ns-staged"><span class="dim">if that’s right, these quests come next:</span>'
+          + s.pendingTitles.map(t => '<div class="q-ns-staged-row">&middot; ' + esc(t) + '</div>').join('') + '</div>'
         : '';
       starHtml = '<div class="q-northstar"><span class="q-ns-eyebrow">NORTH STAR &middot; <span class="q-ns-src">' + esc(srcTag) + '</span>' + unconf + '</span>'
         + '<div class="q-ns-text">&#9670; ' + esc(ns.text) + '</div>'
         + (ns.groundedIn ? '<div class="sub q-ns-why">' + esc(ns.groundedIn) + '</div>' : '')
-        + verdictRow + '</div>';
+        + staged + verdictRow + '</div>';
     } else {
+      // NO GOAL YET: ask for it in the Commander's own words (prefilled with a goal they already stated in the dossier,
+      // never an inference). Saving is the one goal record — the refresh plans toward it at once.
+      let said = '';
+      try {
+        const own = (typeof DossierStore !== 'undefined' && DossierStore.beliefs ? (DossierStore.beliefs('goals') || []) : [])
+          .filter(b => b && String(b.text || '').trim() && (b.weight === 'stated' || b.weight === 'synth'));
+        said = own.length ? String(own[own.length - 1].text).trim() : '';
+      } catch (_) {}
       starHtml = '<div class="q-northstar"><span class="q-ns-eyebrow">NORTH STAR</span>'
-        + '<div class="sub q-ns-text dim">not set yet &mdash; the station learns your long-term goal from your goal arc, dossier, and real activity.</div></div>';
+        + '<div class="sub q-ns-text dim">not set yet &mdash; tell the station the goal you’re working toward and every suggested quest steers by it.</div>'
+        + goalBoxHtml(said, false) + '</div>';
     }
     // LAST OUTCOME — the most recent honest attempt (minted/none/rejected/skipped/error) the refresher recorded.
     const last = s && s.ledger && s.ledger.length ? s.ledger[s.ledger.length - 1] : null;
@@ -11584,10 +11744,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // The engine's own reason is kept verbatim on the row; these say what it MEANS for the Commander. A
     // rejected cycle is the confusing one — it reads as a failure when it is the station refusing to invent
     // a quest it cannot ground, so it says that outright rather than leaving "rejected" to be guessed at.
+    // A SKIP has no plain line: its reason IS the sentence. "the cycle did not need to run" stood over seven weeks of
+    // "no default model" skips on a live station (2026-11-22) — the panel said all was well while nothing could arrive.
     const OUTCOME_PLAIN = {
       rejected: 'the station had nothing it could honestly ground — no quest was invented',
-      none: 'your direction is already covered',
-      skipped: 'the cycle did not need to run'
+      none: 'your direction is already covered'
     };
     let lastReason = last ? String(last.reason || '') : '';
     let lastRawTip = '';
@@ -11602,8 +11763,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const reasonHtml = plain
       ? '<span title="' + esc(lastReason) + '">' + esc(plain) + '</span>'
       : (lastRawTip ? '<span title="' + esc(lastRawTip) + '">' + esc(lastReason) + '</span>' : esc(lastReason));
+    // PAUSED (the engine's own verdict, GET /api/quests/refresh `paused`): no quest can arrive until the Commander fixes
+    // what the reason names — the row says "paused", in the error colour, never a quiet "skipped".
+    const isPaused = !!(s && s.paused && last && last.at === s.paused.at);
     const lastHtml = last
-      ? '<div class="sub q-refresh-last"><span class="q-outcome q-oc-' + esc(last.outcome || 'skipped') + '">' + esc(OUTCOME_LABEL[last.outcome] || last.outcome || '—') + '</span> '
+      ? '<div class="sub q-refresh-last"><span class="q-outcome q-oc-' + esc(isPaused ? 'error' : (last.outcome || 'skipped')) + '">' + esc(isPaused ? 'paused' : (OUTCOME_LABEL[last.outcome] || last.outcome || '—')) + '</span> '
           + reasonHtml
           + (last.title ? ' &mdash; &ldquo;' + esc(last.title) + '&rdquo;' : '')
           + ' <span class="dim">&middot; ' + esc(qrRel(last.at)) + '</span></div>'
@@ -11821,7 +11985,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }).join('') + '</div>' : '';
     return '<details class="q-life-goal q-life-manage"' + (goals.length ? '' : ' open') + '><summary>Start a goal</summary>'
       + '<p class="sub">A rough idea is enough. Shape it with StarNet or write your own plan.</p>'
-      + '<label>I want to…<input class="q-new-goal" maxlength="280" placeholder="Learn to play a song, change careers, build a business…"></label>'
+      + '<label>I want to…<input class="q-new-goal" maxlength="280" placeholder="Learn to play a song, change careers, build a business…"' + (!goals.length && statedGoal() ? ' value="' + esc(statedGoal().text) + '"' : '') + '></label>'
       + '<button class="consent-btn q-goal-suggest">HELP SHAPE MY PLAN</button><p class="sub dim">Uses your current AI model to suggest an editable plan. Saving and starting work are separate actions.</p>'
       + '<div class="q-plan-feedback" role="status" aria-live="polite"></div><div class="q-plan-proposal"></div>'
       + '<details class="q-goal-starters"><summary>Or adapt a starting point</summary><div class="q-journey-actions"><button class="consent-btn q-goal-template" data-template="app">BUILD &amp; LAUNCH</button><button class="consent-btn q-goal-template" data-template="automation">RECLAIM MY TIME</button><button class="consent-btn q-goal-template" data-template="creative">MAKE SOMETHING</button></div></details>'
@@ -11975,7 +12139,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // §C — a GO affordance where a real, openable destination exists (never invents a window): dossier asks →
       // the Commander dossier; work/build → the TASK BOARD; a floor gap → BUILD MODE. Absent target → no button.
       const goDest = questGoDest(q);
-      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="Open where you do this next">' + esc(q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
+      // quest plan Phase 4: an agent's ledger quest is HANDED to that agent by name — its run is bound to the quest
+      const handTo = goDest === 'session' && q.kind === 'ledger' && q.executionMode === 'agent';
+      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + (handTo ? 'Start a run on this quest; it settles the quest when it ends' : 'Open where you do this next') + '"' + (handTo && q.runId ? ' disabled' : '') + '>'
+        + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
       // §C — EVERY open row answers "what do I do next": the honest completion condition in words.
       const cw = q.status !== 'done' ? questCompletesWhen(q) : '';
       const cwHtml = cw ? '<div class="sub q-cw"><span class="q-field-label">OBJECTIVE</span><span class="q-objective-mark" aria-hidden="true">◇</span> ' + esc(cw) + '</div>' : '';
@@ -12006,15 +12173,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const lifeActions = q.kind === 'ledger' && q.status !== 'done' ? '<div class="q-life-quest" data-qid="' + esc(q.id) + '">'
         + '<div class="sub q-owner">' + esc(q.executionMode === 'commander' ? 'YOUR ACTION' : q.executionMode === 'together' ? 'YOU + STARNET' : 'STARNET CAN HELP') + '</div>'
         + (q.whyNow ? '<div class="sub">Why now: ' + esc(q.whyNow) + '</div>' : '')
+        // quest plan Phase 4: the server's own binding — a handed quest in progress, or the hand-off run that stopped
+        + (q.runId && !pend ? '<div class="sub q-handed">&#9203; ' + esc(questAgentName(q)) + ' is working on it &mdash; its run settles this quest.</div>' : '')
+        + (!q.runId && q.stalledReason ? '<div class="sub q-handed q-handed-stalled">The hand-off run stopped (' + esc(q.stalledReason) + '). Hand it over again when you&rsquo;re ready.</div>' : '')
         + (isPaused(q) ? '<div class="sub">' + esc(q.disposition.type === 'later' ? 'Saved for tomorrow' : q.disposition.type === 'too_big' ? 'Needs a smaller step' : 'Blocked') + (q.disposition.reason ? ': ' + esc(q.disposition.reason) : '') + '</div><button class="consent-btn q-quest-disposition" data-action="resume">RESUME</button>'
           : '<details><summary>CHANGE THIS RECOMMENDATION</summary><label>What needs to change?<input id="q-reason-' + esc(q.id) + '" class="q-disposition-reason" value="' + esc(questDrafts.get(q.id)?.reason || '') + '" maxlength="240" placeholder="For example: waiting for a reply, or only 15 minutes available"></label>'
             + '<div class="consent-btns"><button class="consent-btn q-quest-disposition" data-action="later">TOMORROW</button><button class="consent-btn q-quest-disposition" data-action="blocked">BLOCKED</button><button class="consent-btn q-quest-disposition" data-action="too_big">TOO BIG</button></div></details>')
-        + (q.contract && q.contract.type === 'attest' ? '<details><summary>I COMPLETED THIS</summary><label>What happened?<textarea id="q-evidence-' + esc(q.id) + '" class="q-quest-evidence" data-dirty="' + (questDrafts.get(q.id)?.dirty ? '1' : '0') + '" maxlength="2000" placeholder="Describe your action and its result">' + esc(questDrafts.get(q.id)?.evidence || '') + '</textarea></label><button class="consent-btn q-quest-report">RECORD MY RESULT</button></details>' : '')
+        + (q.contract && q.contract.type === 'attest' ? '<div class="q-did-it"><label>Did it? Say what happened &mdash; a line is enough.<textarea id="q-evidence-' + esc(q.id) + '" class="q-quest-evidence" rows="2" data-dirty="' + (questDrafts.get(q.id)?.dirty ? '1' : '0') + '" maxlength="2000" placeholder="e.g. the listing went live at 3pm, 2 views so far">' + esc(questDrafts.get(q.id)?.evidence || '') + '</textarea></label><button class="consent-btn q-quest-report">I DID IT &#10003;</button></div>' : '')
         + '</div>' : '';
       return '<div class="gx-tro q-card ' + (q.status === 'done' ? 'on' : 'off') + (glow ? ' q-celebrate' : '') + '" style="--ci:' + (i || 0) + '">'
         + '<div class="q-card-meta">' + kindHtml + '<span class="q-card-state">' + (q.status === 'done' ? '✓ COMPLETED' : isPaused(q) ? 'SAVED / BLOCKED' : 'AVAILABLE QUEST') + '</span>'
         + (dis ? '<button class="q-dismiss" data-qid="' + esc(q.id) + '" title="Dismiss — the station will never raise this again">&#10005;</button>' : '')
         + '</div>'
+        // quest plan Phase 5: a ledger quest's ✕ asks WHY (one tap = the answer); the reason reaches every later refresh
+        + (dis && q.kind === 'ledger' ? '<div class="q-why-not" data-qid="' + esc(q.id) + '" hidden><span class="sub">Why not? The station learns from your answer.</span><div class="consent-btns">'
+          + '<button class="consent-btn deny q-why" data-reason="wrong_direction">WRONG DIRECTION</button>'
+          + '<button class="consent-btn q-why" data-reason="too_big">TOO BIG</button>'
+          + '<button class="consent-btn q-why" data-reason="already_done">ALREADY DONE</button>'
+          + '<button class="consent-btn q-why" data-reason="not_now">NOT NOW</button></div></div>' : '')
         + '<div class="q-hd"><span class="gl" aria-hidden="true">' + (q.status === 'done' ? '&#9733;' : '&#9671;') + '</span><h3 class="nm">' + esc(q.title) + '</h3></div>'
         + '<div class="sub">' + esc(q.status === 'done' ? ('▸ ' + q.reward) : q.desc) + '</div>'
         + cwHtml + (q.status === 'done' ? '' : rewardHtml) + attestHtml + declineHtml + actionRow + lifeActions + '</div>';
@@ -12046,13 +12222,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : '';
     // Selection is presentation state only. Keep it on the stable window body across background data pokes;
     // if a selected quest completes/disappears, fall back to the first remaining quest in this category.
+    /* NEXT STEPS (quest plan Phase 6): the log leads with the Commander's GOAL PATH only. Station setup, fixes and the
+       questions about you are their own lists one tap over, never mixed into the path. Nothing is dropped: every open
+       quest is in exactly one list, and each list says how many it holds. With no list chosen yet, an empty goal path
+       hands the view to the first list that has something in it, so a new station never opens on a blank page. */
     const categories = [
-      ['all', 'All quests', () => true],
-      ['missions', 'Missions', q => ['ledger', 'work', 'idea'].includes(q.kind)],
-      ['station', 'Station', q => ['station', 'station-gap', 'maintenance'].includes(q.kind)],
+      ['missions', 'Goal path', q => ['ledger', 'work', 'idea'].includes(q.kind)],
+      ['station', 'Station setup', q => ['station', 'station-gap', 'maintenance'].includes(q.kind)],
       ['commander', 'About you', q => q.kind === 'dossier']
     ];
-    const category = categories.find(c => c[0] === body.dataset.questCategory) || categories[0];
+    const category = categories.find(c => c[0] === body.dataset.questCategory)
+      || categories.find(c => open.some(c[2])) || categories[0];
     const listed = open.filter(category[2]);
     const selected = listed.find(q => q.id === body.dataset.questSelected) || listed[0];
     body.dataset.questSelected = selected ? selected.id : '';
@@ -12061,7 +12241,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const journalCount = Number.isFinite(commanderLevel)
       ? '<div class="q-journal-count"><strong>' + commanderLevel + '</strong><span>Commander<br>level</span></div>'
       : '<div class="q-journal-count"><strong>' + open.length + '</strong><span>available quests</span></div>';
-    const filtersHtml = '<nav class="q-filters" aria-label="Quest categories">' + categories.map(c =>
+    const filtersHtml = '<nav class="q-filters" aria-label="Quest lists">' + categories.map(c =>
       '<button class="q-filter" data-category="' + c[0] + '" aria-pressed="' + (c === category) + '">' + c[1]
       + ' <span>' + open.filter(c[2]).length + '</span></button>').join('') + '</nav>';
     const journalHtml = '<div class="q-journal q-open"><nav class="q-mission-list" aria-label="Available quests">'
@@ -12072,15 +12252,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + esc(q.title) + '</span></span><span class="q-mission-arrow" aria-hidden="true">›</span></button>').join('')
       + '</nav><section class="q-briefing q-grid" id="quest-briefing" aria-label="Quest briefing">'
       + (selected ? tro(selected, 0) : '<div class="q-journal-empty"><span aria-hidden="true">◇</span><h3>'
-        + (open.length ? 'No quests in this category' : 'All caught up') + '</h3><p>'
-        + (open.length ? 'Choose another category to find your next action.' : 'Set a direction or refresh your quests when you are ready for what comes next.') + '</p></div>')
+        + (open.length ? (category[0] === 'missions' ? 'No goal steps open' : 'Nothing open in this list') : 'All caught up') + '</h3><p>'
+        + (open.length ? (category[0] === 'missions' ? 'Set or confirm your goal in GOALS, and your next steps toward it land here.' : 'Choose another list to find your next action.') : 'Set a direction or refresh your quests when you are ready for what comes next.') + '</p></div>')
       + '</section></div>';
     const questViews = [
       ['pass', 'PASS', 'Your battle pass: every point comes from real progress on your goals. Tiers give titles and frames only, never tools.'],
-      ['available', 'NOW', 'Your next move, open work, and station quests.'],
+      ['available', 'NEXT STEPS', 'Your next steps toward your goal. Station setup and questions about you are their own lists.'],
       ['goals', 'GOALS', 'Define what you want to achieve long term, then choose a goal to focus on. Its plan breaks the goal into smaller steps.'],
       ['progress', 'PROGRESS', 'Your recorded progress across all goals: planned steps, tracked metrics, and earned achievements.'],
-      ['completed', 'HISTORY', 'Your goals, results, reflections, and changes of direction.']
+      ['completed', 'TROPHIES', 'What you actually got done: every finished quest with its proof, and the chapters of your journey.']
     ];
     body.classList.add('quests-content');
     /* LAZY PANES (the render contract): an open builds only the view on screen. A view is built the first time its tab is
@@ -12105,9 +12285,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + pane('available', '', () => questBriefingHtml() + proposalsHtml + filtersHtml + journalHtml
         + (deferred.length ? '<details class="q-deferred"><summary>Saved for later / blocked (' + deferred.length + ')</summary><div class="gx-tros q-grid">' + deferred.map(tro).join('') + '</div></details>' : '')
         + (otherGoals.length ? '<details class="q-other-goals"><summary>Other goals (' + otherGoals.length + ')</summary><div class="gx-tros q-grid">' + otherGoals.map(tro).join('') + '</div></details>' : ''))
-      + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + '<details class="q-refresh-options"><summary>Quest suggestions <span class="q-section-note">Direction &amp; refresh</span></summary>' + questRefreshHtml() + '</details>')
+      + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + (() => {
+        // The "Quest suggestions" fold. Closed by default; a PAUSED refresh opens it and says so on the fold itself,
+        // because a stopped engine folded shut is the silent failure this card exists to prevent.
+        const inner = questRefreshHtml();   // syncs the store first, so the paused read below is this render's
+        const qs = (typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status) ? QuestRefreshStore.status() : null;
+        const paused = !!(qs && qs.paused);
+        return '<details class="q-refresh-options"' + (paused ? ' open' : '') + '><summary>Quest suggestions '
+          + (paused ? '<span class="q-section-note q-paused-note">Paused &mdash; needs you</span>' : '<span class="q-section-note">Direction &amp; refresh</span>')
+          + '</summary>' + inner + '</details>';
+      })())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
-      + pane('completed', 'q-journal-history', () => journeyChaptersHtml() + '<div class="gx-tros q-grid q-done">' + (done.map(tro).join('') || '<div class="q-journal-empty"><h3>No completed quests yet</h3><p>Finished quests and their results will appear here.</p></div>') + '</div>')
+      + pane('completed', 'q-journal-history', () => {
+        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own fold below (moved, never dropped).
+        const won = done.filter(categories[0][2]), setup = done.filter(q => !categories[0][2](q));
+        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
+          + (setup.length ? '<details class="q-setup-done"><summary>Station setup done (' + setup.length + ')</summary><div class="gx-tros q-grid q-done">' + setup.map(tro).join('') + '</div></details>' : '')
+          + journeyChaptersHtml();
+      })
       + '</div>';
     // Stable field identities keep a background refresh from transplanting a draft into another chapter.
     body.querySelectorAll('.q-life-goal input, .q-life-goal textarea, .q-life-report textarea, .q-metric input, .q-metric-create input').forEach(el => {
@@ -12521,6 +12716,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (QSS && QSS.dismiss && QSS.dismiss(q));
         if (took) { sfx('click'); rerender('quests', false); }
       };
+      // quest plan Phase 5: a ledger quest's ✕ opens its WHY strip instead of a bare confirm — the answer IS the confirm
+      const whyStrip = Array.from(body.querySelectorAll('.q-why-not')).find(el => el.dataset.qid === b.dataset.qid);
+      if (whyStrip) {
+        b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); whyStrip.hidden = !whyStrip.hidden; sfx('click'); });
+        whyStrip.querySelectorAll('.q-why').forEach(w => w.addEventListener('click', async ev => {
+          ev.stopPropagation();
+          if (!QLS) return;
+          whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = true; });
+          const reason = w.dataset.reason;
+          // NOT NOW is not a dismissal: the quest is saved for tomorrow (the existing disposition), never denylisted
+          const r = reason === 'not_now' ? (QLS.disposition ? await QLS.disposition(b.dataset.qid, 'later', '') : null)
+            : (QLS.dismiss ? await QLS.dismiss(b.dataset.qid, reason) : null);
+          if (r && r.ok) { sfx('click'); notify(reason === 'not_now' ? 'saved for tomorrow' : '◆ noted — the next suggestions take that into account', 'good'); }
+          else { whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = false; }); notify('could not record that', 'bad'); }
+          rerender('quests', false);
+        }));
+        return;
+      }
       if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) {
         // arming shouldn't bubble to the tile; keep restLabel = the ✕ glyph so disarm restores it.
         b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); });
@@ -12622,7 +12835,39 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       rerender('quests', false);
     }); };
     wireVerdict(nsYes, 'confirm', 'gold');
-    wireVerdict(nsNo, 'decline', 'warn');
+    wireVerdict(body.querySelector('.q-ns-drop'), 'decline', 'warn');
+    // "Not quite" opens the own-words box (prefilled with the guess) instead of only rejecting it (quest plan Phase 2)
+    const ownBox = body.querySelector('.q-ns-own');
+    const nsChange = body.querySelector('.q-ns-change');
+    if (nsChange && ownBox) nsChange.addEventListener('click', ev => {
+      ev.stopPropagation();
+      ownBox.hidden = !ownBox.hidden;
+      const inp = ownBox.querySelector('.q-ns-goal');
+      if (inp && !ownBox.hidden) { inp.focus(); try { inp.select(); } catch (_) {} }
+    });
+    if (nsNo && ownBox) nsNo.addEventListener('click', ev => {
+      ev.stopPropagation();
+      ownBox.hidden = false;
+      const inp = ownBox.querySelector('.q-ns-goal');
+      if (inp) { inp.focus(); try { inp.select(); } catch (_) {} }
+    });
+    const nsSave = body.querySelector('.q-ns-save');
+    if (nsSave) {
+      const inp = body.querySelector('.q-ns-goal');
+      const save = async ev => {
+        if (ev) ev.stopPropagation();
+        if (typeof QuestRefreshStore === 'undefined' || !QuestRefreshStore.setGoal || !inp) return;
+        const text = String(inp.value || '').trim();
+        if (text.length < 4) { notify('say the goal in a few words', 'warn'); inp.focus(); return; }
+        nsSave.disabled = true;
+        const r = await QuestRefreshStore.setGoal(text);
+        if (r && r.ok) { sfx('click'); notify(r.started ? '◆ goal saved — planning your quests toward it now' : '◆ goal saved — ' + (r.error || 'quests will steer by it'), 'gold'); }
+        else { nsSave.disabled = false; notify('could not save the goal: ' + ((r && r.error) || 'unavailable'), 'bad'); }
+        // no repaint here: setGoal's refetch pokes the log when the north star it shows actually moved (ratchet law)
+      };
+      nsSave.addEventListener('click', save);
+      if (inp) inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); save(ev); } });
+    }
   }
 
   /* ============== lifecycle ============== */

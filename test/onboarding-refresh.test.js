@@ -123,22 +123,24 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert.equal(deep.prompts.filter(p => /^question \d/.test(p.lines[0].text)).length, 3, 'deep path cannot exceed three follow-ups');
   assert(deep.calls.some(c => c.includes('A playable prototype.')), 'final answer reaches the synthesis');
   /* USER-STUDY LOOP — the confirmed mission is drafted into steps while the cadence beat is asked, then offered. */
-  const pathRun = async (pathAnswer, enabled, readAnswers) => {
+  const pathRun = async (pathAnswer, enabled, readAnswers, more, tail) => {
     const confirmed = [], declined = [], proposedFor = [];
     const mission = 'Help choose and build useful features.';
     // a REAL-shaped dossier: upsert appends + trims + caps at 280, and an OLDER identical belief already exists
     const goals = [{ id: 'cd_old', text: mission }];
     const extra = {
       Goals: require('../frontend/app/goals.js'),
-      DossierStore: { upsert(dim, b) { if (dim === 'goals') goals.push({ id: 'cd_' + (goals.length + 1), text: String(b.text).trim().slice(0, 280) }); }, beliefs: dim => dim === 'goals' ? goals.slice() : [] },
+      DossierStore: { upsert(dim, b) { if (dim === 'goals') goals.push({ id: 'cd_' + (goals.length + 1), text: String(b.text).trim().slice(0, 280), weight: b.weight }); }, beliefs: dim => dim === 'goals' ? goals.slice() : [] },
       AutonomyStore: { async applyPreset() { return { ok: true }; }, summary: () => ({ enabled }) },
       GoalStore: {
         proposeDecomposition: async b => { proposedFor.push(b && b.id); return { belief: b, texts: ['Shortlist three features', 'Prototype the best one', 'Ship it to five users'] }; },
         confirm: (b, texts) => { confirmed.push([b.id, texts]); return { id: 'g1' }; },
-        declineDecomposition: b => declined.push(b.id)
-      }
+        declineDecomposition: b => declined.push(b.id),
+        activeGoal: () => confirmed.length ? { id: 'g1' } : null
+      },
+      ...(more || {})
     };
-    const r = await quickRun([{value:'loose'}, {value:'I want help deciding what to build.'}, {value:'My station onboarding.'}].concat(readAnswers || [{value:'yes'}], [{value:'suggest'}, pathAnswer]), null, false, mind, [], extra);
+    const r = await quickRun([{value:'loose'}, {value:'I want help deciding what to build.'}, {value:'My station onboarding.'}].concat(readAnswers || [{value:'yes'}], [{value:'suggest'}, pathAnswer], tail || []), null, false, mind, [], extra);
     return Object.assign(r, { confirmed, declined, proposedFor, goals });
   };
   const yes = await pathRun({ value: 'confirm' }, true);
@@ -159,6 +161,23 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const long = await pathRun({ value: 'confirm' }, true, [{ value: 'adjust' }, { value: longMission }]);
   assert.ok(longMission.length > 280, 'precondition: the mission is longer than a belief can hold');
   assert.equal(long.confirmed.length, 1, 'a mission longer than 280 chars (the dossier caps it) still gets its path offered and saved');
+  /* THE GOAL, IN YOUR OWN WORDS (quest plan Phase 2, 2026-11-23): a meeting that ends with no confirmed path ends on the
+     goal itself — editable text prefilled with what they said, saved as the one goal record — and a confirmed path asks nothing. */
+  const savedGoals = [];
+  const QRS = { QuestRefreshStore: { async setGoal(t) { savedGoals.push(t); return { ok: true, started: true }; } } };
+  const own = await pathRun({ value: 'other', skip: true }, true, null, QRS, [{ custom: true, value: 'Ship one feature five users love' }]);
+  const goalPrompt = own.prompts.find(p => p.submitLabel === 'That’s my goal →');
+  assert.ok(goalPrompt, 'with no confirmed path the meeting ends on the goal');
+  assert.equal(goalPrompt.customFirst, true, 'as editable text, never a yes/no');
+  assert.equal(goalPrompt.customValue, 'Help choose and build useful features.', 'prefilled with the mission they just confirmed');
+  assert.deepEqual(savedGoals, ['Ship one feature five users love'], 'their own words are what gets saved');
+  assert.ok(own.said.some(t => /started planning your first quests/.test(t)), 'and it says planning started only because the station said so');
+  assert.equal(own.taught, 1, 'the meeting still hands off once');
+  savedGoals.length = 0;
+  const pathed = await pathRun({ value: 'confirm' }, true, null, QRS);
+  assert.ok(!pathed.prompts.some(p => p.submitLabel === 'That’s my goal →') && !savedGoals.length, 'a confirmed path already is the goal: nothing more is asked');
+  const later = await pathRun({ value: 'other', skip: true }, true, null, QRS, [{ value: '', skip: true }]);
+  assert.ok(!savedGoals.length && later.said.some(t => /set it any time in QUESTS/.test(t)), 'not now saves nothing and says where to set it');
   const noGoalStore = await quickRun([{value:'loose'}, {value:'I want help deciding what to build.'}, {value:'My station onboarding.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
   assert.ok(!noGoalStore.prompts.some(p => p.customLabel === 'edit the steps'), 'without a goal store the meeting is unchanged');
   console.log('onboarding-refresh: OK (quick setup, exact answers, posture, deferred profile, cancellation, first path)');

@@ -202,7 +202,7 @@ put('neutral', 'the scout and discovery pick what to look at; anything they fetc
 put('neutral', 'outputs, quests and widgets: the owner\'s own deliverables and dashboard', [ex('/api/deliverables/cleanup-preview'),
   ex('/api/deliverables/cleanup'), ex('/api/deliverables/cleanup-undo'), ex('/api/deliverables/clear'), ex('/api/deliverables/clear-undo'),
   ex('/api/quests/mint'), ex('/api/quests/update'), ex('/api/quests/confirm'), ex('/api/quests/dismiss'), ex('/api/quests/disposition'),
-  ex('/api/quests/report'), ex('/api/quests/refresh/run'), ex('/api/quests/refresh/northstar'), ex('/api/widgets/configure'),
+  ex('/api/quests/report'), ex('/api/quests/refresh/run'), ex('/api/quests/refresh/northstar'), ex('/api/quests/refresh/goal'), ex('/api/widgets/configure'),
   ex('/api/widgets/request')]);
 put('neutral', '3D props in the room', [ex('/api/userprops/generate'), ex('/api/userprops/preview'), ex('/api/userprops/scale'),
   ex('/api/userprops/side')]);

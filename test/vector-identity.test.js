@@ -217,7 +217,7 @@ A.ok(/#crew-search-close \{[^}]*border-radius: 50%/.test(css), 'the crew finder 
 const rawCss = read('frontend/css/vector.css');
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
 const cut = (title) => { const at = rawCss.indexOf(title); return at < 0 ? -1 : rawCss.lastIndexOf('/*', at); };
-const baseAt = cut('23 · THE BLACK CHASSIS'), bAt = cut('24 · VARIATION B'), pAt = cut('25 · THE PERFECTED VECTOR'), fAt = cut('26 · THE FIT'), hAt = cut('27 · THE HEADS'), nAt = cut('28 · THE PANELS'), iAt = cut('29 · THE INSIDES'), cAt = cut('30 · THE CARDS'), lAt = cut('31 · THE REST'), xAt = cut('32 · THE FORMAT'), tAt = cut('33 · THE FIRST TEST'), sAt = cut('34 · THE SECOND TEST'), crewAt = cut('35 · THE CREW LENS'), popAt = cut('36 · THE PIECES THAT POP UP');
+const baseAt = cut('23 · THE BLACK CHASSIS'), bAt = cut('24 · VARIATION B'), pAt = cut('25 · THE PERFECTED VECTOR'), fAt = cut('26 · THE FIT'), hAt = cut('27 · THE HEADS'), nAt = cut('28 · THE PANELS'), iAt = cut('29 · THE INSIDES'), cAt = cut('30 · THE CARDS'), lAt = cut('31 · THE REST'), xAt = cut('32 · THE FORMAT'), tAt = cut('33 · THE FIRST TEST'), sAt = cut('34 · THE SECOND TEST'), crewAt = cut('35 · THE CREW LENS'), popAt = cut('36 · THE PIECES THAT POP UP'), retAt = cut('39 · THE RETURN');
 A.ok(baseAt > 0 && bAt > baseAt && pAt > bAt && fAt > pAt && hAt > fAt && nAt > hAt && iAt > nAt && cAt > iAt && lAt > cAt && xAt > lAt && tAt > xAt && sAt > tAt && crewAt > sAt && popAt > crewAt,
   'vector.css carries the black chassis, variation B, the perfected VECTOR, the fit pass, the heads, the panels, the insides, the cards, the rest, the format and the first test’s fixes as sections 23 to 33 in that order');
 const cssA = strip(rawCss.slice(0, baseAt));
@@ -234,7 +234,8 @@ const cssX = strip(rawCss.slice(xAt, tAt));
 const cssT = strip(rawCss.slice(tAt, sAt));
 const cssS = strip(rawCss.slice(sAt, crewAt));
 const cssK = strip(rawCss.slice(crewAt, popAt));
-const cssPop = strip(rawCss.slice(popAt));
+const cssPop = strip(rawCss.slice(popAt, retAt > popAt ? retAt : undefined));
+const cssRet = retAt > popAt ? strip(rawCss.slice(retAt)) : '';
 // an at-rule's own prelude (@container ... {) is not a selector: drop it, and its closing brace leaves an empty chunk
 const selsOf = (t) => t.replace(/@[a-z-]+[^{};]*\{/g, '').split('}').map(r => r.slice(0, Math.max(0, r.indexOf('{')))).filter(x => x.trim()).flatMap(x => x.split(/,\n/)).map(x => x.trim());
 // a selector list can also run on ONE line, so the line-start check alone is not enough: every root in a section must carry its gate
@@ -1250,4 +1251,34 @@ for (const dir of ['frontend/app', 'frontend/js']) for (const f of fs.readdirSyn
 A.ok(hung.length >= 20, 'the sweep still finds the pieces scripts hang on the page (' + hung.length + ')');
 A.eq(hung.filter(h => !h.toks.some(t => namedByLook(t) || NOT_A_PANEL[t])).map(h => h.at + ' ' + h.toks.join('.')).join(' | '), '',
   'every piece a script hangs on <body> is named by the look, or listed in NOT_A_PANEL with its reason');
+// ---- section 39 · THE RETURN (Andrew 2026-11-22, on RESUME: "starnet needs a UI update for this resume screen and anywhere else that
+// hasnt been updated"). Section 13 dressed the full screens on the first day and nothing came back to them: RESUME and the four
+// gates a returning Commander can land on take the device's materials here ----
+A.ok(retAt > popAt && cssRet.length > 0, 'the return is its own section, after the pop-up pieces');
+const selsRet = selsOf(cssRet);
+const FULL = ['#screen-connect', '#screen-future', '#screen-recovery', '#screen-unreachable', '#screen-lineage'];
+A.ok(selsRet.length >= 30, 'the return is a whole pass (' + selsRet.length + ' selectors)');
+A.eq(selsRet.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
+A.eq(selsRet.filter(x => !FULL.some(f => x.includes(f))).join(' | '), '', 'and each is about a full screen, by id: nothing inside the station is restyled from here');
+A.eq(stray(cssRet, ':not(.vx-b)').join(' | '), '', 'none slips its scope inside a one-line list');
+A.ok(!/\[class/.test(cssRet) && !/@/.test(cssRet) && !/[;{\s]filter:\s/.test(cssRet) && !/#stage-wrap/.test(cssRet) && !/animation|transition|font-family/.test(cssRet),
+  'no [class] selector, no at-rule, no filter, no motion, no typeface, nothing under #stage-wrap');
+A.ok(!/content: '[^']/.test(cssRet), 'it writes no word: every title, notice and key keeps the module’s own copy');
+A.eq((cssRet.match(/!important/g) || []).length, 2, 'only the two key radii need !important (section 13’s square-cut rule out-ranks any class on these screens)');
+const lastRet = (frag) => (cssRet.match(new RegExp('[^{}]*' + frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^{]*\\{[^}]*\\}', 'g')) || []).pop() || '';
+A.ok(/display: flex/.test(lastRet('#screen-lineage) .ov-panel {')) && /height: auto/.test(lastRet('#screen-lineage) .ov-panel {')) && /justify-content: center/.test(lastRet('#screen-lineage).active {')),
+  'a gate is one centred screen sized to what it says: the foot no longer floats mid-panel over an empty tube');
+A.ok(/background: none/.test(lastRet('#screen-lineage) .ov-title-row h2 {')) && !/background: var\(--ph\)/.test(cssRet), 'a gate title is lit type, never the inverted phosphor slab');
+A.ok(/mask: url\('\.\.\/assets\/brand\/starnet-wordmark\.svg'\)/.test(lastRet('.cc-tb-tag {')) && /font-size: 0/.test(lastRet('.cc-tb-tag {')), 'the gate bar carries the wordmark where the inverted STARNET chip sat, the word kept for a reader');
+A.ok(/font-size: 0/.test(lastRet('.ov-panel > .cc-bracket {')), 'the corner nodes print no bracket glyph past themselves');
+A.ok(/content: ''/.test(lastRet('.ov-title-row h2::before {')) && /var\(--vx-node\)/.test(lastRet('.ov-title-row h2::before {')), 'the title mark is a lit square node of the device');
+A.ok(/border-radius: 50%/.test(lastRet('#screen-connect .ov-recovery::before {')) && /var\(--vx-line-mid\)/.test(lastRet('#screen-connect .ov-recovery {')) && !/var\(--gold\)/.test(cssRet),
+  'the RESUME banner is a readout panel with a lamp, not the gold inset');
+A.ok(/display: none/.test(lastRet('#screen-connect.recovery .ov-leadtag {')) && /justify-content: center/.test(lastRet('#screen-connect.recovery .ov-hero {')), 'on RESUME the agent stands in the middle of its bay, and the YOUR FIRST AGENT tag steps aside');
+A.ok(/color: var\(--text\)/.test(lastRet('.codex-signin .hint {')) && /font-size: 15px/.test(lastRet('.codex-signin .hint {')), 'the sign-in card explains itself in readable body type');
+A.ok(/var\(--vx-cap\)/.test(lastRet(':is(.btn, .btn-sm) {')) && /var\(--vx-cap-on\)/.test(lastRet('.btn-xl {')), 'the keys are the device’s glass caps: dark for a plain key, lit for the one that goes on');
+// no title or banner on these screens leads with the block glyph: VT323 does not carry it, so it drew as a blank box in the fallback face
+const idxRet = read('frontend/index.html'), appRet = read('frontend/app/app.js');
+A.ok(!/<h2>▮ (SAVE FROM A NEWER STARNET|YOUR SAVE WAS DAMAGED|STATION DATA UNREACHABLE|PRIOR STATION DATA FOUND)/.test(idxRet), 'the gate titles carry no block glyph');
+A.ok(/title\.textContent = 'RESUME ' \+ nm/.test(appRet) && /banner\.innerHTML = 'RESUMING <b>'/.test(appRet), 'the RESUME title and banner carry no block glyph');
 A.report('vector-identity');
