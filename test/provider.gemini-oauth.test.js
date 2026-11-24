@@ -275,6 +275,15 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     A.eq(accountEmailOf({ access_token: 'ya29.opaque', email: 'me@gmail.com' }), 'me@gmail.com', 'a Google sign-in shows the address read at sign-in');
     A.eq(accountEmailOf({ access_token: 'ya29.opaque' }), '', 'and nothing when it has none');
   }
+  // MERGE 11-23: trunk's R1 (the same account twice adds no usage) knows a Google account by the address read at sign-in
+  {
+    const SA = require('../sidecar/signin-accounts.js');
+    A.eq(SA.identity('gemini-oauth', { access_token: 'ya29.opaque', email: 'Me@Gmail.com' }), 'gemini-oauth|me@gmail.com', 'a Google sign-in is its address');
+    A.eq(SA.identity('gemini-oauth', { access_token: 'ya29.opaque' }), '', 'no address = unknown, never a duplicate of anything');
+    const entries = [{ account: '', hasToken: true, dead: false, identity: 'gemini-oauth|me@gmail.com', evidence: 'verified' }];
+    A.ok(!SA.admit('gemini-oauth', entries, 'gemini-oauth|me@gmail.com', null).ok, 'adding the same Google account again is refused');
+    A.ok(SA.admit('gemini-oauth', entries, 'gemini-oauth|other@gmail.com', null).ok, 'a different Google account is admitted');
+  }
   // REVIEW 11-23 #6: a dead token at the Code Assist project setup routes to the GEMINI (GOOGLE) re-sign-in door
   {
     const FE = require('../frontend/app/friendlyerror.js');
