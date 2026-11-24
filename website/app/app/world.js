@@ -759,15 +759,23 @@ const World = (() => {
      they cover this exact floor); the rebake that start() runs takes it only for THIS station at THIS edit revision, and
      the offer dies with that first frame either way. */
   let handedBake = null;
+  /* THE FLOOR IS BAKED ONCE ON OPEN (2026-11-23, a user: "every time I go on it it doesn't respond for like 10 seconds").
+     init() re-bakes when the texture pack lands, for a floor painted before its art arrived. On a warm open the pack has
+     landed before the first bake, and its callback still ran right after it: a 13-agent station baked twice in one task,
+     1.9 s then 1.6 s, the second painting the same pixels as the first (base, light and interior hashes equal). A bake
+     records whether the pack was on when it painted; the callback re-bakes only a floor that was painted without it.
+     A floor BUILD MODE handed back is not this function's bake, so it counts as painted without. */
+  let bakedWithArt = false;
   function rebake() {
     if (buildHoldsFloor()) { bakeDirty = true; return; }
     if (geoDirty || !geo) rederive();
     if (!geo) return;
     const handed = handedBake; handedBake = null;
-    cache = handed && handed.station === station && handed.seq === station.getSeq() && handed.bake.W === geo.W && handed.bake.H === geo.H &&
-      handed.bake.origin && geo.origin && handed.bake.origin.tx === geo.origin.tx && handed.bake.origin.ty === geo.origin.ty
-      ? handed.bake : StationBake.bake(geo);
+    const taken = !!(handed && handed.station === station && handed.seq === station.getSeq() && handed.bake.W === geo.W && handed.bake.H === geo.H &&
+      handed.bake.origin && geo.origin && handed.bake.origin.tx === geo.origin.tx && handed.bake.origin.ty === geo.origin.ty);
+    cache = taken ? handed.bake : StationBake.bake(geo);
     bakedAnchorKey = fixtureAnchorKey(geo);
+    bakedWithArt = !taken && typeof IndustrialTextures !== 'undefined' && IndustrialTextures.enabled();
     for (const d of cache.doorOccluders || []) {
       if (d.image.addEventListener) d.image.addEventListener('contextlost', () => { bakeDirty = true; });
     }
@@ -1574,7 +1582,8 @@ const World = (() => {
         // Keep the shipped v0.11.2 PHOSPHOR treatment for these PNG props too.
         // Asset readiness must not reduce static, film, scanlines or curvature.
         refreshWorkstationSeats();
-        bakeDirty = true; redrawNow();
+        if (!bakedWithArt) bakeDirty = true;   // a floor baked after the pack landed already shows it (rebake)
+        redrawNow();
       }
     });
     window.addEventListener('resize', resize);
