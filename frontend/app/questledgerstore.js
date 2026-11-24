@@ -72,10 +72,18 @@ const QuestLedgerStore = (() => {
 
   // rebuild the cache from a fetched ledger: drop dismissed (they never render), keep open + done (a done quest
   // must stay so QuestState.fold sees its open→done edge and celebrates it for free).
+  // A changed ledger repaints an OPEN quest log as a data poke (StationUI.invalidate: no blink, typed fields kept):
+  // a handed quest's run binding, the agent's report when that run ends, a stall — the Commander is looking at
+  // that card, so it must not wait for a tab switch (quest plan Phase 4, found live 2026-11-23).
+  let lastSig = null;
   function apply(records) {
     const arr = Array.isArray(records) ? records : [];
     cache = arr.filter(r => r && r.id && r.status !== 'dismissed').map(shape);
+    const sig = JSON.stringify(cache);
+    const changed = lastSig !== null && sig !== lastSig;
+    lastSig = sig;
     detectNewQuests();
+    if (changed && typeof StationUI !== 'undefined' && StationUI.invalidate) { try { StationUI.invalidate('quests'); } catch (_) {} }
   }
 
   // §E surfacing: a newly-APPEARED open quest (a mint the agent just committed) must be SEEN without opening the
@@ -207,7 +215,7 @@ const QuestLedgerStore = (() => {
   // seededOnce resets so the incoming ledger seeds the new-quest baseline silently (no toast-storm on enter).
   function init() { cache = []; lastFetch = 0; notified.clear(); seenOpen.clear(); seededOnce = false; refetch(); }
   // a fresh Commander inherits no ledger cache (mirrors the sibling stores' reset).
-  function reset() { cache = []; lastFetch = 0; notified.clear(); seenOpen.clear(); seededOnce = false; }
+  function reset() { cache = []; lastFetch = 0; notified.clear(); seenOpen.clear(); seededOnce = false; lastSig = null; }
 
   return { init, sync, quests, pendingAttests, confirm, dismiss, disposition, report, paused, reset, _shape: shape, _apply: apply, _seededOnce: () => seededOnce };
 })();

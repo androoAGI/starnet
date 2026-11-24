@@ -106,7 +106,10 @@ A.ok(/Chat\.prefill\(/.test(station.slice(station.indexOf('function questOpenSes
   // quest plan Phase 4: a handed ledger quest's run carries its id (the sidecar binds and settles it), and the HAND button
   // is disabled while the server says a run holds it — so a re-hand in the same session can never double-send
   A.ok(/Chat\.send\(ask, handed \? \{ questId: q\.id \} : undefined\)/.test(qos), 'a handed quest\'s run carries the quest id');
-  A.ok(/HAND TO ' \+ questAgentName\(q\)/.test(station) && /\(handTo && q\.runId \? ' disabled' : ''\)/.test(station), 'the hand-off names the agent and is disabled while a run holds the quest'); }
+  A.ok(/HAND TO ' \+ questAgentName\(q\)/.test(station) && /const handBusy = handTo && \(q\.runId \|\| q\.attest\);/.test(station) && /\(handBusy \? ' disabled' : ''\)/.test(station),
+    'the hand-off names the agent and is disabled while a run holds the quest OR its report waits for the Commander (found live 11-23)');
+  A.ok(/q\.attest \? 'Your agent reported back: confirm it or say not yet'/.test(station) && !/it settles the quest when it ends/.test(station),
+    'the HAND TO tip never says the run settles the quest: its report waits for the Commander'); }
 A.ok(/q\.agentId && String\(q\.agentId\)/.test(station), 'a ledger quest binds its OWN agent; agent-less kinds fall to the hero');
 A.ok(/q\.id === 'st:crew'/.test(stationFns) && /return 'recruit'/.test(stationFns), 'the recruit quest routes to Recruitment Bay, never Refit');
 A.ok(/App\.openSummonBay/.test(station.slice(station.indexOf("body.querySelectorAll('.q-go')"), station.indexOf("body.querySelectorAll('.q-attest-yes')"))), 'the recruit destination opens the real Recruitment Bay surface');

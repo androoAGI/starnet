@@ -93,4 +93,24 @@ A.eq(QLS.quests().length, 0, '…and clears the cache to empty');
   QLS.reset();
 }
 
+/* ---------- quest plan Phase 4 (found live 2026-11-23): a CHANGED ledger repaints an open quest log as a data poke.
+   A handed quest's run binding, then the agent's report when that run ends, must show on the card the Commander is
+   looking at — not wait for a tab switch. The first fetch and an unchanged refetch never poke. ---------- */
+{
+  const pokes = [];
+  global.StationUI = { invalidate: k => pokes.push(k), notify: () => {} };
+  QLS.reset();
+  const handed = { id: 'q:7', status: 'open', kind: 'generated', title: 'Cut the trailer', executionMode: 'agent', contract: { type: 'attest', key: '' } };
+  QLS._apply([handed]);
+  A.eq(pokes.length, 0, 'the first fetch is the baseline: no repaint poke');
+  QLS._apply([handed]);
+  A.eq(pokes.length, 0, 'an unchanged refetch never pokes the log');
+  QLS._apply([Object.assign({}, handed, { runId: 'run-1' })]);
+  A.eq(pokes, ['quests'], 'the hand-off run binding the quest pokes the open log');
+  QLS._apply([Object.assign({}, handed, { attest: { agentId: 'agent', evidence: 'Your agent reports: cut.', at: 5, confirmed: null } })]);
+  A.eq(pokes, ['quests', 'quests'], 'the run ending with the agent\'s report pokes it again (the confirm shows at once)');
+  delete global.StationUI;
+  QLS.reset();
+}
+
 A.report('questledgerstore.test');
