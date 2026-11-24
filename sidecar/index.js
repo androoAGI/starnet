@@ -29166,7 +29166,7 @@ async function runOnceCore(o) {
     try { ledger.record({ runId, agentId, turns: finalTurns, usd: finalUsd, tokens: finalTokens, cachedTokens: finalCachedTokens, model: finalModel, billingClass: rowBillingClass, unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, ...generationFields(result), reasoningEffort: effortRan() }); } catch (_) {}
     // the shared PER RUN pool takes this run's final spend before the run that started it reads the result (d3a76db3)
     spendPool.settle(runId, runUnmetered ? 0 : finalUsd);
-    if (typeof spendPool.signinSettle === 'function') { try { spendPool.signinSettle(runId); } catch (_) {} }   // a reservation a thrown run left
+    if (typeof spendPool.signinSettle === 'function') { try { spendPool.signinSettle(runId); } catch (e) { failNote('run.signin-settle', e); } }   // a reservation a thrown run left
     // managed-credit SETTLE: reconcile the reservation to the real spend — refund the unused headroom to the
     // account (billing.js caps finalUsd at the reservation). Inert/no-op unless this run actually reserved credit.
     // no result = the run THREW before its loop returned (bug 812c3bfb): it is settled as an error, never a finished run
