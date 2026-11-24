@@ -1453,9 +1453,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const rows = [];
       // A BOX THE COMMANDER OPENED STAYS OPEN (integration audit 11-24): a builder emits such a box `hidden` and a click
       // un-hides it, so a background repaint folded it shut while they typed in it (CHANGE MY GOAL, a quest's "why not?"
-      // strip). A box marked data-keep-open that is open now is re-opened in the rebuilt body, before focus is restored.
+      // strip). A box the builder names (data-reveal) and a click opened (data-reveal-open) is re-opened in the rebuilt body, before
+      // focus is restored. A box that is open because the builder drew it open carries nothing: the next build decides.
       rows.reveal = [];
-      for (const el of body.querySelectorAll('[data-keep-open]')) { if (!el.hidden) rows.reveal.push(el.getAttribute('data-keep-open')); }
+      for (const el of body.querySelectorAll('[data-reveal][data-reveal-open]')) { if (!el.hidden) rows.reveal.push(el.getAttribute('data-reveal')); }
       const ae = document.activeElement;
       for (const el of body.querySelectorAll('input, textarea, select')) {
         const isCheck = el.type === 'checkbox' || el.type === 'radio';
@@ -1471,7 +1472,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     const restoreForms = (rows) => {
       if (rows.reveal && rows.reveal.length) {
-        for (const el of body.querySelectorAll('[data-keep-open]')) { if (el.hidden && rows.reveal.indexOf(el.getAttribute('data-keep-open')) >= 0) el.hidden = false; }
+        for (const el of body.querySelectorAll('[data-reveal]')) { if (rows.reveal.indexOf(el.getAttribute('data-reveal')) >= 0) { el.hidden = false; el.setAttribute('data-reveal-open', '1'); } }
       }
       for (const r of rows) {
         let el = null;
@@ -11699,7 +11700,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // the own-words goal box (quest plan Phase 2): hidden behind "Not quite" on a guess, open when no goal exists yet
   function goalBoxHtml(value, behindGuess, folded) {
-    return '<div class="q-ns-own" data-keep-open="quest-goal"' + (behindGuess || folded ? ' hidden' : '') + '>'
+    return '<div class="q-ns-own" data-reveal="quest-goal"' + (behindGuess || folded ? ' hidden' : '') + '>'
       + '<input class="q-ns-goal" maxlength="280" aria-label="Your goal, in your own words" placeholder="the goal, in your own words…" value="' + esc(value || '') + '">'
       + '<div class="consent-btns q-mt"><button class="consent-btn q-ns-save">SAVE MY GOAL</button>'
       + (behindGuess ? '<button class="consent-btn deny q-ns-drop">DROP THE GUESS</button>' : '') + '</div></div>';
@@ -12205,7 +12206,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + (dis ? '<button class="q-dismiss" data-qid="' + esc(q.id) + '" title="Dismiss — the station will never raise this again">&#10005;</button>' : '')
         + '</div>'
         // quest plan Phase 5: a ledger quest's ✕ asks WHY (one tap = the answer); the reason reaches every later refresh
-        + (dis && q.kind === 'ledger' ? '<div class="q-why-not" data-qid="' + esc(q.id) + '" data-keep-open="quest-why:' + esc(q.id) + '" hidden><span class="sub">Why not? The station learns from your answer.</span><div class="consent-btns">'
+        + (dis && q.kind === 'ledger' ? '<div class="q-why-not" data-qid="' + esc(q.id) + '" data-reveal="quest-why:' + esc(q.id) + '" hidden><span class="sub">Why not? The station learns from your answer.</span><div class="consent-btns">'
           + '<button class="consent-btn deny q-why" data-reason="wrong_direction">WRONG DIRECTION</button>'
           + '<button class="consent-btn q-why" data-reason="too_big">TOO BIG</button>'
           + '<button class="consent-btn q-why" data-reason="already_done">ALREADY DONE</button>'
@@ -12738,12 +12739,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // quest plan Phase 5: a ledger quest's ✕ opens its WHY strip instead of a bare confirm — the answer IS the confirm
       const whyStrip = Array.from(body.querySelectorAll('.q-why-not')).find(el => el.dataset.qid === b.dataset.qid);
       if (whyStrip) {
-        b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); whyStrip.hidden = !whyStrip.hidden; sfx('click'); });
+        b.addEventListener('click', ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); whyStrip.hidden = !whyStrip.hidden; if (whyStrip.hidden) whyStrip.removeAttribute('data-reveal-open'); else whyStrip.setAttribute('data-reveal-open', '1'); sfx('click'); });
         whyStrip.querySelectorAll('.q-why').forEach(w => w.addEventListener('click', async ev => {
           ev.stopPropagation();
           if (!QLS) return;
           whyStrip.querySelectorAll('.q-why').forEach(x => { x.disabled = true; });
-          whyStrip.removeAttribute('data-keep-open');   // answered: the strip folds with the repaint below
+          whyStrip.removeAttribute('data-reveal-open');   // answered: the strip folds with the repaint below
           const reason = w.dataset.reason;
           // NOT NOW is not a dismissal: the quest is saved for tomorrow (the existing disposition), never denylisted
           const r = reason === 'not_now' ? (QLS.disposition ? await QLS.disposition(b.dataset.qid, 'later', '') : null)
@@ -12849,7 +12850,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ev.stopPropagation();
       if (typeof QuestRefreshStore === 'undefined' || !QuestRefreshStore.verdict) return;
       btn.disabled = true;
-      const openBox = body.querySelector('.q-ns-own'); if (openBox) openBox.removeAttribute('data-keep-open');   // a verdict answers the guess: the own-words box folds with it
+      const openBox = body.querySelector('.q-ns-own'); if (openBox) openBox.removeAttribute('data-reveal-open');   // a verdict answers the guess: the own-words box folds with it
       const r = await QuestRefreshStore.verdict(decision);
       if (r && r.ok) { sfx('click'); notify(decision === 'confirm' ? '◆ north star confirmed — quests will steer by it' : '↩ got it — the station will re-read your direction', tone); }
       else { btn.disabled = false; notify('could not record that', 'bad'); }
@@ -12863,12 +12864,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (nsChange && ownBox) nsChange.addEventListener('click', ev => {
       ev.stopPropagation();
       ownBox.hidden = !ownBox.hidden;
+      if (ownBox.hidden) ownBox.removeAttribute('data-reveal-open'); else ownBox.setAttribute('data-reveal-open', '1');   // the Commander opened it: it stays open through a background repaint
       const inp = ownBox.querySelector('.q-ns-goal');
       if (inp && !ownBox.hidden) { inp.focus(); try { inp.select(); } catch (_) {} }
     });
     if (nsNo && ownBox) nsNo.addEventListener('click', ev => {
       ev.stopPropagation();
-      ownBox.hidden = false;
+      ownBox.hidden = false; ownBox.setAttribute('data-reveal-open', '1');
       const inp = ownBox.querySelector('.q-ns-goal');
       if (inp) { inp.focus(); try { inp.select(); } catch (_) {} }
     });
@@ -12882,13 +12884,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (text.length < 4) { notify('say the goal in a few words', 'warn'); inp.focus(); return; }
         nsSave.disabled = true;
         const savedBox = inp.closest('.q-ns-own');
-        if (savedBox) savedBox.removeAttribute('data-keep-open');   // a saved goal folds its box: the repaint setGoal causes must not re-open it
+        if (savedBox) savedBox.removeAttribute('data-reveal-open');   // a saved goal folds its box: the repaint setGoal causes must not re-open it
         const r = await QuestRefreshStore.setGoal(text);
         if (r && r.ok) { sfx('click'); notify(r.started ? '◆ goal saved — planning your quests toward it now' : '◆ goal saved — ' + (r.error || 'quests will steer by it'), 'gold'); }
         else {
           nsSave.disabled = false; notify('could not save the goal: ' + ((r && r.error) || 'unavailable'), 'bad');
           const liveBox = body.querySelector('.q-ns-own');   // not saved: what they typed stays in view, also across a repaint that landed meanwhile
-          if (liveBox) { liveBox.setAttribute('data-keep-open', 'quest-goal'); liveBox.hidden = false; }
+          if (liveBox) { liveBox.setAttribute('data-reveal-open', '1'); liveBox.hidden = false; }
         }
         // no repaint here: setGoal's refetch pokes the log when the north star it shows actually moved (ratchet law)
       };
