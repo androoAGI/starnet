@@ -74,10 +74,11 @@ const BRAINS = [
   { id: 'claude-cli', label: 'Claude — sign in through Claude Code', flow: 'claude' },
   { id: 'grok', label: 'Grok — sign in with your X account', flow: 'device', path: 'grok' },
   { id: 'kimi', label: 'Kimi — sign in with your Kimi account', flow: 'device', path: 'kimi' },
+  { id: 'gemini-oauth', label: 'Gemini — sign in with your Google account', flow: 'device', path: 'gemini-oauth' },
   { id: 'starnet', label: 'StarNet credits — link your StarNet account', flow: 'credits' },
   { id: 'ollama', label: 'Ollama — free, runs on this computer', flow: 'local' }
 ];
-const BRAIN_NAME = { codex: 'ChatGPT', 'claude-cli': 'Claude', grok: 'Grok', kimi: 'Kimi', starnet: 'StarNet credits', ollama: 'Ollama' };
+const BRAIN_NAME = { codex: 'ChatGPT', 'claude-cli': 'Claude', grok: 'Grok', kimi: 'Kimi', 'gemini-oauth': 'Google', starnet: 'StarNet credits', ollama: 'Ollama' };
 
 function makeAwakening(deps) {
   const st = deps.st, io = deps.io, M = deps.mods;
@@ -331,9 +332,11 @@ function makeAwakening(deps) {
     }
     if (b.flow === 'device') {
       const s = await st.post('/api/auth/' + b.path + '/start', {}, 20000);
-      if (!(ok(s) && s.json && s.json.user_code)) { await io.say([seg('could not start the ' + BRAIN_NAME[b.id] + ' sign-in: ' + ((s.json && s.json.error) || s.error || 'HTTP ' + s.status), 44, 300)], { who: 'STARNET' }); return false; }
+      // a device sign-in shows a code; a browser sign-in (Google) has none: its page answers a listener on THIS computer
+      if (!(ok(s) && s.json && (s.json.user_code || s.json.verification_uri))) { await io.say([seg('could not start the ' + BRAIN_NAME[b.id] + ' sign-in: ' + ((s.json && s.json.error) || s.error || 'HTTP ' + s.status), 44, 300)], { who: 'STARNET' }); return false; }
       const url = s.json.verification_uri_complete || s.json.verification_uri;
-      return waitLink('open ' + url + ' and enter the code ' + s.json.user_code + ' to sign in with ' + BRAIN_NAME[b.id] + '.', url, (s.json.expires_in || 900) * 1000, Math.max(2, s.json.interval || 5) * 1000,
+      return waitLink(s.json.user_code ? 'open ' + url + ' and enter the code ' + s.json.user_code + ' to sign in with ' + BRAIN_NAME[b.id] + '.'
+        : 'open ' + url + ' in a browser on this computer and sign in with ' + BRAIN_NAME[b.id] + '.', url, (s.json.expires_in || 900) * 1000, Math.max(2, s.json.interval || 5) * 1000,
         async () => { const p = await st.post('/api/auth/' + b.path + '/poll', { device_auth_id: s.json.device_auth_id, user_code: s.json.user_code }, 20000); const j = (p && p.json) || { status: 'pending' }; return j.status === 'connected' ? 'ok' : j.status === 'error' ? 'sign-in failed: ' + (j.error || 'try again') : ''; });
     }
     if (b.flow === 'claude') {
@@ -373,9 +376,9 @@ function makeAwakening(deps) {
     if (b.flow === 'device') {
       const s = await st.post('/api/auth/' + b.path + '/add', {}, 20000);
       const sj = (s && s.json) || {};
-      if (!(ok(s) && sj.user_code)) { await io.say([seg('could not start another ' + name + ' sign-in: ' + (sj.error || s.error || 'HTTP ' + s.status), 44, 300)], { who: 'STARNET' }); return false; }
+      if (!(ok(s) && (sj.user_code || sj.verification_uri))) { await io.say([seg('could not start another ' + name + ' sign-in: ' + (sj.error || s.error || 'HTTP ' + s.status), 44, 300)], { who: 'STARNET' }); return false; }
       const url = sj.verification_uri_complete || sj.verification_uri;
-      return waitLink('open ' + url + ' and enter the code ' + sj.user_code + ' — sign in with the OTHER ' + name + ' account (not the one already connected).', url, (sj.expires_in || 900) * 1000, Math.max(2, sj.interval || 5) * 1000,
+      return waitLink((sj.user_code ? 'open ' + url + ' and enter the code ' + sj.user_code : 'open ' + url + ' in a browser on this computer') + ' — sign in with the OTHER ' + name + ' account (not the one already connected).', url, (sj.expires_in || 900) * 1000, Math.max(2, sj.interval || 5) * 1000,
         async () => { const p = await st.post('/api/auth/' + b.path + '/account-poll', { login_id: sj.login_id, device_auth_id: sj.device_auth_id }, 20000); const j = (p && p.json) || { status: 'pending' }; return j.status === 'connected' ? 'ok' : j.status === 'error' ? 'sign-in failed: ' + (j.error || 'try again') : ''; });
     }
     if (b.flow === 'claude') {
@@ -421,7 +424,7 @@ function makeAwakening(deps) {
     return false;
   }
   async function pickModel(provider, label) {
-    const route = (provider === 'codex' || provider === 'grok' || provider === 'kimi') ? '/api/auth/' + provider + '/models' : '/api/models/' + encodeURIComponent(provider);
+    const route = (provider === 'codex' || provider === 'grok' || provider === 'kimi' || provider === 'gemini-oauth') ? '/api/auth/' + provider + '/models' : '/api/models/' + encodeURIComponent(provider);
     const r = await st.get(route, 30000);
     const models = (ok(r) && r.json && Array.isArray(r.json.models)) ? r.json.models.filter(m => m && m.id) : [];
     const def = (r.json && r.json.default) || (models[0] && models[0].id) || '';

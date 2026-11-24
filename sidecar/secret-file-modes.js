@@ -12,7 +12,7 @@
    tightenSecretFileModes({ fs, path, root, platform, dirs?, files?, note? })
      -> { skipped: bool, checked: n, tightened: [relPath], failed: [relPath] }  */
 
-const DEFAULT_DIRS = ['codex', 'grok', 'kimi', 'channels', 'connectors', '.secrets'];
+const DEFAULT_DIRS = ['codex', 'grok', 'kimi', 'gemini-oauth', 'channels', 'connectors', '.secrets'];
 const DEFAULT_FILES = ['diag.errors.json'];
 
 function tightenSecretFileModes(d) {

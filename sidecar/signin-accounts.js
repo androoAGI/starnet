@@ -20,6 +20,7 @@
                   workspaces is two identities (each has its own limits); the same pair twice is one.
      Grok, Kimi   the token's subject claim when the access token is a readable JWT
      Claude Code  the email its CLI reports for that sign-in
+     Gemini       the Google address userinfo reported at sign-in (the access token is opaque)
      '' = unknown. An unknown identity is never called a duplicate of anything: no guess.
 
    THE RULES index.js keeps with it (test/signin-accounts.invariant.test.js walks them at random):
@@ -65,6 +66,8 @@
   function identity(provider, source) {
     const s = source || {};
     if (provider === 'claude-cli') { const email = low(s.email); return email ? 'claude-cli|' + email : ''; }
+    // a Google sign-in's access token is opaque: the address Google's userinfo gave at sign-in (google-oauth.js)
+    if (provider === 'gemini-oauth') { const email = low(s.email); return email ? 'gemini-oauth|' + email : ''; }
     const c = claims(s.id_token || s.access_token);
     if (provider === 'codex') {
       const auth = c['https://api.openai.com/auth'] || {}, profile = c['https://api.openai.com/profile'] || {};

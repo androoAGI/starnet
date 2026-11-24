@@ -23,7 +23,7 @@
   // of these ids would get that credential/code directory as its private file jail. The sidecar refuses them
   // (sidecar/workspace-reserved.js — test/workspace-reserved.test.js keeps the two lists identical); allocate
   // around them so a custom agent named "Codex" becomes codex-2 instead of a broken agent.
-  const RESERVED = new Set(['_archive', 'channels', 'codex', 'grok', 'kimi', 'connectors', 'plugins', 'plugin-data', 'plugin-drafts', 'apps', 'app-data', 'skill-packages', 'skill-market',
+  const RESERVED = new Set(['_archive', 'channels', 'codex', 'grok', 'kimi', 'gemini-oauth', 'connectors', 'plugins', 'plugin-data', 'plugin-drafts', 'apps', 'app-data', 'skill-packages', 'skill-market',
     'transcript-history-v2', 'con', 'prn', 'aux', 'nul', 'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8',
     'com9', 'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9']);
 

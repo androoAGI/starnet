@@ -5516,6 +5516,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'codex',         name: 'CHATGPT (CODEX)',   endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key',  live: true },
     { id: 'grok',          name: 'GROK (XAI)',        endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key', live: true },
     { id: 'kimi',          name: 'KIMI FOR CODING',   endpoint: 'OAuth · Moonshot subscription', blurb: 'sign-in, no API key', live: true },
+    { id: 'gemini-oauth',  name: 'GEMINI (GOOGLE)',   endpoint: 'OAuth · Google account (Code Assist)', blurb: 'sign in with Google, no API key', live: true },
     { id: 'openai',        name: 'OPENAI API',        endpoint: 'api.openai.com/v1',          blurb: 'OpenAI-compatible', live: true },
     { id: 'anthropic',     name: 'ANTHROPIC',         endpoint: 'api.anthropic.com/v1',       blurb: 'Claude native API', live: true },
     { id: 'gemini',        name: 'GEMINI',            endpoint: 'generativelanguage.googleapis.com/v1beta', blurb: 'Google native API', live: true },
@@ -5690,13 +5691,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // The OTHER keyless device-code OAuth providers (grok/kimi) follow codex's exact contract but through the
   // SHARED path — one status cache + one refresh + one row/handler parameterized by provider id, so we never
   // copy the codex block per provider. Codex keeps its own literal state above (the source-lock tests pin it).
-  const OAUTH_EXTRA = ['grok', 'kimi'];                 // codex is handled by the literal path above
+  const OAUTH_EXTRA = ['grok', 'kimi', 'gemini-oauth'];                 // codex is handled by the literal path above
   const OAUTH_ALL = ['codex'].concat(OAUTH_EXTRA);      // every keyless device-code provider
   function isOAuthProvider(id) { return OAUTH_ALL.indexOf(id) >= 0; }
-  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth' };
+  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth', 'gemini-oauth': 'Gemini OAuth' };
   function oauthMaskLabel(pid) { return oauthLabels[pid] || (provName(pid) + ' OAuth'); }
-  const oauthStatus = { grok: null, kimi: null };       // last /api/auth/<pid>/status truth per provider
-  const oauthChecking = { grok: false, kimi: false };
+  const oauthStatus = { grok: null, kimi: null, 'gemini-oauth': null };       // last /api/auth/<pid>/status truth per provider
+  const oauthChecking = { grok: false, kimi: false, 'gemini-oauth': false };
   function refreshOAuthStatus(pid) {
     if (oauthChecking[pid] || typeof fetch !== 'function') return;
     oauthChecking[pid] = true;
@@ -5866,7 +5867,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<span class="dim">' + (stored ? 'signed in on ' + esc(stored) + ' · ' : '') + 'pick where your Kimi account lives before you sign in</span>' +
     '</div>';
   }
-  const STACKABLE_OAUTH = ['codex', 'grok', 'kimi'];
+  const STACKABLE_OAUTH = ['codex', 'grok', 'kimi', 'gemini-oauth'];
   const oauthAccts = {};   // pid -> { list: undefined|null|{accounts,max}, at, pending, box: null|{ account, msg, code, uri, openUri } }
   function oauthAcctState(pid) { return (oauthAccts[pid] = oauthAccts[pid] || { list: undefined, at: 0, pending: false, box: null }); }
   function refreshOAuthAccounts(pid, force) {
@@ -6118,7 +6119,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function providerLogoHtml(id) {
-    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id) + '.svg';
+    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id === 'gemini-oauth' ? 'gemini' : id) + '.svg';
     return '<span class="prov-logo' + (id === 'starnet' ? ' prov-logo-starnet' : '') + '" aria-hidden="true" style="--provider-icon:url(&quot;' + esc(new URL('assets/brand/' + asset, document.baseURI).href) + '&quot;)"></span>';
   }
 
@@ -6129,7 +6130,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      what you need; its address rides the tip. The group with no id list takes every provider the others do not name. */
   const PROVIDER_GROUPS = [
     { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', ids: ['starnet'] },
-    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'claude-cli'] },
+    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'gemini-oauth', 'claude-cli'] },
     { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website' },
     { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', ids: ['ollama', 'custom'] }
   ];
@@ -6511,7 +6512,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         // ---- grok / kimi OAuth row actions — the SHARED path: same wiring as codex, but through the generalized
         //      engine OAuthSignIn.for(pid) and this provider's own inline device-code surface. No Harness store. ----
-        const oauthAct = act && act.match(/^(grok|kimi)-(resign|logout)$/);
+        const oauthAct = act && act.match(/^(grok|kimi|gemini-oauth)-(resign|logout)$/);
         if (oauthAct) {
           const pid = oauthAct[1];
           const engine = (typeof OAuthSignIn !== 'undefined') ? OAuthSignIn.for(pid) : null;
@@ -6847,7 +6848,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             onTimeout: () => { st.box = { account: '', msg: 'sign-in timed out — start it again', code: '', openUri: '' }; rerender('settings'); },
             onCode: c => {
               st.box = { account: account || '+', code: c.user_code, openUri: c.open_uri || c.verification_uri,
-                msg: 'enter this code at ' + c.verification_uri + ' — sign in with a DIFFERENT ' + provName(acctPid) + ' account' };
+                msg: (c.user_code ? 'enter this code at ' + c.verification_uri : 'finish in your browser') + ' — sign in with a DIFFERENT ' + provName(acctPid) + ' account' };
               openExternal(c.open_uri || c.verification_uri);
               rerender('settings');
             },
@@ -6961,7 +6962,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // a code is only worth showing while the engine still polls for it (a sign-in started elsewhere supersedes it)
     if (f.phase === 'code' && !(engine && engine.active())) { delete oauthCardFlow[pid]; return null; }
     return {
-      statusHtml: f.phase === 'code' ? 'enter this code at <b>' + esc(f.uri) + '</b>' + (f.fresh ? ' (opening it now)…' : '') : esc(f.msg),
+      // a browser-redirect sign-in (GEMINI OAUTH) has no code to type: the browser finishes it and comes back by itself
+      statusHtml: f.phase === 'code'
+        ? (f.code ? 'enter this code at <b>' + esc(f.uri) + '</b>' : 'finish signing in to Google in your browser') + (f.fresh ? ' (opening it now)…' : '')
+        : esc(f.msg),
       code: f.phase === 'code' ? f.code : '',
       openUri: f.phase === 'code' ? f.openUri : ''
     };
