@@ -390,7 +390,7 @@ async function collect(provider, req) { const out = []; for await (const e of pr
     const at = src.indexOf('async function runQuestRefreshCycle(');
     const quest = src.slice(at, src.indexOf('\n}\n', at));
     A.ok(at > 0 && /const auxModel = resolveAuxModel\(\);/.test(quest), 'quest refresh reads the aux model once');
-    const providerAt = quest.indexOf('provider = selectProvider'), pickAt = quest.search(/if \(usingCodex && !auxModel\) model = await codexLiveDefaultModel\(\(\) => provider\.listModels\(\), CODEX_DEFAULT_MODEL, \d+\);/);
+    const providerAt = quest.indexOf('provider = selectProvider'), pickAt = quest.search(/if \(usingCodex && !auxModel && !wireModel\) model = await codexLiveDefaultModel\(\(\) => provider\.listModels\(\), CODEX_DEFAULT_MODEL, \d+\);/);   // 2026-11-22: the Overseer's own Codex pin is a choice too (wireModel; the env level never counts as one)
     A.ok(providerAt > 0 && pickAt > providerAt && pickAt < quest.indexOf('const req = {'), 'a Codex quest refresh with no aux model asks its own provider\'s live list before the request');
   }
 

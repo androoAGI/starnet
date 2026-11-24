@@ -97,4 +97,30 @@ function artifactQuestKeys(quests, agentId) {
   return out;
 }
 
-module.exports = { livePropKeys, learnedFactKeys, artifactQuestKeys, _internals: { norm, openFor, MIN_FACT_KEY } };
+/* ---- artifact, BY DELIVERABLE (quest plan Phase 3, 2026-11-23). The key's path is the planner's guess, made before the
+   work existed: a quest keyed "plans/channel-plan.md" sat open forever beside the "docs/Channel_Plan.md" the agent really
+   wrote. So a FILE this run wrote (the run's own artifact record) also answers the key when every meaningful word of the
+   key's file name is in the file's name, the extensions agree (or the key names none), and the key carries at least two
+   such words or its whole stem matches — "plan.md" alone never claims "business-plan.md". Returns the run's path for the
+   composition root to existence-check, or ''. ---- */
+const GENERIC_NAME_WORDS = new Set(['the', 'and', 'for', 'draft', 'final', 'new', 'file', 'doc', 'docs', 'notes', 'copy', 'out', 'output']);
+function nameWords(p) {
+  const base = String(p == null ? '' : p).split(/[\\/]/).pop();
+  const dot = base.lastIndexOf('.');
+  const stem = (dot > 0 ? base.slice(0, dot) : base).toLowerCase();
+  return { ext: dot > 0 ? base.slice(dot + 1).toLowerCase() : '', stem: stem.replace(/[^a-z0-9]+/g, ''),
+    words: stem.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !GENERIC_NAME_WORDS.has(w)) };
+}
+function deliverableFor(key, artifacts) {
+  const k = nameWords(key);
+  if (!k.stem) return '';
+  for (const a of (Array.isArray(artifacts) ? artifacts : [])) {
+    if (!a || a.kind !== 'file' || !a.path) continue;
+    const c = nameWords(a.path);
+    if (k.ext && c.ext !== k.ext) continue;
+    if (c.stem === k.stem || (k.words.length >= 2 && k.words.every(w => c.words.indexOf(w) >= 0))) return String(a.path);
+  }
+  return '';
+}
+
+module.exports = { livePropKeys, learnedFactKeys, artifactQuestKeys, deliverableFor, _internals: { norm, openFor, MIN_FACT_KEY, nameWords } };

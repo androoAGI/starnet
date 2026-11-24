@@ -261,7 +261,7 @@ const CRED = { SKYNET_OPENROUTER_KEY: 'sk-or-v1-questrefresh-fake', SKYNET_DEFAU
     let release = null, delayed = false, replyIndex = 0;
     const mock = await startMock(async () => {
       if (delayed) await new Promise(resolve => { release = resolve; });
-      return ['NORTH_STAR: Grow the channel', 'QUEST: Focused episode action ' + (++replyIndex), 'DESC: Publish the next episode.', 'CONTRACT: attest', 'WHY: the active channel goal needs an episode'].join('\n');
+      return ['NORTH_STAR: Grow the channel', 'QUEST: Focused episode action ' + (++replyIndex), 'DESC: Publish the next episode.', 'REWARD: the next episode is live', 'CONTRACT: attest', 'WHY: the active channel goal needs an episode'].join('\n');
     });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-qrefresh-focus-'));
     seedEvidence(ws); seedAutonomy(ws, 'wait');
