@@ -2759,13 +2759,28 @@ function saveAgentRoster(updatedAt) {
 // A permission card's FULL ACCESS answer commits the SAME durable per-agent posture used by onboarding,
 // DOSSIER, /yolo, unattended runs and restart rehydration. There is deliberately no second, temporary meaning
 // of "full". Returns false without leaving an in-memory lie when the durable roster write cannot be proven.
+/* FULL ACCESS TAKES THE WHOLE COMPUTER WITH IT (2026-11-23; Andrew 2026-11-19: "once the user sets it to Full Access ... it
+   should be LOCKED on full power"). The reach fence (execution-profiles.js fencesHost) keeps a Full Access agent on TRUSTED
+   PROJECT inside its project folders: a path outside them asks on a watched run and is refused in a routine, and FULL
+   BYPASS does not lift it. TRUSTED PROJECT is also every new agent's reach, so turning Full Access on (a card's FULL
+   ACCESS, /yolo, the approval pick) left the agent fenced and still asking (a user, 11-23: "setting them all back to full
+   access just hasn't worked and they keep asking for permission"). restoreFullAccessReach repaired the agents an update
+   had fenced, once; this is the same rule for every agent turned on after it. Turning Full Access ON moves a TRUSTED
+   PROJECT reach to THIS COMPUTER, under the same desk confirmation, which says so. The fence stays a choice: TRUSTED
+   PROJECT picked in the dossier afterwards keeps a Full Access agent to its project folders (asked at the desk as "keep to
+   projects"). Station Gear, Safe Cell and Remote SSH are never moved: those are places the Commander put the agent.
+   fullAccessReach(rec) -> the reach `rec` holds once Full Access is turned on for it (its own, when it already has it). */
+function fullAccessReach(rec) {
+  if (!rec) return undefined;
+  return rec.approvalMode !== 'full' && executionProfiles.fencesHost(rec.executionProfile) ? 'this-computer' : rec.executionProfile;
+}
 function persistAgentFullAccess(agentId) {
   const id = String(agentId || '');
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return false;
   const had = agentRoster.has(id);
   const previous = agentRoster.get(id);
   const base = previous || { system: '', name: id, model: null, provider: null, role: '', approvalMode: 'ask', executionProfile: 'station-gear', skills: [], reasoningEffort: null, track: '' };
-  agentRoster.set(id, Object.assign({}, base, { approvalMode: 'full' }));
+  agentRoster.set(id, Object.assign({}, base, { approvalMode: 'full', executionProfile: fullAccessReach(base) }));
   if (saveAgentRoster()) return true;
   if (had) agentRoster.set(id, previous); else agentRoster.delete(id);
   return false;
@@ -18428,6 +18443,8 @@ const deskCodeStore = {
 };
 const deskProof = deskProofMod.makeDeskProof({ desktop: DESK_SHELL_PROOF, ipcToken: IPC_TOKEN, now: () => Date.now(), store: deskCodeStore,
   announce: DESKTOP_SHELL ? null : announceDeskCode });
+// said in a Full Access confirmation that also moves the agent's reach from TRUSTED PROJECT to THIS COMPUTER (fullAccessReach)
+const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER: every path on this computer except the protected ones, no longer only its project folders. To keep it to its project folders, pick TRUSTED PROJECT in its dossier afterwards.';
 // What the confirmation says, composed HERE from what the station holds (never from the request's own words): the shell
 // shows exactly this text in its dialog, and the station refuses an approval for any other text (deskProof.approve).
 function deskWords(action, d) {
@@ -18437,7 +18454,7 @@ function deskWords(action, d) {
     case 'bypass-on': return { title: 'StarNet — turn on FULL BYPASS', verb: 'Turn on FULL BYPASS',
       summary: 'Turn on FULL BYPASS for every agent?\n\nEvery agent, on every surface (chat, Telegram, routines, the night shift), will run commands, change files and use your connected accounts without asking you first, until you turn it off in Settings › Permissions.' };
     case 'consent-full': return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt will run every tool, command and file change without asking you, in this task and every later one, until you set it back to ask first.' + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
+      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt will run every tool, command and file change without asking you, in this task and every later one, until you set it back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
@@ -18478,7 +18495,7 @@ function deskWords(action, d) {
       summary: 'Keep FULL ACCESS for ' + o.names + ' with what now drives ' + (o.count === 1 ? 'it' : 'them') + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you. Model: ' + o.model + '.'
         + (o.excerpt ? '\n\nInstructions (start):\n' + o.excerpt : '') + '\n\nSay no and ' + (o.count === 1 ? 'it asks' : 'they ask') + ' first from now.' };
       return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you, until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first.' };
+      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you, until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') };
     case 'remote-enable': return { title: 'StarNet — turn on Remote', verb: 'Turn on Remote',
       summary: 'Turn on StarNet Remote?\n\nThis station will connect out to ' + (o.relay || 'its relay') + ' so the phones you pair and approve here can reach it from anywhere.' };
     case 'remote-pair': return { title: 'StarNet — pair a phone', verb: 'Make a pairing code',
@@ -23122,15 +23139,17 @@ async function handleAgentApproval(req, res) {
   // no page: raising to FULL needs the desk's confirmation (GHSA-2hpj #1). Under the desktop shell a terminal holds only the
   // client key, so it is told to use the StarNet window (with the app open, the page above confirms it there); a bare
   // station's terminal (`starnet` with no app) confirms the typed /yolo itself (bin/lib/dashboard.js). Lowering never asks.
-  if (mode === 'full' && cur.approvalMode !== 'full' && !deskGate(req, res, 'approval-full', agentId, { names: '"' + deskProofMod.cutPoints(String(cur.name || agentId), 40) + '"', count: 1 })) return;
+  // (a TRUSTED PROJECT reach goes to THIS COMPUTER with it, and the confirmation says so: fullAccessReach)
+  const lifted = mode === 'full' && cur.approvalMode !== 'full' && fullAccessReach(cur) !== cur.executionProfile;
+  if (mode === 'full' && cur.approvalMode !== 'full' && !deskGate(req, res, 'approval-full', agentId, { names: '"' + deskProofMod.cutPoints(String(cur.name || agentId), 40) + '"', count: 1, whole: lifted })) return;
   // no page: nothing was awaited since `cur` was read. The roster takes it either way (taking power away is never refused:
   // the station's runs ask first from now). Taking it away also goes into the app's save, the copy the app hydrates its
   // crew from and pushes back when it opens; `save` says whether it took it, so the caller never reports as lasting a
   // change the app may undo (review 10-24)
-  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }));
+  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {}));
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
   const s = mode === 'ask' ? saveApprovalMode(agentId, mode) : null;
-  return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
+  return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
 }
 async function handleAgentPersonality(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -29622,7 +29641,9 @@ async function handleConsent(req, res) {
     const rec = agentId ? agentRoster.get(String(agentId)) : null;
     // a command's "for this session" covers that exact command only (GHSA-2hpj #4): the dialog shows it and says so
     if (!deskGate(req, res, 'consent-' + decision, String(body.runId || '') + '\n' + String(body.promptId || ''),
-      { agentName: (rec && rec.name) || agentId || '', tool: row.tool || '', scope: row.scope || '', command: finish.exactCommand === true ? String(row.argsSummary || '') : '' })) return;
+      { agentName: (rec && rec.name) || agentId || '', tool: row.tool || '', scope: row.scope || '', command: finish.exactCommand === true ? String(row.argsSummary || '') : '',
+        // FULL ACCESS moves a TRUSTED PROJECT reach to THIS COMPUTER (persistAgentFullAccess): the dialog says so
+        whole: decision === 'full' && !!rec && typeof fullAccessReach === 'function' && fullAccessReach(rec) !== rec.executionProfile })) return;
   }
   let persisted = true;
   // a fresh-consent card (station.power, plugin.submit) answers THIS call only: the broker grants any yes once, so a

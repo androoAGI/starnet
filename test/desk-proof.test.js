@@ -377,7 +377,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   }
   before('async function handleRoster(', /deskGate\(req, res, 'approval-full'/, /replaceAgentRoster\(incomingRows\)/, 'a roster raise asks first');
   A.ok(/clamped = raised;[\s\S]{0,200}approvalMode: 'ask'/.test(A.fnBody(IDX, 'async function handleRoster(')), 'a roster push that does not ask for a raise keeps those agents ask-first');
-  before('async function handleAgentApproval(', /mode === 'full' && cur\.approvalMode !== 'full' && !deskGate\(req, res, 'approval-full'/, /agentRoster\.set\(agentId, Object\.assign\(\{\}, cur, \{ approvalMode: mode \}\)\)/, '/yolo with no page asks first');
+  before('async function handleAgentApproval(', /mode === 'full' && cur\.approvalMode !== 'full' && !deskGate\(req, res, 'approval-full'/, /agentRoster\.set\(agentId, Object\.assign\(\{\}, cur, \{ approvalMode: mode \}/, '/yolo with no page asks first');
   before('async function handleRemoteEnable(', /if \(on && !remoteDevices\.enabled\(\) && !deskGate\(req, res, 'remote-enable'/, /remoteDevices\.setEnabled\(on\)/, 'Remote on asks first; off never asks');
   before('async function handleRemotePair(', /deskGate\(req, res, 'remote-pair'/, /remoteDevices\.startPairing\(/, 'a pairing code asks first');
   before('async function handleRemoteDevice(', /deskGate\(req, res, 'device-desk-permissions'/, /remoteDevices\.setAskFirst\(/, 'a phone on the desk\'s permissions asks first');

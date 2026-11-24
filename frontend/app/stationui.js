@@ -3078,7 +3078,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function approvalCard(a) {
     const full = !!(a && a.approvalMode === 'full');
-    const fenced = reachFencedId(executionProfileId(a));
+    // THE FENCE IS A FULL POWER AGENT KEPT TO ITS FOLDERS (2026-11-23). On an agent that still asks first, TRUSTED PROJECT is
+    // only the reach it started with: picking FULL POWER moves it to THIS COMPUTER (app.js liftFenceForFullPower), and the
+    // card says so before the pick. The fence wording is for the agent that has Full Power and was put back on its folders.
+    const fenced = reachFencedId(executionProfileId(a)) && full;
+    const lifts = reachFencedId(executionProfileId(a)) && !full;
     // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19) — the card says where it applies
     const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
@@ -3089,7 +3093,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
         : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
           ? 'FULL POWER never asks, but this agent\'s reach is TRUSTED PROJECT, so it still reaches only your approved project folders: nothing else on this computer.'
-          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.') + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
+          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.' + (lifts ? ' Picking it moves the reach from TRUSTED PROJECT to THIS COMPUTER; pick TRUSTED PROJECT again afterwards to keep the agent to your project folders.' : '')) + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
         chip('full', 'FULL POWER', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
