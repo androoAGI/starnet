@@ -57,6 +57,17 @@ const { makeTerminalTools } = require('../sidecar/tools/builtin/terminal.js');
     A.ok(unknownContext && /live terminal write cannot prove its current directory/.test(unknownContext.message), 'Windows live input cannot borrow the session starting cwd or interpreter');
     A.eq(calls.filter(x => x[0] === 'write').length, 0, 'unproven live input never reaches the manager');
     A.eq(checkpoints, 1, 'refused live input does not announce a mutation checkpoint');
+    // A TYPED LINE THAT WALKS THE TERMINAL OUT (integration audit 11-24). v0.15.4 refused cmd's glued cd forms as programs
+    // nothing proves; the shell-floor lane exempted them for the cd fence, which only judges a command whose start folder
+    // is known. A line typed into an open terminal has none, so these ran and left a fenced agent's terminal outside.
+    for (const line of ['cd..', 'cd\\Users', 'chdir\\Windows', 'cd.\\..\\..']) {
+      const before = calls.filter(x => x[0] === 'write').length;
+      let walked = null;
+      try { await write.run({ session: 'repl', data: line }, ctx); } catch (e) { walked = e; }
+      A.ok(walked && /^refused \[/.test(walked.message), 'a typed ' + line + ' is refused: ' + (walked ? walked.message.slice(0, 90) : 'it ran'));
+      A.eq(calls.filter(x => x[0] === 'write').length, before, 'and never reaches the terminal: ' + line);
+    }
+    A.eq(checkpoints, 1, 'refused typed lines announce no mutation checkpoint');
   }
   // This tests manager acknowledgement only, not general REPL support. Windows
   // uses a native builtin; POSIX retains its existing arbitrary-input control.

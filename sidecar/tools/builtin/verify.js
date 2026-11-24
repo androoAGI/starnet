@@ -82,7 +82,7 @@
         const checkDialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
         // the floor is asked where the check runs and which folders this run may use (shell.js floorVerdict), as shell.exec asks it
         const checkEnv = shell.commandEnvOf(environment, ownEnv, aid, ctx.surface);
-        const floor = hostWide ? null : shell.floorVerdict(cmd, checkDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, roots: [jailRoot, runPaths.root, hostCwd], isWin: isWin, env: checkEnv });
+        const floor = hostWide ? null : shell.floorVerdict(cmd, checkDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, standIn: !!environment && environmentBackendId !== 'local', roots: [jailRoot, runPaths.root, hostCwd], isWin: isWin, env: checkEnv });
         if (floor) throw new Error('refused: ' + floor.why + shell.ruleTag(floor.rule, '', floor.resolved));
         const deny = hostWide ? null : shell.authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin });   // fix-sec2 F2
         if (deny) throw new Error('refused: ' + deny + shell.ruleTag('floor/control-file', '', ''));
