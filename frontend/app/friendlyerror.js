@@ -921,7 +921,9 @@
         // GEMINI OAUTH (a Google sign-in): never signed in, or a 401 on its token (at inference, or at the Code Assist
         // project setup a run's first request makes: code-assist.js call()). A 403 is Google refusing the ACCOUNT
         // (ineligible tier, terms), which a reconnect cannot fix — it keeps Google's own sentence instead.
-        || /\bgemini[-_ ]oauth[_ -]?not[_ -]?connected|not signed in to gemini oauth|gemini oauth http 401|google code assist refused [a-z]+ \(http 401\)/.test(raw.toLowerCase())) {
+        // …or its stored sign-in could not be renewed (google-oauth.js: an expired or revoked refresh token). Before 11-24
+        // that line matched nothing here and read "Something went wrong on that turn — try again", which never works.
+        || /\bgemini[-_ ]oauth[_ -]?not[_ -]?connected|not signed in to gemini oauth|gemini oauth http 401|google code assist refused [a-z]+ \(http 401\)|gemini oauth sign-in needed: google token refresh failed/.test(raw.toLowerCase())) {
       kind = 'oauth';
     } else
     // Harness pre-flight misconfig ("no API key set" / "no model selected") is UI-level — catch before delegating
