@@ -20,7 +20,9 @@
      refresh()                     re-asks when the answer is stale; resolves the verdict, never throws
      subscriptionNow()             true only on a fresh subscription answer
      classFor(cls, profile)        the class admission uses: 'subscription' for a metered per-call route on a fresh subscription
-     noteCall(subscription)        what a real call reported (false = billed per call)
+     noteCall(subscription)        what a real call reported: false = billed per call (drops the answer); true = billed nothing
+                                   per call, which keeps a subscription answer fresh (a call's own init line is newer
+                                   proof than the probe). It never turns another answer into a subscription.
      verdictOf(status)             the rule above, pure */
 'use strict';
 
@@ -60,6 +62,10 @@ function makeCliPayer(opts) {
   }
   function noteCall(subscription) {
     if (subscription === false) { verdict = false; at = now ? now() : 0; asked = true; }
+    // A RUN LONGER THAN THE ANSWER (integration audit 11-24): the run asks once, at its start, and the governor is asked
+    // before every call. Past ttlMs the answer read as unknown, so the same plan run was held by the dollar limits from
+    // its sixth minute on. A call that just billed nothing per call renews a subscription answer; nothing else does.
+    else if (subscription === true && now && asked && verdict === true) at = now();
   }
   return { refresh, subscriptionNow, classFor, noteCall, verdictOf };
 }

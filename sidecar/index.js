@@ -1655,6 +1655,8 @@ function budgetScopeIsExplicit(scope) {
 // route, two payers); the CLI's own free sign-in answer, kept a few minutes, says when it is a claude.ai subscription right now,
 // so the governor answers it as one. An API key, any other sign-in, or no answer keeps the route's own class.
 const cliPayer = require('./cli-payer.js').makeCliPayer({ probe: () => require('./providers/claude-cli.js').makeCliHost().authStatus(), now: () => Date.now() });
+// a paid call OUTSIDE a run (the quest refresh) asks who the CLI bills first, as a run does before its first admission
+const payerKnown = providerId => (BillingClass.perCallRoute(getProviderProfile(providerId)) ? cliPayer.refresh() : Promise.resolve(false));
 const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: id => cliPayer.classFor(billing.classOf(id), getProviderProfile(id)), onError: (kind, e) => failNote('governor.' + kind, e) });
 /* ---- managed credits (config-gated). Shares the SAME spend ledger as the run finalizer, so a managed run's
    final truth lands in one place. INERT (configured() === false) unless CREDITS_URL is set — then admission can
@@ -13134,6 +13136,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     }
     // Standalone auxiliary calls bypass runAgentLoop, so the governor admits this one too (REFRESH QUESTS runs past the token
     // ceiling). A manual refresh changes the cadence, not the spending authority; only an explicit budget resume does.
+    await payerKnown(providerId);   // a Claude plan is not held by the dollar limits here either (integration audit 11-24)
     const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background' });
     if (blocked) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
@@ -25719,6 +25722,12 @@ async function runOnceCore(o) {
   // perWorker), else PER RUN for a dollar payer (0/∞ => ungoverned); a plan or local run is not capped at an imaginary
   // figure (2026-07-23, Andrew-approved); a line hop's o.ceilingUsd only ever LOWERS a dollar payer's cap (QA 2026-10-02).
   const runBilling = billing.runBillingFor({ providerId, callerCapUsd: o.maxCostUsd, ceilingUsd: o.ceilingUsd, perRunUsd: effectiveCaps.perRun });
+  // a Claude Code call that billed nothing per call keeps the payer's answer fresh for the rest of the run (cli-payer.js noteCall)
+  if (runBilling.perCall) {
+    const classifyRoute = runBilling.classify;
+    runBilling.classify = Object.assign(function billingClassOfAttempt(usage) { const cls = classifyRoute(usage); if (usage && cls === 'subscription') cliPayer.noteCall(true); return cls; },
+      { cls: classifyRoute.cls, perCall: classifyRoute.perCall });
+  }
   const runRoutes = [runBilling.classify];   // every route this run ran on (the finalizer's row class); onFallback adds a provider fallback's
   let runCapUsd = runBilling.runCapUsd;
   let runCapIsBalance = false;   // managed admission: the ceiling IS the reported StarNet balance (set below)
