@@ -4100,6 +4100,798 @@
           "guide": "dev/.scratch-workspace/prop-structure/recliner_r.png"
         }
       }
+    },
+    "hydro_bed": {
+      "label": "GROW BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "hydro_bed",
+          "r": 0,
+          "image": "hydro_bed.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          }
+        }
+      }
+    },
+    "fountain": {
+      "label": "FOUNTAIN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "fountain",
+          "r": 0,
+          "image": "fountain.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4,
+            "width": 24,
+            "height": 28
+          }
+        }
+      }
+    },
+    "treadmill": {
+      "label": "TREADMILL",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "treadmill",
+          "r": 0,
+          "image": "treadmill.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -13.5,
+            "width": 15,
+            "height": 37.5
+          }
+        }
+      }
+    },
+    "dumbbell_rack": {
+      "label": "DUMBBELL RACK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dumbbell_rack",
+          "r": 0,
+          "image": "dumbbell_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -6,
+            "width": 26,
+            "height": 18
+          }
+        }
+      }
+    },
+    "galley": {
+      "label": "GALLEY",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "galley",
+          "r": 0,
+          "image": "galley.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          }
+        }
+      }
+    },
+    "cot": {
+      "label": "CREW COT",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cot",
+          "r": 0,
+          "image": "cot.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -11,
+            "width": 15,
+            "height": 35
+          }
+        }
+      }
+    },
+    "viewport": {
+      "label": "VIEWPORT",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "viewport",
+          "r": 0,
+          "image": "viewport.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.8,
+            "width": 48,
+            "height": 20.8
+          }
+        }
+      }
+    },
+    "tree_planter": {
+      "label": "TREE PLANTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tree_planter",
+          "r": 0,
+          "image": "tree_planter.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.4,
+            "width": 24,
+            "height": 40.4
+          }
+        }
+      }
+    },
+    "grow_tower": {
+      "label": "GROW TOWER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grow_tower",
+          "r": 0,
+          "image": "grow_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -7.3,
+            "width": 15,
+            "height": 31.3
+          }
+        }
+      }
+    },
+    "squat_rack": {
+      "label": "SQUAT RACK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "squat_rack",
+          "r": 0,
+          "image": "squat_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -9.9,
+            "width": 26,
+            "height": 33.9
+          }
+        }
+      }
+    },
+    "exercise_bike": {
+      "label": "EXERCISE BIKE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "exercise_bike",
+          "r": 0,
+          "image": "exercise_bike.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -1.9,
+            "width": 15,
+            "height": 25.9
+          }
+        }
+      }
+    },
+    "shower_pod": {
+      "label": "SHOWER POD",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "shower_pod",
+          "r": 0,
+          "image": "shower_pod.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -2,
+            "y": -11.6,
+            "width": 16,
+            "height": 35.6
+          }
+        }
+      }
+    },
+    "medbed": {
+      "label": "MED BED",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "medbed",
+          "r": 0,
+          "image": "medbed.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.3,
+            "width": 24,
+            "height": 30.3
+          }
+        }
+      }
+    },
+    "microscope_bench": {
+      "label": "MICROSCOPE BENCH",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "microscope_bench",
+          "r": 0,
+          "image": "microscope_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -7.6,
+            "width": 26,
+            "height": 19.6
+          }
+        }
+      }
+    },
+    "lathe": {
+      "label": "LATHE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "lathe",
+          "r": 0,
+          "image": "lathe.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.3,
+            "width": 36,
+            "height": 19.3
+          }
+        }
+      }
+    },
+    "robot_arm": {
+      "label": "ROBOT ARM",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "robot_arm",
+          "r": 0,
+          "image": "robot_arm.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.2,
+            "width": 24,
+            "height": 34.2
+          }
+        }
+      }
+    },
+    "generator": {
+      "label": "GENERATOR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "generator",
+          "r": 0,
+          "image": "generator.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -3.6,
+            "width": 26,
+            "height": 27.6
+          }
+        }
+      }
+    },
+    "orrery": {
+      "label": "ORRERY",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "orrery",
+          "r": 0,
+          "image": "orrery.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.7,
+            "width": 24,
+            "height": 31.7
+          }
+        }
+      }
+    },
+    "decal_wrench": {
+      "label": "WRENCH STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_wrench",
+          "r": 0,
+          "image": "decal_wrench.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_gear": {
+      "label": "GEAR STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_gear",
+          "r": 0,
+          "image": "decal_gear.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_medcross": {
+      "label": "MED STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_medcross",
+          "r": 0,
+          "image": "decal_medcross.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_power": {
+      "label": "POWER STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_power",
+          "r": 0,
+          "image": "decal_power.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_arrow": {
+      "label": "ARROW STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_arrow",
+          "r": 0,
+          "image": "decal_arrow.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "floor_grate": {
+      "label": "FLOOR GRATE",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_grate",
+          "r": 0,
+          "image": "floor_grate.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": 0.7,
+            "width": 10,
+            "height": 22.3
+          }
+        }
+      }
+    },
+    "floor_grille": {
+      "label": "DRAIN GRILLE",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_grille",
+          "r": 0,
+          "image": "floor_grille.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 2.5,
+            "width": 34,
+            "height": 7
+          }
+        }
+      }
+    },
+    "floor_hatch": {
+      "label": "FLOOR HATCH",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_hatch",
+          "r": 0,
+          "image": "floor_hatch.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": 0.9,
+            "width": 22,
+            "height": 22.1
+          }
+        }
+      }
+    },
+    "tool_chest": {
+      "label": "TOOL CHEST",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tool_chest",
+          "r": 0,
+          "image": "tool_chest.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -0.5,
+            "y": -4.9,
+            "width": 13,
+            "height": 16.9
+          }
+        }
+      }
+    },
+    "cable_reel": {
+      "label": "CABLE REEL",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cable_reel",
+          "r": 0,
+          "image": "cable_reel.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -4,
+            "width": 14,
+            "height": 28
+          }
+        }
+      }
+    },
+    "specimen_shelf": {
+      "label": "SPECIMEN SHELF",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "specimen_shelf",
+          "r": 0,
+          "image": "specimen_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.1,
+            "width": 24,
+            "height": 26.1
+          }
+        }
+      }
+    },
+    "parts_shelf": {
+      "label": "PARTS SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "parts_shelf",
+          "r": 0,
+          "image": "parts_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.2,
+            "width": 24,
+            "height": 28.2
+          }
+        }
+      }
+    },
+    "monitor_stand": {
+      "label": "MONITOR STAND",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "monitor_stand",
+          "r": 0,
+          "image": "monitor_stand.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0.5,
+            "y": -9.2,
+            "width": 11,
+            "height": 21.2
+          }
+        }
+      }
+    },
+    "control_pedestal": {
+      "label": "CONTROL PEDESTAL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "control_pedestal",
+          "r": 0,
+          "image": "control_pedestal.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.9,
+            "width": 12,
+            "height": 16.9
+          }
+        }
+      }
+    },
+    "gas_cylinders": {
+      "label": "GAS CYLINDERS",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "gas_cylinders",
+          "r": 0,
+          "image": "gas_cylinders.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.3,
+            "width": 12,
+            "height": 16.3
+          }
+        }
+      }
+    },
+    "microscope": {
+      "label": "MICROSCOPE",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "microscope",
+          "r": 0,
+          "image": "microscope.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2.5,
+            "y": 2.2143,
+            "width": 7,
+            "height": 9.7857
+          }
+        }
+      }
+    },
+    "vial_rack": {
+      "label": "VIAL RACK",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "vial_rack",
+          "r": 0,
+          "image": "vial_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 5.9286,
+            "width": 8,
+            "height": 6.0714
+          }
+        }
+      }
+    },
+    "desk_monitor": {
+      "label": "DESK MONITOR",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "desk_monitor",
+          "r": 0,
+          "image": "desk_monitor.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 3.5714,
+            "width": 10,
+            "height": 8.4286
+          }
+        }
+      }
     }
   }
 }

@@ -17,6 +17,7 @@ group('quarters_pooltable pokertable pinball_unused','No per-instance game/ball 
 delete quiet.pinball_unused;
 group('gachapon','No purchase/turn/dispense state is provided. Painted capsules remain static; no invented vend.');
 group('telescope telescope_r weaponrack weaponrack_r punchbag punchbag_r benchpress benchpress_r','Passive instrument/equipment pose. No backend aim, firing, strike or repetition state is available.');
+group('hydro_bed fountain treadmill dumbbell_rack galley cot viewport tree_planter grow_tower squat_rack exercise_bike shower_pod medbed microscope_bench lathe robot_arm generator orrery decal_wrench decal_gear decal_medcross decal_power decal_arrow floor_grate floor_grille floor_hatch tool_chest cable_reel specimen_shelf parts_shelf monitor_stand control_pedestal gas_cylinders microscope vial_rack desk_monitor','Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.');
 const bindings=Object.fromEntries(Object.entries(m.props).map(([id,p])=>[id,Object.fromEntries(Object.entries(p.views).map(([view,s])=>[view,{image:s.image,width:s.sourceWidth,height:s.sourceHeight}]))]));
 let source=fs.readFileSync(file,'utf8');
 source=source.replace(/const BINDINGS = \/\* projection-bindings \*\/ [\s\S]*?;\n/,`const BINDINGS = /* projection-bindings */ ${JSON.stringify(bindings)};\n`);

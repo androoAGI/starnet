@@ -4,10 +4,10 @@ global.IndustrialTextures = { isRemaster: () => true, enabled: () => true, ready
 const P = require('../../frontend/app/propsprites.js'), M = require('../../frontend/app/worldmodel.js');
 const F = require('../../frontend/app/prop-catalog-fixture.js'), data = require('../../frontend/app/prop-catalog-data.js');
 const expected = P.CATALOG.flatMap(s => P.facings(s.id).map(r => s.id + ':' + ['s', 'w', 'n', 'e'][r]));
-assert.equal(data.catalogTypes, 161);   // + plugin_terminal (2026-09-29, wears the dispatch pylon art)
+assert.equal(data.catalogTypes, 197);   // + plugin_terminal (2026-09-29, wears the dispatch pylon art) + 36 station additions (2026-11-24)
 assert.deepEqual(data.views.map(v => v.key).sort(), expected.sort());
 assert.equal(new Set(data.views.map(v => v.key)).size, data.views.length);
-assert.equal(data.supportedViews, 209);
+assert.equal(data.supportedViews, 269);   // 28 new upright or tabletop pieces, one view each; 8 new deck pieces, four turns each
 const starterShape = () => { const doc = M.defaultDoc(); delete doc.meta.createdAt; return JSON.stringify(doc); };
 const initial = starterShape(), covered = new Set();
 let rooms = 0, mounted = 0;

@@ -3,10 +3,10 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const repo=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(repo,p)),json=p=>JSON.parse(read(p));
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 (async()=>{
- const primary=json('docs/station-remaster/approved-sheet/extraction.json'),facing=json('docs/station-remaster/approved-sheet/crew/facings-extraction.json'),repair=json('docs/station-remaster/approved-sheet/storage/repair-extraction.json');
+ const primary=json('docs/station-remaster/approved-sheet/extraction.json'),facing=json('docs/station-remaster/approved-sheet/crew/facings-extraction.json'),repair=json('docs/station-remaster/approved-sheet/storage/repair-extraction.json'),additions=json('docs/station-remaster/approved-sheet/additions/extraction.json');
  const manifest=json('frontend/assets/industrial/approved-sheet/manifest.json'),structure=json('dev/industrial-textures/prop-structure-manifest.json');
  assert.equal(sha(read(primary.source)),primary.sourceSha256,'approved master is immutable');
- const records=new Map();for(const r of primary.records)records.set(r.output,{...r,source:primary.source,sourceSha256:primary.sourceSha256});for(const r of [...facing.records,...repair.records])records.set(r.output,r);
+ const records=new Map();for(const r of primary.records)records.set(r.output,{...r,source:primary.source,sourceSha256:primary.sourceSha256});for(const r of [...facing.records,...repair.records,...additions.records])records.set(r.output,r);
  const sources=new Map();let retained=0,views=0;
  assert.deepEqual(Object.keys(manifest.props),Object.keys(structure.props),'complete ordered catalog');
  for(const [id,p]of Object.entries(manifest.props)){
@@ -25,5 +25,6 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
    }
   }
  }
- assert.equal(views,184);console.log('approved-sheet-assets: PASS 160 props, 184 views, '+retained+' exact source RGBA pixels; immutable master, complete facings and unchanged footprints');
+ assert.equal(additions.records.length,36,'catalogue additions (2026-11-24), one authored image each');
+ assert.equal(views,220);console.log('approved-sheet-assets: PASS 196 props, 220 views, '+retained+' exact source RGBA pixels; immutable master, complete facings and unchanged footprints');
 })().catch(e=>{console.error(e);process.exitCode=1;});

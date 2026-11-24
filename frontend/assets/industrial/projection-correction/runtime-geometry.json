@@ -2208,6 +2208,438 @@
         "width": 232,
         "height": 259
       }
+    },
+    "hydro_bed:s": {
+      "image": "hydro_bed.png",
+      "width": 360,
+      "height": 220,
+      "sha256": "c8c335511311f76cf7cb6076fd80c5c5ad47d9aae2043bc29b96e379746f1b2d",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 220
+      }
+    },
+    "fountain:s": {
+      "image": "fountain.png",
+      "width": 240,
+      "height": 280,
+      "sha256": "28c5ecc55b2e8137037dfb3cae6044d57d31f64a344000f930d8fffe9de1778d",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 280
+      }
+    },
+    "treadmill:s": {
+      "image": "treadmill.png",
+      "width": 150,
+      "height": 375,
+      "sha256": "038e5ce4a3a41589b56017d7fd622f52a9dfc4323168222c19227bd4996c18b9",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 150,
+        "height": 375
+      }
+    },
+    "dumbbell_rack:s": {
+      "image": "dumbbell_rack.png",
+      "width": 260,
+      "height": 180,
+      "sha256": "f901abc8178dd1007bb4b7fa8101bc8bcc57301ae95fc1134e9e747c28b93780",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 260,
+        "height": 180
+      }
+    },
+    "galley:s": {
+      "image": "galley.png",
+      "width": 360,
+      "height": 220,
+      "sha256": "9f1541ef40f277164558c876a9d525676bfee417f3a0a9dc2333b26721ee2748",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 220
+      }
+    },
+    "cot:s": {
+      "image": "cot.png",
+      "width": 150,
+      "height": 350,
+      "sha256": "40b10a566ab3f268255a3c93c60ceadf074f0d541a5465b641924f34ce0a897d",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 150,
+        "height": 350
+      }
+    },
+    "viewport:s": {
+      "image": "viewport.png",
+      "width": 480,
+      "height": 208,
+      "sha256": "fd6967b5ecd0d057dc4157953e4914442cd5017a2ff026bd632e6248d18d9078",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 480,
+        "height": 208
+      }
+    },
+    "tree_planter:s": {
+      "image": "tree_planter.png",
+      "width": 240,
+      "height": 404,
+      "sha256": "7218340e56944e6c97f8c7f32cdc782211ce7202d184bbe5461b25b322d2877e",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 404
+      }
+    },
+    "grow_tower:s": {
+      "image": "grow_tower.png",
+      "width": 150,
+      "height": 313,
+      "sha256": "7f44c7388ecb707ade6ac8ec48e8560a7c5239bcad77ba9a371c2d29cafa54b5",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 150,
+        "height": 313
+      }
+    },
+    "squat_rack:s": {
+      "image": "squat_rack.png",
+      "width": 260,
+      "height": 339,
+      "sha256": "f59da55e62b6f1aa6a3d711d77677f70e768131663f4b13c8414273b69eebaf5",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 260,
+        "height": 339
+      }
+    },
+    "exercise_bike:s": {
+      "image": "exercise_bike.png",
+      "width": 150,
+      "height": 259,
+      "sha256": "a95a17e5ed3fa979622ae9a66d7b24be822a3941c8b19095a0c5e4bf1f0b216c",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 150,
+        "height": 259
+      }
+    },
+    "shower_pod:s": {
+      "image": "shower_pod.png",
+      "width": 160,
+      "height": 356,
+      "sha256": "71fb215e45397b74cbde22a48e32ae7981c1e15905ec265c0dcc80bff0a903d6",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 160,
+        "height": 356
+      }
+    },
+    "medbed:s": {
+      "image": "medbed.png",
+      "width": 240,
+      "height": 303,
+      "sha256": "49036ce1eac0fb148903aeeacd565f0de8d19e8dd8a4db8f8b372ee2ad303e1a",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 303
+      }
+    },
+    "microscope_bench:s": {
+      "image": "microscope_bench.png",
+      "width": 260,
+      "height": 196,
+      "sha256": "a3cadff53b81becac41a74358bc38333f78f0ce3d475fdfc7e061993128cb1b5",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 260,
+        "height": 196
+      }
+    },
+    "lathe:s": {
+      "image": "lathe.png",
+      "width": 360,
+      "height": 193,
+      "sha256": "a69a0bd8cbb873c4f1a1aed6607c6c08108eb061b11068eecc06047075fc51ac",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 193
+      }
+    },
+    "robot_arm:s": {
+      "image": "robot_arm.png",
+      "width": 240,
+      "height": 342,
+      "sha256": "bdae463bf6ce9cc68c8ddee3c729e6bbe506f4aa4aaf45506ee5e5116c70ae7a",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 342
+      }
+    },
+    "generator:s": {
+      "image": "generator.png",
+      "width": 260,
+      "height": 276,
+      "sha256": "87548a67f060e6f6a4412bfdf7c23587b0811ade1dea40e5834a1b9d7c0f4621",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 260,
+        "height": 276
+      }
+    },
+    "orrery:s": {
+      "image": "orrery.png",
+      "width": 240,
+      "height": 317,
+      "sha256": "a2c22816f842bc6e429b88a66faba51d8804614ff83e79e009b5d56e727e3743",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 317
+      }
+    },
+    "decal_wrench:s": {
+      "image": "decal_wrench.png",
+      "width": 100,
+      "height": 100,
+      "sha256": "b567363e74dc4dcae82ed15d53db059dc03e683f312c422974a48a5883a4b850",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    },
+    "decal_gear:s": {
+      "image": "decal_gear.png",
+      "width": 100,
+      "height": 100,
+      "sha256": "cfbc7e9c376796ab52d9773db0e5361374e4bcc26668005719751966f23f4ad3",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    },
+    "decal_medcross:s": {
+      "image": "decal_medcross.png",
+      "width": 100,
+      "height": 100,
+      "sha256": "a48ce94f764be7aa293d14fcf0303413d21ff451d63735d55c2ae72eacfd7256",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    },
+    "decal_power:s": {
+      "image": "decal_power.png",
+      "width": 100,
+      "height": 100,
+      "sha256": "7d1ea3acb4e27abed475ce112e858f45e489b4136893a3a6058df1c3b33c62af",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    },
+    "decal_arrow:s": {
+      "image": "decal_arrow.png",
+      "width": 100,
+      "height": 100,
+      "sha256": "032539752ff90f6f39d07c8cabc517fa77f1479ab41f99ea2f4f3d003f5d8490",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100
+      }
+    },
+    "floor_grate:s": {
+      "image": "floor_grate.png",
+      "width": 100,
+      "height": 223,
+      "sha256": "7175e8058c00c5ef752fa0c3e5476cf16bf82121ef660d23031090bc7b3f064a",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 223
+      }
+    },
+    "floor_grille:s": {
+      "image": "floor_grille.png",
+      "width": 340,
+      "height": 70,
+      "sha256": "91523fb860e6e4f684a3cfe23c6dfe84bb2ab6b86dea3b255d8b8299e9e69810",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 340,
+        "height": 70
+      }
+    },
+    "floor_hatch:s": {
+      "image": "floor_hatch.png",
+      "width": 220,
+      "height": 221,
+      "sha256": "07a3d14815eb78d6b69fa8e7e6a95d27d2065667e77a50d5dfa89136e0d716ad",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 220,
+        "height": 221
+      }
+    },
+    "tool_chest:s": {
+      "image": "tool_chest.png",
+      "width": 130,
+      "height": 169,
+      "sha256": "3b78b03fc0096bd25429554c48869271f99db56cbef4d5693ee58e0c727d0b45",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 130,
+        "height": 169
+      }
+    },
+    "cable_reel:s": {
+      "image": "cable_reel.png",
+      "width": 140,
+      "height": 280,
+      "sha256": "9a9eb94b11bb9b0fc33a5a4efc3a88cec933412ab79b9bd31fe87ff6b465a53d",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 140,
+        "height": 280
+      }
+    },
+    "specimen_shelf:s": {
+      "image": "specimen_shelf.png",
+      "width": 240,
+      "height": 261,
+      "sha256": "347e631cc302420bc9e3d126c9e609b67d1ddf46579b12e32935b386706a6c00",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 261
+      }
+    },
+    "parts_shelf:s": {
+      "image": "parts_shelf.png",
+      "width": 240,
+      "height": 282,
+      "sha256": "fd7b865f2265bd281fa1162021ae008d9291da9a316aeb4ca9bc830d179ef2a8",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 282
+      }
+    },
+    "monitor_stand:s": {
+      "image": "monitor_stand.png",
+      "width": 110,
+      "height": 212,
+      "sha256": "15571d7537c7ce107078afb8c16379d9e74a24c6a193f1e46f3a55822703e8f1",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 110,
+        "height": 212
+      }
+    },
+    "control_pedestal:s": {
+      "image": "control_pedestal.png",
+      "width": 120,
+      "height": 169,
+      "sha256": "e2f51ce537b72beb0f9d45978885dd3fd95142fda345656beeafc8ab93a6a970",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 169
+      }
+    },
+    "gas_cylinders:s": {
+      "image": "gas_cylinders.png",
+      "width": 120,
+      "height": 163,
+      "sha256": "51a9eb5a68964ef236eba14e5b1b7b3fb63f10bbc642bffd15d18c28769a861f",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 163
+      }
+    },
+    "microscope:s": {
+      "image": "microscope.png",
+      "width": 98,
+      "height": 137,
+      "sha256": "1b36f75c80cd7c00739b48892fa623275c5f6541a66aed4988f61708ad340703",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 98,
+        "height": 137
+      }
+    },
+    "vial_rack:s": {
+      "image": "vial_rack.png",
+      "width": 112,
+      "height": 85,
+      "sha256": "696a9ddd94041a931825d7487ef5a046a150c08222eadede97df1562602e0c37",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 112,
+        "height": 85
+      }
+    },
+    "desk_monitor:s": {
+      "image": "desk_monitor.png",
+      "width": 140,
+      "height": 118,
+      "sha256": "077af9c157db58f05e47cd5b0973aa66915e5af258ac96c9d6425921b8617351",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 140,
+        "height": 118
+      }
     }
   }
 }
