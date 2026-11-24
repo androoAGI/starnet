@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "7592c942d71d48bfe373e1008fbac0009f653589",
+    "sourceCommit": "f0888a0fea88c9668d90a5166e873ff7bfd91dbe",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 527665,
-        "sha256": "afe17e3905a3e786bba8f0706134388af8d22a0b1430cf3020363570f7d75c31"
+        "bytes": 530140,
+        "sha256": "403c5e8595772bfe65e45b9a9658d6e9fe20b8ffa5df09e14df2cd0fb183a0a8"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 962723,
-        "sha256": "14f6ced22ee298bc1221ea02d762fc49125b5ba905c9c2c2e2f63fa95c7ba04e"
+        "bytes": 963184,
+        "sha256": "c61472766c4634201ecf41bfce1cd7e7b0462342ae85b7b04f3337e44d319e54"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -913,8 +913,8 @@
       },
       {
         "path": "frontend/app/propremaster.js",
-        "bytes": 41437,
-        "sha256": "1cc9355292ef743b6b6efc5382907bc164e26caf6c8e178c84269af29925b44e"
+        "bytes": 43631,
+        "sha256": "4f3d94f2358a4a2899c503be8828a646c6c748998c4d306c9d992c40d475d6fb"
       },
       {
         "path": "frontend/app/propsearch.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1040476,
-        "sha256": "6146309677de11c66fd7a61be86a79d2edd1436867975313adc41a571fad1213"
+        "bytes": 1041092,
+        "sha256": "474c20363bd81552ae549df94b16002afafd2f28f4ac08a96609ee5364ab7ac8"
       },
       {
         "path": "frontend/app/steering-message.js",
@@ -1528,8 +1528,8 @@
       },
       {
         "path": "frontend/app/workshopstore.js",
-        "bytes": 42359,
-        "sha256": "a5d931c04fbd788b512c552cfa63fef15425a692416227be4f995516a12c7470"
+        "bytes": 43355,
+        "sha256": "a628c8c6ec12a29df5b5575a2b3023bcf1bd0de1444d10e42e7d683f4223f9d5"
       },
       {
         "path": "frontend/app/worksignal.js",
@@ -1553,8 +1553,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 987843,
-        "sha256": "b8bb3a7d9d0f602f238aa3e8fec23dca249758a64abc50738cd61eb60e5c3561"
+        "bytes": 988798,
+        "sha256": "4b46094162fb7ab5fbe3087dce8d0161e634ef3a527568f74f0308a3a6b0ab52"
       },
       {
         "path": "frontend/app/worldlab.js",
