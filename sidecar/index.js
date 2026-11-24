@@ -203,6 +203,8 @@ function selectProvider(opts) {
   if (opts && normalizeProvider(opts.provider) === 'kimi') {
     opts = Object.assign({}, opts, { baseUrl: kimiRegion.resolveBaseUrl(opts.kimiRegion || kimiPrimaryRegion(), opts.baseUrl) });
   }
+  // GEMINI OAUTH: the adapter learns its sign-in's Code Assist project from the token it is handed (geminiCodeAssistFor).
+  if (opts && normalizeProvider(opts.provider) === 'gemini-oauth' && !opts.codeAssistFor) opts = Object.assign({}, opts, { codeAssistFor: geminiCodeAssistFor });
   const built = selectProviderRaw(opts);
   return opts && normalizeProvider(opts.provider) === 'starnet' ? googleRelayGuard().guardProvider(built) : built;
 }
@@ -2759,13 +2761,28 @@ function saveAgentRoster(updatedAt) {
 // A permission card's FULL ACCESS answer commits the SAME durable per-agent posture used by onboarding,
 // DOSSIER, /yolo, unattended runs and restart rehydration. There is deliberately no second, temporary meaning
 // of "full". Returns false without leaving an in-memory lie when the durable roster write cannot be proven.
+/* FULL ACCESS TAKES THE WHOLE COMPUTER WITH IT (2026-11-23; Andrew 2026-11-19: "once the user sets it to Full Access ... it
+   should be LOCKED on full power"). The reach fence (execution-profiles.js fencesHost) keeps a Full Access agent on TRUSTED
+   PROJECT inside its project folders: a path outside them asks on a watched run and is refused in a routine, and FULL
+   BYPASS does not lift it. TRUSTED PROJECT is also every new agent's reach, so turning Full Access on (a card's FULL
+   ACCESS, /yolo, the approval pick) left the agent fenced and still asking (a user, 11-23: "setting them all back to full
+   access just hasn't worked and they keep asking for permission"). restoreFullAccessReach repaired the agents an update
+   had fenced, once; this is the same rule for every agent turned on after it. Turning Full Access ON moves a TRUSTED
+   PROJECT reach to THIS COMPUTER, under the same desk confirmation, which says so. The fence stays a choice: TRUSTED
+   PROJECT picked in the dossier afterwards keeps a Full Access agent to its project folders (asked at the desk as "keep to
+   projects"). Station Gear, Safe Cell and Remote SSH are never moved: those are places the Commander put the agent.
+   fullAccessReach(rec) -> the reach `rec` holds once Full Access is turned on for it (its own, when it already has it). */
+function fullAccessReach(rec) {
+  if (!rec) return undefined;
+  return rec.approvalMode !== 'full' && executionProfiles.fencesHost(rec.executionProfile) ? 'this-computer' : rec.executionProfile;
+}
 function persistAgentFullAccess(agentId) {
   const id = String(agentId || '');
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return false;
   const had = agentRoster.has(id);
   const previous = agentRoster.get(id);
   const base = previous || { system: '', name: id, model: null, provider: null, role: '', approvalMode: 'ask', executionProfile: 'station-gear', skills: [], reasoningEffort: null, track: '' };
-  agentRoster.set(id, Object.assign({}, base, { approvalMode: 'full' }));
+  agentRoster.set(id, Object.assign({}, base, { approvalMode: 'full', executionProfile: fullAccessReach(base) }));
   if (saveAgentRoster()) return true;
   if (had) agentRoster.set(id, previous); else agentRoster.delete(id);
   return false;
@@ -6481,7 +6498,7 @@ async function refreshCodexTokensOnce() {
 // ---- Grok / Kimi (subscription) device-OAuth — the SAME protected-sibling posture as the codex tokens above:
 //      tokens live ONLY in WORKSPACES/<id>/tokens.json (out of the fs jail) and NEVER ride the event bus.
 //      Codex is deliberately NOT in this table (it keeps its own proprietary wire + ensureCodexAccessToken). ----
-const OAUTH_PROVIDER_IDS = ['grok', 'kimi'];
+const OAUTH_PROVIDER_IDS = ['grok', 'kimi', 'gemini-oauth'];
 // The static X-Msh-* device signature the kimi-cli sends, plus the runtime OS version + a stable per-install
 // device id (minted once, persisted with the tokens). Sent on EVERY kimi auth request AND on inference.
 function kimiMshHeaders(deviceId) {
@@ -6527,6 +6544,79 @@ function oauthDeviceConfig(id, deviceId, region) {
   }
   return null;
 }
+/* The sign-in driver for one OAuth provider. Grok/Kimi speak the RFC 8628 device-code grant (oauth-device.js); GEMINI
+   OAUTH speaks Google's installed-app PKCE grant through a loopback listener (google-oauth.js) behind the SAME four
+   verbs, so every route, store and refresh path below carries all three unchanged. */
+const googleOAuth = require('./providers/google-oauth.js');
+const codeAssist = require('./providers/code-assist.js');
+function makeOAuthAuth(id, deviceId, region) {
+  if (id === 'gemini-oauth') return googleOAuth.makeGoogleOAuth({ providerId: id, randomBytes: (n) => crypto.randomBytes(n) });
+  return oauthDevice.makeDeviceOAuth(oauthDeviceConfig(id, deviceId, region));
+}
+/* GEMINI OAUTH — which Google Cloud project a sign-in's requests name (code-assist.js setupUser), keyed by the access
+   token the factory hands the adapter. The answer is stored on THAT sign-in's tokens (project_id, tier) so later runs
+   skip the lookup; a refresh keeps it (refreshOAuthTokensOnce merges). GOOGLE_CLOUD_PROJECT names a project for a
+   Workspace/paid account, exactly as Gemini CLI reads it. */
+const geminiSessionId = crypto.randomUUID();   // Gemini CLI's prompt-id prefix: one per station process
+function geminiOAuthEntryForToken(token) {
+  if (!token) return null;
+  try {
+    const primary = oauthProviders['gemini-oauth'];
+    if (primary && primary.tokens && primary.tokens.access_token === token) return { entry: primary, save: (t) => saveOAuthTokens('gemini-oauth', t) };
+    for (const e of oauthAccountEntries.values()) {
+      if (e.pid === 'gemini-oauth' && e.tokens && e.tokens.access_token === token) return { entry: e, save: (t) => saveAccountTokens(e, t) };
+    }
+  } catch (e) { failNote('gemini-oauth.entry-lookup', e); }
+  return null;
+}
+async function geminiSetupProject(token, found) {
+  const r = await codeAssist.setupUser({ fetch: globalThis.fetch, token, projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT_ID || '' });
+  if (found && found.entry.tokens && found.entry.tokens.access_token === token) {
+    found.entry.tokens = Object.assign({}, found.entry.tokens, { project_id: r.projectId, tier: r.tierId || '', tier_name: r.tierName || '' });
+    found.save(found.entry.tokens);
+  }
+  return r;
+}
+function geminiCodeAssistFor(token) {
+  const found = geminiOAuthEntryForToken(token);
+  const stored = found && found.entry.tokens && found.entry.tokens.project_id;
+  // getToken: the SAME sign-in's token, refreshed through its single-flight path, read before every turn (gemini.js
+  // ensureCaToken), so a run that outlives the hour-long Google access token keeps going.
+  const getToken = !found ? null
+    : found.entry === oauthProviders['gemini-oauth'] ? () => ensureOAuthAccessToken('gemini-oauth')
+    : () => ensureAccountAccessToken(found.entry);
+  return { projectId: stored || '', sessionId: geminiSessionId, getToken,
+    resolveProject: async (current) => (await geminiSetupProject(current || token, found)).projectId };
+}
+/* A FINISHED Google sign-in is only useful once Code Assist names a project for it, so it is asked BEFORE the tokens
+   replace anything: an account Google will not serve (ineligible tier, account verification, a project it needs, a
+   400/403/404 refusal) hears Google's own sentence at sign-in, is never stored, and never displaces a working
+   sign-in. A network failure, a 401, a 408 or a 429 is not a verdict on the account: the sign-in is kept and its
+   first run asks again. -> { tokens } (project_id/tier stamped when Google answered) or { refused: Error }. */
+const GEMINI_REFUSAL_RE = /^code_assist_(ineligible|validation_required|project_required|numeric_project|http_(400|403|404))$/;
+// Every Google sign-in's loopback listener (google-oauth.js closeAll): the primary's, each extra account's, and any
+// half-finished add. Called on logout, on removing an account, and at shutdown, so none holds 127.0.0.1:8085.
+function closeGeminiSignInListeners() {
+  const seen = new Set();
+  const close = (auth) => { if (auth && typeof auth.closeAll === 'function' && !seen.has(auth)) { seen.add(auth); auth.closeAll(); } };
+  const prim = oauthProviders['gemini-oauth'];
+  if (prim) { close(prim.auth); for (const p of prim.pending.values()) close(p && p.auth); }
+  for (const e of oauthAccountEntries.values()) if (e.pid === 'gemini-oauth') close(e.auth);
+  for (const p of accountLogins.values()) if (p.pid === 'gemini-oauth') close(p.auth);
+}
+async function geminiCheckSignIn(tokens, label) {
+  try {
+    const r = await codeAssist.setupUser({ fetch: globalThis.fetch, token: tokens.access_token, projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT_ID || '' });
+    return { tokens: Object.assign({}, tokens, { project_id: r.projectId, tier: r.tierId || '', tier_name: r.tierName || '' }) };
+  } catch (e) {
+    if (e && GEMINI_REFUSAL_RE.test(String(e.code || ''))) {
+      console.warn('  · ' + label + ' signed in, but Google Code Assist refused the account (' + e.code + ')');
+      return { refused: e };
+    }
+    console.warn('  · ' + label + ' project setup deferred to the first run: ' + ((e && e.message) || e));
+    return { tokens };
+  }
+}
 // Extra inference headers for a device-OAuth provider (kimi's X-Msh-* set; grok needs none). The registry
 // profile carries the STATIC kimi headers; these add the runtime OS version + device id, merged by the factory.
 function oauthInferenceHeaders(id) {
@@ -6551,7 +6641,7 @@ const oauthProviders = (() => {
     const region = id === 'kimi' ? kimiRegion.regionOfTokens(tokens) : '';
     map[id] = {
       id, file, deviceId, region,
-      auth: oauthDevice.makeDeviceOAuth(oauthDeviceConfig(id, deviceId, region)),
+      auth: makeOAuthAuth(id, deviceId, region),
       tokens: (tokens && typeof tokens === 'object') ? tokens : null,
       authDead: codexAuthState.deadFromTokens(tokens),
       persistError: '',
@@ -6663,7 +6753,7 @@ function oauthAccountEntry(pid, acctId) {
   if (pid !== 'codex') {
     entry.deviceId = (tokens && typeof tokens.device_id === 'string' && tokens.device_id) ? tokens.device_id : crypto.randomUUID();
     entry.region = pid === 'kimi' ? kimiRegion.regionOfTokens(tokens) : '';   // each extra Kimi account keeps its OWN region (#70)
-    entry.auth = oauthDevice.makeDeviceOAuth(oauthDeviceConfig(pid, entry.deviceId, entry.region));
+    entry.auth = makeOAuthAuth(pid, entry.deviceId, entry.region);
   }
   oauthAccountEntries.set(key, entry);
   return entry;
@@ -6720,6 +6810,8 @@ async function ensureAccountAccessToken(entry, force, staleToken) {
 // so the Commander can tell accounts apart and spot the same account signed in twice. Never on the bus.
 function accountEmailOf(tokens) {
   try {
+    // a Google sign-in's access token is opaque: its address was read from Google's userinfo at sign-in (google-oauth.js)
+    if (tokens && typeof tokens.email === 'string' && tokens.email) return tokens.email.slice(0, 200);
     const c = codexAuth.decodeJwtClaims(String((tokens && (tokens.id_token || tokens.access_token)) || '')) || {};
     const p = c['https://api.openai.com/profile'] || {};
     const email = typeof c.email === 'string' ? c.email : (typeof p.email === 'string' ? p.email : '');
@@ -15115,6 +15207,17 @@ const ROUTES = [
   { m: 'POST', qsplit: '/api/auth/kimi/account-start', h: (req, res) => handleOAuthAccounts(req, res, 'kimi', 'account-start') },
   { m: 'POST', exact: '/api/auth/kimi/account-poll', h: (req, res) => handleOAuthAccounts(req, res, 'kimi', 'account-poll') },
   { m: 'POST', exact: '/api/auth/kimi/remove', h: (req, res) => handleOAuthAccounts(req, res, 'kimi', 'remove') },
+  // GEMINI OAUTH — the same verbs; the "device code" is a Google browser sign-in that lands on a loopback listener.
+  { m: 'POST', exact: '/api/auth/gemini-oauth/start', h: (req, res) => handleOAuthStart(req, res, 'gemini-oauth') },
+  { m: 'POST', exact: '/api/auth/gemini-oauth/poll', h: (req, res) => handleOAuthPoll(req, res, 'gemini-oauth') },
+  { m: 'GET', exact: '/api/auth/gemini-oauth/status', h: (req, res) => handleOAuthStatus(req, res, 'gemini-oauth') },
+  { m: 'GET', exact: '/api/auth/gemini-oauth/models', h: (req, res) => handleOAuthModels(req, res, 'gemini-oauth') },
+  { m: 'POST', exact: '/api/auth/gemini-oauth/logout', h: (req, res) => handleOAuthLogout(req, res, 'gemini-oauth') },
+  { m: 'GET', exact: '/api/auth/gemini-oauth/accounts', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'accounts') },
+  { m: 'POST', exact: '/api/auth/gemini-oauth/add', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'add') },
+  { m: 'POST', qsplit: '/api/auth/gemini-oauth/account-start', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'account-start') },
+  { m: 'POST', exact: '/api/auth/gemini-oauth/account-poll', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'account-poll') },
+  { m: 'POST', exact: '/api/auth/gemini-oauth/remove', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'remove') },
   { m: 'GET', qsplit: '/api/auth/claude-cli/status', h: (req, res) => handleClaudeCliAuth(req, res, 'status') },
   { m: 'POST', exact: '/api/auth/claude-cli/start', h: (req, res) => handleClaudeCliAuth(req, res, 'start') },
   { m: 'POST', exact: '/api/auth/claude-cli/poll', h: (req, res) => handleClaudeCliAuth(req, res, 'poll') },
@@ -15772,6 +15875,7 @@ function gracefulShutdown(signal, code) {
   try { if (typeof subagents !== 'undefined' && subagents && subagents.interruptAll) subagents.interruptAll(); } catch (_) {}   // stop watchable background workers
   try { if (typeof connectors !== 'undefined' && connectors && connectors.close) Promise.resolve(connectors.close()).catch(() => {}); } catch (_) {}   // close MCP connectors (stdio children get taskkill/SIGTERM)
   try { shutdownClaudeCliLogins(); } catch (e) { failNote('claudecli.login.shutdown', e); }   // a half-finished `claude auth login` never outlives the station
+  try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.shutdown', e); }   // no Google sign-in listener outlives the station
   // a git describe in flight never outlives the station: the exit below waits for the kill to land (win32: taskkill /T
   // answered; a station that exits first ends that taskkill, and git's own children live on), inside afterBrowser's bound
   let versionStopped = Promise.resolve();
@@ -18428,6 +18532,8 @@ const deskCodeStore = {
 };
 const deskProof = deskProofMod.makeDeskProof({ desktop: DESK_SHELL_PROOF, ipcToken: IPC_TOKEN, now: () => Date.now(), store: deskCodeStore,
   announce: DESKTOP_SHELL ? null : announceDeskCode });
+// said in a Full Access confirmation that also moves the agent's reach from TRUSTED PROJECT to THIS COMPUTER (fullAccessReach)
+const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER: every path on this computer except the protected ones, no longer only its project folders. To keep it to its project folders, pick TRUSTED PROJECT in its dossier afterwards.';
 // What the confirmation says, composed HERE from what the station holds (never from the request's own words): the shell
 // shows exactly this text in its dialog, and the station refuses an approval for any other text (deskProof.approve).
 function deskWords(action, d) {
@@ -18437,7 +18543,7 @@ function deskWords(action, d) {
     case 'bypass-on': return { title: 'StarNet — turn on FULL BYPASS', verb: 'Turn on FULL BYPASS',
       summary: 'Turn on FULL BYPASS for every agent?\n\nEvery agent, on every surface (chat, Telegram, routines, the night shift), will run commands, change files and use your connected accounts without asking you first, until you turn it off in Settings › Permissions.' };
     case 'consent-full': return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt will run every tool, command and file change without asking you, in this task and every later one, until you set it back to ask first.' + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
+      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt will run every tool, command and file change without asking you, in this task and every later one, until you set it back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
@@ -18478,7 +18584,7 @@ function deskWords(action, d) {
       summary: 'Keep FULL ACCESS for ' + o.names + ' with what now drives ' + (o.count === 1 ? 'it' : 'them') + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you. Model: ' + o.model + '.'
         + (o.excerpt ? '\n\nInstructions (start):\n' + o.excerpt : '') + '\n\nSay no and ' + (o.count === 1 ? 'it asks' : 'they ask') + ' first from now.' };
       return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you, until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first.' };
+      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you, until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') };
     case 'remote-enable': return { title: 'StarNet — turn on Remote', verb: 'Turn on Remote',
       summary: 'Turn on StarNet Remote?\n\nThis station will connect out to ' + (o.relay || 'its relay') + ' so the phones you pair and approve here can reach it from anywhere.' };
     case 'remote-pair': return { title: 'StarNet — pair a phone', verb: 'Make a pairing code',
@@ -23122,15 +23228,17 @@ async function handleAgentApproval(req, res) {
   // no page: raising to FULL needs the desk's confirmation (GHSA-2hpj #1). Under the desktop shell a terminal holds only the
   // client key, so it is told to use the StarNet window (with the app open, the page above confirms it there); a bare
   // station's terminal (`starnet` with no app) confirms the typed /yolo itself (bin/lib/dashboard.js). Lowering never asks.
-  if (mode === 'full' && cur.approvalMode !== 'full' && !deskGate(req, res, 'approval-full', agentId, { names: '"' + deskProofMod.cutPoints(String(cur.name || agentId), 40) + '"', count: 1 })) return;
+  // (a TRUSTED PROJECT reach goes to THIS COMPUTER with it, and the confirmation says so: fullAccessReach)
+  const lifted = mode === 'full' && cur.approvalMode !== 'full' && fullAccessReach(cur) !== cur.executionProfile;
+  if (mode === 'full' && cur.approvalMode !== 'full' && !deskGate(req, res, 'approval-full', agentId, { names: '"' + deskProofMod.cutPoints(String(cur.name || agentId), 40) + '"', count: 1, whole: lifted })) return;
   // no page: nothing was awaited since `cur` was read. The roster takes it either way (taking power away is never refused:
   // the station's runs ask first from now). Taking it away also goes into the app's save, the copy the app hydrates its
   // crew from and pushes back when it opens; `save` says whether it took it, so the caller never reports as lasting a
   // change the app may undo (review 10-24)
-  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }));
+  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {}));
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
   const s = mode === 'ask' ? saveApprovalMode(agentId, mode) : null;
-  return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
+  return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
 }
 async function handleAgentPersonality(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -29635,7 +29743,9 @@ async function handleConsent(req, res) {
     const rec = agentId ? agentRoster.get(String(agentId)) : null;
     // a command's "for this session" covers that exact command only (GHSA-2hpj #4): the dialog shows it and says so
     if (!deskGate(req, res, 'consent-' + decision, String(body.runId || '') + '\n' + String(body.promptId || ''),
-      { agentName: (rec && rec.name) || agentId || '', tool: row.tool || '', scope: row.scope || '', command: finish.exactCommand === true ? String(row.argsSummary || '') : '' })) return;
+      { agentName: (rec && rec.name) || agentId || '', tool: row.tool || '', scope: row.scope || '', command: finish.exactCommand === true ? String(row.argsSummary || '') : '',
+        // FULL ACCESS moves a TRUSTED PROJECT reach to THIS COMPUTER (persistAgentFullAccess): the dialog says so
+        whole: decision === 'full' && !!rec && typeof fullAccessReach === 'function' && fullAccessReach(rec) !== rec.executionProfile })) return;
   }
   let persisted = true;
   // a fresh-consent card (station.power, plugin.submit) answers THIS call only: the broker grants any yes once, so a
@@ -32149,7 +32259,7 @@ async function handleOAuthStart(req, res, id) {
   try {
     // The sign-in is driven against the CHOSEN region's auth host; the stored sign-in (and its refreshes) keep their
     // own region until this one completes — an abandoned attempt never moves a working credential.
-    const auth = pick.region === (entry.region || '') ? entry.auth : oauthDevice.makeDeviceOAuth(oauthDeviceConfig(id, entry.deviceId, pick.region));
+    const auth = pick.region === (entry.region || '') ? entry.auth : makeOAuthAuth(id, entry.deviceId, pick.region);
     const d = await auth.startDeviceLogin({ fetch: globalThis.fetch });
     pruneOAuthPending(entry);
     const login_id = crypto.randomUUID();
@@ -32181,12 +32291,23 @@ async function handleOAuthPoll(req, res, id) {
     }
     // poll resolved to the normalized token envelope — a completed device sign-in supersedes any dead marker.
     // kimi: the credential carries its region from here on; refreshes and inference follow it (#70).
-    entry.tokens = Object.assign({}, poll, entry.deviceId ? { device_id: entry.deviceId } : {}, pending.region ? { region: pending.region } : {});
+    let signedIn = Object.assign({}, poll, entry.deviceId ? { device_id: entry.deviceId } : {}, pending.region ? { region: pending.region } : {});
+    if (id === 'gemini-oauth') {
+      // Google's verdict on the account comes BEFORE the new tokens replace anything (geminiCheckSignIn)
+      const check = await geminiCheckSignIn(signedIn, oauthLabel(id));
+      if (check.refused) {
+        entry.pending.delete(login_id);
+        const e = check.refused;
+        return json(200, { status: 'error', error: e.message, code: e.code, validationUrl: e.validationUrl || undefined });
+      }
+      signedIn = check.tokens;
+    }
+    entry.tokens = signedIn;
     if (pending.region) { entry.region = pending.region; entry.auth = auth; }
     entry.authDead = null;
     saveOAuthTokens(id, entry.tokens);
     entry.pending.delete(login_id);
-    console.log('  · ' + oauthLabel(id) + ' subscription connected (device OAuth) — agents can now run on it');
+    console.log('  · ' + oauthLabel(id) + ' subscription connected (' + (id === 'gemini-oauth' ? 'Google sign-in' : 'device OAuth') + ') — agents can now run on it');
     await settleAccountChecks(id, [''], 4000);   // R3: the page's next read already carries the provider's answer
     json(200, { status: 'connected', state: accountRows(id)[0].state });
   } catch (e) {
@@ -32225,6 +32346,7 @@ function handleOAuthLogout(req, res, id) {
   if (!entry) return json(404, { error: 'unknown provider' });
   if (!clearOAuthTokens(id)) return json(500, { error: 'logout could not be persisted; credentials remain connected', code: 'oauth_logout_persist_failed' });
   entry.tokens = null;
+  if (id === 'gemini-oauth') { try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.logout-listeners', e); } }
   json(200, { connected: false });
 }
 
@@ -32272,7 +32394,7 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       // else China — the pre-#70 wire). The account adopts it only when the sign-in completes.
       const pick = oauthStartRegion(pid, body, existing ? existing.region : '');
       if (pick.error) return json(400, { error: pick.error, code: 'bad_region' });
-      const auth = existing && pick.region === (existing.region || '') ? existing.auth : oauthDevice.makeDeviceOAuth(oauthDeviceConfig(pid, deviceId, pick.region));
+      const auth = existing && pick.region === (existing.region || '') ? existing.auth : makeOAuthAuth(pid, deviceId, pick.region);
       const d = await auth.startDeviceLogin({ fetch: globalThis.fetch });
       const login_id = crypto.randomUUID();
       accountLogins.set(login_id, { pid, account, device_code: d.device_code, interval: d.interval, deviceId, auth, region: pick.region, at: now });
@@ -32305,6 +32427,12 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       // no folder, and an extra being signed in again keeps what it had.
       const duplicate = refuseDuplicateAccount(pid, tokens, p.account || null);
       if (duplicate) return json(409, duplicate);
+      if (pid === 'gemini-oauth') {
+        // the same verdict the primary sign-in gets, before an account folder exists or an old sign-in is replaced
+        const check = await geminiCheckSignIn(tokens, 'another ' + label + ' account');
+        if (check.refused) return json(200, { status: 'error', error: check.refused.message, code: check.refused.code, validationUrl: check.refused.validationUrl || undefined });
+        tokens = check.tokens;
+      }
       // only NOW does a new account get its folder: a sign-in that never finished leaves nothing behind
       const acctId = p.account || providerAccounts.add(pid).id;
       const entry = oauthAccountEntry(pid, acctId);
@@ -32323,6 +32451,8 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       const id = String(body.account || '');
       if (!id || !oauthAccountEntry(pid, id)) return json(404, { ok: false, error: 'no such ' + label + ' account', code: 'account_not_found' });
       // R2: this entry only. Its own token entry, its sign-in verdict and its check go; nothing of another entry is read.
+      { const gone = oauthAccountEntries.get(pid + ':' + id);   // a Google account's sign-in listener goes with it
+        if (gone && gone.auth && typeof gone.auth.closeAll === 'function') { try { gone.auth.closeAll(); } catch (e) { failNote('gemini-oauth.remove-listener', e); } } }
       oauthAccountEntries.delete(pid + ':' + id);
       accountAuthSeen.delete(pid + ':' + id);
       accountChecks.delete(pid + '@' + id);

@@ -207,6 +207,7 @@ test/claude-cli-auth-share.test.js
 test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
 test/provider.gemini.test.js
+test/provider.gemini-oauth.test.js
 test/provider.toolschema.test.js
 test/provider.prices.test.js
 test/prices.all-providers.test.js
@@ -1551,6 +1552,7 @@ test/save-merge.test.js
 test/roster-push-base.test.js
 test/declined-raise-keeps-others.test.js
 test/reach-restore.page.test.js
+test/fullpower-reach.page.test.js
 test/desk-proof.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js

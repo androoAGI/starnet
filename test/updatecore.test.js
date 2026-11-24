@@ -147,7 +147,7 @@ const now = 1_000_000;
   ];
   const sidecar = readSidecarSource();
 
-  A.ok(/const OAUTH_PROVIDER_IDS = \['grok', 'kimi'\]/.test(sidecar), 'runtime owns Grok and Kimi OAuth stores');
+  A.ok(/const OAUTH_PROVIDER_IDS = \['grok', 'kimi', 'gemini-oauth'\]/.test(sidecar), 'runtime owns the Grok, Kimi and Gemini (Google sign-in) OAuth stores');
   A.ok(/path\.join\(WORKSPACES, id, 'tokens\.json'\)/.test(sidecar), 'runtime persists each device-OAuth token under its provider directory');
 
   for (const [label, doc] of docs) {
@@ -158,7 +158,7 @@ const now = 1_000_000;
     A.ok(/SYSTEM (?:>|&gt;) SETTINGS (?:>|&gt;) APP (?:&|&amp;) BACKUP/i.test(doc), label + ' names the opt-out location (the AUTO-CHECK toggle lives in SETTINGS › APP & BACKUP)');
     A.ok(!/no ["&quot;]*phone home["&quot;]* of any kind/i.test(doc), label + ' omits the retired absolute phone-home claim');
     A.ok(!/talks to the network[^\n<]*only[^\n<]*work you asked for/i.test(doc), label + ' does not hide the automatic update request');
-    for (const provider of ['codex', 'grok', 'kimi']) {
+    for (const provider of ['codex', 'grok', 'kimi', 'gemini-oauth']) {
       const row = new RegExp(provider + '\\/tokens\\.json[\\s\\S]{0,120}Plaintext', 'i');
       A.ok(row.test(doc), label + ' identifies ' + provider + '/tokens.json as plaintext');
     }

@@ -13,7 +13,7 @@ const helpers=names.map(n=>{
 const init=A.fnBody(src,'function init('),start=init.indexOf("if (typeof IndustrialTextures !== 'undefined') IndustrialTextures.ready.then("),end=init.indexOf("window.addEventListener('resize', resize)",start);
 const readyHook=init.slice(start,end);
 A.ok(start>=0&&end>start&&readyHook.length<900,'test executes the actual init readiness subscription');
-function setup({r=3,goal='work',sitting=false,failed=false,unloaded=false}={}){
+function setup({r=3,goal='work',sitting=false,failed=false,unloaded=false,baked=false}={}){
  const draft=WM.create(),added=draft.addProp({t:'desk2',x:6,y:3,w:r%2?1:2,h:r%2?2:1,r,agentId:'hero'});
  A.ok(added.ok,'saved rotated compact desk fits real station geometry');
  const station=WM.deserialize(draft.serialize()),geo=station.projectGeometry();
@@ -24,7 +24,7 @@ function setup({r=3,goal='work',sitting=false,failed=false,unloaded=false}={}){
  const hero={id:'hero',goal,px:90,py:83,dir:'north',state:sitting?'idle':'walk',sitting,working:true,
   target:{x:90,y:83},pathPts:[{x:7,y:6}],pathIdx:1,workRetryAt:9000,seatKey:goal==='use'?'couch:0':null,seated:goal==='use'};
  const crew={agentId:'crew',px:54,py:47,state:'walk',target:{x:66,y:47},pathPts:[{x:5,y:3}],working:true};
- const runtime=Function('station','geo','agent','crew','IndustrialTextures','PropSprites','PropAnchor','draws',`
+ const runtime=Function('station','geo','agent','crew','IndustrialTextures','PropSprites','PropAnchor','draws','bakedWithArt',`
   const T=12,ctx={},now=0,CRT={};let blocked=new Set(),desk=null,seat=null,deskPropId=null,deskFace='north',bakeDirty=false,redraws=0;
   const redrawNow=()=>{redraws++;},drawLitProp=p=>draws.push(p);
   ${helpers}
@@ -34,7 +34,7 @@ function setup({r=3,goal='work',sitting=false,failed=false,unloaded=false}={}){
    direct:()=>{const p=deskPropFor(agent.id);return p&&deskSeat(p);},
    chair:()=>{const s=deskSeat(deskPropFor(agent.id));drawSeatChair(s.tx,s.ty,s.cx,s.cy,s.face);return draws.pop();},
    refresh:refreshWorkstationSeats};`)
-  (unloaded?null:station,unloaded?null:geo,hero,[crew],textures,ps,PA,draws);
+  (unloaded?null:station,unloaded?null:geo,hero,[crew],textures,ps,PA,draws,baked);
  return {runtime,hero,crew,station,geo,finish:async()=>{finish();await textures.ready;await Promise.resolve();},derivations:()=>derivations};
 }
 async function main(){
@@ -74,6 +74,10 @@ async function main(){
  A.ok(failed.runtime.state().seat===native.seat,'failed/native pack retains cached native seat');
  A.eq(JSON.stringify(failed.hero),failedBody,'failed pack leaves the current activity untouched');
  A.eq([failed.runtime.state().bakeDirty,failed.runtime.state().redraws],[false,0],'failed pack does not activate a remaster redraw');
+ // THE FLOOR IS BAKED ONCE ON OPEN: a floor painted after the pack landed already shows it, so the callback asks for no second bake
+ const warm=setup({baked:true});await warm.finish();
+ A.eq(warm.runtime.state().seat.face,'west','a floor already painted with the pack still gets its desk front refreshed');
+ A.eq([warm.runtime.state().bakeDirty,warm.runtime.state().redraws],[false,1],'a floor already painted with the pack is redrawn, never baked a second time');
  const early=setup({unloaded:true});await early.finish();
  A.eq(early.runtime.state().seat,null,'readiness before station load is safe; later placeDesk owns initial seating');
  A.report('world-texture-ready');

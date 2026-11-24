@@ -187,6 +187,28 @@ const { WorkshopStore } = require('../frontend/app/workshopstore.js');
   A.ok(Workstreams.unread(streams.get('workshop-run-T')) || activeStreamId === 'workshop-run-T',
     'the builtAt-stamped session still lands unread (or revealed) — honesty never mutes delivery');
 
+  /* ---------- B7. SEVERAL BUILDS, ONE SAVE (2026-11-23): a pass over every undecided build redraws the rail and writes
+     the station save once, after the last one — each one doing both froze a real station for a second on every open and
+     on the first click back. A single build still redraws and saves at once. ---------- */
+  {
+    let rails = 0, saves = 0;
+    const counted = Object.assign({}, global.App, { refreshRail: () => { rails++; }, persist: () => { saves++; } });
+    const keptApp = global.App; global.App = counted;
+    for (const n of [1, 2, 3, 4]) pending.push({ runId: 'run-P' + n, title: 'night build ' + n, files: [] });
+    await WorkshopStore.presentOnReturn();
+    A.ok([1, 2, 3, 4].every(n => streams.has('workshop-run-P' + n)), 'the pass gave each of four new builds its session');
+    A.eq([rails, saves], [1, 1], 'a return pass over several builds redraws the rail once and saves once');
+    rails = 0; saves = 0;
+    WorkshopStore.onBuilt({ agentId: 'agent', runId: 'run-ONE', manifest: { title: 'one live build', files: [] } });
+    A.ok(streams.has('workshop-run-ONE'), 'a single live build still gets its session');
+    A.ok(rails >= 1 && saves >= 1, 'and still redraws the rail and saves at once (rail ' + rails + ', saves ' + saves + ')');
+    rails = 0; saves = 0;
+    const empty = pending; pending = [];
+    await WorkshopStore.presentOnReturn();
+    A.eq([rails, saves], [0, 0], 'a pass that finds nothing owed redraws and saves nothing');
+    pending = empty; global.App = keptApp;
+  }
+
   /* ---------- B4. the ledger never persists (the 2026-07-14 root regression) ---------- */
   A.eq(mem.get('starnet.workshop.v1'), STALE, 'no session state was written back to localStorage — the ledger is in-memory only');
 

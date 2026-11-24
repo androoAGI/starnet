@@ -312,20 +312,20 @@
      registry label ("connect a OPENROUTER API key", "configure the CUSTOM base URL"), or the provider's own
      console host in the body. An "openai-compatible http …" error with no host names nobody, so it returns null
      and the copy stays provider-neutral. Ids are the AI & MODELS card ids (.prov-card[data-provider]). */
-  const PROVIDER_IDS = ['starnet', 'openrouter', 'codex', 'grok', 'kimi', 'openai', 'anthropic', 'gemini', 'xai', 'groq',
+  const PROVIDER_IDS = ['starnet', 'openrouter', 'codex', 'grok', 'kimi', 'gemini-oauth', 'openai', 'anthropic', 'gemini', 'xai', 'groq',
     'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'custom'];
-  const PROVIDER_WORDS = { codex: 'CHATGPT', grok: 'GROK', kimi: 'KIMI', starnet: 'STARNET' };
+  const PROVIDER_WORDS = { codex: 'CHATGPT', grok: 'GROK', kimi: 'KIMI', 'gemini-oauth': 'GEMINI (GOOGLE)', starnet: 'STARNET' };
   function providerWord(id) { return PROVIDER_WORDS[id] || String(id || '').toUpperCase(); }
   // a provider's name inside a SENTENCE (org P03): the brand's own case, like the sibling rows' 'No ChatGPT sign-in yet'.
   // Key labels keep providerWord's capitals; an id with no prose name keeps the provider-neutral copy.
-  const PROVIDER_PROSE = { openrouter: 'OpenRouter', codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', starnet: 'StarNet', openai: 'OpenAI',
+  const PROVIDER_PROSE = { openrouter: 'OpenRouter', codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', 'gemini-oauth': 'Gemini', starnet: 'StarNet', openai: 'OpenAI',
     anthropic: 'Anthropic', gemini: 'Gemini', xai: 'xAI', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek', together: 'Together AI',
     fireworks: 'Fireworks', perplexity: 'Perplexity', cerebras: 'Cerebras' };
   /* A SIGN-IN SUBSCRIPTION HAS NO WALLET (org P03, final round). The keyless sign-ins — ChatGPT (codex), Grok on SuperGrok /
      X Premium+, Kimi for Coding — are PLANS (sidecar/providers/registry.js: oauth_device_code + unmetered), so a billing or
      quota verdict on one is a spent plan allowance that resets on the provider's own schedule: never "out of credit — top
      it up" (there is no balance to top up). */
-  const SUBSCRIPTION_IDS = ['codex', 'grok', 'kimi'];
+  const SUBSCRIPTION_IDS = ['codex', 'grok', 'kimi', 'gemini-oauth'];
   /* bug 06331054: a ChatGPT plan has a short rolling window (hours) AND a weekly one, so "resets weekly" sent a user whose
      short window was spent away for days. Name both, and quote the provider's own reset time when the error carries one
      ("Resets in 3 days", "try again in 4h 12m") — only its numbers and units, never other words from the error. */
@@ -412,8 +412,8 @@
   function providerFromRaw(raw) {
     const low = String(raw || '').toLowerCase();
     // (the ChatGPT adapter signs its failures 'codex http <status> — …': sidecar/providers/codex.js)
-    let m = low.match(/\b(openrouter|anthropic|gemini|codex|grok \(xai\)|kimi for coding) http \d{3}\b/);
-    if (m) return m[1].indexOf('grok') === 0 ? 'grok' : m[1].indexOf('kimi') === 0 ? 'kimi' : m[1];
+    let m = low.match(/\b(openrouter|anthropic|gemini oauth|gemini|codex|grok \(xai\)|kimi for coding) http \d{3}\b/);
+    if (m) return m[1].indexOf('grok') === 0 ? 'grok' : m[1].indexOf('kimi') === 0 ? 'kimi' : m[1] === 'gemini oauth' ? 'gemini-oauth' : m[1];
     m = low.match(/connect an? (.+?) api key\b/) || low.match(/configure the (.+?) base url/) || low.match(/the station holds no (.+?) endpoint for its saved key/);
     if (m) {
       const id = m[1].trim().replace(/\s+(api|oauth)$/, '').replace(/\s+/g, '');
@@ -917,7 +917,11 @@
         // ("Grok (xAI) http 401 - …", "Kimi For Coding http 401 - …"). An auth-status failure on a keyless
         // subscription sign-in is a RECONNECT case, never a key-field case. (grok+403 never reaches here —
         // grok_oauth_unavailable above catches it first, by design.)
-        || /(grok|kimi).*http 40[13]/.test(raw.toLowerCase())) {
+        || /(grok|kimi).*http 40[13]/.test(raw.toLowerCase())
+        // GEMINI OAUTH (a Google sign-in): never signed in, or a 401 on its token (at inference, or at the Code Assist
+        // project setup a run's first request makes: code-assist.js call()). A 403 is Google refusing the ACCOUNT
+        // (ineligible tier, terms), which a reconnect cannot fix — it keeps Google's own sentence instead.
+        || /\bgemini[-_ ]oauth[_ -]?not[_ -]?connected|not signed in to gemini oauth|gemini oauth http 401|google code assist refused [a-z]+ \(http 401\)/.test(raw.toLowerCase())) {
       kind = 'oauth';
     } else
     // Harness pre-flight misconfig ("no API key set" / "no model selected") is UI-level — catch before delegating
@@ -1041,14 +1045,16 @@
     if (kind === 'oauth') {
       const low = raw.toLowerCase();
       // loose contains-match (an underscore like "grok_not_connected" is a word char, so \b would miss it).
-      const provider = /grok/.test(low) ? 'grok' : /kimi/.test(low) ? 'kimi' : 'codex';
-      const nm = provider === 'grok' ? 'Grok' : provider === 'kimi' ? 'Kimi' : null;
+      const provider = /grok/.test(low) ? 'grok' : /kimi/.test(low) ? 'kimi' : /gemini|google code assist/.test(low) ? 'gemini-oauth' : 'codex';
+      const nm = provider === 'grok' ? 'Grok' : provider === 'kimi' ? 'Kimi' : provider === 'gemini-oauth' ? 'Gemini' : null;
       // NEVER signed in is not "expired". The sidecar says "not signed in" / "sign in to <X> first" (or the
       // provider's *_not_connected code); a sign-in that died mid-life keeps the reconnect wording. The door
       // reads SIGN IN vs RECONNECT off `signedOut` (actionButton).
       const signedOut = /not signed in|not[ _-]?connected|sign in to [a-z0-9 ()]+ first|connect chatgpt first/.test(low);
       const userMessage = !nm ? (signedOut ? 'No ChatGPT sign-in yet — sign in under SETTINGS → AI\u00a0&\u00a0MODELS → CHATGPT\u00a0(CODEX), or add a provider key.' : k.msg)
         : !signedOut ? ('Your ' + nm + ' sign-in expired — reconnect it (or add a provider key instead).')
+        : provider === 'gemini-oauth'
+          ? "Gemini isn't signed in yet — sign in with your Google account under SETTINGS → AI & MODELS → GEMINI (GOOGLE), or add a Gemini API key instead."
         : provider === 'grok'
           ? "Grok isn't signed in yet — sign in with your SuperGrok or X Premium+ account under SETTINGS → AI\u00a0&\u00a0MODELS → GROK\u00a0(XAI), or add an xAI API key instead."
           : "Kimi isn't signed in yet — sign in with your Kimi account under SETTINGS → AI\u00a0&\u00a0MODELS → KIMI\u00a0FOR\u00a0CODING, or add a provider key instead.";
@@ -1285,7 +1291,7 @@
         // provider whose sign-in died and runs that card's ⏼ SIGN IN / ⏼ RECONNECT (prov-oauth-signin): SIGN IN TO
         // when it was never signed in, RECONNECT when a sign-in expired.
         if (verdict.kind === 'oauth') {
-          const pid = verdict.provider === 'grok' || verdict.provider === 'kimi' ? verdict.provider : 'codex';
+          const pid = verdict.provider === 'grok' || verdict.provider === 'kimi' || verdict.provider === 'gemini-oauth' ? verdict.provider : 'codex';
           const verb = verdict.signedOut ? '⏼ SIGN IN TO ' : '⏼ RECONNECT ';
           return { label: verb + providerWord(pid), run: () => openSettings('providers', pid, { signin: true }) };
         }

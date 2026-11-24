@@ -10845,7 +10845,10 @@ const Chat = (() => {
     const raw = String(args || '').trim().toLowerCase();
     const was = a.approvalMode === 'full' ? 'run without prompts' : 'ask first';
     const want = raw ? /^(1|true|yes|on|full|yolo)$/i.test(raw) : a.approvalMode !== 'full';
+    const reachWas = String(a.executionProfile || '');
     if (applyAgentPatch({ approvalMode: want ? 'full' : 'ask' })) {
+      // Full Power turned on takes the whole computer with it (app.js liftFenceForFullPower): the line says the reach moved
+      const lifted = want && reachWas !== 'this-computer' && String((activeAgent() || a).executionProfile || '') === 'this-computer';
       // State the TRANSITION, not just the resulting state. A bare /yolo TOGGLES, so the old wording
       // ("Approval mode: full access…") read like a status report when it had in fact just switched the
       // approval gate off — the one setting where mistaking a change for a readout actually matters.
@@ -10853,7 +10856,7 @@ const Chat = (() => {
       localLine(was === now
         ? ('Approval mode unchanged: ' + now + '.')
         : ('Approval mode: ' + was + ' → ' + now + '. ' + (want
-          ? 'The agent will NOT pause for approval prompts — /yolo off to restore them.'
+          ? 'The agent will NOT pause for approval prompts — /yolo off to restore them.' + (lifted ? ' Its reach is now THIS COMPUTER (the whole computer); to keep it to your project folders, pick TRUSTED PROJECT in its dossier.' : '')
           : 'The agent will pause before gated actions.')));
     } else localLine('Could not change approval mode.');
   }

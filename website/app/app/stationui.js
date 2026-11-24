@@ -3078,7 +3078,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function approvalCard(a) {
     const full = !!(a && a.approvalMode === 'full');
-    const fenced = reachFencedId(executionProfileId(a));
+    // THE FENCE IS A FULL POWER AGENT KEPT TO ITS FOLDERS (2026-11-23). On an agent that still asks first, TRUSTED PROJECT is
+    // only the reach it started with: picking FULL POWER moves it to THIS COMPUTER (app.js liftFenceForFullPower), and the
+    // card says so before the pick. The fence wording is for the agent that has Full Power and was put back on its folders.
+    const fenced = reachFencedId(executionProfileId(a)) && full;
+    const lifts = reachFencedId(executionProfileId(a)) && !full;
     // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19) — the card says where it applies
     const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
@@ -3089,7 +3093,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
         : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
           ? 'FULL POWER never asks, but this agent\'s reach is TRUSTED PROJECT, so it still reaches only your approved project folders: nothing else on this computer.'
-          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.') + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
+          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.' + (lifts ? ' Picking it moves the reach from TRUSTED PROJECT to THIS COMPUTER; pick TRUSTED PROJECT again afterwards to keep the agent to your project folders.' : '')) + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
         chip('full', 'FULL POWER', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
@@ -5512,6 +5516,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'codex',         name: 'CHATGPT (CODEX)',   endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key',  live: true },
     { id: 'grok',          name: 'GROK (XAI)',        endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key', live: true },
     { id: 'kimi',          name: 'KIMI FOR CODING',   endpoint: 'OAuth · Moonshot subscription', blurb: 'sign-in, no API key', live: true },
+    { id: 'gemini-oauth',  name: 'GEMINI (GOOGLE)',   endpoint: 'OAuth · Google account (Code Assist)', blurb: 'sign in with Google, no API key', live: true },
     { id: 'openai',        name: 'OPENAI API',        endpoint: 'api.openai.com/v1',          blurb: 'OpenAI-compatible', live: true },
     { id: 'anthropic',     name: 'ANTHROPIC',         endpoint: 'api.anthropic.com/v1',       blurb: 'Claude native API', live: true },
     { id: 'gemini',        name: 'GEMINI',            endpoint: 'generativelanguage.googleapis.com/v1beta', blurb: 'Google native API', live: true },
@@ -5686,13 +5691,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // The OTHER keyless device-code OAuth providers (grok/kimi) follow codex's exact contract but through the
   // SHARED path — one status cache + one refresh + one row/handler parameterized by provider id, so we never
   // copy the codex block per provider. Codex keeps its own literal state above (the source-lock tests pin it).
-  const OAUTH_EXTRA = ['grok', 'kimi'];                 // codex is handled by the literal path above
+  const OAUTH_EXTRA = ['grok', 'kimi', 'gemini-oauth'];                 // codex is handled by the literal path above
   const OAUTH_ALL = ['codex'].concat(OAUTH_EXTRA);      // every keyless device-code provider
   function isOAuthProvider(id) { return OAUTH_ALL.indexOf(id) >= 0; }
-  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth' };
+  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth', 'gemini-oauth': 'Gemini OAuth' };
   function oauthMaskLabel(pid) { return oauthLabels[pid] || (provName(pid) + ' OAuth'); }
-  const oauthStatus = { grok: null, kimi: null };       // last /api/auth/<pid>/status truth per provider
-  const oauthChecking = { grok: false, kimi: false };
+  const oauthStatus = { grok: null, kimi: null, 'gemini-oauth': null };       // last /api/auth/<pid>/status truth per provider
+  const oauthChecking = { grok: false, kimi: false, 'gemini-oauth': false };
   function refreshOAuthStatus(pid) {
     if (oauthChecking[pid] || typeof fetch !== 'function') return;
     oauthChecking[pid] = true;
@@ -5862,7 +5867,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<span class="dim">' + (stored ? 'signed in on ' + esc(stored) + ' · ' : '') + 'pick where your Kimi account lives before you sign in</span>' +
     '</div>';
   }
-  const STACKABLE_OAUTH = ['codex', 'grok', 'kimi'];
+  const STACKABLE_OAUTH = ['codex', 'grok', 'kimi', 'gemini-oauth'];
   const oauthAccts = {};   // pid -> { list: undefined|null|{accounts,max}, at, pending, box: null|{ account, msg, code, uri, openUri } }
   function oauthAcctState(pid) { return (oauthAccts[pid] = oauthAccts[pid] || { list: undefined, at: 0, pending: false, box: null }); }
   function refreshOAuthAccounts(pid, force) {
@@ -6114,7 +6119,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function providerLogoHtml(id) {
-    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id) + '.svg';
+    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id === 'gemini-oauth' ? 'gemini' : id) + '.svg';
     return '<span class="prov-logo' + (id === 'starnet' ? ' prov-logo-starnet' : '') + '" aria-hidden="true" style="--provider-icon:url(&quot;' + esc(new URL('assets/brand/' + asset, document.baseURI).href) + '&quot;)"></span>';
   }
 
@@ -6125,7 +6130,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      what you need; its address rides the tip. The group with no id list takes every provider the others do not name. */
   const PROVIDER_GROUPS = [
     { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', ids: ['starnet'] },
-    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'claude-cli'] },
+    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'gemini-oauth', 'claude-cli'] },
     { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website' },
     { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', ids: ['ollama', 'custom'] }
   ];
@@ -6507,7 +6512,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         // ---- grok / kimi OAuth row actions — the SHARED path: same wiring as codex, but through the generalized
         //      engine OAuthSignIn.for(pid) and this provider's own inline device-code surface. No Harness store. ----
-        const oauthAct = act && act.match(/^(grok|kimi)-(resign|logout)$/);
+        const oauthAct = act && act.match(/^(grok|kimi|gemini-oauth)-(resign|logout)$/);
         if (oauthAct) {
           const pid = oauthAct[1];
           const engine = (typeof OAuthSignIn !== 'undefined') ? OAuthSignIn.for(pid) : null;
@@ -6843,7 +6848,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             onTimeout: () => { st.box = { account: '', msg: 'sign-in timed out — start it again', code: '', openUri: '' }; rerender('settings'); },
             onCode: c => {
               st.box = { account: account || '+', code: c.user_code, openUri: c.open_uri || c.verification_uri,
-                msg: 'enter this code at ' + c.verification_uri + ' — sign in with a DIFFERENT ' + provName(acctPid) + ' account' };
+                msg: (c.user_code ? 'enter this code at ' + c.verification_uri : 'finish in your browser') + ' — sign in with a DIFFERENT ' + provName(acctPid) + ' account' };
               openExternal(c.open_uri || c.verification_uri);
               rerender('settings');
             },
@@ -6957,7 +6962,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // a code is only worth showing while the engine still polls for it (a sign-in started elsewhere supersedes it)
     if (f.phase === 'code' && !(engine && engine.active())) { delete oauthCardFlow[pid]; return null; }
     return {
-      statusHtml: f.phase === 'code' ? 'enter this code at <b>' + esc(f.uri) + '</b>' + (f.fresh ? ' (opening it now)…' : '') : esc(f.msg),
+      // a browser-redirect sign-in (GEMINI OAUTH) has no code to type: the browser finishes it and comes back by itself
+      statusHtml: f.phase === 'code'
+        ? (f.code ? 'enter this code at <b>' + esc(f.uri) + '</b>' : 'finish signing in to Google in your browser') + (f.fresh ? ' (opening it now)…' : '')
+        : esc(f.msg),
       code: f.phase === 'code' ? f.code : '',
       openUri: f.phase === 'code' ? f.openUri : ''
     };
@@ -12137,7 +12145,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const goDest = questGoDest(q);
       // quest plan Phase 4: an agent's ledger quest is HANDED to that agent by name — its run is bound to the quest
       const handTo = goDest === 'session' && q.kind === 'ledger' && q.executionMode === 'agent';
-      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + (handTo ? 'Start a run on this quest; it settles the quest when it ends' : 'Open where you do this next') + '"' + (handTo && q.runId ? ' disabled' : '') + '>'
+      // busy = the handed run is still out, or its report waits for the Commander's verdict: a second hand-off would
+      // start another run over a report nobody has judged (found live 2026-11-23). NOT YET clears the report → HAND TO again.
+      const handBusy = handTo && (q.runId || q.attest);
+      const handTip = !handTo ? 'Open where you do this next'
+        : q.runId ? 'Your agent is working on this quest'
+        : q.attest ? 'Your agent reported back: confirm it or say not yet'
+        : 'Start a run on this quest; when it ends, its report waits for your confirmation';
+      const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + handTip + '"' + (handBusy ? ' disabled' : '') + '>'
         + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
       // §C — EVERY open row answers "what do I do next": the honest completion condition in words.
       const cw = q.status !== 'done' ? questCompletesWhen(q) : '';

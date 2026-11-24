@@ -62,7 +62,7 @@ A.ok(/refreshOAuthGenesisStatus/.test(appSrc) && /Harness\.setDesktopConfigured\
 /* ---------- 6. app.js provider vocabulary matches ---------- */
 const appNorm = new Function('SK', 'return (' + functionSourceIn(appSrc, 'normalizeProviderId') + ');')({ providers: { registry: Reg } });
 for (const alias of ['grok', 'grok-oauth', 'supergrok', 'xai-oauth']) A.eq(appNorm(alias), 'grok', 'app registry preserves OAuth identity: ' + alias);
-A.ok(/return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'custom'[^;]*;/.test(appSrc),
-  'app.js providerNeedsKey knows grok/kimi are keyless');
+A.ok(/return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'gemini-oauth' && p !== 'ollama' && p !== 'custom'[^;]*;/.test(appSrc),
+  'app.js providerNeedsKey knows grok/kimi/gemini-oauth are keyless');
 
 A.report('genesis-oauth-providers.test');

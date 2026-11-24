@@ -351,8 +351,21 @@ const WorkshopStore = (() => {
       });
       if (!adopted) return null;
     }
-    try { if (typeof App !== 'undefined') { if (App.refreshRail) App.refreshRail(); if (App.persist) App.persist(); } } catch (_) {}
+    if (batchDepth) batchOwed = true; else railAndSave();
     return id;
+  }
+  /* SEVERAL BUILDS, ONE SAVE (2026-11-23, a user: "every time I go on it it doesn't respond"). Each adopted or re-flagged
+     session redrew the whole rail and wrote the whole station save, and the open and return polls adopt every undecided
+     build in one pass: 18 saves and 18 rail redraws back to back on a 13-agent station (1.0 s with a 3.6 MB save), on
+     every launch and on the first click after five minutes away. A pass over several builds redraws and saves once, after
+     the last one; a single build (a live push, the NEEDS YOU row) does so at once, as before. */
+  let batchDepth = 0, batchOwed = false;
+  function railAndSave() { try { if (typeof App !== 'undefined') { if (App.refreshRail) App.refreshRail(); if (App.persist) App.persist(); } } catch (_) {} }
+  // the builds whose session exists after the pass (a deleted session stays deleted: ensureSession answers null)
+  function ensureSessions(list) {
+    batchDepth++;
+    try { return (list || []).filter(m => ensureSession(m) != null); }
+    finally { if (--batchDepth === 0 && batchOwed) { batchOwed = false; railAndSave(); } }
   }
 
   // append an honest, durable one-liner to the deliverable's session after a decision, so the session still
@@ -531,7 +544,7 @@ const WorkshopStore = (() => {
     fired = true;
     // ensureSession returns null for a deliverable whose session the Commander DELETED — never
     // resurrect it, and never reveal it (deleted = gone, the whole point of the tombstone).
-    const live = pending.filter(m => ensureSession(m) != null);
+    const live = ensureSessions(pending);
     if (live.length && !briefingOwnsReturn()) reveal(live[live.length - 1]);   // backlog order: last = newest build (the briefing greets the return instead when it is live)
   }
 
@@ -544,7 +557,7 @@ const WorkshopStore = (() => {
   async function presentOnReturn() {
     if (!enabled) return;
     const list = (await fetchRaw()).filter(m => m && m.runId && !state.later[m.runId]);
-    const live = list.filter(m => ensureSession(m) != null);   // deleted sessions stay deleted
+    const live = ensureSessions(list);   // deleted sessions stay deleted
     if (live.length && !briefingOwnsReturn()) reveal(live[live.length - 1]);   // greet the return with the newest build's card (or let the briefing do it)
   }
 

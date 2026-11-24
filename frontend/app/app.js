@@ -445,7 +445,11 @@ const App = (() => {
         if (focused && typeof Voice !== 'undefined' && Voice.setPersona) Voice.setPersona(a.personaId, a.name);
       }
       if (typeof patch.approvalMode === 'string') {
+        const wasFull = a.approvalMode === 'full';
         a.approvalMode = patch.approvalMode === 'full' ? 'full' : 'ask';
+        // /yolo: Full Power turned ON takes the whole computer with it (setAgentApproval says why); a reach named in this
+        // same patch, just below, still wins
+        if (a.approvalMode === 'full' && !wasFull && a.executionProfile === 'trusted-project') a.executionProfile = 'this-computer';
       }
       if (typeof patch.executionProfile === 'string' && EXECUTION_PROFILE_IDS.indexOf(patch.executionProfile) >= 0) {
         a.executionProfile = patch.executionProfile;
@@ -575,11 +579,24 @@ const App = (() => {
   // the only post-create path was the /yolo slash command; a creation-time control with no live equivalent is
   // the same escape class as the genesis-only codex sign-in). No dedicated endpoint exists or is needed:
   // approvalMode rides pushRoster (the sidecar roster persists it and runOnce reads it per run) + persist.
+  /* FULL POWER TAKES THE WHOLE COMPUTER WITH IT (2026-11-23; Andrew 2026-11-19: "once the user sets it to Full Access ... it
+     should be LOCKED on full power"). The reach fence keeps a Full Power agent on TRUSTED PROJECT inside its project folders:
+     a path outside them asks on a watched run and is refused in a routine, and FULL BYPASS does not lift it. TRUSTED PROJECT
+     is every new agent's reach, so the two controls that set only the asking (this approval pick, and /yolo through
+     applyAgentConfig) left the agent fenced and still asking (a user, 11-23: "setting them all back to full access just
+     hasn't worked and they keep asking for permission"). Turning Full Power ON moves a TRUSTED PROJECT reach to THIS
+     COMPUTER in the same roster push, so the station asks the desk once, for both by name. The fence stays a choice:
+     TRUSTED PROJECT picked in the dossier's reach afterwards keeps a Full Power agent to its project folders. Station
+     Gear, Safe Cell and Remote SSH are never moved. A raise the station does not record gives the reach back (below,
+     and settleRefusedRaise). The station's own copy of the rule is sidecar fullAccessReach (a card's FULL ACCESS, the
+     headless route). Written inline, with no helper: tests lift this function out of the file by name. */
   function setAgentApproval(agentId, mode, opts) {
     const a = agents.get(String(agentId || '')) || (agent && agent.id === agentId ? agent : null);
     if (!a) return false;
     const before = a.approvalMode === 'full' ? 'full' : 'ask', next = mode === 'full' ? 'full' : 'ask';
     a.approvalMode = next;
+    const liftedFence = next === 'full' && before !== 'full' && a.executionProfile === 'trusted-project';
+    if (liftedFence) a.executionProfile = 'this-computer';
     const pushed = pushRoster();
     persist();
     /* THE POSTURE ON SCREEN IS THE ONE THE STATION RECORDED (sweep/safecell 2026-10-20). A refused roster push (the
@@ -588,7 +605,7 @@ const App = (() => {
        and say so. `recorded`: the station already persisted this posture itself (the permission card's FULL ACCESS). */
     if (!(opts && opts.recorded) && before !== next) Promise.resolve(pushed).then(ok => {
       if (ok || a.approvalMode !== next) return;
-      a.approvalMode = before; persist();
+      a.approvalMode = before; if (liftedFence && a.executionProfile === 'this-computer') a.executionProfile = 'trusted-project'; persist();
       if (typeof StationUI === 'undefined') return;
       if (StationUI.setRoster) StationUI.setRoster(liveAgents());
       if (StationUI.notify) StationUI.notify('The station did not record that change — ' + (a.name || a.id) + (before === 'full' ? ' still has FULL POWER' : ' still asks first') + '. ' + rosterRefusalWords(), 'bad');
@@ -913,11 +930,11 @@ const App = (() => {
   }
   function providerNeedsKey(provider) {
     const p = normalizeProviderId(provider);
-    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'custom' && p !== 'starnet' && p !== 'claude-cli';
+    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'gemini-oauth' && p !== 'ollama' && p !== 'custom' && p !== 'starnet' && p !== 'claude-cli';
   }
   function providerUsesKeyBox(provider) {
     const p = normalizeProviderId(provider);
-    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'starnet' && p !== 'claude-cli';
+    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'gemini-oauth' && p !== 'ollama' && p !== 'starnet' && p !== 'claude-cli';
   }
   function providerNeedsBaseUrl(provider) {
     return normalizeProviderId(provider) === 'custom';
@@ -1674,7 +1691,12 @@ const App = (() => {
     const names = [];
     for (const id of (ids || [])) {
       const a = agents.get(String(id)) || (agent && agent.id === id ? agent : null);
-      if (a && a.approvalMode === 'full') { a.approvalMode = 'ask'; names.push(a.name || a.id); }
+      if (a && a.approvalMode === 'full') {
+        a.approvalMode = 'ask'; names.push(a.name || a.id);
+        // the reach a Full Power pick carried goes back with it (setAgentApproval): the last row the station accepted says
+        // what it was. A raise the station clamped inside an accepted push has had its reach settled already (profileClamped).
+        try { const row = JSON.parse(rosterAccepted.get(String(id)) || 'null'); if (row && row.executionProfile === 'trusted-project' && a.executionProfile === 'this-computer') a.executionProfile = 'trusted-project'; } catch (_) { /* no accepted row: nothing to put back */ }
+      }
     }
     if (!names.length) return;
     persist();
@@ -2026,6 +2048,7 @@ const App = (() => {
     // these are only the offline/not-signed-in fallback so the field is never stranded empty).
     grok: ['grok-4', 'grok-3', 'grok-code-fast-1'],
     kimi: ['kimi-for-coding', 'kimi-for-coding-highspeed', 'k3'],
+    'gemini-oauth': ['gemini-3.1-pro-preview', 'gemini-3-pro-preview', 'gemini-3-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-2.5-pro'],
     openai: ['gpt-5.5', 'gpt-5.4', 'gpt-4.1'],
     // current ids (2026-10): claude-opus-4-1 retired 2026-08-05 and Haiku 3.5 is retired — an offline pick of either 404s
     anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5'],
@@ -2467,7 +2490,8 @@ const App = (() => {
   const OAUTH_GENESIS = Object.freeze({
     codex: Object.freeze({ name: 'ChatGPT', sub: 'ChatGPT subscription' }),
     grok:  Object.freeze({ name: 'Grok',    sub: 'SuperGrok / X Premium+ subscription' }),
-    kimi:  Object.freeze({ name: 'Kimi',    sub: 'Kimi subscription' })
+    kimi:  Object.freeze({ name: 'Kimi',    sub: 'Kimi subscription' }),
+    'gemini-oauth': Object.freeze({ name: 'Google', sub: 'Google account' })
   });
   function isOAuthProviderId(p) { return !!OAUTH_GENESIS[normalizeProviderId(p)]; }
 
@@ -2777,11 +2801,12 @@ const App = (() => {
       onRequesting: () => { statusEl.textContent = 'requesting a sign-in code…'; statusEl.className = 'codex-status'; },
       onError: msg => { statusEl.textContent = msg; statusEl.className = 'codex-status bad'; },
       onCode: cc => {
-        codeEl.textContent = cc.user_code; codeEl.classList.remove('hidden');
+        codeEl.textContent = cc.user_code || ''; codeEl.classList.toggle('hidden', !cc.user_code);
         openBtn.classList.remove('hidden');
         // DISPLAY the bare address, OPEN the code-carrying one (open_uri) — kimi's page REQUIRES ?user_code=.
         openBtn.onclick = () => openExternalUrl(cc.open_uri || cc.verification_uri);
-        statusEl.innerHTML = 'enter this code at <b>' + esc(cc.verification_uri) + '</b> (opening it now)…';
+        // a browser-redirect sign-in (GEMINI OAUTH) has no code to type: Google sends the browser back here by itself
+        statusEl.innerHTML = cc.user_code ? 'enter this code at <b>' + esc(cc.verification_uri) + '</b> (opening it now)…' : 'finish signing in to Google in your browser (opening it now)…';
         openExternalUrl(cc.open_uri || cc.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },

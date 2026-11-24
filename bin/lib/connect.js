@@ -18,6 +18,7 @@ const PROVIDERS = [
   { id: 'codex', name: 'CHATGPT (CODEX)', endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key' },
   { id: 'grok', name: 'GROK (XAI)', endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key' },
   { id: 'kimi', name: 'KIMI FOR CODING', endpoint: 'OAuth · Moonshot subscription', blurb: 'sign-in, no API key' },
+  { id: 'gemini-oauth', name: 'GEMINI (GOOGLE)', endpoint: 'OAuth · Google account (Code Assist)', blurb: 'sign in with Google, no API key' },
   { id: 'openai', name: 'OPENAI API', endpoint: 'api.openai.com/v1', blurb: 'OpenAI-compatible' },
   { id: 'anthropic', name: 'ANTHROPIC', endpoint: 'api.anthropic.com/v1', blurb: 'Claude native API' },
   { id: 'gemini', name: 'GEMINI', endpoint: 'generativelanguage.googleapis.com/v1beta', blurb: 'Google native API' },
@@ -35,11 +36,11 @@ const PROVIDERS = [
 ];
 const GROUPS = [
   { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', short: 'CREDITS', ids: ['starnet'] },
-  { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', short: 'SUBSCRIPTION', ids: ['codex', 'grok', 'kimi', 'claude-cli'] },
+  { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', short: 'SUBSCRIPTION', ids: ['codex', 'grok', 'kimi', 'gemini-oauth', 'claude-cli'] },
   { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website', short: 'API KEY' },
   { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', short: 'YOUR OWN', ids: ['ollama', 'custom'] }
 ];
-const DEVICE = { codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi' };
+const DEVICE = { codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', 'gemini-oauth': 'Google' };   // gemini-oauth: a browser sign-in on the same start/poll legs
 
 const groupOf = id => GROUPS.find(g => g.ids && g.ids.indexOf(id) >= 0) || GROUPS.find(g => !g.ids);
 // the app's order: each group's providers in PROVIDERS order, the groups in GROUPS order
