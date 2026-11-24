@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f0888a0fea88c9668d90a5166e873ff7bfd91dbe",
+    "sourceCommit": "c97652db7881f8e13d9410387d0f38f17c1039e7",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 32262,
-        "sha256": "d5fab2c8e9a5ce68f6d6d7d3c566096f87f92c3a613b57ef5652c91c6ab6e43e"
+        "bytes": 32407,
+        "sha256": "58f195d365c9d15ecabb9f8aadb292ce29eccfb601b583f870544edb188da86b"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 123519,
-        "sha256": "fabf42cb357db6e3172d747e39f994fe48aab06e7e9864f85316c6fe3a2868c0"
+        "bytes": 123823,
+        "sha256": "a03663e28d061cd5756769234f50f8ab0b7ccf69d28d44f68e5c7ba4d3f1dbc0"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1041092,
-        "sha256": "474c20363bd81552ae549df94b16002afafd2f28f4ac08a96609ee5364ab7ac8"
+        "bytes": 1042697,
+        "sha256": "5b7e44fcd548239765bd05768b71f65e947a0e13d8cf80a2e4955682673b4980"
       },
       {
         "path": "frontend/app/steering-message.js",
