@@ -20,7 +20,7 @@ const STATION_DIRS = [
   '_archive',               // deleted agents' archived workspaces
   'channels',               // channels/secrets.json — bot tokens (bare sidecar) + channel config
   'codex',                  // codex/tokens.json — ChatGPT/Codex OAuth tokens
-  'grok', 'kimi',           // <id>/tokens.json — device-OAuth provider tokens (OAUTH_PROVIDER_IDS)
+  'grok', 'kimi', 'gemini-oauth', // <id>/tokens.json — device-OAuth provider tokens (OAUTH_PROVIDER_IDS)
   'connectors',             // connectors/state.json (vault), servicekeys.json, schemas/
   'plugins',                // installed plugins (each one's code runs in its own process once approved)
   'plugin-data',            // plugin-data/<id>.json — every plugin's private store (its windows + its code)

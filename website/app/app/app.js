@@ -913,11 +913,11 @@ const App = (() => {
   }
   function providerNeedsKey(provider) {
     const p = normalizeProviderId(provider);
-    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'custom' && p !== 'starnet' && p !== 'claude-cli';
+    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'gemini-oauth' && p !== 'ollama' && p !== 'custom' && p !== 'starnet' && p !== 'claude-cli';
   }
   function providerUsesKeyBox(provider) {
     const p = normalizeProviderId(provider);
-    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'starnet' && p !== 'claude-cli';
+    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'gemini-oauth' && p !== 'ollama' && p !== 'starnet' && p !== 'claude-cli';
   }
   function providerNeedsBaseUrl(provider) {
     return normalizeProviderId(provider) === 'custom';
@@ -2026,6 +2026,7 @@ const App = (() => {
     // these are only the offline/not-signed-in fallback so the field is never stranded empty).
     grok: ['grok-4', 'grok-3', 'grok-code-fast-1'],
     kimi: ['kimi-for-coding', 'kimi-for-coding-highspeed', 'k3'],
+    'gemini-oauth': ['gemini-3.1-pro-preview', 'gemini-3-pro-preview', 'gemini-3-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-2.5-pro'],
     openai: ['gpt-5.5', 'gpt-5.4', 'gpt-4.1'],
     // current ids (2026-10): claude-opus-4-1 retired 2026-08-05 and Haiku 3.5 is retired — an offline pick of either 404s
     anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5'],
@@ -2467,7 +2468,8 @@ const App = (() => {
   const OAUTH_GENESIS = Object.freeze({
     codex: Object.freeze({ name: 'ChatGPT', sub: 'ChatGPT subscription' }),
     grok:  Object.freeze({ name: 'Grok',    sub: 'SuperGrok / X Premium+ subscription' }),
-    kimi:  Object.freeze({ name: 'Kimi',    sub: 'Kimi subscription' })
+    kimi:  Object.freeze({ name: 'Kimi',    sub: 'Kimi subscription' }),
+    'gemini-oauth': Object.freeze({ name: 'Google', sub: 'Google account' })
   });
   function isOAuthProviderId(p) { return !!OAUTH_GENESIS[normalizeProviderId(p)]; }
 
@@ -2777,11 +2779,12 @@ const App = (() => {
       onRequesting: () => { statusEl.textContent = 'requesting a sign-in code…'; statusEl.className = 'codex-status'; },
       onError: msg => { statusEl.textContent = msg; statusEl.className = 'codex-status bad'; },
       onCode: cc => {
-        codeEl.textContent = cc.user_code; codeEl.classList.remove('hidden');
+        codeEl.textContent = cc.user_code || ''; codeEl.classList.toggle('hidden', !cc.user_code);
         openBtn.classList.remove('hidden');
         // DISPLAY the bare address, OPEN the code-carrying one (open_uri) — kimi's page REQUIRES ?user_code=.
         openBtn.onclick = () => openExternalUrl(cc.open_uri || cc.verification_uri);
-        statusEl.innerHTML = 'enter this code at <b>' + esc(cc.verification_uri) + '</b> (opening it now)…';
+        // a browser-redirect sign-in (GEMINI OAUTH) has no code to type: Google sends the browser back here by itself
+        statusEl.innerHTML = cc.user_code ? 'enter this code at <b>' + esc(cc.verification_uri) + '</b> (opening it now)…' : 'finish signing in to Google in your browser (opening it now)…';
         openExternalUrl(cc.open_uri || cc.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },

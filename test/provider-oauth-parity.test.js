@@ -128,7 +128,8 @@ A.ok(/applyOAuthBlockCopy\('codex'\)/.test(appSrc), "the OPENAI card's sign-in h
   // OAUTH_GENESIS is an object literal — extract its top-level keys
   const m = /const OAUTH_GENESIS = Object.freeze\(\{([\s\S]*?)\n  \}\);/.exec(appSrc);
   A.ok(!!m, 'app.js still declares the OAUTH_GENESIS table');
-  const keys = new Set([...(m ? m[1] : '').matchAll(/^\s*(\w+):/gm)].map(x => x[1]));
+  // a key may be quoted ('gemini-oauth' is not a bare identifier)
+  const keys = new Set([...(m ? m[1] : '').matchAll(/^\s*(?:'([\w-]+)'|(\w+)):/gm)].map(x => x[1] || x[2]));
   setEquals(keys, new Set(OAUTH_IDS), 'app.js OAUTH_GENESIS covers exactly the registry\'s device-OAuth providers');
 }
 

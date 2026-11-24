@@ -525,7 +525,7 @@ function runDashboard(station, opts) {
     const ok = r => !!(r && r.ok && r.status === 200 && r.json);
     const [facts, u, b] = await Promise.all([connectFacts(), get('/api/usage/providers', 10000), get('/api/budget/status', 10000)]);
     const accounts = {};
-    await Promise.all(['claude-cli', 'codex', 'grok', 'kimi'].filter(id => connect.status(connect.find(id), facts)[1] === 'ok').map(async id => {
+    await Promise.all(['claude-cli', 'codex', 'grok', 'kimi', 'gemini-oauth'].filter(id => connect.status(connect.find(id), facts)[1] === 'ok').map(async id => {
       const r = await get('/api/auth/' + id + '/accounts', 20000);
       if (ok(r) && Array.isArray(r.json.accounts)) accounts[id] = r.json.accounts;
     }));

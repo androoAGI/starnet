@@ -730,7 +730,7 @@
         // tuple and refuses any mismatch before it saves the Telegram token.
         const provider = (ag && ag.provider) || ((typeof Harness !== 'undefined' && Harness.getProv) ? Harness.getProv() : 'openrouter');
         const usingCodex = provider === 'codex' || provider === 'openai-codex';
-        const usingOAuth = usingCodex || provider === 'grok' || provider === 'kimi';
+        const usingOAuth = usingCodex || provider === 'grok' || provider === 'kimi' || provider === 'gemini-oauth';
         const key = (typeof Harness !== 'undefined' && Harness.getKey) ? (Harness.getKey(provider) || '') : '';
         const baseUrl = (typeof Harness !== 'undefined' && Harness.getBaseUrl) ? (Harness.getBaseUrl(provider) || '') : '';
         const hasStoredKey = !!(typeof Harness !== 'undefined' && Harness.configured && Harness.configured(provider));

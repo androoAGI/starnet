@@ -288,13 +288,18 @@
       }, catalogFor(id, opts.baseUrl || profile.baseUrl, opts.key, true)));
     }
     if (profile.adapter === 'gemini') {
+      /* GEMINI OAUTH: a Google sign-in rides Google's Code Assist backend (gemini.js codeAssist mode) with its access
+         token (opts.token). The host's codeAssistFor(token) names that sign-in's stored project and the one-shot
+         resolver that finds it (code-assist.js setupUser). Like every OAuth adapter, it gets no keyed catalog scope. */
+      const signIn = profile.authType === 'oauth_device_code';
       return gemini.makeGeminiProvider(Object.assign({
         fetch: opts.fetch,
         clock: opts.clock,
-        key: opts.key,
+        key: signIn ? '' : opts.key,
         baseUrl: opts.baseUrl || profile.baseUrl,
-        reasoningEffort: opts.reasoningEffort
-      }, catalogFor(id, opts.baseUrl || profile.baseUrl, opts.key, true)));
+        reasoningEffort: opts.reasoningEffort,
+        codeAssist: signIn ? Object.assign({ token: opts.token || '' }, typeof opts.codeAssistFor === 'function' ? opts.codeAssistFor(opts.token || '') : {}) : undefined
+      }, catalogFor(id, opts.baseUrl || profile.baseUrl, signIn ? null : opts.key, !signIn)));
     }
     if (profile.adapter === 'claude-cli') {
       // A local child process, not HTTP: no fetch/key/baseUrl — the CLI's own sign-in is the credential.

@@ -21,7 +21,7 @@
 'use strict';
 
 const connect = require('./connect.js');
-const SAYS_NOTHING = { grok: 'Grok', kimi: 'Kimi' };
+const SAYS_NOTHING = { grok: 'Grok', kimi: 'Kimi', 'gemini-oauth': 'Google' };
 
 function clockAt(ms, now) {
   const d = new Date(ms), t = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
