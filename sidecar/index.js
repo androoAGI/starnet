@@ -3024,6 +3024,11 @@ const questStore = makeQuestStore({
   onCorrupt: (key, file) => quarantineCorrupt(file, 'quests'),
   warn: (...args) => console.warn.apply(console, args)
 });
+// HAND TO, after a crash: the quests bound to a run NOW, before this process can begin any run, are bound to a run of an
+// earlier process (one sidecar per workspace). Only listed here; they are stalled after listen, beside the interrupted-run scan.
+let bootBoundQuestRuns = [];
+try { bootBoundQuestRuns = (questStore.list() || []).filter(q => q && q.status === 'open' && q.runId).map(q => String(q.runId)); }
+catch (e) { failNote('quest.boot-bound', e); }
 const journeyStore = makeJourneyStore({
   fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable,
   onRecover: (key, file) => console.warn('[journey] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.'),
@@ -15637,6 +15642,10 @@ server.listen(PORT, '127.0.0.1', async () => {
   // module load, before this process could begin a run, so every file in it belongs to a process that is gone.
   scanInterruptedRuns(bootRunJournalFiles);
   bootRunJournalFiles = [];
+  // HAND TO, after a crash (integration audit 11-24): a quest still bound to a run of the process that is gone. A recovered
+  // run has a new id and no quest id, so nothing would ever release it; the card says the hand-off was interrupted.
+  for (const rid of bootBoundQuestRuns) questStore.stallRun(rid, 'interrupted', Date.now()).catch(swallow('quest.boot-stall'));
+  bootBoundQuestRuns = [];
   // warm the key-independent /models catalog once so priceOf / contextLimit are live for every run. A boot-time
   // failure no longer disables channel /model validation for the session — maybeRewarmModelCatalog re-warms on
   // demand (throttled) the next time a /model command asks (see the channel-hub modelCatalog accessor).
@@ -25189,7 +25198,10 @@ async function runOnceCore(o) {
      binding), a finished one completes a mechanical contract through its own sweep, and an outcome (attest) quest gets
      the agent's report as a PROPOSED completion the Commander confirms with one click. The agent never closes it alone. */
   const handedQuestId = (o.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(o.questId))) ? String(o.questId) : '';
-  if (handedQuestId && runId) questStore.bindRun(handedQuestId, runId, agentId).catch(swallow('quest.bind'));
+  // EVERY EXIT SETTLES THE BINDING (integration audit 11-24): the bind is made inside the try below, the run's own teardown
+  // sets this, and the outer finally stalls a quest whose run never got that far (refused on the way in, or a throw before
+  // the loop). Before, such a run left its quest "working" for good with HAND TO disabled.
+  let handedQuestSettled = false;
   let messages = o.messages === undefined ? [] : o.messages;   // let: the attachment references are expanded below, once the root is final
   // LINE WATCH (additive, sweep 2026-09-25): WHICH bay this run works at, and the crate it picked up when the host
   // knows it — so the floor lights the right bay for an agent that crews several (never the oldest crate's bay).
@@ -25696,6 +25708,7 @@ async function runOnceCore(o) {
   // Everything below is wrapped so the admission slot is ALWAYS released (early-return refusals above run
   // before tryEnter; every exit below — return, throw, or the normal finish — passes through leave()).
   try {
+  if (handedQuestId && runId) questStore.bindRun(handedQuestId, runId, agentId).catch(swallow('quest.bind'));   // HAND TO: bound here, so the finally below always answers for it
   if (runId) liveQuoteRuns.set(String(runId), liveQuote);   // a live run a delete must be able to find (stopQuotingRuns) and a worker's reads must be able to reach (absorb)
 
   // ---- managed-credit admission (config-gated; INERT unless STARNET_CREDITS_URL is set) ----
@@ -29329,6 +29342,7 @@ async function runOnceCore(o) {
     // TYPED OUTCOMES: read from the lead's own facts (leadOutcome) — runStore.record above consumed the outcome sink's
     // endedOutcomes — and stamped with the outcome-aware reason ('cut_short', 'clarifying'; a thrown run, no end, 'error').
     try {
+      handedQuestSettled = true;   // this teardown answers for the handed quest (stall, report or completion): the outer finally leaves it alone
       const _qOc = leadOutcome();   // a thrown run stalls its quests, never completes them
       if (_qOc.ok) questStore.completeByContract('run', runId, Date.now()).then(completeQuestRecommendationIds).catch(swallow('quest.complete'));
       else questStore.stallRun(runId, _qOc.reason, Date.now()).catch(swallow('quest.stall'));
@@ -29664,6 +29678,9 @@ async function runOnceCore(o) {
 
   } finally {
     if (runId && liveQuoteRuns.get(String(runId)) === liveQuote) liveQuoteRuns.delete(String(runId));   // first, so a throw below can never leave a finished run to be "stopped"
+    // HAND TO: a run that never reached its own teardown (refused on the way in, a throw before the loop) releases the quest
+    // it was handed and says so on the card, so the Commander can hand it over again once the refusal in COMMS is fixed
+    if (handedQuestId && runId && !handedQuestSettled) questStore.stallRun(runId, 'refused', Date.now()).catch(swallow('quest.handoff.unstarted'));
     // ANSWER HOLD still armed = this run ended (an early refusal return, a throw, a turn-0 provider error) before the
     // model read the Commander's answer: give the question back so the re-sent answer resumes the ORIGINAL task.
     // The store refuses if anything moved since (a newer brief, a proceed/ask/complete) — never a hijack.
