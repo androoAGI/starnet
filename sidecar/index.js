@@ -25722,14 +25722,15 @@ async function runOnceCore(o) {
   // perWorker), else PER RUN for a dollar payer (0/∞ => ungoverned); a plan or local run is not capped at an imaginary
   // figure (2026-07-23, Andrew-approved); a line hop's o.ceilingUsd only ever LOWERS a dollar payer's cap (QA 2026-10-02).
   const runBilling = billing.runBillingFor({ providerId, callerCapUsd: o.maxCostUsd, ceilingUsd: o.ceilingUsd, perRunUsd: effectiveCaps.perRun });
+  const runRoutes = [runBilling.classify];   // every route this run ran on (the finalizer's row class); onFallback adds a provider fallback's
+  let runCapUsd = runBilling.runCapUsd;
   // a Claude Code call that billed nothing per call keeps the payer's answer fresh for the rest of the run (cli-payer.js noteCall)
+  // (placed after the lines test/billing-class.parity.test.js lifts and runs on their own; runRoutes keeps the route's own classifier)
   if (runBilling.perCall) {
     const classifyRoute = runBilling.classify;
     runBilling.classify = Object.assign(function billingClassOfAttempt(usage) { const cls = classifyRoute(usage); if (usage && cls === 'subscription') cliPayer.noteCall(true); return cls; },
       { cls: classifyRoute.cls, perCall: classifyRoute.perCall });
   }
-  const runRoutes = [runBilling.classify];   // every route this run ran on (the finalizer's row class); onFallback adds a provider fallback's
-  let runCapUsd = runBilling.runCapUsd;
   let runCapIsBalance = false;   // managed admission: the ceiling IS the reported StarNet balance (set below)
   // Same rule as o.maxCostUsd for the TURN budget: an explicit caller cap (o.maxIters -- e.g. a delegated
   // worker's ORCH_WORKER_MAX_ITERS) is honored, but may only LOWER the ceiling. Without this the value
