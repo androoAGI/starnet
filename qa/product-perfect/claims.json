@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f0888a0fea88c9668d90a5166e873ff7bfd91dbe",
+    "sourceCommit": "b9daebf2314b11698e0b6fa67d6b5a168b797864",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 963184,
-        "sha256": "c61472766c4634201ecf41bfce1cd7e7b0462342ae85b7b04f3337e44d319e54"
+        "bytes": 963378,
+        "sha256": "3ecdb90dc89d76b8ec26c16e390edd128cac66fb0fb7b93c64117edd7f886a0b"
       },
       {
         "path": "frontend/app/chatresize.js",
