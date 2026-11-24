@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c97652db7881f8e13d9410387d0f38f17c1039e7",
+    "sourceCommit": "fb81917a883e5bd3b7499f32150c7b2b64858530",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1042697,
-        "sha256": "5b7e44fcd548239765bd05768b71f65e947a0e13d8cf80a2e4955682673b4980"
+        "bytes": 1043221,
+        "sha256": "3da15f4d81f41d02dcec4eaadc1f13a0fe721bfcae64eaf5beb140c20e0f3df8"
       },
       {
         "path": "frontend/app/steering-message.js",
