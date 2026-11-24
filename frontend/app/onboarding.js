@@ -475,6 +475,42 @@ const Onboarding = (() => {
       ? 'then that’s the path. i’ll line up quests for the first step — they’ll be waiting in QUESTS.'
       : 'then that’s the path. it’s in QUESTS — start the first step whenever you’re ready.', 44, 340)]);
   }
+  /* THE GOAL, IN YOUR OWN WORDS (quest plan Phase 2, 2026-11-23). Before this, a station whose Commander skipped or
+     declined the first path finished the interview with NO goal the quest refresh could plan toward: it guessed one, staged
+     its quests behind a yes/no, and the Commander never saw a quest. So the talk ends on the goal itself — editable text
+     prefilled with what they already said (never a yes/no) — and saving it is the one goal record: the sidecar adopts it as
+     the north star and starts planning, and the same words stand in the dossier (QuestRefreshStore.setGoal). A confirmed
+     first path already IS the goal in their words (its arc steers the refresh), so then nothing is asked. */
+  function goalDraft() {
+    try {
+      const all = (typeof DossierStore !== 'undefined' && DossierStore.beliefs) ? (DossierStore.beliefs('goals') || []) : [];
+      const own = all.filter(b => b && String(b.text || '').trim() && (b.weight === 'stated' || b.weight === 'synth'));
+      return own.length ? String(own[own.length - 1].text).trim().slice(0, 280) : '';
+    } catch (_) { return ''; }
+  }
+  async function offerGoal() {
+    if (typeof QuestRefreshStore === 'undefined' || !QuestRefreshStore.setGoal || typeof Dialogue === 'undefined') return;
+    if (typeof GoalStore !== 'undefined' && GoalStore.activeGoal && GoalStore.activeGoal()) return;
+    const draft = goalDraft();
+    stage('YOUR GOAL', 'What your quests steer toward');
+    const res = await Dialogue.node({
+      lines: [seg(draft
+        ? 'last thing. this is the goal i’ll steer your quests toward. put it the way you’d say it.'
+        : 'last thing. what goal do you want this station to move you toward? your quests steer by it.', 44, 0)],
+      options: [{ label: 'Not now', value: '', skip: true }],
+      allowCustom: true, customFirst: true, customValue: draft,
+      customPlaceholder: 'the goal, in your own words…', submitLabel: 'That’s my goal →'
+    });
+    if (!running) return;
+    const text = res && !res.skip ? String(res.value || '').trim() : '';
+    if (text.length < 4) { await Dialogue.say([seg('fine. you can set it any time in QUESTS.', 44, 300)]); return; }
+    const r = await QuestRefreshStore.setGoal(text);
+    if (!running) return;
+    bumpTruth();
+    await Dialogue.say([seg(r && r.ok
+      ? (r.started ? 'got it. i’ve started planning your first quests; they’ll show up in QUESTS.' : 'got it. it’s your goal in QUESTS now.')
+      : 'i couldn’t save that here. you can set it any time in QUESTS.', 44, 340)]);
+  }
   async function mindWait(pending, parse, patter, capMs) {
     if (!pending) return null;
     const res = await awaitPatiently(pending, patter, capMs);
@@ -916,6 +952,10 @@ const Onboarding = (() => {
       await offerFirstPath(pathPending);
       if (!running) return;
     }
+
+    // B11. THE GOAL, IN YOUR OWN WORDS — the one goal every quest steers toward (added beat; every question above stays).
+    await offerGoal();
+    if (!running) return;
 
     // Carry the selected proposal into an editable handoff; starting happens there, once.
     if (grabbedMove && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {

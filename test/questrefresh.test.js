@@ -108,29 +108,72 @@ A.eq(p1.quests[0].steps, [{ key: 's1', label: 'final cut' }, { key: 's2', label:
 A.eq(p1.quests[1].contract, { type: 'prop', key: 'dish' }, 'prop contract clamps to the vocabulary');
 A.ok(p1.quests[1].groundedIn.indexOf('guest research') >= 0, 'WHY becomes groundedIn');
 A.eq(R.normalize({ pendingQuests: p1.quests }).pendingQuests.map(q => q.domain), ['creative', 'research'], 'pending refresh slate preserves mastery domains across restart');
-const badDomain = R.parse('QUEST: Valid without a domain\nDOMAIN: money\nCONTRACT: attest\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' });
+const badDomain = R.parse('QUEST: Valid without a domain\nREWARD: a real result\nDOMAIN: money\nCONTRACT: attest\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' });
 A.eq(badDomain.quests[0].domain, null, 'an invented domain never enters the mastery taxonomy');
 
 // denylist + intra-reply dedup + the per-cycle cap
 const DUPED = [
   'NORTH_STAR: x',
-  'QUEST: Same title', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Same title', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Old chore', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Fresh one', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Also fine', 'CONTRACT: attest', 'WHY: grow the channel with research',
-  'QUEST: Over the cap', 'CONTRACT: attest', 'WHY: grow the channel with research'
+  'QUEST: Same title', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Same title', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Old chore', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Fresh one', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Also fine', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research',
+  'QUEST: Over the cap', 'REWARD: x', 'CONTRACT: attest', 'WHY: grow the channel with research'
 ].join('\n');
 const p2 = R.parse(DUPED, { openTitles: [], deniedTitles: ['old chore'], propKeys: PROPS, grounding: 'grow the channel with research' });
 A.eq(p2.quests.map(q => q.title), ['Same title', 'Fresh one', 'Also fine'], 'intra-reply dup + denylisted title dropped; cap at 3 holds');
 
 // grounding guard: an invented WHY dies at the parse seam
-const INVENTED = ['QUEST: Buy a boat', 'CONTRACT: attest', 'WHY: sailing maximizes nautical synergy'].join('\n');
+const INVENTED = ['QUEST: Buy a boat', 'REWARD: a boat', 'CONTRACT: attest', 'WHY: sailing maximizes nautical synergy'].join('\n');
 A.eq(R.parse(INVENTED, { openTitles: [], deniedTitles: [], propKeys: PROPS, grounding: GROUNDING }).quests.length, 0, 'a WHY citing nothing observed is rejected');
 
 // load-bearing fields: a block missing CONTRACT or WHY is malformed
 A.eq(R.parse('QUEST: No contract\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' }).quests.length, 0, 'missing contract -> dropped');
 A.eq(R.parse('QUEST: No why\nCONTRACT: attest', { propKeys: PROPS }).quests.length, 0, 'missing WHY -> dropped');
+
+/* ---------- quest plan Phase 3 (2026-11-23): the shape rules ---------- */
+{
+  const one = (title, extra) => R.parse(['QUEST: ' + title, 'REWARD: a real result', 'CONTRACT: attest', 'WHY: grow the channel with research'].join('\n'),
+    Object.assign({ propKeys: PROPS, grounding: 'grow the channel with research' }, extra || {})).quests.map(q => q.title);
+  A.eq(R.parse('QUEST: No reward\nCONTRACT: attest\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' }).quests.length, 0, 'a quest that names no real result (REWARD) is dropped');
+  A.eq(R.parse('QUEST: Know the niche\nREWARD: x\nCONTRACT: fact ships a video every week\nWHY: grow the channel', { propKeys: PROPS, grounding: 'grow the channel' }).quests.length, 0, 'a generated quest never proves itself by a remembered phrase');
+  A.eq(one('Build the Automation Scorecard'), [], 'a plan about plans is dropped');
+  A.eq(one('Draft the channel growth blueprint'), [], 'a blueprint too');
+  A.eq(one('Publish the content matrix'), [], 'and a matrix');
+  A.eq(one('Build the Automation Scorecard', { goalText: 'Plan the studio launch strategy' }), ['Build the Automation Scorecard'], 'unless planning IS the goal');
+  A.eq(one('Publish episode 4'), ['Publish episode 4'], 'an outcome passes');
+  A.eq(one('Identify first platform to connect', { openTitles: ['Identify the first platform connection'] }), [], 'a reworded duplicate of an open quest is dropped');
+  A.eq(one('Identify first platform to connect', { deniedTitles: ['identify the first platform connection'] }), [], 'and of a dismissed one');
+  A.eq(one('Publish episode 4', { openTitles: ['Publish episode 3'] }), ['Publish episode 4'], 'a different number is a different quest');
+  A.eq(one('Email three sponsors', { openTitles: ['Email three sponsors about the April episode'] }), [], 'a title inside a longer open one is the same quest');
+  A.eq(one('Email three podcast guests', { openTitles: ['Email three sponsors'] }), ['Email three podcast guests'], 'sharing a verb is not a duplicate');
+  const d = R.buildDirective({});
+  A.ok(/OUTCOMES FIRST/.test(d) && /plan about plans/.test(d), 'the planner is told outcomes come first and plans about plans are out');
+  A.ok(!/fact <phrase>/.test(d), 'the planner is no longer offered the fact contract');
+}
+
+/* ---------- quest plan Phase 5 (2026-11-23): why the Commander said no reaches every refresh ---------- */
+{
+  const rejected = [
+    { title: 'Write a LinkedIn post about the launch', why: 'wrong_direction' },
+    { title: 'Schedule LinkedIn posts for the week', why: 'wrong_direction' },
+    { title: 'Comment on ten LinkedIn threads', why: 'wrong_direction' },
+    { title: 'Rebuild the whole website', why: 'too_big' }
+  ];
+  const one = (title, extra) => R.parse(['QUEST: ' + title, 'REWARD: a real result', 'CONTRACT: attest', 'WHY: grow the channel with research'].join('\n'),
+    Object.assign({ propKeys: PROPS, grounding: 'grow the channel with research', rejected }, extra || {})).quests.map(q => q.title);
+  A.eq(one('Draft a LinkedIn carousel'), [], 'three wrong-direction LinkedIn quests: a new LinkedIn quest, in any wording, is not proposed');
+  A.eq(one('Post a LinkedIn update', { goalText: 'Grow my LinkedIn audience to 5k' }), ['Post a LinkedIn update'], 'unless LinkedIn is part of the goal itself');
+  A.eq(one('Schedule posts for the week on LinkedIn'), [], 'a reworded wrong direction is dropped');
+  A.eq(one('Rebuild the homepage hero'), ['Rebuild the homepage hero'], 'too big is not a ban: a smaller step toward it may come');
+  A.eq(one('Publish episode 4'), ['Publish episode 4'], 'unrelated quests pass');
+  A.eq(one('Draft a LinkedIn carousel', { rejected: rejected.slice(0, 1) }), ['Draft a LinkedIn carousel'], 'one dismissal blocks only its own wording, not the whole word');
+  const d = R.buildDirective({ rejected });
+  A.ok(/WHAT THE COMMANDER TURNED DOWN, AND WHY/.test(d) && /"Rebuild the whole website" — too big: propose a much smaller first step/.test(d), 'the planner is told each rejection with its reason');
+  A.ok(!/TURNED DOWN/.test(R.buildDirective({ rejected: [{ title: 'x y z', reason: 'bogus' }] })), 'an unknown reason says nothing');
+}
+
 
 // NONE sentinel (with and without a north-star line)
 A.eq(R.parse('NONE', {}).none, true, 'bare NONE is the sentinel');
@@ -224,5 +267,49 @@ for (const change of [{ id: 'new' }, { text: 'Learn music' }, { milestoneId: 'm2
   for (const h of [1.01, 6, 23.9]) A.eq(R.decide(idle, { now: t0 + h * H, openCount: 0, contextKey: 'same' }).fire, false, 'idle + unchanged + empty slate does not re-plan at ' + h + 'h');
   A.eq(R.decide(idle, { now: t0 + 24.01 * H, openCount: 0, contextKey: 'same' }).why, 'daily', 'the daily cadence still refreshes an idle station once a day');
   A.eq(R.decide(idle, { now: t0 + 0.2 * H, openCount: 0, contextKey: 'moved' }).fire, true, 'real progress (the context moved) still earns a cycle');
+}
+
+// 2026-11-22 — PAUSED IS SAID, NEVER HIDDEN. A live station showed "the cycle did not need to run" over seven weeks of
+// skips that were really "no default model": a skip the Commander must fix is `blocked`, and paused() reads the latest.
+{
+  let p = R.fresh();
+  A.eq(R.paused(p), null, 'a never-run refresh is not paused');
+  p = R.note(p, { outcome: 'skipped', reason: 'slate full — 3 open' }, { now: 10 });
+  A.eq(R.paused(p), null, 'the engine choosing to wait is not a pause');
+  p = R.note(p, { outcome: 'skipped', blocked: true, reason: 'no model to plan quests on' }, { now: 20 });
+  A.eq(R.paused(p), { reason: 'no model to plan quests on', at: 20, outcome: 'skipped' }, 'a blocked skip pauses the refresh, naming why');
+  A.eq(R.paused(R.normalize(JSON.parse(JSON.stringify(p)))) && R.paused(R.normalize(JSON.parse(JSON.stringify(p)))).at, 20, 'the blocked flag survives a save round-trip');
+  A.ok(!('blocked' in R.normalize(p).ledger[0]), 'a plain skip stores no blocked flag (old saves load unchanged)');
+  A.eq(R.paused(R.note(p, { outcome: 'error', reason: 'fetch failed' }, { now: 30 })).outcome, 'error', 'an error pauses too');
+  A.eq(R.paused(R.note(p, { outcome: 'minted', reason: 'ok' }, { now: 40 })), null, 'the next real cycle clears the pause');
+  A.eq(R.paused(R.note(p, { outcome: 'skipped', blocked: 'yes', reason: 'x' }, { now: 50 })), null, 'only a literal true blocks');
+}
+
+// 2026-11-22 — A GUESS AWAITING A VERDICT BUYS NOTHING NEW: staged quests under an unconfirmed inferred goal hold the
+// automatic cycle until the Commander answers; their own goal supersedes the guess, and a verdict releases it.
+{
+  const staged = R.stageQuests(R.proposeNorthStar(R.fresh(), { text: 'Ship the shop' }, { now: 1 }), [{ title: 'List one product', contract: { type: 'attest', key: '' } }]);
+  A.eq(R.awaitingVerdict(staged, null), true, 'an unconfirmed guess with staged quests waits for the Commander');
+  A.eq(R.awaitingVerdict(staged, { text: 'Grow the channel' }), false, 'the Commander\'s own goal supersedes the guess: plan on it');
+  A.eq(R.awaitingVerdict(R.proposeNorthStar(R.fresh(), { text: 'Ship the shop' }, { now: 1 }), null), false, 'a guess with nothing staged does not hold the cycle');
+  A.eq(R.awaitingVerdict(R.confirmNorthStar(staged, { now: 2 }), null), false, 'a confirm releases the hold');
+  A.eq(R.awaitingVerdict(R.declineNorthStar(staged, { now: 2 }), null), false, 'a decline releases the hold');
+  A.eq(R.awaitingVerdict(R.fresh(), null), false, 'a fresh state never holds');
+}
+
+// 2026-11-23 — THE GOAL IN THE COMMANDER'S OWN WORDS (quest plan Phase 2): adopted at once, it replaces the guess and the
+// quests staged behind it, no later guess displaces it, and the planner is told it is theirs, not an inference.
+{
+  const staged = R.stageQuests(R.proposeNorthStar(R.fresh(), { text: 'Become a streamer' }, { now: 1 }), [{ title: 'Draft a schedule', contract: { type: 'attest', key: '' } }]);
+  const g = R.setCommanderGoal(staged, '  Grow the   channel to 10k subs ', { now: 5 });
+  A.eq([g.northStar.text, g.northStar.source, g.northStar.status, g.northStar.groundedIn], ['Grow the channel to 10k subs', 'goal', 'adopted', R.STATED_GROUNDING], 'the Commander\'s words are the adopted goal');
+  A.eq([g.proposedNorthStar, g.pendingQuests.length], [null, 0], 'the guess and its staged quests are gone');
+  A.eq(R.setCommanderGoal(g, '   ', { now: 6 }).northStar.text, 'Grow the channel to 10k subs', 'a blank statement never blanks the goal');
+  A.eq(R.proposeNorthStar(g, { text: 'Become a streamer instead' }, { now: 7 }).proposedNorthStar, null, 'a later guess never displaces the Commander\'s own goal');
+  A.ok(R.proposeNorthStar(R.confirmNorthStar(R.proposeNorthStar(R.fresh(), { text: 'A' }, { now: 1 }), { now: 2 }), { text: 'B' }, { now: 3 }).proposedNorthStar, 'a confirmed GUESS can still be revised by a newer guess (unchanged)');
+  const d = R.buildDirective({ northStar: g.northStar });
+  A.ok(/THE COMMANDER'S GOAL \(in their own words[^\n]*\nGrow the channel to 10k subs/.test(d), 'the planner is told the goal is the Commander\'s own');
+  A.ok(!/inferred previously/.test(d), 'never as an inference the evidence may revise');
+  A.ok(/inferred previously/.test(R.buildDirective({ northStar: { text: 'A guess', source: 'model' } })), 'an adopted guess still reads as an inference');
 }
 A.report();

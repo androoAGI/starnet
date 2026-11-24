@@ -111,5 +111,19 @@ const fresh = () => makeQuestStore({ fs: memFs(), path, workspaces: '/ws', write
     A.eq(artifactQuestKeys(junk, 'hero'), [], 'artifactQuestKeys: junk never selected');
   }
 
+  // quest plan Phase 3 (2026-11-23): the key's path was the planner's guess — a file the run wrote under that NAME answers it
+  {
+    const { deliverableFor } = require('../sidecar/questsweeps.js');
+    const files = (...ps) => ps.map(p => ({ kind: 'file', path: p }));
+    A.eq(deliverableFor('plans/channel-plan.md', files('docs/Channel_Plan.md')), 'docs/Channel_Plan.md', 'deliverableFor: same words, any folder or case');
+    A.eq(deliverableFor('out/pricing-sheet.xlsx', files('C:/w/pricing sheet v2.xlsx')), 'C:/w/pricing sheet v2.xlsx', 'deliverableFor: extra words in the real name are fine');
+    A.eq(deliverableFor('plan.md', files('business-plan.md')), '', 'deliverableFor: one short word never claims a bigger name');
+    A.eq(deliverableFor('plan.md', files('notes/Plan.md')), 'notes/Plan.md', 'deliverableFor: a whole-stem match does');
+    A.eq(deliverableFor('out/launch-checklist.md', files('launch-checklist.txt')), '', 'deliverableFor: a different file type is not the deliverable');
+    A.eq(deliverableFor('out/launch-checklist.md', [{ kind: 'url', target: 'launch-checklist.md' }]), '', 'deliverableFor: only files count');
+    A.eq(deliverableFor('', files('a.md')), '', 'deliverableFor: an empty key matches nothing');
+    A.ok(/deliverableFor\(_aq\.key, execution\.artifactList\(\)\)/.test(readSidecarSource()), 'the run-end sweep checks the run\'s own written files when the exact path is missing');
+  }
+
   A.report('questsweeps.test');
 })();

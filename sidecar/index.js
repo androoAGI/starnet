@@ -453,7 +453,7 @@ const { makeEvaluationAccounting } = require('./skill-evaluation-accounting.js')
 const TaskPostconditions = require('./task-postconditions.js');        // SOP lane: the typed acceptance authority (mid-run probe + end-of-run verdict)
 const RecipeDrift = require('./recipe-drift.js');                      // golden-run drift: latest recipe run vs its own good history (pure, from run rows)
 const { makeProvenanceIndex } = require('./deliverable-provenance.js'); // WHO made a deliverable + WHAT project it belongs to, derived from the run log
-const { makeQuestStore } = require('./quest-store.js'); // QUEST V2 §A: station-wide harness-owned quest ledger (contract-enforced)
+const { makeQuestStore, DISMISS_REASONS: QUEST_DISMISS_REASONS } = require('./quest-store.js'); // QUEST V2 §A: station-wide harness-owned quest ledger (contract-enforced)
 const { makeJourneyStore } = require('./journey-store.js'); // Commander journey: verified outcomes -> mastery/adaptation/evolution (never XP or gating)
 const { makeQuestTools } = require('./tools/builtin/quests.js'); // QUEST V2 §B: quest.update — the agent's read/write reach into the ledger
 const { questBlock, withQuests } = require('./questinject.js'); // QUEST V2 §B: fold an agent's OPEN quests into its system prompt (pure, dossierinject idiom)
@@ -12947,10 +12947,24 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
   const baseUrl = providerRuntimeBaseUrl(providerId, '');
   const key = cronKeyFor(providerId);
-  if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
+  // A Claude sign-in's liveness is a CACHED probe (accountLive kicks `claude auth status` and answers from the cache).
+  // The boot look fires 3 s after start, before any probe has answered, so it read "not set up" and spent the day's
+  // cycle (2026-11-22: a claude-cli Overseer's station skipped every refresh this way). Wait for the probe here.
+  if (normalizeProvider(providerId) === 'claude-cli') await refreshClaudeCliAccountAuth('');   // never rejects: a failed probe records 'unavailable'
+  if (!cronHasCredential(providerId, key)) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: cronCredentialError(providerId, 'the quest refresh') }); return; }
   const auxModel = resolveAuxModel();
-  let model = auxModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
-  if (!model) { questRefreshNote({ outcome: 'skipped', reason: 'no default model configured (set DEFAULT_MODEL)' }); return; }
+  // THE MODEL COMES WITH THE PROVIDER (2026-11-22). The provider above is the station wire's (runWireFor: the Overseer's
+  // pin, what an unpinned agent follows), so the model is that same wire's — never half a pair. It used to fall straight
+  // to STARNET_DEFAULT_MODEL, which a desktop install never sets: every refresh on such a station skipped "no default
+  // model" while every agent ran fine. The aux model (the Commander's explicit choice) still wins; the env default stays
+  // the last resort for a headless sidecar with no roster.
+  const stationWire = cronWireFor(null);
+  // a PIN only: the wire's environment level ('env') is the default rule below (and Codex's live-list check), not a choice
+  const wireModel = (stationWire && !stationWire.unknownProvider && stationWire.source !== 'env' && stationWire.source !== 'none'
+      && normalizeProvider(stationWire.provider || '') === normalizeProvider(providerId))
+    ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
+  let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
+  if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
   const ac = new AbortController();
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
@@ -12973,6 +12987,13 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const openGenStationWide = rec.quests.filter(q => questActionable(q) && q.kind === 'generated' && q.agentId == null && (q.goalId || null) === ((capturedGoal || {}).id || null)).length;
     if (QuestRefresh.slateFull(openGenStationWide)) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'slate full — ' + openGenStationWide + ' open generated quests already await; complete, pause, or dismiss one to earn a fresh cycle' });
+      return;
+    }
+    // A GUESS AWAITING A VERDICT BUYS NOTHING NEW (2026-11-22). Quests planned under an inferred goal are staged until the
+    // Commander answers it; an automatic cycle in that state re-planned the same staged slate and threw the old one away (a
+    // live station paid 20 cycles for staged batches it never saw). The Commander's own REFRESH QUESTS still runs.
+    if (why !== 'manual' && QuestRefresh.awaitingVerdict(questRefreshState, capturedGoal)) {
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: QuestRefresh.pendingQuests(questRefreshState).length + ' suggested quests wait for you to confirm or correct the goal the station guessed' });
       return;
     }
     // PROGRESSION: the most recently completed quests feed the directive so each refresh proposes the NEXT
@@ -13002,9 +13023,10 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       dossierBlock: dossierBlock,
       activityBlock: activityBlock,
       interestsBlock: interestsBlock,
-      openQuests: open.map(q => ({ title: q.title })),
+      openQuests: open.map(q => ({ title: q.title })).concat(QuestRefresh.pendingQuests(questRefreshState).map(q => ({ title: q.title }))),
       completedQuests: completed.map(q => ({ title: q.title })),
       deniedTitles: rec.deniedTitles,
+      rejected: questStore.list().filter(q => q.status === 'dismissed' && q.dismissReason).sort((a, b) => (a.dismissedAt || 0) - (b.dismissedAt || 0)).slice(-20).map(q => ({ title: q.title, why: q.dismissReason })),   // quest plan Phase 5: what the Commander turned down, and why
       propKeys: QUESTREFRESH_PROP_KEYS
     });
     // COLD-STATE HONESTY: a station that knows nothing yet has nothing to ground a quest in. Skip the model
@@ -13015,9 +13037,9 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     }
     // Standalone auxiliary calls bypass runAgentLoop, so the governor admits this one too (REFRESH QUESTS runs past the token
     // ceiling). A manual refresh changes the cadence, not the spending authority; only an explicit budget resume does.
-    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: why === 'manual' ? 'commander' : 'background' });
+    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background' });
     if (blocked) {
-      questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › SPENDING LIMITS before refreshing quests'
         : 'spending cap reached (' + blocked.scope + ') — resume spending or raise the cap before refreshing quests' });
       return;
@@ -13031,7 +13053,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     // #118: the pinned Codex default can be a slug this account refuses. The SAME sign-in's live list keeps the pinned
     // slug while it still offers it (no silent move to a costlier flagship), names its top model only when it does not,
     // and the pinned slug stays when the list is offline, empty or silent. An explicit aux model is the Commander's and wins.
-    if (usingCodex && !auxModel) model = await codexLiveDefaultModel(() => provider.listModels(), CODEX_DEFAULT_MODEL, 10000);
+    if (usingCodex && !auxModel && !wireModel) model = await codexLiveDefaultModel(() => provider.listModels(), CODEX_DEFAULT_MODEL, 10000);   // the Overseer's own pin is a choice too
     const cost = makeCostEngine({ priceOf: provider.priceOf });
     const directive = QuestRefresh.buildDirective(evidenceCtx);
     // ONE streamed completion (the scout/reflection aux plumbing), spend reconciled + booked below.
@@ -13051,9 +13073,12 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress)].filter(Boolean).join('\n');
     // dedupe against the titles the model was SHOWN (scrubbed) as well as the stored ones: more dedupe is never less safe
     const shownTitles = evidenceCtx.openQuests.concat(evidenceCtx.completedQuests).map(q => q.title);
+    const stagedTitles = QuestRefresh.pendingQuests(questRefreshState).map(q => q.title);   // a staged suggestion is already on offer
     const parsed = QuestRefresh.parse(out, {
-      openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles),   // done work is never re-proposed
-      deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding
+      openTitles: open.map(q => q.title).concat(completed.map(q => q.title), shownTitles, stagedTitles),   // done work is never re-proposed
+      deniedTitles: (rec.deniedTitles || []).concat(evidenceCtx.deniedTitles || []), propKeys: QUESTREFRESH_PROP_KEYS, grounding: grounding,
+      rejected: evidenceCtx.rejected,   // a wrong-direction SHAPE never comes back, reworded or not
+      goalText: (capturedGoal && capturedGoal.text) || ((QuestRefresh.normalize(questRefreshState).northStar || {}).text || '')   // a planning goal may plan; any other never gets plans about plans
     });
 
     // NORTH STAR: the Commander's own active goal ALWAYS outranks an inference and is adopted silently (a goal
@@ -15225,6 +15250,7 @@ const ROUTES = [
   { m: 'GET', qsplit: '/api/quests/refresh', h: handleQuestsRefreshStatus },   // QUEST V3: north star + refresh ledger + due state
   { m: 'POST', exact: '/api/quests/refresh/run', h: handleQuestsRefreshRun },               // QUEST V3: force a refresh cycle NOW (manual override)
   { m: 'POST', exact: '/api/quests/refresh/northstar', h: handleQuestsRefreshNorthStar },  // QUEST V3: confirm/decline a proposed (inferred) north star
+  { m: 'POST', exact: '/api/quests/refresh/goal', h: handleQuestsRefreshGoal },  // quest plan Phase 2: the Commander's goal in their own words
   // W7 — OPEN the deliverable, don't display its code. Two routes let the Commander RUN/OPEN what an agent built:
   //   POST /api/workshop/open — shell-open a REAL jailed file with the OS default app (interactive user-click only).
   { m: 'POST', exact: '/api/workshop/open', h: handleWorkshopOpen },
@@ -21344,8 +21370,11 @@ async function handleQuestsDismiss(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
   const id = String(body.id || '');
   if (!id) return json(400, { ok: false, error: 'which quest?' });
-  let did; try { did = await questStore.dismiss(id, Date.now()); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
-  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', String(body.reason || 'wrong_thing'), Date.now()).catch(swallow('recledger.verdict', null));
+  // quest plan Phase 5: WHY the Commander said no stays on the quest and reaches every later refresh
+  const why = QUEST_DISMISS_REASONS.indexOf(String(body.reason || '')) >= 0 ? String(body.reason) : null;
+  let did; try { did = await questStore.dismiss(id, Date.now(), why); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
+  const ledgerReason = why === 'wrong_direction' ? 'wrong_thing' : why === 'already_done' ? 'already_done' : why === 'too_big' ? 'unspecified' : String(body.reason || 'wrong_thing');
+  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', ledgerReason, Date.now()).catch(swallow('recledger.verdict', null));
   // dismissing the last open quest of a step whose other quests were completed settles that step.
   if (did) await advanceGoalFromQuests();
   if (did) { try { questRefreshTick(); } catch (_) {} }   // caught-up nudge (QUEST V3) — same early look as confirm
@@ -21404,11 +21433,13 @@ function handleQuestsRefreshStatus(req, res) {
     northStar: eff,
     northStarProposed: !!s.proposedNorthStar,
     pendingQuestCount: s.pendingQuests.length,
+    pendingTitles: s.pendingQuests.map(q => q.title),   // the quests staged behind a guessed goal, shown labelled as such (never minted until confirmed)
     lastCycleAt: s.lastCycleAt,
     dueAt: s.lastCycleAt + QuestRefresh.REFRESH_EVERY_MS,
     due: d.fire, why: d.why, binding: d.binding,
     inFlight: questRefreshingNow,
     openCount: questRefreshOpenCount(),
+    paused: QuestRefresh.paused(s),   // non-null = no quest can arrive until the Commander fixes what it names
     ledger: s.ledger.slice(-20)
   }));
 }
@@ -21438,6 +21469,39 @@ async function handleQuestsRefreshNorthStar(req, res) {
   }
   const s = QuestRefresh.normalize(questRefreshState);
   json(200, { ok: true, applied: had, decision: decision, minted: minted, northStar: QuestRefresh.effectiveNorthStar(s), northStarProposed: !!s.proposedNorthStar });
+}
+
+// POST /api/quests/refresh/goal { text } — the Commander's goal IN THEIR OWN WORDS (quest plan Phase 2, 2026-11-23): the
+// end-of-interview card, or the quest log's own-words box (no goal yet, or "Not quite" on a guess). It becomes the
+// adopted north star at once (nothing to confirm — it is theirs), replaces a pending guess (denylisted when the words
+// differ, so it is never re-proposed) together with the quests staged for it, and starts a refresh so the first quests
+// arrive now rather than at the next daily cycle. Honest reply: the star as stored + whether a refresh really started.
+async function handleQuestsRefreshGoal(req, res) {
+  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
+  const text = String((body && body.text) || '').replace(/\s+/g, ' ').trim().slice(0, 280).replace(/[\uD800-\uDBFF]$/, '');   // never half an emoji
+  if (text.length < 4) return json(400, { ok: false, error: 'say the goal in a few words' });
+  const before = QuestRefresh.normalize(questRefreshState);
+  const guess = before.proposedNorthStar;
+  const sameAsGuess = !!(guess && QuestRefresh._internals.norm(guess.text) === QuestRefresh._internals.norm(text));
+  if (guess && !sameAsGuess) questRefreshState = QuestRefresh.declineNorthStar(questRefreshState, { now: Date.now() });
+  questRefreshState = QuestRefresh.setCommanderGoal(questRefreshState, text, { now: Date.now() });
+  persistQuestRefresh();
+  if (guess) {
+    const decided = await recommendationLedger.verdictTarget('northstar', 'pending', sameAsGuess ? 'completed' : 'declined', sameAsGuess ? 'completed' : 'wrong_thing', Date.now()).catch(swallow('recledger.verdict', null));
+    if (decided) await recommendationLedger.outcome(decided.id, { adopted: sameAsGuess }, Date.now()).catch(swallow('recledger.outcome'));
+  }
+  let started = false, why = '';
+  if (process.env.SKYNET_QUEST_REFRESH === '0') why = 'quest refresh is disabled (SKYNET_QUEST_REFRESH=0)';
+  else if (questRefreshingNow) why = 'a refresh cycle is already running';
+  else {
+    questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
+    persistQuestRefresh();
+    questRefreshingNow = true; started = true;
+    runQuestRefreshCycle('goal').catch(swallow('aux.questrefresh.envelope')).finally(() => { questRefreshingNow = false; });
+  }
+  const s = QuestRefresh.normalize(questRefreshState);
+  json(200, { ok: true, northStar: QuestRefresh.effectiveNorthStar(s), started: started, error: started ? undefined : why });
 }
 
 // POST /api/workshop/grant { agentId, on } — record/clear the Commander's "Build things while I'm away" consent
@@ -24292,6 +24356,7 @@ async function handleRun(req, res) {
     return res.end(JSON.stringify({ error: e.message }));
   }
   const recipeId = (body && body.recipeId && /^[A-Za-z0-9_-]{1,60}$/.test(String(body.recipeId))) ? String(body.recipeId) : null;   // provenance spine (lane A): the launching recipe (bounded; bad → none, never a crash)
+  const questId = (body && body.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(body.questId))) ? String(body.questId) : '';   // quest plan Phase 4: the quest the Commander handed to this agent (bounded; bad → none)
   // PROJECT-SCOPED SESSION (ref-parity): an anchored session sends its projectRoot; the folder context line
   // is injected ONLY when that root is STILL a standing blessed path grant (isBlessedRoot — the same live check
   // the scanner uses). An un-blessed/revoked/garbage root injects NOTHING: the run must never assert folder
@@ -24678,6 +24743,7 @@ async function handleRun(req, res) {
       // it is never injected as model authority and cannot widen tools/permissions.
       postconditions: body && body.postconditions,
       recipeId,        // provenance spine (lane A): rides to the durable run row so a rating can be attributed
+      questId,         // quest plan Phase 4: the run is bound to the handed quest; its end settles that quest
       // DELIVERABLE ORGANIZATION: the project this run is scoped to rides to the durable run row, so the FILES the
       // run produces can be filed under the thing the Commander was working ON (not just under a runId). Recorded
       // only when the root is STILL blessed — the same proof gate projectLine uses above. An unblessed root files
@@ -25010,6 +25076,12 @@ async function runOnceCore(o) {
     try { o = await applyVoiceTurnRoute(o); } catch (e) { failNote('voiceChat.route', e); }
   }
   const { key, system: rawSystem, agentId = 'agent', signal, runId } = o;
+  /* HAND TO AN AGENT (quest plan Phase 4, 2026-11-23): a quest the Commander handed to this agent is bound to THIS run, so
+     the card shows it in progress and the run's end settles it: a failed run stalls it (stallRun, below, matches the
+     binding), a finished one completes a mechanical contract through its own sweep, and an outcome (attest) quest gets
+     the agent's report as a PROPOSED completion the Commander confirms with one click. The agent never closes it alone. */
+  const handedQuestId = (o.questId && /^[A-Za-z0-9_:.-]{1,80}$/.test(String(o.questId))) ? String(o.questId) : '';
+  if (handedQuestId && runId) questStore.bindRun(handedQuestId, runId, agentId).catch(swallow('quest.bind'));
   let messages = o.messages === undefined ? [] : o.messages;   // let: the attachment references are expanded below, once the root is final
   // LINE WATCH (additive, sweep 2026-09-25): WHICH bay this run works at, and the crate it picked up when the host
   // knows it — so the floor lights the right bay for an agent that crews several (never the oldest crate's bay).
@@ -29152,6 +29224,14 @@ async function runOnceCore(o) {
       const _qOc = leadOutcome();   // a thrown run stalls its quests, never completes them
       if (_qOc.ok) questStore.completeByContract('run', runId, Date.now()).then(completeQuestRecommendationIds).catch(swallow('quest.complete'));
       else questStore.stallRun(runId, _qOc.reason, Date.now()).catch(swallow('quest.stall'));
+      const _hq = (_qOc.ok && handedQuestId) ? questStore.get(handedQuestId) : null;   // Phase 4: the handed outcome quest, still bound to this run
+      const _hqText = result && typeof result.text === 'string' ? result.text.trim() : '';
+      if (_hq && _hq.status === 'open' && _hq.runId === runId) {   // the run is over: propose the outcome, then release the binding (the card never says "working" after the run)
+        const _hqPropose = (_hq.contract && _hq.contract.type === 'attest' && _hqText)
+          ? questStore.attest(handedQuestId, { agentId, runId, evidence: 'Your agent reports: ' + _hqText.slice(0, 1800) }, Date.now()).catch(swallow('quest.handoff.attest'))
+          : Promise.resolve();
+        _hqPropose.then(() => questStore.releaseRun(handedQuestId, runId)).catch(swallow('quest.handoff.release'));
+      }
     } catch (_) {}
     // QUEST V2 §A — the ARTIFACT-contract sweep: a quest keyed to a deliverable completes ONLY when that file
     // provably exists where THIS run's relative paths land (its path object: the project in a project run, the private
@@ -29163,7 +29243,12 @@ async function runOnceCore(o) {
       for (const _aq of QuestSweeps.artifactQuestKeys(questStore.openForAgent(agentId, Date.now()), agentId)) {
         try {
           const { abs: _aAbs } = await RunPaths.readRelative(runPaths, _aq.key, k => fsJail.resolveInside(agentId, k));   // relative keys only, never path trust
-          if (fs.existsSync(_aAbs)) await completeQuestRecommendationIds(await questStore.completeByContract('artifact', _aq.key, Date.now()));
+          let _aHit = fs.existsSync(_aAbs);
+          if (!_aHit) {   // quest plan Phase 3: the key's path was the planner's guess — a file THIS run wrote under that name answers it
+            const _aDel = QuestSweeps.deliverableFor(_aq.key, execution.artifactList());
+            if (_aDel) _aHit = fs.existsSync(path.isAbsolute(_aDel) ? _aDel : (await RunPaths.readRelative(runPaths, _aDel, k => fsJail.resolveInside(agentId, k))).abs);
+          }
+          if (_aHit) await completeQuestRecommendationIds(await questStore.completeByContract('artifact', _aq.key, Date.now()));
         } catch (_) { /* a non-path or escaping key simply never completes — truthful telemetry */ }
       }
     })().catch(swallow('quest.artifactsweep'));

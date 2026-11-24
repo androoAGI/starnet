@@ -24,7 +24,7 @@ A.ok(/<span class="ttl">STATION XP<\/span>/.test(ui) && /' THUMBS-UP &middot;/.t
 A.ok(/<summary><span>Station milestones<\/span><span class="q-section-count">[\s\S]{0,120}data-open-trophies>OPEN THE TROPHY CASE<\/button><\/summary>/.test(ui), 'the TROPHY CASE door sits on the folded Station milestones summary row (one arrow: the fold chevron)');
 A.ok(/if \(b\.closest\('summary'\)\) ev\.preventDefault\(\);/.test(ui), 'clicking that door does not also fold the milestones');
 // org pass 10-14 (P29): the QUESTS tab strip reads in caps like every family strip
-A.ok(/\['available', 'NOW', /.test(ui) && /\['goals', 'GOALS', /.test(ui) && /\['progress', 'PROGRESS', /.test(ui) && /\['completed', 'HISTORY', /.test(ui), 'QUESTS tabs read NOW · GOALS · PROGRESS · HISTORY');
+A.ok(/\['available', 'NEXT STEPS', /.test(ui) && /\['goals', 'GOALS', /.test(ui) && /\['progress', 'PROGRESS', /.test(ui) && /\['completed', 'TROPHIES', /.test(ui), 'QUESTS tabs read NEXT STEPS · GOALS · PROGRESS · TROPHIES (quest plan Phase 6)');
 A.ok(ui.indexOf('STOP USING THIS') >= 0 && ui.indexOf('RESUME ADAPTATION') >= 0, 'adaptation receipts have Commander correction controls');
 A.ok(world.indexOf('PropSprites.setJourneyStage') >= 0 && props.indexOf('journeyStage') >= 0, 'distinct reached goals physically transform the trophy case crown');
 A.ok(xp.indexOf('SIZE_MULT') < 0 && ratings.indexOf('const verdictDelta = 3') >= 0, 'tool/spend size can no longer weight new XP verdicts upstream or downstream');
