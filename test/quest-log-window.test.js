@@ -354,4 +354,31 @@ A.ok(ctx.journeyHtml().includes('No focused goal. This metric will be tracked in
   A.ok(/!goals\.length && statedGoal\(\) \? ' value="' \+ esc\(statedGoal\(\)\.text\)/.test(station), 'the Start a goal form is prefilled with the stated goal');
   A.ok(/q-ns-change">CHANGE MY GOAL<\/button><\/div>' \+ goalBoxHtml\(ns\.text, false, true\)/.test(station), 'an adopted north star stays editable: CHANGE MY GOAL opens the own-words box');
 }
+
+// A BOX THE COMMANDER OPENED SURVIVES A BACKGROUND REPAINT (integration audit 11-24). The own-words goal box and a quest's
+// "why not?" strip are emitted hidden and opened by a click; the quest stores poke the log whenever a refresh settles or
+// a handed run reports, and that repaint folded the box shut under the Commander's typing (reproduced live: the box hidden
+// again, focus gone). The window's own carry-over now re-opens a marked box. The two functions are run on a stand-in body.
+{
+  const at = station.indexOf('const captureForms = () => {'), end = station.indexOf('/* REENTRANCY:', at);
+  A.ok(at > 0 && end > at, 'fixture: the window\'s carry-over functions are found');
+  const mk = (key, hidden) => ({ hidden, _key: key, getAttribute(n) { return n === 'data-keep-open' ? this._key : null; } });
+  const run = new Function('body', 'document', 'ctrlPath', 'ctrlFind', station.slice(at, end) + '\nreturn { captureForms, restoreForms };');
+  let els = [mk('quest-goal', false), mk('quest-why:q1', true), mk('quest-why:q2', false)];
+  const body = { querySelectorAll: sel => (sel === '[data-keep-open]' ? els : []) };
+  const fns = run(body, { activeElement: null }, () => [], () => null);
+  const keep = fns.captureForms();
+  A.eq(keep.reveal, ['quest-goal', 'quest-why:q2'], 'the boxes open at the moment of a background repaint are remembered');
+  A.eq(keep.length, 0, 'fixture: no form field is in play, so only the open boxes carry this repaint');
+  els = [mk('quest-goal', true), mk('quest-why:q1', true), mk('quest-why:q3', true)];   // the rebuilt body: every box hidden again, q2 gone
+  fns.restoreForms(keep);
+  A.eq(els.map(e => e.hidden), [false, true, true], 'the rebuilt goal box is open again; a box that was closed, or whose quest is gone, stays as built');
+  A.ok(/if \(keep && \(keep\.length \|\| keep\.reveal\.length\)\) restoreForms\(keep\);/.test(station), 'a repaint with an open box but no field still restores it');
+  A.ok(/'<div class="q-ns-own" data-keep-open="quest-goal"'/.test(station), 'the own-words goal box is marked');
+  A.ok(/class="q-why-not" data-qid="' \+ esc\(q\.id\) \+ '" data-keep-open="quest-why:' \+ esc\(q\.id\) \+ '" hidden>/.test(station), 'each quest\'s why-not strip is marked by its quest');
+  // what closes a box on purpose must not be undone by the repaint that follows it
+  A.ok(/savedBox\.removeAttribute\('data-keep-open'\);[\s\S]{0,160}await QuestRefreshStore\.setGoal\(text\)/.test(station), 'a saved goal folds its box before the save\'s own repaint');
+  A.ok(/openBox\.removeAttribute\('data-keep-open'\);[\s\S]{0,160}await QuestRefreshStore\.verdict\(decision\)/.test(station), 'a verdict on the guess folds the box with it');
+  A.ok(/whyStrip\.removeAttribute\('data-keep-open'\);/.test(station), 'an answered why-not strip folds');
+}
 A.report('quest-log-window.test');
