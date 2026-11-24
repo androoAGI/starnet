@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8593f5e8117c192af10f80bfe2de0ca0f31cc781",
+    "sourceCommit": "b97c505f2bc9c4512ed18a505c4cbbafa2cdd024",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -958,8 +958,8 @@
       },
       {
         "path": "frontend/app/questledgerstore.js",
-        "bytes": 14227,
-        "sha256": "9bd695ed27afb80b1bf7cbb4c7bde881e26a5ac1229ac512b990e800a9c98085"
+        "bytes": 14843,
+        "sha256": "cbc399628880684e52fc30e09fc035e87db7712d6aa111d3166ce1d30d1efabe"
       },
       {
         "path": "frontend/app/questrefreshstore.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1039419,
-        "sha256": "a1d5c4811949ac1e645957aec1270700c49807209ca4ea0169625abd1f7c8cfe"
+        "bytes": 1039903,
+        "sha256": "6b9035f753ee4b7c26ff5a81d78a9fe2a83378a5b55ae2a8ba5aa40cd2be64f8"
       },
       {
         "path": "frontend/app/steering-message.js",
