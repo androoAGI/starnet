@@ -208,7 +208,7 @@
        spellings with no space after cd were not (v0.15.4 refused them only as unproven programs, the shell-floor lane
        exempted them). Only for a command whose start folder is known and inside (exactCwd), so a caller that cannot say
        where it starts keeps the word rules alone. */
-    if (cwds && roots.length && ctx.exactCwd === true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
+    if (cwds && roots.length && ctx.exactCwd === true && ctx.standIn !== true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
       for (const cwd of cwds) {
         if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return fail(0, '`' + clip(text, 60) + '` would run in ' + cwd + ', which an earlier `cd` in this command moved to, outside ' + roots[0]);
       }
@@ -279,7 +279,8 @@
     // a command that LEAVES its shell outside the folders (`cd\Users` alone): the shell tool starts the run's next command
     // where this one ended, and counts that start folder as the run's own, so the walk-out lands one call later
     const roots = (ctx.roots || []).filter(Boolean), P = ctx.pathMod;
-    if (roots.length && ctx.exactCwd === true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
+    // (a sandbox's folders are not the host's: ctx.standIn, set by a Docker / Remote SSH caller, leaves this to the sandbox root rule)
+    if (roots.length && ctx.exactCwd === true && ctx.standIn !== true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
       for (const end of chain.ends || []) {
         for (const cwd of end || []) {
           if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return { why: FLOOR_RULES[0].why, rule: 'floor/' + FLOOR_IDS[0], resolved: 'this command leaves its shell in ' + cwd + ', outside ' + roots[0] + ', where the next command would start' };
@@ -1220,10 +1221,14 @@
   // These names are cmd's internal commands, not an executable-policy allowlist.
   // In particular, a cwd echo.exe cannot replace cmd's own `echo` command.
   const CMD_BUILTINS = new Set(('assoc break call cd chdir cls color copy date del dir echo endlocal erase exit for ftype goto if md mkdir mklink move path pause popd prompt pushd rd rem ren rename rmdir set setlocal shift start time title type ver verify vol').split(' '));
-  function isCmdSearchHead(head, value) {
+  function isCmdSearchHead(head, value, folderKnown) {
     // Spaces, Unicode and dotted basenames are valid filenames too. There is
     // no lexical exemption for a name the resolver cannot establish.
-    return head.dialect === 'cmd' && !!value && !CMD_BUILTINS.has(value.toLowerCase()) && !/^(?:cd|chdir)[.\\/]/i.test(value);
+    // A cd glued to its target (cd.., cd\Users, chdir\Windows) is cmd's own cd, exempt only where the start folder is known:
+    // there the cd fence (floorVerdict) judges where it lands. A line typed into an open terminal has no known folder, so
+    // it is judged as v0.15.4 judged it, as a program nothing proves (integration audit 11-24: with the exemption those
+    // typed lines walked a fenced agent's terminal out of its folders).
+    return head.dialect === 'cmd' && !!value && !CMD_BUILTINS.has(value.toLowerCase()) && !(folderKnown === true && /^(?:cd|chdir)[.\\/]/i.test(value));
   }
   // 'file' | 'absent' | 'unknown'. Only a clear "not there" is absent: a store alias answers EACCES and may be what runs.
   function probeFile(file, fs) {
@@ -1522,7 +1527,7 @@
     }
     if (explicit) return 'explicit';
     if (head.dialect === 'powershell' || head.dialect === 'posix') return head.psKind === 'path' ? 'path' : head.psKind === 'word' ? 'bare' : null;
-    return isCmdSearchHead(head, value) ? (/[\\/:]/.test(value) ? 'path' : 'bare') : null;
+    return isCmdSearchHead(head, value, !!opts && opts.exactCwd === true) ? (/[\\/:]/.test(value) ? 'path' : 'bare') : null;
   }
   // one command, one working folder
   function judgeProgramAt(head, cwd, opts) {
@@ -2507,7 +2512,10 @@
         // the shell that runs it decides what a backslash is, and the folder it runs in decides where a `..` lands: the floor is
         // asked with both (floorVerdict), and may use this run's own folders: its workspace, its project, the folder it starts in
         const floor = (remoteOwner || remoteFull) ? null
-          : floorVerdict(cmd, shellDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, roots: [jailRoot, paths.root, hostCwd], isWin: isWin, env: commandEnv });
+          // standIn: for a Docker / Remote SSH agent hostCwd is the HOST folder standing in for the sandbox's own workspace. The cd
+          // fence resolves a `cd` against it with the host's path rules, so the sandbox's own `cd /workspace/app && npm test` read
+          // as leaving for C:\workspace\app and was refused (integration audit 11-24). The sandbox is that agent's fence.
+          : floorVerdict(cmd, shellDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, standIn: !!environment && environmentBackendId !== 'local', roots: [jailRoot, paths.root, hostCwd], isWin: isWin, env: commandEnv });
         const deny = floor ? floor.why : null;
         if (deny) throw new Error('refused: ' + deny + (/^(parent-directory|drive-absolute|drive-root)/.test(deny) && ctx.fileToolsOnWire === true
           ? '. To read, list or search files there, call fs_read / fs_list / fs_search with the full path instead'

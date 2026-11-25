@@ -203,6 +203,31 @@ A.eq(backgroundOwnsLoopbackUrl({ running: true, tail: 'Local: https://[::1]:4443
   A.ok(probeCalls[0].args.some(x => /foreach\(\$owner in \$owners\)[\s\S]*if\(-not \$owned\)\{exit 3\}[\s\S]*exit 0/.test(x)), 'mixed owned/unowned listeners fail closed instead of accepting the first owned PID');
   A.eq(await backgroundOwnsLocalUrl(ownedStatus, 'http://127.0.0.1:5174/', async () => false), false, 'spoofed stdout URL cannot authorize a listener owned by another process');
   A.eq(await backgroundOwnsLocalUrl(Object.assign({}, ownedStatus, { pid: null }), 'http://127.0.0.1:5174/', ownedProbe), false, 'missing background PID fails listener ownership closed');
+  /* NO ANSWER FROM Get-NetTCPConnection IS NOT "NO LISTENER" (2026-11-24). On Windows 11 26H2 (build 26300.9974) the cmdlet
+     returned no connection at all after an update, so the probe exited 3 for every port and browser.test_navigate refused
+     each agent's own dev server ("not proven to belong to this agent's running background server"). The probe now asks
+     netstat when the cmdlet names no owner, and still fails closed. Pinned in the script, then run for real on Windows. */
+  {
+    const script = probeCalls[0].args[probeCalls[0].args.length - 1];
+    const cim = script.indexOf('Get-NetTCPConnection -State Listen -LocalPort $port'), fallback = script.indexOf('netstat.exe'), walk = script.indexOf('foreach($owner in $owners)');
+    A.ok(cim > 0 && fallback > cim && walk > fallback, 'netstat is asked only after the cmdlet named no owner, and before the ancestry walk');
+    A.ok(/if\(\$owners\.Count -eq 0\)\{\$ns=/.test(script) && /\}\|Select-Object -Unique\)\};if\(\$owners\.Count -eq 0\)\{exit 3\};foreach/.test(script), 'no owner from either source still exits 3: unknown is never owned');
+    A.ok(/\(\?:0\\\.0\\\.0\\\.0\|\\\[::\\\]\):0/.test(script) && !/LISTENING/.test(script), 'a listening row is told by its remote end, never by the state word Windows translates');
+    A.ok(script.indexOf('"') < 0, 'the script carries no double quote (powershell.exe -Command strips them from an argument)');
+  }
+  if (process.platform === 'win32') {
+    const http = require('node:http'), cp = require('node:child_process');
+    const realProbe = makeLoopbackListenerProbe({ execFile: cp.execFile, platform: 'win32', env: process.env });
+    const server = http.createServer((req, res) => res.end('ok'));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const stranger = cp.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
+    try {
+      const url = 'http://127.0.0.1:' + server.address().port + '/';
+      A.eq(await realProbe({ pid: process.pid }, url), true, 'the real Windows probe proves a listener this process owns');
+      A.eq(await realProbe({ pid: stranger.pid }, url), false, 'and refuses it for a process tree that does not own the listener');
+      A.eq(await realProbe({ pid: process.pid }, 'http://127.0.0.1:9/'), false, 'a port nobody listens on is never owned');
+    } finally { try { stranger.kill(); } catch (_) {} await new Promise(resolve => server.close(resolve)); }
+  }
 
   /* THE UNCLASSIFIABLE TOOL — anything that merely FELL THROUGH to external-unknown keeps the exact,
      non-cacheable, one-shot per-call confirmation. This is the catch-all, and it stays shut. */

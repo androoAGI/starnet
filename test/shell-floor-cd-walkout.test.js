@@ -81,9 +81,41 @@ if (isWin) {
   }
 }
 
+// A SANDBOX AGENT (Docker / Remote SSH) IS NOT FENCED BY HOST FOLDERS (integration audit 11-24). Its commands run in the
+// sandbox's own tree (/workspace/...); the tool hands the floor a HOST folder standing in for that workspace (standIn). The
+// cd fence resolved the sandbox's `cd /workspace/app` with the host's path rules, read it as leaving, and refused the most
+// ordinary command such an agent runs. The fence is for a command whose folders are the host's.
+{
+  const hostCtx = { fs, pathMod: path, cwd: start, exactCwd: true, roots: [ws], isWin, env: process.env };
+  const sandbox = cmd => Shell.floorVerdict(cmd, 'posix', Object.assign({ standIn: true }, hostCtx));
+  for (const cmd of ['cd /workspace/app && npm test', 'cd /workspace/app', 'cd /tmp && ls', 'cd app && npm test'])
+    A.eq(sandbox(cmd), null, 'sandbox: its own folders are not judged as host folders: ' + cmd);
+  A.ok(!!Shell.floorVerdict('cd /workspace/app && npm test', 'posix', hostCtx), 'a local posix command that cds outside its folders is still refused (the fence itself is unchanged)');
+}
+
 // through the REAL shell.exec, built as the sidecar builds it (fs, pathMod, root, a local execution backend): a walk-out is
 // refused and never handed to the backend; ordinary chains run
 (async () => {
+  // …and through the real tool on a sandbox backend: the sandbox's own absolute cd reaches the backend
+  {
+    const { echoMarker } = require('./helpers/shell-marker.js');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'floor-sandbox-exec-'));
+    const hostWs = path.join(base, 'docker', 'cell');
+    const ran = [];
+    const docker = {
+      backendId: 'docker',
+      ensureWorkspace: () => { fs.mkdirSync(hostWs, { recursive: true }); return hostWs; },
+      workspaceRoot: () => hostWs, getCwd: () => '/workspace', rememberCwd: () => {},
+      execute: o => { ran.push(o.cmd); return Promise.resolve({ out: 'ok\n' + echoMarker(o.cmd, '/workspace', 0), exitCode: 0, ms: 0, truncated: false, timedOut: false, aborted: false }); }
+    };
+    const cell = Shell.makeShellTool({ environment: docker, fs, pathMod: path, root: path.join(base, 'docker'), spawn: () => { throw new Error('no spawn'); }, clock: { now: () => 0 }, platform: process.platform }).execTool;
+    for (const cmd of ['cd /workspace/app && npm test', 'npm test']) {
+      const n = ran.length; let why = '';
+      try { await cell.run({ cmd }, { agentId: 'cell' }); } catch (e) { why = String(e.message); }
+      A.ok(ran.length === n + 1 && !/^refused: /.test(why), 'shell.exec on a sandbox backend runs: ' + cmd + (why ? ' -> ' + why.slice(0, 160) : ''));
+    }
+    fs.rmSync(base, { recursive: true, force: true });
+  }
   if (isWin) {
     const { echoMarker } = require('./helpers/shell-marker.js');
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'floor-walkout-exec-'));

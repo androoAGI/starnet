@@ -447,7 +447,8 @@
       goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} };
       acts.appendChild(goBtn);
     }
-    card.appendChild(head); card.appendChild(lead); card.appendChild(list); card.appendChild(pre); card.appendChild(acts);
+    // the reasons box only when there is a reason: an old engine that ran every module has none, and showed an empty gold frame
+    card.appendChild(head); card.appendChild(lead); if (why.length) card.appendChild(list); card.appendChild(pre); card.appendChild(acts);
     wrap.appendChild(card);
     doc.body.appendChild(wrap);
     return wrap;

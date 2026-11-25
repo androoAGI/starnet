@@ -340,6 +340,17 @@ function retryable(t, opts) {
     const modern = boot(allGlobals()), bf = modern.guard._internals.belowFloor;
     A.eq(typeof bf === 'function' ? bf() : 'no belowFloor()', false, 'an engine at the floor is not flagged');
     A.ok(!/web engine/.test(modern.guard.report()), 'and its report has no web-engine warning');
+    // THE REASONS BOX ONLY WITH A REASON (integration audit 11-24): since the banner also shows on an old engine that ran
+    // every module, its reasons list can be empty, and the gold-framed box was drawn with nothing in it.
+    const classesOf = el => { const out = []; (function walk(x) { out.push(x.className); x.children.forEach(walk); })(el); return out; };
+    A.ok(classesOf(b).includes('bgf-list'), 'a banner with a missing module keeps its reasons box');
+    const gOld = allGlobals(); gOld.structuredClone = undefined; gOld.HTMLDialogElement = undefined; gOld.crypto = {};
+    const tOld = boot(gOld, { before: 'delete Object.hasOwn; delete Array.prototype.at;' });
+    tOld.sandbox.navigator = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)' };
+    tOld.ready();
+    const bOld = tOld.banner();
+    A.ok(!!bOld && textOf(bOld).includes('NEEDS A NEWER macOS'), 'fixture: an old engine with every module present still gets the banner');
+    A.ok(!!bOld && !classesOf(bOld).includes('bgf-list'), 'with nothing to list, no empty reasons box is drawn');
   }
 
   /* ---- 11. PER-SCRIPT ACCOUNTING (header 5): every station <script> of the real index.html RAN, FAILED TO LOAD or THREW

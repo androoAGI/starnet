@@ -376,7 +376,13 @@ function makeLoopbackListenerProbe(opts) {
     let exe, args;
     if (platform === 'win32') {
       exe = env.SystemRoot ? env.SystemRoot + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' : 'powershell.exe';
-      const script = '$port=' + port + ';$root=' + rootPid + ';$parents=@{};Get-CimInstance Win32_Process|%{$parents[[uint32]$_.ProcessId]=[uint32]$_.ParentProcessId};$owners=@(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue|Select-Object -ExpandProperty OwningProcess -Unique);if($owners.Count -eq 0){exit 3};foreach($owner in $owners){$owned=$false;$p=[uint32]$owner;for($i=0;$i -lt 128 -and $p -ne 0;$i++){if($p -eq $root){$owned=$true;break};if(-not $parents.ContainsKey($p)){break};$next=$parents[$p];if($next -eq $p){break};$p=$next};if(-not $owned){exit 3}};exit 0';
+      const script = '$port=' + port + ';$root=' + rootPid + ';$parents=@{};Get-CimInstance Win32_Process|%{$parents[[uint32]$_.ProcessId]=[uint32]$_.ParentProcessId};$owners=@(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue|Select-Object -ExpandProperty OwningProcess -Unique);'
+        // NO ANSWER FROM Get-NetTCPConnection IS NOT "NO LISTENER" (2026-11-24, Windows 11 26H2 build 26300.9974): after an
+        // update the cmdlet returned no connection at all, for any port, so every agent's own dev server was refused as "not
+        // proven". netstat reads the same table without the CIM provider. A listening row is told by its remote end
+        // (0.0.0.0:0 or [::]:0), never by the state word, which Windows translates. Still fail-closed: no owner, exit 3.
+        + "if($owners.Count -eq 0){$ns=Join-Path $env:SystemRoot 'System32\\netstat.exe';$owners=@(& $ns -ano 2>$null|%{if($_ -match '^\\s*TCP\\s+\\S+:(\\d+)\\s+(?:0\\.0\\.0\\.0|\\[::\\]):0\\s+\\S+\\s+(\\d+)\\s*$' -and [int]$Matches[1] -eq $port){[uint32]$Matches[2]}}|Select-Object -Unique)};"
+        + 'if($owners.Count -eq 0){exit 3};foreach($owner in $owners){$owned=$false;$p=[uint32]$owner;for($i=0;$i -lt 128 -and $p -ne 0;$i++){if($p -eq $root){$owned=$true;break};if(-not $parents.ContainsKey($p)){break};$next=$parents[$p];if($next -eq $p){break};$p=$next};if(-not $owned){exit 3}};exit 0';
       args = ['-NoProfile', '-NonInteractive', '-Command', script];
     } else if (platform === 'linux' || platform === 'darwin') {
       exe = '/bin/sh';

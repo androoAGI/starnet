@@ -354,4 +354,39 @@ A.ok(ctx.journeyHtml().includes('No focused goal. This metric will be tracked in
   A.ok(/!goals\.length && statedGoal\(\) \? ' value="' \+ esc\(statedGoal\(\)\.text\)/.test(station), 'the Start a goal form is prefilled with the stated goal');
   A.ok(/q-ns-change">CHANGE MY GOAL<\/button><\/div>' \+ goalBoxHtml\(ns\.text, false, true\)/.test(station), 'an adopted north star stays editable: CHANGE MY GOAL opens the own-words box');
 }
+
+// A BOX THE COMMANDER OPENED SURVIVES A BACKGROUND REPAINT (integration audit 11-24). The own-words goal box and a quest's
+// "why not?" strip are emitted hidden and opened by a click; the quest stores poke the log whenever a refresh settles or
+// a handed run reports, and that repaint folded the box shut under the Commander's typing (reproduced live: the box hidden
+// again, focus gone). The window's own carry-over now re-opens a box the builder names (data-reveal) and a click opened
+// (data-reveal-open). A box the builder itself drew open carries nothing. The two functions are run on a stand-in body.
+{
+  const at = station.indexOf('const captureForms = () => {'), end = station.indexOf('/* REENTRANCY:', at);
+  A.ok(at > 0 && end > at, 'fixture: the window\'s carry-over functions are found');
+  const mk = (key, hidden, opened) => ({ hidden, attrs: Object.assign({ 'data-reveal': key }, opened ? { 'data-reveal-open': '1' } : {}),
+    getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }, setAttribute(n, v) { this.attrs[n] = String(v); } });
+  const run = new Function('body', 'document', 'ctrlPath', 'ctrlFind', station.slice(at, end) + '\nreturn { captureForms, restoreForms };');
+  // the goal box was opened by a click; q1's strip is closed; q2's was opened by a click; the "first goal" box is open because it was BUILT open
+  let els = [mk('quest-goal', false, true), mk('quest-why:q1', true, false), mk('quest-why:q2', false, true), mk('first-goal', false, false)];
+  const pick = sel => sel === '[data-reveal][data-reveal-open]' ? els.filter(e => 'data-reveal-open' in e.attrs) : sel === '[data-reveal]' ? els : [];
+  const body = { querySelectorAll: pick };
+  const fns = run(body, { activeElement: null }, () => [], () => null);
+  const keep = fns.captureForms();
+  A.eq(keep.reveal, ['quest-goal', 'quest-why:q2'], 'only the boxes a click opened are remembered, never one the builder drew open');
+  A.eq(keep.length, 0, 'fixture: no form field is in play, so only the open boxes carry this repaint');
+  els = [mk('quest-goal', true, false), mk('quest-why:q1', true, false), mk('quest-why:q3', true, false), mk('first-goal', true, false)];   // the rebuilt body: all hidden, q2 gone
+  fns.restoreForms(keep);
+  A.eq(els.map(e => e.hidden), [false, true, true, true], 'the rebuilt goal box is open again; a closed box, a box whose quest is gone, and a box the new build folded stay as built');
+  A.eq(els[0].attrs['data-reveal-open'], '1', 'and it is still marked as opened, so the next repaint carries it too');
+  A.ok(/if \(keep && \(keep\.length \|\| keep\.reveal\.length\)\) restoreForms\(keep\);/.test(station), 'a repaint with an open box but no field still restores it');
+  A.ok(/'<div class="q-ns-own" data-reveal="quest-goal"'/.test(station), 'the own-words goal box is named');
+  A.ok(/class="q-why-not" data-qid="' \+ esc\(q\.id\) \+ '" data-reveal="quest-why:' \+ esc\(q\.id\) \+ '" hidden>/.test(station), 'each quest\'s why-not strip is named by its quest');
+  A.ok(/if \(ownBox\.hidden\) ownBox\.removeAttribute\('data-reveal-open'\); else ownBox\.setAttribute\('data-reveal-open', '1'\);/.test(station), 'CHANGE MY GOAL marks the box it opens and unmarks the one it closes');
+  A.ok(/ownBox\.hidden = false; ownBox\.setAttribute\('data-reveal-open', '1'\);/.test(station), '"Not quite" marks the box it opens');
+  A.ok(/if \(whyStrip\.hidden\) whyStrip\.removeAttribute\('data-reveal-open'\); else whyStrip\.setAttribute\('data-reveal-open', '1'\);/.test(station), 'a quest\'s ✕ marks the strip it opens');
+  // what closes a box on purpose must not be undone by the repaint that follows it
+  A.ok(/savedBox\.removeAttribute\('data-reveal-open'\);[\s\S]{0,160}await QuestRefreshStore\.setGoal\(text\)/.test(station), 'a saved goal folds its box before the save\'s own repaint');
+  A.ok(/openBox\.removeAttribute\('data-reveal-open'\);[\s\S]{0,160}await QuestRefreshStore\.verdict\(decision\)/.test(station), 'a verdict on the guess folds the box with it');
+  A.ok(/whyStrip\.removeAttribute\('data-reveal-open'\);   \/\/ answered/.test(station), 'an answered why-not strip folds');
+}
 A.report('quest-log-window.test');

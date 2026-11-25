@@ -45,6 +45,7 @@ process.stdin.on('end', () => {
   const at2 = (system + input).indexOf("THE COMMANDER'S GOAL");   // the directive may arrive JSON-escaped on stdin: keep a window, not a line
   const said = at2 >= 0 ? [null, (system + input).slice(at2, at2 + 220)] : null;
   fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ quest, model: m >= 0 ? args[m + 1] : null, statedGoal: said ? said[1] : null, turnedDown: (system + input).indexOf('WHAT THE COMMANDER TURNED DOWN') >= 0 }) + '\\n');
+  if (!quest && (system + input).indexOf('HOLD THIS RUN OPEN') >= 0) { setInterval(() => {}, 1000); return; }   // a run that never ends: the station is killed under it
   const text = quest ? ${JSON.stringify(REPLY)} : 'nothing durable.';
   out({ type: 'system', subtype: 'init', apiKeySource: 'none', tools: [] });
   out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
@@ -201,6 +202,65 @@ async function firstOutcome(f) {
       for (const until = Date.now() + 20000; Date.now() < until && !calls().some(c => c.quest);) await sleep(200);
       const planned = calls().filter(c => c.quest);
       A.ok(planned.length === 1 && planned[0].turnedDown === true, 'the next refresh is told what was turned down and why: ' + JSON.stringify(planned));
+    } finally { await f.dispose(); }
+  }
+  // 6. A HAND-OFF THAT NEVER STARTS LEAVES NO QUEST "WORKING" (integration audit 11-24). The quest was bound to its run
+  //    before the run was admitted, and released only by the run's own teardown: a run refused on the way in (a sign-in
+  //    that expired, no credit left, a model that cannot run an agent) kept the binding for good, so the card said the
+  //    agent was working on it and HAND TO stayed disabled. Here the agent's model is an image model: refused inside the
+  //    run, before any provider request.
+  {
+    const f = await stationOnClaude();
+    try {
+      await firstOutcome(f);
+      const q = (((await (await f.request('/api/quests')).json()).quests) || []).find(x => x.title === 'Publish episode 3' && x.status === 'open');
+      A.ok(q && q.id, 'fixture: an open outcome quest to hand over');
+      const run = await f.json('POST', '/api/run', { provider: 'openai', model: 'gpt-image-1', key: 'sk-not-a-real-key-0000000000000000', agentId: 'agent', isTask: true, placed: [], system: 'you are NOVA.',
+        messages: [{ role: 'user', content: 'Help me with this quest: Publish episode 3' }], questId: q.id });
+      const events = String(run.text || '').trim().split('\n').map(l => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean);
+      const end = events.findLast(e => e.name === 'agent.run.end');
+      A.ok(end && end.payload && end.payload.reason !== 'done' && events.some(e => e.name === 'agent.run.error' && e.payload && e.payload.failureCode === 'model_unsuitable'),
+        'fixture: the hand-off run is refused inside the run, before any provider request: ' + String(run.text || '').slice(0, 300));
+      let after = null;
+      for (const until = Date.now() + 6000; Date.now() < until;) {
+        after = ((await (await f.request('/api/quests')).json()).quests || []).find(x => x.id === q.id);
+        if (after && !after.runId && after.stalledReason) break;
+        await sleep(150);
+      }
+      A.eq(after && after.runId, null, 'a refused hand-off releases its binding: the card never says "working" for a run that did not start');
+      A.ok(after && after.status === 'open' && after.stalledAt != null && !!after.stalledReason, 'the quest says the hand-off stopped, so HAND TO is offered again: ' + JSON.stringify(after && [after.status, after.stalledReason]));
+      A.eq(after && after.attest, null, 'a run that never ran files no report');
+    } finally { await f.dispose(); }
+  }
+  // 7. A STATION KILLED UNDER A HAND-OFF RUN DOES NOT COME BACK WITH THE QUEST STILL "WORKING" (integration audit 11-24).
+  //    The recovered run has a new run id and no quest id, so nothing ever matched the old binding again.
+  {
+    const f = await stationOnClaude();
+    try {
+      await firstOutcome(f);
+      const q = (((await (await f.request('/api/quests')).json()).quests) || []).find(x => x.title === 'Publish episode 3' && x.status === 'open');
+      A.ok(q && q.id, 'fixture: an open outcome quest to hand over');
+      const held = f.json('POST', '/api/run', { provider: 'claude-cli', model: 'haiku', agentId: 'agent', isTask: true, placed: [], system: 'you are NOVA.',
+        messages: [{ role: 'user', content: 'HOLD THIS RUN OPEN. Help me with this quest: Publish episode 3' }], questId: q.id }).catch(() => null);
+      let bound = null;
+      for (const until = Date.now() + 15000; Date.now() < until;) {
+        bound = ((await (await f.request('/api/quests')).json()).quests || []).find(x => x.id === q.id);
+        if (bound && bound.runId) break;
+        await sleep(150);
+      }
+      A.ok(bound && bound.runId, 'fixture: the hand-off run is out and the quest is bound to it');
+      await sleep(1500);   // the run is inside its model call when the station dies
+      await f.crash();
+      await held;
+      await f.start();
+      let after = null;
+      for (const until = Date.now() + 15000; Date.now() < until;) {
+        after = ((await (await f.request('/api/quests')).json()).quests || []).find(x => x.id === q.id);
+        if (after && !after.runId) break;
+        await sleep(200);
+      }
+      A.eq(after && after.runId, null, 'after a crash the quest is no longer bound to the dead run');
+      A.eq(after && [after.status, after.stalledReason], ['open', 'interrupted'], 'and it says the hand-off was interrupted, so it can be handed over again');
     } finally { await f.dispose(); }
   }
   fs.rmSync(fakeRoot, { recursive: true, force: true });
