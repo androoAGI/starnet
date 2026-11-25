@@ -74,6 +74,21 @@
           cause: 'The agent ran ' + (turns ? 'all ' + turns + ' turns' : 'its full iteration budget') + ' but never closed out the task.',
           fix: 'Tighten the ask, or give its bay the tool it kept reaching for — a cabinet for files, a console for compute.' };
       case 'budget':
+        // A TOKEN CEILING IS NO $ CAP (2026-11-25, driving the 0.15.5 candidate by hand: three workers stopped at the SIGN-IN
+        // TOKEN CEILING and each toast said "Raise PER RUN in SETTINGS › SPENDING LIMITS"). ctx.ceiling names which token
+        // ceiling the run end carried (agent.run.end subscriptionModel -> 'signin', unpricedModel -> 'unpriced'): its lever is
+        // that ceiling's own Runtime limits row, the one COMMS names for the same stop (chat.js budgetStopLine). No $ limit
+        // and no cache lesson applies to either.
+        if (ctx.ceiling === 'signin')
+          return { reason, title: ctx.projected === true ? 'stopped before the sign-in token ceiling' : 'used the sign-in token ceiling',
+            cause: ctx.projected === true
+              ? 'The run stopped before its next call: that call would have passed the token ceiling a run and the workers it starts share on a sign-in plan.'
+              : 'The run and the workers it started used the tokens one run may use on a sign-in plan before it delivered.',
+            fix: 'Raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling), or split the work into smaller work-items.' };
+        if (ctx.ceiling === 'unpriced')
+          return { reason, title: 'hit the token ceiling for a model with no price',
+            cause: 'The run reached the token ceiling StarNet puts on a model it has no price for before it delivered.',
+            fix: 'Raise UNPRICED MODEL TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling), or pick a priced model.' };
         // PROJECTED (agent.run.end budgetProjected): a run and the workers it started share one PER RUN cap, and this
         // run stopped BEFORE it — calls still in flight had taken what was left. It hit no cap (d3a76db3)
         if (ctx.projected === true)

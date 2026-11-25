@@ -158,13 +158,45 @@ for (const [scope, cap, want] of [
   A.ok(/^hit the budget cap — Raise the budget/.test(SlagLog.line(SlagLog.diagnose('budget', { atBalance: false }))), 'a stop at a chosen cap keeps its own post-mortem');
   A.ok(/cold cache/.test(SlagLog.diagnose('budget', { cacheFrac: 0.05 }).title), 'and the cold-cache lesson is unchanged for a cap stop');
   const world = read('frontend/app/world.js');
-  A.ok(/slaglog\.record\(dead, \{ cacheFrac: lastCacheFrac, turns: p && p\.turns, usd: p && p\.usd, error, agentId: p && p\.agentId, atBalance: !!\(p && p\.budgetCapIsBalance === true\), projected: !!\(p && p\.budgetProjected === true\) \}\)/.test(world),
+  A.ok(/slaglog\.record\(dead, \{ cacheFrac: lastCacheFrac, turns: p && p\.turns, usd: p && p\.usd, error, agentId: p && p\.agentId, atBalance: !!\(p && p\.budgetCapIsBalance === true\), projected: !!\(p && p\.budgetProjected === true\), ceiling: \(p && p\.unpricedModel\) \? 'unpriced' : \(p && p\.subscriptionModel\) \? 'signin' : '' \}\)/.test(world),
     'the floor passes the run end\'s budgetCapIsBalance and budgetProjected into the post-mortem');
   // a PROJECTED stop (a forwarded worker end lands here too) hit no cap: its post-mortem never says it did
   const proj = SlagLog.diagnose('budget', { projected: true, cacheFrac: 0.05 });
   A.eq(proj.reason, 'budget', 'a projected stop is still a budget post-mortem');
   A.ok(proj.title === 'stopped before the budget cap' && !/\bhit\b|reached its/i.test(SlagLog.line(proj)) && /SETTINGS › SPENDING LIMITS/.test(proj.fix), 'a projected stop toast says it stopped BEFORE the cap: ' + SlagLog.line(proj));
   A.ok(/add credits under SETTINGS → AI & MODELS/i.test(SlagLog.diagnose('budget', { projected: true, atBalance: true }).fix), 'a projected stop at the balance names the top-up door');
+}
+
+// ---- a TOKEN ceiling stop names its own ceiling on the two surfaces that still sent it to a $ lever (2026-11-25) ----
+// Found driving the 0.15.5 candidate by hand: a team run on a ChatGPT sign-in stopped its workers at the SIGN-IN TOKEN
+// CEILING and each worker's toast said "Raise PER RUN in SETTINGS › SPENDING LIMITS". COMMS, the channels and the routine
+// lines already named the ceiling (budgetStopLine, StopReason.stopSentence); the SLAG toast and the ACP note did not.
+{
+  const SlagLog = require('../frontend/app/slaglog.js');
+  const acp = require('../sidecar/acp/core.js')._internals;
+  const DOLLAR = /SPENDING LIMITS|PER RUN|spend cap|raise the budget|cold cache|add credits/i;
+  for (const projected of [true, false]) {
+    const d = SlagLog.diagnose('budget', { ceiling: 'signin', projected, cacheFrac: 0.05 });
+    const line = SlagLog.line(d);
+    A.eq(d.reason, 'budget', 'a sign-in ceiling stop is still a budget post-mortem');
+    A.ok(/SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits/.test(line) && !DOLLAR.test(line), 'the SLAG toast of a sign-in ceiling stop names the ceiling\'s own row, no $ lever (projected ' + projected + '): ' + line);
+    A.ok(projected ? /^stopped before the sign-in token ceiling/.test(line) : /^used the sign-in token ceiling/.test(line), 'and says whether it stopped before the ceiling or used it: ' + line);
+    const end = { reason: 'budget', budgetScope: 'run', subscriptionModel: 'gpt-5.5', subscriptionCapTokens: 2000000, budgetProjected: projected };
+    const note = String(acp.endNote('budget', false, projected, null, end));
+    A.ok(/SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits/.test(note) && /2,000,000-token/.test(note) && !DOLLAR.test(note), 'ACP: a sign-in ceiling stop names the ceiling, no $ lever (projected ' + projected + '): ' + note);
+    A.ok(projected ? /stopped before its next call would pass/.test(note) : /it used the/.test(note), 'ACP: and says whether it stopped before the ceiling or used it: ' + note);
+  }
+  {
+    const line = SlagLog.line(SlagLog.diagnose('budget', { ceiling: 'unpriced', cacheFrac: 0.05 }));
+    A.ok(/UNPRICED MODEL TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits/.test(line) && !DOLLAR.test(line), 'the SLAG toast of an unpriced-model ceiling stop names that ceiling\'s row: ' + line);
+    const note = String(acp.endNote('budget', false, false, null, { reason: 'budget', budgetScope: 'run', unpricedModel: 'x/mystery', unpricedCapTokens: 2000000 }));
+    A.ok(/UNPRICED MODEL TOKEN CEILING/.test(note) && !/hit a spend cap/.test(note), 'ACP: an unpriced-model ceiling stop names that ceiling: ' + note);
+  }
+  // a $ stop keeps its own wording on both (its end names no token ceiling)
+  A.ok(/SETTINGS › SPENDING LIMITS/.test(acp.endNote('budget', false, true, null, { reason: 'budget', budgetScope: 'run', budgetProjected: true })), 'ACP: a projected $ stop still names SPENDING LIMITS');
+  A.ok(/hit a spend cap/.test(acp.endNote('budget', false, false, null, { reason: 'budget', budgetScope: 'run' })), 'ACP: a $ cap stop keeps its note');
+  A.ok(/^stopped before the budget cap/.test(SlagLog.line(SlagLog.diagnose('budget', { projected: true, ceiling: '' }))), 'the SLAG toast of a projected $ stop is unchanged');
+  A.ok(/endNote\(reason, stopAtBalance, stopProjected, settled, proven\)/.test(read('sidecar/acp/core.js')), 'ACP hands the proven run end to its note');
 }
 
 // ---- messaging channels ----

@@ -71,4 +71,14 @@ A.eq(log.recent().length, 0, 'reset clears the ring');
   A.eq(rec.recent()[0].agentId, 'hero', 'a recorded post-mortem remembers which agent failed');
   A.eq(rec.recent()[1].agentId, undefined, 'no agent given → none invented');
 }
+// ---- a TOKEN ceiling stop (the sign-in plan ceiling, the unpriced-model ceiling) is no $ cap and no cache lesson ----
+{
+  const before = SlagLog.diagnose('budget', { ceiling: 'signin', projected: true, cacheFrac: 0.05 });
+  A.eq(before.title, 'stopped before the sign-in token ceiling', 'a sign-in stop before the call has its own title');
+  A.ok(/SIGN-IN TOKEN CEILING/.test(before.fix) && /Runtime limits/.test(before.fix) && !/cold cache|PER RUN/i.test(SlagLog.line(before)), 'and its fix is the ceiling\'s own row: ' + before.fix);
+  A.eq(SlagLog.diagnose('budget', { ceiling: 'signin' }).title, 'used the sign-in token ceiling', 'a sign-in stop past the ceiling says it used it');
+  const unpriced = SlagLog.diagnose('budget', { ceiling: 'unpriced' });
+  A.ok(/no price/.test(unpriced.title) && /UNPRICED MODEL TOKEN CEILING/.test(unpriced.fix), 'an unpriced-model stop names that ceiling: ' + SlagLog.line(unpriced));
+  A.eq(SlagLog.diagnose('budget', { ceiling: 'nonsense', cacheFrac: 0.6 }).title, 'hit the budget cap', 'an unknown ceiling name falls back to the plain budget post-mortem');
+}
 A.report('slaglog.test');
