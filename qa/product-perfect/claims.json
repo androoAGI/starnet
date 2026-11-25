@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "5460238e58f1b15ca7061eb1e13f8e595517f3ef",
+    "sourceCommit": "d7dad11e8fb41e739158fe68073a9155a000e112",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -1193,8 +1193,8 @@
       },
       {
         "path": "frontend/app/slaglog.js",
-        "bytes": 11573,
-        "sha256": "b5064fd2103021bce032da8b4512dd805c1d6f162e17a1b8aeaaafd1accca92f"
+        "bytes": 13182,
+        "sha256": "afdbc4ffa4ff785fdd9feb88f55eb29878330fb69c441abf8d0dfbaaa45f81ed"
       },
       {
         "path": "frontend/app/spacebg.js",
@@ -1553,8 +1553,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 988798,
-        "sha256": "4b46094162fb7ab5fbe3087dce8d0161e634ef3a527568f74f0308a3a6b0ab52"
+        "bytes": 988889,
+        "sha256": "c3e78d8f2a1dcc9fd9086f9f712abe1c12736e67e9617a49ae5c13472e6d46ce"
       },
       {
         "path": "frontend/app/worldlab.js",
