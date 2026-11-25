@@ -157,6 +157,73 @@
       if (!mediaWake) { let resolve; const p = new Promise(r => { resolve = r; }); mediaWake = { p, resolve }; }
       return mediaWake.p;
     }
+    /* THE SIGN-IN TOKEN CEILING IS THE FAMILY'S TOO (support 11-23, Matthew on 0.15.0: four team.spawn workers on a
+       ChatGPT sign-in used 6,000 tokens under a 2,500-token ceiling). A call on a sign-in plan books $0, so nothing above
+       ever moves for it; loop.js counts it in TOKENS (maxSubscriptionTokens: fresh input and output in full, a cache
+       re-read at 1/10). Each worker used to start with its own full ceiling. The family now shares the ceiling of the run
+       that started the pool, the same way it shares PER RUN dollars:
+         • used — every member's own running count (its loop's tally, never lowered);
+         • RESERVED — each sign-in call in flight at what its loop measured it would count before sending (the prompt it
+           sends, its cache share as the last sign-in call read it, and the longest answer the run has seen so far).
+       A member's call goes out while used + the reservations in flight + its own measure stay within the ceiling.
+       Otherwise: if another member's call is in flight, the call is HELD until that one books (it may count less than
+       reserved); with nothing in flight, the run STOPS before the call, PROJECTED (the ceiling was not reached: the
+       call would pass it). A stop that is not projected is a ceiling the family really reached (used >= cap).
+       Unlike dollars, a lone run is decided here too: a single run's next call is measured the same way (Matthew's
+       second report: a 200,000-token ceiling stopped a run at 220,000, because it was checked only between calls).
+       What the measure cannot know: how long the answer will be (the longest answer so far stands in), and a cache the
+       provider dropped (the call counts at full rate). Those still pass the ceiling, by that answer or that cache. */
+    const capTokens = (typeof o.capTokens === 'number' && isFinite(o.capTokens) && o.capTokens > 0) ? Math.floor(o.capTokens) : Infinity;
+    const tok = new Map();   // runId -> { used, reserved } (reserved > 0 = a sign-in call in flight at that measure)
+    let tokWake = null;
+    function tokMember(runId) {
+      const k = String(runId == null ? '' : runId);
+      let m = tok.get(k);
+      if (!m) { m = { used: 0, reserved: 0 }; tok.set(k, m); }
+      return m;
+    }
+    const count = v => (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0;
+    function tokUsed() { let t = 0; for (const m of tok.values()) t += m.used; return t; }
+    function tokSettled() { if (tokWake) { const w = tokWake; tokWake = null; w.resolve(); } }
+    function tokNextSettle() {
+      if (!tokWake) { let resolve; const p = new Promise(r => { resolve = r; }); tokWake = { p, resolve }; }
+      return tokWake.p;
+    }
+    function tokNote(m, used) { if (count(used) > m.used) m.used = count(used); }
+    /* before each sign-in call: usedTokens = the member's own running count; nextTokens = what its loop measured the call
+       about to go out would count. null = proceed (the call is now reserved), { hold } = wait for a call in flight to
+       book, then ask again, or a stop: { tokens: what the family counted, cap, projected }. */
+    function signinAdmit(runId, usedTokens, nextTokens) {
+      const m = tokMember(runId);
+      tokNote(m, usedTokens);
+      if (m.reserved) { m.reserved = 0; tokSettled(); }   // a new boundary: this member's previous call is over
+      if (capTokens === Infinity) return null;
+      const used = tokUsed();
+      if (used >= capTokens) return { tokens: used, cap: capTokens, projected: false };
+      let reserved = 0;
+      for (const [id, w] of tok) if (id !== String(runId == null ? '' : runId)) reserved += w.reserved;
+      const next = Math.max(1, count(nextTokens));
+      if (used + reserved + next > capTokens) {
+        if (reserved > 0) return { hold: tokNextSettle() };
+        return { tokens: used, cap: capTokens, projected: true };
+      }
+      m.reserved = next;
+      return null;
+    }
+    // the member's sign-in call booked: its running count now, and its reservation is over
+    function signinBooked(runId, usedTokens) {
+      const m = tokMember(runId);
+      tokNote(m, usedTokens);
+      if (m.reserved) { m.reserved = 0; tokSettled(); }
+    }
+    // the member's call never went out, or its run ended: its reservation is over (its count is kept)
+    function signinSettle(runId, usedTokens) { signinBooked(runId, usedTokens); }
+    function signinStatus() {
+      let reserved = 0, inFlight = 0;
+      for (const m of tok.values()) if (m.reserved) { reserved += m.reserved; inFlight++; }
+      return { capTokens, usedTokens: tokUsed(), reservedTokens: reserved, inFlight, members: tok.size };
+    }
+
     function status() {
       let inFlight = 0, reservedUsd = 0, unpricedInFlight = 0;
       for (const m of members.values()) {
@@ -167,7 +234,8 @@
       return { capUsd: cap, spentUsd: spent(), members: members.size, inFlight, reservedUsd, unpricedInFlight, calls, largestCallUsd: largest };
     }
 
-    const api = { join, admit, booked, idle, withdraw, settle, status, mediaCount, mediaBegin, mediaEnd, nextMediaEnd, capUsd: cap };
+    const api = { join, admit, booked, idle, withdraw, settle, status, mediaCount, mediaBegin, mediaEnd, nextMediaEnd, capUsd: cap,
+      signinAdmit, signinBooked, signinSettle, signinStatus, capTokens };
     return api;
   }
 
@@ -204,6 +272,19 @@
         return r;
       },
       settle(runId, finalUsd) { end(); return pool.settle(runId, finalUsd); },
+      // a sign-in call held for the family's token ceiling is a held call too: the same clocks stop while it waits
+      signinAdmit(runId, usedTokens, nextTokens) {
+        if (typeof pool.signinAdmit !== 'function') return null;
+        end();
+        const r = pool.signinAdmit(runId, usedTokens, nextTokens);
+        if (r && r.hold) {
+          held = true;
+          if (typeof hooks.hold === 'function') hooks.hold();
+          Promise.resolve(r.hold).then(end, end);
+        }
+        return r;
+      },
+      signinSettle(runId, usedTokens) { end(); if (typeof pool.signinSettle === 'function') pool.signinSettle(runId, usedTokens); },
       end
     });
   }

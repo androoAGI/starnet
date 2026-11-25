@@ -9993,7 +9993,8 @@ const Chat = (() => {
     // books $0 per call. The one copy of this stop: the background recap below reuses it.
     if (subscription && subscription.model) {
       const n = Number(subscription.capTokens) > 0 ? Number(subscription.capTokens).toLocaleString('en-US') + '-token' : 'token';
-      return 'used the ' + n + ' per-run ceiling StarNet puts on a sign-in plan (' + subscription.model + ') — say "continue" to keep going, or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling)';
+      // projected (agent.run.end budgetProjected): it stopped BEFORE a call that would pass the ceiling, never "used" it
+      return (projected === true ? 'stopped before its next call would pass the ' : 'used the ') + n + ' per-run ceiling StarNet puts on a sign-in plan (' + subscription.model + ') — say "continue" to keep going, or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling)';
     }
     // only show the $ figure when it renders honestly at cent precision (a sub-cent test cap would read "$0.00")
     const cap = (typeof capUsd === 'number' && isFinite(capUsd) && capUsd >= 0.01) ? '$' + capUsd.toFixed(2).replace(/\.00$/, '') + ' ' : '';
