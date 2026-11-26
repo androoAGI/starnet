@@ -95,6 +95,21 @@ many of these — they win on any wording conflict.
     ask-first agent on TRUSTED PROJECT are untouched. **Also that day:** a run that outside content started
     keeps the `.env`/`.git` floor under Full Power (0.15.4 had opened it to that run too), and an open spend
     item older than the day no longer pauses unattended work under the PER DAY limit alone.
+  - **Amended 2026-11-25 (Andrew, at the 0.15.5 waiver walk) — TURNING FULL ACCESS ON TAKES THE WHOLE COMPUTER
+    WITH IT.** This is the rule 0.15.5 ships, and it changes how the 2026-11-08 entry above reads. Built on
+    2026-11-23 from "full power is full power" (11-19) and "Yes, migrate them" (11-20) after a user's report
+    ("they keep asking for permission"), merged on his "Yes, merge both" (11-24), and kept by his answer of
+    11-25 on how to tell updating users ("Release-notes line"). Turning Full Access ON for an agent, by any of
+    the four ways (a card's FULL ACCESS, `/yolo`, the dossier, the StarNet window), moves a **TRUSTED PROJECT**
+    reach to **THIS COMPUTER**, under the same desk confirmation, which says so (`sidecar/index.js`
+    fullAccessReach). The fence of 11-08 is still a choice: TRUSTED PROJECT picked in the dossier AFTERWARDS
+    keeps a Full Access agent to its project folders, exactly as the 11-08 entry describes. Station Gear, Safe
+    Cell and Remote SSH are never moved, and turning Full Access off moves no reach. Two edges, both his
+    "Reproduce, fix if real" of 11-25: **the run that asked follows the move** (a card answered FULL ACCESS
+    lifts the fence for the rest of that run's file access too; its terminal and tool list keep what the run
+    started with), and **a group or a non-owner channel sender never gets the owner's reach** (a run started
+    from a group, by anyone in it, the owner included, reads the agent's workspace and the trusted project
+    folders only, whatever the agent's reach; the owner's DM and paired phone keep it).
 - **Truthful telemetry is THE core law.** The app must never assert state the harness can't
   prove. Object = capability: a prop in the world is a real grant, not decoration. Tool
   surface must never exceed wired reality.
