@@ -54,7 +54,8 @@
   'use strict';
 
   /* THE CREDENTIAL FLOOR (2026-10-10 security pass). The THIS COMPUTER profile gives every run — scheduled and
-     chat-driven ones included — read access to any non-hardline path with no card, and fs.read never asks. So a
+     chat-driven ones included, except one a group or a non-owner channel sender started (the host withholds the
+     profile's reach there, 2026-11-25) — read access to any non-hardline path with no card, and fs.read never asks. So a
      prompt-injected routine could read the user's SSH keys, cloud CLI logins, other AI CLIs' tokens, release
      signing keys or browser profiles and fetch them out. These well-known credential stores are part of the
      floor: no project grant or Full Access reaches them; only host-wide Full Power (unrestrictedHost, which

@@ -25556,7 +25556,20 @@ async function runOnceCore(o) {
   const executionProfile = agentExecutionProfileNow();
   // THE REACH FENCE: the profile is this run's snapshot, so the fence holds for the whole run; approval stays live.
   const reachFenced = executionProfiles.fencesHost(executionProfile);
-  const unrestrictedHostNow = () => executionProfiles.reachesWholeHost(executionProfile, fullPowerNow()) && !remoteMachineNow();
+  /* ...WITH ONE EXCEPTION, THE COMMANDER'S OWN (integration audit 2026-11-24, item 1). Turning Full Access on moves a
+     TRUSTED PROJECT reach to THIS COMPUTER in the roster (fullAccessReach), under the desk confirmation that says so. The
+     run whose card got that answer kept the fence it started with, so each further folder outside its workspace raised
+     one more card until the run ended: "they keep asking", inside one run (test/fullaccess-midrun-reach.http.test.js).
+     A run that started fenced now follows that one move, for its folder guard and its consent tier. Nothing else is
+     re-read mid-run: a reach picked in the dossier, a narrowing, and the tool list, terminal and desktop reach this run
+     was built with all stay the start-of-run snapshot. A run Full Power is withheld from never follows it
+     (agentFullAccessNow is false there). */
+  const reachProfileNow = () => {
+    if (!reachFenced || !agentFullAccessNow()) return executionProfile;
+    const now = agentExecutionProfileNow();
+    return now.id === 'this-computer' ? now : executionProfile;
+  };
+  const unrestrictedHostNow = () => executionProfiles.reachesWholeHost(reachProfileNow(), fullPowerNow()) && !remoteMachineNow();
   const userControlAuthority = makeRunAuthority({
     surface, isTask, environment: executionEnvironment.forAgent(agentId), confirm: o.prompt, unattendedGrants, ownerTrusted,
     // this computer's input/screen authority: a REMOTE SSH agent's Full Power never reaches it
@@ -26098,7 +26111,14 @@ async function runOnceCore(o) {
     userTouch: surface === 'interactive' || ownerTrusted,
     // This Computer widens the path envelope without changing approval posture: ASK still prompts before
     // mutations, while reads of non-protected host paths no longer need a second project-root card.
-    fullAccess: unrestrictedHostNow() || executionProfile.filesystemScope === 'host-paths-except-hard-floor',
+    // (reachProfileNow: a fence the Commander lifted with Full Access during this run is lifted here too.)
+    // A GROUP OR A NON-OWNER CHANNEL SENDER NEVER GETS THAT ENVELOPE (integration audit 2026-11-24, item 3): the reach is
+    // the owner's. Such a run, and a worker it delegates to (tasteWithheld: the same host-minted origin, never the owner's
+    // DM or paired phone), reads its workspace and the trusted project folders only; any other path is refused, as on
+    // TRUSTED PROJECT. 0.15.5 gives every agent turned to Full Access the THIS COMPUTER reach, so without this anyone in
+    // a group the owner admitted could have a file anywhere on the computer read and posted there
+    // (test/group-guest-reach.http.test.js).
+    fullAccess: unrestrictedHostNow() || (!tasteWithheld && reachProfileNow().filesystemScope === 'host-paths-except-hard-floor'),
     unrestrictedHost: unrestrictedHostNow(),
     // 0.15.4 audit B2: a run that outside content STARTED (a webhook, a watched folder, a forwarded message) keeps the
     // protected-file floor under host-wide Full Power. 0.15.4 gave .env and .git back to Full Power for the agent's own

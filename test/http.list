@@ -36,6 +36,8 @@ test/full-access.e2e.test.js
 test/reach-fence.e2e.test.js
 test/reach-restore.http.test.js
 test/fullpower-reach.http.test.js
+test/fullaccess-midrun-reach.http.test.js
+test/group-guest-reach.http.test.js
 test/ask-brief-before-approval.e2e.test.js
 test/brief-same-response.e2e.test.js
 test/taskbrief.held-answer.e2e.test.js

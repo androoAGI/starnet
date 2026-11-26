@@ -45,11 +45,15 @@ A.eq(host.physicalDesktopGranted, false, 'profile choice alone does not grant th
 const src = readSidecarSource();
 A.ok(/executionProfile\.capabilityObjects[\s\S]{0,180}stationWithObject/.test(src), 'run projection materializes profile capability objects');
 A.ok(/executionProfile\.connectors[\s\S]{0,120}stationWithConnectors/.test(src), 'trusted profiles materialize connector projection');
-A.ok(/executionProfile\.filesystemScope === 'host-paths-except-hard-floor'/.test(src), 'This Computer reaches the path-trust authority seam');
+// integration audit 2026-11-24, item 3: never for a run a group or a non-owner channel sender started (the reach is the owner's)
+A.ok(/fullAccess: unrestrictedHostNow\(\) \|\| \(!tasteWithheld && reachProfileNow\(\)\.filesystemScope === 'host-paths-except-hard-floor'\),/.test(src), 'This Computer reaches the path-trust authority seam, except on a group or non-owner channel run (test/group-guest-reach.http.test.js)');
 A.ok(/const fullPowerNow = \(\) => stationBypassNow\(\) \|\| agentFullAccessNow\(\)/.test(src), 'one central predicate composes every Full Power scope');
 // THE REACH FENCE (2026-11-08) + REMOTE SSH (2026-10-19), stacked in the 0.15.2 candidate: host reach is the one predicate
 // through the profile's fence, and a REMOTE SSH agent's Full Power is never authority over THIS computer
-A.ok(/const unrestrictedHostNow = \(\) => executionProfiles\.reachesWholeHost\(executionProfile, fullPowerNow\(\)\) && !remoteMachineNow\(\)/.test(src), 'host-wide reach = Full Power through the reach fence, never for a REMOTE SSH agent');
+A.ok(/const unrestrictedHostNow = \(\) => executionProfiles\.reachesWholeHost\(reachProfileNow\(\), fullPowerNow\(\)\) && !remoteMachineNow\(\)/.test(src), 'host-wide reach = Full Power through the reach fence, never for a REMOTE SSH agent');
+// integration audit 2026-11-24, item 1: the fence is the run's start-of-run snapshot, except that a run which started
+// fenced follows the one move the Commander makes by turning Full Access on (test/fullaccess-midrun-reach.http.test.js)
+A.ok(/const reachProfileNow = \(\) => \{\s*if \(!reachFenced \|\| !agentFullAccessNow\(\)\) return executionProfile;\s*const now = agentExecutionProfileNow\(\);\s*return now\.id === 'this-computer' \? now : executionProfile;\s*\};/.test(src), 'a fenced run follows a Full Access raise to THIS COMPUTER and nothing else: never an unfenced run, never without Full Access, never another reach');
 // final review #1: an owner's DM is card-free only through what the desk bound (Full Power's approval half), fenced or remote
 A.ok(/bypass: \(\) => fullPowerNow\(\), unrestrictedHost: \(\) => unrestrictedHostNow\(\) && !untrustedEntryRun, hardline: hardlineFloor,/.test(src), 'the consent broker never asks under Full Power, fenced or remote, and only a whole-host run on the agent\'s own job skips the hardline (a run that outside content started never does: test/payload-run-protected-floor.e2e.test.js)');
 A.ok(/fullAccess: \(\) => agentFullAccessNow\(\) && !remoteMachineNow\(\), hostFenced: reachFenced,/.test(src), 'the run authority learns the fence, and a REMOTE SSH agent lends this computer nothing');
