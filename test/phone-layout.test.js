@@ -9,7 +9,9 @@
    3. the drawer's tap-away scrim, which leftrail.js makes on EVERY device, is display:none outside a phone: inside a
       desk's station grid it would be one more grid item;
    4. AUTO TEXT SIZE is 100 on a phone (a 412x915 phone resolved to 115% and its whole station inflated past the glass),
-      and the desk steps are untouched. */
+      and the desk steps are untouched;
+   5. a short phone keeps a readable transcript: a flat third for the station view left an iPhone in Safari (390x664)
+      100px of conversation and an SE (375x548) 20px, so the view gives way first, down to its floor. */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('node:fs');
@@ -67,5 +69,27 @@ A.eq(auto(1366, 768), 115, 'a 1366x768 laptop still reads at 115');
 A.eq(auto(1600, 900), 110, 'a 1600x900 laptop at 110');
 A.eq(auto(1920, 1080), 100, 'a 1080p desk at 100');
 A.eq(auto(0, 0, 1280), 115, 'no screen readout falls back to the window width, as before');
+
+// 5. a short phone keeps a readable transcript (AUTO text size, --cz 1; the grid is the viewport less 8px of padding)
+const upright = (() => {
+  let j = css.indexOf('{', at('(max-width: 600px)')) + 1, depth = 1;
+  const from = j;
+  while (j < css.length && depth) { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; }
+  return css.slice(from, j - 1);
+})();
+const rows = ((/grid-template-rows:\s*([^;]+);/.exec(upright) || [])[1] || '').trim();
+const row = /^calc\(46px \* var\(--cz\)\) minmax\(max\(calc\((\d+)px \* var\(--cz\)\), (\d+)px\), min\((\d+)%, calc\(100% - (\d+)px \* var\(--cz\) - (\d+)px\)\)\) minmax\(0, 1fr\) auto$/.exec(rows);
+A.ok(!!row, 'the upright station-view row yields to the transcript (got: ' + rows + ')');
+if (row) {
+  const [floorFrame, floorText, pct, frame, text] = row.slice(1).map(Number);
+  const COMMS_CONTROLS = 235;   // COMMS' head, identity bar and composer on a phone, measured 2026-11-26
+  const view = H => Math.max(floorFrame, floorText, Math.min(H * pct / 100, H - frame - text));
+  const transcript = vh => { const H = vh - 8; return H - frame - view(H) - COMMS_CONTROLS; };
+  A.ok(transcript(664) >= 138, 'an iPhone in Safari (390x664) keeps about 140px of transcript, got ' + transcript(664));
+  A.ok(transcript(655) >= 138, 'a Galaxy in Chrome (360x655) too, got ' + transcript(655));
+  A.ok(transcript(548) >= 75, 'an SE in Safari (375x548) keeps a usable strip, got ' + transcript(548));
+  A.eq(Math.round(view(792)), 246, 'a 412x800 phone keeps its station view at a third');
+  A.ok(view(540) >= 110, 'the station view never drops below 110px');
+}
 
 A.report('phone-layout.test');

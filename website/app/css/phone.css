@@ -125,10 +125,15 @@
 
 /* ================= UPRIGHT: one column ================= */
 @media (max-width: 600px) {
-  /* the station view keeps about a third of the glass, COMMS the rest, the dock one row */
+  /* the station view keeps about a third of the glass, COMMS the rest, the dock one row. A short phone is the common
+     one (an iPhone in Safari is 664 tall, an SE 548), and a flat third left its transcript 100px and 20px: there the
+     view gives way first, so the transcript keeps about 140px. The reserve is the instruments, the dock and the gaps
+     (118, frame px: times --cz) + COMMS' own controls (235) and those 140, which grow with TEXT SIZE (plain px, so
+     HUGE takes its room from the view, not from the transcript). The view never drops below 110 frame px, nor below
+     the CREW tab it carries (92 text px + room) */
   html body:not(.hud-mode) #screen-game.active:not(.comms-expanded) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: calc(46px * var(--cz)) minmax(calc(150px * var(--cz)), 31%) minmax(0, 1fr) auto;
+    grid-template-rows: calc(46px * var(--cz)) minmax(max(calc(110px * var(--cz)), 100px), min(31%, calc(100% - 118px * var(--cz) - 375px))) minmax(0, 1fr) auto;
     grid-template-areas: "top" "center" "chat" "bot";
   }
   /* the drawer lies over the station view and COMMS (rows 2-3), under the instruments, above the dock */
