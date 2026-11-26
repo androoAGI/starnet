@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1a8100d42f7fa3366479c91d8642e425d29911f4",
-    "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
+    "sourceCommit": "34198318c3f94edb17cbc2cbd86f29dff53d320f",
+    "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
         "path": "INSTALL.md",
@@ -588,8 +588,8 @@
       },
       {
         "path": "frontend/app/hint.js",
-        "bytes": 9728,
-        "sha256": "00401603cf2c8e85d71221b9a790d85208a85feac7018934fc99aa8986212623"
+        "bytes": 10373,
+        "sha256": "41bcfcf781cab8f9e2a63418344075abed891184a6e359d6be3e57f5432d9825"
       },
       {
         "path": "frontend/app/historyfit.js",
@@ -658,8 +658,8 @@
       },
       {
         "path": "frontend/app/leftrail.js",
-        "bytes": 23478,
-        "sha256": "4be95e952dd4af6c75f85d60eadb501ba1aad6c689dcb4919fb014ec564e1386"
+        "bytes": 26063,
+        "sha256": "fb915d35697c220436f5e354e7fa6830104ee55567b327a0ea80743aeca27f17"
       },
       {
         "path": "frontend/app/legacymigrate.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1044536,
-        "sha256": "06340816fdf269956759676307f6442be139840bf4817acd7e92d4140df21a78"
+        "bytes": 1044843,
+        "sha256": "fad34286e333bcf1d6457ed99503f07cfce778e28ef9d3a611f3bf75ff5517fa"
       },
       {
         "path": "frontend/app/steering-message.js",
@@ -1553,8 +1553,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 988889,
-        "sha256": "c3e78d8f2a1dcc9fd9086f9f712abe1c12736e67e9617a49ae5c13472e6d46ce"
+        "bytes": 991926,
+        "sha256": "a9d8515e8d9b73eb028e739c211f0ff7ec1139aeda8552e9d62532e667374c37"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1752,6 +1752,11 @@
         "sha256": "eaf34a05e7c47a6a9e82beccf771db6f43f69794091e81edf93408c70f6de7ce"
       },
       {
+        "path": "frontend/css/phone.css",
+        "bytes": 13045,
+        "sha256": "4c99645d55f2f55a9a7f7e8439ac0952508a97e1583454607decfb6f7b959ef6"
+      },
+      {
         "path": "frontend/css/pipglass.css",
         "bytes": 217086,
         "sha256": "eb6fbf10923c425b708a5168fc6a8c97cd28af92b139c8f7a81f3a45f205bea3"
@@ -1923,8 +1928,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102131,
-        "sha256": "88f8c103420186459123676f7437ba210c092a59f0fc660fee9549d227cdd648"
+        "bytes": 102356,
+        "sha256": "82c61e4e5cc6c88a062c5bcf7f53763ec0d0a051806aeff52a4d451a67fd984c"
       },
       {
         "path": "frontend/js/arcade.js",
