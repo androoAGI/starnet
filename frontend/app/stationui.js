@@ -5864,6 +5864,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   /* KIMI ACCOUNT REGION (#70): a Kimi account lives in ONE deployment — Global (kimi.ai) or China (kimi.com) — and can
      only sign in there. This strip picks where the NEXT sign-in (⏼ SIGN IN, RE-SIGN-IN, ＋ ADD ACCOUNT) goes and says
      which region the stored sign-in belongs to (the sidecar's status `region`, never a guess). */
+  /* GEMINI (GOOGLE) SIGN-IN RISK (Andrew, 0.15.5 waiver walk 2026-11-25: "Add a warning line", wording "Both facts"). The
+     sign-in uses the Gemini CLI's public client on Google's Code Assist backend. Google's Gemini CLI terms name that use
+     from third-party software as grounds for suspending the account, and Google stopped serving free and AI Pro / Ultra
+     personal accounts there on 2026-06-18. The app said neither: the card read "sign in with Google, no API key". The
+     strip sits on the card whether or not a sign-in is stored, because the risk does not end at the sign-in. The same
+     sentence is on the first-run screen (overseer-setup.js GEMINI_OAUTH_RISK; test/gemini-oauth-risk.test.js keeps the
+     two identical). It is his wording: change it only on his word. */
+  const GEMINI_OAUTH_RISK = '⚠ Google\'s terms name this sign-in from a third-party app as grounds to suspend the account. Since June 2026 Google also refuses personal accounts here (free, AI Pro, AI Ultra). A key under GEMINI carries neither risk.';
+  function geminiRiskHtml() {
+    return '<div class="prov-region prov-risk" role="note" aria-label="Gemini Google sign-in risk"><span class="dim">' + esc(GEMINI_OAUTH_RISK) + '</span></div>';
+  }
   function kimiRegionHtml() {
     if (typeof KimiRegion === 'undefined') return '';
     const next = KimiRegion.get();
@@ -6273,6 +6284,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         (wantsClaudeSignin && !claudeCard.account ? claudeFlowBoxHtml(claudeFlowing, claudeBox) : '') +
         (isClaude && claudeCliSt && claudeCliSt.installed ? claudeAccountsHtml() : '') +
         (p.id === 'kimi' && p.live ? kimiRegionHtml() : '') +
+        (p.id === 'gemini-oauth' && p.live ? geminiRiskHtml() : '') +
         (STACKABLE_OAUTH.indexOf(p.id) >= 0 ? oauthAccountsHtml(p.id) : '') +
         // the card's device-code box is drawn FROM oauthCardFlow, so a Settings repaint mid-sign-in (a status check
         // landing, the first-open probes) redraws the code the Commander still has to type instead of losing it

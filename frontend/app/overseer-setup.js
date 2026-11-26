@@ -4,6 +4,9 @@ window.OverseerSetup = (() => {
   let recovery = false;
   let hooks = {}, modelBefore = '', currentModel = {}, nameWired = false;
   const screen = () => el('screen-connect');
+  // the same sentence as the GEMINI (GOOGLE) card in Settings (stationui.js GEMINI_OAUTH_RISK): this screen is the other
+  // door to that sign-in. His wording (2026-11-25); test/gemini-oauth-risk.test.js keeps the two identical.
+  const GEMINI_OAUTH_RISK = '⚠ Google\'s terms name this sign-in from a third-party app as grounds to suspend the account. Since June 2026 Google also refuses personal accounts here (free, AI Pro, AI Ultra). A key under GEMINI carries neither risk.';
   const providers = {
     grok: ['Grok','Sign in'], kimi: ['Kimi','Sign in'], 'gemini-oauth': ['Gemini','Google sign-in'], openrouter: ['OpenRouter','API key'],
     openai: ['OpenAI','ChatGPT or API key'], anthropic: ['Anthropic','API key'], gemini: ['Gemini','API key'],
@@ -21,7 +24,8 @@ window.OverseerSetup = (() => {
       : provider === 'claude-cli' ? 'Sign in with your Claude subscription, then choose a model.'
       : provider === 'custom' ? 'Enter your endpoint, then choose or enter a model ID.'
       : provider === 'openai' ? 'Sign in with ChatGPT or add an OpenAI API key.'
-      : ['grok','kimi','codex','gemini-oauth'].includes(provider) ? 'Sign in, then choose a model from your account.'
+      : provider === 'gemini-oauth' ? 'Sign in, then choose a model from your account. ' + GEMINI_OAUTH_RISK
+      : ['grok','kimi','codex'].includes(provider) ? 'Sign in, then choose a model from your account.'
       : 'Add your provider’s API key, then choose a model.';
     const logo = el('ov-connection-logo');
     if (logo) {
