@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1a8100d42f7fa3366479c91d8642e425d29911f4",
+    "sourceCommit": "c6816a21582b88178a95a3a6277e3cedc7670e36",
     "pathSetSha256": "967af97ff9c6cbb9e744a70595665e2d29d64aa71efb2efaba623913bea16068",
     "files": [
       {
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 4144,
-        "sha256": "494f60a4519c00ab5d21f5ff41984183c544436e38e125fb97a51b46927ba281"
+        "bytes": 12623,
+        "sha256": "251a13f2bcc149cc7ed86bd2528b68c9463468558199b8d9a8ba57cfbe406f15"
       },
       {
         "path": "TERMS.md",
