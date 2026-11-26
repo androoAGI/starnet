@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "34198318c3f94edb17cbc2cbd86f29dff53d320f",
+    "sourceCommit": "2c5869a6d4ff40f11e6cc84325152713ec0891c2",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -1753,8 +1753,8 @@
       },
       {
         "path": "frontend/css/phone.css",
-        "bytes": 13045,
-        "sha256": "4c99645d55f2f55a9a7f7e8439ac0952508a97e1583454607decfb6f7b959ef6"
+        "bytes": 13649,
+        "sha256": "ca09d9fb6f976769528154486f856a4b62db2778a0d648df9540d6173285dda4"
       },
       {
         "path": "frontend/css/pipglass.css",
