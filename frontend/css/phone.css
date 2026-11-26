@@ -1,0 +1,184 @@
+/* PHONE — the station in one hand: a phone held upright (≤600 CSS px wide), and a phone on its side (a short, wide
+   glass: ≤500 tall, ≤1000 wide, at least 3:2).
+   Andrew 2026-11-26, on a phone over Tailscale: "it obviously does not fit whatsoever and it looks ridiculous". The
+   station had no phone layout, only the narrow-DESKTOP-window fallback (app.css 860px: "Phone/app not targeted"):
+   the CREW rail kept half the width, the station view was a 200px strip, COMMS got a 77px transcript and the dock
+   wrapped onto two rows; on its side the phone got the desk's three columns and a 14px transcript. This sheet is the
+   phone's layout, and only that. Upright: one column — instruments, the station view, COMMS, the dock. On its side:
+   the instruments, the station view and the dock on the left, COMMS the whole height on the right. Both ways the
+   CREW rail is a drawer over it. Every control is the same element with the same id; nothing here adds a button, a
+   window or a word (the drawer opens from the existing ▸ CREW tab and shuts from the rail's own ◂, leftrail.js,
+   whose PHONE query mirrors the two media lists below).
+   vector.css stays the last sheet and keeps the paint. Where a skin also pins a box size (the COMMS portrait, the
+   identity bar's padding, the dock keys), the phone's number is marked !important: on a phone the geometry is this
+   sheet's, at every skin. Never on a length a script writes (the composer's auto-grow height, the canvas size). */
+
+/* the drawer's tap-away scrim (leftrail.js makes it on every device): nothing, and no grid cell, anywhere but a phone */
+#crew-scrim { display: none; }
+
+/* ================= BOTH WAYS UP ================= */
+@media (max-width: 600px), (max-height: 500px) and (max-width: 1000px) and (min-aspect-ratio: 3/2) {
+  html body:not(.hud-mode) #screen-game.active:not(.comms-expanded) {
+    padding: calc(4px * var(--cz)) max(calc(4px * var(--cz)), env(safe-area-inset-right)) max(calc(4px * var(--cz)), env(safe-area-inset-bottom)) max(calc(4px * var(--cz)), env(safe-area-inset-left));
+    gap: calc(5px * var(--cz));
+    overflow: hidden;
+  }
+  /* a downward drag anywhere on the station must never pull-to-refresh it away (the page itself never scrolls) */
+  html, html body { overscroll-behavior: none; }
+  /* seams are a mouse's tool: there is no column to drag on a phone */
+  html body:not(.hud-mode) #screen-game :is(#crew-resizer, #comms-resizer, #crew-vresizer) { display: none; }
+
+  /* ---- THE INSTRUMENTS: the brand and the uplink. The pinned-widget rail and the Commander gauge are desk
+     instruments (topbar.css already sheds them under 600px; a phone on its side is wider than that). ---- */
+  html body:not(.hud-mode) #screen-game #topbar :is(#wr-top, #tb-station, .tb-sep) { display: none; }
+  /* with the gauge gone the uplink has no neighbour to be divided from (pipglass.css restates this under 600px) */
+  html body:not(.hud-mode) #screen-game #topbar .tb-status { padding-left: 0; margin-left: 0; border-left: 0; gap: 4px; }
+  html body:not(.hud-mode) #screen-game #topbar .tb-stats { flex: 0 0 auto; }
+
+  /* RESUME / CHECK AUTOMATION: the top rail has no room for it beside the brand and the uplink (it pushed ONLINE off
+     the glass), so on a phone it rides at the top of the station view, a whole thumb target, until it is answered.
+     Inside #topbar the scale is already 1:1 (app.css counter-zoom), so these px are what lands. */
+  html body:not(.hud-mode) #screen-game #topbar #automation-resume:not([hidden]) {
+    position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 30;
+    margin: 0; min-height: 32px; padding: 0 14px; white-space: nowrap;
+  }
+
+  /* ---- CREW is a drawer. Open = the rail is on; leftrail.js starts a phone shut and never saves its choice. The
+     scrim behind it is the tap-away that shuts it. ---- */
+  html body:not(.hud-mode) #screen-game #left {
+    justify-self: start;
+    width: min(calc(330px * var(--cz)), calc(100% - 48px));
+    min-height: 0; margin: 0; z-index: 40;
+  }
+  html body.crew-rail-off:not(.hud-mode) #screen-game #left { display: none; }
+  html body:not(.crew-rail-off):not(.hud-mode) #screen-game.active > #crew-scrim {
+    display: block; z-index: 39;
+    background: rgba(0, 0, 0, .64);
+    animation: phone-scrim-in var(--t-med, .18s) var(--ease-out, ease-out);
+  }
+  html body:not(.crew-rail-off):not(.hud-mode) #screen-game.active > #left { animation: phone-drawer-in var(--t-med, .18s) var(--ease-out, ease-out); }
+
+  /* the ▸ CREW handle: a real thumb target on the station view's left edge */
+  html body:not(.hud-mode) #screen-game #crew-show { min-width: 30px; min-height: 92px; padding: 10px 6px; font-size: 14px; letter-spacing: 2px; }
+
+  /* ---- THE DOCK: one row of equal keys. Pinned widgets and the context gauge are desk instruments; a minimized
+     window's chip takes its own row above the keys. ---- */
+  html body:not(.hud-mode) #screen-game #bottombar {
+    flex-wrap: nowrap; row-gap: 4px; column-gap: calc(4px * var(--cz)) !important;
+    padding: calc(5px * var(--cz)) calc(6px * var(--cz)) !important;
+    min-height: calc(50px * var(--cz));
+  }
+  html body:not(.hud-mode) #screen-game #bottombar:has(#term-strip > *) { flex-wrap: wrap; }
+  html body:not(.hud-mode) #screen-game #bottombar > :is(#wr-bot, .bb-right) { display: none; }
+  html body:not(.hud-mode) #screen-game #bottombar > #term-strip { order: -1; flex: 0 0 100%; max-width: 100%; overflow-x: auto; }
+  html body:not(.hud-mode) #screen-game #bottombar > #term-strip:empty { display: none; }
+  html body:not(.hud-mode) #screen-game #bottombar > .bb-group:not([hidden]) { flex: 1 1 0; min-width: 0; margin: 0 !important; }
+  /* a phone's tab bar: the glyph over the name, so five docks fit as well as four; the LED moves to the key's
+     top corner instead of reserving a column beside the name */
+  html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp {
+    display: flex !important; flex-direction: column; align-items: center; justify-content: center;
+    width: 100% !important; min-width: 0 !important; height: calc(44px * var(--cz)) !important;
+    margin: 0 !important; padding: 4px 4px 3px !important; gap: 2px;
+    font-size: 15px !important; line-height: 1 !important; letter-spacing: 1px !important;
+    white-space: nowrap; overflow: hidden;
+  }
+  html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp .bb-gi {
+    width: auto !important; padding: 0 !important; margin: 0 !important; font-size: 17px !important; line-height: 1;
+  }
+  html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp::before {
+    top: 4px !important; right: 4px !important; width: 10px !important; height: 10px !important; margin-top: 0 !important;
+  }
+  html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp::after {
+    top: 6px !important; right: 6px !important; margin-top: 0 !important;
+  }
+
+  /* the one-time dock hint: across the top of the station view, never over the composer (the dock is in sight
+     below; its pointer would aim at the composer from up here, so it goes). It steps below a RESUME chip, and
+     out of the way of an open CREW drawer. */
+  html body:not(.hud-mode) #screen-game #nav-coach {
+    left: 10px; right: 10px; max-width: none;
+    top: calc(60px * var(--cz)); bottom: auto;
+    gap: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.3;
+  }
+  html body:not(.hud-mode) #screen-game #nav-coach .nav-coach-arrow { display: none; }
+  html body:not(.hud-mode) #screen-game:has(#automation-resume:not([hidden])) #nav-coach { top: calc(112px * var(--cz)); }
+  html body:not(.crew-rail-off):not(.hud-mode) #screen-game #nav-coach { visibility: hidden; }
+
+  /* ---- COMMS: the transcript is the room. A one-line identity bar, the composer, nothing doubled. ---- */
+  html body:not(.hud-mode) #screen-game #chat-panel #comms-idbar {
+    min-height: 0 !important; padding-top: 4px !important; padding-bottom: 4px !important; gap: 9px !important; margin-top: 0 !important; margin-bottom: 4px !important;
+  }
+  html body:not(.hud-mode) #screen-game #chat-panel .comms-identity {
+    display: flex !important; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px !important; min-width: 0; flex: 1 1 auto;
+  }
+  html body:not(.hud-mode) #screen-game #chat-panel .comms-identity .comms-agent-model { text-align: left; margin: 0; padding: 0; max-width: 100%; }
+  html body:not(.hud-mode) #screen-game #chat-panel .comms-portrait {
+    flex: 0 0 34px !important; width: 34px !important; height: 40px !important; padding: 0 !important;
+  }
+  html body:not(.hud-mode) #screen-game #chat-panel .comms-portrait > img { height: 34px !important; width: auto !important; max-width: 30px !important; }
+  html body:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) { width: 34px !important; height: 34px !important; flex: 0 0 auto; }
+  /* the composer keeps one shape at every phone height: comms-layout.css's short-window spacing (max-height 740, written
+     for laptops) made it 17px taller on a short phone, and the transcript paid for it */
+  html body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow { gap: 0; }
+  html body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline { padding: 0; }
+}
+
+/* ================= UPRIGHT: one column ================= */
+@media (max-width: 600px) {
+  /* the station view keeps about a third of the glass, COMMS the rest, the dock one row */
+  html body:not(.hud-mode) #screen-game.active:not(.comms-expanded) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: calc(46px * var(--cz)) minmax(calc(150px * var(--cz)), 31%) minmax(0, 1fr) auto;
+    grid-template-areas: "top" "center" "chat" "bot";
+  }
+  /* the drawer lies over the station view and COMMS (rows 2-3), under the instruments, above the dock */
+  html body:not(.hud-mode) #screen-game #left { grid-area: 2 / 1 / 4 / 2; }
+  html body:not(.crew-rail-off):not(.hud-mode) #screen-game.active > #crew-scrim {
+    grid-area: 2 / 1 / 5 / 2;
+    margin: 0 calc(-4px * var(--cz)) calc(-4px * var(--cz));
+  }
+}
+
+/* ================= ON ITS SIDE: two columns ================= */
+/* After the upright block, so a tiny phone that is both (568x320) takes this one. 3:2 keeps a portrait phone whose
+   keyboard squeezes the glass from flipping into it. */
+@media (max-height: 500px) and (max-width: 1000px) and (min-aspect-ratio: 3/2) {
+  /* the instruments, the station view and the dock share the left half; COMMS stands the whole height on the right,
+     so its transcript keeps the room the bars would have taken */
+  html body:not(.hud-mode) #screen-game.active:not(.comms-expanded) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: calc(46px * var(--cz)) minmax(0, 1fr) auto;
+    grid-template-areas: "top chat" "center chat" "bot chat";
+  }
+  /* the drawer takes the whole left half; the scrim dims everything else. The brand mark is a body child over the
+     glass (style.css), so it would print across the drawer's head: it steps out while the drawer is open. */
+  html body:not(.hud-mode) #screen-game #left { grid-area: 1 / 1 / 4 / 2; }
+  html body:not(.crew-rail-off):not(.hud-mode) #logo { visibility: hidden; }
+  html body:not(.crew-rail-off):not(.hud-mode) #screen-game.active > #crew-scrim {
+    grid-area: 1 / 1 / 4 / 3;
+    margin: calc(-4px * var(--cz));
+  }
+  /* the RESUME chip and the dock hint ride the station view, which is the left half here */
+  html body:not(.hud-mode) #screen-game #topbar #automation-resume:not([hidden]) { left: 25%; }
+  html body:not(.hud-mode) #screen-game #nav-coach { right: calc(50% + 6px); }
+}
+
+/* ================= THE INSTRUMENTS on a narrow phone ================= */
+/* The brand plate's frame overhangs the wordmark 18px a side, and under ~400px it ran beneath the uplink plate (a 16px
+   overlap at 360). A tighter overhang and inset seat the two plates side by side; the wordmark keeps its 24px (its
+   texture's legible floor, style.css). Under 360px the UPLINK caption goes: the lamp and ONLINE still say it. */
+@media (max-width: 400px) {
+  html body.vx:not(.hud-mode) #screen-game #topbar { padding-left: 30px !important; }
+  html body.vx:not(.hud-mode) #screen-game #topbar > #logo-anchor::before { left: -12px !important; right: -12px !important; }
+  html body:not(.hud-mode) #screen-game #topbar .tb-stats { padding-inline: 6px !important; }
+  html body:not(.hud-mode) #screen-game #topbar .tb-link-copy { gap: 7px !important; }
+}
+@media (max-width: 359px) {
+  html body:not(.hud-mode) #screen-game #topbar #sig { display: none !important; }
+}
+
+@keyframes phone-drawer-in { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes phone-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  html body:not(.hud-mode) #screen-game.active > :is(#left, #crew-scrim) { animation: none; }
+}

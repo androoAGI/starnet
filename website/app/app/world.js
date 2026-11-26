@@ -1750,6 +1750,58 @@ const World = (() => {
       if (inf && onIntakeFeed) onIntakeFeed(inf.id);
     });
     cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
+
+    /* TOUCH (a phone, 2026-11-26): the stage's pan and zoom answered only a mouse, so a finger drag did nothing and a
+       pinch zoomed the whole PAGE, every panel with it. One finger pans as the mouse drag above does; two fingers zoom
+       as the wheel does, about the point between them. A tap is still the browser's tap: it arrives as the mouse
+       events above, so every body and prop click is the same click. touch-action:none gives the stage its own
+       gestures (no page zoom, no pull-to-refresh across the station view); pointer capture keeps a finger that slides
+       off the glass. Per canvas, like every listener here: a rebuilt stage starts with no fingers down. */
+    cv.style.touchAction = 'none';
+    const fingers = new Map();
+    let pinch = null, swipe = null;
+    const pairOf = () => { const [a, b] = fingers.values(); return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    const takeCamera = () => { camLerp = null; camLock = null; camUserAt = performance.now(); };
+    cv.addEventListener('pointerdown', ev => {
+      if (ev.pointerType !== 'touch') return;
+      try { cv.setPointerCapture(ev.pointerId); } catch (_) {}
+      fingers.set(ev.pointerId, toCanvas(ev));
+      takeCamera();
+      if (fingers.size === 2) { swipe = null; pinch = pairOf(); }
+      else if (fingers.size === 1) { const c = fingers.get(ev.pointerId); swipe = { sx: c.x, sy: c.y, acc: 0, moved: false }; }
+    });
+    cv.addEventListener('pointermove', ev => {
+      if (ev.pointerType !== 'touch' || !fingers.has(ev.pointerId)) return;
+      const c = toCanvas(ev);
+      fingers.set(ev.pointerId, c);
+      if (pinch && fingers.size >= 2) {
+        const now = pairOf();
+        const was = uncurvePoint(pinch) || pinch, at = uncurvePoint(now) || now;
+        const wx = (was.x - panX) / scale, wy = (was.y - panY) / scale;
+        scale = clampz(scale * now.d / Math.max(1, pinch.d), MINZ, MAXZ);
+        panX = at.x - wx * scale; panY = at.y - wy * scale;
+        pinch = now; takeCamera(); cameraMoved();
+        return;
+      }
+      if (!swipe) return;
+      // CLICK vs PAN, as the mouse: a finger wobbles more than a mouse, so the pan starts past ~8px of travel
+      if (!swipe.moved) {
+        swipe.acc += Math.hypot(c.x - swipe.sx, c.y - swipe.sy);
+        if (swipe.acc <= 8) { swipe.sx = c.x; swipe.sy = c.y; return; }
+        swipe.moved = true;
+      }
+      panX += c.x - swipe.sx; panY += c.y - swipe.sy; swipe.sx = c.x; swipe.sy = c.y;
+      takeCamera(); cameraMoved();
+    });
+    const lift = ev => {
+      if (ev.pointerType !== 'touch' || !fingers.delete(ev.pointerId)) return;
+      if (fingers.size < 2) pinch = null;
+      // the finger left after a pinch keeps panning from where it is
+      if (fingers.size === 1) { const c = fingers.values().next().value; swipe = { sx: c.x, sy: c.y, acc: 0, moved: true }; }
+      else if (!fingers.size) swipe = null;
+    };
+    cv.addEventListener('pointerup', lift);
+    cv.addEventListener('pointercancel', lift);
   }
 
   function resize() {

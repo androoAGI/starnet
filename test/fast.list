@@ -1363,6 +1363,7 @@ test/mobile-control-reachability.test.js
 test/mobile-topbar-glass-cascade.test.js
 test/station-tooltip.test.js
 test/hint-input-mode.test.js
+test/phone-layout.test.js
 test/hints-setting.test.js
 test/toast-live-region.test.js
 test/toast-seat.test.js

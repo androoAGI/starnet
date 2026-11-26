@@ -291,6 +291,17 @@
   const showTab = document.getElementById('crew-show');
   if (!hideBtn || !showTab) return;
 
+  /* PHONE (css/phone.css: upright ≤600px wide, or on its side ≤500 tall, ≤1000 wide, at least 3:2): the rail is a
+     DRAWER over the station, not a column. Same two controls — ▸ CREW opens it, ◂ shuts it — and the same body
+     class (crew-rail-off = shut), but a phone always starts shut, never saves its choice (the saved key is this
+     machine's DESKTOP preference, which a narrowed window must find intact when it widens again), shuts when the
+     Commander taps past it, and shuts once a session is opened from it so the conversation they picked is what
+     they see. This query is phone.css's two media lists; change them together. */
+  const PHONE_MQ = '(max-width: 600px), (max-height: 500px) and (max-width: 1000px) and (min-aspect-ratio: 3/2)';
+  const phoneMQ = typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_MQ) : null;
+  const onPhone = () => !!(phoneMQ && phoneMQ.matches);
+  const savedOff = () => { try { return localStorage.getItem(KEY) === 'off'; } catch (_) { return false; } };
+
   function apply(off) {
     document.body.classList.toggle('crew-rail-off', off);
     showTab.hidden = !off;
@@ -299,11 +310,35 @@
   }
   function set(off) {
     apply(off);
+    if (onPhone()) return;
     try { off ? localStorage.setItem(KEY, 'off') : localStorage.removeItem(KEY); } catch (_) {}
   }
 
-  // restore the saved state (default: rail shown)
-  try { if (localStorage.getItem(KEY) === 'off') apply(true); } catch (_) {}
+  // restore the saved state (default: rail shown); a phone opens on the station with the drawer shut
+  if (onPhone() || savedOff()) apply(true);
+  if (phoneMQ) {
+    const follow = () => apply(onPhone() || savedOff());
+    if (typeof phoneMQ.addEventListener === 'function') phoneMQ.addEventListener('change', follow);
+    else if (typeof phoneMQ.addListener === 'function') phoneMQ.addListener(follow);
+  }
+  // the drawer's backdrop: a tap anywhere past the rail shuts it (display:none outside the phone drawer)
+  const railEl = document.getElementById('left');
+  if (railEl && railEl.parentNode) {
+    const scrim = document.createElement('div');
+    scrim.id = 'crew-scrim';
+    scrim.setAttribute('aria-hidden', 'true');
+    scrim.addEventListener('click', () => { if (onPhone()) set(true); });
+    railEl.parentNode.insertBefore(scrim, railEl);
+    // picking a session shuts the drawer: capture reads the session BEFORE the row's own handler switches it
+    railEl.addEventListener('click', (e) => {
+      if (!onPhone() || document.body.classList.contains('crew-rail-off')) return;
+      const t = e.target && e.target.closest ? e.target : null;
+      const picked = !!t && (!!t.closest('#ws-new') || (!!t.closest('.ws-row, #ws-search-results li') && !t.closest('button, input, textarea, select, a, [contenteditable="true"]')));
+      const active = () => { try { return typeof Workstreams !== 'undefined' && Workstreams.activeId ? Workstreams.activeId() : null; } catch (_) { return null; } };
+      const before = active();
+      setTimeout(() => { if (onPhone() && (picked || active() !== before)) set(true); }, 0);
+    }, true);
+  }
 
   hideBtn.addEventListener('click', () => {
     set(true);
