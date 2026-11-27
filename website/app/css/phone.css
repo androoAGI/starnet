@@ -61,10 +61,12 @@
   /* the ▸ CREW handle: a real thumb target on the station view's left edge */
   html body:not(.hud-mode) #screen-game #crew-show { min-width: 30px; min-height: 92px; padding: 10px 6px; font-size: 14px; letter-spacing: 2px; }
 
-  /* ---- THE DOCK: one row of equal keys. Pinned widgets and the context gauge are desk instruments; a minimized
-     window's chip takes its own row above the keys. ---- */
+  /* ---- THE DOCK: the desk's transport bar, one row of equal keys. Pinned widgets and the context gauge are desk
+     instruments; a minimized window's chip takes its own row above the keys. The groups butt together so their black
+     bays read as ONE bar (vector.css 19), and each key's own 2px margins cut the channels between the keys, as on the
+     desk. (A gap between the groups broke the bar into four trays with chrome showing between them.) ---- */
   html body:not(.hud-mode) #screen-game #bottombar {
-    flex-wrap: nowrap; row-gap: 4px; column-gap: calc(4px * var(--cz)) !important;
+    flex-wrap: nowrap; row-gap: 4px; column-gap: 0 !important;
     padding: calc(5px * var(--cz)) calc(6px * var(--cz)) !important;
     min-height: calc(50px * var(--cz));
   }
@@ -73,23 +75,44 @@
   html body:not(.hud-mode) #screen-game #bottombar > #term-strip { order: -1; flex: 0 0 100%; max-width: 100%; overflow-x: auto; }
   html body:not(.hud-mode) #screen-game #bottombar > #term-strip:empty { display: none; }
   html body:not(.hud-mode) #screen-game #bottombar > .bb-group:not([hidden]) { flex: 1 1 0; min-width: 0; margin: 0 !important; }
-  /* a phone's tab bar: the glyph over the name, so five docks fit as well as four; the LED moves to the key's
-     top corner instead of reserving a column beside the name */
+  /* a phone's tab bar: the glyph over the name, centred as one block, so five docks fit as well as four. VT323 seats its
+     capitals low in the line, so the glyph tucks 3px into the name's line: the gaps above, between and below read even.
+     The key never clips: the STEP-IN and NOTIFS chips sit whole on its corner. */
   html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp {
     display: flex !important; flex-direction: column; align-items: center; justify-content: center;
-    width: 100% !important; min-width: 0 !important; height: calc(44px * var(--cz)) !important;
-    margin: 0 !important; padding: 4px 4px 3px !important; gap: 2px;
+    width: calc(100% - 4px) !important; min-width: 0 !important; height: calc(44px * var(--cz)) !important;
+    margin: 0 2px !important; padding: 0 3px !important; gap: 0;
     font-size: 15px !important; line-height: 1 !important; letter-spacing: 1px !important;
-    white-space: nowrap; overflow: hidden;
+    white-space: nowrap; overflow: visible;
   }
   html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp .bb-gi {
-    width: auto !important; padding: 0 !important; margin: 0 !important; font-size: 17px !important; line-height: 1;
+    width: auto !important; padding: 0 !important; margin: 0 0 -3px !important; font-size: 18px !important; line-height: 1;
   }
-  html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp::before {
-    top: 4px !important; right: 4px !important; width: 10px !important; height: 10px !important; margin-top: 0 !important;
+  html body:not(.hud-mode) #screen-game #bottombar .bb-grp-badge { top: -6px !important; right: 2px !important; }
+  /* the group's lamp lights on the glyph's shoulder while one of its windows is open (navdock .has-active). A dark lamp
+     is not drawn: on a key this small its black pocket read as a hole punched in the silver. */
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp::before {
+    top: 5px !important; right: auto !important; left: calc(50% + 11px) !important; width: 11px !important; height: 11px !important; margin: 0 !important;
   }
-  html body:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp::after {
-    top: 6px !important; right: 6px !important; margin-top: 0 !important;
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp::after {
+    top: 8px !important; right: auto !important; left: calc(50% + 14px) !important; width: 5px !important; height: 5px !important; margin: 0 !important;
+  }
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group:not(.has-active) > .bb-grp::before,
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group:not(.has-active) > .bb-grp::after { content: none; }
+  /* a key whose corner carries a chip takes its lamp on the glyph's other shoulder (on a narrow key they would meet) */
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp:has(> .bb-grp-badge:not([hidden]))::before { left: calc(50% - 22px) !important; }
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp:has(> .bb-grp-badge:not([hidden]))::after { left: calc(50% - 19px) !important; }
+  /* a finger leaves :hover on the last key it touched (there is no pointer to move away), so a key whose menu was shut by
+     tapping it again kept VECTOR's backlit hover body and read as still lit. On a touch-only phone the key under a resting
+     finger keeps its resting body (vector.css 25's, restated: test/phone-layout.test.js holds the two equal); an open key
+     and a keyboard focus keep their own paint. */
+  @media (hover: none) {
+    html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar#bottombar .bb-group:not(.open) > .bb-grp:hover:not(:focus-visible) {
+      background:
+        radial-gradient(ellipse 30% 40% at 22% 22%, #fff 0, rgba(255, 255, 255, 0) 100%),
+        linear-gradient(180deg, #f4f7fa 0, #e9edf1 26%, #c3cad2 50%, #8f98a3 74%, #6b747f 100%);
+      color: var(--vx-ink);
+    }
   }
 
   /* the one-time dock hint: across the top of the station view, never over the composer (the dock is in sight

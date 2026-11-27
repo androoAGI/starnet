@@ -11,7 +11,11 @@
    4. AUTO TEXT SIZE is 100 on a phone (a 412x915 phone resolved to 115% and its whole station inflated past the glass),
       and the desk steps are untouched;
    5. a short phone keeps a readable transcript: a flat third for the station view left an iPhone in Safari (390x664)
-      100px of conversation and an SE (375x548) 20px, so the view gives way first, down to its floor. */
+      100px of conversation and an SE (375x548) 20px, so the view gives way first, down to its floor;
+   6. the dock is the desk's transport bar (Andrew 2026-11-26 on the phone dock: "fix this it looks bad"): the groups
+      butt together so their bays make one bar, a key never clips its STEP-IN / NOTIFS chip, a dark lamp is not drawn
+      (its pocket read as a hole in the key), and a key under a resting finger wears VECTOR's resting body, not the
+      backlit hover one a phone otherwise keeps after a tap. */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('node:fs');
@@ -91,5 +95,28 @@ if (row) {
   A.eq(Math.round(view(792)), 246, 'a 412x800 phone keeps its station view at a third');
   A.ok(view(540) >= 110, 'the station view never drops below 110px');
 }
+
+// 6. the dock: one bar, whole chips, no dark lamp holes, no finger-stuck hover
+const both = (() => {
+  let j = css.indexOf('{', at(BOTH)) + 1, depth = 1;
+  const from = j;
+  while (j < css.length && depth) { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; }
+  return css.slice(from, j - 1);
+})();
+const ruleOf = (src, re) => { const m = re.exec(src); return m ? src.slice(m.index + m[0].length, src.indexOf('}', m.index)) : ''; };
+A.ok(/column-gap:\s*0 !important/.test(ruleOf(both, /#screen-game #bottombar \{/)), 'the dock groups butt together, so their bays read as one bar');
+const key = ruleOf(both, /#bottombar > \.bb-group > \.bb-grp \{/);
+A.ok(/margin:\s*0 2px !important/.test(key), 'each key cuts its own channels (2px a side), as on the desk');
+A.ok(/overflow:\s*visible/.test(key) && !/overflow:\s*hidden/.test(key), 'a dock key never clips the chip on its corner');
+A.ok(/:not\(\.has-active\) > \.bb-grp::before,\s*[^{]*:not\(\.has-active\) > \.bb-grp::after \{\s*content:\s*none;?\s*\}/.test(both),
+  'a dark lamp is not drawn on a phone key (the pocket and the lamp come with an open window)');
+const flat = s => (/background:\s*([^;]+);/.exec(s) || [])[1]?.replace(/\s+/g, ' ').trim() || null;
+const vec = strip(raw('frontend/css/vector.css'));
+const restBody = flat(ruleOf(vec, /:not\(\.vx-b\) #screen-game #bottombar#bottombar \.bb-group > \.bb-grp \{/));
+A.ok(!!restBody, 'vector.css still paints the resting dock key (section 25)');
+A.ok(/@media \(hover: none\) \{[^@]*\.bb-group:not\(\.open\) > \.bb-grp:hover:not\(:focus-visible\) \{/.test(both),
+  'on a touch-only phone the finger-stuck hover is answered, an open key and a keyboard focus are not');
+A.eq(flat(ruleOf(both, /\.bb-group:not\(\.open\) > \.bb-grp:hover:not\(:focus-visible\) \{/)), restBody,
+  'a key under a resting finger wears exactly the resting body vector.css paints');
 
 A.report('phone-layout.test');
