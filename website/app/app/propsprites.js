@@ -10684,6 +10684,65 @@ const PropSprites = (() => {
     for(let xx=x+3;xx<x+w;xx+=6){px(xx,y+3,2,6,r.top);px(xx+1,y+4,1,4,r.lit);}
   };
 
+  /* ============ STATION ADDITIONS (2026-11-24) ============
+     Thirty-six props that exist as PAINTED art first (assets/industrial/projection-correction, packaged by
+     dev/industrial-textures/extract-approved-additions.cjs from station-additions.json). A native here is only the stand-in
+     while that art decodes, and under ?textures=classic: a plain cabinet, deck plate or desk object of the right size in
+     the industrial ramps. Nobody is meant to look at one for longer than a frame. */
+  const additionBody = rise => (x, y, w, h) => {
+    const r = EQUIPMENT, b = INSTRUMENT, floor = y + h, top = floor - rise;
+    shadow2(x + 1, floor - 1, w - 2);
+    chamf(x, top, w, rise, r.ink, 2); chamf(x + 1, top + 1, w - 2, rise - 2, r.face, 1);
+    topFace(x + 1, top + 1, w - 2, Math.max(3, Math.min(6, rise >> 2)), r); px(x + 1, floor - 2, w - 2, 2, b.ao);
+    px(x + 2, top + 8, w - 4, 1, r.dk); px(x + 2, top + 9, w - 4, 1, r.lit);
+    captiveBolt(x + 2, floor - 5, r); captiveBolt(x + w - 4, floor - 5, r);
+  };
+  const additionPlate = (x, y, w, h) => {
+    const r = INSTRUMENT; px(x + 1, y + 1, w - 2, h - 2, r.ink); px(x + 2, y + 2, w - 4, h - 4, r.face);
+    px(x + 2, y + 2, w - 4, 1, r.top); px(x + 2, y + h - 3, w - 4, 1, r.ao);
+    captiveBolt(x + 2, y + 2, r); captiveBolt(x + w - 4, y + h - 4, r);
+  };
+  const additionDesk = (x, y, w, h) => {
+    const r = INSTRUMENT; px(x + 2, y + 4, 8, 8, r.ink); px(x + 3, y + 5, 6, 6, r.face);
+    px(x + 3, y + 5, 6, 1, r.top); px(x + 3, y + 10, 6, 1, r.ao); px(x + 4, y + 7, 4, 2, r.dk); captiveBolt(x + 4, y + 7, r);
+  };
+  F.hydro_bed = additionBody(22);
+  F.fountain = additionBody(28);
+  F.treadmill = additionBody(38);
+  F.dumbbell_rack = additionBody(18);
+  F.galley = additionBody(22);
+  F.cot = additionBody(35);
+  F.viewport = additionBody(21);
+  F.tree_planter = additionBody(40);
+  F.grow_tower = additionBody(31);
+  F.squat_rack = additionBody(34);
+  F.exercise_bike = additionBody(26);
+  F.shower_pod = additionBody(36);
+  F.medbed = additionBody(30);
+  F.microscope_bench = additionBody(20);
+  F.lathe = additionBody(19);
+  F.robot_arm = additionBody(34);
+  F.generator = additionBody(28);
+  F.orrery = additionBody(32);
+  F.decal_wrench = additionPlate;
+  F.decal_gear = additionPlate;
+  F.decal_medcross = additionPlate;
+  F.decal_power = additionPlate;
+  F.decal_arrow = additionPlate;
+  F.floor_grate = additionPlate;
+  F.floor_grille = additionPlate;
+  F.floor_hatch = additionPlate;
+  F.tool_chest = additionBody(17);
+  F.cable_reel = additionBody(28);
+  F.specimen_shelf = additionBody(26);
+  F.parts_shelf = additionBody(28);
+  F.monitor_stand = additionBody(21);
+  F.control_pedestal = additionBody(17);
+  F.gas_cylinders = additionBody(16);
+  F.microscope = additionDesk;
+  F.vial_rack = additionDesk;
+  F.desk_monitor = additionDesk;
+
   /* ============ CATALOG — every placeable prop ============
      id        — F key (the draw fn) AND the model's prop.t
      label     — palette button text
@@ -10988,6 +11047,43 @@ const PropSprites = (() => {
        planCouchSit + world.js SIDE_SEAT, which supply a real cushion anchor and a real occlusion order. */
     { id: "recliner", label: "RECLINER ‹ LEFT", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true, use: { kind: 'couch', sit: false, approach: 'west' } },
     { id: "recliner_r", label: "RECLINER RIGHT ›", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true, use: { kind: 'couch', sit: false, approach: 'east' } },
+    /* STATION ADDITIONS (2026-11-24): what a dense room is furnished with. All decoration: none grants an agent anything. */
+    { id: "hydro_bed", label: "GROW BED", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "fountain", label: "FOUNTAIN", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "treadmill", label: "TREADMILL", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "dumbbell_rack", label: "DUMBBELL RACK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "galley", label: "GALLEY", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "cot", label: "CREW COT", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "viewport", label: "VIEWPORT", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false },
+    { id: "tree_planter", label: "TREE PLANTER", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "grow_tower", label: "GROW TOWER", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "squat_rack", label: "SQUAT RACK", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "exercise_bike", label: "EXERCISE BIKE", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "shower_pod", label: "SHOWER POD", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "medbed", label: "MED BED", cat: "lab", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "microscope_bench", label: "MICROSCOPE BENCH", cat: "lab", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "lathe", label: "LATHE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "robot_arm", label: "ROBOT ARM", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "generator", label: "GENERATOR", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "orrery", label: "ORRERY", cat: "lab", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "decal_wrench", label: "WRENCH STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_gear", label: "GEAR STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_medcross", label: "MED STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_power", label: "POWER STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_arrow", label: "ARROW STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "floor_grate", label: "FLOOR GRATE", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: false, flat: true },
+    { id: "floor_grille", label: "DRAIN GRILLE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "floor_hatch", label: "FLOOR HATCH", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: false, flat: true },
+    { id: "tool_chest", label: "TOOL CHEST", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "cable_reel", label: "CABLE REEL", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "specimen_shelf", label: "SPECIMEN SHELF", cat: "lab", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "parts_shelf", label: "PARTS SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "monitor_stand", label: "MONITOR STAND", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "control_pedestal", label: "CONTROL PEDESTAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "gas_cylinders", label: "GAS CYLINDERS", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "microscope", label: "MICROSCOPE", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
+    { id: "vial_rack", label: "VIAL RACK", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
+    { id: "desk_monitor", label: "DESK MONITOR", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
   ];
   const BY_ID = {};
   // The wider industrial art occupies three real tiles; picking, placement and

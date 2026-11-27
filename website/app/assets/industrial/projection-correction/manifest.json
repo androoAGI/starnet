@@ -4935,6 +4935,762 @@
           "effects": false
         }
       }
+    },
+    "hydro_bed": {
+      "views": {
+        "s": {
+          "image": "hydro_bed.png",
+          "sourceWidth": 360,
+          "sourceHeight": 220,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "fountain": {
+      "views": {
+        "s": {
+          "image": "fountain.png",
+          "sourceWidth": 240,
+          "sourceHeight": 280,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4,
+            "width": 24,
+            "height": 28
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "treadmill": {
+      "views": {
+        "s": {
+          "image": "treadmill.png",
+          "sourceWidth": 150,
+          "sourceHeight": 375,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -13.5,
+            "width": 15,
+            "height": 37.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "dumbbell_rack": {
+      "views": {
+        "s": {
+          "image": "dumbbell_rack.png",
+          "sourceWidth": 260,
+          "sourceHeight": 180,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -6,
+            "width": 26,
+            "height": 18
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "galley": {
+      "views": {
+        "s": {
+          "image": "galley.png",
+          "sourceWidth": 360,
+          "sourceHeight": 220,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cot": {
+      "views": {
+        "s": {
+          "image": "cot.png",
+          "sourceWidth": 150,
+          "sourceHeight": 350,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -11,
+            "width": 15,
+            "height": 35
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "viewport": {
+      "views": {
+        "s": {
+          "image": "viewport.png",
+          "sourceWidth": 480,
+          "sourceHeight": 208,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.8,
+            "width": 48,
+            "height": 20.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tree_planter": {
+      "views": {
+        "s": {
+          "image": "tree_planter.png",
+          "sourceWidth": 240,
+          "sourceHeight": 404,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.4,
+            "width": 24,
+            "height": 40.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "grow_tower": {
+      "views": {
+        "s": {
+          "image": "grow_tower.png",
+          "sourceWidth": 150,
+          "sourceHeight": 313,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -7.3,
+            "width": 15,
+            "height": 31.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "squat_rack": {
+      "views": {
+        "s": {
+          "image": "squat_rack.png",
+          "sourceWidth": 260,
+          "sourceHeight": 339,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -9.9,
+            "width": 26,
+            "height": 33.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "exercise_bike": {
+      "views": {
+        "s": {
+          "image": "exercise_bike.png",
+          "sourceWidth": 150,
+          "sourceHeight": 259,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -1.9,
+            "width": 15,
+            "height": 25.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "shower_pod": {
+      "views": {
+        "s": {
+          "image": "shower_pod.png",
+          "sourceWidth": 160,
+          "sourceHeight": 356,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -2,
+            "y": -11.6,
+            "width": 16,
+            "height": 35.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "medbed": {
+      "views": {
+        "s": {
+          "image": "medbed.png",
+          "sourceWidth": 240,
+          "sourceHeight": 303,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.3,
+            "width": 24,
+            "height": 30.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "microscope_bench": {
+      "views": {
+        "s": {
+          "image": "microscope_bench.png",
+          "sourceWidth": 260,
+          "sourceHeight": 196,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -7.6,
+            "width": 26,
+            "height": 19.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "lathe": {
+      "views": {
+        "s": {
+          "image": "lathe.png",
+          "sourceWidth": 360,
+          "sourceHeight": 193,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.3,
+            "width": 36,
+            "height": 19.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "robot_arm": {
+      "views": {
+        "s": {
+          "image": "robot_arm.png",
+          "sourceWidth": 240,
+          "sourceHeight": 342,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.2,
+            "width": 24,
+            "height": 34.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "generator": {
+      "views": {
+        "s": {
+          "image": "generator.png",
+          "sourceWidth": 260,
+          "sourceHeight": 276,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -3.6,
+            "width": 26,
+            "height": 27.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "orrery": {
+      "views": {
+        "s": {
+          "image": "orrery.png",
+          "sourceWidth": 240,
+          "sourceHeight": 317,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.7,
+            "width": 24,
+            "height": 31.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "decal_wrench": {
+      "views": {
+        "s": {
+          "image": "decal_wrench.png",
+          "sourceWidth": 100,
+          "sourceHeight": 100,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "decal_gear": {
+      "views": {
+        "s": {
+          "image": "decal_gear.png",
+          "sourceWidth": 100,
+          "sourceHeight": 100,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "decal_medcross": {
+      "views": {
+        "s": {
+          "image": "decal_medcross.png",
+          "sourceWidth": 100,
+          "sourceHeight": 100,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "decal_power": {
+      "views": {
+        "s": {
+          "image": "decal_power.png",
+          "sourceWidth": 100,
+          "sourceHeight": 100,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "decal_arrow": {
+      "views": {
+        "s": {
+          "image": "decal_arrow.png",
+          "sourceWidth": 100,
+          "sourceHeight": 100,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "floor_grate": {
+      "views": {
+        "s": {
+          "image": "floor_grate.png",
+          "sourceWidth": 100,
+          "sourceHeight": 223,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": 0.7,
+            "width": 10,
+            "height": 22.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "floor_grille": {
+      "views": {
+        "s": {
+          "image": "floor_grille.png",
+          "sourceWidth": 340,
+          "sourceHeight": 70,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 2.5,
+            "width": 34,
+            "height": 7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "floor_hatch": {
+      "views": {
+        "s": {
+          "image": "floor_hatch.png",
+          "sourceWidth": 220,
+          "sourceHeight": 221,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": 0.9,
+            "width": 22,
+            "height": 22.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tool_chest": {
+      "views": {
+        "s": {
+          "image": "tool_chest.png",
+          "sourceWidth": 130,
+          "sourceHeight": 169,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -0.5,
+            "y": -4.9,
+            "width": 13,
+            "height": 16.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cable_reel": {
+      "views": {
+        "s": {
+          "image": "cable_reel.png",
+          "sourceWidth": 140,
+          "sourceHeight": 280,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -4,
+            "width": 14,
+            "height": 28
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "specimen_shelf": {
+      "views": {
+        "s": {
+          "image": "specimen_shelf.png",
+          "sourceWidth": 240,
+          "sourceHeight": 261,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.1,
+            "width": 24,
+            "height": 26.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "parts_shelf": {
+      "views": {
+        "s": {
+          "image": "parts_shelf.png",
+          "sourceWidth": 240,
+          "sourceHeight": 282,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.2,
+            "width": 24,
+            "height": 28.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "monitor_stand": {
+      "views": {
+        "s": {
+          "image": "monitor_stand.png",
+          "sourceWidth": 110,
+          "sourceHeight": 212,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0.5,
+            "y": -9.2,
+            "width": 11,
+            "height": 21.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "control_pedestal": {
+      "views": {
+        "s": {
+          "image": "control_pedestal.png",
+          "sourceWidth": 120,
+          "sourceHeight": 169,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.9,
+            "width": 12,
+            "height": 16.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "gas_cylinders": {
+      "views": {
+        "s": {
+          "image": "gas_cylinders.png",
+          "sourceWidth": 120,
+          "sourceHeight": 163,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.3,
+            "width": 12,
+            "height": 16.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "microscope": {
+      "views": {
+        "s": {
+          "image": "microscope.png",
+          "sourceWidth": 98,
+          "sourceHeight": 137,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2.5,
+            "y": 2.2143,
+            "width": 7,
+            "height": 9.7857
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "vial_rack": {
+      "views": {
+        "s": {
+          "image": "vial_rack.png",
+          "sourceWidth": 112,
+          "sourceHeight": 85,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 5.9286,
+            "width": 8,
+            "height": 6.0714
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "desk_monitor": {
+      "views": {
+        "s": {
+          "image": "desk_monitor.png",
+          "sourceWidth": 140,
+          "sourceHeight": 118,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 3.5714,
+            "width": 10,
+            "height": 8.4286
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   },
   "revisedViews": [
