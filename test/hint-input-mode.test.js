@@ -46,7 +46,7 @@ global.document = {
 global.window = { innerWidth: 1360, innerHeight: 768, addEventListener: on(winL) };
 Object.defineProperty(globalThis, 'navigator', { value: { maxTouchPoints: 10 }, configurable: true, writable: true });
 globalThis.Glossary = require('../frontend/app/glossary.js');
-require('../frontend/app/hint.js');
+const Hint = require('../frontend/app/hint.js');
 
 const over = (t, type, rel) => fire(docL, 'pointerover', { target: t, pointerType: type, relatedTarget: rel || null });
 const out = (t, type, rel) => fire(docL, 'pointerout', { target: t, pointerType: type, relatedTarget: rel || null });
@@ -62,6 +62,7 @@ const reset = () => { key('Escape'); build.setAttribute('aria-expanded', 'false'
 const build = mkEl({ 'data-hint': 'build', 'aria-expanded': 'false' });
 const glyph = mkEl({}, build);
 const item = mkEl({ 'data-hint': 'refit' });
+const word = mkEl({ 'data-hint': 'workstream' });   // a jargon word in running copy: it does nothing when tapped
 
 // 1. the help cursor is wired at load, scoped so buttons keep their pointer; no device gate remains
 A.eq(styles.length, 1, 'the hint stylesheet is injected at load, before any bubble (no mid-session cursor flip)');
@@ -100,23 +101,35 @@ reset();
 over(build, 'mouse'); key('Escape');
 A.ok(!shown(), 'Escape hides a hover bubble');
 
-// 6. pure touch: tap shows, the post-tap blur keeps it, tap again / tap elsewhere dismisses
+// 6. pure touch: a tap on a jargon word shows, the post-tap blur keeps it, tap again / tap elsewhere dismisses
 reset();
-over(build, 'touch'); down('touch'); out(build, 'touch'); focusin(build);
+over(word, 'touch'); down('touch'); out(word, 'touch'); focusin(word);
 A.ok(!shown(), 'a finger has no hover: touch pointerover / tap focus show nothing by themselves');
-click(build);
-A.ok(says('build'), 'a tap shows the bubble');
-focusout(build);
-A.ok(shown(), 'the blur navdock does after the tap does not kill the tapped bubble');
-down('touch'); click(build);
-A.ok(!shown(), 'tapping the same control again dismisses it');
-down('touch'); click(build); down('touch'); click(body);
+click(word);
+A.ok(says('workstream'), 'a tap shows the bubble');
+focusout(word);
+A.ok(shown(), 'the blur that follows the tap does not kill the tapped bubble');
+down('touch'); click(word);
+A.ok(!shown(), 'tapping the same word again dismisses it');
+down('touch'); click(word); down('touch'); click(body);
 A.ok(!shown(), 'a tap elsewhere dismisses it');
+
+// 6b. a tap on a dock key opens its menu: the menu is the answer, so no bubble lands on it (a phone, 2026-11-26:
+//     the WORK key's bubble covered QUESTS in the menu the same tap opened). It also clears a bubble left from before.
+reset();
+down('touch'); click(word);
+A.ok(says('workstream'), 'a word tapped first shows its bubble');
+down('touch'); click(build); build.setAttribute('aria-expanded', 'true'); focusout(build);
+A.ok(!shown(), 'a tap on a key that opens a menu shows no bubble over that menu, and clears the earlier one');
+down('touch'); click(glyph);
+A.ok(!shown(), 'a tap on the key\'s glyph is the same tap');
+const plain = mkEl({ 'data-hint': 'build' });
+A.ok(!Hint._internals.opensMenu(plain) && Hint._internals.opensMenu(build), 'only a menu trigger (aria-haspopup / aria-expanded) counts as one');
 
 // 7. hybrid leftover: pinned by a finger, cleared by a mouse click elsewhere
 reset();
-down('touch'); click(build);
-A.ok(says('build'), 'tap pins the bubble');
+down('touch'); click(word);
+A.ok(says('workstream'), 'tap pins the bubble');
 down('mouse'); click(body);
 A.ok(!shown(), 'a later mouse click elsewhere clears the finger-pinned bubble');
 

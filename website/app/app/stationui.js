@@ -173,9 +173,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // AUTO: smaller physical screens read at a gently larger face out of the box. screen.width is CSS px
   // (already reflects OS display scaling), so a 13–15" laptop lands at 1280–1536 and a desktop monitor
   // at ≥1920. Long edge guards portrait/rotated displays. Honest: the chip shows the resolved %.
+  // A PHONE is not a small laptop: its CSS px are already sized for a hand-held screen, so AUTO stays at 100 there.
+  // Measured 2026-11-26: a 412x915 phone resolved to 115% and its whole station inflated past the glass.
   function autoTextScale() {
     const scr = window.screen || {};
-    const long = Math.max(Number(scr.width) || 0, Number(scr.height) || 0) || window.innerWidth || 1920;
+    const sw = Number(scr.width) || 0, sh = Number(scr.height) || 0;
+    if (sw && sh && Math.min(sw, sh) < 600) return 100;
+    const long = Math.max(sw, sh) || window.innerWidth || 1920;
     return long <= 1470 ? 115 : long <= 1740 ? 110 : 100;
   }
   function resolveTextScale(v) { const n = Number(v) || 0; return n === 0 ? autoTextScale() : clampN(n, 90, 150, 100); }
