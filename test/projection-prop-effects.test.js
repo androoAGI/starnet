@@ -45,6 +45,15 @@ for(const id of ['bridge_consolebank','bridge_tacticaltable']){
  assert.deepEqual(record(id,{now:100,occupied:false}),record(id,{now:3100,occupied:false}),id+' static art does not invent activity');
  assert.notDeepEqual(record(id,{now:500,occupied:true}),record(id,{now:500,occupied:false}),id+' occupancy still controls sweeps');
 }
+// Idle dark glass is a COMPUTER switched off (Andrew 11-27): non-computer glass rests on its painted art.
+const darkFill=id=>record(id,{now:500,occupied:false}).calls.some(c=>c[0]==='fillStyle'&&c[1]==='rgba(6,13,17,0.88)');
+for(const id of ['console','consoleL','screens','deskterminal','studio','arcade'])assert(darkFill(id),id+' computer screen goes dark when idle');
+for(const id of ['holotable','wartable','core','tube','comms_beacon','war_threatcore','bridge_dispatch_pylon','pinball','djbooth'])
+ assert.equal(darkFill(id),false,id+' is not a computer: idle never blacks out its painted glass');
+assert.equal(fx.classify('jukebox').effects.find(e=>e.kind==='screen').idleOpacity,0,'jukebox display is not a computer screen (its lamp still goes dark)');
+assert.notDeepEqual(record('holotable',{now:500,occupied:true}),record('holotable',{now:500,occupied:false}),'holotable still sweeps when occupied');
+assert.notDeepEqual(record('wartable',{now:500,work:true}),record('wartable',{now:500}),'war table still sweeps on real work');
+assert.equal(record('merger',{now:500}).calls.some(c=>c[0]==='fillStyle'&&c[1]==='rgba(6,13,17,0.88)'),true,'an unlit indicator lamp stays dark');
 assert.deepEqual(record('jukebox',{now:500,work:true}),record('jukebox',{now:500}), 'work cannot invent a music connection');
 assert.notDeepEqual(record('jukebox',{now:500,live:true}),record('jukebox',{now:500}));
 assert.deepEqual(record('workbench',{now:200,bad:true}),record('workbench',{now:200,bad:false}));
