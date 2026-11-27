@@ -1,6 +1,6 @@
 # StarNet v0.15.5
 
-Turning Full Access on now gives an agent the whole computer, and an agent that 0.15.3 fenced to its project folders gets that reach back. This release also makes the sign-in token ceiling hold for a whole team run, puts quests to work on desktop stations, judges shell commands by the file they run instead of refusing them, opens a large station sooner, and adds Gemini sign-in with a Google account.
+Turning Full Access on now gives an agent the whole computer, and an agent that 0.15.3 fenced to its project folders gets that reach back. This release also makes the sign-in token ceiling hold for a whole team run, puts quests to work on desktop stations, judges shell commands by the file they run instead of refusing them, opens a large station sooner, fits the station on a phone, and adds Gemini sign-in with a Google account.
 
 ## Before you update
 
@@ -27,7 +27,7 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 
 - **Commands are judged by the file they run.** The second and later commands in a line, `cmd /c`, `powershell -Command`, POSIX backslash escapes and `./script` were refused outright under TRUSTED PROJECT. They are now judged by the file they would run, and a refusal names the rule and the file.
 - **Run a fetched script as its own command.** After `git pull`, `git checkout`, `git clone`, `tar` or `curl` in a line, a later script or `npm test` in that same line is refused with "run it as a separate command".
-- **More ways out of the agent's folders are closed under TRUSTED PROJECT:** a redirect or a `curl` upload that names a path from the drive root (`olderile`), and a network path written in inline code.
+- **More ways out of the agent's folders are closed under TRUSTED PROJECT:** a redirect or a `curl` upload that names a path from the drive root (`\folder\file`), and a network path written in inline code.
 - **Mac and Linux: no more refusals from Windows path rules.** The UNC and drive-root rules no longer apply there.
 - **Windows 11 26H2: an agent can reach its own dev server again.** The check that a port belongs to the agent's own server failed on that Windows version and refused every one.
 
@@ -67,6 +67,7 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 
 ## Look and speed
 
+- **The station fits a phone.** In a phone's browser it is one column upright: the top bar, the station view, COMMS and a one-row dock. On its side it is two columns, with COMMS on the right. CREW is a drawer: the CREW tab opens it, and it closes when you tap past it or pick a session. A desktop window shrunk to phone size gets the same layout. On a touch screen, one finger moves the station view and two fingers zoom it. On a phone, AUTO text size is 100%.
 - **Opening a large station is less frozen.** On a station with 13 agents and 192 sessions, the app was unresponsive for about 10.6 seconds after opening and is now unresponsive for about 8, and a hitch about 16 seconds in is gone.
 - **An idle station does less work.** It stops redrawing for prop loops, draws the crew's idle wandering and the line loops at the slower still pace, and each frame costs about a third less.
 - **RESUME and the four gate screens take the dashboard look.**
@@ -87,4 +88,5 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 - **Opening a large station is still unresponsive for several seconds.**
 - **A build that lays a work line and recruits an agent together can say "its work lines are not confirmed yet"** when the line is confirmed a few seconds later. Check Workflow before starting the line.
 - **The Mac changes in this release were not run on a Mac by us before release.**
+- **The phone layout was checked in a browser emulating a phone, not on a real phone.** A tablet still gets the narrow desktop layout. At HUGE text size, a small phone leaves almost no room for the conversation.
 - The known issues in the 0.15.4 notes still apply.
