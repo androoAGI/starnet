@@ -54,6 +54,11 @@ assert.equal(fx.classify('jukebox').effects.find(e=>e.kind==='screen').idleOpaci
 assert.notDeepEqual(record('holotable',{now:500,occupied:true}),record('holotable',{now:500,occupied:false}),'holotable still sweeps when occupied');
 assert.notDeepEqual(record('wartable',{now:500,work:true}),record('wartable',{now:500}),'war table still sweeps on real work');
 assert.equal(record('merger',{now:500}).calls.some(c=>c[0]==='fillStyle'&&c[1]==='rgba(6,13,17,0.88)'),true,'an unlit indicator lamp stays dark');
+// Only the paint changed: the light an idle non-computer casts on the floor keeps its 0.15.4 level, so an empty
+// holo table does not light the room as if someone were at it; the lit level is unchanged too.
+for(const id of ['holotable','djbooth','pinball','wartable'])assert(Math.abs(fx.screenEmission(id,'s',{occupied:false}).power-.12)<1e-9,id+' idle cast light stays at the 0.15.4 level');
+assert.equal(fx.screenEmission('holotable','s',{occupied:true}).power,1,'holotable casts full light when occupied');
+assert.equal(fx.screenEmission('bridge_consolebank','s',{occupied:false}).power,1,'console bank keeps its own idle light (936a2bf52)');
 assert.deepEqual(record('jukebox',{now:500,work:true}),record('jukebox',{now:500}), 'work cannot invent a music connection');
 assert.notDeepEqual(record('jukebox',{now:500,live:true}),record('jukebox',{now:500}));
 assert.deepEqual(record('workbench',{now:200,bad:true}),record('workbench',{now:200,bad:false}));
