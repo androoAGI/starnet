@@ -33,12 +33,27 @@
   // to see the station while they work drag the seam all the way to the crew rail. The stage's
   // left edge is fixed by the grid, so the ceiling is everything right of it minus one gap;
   // world.js's resize() floors the canvas at 1px, so a zero-width stage is safe.
+  // A HIDDEN STATION SCREEN HAS NO BOXES (Andrew 2026-11-27: the right side of the window cut off at first open). The
+  // saved width is restored while the page loads, before #screen-game is .active, and a hidden stage reads left 0. The
+  // fit then allowed the whole window, so a width dragged in a maximized window opened up to 252px past the edge of a
+  // smaller one (the app opens 1280 wide), and nothing fitted it again until the window was resized. Hidden, the fit
+  // uses the designed rail; sayShut() fits again against the real stage each time the screen is shown.
+  const stageShown = () => !!stageWrap && stageWrap.getClientRects().length > 0;
   function maxWidth() {
-    const stageLeft = stageWrap ? stageWrap.getBoundingClientRect().left : LEFT_COL + PAD + GAP;
+    const stageLeft = stageShown() ? stageWrap.getBoundingClientRect().left : LEFT_COL + PAD + GAP;
     return Math.max(MIN, window.innerWidth - PAD - GAP - stageLeft);
   }
   const clamp = w => Math.max(MIN, Math.min(maxWidth(), w));
   function apply(w) { game.style.setProperty('--chat-w', clamp(w) + 'px'); }
+  // THE WIDTH THE COMMANDER CHOSE (saved, or last dragged) outlives a window too small to hold it: a smaller window
+  // holds COMMS under it and a larger one gives it back. Fitting the already-fitted width instead left COMMS narrow
+  // for the rest of the session once any smaller window had held it.
+  let wanted = null, dragging = false, wasShown = false;
+  function refit() {
+    if (dragging || game.classList.contains('comms-expanded')) return;
+    const w = wanted || parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10);
+    if (w) apply(w);
+  }
 
   // THE STAGE CAN BE SHUT, and the grid says so. Swallowed, the stage is a 0-2px sliver and the crew seam and this
   // seam stand side by side: a skin has to draw that pair as ONE seam (two sets of seam hardware sat half a step
@@ -48,6 +63,10 @@
   if (stageWrap && typeof ResizeObserver === 'function') {
     const SHUT_UNDER = 34;
     const sayShut = () => {
+      // the screen just came on: the first moment the stage can be measured, so the chosen width is fitted for real
+      const shown = stageShown();
+      if (shown && !wasShown) refit();
+      wasShown = shown;
       const w = stageWrap.clientWidth, shut = w < SHUT_UNDER;
       if (game.classList.contains('stage-shut') !== shut) game.classList.toggle('stage-shut', shut);
       if (shut) game.style.setProperty('--stage-now', w + 'px'); else game.style.removeProperty('--stage-now');
@@ -57,9 +76,9 @@
   }
 
   // restore a saved width (re-clamped to the current window)
-  try { const s = parseInt(localStorage.getItem(KEY), 10); if (s) apply(s); } catch (_) {}
+  try { const s = parseInt(localStorage.getItem(KEY), 10); if (s) { wanted = s; apply(s); } } catch (_) {}
 
-  let dragging = false, pendingW = null, moveRaf = 0;
+  let pendingW = null, moveRaf = 0;
   // A COMMS reading the newest line stays on it while the seam moves: re-wrapping at a new width
   // changes row heights, and the browser's scroll anchoring holds the TOP of the view still, so the
   // bottom drifted up to ~180px mid-drag. Pinned = at the bottom when the drag began.
@@ -90,6 +109,7 @@
     pinned = false;
     try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
     const cur = getComputedStyle(game).getPropertyValue('--chat-w').trim();
+    if (cur) wanted = parseInt(cur, 10) || wanted;   // where the seam was let go is the new choice
     try { if (cur) localStorage.setItem(KEY, parseInt(cur, 10)); } catch (_) {}
     try { if (typeof SFX === 'object' && SFX.press) SFX.press(); } catch (_) {}
   }
@@ -106,15 +126,12 @@
 
   // double-click the seam to snap COMMS back to its default width
   handle.addEventListener('dblclick', () => {
+    wanted = null;
     game.style.removeProperty('--chat-w');
     try { localStorage.removeItem(KEY); } catch (_) {}
     try { if (typeof SFX === 'object' && SFX.close) SFX.close(); } catch (_) {}
   });
 
-  // a shrinking window can leave a stored width too wide — re-clamp on resize
-  window.addEventListener('resize', () => {
-    if (game.classList.contains('comms-expanded')) return;
-    const cur = parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10);
-    if (cur) apply(cur);
-  });
+  // a shrinking window can leave the chosen width too wide, and a growing one has room for it again: fit on resize
+  window.addEventListener('resize', refit);
 })();
