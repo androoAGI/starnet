@@ -1771,8 +1771,8 @@ const WorldModel = (() => {
       }
       return { ok: true, host: host ? host.id : null };
     }
-    const canPlaceProp = (t, x, y, w, h, ignoreId) =>
-      checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t);
+    const canPlaceProp = (t, x, y, w, h, ignoreId, ignoreSet) =>
+      checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t, ignoreSet);
 
     function addProp(opts) {
       const t = String(opts.t || '').trim();
@@ -4034,8 +4034,21 @@ const WorldModel = (() => {
         const placed = probe.canPlaceRoom(room.rects, room.kind, rid);
         if (!placed.ok) return placed;
       }
+      /* A TABLE IS CHECKED WITHOUT WHAT STANDS ON IT (2026-11-24). Each prop is asked whether it could stand where it stands,
+         against everything else. A mug passes: its table is its host. The table did not: the mug on it is a prop on its tiles,
+         and a table has no host, so any layout holding a table with something on it was refused as OVERLAP. Laying a whole
+         station out again keeps the main room through here, so one lamp on a side table there refused the build: the room
+         "could not be kept as it stands". What rides a table is checked against that table in its own turn. */
       for (const p of candidate.props) {
-        const placed = probe.canPlaceProp(p.t,p.x,p.y,p.w,p.h,p.id);
+        let riders = null;
+        if (ruleOf(p.t).surface) {
+          riders = new Set();
+          for (const q of candidate.props) {
+            const rq = ruleOf(q.t);
+            if (q.id !== p.id && (rq.stack || rq.mount === 'surface') && q.x >= p.x && q.x + (q.w || 1) <= p.x + (p.w || 1) && q.y >= p.y && q.y + (q.h || 1) <= p.y + (p.h || 1)) riders.add(q.id);
+          }
+        }
+        const placed = probe.canPlaceProp(p.t,p.x,p.y,p.w,p.h,p.id,riders);
         if (!placed.ok) return placed;
       }
       const next = makeStation(candidate);
