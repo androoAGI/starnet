@@ -67,7 +67,8 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 
 ## Look and speed
 
-- **The station fits a phone.** In a phone's browser it is one column upright: the top bar, the station view, COMMS and a one-row dock. On its side it is two columns, with COMMS on the right. CREW is a drawer: the CREW tab opens it, and it closes when you tap past it or pick a session. A desktop window shrunk to phone size gets the same layout. On a touch screen, one finger moves the station view and two fingers zoom it. On a phone, AUTO text size is 100%.
+- **The station fits a phone.** In a phone's browser it is one column upright: the top bar, the station view, COMMS and a one-row dock. On its side it is two columns, with COMMS on the right. CREW is a drawer: the CREW tab opens it, and it closes when you tap past it or pick a session. A browser window on a computer, shrunk to phone size, gets the same layout. On a touch screen, one finger moves the station view and two fingers zoom it. On a phone, AUTO text size is 100%.
+- **The window no longer opens with its right side cut off.** A COMMS panel widened in a maximized window opened wider than the app's smaller starting window, which hid the right edge of the top bar, COMMS and the dock until the window was resized. COMMS now fits the window it opens in, and takes its saved width back when the window grows.
 - **Opening a large station is less frozen.** On a station with 13 agents and 192 sessions, the app was unresponsive for about 10.6 seconds after opening and is now unresponsive for about 8, and a hitch about 16 seconds in is gone.
 - **An idle station does less work.** It stops redrawing for prop loops, draws the crew's idle wandering and the line loops at the slower still pace, and each frame costs about a third less.
 - **RESUME and the four gate screens take the dashboard look.**
