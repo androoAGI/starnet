@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3904905d906ccc5c2dae5e8941955d177e8f1b53",
+    "sourceCommit": "c9f4f357f33234233c8d30589700027e2250c9ef",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 13327,
-        "sha256": "83f346314c4e22024455a087e433dc182793d8e1288be5bd1598d704e91afb08"
+        "bytes": 13685,
+        "sha256": "c1c161fe6572eb3e9b365e47f0527f52f2aba69dc46f20b25c0d578866869ddb"
       },
       {
         "path": "TERMS.md",
@@ -358,8 +358,8 @@
       },
       {
         "path": "frontend/app/chatresize.js",
-        "bytes": 6643,
-        "sha256": "6447ec0063dda6d47c4e7c9a655450fd7849678fc06a7e2a5c194204f33fdb64"
+        "bytes": 8069,
+        "sha256": "3b1ef6b6fc1959d31b0ce714e35c0944536274f24b2ffd7ac2d35f6d4a555fbd"
       },
       {
         "path": "frontend/app/classicons.js",
