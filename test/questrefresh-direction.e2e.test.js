@@ -10,7 +10,11 @@
      2. CHANGE MY GOAL OVER AN EXISTING PLAN. A goal path is mirrored (the page's POST /api/goals) and a refresh has run
         under it. The Commander types a different goal: that goal is what this refresh and every later one plans for
         and what the status route reports, through the path being pushed again and through a restart; its quests are
-        not filed under the old path's step. A path the Commander focuses AFTERWARDS leads again. */
+        not filed under the old path's step. A path the Commander focuses AFTERWARDS leads again.
+     3. THE GOAL CHANGES WHILE A REFRESH IS PLANNING. The planner's answer for the old goal is held, the Commander
+        types a new goal, the answer is released: no quest is created for the old goal, the ledger says the pass was
+        overtaken, and the next refresh plans for the new goal. The same with a goal path in place, where the typed
+        goal is changed a second time during the pass. */
 'use strict';
 const http = require('node:http');
 const A = require('./_assert.js');
@@ -144,6 +148,42 @@ async function station(planner) {
         await f.json('POST', '/api/quests/refresh/run', {});
         s = await f.settled(t0, 'a refresh under a newly focused path');
         A.eq([planner.asked.map(goalShown), s.northStar && s.northStar.text], [['ACTIVE GOAL: Current goal: Open the community garden'], 'Open the community garden'], 'a path focused afterwards leads the planning again');
+      } finally { await f.dispose(); }
+    }
+    // 3. the goal changes while the planner is still answering for the old one
+    for (const withPath of [false, true]) {
+      const f = await station(planner);
+      const tag = withPath ? 'typed over a goal path: ' : 'no goal path: ';
+      try {
+        if (withPath) await f.json('POST', '/api/goals', { goal: { id: 'g_recital', text: 'Prepare the spring recital', done: 0, total: 1, pct: 0, next: 'Book the hall', milestoneId: 'm1', milestones: [{ id: 'm1', text: 'Book the hall', status: 'open' }] } });
+        planner.reply = 'NONE';
+        let t0 = Date.now();
+        await f.json('POST', '/api/quests/refresh/goal', { text: 'Track nesting kestrels' });
+        await f.settled(t0, tag + 'the first goal\'s own refresh');
+        // a refresh starts for the kestrel goal and the planner HOLDS its answer
+        let release = null;
+        const held = new Promise(resolve => { release = resolve; });
+        planner.asked.length = 0;
+        planner.reply = () => held.then(() => quest('Photograph the first kestrel nest', 'your goal is to track nesting kestrels', { star: 'Track nesting kestrels' }));
+        t0 = Date.now();
+        A.eq((await f.json('POST', '/api/quests/refresh/run', {})).body.started, true, tag + 'a refresh starts for the first goal');
+        for (const until = Date.now() + 15000; Date.now() < until && !planner.asked.length;) await sleep(50);
+        A.eq(planner.asked.map(goalShown), ['THE COMMANDER\'S GOAL: Track nesting kestrels'], tag + 'the planner is asked about the first goal and holds its answer');
+        const changed = await f.json('POST', '/api/quests/refresh/goal', { text: 'Repair an antique clock' });
+        A.eq([changed.body && changed.body.northStar && changed.body.northStar.text, changed.body && changed.body.started], ['Repair an antique clock', false], tag + 'the new goal is saved while that pass is still planning');
+        planner.reply = quest('Open the clock case', 'your goal is to repair an antique clock', { star: 'Repair an antique clock' });   // what any LATER request gets
+        release();
+        let s = await f.settled(t0, tag + 'the overtaken refresh');
+        A.eq((await f.quests()).filter(q => /kestrel/i.test(q.title)).map(q => q.title), [], tag + 'no quest is created for the goal that was replaced: ' + JSON.stringify(f.outcomes(s, t0)));
+        A.ok(f.outcomes(s, t0).some(o => /^skipped: goal or next milestone changed during planning/.test(o)), tag + 'the ledger says the pass was overtaken by the new direction: ' + JSON.stringify(f.outcomes(s, t0)));
+        A.eq([s.northStar && s.northStar.text, planner.asked.length], ['Repair an antique clock', 1], tag + 'the status route reports the new goal; the planner was asked once, for the old one');
+        // the next refresh plans for the new goal
+        planner.asked.length = 0;
+        t0 = Date.now();
+        await f.json('POST', '/api/quests/refresh/run', {});
+        s = await f.settled(t0, tag + 'the next refresh');
+        A.eq(planner.asked.map(goalShown), ['THE COMMANDER\'S GOAL: Repair an antique clock'], tag + 'the next refresh plans for the new goal');
+        A.eq((await f.quests()).map(q => q.status + ' ' + q.title), ['open Open the clock case'], tag + 'and its quest is the only one');
       } finally { await f.dispose(); }
     }
   } finally { planner.server.close(); }

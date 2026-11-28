@@ -12940,15 +12940,27 @@ function questActionable(q) { return q.status === 'open' && (!q.disposition || (
    its quests are not filed under the path's step, and the path's goal never comes back as the north star. */
 function questPlanGoal() { const arc = commanderGoals.get(); return (arc && QuestRefresh.statedGoal(questRefreshState, arc)) ? null : arc; }
 function questProgressContext() { return QuestRefresh.progressContext(journeyStore.read(), questStore.list(), questPlanGoal()); }
+/* WHAT A PLANNING PASS IS BOUND TO (audit 11-28): the goal it plans for and that goal's step, and, where no goal path leads,
+   the goal in the Commander's own words. The check used to read the path alone, so a goal typed in the quest log could
+   change under a pass in flight unnoticed: the station showed the new goal beside a quest just minted for the old one. */
+function questDirectionKey() {
+  const goal = questPlanGoal();
+  const said = goal ? null : QuestRefresh.statedGoal(questRefreshState, null);
+  return QuestRefresh.goalBinding(goal) + (said ? '\n' + said.text : '');
+}
 function questContextKey() {
   const quests = questStore.list();
   const context = { goal: commanderGoals.get(), progress: questProgressContext(),
     resolved: quests.filter(q => q.status !== 'open').map(q => [q.id, q.status]),
     deferred: quests.filter(q => q.disposition).map(q => [q.id, questActionable(q)]) };
+  // a goal the Commander TYPED is part of the context, so the next automatic look plans for a change of it (an overtaken
+  // pass is thrown away, above). Added only when there is one: every other station's key is the same as before.
+  const said = questPlanGoal() ? null : QuestRefresh.statedGoal(questRefreshState, null);
+  if (said && said.groundedIn === QuestRefresh.STATED_GROUNDING) context.said = said.text;
   return crypto.createHash('sha256').update(JSON.stringify(context)).digest('hex');
 }
 function questRefreshOpenCount() { try { const goalId = (questPlanGoal() || {}).id || null; return questStore.list().filter(q => questActionable(q) && (q.goalId || null) === goalId).length; } catch (_) { return 0; } }
-async function mintQuestRecommendations(quests, why, capturedGoal = questPlanGoal()) {
+async function mintQuestRecommendations(quests, why, capturedGoal = questPlanGoal(), direction = questDirectionKey()) {
   const declinedIdx = buildDeclinedIndex(null); let minted = 0;
   const activeGoal = capturedGoal;
   /* OUTCOME LEARNING (2026-08-30): the `success` feature was a hardcoded guess (0.8 / 0.55) since the ranker
@@ -12971,7 +12983,7 @@ async function mintQuestRecommendations(quests, why, capturedGoal = questPlanGoa
       risk: 0.1, interruption: q.contract && q.contract.type === 'attest' ? 0.35 : 0, duplicate: 0 }
   })), personalizationStore.read().enabled ? recommendationLedger.summary() : null);
   for (const rankedQ of ranked) {
-    if (QuestRefresh.goalBinding(activeGoal) !== QuestRefresh.goalBinding(questPlanGoal())) {
+    if (direction !== questDirectionKey()) {
       questRefreshNote({ outcome: 'skipped', reason: 'goal or next milestone changed during planning — refresh will use the new direction' });
       break;
     }
@@ -13098,7 +13110,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   const spend = auxSpend('quest-refresh', providerId);
   try {
     const capturedGoal = questPlanGoal();
-    const capturedGoalBinding = QuestRefresh.goalBinding(capturedGoal);
+    const capturedGoalBinding = questDirectionKey();
     const pack = nightshiftContextPack();
     const refreshStamp = draftStamp(pack), refreshAdmitted = () => forgetRegistry.admit(refreshStamp);   // the sessions this pass's prompt quotes: what it writes carries the stamp, and a delete since refuses it
     const activityBlock = (pack.activityLines || []).slice(0, 10).map(a => '• ' + a).join('\n');
@@ -13195,7 +13207,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const out = await spend.stream(provider, req, cost);
     if (!refreshAdmitted()) { questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'a session this pass read was deleted while it planned' }); return; }
 
-    if (capturedGoalBinding !== QuestRefresh.goalBinding(questPlanGoal())) {
+    if (capturedGoalBinding !== questDirectionKey()) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'goal or next milestone changed during planning — refresh will use the new direction' });
       return;
     }
@@ -13238,7 +13250,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       questRefreshNote({ ...refreshStamp, outcome: 'staged', reason: 'quests wait for the Commander to confirm the inferred north star', title: parsed.quests[0].title });
       return;
     }
-    await mintQuestRecommendations(parsed.quests.map(q => Object.assign({}, q, refreshStamp)), why, capturedGoal);
+    await mintQuestRecommendations(parsed.quests.map(q => Object.assign({}, q, refreshStamp)), why, capturedGoal, capturedGoalBinding);
   } catch (e) {
     try { questRefreshNote({ outcome: 'error', reason: (e && e.message) || 'quest refresh cycle failed' }); } catch (_) {}
   } finally {

@@ -52,4 +52,44 @@ A.ok(/const goalNote = capturedGoal \? commanderGoals\.note\(\) : '';/.test(cycl
 A.ok(/setCommanderGoal\(questRefreshState, text, \{ now: Date\.now\(\), arc: commanderGoals\.get\(\) \}\)/.test(fn('handleQuestsRefreshGoal')), 'the save records the path the goal was typed over');
 A.ok(!/QuestRefresh\.goalBinding\(commanderGoals\.get\(\)\)/.test(idx), 'no freshness check compares against the raw path mirror');
 
+/* ---- WHAT A PLANNING PASS IS BOUND TO (the real functions, lifted from sidecar/index.js). A pass that planned while the
+   direction changed is thrown away. The check read only the goal path, so a goal typed in the quest log could change under
+   a running pass unnoticed: the station showed the new goal beside a quest just minted for the old one. ---- */
+{
+  const crypto = require('node:crypto');
+  const { sidecarTopLevelFunction } = require('./helpers/source.js');
+  const lifted = ['questPlanGoal', 'questProgressContext', 'questDirectionKey', 'questContextKey'].map(sidecarTopLevelFunction).join('\n');
+  const keys = (arc, state) => new Function('commanderGoals', 'QuestRefresh', 'questRefreshState', 'journeyStore', 'questStore', 'crypto', 'questActionable',
+    lifted + '\nreturn { direction: questDirectionKey(), context: questContextKey() };')(
+    { get: () => arc }, QR, state, { read: () => ({}) }, { list: () => [] }, crypto, () => true);
+  const typed = (words, arc, from) => QR.setCommanderGoal(from || QR.fresh(), words, { now: NOW, arc: arc });
+  // no goal path: the typed goal IS the direction
+  A.ok(keys(null, typed('Track nesting kestrels')).direction !== keys(null, typed('Repair an antique clock')).direction, 'a new typed goal is a new direction for a pass in flight');
+  A.eq(keys(null, typed('Track nesting kestrels')).direction, keys(null, typed('Track nesting kestrels')).direction, '(the same typed goal is the same direction)');
+  // a goal path in place: typing over it, and typing again over it, each change the direction
+  A.ok(keys(recital, underPath).direction !== keys(recital, typed('Track nesting kestrels', recital, underPath)).direction, 'CHANGE MY GOAL over a path changes the direction of a pass planning that path');
+  A.ok(keys(recital, typed('Track nesting kestrels', recital, underPath)).direction !== keys(recital, typed('Repair an antique clock', recital, underPath)).direction, 'changing the typed goal again changes it again');
+  // a path that leads is bound exactly as before: its goal and step, whatever the star says
+  A.eq(keys(recital, QR.fresh()).direction, QR.goalBinding(recital), 'a leading path binds a pass to its goal and step, as before');
+  A.eq(keys(recital, underPath).direction, QR.goalBinding(recital), 'and the pass adopting that path\'s goal as the star does not overtake itself');
+  A.ok(keys(recital, underPath).direction !== keys(stepDone, underPath).direction, 'the path moving to its next step still overtakes a pass');
+  // a goal typed over a path is not disturbed by that path's own progress
+  A.eq(keys(recital, changed).direction, keys(stepDone, changed).direction, 'a typed goal\'s pass is not thrown away because the set-aside path moved a step');
+
+  /* the next automatic look plans the new direction: the context key the 5-minute tick compares now carries the typed goal.
+     Unchanged, byte for byte, for every station that holds no typed goal (so an update costs no station an extra planning pass). */
+  const before0155 = arc => crypto.createHash('sha256').update(JSON.stringify({ goal: arc, progress: QR.progressContext({}, [], arc), resolved: [], deferred: [] })).digest('hex');
+  A.eq(keys(null, QR.fresh()).context, before0155(null), 'context key unchanged: nothing known');
+  A.eq(keys(recital, underPath).context, before0155(recital), 'context key unchanged: a goal path leads');
+  A.eq(keys(null, underPath).context, before0155(null), 'context key unchanged: a star left by a path that ended');
+  A.eq(keys(null, guessed).context, before0155(null), 'context key unchanged: a confirmed guess');
+  const k1 = keys(null, typed('Track nesting kestrels')).context, k2 = keys(null, typed('Repair an antique clock')).context;
+  A.ok(k1 !== k2 && k1 !== before0155(null), 'a typed goal moves the context key, so the next look plans for it');
+  A.eq(QR.decide(Object.assign(QR.normalize(typed('Repair an antique clock')), { lastCycleAt: NOW, contextKey: k1 }), { now: NOW + QR.MATERIAL_CHANGE_GAP_MS, openCount: 1, contextKey: k2 }).why, 'progress-changed',
+    'the look after the gap fires for the changed goal');
+}
+const cycleSrc = fn('runQuestRefreshCycle'), mintSrc = fn('mintQuestRecommendations');
+A.ok(/const capturedGoalBinding = questDirectionKey\(\);/.test(cycleSrc) && /if \(capturedGoalBinding !== questDirectionKey\(\)\) \{/.test(cycleSrc), 'a pass is checked against the direction it started with when the planner answers');
+A.ok(/mintQuestRecommendations\([^\n]*, why, capturedGoal, capturedGoalBinding\)/.test(cycleSrc) && /if \(direction !== questDirectionKey\(\)\) \{/.test(mintSrc), 'and again before each quest is minted');
+
 A.report();
