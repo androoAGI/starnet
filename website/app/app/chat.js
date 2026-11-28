@@ -138,6 +138,8 @@ const Chat = (() => {
   const el = id => document.getElementById(id);
   let stick = true;   // STICKY-BOTTOM: auto-scroll only fires when the Commander is already at/near the bottom,
                       // so scrolling UP to re-read history mid-stream isn't yanked back down by every token.
+  let steady = null;  // STEADY VIEW (app/steadyview.js): a change that would SHRINK the transcript where the reader can see it waits
+  let vanishNow = 0;  // >0 while a new turn retires the last run's beats: they go in that turn's task, with no collapse animation
   let historyPinSeq = 0, historyPinPending = 0;   // a load owns one final post-layout pin; a real user gesture cancels it
   let revealKey = '';   // selector of the last explicit reveal (revealHistory); a fresh load or the reader's own gesture forgets it
   let userScrollHeld = false;
@@ -166,7 +168,30 @@ const Chat = (() => {
   function logHold(ev) { if (!isPress(ev)) userScrollHeld = true; }
   function endLogHold() { if (!userScrollHeld) return; userScrollHeld = false; userScrollAt = Date.now(); }   // a release ends a hold begun on the log, never stamps one begun elsewhere
   function nearBottom() { return !log || (log.scrollHeight - log.scrollTop - log.clientHeight < 40); }
-  function autoscroll() { if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true); }   // content landed while unstuck → "new messages"
+  function autoscroll() {
+    // STEADY VIEW: a row that landed under held room takes it, so the transcript keeps its height. That happens at the next
+    // frame, once the row's caller has finished dressing it (row() follows before its caller adds classes and content), and a
+    // follower is put back on the newest line right behind it, in that frame (refollow).
+    if (steady) steady.absorbSoon(refollow);
+    if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
+  }
+  // the held room a new row took sat above it: on a short COMMS (a phone) the browser's scroll anchoring can move the view up for
+  // it, one frame before the scroll handler pins it back. Only a follower is moved; a reader scrolled up stays where they are.
+  // The row is often still easing in (the rating ask's margins run a .26 s transition) and, on a phone, the browser no longer
+  // follows that growth (probe 11-28: it ended 3-10 px short), so a follower is kept on the newest line until it settles: frame
+  // by frame, for 400 ms at most, and never against the reader's own hand.
+  function refollow() {
+    if (!(stick && log)) return;
+    log.scrollTop = log.scrollHeight;
+    if (typeof requestAnimationFrame !== 'function') return;
+    const until = Date.now() + 400;
+    const step = () => {
+      if (!stick || !log || userScrollHeld || Date.now() - userScrollAt < 1200 || Date.now() > until) return;
+      if (log.scrollHeight - log.scrollTop - log.clientHeight > 0.5) log.scrollTop = log.scrollHeight;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   /* A QUESTION OR APPROVAL CARD follows the bottom like any row — unless that cuts its TOP off (who asks and what): then it
      shows from its top and the follow waits until it is answered (2026-10-13 review). One card is held at a time: a second
      one waits its turn (no jump, no focus) and is shown from its top once the first is answered. A live card carries
@@ -611,17 +636,18 @@ const Chat = (() => {
   // resolve the live card into a compact one-line summary that STAYS in the transcript. opts: { error, raw, stopped, outcome, endReason,
   // cutShort, verificationRequired, stoppedBy, steps, cost } (presenceLook). Truthful: steps/cost only appear when a real number is supplied.
   function resolvePresence(ws, opts) {
-    foldBriefCards();   // the run is over → any "my read" contract for it can no longer steer; retire + fold it (before the early-out, so the registry can't hold a stale card)
-    if (!isActiveWs(ws)) { clearPresence(); return; }
+    const spent = spendBriefCards();   // the run is over → its "my read" can no longer steer: shut now, folded with the run (below)
+    if (!isActiveWs(ws)) { foldBriefCards(spent); clearPresence(); return; }
     opts = opts || {};
     const started = (typeof Channels !== 'undefined') ? Channels.startedAtOf(ws.id) : 0;
     const dur = started ? fmtElapsed(Channels.elapsedOf(ws.id, Date.now())) : '';   // machine time only — approval pauses excluded
     const card = log && log.querySelector('#comms-presence');
-    if (!card) return;
+    if (!card) { steadyShrink(spent.map(c => c.node), () => foldBriefCards(spent)); return; }
     const presenceRunId = (typeof Channels !== 'undefined') ? Channels.runIdOf(ws.id) : '';
     if (presenceRunId) card.dataset.runId = presenceRunId;
     // the honest machine time rides the card, so the later telemetry hydration can never swap in wall-clock time
     if (started) card.dataset.ms = String(Math.max(0, Math.round(Channels.elapsedOf(ws.id, Date.now()) || 0)));
+    const liveRoom = steady ? steady.room(card) : 0;   // STEADY VIEW: the room the live card takes, kept until this run compacts (below)
     card.classList.remove('cp-live');
     presenceCurTool = null;
     // review r8: an end that was no stop says how it ended ('■ RUN STOPPED' is a stop's alone); review 9: its OUTCOME decides, before any detail
@@ -643,23 +669,56 @@ const Chat = (() => {
     const sum = document.createElement('span'); sum.className = 'cp-sum';
     sum.textContent = label + (bits.length ? ' · ' + bits.join(' · ') : '');
     card.appendChild(sum);
-    if (rails.length) {
-      const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸';
-      card.appendChild(chev);
-      const fold = document.createElement('div'); fold.className = 'run-fold'; fold.hidden = true;
-      rails.forEach(r => fold.appendChild(r));
-      card.parentNode.insertBefore(fold, card.nextSibling);
-      bindPresenceFold(card, fold);
-      // A FAILED run keeps its fold CLOSED like any other (2026-07-31). The old rule auto-expanded
-      // every chip "for honesty" — but the failure's evidence is already IN the transcript (the ⚠ error
-      // row, its raw .err-detail line, the diagnostics chip), and dumping the whole rail open painted a
-      // wall of machinery that read as fifty failures when one thing failed. One click still shows it all.
-    } else {
-      card.setAttribute('role', 'note');
-    }
-    settleSummaryUnderReply(card);
+    if (!rails.length) card.setAttribute('role', 'note');
+    if (steady) steady.keep(card, liveRoom);   // the footer goes on taking the live card's room until the run compacts
+    /* STEADY VIEW (app/steadyview.js; Andrew 11-28: "it snaps back scrolling slightly above where I want every time"). The rest of the
+       run's end makes the transcript SHORTER: the rails fold, the footer settles under the reply and the rows the rails split merge, the
+       spent "my read" folds, and the room held for the footer and the closed caret goes. Under a reader at the bottom that slid every row
+       above the change down, 64-102 px a run at Andrew's settings. It lands at once only where the reader cannot see it; otherwise it waits,
+       the transcript exactly as the run left it, until their own scrolling takes it out of view or the next turn starts (settleForTurn).
+       A redraw (load) draws the run compact anyway. */
+    const compact = () => {
+      if (steady) steady.release();
+      if (rails.length && card.parentNode) {
+        const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸';
+        card.appendChild(chev);
+        const fold = document.createElement('div'); fold.className = 'run-fold'; fold.hidden = true;
+        rails.forEach(r => fold.appendChild(r));
+        card.parentNode.insertBefore(fold, card.nextSibling);
+        bindPresenceFold(card, fold);
+        // A FAILED run keeps its fold CLOSED like any other (2026-07-31). The old rule auto-expanded
+        // every chip "for honesty" — but the failure's evidence is already IN the transcript (the ⚠ error
+        // row, its raw .err-detail line, the diagnostics chip), and dumping the whole rail open painted a
+        // wall of machinery that read as fifty failures when one thing failed. One click still shows it all.
+      }
+      foldBriefCards(spent);
+      settleSummaryUnderReply(card);
+    };
+    steadyShrink(runStretch(card).concat(rails, spent.map(c => c.node)), compact);
     autoscroll();
   }
+  // STEADY VIEW helpers. The run's stretch: every row from the Commander's turn that started it to the next one (its rails, prose,
+  // footer, cards)
+  function runStretch(card) {
+    const turn = n => !!(n.classList && n.classList.contains('user') && !n.classList.contains('steer-echo'));
+    const out = [card];
+    for (let n = card.previousElementSibling; n && !turn(n); n = n.previousElementSibling) out.push(n);
+    for (let n = card.nextElementSibling; n && !turn(n); n = n.nextElementSibling) out.push(n);
+    return out;
+  }
+  function steadyShrink(nodes, apply) {
+    if (steady) return steady.shrink(nodes, apply);
+    apply(); return 'now';
+  }
+  /* A NEW TURN STARTS (send): what waited from the last run compacts now, and that run's rating row goes — in this task, before the
+     Commander's new message lands, so the turn's own rows absorb what they shrink. The rating used to go when the sidecar confirmed the
+     run (~100 ms later, its own frame): every row above it dropped ~21 px right after the send. */
+  function settleForTurn(ws) {
+    if (steady) steady.flush();
+    vanishNow++;
+    try { if (ws) retirePriorRatings(ws.id); } finally { vanishNow--; }
+  }
+  function steadyOnScroll() { if (steady) steady.check(); }   // the reader's scrolling can take a waiting change out of view: it lands there
   /* THE SUMMARY IS THE REPLY'S FOOTER. The live card re-pins itself to the bottom on each elapsed tick, so where it
      resolved depended on timing: a quick run left "■ RUN COMPLETE" wedged between the Commander's question and the
      answer, a slow one left it under the answer. It now always settles directly under this run's last prose row
@@ -912,6 +971,9 @@ const Chat = (() => {
   // transitionend can't leave a ghost (fallback timer), and a double-call is a no-op.
   function vanish(node, onGone) {
     if (!node) { if (onGone) onGone(); return; }
+    // a new turn is starting (settleForTurn): the card goes in THIS task, so the turn's own rows absorb its height — a
+    // collapse animated over the next frames would slide everything above it down under a reader at the bottom
+    if (vanishNow) { if (node.parentNode) node.remove(); if (!node.__vanishing) { node.__vanishing = true; if (onGone) onGone(); } return; }
     if (node.__vanishing) return;
     node.__vanishing = true;
     node.style.maxHeight = node.scrollHeight + 'px';                 // pin current height so the collapse can animate from it
@@ -1350,6 +1412,9 @@ const Chat = (() => {
     beatSlot = beatCards ? beatCards.slot : null;
     log = el('chat-log'); input = el('chat-input'); statusEl = el('chat-status');
     watchSysRuns(log);
+    // STEADY VIEW (app/steadyview.js): one resolver per COMMS log. A new session starts clean, so what still waited lands first.
+    if (steady) steady.flush();
+    steady = (typeof SteadyView !== 'undefined' && SteadyView.create && log && log.getBoundingClientRect) ? SteadyView.create(log) : null;
     if (typeof window !== 'undefined' && !window.__chatStarterTimer && typeof StarterStore !== 'undefined') {
       StarterStore.init();
       window.__chatStarterTimer = setInterval(() => { try { refreshStarters(); } catch (_) {} }, 15000);
@@ -1378,6 +1443,7 @@ const Chat = (() => {
         if (near && stick && !userScrollHeld && Date.now() - userScrollAt >= 1200 && log.scrollHeight - log.scrollTop - log.clientHeight > 1) log.scrollTop = log.scrollHeight;
         if (stick) hideNewPill(); else showNewPill(false);
       });   // at the bottom → retire the pill; scrolled up → a persistent "↓ latest" affordance
+      log.addEventListener('scroll', steadyOnScroll, { passive: true });   // STEADY VIEW: a waiting change lands once the reader's own scrolling takes it out of view
       // A real attempt to inspect history wins even during the two-frame settle window.
       ['wheel', 'touchstart', 'pointerdown'].forEach(type => log.addEventListener(type, cancelHistoryPin, { passive: true }));
       ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(type => log.addEventListener(type, forgetReveal, { passive: true }));   // …and their own reading (keys too: PageUp/arrows) wins over an earlier reveal
@@ -2431,6 +2497,7 @@ const Chat = (() => {
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
     noteContinuity(activeWs, 'session-selected');
     heldCard = null; heldQueue.length = 0;
+    if (typeof steady !== 'undefined' && steady) steady.drop();   // STEADY VIEW: the transcript is drawn again, and history draws every finished run compact
     if (activeWs && activeWs.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
       hideNewPill();
       loadGroupConversation(activeWs);
@@ -6642,9 +6709,16 @@ const Chat = (() => {
      same click-to-expand vocabulary as the resolved run line above it. Nothing is deleted — one click and the
      whole read is back, so the transcript stays a complete record. */
   let briefCards = [];
-  function foldBriefCards() {
+  // the run ended: its cards leave the registry (so it can never hold a stale one) and what can no longer act shuts AT ONCE,
+  // in place — the chips stop looking tappable, the steer box closes, the card keeps its height so nothing on screen moves
+  function spendBriefCards() {
     const cards = briefCards; briefCards = [];
-    for (const close of cards) { try { close(); } catch (_) { /* a detached card must never break run teardown */ } }
+    for (const c of cards) { try { c.shut(); } catch (_) { /* a detached card must never break run teardown */ } }
+    return cards;
+  }
+  // ...then each folds to its headline: resolvePresence lands the fold with the run's compaction (STEADY VIEW)
+  function foldBriefCards(cards) {
+    for (const c of (cards || spendBriefCards())) { try { c.close(); } catch (_) { /* a detached card must never break run teardown */ } }
   }
   /* ⛔ LIVE VOICE RENDERS NO CLICKABLE PROMPTS (Andrew, 2026-07-30: "it should not give the same clickable
      popups, it should just directly ask the user — live mode is different from regular session mode").
@@ -6759,7 +6833,13 @@ const Chat = (() => {
       cap.addEventListener('click', toggle);
       cap.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
     };
-    briefCards.push(closeCard);
+    // the run ended (spendBriefCards): the read stops offering what it can no longer do, at its own height — the fold
+    // (closeCard) follows when it cannot move what the reader is looking at
+    const shut = () => {
+      retire();
+      if (input.isConnected) { input.disabled = true; input.value = ''; input.placeholder = 'this read is closed — say it in chat instead'; }
+    };
+    briefCards.push({ node: r.d, shut: shut, close: closeCard });
     autoscroll();
   }
 
@@ -8972,7 +9052,9 @@ const Chat = (() => {
         if (typeof Fork !== 'undefined' && Fork.stripMarkers) { raw = Fork.stripMarkers(raw); flushProse(); }
         else if (typeof TaskIntent !== 'undefined' && TaskIntent.strip) { raw = TaskIntent.strip(raw); flushProse(); }
       },
-      done() { closeSeg(); },
+      // the run's last paragraph closes: its caret goes (a run that is over is not typing), and STEADY VIEW holds the line it
+      // took at the transcript's end until the run compacts (`steady` is undeclared in the sandboxes that lift this function)
+      done() { if (typeof steady !== 'undefined' && steady && seg) steady.closing(seg.d, closeSeg); else closeSeg(); },
       // m = the plain-language headline to LEAD with; rawDetail (optional) = the original technical text, kept
       // accessible as a dim sub-line + a title tooltip so debugging info isn't lost, just de-emphasized.
       error(m, rawDetail) {
@@ -11652,6 +11734,7 @@ const Chat = (() => {
     let wiPlaced = false;   // set below iff a crate actually rode — every wi* beat downstream gates on it
     stepOfferAside('turn');   // the Commander's own turn: an offer panel over COMMS steps aside so the exchange shows
     stick = true;   // sending a message means you want to watch the exchange — re-follow the bottom
+    if (typeof settleForTurn === 'function') settleForTurn(ws);   // STEADY VIEW: the last run's waiting compaction + its rating row go now, under this turn's rows
     // TIMESTAMP TRUTH (P0): stamp the turn with its REAL wall-clock time at push, and render the same instant on
     // screen — so a later replay/switch shows this turn's actual time, never the reload clock.
     // a goal-loop continuation shows as ONE station line (goalStepLine); its history turn — what the model receives — is unchanged
