@@ -1654,10 +1654,29 @@ function budgetScopeIsExplicit(scope) {
 // CLAUDE CODE ON A PLAN IS NOT HELD BY DOLLARS (support 11-21, cli-payer.js): before any call the route classes as metered (one
 // route, two payers); the CLI's own free sign-in answer, kept a few minutes, says when it is a claude.ai subscription right now,
 // so the governor answers it as one. An API key, any other sign-in, or no answer keeps the route's own class.
-const cliPayer = require('./cli-payer.js').makeCliPayer({ probe: () => require('./providers/claude-cli.js').makeCliHost().authStatus(), now: () => Date.now() });
-// a paid call OUTSIDE a run (the quest refresh) asks who the CLI bills first, as a run does before its first admission
+// ONE ANSWER PER SIGN-IN (release audit 11-28): the answer is asked of the account that will make the call ('' = the CLI's own default
+// sign-in, else an extra account's own CLAUDE_CONFIG_DIR, provider-accounts.js) and never read for another. It was the default
+// sign-in's alone: a plan there sent a keyed second account's call past the daily limit, and a signed-out default held a second
+// account that is on a plan. An account that is gone has no sign-in to ask: no answer, never the default's.
+function cliPayerProbe(account) {
+  const acct = account ? providerAccounts.list('claude-cli').find(a => a.id === account) : null;
+  return (account && !acct) ? Promise.resolve(null) : require('./providers/claude-cli.js').makeCliHost(acct ? { configDir: acct.dir } : {}).authStatus();
+}
+const cliPayer = require('./cli-payer.js').makeCliPayer({ probe: cliPayerProbe, now: () => Date.now() });
+// a paid call OUTSIDE a run (the quest refresh) asks who the CLI bills first, as a run does before its first admission. Its adapter
+// is built on the CLI's default sign-in (only a run rotates through the extra accounts), so that is the answer it asks and names.
 const payerKnown = providerId => (BillingClass.perCallRoute(getProviderProfile(providerId)) ? cliPayer.refresh() : Promise.resolve(false));
-const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: id => cliPayer.classFor(billing.classOf(id), getProviderProfile(id)), onError: (kind, e) => failNote('governor.' + kind, e) });
+const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: (id, o) => cliPayer.classFor(billing.classOf(id), getProviderProfile(id), cliCallAccounts(id, o)), onError: (kind, e) => failNote('governor.' + kind, e) });
+// WHICH SIGN-IN MAKES THE CALL. A run names the account its next call is on (o.account: the one it starts on, then each one it
+// moves to), for its own calls and its run-end passes; the quest refresh names the default sign-in its adapter is built on. An
+// admission that names none (a skill review, the curator, the night shift's look before its beats, a one-shot, an evaluation) is
+// answered for EVERY sign-in a run could be on (accountChain: the live ones): one account that bills per call keeps the route
+// metered for it. A station with one sign-in reads that one, as it always did.
+function cliCallAccounts(id, o) {
+  if (!BillingClass.perCallRoute(getProviderProfile(id))) return [];
+  if (o && typeof o.account === 'string') return [o.account];
+  return providerAccounts.list(id).length ? accountChain(id).map(a => a.id) : [''];
+}
 /* ---- managed credits (config-gated). Shares the SAME spend ledger as the run finalizer, so a managed run's
    final truth lands in one place. INERT (configured() === false) unless CREDITS_URL is set — then admission can
    reserve/refund against a managed account and the STORE surface + /api/credits come alive. */
@@ -13162,7 +13181,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     // Standalone auxiliary calls bypass runAgentLoop, so the governor admits this one too (REFRESH QUESTS runs past the token
     // ceiling). A manual refresh changes the cadence, not the spending authority; only an explicit budget resume does.
     await payerKnown(providerId);   // a Claude plan is not held by the dollar limits here either (integration audit 11-24)
-    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background' });
+    const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background', account: '' });
     if (blocked) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › SPENDING LIMITS before refreshing quests'
@@ -13263,7 +13282,7 @@ function questRefreshTick() {
   // refresh runs on the first tick after the figure drops. One ledger line per stretch, or every 5-minute tick would write one. The
   // manual route never comes through here: a Commander asking IS the trigger. A dollar stand-down is the cycle's own (it stamps).
   const refreshProvider = cronProviderFor(null);
-  const look = governor.admit('quest-refresh', { providerId: refreshProvider, agentId: 'station' });
+  const look = governor.admit('quest-refresh', { providerId: refreshProvider, agentId: 'station', account: '' });
   if (look && look.gate === 'tokens') {
     if (!questRefreshCeilingNoted) { questRefreshCeilingNoted = true; questRefreshNote({ outcome: 'skipped', reason: 'background token ceiling reached' }); }
     return;
@@ -25764,9 +25783,13 @@ async function runOnceCore(o) {
   let runCapUsd = runBilling.runCapUsd;
   // a Claude Code call that billed nothing per call keeps the payer's answer fresh for the rest of the run (cli-payer.js noteCall)
   // (placed after the lines test/billing-class.parity.test.js lifts and runs on their own; runRoutes keeps the route's own classifier)
+  // WHICH SIGN-IN THE NEXT CALL IS ON (release audit 11-28): '' = the CLI's default sign-in, else an extra account's id. Set where the
+  // run picks the account it starts on and on every move after (onFallback). Each attempt's report is noted for THAT account: a
+  // plan call keeps its answer fresh, a call billed per call drops it at once, and neither touches another account's answer.
+  let cliAccount = '', cliAccountAtStart = '';
   if (runBilling.perCall) {
     const classifyRoute = runBilling.classify;
-    runBilling.classify = Object.assign(function billingClassOfAttempt(usage) { const cls = classifyRoute(usage); if (usage && cls === 'subscription') cliPayer.noteCall(true); return cls; },
+    runBilling.classify = Object.assign(function billingClassOfAttempt(usage) { const cls = classifyRoute(usage); if (usage && cls === 'subscription') cliPayer.noteCall(true, cliAccount); else if (usage && cls === 'metered') cliPayer.noteCall(false, cliAccount); return cls; },
       { cls: classifyRoute.cls, perCall: classifyRoute.perCall });
   }
   let runCapIsBalance = false;   // managed admission: the ceiling IS the reported StarNet balance (set below)
@@ -26992,8 +27015,6 @@ async function runOnceCore(o) {
   // S3: a station key let go of before this run reached its adapter (a turn queued behind another, a pre-run await) sends nothing
   { const gone = runKeyGone(provider); if (gone) { endUnstarted(gone, false); return; } }
   let activeProviderId = providerId;
-  // a Claude Code run asks who the CLI bills before its first admission (cli-payer.js): a plan is not held by the dollar limits
-  if (BillingClass.perCallRoute(getProviderProfile(providerId))) await cliPayer.refresh();
   auxVisionProvider = provider; studioModelProvider = provider;   // late-bind the aux vision route + the studio model's catalog to the run's real provider (see makeImageTools above)
   let cost = makeCostEngine({ priceOf: provider.priceOf, route: providerId });   // route: read by signInCacheRates alone (batched ageing's sign-in proxy), never by a price
 
@@ -27083,7 +27104,11 @@ async function runOnceCore(o) {
     activePrimaryKey = first.credKey;
     // W3.8: the primary sign-in's adapter was built above without the run's pick; a picked effort builds it again with it
     if (first.id || effortPicked) { provider = onAccount(first); auxVisionProvider = provider; studioModelProvider = provider; }
-    rotationFallbacks = ordered.slice(1).map(k => { const a = byKey.get(k); return { provider: onAccount(a), providerId, model, credKey: k, account: a.label }; });
+    rotationFallbacks = ordered.slice(1).map(k => { const a = byKey.get(k); return { provider: onAccount(a), providerId, model, credKey: k, account: a.label, cliAccount: a.id }; });
+    // a Claude Code run asks who the sign-in it STARTS ON bills before its first admission (cli-payer.js): a plan is not held by the
+    // dollar limits. That account's own answer, never the default sign-in's for another account (release audit 11-28)
+    cliAccount = cliAccountAtStart = first.id;
+    if (BillingClass.perCallRoute(primaryProfile)) await cliPayer.refresh(cliAccount);
   }
   if (oauthAccounts && oauthAccounts.length > 1) {
     activePrimaryKey = oauthAccounts[0].credKey;
@@ -27315,8 +27340,23 @@ async function runOnceCore(o) {
   // set. nextCallUsd is the most the call about to go out can cost (loop.js: its prompt plus the most output it can
   // bill — the model's output ceiling or a reported window's room — at catalog prices): the pool reserves it while the
   // call is in flight.
-  const runBudget = { check: (spentThisRun, nextCallUsd) => governor.admit('run', { providerId: activeProviderId, agentId, runId, spentUsd: spentThisRun, emit, receiptMeta: runReceiptMeta, attended: spendAttended(),
+  const runBudget = { check: (spentThisRun, nextCallUsd) => governor.admit('run', { providerId: activeProviderId, account: cliAccount, agentId, runId, spentUsd: spentThisRun, emit, receiptMeta: runReceiptMeta, attended: spendAttended(),
     pool: { admit: () => spendPool.admit(runId, spentThisRun, nextCallUsd), withdraw: () => spendPool.withdraw(runId) } }) };
+  // A SIGN-IN THE RUN MOVES TO IS ASKED BEFORE ITS FIRST CALL (release audit 11-28; placed after the lines the parity test lifts).
+  // The governor classes a Claude Code call by the account about to make it (account: cliAccount above). The account the run
+  // starts on was asked before the loop; one it rotates to at a usage limit may have no answer yet, and no answer is metered, so
+  // a second account on a plan would stop at a dollar limit. The first check on such an account holds until the CLI has answered
+  // for it (loop.js forSpend waits, then asks again): once per account per run, so a CLI that never answers cannot hold a run.
+  {
+    const admitRun = runBudget.check, payerAsked = new Set();
+    runBudget.check = (spentThisRun, nextCallUsd) => {
+      if (!payerAsked.has(cliAccount) && BillingClass.perCallRoute(getProviderProfile(activeProviderId))) {
+        payerAsked.add(cliAccount);
+        if (!cliPayer.known(cliAccount)) return { hold: cliPayer.refresh(cliAccount) };
+      }
+      return admitRun(spentThisRun, nextCallUsd);
+    };
+  }
 
   // a task needs tool calls — refuse a model we KNOW can't call tools, up front, with an actionable message
   // (supportsTools returns null when the catalog is cold, so this never false-refuses a real model).
@@ -29123,6 +29163,9 @@ async function runOnceCore(o) {
         if (next) {
           provider = next.provider;
           activeProviderId = next.providerId || activeProviderId;
+          // which Claude Code sign-in the next call is on (cli-payer.js): a rotation entry names its own account; a provider fallback's
+          // adapter is built on the CLI's default sign-in; any other entry (another model, a title's retry) is the adapter the run started on
+          cliAccount = typeof next.cliAccount === 'string' ? next.cliAccount : typeof next.billingClassOf === 'function' ? '' : cliAccountAtStart;
           auxVisionProvider = provider;
           if (next.cost) cost = next.cost;
           if (next.model) model = next.model;
@@ -29315,9 +29358,6 @@ async function runOnceCore(o) {
     const finalTurns = (result && result.turns) || 0;
     const finalTokens = (result && result.tokens) || (thrownCalled ? runEntry.tokens : 0);
     const finalCachedTokens = (result && result.cachedTokens) || 0;   // the cache-served part of finalTokens' input (additive on both rows)
-    // a Claude Code run whose only route billed per call (a key after all): the next admission is metered at once (cli-payer.js)
-    if (runRoutes.length === 1 && BillingClass.perCallRoute(getProviderProfile(providerId)) && Array.isArray(result && result.billingClasses)
-      && result.billingClasses.indexOf('metered') >= 0) cliPayer.noteCall(false);
     // THE ROWS' PAYER (billing-class.js runRowClass): what the attempts were — a Claude Code sign-in run is a subscription run.
     // These flags describe the rows; the run's dollars (finalUsd) and its pool settle keep the route rule (runUnmetered).
     const rowClass = billing.runRowClass({ routes: runRoutes, attempts: result && result.billingClasses });
@@ -29619,7 +29659,7 @@ async function runOnceCore(o) {
   // ON A SUBSCRIPTION NO DOLLAR CAP CAN BIND (issue #105): at the token ceiling these passes do not fire. Nothing queues them: this
   // run's reflection, study and thread mining are gone, and a failure review is lost for good. No cooldown is armed, so the next
   // run can spend once the figure drops, and a due skill review keeps its nudge count. It sits past the run's end: a user's run never reads it.
-  const _auxStop = (result && result.reason === 'budget') ? { why: 'the run stopped at its spending cap' } : _auxCandidates.length ? governor.admit('aux', { providerId: activeProviderId, agentId }) : null;
+  const _auxStop = (result && result.reason === 'budget') ? { why: 'the run stopped at its spending cap' } : _auxCandidates.length ? governor.admit('aux', { providerId: activeProviderId, agentId, account: cliAccount }) : null;
   if (_auxStop && _auxCandidates.length) {
     console.log('[aux-governor] run=' + runId + ' agent=' + agentId + ' ' + (_auxStop.gate === 'tokens' ? 'token ceiling reached (' + _auxStop.used + '/' + _auxStop.ceiling + ' in 24h)' : _auxStop.why + (_auxStop.exit ? ' — ' + _auxStop.exit : '')) + ' DEFERRED[' + _auxCandidates.join(',') + ']');
     _auxCandidates.length = 0;

@@ -128,11 +128,12 @@ const admitRun = (g, providerId) => g.admit('run', { providerId, agentId: 'a', r
 
   // 8. the wiring
   const index = readSidecarIndex();
-  A.ok(/classOfProvider: id => cliPayer\.classFor\(billing\.classOf\(id\), getProviderProfile\(id\)\)/.test(index), 'the one governor asks the payer check');
-  const refreshAt = index.indexOf('await cliPayer.refresh()'), budgetAt = index.indexOf('const runBudget = ');
+  // (release audit 11-28: every answer is one sign-in's own; test/cli-payer-accounts.test.js holds the per-account rule)
+  A.ok(/classOfProvider: \(id, o\) => cliPayer\.classFor\(billing\.classOf\(id\), getProviderProfile\(id\), cliCallAccounts\(id, o\)\)/.test(index), 'the one governor asks the payer check');
+  const refreshAt = index.indexOf('await cliPayer.refresh(cliAccount)'), budgetAt = index.indexOf('const runBudget = ');
   A.ok(refreshAt > 0 && budgetAt > refreshAt, 'a run asks who the CLI bills before its first admission');
-  A.ok(/cliPayer\.noteCall\(false\)/.test(index), 'a run that billed per call drops the answer');
-  A.ok(/if \(usage && cls === 'subscription'\) cliPayer\.noteCall\(true\)/.test(index), 'each plan call of a run keeps the answer fresh for the next one');
+  A.ok(/cliPayer\.noteCall\(false, cliAccount\)/.test(index), 'a run that billed per call drops the answer');
+  A.ok(/if \(usage && cls === 'subscription'\) cliPayer\.noteCall\(true, cliAccount\)/.test(index), 'each plan call of a run keeps the answer fresh for the next one');
   const questAdmit = index.indexOf("governor.admit('quest-refresh', { providerId, agentId: 'station', trigger:"), questAsk = index.lastIndexOf('await payerKnown(providerId);', questAdmit);
   A.ok(questAdmit > 0 && questAsk > 0 && questAdmit - questAsk < 400, 'the quest refresh asks who the CLI bills right before its own admission');
 
