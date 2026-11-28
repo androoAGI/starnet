@@ -113,7 +113,8 @@ function titleFor(ws, opts) {
   };
   const ctx = {
     el: id => id === 'comms-title' ? title : null,
-    document: { body: { classList: { contains: c => c === 'hud-view-activity' && !!opts.hudActivity } }, createElement: () => ({ className: '', textContent: '' }) },
+    // the HUD's view classes live on <html> (hudmode.js, 11-28): a body that says ACTIVITY must not count
+    document: { documentElement: { classList: { contains: c => c === 'hud-view-activity' && !!opts.hudActivity } }, body: { classList: { contains: () => false } }, createElement: () => ({ className: '', textContent: '' }) },
     activeWs: ws, Workstreams: { active: () => ws, titleOf: w => w.title || (w.id === 'general' ? 'General' : 'New session') },
     streamLabel: w => w.title || (w.id === 'general' ? 'General' : 'New session'),
     GroupChat: { membersOf: () => opts.members || null },
@@ -133,7 +134,7 @@ A.eq(titleFor({ id: 'g1', agentId: 'agent', conversationMode: 'group' }, { membe
 A.eq(titleFor({ id: 'g3', title: 'Group chat', agentId: 'agent', conversationMode: 'group' }, { members: ['agent', 'cy'] }).text, 'COMMS · ULTRON, CYPHER', 'D16: the server placeholder title "Group chat" reads as untitled: the members name it');
 A.eq(titleFor({ id: 'g2', title: 'Launch plan', agentId: 'agent', conversationMode: 'group' }, { members: ['agent', 'cy'] }).text, 'COMMS · Launch plan', 'P26: a titled group keeps its title');
 A.eq(titleFor({ id: 's1', title: 'Fix it' }, { project: true }).text, 'COMMS', 'P26: a shown project home owns the title (the writer steps aside)');
-A.eq(titleFor({ id: 's1', title: 'Fix it' }, { hudActivity: true }).text, 'COMMS', 'P26: the HUD ▮ ACTIVITY view owns the title');
+A.eq(titleFor({ id: 's1', title: 'Fix it' }, { hudActivity: true }).text, 'COMMS', 'P26: the HUD ACTIVITY view owns the title');
 A.eq(titleFor({ id: 's1', title: 'Fix it' }).tip, 'This conversation: Fix it', 'P26: the full name rides a data-tip when the panel clamps it');
 // org wiring (D12 x P26 x P25): the COMMS title and the busy row print the name the RAIL printed, so two untitled sessions
 // are told apart in the header exactly as in the rail ("New session · NOVA"), never a bare "New session" over both

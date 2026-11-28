@@ -150,6 +150,26 @@ const T0 = 1_800_000_000_000;
   H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0 + 8000);
   v = H.view(f, who, T0 + 8000);
   A.eq([v.live.length, v.summary.text], [0, 'STATION IDLE'], 'a confirmed run the snapshot drops is not kept alive by a stale event');
+  // a delegated worker's approval is filed under its LEAD's run and names the worker's own run (2026-11-28: two crew held
+  // on a file write read "Working" in the HUD while COMMS said "2 need you")
+  {
+    const g = H.createFeed();
+    H.applySnapshot(g, { runs: [
+      { runId: 'lead1', agentId: 'agent', startedAt: T0 - 20_000, source: 'interactive' },
+      { runId: 'wrun1', agentId: 'researcher', startedAt: T0 - 9000, source: 'subagent' }
+    ], prompts: [{ runId: 'lead1', workerRunId: 'wrun1', agentId: 'researcher', promptId: 'p1' }], queues: [] }, T0);
+    const crew = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+    const items = H.workItems({ feed: g, workers: [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, canInterrupt: true, prompt: 'Write the launch email', startedAt: T0 - 9000 }], agents: crew, now: T0 });
+    const held = items.find(x => x.workerId === 'w1');
+    A.eq([held.state, held.status], ['ask', 'Needs your OK'], 'a worker held on an approval reads NEEDS YOUR OK on its ACTIVITY card, never "Working"');
+    A.eq(H.feedSummary(items, g, true).tone, 'ask', '…and the HUD\'s headline says something needs you');
+    const tile = H.widgetTiles(items, 'agent', crew).tiles.find(x => x.agentId === 'researcher');
+    A.eq([tile && tile.state, tile && tile.step], ['ask', 'Needs your OK'], '…and its agent cam row is the gold one');
+    const free = H.createFeed();
+    H.applySnapshot(free, { runs: [{ runId: 'wrun1', agentId: 'researcher', startedAt: T0 - 9000, source: 'subagent' }], prompts: [], queues: [] }, T0);
+    A.eq(H.workItems({ feed: free, workers: [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, prompt: 'x', startedAt: T0 - 9000 }], now: T0 })[0].status, 'Working',
+      'with no prompt pending the same worker is working (the gold is never a guess)');
+  }
   // an event-only run survives a short grace (snapshot older than its run.start), then must be confirmed
   H.onRunStart(f, { agentId: 'agent', runId: 'fresh', trigger: 'directive', model: 'm' }, T0 + 9000);
   H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0 + 10_000);
@@ -281,12 +301,12 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
   A.ok(html.indexOf('<link rel="stylesheet" href="css/hudmode.css">') > html.indexOf('css/comms-layout.css'), 'hudmode.css loads after comms-layout.css');
   A.ok(html.indexOf('<script src="app/hudmode.js"></script>') > html.indexOf('<script src="app/chatresize.js"></script>'), 'hudmode.js loads after chatresize.js');
   const css = read('frontend/css/hudmode.css');
-  const hide = /html body\.hud-mode #screen-game\.active > :is\(([^)]*)\) \{ display: none !important; \}/.exec(css);
+  const hide = /html\.hud-mode body #screen-game\.active > :is\(([^)]*)\) \{ display: none !important; \}/.exec(css);
   A.ok(!!hide, 'HUD hides an explicit list of station regions');
   const hidden = hide ? hide[1].split(',').map(s => s.trim()) : [];
   for (const id of ['#topbar', '#left', '#stage-wrap', '#bottombar']) A.ok(hidden.includes(id), 'HUD hides ' + id);
   A.ok(!hidden.includes('#terms') && !hidden.includes('#chat-panel'), 'station windows (#terms) and COMMS stay reachable in the HUD');
-  A.ok(/html body\.hud-mode\.sn-chrome #sn-titlebar \{ display: none !important; \}/.test(css), 'the MAXIMIZE titlebar is not offered on a corner panel');
+  A.ok(/html\.hud-mode body\.sn-chrome #sn-titlebar \{ display: none !important; \}/.test(css), 'the MAXIMIZE titlebar is not offered on a corner panel');
   const glass = read('frontend/app/glass-demo.js');
   A.ok(/const shown = r => \(r && r\.width > 0 && r\.height > 0 \? r : null\);/.test(glass) && /shown\(rect\(document\.querySelector\('#bottombar'\)\)\)/.test(glass),
     'docked sheets ignore a hidden bar instead of seating at a negative top');
@@ -298,12 +318,40 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
   A.ok(has(js, "'/api/subagents/steer'", "'/api/subagents/interrupt'", "'/api/run/steer'", "'/api/cancel'"),
     'every card can be steered and stopped through the routes the station already has');
   A.ok(has(js, 'App.openWorkstream(mine[0].id)', 'Workstreams.get(sid)'), 'OPEN CONVERSATION goes to the conversation that owns the work, else the agent\'s own (never rebinds the blank thread on screen)');
-  A.ok(has(js, "S.view = 'widget';", "classList.toggle('hud-view-widget', small)", "setView('activity')"), 'the HUD opens SMALL on the widget, and a click opens ACTIVITY');
+  A.ok(has(js, "S.view = 'widget';", "c.toggle('hud-view-widget', small)", "setView('activity')"), 'the HUD opens SMALL on the widget, and a click opens ACTIVITY');
+  {
+    // Andrew 11-28 ("the starnet HUD is a bit outdated and doesnt fit with the new style"): the HUD's classes live on <html>,
+    // so every look sheet that leaves a body.hud-mode alone (VECTOR, pipglass, glass-comms) dresses the HUD as it dresses
+    // the station — the HUD's COMMS IS the station's COMMS
+    A.ok(js.includes('const hudClass = () => doc.documentElement.classList;') && js.includes("hudClass().add('hud-mode');")
+      && js.includes("hudClass().remove('hud-mode', 'hud-folded', 'hud-view-activity', 'hud-view-widget', 'hud-asking');")
+      && !/document\.body\.classList\.(add|toggle|remove)\('hud-/.test(js), 'the HUD classes go on <html> and come off it whole on exit, never on <body>');
+    A.ok(!/body\.hud-mode/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'hudmode.css never keys on a body.hud-mode (it would never match)');
+    A.ok(/document\.documentElement\.classList\.contains\('hud-view-activity'\)\) return;/.test(read('frontend/app/chat.js')) && !/document\.body\.classList\.contains\('hud-view-activity'\)/.test(read('frontend/app/chat.js')),
+      'COMMS leaves the head to ACTIVITY while the HUD shows it (it reads the class where the HUD keeps it)');
+    // a 400px HUD sits inside every phone width: phone.css must never reach it
+    const phone = read('frontend/css/phone.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const gated = phone.match(/[^{}]*:not\(\.hud-mode\)[^{}]*\{/g) || [];
+    A.ok(gated.length > 40, 'phone.css still opens its rules on the HUD gate');
+    const sels = gated.flatMap(g => g.replace(/\{$/, '').split(/,(?![^(]*\))/)).map(s => s.trim()).filter(s => s.includes(':not(.hud-mode)'));
+    A.ok(sels.length > 40 && sels.every(s => /^html:where\(:not\(\.hud-mode\)\) body[^ ]*:not\(\.hud-mode\)/.test(s)),
+      'every phone rule opens on html:where(:not(.hud-mode)) and keeps its body:not(.hud-mode) (same weight against vector.css)');
+    const nav = has(js, "const nav = el('div', 'hud-nav'); nav.id = 'hud-nav';", "el('button', 'btn', 'AGENT CAM')", "el('button', 'btn', 'ACTIVITY')", "el('button', 'btn', 'CHAT')",
+      'nav.append(small, actKey, chatKey);', 'panel.insertBefore(nav, h3.nextSibling);',
+      "small.addEventListener('click', () => setView('widget'));", "actKey.addEventListener('click', () => setView('activity'));", "chatKey.addEventListener('click', () => setView('chat'));");
+    A.ok(nav && !js.includes("'hud-view'"), 'one key bar under the head names the HUD\'s three places, each key going to its own place (no key that flips between two)');
+    A.ok(has(js, "key.classList.toggle('on', here);", "key.setAttribute('aria-pressed', String(here));", "S.els.actKey.classList.toggle('hud-asks', items.some(x => x.state === 'ask'));"),
+      'the lit key is where you are, and ACTIVITY\'s key says in gold that something waits on you');
+    A.ok(has(js, "const ctl = el('span', 'ph-actions hud-ctl');", 'ctl.append(pin, exitBtn);'), 'the head keeps the window\'s own keys only: PIN and STATION');
+  }
   A.ok(has(js, 'World.lockBody(id, fr.zoom, { seatAt: fr.seatAt })', 'if (small) worldStart(true); else { worldStop();', 'World.setFrameCap(capped ? WIDGET_FRAME_MS : 0)') && !js.includes('SPRITES.drawBody'),
     'the widget is the REAL station (the world renderer, its camera following the agent), never a staged scene; the world runs only while the widget shows it');
   A.ok(css.includes('#screen-game.active > #stage-wrap {') && css.includes('#stage-wrap .cam-hud { display: none !important; }'), 'the widget shows the world alone: no camera frame, no station controls');
-  A.ok(css.includes('body:not(.hud-mode) #chat-panel .hud-ctl { display: none !important; }'), 'back in the full station the COMMS header shows none of the HUD controls');
-  A.ok(css.includes('grid-template-rows: minmax(120px, 1fr) auto;') && !/#stage-wrap \{[^}]*width: 300px/.test(css), 'the widget picture fills its window (no fixed 300x190 box)');
+  A.ok(css.includes('html:not(.hud-mode) #chat-panel :is(.hud-ctl, .hud-nav) { display: none !important; }'), 'back in the full station the COMMS panel shows none of the HUD controls');
+  A.ok(css.includes('html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; }')
+    && /const bar = box\('bottombar'\), stage = box\('stage-wrap'\);\s*if \(!bar \|\| !stage\) return;/.test(read('frontend/app/stationui.js')),
+    'a toast sits inside the HUD window (the rack seats on the bottom bar, which the HUD hides; a 356px card ran off a 254px agent cam)');
+  A.ok(css.includes('grid-template-rows: minmax(120px, 1fr) auto !important;') && !/#stage-wrap \{[^}]*width: 300px/.test(css), 'the widget picture fills its window (no fixed 300x190 box)');
   A.ok(js.includes("root.addEventListener('resize', onWindowResize);") && js.includes('S.widgetUser = { w, h }') && js.includes('S.widgetUser = prefs.widget || null;') && js.includes('|| S.widgetUser) return;'),
     'a size the Commander drags the widget to is kept (no auto-fit fights it) and remembered');
   A.ok(js.includes('if (e && e.isTrusted === false) return;'), 'the HUD\'s own synthetic resize (after a view change) is never mistaken for the Commander sizing the widget');
@@ -321,21 +369,51 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
   A.ok(!css.includes('#chat-panel > h3 { display: none') && !css.includes('#chat-input {'), 'COMMS keeps its designed header and composer inside the HUD');
   A.ok(!/background: var\(--ph\)\s*;/.test(css) && !css.includes('0 0 0 2px var(--ph-dim)'), 'no retired CRT chrome: no solid phosphor bar, no phosphor ring');
   {
-    // Andrew 09-30: the HUD wears the NEWEST glass — the Workflow panel / Build Library sheet, keys and cards
-    const glass = css.slice(css.indexOf('THE NEW GLASS'));
-    A.ok(glass.length > 1000 && has(glass,
-      'html body.hud-mode #chat-panel {\n  border: 1px solid var(--hud-edge); border-radius: 12px;',
-      'backdrop-filter: blur(18px)',
-      "html body.hud-mode #chat-panel::before, html body.hud-mode #chat-panel::after { display: none; }",
-      'background: none; border: 0; border-bottom: 1px solid var(--hud-edge)'),
-      'the HUD is one 12px frosted sheet with a plain header over a hairline — no striped strip, no CRT corner brackets');
-    A.ok(/\.hud-ctl \.btn \{[^}]*min-height: 34px;[^}]*border-radius: 8px;/.test(glass) && /\.ph-controls \.btn \{[^}]*min-height: 36px;[^}]*border-radius: 8px;/.test(glass),
-      'the HUD keys are the Build Library glass key (8px, 34-36px tall), not the old 3px chip');
-    A.ok(/#hud-activity \.ph-card \{[^}]*border-radius: 10px;/.test(glass) && glass.includes('.ph-agent::before') && glass.includes('var(--hud-lamp)'),
-      'each piece of work is a 10px glass card with a housed status lamp');
-    A.ok(!/font(-size)?: 1[0-3]px/.test(glass), 'nothing in the new glass reads under 14px');
-    A.ok(glass.includes(':is(#chat-status, #chat-elapsed) { display: none !important; }'), 'the HUD header never squeezes its keys out of the window');
+    // Andrew 11-28: the HUD wears the station's own look. COMMS is VECTOR's already (the classes on <html>); the HUD's own
+    // surfaces are dressed in VECTOR's recipes, VECTOR only, paint only
+    const at = css.indexOf('/* ==== THE SILVER DEVICE');
+    const dev = at > 0 ? css.slice(at) : '';
+    const rules = dev.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+\{[^{}]*\}/g) || [];
+    A.ok(rules.length > 50, 'the HUD\'s own surfaces are dressed in one section');
+    const selectors = rules.flatMap(r => r.slice(0, r.indexOf('{')).split(/,(?![^(]*\))/)).map(s => s.trim());
+    A.ok(selectors.every(s => s.startsWith('html.hud-mode') && s.includes(' body.vx:not(.vx-b) #screen-game ')),
+      'every rule of it is the HUD\'s and VECTOR\'s (body.vx:not(.vx-b)), so no other skin and no station surface is touched');
+    A.ok(!css.includes('THE NEW GLASS') && !css.includes('--hud-edge') && !css.includes('backdrop-filter'), 'the retired frosted sheet is gone: the HUD has no look of its own to fall out of date');
+    A.ok(/> \.hud-nav \{[^}]*background: var\(--vx-seat\); box-shadow: var\(--vx-seat-shadow\);/.test(dev)
+      && /> \.hud-nav > \.btn \{[^}]*background: var\(--vx-cap\); box-shadow: var\(--vx-cap-shadow\);/.test(dev)
+      && /> \.hud-nav > \.btn\.on \{[^}]*background: var\(--vx-cap-on\); box-shadow: var\(--vx-cap-on-shadow\);/.test(dev),
+      'the key bar is the rail head\'s seat and glossy caps, the place you are on pressed and lit');
+    A.ok(/\.hud-ctl > \.btn \{[^}]*height: 28px;[^}]*border-radius: 9px;[^}]*linear-gradient\(180deg, #f4f7fa 0/.test(dev) && dev.includes('.hud-ctl > .btn[aria-pressed="true"] {'),
+      'PIN and STATION are the dock key\'s chrome dome seated in the head\'s bay; PINNED is pressed and lit');
+    A.ok(/> #hud-activity \{[^}]*background: var\(--vx-lcd\); box-shadow: var\(--vx-lcd-shadow\);/.test(dev) && /#hud-activity \.ph-card \{[^}]*background: var\(--vx-pane\); box-shadow: var\(--vx-pane-shadow\);/.test(dev)
+      && /\.ph-controls textarea \{[^}]*background: var\(--vx-well\);/.test(dev),
+      'ACTIVITY is the transcript\'s own screen with a pane per piece of work, its field a well');
+    A.ok(/#hud-widget \{[^}]*background: var\(--vx-lcd\); box-shadow: var\(--vx-lcd-shadow\);/.test(dev), 'the agent cam\'s rows are a playlist screen under the picture');
+    A.ok(has(dev, 'html.hud-mode.hud-asking body.vx:not(.vx-b) #screen-game #chat-panel > h3::before {', '.hud-nav > .btn.hud-asks:not(.on) {', '#hud-activity .ph-card[data-state="ask"] {',
+      '#hud-widget .hud-wrow[data-state="ask"] { box-shadow: inset 3px 0 0 var(--gold, #e9c46a); }', '.hud-sum[data-tone="ask"] {'),
+      'whatever waits on the Commander is gold everywhere the HUD shows it: the head lamp, the readout, ACTIVITY\'s key, the card, the row');
+    A.ok(dev.includes('#hud-widget .hud-wrow.on:not(:only-child):not([data-state="ask"]) {') && dev.includes('#hud-widget .hud-wrow[data-state="ask"].on:not(:only-child) {'),
+      'a watched row that needs you keeps its gold (VECTOR section 19 keeps an asking track off the lit band)');
+    A.ok(dev.includes('#chat-panel > h3 #comms-title > .comms-session { flex: 1 1 auto; }') && dev.includes('h3::after { width: calc(8ch + 63px); }'),
+      'the head readout takes the room the keys leave, and ACTIVITY\'s name key is sized to its word as COMMS\'s is');
+    A.ok(!/font(-size)?: 1[0-3]px/.test(dev), 'nothing the HUD dresses reads under 14px');
+    A.ok(css.includes(':is(#chat-status, #chat-elapsed) { display: none !important; }'), 'the HUD header never squeezes its keys out of the window');
     A.ok(js.includes("el('button', 'btn', 'AGENT CAM')") && !js.includes("'btn', 'SMALL')"), 'the key that shrinks the HUD says where it goes: AGENT CAM (Andrew 09-30: not SMALL)');
+    // a round trip through the HUD (a window folded to a 400px panel and back) brings the crew rail back at the width the
+    // Commander chose, never the narrow one the panel forced (seen 11-28: 307px came back at 232)
+    const lr = read('frontend/app/leftrail.js');
+    const onResize = /window\.addEventListener\('resize', \(\) => \{\n([\s\S]*?)\n  \}\);/.exec(lr);
+    A.ok(!!onResize, 'the crew rail re-clamps on resize');
+    if (onResize) {
+      const run = (saved, cur) => {
+        const got = [];
+        new Function('localStorage', 'getComputedStyle', 'game', 'WKEY', 'applyW', onResize[1])(
+          { getItem: k => (k === 'starnet.crewrail.w' ? saved : null) }, () => ({ getPropertyValue: () => cur }), {}, 'starnet.crewrail.w', w => got.push(w));
+        return got;
+      };
+      A.eq(run('307', '232px'), [307], 'the rail comes back at the Commander\'s saved width once the window widens again');
+      A.eq(run(null, '280px'), [280], 'a rail nobody sized re-clamps where it is');
+    }
   }
   const side = readSidecarSource();
   A.ok(has(side, "source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }", 'if (r.internal) row.internal = true;') && has(js, 'r.internal || workerRuns.has'),

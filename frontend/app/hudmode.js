@@ -18,7 +18,15 @@
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
        GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
      · a failing poll says so; before the first answer lands the feed claims nothing.
-   Everything is event/interval driven; the HUD adds no animation loop of its own. */
+   Everything is event/interval driven; the HUD adds no animation loop of its own.
+
+   THE HUD WEARS THE STATION'S OWN LOOK (Andrew 2026-11-28: "outdated and doesnt fit with the new style … quite annoying to
+   navigate"). Its classes (hud-mode, hud-view-*, hud-folded, hud-asking) live on <html>, never on <body>: the station's look
+   sheets (vector.css, pipglass.css, crew-glass.css, cabinet-clean.css) gate every rule on body:not(.hud-mode), so a class on
+   <html> leaves them all reaching the HUD, and COMMS in the HUD is the station's COMMS. The phone layout (phone.css) is the one
+   sheet that must never reach it: it gates on html:not(.hud-mode). One key bar names the HUD's three places — AGENT CAM ·
+   ACTIVITY · CHAT, the lit key is where you are — in the same spot in every panel view, under the head that holds PIN and
+   STATION. */
 'use strict';
 
 (function (root, factory) {
@@ -149,7 +157,15 @@
       if (live.has(id)) continue;
       if (r.confirmed || now - r.seenAt > START_GRACE_MS) feed.runs.delete(id);
     }
-    feed.prompts = new Set((Array.isArray(snap.prompts) ? snap.prompts : []).map(p => p && String(p.runId)).filter(Boolean));
+    // A delegated worker's approval is filed under its LEAD's run (runId) and names the worker's own run (workerRunId): both
+    // wait on the Commander, so the worker's card and its widget row read NEEDS YOUR OK, never "Working" (seen 11-28: two
+    // crew held on a file write read "Working" in the HUD while COMMS said "2 need you")
+    feed.prompts = new Set();
+    for (const p of (Array.isArray(snap.prompts) ? snap.prompts : [])) {
+      if (!p) continue;
+      if (p.runId) feed.prompts.add(String(p.runId));
+      if (p.workerRunId) feed.prompts.add(String(p.workerRunId));
+    }
     feed.queues = new Map();
     for (const q of (Array.isArray(snap.queues) ? snap.queues : [])) {
       if (q && q.agentId && (q.depth | 0) > 0) feed.queues.set(String(q.agentId), q.depth | 0);
@@ -484,6 +500,8 @@
 
   const now = () => Date.now();
   const $ = id => (doc ? doc.getElementById(id) : null);
+  // the HUD's classes sit on <html> (see the header): the station's look sheets gate on body:not(.hud-mode)
+  const hudClass = () => doc.documentElement.classList;
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const setText = (n, v) => { const t = String(v == null ? '' : v); if (n.textContent !== t) n.textContent = t; };
 
@@ -848,37 +866,70 @@
     const list = el('div', 'ph-activity');
     section.append(notice, empty, list);
     panel.insertBefore(section, log);
-    // the HUD's hands live in the COMMS header, where the project feed keeps its CREW / ACTIVITY switch
+    // The HUD's hands, in the same place in every panel view (Andrew 11-28: "quite annoying to navigate" — the one view key
+    // used to flip between CHAT and ACTIVITY, so its spot did the opposite thing in each view, and four keys beside the title
+    // ran over it in a 400px window). The head keeps the window's own keys, PIN and STATION; under it one key bar names the
+    // HUD's three places, and the lit key is where you are.
     const ctl = el('span', 'ph-actions hud-ctl');
-    const view = el('button', 'btn'); view.type = 'button'; view.id = 'hud-view';
-    const small = el('button', 'btn', 'AGENT CAM'); small.type = 'button'; small.id = 'hud-small';
-    small.title = 'Shrink the HUD to the agent cam';
     const pin = el('button', 'btn', 'PIN'); pin.type = 'button'; pin.id = 'hud-pin'; pin.hidden = true;
     const exitBtn = el('button', 'btn', 'STATION'); exitBtn.type = 'button'; exitBtn.id = 'hud-exit';
     exitBtn.title = 'Back to the full station';
-    ctl.append(view, small, pin, exitBtn);
+    ctl.append(pin, exitBtn);
     const right = h3.querySelector('.h3-right') || h3;
     right.appendChild(ctl);
-    view.addEventListener('click', () => setView(S.view === 'activity' ? 'chat' : 'activity'));
+    const nav = el('div', 'hud-nav'); nav.id = 'hud-nav';
+    nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'HUD views');
+    const small = el('button', 'btn', 'AGENT CAM'); small.type = 'button'; small.id = 'hud-small';
+    small.title = 'Shrink the HUD to the agent cam';
+    const actKey = el('button', 'btn', 'ACTIVITY'); actKey.type = 'button'; actKey.id = 'hud-to-activity';
+    actKey.title = 'See all the work on the station';
+    const chatKey = el('button', 'btn', 'CHAT'); chatKey.type = 'button'; chatKey.id = 'hud-to-chat';
+    chatKey.title = 'Open the conversation';
+    nav.append(small, actKey, chatKey);
+    panel.insertBefore(nav, h3.nextSibling);
     small.addEventListener('click', () => setView('widget'));
+    actKey.addEventListener('click', () => setView('activity'));
+    chatKey.addEventListener('click', () => setView('chat'));
     pin.addEventListener('click', () => setPinned(!S.pinned));
     exitBtn.addEventListener('click', () => exit());
-    S.els = { panel, h3, section, notice, empty, list, ctl, view, pin, exit: exitBtn, title: $('comms-title') };
+    S.els = { panel, h3, section, notice, empty, list, ctl, nav, small, actKey, chatKey, pin, exit: exitBtn, title: $('comms-title') };
     return S.els;
   }
 
   function syncButtons() {
     if (!S.els) return;
-    const act = S.view === 'activity';
     const items = S.lastItems || [];
     const busy = items.filter(x => x.state === 'live' || x.state === 'ask').length;
-    setText(S.els.view, act ? 'CHAT' : ('ACTIVITY' + (busy ? ' · ' + busy : '')));
-    S.els.view.title = act ? 'Open the conversation' : 'See all the work on the station';
-    S.els.view.setAttribute('aria-pressed', 'false');
+    setText(S.els.actKey, 'ACTIVITY' + (busy ? ' · ' + busy : ''));
+    // something waits on the Commander: the ACTIVITY key says so in gold from every view
+    S.els.actKey.classList.toggle('hud-asks', items.some(x => x.state === 'ask'));
+    for (const [key, place] of [[S.els.small, 'widget'], [S.els.actKey, 'activity'], [S.els.chatKey, 'chat']]) {
+      const here = S.view === place;
+      key.classList.toggle('on', here);
+      key.setAttribute('aria-pressed', String(here));
+    }
     S.els.pin.hidden = !S.desktop;
     setText(S.els.pin, S.pinned ? 'PINNED' : 'PIN');
     S.els.pin.setAttribute('aria-pressed', String(S.pinned));
     S.els.pin.title = S.pinned ? 'Pinned above other windows' : 'Keep the HUD above other windows';
+  }
+
+  /* ACTIVITY names the panel the way COMMS does — the place on the head's key, its live readout beside it (the summary: what
+     needs you, what works) — so the head reads the same in both views. The ▮ the old title led with is not a VT323 glyph
+     (it drew as a fat fallback box). */
+  function paintActivityTitle(sum) {
+    const t = S.els && S.els.title; if (!t) return;
+    const words = ' · ' + sum.text;
+    let s = t.querySelector(':scope > .hud-sum');
+    const head = t.firstChild;
+    if (!s || !head || head.nodeType !== 3 || head.nodeValue !== 'ACTIVITY' || head.nextSibling !== s) {
+      t.textContent = 'ACTIVITY';
+      s = el('span', 'comms-session hud-sum');
+      t.appendChild(s);
+    }
+    setText(s, words);
+    s.dataset.tone = sum.tone;
+    t.setAttribute('data-tip', 'All the work on the station: ' + sum.text);
   }
 
   function render() {
@@ -887,8 +938,8 @@
     const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, agents: roster(), streams: streams(), now: t });
     S.lastItems = items;
     const sum = feedSummary(items, S.feed, S.histOk);
-    doc.body.classList.toggle('hud-asking', sum.tone === 'ask');
-    if (S.view === 'activity' && S.els.title) setText(S.els.title, '▮ ACTIVITY');
+    hudClass().toggle('hud-asking', sum.tone === 'ask');
+    if (S.view === 'activity') paintActivityTitle(sum);
     setText(S.els.notice, sum.text === 'NO LINK' ? 'The station is not answering. What is shown may be out of date.' : '');
     S.els.empty.hidden = items.length > 0 || S.feed.snapOk == null;
     const have = new Map(S.cards);
@@ -983,16 +1034,17 @@
 
   function applyView() {
     const act = S.view === 'activity', small = S.view === 'widget';
-    doc.body.classList.toggle('hud-view-activity', act);
-    doc.body.classList.toggle('hud-view-widget', small);
-    doc.body.classList.toggle('hud-folded', act || small);
+    const c = hudClass();
+    c.toggle('hud-view-activity', act);
+    c.toggle('hud-view-widget', small);
+    c.toggle('hud-folded', act || small);
     // the world renders only while the widget shows it: ACTIVITY and CHAT cost no GPU
     if (small) worldStart(true); else { worldStop(); S.followId = ''; }
     if (S.els && S.els.title) {
       if (act) { if (S.titleWas == null) S.titleWas = S.els.title.textContent; }
       else if (S.titleWas != null) {
         S.els.title.textContent = S.titleWas; S.titleWas = null;
-        // ORG P26: the session may have changed under ▮ ACTIVITY — the one title writer repaints the open session's name
+        // ORG P26: the session may have changed under ACTIVITY — the one title writer repaints the open session's name
         S.els.title.removeAttribute('data-session');
         if (typeof Chat !== 'undefined' && Chat.paintTitle) Chat.paintTitle();
       }
@@ -1029,7 +1081,7 @@
     S.desktop = !!tauriCore(root);
     S.active = true;
     bindBus();
-    doc.body.classList.add('hud-mode');
+    hudClass().add('hud-mode');
     applyView();
     // the COMMS header is the HUD's drag handle. The title is 'deep': since org P26 it holds the session name in a child
     // <span class=comms-session>, and Tauri's bare attribute drags only when the press lands on the element ITSELF — so a
@@ -1070,7 +1122,7 @@
         S.pollT = S.histT = S.tickT = S.histSoon = 0;
         S.view = 'chat'; applyView();
         stopWidgetFrames();
-        doc.body.classList.remove('hud-mode', 'hud-folded', 'hud-view-activity', 'hud-view-widget', 'hud-asking');
+        hudClass().remove('hud-mode', 'hud-folded', 'hud-view-activity', 'hud-view-widget', 'hud-asking');
         if (S.els) {
           S.els.h3.removeAttribute('data-tauri-drag-region');
           if (S.els.title) S.els.title.removeAttribute('data-tauri-drag-region');
