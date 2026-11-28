@@ -3,6 +3,11 @@
 Thirty-six props the approved 160 sheet never had. They were added for the dense-station standard: rooms whose walls,
 floor and tables are all dressed.
 
+Eight more were added on 2026-11-28: low back-wall cabinets (coffee and serving counters, record and aquarium cabinets,
+a plant bookcase, a locker pair, a drawer counter) and a brass wall sconce, copied from Codex's painted target cafe and lounge, low enough to stand
+under a window hung on the wall above them. Their originals were 20 image pixels per world pixel, halved for this folder
+and given a 6 px clear margin.
+
 ## What is here
 
 - `sources/<id>.png`: one authored image per prop, true alpha, at about 10 image pixels per world pixel (14 for the three

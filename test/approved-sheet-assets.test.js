@@ -25,6 +25,6 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
    }
   }
  }
- assert.equal(additions.records.length,36,'catalogue additions (2026-11-24), one authored image each');
- assert.equal(views,220);console.log('approved-sheet-assets: PASS 196 props, 220 views, '+retained+' exact source RGBA pixels; immutable master, complete facings and unchanged footprints');
+ assert.equal(additions.records.length,44,'catalogue additions (2026-11-24, + 7 back-wall cabinets and a wall sconce 2026-11-28), one authored image each');
+ assert.equal(views,228);console.log('approved-sheet-assets: PASS 204 props, 228 views, '+retained+' exact source RGBA pixels; immutable master, complete facings and unchanged footprints');
 })().catch(e=>{console.error(e);process.exitCode=1;});

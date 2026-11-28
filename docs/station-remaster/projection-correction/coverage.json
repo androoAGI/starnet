@@ -1,6 +1,6 @@
 {
   "status": "candidate; visual owner acceptance separate",
-  "totalProps": 196,
+  "totalProps": 204,
   "revisedViewCount": 178,
   "revisedProps": [
     "airlock",
@@ -166,7 +166,9 @@
   ],
   "unchangedAcceptedProps": [],
   "remainingProps": [
+    "aquarium_cabinet",
     "cable_reel",
+    "coffee_counter",
     "control_pedestal",
     "cot",
     "decal_arrow",
@@ -175,6 +177,7 @@
     "decal_power",
     "decal_wrench",
     "desk_monitor",
+    "drawer_counter",
     "dumbbell_rack",
     "exercise_bike",
     "floor_grate",
@@ -187,13 +190,17 @@
     "grow_tower",
     "hydro_bed",
     "lathe",
+    "locker_pair",
     "medbed",
+    "media_cabinet",
     "microscope",
     "microscope_bench",
     "monitor_stand",
     "orrery",
     "parts_shelf",
+    "plant_bookcase",
     "robot_arm",
+    "serve_counter",
     "shower_pod",
     "specimen_shelf",
     "squat_rack",
@@ -201,6 +208,7 @@
     "treadmill",
     "tree_planter",
     "vial_rack",
-    "viewport"
+    "viewport",
+    "wall_sconce"
   ]
 }

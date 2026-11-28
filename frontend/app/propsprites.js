@@ -10770,6 +10770,15 @@ const PropSprites = (() => {
   F.microscope = additionDesk;
   F.vial_rack = additionDesk;
   F.desk_monitor = additionDesk;
+  /* back-wall cabinets (2026-11-28): copied from the target cafe and lounge, low enough to stand under a hung window */
+  F.coffee_counter = additionBody(14);
+  F.serve_counter = additionBody(14);
+  F.media_cabinet = additionBody(14);
+  F.aquarium_cabinet = additionBody(14);
+  F.plant_bookcase = additionBody(30);
+  F.locker_pair = additionBody(30);
+  F.drawer_counter = additionBody(12);
+  F.wall_sconce = additionPlate;
 
   /* ============ CATALOG — every placeable prop ============
      id        — F key (the draw fn) AND the model's prop.t
@@ -11112,6 +11121,15 @@ const PropSprites = (() => {
     { id: "microscope", label: "MICROSCOPE", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
     { id: "vial_rack", label: "VIAL RACK", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
     { id: "desk_monitor", label: "DESK MONITOR", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
+    /* BACK-WALL CABINETS (2026-11-28): low counters and cases that stand against the back wall under the hung windows. Decoration only. */
+    { id: "coffee_counter", label: "COFFEE COUNTER", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "serve_counter", label: "SERVING COUNTER", cat: "lounge", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "media_cabinet", label: "RECORD CABINET", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "aquarium_cabinet", label: "AQUARIUM CABINET", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "plant_bookcase", label: "PLANT BOOKCASE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "locker_pair", label: "LOCKER PAIR", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "drawer_counter", label: "DRAWER COUNTER", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "wall_sconce", label: "WALL SCONCE", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
   ];
   const BY_ID = {};
   // The wider industrial art occupies three real tiles; picking, placement and
@@ -11909,7 +11927,7 @@ const PropSprites = (() => {
     gigs_thumbwall: { c: [255, 150, 200], r: 20, a: 0.08, m: 'screen', y: 0.35 }, pub_mailpod: { c: AMBER_RGB, r: 16, a: 0.06, m: 'steady', y: 0.4 },
     treasury_token_furnace: { c: [255, 130, 50], r: 26, a: 0.16, m: 'fire', y: 0.45 }, goldcrate: { c: [255, 214, 120], r: 14, a: 0.06, m: 'steady', y: 0.4 },
     gigs_servercart: { c: [120, 255, 180], r: 14, a: 0.08, m: 'screen', y: 0.4 }, bridge_relaystack: { c: [120, 200, 255], r: 20, a: 0.10, m: 'screen', y: 0.3 },
-    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
+    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, wall_sconce: { c: WARM_RGB, r: 30, a: 0.20, m: 'steady', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
   };
   /* the light a placed prop emits THIS frame, or null. `work` is the same lit flag `draw` receives. The
      modulation is deterministic on `now` + the prop's position, so two identical screens never flicker in

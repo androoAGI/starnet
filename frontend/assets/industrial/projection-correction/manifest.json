@@ -5691,6 +5691,174 @@
           "exposure": 1
         }
       }
+    },
+    "coffee_counter": {
+      "views": {
+        "s": {
+          "image": "coffee_counter.png",
+          "sourceWidth": 360,
+          "sourceHeight": 239,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.9,
+            "width": 36,
+            "height": 23.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "serve_counter": {
+      "views": {
+        "s": {
+          "image": "serve_counter.png",
+          "sourceWidth": 480,
+          "sourceHeight": 297,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 48,
+            "height": 29.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "media_cabinet": {
+      "views": {
+        "s": {
+          "image": "media_cabinet.png",
+          "sourceWidth": 360,
+          "sourceHeight": 232,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.2,
+            "width": 36,
+            "height": 23.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "aquarium_cabinet": {
+      "views": {
+        "s": {
+          "image": "aquarium_cabinet.png",
+          "sourceWidth": 360,
+          "sourceHeight": 303,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.3,
+            "width": 36,
+            "height": 30.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "plant_bookcase": {
+      "views": {
+        "s": {
+          "image": "plant_bookcase.png",
+          "sourceWidth": 240,
+          "sourceHeight": 392,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -27.2,
+            "width": 24,
+            "height": 39.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "locker_pair": {
+      "views": {
+        "s": {
+          "image": "locker_pair.png",
+          "sourceWidth": 240,
+          "sourceHeight": 369,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.9,
+            "width": 24,
+            "height": 36.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "drawer_counter": {
+      "views": {
+        "s": {
+          "image": "drawer_counter.png",
+          "sourceWidth": 360,
+          "sourceHeight": 223,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.3,
+            "width": 36,
+            "height": 22.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "wall_sconce": {
+      "views": {
+        "s": {
+          "image": "wall_sconce.png",
+          "sourceWidth": 80,
+          "sourceHeight": 111,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 0.9,
+            "width": 8,
+            "height": 11.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   },
   "revisedViews": [

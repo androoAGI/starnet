@@ -1,10 +1,10 @@
 {
   "version": 1,
   "coordinateSpace": "full-export-normalized",
-  "catalogTypes": 196,
-  "views": 220,
+  "catalogTypes": 204,
+  "views": 228,
   "effectTypes": 88,
-  "quietTypes": 108,
+  "quietTypes": 116,
   "records": [
     {
       "id": "industrial_locker",
@@ -2591,7 +2591,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10763",
+        "frontend/app/propsprites.js:10800",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2659,7 +2659,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10764",
+        "frontend/app/propsprites.js:10801",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2710,7 +2710,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10765",
+        "frontend/app/propsprites.js:10802",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2733,7 +2733,7 @@
       "sha256": "911d1ba2e047c25ccbd52c112c337691c048fdbd868a629a592cff03c0f46651",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10766",
+        "frontend/app/propsprites.js:10803",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8344,7 +8344,7 @@
       "sha256": "3b78b03fc0096bd25429554c48869271f99db56cbef4d5693ee58e0c727d0b45",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10735",
+        "frontend/app/propsprites.js:10763",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8362,7 +8362,7 @@
       "sha256": "9a9eb94b11bb9b0fc33a5a4efc3a88cec933412ab79b9bd31fe87ff6b465a53d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10736",
+        "frontend/app/propsprites.js:10764",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8380,7 +8380,7 @@
       "sha256": "347e631cc302420bc9e3d126c9e609b67d1ddf46579b12e32935b386706a6c00",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10737",
+        "frontend/app/propsprites.js:10765",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8398,7 +8398,7 @@
       "sha256": "fd7b865f2265bd281fa1162021ae008d9291da9a316aeb4ca9bc830d179ef2a8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10738",
+        "frontend/app/propsprites.js:10766",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8416,7 +8416,7 @@
       "sha256": "15571d7537c7ce107078afb8c16379d9e74a24c6a193f1e46f3a55822703e8f1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10739",
+        "frontend/app/propsprites.js:10767",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8434,7 +8434,7 @@
       "sha256": "e2f51ce537b72beb0f9d45978885dd3fd95142fda345656beeafc8ab93a6a970",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10740",
+        "frontend/app/propsprites.js:10768",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8452,7 +8452,7 @@
       "sha256": "51a9eb5a68964ef236eba14e5b1b7b3fb63f10bbc642bffd15d18c28769a861f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10741",
+        "frontend/app/propsprites.js:10769",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8470,7 +8470,7 @@
       "sha256": "1b36f75c80cd7c00739b48892fa623275c5f6541a66aed4988f61708ad340703",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10742",
+        "frontend/app/propsprites.js:10770",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8488,7 +8488,7 @@
       "sha256": "696a9ddd94041a931825d7487ef5a046a150c08222eadede97df1562602e0c37",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10743",
+        "frontend/app/propsprites.js:10771",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8506,7 +8506,151 @@
       "sha256": "077af9c157db58f05e47cd5b0973aa66915e5af258ac96c9d6425921b8617351",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10744",
+        "frontend/app/propsprites.js:10772",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "coffee_counter",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/coffee_counter.png",
+      "sourceWidth": 360,
+      "sourceHeight": 239,
+      "sha256": "d5cbdff00827a5754ed47d67beaa00bb02e175d9e586148b83a9709df5079466",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10774",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "serve_counter",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/serve_counter.png",
+      "sourceWidth": 480,
+      "sourceHeight": 297,
+      "sha256": "55e02462402819b988658548fb4efa88684001bf40fdf02c51e349e453e6ca38",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10775",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "media_cabinet",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/media_cabinet.png",
+      "sourceWidth": 360,
+      "sourceHeight": 232,
+      "sha256": "8b35c6db22d20e9adea2b232035c47cda0c2b460d2fbbddcbb6d830428519e59",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10776",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "aquarium_cabinet",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/aquarium_cabinet.png",
+      "sourceWidth": 360,
+      "sourceHeight": 303,
+      "sha256": "39392ecff1d71528567b2adb29781f25cd8e64b1c82140e3c166f5e3a4239a33",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10777",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "plant_bookcase",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/plant_bookcase.png",
+      "sourceWidth": 240,
+      "sourceHeight": 392,
+      "sha256": "246dc5c44867a3423b9b7cffede603518f752d2d8f2d3ec7d3a1934197eb6d4a",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10778",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "locker_pair",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/locker_pair.png",
+      "sourceWidth": 240,
+      "sourceHeight": 369,
+      "sha256": "195f23f0cabd0cb3afe2d3ea1cc0aa7a0de9e7936af0f83b3a22c74c86536144",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10779",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "drawer_counter",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/drawer_counter.png",
+      "sourceWidth": 360,
+      "sourceHeight": 223,
+      "sha256": "eb528af870e7fad2f37be7d7685bf111a789456b849930581d014adcd31e6f85",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10780",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "wall_sconce",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/wall_sconce.png",
+      "sourceWidth": 80,
+      "sourceHeight": 111,
+      "sha256": "66ba9f4e58fb651e019a986a4df25dd107912562d4c8422861565f3e826d20eb",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10781",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],

@@ -4892,6 +4892,182 @@
           }
         }
       }
+    },
+    "coffee_counter": {
+      "label": "COFFEE COUNTER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "coffee_counter",
+          "r": 0,
+          "image": "coffee_counter.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.9,
+            "width": 36,
+            "height": 23.9
+          }
+        }
+      }
+    },
+    "serve_counter": {
+      "label": "SERVING COUNTER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "serve_counter",
+          "r": 0,
+          "image": "serve_counter.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 48,
+            "height": 29.7
+          }
+        }
+      }
+    },
+    "media_cabinet": {
+      "label": "RECORD CABINET",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "media_cabinet",
+          "r": 0,
+          "image": "media_cabinet.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.2,
+            "width": 36,
+            "height": 23.2
+          }
+        }
+      }
+    },
+    "aquarium_cabinet": {
+      "label": "AQUARIUM CABINET",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "aquarium_cabinet",
+          "r": 0,
+          "image": "aquarium_cabinet.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.3,
+            "width": 36,
+            "height": 30.3
+          }
+        }
+      }
+    },
+    "plant_bookcase": {
+      "label": "PLANT BOOKCASE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plant_bookcase",
+          "r": 0,
+          "image": "plant_bookcase.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -27.2,
+            "width": 24,
+            "height": 39.2
+          }
+        }
+      }
+    },
+    "locker_pair": {
+      "label": "LOCKER PAIR",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "locker_pair",
+          "r": 0,
+          "image": "locker_pair.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.9,
+            "width": 24,
+            "height": 36.9
+          }
+        }
+      }
+    },
+    "drawer_counter": {
+      "label": "DRAWER COUNTER",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drawer_counter",
+          "r": 0,
+          "image": "drawer_counter.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.3,
+            "width": 36,
+            "height": 22.3
+          }
+        }
+      }
+    },
+    "wall_sconce": {
+      "label": "WALL SCONCE",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "wall_sconce",
+          "r": 0,
+          "image": "wall_sconce.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 0.9,
+            "width": 8,
+            "height": 11.1
+          }
+        }
+      }
     }
   }
 }

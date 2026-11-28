@@ -37,6 +37,14 @@
     { "id": "gas_cylinders", "label": "GAS CYLINDERS", "family": "storage", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 },
     { "id": "microscope", "label": "MICROSCOPE", "family": "lab", "w": 1, "h": 1, "width": 7, "x": 2.5, "base": 12, "top": true },
     { "id": "vial_rack", "label": "VIAL RACK", "family": "lab", "w": 1, "h": 1, "width": 8, "x": 2, "base": 12, "top": true },
-    { "id": "desk_monitor", "label": "DESK MONITOR", "family": "screens", "w": 1, "h": 1, "width": 10, "x": 1, "base": 12, "top": true }
+    { "id": "desk_monitor", "label": "DESK MONITOR", "family": "screens", "w": 1, "h": 1, "width": 10, "x": 1, "base": 12, "top": true },
+    { "id": "coffee_counter", "label": "COFFEE COUNTER", "family": "lounge", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "serve_counter", "label": "SERVING COUNTER", "family": "lounge", "w": 4, "h": 1, "width": 48, "x": 0, "base": 12 },
+    { "id": "media_cabinet", "label": "RECORD CABINET", "family": "lounge", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "aquarium_cabinet", "label": "AQUARIUM CABINET", "family": "lounge", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "plant_bookcase", "label": "PLANT BOOKCASE", "family": "storage", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
+    { "id": "locker_pair", "label": "LOCKER PAIR", "family": "storage", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
+    { "id": "drawer_counter", "label": "DRAWER COUNTER", "family": "storage", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "wall_sconce", "label": "WALL SCONCE", "family": "decor", "w": 1, "h": 1, "width": 8, "x": 2, "base": 12, "flat": true }
   ]
 }
