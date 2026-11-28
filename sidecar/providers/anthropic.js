@@ -151,12 +151,16 @@
        a bare host               the SDK form first (base + /v1), the base as written if that path is not there
        any other path            as written first (a gateway saved in this adapter's form), base + /v1 if that is not there
      The form that ANSWERED OK is kept for the process (rootFound), so a healthy endpoint pays nothing.
-     UNTIL A FORM HAS ANSWERED, ANY ANSWER THAT IS NOT THE API'S ASKS THE OTHER FORM ONCE (0.15.5 hunt), not only a 404. A
+     UNTIL A FORM HAS ANSWERED, AN ANSWER THAT IS NOT THE API'S ASKS THE OTHER FORM ONCE (0.15.5 hunt), not only a 404. A
      bare host that serves the API at its ROOT (the one bare-host form v0.15.4 worked with) may answer the unknown /v1 path
      with 401, 403, 405, a 5xx or a 200 page: asking the root only after a 404 failed every run and the key check there, a
-     401/403 as a rejected key. The other form is used, and kept, only if it answers as the API (apiAnswered). When neither
-     does, the FIRST answer stands (an unknown model is a 404 too), and a refusal from the form that was only tried is
-     never the verdict: a gateway with no model list that refuses unknown paths was read as a rejected key. */
+     401/403 as a rejected key. So dial() tells THE API ITSELF ANSWERED from SOMETHING IN FRONT OF IT ANSWERED:
+       a 2xx carrying JSON or an event stream (apiAnswered)       the API: used, and its form kept
+       a refusal in Anthropic's own error envelope, not a 404     the API: its answer is the verdict at once, the other
+         (apiRefused: a refused key, a rate limit, an overload)   form is never asked, and nothing is kept
+       anything else (a 404, a gateway's own refusal, a page)     not the API: the other form is asked, once
+     A 404 never says the API answered: the real API answers a wrong path AND an unknown model with a 404 not_found_error.
+     When neither form answers as the API, the FIRST answer stands and both URLs are named. */
   const VERSIONED_BASE = /\/v\d+[a-z0-9]*$/i;
   const BARE_HOST = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+$/i;
   const rootFound = new Map();   // base as configured -> the root that answered
@@ -170,6 +174,45 @@
     if (!res || !res.ok) return false;
     const type = (res.headers && typeof res.headers.get === 'function') ? String(res.headers.get('content-type') || '') : '';
     return !type || /json|event-stream/i.test(type);
+  }
+  /* THE API'S OWN REFUSAL: a non-2xx that is not a 404 and whose body is Anthropic's error envelope, { type: 'error',
+     error: { type } } with one of the types its API documents. The body is read from a COPY, so the answer the caller
+     will read is never consumed, and the read is bounded: in bytes (an envelope is a few hundred) and in time between
+     chunks (the idle watchdog); the caller's Stop ends the response's own stream, and is rethrown. A body that cannot
+     be copied, read or parsed, or that is longer than the bound, is not the API's. */
+  const API_ERROR_TYPES = ['authentication_error', 'permission_error', 'invalid_request_error', 'rate_limit_error', 'overloaded_error',
+    'api_error', 'request_too_large', 'billing_error', 'timeout_error'];
+  const API_ERROR_PEEK_BYTES = 16 * 1024, API_ERROR_PEEK_IDLE_MS = 5000;
+  async function apiRefused(res, signal, url) {
+    if (!res || res.ok || Number(res.status) === 404 || typeof res.clone !== 'function') return false;
+    let text = '';
+    try {
+      const copy = res.clone();
+      if (copy.body && typeof copy.body.getReader === 'function') {
+        const raw = copy.body.getReader();
+        const reader = timeouts.idleGuardedReader(raw, { url, idleMs: API_ERROR_PEEK_IDLE_MS });
+        const decoder = new TextDecoder();
+        for (let bytes = 0; ;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          bytes += (chunk.value && chunk.value.byteLength) || 0;
+          if (bytes > API_ERROR_PEEK_BYTES) {
+            // too long to be the envelope. The copy is one branch of a tee: its cancel settles only once the caller has
+            // read or dropped the answer itself, so it is started and never awaited.
+            Promise.resolve(raw.cancel()).catch(e => failNote('providers.anthropic.root.copy_cancel', e));
+            return false;
+          }
+          text += decoder.decode(chunk.value, { stream: true });
+        }
+        text += decoder.decode();
+      } else if (typeof copy.text === 'function') text = await copy.text();
+    } catch (e) {
+      if (isAbort(e, signal)) throw e;   // the caller's Stop (or its connect ceiling) is not an answer
+      return false;                      // a copy that cannot be made or read tells nothing: not the API's
+    }
+    let j = null;
+    try { j = JSON.parse(text); } catch (_) { return false; }   // a page, or a refusal in another shape
+    return !!(j && typeof j === 'object' && j.type === 'error' && j.error && API_ERROR_TYPES.indexOf(j.error.type) >= 0);
   }
   function headerBag(key, accept, betas) {
     const h = {
@@ -476,10 +519,15 @@
       askedOf.set(res, [first]);
       if (settled || roots.length < 2) return res;
       if (apiAnswered(res)) { rootFound.set(baseUrl, roots[0]); return res; }
+      const signal = init && init.signal;
+      // the API itself refused here (a refused key, a rate limit): that is the answer, and the other form is never asked
+      if (await apiRefused(res, signal, first)) return res;
       const second = roots[1] + suffix;
       const other = await doFetch(second, init);
       // the first form did not answer as the API: the other form is the root only if IT does
       if (apiAnswered(other)) { askedOf.set(other, [first, second]); rootFound.set(baseUrl, roots[1]); drop(res); return other; }
+      // ...and when the API is there and refuses, its refusal is the verdict (only a 2xx settles a root)
+      if (await apiRefused(other, signal, second)) { askedOf.set(other, [first, second]); drop(res); return other; }
       // neither did: the first answer stands, and the check names both URLs it asked
       drop(other); askedOf.set(res, [first, second]);
       if (res.ok) rootFound.set(baseUrl, roots[0]);   // a 2xx is kept, as it always was
