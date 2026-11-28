@@ -47,7 +47,16 @@ const Chat = (() => {
   const stopSource = new Map();   // wsId -> 'esc' | 'you': HOW the Commander stopped it (the card names it); consumed with `interrupted`
                                    // whether work resumes automatically or stops for explicit review.
   const recoveryClaims = new Set();       // source run ids already being recovered by this page
-  const recoveryNotices = new Set();      // review-required run ids already explained on this page
+  const recoveryNotices = new Set();      // review-required run ids already explained on this page, and the interrupted continuations the Commander LEFT on it
+  /* THE CONTINUE / LEAVE IT OFFER STAYS UNTIL IT IS ANSWERED (audit 11-28). Drawing it used to add the run to
+     recoveryNotices, so the two choices were gone for the rest of the page's life the first time anything took them off
+     the screen: a switch to another conversation (load() empties COMMS), a Continue whose preparation failed, or the
+     repaint that follows a conversation's history read (reconcileServerHistory: a read that took a few seconds landed
+     after the offer was drawn and took it away, on every open and every reload). Nothing marks the run at draw now, and
+     the offer is drawn after that read. This holds the choice row that is on screen (run id -> row), for one purpose: a
+     second recovery pass over the same open conversation does not repeat the question. A row that has left the page is
+     drawn again; only an answer settles it (Leave it: recoveryNotices + localStorage; Continue: recoveryClaims). */
+  const recoveryOffers = new Map();
   let reconnectTimer = 0;          // the single reconnect health-probe poll (armed only while interruptedStreams is non-empty)
   const queued = new Map();        // TYPE-AHEAD: wsId -> [text | { text, atts },…] follow-ups typed while the stream was busy; auto-sent in order as it frees (a message queued with photos keeps them: qText/qAtts)
   const crewJoining = new Set();   // wsIds whose crew are joining after a run: nothing in their queue goes until they have
@@ -733,6 +742,12 @@ const Chat = (() => {
     if (calls.length) ask(0);
   }
 
+  /* WHO PAYS FOR A RETRY (audit 11-28). The Continue / Leave it line said "Each retry is billed by your model provider"
+     on every route, a local Ollama and a sign-in plan included. A bill is named only on a route KNOWN to bill per call,
+     by the station's own payer rule (sidecar/billing-class.js) read off the page's provider registry: a sign-in plan or a
+     local model is unmetered, and Claude Code's payer is known only once a call reports it. The route is the one this
+     conversation's next request goes out on (Harness.getProv, set when its agent is focused). Every other line, and a
+     route the page cannot name, says what a retry does and claims no charge. */
   async function recoverSafeRun(ws, announce) {
     if (!ws || !ws.id || Channels.isBusy(ws.id) || typeof Harness === 'undefined'
       || !Harness.runRecoveries || !Harness.prepareAutomaticRecovery) return 'deferred';
@@ -759,14 +774,23 @@ const Chat = (() => {
     // newest first (owned is sorted so): a newer run that needs review is never hidden behind an older run's offer
     const newerReview = again && owned.find(r => r.operationalState === 'needs_review' && (+r.startedAt || 0) > (+again.startedAt || 0));
     if (again && !newerReview) {
-      if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId)) {
-        recoveryNotices.add(again.runId);
-        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. Each retry is billed by your model provider. Continue it once more?', true);
-        choices([
+      // the open's history read repaints COMMS when it lands: the offer is drawn after it, never under it (see recoveryOffers)
+      const reading = announce && typeof historyLoads !== 'undefined' && historyLoads.get(ws);
+      if (reading && reading.promise) { await Promise.resolve(reading.promise).catch(() => {}); if (Channels.isBusy(ws.id)) return 'deferred'; }
+      const shown = recoveryOffers.get(again.runId);   // its choices, while they are on screen
+      if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId) && !(shown && shown.isConnected)) {
+        // who pays for a retry: see WHO PAYS above (a bill is named only on a route known to bill per call)
+        const reg = typeof SK !== 'undefined' && SK && SK.providers && SK.providers.registry;
+        const route = (reg && reg.getProviderProfile && Harness.getProv) ? reg.getProviderProfile(Harness.getProv()) : null;
+        const billed = !!route && !route.unmetered && route.adapter !== 'claude-cli';
+        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. ' + (billed ? 'Each retry is billed by your model provider.' : 'Each retry sends the whole conversation to your model again.') + ' Continue it once more?', true);
+        const offer = () => recoveryOffers.set(again.runId, choices([
           { label: 'Continue', value: 'continue' },
           { label: 'Leave it', value: 'leave', quiet: true }
         ], async picked => {
+          recoveryOffers.delete(again.runId);
           if (picked && picked.value === 'leave') {
+            recoveryNotices.add(again.runId);   // the answer, not the drawing, is what this page remembers
             try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('starnet.recoveryLeft.v1', JSON.stringify(left.concat(again.runId).slice(-50))); } catch (_) { /* this page still remembers it */ }
             return;
           }
@@ -774,11 +798,17 @@ const Chat = (() => {
           recoveryClaims.add(again.runId);
           let recovery;
           try { recovery = await Harness.prepareAutomaticRecovery(again, { commanderAsked: true }); }
-          catch (_) { recoveryClaims.delete(again.runId); toolLine('the continuation could not be prepared. Nothing was sent; use Try again.', true); return; }
+          catch (_) {
+            // nothing was sent, nothing was decided: both choices go back under the line that says so
+            recoveryClaims.delete(again.runId);
+            if (isActiveWs(ws)) { toolLine('the continuation could not be prepared. Nothing was sent; choose Continue to try again.', true); offer(); }
+            return;
+          }
           if (!isActiveWs(ws) || Channels.isBusy(ws.id)) { recoveryClaims.delete(again.runId); return; }
           toolLine('continuing from the last durable step.');
           await send(String(again.userTitle || 'Continue the interrupted task.'), { retry: true, recoveryResume: true, recovery });
-        });
+        }));
+        offer();
       }
       return 'asked';
     }

@@ -536,6 +536,7 @@ test/run-journal.test.js
 test/run-recovery-continuation.test.js
 test/run-recovery-ui.test.js
 test/recovery-ask-again.test.js
+test/recovery-offer-stays.test.js
 test/cli-payer.test.js
 test/run-journal.loop.test.js
 test/longhaul-retention.test.js
