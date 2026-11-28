@@ -62,13 +62,24 @@ A.ok(/createElement\('div'\)[\s\S]{0,80}scrim\.id = 'crew-scrim'/.test(left), 'l
 const ui = raw('frontend/app/stationui.js');
 const src = (/function autoTextScale\(\) \{[\s\S]*?\n  \}/.exec(ui) || [])[0];
 A.ok(!!src, 'stationui.js keeps autoTextScale');
-const auto = (w, h, inner) => {
+// a phone's own pointer is a finger (no hover, coarse); a laptop's is a mouse or a pad, whatever its screen size
+const FINGER = q => ({ matches: /\(hover:\s*none\)/.test(q) && /\(pointer:\s*coarse\)/.test(q) });
+const MOUSE = () => ({ matches: false });
+const auto = (w, h, inner, matchMedia) => {
   const win = { screen: { width: w, height: h }, innerWidth: inner || w };
+  if (matchMedia !== null) win.matchMedia = matchMedia || MOUSE;
   return new Function('window', src + '\nreturn autoTextScale();')(win);
 };
-A.eq(auto(412, 915), 100, 'a 412x915 phone upright stays at 100');
-A.eq(auto(915, 412), 100, 'and on its side');
-A.eq(auto(390, 844), 100, 'an iPhone stays at 100');
+A.eq(auto(412, 915, 0, FINGER), 100, 'a 412x915 phone upright stays at 100');
+A.eq(auto(915, 412, 0, FINGER), 100, 'and on its side');
+A.eq(auto(390, 844, 0, FINGER), 100, 'an iPhone stays at 100');
+// A SMALL LAPTOP SCREEN IS NOT A PHONE (regression hunt 2026-11-28): the short side alone dropped these from 115 to 100
+A.eq(auto(960, 540), 115, '1080p at 200% scaling (960x540) is a laptop: it keeps the 115 it had in 0.15.4');
+A.eq(auto(911, 512), 115, 'so does 1366x768 at 150%');
+A.eq(auto(1024, 576), 115, 'and 720p at 125%');
+A.eq(auto(853, 533), 115, 'and 1280x800 at 150%');
+A.eq(auto(960, 540, 0, null), 115, 'an engine with no matchMedia is never taken for a phone');
+A.eq(auto(1280, 800, 0, FINGER), 115, 'a tablet (short side 600 or more) keeps the laptop steps, as before');
 A.eq(auto(1366, 768), 115, 'a 1366x768 laptop still reads at 115');
 A.eq(auto(1600, 900), 110, 'a 1600x900 laptop at 110');
 A.eq(auto(1920, 1080), 100, 'a 1080p desk at 100');

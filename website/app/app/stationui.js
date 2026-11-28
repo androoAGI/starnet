@@ -175,10 +175,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // at ≥1920. Long edge guards portrait/rotated displays. Honest: the chip shows the resolved %.
   // A PHONE is not a small laptop: its CSS px are already sized for a hand-held screen, so AUTO stays at 100 there.
   // Measured 2026-11-26: a 412x915 phone resolved to 115% and its whole station inflated past the glass.
+  // A SMALL LAPTOP SCREEN IS NOT A PHONE EITHER (regression hunt 2026-11-28): the short side alone also caught 1080p at
+  // 200% scaling (960x540), 1366x768 at 150% and 720p at 125%, and their text shrank from 115% to 100% with no setting
+  // changed. A phone is a small screen whose own pointer is a finger: no hover, coarse. A laptop's is a mouse or pad.
   function autoTextScale() {
     const scr = window.screen || {};
     const sw = Number(scr.width) || 0, sh = Number(scr.height) || 0;
-    if (sw && sh && Math.min(sw, sh) < 600) return 100;
+    let finger = false;
+    try { finger = typeof window.matchMedia === 'function' && !!window.matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (_) { finger = false; }
+    if (sw && sh && Math.min(sw, sh) < 600 && finger) return 100;
     const long = Math.max(sw, sh) || window.innerWidth || 1920;
     return long <= 1470 ? 115 : long <= 1740 ? 110 : 100;
   }
