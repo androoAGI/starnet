@@ -9105,6 +9105,8 @@ const Chat = (() => {
   function enqueue(text, atts, afterRun) {
     if (!activeWs) return;
     const id = activeWs.id;
+    // a prepared hand-off (prefill's handedAsk) waits for its OWN run, as a /queue entry does: handed to the run working now, it would never be bound to its quest
+    if (!afterRun && activeWs.handedAsk && String(text || '').indexOf(activeWs.handedAsk.ask) >= 0) afterRun = true;
     const arr = queued.get(id) || []; arr.push(afterRun ? { text: text || '', atts: (atts || []).slice(), afterRun: true } : atts && atts.length ? { text: text || '', atts: atts.slice() } : text); queued.set(id, arr);
     renderQueued();
     steerQueued(id);
@@ -11578,7 +11580,7 @@ const Chat = (() => {
     // provenance SPINE: WHICH recipe launched this run (null for everything else). Rides RUN_META (so rateWork can
     // attribute the verdict to the recipe) and the /api/run body (so the durable run row carries it).
     const recipeId = (opts && opts.recipeId != null && String(opts.recipeId).trim()) ? String(opts.recipeId).slice(0, 60) : null;
-    const questId = (opts && opts.questId != null && String(opts.questId).trim()) ? String(opts.questId).slice(0, 80) : null;   // quest plan Phase 4: a handed quest
+    let questId = (opts && opts.questId != null && String(opts.questId).trim()) ? String(opts.questId).slice(0, 80) : null;   // quest plan Phase 4: a handed quest
     // GOAL LOOP: is THIS turn a loop-driven continuation (kickGoal) rather than a real user message? A real user
     // message mid-loop PREEMPTS the loop; a continuation is judged and may fire the next one. Captured here so the
     // teardown routes correctly even if the active loop is paused/cleared mid-run.
@@ -11601,6 +11603,9 @@ const Chat = (() => {
     const routedTaskReply = pending && typeof TaskIntent !== 'undefined' && TaskIntent.routeReply ? TaskIntent.routeReply(text) : null;
     const taskAction = (opts && opts.taskAction) || (routedTaskReply && routedTaskReply.action) || '';
     if (Channels.isBusy(ws.id)) return;   // one run per stream — but OTHER streams may be running concurrently
+    // a hand-off PREPARED while COMMS was busy (prefill's handedAsk), sent now from ITS session and still holding the prepared ask: this run is the quest's
+    if (!questId && !retry && !goalContinuation && ws.handedAsk && String(text == null ? '' : text).indexOf(ws.handedAsk.ask) >= 0) questId = ws.handedAsk.questId;
+    if (questId && ws.handedAsk) ws.handedAsk = null;   // taken (or the quest was handed over directly): no later message of this session inherits it
     const starterId = !retry && !goalContinuation && typeof StarterStore !== 'undefined' ? StarterStore.claimDraft(ws.id, text) : null;
     if (typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(ws.id)) Workstreams.setConnectorHandoff(ws.id, null);
     warmChat();   // D1 WARMTH: sending to the focused stream is real engagement — keep the chat-stare alive
@@ -12387,9 +12392,16 @@ const Chat = (() => {
   function echoUser(text) { addUser(text); }
   // scaffold the COMMS input with a starter the Commander finishes typing (the awakening's open CONTEXT
   // question uses this so a chip seeds "what i'm building: …" instead of committing a half-empty answer).
-  function prefill(t) {
+  /* A PREPARED HAND-OFF KEEPS ITS QUEST (release audit 2026-11-28). HAND TO with COMMS busy only prepares the ask, and it used
+     to be plain text: sent later, its run was not bound to the quest, so the quest never showed the work or got its report.
+     prefill(text, { questId }) notes on THAT session which quest the prepared text belongs to (handedAsk: on the live
+     session record, never saved — the historyRef idiom). send() binds the run that starts from that session with that text
+     still in it; an unrelated later message, or the same words from another session, binds nothing. Typed while the session
+     is still busy, it waits for its own run (enqueue). */
+  function prefill(t, opts) {
     if (!input) return;
     const add = String(t == null ? '' : t);
+    if (opts && opts.questId != null && activeWs && add.trim()) Object.defineProperty(activeWs, 'handedAsk', { value: { questId: String(opts.questId).slice(0, 80), ask: add.trim() }, writable: true, configurable: true, enumerable: false });
     const cur = input.value;
     // APPEND, never replace: tapping a 2nd facet chip must not wipe what the 1st started (or what the Commander
     // already typed). Separate with "; " unless the line already ends on a separator or is empty.
