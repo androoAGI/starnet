@@ -517,13 +517,18 @@ const IndustrialTextures = (() => {
      CPU, not a chain of GPU half steps: Graphite ignores imageSmoothingQuality (high, medium and low drew identically on
      Edge 158), and its 2:1 steps brightened a test lamp grid by 11%, so only the CPU gives every backend the same
      picture. The desk art is already read once for its glass (workstationScreen), so its reduction costs no extra GPU
-     read; another picture is read once per drawn size. ART_DENSITY is world.js MAXZ, so the closest zoom still meets a
-     texel per device pixel; a context denser than that, or a source already within 1.5x, draws the source as before.
+     read; another picture is read once per drawn size. The dimmed glass copy and each screen-sweep frame are built from
+     pixels in memory: those pixels are lent to the copy's first reduction and then let go, never held beside the copy
+     (held, one occupied desk's 16 sweep frames kept ~28 MB more than 0.15.4 on Edge 158). ART_DENSITY is world.js MAXZ,
+     so the closest zoom still meets a texel per device pixel; a context denser than that, or a source already within
+     1.5x, draws the source as before.
      Reductions are derived art: restoreMaterials drops them with the pictures they came from, a lost one drops itself,
      and _dbgLoseMaterials wipes them with every other derived canvas. */
   const ART_DENSITY = 6, REDUCED_MAX = 256;
   const reduced = new Map();   // key -> reduced canvas, least recently drawn first
-  const artIds = new WeakMap(), knownPixels = new WeakMap(), unreadable = new WeakSet();
+  // knownPixels: pixels this module holds anyway (the desk art, kept as its glass scan's `original`), read for every size;
+  // oncePixels: pixels a canvas was just filled from (the glass copy, a sweep frame), used by its first reduction, then dropped
+  const artIds = new WeakMap(), knownPixels = new WeakMap(), oncePixels = new WeakMap(), unreadable = new WeakSet();
   let nextArtId = 1;
   // how much of output cell k ([start + k*step, start + (k+1)*step)) each source cell 0..limit-1 covers, normalised per cell
   function coverage(start, step, n, limit) {
@@ -573,8 +578,8 @@ const IndustrialTextures = (() => {
   // the source pixels under (sx,sy,sw,sh): pixels this module already holds (the desk art it scanned for glass, the glass and
   // sweep copies it built), else one read of that rect of the source canvas; null when the source cannot be read
   function pixelsFor(im, sx, sy, sw, sh) {
-    const known = knownPixels.get(im);
-    if (known) return { px: known, ox: 0, oy: 0 };
+    const known = knownPixels.get(im) || oncePixels.get(im);
+    if (known) { oncePixels.delete(im); return { px: known, ox: 0, oy: 0 }; }
     if (unreadable.has(im) || !im.getContext) return null;
     const x0 = Math.max(0, Math.floor(sx)), y0 = Math.max(0, Math.floor(sy));
     const x1 = Math.min(im.width, Math.ceil(sx + sw)), y1 = Math.min(im.height, Math.ceil(sy + sh));
@@ -663,7 +668,7 @@ const IndustrialTextures = (() => {
       const pixel = i / 4, x = pixel % im.width, y = Math.floor(pixel / im.width);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    og.putImageData(dim, 0, 0); knownPixels.set(off, dim);
+    og.putImageData(dim, 0, 0); oncePixels.set(off, dim);
     const value = { off, x: x0, y: y0, w: x1-x0+1, h: y1-y0+1, frames: new Map(), original };
     workstationScreens.set(fit.name, value); return value;
   }
@@ -683,7 +688,7 @@ const IndustrialTextures = (() => {
       const i = (y*screen.w+x)*4;
       d[i]=115; d[i+1]=235; d[i+2]=244; d[i+3]=Math.round(Math.min(1,cyan/100)*beam*125);
     }
-    g.putImageData(patch,0,0); knownPixels.set(cv,patch); screen.frames.set(phase,cv); return cv;
+    g.putImageData(patch,0,0); oncePixels.set(cv,patch); screen.frames.set(phase,cv); return cv;
   }
   /* STILL READOUT (world.js STILL VERDICT, 2026-10-21): when the last workstation drawn next changes on the clock, read by
      PropSprites (workstationNext): the occupied screen's sweep steps every 175 ms, so its next phase edge is due; a vacant,

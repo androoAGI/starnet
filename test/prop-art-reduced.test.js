@@ -27,7 +27,10 @@ function paintArt(c, name) {
   g.putImageData(im, 0, 0);
 }
 async function load(search = '') {
-  let made = 0;
+  let made = 0, reads = 0;
+  // canvases the module makes count their pixel reads (getImageData): a copy that still holds its pixels never reads itself
+  // (the test's own pixel checks read through __rawRead and are not counted)
+  const counted = c => { const get = c.getContext.bind(c); c.getContext = (...a) => { const g = get(...a); if (g && !g.__counted) { const read = g.getImageData.bind(g); g.getImageData = (...b) => { reads++; return read(...b); }; g.__rawRead = read; g.__counted = true; } return g; }; return c; };
   class Image {
     constructor() {
       const c = Canvas.createCanvas(16, 16);
@@ -40,10 +43,10 @@ async function load(search = '') {
     }
   }
   const scope = { module: { exports: {} }, URLSearchParams, location: { search }, Image, queueMicrotask,
-    document: { documentElement: { dataset: {} }, createElement() { made++; return Canvas.createCanvas(1, 1); } } };
+    document: { documentElement: { dataset: {} }, createElement() { made++; return counted(Canvas.createCanvas(1, 1)); } } };
   vm.runInNewContext(source, scope, { filename: 'industrialtextures.js' });
   const api = scope.module.exports; await api.ready;
-  return { api, made: () => made };
+  return { api, made: () => made, reads: () => reads };
 }
 // a stage context whose drawImage calls are recorded: { im, args }
 function stage(scale = 3.293, panX = .37, panY = .61) {
@@ -56,12 +59,13 @@ const rect = call => call.args.slice(-4);   // the destination rect, in world px
 const density = call => Math.max(call.im.width / rect(call)[2], call.im.height / rect(call)[3]);
 // a reduction is exactly ART_DENSITY (6) x its drawn world size, rounded to whole pixels
 const reducedTo6 = call => { const r = rect(call); return call.im.width === Math.max(1, Math.round(r[2] * 6)) && call.im.height === Math.max(1, Math.round(r[3] * 6)); };
-const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+const rawRead = (c, x, y, w, h) => { const g = c.getContext('2d'); return (g.__rawRead || g.getImageData.bind(g))(x, y, w, h); };
+const pixels = c => rawRead(c, 0, 0, c.width, c.height).data;
 const luma = c => { const d = pixels(c); let s = 0, a = 0; for (let i = 0; i < d.length; i += 4) { s += (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) * d[i + 3]; a += d[i + 3]; } return a ? s / a : 0; };
-const opaqueAt = (c, fx, fy) => c.getContext('2d').getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data[3] > 0;
+const opaqueAt = (c, fx, fy) => rawRead(c, Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data[3] > 0;
 
 (async () => {
-  const { api, made } = await load();
+  const { api, made, reads } = await load();
   ok(api.enabled(), 'the synthetic pack loads');
 
   // 1. the default 2x1 agent desk: body and screen sweep are drawn from reductions, never the 768 px source
@@ -107,6 +111,20 @@ const opaqueAt = (c, fx, fy) => c.getContext('2d').getImageData(Math.floor(c.wid
   equal(s3.calls.length, 1, 'vacant desk: one body draw');
   ok(s3.calls[0].im !== body.im && reducedTo6(s3.calls[0]), 'the vacant (glass off) body is a separate reduction');
   equal(rect(s3.calls[0]), rect(body), 'vacant and occupied bodies share one footprint rect');
+  // the glass copy and each sweep frame lend the pixels they were filled from to their FIRST reduction only (held, one
+  // occupied desk's 16 sweep frames kept ~28 MB on Edge 158): a second drawn size of the same desk picture reads the
+  // copies themselves and gets the same picture
+  equal(reads(), 1, 'one pixel read so far, the desk art\'s own glass scan (as in 0.15.4): its reduction and the first reductions of the glass copy and the sweep frame read nothing more');
+  const s3b = stage();
+  api.workstation(s3b.g, 20, 30, 26, 13, 's', { occupied: false });
+  equal(reads(), 2, 'a second size of the glass copy reads the copy once: its lent pixels were let go');
+  api.workstation(s3b.g, 20, 30, 26, 13, 's', { occupied: true, work: true, now: 1000 });
+  equal(reads(), 3, 'a second size of the sweep frame reads the frame once: its lent pixels were let go (the desk art itself is held anyway and read from memory)');
+  const [off2, , sweep2] = s3b.calls;
+  ok(reducedTo6(off2) && off2.im !== s3.calls[0].im, 'a second desk size gets its own reduction of the glass copy');
+  ok(Math.abs(luma(off2.im) - luma(s3.calls[0].im)) / luma(s3.calls[0].im) < .01, 'read from the copy itself, it is the same glass-off picture');
+  ok(reducedTo6(sweep2) && sweep2.im !== sweep.im, 'a second desk size gets its own reduction of the sweep frame');
+  ok(Math.abs(luma(sweep2.im) - luma(sweep.im)) / luma(sweep.im) < .01 && opaqueAt(sweep2.im, .5, .5) === opaqueAt(sweep.im, .5, .5), 'read from the frame itself, it is the same sweep');
 
   // 5. the rest of the family: other desk views, chairs, command furniture, crate
   const family = [
