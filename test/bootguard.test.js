@@ -363,6 +363,7 @@ function retryable(t, opts) {
     opts = opts || {};
     const g = allGlobals();
     (opts.missing || []).forEach(n => { delete g[n]; });
+    Object.assign(g, opts.globals || {});   // 13: what else the page has (localStorage, Harness.api)
     const calls = [];
     if (opts.shell !== false) {
       g.__TAURI__ = { core: { invoke(cmd, args) {
@@ -627,6 +628,105 @@ function retryable(t, opts) {
     A.eq(unhandled, 0, 'none of this leaves an unhandled rejection');
     A.ok(!/fetch\s*\(/.test(SRC.slice(SRC.indexOf('CARRY ON, REMEMBERED'), SRC.indexOf('function copyText('))), 'the version is read through Harness.api, never a raw fetch of its own');
     A.ok(!/\?\.|\?\?/.test(SRC.slice(SRC.indexOf('CARRY ON, REMEMBERED'), SRC.indexOf('function copyText('))), 'and the code that remembers parses on the engines it is for (no ?. or ??)');
+  }
+  /* ---- 13. "EVERY PART LOADED" IS THE PAGE'S OWN SCRIPT ACCOUNTING (header 6; the second audit of 0.15.5, 2026-11-28). The
+     banner for an engine below the floor said "every part of StarNet loaded" and kept CONTINUE ANYWAY whenever the critical
+     set was there and no script failed to load. A station script that THREW while loading, or showed no load event, leaves
+     both true (11: boot check DEGRADED, the station is not taken away), so the banner made a claim the page's own
+     accounting contradicted, and the kept choice hid the banner on every later launch of a station with a part missing.
+     Held here, on index.html's own script list (page(), as in 11) with the engine of 12:
+       a. it says every part loaded only when the accounting says every station script ran;
+       b. with a script that did not run it says how many are confirmed, names a throw, still offers CONTINUE ANYWAY (the
+          station ran there in 0.15.4, with no banner), and the press keeps NOTHING: the banner is back at the next launch;
+       c. a choice kept on a clean boot does not skip the banner of a later boot where a script did not run, and that boot
+          leaves the kept choice as it is (the clean launch after it is quiet again);
+       d. every script ran: the banner, CONTINUE ANYWAY and the kept choice are exactly 12's;
+       e. a critical module that did not run, or a script that failed to load: no CONTINUE ANYWAY, as before. ---- */
+  {
+    const KEY = 'starnet.bootguard.continue', SHOWMODAL = 'HTMLDialogElement.prototype.showModal';
+    const OLD = 'delete HTMLDialogElement.prototype.showModal;';
+    const EVERY = 'every part of StarNet loaded', AGAIN = 'this screen will show again next time';
+    const memory = init => { const m = new Map(Object.entries(init || {})); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: k => { m.delete(k); }, map: m }; };
+    const held = store => { const raw = store.map.get(KEY); try { return raw === undefined ? null : JSON.parse(raw); } catch (_) { return raw; } };
+    const settle = () => new Promise(r => setTimeout(r, 15));
+    const confirmed = n => 'only ' + n + ' of ' + PAGE.length + ' parts of StarNet are confirmed to have loaded';
+    // one launch of the real page over `store`, on a station that names 0.15.5; o: page()'s own options (throws, noLoad, fails, missing, before)
+    function launch(store, o) {
+      const asked = [];
+      const t = page(Object.assign({ before: OLD, shell: false, globals: { localStorage: store, Harness: { api: { get: p => { asked.push(p); return Promise.resolve({ app: '0.15.5' }); } } } } }, o));
+      const buttons = el => { const out = []; if (el) (function walk(x) { if (x.tagName === 'BUTTON') out.push(x); x.children.forEach(walk); })(el); return out; };
+      const go = () => buttons(t.banner()).find(x => /bgf-continue/.test(x.className)) || null;
+      const press = () => { const b = t.banner(), btn = go(); if (!b || !btn) return false; b.remove = () => { t.body.children.splice(t.body.children.indexOf(b), 1); }; btn.onclick(); return true; };
+      return Object.assign(t, { asked, go, press, shown: () => !!t.banner(), text: () => (t.banner() ? textOf(t.banner()) : '') });
+    }
+    const THREW = { throws: { 'app/workflowline.js': { kind: 'TypeError', line: 12 } } };
+    const kept = () => memory({ [KEY]: JSON.stringify({ v: '0.15.5', missing: SHOWMODAL }) });
+
+    // b. one optional script threw while loading (the audit's page: DEGRADED, one short of every script)
+    const store = memory();
+    const first = launch(store, THREW);
+    A.eq([V(first).verdict, V(first).ran, V(first).total, V(first).belowFloor], ['DEGRADED', PAGE.length - 1, PAGE.length, true], 'fixture: the old engine, one optional script threw while loading, the page counts one short');
+    A.ok(first.shown() && /NEEDS A NEWER WEB ENGINE/.test(first.text()), 'the banner is shown');
+    A.ok(!first.text().includes(EVERY), 'it does not say every part of StarNet loaded: ' + first.text().split('\n')[1]);
+    A.ok(first.text().includes(confirmed(PAGE.length - 1)) && first.text().includes('some of it may be missing'), 'it says how many of the page\'s parts are confirmed to have loaded');
+    A.ok(first.text().includes('script threw while loading — app/workflowline.js (TypeError at line 12)') && first.guard.report().includes((PAGE.length - 1) + ' of ' + PAGE.length + ' station scripts ran'), 'the script that threw is named, and the copied report carries the same count');
+    A.ok(!!first.go() && first.text().includes(AGAIN) && !first.text().includes('RELOAD'), 'CONTINUE ANYWAY is still offered (the critical set ran), and the banner says it will show again');
+    A.ok(first.press() && !first.shown(), 'CONTINUE ANYWAY takes the banner away for this launch');
+    await settle();
+    A.eq([held(store), first.asked.length], [null, 0], 'and keeps nothing: no stored choice, the station is not asked its version');
+    const second = launch(store, THREW);
+    A.ok(second.shown() && second.text().includes(confirmed(PAGE.length - 1)) && !!second.go(), 'the next launch with the same script missing shows the banner again');
+
+    // ...a script with no load event (no evidence it ran), and a page whose script list cannot be read
+    const quiet = launch(memory(), { noLoad: ['app/recipes.js'] });
+    A.ok(quiet.shown() && !quiet.text().includes(EVERY) && quiet.text().includes(confirmed(PAGE.length - 1)) && !!quiet.go(), 'a script with no load event: not "every part", the confirmed count, CONTINUE ANYWAY');
+    const quietStore = memory(), quietTwo = launch(quietStore, { noLoad: ['app/recipes.js'] });
+    quietTwo.press(); await settle();
+    A.eq(held(quietStore), null, 'and its CONTINUE ANYWAY keeps nothing');
+    const noList = launch(memory(), Object.assign({ listThrows: true }, THREW));
+    A.ok(noList.shown() && !noList.text().includes(EVERY) && noList.text().includes('1 part(s) of StarNet did not load') && noList.text().includes(AGAIN), 'without a script list to count against, it says how many did not load, never "every part"');
+
+    // a. EVERY station script in turn: the banner never says every part loaded while the accounting names a script that did not run
+    const wrong = [];
+    for (const file of STATION) {
+      const s = memory(), t = launch(s, { throws: { [file]: { kind: 'SyntaxError', line: 7 } } });
+      const txt = t.text();
+      const ok = V(t).verdict === 'DEGRADED' && t.shown() && !txt.includes(EVERY) && txt.includes(confirmed(PAGE.length - 1)) && !!t.go() && t.press() && held(s) === null;
+      if (!ok) wrong.push(file + ' → ' + V(t).verdict + ' ' + (txt.split('\n')[1] || '(no banner)').slice(-150));
+    }
+    await settle();
+    A.eq(wrong, [], 'for every one of the ' + STATION.length + ' station scripts that throws while loading on the old engine: the confirmed count, never "every part", and a CONTINUE ANYWAY that keeps nothing');
+
+    // c. a choice kept on a clean boot, then a launch where a script threw: the banner, and the kept choice untouched
+    const earlier = kept();
+    const later = launch(earlier, THREW);
+    await settle();
+    A.ok(later.shown() && later.text().includes(confirmed(PAGE.length - 1)) && !later.text().includes(EVERY) && !!later.go(), 'a choice kept on a clean boot does not skip the banner of a boot where a script did not run');
+    A.eq([held(earlier), later.asked.length], [{ v: '0.15.5', missing: SHOWMODAL }, 0], 'that boot neither reads the station for the kept choice nor changes it');
+    later.press(); await settle();
+    A.eq(held(earlier), { v: '0.15.5', missing: SHOWMODAL }, 'nor does its CONTINUE ANYWAY');
+    const clean = launch(earlier); await settle();
+    A.eq([V(clean).verdict, clean.shown()], ['passed', false], 'and the clean launch after it is quiet again, as chosen');
+
+    // d. every script ran: 12's behaviour, unchanged, on the real page's script list
+    const fresh = memory();
+    const whole = launch(fresh);
+    A.eq([V(whole).verdict, V(whole).ran], ['passed', PAGE.length], 'fixture: the old engine ran every station script');
+    A.ok(whole.shown() && whole.text().includes(EVERY + ', so you can carry on: most of it works') && !whole.text().includes('confirmed') && !whole.text().includes(AGAIN) && !!whole.go(), 'every script ran: the banner says every part loaded, with CONTINUE ANYWAY, as before');
+    A.ok(whole.press() && !whole.shown(), 'CONTINUE ANYWAY takes it away');
+    await settle();
+    A.eq([held(fresh), whole.asked], [{ v: '0.15.5', missing: SHOWMODAL }, ['/api/version']], 'and the choice is kept, with the engine\'s missing API and the StarNet version, as before');
+    const after = launch(fresh); await settle();
+    A.eq(after.shown(), false, 'the next launch is quiet, as before');
+
+    // e. a critical module that did not run, and a script that failed to load: no way past, whatever was chosen before
+    const critical = launch(kept(), { throws: { 'app/topbar.js': { kind: 'TypeError', line: 3 } }, missing: ['Topbar'] });
+    A.ok(critical.shown() && !critical.go() && !critical.text().includes(EVERY) && !critical.text().includes('you can carry on') && critical.text().includes('Topbar — app/topbar.js'), 'a critical script that threw: the banner names it, with no CONTINUE ANYWAY and no word about carrying on');
+    const blocked = launch(kept(), { fails: ['app/recipes.js'] });
+    A.ok(blocked.shown() && !blocked.go() && !blocked.text().includes(EVERY) && blocked.text().includes('script did not load — app/recipes.js'), 'a script that failed to load: no CONTINUE ANYWAY, as before');
+    // ...and an engine at the floor is never shown any of it (11: DEGRADED, no banner)
+    const modern = launch(kept(), Object.assign({ before: '' }, THREW));
+    A.eq([V(modern).verdict, modern.shown()], ['DEGRADED', false], 'an engine at the floor with the same script missing still gets no banner');
   }
   A.report('bootguard');
 })();
