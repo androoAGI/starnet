@@ -421,9 +421,14 @@
     try { if (typeof SFX === 'object' && SFX.close) SFX.close(); } catch (_) {}
   });
 
-  // a shrinking window (or a widened COMMS) can leave a stored width too wide — re-clamp
+  // a shrinking window (or a widened COMMS) can leave a stored width too wide — re-clamp. The width to come back to is
+  // the Commander's SAVED one: re-clamping the current width left a window that narrowed and widened again with the rail
+  // stuck at its narrowest (seen 2026-11-28: a round trip through HUD MODE, which folds the window to a 400px panel,
+  // brought a 307px rail back at 232)
   window.addEventListener('resize', () => {
-    const cur = parseInt(getComputedStyle(game).getPropertyValue('--crew-w'), 10);
+    let saved = 0;
+    try { saved = parseInt(localStorage.getItem(WKEY), 10) || 0; } catch (_) {}
+    const cur = saved || parseInt(getComputedStyle(game).getPropertyValue('--crew-w'), 10);
     if (cur) applyW(cur);
   });
 
