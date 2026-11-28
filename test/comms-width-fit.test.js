@@ -174,9 +174,13 @@ const xFor = (innerWidth, w) => innerWidth - PAD - w;
   A.eq(s.over(), 0, 'the rail coming back does not push COMMS past the right edge');
   A.eq(s.chat(), 1008, 'COMMS gives the rail its room back');
   A.eq(s.saved(), 1239, 'and the chosen width is not rewritten by that');
+  // a rail change only ever brings COMMS back inside: it never widens it (the window growing does that)
   s.rail(true);
-  A.eq(s.chat(), 1239, 'hidden again, the chosen width comes back');
+  A.eq(s.chat(), 1008, 'the rail hidden again does not widen COMMS by itself');
   A.eq(s.over(), 0, 'still inside the window');
+  s.resize(1280);
+  A.eq(s.chat(), 1239, 'the next fit of the window gives the chosen width back, now that there is room');
+  A.eq(s.over(), 0, 'inside the window');
 }
 
 // 9. the crew seam dragged wider beside a COMMS that fills its room (32px past the edge on the candidate)
@@ -188,7 +192,20 @@ const xFor = (innerWidth, w) => innerWidth - PAD - w;
   A.eq(s.over(), 0, 'a wider rail does not push COMMS past the right edge');
   A.eq(s.chat(), 1008, 'COMMS gives up exactly what the rail took');
   s.crewTo(200);
-  A.eq(s.chat(), 1040, 'and takes it back when the rail narrows');
+  A.eq(s.chat(), 1008, 'a rail that narrows again does not widen COMMS by itself');
+}
+
+// 9b. a window that shrinks beside a WIDE rail keeps the strip of station 0.15.4 kept: the window fits COMMS beside
+//     the rail as it stands (373), the rail then gives way to its designed width, and COMMS does not grow into the gap
+{
+  const s = station({ innerWidth: 1920, saved: 1166, crew: 373 });
+  s.show();
+  A.eq(s.chat(), 1166, 'maximized beside a 373 rail the chosen width fits');
+  s.resize(1280);
+  A.eq(s.chat(), 867, 'the smaller window fits COMMS beside the rail it has');
+  s.crewTo(232);
+  A.eq(s.chat(), 867, 'the rail giving way does not hand its room to COMMS');
+  A.eq(s.over(), 0, 'and nothing is past the right edge');
 }
 
 // 10. the window shrinks while the seam is held (the candidate left 169px past the edge and SAVED it; 0.15.4 fitted)

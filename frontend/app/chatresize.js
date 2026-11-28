@@ -81,10 +81,17 @@
   // THE CREW RAIL MOVES THE STAGE'S LEFT EDGE TOO (regression hunt 2026-11-28, the same family as the report above).
   // Shown again after COMMS was widened with the rail hidden, or dragged wider beside a full COMMS, the rail pushed
   // COMMS up to 199px past the right edge until the window was resized: nothing but a window resize ever asked for a
-  // fit, and a stage that stays swallowed (0 wide) tells its own observer nothing. The rail's box changing is a reason
-  // to fit, exactly like the window's; hidden again, the chosen width comes back.
+  // fit, and a stage that stays swallowed (0 wide) tells its own observer nothing. So the rail's box changing holds
+  // COMMS inside the window. It only ever brings COMMS back in: it never widens it toward the chosen width (the window
+  // growing does that). Widening here took the strip of station a shrinking window leaves beside a wide rail, which
+  // 0.15.4 kept (measured in the page: COMMS 867 and a 141px stage, against 1008 and none).
   const rail = document.getElementById('left');
-  if (rail && typeof ResizeObserver === 'function') new ResizeObserver(() => refit()).observe(rail);
+  const holdInside = () => {
+    if (game.classList.contains('comms-expanded')) return;
+    const cur = parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10);
+    if (cur) apply(cur);
+  };
+  if (rail && typeof ResizeObserver === 'function') new ResizeObserver(holdInside).observe(rail);
 
   // restore a saved width (re-clamped to the current window)
   try { const s = parseInt(localStorage.getItem(KEY), 10); if (s) { wanted = s; apply(s); } } catch (_) {}
