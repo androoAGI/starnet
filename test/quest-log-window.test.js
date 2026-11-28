@@ -293,6 +293,15 @@ A.ok(rendered.includes('id="q-view-completed"'), 'completed quests remain access
 buttons['[data-quest-view]'][4].click();
 A.ok(/q-setup-done[^]*Station setup done \(1\)[^]*Recruit a specialist/.test(rendered), 'Phase 6: finished setup keeps its own TROPHIES fold, moved not dropped');
 A.ok(rendered.includes('No trophies yet'), 'no goal step done yet reads honestly');
+// release audit 2026-11-28: a finished ABOUT YOU quest is not station setup. It was filed under "Station setup done";
+// it keeps its own fold, named as the open list names it.
+questRows[1].status = 'done';
+ctx.buildQuests(body);
+{ const fold = label => { const at = rendered.indexOf('<summary>' + label); return at < 0 ? '' : rendered.slice(at, rendered.indexOf('</details>', at)); };
+  A.ok(/^<summary>Station setup done \(1\)<\/summary>/.test(fold('Station setup done')) && fold('Station setup done').includes('Recruit a specialist') && !fold('Station setup done').includes('Your &lt;tools&gt;'),
+    'the setup fold holds finished station setup only, and counts only that');
+  A.ok(/^<summary>About you done \(1\)<\/summary>/.test(fold('About you done')) && fold('About you done').includes('Your &lt;tools&gt;') && !fold('About you done').includes('Recruit a specialist'),
+    'a finished About you quest sits in its own fold, moved not dropped'); }
 buttons['[data-quest-view]'][1].click();
 delete body.dataset.questCategory;
 questRows = [];

@@ -12349,10 +12349,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       })())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
       + pane('completed', 'q-journal-history', () => {
-        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own fold below (moved, never dropped).
-        const won = done.filter(categories[0][2]), setup = done.filter(q => !categories[0][2](q));
+        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own folds below (moved, never dropped).
+        // Each fold is named as its open list is (audit 11-28: finished About you quests sat under "Station setup done").
+        const won = done.filter(categories[0][2]), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
+        const doneFold = (label, rows) => rows.length ? '<details class="q-setup-done"><summary>' + label + ' (' + rows.length + ')</summary><div class="gx-tros q-grid q-done">' + rows.map(tro).join('') + '</div></details>' : '';
         return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
-          + (setup.length ? '<details class="q-setup-done"><summary>Station setup done (' + setup.length + ')</summary><div class="gx-tros q-grid q-done">' + setup.map(tro).join('') + '</div></details>' : '')
+          + doneFold('Station setup done', setup) + doneFold('About you done', about)
           + journeyChaptersHtml();
       })
       + '</div>';
