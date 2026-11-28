@@ -296,6 +296,7 @@ test/cli.e2e.test.js
 test/observer.e2e.test.js
 test/cli-agent-routes.e2e.test.js
 test/cli-connect-routes.e2e.test.js
+test/cli-connect-start-screen.e2e.test.js
 test/cli-usage-routes.e2e.test.js
 test/usage-receipts.e2e.test.js
 test/cli-station.e2e.test.js

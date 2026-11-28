@@ -6966,6 +6966,18 @@ function pageListening() {
   for (const r of ssePages) if (r.destroyed || r.writableEnded) ssePages.delete(r);
   return ssePages.size > 0;
 }
+/* A PAGE ON A START SCREEN (gh#203). The station view joins this feed only once it opens (world.js connectChannelBridge,
+   inside World.init), so a desktop window still on its boot screen, or on RESUME asking "Enter your key to continue", had
+   no listener here and the terminal's /connect was refused with "open StarNet" while StarNet was open. Such a page now
+   holds a feed of its own, signed in with ?stage=start, that takes only provider.key (frontend/app/stationcommands.js
+   startFeed). It is counted for /connect alone (keyPageListening), never by pageListening(): every other verb needs the
+   station view — its crew, its sessions — and a start screen cannot answer for them. */
+const sseStartPages = new Set();
+function keyPageListening() {
+  if (pageListening()) return true;
+  for (const r of sseStartPages) if (r.destroyed || r.writableEnded) sseStartPages.delete(r);
+  return sseStartPages.size > 0;
+}
 // THE LIVE FEED (GET /api/observe, sidecar/observer.js): every non-internal run's events + its approvals, for a watching
 // terminal. Its own hub — the page never subscribes here, so nothing the page already receives is counted twice.
 const observer = require('./observer.js').makeObserver({ redact, epoch: crypto.randomUUID() });
@@ -16022,10 +16034,13 @@ function handleChannelEvents(req, res) {
   try { res.write('retry: 3000\n\n'); } catch (_) {}        // EventSource auto-reconnects after 3s if dropped
   // the header token passed the gate → a Node client; otherwise the gate passed on an SSE ticket → a page (ssePages)
   const isPage = !stationTokenOk(req);
+  const query = new URL(req.url, 'http://localhost').searchParams;
+  // a page still on a start screen (gh#203, ?stage=start): it takes only provider.key, so only /connect counts it
+  const startOnly = isPage && query.get('stage') === 'start';
   sse.add(res);
-  if (!sse.resume(res, req.headers['last-event-id'] || new URL(req.url, 'http://localhost').searchParams.get('cursor'))) return;
-  if (isPage) ssePages.add(res);
-  const done = () => { clearInterval(ka); sse.remove(res); ssePages.delete(res); };   // evict on disconnect — mirrors /api/run cleanup; idempotent
+  if (!sse.resume(res, req.headers['last-event-id'] || query.get('cursor'))) return;
+  if (startOnly) sseStartPages.add(res); else if (isPage) ssePages.add(res);
+  const done = () => { clearInterval(ka); sse.remove(res); ssePages.delete(res); sseStartPages.delete(res); };   // evict on disconnect — mirrors /api/run cleanup; idempotent
   // DATA (not an SSE comment): EventSource hides comments from JS, so the old `: ka` kept TCP open
   // while world.js truthfully aged the unobservable link to LINK DOWN. The hub emits an empty JSON
   // MessageEvent through its normal dead/backpressured-client bounds; world.js refreshes freshness
@@ -18833,7 +18848,8 @@ function providerLabelOf(id) { const p = getProviderProfile(id); return (p && p.
 
 /* POST /api/providers/connect { provider, key?, baseUrl? } — the terminal's /connect: a provider key typed in `starnet`
    saved where the APP keeps it, through the app's own ＋ ADD KEY path. The page owns provider keys (the desktop window
-   writes the OS keychain; a browser page its own store and the station's copy), so with a page connected the PAGE does it:
+   writes the OS keychain; a browser page its own store and the station's copy), so with a page connected — the station
+   view, or a desktop window still on a start screen (boot, RESUME: keyPageListening, gh#203) — the PAGE does it:
    station.command provider.key carries only a one-time SLOT, the page collects the key from /api/providers/connect/take
    (token-gated like every /api/* call, single use, gone after 60 s) — the key never rides the event bus every page and
    listener hears — then proves it with a live call and keeps it (Harness.validateAndSetKey), exactly as the card does.
@@ -18852,7 +18868,8 @@ async function handleProviderConnect(req, res) {
   const baseUrl = String(body.baseUrl || '').trim().slice(0, 500);
   if (providerRequiresBaseUrl(id) && !baseUrl) return json(400, { ok: false, provider: id, error: 'a base URL is required' });
   if (providerRequiresKey(id) && !key) return json(400, { ok: false, provider: id, error: 'no key was given' });
-  if (!pageListening()) {
+  // a page on a start screen counts here (gh#203): the RESUME screen asking for a key is exactly when the terminal brings one
+  if (!keyPageListening()) {
     if (DESKTOP_SHELL) return json(409, { ok: false, provider: id, code: 'open-app', error: 'StarNet keeps keys in your OS keychain and its window is not loaded — open StarNet, then try again' });
     return json(409, { ok: false, provider: id, code: 'no-page' });
   }
