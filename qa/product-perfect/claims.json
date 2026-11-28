@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "97d5a424a24a75ce07822b9e10c3a56e8024fe6e",
+    "sourceCommit": "c0f61857395541265d488ac80e5548a0e43c40cb",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 963378,
-        "sha256": "3ecdb90dc89d76b8ec26c16e390edd128cac66fb0fb7b93c64117edd7f886a0b"
+        "bytes": 963424,
+        "sha256": "6ba37766dc38685154c24767729945029eb918c7f6ee7bbd5705f44e9c939ef5"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -603,8 +603,8 @@
       },
       {
         "path": "frontend/app/hudmode.js",
-        "bytes": 63789,
-        "sha256": "be73d4fa6b94b427fdccdb980c41598e287fe8f06798caba571bdea64455c731"
+        "bytes": 67018,
+        "sha256": "a7262b5687b1071c816ae47d8a39748512112174ba3d334b368692ebd73c0f83"
       },
       {
         "path": "frontend/app/industrialtextures.js",
@@ -658,8 +658,8 @@
       },
       {
         "path": "frontend/app/leftrail.js",
-        "bytes": 26063,
-        "sha256": "fb915d35697c220436f5e354e7fa6830104ee55567b327a0ea80743aeca27f17"
+        "bytes": 26480,
+        "sha256": "3a89c92b477750ff53ba1371a0554d78d90592b4a96ecec85382b716a2058717"
       },
       {
         "path": "frontend/app/legacymigrate.js",
@@ -1698,8 +1698,8 @@
       },
       {
         "path": "frontend/css/hudmode.css",
-        "bytes": 29295,
-        "sha256": "3d801f25fca9a9207386b5078ad8be96c902bd70eb5ddead8a6e504416817533"
+        "bytes": 32678,
+        "sha256": "e76b64bb250667f62004cc5e1bd3231175359c5da74e6427d068a7520ccc34a0"
       },
       {
         "path": "frontend/css/interface.css",
@@ -1753,8 +1753,8 @@
       },
       {
         "path": "frontend/css/phone.css",
-        "bytes": 16013,
-        "sha256": "d6fd7c443685f239c28663252c8736ccbdaa6d0eb84344cdcbc3a94c9305c023"
+        "bytes": 17652,
+        "sha256": "198bc97504bf5d84bf2f6aa29da83acf05dfc85676bcdae893f883c989b04ced"
       },
       {
         "path": "frontend/css/pipglass.css",
