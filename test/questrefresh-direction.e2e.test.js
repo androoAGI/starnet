@@ -6,7 +6,11 @@
 
      1. THE TYPED GOAL IS EVIDENCE. With the typed goal as the only thing the station knows, a quest the planner
         grounds in that goal is minted (it used to fail the grounding check: the check did not read the goal the
-        planner was shown). A quest that cites nothing the planner was shown is still rejected. */
+        planner was shown). A quest that cites nothing the planner was shown is still rejected.
+     2. CHANGE MY GOAL OVER AN EXISTING PLAN. A goal path is mirrored (the page's POST /api/goals) and a refresh has run
+        under it. The Commander types a different goal: that goal is what this refresh and every later one plans for
+        and what the status route reports, through the path being pushed again and through a restart; its quests are
+        not filed under the old path's step. A path the Commander focuses AFTERWARDS leads again. */
 'use strict';
 const http = require('node:http');
 const A = require('./_assert.js');
@@ -40,11 +44,11 @@ function startPlanner() {
     server.listen(0, '127.0.0.1', () => { planner.server = server; planner.base = 'http://127.0.0.1:' + server.address().port + '/api/v1'; resolve(planner); });
   });
 }
-// the goal line the planner was shown: the Commander's own words, or the goal path's note
+// the goal line the planner was shown: the Commander's own words, or the goal path's note (without its step count)
 const goalShown = directive => {
   const lines = String(directive).split('\n');
   const at = lines.findIndex(l => /^(THE COMMANDER'S GOAL|ACTIVE GOAL|CURRENT NORTH STAR)/.test(l));
-  return at < 0 ? '(no goal shown)' : lines[at].replace(/ \(.*$/, '') + ': ' + (lines[at + 1] || '');
+  return at < 0 ? '(no goal shown)' : lines[at].replace(/ \(.*$/, '') + ': ' + (lines[at + 1] || '').replace(/ \(\d+\/\d+ milestones done\)\..*$/, '');
 };
 const quest = (title, why, extra) => ['NORTH_STAR: ' + ((extra && extra.star) || title), 'QUEST: ' + title, 'DESC: Do the first concrete part of it.', 'REWARD: A real result toward the goal',
   'EXECUTION: commander', 'WHY_NOW: nothing has been done toward it yet', 'DOMAIN: building', 'CONTRACT: attest', 'WHY: ' + why].join('\n');
@@ -92,6 +96,54 @@ async function station(planner) {
         A.eq((await f.json('POST', '/api/quests/refresh/run', {})).body.started, true, 'a manual refresh starts');
         s = await f.settled(t0, 'the ungrounded refresh');
         A.ok(f.outcomes(s, t0).some(o => /^rejected/.test(o)) && !(await f.quests()).some(q => /telescope/.test(q.title)), 'a quest that cites nothing shown is still rejected: ' + JSON.stringify(f.outcomes(s, t0)));
+      } finally { await f.dispose(); }
+    }
+    // 2. CHANGE MY GOAL with a plan already there
+    {
+      const f = await station(planner);
+      try {
+        const recital = { id: 'g_recital', text: 'Prepare the spring recital', done: 0, total: 3, pct: 0, next: 'Book the hall', milestoneId: 'm1',
+          milestones: [{ id: 'm1', text: 'Book the hall', status: 'open' }, { id: 'm2', text: 'Print the programme', status: 'open' }, { id: 'm3', text: 'Run the dress rehearsal', status: 'open' }] };
+        A.eq(((await f.json('POST', '/api/goals', { goal: recital })).body.goal || {}).text, 'Prepare the spring recital', 'fixture: the goal path is mirrored as the page mirrors it');
+        planner.asked.length = 0; planner.reply = 'NONE';
+        let t0 = Date.now();
+        await f.json('POST', '/api/quests/refresh/run', {});
+        let s = await f.settled(t0, 'a refresh under the existing plan');
+        A.eq([planner.asked.map(goalShown), s.northStar && s.northStar.text], [['ACTIVE GOAL: Current goal: Prepare the spring recital'], 'Prepare the spring recital'], 'fixture: the existing plan is what the station plans for');
+
+        planner.asked.length = 0; planner.reply = quest('Open the clock case', 'your goal is to repair an antique clock', { star: 'Repair an antique clock' });
+        t0 = Date.now();
+        const saved = await f.json('POST', '/api/quests/refresh/goal', { text: 'Repair an antique clock' });
+        A.eq([saved.body && saved.body.northStar && saved.body.northStar.text, saved.body && saved.body.started], ['Repair an antique clock', true], 'CHANGE MY GOAL reports the new goal saved and a refresh started');
+        s = await f.settled(t0, 'the refresh the change started');
+        A.eq(planner.asked.map(goalShown), ["THE COMMANDER'S GOAL: Repair an antique clock"], 'that refresh plans for the saved goal, not the old plan');
+        A.ok(planner.asked.every(d => d.indexOf('spring recital') < 0), "and the old plan's goal is not shown to the planner at all");
+        A.eq(s.northStar && s.northStar.text, 'Repair an antique clock', 'the status route still reports the saved goal after the planner answered');
+        const clock = (await f.quests()).find(q => q.title === 'Open the clock case');
+        A.eq(clock && [clock.status, clock.goalId, clock.milestoneId], ['open', null, null], "the new goal's quest is not filed under the old plan's step: " + JSON.stringify(f.outcomes(s, t0)));
+
+        // the page pushes its unchanged path again (it does on every goal-store change), a later refresh runs, and the station restarts
+        await f.json('POST', '/api/goals', { goal: Object.assign({}, recital, { done: 1, pct: 33, next: 'Print the programme', milestoneId: 'm2',
+          milestones: recital.milestones.map((m, i) => i ? m : Object.assign({}, m, { status: 'done' })) }) });
+        for (const when of ['a later refresh', 'a refresh after a restart']) {
+          if (/restart/.test(when)) await f.restart();
+          planner.asked.length = 0; planner.reply = 'NONE';
+          t0 = Date.now();
+          A.eq((await f.json('POST', '/api/quests/refresh/run', {})).body.started, true, when + ' starts');
+          s = await f.settled(t0, when);
+          A.eq([planner.asked.map(goalShown), s.northStar && s.northStar.text], [["THE COMMANDER'S GOAL: Repair an antique clock"], 'Repair an antique clock'], when + ' plans for the saved goal and the status route reports it');
+        }
+        A.eq(((await (await f.request('/api/quests/refresh')).json()).ledger || []).filter(e => e.outcome === 'advanced').length, 0, "nothing moved the old plan forward on the new goal's account");
+
+        // a path the Commander focuses AFTER typing is their newer word: it leads again (a goal path is their own declaration)
+        const garden = { id: 'g_garden', text: 'Open the community garden', done: 0, total: 2, pct: 0, next: 'Sign the lease', milestoneId: 'm1',
+          milestones: [{ id: 'm1', text: 'Sign the lease', status: 'open' }, { id: 'm2', text: 'Build the beds', status: 'open' }] };
+        await f.json('POST', '/api/goals', { goal: garden });
+        planner.asked.length = 0; planner.reply = 'NONE';
+        t0 = Date.now();
+        await f.json('POST', '/api/quests/refresh/run', {});
+        s = await f.settled(t0, 'a refresh under a newly focused path');
+        A.eq([planner.asked.map(goalShown), s.northStar && s.northStar.text], [['ACTIVE GOAL: Current goal: Open the community garden'], 'Open the community garden'], 'a path focused afterwards leads the planning again');
       } finally { await f.dispose(); }
     }
   } finally { planner.server.close(); }

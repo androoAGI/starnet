@@ -46,6 +46,7 @@
   const LEDGER_CAP = 50;                      // the visible "what the refresher tried and why" trail
   const NORTH_STAR_MAX = 280;                 // same bound as the goal-arc text (commanderGoals)
   const TITLE_MAX = 80, DESC_MAX = 300, REWARD_MAX = 120, WHY_MAX = 200, KEY_MAX = 200;
+  const ARC_KEY_MAX = 400;                    // a goal path's identity (id + words): what a typed goal remembers it replaced
   const MIN_FACT_KEY = 4;                     // mirrors questsweeps.MIN_FACT_KEY — a shorter fact key can never sweep
   const MAX_STEPS = 4;
   // SLATE-FULL guard: quest-store caps OPEN kind:'generated' quests at 3 PER SCOPE, and a refresh mints
@@ -87,6 +88,7 @@
       at: Number.isFinite(raw.at) ? Math.floor(raw.at) : 0,
       source: raw.source === 'goal' ? 'goal' : 'model',
       status: raw.status === 'proposed' ? 'proposed' : (defStatus || 'adopted'),
+      ...(raw.source === 'goal' && typeof raw.over === 'string' && raw.over ? { over: raw.over.slice(0, ARC_KEY_MAX) } : {}),   // the goal path a typed goal replaced (setCommanderGoal)
       ...stampOf(raw)
     };
   }
@@ -489,7 +491,29 @@
   function setCommanderGoal(state, text, opts) {
     const t = str(text).replace(/\s+/g, ' ').trim();
     if (!t) return normalize(state);
-    return Object.assign({}, setNorthStar(state, { text: t, groundedIn: STATED_GROUNDING, source: 'goal' }, opts), { pendingQuests: [] });
+    const next = Object.assign({}, setNorthStar(state, { text: t, groundedIn: STATED_GROUNDING, source: 'goal' }, opts), { pendingQuests: [] });
+    // typed while a goal path with OTHER words is active (opts.arc): the star remembers which path it replaced
+    const over = arcKey(opts && opts.arc);
+    if (over && norm(opts.arc.text) !== norm(t)) next.northStar = Object.assign({}, next.northStar, { over: over });
+    return next;
+  }
+
+  /* A TYPED GOAL OUTRANKS THE PLAN IT WAS TYPED OVER (release audit 2026-11-28). The goal path (the plan in steps, mirrored
+     from the quest log's GOALS view) used to outrank everything, so CHANGE MY GOAL over an existing path was saved, reported
+     as saved, and then replaced by the path's goal on the next planning pass. A typed goal now remembers the path it
+     replaced (its id and words), and while THAT path is still the one mirrored, the typed goal is the direction. A path
+     the Commander plans or focuses afterwards is their newer word and leads again; the pass that adopts it drops the mark.
+     statedGoal(state, arc) -> the star a refresh plans for IN PLACE OF `arc`, or null when the path leads: with no path,
+     the Commander's own goal star (typed, or left by a path that ended; the directive already reads both as their goal). Pure. */
+  function arcKey(goal) {
+    return goal && str(goal.text).trim() ? JSON.stringify([goal.id == null ? null : str(goal.id), str(goal.text)]).slice(0, ARC_KEY_MAX) : '';
+  }
+  function statedGoal(state, arc) {
+    const ns = normalize(state).northStar;
+    if (!ns || ns.source !== 'goal') return null;
+    const key = arcKey(arc);
+    if (!key) return ns;
+    return ns.over === key ? ns : null;
   }
 
   // the EFFECTIVE north star the panel shows + the directive grounds on: a pending PROPOSAL (labelled
@@ -552,7 +576,7 @@
 
   return {
     fresh, normalize, decide, progressContext, goalBinding, buildDirective, parse, parseContract, hasEvidence, slateFull,
-    note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, setCommanderGoal, STATED_GROUNDING, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
+    note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, setCommanderGoal, statedGoal, STATED_GROUNDING, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
     stageQuests, pendingQuests, clearPendingQuests, drop,
     REFRESH_EVERY_MS, CAUGHT_UP_GAP_MS, MATERIAL_CHANGE_GAP_MS, MAX_MINTS_PER_CYCLE, OPEN_GENERATED_CAP, LEDGER_CAP, DECLINED_NS_CAP, CONTRACT_TYPES,
     _internals: { norm: norm, grabFrom: grabFrom, MIN_FACT_KEY: MIN_FACT_KEY, MAX_STEPS: MAX_STEPS }

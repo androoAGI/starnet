@@ -406,6 +406,7 @@ test/questinject.test.js
 test/quests-tool.test.js
 test/questsweeps.test.js
 test/questrefresh.test.js
+test/questrefresh-direction.test.js
 test/threads-store.test.js
 test/threadmine.test.js
 test/declinedindex.test.js
