@@ -27,6 +27,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Shell = require('./helpers/shell-guard-fixture').loadShell();
 const C = require('./helpers/ordinary-corpus.js');
+const { makeVerifyTool } = require('../sidecar/tools/builtin/verify.js');
 
 const NL = '\n';
 const w = C.nixWorld();
@@ -249,6 +250,12 @@ const attempt = async run => { try { await run(); return null; } catch (e) { ret
       A.ok(/^refused/.test(why), F + ': still refused: ' + JSON.stringify(cmd) + ' -> ' + why.slice(0, 80));
       A.ok(!/desktop/i.test(why.replace(/\[rule: [^\]]*\]$/, '')), F + ': and it does not speak of the user\'s desktop: ' + why.slice(0, 200));
     }
+    // verify.run asks the same decision seam: a sandbox agent's check is judged as its command is
+    const check = makeVerifyTool({ fs, pathMod: path, root: path.join(base, backend), environment }).verifyTool;
+    const checked = cmd => { const n = ran.length; try { const r = check.run({ cmd }, { agentId: 'cell' }); if (r && typeof r.then === 'function') r.catch(() => {}); return null; } catch (e) { return ran.length > n ? null : String((e && e.message) || e); } };
+    A.eq(checked('git pull && node scripts/build.js'), null, F + ': verify.run runs the check shell.exec would run');
+    const gui = checked('electron .') || '';
+    A.ok(/^refused \[user-control\]/.test(gui) && !/desktop/i.test(gui.replace(/\[rule: [^\]]*\]$/, '')), F + ': and its refusals do not speak of the user\'s desktop either: ' + gui.slice(0, 160));
     fs.rmSync(base, { recursive: true, force: true });
   }
   A.report('shell-posix-one-line.test');
