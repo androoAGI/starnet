@@ -104,10 +104,16 @@
      the line after the dots) and refused `cd sub && type ..\notes.txt`.
      A command this cannot read with certainty (an opaque wrapper, a body it cannot place) is held to the whole text. */
   const FLOOR_IDS = ['parent-directory', 'drive-absolute', 'unc', 'drive-root', 'control-file'];
+  // THE CD FENCE SAYS WHAT IT IS (2026-11-27). A refused `cd /tmp && ls` was told "parent-directory (..) paths are not allowed":
+  // the command has no `..`. On a POSIX run the two cd-fence refusals say what they are; the rule stays floor/parent-directory
+  // (the row the fence belongs to), and cmd keeps the sentence it had.
+  const FENCE_WHY = 'this command would run outside your own folders — commands run inside your own workspace';
+  function fenceRefusal(posix, resolved) { return { why: posix ? FENCE_WHY : FLOOR_RULES[0].why, rule: 'floor/' + FLOOR_IDS[0], resolved: resolved }; }
   const DOTDOT_WORD_RE = /(^|[\s"'`=(<>])\.\.(?=[\\/\s&|;)<>"']|$)/;
   const TEXT_HEADS = new Set(['echo', 'printf', 'rem', 'title', 'write-host', 'write-output', 'write-verbose', 'write-information', 'write-warning', 'write-error', 'write-debug']);
   const PATTERN_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'findstr', 'select-string', 'sls', 'jq']);
   const SCRIPT_TOOLS = new Set(['awk', 'gawk', 'mawk', 'nawk', 'sed', 'gsed']);
+  const HERE_TEXT_SINKS = new Set(['cat', 'tee']);   // what they are handed is printed or written, never opened
   // the role of each word of one command: 'path' unless the program it is handed to reads it as something else
   function tokenRoles(tokens) {
     const roles = tokens.map(function () { return 'path'; });
@@ -210,15 +216,49 @@
        where it starts keeps the word rules alone. */
     if (cwds && roots.length && ctx.exactCwd === true && ctx.standIn !== true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
       for (const cwd of cwds) {
-        if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return fail(0, '`' + clip(text, 60) + '` would run in ' + cwd + ', which an earlier `cd` in this command moved to, outside ' + roots[0]);
+        if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return fenceRefusal(posix, '`' + clip(text, 60) + '` would run in ' + cwd + ', which an earlier `cd` in this command moved to, outside ' + roots[0]);
       }
     }
+    /* A `..` ON A POSIX RUN (2026-11-27, the 0.15.5 regression hunt). The row closes one thing there: a `..` that really lands
+       outside this run's folders. Two cases are not that, and v0.15.4's text rule (FLOOR_RULES[0], `..` at the start of a word
+       and then a slash or the end of the command) let both run unless it matched:
+         - a `..` this cannot place (after `cd "$BUILD_DIR"`, in `"$VIRTUAL_ENV/../env.sh"`). $PWD, $(pwd), $HOME and ~ are read
+           for what they are (the step's own folder, the home of the command's environment), so they are placed;
+         - any `..` of a sandbox agent (Docker, Remote SSH: ctx.standIn), where the folder a path is resolved against is a host
+           folder standing in for the sandbox's own. The sandbox or the remote machine is that agent's fence.
+       In both, the refusal stands only where 0.15.4 refused the command too (ctx.dotsHeld). cmd and PowerShell: unchanged. */
+    const held = !posix || ctx.dotsHeld !== false, home = posix && ctx.env && /^\//.test(String(ctx.env.HOME || '')) ? String(ctx.env.HOME) : '';
+    // the `..` of one path word -> undefined (it has none) | null (each lands inside) | false (not placed, and not refused for it) | the refusal
+    const dotsOf = function (word) {
+      const value = !posix ? word : word
+        .replace(/(^|[=:,@<>])(?:\$\(pwd\)|\$\{PWD\}|\$PWD(?![A-Za-z0-9_]))(?=\/|$)/g, '$1.')
+        .replace(/(^|[=:,@<>])(?:~|\$\{HOME\}|\$HOME(?![A-Za-z0-9_]))(?=\/|$)/g, function (m, lead) { return home ? lead + home : m; });
+      const pieces = value.split(/[=<>,;()@]+/).filter(function (p) { return p.split(/[\\/]/).includes('..'); });
+      if (!pieces.length) return undefined;
+      if (!cwds || !roots.length) {
+        return held ? fail(0, 'the folder this command runs in is not known' + (step.at.why ? ' (' + step.at.why + ')' : '') + ', so where `' + clip(word, 60) + '` lands cannot be read') : false;
+      }
+      let placed = true;
+      for (const piece of pieces) {
+        if (/[%!$`~]/.test(piece) || /^[A-Za-z]:(?![\\/])/.test(piece)) {
+          if (!held) { placed = false; continue; }
+          return fail(0, '`' + clip(piece, 60) + '` is built by expansion, so where it lands cannot be read');
+        }
+        for (const cwd of cwds) {
+          const to = P.resolve(cwd, piece);
+          if (roots.some(function (r) { return pathInside(P, to, r); })) continue;
+          if (ctx.standIn === true && !held) { placed = false; continue; }
+          return fail(0, '`' + clip(piece, 60) + '` resolves to ' + to + ', outside ' + roots[0]);
+        }
+      }
+      return placed ? null : false;
+    };
     for (let n = 0; n < tokens.length; n++) {
       const t = tokens[n], role = roles[n], raw = String(t.raw);
       if (role === 'text' || role === 'pattern') { blank(paths, t); blank(dots, t); continue; }
       if (role === 'code') {
         blank(paths, t); blank(dots, t);
-        for (const i of [0, 1]) { const m = FLOOR_RULES[i].re.exec(raw); if (m) return fail(i, shown(raw, m) + ' in inline code'); }
+        for (const i of [0, 1]) { const m = (i === 0 && !held) ? null : FLOOR_RULES[i].re.exec(raw); if (m) return fail(i, shown(raw, m) + ' in inline code'); }
         // as written, and as the language reads it: in a JS or Python string `\\` is one backslash, so `'\\Users\\dev\\x'` is the
         // path \Users\dev\x and `'\\\\server\\share'` is \\server\share
         if (!posix) {
@@ -227,29 +267,29 @@
         }
         continue;
       }
-      const pieces = String(t.value).split(/[=<>,;()@]+/).filter(function (p) { return p.split(/[\\/]/).includes('..'); });
-      if (!pieces.length) continue;
-      if (!cwds || !roots.length) return fail(0, 'the folder this command runs in is not known' + (step.at.why ? ' (' + step.at.why + ')' : '') + ', so where `' + clip(String(t.value), 60) + '` lands cannot be read');
-      for (const piece of pieces) {
-        if (/[%!$`~]/.test(piece) || /^[A-Za-z]:(?![\\/])/.test(piece)) return fail(0, '`' + clip(piece, 60) + '` is built by expansion, so where it lands cannot be read');
-        for (const cwd of cwds) {
-          const to = P.resolve(cwd, piece);
-          if (!roots.some(function (r) { return pathInside(P, to, r); })) return fail(0, '`' + clip(piece, 60) + '` resolves to ' + to + ', outside ' + roots[0]);
-        }
-      }
-      blank(dots, t);   // every `..` in this word lands inside the folders this run may use
+      const d = dotsOf(String(t.value));
+      if (d) return d;
+      if (d === null) blank(dots, t);   // every `..` in this word lands inside the folders this run may use
     }
     // `\"` is an escaped quote to the program that reads it; only the whole word "\" is the drive root. A redirection target is a
     // path whatever it is glued to, and so is what follows an @ (curl's `-d @file`, `-F f=@file`: the old text check had no
     // row for it, so `curl -d @C:\Users\me\secret.txt` passed the floor).
     const prepare = function (s) { return s.replace(/(^|[\s=(])"\\"(?=$|[\s&|<>)])/g, '$1 \\ ').replace(/\\"/g, '_"').replace(/([<>@])(?=\S)/g, '$1 '); };
     const dotText = prepare(dots.join('')), pathText = prepare(paths.join(''));
-    const dm = DOTDOT_WORD_RE.exec(dotText);
+    const dm = held ? DOTDOT_WORD_RE.exec(dotText) : null;
     if (dm) return fail(0, shown(dotText, dm));
     for (const i of [1, 2, 3]) {
       if (posix && FLOOR_RULES[i].winShell) continue;
       const m = FLOOR_RULES[i].re.exec(pathText);
       if (m) return fail(i, shown(pathText, m));
+    }
+    /* A here-document's body (analyzeCommands, a POSIX run) is never commands. What `cat` or `tee` is handed is text, as what
+       echo prints is: not read as a path. Handed to anything else (an interpreter, sqlite, git) its words may be opened as
+       files, so they keep what they had when each line was read as a command: a `..` judged by where it lands, and the C:\ row. */
+    if (head.hereDoc && !HERE_TEXT_SINKS.has(bareProgram(tokens.length ? tokens[0].value : '').replace(/^[({]+/, ''))) {
+      const m = FLOOR_RULES[1].re.exec(head.hereDoc);
+      if (m) return fail(1, shown(head.hereDoc, m) + ' in a here-document');
+      for (const t of shellTokens(head.hereDoc, 'posix')) { const d = dotsOf(String(t.value)); if (d) return d; }
     }
     return null;
   }
@@ -275,7 +315,9 @@
     // the control-file row is a name, not a path form: the whole text, as before
     const last = FLOOR_RULES.length - 1, control = FLOOR_RULES[last].re.exec(cmd);
     if (control) return { why: FLOOR_RULES[last].why, rule: 'floor/' + FLOOR_IDS[last], resolved: 'matched `' + clip(cmd.slice(control.index, control.index + 60).trim(), 60) + '`' };
-    for (const step of chain.steps) { const v = floorOfHead(step, posix, ctx); if (v) return v; }
+    // dotsHeld: what v0.15.4's text rule said of this command's `..` (floorOfHead reads it on a POSIX run)
+    const fctx = posix ? Object.assign({}, ctx, { dotsHeld: FLOOR_RULES[0].re.test(cmd) }) : ctx;
+    for (const step of chain.steps) { const v = floorOfHead(step, posix, fctx); if (v) return v; }
     // a command that LEAVES its shell outside the folders (`cd\Users` alone): the shell tool starts the run's next command
     // where this one ended, and counts that start folder as the run's own, so the walk-out lands one call later
     const roots = (ctx.roots || []).filter(Boolean), P = ctx.pathMod;
@@ -283,7 +325,7 @@
     if (roots.length && ctx.exactCwd === true && ctx.standIn !== true && ctx.cwd && roots.some(function (r) { return pathInside(P, ctx.cwd, r); })) {
       for (const end of chain.ends || []) {
         for (const cwd of end || []) {
-          if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return { why: FLOOR_RULES[0].why, rule: 'floor/' + FLOOR_IDS[0], resolved: 'this command leaves its shell in ' + cwd + ', outside ' + roots[0] + ', where the next command would start' };
+          if (!roots.some(function (r) { return pathInside(P, cwd, r); })) return fenceRefusal(posix, 'this command leaves its shell in ' + cwd + ', outside ' + roots[0] + ', where the next command would start');
         }
       }
     }
@@ -517,6 +559,7 @@
       const raw = c.slice(start, end), part = raw.trim();
       // from / to: where the part sits in the input, so a statement the splitter cut in two can be taken back whole
       if (part) { const from = start + (raw.length - raw.trimStart().length); out.push({ text: part, grouped: groupDepth > 0, from: from, to: from + part.length }); }
+      return !!part;
     };
     for (let i = 0; i < c.length; i++) {
       const ch = c[i];
@@ -550,8 +593,10 @@
       // PowerShell's call operator: an & with nothing before it in its statement is part of the statement it runs, not a separator
       if (dialect === 'powershell' && ch === '&' && c[i + 1] !== '&' && !c.slice(start, i).trim()) continue;
       if (ch === '&' || ch === '|' || ch === ';' || ch === '\r' || ch === '\n') {
-        emit(i);
+        const cut = emit(i), at = i;
         while (i + 1 < c.length && /[&|;\r\n]/.test(c[i + 1])) i++;
+        // `then`: the separator that follows the part. A POSIX `&&` means the next command runs only if this one succeeded.
+        if (cut) out[out.length - 1].then = c.slice(at, i + 1);
         start = i + 1;
       }
     }
@@ -986,6 +1031,77 @@
     return out;
   }
 
+  /* A HERE-DOCUMENT'S BODY IS DATA (2026-11-27, the 0.15.5 regression hunt). The splitter cuts at every newline, so each line
+     between `<<EOF` and its terminator was read as a command of its own. v0.15.4 judged those lines by their first word only;
+     the resolver then read `#!/bin/bash`, `node_modules/` and `bin/server started` as programs spelled as a path, and refused
+     `cat > deploy.sh << 'EOF'` and every .gitignore written that way. On a POSIX run the body (and its terminator line) is
+     taken out of the text before it is split, and kept on the command that opens it (head.hereDoc) for the checks that read
+     text: the floor's `..` and C:\ rows, and the input and session scan.
+     Read as a here-document only: `<<` or `<<-` outside quotes, a comment and an arithmetic `((...))`, a plain delimiter word
+     (EOF, 'EOF', "EOF", \EOF), and a terminator line that is really there. Anything else stays lines of commands, as before.
+     So does a body handed to a shell: when a word of the line that opens it is sh, bash, eval, source (HERE_SHELL_WORDS), the
+     lines are the commands that shell runs, and they are judged as commands (`bash <<EOF` is `bash -c` by another spelling).
+       posixHereDocs(text) -> { text: the text without the bodies, docs: [{ at: where its `<<` stands in that text, body }] } */
+  const HERE_SHELL_WORDS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh', 'eval', 'source', '.', 'at', 'batch']);
+  const HERE_DOC_RE = /^<<(-?)[ \t]*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)"|\\?([A-Za-z_][A-Za-z0-9_]*))(?=$|[\s;&|<>)])/;
+  function posixHereDocs(text) {
+    const docs = [];
+    // $'...' is quoted by rules this scan does not read (\' inside it), so where a quote ends is not certain: nothing is taken out
+    if (text.indexOf('$\'') >= 0) return { text: text, docs: docs };
+    let out = '', copied = 0, quote = null, lineStart = 0, pending = [];
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) {
+        if (isDialectEscape(ch, 'posix', quote, text[i + 1]) && i + 1 < text.length) { i++; continue; }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '\\' && i + 1 < text.length) { i++; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === '#' && (i === lineStart || /[\s;&|()<>]/.test(text[i - 1]))) { while (i + 1 < text.length && text[i + 1] !== '\n') i++; continue; }
+      if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && text[i - 1] !== '<') {
+        const m = HERE_DOC_RE.exec(text.slice(i, i + 160)), before = text.slice(lineStart, i);
+        // inside $(( )), (( )) or $[ ] a << is a shift, and the lines after it are commands
+        const arithmetic = (before.match(/\(\(/g) || []).length > (before.match(/\)\)/g) || []).length || before.indexOf('$[') >= 0;
+        if (m && !arithmetic) { pending.push({ at: i, tabs: m[1] === '-', word: m[2] || m[3] || m[4] }); i += m[0].length - 1; }
+        continue;
+      }
+      if (ch !== '\n') continue;
+      if (pending.length) {
+        // the bodies follow the line, in the order their operators stand on it; each ends at a line that is its word alone
+        const bodies = [];
+        let at = i + 1;
+        for (const op of pending) {
+          let from = at, end = -1;
+          while (from < text.length) {
+            let to = text.indexOf('\n', from);
+            if (to < 0) to = text.length;
+            let line = text.slice(from, to).replace(/\r$/, '');
+            if (op.tabs) line = line.replace(/^\t+/, '');
+            if (line === op.word) { end = to; break; }
+            from = to + 1;
+          }
+          if (end < 0) break;
+          bodies.push(text.slice(at, end));
+          at = Math.min(text.length, end + 1);
+        }
+        const toShell = shellTokens(text.slice(lineStart, i), 'posix').some(function (t) { return HERE_SHELL_WORDS.has(exeName(t.value).replace(/^[({]+/, '')); });
+        if (bodies.length === pending.length && !toShell) {
+          const base = out.length - copied;
+          out += text.slice(copied, i + 1);
+          pending.forEach(function (op, n) { docs.push({ at: op.at + base, body: bodies[n] }); });
+          copied = at; i = at - 1;
+        }
+        pending = [];
+      }
+      lineStart = i + 1;
+    }
+    return { text: out + text.slice(copied), docs: docs };
+  }
+  // the root scope of a POSIX run: the shell that reads the text is a POSIX shell on a POSIX host, a container or a remote machine
+  function posixRunScope(dialect) { return { parent: null, dialect: normalizeDialect(dialect), posixRun: true }; }
+  function inPosixRun(scope) { let s = scope; while (s && s.parent) s = s.parent; return !!s && s.posixRun === true; }
+
   /* `lead`: this text's first head is the first thing the command runs (the whole command's first head, or a body that runs first
      in a statement that does). `inherited`: the text sits inside a group already. */
   function analyzeCommands(cmd, depth, dialect, lead, inherited, scope) {
@@ -993,10 +1109,14 @@
     // scope: the shell process this text runs in. A `cd` or a `set` reaches the later commands of its own scope only (resolveChain).
     scope = scope || { parent: null, dialect: dialect };
     const result = { heads: [], opaquePowerShell: false, opaqueWrapper: false, opaqueBody: false };
-    const text = String(cmd == null ? '' : cmd);
+    const whole = String(cmd == null ? '' : cmd);
     // nested deeper than this reads: refused, never left unjudged
-    if ((depth || 0) > 8) { if (text.trim()) result.opaqueBody = true; return result; }
+    if ((depth || 0) > 8) { if (whole.trim()) result.opaqueBody = true; return result; }
     const leadIn = lead === undefined ? !depth : lead === true;
+    // a POSIX run: here-document bodies are data, not lines of commands (posixHereDocs)
+    const posixRun = dialect === 'posix' && inPosixRun(scope);
+    const here = posixRun && whole.indexOf('<<') >= 0 ? posixHereDocs(whole) : null;
+    const text = here ? here.text : whole;
     const parts = splitCommandSegments(text, dialect);
     const take = child => {
       result.heads.push.apply(result.heads, child.heads);
@@ -1024,6 +1144,12 @@
       if (!tokens.length) continue;
       const own = { text: segment, dialect: dialect, grouped: part.grouped || inherited === true, lead: leadIn && firstPart, scope: scope, callOp: callOp };
       result.heads.push(own);
+      if (posixRun) {
+        // andThen: `&&` follows, so the next command runs only if this one succeeded. hereDoc: the bodies this command opens.
+        if (/^&&[\r\n]*$/.test(part.then || '')) own.andThen = true;
+        const docs = here ? here.docs.filter(d => d.at >= part.from && d.at < part.to) : [];
+        if (docs.length) own.hereDoc = docs.map(d => d.body).join('\n');
+      }
       if (dialect === 'powershell' || dialect === 'posix') {
         // what kind of word starts the statement, for the PATH proof; a target only the running shell knows is refused
         const kind = foreignCommandKind(tokens[0], dialect, callOp);
@@ -1083,7 +1209,8 @@
     return result;
   }
 
-  function commandHeads(cmd, dialect) { return analyzeCommands(cmd, 0, dialect).heads; }
+  // posixRun (optional): the text is read by the shell of a POSIX run, so its here-document bodies are data (posixHereDocs)
+  function commandHeads(cmd, dialect, posixRun) { return analyzeCommands(cmd, 0, dialect, undefined, undefined, posixRun === true ? posixRunScope(dialect) : undefined).heads; }
   function headTokens(head) { return shellTokens(head && head.text != null ? head.text : head, head && head.dialect); }
   function canonicalHead(head) {
     const tokens = headTokens(head);
@@ -1095,9 +1222,9 @@
   const BROWSER_NAMES = new Set(['msedge', 'msedge.exe', 'chrome', 'chrome.exe', 'chromium', 'chromium.exe',
     'chromium-browser', 'chromium-browser.exe', 'firefox', 'firefox.exe', 'brave', 'brave.exe', 'opera', 'opera.exe',
     'iexplore', 'iexplore.exe', 'safari', 'safari.exe']);
-  function opensVisibleWindow(cmd, dialect) {
+  function opensVisibleWindow(cmd, dialect, posixRun) {
     dialect = normalizeDialect(dialect);
-    const heads = commandHeads(cmd, dialect);
+    const heads = commandHeads(cmd, dialect, posixRun);
     if (heads.some(h => /^(?:start|start\.exe)$/.test(exeName((headTokens(h)[0] || {}).value)))) return 'cmd `start` opens a visible window on the user\'s screen';
     if (heads.some(h => /^(?:explorer|explorer\.exe)$/.test(exeName((headTokens(h)[0] || {}).value)))) return '`explorer` opens a visible window on the user\'s screen';
     if (heads.some(h => {
@@ -1146,8 +1273,8 @@
   const INLINE_EVAL_HEAD_RE = /^(?:node|python\d*|py|ruby|php|bun|deno|perl)(?:\.exe)?$/i;
   const INLINE_EVAL_FLAG_RE = /^(?:-e|-c|-p|-r|--eval|--print|eval)$/i;
   function bareProgram(value) { return exeName(String(value == null ? '' : value).trim().split(/\s+/)[0]).replace(/\.(?:exe|com|cmd|bat)$/i, ''); }
-  function guiRuntimeInCommand(text, dialect) {
-    for (const head of commandHeads(text, dialect)) {
+  function guiRuntimeInCommand(text, dialect, posixRun) {
+    for (const head of commandHeads(text, dialect, posixRun)) {
       const tokens = headTokens(head);
       if (!tokens.length) continue;
       const verb = bareProgram(tokens[0].value);
@@ -1348,6 +1475,10 @@
   const GUI_RUNTIME_REFUSAL = 'launches a GUI/native runtime on the user\'s interactive desktop';
   const UNPROVEN_HEAD = 'runs a local program StarNet could not confirm is a console tool, so it may open a window on the user\'s desktop.';
   const UNPROVEN_PROGRAM_REFUSAL = UNPROVEN_HEAD + ' Use shell.exec with a known working directory and name an existing console program; a live terminal write cannot prove its current directory, and scripts need readable source, for example `python x.py` or `powershell -File x.ps1`';
+  // A Docker Safe Cell or a Remote SSH agent has no desktop of the user's to open a window on: a refusal there does not say it has.
+  function sandboxReason(reason) {
+    return String(reason).replace(', so it may open a window on the user\'s desktop', '').replace(' on the user\'s interactive desktop', '');
+  }
   // `^&`, a backtick, `$(...)` or a PowerShell `(...)` argument can run another command this parse does not split out.
   // A caret before anything but an operator or a quote is data: `git.exe show HEAD^`. `^"` flips the quoting a later parse sees.
   // A backtick and `$(` are substitutions to PowerShell and sh, and to a wrapper that re-reads its text (cmd, powershell, sh spelled
@@ -1401,6 +1532,10 @@
          one runs a script or a program from the project: StarNet has not read what arrived. A console program found
          on PATH still runs after it, and the run then leaves the working folder out of cmd's search (pinSearch), so a
          git.cmd that arrived with the checkout cannot stand in for git.
+     ON A POSIX RUN (a POSIX host, a Docker Safe Cell, Remote SSH) the last two are narrower (2026-11-27): writing a file and
+     then running it, and running a program that is not there yet, are everyday one-line work that v0.15.4 ran, so neither is
+     refused; "brings outside files in" is the short list the release notes name (posixFetches), and it is not asked at all
+     of a sandbox agent, whose sandbox is its fence. test/shell-posix-one-line.test.js pins each.
      NOT PROVEN: a console program can open a window itself, and a program the chain runs can write anything (the residual
      the owner accepted on 2026-11-01). This is a guard against accidents, not OS containment. */
   const MAX_CHAIN_HEADS = 24;
@@ -1497,6 +1632,8 @@
      executable of a macOS .app bundle. The floor used to refuse every `./x` by its spelling while `x/y` ran unread. */
   function judgePosixPath(head, value, cwd, o, explicit) {
     const fs = o.fs, P = o.pathMod;
+    // a subshell's closing parenthesis is not part of the name: `(cd scripts && ./run.sh)` runs scripts/run.sh, and that file is read
+    if (/\)+$/.test(value) && probeFile(P.resolve(cwd, value), fs) === 'absent') value = value.replace(/\)+$/, '');
     const named = P.resolve(cwd, value);
     // the file a link points at (node_modules/.bin/x); a path with no file behind it stays as named and is probed below
     const linked = (function () { try { return typeof fs.realpathSync === 'function' ? fs.realpathSync(named) : null; } catch (_) { return null; } })();
@@ -1508,7 +1645,8 @@
     if (/\.exe$/i.test(real)) return V('unproven', 'not-a-console-program', { file: real, spelled: value, note: 'a Windows program on a POSIX host' });
     if (NATIVE_MAGIC.includes(fileMagic(real, fs))) return V('console', null, { file: real, files: [real], spelled: value, how: 'named' });
     const script = commandScript(real, fs);
-    if (!script) return V('unproven', 'unreadable-script', { file: real, spelled: value, note: 'a script StarNet could not read' });
+    // (a path not spelled ./x that cannot be read, a file over the scan's size among them, is left unjudged: v0.15.4 never read such a path)
+    if (!script) return explicit ? V('unproven', 'unreadable-script', { file: real, spelled: value, note: 'a script StarNet could not read' }) : V('none');
     const shebang = /^#![^\n]*?(?:[\\/]|\s)(\w[\w.+-]*)\s*(?:\n|$)/.exec(script.text.slice(0, 300));
     const byName = sourceKindOf(real);
     const kind = shebang ? (/^(?:sh|bash|zsh|dash|ksh|ash)$/.test(shebang[1]) ? { kind: 'shell', dialect: 'posix' } : { kind: 'code', dialect: null })
@@ -1553,7 +1691,11 @@
     if (!kind) return V('none');
     const value = headValue(head);
     if (head.launcher === true) return V('unproven', 'launcher', { spelled: value, note: 'Start-Process, start and Invoke-Item open whatever they are given: a file, a folder, a URL, an app' });
-    if (heads.length > MAX_CHAIN_HEADS) return V('unproven', 'too-many-commands', { spelled: value, note: 'more than ' + MAX_CHAIN_HEADS + ' commands in one line' });
+    if (heads.length > MAX_CHAIN_HEADS) {
+      // a POSIX run: a long pasted script that calls `scripts/run.sh` or `.venv/bin/pip` ran on v0.15.4, which never read such a path
+      if (isPosixRun(opts) && kind !== 'explicit') return V('none');
+      return V('unproven', 'too-many-commands', { spelled: value, note: 'more than ' + MAX_CHAIN_HEADS + ' commands in one line' });
+    }
     if (!at.cwds || !opts.fs || !opts.pathMod) {
       if (isPosixRun(opts) && kind !== 'explicit') return V('none');
       return V('unproven', 'folder-unknown', { spelled: value, note: at.why || 'the folder this command runs in is not known' });
@@ -1579,6 +1721,73 @@
   const IMPORTERS = new Set(('tar bsdtar unzip 7z 7za 7zr expand expand-archive curl wget aria2c invoke-webrequest iwr irm invoke-restmethod '
     + 'start-bitstransfer bitsadmin certutil gh scp sftp rsync robocopy xcopy').split(' '));
   const GIT_IMPORTS = new Set('clone pull checkout switch merge rebase reset restore stash cherry-pick revert am apply submodule worktree bisect lfs'.split(' '));
+  /* THE FETCHED-SCRIPT RULE ON A POSIX RUN IS THE ONE THE RELEASE NOTES NAME (2026-11-27, the 0.15.5 regression hunt). The
+     tables above read every gh command, every curl, `git stash`, `cp -r`, `unzip` ... as "brings outside files in", and a POSIX
+     line that ran a script after any of them was refused (`gh pr list && node app.js`, `curl -s localhost:3000/health && node
+     app.js`, `git checkout -b feature/x && node app.js`): all of it ran on v0.15.4. What counts on a POSIX run:
+       git pull · git clone · git checkout of a ref that exists (not -b / -B / --orphan, which start a branch from where the
+       tree stands; not a restore of files: after `--`, or a first word that is a file or folder here)
+       tar that extracts (x, -x, --extract, --get)
+       curl that saves a file (-o FILE, -O, --output, --remote-name, a redirect to a file), wget unless it only prints
+       (-O -, --spider)
+     Nothing else: no gh command, no curl or wget that saves nothing, no other git command, no cp, rsync, unzip or scp.
+     cmd and PowerShell keep the tables above. -> true when this command fetches. */
+  const CURL_VALUE_FLAGS = 'AbcCdDeEFHKmPQrtTuUwxXyYz';   // curl's short options that take a value: the rest of the word is that value
+  const NO_FILE_RE = /^(?:-|\/dev\/(?:null|stdout|stderr|tty))$/;
+  function posixFetches(prog, args, tokens, cwds, opts) {
+    if (prog === 'git') {
+      let i = 0, sub = '';
+      for (; i < args.length; i++) { if (/^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(args[i])) { i++; continue; } if (args[i][0] !== '-') { sub = args[i].toLowerCase(); break; } }
+      if (sub === 'pull' || sub === 'clone') return true;
+      if (sub !== 'checkout') return false;
+      const rest = args.slice(i + 1), word = rest.find(function (a) { return a[0] !== '-' || a === '-'; });
+      if (word == null || rest.some(function (a) { return a === '-b' || a === '-B' || a === '--orphan' || a === '--'; })) return false;
+      // a first word that is a file or a folder of every place the command may run in is a restore of that path
+      const P = opts.pathMod, fs = opts.fs;
+      return !(word !== '-' && cwds && cwds.length && P && fs && cwds.every(function (c) { const p = P.resolve(c, word); return probeFile(p, fs) === 'file' || probeDir(p, fs); }));
+    }
+    if (prog === 'tar' || prog === 'bsdtar' || prog === 'gtar') {
+      return args.some(function (a, n) { return a === '--extract' || a === '--get' || /^-[A-Za-z]*x[A-Za-z]*$/.test(a) || (n === 0 && /^[A-Za-z]*x[A-Za-z]*$/.test(a)); });
+    }
+    if (prog === 'curl') {
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        let to = null;
+        if (a === '--remote-name' || a === '--remote-name-all') return true;
+        if (a === '--output') to = args[i + 1] == null ? '' : args[i + 1];
+        else if (/^--output=/.test(a)) to = a.slice(9);
+        else if (/^-[^-]/.test(a)) {
+          for (let k = 1; k < a.length; k++) {
+            if (a[k] === 'O') return true;
+            if (a[k] === 'o') { to = a.length > k + 1 ? a.slice(k + 1) : (args[i + 1] == null ? '' : args[i + 1]); break; }
+            if (CURL_VALUE_FLAGS.indexOf(a[k]) >= 0) break;
+          }
+        }
+        if (to != null && !NO_FILE_RE.test(to)) return true;
+      }
+      // a redirection to a file: an unquoted > in a word, and what follows it there or in the next word (`2>&1` names no file)
+      for (let i = 1; i < tokens.length; i++) {
+        const value = String(tokens[i].value), at = value.lastIndexOf('>');
+        if (at < 0 || String(tokens[i].raw).replace(/"[^"]*"|'[^']*'/g, '').indexOf('>') < 0) continue;
+        const to = value.slice(at + 1) || (tokens[i + 1] ? String(tokens[i + 1].value) : '');
+        if (to && to[0] !== '&' && !NO_FILE_RE.test(to)) return true;
+      }
+      return false;
+    }
+    if (prog === 'wget') {
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        let to = null;
+        if (a === '--spider') return false;
+        if (a === '--output-document') to = args[i + 1] == null ? '' : args[i + 1];
+        else if (/^--output-document=/.test(a)) to = a.slice(18);
+        else if (/^-[^-]/.test(a) && a.indexOf('O') > 0) { const k = a.indexOf('O'); to = a.length > k + 1 ? a.slice(k + 1) : (args[i + 1] == null ? '' : args[i + 1]); }
+        if (to != null && NO_FILE_RE.test(to)) return false;
+      }
+      return true;
+    }
+    return false;
+  }
   /* What a batch script does to the shell that runs it. -> { path, cwd }: path undefined = PATH as it was, a string = the PATH
      the script leaves (every step of it read exactly), null = a PATH this cannot place; cwd = it may move the working folder.
      A script that calls setlocal before it changes anything and never calls endlocal gives its changes back when it ends
@@ -1649,11 +1858,49 @@
     for (const c of (sure ? next : st.cwds.concat(next))) { const k = foldName(P, c); if (!seen.has(k)) { seen.add(k); out.push(c); } }
     if (out.length > 6) { st.cwds = null; st.why = 'the folder this command runs in could be any of several'; } else st.cwds = out;
   }
+  // the folders a command may run in: each once, and too many is "not known" (moveTo's own ending)
+  function setFolders(st, P, list) {
+    const seen = new Set(), out = [];
+    for (const c of list) { const k = foldName(P, c); if (!seen.has(k)) { seen.add(k); out.push(c); } }
+    if (out.length > 6) { st.cwds = null; st.why = 'the folder this command runs in could be any of several'; } else st.cwds = out;
+  }
+  /* A `cd` ON A POSIX RUN, READ AS THE SHELL RUNS IT (2026-11-27, the 0.15.5 regression hunt). moveTo keeps the folder the
+     shell stood in as a second candidate whenever the target is not there yet or the `cd` sits in a group, and the floor then
+     judged a later `..` from BOTH: `mkdir -p build && cd build && cmake ..` and `(cd build && cmake ..)` were refused for a
+     `..` that lands inside the project. Two things a POSIX shell guarantees are read here instead:
+       - `cd X && tool`: `&&` runs the tool only if the `cd` succeeded, so while that chain lasts the shell is in X. The folder
+         it would have stayed in (st.failed) comes back when the chain is over (`;`, a newline, `||`, a pipe, `&`).
+       - `(cd X ...)`: the move ends with the subshell. Inside it the shell is in X; the folder outside (st.outer) comes back
+         at the closing parenthesis.
+     Both come back as candidates BESIDE the moved one, never instead of it, so a later command is judged from every folder
+     it could run in, as before. */
+  function moveToPosix(st, target, opts, andThen, subshell) {
+    const P = opts.pathMod, fs = opts.fs, was = st.cwds;
+    if (!was) return;
+    const next = [];
+    let there = true;
+    for (const c of was) {
+      const to = P.resolve(c, target);
+      if (/^[\\/]{2}/.test(to)) { st.cwds = null; st.why = 'a network folder is never read'; return; }
+      next.push(to);
+      if (!probeDir(to, fs)) there = false;
+    }
+    if (subshell) st.outer = (st.outer || []).concat(was);
+    if (!there && andThen) st.failed = (st.failed || []).concat(was);
+    setFolders(st, P, there || andThen ? next : was.concat(next));
+  }
+  function rejoinFolders(st, P) {
+    const back = st.back;
+    if (!back) return;
+    st.back = null;
+    if (st.cwds) setFolders(st, P, st.cwds.concat(back));
+  }
   function loseFolder(st, head) { st.cwds = null; st.why = '`' + clip(head.text, 60) + '` moves to a folder the command does not spell out'; }
   function applyEffects(head, tokens, st, chain, verdict, opts) {
     if (!tokens.length) return;
     const raw0 = String(tokens[0].value), rest = afterToken(head.text, tokens[0]);
     const conditional = head.conditional === true || /^[({]/.test(raw0);
+    const posixRun = isPosixRun(opts);
     if (head.dialect === 'cmd') {
       const mv = /^(cd|chdir|pushd)([.\\/].*)?$/i.exec(raw0), verb = mv ? mv[1].toLowerCase() : exeName(raw0);
       if (mv) {
@@ -1699,13 +1946,27 @@
         else moveTo(st, word.name, opts, conditional);
       } else if (verb === 'pop-location' || verb === 'popd') { if (st.stack.length) st.cwds = st.stack.pop(); }
     } else {
-      const verb = exeName(raw0).replace(/^[({]+/, '');
+      // a subshell's parenthesis may stand by itself: `( cd build && cmake .. )` is `(cd build && cmake ..)`
+      let k = 0;
+      if (posixRun) while (tokens[k + 1] && /^\(+$/.test(String(tokens[k].value))) k++;
+      const first = String(tokens[k].value), verb = exeName(first).replace(/^[({]+/, '');
       if (verb === 'cd' || verb === 'pushd') {
-        const arg = tokens[1] ? String(tokens[1].value).replace(/\)+$/, '') : '';
+        const arg = tokens[k + 1] ? String(tokens[k + 1].value).replace(/\)+$/, '') : '';
         if (verb === 'pushd') st.stack.push(st.cwds && st.cwds.slice());
-        if (!arg || arg === '-' || /[$`*?~\[\]{}]/.test(String(tokens[1].raw))) loseFolder(st, head);
+        if (!arg || arg === '-' || /[$`*?~\[\]{}]/.test(String(tokens[k + 1].raw))) loseFolder(st, head);
+        // (a target that starts with - is an option, so the word read here is not where the shell goes: both folders, as before)
+        else if (posixRun && head.conditional !== true && first[0] !== '{' && arg[0] !== '-') moveToPosix(st, arg, opts, head.andThen === true, k > 0 || first[0] === '(');
         else moveTo(st, arg, opts, conditional);
       } else if (verb === 'popd') { if (st.stack.length) st.cwds = st.stack.pop(); }
+      /* WHERE THE NARROWING ENDS (moveToPosix). The folders set aside come back as candidates for the commands after this one:
+         the ones a failed `cd` would have left the shell in, once the `&&` chain it heads is over; and the ones outside a
+         subshell, at any `)` in a command's text (one that closes something else only brings them back early). They come
+         back at the next command of this shell (rejoinFolders), so a shell this command starts still begins where it stands. */
+      if (posixRun) {
+        const closes = String(head.text).indexOf(')') >= 0;
+        if (st.outer && closes) { st.back = (st.back || []).concat(st.outer); st.outer = null; }
+        if (st.failed && (closes || head.andThen !== true)) { st.back = (st.back || []).concat(st.failed); st.failed = null; }
+      }
     }
     // files it writes, and whether it brings outside files in
     if (head.wrapper === true) return;
@@ -1722,7 +1983,10 @@
       else if (/^(?:-o|--output|--out|--outfile|-outfile|-destination)$/i.test(a) && args[i + 1] != null) wrote(args[i + 1]);
       else if (/^(?:--output=|--out=|--outfile=|\/out:|\/Fe:?)/i.test(a)) wrote(a.replace(/^[^=:]*[=:]/, ''));
     }
-    if (!chain.importer) {
+    if (!chain.importer && posixRun) {
+      // a POSIX run: only what the release notes name (posixFetches), and never in a sandbox, whose own folder is its fence
+      if (opts.standIn !== true && posixFetches(prog, args, tokens, st.cwds, opts)) chain.importer = clip(head.text, 60);
+    } else if (!chain.importer) {
       let sub = '';
       if (prog === 'git') for (let i = 0; i < args.length; i++) { if (/^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(args[i])) { i++; continue; } if (args[i][0] !== '-') { sub = args[i].toLowerCase(); break; } }
       const bulk = WRITERS.has(prog) && args.some(function (a) { return /[*?]/.test(a) || /^(?:-r|-R|-a|--recursive|\/s|\/e|-Recurse)$/i.test(a); });
@@ -1734,7 +1998,7 @@
      and importer (the earlier command that brought outside files in). opts: { cwd, exactCwd, fs, pathMod, dialect, isWin, env }. */
   function resolveChain(cmd, opts) {
     opts = opts || {};
-    const analysis = analyzeCommands(String(cmd == null ? '' : cmd), 0, opts.dialect);
+    const analysis = analyzeCommands(String(cmd == null ? '' : cmd), 0, opts.dialect, undefined, undefined, isPosixRun(opts) ? posixRunScope(opts.dialect) : undefined);
     const P = opts.pathMod, heads = analysis.heads;
     const exact = opts.exactCwd === true && !!opts.fs && !!P && !!opts.cwd && P.isAbsolute(opts.cwd);
     const states = new Map(), chain = { written: new Set(), importer: null }, steps = [];
@@ -1748,6 +2012,7 @@
         if (head.scope && head.scope.adrift) { st.cwds = null; st.why = 'the command is started from another folder (forfiles, or a shell given its own working directory)'; }
         states.set(head.scope, st);
       }
+      rejoinFolders(st, P);   // a POSIX run: the folders an ended `&&` chain or a closed subshell set aside (moveToPosix)
       const at = { index: i, cwds: st.cwds && st.cwds.slice(), pathKnown: st.pathKnown, why: st.why, pathWhy: st.pathWhy, env: st.env, written: new Set(chain.written), importer: chain.importer };
       const step = { head: head, at: at, verdict: null, pin: false };
       step.verdict = judgeStep(heads, step, opts);
@@ -1757,7 +2022,12 @@
     // ends: where each scope's folder stands once its last command ran (null = not known). The shell tool keeps the folder a
     // command leaves for the run's NEXT command (the local backend's marker read-back), so where a chain ends matters too.
     const ends = [];
-    states.forEach(function (st) { ends.push(st.cwds && st.cwds.slice()); });
+    states.forEach(function (st) {
+      // (a POSIX run: whatever was still set aside counts at the end, a subshell never closed included)
+      if (st.outer || st.failed) st.back = (st.back || []).concat(st.outer || [], st.failed || []);
+      rejoinFolders(st, P);
+      ends.push(st.cwds && st.cwds.slice());
+    });
     return { analysis: analysis, steps: steps, ends: ends };
   }
   function describeStep(step) {
@@ -1784,20 +2054,25 @@
     if (v.kind === 'refuse') return out(v.text, v.rule);
     if (v.kind === 'gui') return out(GUI_RUNTIME_REFUSAL, 'gui-program');
     if (v.kind === 'unproven') return out(UNPROVEN_PROGRAM_REFUSAL, 'unproven-program/' + v.rule);
+    /* A POSIX RUN BUILDS AND THEN RUNS (2026-11-27, the 0.15.5 regression hunt). `gcc main.c -o out/main && out/main`, a fresh
+       venv and its pip, `go build -o bin/server && bin/server`: one line, every day, and it ran on v0.15.4, where a program
+       spelled as a path was never read at all. So on a POSIX run a program that is not there yet, or that an earlier command
+       of the line writes, is not refused for that; what stays is the fetched-script rule (at.importer, posixFetches). */
+    const posixRun = isPosixRun(opts);
+    const afterImport = function () { return out(UNPROVEN_HEAD + ' An earlier command in this line (`' + at.importer + '`) brings in files StarNet has not read, and this one runs a script or a program StarNet would have to read first; run it as a separate command', 'chain/after-import'); };
     if (v.kind === 'absent') {
       // nothing ran before it, so nothing can have made it: the shell reports the missing program itself
       if (heads.slice(0, at.index).every(function (h) { return h.wrapper === true; })) return null;
+      if (posixRun) return at.importer ? afterImport() : null;
       return out(UNPROVEN_HEAD + ' No such program exists now, and an earlier command in this line could create it, so it cannot be read before it runs; run it as a separate command', 'unproven-program/not-found');
     }
-    for (const n of protectedNames(v, opts.env || process.env)) {
+    if (!posixRun) for (const n of protectedNames(v, opts.env || process.env)) {
       if (at.written.has(n)) return out(UNPROVEN_HEAD + ' An earlier command in this line writes ' + n + ', so the program this one runs cannot be read before it runs; run it as a separate command', 'chain/names-its-program');
     }
     if (at.importer) {
       // a console program found on PATH: PowerShell and sh never search the working folder, and cmd is told not to (pinSearch)
       const onPath = v.kind === 'console' && v.how === 'path';
-      if (!onPath || (head.dialect === 'cmd' && opts.canPinSearch !== true)) {
-        return out(UNPROVEN_HEAD + ' An earlier command in this line (`' + at.importer + '`) brings in files StarNet has not read, and this one runs a script or a program StarNet would have to read first; run it as a separate command', 'chain/after-import');
-      }
+      if (!onPath || (head.dialect === 'cmd' && opts.canPinSearch !== true)) return afterImport();
       if (head.dialect === 'cmd') step.pin = true;
     }
     // a program spelled as a path is judged again under its bare name, so the name-based floors read it as they read the bare spelling
@@ -1839,7 +2114,7 @@
   function commandSources(cmd, opts) { return commandSourceEntries(cmd, opts).map(e => e.text); }
   function commandSourceEntries(cmd, opts) {
     opts = opts || {};
-    const fs = opts.fs, P = opts.pathMod, cwd = opts.cwd, dialect = opts.dialect;
+    const fs = opts.fs, P = opts.pathMod, cwd = opts.cwd, dialect = opts.dialect, posixRun = isPosixRun(opts);
     const queue = [{ text: String(cmd || ''), baseDir: cwd, kind: 'shell', dialect: dialect }], out = [], seen = new Set(), packageCache = new Map();
     function enqueue(text, baseDir, kind, srcDialect) {
       if (text != null && String(text)) queue.push({ text: String(text), baseDir, kind: kind || 'shell', dialect: srcDialect || dialect });
@@ -1867,7 +2142,7 @@
       // whatever the head resolved to) is scanned as the source it is, and a file a head names is looked for in the folder
       // THAT head runs in, so `cd scripts && python x.py` reads scripts\x.py and not a stranger of the same name beside it.
       const chain = qi === 0 ? opts.chain : null;
-      const parsedHeads = chain ? chain.analysis.heads : commandHeads(text, dialect);
+      const parsedHeads = chain ? chain.analysis.heads : commandHeads(text, dialect, posixRun);
       for (let hi = 0; hi < parsedHeads.length; hi++) {
         const parsedHead = parsedHeads[hi], step = chain ? chain.steps[hi] : null;
         const head = (parsedHead && parsedHead.text != null ? parsedHead.text : String(parsedHead || '')).replace(/^\s*@/, '');
@@ -1901,8 +2176,9 @@
           // nested scan silently goes blind to the referenced script (CI-linux gate escape, 2026-07-20).
           // Retry with separators normalized so the isolation floor sees the same files on every host.
           if (!src && rel.indexOf('\\') >= 0) src = readSmall(fs, P.resolve(base, rel.replace(/\\/g, '/')), 2 << 20);
-          // a source an earlier command of the same line wrote, or that arrived with files it brought in, is not the one read here
-          if (step && (step.at.importer || step.at.written.has(exeName(rel))) && !out.stale) out.stale = { ref: rel, importer: step.at.importer || '', step: step };
+          // a source an earlier command of the same line wrote, or that arrived with files it brought in, is not the one read here.
+          // On a POSIX run only what was FETCHED counts (posixFetches): write-then-run is everyday work there, as on 0.15.4.
+          if (step && (step.at.importer || (!posixRun && step.at.written.has(exeName(rel)))) && !out.stale) out.stale = { ref: rel, importer: step.at.importer || '', step: step };
           if (src) { const k = sourceKindOf(rel); enqueue(src, base, k.kind, k.dialect); }
         }
         }
@@ -1963,7 +2239,8 @@
     const sources = entries.map(e => e.text);
     const expanded = sources.join('\n');
     const isActive = h => {
-      const text = canonicalHead(h);
+      // a here-document's body is part of what its command is given, as an inline argument would be
+      const text = canonicalHead(h) + (h.hereDoc ? '\n' + h.hereDoc : '');
       return !/^echo(?:\.exe)?\b/i.test(text) && (NATIVE_INPUT_RE.test(text) || USER_SESSION_RE.test(text) || OPAQUE_LAUNCH_RE.test(text));
     };
     const inSource = 'found in a script or file the command runs';
@@ -1972,7 +2249,7 @@
     }
     if (sources.some(s => /(?:^|\s)--open(?:[=\s]|$)/i.test(s))) return { reason: 'opens a framework/browser window on the user\'s screen — keep dev servers headless', rule: 'opens-window-flag', resolved: culprit(h => /(?:^|\s)--open(?:[=\s]|$)/i.test(h.text)) || inSource };
     if (BROWSER_AUTOMATION_RE.test(expanded)) return { reason: 'runs browser automation outside StarNet\'s owned pointer-lock emulator — use browser.test_*', rule: 'browser-automation', resolved: culprit(h => BROWSER_AUTOMATION_RE.test(h.text)) || inSource };
-    if (entries.some(e => e.kind === 'code' ? guiRuntimeInCode(e.text) : guiRuntimeInCommand(e.text, e.dialect))) {
+    if (entries.some(e => e.kind === 'code' ? guiRuntimeInCode(e.text) : guiRuntimeInCommand(e.text, e.dialect, isPosixRun(opts)))) {
       return { reason: GUI_RUNTIME_REFUSAL, rule: 'gui-runtime-by-name', resolved: culprit(h => guiRuntimeInCommand(h.text, h.dialect)) || inSource };
     }
     if (opts.floorsOnly) return null;
@@ -2043,9 +2320,9 @@
     { re: /\bdefaults\s+write\b/i, why: 'changes macOS system preferences' },
     { re: /(?:^|[\s"'`=(])shell:startup\b|Start\s?Menu[\\/]+Programs[\\/]+Startup/i, why: 'writes to the Startup folder (machine persistence that outlives StarNet)' }
   ];
-  function breaksMachineState(cmd, dialect) {
+  function breaksMachineState(cmd, dialect, posixRun) {
     const c = String(cmd == null ? '' : cmd);
-    const analysis = analyzeCommands(c, 0, dialect);
+    const analysis = analyzeCommands(c, 0, dialect, undefined, undefined, posixRun === true ? posixRunScope(dialect) : undefined);
     if (analysis.opaqueWrapper) return 'uses native shell-wrapper quoting StarNet could not confirm as command text; use one plainly quoted command string or a script file';
     if (analysis.opaqueBody) return 'runs command text StarNet cannot read with certainty (a cmd switch built by expansion, or a body or target it cannot place), so what it starts cannot be inspected; write the command out plainly or use a script file';
     if (analysis.opaquePowerShell) return 'runs a base64-encoded PowerShell command, or one with an option StarNet does not recognize, so it cannot be inspected — write the script to a file and run it plainly';
@@ -2097,9 +2374,10 @@
         return hit ? describeStep(hit) : '';
       } catch (e) { shellFailNote('shell.safety.resolve', e); return ''; }
     };
-    const visible = opensVisibleWindow(cmd, dialect);
+    const posixRun = isPosixRun(o);
+    const visible = opensVisibleWindow(cmd, dialect, posixRun);
     if (visible) return { risk: { kind: 'visible-desktop', reason: visible, rule: 'opens-a-window', resolved: culprit(h => !!opensVisibleWindow(h.text, h.dialect)) }, pinSearch: false };
-    const machine = breaksMachineState(cmd, dialect);
+    const machine = breaksMachineState(cmd, dialect, posixRun);
     if (machine) {
       const byHead = h => MACHINE_HEAD_RULES.some(r => r.re.test(canonicalHead(h)));
       const resolved = culprit(byHead);
@@ -2508,6 +2786,8 @@
         const hostCwd = environment && typeof environment.workspaceRoot === 'function' && environmentBackendId !== 'local'
           ? environment.workspaceRoot(aid) : cwd;
         const shellDialect = environment && environmentBackendId !== 'local' ? 'posix' : (isWin ? 'cmd' : 'posix');
+        // a Docker Safe Cell or a Remote SSH agent: the command runs in the sandbox or on the remote machine, never on this desktop
+        const sandboxed = !!environment && environmentBackendId !== 'local';
         const commandEnv = commandEnvOf(environment, ownEnv, aid, ctx.surface);
         // the shell that runs it decides what a backslash is, and the folder it runs in decides where a `..` lands: the floor is
         // asked with both (floorVerdict), and may use this run's own folders: its workspace, its project, the folder it starts in
@@ -2515,9 +2795,10 @@
           // standIn: for a Docker / Remote SSH agent hostCwd is the HOST folder standing in for the sandbox's own workspace. The cd
           // fence resolves a `cd` against it with the host's path rules, so the sandbox's own `cd /workspace/app && npm test` read
           // as leaving for C:\workspace\app and was refused (integration audit 11-24). The sandbox is that agent's fence.
-          : floorVerdict(cmd, shellDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, standIn: !!environment && environmentBackendId !== 'local', roots: [jailRoot, paths.root, hostCwd], isWin: isWin, env: commandEnv });
+          : floorVerdict(cmd, shellDialect, { fs: fs, pathMod: P, cwd: hostCwd, exactCwd: true, standIn: sandboxed, roots: [jailRoot, paths.root, hostCwd], isWin: isWin, env: commandEnv });
         const deny = floor ? floor.why : null;
-        if (deny) throw new Error('refused: ' + deny + (/^(parent-directory|drive-absolute|drive-root)/.test(deny) && ctx.fileToolsOnWire === true
+        // (by the rule that fired, not by the sentence: the cd fence is the parent-directory row with a sentence of its own)
+        if (deny) throw new Error('refused: ' + deny + (/^floor\/(?:parent-directory|drive-absolute|drive-root)$/.test(floor.rule) && ctx.fileToolsOnWire === true
           ? '. To read, list or search files there, call fs_read / fs_list / fs_search with the full path instead'
             + (environmentBackendId === 'local' ? '; to run a command there, pass that folder as cwd' : '')
           : '') + ruleTag(floor.rule, '', floor.resolved));
@@ -2535,9 +2816,10 @@
           throw new Error('refused: this run read outside content, so it cannot change StarNet\'s hook approvals (hooks-allowed.json)');
         // canPinSearch: this tool starts the command itself, so it can start a chain with cmd's search pinned to PATH (commandSafety)
         const safety = (remoteOwner || remoteFull) ? { risk: null, pinSearch: false }
-          : commandSafety(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P, dialect: shellDialect, isWin, env: commandEnv, canPinSearch: shellDialect === 'cmd' });
+          // standIn: as for the floor above. The fetched-script rule reads this machine's folder; a sandbox's own is its fence.
+          : commandSafety(cmd, { cwd: hostCwd, exactCwd: true, standIn: sandboxed, fs: fs, pathMod: P, dialect: shellDialect, isWin, env: commandEnv, canPinSearch: shellDialect === 'cmd' });
         const safetyDeny = safety.risk;
-        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this command ' + safetyDeny.reason + '. StarNet task processes preserve the user\'s control of their computer; use browser.test_* for local UI/game verification.' + ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
+        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this command ' + (sandboxed ? sandboxReason(safetyDeny.reason) : safetyDeny.reason) + '. StarNet task processes preserve the user\'s control of their computer; use browser.test_* for local UI/game verification.' + ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
         const runCmd = safety.pinSearch ? PIN_SEARCH_PREFIX + cmd : cmd;   // what the shell is handed; receipts and the ledger keep cmd
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
         const checkpoint = typeof ctx.checkpointMutation === 'function'
@@ -2936,5 +3218,5 @@
     };
   }
 
-  return { makeShellTool: makeShellTool, runCommand: runCommand, escapesWorkspace: escapesWorkspace, floorVerdict: floorVerdict, commandSafety: commandSafety, resolveChain: resolveChain, ruleTag: ruleTag, PIN_SEARCH_PREFIX: PIN_SEARCH_PREFIX, authorityFileRisk: authorityFileRisk, FLOOR_RULES: FLOOR_RULES, FLOOR_FORMS: FLOOR_FORMS, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, safeAgentId: safeAgentId, buildMarkedCmd: buildMarkedCmd, parseMarker: parseMarker, withinJail: withinJail, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, runShellCwd: runShellCwd, unrestrictedHost: unrestrictedHost, sandboxRefusal: sandboxRefusal, commandEnvOf: commandEnvOf };
+  return { makeShellTool: makeShellTool, runCommand: runCommand, escapesWorkspace: escapesWorkspace, floorVerdict: floorVerdict, commandSafety: commandSafety, resolveChain: resolveChain, ruleTag: ruleTag, PIN_SEARCH_PREFIX: PIN_SEARCH_PREFIX, authorityFileRisk: authorityFileRisk, FLOOR_RULES: FLOOR_RULES, FLOOR_FORMS: FLOOR_FORMS, opensVisibleWindow: opensVisibleWindow, inputIsolationRisk: inputIsolationRisk, commandSafetyRisk: commandSafetyRisk, workspaceCapturesInput: workspaceCapturesInput, projectScanRoot: projectScanRoot, breaksMachineState: breaksMachineState, exposesNetwork: exposesNetwork, safeAgentId: safeAgentId, buildMarkedCmd: buildMarkedCmd, parseMarker: parseMarker, withinJail: withinJail, normalizeWinCwd: normalizeWinCwd, resolveShellCwd: resolveShellCwd, runShellCwd: runShellCwd, unrestrictedHost: unrestrictedHost, sandboxRefusal: sandboxRefusal, sandboxReason: sandboxReason, commandEnvOf: commandEnvOf };
 });

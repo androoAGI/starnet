@@ -86,10 +86,12 @@
         if (floor) throw new Error('refused: ' + floor.why + shell.ruleTag(floor.rule, '', floor.resolved));
         const deny = hostWide ? null : shell.authorityFileRisk(cmd, { cwd: hostCwd, root: ROOT, pathMod: P, fs: fs, isWin: isWin });   // fix-sec2 F2
         if (deny) throw new Error('refused: ' + deny + shell.ruleTag('floor/control-file', '', ''));
-        const safetyDeny = hostWide ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, fs: fs, pathMod: P,
+        // standIn, and the sandbox's wording: a Safe Cell or Remote SSH agent's check is judged as its shell.exec command is
+        const sandboxed = !!environment && environmentBackendId !== 'local';
+        const safetyDeny = hostWide ? null : commandSafetyRisk(cmd, { cwd: hostCwd, exactCwd: true, standIn: sandboxed, fs: fs, pathMod: P,
           dialect: checkDialect, isWin: isWin,
           env: checkEnv });
-        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this check ' + safetyDeny.reason + '. verify.run cannot change the user\'s screen, session, processes, input, or network exposure; use browser.test_* for local UI/game verification.' + shell.ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
+        if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this check ' + (sandboxed ? shell.sandboxReason(safetyDeny.reason) : safetyDeny.reason) + '. verify.run cannot change the user\'s screen, session, processes, input, or network exposure; use browser.test_* for local UI/game verification.' + shell.ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
         const checkpoint = typeof ctx.checkpointMutation === 'function'
           ? Promise.resolve().then(function () { return ctx.checkpointMutation(hostCwd, 'verify.run', { always: true }); }).catch(function () { return null; })
