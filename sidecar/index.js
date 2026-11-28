@@ -6597,8 +6597,8 @@ function geminiOAuthEntryForToken(token) {
   } catch (e) { failNote('gemini-oauth.entry-lookup', e); }
   return null;
 }
-async function geminiSetupProject(token, found) {
-  const r = await codeAssist.setupUser({ fetch: globalThis.fetch, token, projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT_ID || '' });
+async function geminiSetupProject(token, found, signal) {   // signal: a key check's deadline (verifyProviderPair)
+  const r = await codeAssist.setupUser({ fetch: globalThis.fetch, token, projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT_ID || '', signal });
   if (found && found.entry.tokens && found.entry.tokens.access_token === token) {
     found.entry.tokens = Object.assign({}, found.entry.tokens, { project_id: r.projectId, tier: r.tierId || '', tier_name: r.tierName || '' });
     found.save(found.entry.tokens);
@@ -6614,7 +6614,7 @@ function geminiCodeAssistFor(token) {
     : found.entry === oauthProviders['gemini-oauth'] ? () => ensureOAuthAccessToken('gemini-oauth')
     : () => ensureAccountAccessToken(found.entry);
   return { projectId: stored || '', sessionId: geminiSessionId, getToken,
-    resolveProject: async (current) => (await geminiSetupProject(current || token, found)).projectId };
+    resolveProject: async (current, signal) => (await geminiSetupProject(current || token, found, signal)).projectId };
 }
 /* A FINISHED Google sign-in is only useful once Code Assist names a project for it, so it is asked BEFORE the tokens
    replace anything: an account Google will not serve (ineligible tier, account verification, a project it needs, a
@@ -32144,7 +32144,9 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential, opts) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000); if (timer.unref) timer.unref();
   try {
-    const result = await adapter.verifyCredential({ signal: ctrl.signal, model: String(body.model || '') });
+    let result = await adapter.verifyCredential({ signal: ctrl.signal, model: String(body.model || '') });
+    // the deadline is the verdict: an answer that lands after it (an adapter step that took no signal) proves nothing
+    if (ctrl.signal.aborted && result.ok) result = { ok: false, credentialVerified: false, status: 'unreachable', reachable: false, error: 'timed out' };
     const latest = currentPair();
     if (oauth) providerVerification.sync(slot, latest[0], latest[1]);
     else credStore.syncReadiness(id);
