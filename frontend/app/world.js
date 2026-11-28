@@ -3627,6 +3627,10 @@ const World = (() => {
   // in its own pass UNDER every body and prop, because a decal y-sorted with the bodies buries whoever
   // walks across its northern rows (a 4×3 rug sorts at its SOUTH edge, so an agent standing on its top
   // row sorted first and the rug painted straight over the agent — "agents can't walk on the rug").
+  /* HUNG HIGH ON THE BACK WALL (2026-11-28, Andrew of the target cafe and lounge: "its the back walls ... that look so perfect"):
+     a window is FLAT, so it takes no deck and the low counters and cabinets of the back row stand in front of it, and it is
+     drawn this many tiles up the wall face, above their tops, as the windows in his target rooms hang. */
+  const WALL_HUNG = { viewport: 1.75 };
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);
@@ -7500,7 +7504,7 @@ const World = (() => {
     // lets a body walk across a rug: the rug is already down when the sorted items paint over it.
     if (decals.length && typeof PropSprites !== 'undefined') {
       PropSprites.setCtx(ctx); PropSprites.setNow(now);
-      for (const p of decals) if (propOnScreen(p)) PropSprites.draw(p, false);
+      for (const p of decals) if (propOnScreen(p)) PropSprites.draw(WALL_HUNG[p.t] ? Object.assign({}, p, { y: p.y - WALL_HUNG[p.t] }) : p, false);
     }
     /* THE SHADOW PASS — every standing prop's cast shadow, on the deck (over the rugs), before any item
        paints. One pass rather than per-item so a shadow can never land on a neighbour's body: the props
