@@ -167,5 +167,5 @@ const opaqueAt = (c, fx, fy) => c.getContext('2d').getImageData(Math.floor(c.wid
   equal(classic.api.workstation(c1.g, 20, 30, 24, 12, 's'), false, 'classic keeps the native desk');
   equal(c1.calls.length, 0, 'and draws nothing here');
 
-  console.log('prop-art-reduced: OK (' + checks + ' assertions; real canvases at the real art sizes, GPU twitch proved live)');
+  console.log('prop-art-reduced: OK (' + checks + ' assertions; real canvases at the real art sizes; the GPU twitch itself is not measured here)');
 })().catch(e => { console.error(e); process.exitCode = 1; });
