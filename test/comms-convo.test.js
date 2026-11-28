@@ -48,7 +48,8 @@ if (fb) {
 }
 
 /* ---------- 3. the run summary is the reply's footer, never wedged between question and answer ---------- */
-A.ok(/settleSummaryUnderReply\(card\);\s*autoscroll\(\);\s*\}/.test(src), 'resolvePresence settles the summary under the reply');
+// …as part of the run's compaction, which the STEADY VIEW lands when it cannot move what the reader sees (test/steady-view.test.js)
+A.ok(/settleSummaryUnderReply\(card\);\s*\};\s*steadyShrink\(runStretch\(card\)/.test(A.fnBody(src, '  function resolvePresence(ws, opts) {')), 'resolvePresence settles the summary under the reply');
 const ss = src.match(/function settleSummaryUnderReply\(card\) \{[\s\S]*?\n  \}\n/);
 A.ok(!!ss, 'settleSummaryUnderReply found');
 if (ss) {

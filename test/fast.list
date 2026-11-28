@@ -1064,6 +1064,7 @@ test/channels.test.js
 test/comms-presence.test.js
 test/comms-header-no-run-state.test.js
 test/comms-convo.test.js
+test/steady-view.test.js
 test/comms-flow.test.js
 test/comms-system-register.test.js
 test/comms-system-run-end.test.js
