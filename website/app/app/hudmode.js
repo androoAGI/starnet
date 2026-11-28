@@ -16,9 +16,9 @@
        a run is on). A run the snapshot stops listing is gone, whatever the last event said.
      · NEEDS YOUR OK is the snapshot showing a permission prompt pending on that run. Its card says what the ask wants in
        the station's own words (Chat.consentPhrase, from the prompt this page holds) and counts down to the snapshot's
-       deadlineAt — the harness's own fail-closed timer, never a default. An ask the harness let run out
-       (permission.response expired:true) leaves "No answer in time — denied" on that work's card, where it used to
-       read "Working" again as though nothing had happened.
+       deadlineAt — the harness's own fail-closed timer, never a default. An answer (permission.response, from any
+       surface) stops the asking at once; an ask the harness let run out (expired:true) leaves "No answer in time —
+       denied" on that work's card, where it used to read "Working" again as though nothing had happened.
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
        GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
      · a failing poll says so; before the first answer lands the feed claims nothing.
@@ -44,6 +44,7 @@
   const POLL_MS = 4000;                    // live cadence while the HUD is up (local sidecar, tiny JSON)
   const HISTORY_MS = 12000;                // finished-work cadence (run history + worker ledger)
   const START_GRACE_MS = 8000;             // an event-only run the snapshot has not caught up with yet
+  const SETTLED_KEEP_MS = 60000;           // an answered ask is remembered this long against a poll that left before the answer
   const RECENT_MAX = 12;                   // finishes this page saw (one per run)
   const RECENT_TTL_MS = 15 * 60 * 1000;    // a finish older than this is history, not "recent"
   const LIVE_MAX = 5;                      // (summary model) live rows before "+N MORE"
@@ -54,8 +55,9 @@
   /* ---------------- pure feed model (unit-tested in test/hudmode.test.js) ---------------- */
 
   function createFeed() {
-    // asks: promptId -> the open ask (snapshot); expired: runId -> the ask the harness let run out (this page saw it happen)
-    return { runs: new Map(), recent: [], prompts: new Set(), asks: new Map(), expired: new Map(), queues: new Map(), snapAt: 0, snapOk: null };
+    // asks: promptId -> the open ask (snapshot); expired: runId -> the ask the harness let run out (this page saw it happen);
+    // settled: promptId -> when this page heard it answered
+    return { runs: new Map(), recent: [], prompts: new Set(), asks: new Map(), expired: new Map(), settled: new Map(), queues: new Map(), snapAt: 0, snapOk: null };
   }
 
   function touchRun(feed, p, now) {
@@ -138,8 +140,9 @@
 
   /* The snapshot is the authority on WHAT is running. Event-only runs survive a short grace (the
      snapshot may simply be older than the run.start that arrived a moment ago); anything else the
-     snapshot does not list is dropped. `wordsOf(promptRow)` (optional) names what an open ask wants. */
-  function applySnapshot(feed, snap, now, wordsOf) {
+     snapshot does not list is dropped. `wordsOf(promptRow)` (optional) names what an open ask wants; `sentAt` (optional) is
+     when this snapshot was asked for. */
+  function applySnapshot(feed, snap, now, wordsOf, sentAt) {
     if (!snap || !Array.isArray(snap.runs)) return false;
     const live = new Set();
     for (const s of snap.runs) {
@@ -167,8 +170,13 @@
     // crew held on a file write read "Working" in the HUD while COMMS said "2 need you")
     feed.prompts = new Set();
     const asks = new Map(), serverAt = Number(snap.ts);
+    // an ask answered AFTER this snapshot was asked for (a poll in flight across the Commander's click) is not put back on its
+    // word; a snapshot asked for after the answer that still lists it is the harness still waiting, and shows it again
+    if (!feed.settled) feed.settled = new Map();
+    for (const [id, at] of feed.settled) if (now - at > SETTLED_KEEP_MS) feed.settled.delete(id);
     for (const p of (Array.isArray(snap.prompts) ? snap.prompts : [])) {
       if (!p) continue;
+      if (p.promptId && isFinite(sentAt) && feed.settled.get(String(p.promptId)) >= sentAt) continue;
       if (p.runId) feed.prompts.add(String(p.runId));
       if (p.workerRunId) feed.prompts.add(String(p.workerRunId));
       if (!p.promptId) continue;
@@ -198,18 +206,23 @@
 
   function snapshotFailed(feed) { feed.snapOk = false; }
 
-  /* An ask settled (permission.response on U.bus). Only one the harness let RUN OUT is kept (expired:true: the fail-closed
-     timer denied it, consentwait.js — the page never sends that word itself): its run and worker cards say so for as long as
-     they show, where they used to go back to "Working" as though nothing was asked. Its card stops asking at once, not at the
-     next poll. Any other answer leaves nothing behind: the Commander gave it. */
+  /* An ask settled (permission.response on U.bus: the Commander's answer here or on another surface — the phone, Telegram,
+     voice — a stop, or the harness's own expiry). Its card stops asking at once, not at the next poll: an answered ask kept
+     "Denied in 0:40 if you don't answer" for up to a poll (seen in review 11-28; the crew cards and the desk screen already
+     close an ask on any response). Only one the harness let RUN OUT leaves a note (expired:true: the fail-closed timer denied
+     it, consentwait.js — the page never sends that word itself): its run and worker cards say so for as long as they show,
+     where they used to go back to "Working" as though nothing was asked. Any other answer leaves nothing behind: the
+     Commander gave it. */
   function onAskSettled(feed, p, now) {
-    if (!p || !p.promptId || p.expired !== true) return false;
+    if (!p || !p.promptId) return false;
     const a = feed.asks.get(String(p.promptId));
     if (!a) return false;
     feed.asks.delete(a.promptId);
+    if (!feed.settled) feed.settled = new Map();
+    feed.settled.set(a.promptId, now);
     // the note rides the asker's own work: a background worker's card (its run), else the run that asked (a foreground
     // worker's ask is filed under its lead, and names it)
-    feed.expired.set(a.workerRunId || a.runId, { words: a.words, question: a.question, agentId: a.agentId, at: now });
+    if (p.expired === true) feed.expired.set(a.workerRunId || a.runId, { words: a.words, question: a.question, agentId: a.agentId, at: now });
     for (const id of [a.runId, a.workerRunId]) {
       if (id && !Array.from(feed.asks.values()).some(x => x.runId === id || x.workerRunId === id)) feed.prompts.delete(id);
     }
@@ -714,7 +727,8 @@
     card.node.dataset.state = it.state;
     setText(card.agent, it.name);
     if (it.color) card.agent.style.color = it.color; else card.agent.style.removeProperty('color');
-    setText(card.status, it.status + (it.time ? ' · ' + it.time : ''));
+    // the time stays with the status's last word when a long status wraps ("…station / stopped · 20m ago", never "· 20m / ago")
+    setText(card.status, it.status + (it.time ? '\u00a0·\u00a0' + String(it.time).replace(/ /g, '\u00a0') : ''));
     setText(card.task, it.task);
     setText(card.asked, it.asked ? it.asked.text : '');
     if (it.asked) card.asked.dataset.tone = it.asked.tone; else delete card.asked.dataset.tone;
@@ -1073,9 +1087,10 @@
   function poll() {
     if (!S.active || S.fetching || typeof fetch !== 'function') return;
     S.fetching = true;
+    const sent = now();
     fetch('/api/state/snapshot', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then(snap => { if (!applySnapshot(S.feed, snap, now(), askWords)) snapshotFailed(S.feed); })
+      .then(snap => { if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed); })
       .catch(() => snapshotFailed(S.feed))
       .then(() => { S.fetching = false; render(); });
   }
@@ -1107,7 +1122,7 @@
     U.bus.on('agent.token', p => { if (onToken(S.feed, p, now()) && S.active) render(); });
     U.bus.on('agent.run.end', p => { onRunEnd(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.run.error', p => { onRunError(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
-    // an ask the harness let run out: its card says so at once (onAskSettled keeps only expired:true)
+    // an ask answered or let run out: its card stops asking at once (onAskSettled keeps a note only for expired:true)
     U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });
   }
 

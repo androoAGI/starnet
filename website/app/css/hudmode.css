@@ -248,8 +248,10 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card
   background: linear-gradient(180deg, rgba(var(--gold-rgb, 233, 196, 106), .08), rgba(var(--gold-rgb, 233, 196, 106), .015) 55%), var(--vx-pane);
   box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb, 233, 196, 106), .6), var(--vx-pane-shadow);
 }
+/* the name keeps its own width and the status takes the rest, wrapping at the right edge: a long status ("Interrupted
+   when the station stopped · 14m ago") squeezed the name's column to 31px and the two ran into each other (seen 11-28) */
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card > summary {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px;
   padding: 11px 13px; border-radius: 0; list-style: none;
 }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card > summary::-webkit-details-marker { display: none; }
@@ -290,7 +292,8 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ok, #62ff9e) 45%, #fff) 0, var(--ok, #62ff9e) 48%, color-mix(in srgb, var(--ok, #62ff9e) 45%, #000) 100%);
 }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-status {
-  font-size: 15px; letter-spacing: .5px; opacity: 1; white-space: nowrap; font-variant-numeric: tabular-nums;
+  justify-self: end; min-width: 0; text-align: right;
+  font-size: 15px; letter-spacing: .5px; opacity: 1; white-space: normal; font-variant-numeric: tabular-nums;
   color: rgba(var(--ph-rgb), .78); text-shadow: none;
 }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="live"] .ph-status {
