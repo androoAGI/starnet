@@ -512,5 +512,121 @@ function retryable(t, opts) {
     for (let i = 0; i < r.guard._internals.RETRY_WAITS.length; i++) { timers.shift()(); const head = r.sandbox.document.head.children; head[head.length - 1].onerror(); }
     A.eq([calls.length, calls[0] && calls[0].report.notRun], [1, [{ file: 'shared/specialties.js', why: 'load' }]], 'the exhausted retry reports the failure once');
   }
+
+  /* ---- 12. CONTINUE ANYWAY IS REMEMBERED (header 6; the 0.15.5 regression hunt, 2026-11-27). An engine below the floor that
+     runs every module (macOS 11.0 to 12.2, an older WebKitGTK) ran 0.15.4 with no banner. The banner's CONTINUE ANYWAY only
+     took the overlay away, so those people got the full-window banner on every launch and every reload. The choice is kept
+     in localStorage, keyed by the floor APIs the engine lacked and the StarNet version (the station's /api/version, asked
+     through Harness.api after the fact), and the banner comes back only when one of the two changes. The engine here is the
+     hunt's: every module runs, HTMLDialogElement.prototype.showModal is gone. ---- */
+  {
+    const KEY = 'starnet.bootguard.continue', SHOWMODAL = 'HTMLDialogElement.prototype.showModal';
+    const OLD = 'delete HTMLDialogElement.prototype.showModal;';
+    const memory = init => { const m = new Map(Object.entries(init || {})); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: k => { m.delete(k); }, map: m }; };
+    const held = store => { const raw = store.map.get(KEY); try { return raw === undefined ? null : JSON.parse(raw); } catch (_) { return raw; } };
+    const settle = () => new Promise(r => setTimeout(r, 15));
+    // one page load over `store`, on a station whose /api/version says `version` (null: the station does not answer)
+    function load(store, version, o) {
+      o = o || {};
+      const asked = [];
+      const g = allGlobals();
+      g.Harness = { api: { get: p => { asked.push(p); return version == null ? Promise.reject(new Error('http 0')) : Promise.resolve({ app: version, harness: 'v' + version + '-3-gabcdef0', node: 'v22.0.0' }); } } };
+      (o.missing || []).forEach(n => { delete g[n]; });
+      if (store !== undefined) g.localStorage = store;
+      const t = boot(g, { before: o.engine === undefined ? OLD : o.engine });
+      if (o.failed) t.fire('error', { target: Object.assign(fakeEl('script'), { src: 'http://127.0.0.1:8787/' + o.failed }) });
+      t.ready();
+      const buttons = el => { const out = []; if (el) (function walk(x) { if (x.tagName === 'BUTTON') out.push(x); x.children.forEach(walk); })(el); return out; };
+      const go = () => buttons(t.banner()).find(x => /bgf-continue/.test(x.className)) || null;
+      const press = () => { const b = t.banner(), btn = go(); if (!b || !btn) return false; b.remove = () => { t.body.children.splice(t.body.children.indexOf(b), 1); }; btn.onclick(); return true; };
+      return Object.assign(t, { asked, go, press, shown: () => !!t.banner() });
+    }
+    let unhandled = 0;
+    const onUnhandled = () => { unhandled++; };
+    process.on('unhandledRejection', onUnhandled);
+
+    // the first launch: the banner, with CONTINUE ANYWAY, as before; pressing it takes the banner away and remembers
+    const store = memory();
+    const first = load(store, '0.15.5');
+    A.ok(first.shown() && /NEEDS A NEWER WEB ENGINE/.test(textOf(first.banner())) && !!first.go(), 'first launch on the old engine: the banner, with CONTINUE ANYWAY');
+    A.eq([first.asked.length, held(store)], [0, null], 'nothing is stored and the station is not asked until the Commander chooses');
+    A.ok(first.press() && !first.shown(), 'CONTINUE ANYWAY takes the banner away');
+    A.eq(held(store), { v: '', missing: SHOWMODAL }, 'and the choice is stored at once, with the floor API this engine lacks');
+    await settle();
+    A.eq([held(store), first.asked], [{ v: '0.15.5', missing: SHOWMODAL }, ['/api/version']], 'then with the StarNet version the station names (asked once, through Harness.api)');
+
+    // the next launches: no banner, the station still knows the engine is old
+    const second = load(store, '0.15.5');
+    A.eq(second.shown(), false, 'the next launch on the same engine and the same StarNet shows NO banner');
+    await settle();
+    A.eq([second.shown(), second.guard.state().fired, second.guard.verdict().belowFloor, held(store)], [false, false, true, { v: '0.15.5', missing: SHOWMODAL }], 'nor after the station answered: nothing fired, the verdict still says below the floor, the choice is kept');
+    A.ok(/web engine:\s+TOO OLD/.test(second.guard.report()), 'the copied diagnostics still name the old engine');
+    const third = load(store, '0.15.5'); await settle();
+    A.eq(third.shown(), false, 'and a third launch stays quiet');
+
+    // another StarNet version: the banner again, once, and CONTINUE ANYWAY remembers the new one
+    const updated = load(store, '0.15.6');
+    await settle();
+    A.ok(updated.shown() && !!updated.go(), 'after an update (the station names another version) the banner shows again, with CONTINUE ANYWAY');
+    A.eq(held(store), null, 'and the old choice is dropped');
+    const again = load(store, '0.15.6');
+    A.ok(again.shown(), 'so it shows at once at the next launch too, until the Commander chooses again');
+    A.ok(again.press() && !again.shown(), 'CONTINUE ANYWAY on the new version');
+    await settle();
+    A.eq(held(store), { v: '0.15.6', missing: SHOWMODAL }, 'is remembered for that version');
+    const quiet = load(store, '0.15.6'); await settle();
+    A.eq(quiet.shown(), false, 'and the launch after it is quiet again');
+    // the stored version edited by hand reads the same way
+    const edited = load(memory({ [KEY]: JSON.stringify({ v: '0.15.4', missing: SHOWMODAL }) }), '0.15.5');
+    await settle();
+    A.ok(edited.shown(), 'a stored choice from another StarNet version shows the banner');
+
+    // another missing set: the banner at once, with no word from the station needed
+    const wider = load(memory({ [KEY]: JSON.stringify({ v: '0.15.5', missing: 'structuredClone,' + SHOWMODAL }) }), '0.15.5');
+    A.eq([wider.shown(), wider.asked.length], [true, 0], 'a stored choice for another set of missing APIs shows the banner at once');
+    const older = load(memory({ [KEY]: JSON.stringify({ v: '0.15.5', missing: SHOWMODAL }) }), '0.15.5', { engine: OLD + ' delete globalThis.structuredClone;' });
+    A.ok(older.shown() && /no structuredClone, HTMLDialogElement/.test(textOf(older.banner())), 'an engine that lacks more than it did then shows the banner, naming both');
+
+    // a station that does not answer changes nothing: the choice stands, and a choice made meanwhile gets its version later
+    const offline = load(store, null); await settle();
+    A.eq([offline.shown(), held(store)], [false, { v: '0.15.6', missing: SHOWMODAL }], 'a station that does not answer /api/version leaves the choice as it is');
+    const blind = memory();
+    const pressedOffline = load(blind, null);
+    pressedOffline.press(); await settle();
+    A.eq(held(blind), { v: '', missing: SHOWMODAL }, 'CONTINUE ANYWAY while the station does not answer is remembered without a version');
+    const learned = load(blind, '0.15.5'); await settle();
+    A.eq([learned.shown(), held(blind)], [false, { v: '0.15.5', missing: SHOWMODAL }], 'the next launch stays quiet and records the version it learns');
+
+    // a module that did not load: nothing changes. The banner is always shown and CONTINUE ANYWAY is never offered
+    const chosen = () => memory({ [KEY]: JSON.stringify({ v: '0.15.5', missing: SHOWMODAL }) });
+    const broken = load(chosen(), '0.15.5', { missing: ['World'] });
+    A.ok(broken.shown() && !broken.go() && textOf(broken.banner()).includes('World — app/world.js'), 'a missing module is shown whatever was chosen before, with no CONTINUE ANYWAY');
+    const blocked = load(chosen(), '0.15.5', { failed: 'app/recipes.js' });
+    A.ok(blocked.shown() && !blocked.go() && textOf(blocked.banner()).includes('script did not load — app/recipes.js'), 'so is a script that failed to load');
+    A.eq([broken.asked.length, blocked.asked.length], [0, 0], 'and the station is not asked');
+
+    // storage that cannot be read or written: the banner as it always was, and no throw
+    const noRead = load({ getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceededError'); }, removeItem() { throw new Error('SecurityError'); } }, '0.15.5');
+    A.ok(noRead.shown() && !!noRead.go(), 'storage that throws on read: the banner, as before');
+    A.ok(noRead.press() && !noRead.shown(), 'CONTINUE ANYWAY still takes it away when the choice cannot be stored');
+    const none = load(undefined, '0.15.5');
+    A.ok(none.shown() && none.press() && !none.shown(), 'no localStorage at all: the banner each time, and CONTINUE ANYWAY still works');
+    for (const junk of ['not json', '{"missing":5}', '[]', '{"v":"0.15.5","missing":""}', 'null']) {
+      const t = load(memory({ [KEY]: junk }), '0.15.5');
+      A.ok(t.shown(), 'a stored value that is no choice (' + junk + ') shows the banner');
+    }
+
+    // an engine at the floor never shows it, never reads the station for it, and leaves a stored choice alone
+    const kept = chosen();
+    const modern = load(kept, '0.15.5', { engine: '' });
+    await settle();
+    A.eq([modern.shown(), modern.asked.length, held(kept)], [false, 0, { v: '0.15.5', missing: SHOWMODAL }], 'a normal engine: no banner, no question to the station');
+
+    await settle();
+    process.removeListener('unhandledRejection', onUnhandled);
+    A.eq(unhandled, 0, 'none of this leaves an unhandled rejection');
+    A.ok(!/fetch\s*\(/.test(SRC.slice(SRC.indexOf('CARRY ON, REMEMBERED'), SRC.indexOf('function copyText('))), 'the version is read through Harness.api, never a raw fetch of its own');
+    A.ok(!/\?\.|\?\?/.test(SRC.slice(SRC.indexOf('CARRY ON, REMEMBERED'), SRC.indexOf('function copyText('))), 'and the code that remembers parses on the engines it is for (no ?. or ??)');
+  }
   A.report('bootguard');
 })();
