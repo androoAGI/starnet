@@ -2645,6 +2645,21 @@ let agentRosterHeld = false;
 let agentRosterReachRestored = true;
 let agentRosterReachPending = new Set();
 const AGENT_ROSTER_FILE = path.join(WORKSPACES, 'agent.roster.json');
+/* THE RECORD'S SECOND COPY (2026-11-27). 0.15.4 writes the roster without reachRestored, so one session of it on the same
+   data folder (a rollback, a reinstall) dropped the record, and the next boot of this build ran the restore again: an agent
+   the Commander had fenced to its project folders on purpose went back to THIS COMPUTER. The record is also kept in a file
+   of its own, which no older build writes. The restore is done when EITHER says so, and a roster that lost its marker gets
+   it back at its next save. The file is written only beside a roster file (after saveAgentRoster's write, and at boot for a
+   roster that already carries the marker), so never before a station is founded, and no build counts its name as station
+   data. It is a plain station file: it rides with its roster (a recovery bundle, a recovered station) and is set aside
+   with it (START FRESH, ERASE), and a roster from before the restore that arrives without it is restored once. */
+const AGENT_ROSTER_REACH_FILE = path.join(WORKSPACES, 'agent.roster.reach.json');
+let agentRosterReachKept = false;   // the second copy is on disk
+function keepReachRecord() {
+  if (agentRosterReachKept) return;
+  try { saveResilient(AGENT_ROSTER_REACH_FILE, { version: 1, reachRestored: 1 }); agentRosterReachKept = true; }
+  catch (e) { failNote('roster.reach-record', e); }
+}
 // CREW = every roster agent other than the one running — the same rows the [ORCHESTRATION] "YOUR TEAM" list renders.
 function crewCountFor(agentId) { let n = 0; for (const aid of agentRoster.keys()) if (aid !== agentId) n++; return n; }
 /* a roster push from a page behind the station, MERGED into the roster as it is (handleRoster, save-latch-kill): `current` the
@@ -2713,7 +2728,12 @@ function loadAgentRoster() {
       agentRosterUpdatedAt = Number(raw && raw.updatedAt) || 0;
       agentRosterSaveRevision = Number.isInteger(raw && raw.saveRevision) && raw.saveRevision > 0 ? raw.saveRevision : 0;
       // a roster whose seal failed was clamped to ask-first above: it holds no Full Access to restore
-      agentRosterReachRestored = !opened.ok || raw.reachRestored === 1;
+      // the second copy counts whenever its file is there (only this build writes it, and only to say done), so a copy
+      // that cannot be read right now never runs the restore a second time
+      const second = readResilient(AGENT_ROSTER_REACH_FILE, 'roster');
+      agentRosterReachKept = second.status !== 'absent' && second.status !== 'corrupt';
+      agentRosterReachRestored = !opened.ok || raw.reachRestored === 1 || second.status !== 'absent';
+      if (opened.ok && raw.reachRestored === 1) keepReachRecord();   // a roster marked before this build kept the second copy
       agentRosterReachPending = new Set((Array.isArray(raw.reachRestorePending) ? raw.reachRestorePending : []).map(String).filter(id => agentRoster.has(id)).slice(0, 200));
     }
   } catch (_) {}
@@ -2756,6 +2776,7 @@ function saveAgentRoster(updatedAt) {
     // succeeds would make a failed write reject a later retry as stale even though disk never received the value.
     agentRosterUpdatedAt = nextUpdatedAt;
     agentRosterHeld = false;
+    if (agentRosterReachRestored) keepReachRecord();   // the marker this write carried has its second copy (AGENT_ROSTER_REACH_FILE)
     return true;
   } catch (e) { console.warn('[roster] persist failed:', (e && e.message) || e); return false; }
 }
@@ -8801,12 +8822,16 @@ if (Array.isArray(authoritySealBoot.migrating) && authoritySealBoot.migrating.in
    outside its workspace, was refused that path unattended, and had commands naming a drive path refused, with FULL BYPASS
    changing nothing. ONCE per roster, every agent it holds at Full Access on TRUSTED PROJECT is moved to THIS COMPUTER,
    which is the reach it had. The fence stays a choice: after this, TRUSTED PROJECT picked in the dossier fences a Full
-   Access agent as before, and this never runs again for that roster (reachRestored rides the sealed envelope; a roster
-   the seal clamped has no Full Access to restore). Ask-first agents and every other reach are untouched. Not while the
-   seal holds everything back (nothing could be sealed): the next boot does it. A write that fails changes nothing.
+   Access agent as before, and this never runs again for that roster (reachRestored rides the sealed envelope, with a second
+   copy an older build's rewrite of the roster cannot drop: AGENT_ROSTER_REACH_FILE; a roster the seal clamped has no Full
+   Access to restore). Ask-first agents and every other reach are untouched. Not while the seal holds everything back
+   (nothing could be sealed): the next boot does it. Nor while this StarNet has no key over a workspace the app sealed: it
+   could only save the move unsealed, and the app's next keyed boot does not take a wider reach from such a save (it
+   dropped the agent's reach to Station Gear and kept the record, for good). That keyed boot does it, sealed; until then
+   the agent stays on TRUSTED PROJECT, as 0.15.4 left it. A write that fails changes nothing.
    It sits here, not beside loadAgentRoster, because saveAgentRoster needs store helpers this file sets up after that line. */
 (function restoreFullAccessReach() {
-  if (agentRosterReachRestored || authoritySeal.held) return;
+  if (agentRosterReachRestored || authoritySeal.held || authoritySeal.unkeyedOverSealed) return;
   const before = new Map();
   for (const [id, a] of agentRoster) if (a && a.approvalMode === 'full' && a.executionProfile === 'trusted-project') before.set(id, a);
   for (const [id, a] of before) agentRoster.set(id, Object.assign({}, a, { executionProfile: 'this-computer' }));

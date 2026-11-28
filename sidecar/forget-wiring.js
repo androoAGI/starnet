@@ -142,6 +142,7 @@ const STORES = [
   ['memory-store.js', 'exempt', '', 'the key-value router itself; every key prefix it serves has its own row (memory:*)'],
   ['personalization-store.js', 'exempt', '', 'the learning switch and its revision counter; the personalization-revision entry bumps the revision on a delete so a learning pass that began before it writes nothing'],
   ['AGENT_ROSTER_FILE', 'exempt', '', 'the crew roster: agent definitions the Commander wrote (names, models, personas), not derived from a session'],
+  ['AGENT_ROSTER_REACH_FILE', 'exempt', '', 'the record that the one-time Full Access reach restore ran for that roster (a flag, no session text)'],
   ['ALLOWLIST_FILE', 'exempt', '', 'the tool and path allowlist the Commander granted'],
   ['BYPASS_FILE', 'exempt', '', 'a consent flag and its time'],
   ['PROJECTS_FILE', 'exempt', '', 'the project registry (folders the Commander blessed)'],
