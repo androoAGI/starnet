@@ -3,10 +3,13 @@
 Thirty-six props the approved 160 sheet never had. They were added for the dense-station standard: rooms whose walls,
 floor and tables are all dressed.
 
-Fourteen more were added on 2026-11-28 (the six reference-room pieces: research desk, wall console, parts bench, drafting table, square vent, deck light; then eight more: low back-wall cabinets (coffee and serving counters, record and aquarium cabinets,
-a plant bookcase, a locker pair, a drawer counter) and a brass wall sconce, copied from Codex's painted target cafe and lounge, low enough to stand
-under a window hung on the wall above them. Their originals were 20 image pixels per world pixel, halved for this folder
-and given a 6 px clear margin.
+More were added on 2026-11-28, each copied by Codex from its own painted target room (or his reference rooms) so the
+builder can furnish rooms the way those paintings do. Their originals were 20 image pixels per world pixel, halved for this
+folder and given a 6 px clear margin:
+
+- from his reference rooms: research desk, wall console, parts bench, drafting table, square vent, amber deck light
+- from the target cafe and lounge: coffee and serving counters, record and aquarium cabinets, a plant bookcase, a locker pair,
+  a drawer counter (all low enough to stand under a hung window) and a brass wall sconce
 
 ## What is here
 
