@@ -100,7 +100,7 @@
     med_bay: { pair: true, w: 3, h: 2, p: [['medbed', 0, 0], ['monitor_stand', 2, 0]] },
     // the reference lab's own units (2026-11-27): its desk at the front wall, and its side wall lined from the back corner down
     lab_desk: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['desk', 2, 0]] },
-    lab_col_back: { w: 3, h: 2, p: [['grow_tower', 0, 0], ['research_samplecart', 1, 1]] },
+    lab_col_back: { w: 2, h: 3, p: [['grow_tower', 0, 0], ['research_samplecart', 0, 2]] },
     lab_col_mid: { w: 1, h: 2, p: [['industrial_servicecab', 0, 0]] },
     // ...and every other style's side column: a unit right under the back corner, then the next hard against it
     ws_col_back: { w: 2, h: 2, p: [['cable_reel', 0, 0], ['gas_cylinders', 1, 0], ['tool_chest', 1, 1]] },
@@ -158,7 +158,9 @@
     cafe: { back: { centre: ['bar'], motif: ['coffee', 'quarters_minifridge', 'quarters_vending', 'quarters_vending'], tight: true }, hero: ['cafe_four', 'cafe_round'], fill: ['cafe_four', 'cafe_round', 'booth_pair', 'plant_bed'], accent: 'bone', density: 0.3 },
     desks: { back: { centre: ['whiteboard'], motif: ['bookshelf', 'chartwall'] }, hero: ['desk_row', 'desk_nook'], fill: ['huddle', 'file_wall', 'break_bench', 'coffee_point', 'briefing_stand', 'reading_pair'], accent: 'teal', density: 0.26 },
     meeting: { back: { centre: ['bigscreen'], motif: ['plant', 'calwall'] }, hero: ['boardroom', 'huddle'], fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
-    lab: { back: { centre: ['incubator', 'research_trendpillar', 'research_corelens', 'incubator'], motif: ['monitor_stand', 'specimen_shelf'], tight: true }, hero: ['orrery_core', 'holo_core', 'lab_bench'], must: { needs: ['desk'], v: ['lab_desk', 'desk_nook', 'lab_bench'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
+    // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
+    // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
+    lab: { back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], motif: ['monitor_stand', 'specimen_shelf'], tight: true }, hero: ['holo_core', 'orrery_core', 'lab_bench'], must: { needs: ['desk'], v: ['lab_desk', 'desk_nook', 'lab_bench'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
     workshop: { back: { centre: ['fabricator'], motif: ['parts_shelf', 'industrial_drawerbank', 'rackV', 'industrial_servicecab'], tight: true }, hero: ['robot_cell', 'fab_bay', 'bench_nook'], must: { needs: ['bench'], v: ['bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
     comms: { back: { centre: ['commswall'], motif: ['screens', 'rack', 'screens'], tight: true }, hero: ['war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['consoleL'], v: ['ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
     storage: { back: { centre: ['shelf'], motif: ['parts_shelf', 'industrial_locker', 'rackV', 'rackV', 'industrial_locker'], tight: true }, hero: ['pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
@@ -227,7 +229,7 @@
      pallet stack or a parts heap reads as a mess anywhere but a store, so it is never offered here. A style with no list uses
      its fill groups. */
   const SLOTS = {
-    lab: { corner: ['microscope_station', 'culture_table', 'sample_station'], side: ['med_bay', 'sample_station', 'culture_table'], flank: ['med_bay', 'cold_store', 'culture_table'] },
+    lab: { corner: ['microscope_station'], side: ['med_bay', 'sample_station', 'culture_table'], flank: ['med_bay', 'cold_store', 'culture_table'] },
     workshop: { corner: ['machine_row', 'bench_nook'], side: ['power_bay', 'cylinder_store', 'machine_row'], flank: ['power_bay', 'supply_cart', 'machine_row'] },
     storage: { corner: ['cylinder_store', 'supply_cart'], side: ['power_bay', 'cylinder_store', 'supply_cart'], flank: ['supply_cart', 'cylinder_store'] },
     comms: { corner: ['watch_post', 'console_nook', 'intel_island'], side: ['watch_post', 'mail_bay'], flank: ['briefing_stand', 'watch_post'] },
@@ -622,7 +624,10 @@
       }
       return null;
     };
-    const corner = v => [0, -1, 1, -2].map(d => [R.x1, R.y2 - v.h + d]).filter(([, y]) => y + v.h - 1 <= R.y2);
+    // (a unit whose stool sits in its bottom row never stands with it on the front wall's row: a seat there is dropped, and
+    // his reference desks keep their stools in the open with the deck lights below them)
+    const seatLow = v => v.p.some(([t, , y]) => { const sp = S.spec(t); return y === v.h - 1 && sp && sp.use && sp.use.kind === 'seat'; });
+    const corner = v => (seatLow(v) ? [0, -1, -2] : [0, -1, 1, -2]).map(d => [R.x1, R.y2 - v.h + d]).filter(([, y]) => y + v.h - 1 <= R.y2);
     let cornerTop = R.y2 + 1;
     const side = v => { const out = []; for (let ay = top; ay + v.h - 1 <= cornerTop - 2; ay++) out.push([R.x1, ay]); return out; };
     const sideLow = v => side(v).reverse();
@@ -635,6 +640,9 @@
     // (sized before the front units stand: they take the spot beside it, so in a short room the frame reaches down between them,
     // as his reference lab's does, and the units stand a row nearer the front wall. A frame that would leave the room's first unit
     // no pair of front corners (a narrow room, its door's walkway beside one corner) waits until the units stand, then fits round them)
+    // (its four corner tiles are where the line is cut off on the slant: a unit may stand over one, as his reference lab's front
+    // desks stand over the frame's lower corners, the line running on behind them)
+    const cornerOf = (g, x, y) => (x === g.x || x === g.x + g.w - 1) && (y === g.y || y === g.y + g.h - 1);
     const layGuide = keepsFront => {
     if (hero && !guide && S.spec('floor_guide') && !recipe.noGuide) {
       const solidOn = (x, y) => { const o = occ.get(tileKey(x, y)); return !!o && o !== 'flat'; };
@@ -643,14 +651,14 @@
         if (g.x < R.x1 + 3 || g.x + g.w - 1 > R.x2 - 3 || g.y < R.y1 + 1 || g.y + g.h - 1 > R.y2 - 1) continue;
         let clear = true;
         for (let y = g.y; y < g.y + g.h && clear; y++) for (let x = g.x; x < g.x + g.w; x++) {
-          const edge = x === g.x || y === g.y || x === g.x + g.w - 1 || y === g.y + g.h - 1;
+          const edge = (x === g.x || y === g.y || x === g.x + g.w - 1 || y === g.y + g.h - 1) && !cornerOf(g, x, y);
           if (edge && (solidOn(x, y) || belts[tileKey(x, y)])) { clear = false; break; }
         }
         if (!clear) continue;
         const added = [];
-        for (let y = g.y; y < g.y + g.h; y++) for (let x = g.x; x < g.x + g.w; x++) if ((x === g.x || y === g.y || x === g.x + g.w - 1 || y === g.y + g.h - 1) && !lane.has(tileKey(x, y))) { lane.add(tileKey(x, y)); added.push(tileKey(x, y)); }
-        const first = keepsFront && queuedMust[0];
-        if (first && !corner(first).some(([ax, ay]) => canPair(first, ax, ay))) { for (const k of added) lane.delete(k); continue; }
+        for (let y = g.y; y < g.y + g.h; y++) for (let x = g.x; x < g.x + g.w; x++) if ((x === g.x || y === g.y || x === g.x + g.w - 1 || y === g.y + g.h - 1) && !cornerOf(g, x, y) && !lane.has(tileKey(x, y))) { lane.add(tileKey(x, y)); added.push(tileKey(x, y)); }
+        const first = keepsFront && (queuedMust[0] || vs(recipe.slots && recipe.slots.corner)[0]);
+        if (first && !corner(first).slice(0, queuedMust[0] ? 4 : 1).some(([ax, ay]) => canPair(first, ax, ay))) { for (const k of added) lane.delete(k); continue; }
         guide = g; break;
       }
     }
