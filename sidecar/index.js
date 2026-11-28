@@ -13195,7 +13195,10 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'goal or next milestone changed during planning — refresh will use the new direction' });
       return;
     }
-    const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress)].filter(Boolean).join('\n');
+    // THE GOAL IN THE COMMANDER'S OWN WORDS IS EVIDENCE TOO (audit 11-28): with no goal path the directive shows the planner
+    // that goal ("THE COMMANDER'S GOAL"), so a quest citing it is grounded. Left out, a new station's first quest was rejected.
+    const saidGoal = (!evidenceCtx.goalNote && evidenceCtx.northStar && evidenceCtx.northStar.source === 'goal') ? String(evidenceCtx.northStar.text || '') : '';
+    const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress), saidGoal].filter(Boolean).join('\n');
     // dedupe against the titles the model was SHOWN (scrubbed) as well as the stored ones: more dedupe is never less safe
     const shownTitles = evidenceCtx.openQuests.concat(evidenceCtx.completedQuests).map(q => q.title);
     const stagedTitles = QuestRefresh.pendingQuests(questRefreshState).map(q => q.title);   // a staged suggestion is already on offer

@@ -73,6 +73,7 @@ test/run-cap-bounds-spawn.e2e.test.js
 test/signin-ceiling-family.e2e.test.js
 test/questrefresh.e2e.test.js
 test/questrefresh-station-wire.e2e.test.js
+test/questrefresh-direction.e2e.test.js
 test/e2e.run.test.js
 test/domain-task.metamorphic.e2e.test.js
 test/image-task.e2e.test.js
