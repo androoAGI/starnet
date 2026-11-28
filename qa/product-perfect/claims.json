@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8e2ca974af9cc4a626f661c03ef59a54b753616b",
+    "sourceCommit": "b55e0a85f5b40ac38f0e1d43407d302b4437efe8",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -608,8 +608,8 @@
       },
       {
         "path": "frontend/app/industrialtextures.js",
-        "bytes": 49327,
-        "sha256": "e4476d10d6fcd9e6bc71f7bf7d5bd955ccfd3fb7a7531c2f4ecaeb691674bb41"
+        "bytes": 49935,
+        "sha256": "1c9bf12f428fe6ae9794d107aa04f04e14126382ecebed783c8a36729ee408e6"
       },
       {
         "path": "frontend/app/intake.js",
