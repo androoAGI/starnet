@@ -4170,16 +4170,24 @@ fn harness_has_provider_key(provider: String) -> bool {
     read_key_for(normalize_provider(&provider)).is_some()
 }
 
+/// Each keychain provider's "configured?" flag and spare-key count — never a value. 26 keychain reads, so they run on a
+/// blocking worker, never the main thread (gh#203): as a synchronous command this ran ON the main thread, so a keychain
+/// that does not answer (locked, or waiting on an access prompt) held the window's event loop with it, and the page
+/// awaited it at startup. The page no longer waits for it either (harness.js readAlternateCounts).
 #[tauri::command]
-fn harness_provider_key_status() -> Vec<ProviderKeyStatus> {
-    KEYCHAIN_PROVIDERS
-        .iter()
-        .map(|provider| ProviderKeyStatus {
-            provider: provider.to_string(),
-            configured: read_key_for(provider).is_some(),
-            alternate_count: read_key_pool_for(provider).len(),
-        })
-        .collect()
+async fn harness_provider_key_status() -> Result<Vec<ProviderKeyStatus>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        KEYCHAIN_PROVIDERS
+            .iter()
+            .map(|provider| ProviderKeyStatus {
+                provider: provider.to_string(),
+                configured: read_key_for(provider).is_some(),
+                alternate_count: read_key_pool_for(provider).len(),
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| format!("the keychain read could not finish ({e})"))
 }
 
 /// Remove the BYOK key from the keychain and clear it on the running sidecar.

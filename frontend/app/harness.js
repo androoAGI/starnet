@@ -656,10 +656,27 @@ const Harness = (() => {
     // Boot hand-over stays asynchronous; refresh when the station actually has the browser/desktop pair.
     if (!DESKTOP) { syncEngineKeysOnBoot().then(refreshProviderReadiness); return; }
     pushDesktopEndpoints().then(refreshProviderReadiness);
-    try {
-      const status = await invoke('harness_provider_key_status');
-      if (Array.isArray(status)) status.forEach(s => { _alternateCountByProvider[normalizeProviderId(s.provider)] = Math.max(0, Number(s.alternateCount) || 0); });
-    } catch (_) {}
+    readAlternateCounts();   // never awaited (gh#203): see readAlternateCounts
+  }
+  /* THE SPARE-KEY COUNTS ARE READ BESIDE STARTUP, NEVER IN ITS WAY (gh#203). init() awaited this one call with no limit:
+     26 OS keychain reads (a "configured?" flag and the spare keys per provider). A keychain that does not answer — locked,
+     or waiting on an access prompt — held the page on "establishing local uplink" for good, and as a synchronous command it
+     held the window's main thread too. Only keyPoolSize reads these counts (the AI & MODELS card's ↻ SPARE KEYS), so startup
+     no longer waits for them; the shell reads them on a worker (main.rs harness_provider_key_status), an open settings
+     window repaints when they land, and a count a spare-key save set after the ask began is never overwritten by it. */
+  let alternateWrites = 0;
+  const alternateWrittenAt = Object.create(null);   // provider -> the alternateWrites number of the save that set its count
+  function readAlternateCounts() {
+    const askedAt = alternateWrites;
+    return Promise.resolve().then(() => invoke('harness_provider_key_status')).then(status => {
+      if (!Array.isArray(status)) return;
+      status.forEach(s => {
+        const p = normalizeProviderId(s && s.provider);
+        if ((alternateWrittenAt[p] || 0) > askedAt) return;   // a spare-key save since the ask knows better
+        _alternateCountByProvider[p] = Math.max(0, Number(s && s.alternateCount) || 0);
+      });
+      stationUI('invalidate', ['settings']);
+    }, () => {});   // unread counts stay as they were (0 at boot): the card's spare-keys line is the only reader
   }
   async function refreshCreditsConfigured() {
     creditsEpoch++;
@@ -753,6 +770,7 @@ const Harness = (() => {
     if (DESKTOP) {
       return invoke('harness_store_provider_key_pool', { provider: p, keys: cleaned })
         .then(async count => {
+          alternateWrittenAt[p] = ++alternateWrites;   // a boot read of the counts still out must not undo this one
           _alternateCountByProvider[p] = Math.max(0, Number(count) || 0);
           readinessCache.invalidate(p);
           await refreshProviderReadiness();
