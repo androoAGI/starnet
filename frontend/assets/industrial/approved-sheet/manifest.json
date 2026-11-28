@@ -5094,6 +5094,384 @@
           "exposure": 1
         }
       }
+    },
+    "mess_table": {
+      "views": {
+        "s": {
+          "image": "mess_table.png",
+          "sourceWidth": 360,
+          "sourceHeight": 281,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.1,
+            "width": 36,
+            "height": 28.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "reading_chair": {
+      "views": {
+        "s": {
+          "image": "reading_chair.png",
+          "sourceWidth": 160,
+          "sourceHeight": 203,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2,
+            "y": -8.3,
+            "width": 16,
+            "height": 20.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "record_shelf": {
+      "views": {
+        "s": {
+          "image": "record_shelf.png",
+          "sourceWidth": 240,
+          "sourceHeight": 219,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.9,
+            "width": 24,
+            "height": 21.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "bedside_drawer": {
+      "views": {
+        "s": {
+          "image": "bedside_drawer.png",
+          "sourceWidth": 120,
+          "sourceHeight": 192,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.2,
+            "width": 12,
+            "height": 19.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "washstand": {
+      "views": {
+        "s": {
+          "image": "washstand.png",
+          "sourceWidth": 360,
+          "sourceHeight": 211,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.1,
+            "width": 36,
+            "height": 21.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "slim_locker": {
+      "views": {
+        "s": {
+          "image": "slim_locker.png",
+          "sourceWidth": 120,
+          "sourceHeight": 320,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20,
+            "width": 12,
+            "height": 32
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "study_desk": {
+      "views": {
+        "s": {
+          "image": "study_desk.png",
+          "sourceWidth": 240,
+          "sourceHeight": 243,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.3,
+            "width": 24,
+            "height": 24.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "crew_cot": {
+      "views": {
+        "s": {
+          "image": "crew_cot.png",
+          "sourceWidth": 150,
+          "sourceHeight": 316,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -7.6,
+            "width": 15,
+            "height": 31.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "towel_cubby": {
+      "views": {
+        "s": {
+          "image": "towel_cubby.png",
+          "sourceWidth": 240,
+          "sourceHeight": 258,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.8,
+            "width": 24,
+            "height": 25.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "water_cooler": {
+      "views": {
+        "s": {
+          "image": "water_cooler.png",
+          "sourceWidth": 120,
+          "sourceHeight": 260,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14,
+            "width": 12,
+            "height": 26
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "plate_tree": {
+      "views": {
+        "s": {
+          "image": "plate_tree.png",
+          "sourceWidth": 120,
+          "sourceHeight": 224,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.4,
+            "width": 12,
+            "height": 22.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "gym_rack": {
+      "views": {
+        "s": {
+          "image": "gym_rack.png",
+          "sourceWidth": 360,
+          "sourceHeight": 215,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.5,
+            "width": 36,
+            "height": 21.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "rest_bench": {
+      "views": {
+        "s": {
+          "image": "rest_bench.png",
+          "sourceWidth": 240,
+          "sourceHeight": 175,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.5,
+            "width": 24,
+            "height": 17.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "fab_bench": {
+      "views": {
+        "s": {
+          "image": "fab_bench.png",
+          "sourceWidth": 360,
+          "sourceHeight": 250,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13,
+            "width": 36,
+            "height": 25
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "electronics_bench": {
+      "views": {
+        "s": {
+          "image": "electronics_bench.png",
+          "sourceWidth": 360,
+          "sourceHeight": 313,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.3,
+            "width": 36,
+            "height": 31.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tool_cart": {
+      "views": {
+        "s": {
+          "image": "tool_cart.png",
+          "sourceWidth": 120,
+          "sourceHeight": 206,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.6,
+            "width": 12,
+            "height": 20.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pegboard": {
+      "views": {
+        "s": {
+          "image": "pegboard.png",
+          "sourceWidth": 240,
+          "sourceHeight": 144,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.4,
+            "width": 24,
+            "height": 14.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "wall_schematic": {
+      "views": {
+        "s": {
+          "image": "wall_schematic.png",
+          "sourceWidth": 240,
+          "sourceHeight": 145,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.5,
+            "width": 24,
+            "height": 14.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   }
 }

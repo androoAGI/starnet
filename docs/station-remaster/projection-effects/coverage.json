@@ -1,10 +1,10 @@
 {
   "version": 1,
   "coordinateSpace": "full-export-normalized",
-  "catalogTypes": 210,
-  "views": 234,
+  "catalogTypes": 228,
+  "views": 252,
   "effectTypes": 88,
-  "quietTypes": 122,
+  "quietTypes": 140,
   "records": [
     {
       "id": "industrial_locker",
@@ -2591,7 +2591,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10808",
+        "frontend/app/propsprites.js:10827",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2659,7 +2659,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10809",
+        "frontend/app/propsprites.js:10828",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2710,7 +2710,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10810",
+        "frontend/app/propsprites.js:10829",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2733,7 +2733,7 @@
       "sha256": "911d1ba2e047c25ccbd52c112c337691c048fdbd868a629a592cff03c0f46651",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10811",
+        "frontend/app/propsprites.js:10830",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8759,6 +8759,330 @@
       "regions": [],
       "evidence": [
         "frontend/app/propsprites.js:10788",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "mess_table",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/mess_table.png",
+      "sourceWidth": 360,
+      "sourceHeight": 281,
+      "sha256": "d0a28dbb79a4560659bf0ae2658d99e8d7731f3db09d50aeab7034ba4b5284f7",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10790",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "reading_chair",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/reading_chair.png",
+      "sourceWidth": 160,
+      "sourceHeight": 203,
+      "sha256": "27e27f14c53f00efa6c6db9baf1804dccc91854f7f3b0a526d1e211b153bc465",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10791",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "record_shelf",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/record_shelf.png",
+      "sourceWidth": 240,
+      "sourceHeight": 219,
+      "sha256": "0beb1edf0861179d373f87667b06246593e1d849a7f20cd4c5bef10745c36bee",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10792",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "bedside_drawer",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/bedside_drawer.png",
+      "sourceWidth": 120,
+      "sourceHeight": 192,
+      "sha256": "8767f2e4c5152648f550ae64ec0bbe08ddf5222f851854059c6ecb6393cd0173",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10793",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "washstand",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/washstand.png",
+      "sourceWidth": 360,
+      "sourceHeight": 211,
+      "sha256": "45112bbfb340dc02b00f3fe036709486734e63e86731e26b10663e98ddb2d180",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10794",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "slim_locker",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/slim_locker.png",
+      "sourceWidth": 120,
+      "sourceHeight": 320,
+      "sha256": "0e740c4a6e5550510acfc8645a33929a7ec67fa9711fb7e3ae73c784413ca702",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10795",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "study_desk",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/study_desk.png",
+      "sourceWidth": 240,
+      "sourceHeight": 243,
+      "sha256": "78d5e491ac95c330621091412dfb773a07e759ecc4c293aa6584bd55a48223ef",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10796",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "crew_cot",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/crew_cot.png",
+      "sourceWidth": 150,
+      "sourceHeight": 316,
+      "sha256": "36d719ea205e0364716c554b2651ec29131838d5a27aef67a4214820ae4dac26",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10797",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "towel_cubby",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/towel_cubby.png",
+      "sourceWidth": 240,
+      "sourceHeight": 258,
+      "sha256": "43ae892721ca4b285cb3b475acaa1e3235ddbe9fdec273146de60310772a9746",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10798",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "water_cooler",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/water_cooler.png",
+      "sourceWidth": 120,
+      "sourceHeight": 260,
+      "sha256": "b5667cb692466275d11cad84fc97adde224a361d1bf66696e7e13240e8b13880",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10799",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "plate_tree",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/plate_tree.png",
+      "sourceWidth": 120,
+      "sourceHeight": 224,
+      "sha256": "4c665c6813225334c0c2427960a1862558b47871154a1da704cabbadd49a4071",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10800",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "gym_rack",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/gym_rack.png",
+      "sourceWidth": 360,
+      "sourceHeight": 215,
+      "sha256": "95019ed956ab37d35d5d43ffdc735d78a5389ed4e0c8f1f73317a36f852575db",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10801",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "rest_bench",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/rest_bench.png",
+      "sourceWidth": 240,
+      "sourceHeight": 175,
+      "sha256": "fd932d9e46905302030bdad2707c1d1c2b61787f7c136467fee0fd4665f1c44b",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10802",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "fab_bench",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/fab_bench.png",
+      "sourceWidth": 360,
+      "sourceHeight": 250,
+      "sha256": "1f9a1ec332851d712a2ed215d32ac0433633b84248a4cc44d3e10b40f7d4379b",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10803",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "electronics_bench",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/electronics_bench.png",
+      "sourceWidth": 360,
+      "sourceHeight": 313,
+      "sha256": "9254cdd31d7ec5c7e49db68551de823b570c75c81385aa19ae04e1c759231771",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10804",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "tool_cart",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/tool_cart.png",
+      "sourceWidth": 120,
+      "sourceHeight": 206,
+      "sha256": "10c48f038a6fdc4519bd81317d201635ddfbf7d16c7e519e85c0c154e6f4effd",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10805",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "pegboard",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/pegboard.png",
+      "sourceWidth": 240,
+      "sourceHeight": 144,
+      "sha256": "ce588e900812aae1e338ad2bbdacf816480ecfd9cbd92c06aeb392333ff8ce90",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10806",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "wall_schematic",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/wall_schematic.png",
+      "sourceWidth": 240,
+      "sourceHeight": 145,
+      "sha256": "713cba5018d0aa896762eb2e96dc47bea68d1e2ed16f5a65cd150dcb3debe523",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10807",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],

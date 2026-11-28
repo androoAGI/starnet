@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 211,
-  "supportedViews": 295,
+  "catalogTypes": 229,
+  "supportedViews": 322,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "a79a07977d31455b77c127c13a0bc9338ca77a380c2b183dfd4124549f7cfd7d",
+  "sourceSha256": "1023719588a9ee69683bad6e636770526a85daeb179063649217f78348eda027",
   "categories": [
     {
       "id": "workstation",
@@ -8609,6 +8609,789 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": true,
       "image": "deck_light.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "mess_table:s",
+      "id": "mess_table",
+      "face": "s",
+      "r": 0,
+      "label": "MESS TABLE",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -4.1,
+        "width": 36,
+        "height": 28.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "mess_table.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "reading_chair:s",
+      "id": "reading_chair",
+      "face": "s",
+      "r": 0,
+      "label": "READING CHAIR",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -8.3,
+        "width": 16,
+        "height": 20.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "reading_chair.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "record_shelf:s",
+      "id": "record_shelf",
+      "face": "s",
+      "r": 0,
+      "label": "RECORD SHELF",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9.9,
+        "width": 24,
+        "height": 21.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "record_shelf.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "bedside_drawer:s",
+      "id": "bedside_drawer",
+      "face": "s",
+      "r": 0,
+      "label": "BEDSIDE DRAWER",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -7.2,
+        "width": 12,
+        "height": 19.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "bedside_drawer.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "washstand:s",
+      "id": "washstand",
+      "face": "s",
+      "r": 0,
+      "label": "WASHSTAND",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9.1,
+        "width": 36,
+        "height": 21.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "washstand.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "slim_locker:s",
+      "id": "slim_locker",
+      "face": "s",
+      "r": 0,
+      "label": "SLIM LOCKER",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -20,
+        "width": 12,
+        "height": 32
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "slim_locker.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "study_desk:s",
+      "id": "study_desk",
+      "face": "s",
+      "r": 0,
+      "label": "STUDY DESK",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -12.3,
+        "width": 24,
+        "height": 24.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "study_desk.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "crew_cot:s",
+      "id": "crew_cot",
+      "face": "s",
+      "r": 0,
+      "label": "CREW BERTH",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": -1.5,
+        "y": -7.6,
+        "width": 15,
+        "height": 31.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "crew_cot.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "towel_cubby:s",
+      "id": "towel_cubby",
+      "face": "s",
+      "r": 0,
+      "label": "TOWEL CUBBY",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -13.8,
+        "width": 24,
+        "height": 25.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "towel_cubby.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "water_cooler:s",
+      "id": "water_cooler",
+      "face": "s",
+      "r": 0,
+      "label": "WATER COOLER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -14,
+        "width": 12,
+        "height": 26
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "water_cooler.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "plate_tree:s",
+      "id": "plate_tree",
+      "face": "s",
+      "r": 0,
+      "label": "PLATE TREE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -10.4,
+        "width": 12,
+        "height": 22.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "plate_tree.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "gym_rack:s",
+      "id": "gym_rack",
+      "face": "s",
+      "r": 0,
+      "label": "GYM WALL RACK",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9.5,
+        "width": 36,
+        "height": 21.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "gym_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "gym_rack:w",
+      "id": "gym_rack",
+      "face": "w",
+      "r": 1,
+      "label": "GYM WALL RACK",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 3
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9.5,
+        "width": 36,
+        "height": 21.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "gym_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "gym_rack:n",
+      "id": "gym_rack",
+      "face": "n",
+      "r": 2,
+      "label": "GYM WALL RACK",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9.5,
+        "width": 36,
+        "height": 21.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "gym_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "gym_rack:e",
+      "id": "gym_rack",
+      "face": "e",
+      "r": 3,
+      "label": "GYM WALL RACK",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 3
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9.5,
+        "width": 36,
+        "height": 21.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "gym_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "rest_bench:s",
+      "id": "rest_bench",
+      "face": "s",
+      "r": 0,
+      "label": "REST BENCH",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -5.5,
+        "width": 24,
+        "height": 17.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "rest_bench.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "fab_bench:s",
+      "id": "fab_bench",
+      "face": "s",
+      "r": 0,
+      "label": "FAB BENCH",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -13,
+        "width": 36,
+        "height": 25
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "fab_bench.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "electronics_bench:s",
+      "id": "electronics_bench",
+      "face": "s",
+      "r": 0,
+      "label": "ELECTRONICS BENCH",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -19.3,
+        "width": 36,
+        "height": 31.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "electronics_bench.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "tool_cart:s",
+      "id": "tool_cart",
+      "face": "s",
+      "r": 0,
+      "label": "TOOL CART",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.6,
+        "width": 12,
+        "height": 20.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "tool_cart.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pegboard:s",
+      "id": "pegboard",
+      "face": "s",
+      "r": 0,
+      "label": "PEGBOARD",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.4,
+        "width": 24,
+        "height": 14.4
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "pegboard.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pegboard:w",
+      "id": "pegboard",
+      "face": "w",
+      "r": 1,
+      "label": "PEGBOARD",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.4,
+        "width": 24,
+        "height": 14.4
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "pegboard.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pegboard:n",
+      "id": "pegboard",
+      "face": "n",
+      "r": 2,
+      "label": "PEGBOARD",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.4,
+        "width": 24,
+        "height": 14.4
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "pegboard.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pegboard:e",
+      "id": "pegboard",
+      "face": "e",
+      "r": 3,
+      "label": "PEGBOARD",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.4,
+        "width": 24,
+        "height": 14.4
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "pegboard.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_schematic:s",
+      "id": "wall_schematic",
+      "face": "s",
+      "r": 0,
+      "label": "WALL SCHEMATIC",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "wall_schematic.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_schematic:w",
+      "id": "wall_schematic",
+      "face": "w",
+      "r": 1,
+      "label": "WALL SCHEMATIC",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "wall_schematic.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_schematic:n",
+      "id": "wall_schematic",
+      "face": "n",
+      "r": 2,
+      "label": "WALL SCHEMATIC",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "wall_schematic.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_schematic:e",
+      "id": "wall_schematic",
+      "face": "e",
+      "r": 3,
+      "label": "WALL SCHEMATIC",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "wall_schematic.png",
       "surface": false,
       "animated": false
     }

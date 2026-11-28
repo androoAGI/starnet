@@ -10,6 +10,9 @@ folder and given a 6 px clear margin:
 - from his reference rooms: research desk, wall console, parts bench, drafting table, square vent, amber deck light
 - from the target cafe and lounge: coffee and serving counters, record and aquarium cabinets, a plant bookcase, a locker pair,
   a drawer counter (all low enough to stand under a hung window) and a brass wall sconce
+- from the target cafe, lounge, quarters, gym and workshop: mess table, reading chair, record shelf, bedside drawer,
+  washstand, slim locker, study desk, crew berth, towel cubby, water cooler, plate tree, rest bench, fab bench, electronics
+  bench, tool cart, and three pieces hung on the wall face: gym rack, pegboard, wall schematic
 
 ## What is here
 

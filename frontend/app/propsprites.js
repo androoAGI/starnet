@@ -10786,6 +10786,25 @@ const PropSprites = (() => {
   F.drafting_table = additionBody(24);
   F.floor_vent_sq = additionPlate;
   F.deck_light = additionPlate;
+  /* from the target cafe, lounge, quarters, gym and workshop (2026-11-28): the pieces those paintings furnish with that the catalogue lacked */
+  F.mess_table = additionBody(22);
+  F.reading_chair = additionBody(18);
+  F.record_shelf = additionBody(16);
+  F.bedside_drawer = additionBody(14);
+  F.washstand = additionBody(14);
+  F.slim_locker = additionBody(28);
+  F.study_desk = additionBody(20);
+  F.crew_cot = additionBody(30);
+  F.towel_cubby = additionBody(24);
+  F.water_cooler = additionBody(24);
+  F.plate_tree = additionBody(20);
+  F.gym_rack = additionPlate;
+  F.rest_bench = additionBody(14);
+  F.fab_bench = additionBody(16);
+  F.electronics_bench = additionBody(22);
+  F.tool_cart = additionBody(18);
+  F.pegboard = additionPlate;
+  F.wall_schematic = additionPlate;
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11145,6 +11164,25 @@ const PropSprites = (() => {
     { id: "drafting_table", label: "DRAFTING TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
     { id: "floor_vent_sq", label: "SQUARE VENT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
     { id: "deck_light", label: "DECK LIGHT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* from the target cafe, lounge, quarters, gym and workshop (2026-11-28): the pieces those paintings furnish with that the catalogue lacked */
+    { id: "mess_table", label: "MESS TABLE", cat: "lounge", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "reading_chair", label: "READING CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "record_shelf", label: "RECORD SHELF", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "bedside_drawer", label: "BEDSIDE DRAWER", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "washstand", label: "WASHSTAND", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "slim_locker", label: "SLIM LOCKER", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "study_desk", label: "STUDY DESK", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "crew_cot", label: "CREW BERTH", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "towel_cubby", label: "TOWEL CUBBY", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "water_cooler", label: "WATER COOLER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "plate_tree", label: "PLATE TREE", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "gym_rack", label: "GYM WALL RACK", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "rest_bench", label: "REST BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "fab_bench", label: "FAB BENCH", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "electronics_bench", label: "ELECTRONICS BENCH", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "tool_cart", label: "TOOL CART", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pegboard", label: "PEGBOARD", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "wall_schematic", label: "WALL SCHEMATIC", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};

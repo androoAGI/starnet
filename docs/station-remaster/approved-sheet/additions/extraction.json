@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 50,
+  "count": 68,
   "method": "Catalogue additions, one authored image each. Same alpha core threshold180 and Euclidean radius3 as the approved sheet extraction. All original RGB and retained alpha preserved; only detached translucent background alpha removed. Tight crop; no resizing, repainting or recoloring.",
   "sourcesPreserved": true,
   "records": [
@@ -2350,6 +2350,852 @@
         "zero": 122,
         "partial": 6305,
         "opaque255": 293,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "mess_table",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/mess_table.png",
+      "sourceSha256": "a1e2e68dd2a013239b844833c06ec3ad372a2c00848f155ded2a96f8054c8cf8",
+      "output": "frontend/assets/industrial/approved-sheet/mess_table.png",
+      "outputSha256": "d0a28dbb79a4560659bf0ae2658d99e8d7731f3db09d50aeab7034ba4b5284f7",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 293
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 281
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 281
+      },
+      "width": 360,
+      "height": 281,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 281
+      },
+      "retainedPixels": 72774,
+      "alphaResidueRemoved": 303,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 28386,
+        "partial": 71724,
+        "opaque255": 1050,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "reading_chair",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/reading_chair.png",
+      "sourceSha256": "0992dbdbda0fa5c8a70af07370192fe009f4d91beaa147b6e9832db9bcae1d20",
+      "output": "frontend/assets/industrial/approved-sheet/reading_chair.png",
+      "outputSha256": "27e27f14c53f00efa6c6db9baf1804dccc91854f7f3b0a526d1e211b153bc465",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 172,
+        "height": 215
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 160,
+        "height": 203
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 160,
+        "height": 203
+      },
+      "width": 160,
+      "height": 203,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 160,
+        "height": 203
+      },
+      "retainedPixels": 29437,
+      "alphaResidueRemoved": 100,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 3043,
+        "partial": 28894,
+        "opaque255": 543,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "record_shelf",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/record_shelf.png",
+      "sourceSha256": "4f9e35cb4fc768659854fb2fc5a275286e5d89f6e3bc40848d5d10f5ab99ffd3",
+      "output": "frontend/assets/industrial/approved-sheet/record_shelf.png",
+      "outputSha256": "0beb1edf0861179d373f87667b06246593e1d849a7f20cd4c5bef10745c36bee",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 231
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 219
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 219
+      },
+      "width": 240,
+      "height": 219,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 219
+      },
+      "retainedPixels": 42018,
+      "alphaResidueRemoved": 108,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 10542,
+        "partial": 41273,
+        "opaque255": 745,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "bedside_drawer",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/bedside_drawer.png",
+      "sourceSha256": "0a517062ff186df49c36f4dc061c196262db52c8c5b3f5910b0fb22b251f9d1b",
+      "output": "frontend/assets/industrial/approved-sheet/bedside_drawer.png",
+      "outputSha256": "8767f2e4c5152648f550ae64ec0bbe08ddf5222f851854059c6ecb6393cd0173",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 204
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 192
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 192
+      },
+      "width": 120,
+      "height": 192,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 192
+      },
+      "retainedPixels": 18181,
+      "alphaResidueRemoved": 87,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 4859,
+        "partial": 2009,
+        "opaque255": 16172,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "washstand",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/washstand.png",
+      "sourceSha256": "162ce261421d04aa0e6b193fd6027c3f8bf3caaa62a1c642ed767b9a419d870f",
+      "output": "frontend/assets/industrial/approved-sheet/washstand.png",
+      "outputSha256": "45112bbfb340dc02b00f3fe036709486734e63e86731e26b10663e98ddb2d180",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 223
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 211
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 211
+      },
+      "width": 360,
+      "height": 211,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 211
+      },
+      "retainedPixels": 60958,
+      "alphaResidueRemoved": 256,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 15002,
+        "partial": 59839,
+        "opaque255": 1119,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "slim_locker",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/slim_locker.png",
+      "sourceSha256": "86a7e9ca7f4e5bb19222c5a14a747b88652eb07e56b417b66c9b438f7229ee76",
+      "output": "frontend/assets/industrial/approved-sheet/slim_locker.png",
+      "outputSha256": "0e740c4a6e5550510acfc8645a33929a7ec67fa9711fb7e3ae73c784413ca702",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 332
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 320
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 320
+      },
+      "width": 120,
+      "height": 320,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 320
+      },
+      "retainedPixels": 38332,
+      "alphaResidueRemoved": 10,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 68,
+        "partial": 1742,
+        "opaque255": 36590,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "study_desk",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/study_desk.png",
+      "sourceSha256": "fe231a20a43a06f4ad6833dbe2f565938fd63ca20c5acc4083363ceae3b1c79e",
+      "output": "frontend/assets/industrial/approved-sheet/study_desk.png",
+      "outputSha256": "78d5e491ac95c330621091412dfb773a07e759ecc4c293aa6584bd55a48223ef",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 255
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 243
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 243
+      },
+      "width": 240,
+      "height": 243,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 243
+      },
+      "retainedPixels": 50124,
+      "alphaResidueRemoved": 293,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 8196,
+        "partial": 49416,
+        "opaque255": 708,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "crew_cot",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/crew_cot.png",
+      "sourceSha256": "1bb893a781ab3da8421d2be794227084583b9efd90d13108384640f62d0f5ee8",
+      "output": "frontend/assets/industrial/approved-sheet/crew_cot.png",
+      "outputSha256": "36d719ea205e0364716c554b2651ec29131838d5a27aef67a4214820ae4dac26",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 328
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 150,
+        "height": 316
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 150,
+        "height": 316
+      },
+      "width": 150,
+      "height": 316,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 150,
+        "height": 316
+      },
+      "retainedPixels": 43521,
+      "alphaResidueRemoved": 157,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 3879,
+        "partial": 42716,
+        "opaque255": 805,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "towel_cubby",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/towel_cubby.png",
+      "sourceSha256": "781e55dc129bdfdb963c7de8350eb6a9c0274cefa705ed321f595cd2898967db",
+      "output": "frontend/assets/industrial/approved-sheet/towel_cubby.png",
+      "outputSha256": "43ae892721ca4b285cb3b475acaa1e3235ddbe9fdec273146de60310772a9746",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 270
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 258
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 258
+      },
+      "width": 240,
+      "height": 258,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 258
+      },
+      "retainedPixels": 61251,
+      "alphaResidueRemoved": 47,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 669,
+        "partial": 60343,
+        "opaque255": 908,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "water_cooler",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/water_cooler.png",
+      "sourceSha256": "578cab9e486378bd04aa8adc18deaecbdb5253d5fcad95c023fb279ac30a251f",
+      "output": "frontend/assets/industrial/approved-sheet/water_cooler.png",
+      "outputSha256": "b5667cb692466275d11cad84fc97adde224a361d1bf66696e7e13240e8b13880",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 272
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 260
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 260
+      },
+      "width": 120,
+      "height": 260,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 260
+      },
+      "retainedPixels": 28567,
+      "alphaResidueRemoved": 160,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 2633,
+        "partial": 27931,
+        "opaque255": 636,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "plate_tree",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/plate_tree.png",
+      "sourceSha256": "ff6dfc2184f47de770982d5d7802be9de625d1265259ca0096a2ae9883471978",
+      "output": "frontend/assets/industrial/approved-sheet/plate_tree.png",
+      "outputSha256": "4c665c6813225334c0c2427960a1862558b47871154a1da704cabbadd49a4071",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 236
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 224
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 224
+      },
+      "width": 120,
+      "height": 224,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 224
+      },
+      "retainedPixels": 19859,
+      "alphaResidueRemoved": 241,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 7021,
+        "partial": 19044,
+        "opaque255": 815,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "gym_rack",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/gym_rack.png",
+      "sourceSha256": "68687df6d6c1dad9be8044a0665e9d7473aed1d6e49256a62954a1d4265b0768",
+      "output": "frontend/assets/industrial/approved-sheet/gym_rack.png",
+      "outputSha256": "95019ed956ab37d35d5d43ffdc735d78a5389ed4e0c8f1f73317a36f852575db",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 227
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 215
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 215
+      },
+      "width": 360,
+      "height": 215,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 215
+      },
+      "retainedPixels": 77363,
+      "alphaResidueRemoved": 6,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 37,
+        "partial": 2283,
+        "opaque255": 75080,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "rest_bench",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/rest_bench.png",
+      "sourceSha256": "2add3e032b35236ddb5bd34f95d4100008c1df0fe6b89bb74ba17e36e5b15a10",
+      "output": "frontend/assets/industrial/approved-sheet/rest_bench.png",
+      "outputSha256": "fd932d9e46905302030bdad2707c1d1c2b61787f7c136467fee0fd4665f1c44b",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 187
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 175
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 175
+      },
+      "width": 240,
+      "height": 175,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 175
+      },
+      "retainedPixels": 34327,
+      "alphaResidueRemoved": 311,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 7673,
+        "partial": 33517,
+        "opaque255": 810,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "fab_bench",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/fab_bench.png",
+      "sourceSha256": "7201eafc4fd641e84c72f6f90a013f49135e5a7274aef87c3c22500c5fdfc9e3",
+      "output": "frontend/assets/industrial/approved-sheet/fab_bench.png",
+      "outputSha256": "1f9a1ec332851d712a2ed215d32ac0433633b84248a4cc44d3e10b40f7d4379b",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 262
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 250
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 250
+      },
+      "width": 360,
+      "height": 250,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 250
+      },
+      "retainedPixels": 54575,
+      "alphaResidueRemoved": 271,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 35425,
+        "partial": 53559,
+        "opaque255": 1016,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "electronics_bench",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/electronics_bench.png",
+      "sourceSha256": "df357e5ec84fbe91c4b2681eb1224f8cfee2c11392f961721173b239b5437afd",
+      "output": "frontend/assets/industrial/approved-sheet/electronics_bench.png",
+      "outputSha256": "9254cdd31d7ec5c7e49db68551de823b570c75c81385aa19ae04e1c759231771",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 325
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 313
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 313
+      },
+      "width": 360,
+      "height": 313,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 313
+      },
+      "retainedPixels": 81604,
+      "alphaResidueRemoved": 408,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 31076,
+        "partial": 80211,
+        "opaque255": 1393,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "tool_cart",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/tool_cart.png",
+      "sourceSha256": "11ddcb2c9e63ec45f12450a886756bbd378fde8e4f04dfeb218a39a8f9054e18",
+      "output": "frontend/assets/industrial/approved-sheet/tool_cart.png",
+      "outputSha256": "10c48f038a6fdc4519bd81317d201635ddfbf7d16c7e519e85c0c154e6f4effd",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 218
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 206
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 206
+      },
+      "width": 120,
+      "height": 206,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 206
+      },
+      "retainedPixels": 21427,
+      "alphaResidueRemoved": 164,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 3293,
+        "partial": 20887,
+        "opaque255": 540,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "pegboard",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/pegboard.png",
+      "sourceSha256": "82c1f5cf8a06640491b715f359f6356eb3b54348ed279d52c4b4a3df77af7383",
+      "output": "frontend/assets/industrial/approved-sheet/pegboard.png",
+      "outputSha256": "ce588e900812aae1e338ad2bbdacf816480ecfd9cbd92c06aeb392333ff8ce90",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 156
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 144
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 144
+      },
+      "width": 240,
+      "height": 144,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 144
+      },
+      "retainedPixels": 34544,
+      "alphaResidueRemoved": 6,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 16,
+        "partial": 1511,
+        "opaque255": 33033,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "wall_schematic",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/wall_schematic.png",
+      "sourceSha256": "a790f0e52bb45ffced524b0164c336e5979b6934b352eca39bd9530e9f27d2f5",
+      "output": "frontend/assets/industrial/approved-sheet/wall_schematic.png",
+      "outputSha256": "713cba5018d0aa896762eb2e96dc47bea68d1e2ed16f5a65cd150dcb3debe523",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 157
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 145
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 145
+      },
+      "width": 240,
+      "height": 145,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 145
+      },
+      "retainedPixels": 34699,
+      "alphaResidueRemoved": 15,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 101,
+        "partial": 1401,
+        "opaque255": 33298,
         "maxAlpha": 255
       },
       "liveVerified": false
