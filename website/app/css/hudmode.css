@@ -71,9 +71,13 @@ html.hud-mode.hud-view-activity body #hud-activity { display: block; }
 html.hud-mode.hud-view-activity body #chat-panel :is(#chat-log, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
 html.hud-mode.hud-view-activity body #chat-panel > .project-home:not(.hud-activity) { display: none !important; }
 html.hud-mode body #hud-activity .ph-empty[hidden] { display: none; }
+/* a key the card holds back (finished work, a run the station cannot stop or steer) is GONE, whatever the silver device's
+   display: the look's `.ph-controls { display: flex }` outranked a plain [hidden] and a finished card offered STOP WORK on work
+   that had ended (seen 2026-11-28) */
 html.hud-mode body #hud-activity .ph-controls[hidden],
-html.hud-mode body #hud-activity .ph-controls > [hidden] { display: none; }
+html.hud-mode body #hud-activity .ph-controls > [hidden] { display: none !important; }
 html.hud-mode body #hud-activity .ph-result:empty { display: none; }
+html.hud-mode body #hud-activity .hud-asked:empty { display: none; }
 
 /* ---- AGENT CAM (the widget, where the HUD opens): the real station, small, and who is working ----
    The station's own view (#stage-wrap: the world canvas) comes back inside the HUD at widget size, the world
@@ -299,6 +303,13 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card:is([data-state="interrupted"], [data-state="unfinished"]) .ph-status { color: var(--warn, #ffe97a); }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-task { font-size: 17px; line-height: 1.4; color: var(--text); }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-task::before { color: rgba(var(--ph-rgb), .7); }
+/* the ask line (hudmode.js askLineOf), seen without opening the card: what a held ask wants and the harness's own time left
+   on it, in the card's gold; an ask that ran out keeps the fault words of the widget's rows (it was denied, nobody answered) */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .hud-asked {
+  grid-column: 1 / -1; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+  color: var(--gold, #e9c46a);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .hud-asked[data-tone="expired"] { color: color-mix(in srgb, var(--bad, #ff4a3d) 75%, var(--text)); }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card-body { padding: 11px 13px 13px; }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card-body > p:first-child { opacity: 1; }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-result { margin: 0 0 10px; font: 16px/1.45 'VT323', monospace; color: var(--text); }
