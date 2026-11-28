@@ -120,4 +120,77 @@ for (const s of scenarios) {
   A.ok(/'--require', path\.join\(__dirname, 'net-guard\.js'\)/.test(rig), 'and is started behind the offline guard');
 }
 
+/* ── a receipt names a commit only when the tree that was tested IS that commit (the second 0.15.5 audit, 2026-11-28) ──
+   The gate boots the working tree. Its check that the tree is HEAD looked only under sidecar, shared, frontend/app and
+   package.json, while the station it boots serves its page from all of frontend/ and is founded by test/helpers: with six
+   tracked files modified it saw one, and would have written a receipt for a commit whose page was not the one tested.
+   The function the receipt branch asks is lifted from the gate's own text and pointed at a disposable repository, so
+   what is judged is the gate's own wiring. Nothing is booted. */
+{
+  const os = require('os'), vm = require('vm');
+  const { execFileSync } = require('child_process');
+  const rig = require('./upgrade/rig.js');
+  const gate = read('scripts/upgrade-gate.mjs');
+  const asked = (/\n    const dirty = (\w+)\(\);\n/.exec(gate) || [])[1] || '';
+  const lifted = asked ? (new RegExp('\\nfunction ' + asked + '\\(\\) \\{[\\s\\S]*?\\n\\}\\n').exec(gate) || [''])[0] : '';
+  const codeList = (/\nconst RELEASE_CODE = [^\n]*\n/.exec(gate) || [''])[0];
+  A.ok(!!asked && !!lifted && !!codeList, 'the receipt branch asks one function what the working tree holds that HEAD does not');
+  A.ok(/else if \(dirty\.length\)[^\n]*dirty\.slice\(0, 20\)\.map\(l => l\.slice\(3\)\)\.join\(', '\)/.test(gate), 'and the refusal names the paths it was told');
+
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-upgrade-receipt-'));
+  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); fs.writeFileSync(path.join(repo, rel), text); };
+  // what the gate's own function reports for the repository as it stands: 'M frontend/index.html', '?? sidecar/new.js', ...
+  const differs = () => Array.from(vm.runInNewContext(codeList + lifted + '\n' + asked + '();', { ROOT: repo, rig }), l => l.slice(0, 2).trim() + ' ' + l.slice(3)).sort();
+  const reset = () => { git('reset', '-q', '--hard'); git('clean', '-q', '-fdx'); };
+  try {
+    git('init', '-q', '-b', 'trunk'); git('config', 'user.email', 't@example.com'); git('config', 'user.name', 'T'); git('config', 'core.autocrlf', 'false'); git('config', 'commit.gpgsign', 'false'); git('config', 'status.renames', 'true');
+    const COMMITTED = ['frontend/app/chat.js', 'frontend/index.html', 'frontend/css/phone.css', 'frontend/js/assets.js', 'test/helpers/station.js', 'package-lock.json', 'package.json',
+      'sidecar/index.js', 'shared/schema.js', 'test/upgrade/rig.js', 'scripts/upgrade-gate.mjs', 'scripts/release-preflight.mjs', 'qa/STATUS.md', 'docs/notes.md', 'README.md'];
+    for (const f of COMMITTED) write(f, 'committed ' + f + '\n');
+    write('.gitignore', '.dogfood/\n*.log\n');
+    git('add', '-A'); git('commit', '-q', '-m', 'base');
+    A.eq(differs(), [], 'the committed tree, untouched, is the commit');
+
+    // the audit's fixture: six tracked modifications, of which the old check saw only frontend/app/chat.js
+    const SIX = ['frontend/app/chat.js', 'frontend/index.html', 'frontend/css/phone.css', 'frontend/js/assets.js', 'test/helpers/station.js', 'package-lock.json'];
+    for (const f of SIX) write(f, 'changed ' + f + '\n');
+    A.eq(differs(), SIX.map(f => 'M ' + f).sort(), 'six tracked files modified: all six are named, the page\'s HTML, CSS and scripts and the station helper among them');
+    reset();
+
+    // one at a time, whatever folder it is in: each refuses the receipt alone
+    for (const f of COMMITTED) {
+      write(f, 'changed ' + f + '\n');
+      A.eq(differs(), ['M ' + f], 'a modified ' + f + ' is not the commit');
+      reset();
+    }
+    // qa/STATUS.md is the row `npm run qa:beginner` rewrites: a gate run after it has no receipt until that is committed or restored
+    write('qa/STATUS.md', 'a row rewritten\n'); git('add', 'qa/STATUS.md');
+    A.eq(differs(), ['M qa/STATUS.md'], 'a modification already added to the index counts as one in the working tree does');
+    reset();
+    write('docs/new.md', 'new\n'); git('add', 'docs/new.md');
+    A.eq(differs(), ['A docs/new.md'], 'a file added to the index is not in the commit');
+    reset();
+    fs.rmSync(path.join(repo, 'frontend/js/assets.js'));
+    A.eq(differs(), ['D frontend/js/assets.js'], 'a tracked file deleted from the working tree');
+    reset();
+    git('rm', '-q', 'frontend/css/phone.css');
+    A.eq(differs(), ['D frontend/css/phone.css'], 'a tracked file removed in the index');
+    reset();
+    git('mv', 'docs/notes.md', 'docs/renamed.md');
+    A.eq(differs(), ['R docs/notes.md -> docs/renamed.md'], 'a tracked file renamed');
+    reset();
+
+    // what is not in the commit and is not run: untracked files outside the code the gate runs, and ignored files anywhere
+    write('docs/draft.md', 'untracked\n'); write('dev/.shots/a.png', 'untracked\n'); write('frontend/assets/new.png', 'untracked\n'); write('notes.txt', 'untracked\n');
+    write('.dogfood/gate-receipts/x.json', '{}\n'); write('sidecar/debug.log', 'ignored\n'); write('test/upgrade/run.log', 'ignored\n');
+    A.eq(differs(), [], 'untracked files outside the gate\'s code, and ignored files, do not refuse a receipt');
+    // ...and, as before this change, a file git does not track yet under the code the gate runs does
+    write('sidecar/tools/new-tool.js', 'untracked code\n'); write('test/upgrade/scenarios/extra.js', 'untracked scenario\n');
+    A.eq(differs(), ['?? sidecar/tools/new-tool.js', '?? test/upgrade/scenarios/extra.js'], 'an untracked file under the code the gate runs still refuses it, as it did');
+    write('qa/STATUS.md', 'a row rewritten\n');
+    A.eq(differs(), ['?? sidecar/tools/new-tool.js', '?? test/upgrade/scenarios/extra.js', 'M qa/STATUS.md'].sort(), 'both kinds are reported together');
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+
 A.report('upgrade-gate.test');

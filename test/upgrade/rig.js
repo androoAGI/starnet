@@ -55,6 +55,23 @@ function git(repo, args, opts) {
   return r.stdout;
 }
 
+/* IS THE WORKING TREE THE COMMIT? (the second 0.15.5 audit, 2026-11-28). The gate boots the working tree, and a green run
+   writes a receipt that names HEAD, so the tree it tested must BE that commit. The check used to look only under sidecar/,
+   shared/, frontend/app and package.json, while the station it boots serves its page from all of frontend/ (index.html, the
+   stylesheets, frontend/js) and is founded by test/helpers: a receipt could name a commit whose page is not the one tested.
+   -> one `git status --porcelain` line ('XY path') for
+        - every TRACKED path that differs from HEAD, staged or not (modified, added to the index, deleted, renamed),
+          wherever in the repository it is;
+        - as before, a file git does not track yet under codePaths, the code the gate runs: a new module or scenario
+          file there runs without being in the commit. Untracked files anywhere else, and ignored files, never count.
+      [] = the tree is the commit. */
+function notTheCommit(repo, codePaths) {
+  const linesOf = out => out.split(/\r?\n/).filter(Boolean);
+  const tracked = linesOf(git(repo, ['status', '--porcelain', '--untracked-files=no']));
+  const fresh = codePaths && codePaths.length ? linesOf(git(repo, ['status', '--porcelain', '--untracked-files=all', '--'].concat(codePaths))).filter(l => l.startsWith('??')) : [];
+  return tracked.concat(fresh);
+}
+
 function extractTree(repo, ref, intoRoot) {
   const sha = git(repo, ['rev-parse', '--verify', ref + '^{commit}']).trim();
   const dir = path.join(intoRoot || TREES_ROOT, sha.slice(0, 12));
@@ -332,7 +349,7 @@ const cut = (s, n) => String(s == null ? '(nothing)' : s).replace(/\s+/g, ' ').s
 const modelEnv = llm => ({ SKYNET_OPENROUTER_BASE: llm.base, STARNET_OPENROUTER_BASE: llm.base, SKYNET_OPENROUTER_KEY: FAKE_KEY, STARNET_OPENROUTER_KEY: FAKE_KEY,
   SKYNET_DEFAULT_MODEL: 'test/model', STARNET_DEFAULT_MODEL: 'test/model', SKYNET_CONSENT_TIMEOUT_MS: '4000', STARNET_CONSENT_TIMEOUT_MS: '4000' });
 
-module.exports = { HOST, API, IPC, KEYHEX, FAKE_KEY, TREE_PATHS, TREES_ROOT, sleep, git, extractTree, versionOf, makeSandbox, stationEnv, boot, allocatePort,
+module.exports = { HOST, API, IPC, KEYHEX, FAKE_KEY, TREE_PATHS, TREES_ROOT, sleep, git, notTheCommit, extractTree, versionOf, makeSandbox, stationEnv, boot, allocatePort,
   probeModel, told, made, requestsFor, lines, resultOf, watchedRun, runNow, fireDigest, findFile, cut, textOf, modelEnv };
 
 /* ───────────────────────────── the page's own verdict on a save ───────────────────────────── */

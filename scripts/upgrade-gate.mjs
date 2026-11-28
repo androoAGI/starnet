@@ -21,9 +21,9 @@
  *   4. put the snapshot back at the same path, boot the CANDIDATE, observe the same checks (what it does after).
  * A check true in 3 and false in 4 is BROKE. Verdicts and the green rule: test/upgrade/judge.js.
  *
- * THE RECEIPT. A green run of the working tree whose release code is committed writes
- * .dogfood/gate-receipts/<HEAD>.upgrade.json. scripts/release-preflight.mjs reads it: no receipt for HEAD from the newest
- * released tag = the cut does not proceed.
+ * THE RECEIPT. A green run of the working tree, when that tree IS its commit (no tracked file differs from HEAD, wherever
+ * in the repository it is), writes .dogfood/gate-receipts/<HEAD>.upgrade.json. scripts/release-preflight.mjs reads it: no
+ * receipt for HEAD from the newest released tag = the cut does not proceed.
  */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -165,8 +165,8 @@ async function gatePair(fromRef, toRef, scenarios, opts) {
   let toTree;
   if (toRef === 'worktree') toTree = { dir: ROOT, ref: 'worktree', sha: rig.git(ROOT, ['rev-parse', 'HEAD']).trim() };
   else toTree = rig.extractTree(ROOT, toRef);
-  // say so when what runs is NOT the commit named: uncommitted release code is judged, but it is not that commit
-  toTree.label = (toRef === 'worktree' ? 'this tree @ ' + toTree.sha.slice(0, 9) + (releaseCodeClean().length ? ' + uncommitted changes' : '') : toRef) + ' (' + rig.versionOf(toTree.dir) + ')';
+  // say so when what runs is NOT the commit named: an uncommitted change is judged, but it is not that commit
+  toTree.label = (toRef === 'worktree' ? 'this tree @ ' + toTree.sha.slice(0, 9) + (notTheCommit().length ? ' + uncommitted changes' : '') : toRef) + ' (' + rig.versionOf(toTree.dir) + ')';
   process.stdout.write('\n' + LABEL + ': an existing station on ' + fromTree.label + ', updated to ' + toTree.label + ' — ' + scenarios.length + ' scenario(s)\n');
   const judged = [];
   for (const sc of scenarios) {
@@ -182,10 +182,10 @@ async function gatePair(fromRef, toRef, scenarios, opts) {
   return { from: fromTree, to: toTree, scenarios: judged, summary: J.summarize(judged) };
 }
 
-// the working tree's release code is exactly HEAD's (nothing uncommitted under the paths a release ships)
-function releaseCodeClean() {
-  const dirty = rig.git(ROOT, ['status', '--porcelain', '--untracked-files=all', '--'].concat(RELEASE_CODE, ['test/upgrade', 'scripts/upgrade-gate.mjs'])).split(/\r?\n/).filter(Boolean);
-  return dirty;
+// what the working tree holds that HEAD does not; [] when the tree IS that commit (rig.notTheCommit: every tracked path that
+// differs, wherever it is, and, as before, a file git does not track yet under the code this gate runs)
+function notTheCommit() {
+  return rig.notTheCommit(ROOT, RELEASE_CODE.concat(['test/upgrade', 'scripts/upgrade-gate.mjs']));
 }
 
 async function main() {
@@ -228,13 +228,13 @@ async function main() {
       broke: r.summary.broke, errors: r.summary.errors, carried: r.summary.carried, repaired: r.summary.repaired, scenarios: r.scenarios })) };
   if (a.json) { mkdirSync(dirname(resolve(a.json)), { recursive: true }); writeFileSync(resolve(a.json), JSON.stringify(report, null, 2) + '\n'); }
 
-  // the receipt: only for the working tree, only when its release code IS a commit, only for the whole scenario set
+  // the receipt: only for the working tree, only when that tree IS a commit, only for the whole scenario set
   if (a.to === 'worktree') {
-    const dirty = releaseCodeClean();
+    const dirty = notTheCommit();
     const head = results[0].to.sha;
     if (!allGreen) process.stdout.write('\nno receipt: the gate is red\n');
     else if (a.only.length) process.stdout.write('\nno receipt: --only ran a subset of the scenarios\n');
-    else if (dirty.length) process.stdout.write('\nno receipt: ' + dirty.length + ' uncommitted change(s) under the release code (' + dirty.slice(0, 3).map(l => l.slice(3)).join(', ') + (dirty.length > 3 ? ', …' : '') + '); what ran is not commit ' + head.slice(0, 9) + '\n');
+    else if (dirty.length) process.stdout.write('\nno receipt: what ran is not commit ' + head.slice(0, 9) + ': ' + dirty.length + ' path(s) in the working tree differ from it (' + dirty.slice(0, 20).map(l => l.slice(3)).join(', ') + (dirty.length > 20 ? ', and ' + (dirty.length - 20) + ' more' : '') + '). Commit or restore them, then run the gate again.\n');
     else {
       mkdirSync(RECEIPTS, { recursive: true });
       const rec = { commit: head, gate: 'upgrade', green: true, at: report.at, from: results.map(r => ({ tag: r.from.ref, sha: r.from.sha, version: rig.versionOf(r.from.dir) })),
