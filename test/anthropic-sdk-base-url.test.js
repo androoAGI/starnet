@@ -119,11 +119,15 @@ async function say(p) {
     A.eq([r.ok, r.httpStatus], [false, 404], 'the 404 is reported');
     A.eq(r.asked, ['https://gateway.test/nowhere/models', 'https://gateway.test/nowhere/v1/models'], 'and the check names both URLs it asked');
     A.eq(found.size, 0, 'nothing is kept for a base that never answered');
-    // a refused key on the SDK form is the answer (the path is there): it is not hidden behind the first 404
+    // a 401 from the form that was only TRIED is not the verdict: until a form has answered as the API, nothing tells a
+    // refused key there from a gateway that refuses every unknown path (it has no model list, and v0.15.4 ran on it:
+    // reading its 401/403 as a rejected key took a working key out). The first answer stands, and both URLs are named
+    // (test/anthropic-root-base-url.test.js)
     calls.length = 0;
     const refused = make('https://gateway.test/sdk', async url => { calls.push(String(url)); return /\/v1\/models$/.test(String(url)) ? json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 401) : notFound(); });
     const rr = await refused.verifyCredential({});
-    A.eq([rr.status, rr.httpStatus], ['rejected', 401], 'a 401 from the form that exists is what the check reports');
+    A.eq([rr.status, rr.httpStatus], ['unavailable', 404], 'the as-written form\'s 404 is what the check reports, never a rejected key on a guess');
+    A.eq(rr.asked, ['https://gateway.test/sdk/models', 'https://gateway.test/sdk/v1/models'], 'and it names both URLs it asked');
     A.eq(found.size, 0, 'a refusal settles nothing');
   }
 

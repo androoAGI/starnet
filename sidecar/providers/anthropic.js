@@ -150,14 +150,26 @@
        ends in a version (/v1)   used as written, nothing else is ever asked
        a bare host               the SDK form first (base + /v1), the base as written if that path is not there
        any other path            as written first (a gateway saved in this adapter's form), base + /v1 if that is not there
-     Only a 404 asks the other form, and the form that ANSWERED OK is kept for the process (rootFound), so a healthy
-     endpoint pays nothing. When neither form is there the first answer stands: an unknown model is a 404 too. */
+     The form that ANSWERED OK is kept for the process (rootFound), so a healthy endpoint pays nothing.
+     UNTIL A FORM HAS ANSWERED, ANY ANSWER THAT IS NOT THE API'S ASKS THE OTHER FORM ONCE (0.15.5 hunt), not only a 404. A
+     bare host that serves the API at its ROOT (the one bare-host form v0.15.4 worked with) may answer the unknown /v1 path
+     with 401, 403, 405, a 5xx or a 200 page: asking the root only after a 404 failed every run and the key check there, a
+     401/403 as a rejected key. The other form is used, and kept, only if it answers as the API (apiAnswered). When neither
+     does, the FIRST answer stands (an unknown model is a 404 too), and a refusal from the form that was only tried is
+     never the verdict: a gateway with no model list that refuses unknown paths was read as a rejected key. */
   const VERSIONED_BASE = /\/v\d+[a-z0-9]*$/i;
   const BARE_HOST = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+$/i;
   const rootFound = new Map();   // base as configured -> the root that answered
   function rootCandidates(base) {
     if (VERSIONED_BASE.test(base) || /[?#]/.test(base)) return [base];
     return BARE_HOST.test(base) ? [base + '/v1', base] : [base, base + '/v1'];
+  }
+  // an answer from the API itself: a 2xx carrying JSON or an event stream. A 2xx that names another type (the page a
+  // gateway serves for any path) is not one; a 2xx that names no type is taken as one.
+  function apiAnswered(res) {
+    if (!res || !res.ok) return false;
+    const type = (res.headers && typeof res.headers.get === 'function') ? String(res.headers.get('content-type') || '') : '';
+    return !type || /json|event-stream/i.test(type);
   }
   function headerBag(key, accept, betas) {
     const h = {
@@ -463,15 +475,15 @@
       const res = await doFetch(first, init);
       askedOf.set(res, [first]);
       if (settled || roots.length < 2) return res;
-      if (res.ok) { rootFound.set(baseUrl, roots[0]); return res; }
-      if (res.status !== 404) return res;
+      if (apiAnswered(res)) { rootFound.set(baseUrl, roots[0]); return res; }
       const second = roots[1] + suffix;
       const other = await doFetch(second, init);
-      if (other.status === 404) { drop(other); askedOf.set(res, [first, second]); return res; }
-      askedOf.set(other, [first, second]);
-      if (other.ok) rootFound.set(baseUrl, roots[1]);
-      drop(res);
-      return other;
+      // the first form did not answer as the API: the other form is the root only if IT does
+      if (apiAnswered(other)) { askedOf.set(other, [first, second]); rootFound.set(baseUrl, roots[1]); drop(res); return other; }
+      // neither did: the first answer stands, and the check names both URLs it asked
+      drop(other); askedOf.set(res, [first, second]);
+      if (res.ok) rootFound.set(baseUrl, roots[0]);   // a 2xx is kept, as it always was
+      return res;
     }
     // an explicit caller default only: an unknown window is 0, so a run's setup waits briefly for the real one
     const defaultContext = Number(opts.defaultContext || 0) || 0;

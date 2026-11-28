@@ -188,6 +188,7 @@ test/desktop-voice-bundle.test.js
 test/transcript.compaction.e2e.test.js
 test/provider.anthropic.test.js
 test/anthropic-sdk-base-url.test.js
+test/anthropic-root-base-url.test.js
 test/provider-wire-json.test.js
 test/provider.anthropic.thinking-binding.test.js
 test/provider.claude-cli.test.js
