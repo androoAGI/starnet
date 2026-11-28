@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 197,
-  "supportedViews": 269,
+  "catalogTypes": 205,
+  "supportedViews": 283,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "b12dbe1a92c1994476641e1da6ab2a478bc317093f8eef94a684fe4cb84ca8b3",
+  "sourceSha256": "93f2a10037405cfe89b3911e5bbf446fbb97bf7e83c2868ed79ef37b83bf60d0",
   "categories": [
     {
       "id": "workstation",
@@ -6310,13 +6310,100 @@ const PropCatalogData = {
         "width": 48,
         "height": 20.8
       },
-      "placement": "floor",
+      "placement": "decal",
       "requiredMount": null,
       "optionalStack": false,
-      "flat": false,
+      "flat": true,
       "artFace": "s",
       "nativeMirror": false,
       "nativeTurn": false,
+      "image": "viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "viewport:w",
+      "id": "viewport",
+      "face": "w",
+      "r": 1,
+      "label": "VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 4
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.8,
+        "width": 48,
+        "height": 20.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "viewport:n",
+      "id": "viewport",
+      "face": "n",
+      "r": 2,
+      "label": "VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.8,
+        "width": 48,
+        "height": 20.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "viewport:e",
+      "id": "viewport",
+      "face": "e",
+      "r": 3,
+      "label": "VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 4
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.8,
+        "width": 48,
+        "height": 20.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
       "image": "viewport.png",
       "surface": false,
       "animated": false
@@ -7855,6 +7942,325 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": false,
       "image": "desk_monitor.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coffee_counter:s",
+      "id": "coffee_counter",
+      "face": "s",
+      "r": 0,
+      "label": "COFFEE COUNTER",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -11.9,
+        "width": 36,
+        "height": 23.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "coffee_counter.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "serve_counter:s",
+      "id": "serve_counter",
+      "face": "s",
+      "r": 0,
+      "label": "SERVING COUNTER",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -17.7,
+        "width": 48,
+        "height": 29.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "serve_counter.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "media_cabinet:s",
+      "id": "media_cabinet",
+      "face": "s",
+      "r": 0,
+      "label": "RECORD CABINET",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -11.2,
+        "width": 36,
+        "height": 23.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "media_cabinet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "aquarium_cabinet:s",
+      "id": "aquarium_cabinet",
+      "face": "s",
+      "r": 0,
+      "label": "AQUARIUM CABINET",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -18.3,
+        "width": 36,
+        "height": 30.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "aquarium_cabinet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "plant_bookcase:s",
+      "id": "plant_bookcase",
+      "face": "s",
+      "r": 0,
+      "label": "PLANT BOOKCASE",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -27.2,
+        "width": 24,
+        "height": 39.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "plant_bookcase.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "locker_pair:s",
+      "id": "locker_pair",
+      "face": "s",
+      "r": 0,
+      "label": "LOCKER PAIR",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -24.9,
+        "width": 24,
+        "height": 36.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "locker_pair.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "drawer_counter:s",
+      "id": "drawer_counter",
+      "face": "s",
+      "r": 0,
+      "label": "DRAWER COUNTER",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -10.3,
+        "width": 36,
+        "height": 22.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "drawer_counter.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_sconce:s",
+      "id": "wall_sconce",
+      "face": "s",
+      "r": 0,
+      "label": "WALL SCONCE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": 0.9,
+        "width": 8,
+        "height": 11.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "wall_sconce.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_sconce:w",
+      "id": "wall_sconce",
+      "face": "w",
+      "r": 1,
+      "label": "WALL SCONCE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": 0.9,
+        "width": 8,
+        "height": 11.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "wall_sconce.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_sconce:n",
+      "id": "wall_sconce",
+      "face": "n",
+      "r": 2,
+      "label": "WALL SCONCE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": 0.9,
+        "width": 8,
+        "height": 11.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "wall_sconce.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_sconce:e",
+      "id": "wall_sconce",
+      "face": "e",
+      "r": 3,
+      "label": "WALL SCONCE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": 0.9,
+        "width": 8,
+        "height": 11.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "wall_sconce.png",
       "surface": false,
       "animated": false
     }

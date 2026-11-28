@@ -3629,8 +3629,9 @@ const World = (() => {
   // row sorted first and the rug painted straight over the agent — "agents can't walk on the rug").
   /* HUNG HIGH ON THE BACK WALL (2026-11-28, Andrew of the target cafe and lounge: "its the back walls ... that look so perfect"):
      a window is FLAT, so it takes no deck and the low counters and cabinets of the back row stand in front of it, and it is
-     drawn this many tiles up the wall face, above their tops, as the windows in his target rooms hang. */
-  const WALL_HUNG = { viewport: 1.75 };
+     drawn this many tiles up the wall face, above their tops, as the windows in his target rooms hang. A sconce hangs beside a
+     window at its middle, and its light comes from where it hangs. */
+  const WALL_HUNG = { viewport: 1.75, wall_sconce: 2.15 };
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);
@@ -7367,7 +7368,15 @@ const World = (() => {
         // FLOOR DECALS never enter the y-sort: they are paint on the deck, so they go in the floor pass
         // and everything else — props, crates, bodies — is drawn ON them. Decals carry no seat/mount/live
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
-        if (isFlatProp(p.t)) { decals.push(p); continue; }
+        if (isFlatProp(p.t)) {
+          decals.push(p);
+          // (a flat piece that gives light, a wall sconce, lights the room from where it is drawn)
+          if (WALL_HUNG[p.t] && PropSprites.lightOf) {
+            const hung = Object.assign({}, p, { y: p.y - WALL_HUNG[p.t] }), lt = PropSprites.lightOf(hung, false, reduceMotion(), null);
+            if (lt) propLights.push(Object.assign({}, lt, { originX: (p.x + (p.w || 1) / 2) * T, originY: (hung.y + (p.h || 1) / 2) * T }));
+          }
+          continue;
+        }
         const work = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p) || leisureProps.has(p.id);
         // G0.2/G0.3 live desk truth: a LIT assigned workstation carries its agent's real activity heat
         // (token/tool-driven, heatFor) + a task-progress fraction ONLY when a real one was published

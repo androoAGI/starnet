@@ -155,13 +155,13 @@
      order, mirrored when the twin fits. density: how much of the floor it should read as occupied. accent: the floor style of
      the field the hero stands on. The conveyor hall has no recipe: its floor is for lines. */
   const RECIPES = {
-    lounge: { back: { centre: ['tv'], motif: ['fishtank'], under: ['bookshelf'] }, hero: ['sofa_set', 'snug_sofa'], fill: ['reading_pair', 'galley_wall', 'glass_bench', 'booth_pair', 'music_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'ember', density: 0.3 },
+    lounge: { back: { under: ['media_cabinet'], underTwin: ['aquarium_cabinet'] }, hero: ['sofa_set', 'snug_sofa'], fill: ['reading_pair', 'galley_wall', 'glass_bench', 'booth_pair', 'music_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'ember', density: 0.3 },
     cozy: { back: { centre: ['tv'], motif: ['bookshelf', 'bookshelf', 'fishtank'] }, hero: ['snug_sofa', 'reading_pair'], fill: ['reading_pair', 'rest_corner', 'pet_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'amber', density: 0.32 },
     games: { back: { motif: ['arcade', 'arcade2', 'pinball', 'gachapon', 'jukebox', 'arcade2', 'arcade'], tight: true }, hero: ['pool_table', 'card_table'], fill: ['card_table', 'dj_corner', 'booth_pair', 'spectators', 'beanbag_pit', 'bar_nook', 'music_corner'], accent: 'orchid', density: 0.32 },
     library: { back: { motif: ['bookshelf'], fill: true, tight: true }, hero: ['study_table', 'reading_pair'], fill: ['reading_pair', 'telescope_nook', 'archive_table', 'easel_corner', 'display_case'], accent: 'ember', density: 0.28 },
-    quarters: { back: { centre: ['galley'], motif: ['industrial_locker'], under: ['industrial_drawerbank'], tight: true }, hero: ['quarters_commons', 'cafe_four', 'rest_corner', 'beanbag_pit'], fill: ['cot_row', 'bunk_bay', 'wash_bay', 'cryo_row', 'pet_corner', 'music_corner', 'glass_bench', 'rest_corner'], accent: 'moss', density: 0.28 },
+    quarters: { back: { centre: ['galley'], motif: ['locker_pair'], under: ['drawer_counter'], tight: true }, hero: ['quarters_commons', 'cafe_four', 'rest_corner', 'beanbag_pit'], fill: ['cot_row', 'bunk_bay', 'wash_bay', 'cryo_row', 'pet_corner', 'music_corner', 'glass_bench', 'rest_corner'], accent: 'moss', density: 0.28 },
     garden: { back: { centre: ['tallplant'], motif: ['industrial_planter', 'grow_tower', 'industrial_planter', 'monstera'], fill: true, tight: true }, hero: ['tree_court', 'koi_court', 'grove'], fill: ['hydro_rows', 'plant_bed', 'potting_bench', 'grove', 'easel_corner'], accent: 'meadow', density: 0.3 },
-    cafe: { back: { centre: ['bar'], motif: ['coffee'], under: ['quarters_minifridge', 'galley'], tight: true }, hero: ['dining_hall', 'cafe_four', 'cafe_round'], fill: ['cafe_four', 'cafe_round', 'booth_pair', 'plant_bed'], accent: 'bone', density: 0.3 },
+    cafe: { back: { centre: ['serve_counter'], motif: ['coffee'], under: ['quarters_minifridge', 'coffee_counter'], tight: true }, hero: ['dining_hall', 'cafe_four', 'cafe_round'], fill: ['cafe_four', 'cafe_round', 'booth_pair', 'plant_bed'], accent: 'bone', density: 0.3 },
     desks: { back: { centre: ['whiteboard'], motif: ['bookshelf', 'chartwall'] }, hero: ['desk_row', 'desk_nook'], fill: ['huddle', 'file_wall', 'break_bench', 'coffee_point', 'briefing_stand', 'reading_pair'], accent: 'teal', density: 0.26 },
     meeting: { back: { centre: ['bigscreen'], motif: ['plant', 'calwall'] }, hero: ['boardroom', 'huddle'], fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
@@ -254,7 +254,7 @@
      width, so the wall balances) and the units lined down each side wall from it. */
   const BACK_CORNER = {
     lab: ['tube', 'specimen_shelf'], workshop: ['industrial_locker', 'parts_shelf'], storage: ['parts_shelf', 'parts_shelf'], comms: ['rack', 'rack'],
-    gym: ['dumbbell_rack', 'dumbbell_rack'], quarters: ['bookshelf', 'bookshelf'], lounge: ['bookshelf', 'bookshelf'], cozy: ['bookshelf', 'bookshelf'],
+    gym: ['dumbbell_rack', 'dumbbell_rack'], quarters: ['bookshelf', 'bookshelf'], lounge: ['plant_bookcase', 'plant_bookcase'], cozy: ['bookshelf', 'bookshelf'],
     cafe: ['quarters_vending', 'quarters_vending'], desks: ['bookshelf', 'bookshelf'], meeting: ['bookshelf', 'bookshelf'],
   };
   const COLUMNS = {
@@ -865,6 +865,9 @@
     let underDone = false;
     if (back.under && recipe.back && !back.fill && S.spec('viewport')) {
       const vp = S.spec('viewport'), under = back.under.map(t => S.spec(t) ? t : null).filter(Boolean);
+      // (the right side may take its own pieces, the same widths in the same order: a lounge's records left, its aquarium right)
+      const twinList = (back.underTwin || []).filter(t => S.spec(t)), sameW = twinList.length === under.length && twinList.every((t, i) => S.spec(t).w === S.spec(under[i]).w);
+      const twinOfUnder = i => (sameW ? twinList : under)[i];
       const uw = under.reduce((n, t) => n + S.spec(t).w, 0);
       const open = x => !solidAt(x, R.y1) && !belts[tileKey(x, R.y1)] && clearsNorthDoor(x, 1);
       let a = R.x1; while (a < midX && !open(a)) a++;
@@ -873,12 +876,16 @@
       if (open(a) && n >= Math.max(vp.w, uw) && clearsNorthDoor(a, n) && clearsNorthDoor(twinX(a, n), n)) {
         const ux = a + ((n - uw) >> 1);
         let x = ux, fits = true;
-        for (const t of under) { const sp = S.spec(t); if (!freeOf(sp, x, R.y1) || !freeOf(sp, twinX(x, sp.w), R.y1)) fits = false; x += sp.w; }
+        under.forEach((t, i) => { const sp = S.spec(t), tw = S.spec(twinOfUnder(i)); if (!freeOf(sp, x, R.y1) || !freeOf(tw, twinX(x, sp.w), R.y1)) fits = false; x += sp.w; });
         if (fits) {
           x = ux;
-          for (const t of under) { const sp = S.spec(t); if (add(t, x, R.y1, 0)) add(t, twinX(x, sp.w), R.y1, 0); x += sp.w; }
+          under.forEach((t, i) => { const sp = S.spec(t); if (add(t, x, R.y1, 0)) add(twinOfUnder(i), twinX(x, sp.w), R.y1, 0); x += sp.w; });
           const cx = a + ((n - vp.w) >> 1);
           if (add('viewport', cx, R.y1, 0)) add('viewport', twinX(cx, vp.w), R.y1, 0);
+          // a brass sconce on the wall beside each window, on the side toward the middle of the room (his target cafe and lounge
+          // light the wall between the windows; the outer side is the corner piece's)
+          const sx = cx + vp.w;
+          if (S.spec('wall_sconce') && sx < midX && twinX(sx, 1) > sx && clearsNorthDoor(sx, 1) && clearsNorthDoor(twinX(sx, 1), 1) && add('wall_sconce', sx, R.y1, 0)) add('wall_sconce', twinX(sx, 1), R.y1, 0);
           underDone = true;
         }
       }

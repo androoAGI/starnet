@@ -2640,6 +2640,102 @@
         "width": 140,
         "height": 118
       }
+    },
+    "coffee_counter:s": {
+      "image": "coffee_counter.png",
+      "width": 360,
+      "height": 239,
+      "sha256": "d5cbdff00827a5754ed47d67beaa00bb02e175d9e586148b83a9709df5079466",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 239
+      }
+    },
+    "serve_counter:s": {
+      "image": "serve_counter.png",
+      "width": 480,
+      "height": 297,
+      "sha256": "55e02462402819b988658548fb4efa88684001bf40fdf02c51e349e453e6ca38",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 480,
+        "height": 297
+      }
+    },
+    "media_cabinet:s": {
+      "image": "media_cabinet.png",
+      "width": 360,
+      "height": 232,
+      "sha256": "8b35c6db22d20e9adea2b232035c47cda0c2b460d2fbbddcbb6d830428519e59",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 232
+      }
+    },
+    "aquarium_cabinet:s": {
+      "image": "aquarium_cabinet.png",
+      "width": 360,
+      "height": 303,
+      "sha256": "39392ecff1d71528567b2adb29781f25cd8e64b1c82140e3c166f5e3a4239a33",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 303
+      }
+    },
+    "plant_bookcase:s": {
+      "image": "plant_bookcase.png",
+      "width": 240,
+      "height": 392,
+      "sha256": "246dc5c44867a3423b9b7cffede603518f752d2d8f2d3ec7d3a1934197eb6d4a",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 392
+      }
+    },
+    "locker_pair:s": {
+      "image": "locker_pair.png",
+      "width": 240,
+      "height": 369,
+      "sha256": "195f23f0cabd0cb3afe2d3ea1cc0aa7a0de9e7936af0f83b3a22c74c86536144",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 369
+      }
+    },
+    "drawer_counter:s": {
+      "image": "drawer_counter.png",
+      "width": 360,
+      "height": 223,
+      "sha256": "eb528af870e7fad2f37be7d7685bf111a789456b849930581d014adcd31e6f85",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 223
+      }
+    },
+    "wall_sconce:s": {
+      "image": "wall_sconce.png",
+      "width": 80,
+      "height": 111,
+      "sha256": "66ba9f4e58fb651e019a986a4df25dd107912562d4c8422861565f3e826d20eb",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 111
+      }
     }
   }
 }
