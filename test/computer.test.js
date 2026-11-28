@@ -201,5 +201,35 @@ const ATTENDED = { surface: 'interactive', isTask: true, ownerTrusted: true, rem
     A.eq(T.isSelfWindow({ title: 'StarNetwork Monitor', process: 'netmon', pid: 5 }, [3184]), false, 'a title that only starts with the letters is not StarNet');
   }
 
+  /* A LONG TEXT GETS THE TIME IT TAKES TO TYPE (release hunt 2026-11-27). The Windows driver types about 16 ms a
+     character, and this tool cut every call at 15 s: a text of 1,000 characters (15.6 s of pauses alone) came back "timed
+     out" while the driver went on typing behind that answer. A type call now gets the driver's budget for its text on top of the 15 s;
+     every other action keeps 15 s; and the run's signal goes to the driver so a stop ends the typing. */
+  {
+    const W = require('../sidecar/tools/builtin/win32desktop.js');
+    const ms = a => (typeof tool.timeoutMs === 'function' ? tool.timeoutMs(a) : tool.timeoutMs);
+    const long = 'x'.repeat(3000);
+    for (const a of [{ action: 'screenshot' }, { action: 'move', x: 1, y: 1 }, { action: 'click', x: 1, y: 1 }, { action: 'double_click', x: 1, y: 1 }, { action: 'drag', x: 1, y: 1, dx: 2, dy: 2 },
+      { action: 'scroll', dy: 1 }, { action: 'key', key: 'enter' }, { action: 'hotkey', keys: ['ctrl', 'a'] }, { action: 'wait', durationMs: 10000 }, {}]) {
+      A.eq(ms(Object.assign({ text: long }, a)), 15000, (a.action || 'a call with no action') + ' keeps its 15 s, whatever text rides along');
+    }
+    A.eq([ms({ action: 'type', text: 'hi' }), ms({ action: 'type', text: long }), ms({ action: ' type ', text: 'x'.repeat(9000) }), ms({ action: 'type' })], [35064, 131000, 315000, 35000],
+      'a type call gets the driver\'s budget for its text on top of the 15 s');
+    A.ok(typeof W.typeTimeoutMs === 'function' && [0, 2, 3000, 9000, 50000].every(n => ms({ action: 'type', text: 'x'.repeat(n) }) === 15000 + W.typeTimeoutMs('x'.repeat(n))),
+      'the tool always outlasts the driver by its 15 s, so the driver\'s limit fires first and its error is the one the agent reads');
+    // the run's signal reaches the driver with the action (the Windows driver stops a typing call on it)
+    const calls = [];
+    const signalDriver = { perform: async (action, call) => { calls.push([action.action, call]); return ''; }, capture: async () => ({ width: 1, height: 1 }) };
+    const stop = new AbortController();
+    const out = await makeComputerTools({ driver: signalDriver, allowPhysicalInput: true }).useTool.run({ action: 'type', text: 'hello' }, Object.assign({ signal: stop.signal }, ATTENDED));
+    A.ok(/computer.type ok/.test(out.content) && calls.length === 1 && calls[0][0] === 'type' && calls[0][1] && calls[0][1].signal === stop.signal, 'the typing call carries the run\'s signal to the driver');
+    // through the registry: the timeout it applies to this call is the tool's answer for these arguments
+    const reg = makeRegistry();
+    let handed = null;
+    makeComputerTools({ allowPhysicalInput: true, driver: { perform: async (action, call) => { handed = call && call.signal; return ''; }, capture: async () => ({}) } }).register(reg);
+    const r = await reg.dispatch(call('computer.use', { action: 'type', text: 'hello' }), Object.assign({ authorize: async () => ({ ok: true }), consent: async () => ({ allow: true }) }, ATTENDED));
+    A.ok(r.ok === true && handed && typeof handed.addEventListener === 'function' && handed.aborted === false, 'dispatched through the registry, the driver holds the call\'s own abort signal: ' + JSON.stringify([r.ok, r.summary]));
+  }
+
   A.report('computer.test');
 })();

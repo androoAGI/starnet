@@ -78,7 +78,7 @@ function stubFetch(routes) {
     A.ok(!out.ok && out.reason === 'http 403', 'a 403 even in the real browser is reported as such');
   }
 
-  // (fixture rows mention the query: an engine whose rows do not is off-topic and counts as dry — search.quality.test)
+  // (fixture rows mention the query: an engine whose rows do not is passed over for the next one, and answers only when no engine does better — search.quality.test)
   // ---- D. search: bing is primary (live-probed: DDG's html endpoint CAPTCHAs even a real Chrome);
   //         a dry primary falls through to the duckduckgo JS app ----
   {

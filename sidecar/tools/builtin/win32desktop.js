@@ -15,15 +15,45 @@
 
    ONE CHARACTER AT A TIME, AT A PACE AN EDITOR CAN FOLLOW (live proof in Notepad, 2026-11-22). After each character the
    driver waits for the foreground window's thread to come back to its message loop (a sent WM_NULL is answered only
-   there) and then a few milliseconds more, at most nine seconds for a whole text. Sent with no pause at all the text was
+   there) and then pauses min(5, 9000 / length) ms more. Sent with no pause at all the text was
    exact in a Notepad .log tab; in a .txt tab, where Windows 11 Notepad spell-checks and autocorrects as you type, the
    same text arrived with characters repeated and its Enter ahead of words typed before it, and at any pace Notepad
    rewrote "héllo" to "hello" by itself. That is the editor changing what was typed, which no pace can promise away:
-   the tool result says "input dispatched; verify the outcome" for that reason. */
+   the tool result says "input dispatched; verify the outcome" for that reason.
+
+   THE MEASURED PACE IS 15.6 MS A CHARACTER (release hunt 2026-11-27; the pauses timed alone, nothing typed, so the
+   key events and the WM_NULL round trip come on top). A Windows sleep of 1 to 5 ms lasts one 15.6 ms timer tick, so
+   the pause is a tick whatever it asks for: the pauses for 1,000 characters took 15.6 s and for 1,200 took 18.7 s,
+   9,000 work out at 140 s, and one run on a loaded machine showed 22.5 ms a character. This comment used to say "at
+   most nine seconds for a whole text", and every helper call was killed at one fixed 20 s, so a text past about 1,200
+   characters was cut partway with its first part left in the app. A typing call now gets time for its text
+   (typeTimeoutMs below). Past 9,000 characters the pause is 0. */
 'use strict';
 
 const CP = require('../../child-env.js').guardChildProcess(require('node:child_process'));
 const { stationChildEnv } = require('../../child-env.js');
+
+/* How long one helper call may run. Every call gets 20 s. A typing call gets 32 ms a character on top: two timer ticks
+   for a pace measured at one, which also covers the 22.5 ms seen under load. The most is 5 minutes (9,000 characters
+   work out at 140 to 200 s). The tool above adds its own 15 s to this (computer.js), so this limit is the one that fires. */
+const CALL_TIMEOUT_MS = 20000;
+const TYPE_PER_CHAR_MS = 32;
+const TYPE_TIMEOUT_MAX_MS = 5 * 60000;
+function typeTimeoutMs(text) {
+  const length = String(text == null ? '' : text).length;
+  return Math.min(TYPE_TIMEOUT_MAX_MS, CALL_TIMEOUT_MS + length * TYPE_PER_CHAR_MS);
+}
+const isTyping = payload => !!(payload && payload.kind === 'perform' && payload.action && String(payload.action.action) === 'type');
+/* A typing call that was ended partway says so. Node reports its own timeout kill as { killed: true } and a stopped call
+   as an AbortError; the helper printed nothing in either case, and err.message is only the command line. The first part
+   of the text is in the app by then, and typing the whole text again would put it there twice. */
+function typingCutShort(err, limitMs) {
+  if (!err) return '';
+  const stopped = err.name === 'AbortError' || err.code === 'ABORT_ERR';
+  if (!stopped && !(err.killed === true && err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')) return '';
+  return 'typing ' + (stopped ? 'was stopped' : 'did not finish within ' + Math.round(limitMs / 1000) + ' s and was stopped')
+    + ' partway: part of the text may already be in the app. Look at the app before typing again (take a screenshot), and type only what is missing.';
+}
 
 const POWERSHELL = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -151,22 +181,29 @@ function makeWin32DesktopDriver(opts) {
   const execFile = opts.execFile || CP.execFile;
   // no station secrets in the PowerShell helper's env (child-env.js); built per call so it tracks live keys
   const baseEnv = () => opts.env || stationChildEnv(process.env);
-  const timeoutMs = Number(opts.timeoutMs) || 20000;
-  function invoke(payload) {
+  // a caller-supplied timeout bounds every call, typing included; with none, a typing call gets time for its text
+  const fixedTimeoutMs = Number(opts.timeoutMs) || 0;
+  const timeoutFor = payload => fixedTimeoutMs || (isTyping(payload) ? typeTimeoutMs(payload.action.text) : CALL_TIMEOUT_MS);
+  function invoke(payload, call) {
     return new Promise((resolve, reject) => {
       const envBase = baseEnv();
       const env = Object.assign({}, envBase, { STARNET_REMOTE_DESKTOP_REQUEST: JSON.stringify(payload) });
-      execFile(powershellPath(envBase), ['-NoProfile', '-NonInteractive', '-Command', POWERSHELL], {
-        windowsHide: true, timeout: timeoutMs, maxBuffer: 40 * 1024 * 1024, env
-      }, (err, stdout, stderr) => {
-        if (err) return reject(new Error(String(stderr || err.message || 'native desktop command failed').trim()));
+      const typing = isTyping(payload);
+      const timeoutMs = timeoutFor(payload);
+      const options = { windowsHide: true, timeout: timeoutMs, maxBuffer: 40 * 1024 * 1024, env };
+      // A typing call can now run for minutes. When the run is stopped, or the tool's own timeout fires, the helper stops
+      // with it instead of typing on into the user's app. Typing only: no other action is cut mid-way by a signal.
+      if (typing && call && call.signal) options.signal = call.signal;
+      execFile(powershellPath(envBase), ['-NoProfile', '-NonInteractive', '-Command', POWERSHELL], options, (err, stdout, stderr) => {
+        if (err) return reject(new Error((typing && typingCutShort(err, timeoutMs)) || String(stderr || err.message || 'native desktop command failed').trim()));
         try { resolve(JSON.parse(String(stdout || ''))); }
         catch (_) { reject(new Error('native desktop command returned no valid result')); }
       });
     });
   }
   return {
-    perform: async action => { const out = await invoke({ kind: 'perform', action: action || {} }); return out && out.action ? 'performed ' + out.action : 'performed'; },
+    // call = { signal? }: the run's abort signal, honoured for a typing call (see invoke)
+    perform: async (action, call) => { const out = await invoke({ kind: 'perform', action: action || {} }, call); return out && out.action ? 'performed ' + out.action : 'performed'; },
     capture: () => invoke({ kind: 'capture' }),
     foreground: () => invoke({ kind: 'foreground' }),
     windowAt: (x, y) => invoke({ kind: 'windowAt', x: Number(x) || 0, y: Number(y) || 0 }),
@@ -175,4 +212,4 @@ function makeWin32DesktopDriver(opts) {
   };
 }
 
-module.exports = { makeWin32DesktopDriver, powershellPath, POWERSHELL };
+module.exports = { makeWin32DesktopDriver, powershellPath, POWERSHELL, typeTimeoutMs, _internals: { CALL_TIMEOUT_MS, TYPE_PER_CHAR_MS, TYPE_TIMEOUT_MAX_MS, typingCutShort } };

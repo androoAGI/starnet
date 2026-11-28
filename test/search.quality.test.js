@@ -7,8 +7,15 @@
    duckduckgo.com/y.js. This test pins, with fixture result lists and no network:
      A. the ad filter (searchquality.isSearchAd / dropAds, and the DDG HTML + lite parsers in web.js);
      B. the relevance gate (searchquality.judgeRelevance) on the live-captured result lists;
-     C. the reader's engine loop: an off-topic engine counts as dry and the next engine answers;
-     D. the conservative edges: unjudgeable queries pass, and when nothing passes only on-topic rows survive. */
+     C. the reader's engine loop: an off-topic engine is passed over and the next engine answers;
+     D. the conservative edges: unjudgeable queries pass, and when nothing passes the best engine answers in full;
+     E. web_search hands those rows to the agent with one line saying they may be loose, never as "throttling";
+     F. the release hunt's queries (2026-11-27): a typo, another language, an inflected or respelled place name.
+
+   D to F (release hunt 2026-11-27): the relevance verdict was also used as a FILTER. It matches words, so it kept 0 or
+   1 rows where v0.15.4 returned 4 to 8 for "pyhton", "Cologne emergency dentist", "погода Москва завтра" and more, and
+   web_search told the agent the engines were throttled. The verdict now only chooses between engines: no row is
+   dropped for topic, and an engine that returned rows always has them returned. Only ads are dropped. */
 'use strict';
 const A = require('./_assert.js');
 const Q = require('../sidecar/tools/builtin/searchquality.js');
@@ -106,7 +113,7 @@ const DDG_LIVE = [
     A.ok(Q.judgeRelevance('東京 ラーメン', [{ title: '東京のおすすめラーメン10選', url: 'https://x.example/', snippet: '' }]).pass, 'B: CJK words match as substrings');
   }
 
-  // ---- C. the reader: an off-topic engine is a dry engine ----
+  // ---- C. the reader: an off-topic engine is passed over for one that is on-topic ----
   const fakeReader = (pages) => {
     const navigations = [];
     const driver = {
@@ -134,23 +141,52 @@ const DDG_LIVE = [
   {
     const { r, navigations } = fakeReader({ bing: Q.dropAds(DDG_LIVE), ddg: [] });
     const out = await r.search(QUERY);
-    A.ok(out.engine === 'bing' && !out.offTopic && navigations.length === 1, 'C: an on-topic first engine still wins at once, no second navigation');
+    A.ok(out.engine === 'bing' && !out.offTopic && !out.loose && navigations.length === 1, 'C: an on-topic first engine still wins at once, no second navigation, not marked loose');
     r.close();
   }
 
   // ---- D. conservative edges ----
   {
-    // nothing passes: the engine with the most on-topic rows answers with ONLY those rows
-    const { r } = fakeReader({ bing: Q.dropAds(DDG_LIVE).slice(0, 1).concat(BING_LIVE), ddg: BING_HYMNS });
+    // nothing passes: the engine with the best on-topic share answers with ALL its rows (no row is dropped for topic)
+    const oneOfTen = Q.dropAds(DDG_LIVE).slice(0, 1).concat(BING_LIVE);
+    const { r } = fakeReader({ bing: oneOfTen, ddg: BING_HYMNS });
     const out = await r.search(QUERY);
-    A.ok(out.engine === 'bing' && out.results.length === 1 && /manchester/i.test(out.results[0].url), 'D: no engine passes -> only the on-topic row survives: ' + JSON.stringify(out.results.map(x => x.url)));
-    A.eq(out.offTopic, ['bing', 'duckduckgo'], 'D: both engines named as off-topic');
+    A.eq([out.engine, out.results.length], ['bing', 10], 'D: no engine passes -> the better engine answers with every row it returned');
+    A.eq(out.results.map(x => x.url), oneOfTen.map(x => x.url), 'D: the same rows in the same order, as v0.15.4 returned them');
+    A.eq(out.offTopic, ['bing', 'duckduckgo'], 'D: both engines named as below the bar');
+    A.eq(out.loose, true, 'D: and the answer is marked loose, so web_search can say so');
     r.close();
-    // nothing on-topic anywhere: no results, and the engines are named (web.js turns that into a stated reason)
+    // nothing on-topic anywhere: the first engine's rows stand (an equal share keeps the earlier engine), never zero rows
     const { r: r2 } = fakeReader({ bing: BING_LIVE, ddg: BING_HYMNS });
     const out2 = await r2.search(QUERY);
-    A.ok(out2.results.length === 0 && out2.offTopic.length === 2, 'D: all off-topic -> no rows, never the junk');
+    A.eq([out2.engine, out2.results.length, out2.loose], ['bing', 9, true], 'D: all below the bar -> the first engine\'s rows, marked loose, never zero rows');
+    A.eq(out2.offTopic, ['bing', 'duckduckgo'], 'D: with both engines named');
     r2.close();
+    // the share decides, not the order: 1 on-topic row of 4 beats 1 of 10 (neither passes: 4 rows need 2)
+    const oneOfFour = Q.dropAds(DDG_LIVE).slice(1, 2).concat(BING_HYMNS);
+    const { r: r3 } = fakeReader({ bing: oneOfTen, ddg: oneOfFour });
+    const out3 = await r3.search(QUERY);
+    A.eq([out3.engine, out3.results.length, out3.loose], ['duckduckgo', 4, true], 'D: no engine passes -> the better on-topic share answers, whole');
+    r3.close();
+    // ads stay dropped whichever engine answers: a paid placement is never a row
+    const ads = [DDG_LIVE[0], { title: 'Plumbers ad', url: 'https://www.bing.com/aclick?ld=e8x&u=aHR0cHM6Ly9leGFtcGxlLmNvbQ', snippet: '' }];
+    const { r: r4 } = fakeReader({ bing: ads.concat(BING_HYMNS), ddg: ads.concat(BING_LIVE) });
+    const out4 = await r4.search(QUERY);
+    A.eq(out4.results.map(x => x.url), BING_HYMNS.map(x => x.url), 'D: a loose answer still carries no ad link');
+    r4.close();
+    // the browser dies on the way to the second engine: the rows the first engine returned still answer
+    const dying = {
+      navigate: async (url) => { if (!/bing/.test(url)) throw new Error('browser unavailable: could not attach to Chromium on port 0'); },
+      lastResponse: () => ({ status: 200 }), evalPublic: async () => ({ value: BING_LIVE }), getText: async () => '', close: async () => {}
+    };
+    const r5 = makeWebReader({ makeDriver: () => dying, idleMs: 3600000 });
+    const out5 = await r5.search(QUERY);
+    A.eq([out5.engine, out5.results.length, out5.loose, !!out5.launchFailed], ['bing', 9, true, false], 'D: a browser lost before the second engine still hands back the first engine\'s rows');
+    const down = r5.available();
+    A.ok(down.ok === false && down.launchFailed === true, 'D: and the dead browser is held down and named for the next search');
+    r5.close();
+    A.eq([Q.judgeRelevance(QUERY, oneOfTen).share, Q.judgeRelevance(QUERY, BING_HYMNS).share, Q.judgeRelevance('q', BING_LIVE).share, Q.judgeRelevance(QUERY, []).share], [0.1, 0, 1, 0],
+      'D: the verdict carries the on-topic share that ranks the engines');
     // a query with no distinctive words cannot be judged: the first engine's rows stand, as before
     for (const q of ['q', 'how to', 'site:example.com', '-spam']) {
       const v = Q.judgeRelevance(q, BING_LIVE);
@@ -159,15 +195,71 @@ const DDG_LIVE = [
     A.ok(!Q.judgeRelevance(QUERY, []).pass, 'D: an empty list never passes');
   }
 
-  // ---- E. web_search states why the browser rung came back empty ----
+  // ---- E. web_search: rows from an engine below the bar reach the agent, with one honest line; "throttling" is for engines that gave nothing ----
+  const stubFetch = async () => ({ status: 500, text: async () => '', headers: { get: () => '' } });
+  const LOOSE_LINE = 'Note: these results may be only loosely related to the query. If they miss, reword it and search again.\n';
   {
-    const stubFetch = async () => ({ status: 500, text: async () => '', headers: { get: () => '' } });
     const { r } = fakeReader({ bing: BING_LIVE, ddg: BING_HYMNS });
     const w = makeWebTools({ fetchImpl: stubFetch, lookup: null, reader: r });
-    let err = null;
-    try { await w.webSearch(QUERY); } catch (e) { err = e; }
-    A.ok(err && (err.__errors || []).some(m => /^browser: results from bing, duckduckgo were off-topic for the query$/.test(m)), 'E: the failure names the off-topic engines: ' + (err && JSON.stringify(err.__errors)));
+    let res = null, err = null;
+    try { res = await w.webSearch(QUERY); } catch (e) { err = e; }
+    A.ok(!err && res && res.source === 'browser' && res.results.length === 8, 'E: no engine passes -> the search still answers from the browser rung (8 of its 9 rows, the tool\'s limit): ' + (err ? JSON.stringify(err.__errors) : JSON.stringify(res && [res.source, res.results.length])));
+    A.ok(res && /loosely related/.test(res.looseNote || ''), 'E: and says the rows may be loose');
+    const out = await w.searchTool.run({ query: QUERY }, {});
+    A.eq(out.summary, '8 result(s) via browser', 'E: the tool summary keeps its shape');
+    A.ok(String(out.content).indexOf(LOOSE_LINE + '[BEGIN EXTERNAL WEB CONTENT') === 0, 'E: one station line ahead of the fenced results tells the agent they may be loose and to reword: ' + String(out.content).slice(0, 140));
+    A.ok(!/throttl|declined|No results/i.test(String(out.content)) && /WhatsApp Web/.test(String(out.content)), 'E: the rows are in the answer, and nothing calls it throttling');
     r.close();
+  }
+  {
+    // an engine that clears the bar answers with no such line (the Manchester case stays as it was)
+    const { r } = fakeReader({ bing: BING_LIVE, ddg: DDG_LIVE });
+    const w = makeWebTools({ fetchImpl: stubFetch, lookup: null, reader: r });
+    const out = await w.searchTool.run({ query: QUERY }, {});
+    A.ok(out.summary === '8 result(s) via browser' && !/loosely related/.test(String(out.content)) && /manchester/i.test(String(out.content)), 'E: an on-topic engine\'s answer carries no loose line: ' + out.summary);
+    r.close();
+  }
+  {
+    // engines that really gave nothing: the throttling answer is unchanged (a reader double: no rows from any engine)
+    const dry = { available: () => ({ ok: true }), search: async () => ({ engine: '', results: [] }), close: () => {} };
+    const w = makeWebTools({ fetchImpl: stubFetch, lookup: null, reader: dry });
+    const out = await w.searchTool.run({ query: QUERY }, {});
+    A.eq(out.summary, 'engines throttled — no results', 'E: with no rows from any engine the answer is still the throttling one');
+    A.ok(/browser: 0 results/.test(String(out.content)) && !/loosely related/.test(String(out.content)), 'E: and it names the browser rung as empty: ' + String(out.content).slice(0, 200));
+  }
+
+  // ---- F. the release hunt's queries: the engine understood the query, its rows just do not repeat the words ----
+  {
+    const row = (title, url, snippet) => ({ title, url, snippet: snippet || '' });
+    const HUNT = [
+      ['pyhton', 'the engine corrected a typo', [
+        row('Welcome to Python.org', 'https://www.python.org/', 'The official home of the Python Programming Language.'),
+        row('Python Tutorial', 'https://www.w3schools.com/python/', 'Well organized tutorials.'),
+        row('Download Python', 'https://www.python.org/downloads/', 'Download the latest version of Python.')]],
+      ['Cologne emergency dentist', 'rows in the place\'s own language', [
+        row('Zahnärztlicher Notdienst Köln', 'https://www.zahnaerztlicher-notdienst-koeln.de/', 'Notdienst der Kölner Zahnärzte.'),
+        row('Zahnarzt Notdienst Köln', 'https://www.av-notdienst.de/koeln', 'Den diensthabenden Zahnarzt in Köln finden.'),
+        row('Zahnklinik Köln - Notfallsprechstunde', 'https://www.uk-koeln.de/zahnklinik/notfall', 'Notfallsprechstunde der Uniklinik Köln.')]],
+      ['погода Москва завтра', 'an inflected place name', [
+        row('Погода в Москве на завтра', 'https://yandex.ru/pogoda/moscow/details/tomorrow', 'Подробный прогноз погоды в Москве на завтра.'),
+        row('Прогноз погоды в Москве на завтра', 'https://meteoinfo.ru/forecasts/russia/moscow-area/moscow', 'Погода в Москве завтра: температура, осадки.'),
+        row('Погода в Москве завтра', 'https://weather.rambler.ru/v-moskve/tomorrow/', 'Точный прогноз на завтра в Москве.')]],
+      ['restauracje Warszawa', 'an inflected place name, one row in four spelling it as asked', [
+        row('Najlepsze restauracje w Warszawie', 'https://pl.tripadvisor.com/Restaurants-g274856-Warsaw.html', 'Restauracje w Warszawie: zobacz opinie.'),
+        row('Restauracje w Warszawie | Top 50', 'https://www.gdziezjesc.pl/restauracje-w-warszawie', 'Ranking restauracji w Warszawie.'),
+        row('Gdzie zjeść w Warszawie?', 'https://kukbuk.pl/gdzie-zjesc-w-warszawie', 'Polecane restauracje w stolicy.'),
+        row('Restauracje warszawskie z gwiazdką Michelin', 'https://guide.michelin.com/pl/pl/mazowieckie/warszawa/restaurants', 'Warszawa: restauracje w przewodniku MICHELIN.')]],
+      ['Kiev restaurants open late', 'a place spelled another way', [
+        row('THE 10 BEST Late Night Restaurants in Kyiv', 'https://www.tripadvisor.com/Restaurants-g294474-zfp8-Kyiv.html', 'Best late night restaurants in Kyiv, Ukraine.'),
+        row('Where to eat late in Kyiv', 'https://kyivindependent.com/where-to-eat-late-kyiv/', 'Restaurants open after midnight.'),
+        row('24-hour restaurants in Kyiv', 'https://destinations.com.ua/eat/24-hour-restaurants-kyiv', 'Round-the-clock places to eat.')]]
+    ];
+    for (const [query, why, rows] of HUNT) {
+      const { r } = fakeReader({ bing: rows, ddg: rows });
+      const out = await r.search(query);
+      A.eq([out.engine, out.results.map(x => x.url), out.loose], ['bing', rows.map(x => x.url), true], 'F: "' + query + '" (' + why + ') returns every row of the first engine, marked loose');
+      r.close();
+    }
   }
 
   A.report('search.quality.test');
