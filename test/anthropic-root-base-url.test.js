@@ -17,7 +17,9 @@
         other form is never asked, and the answer the caller reads is whole (the envelope is read from a copy);
      4. when neither form answers as the API, the first answer stands and nothing is kept: a gateway's refusal on the
         form that was only tried is never the verdict; the API's own refusal there is;
-     5. a form that has answered is never second-guessed, and a versioned base is never asked twice. */
+     5. a form that has answered is never second-guessed, and a versioned base is never asked twice;
+     6. for the model list, a 2xx is the API's only when it carries a model list ({ data: [...] }): a health object a
+        gateway serves at /v1/models asks the root, and the form that returned a real list is the one kept (0.15.5 audit). */
 'use strict';
 const A = require('./_assert.js');
 const anthropic = require('../sidecar/providers/anthropic.js');
@@ -272,6 +274,102 @@ async function sayError(p) { try { await say(p); return null; } catch (e) { retu
       await sayOrStatus(p);
       A.eq(runs(calls), [(base || 'https://api.anthropic.com/v1') + '/messages'], JSON.stringify(base) + ' answers ' + name + ': a run asks it once too');
     }
+  }
+
+  // ---- 6. for the model list, a 2xx is the API's only when it carries a model list (0.15.5 audit) ----
+  // A gateway that serves the API at its root (the bare-host form v0.15.4 worked with) answers /v1/models with a 2xx
+  // JSON of its own. Taken as the API, that kept /v1 as the root: no models, a failed key check, and every run sent to
+  // /v1/messages, which is not there.
+  const NOT_A_LIST = [
+    ['a health object', () => json({ status: 'ok' })],
+    ['a JSON array', () => json([])],
+    ['an object whose data is not an array', () => json({ data: 'up' })],
+    ['a health object that names no content type', () => new Response('{"status":"ok"}', { status: 200 })],
+    ['a JSON type on a body that is not JSON', () => new Response('ok', { status: 200, headers: { 'Content-Type': 'application/json' } })],
+    ['an empty JSON body', () => new Response('', { status: 200, headers: { 'Content-Type': 'application/json' } })]
+  ];
+  for (const [name, v1Models] of NOT_A_LIST) {
+    const HOST = newHost();
+    const calls = [];
+    const api = gateway(HOST, notFound, calls);
+    const fetch = async url => { if (String(url) === HOST + '/v1/models') { calls.push(String(url)); return v1Models(); } return api(url); };
+    const p = make(HOST, fetch);
+    const r = await p.verifyCredential({});
+    A.eq([r.ok, r.status, (r.models || []).map(m => m.id)], [true, 'verified', ['claude-sonnet-5-5']], '/v1/models answers ' + name + ': the key verifies with the root\'s models (got ' + JSON.stringify([r.status, r.error]) + ')');
+    A.eq(calls, [HOST + '/v1/models', HOST + '/models'], '/v1/models answers ' + name + ': the SDK form first, then the root, once each');
+    A.eq(r.asked, [HOST + '/v1/models', HOST + '/models'], '/v1/models answers ' + name + ': the check reports both URLs it asked');
+    A.eq(found.get(HOST), HOST, '/v1/models answers ' + name + ': the form that returned a real list is the one kept');
+    calls.length = 0;
+    A.eq(await sayOrStatus(p), 'OK', '/v1/models answers ' + name + ': a run answers');
+    A.eq(runs(calls), [HOST + '/messages'], '/v1/models answers ' + name + ': the run goes to the root, once');
+    calls.length = 0;
+    A.eq((await make(HOST, fetch).listModels()).map(m => m.id), ['claude-sonnet-5-5'], '/v1/models answers ' + name + ': a later adapter lists the root\'s models');
+    A.eq(calls, [HOST + '/models'], '/v1/models answers ' + name + ': from the kept root, in one request');
+  }
+  {
+    // the model list read first (the picker, a run's catalog warm) finds the root the same way
+    const HOST = newHost();
+    const calls = [];
+    const api = gateway(HOST, notFound, calls);
+    const p = make(HOST, async url => { if (String(url) === HOST + '/v1/models') { calls.push(String(url)); return json({ status: 'ok' }); } return api(url); });
+    A.eq((await p.listModels()).map(m => m.id), ['claude-sonnet-5-5'], 'a model list read before any key check: the root\'s models');
+    A.eq(calls, [HOST + '/v1/models', HOST + '/models'], 'the SDK form, then the root');
+    A.eq(found.get(HOST), HOST, 'and the root is kept');
+  }
+  {
+    // a path gateway in this adapter's own form: /messages only, and a 2xx JSON of its own for every other path. The
+    // SDK form's 2xx is not a model list, so it never becomes the root: runs keep going where they are served.
+    const calls = [];
+    const BASE = newHost() + '/anthropic';
+    const p = make(BASE, gateway(BASE, () => json({ status: 'ok' }), calls, { noList: true }));
+    const r = await p.verifyCredential({});
+    A.eq([r.status, r.httpStatus], ['unavailable', 404], 'no model list, unknown paths answer a 2xx health object: the check reads the missing list (as v0.15.4 did)');
+    A.eq(r.asked, [BASE + '/models', BASE + '/v1/models'], 'and names both URLs it asked');
+    A.eq(found.has(BASE), false, 'a 2xx that is not a model list settles nothing on the form that was only tried');
+    calls.length = 0;
+    A.eq(await sayOrStatus(p), 'OK', 'a run on that gateway answers');
+    A.eq(runs(calls), [BASE + '/messages'], 'as written, once');
+  }
+  {
+    // neither form has a model list: the first answer stands and is kept, exactly as two pages are (section 4)
+    const HOST = newHost();
+    const calls = [];
+    const p = make(HOST, async url => { calls.push(String(url)); return json({ status: 'ok' }); });
+    const r = await p.verifyCredential({});
+    A.eq([r.ok, r.status, r.httpStatus, r.error], [false, 'unverified', 200, 'provider returned no usable models for this key'], 'a health object on both forms verifies nothing, and the first answer is still read whole');
+    A.eq(calls, [HOST + '/v1/models', HOST + '/models'], 'both forms were asked');
+    calls.length = 0;
+    await p.verifyCredential({});
+    A.eq(calls, [HOST + '/v1/models'], 'a 2xx first form is kept as it always was: no second request after that');
+  }
+  {
+    // a real list on the first form is ONE request, and the caller still reads all of it (the shape is read from a copy)
+    const HOST = newHost();
+    const calls = [];
+    const p = make(HOST, gateway(HOST + '/v1', () => json({ status: 'ok' }), calls));
+    const r = await p.verifyCredential({});
+    A.eq([r.ok, (r.models || []).map(m => m.id)], [true, ['claude-sonnet-5-5']], 'a model list on the SDK form verifies with its models');
+    A.eq(calls, [HOST + '/v1/models'], 'in ONE request: the root, which would answer a 2xx to anything, is never asked');
+    A.eq(found.get(HOST), HOST + '/v1', 'and the SDK form is kept');
+  }
+  {
+    // a Stop (the key check's deadline) while the list is still arriving is not an answer: the other form is not asked
+    const HOST = newHost();
+    const calls = [];
+    const stop = new AbortController();
+    const p = make(HOST, async (url, init) => {
+      calls.push(String(url));
+      const body = new ReadableStream({ start(c) {
+        c.enqueue(new TextEncoder().encode('{"data":['));
+        init.signal.addEventListener('abort', () => c.error(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })), { once: true });
+        setTimeout(() => stop.abort(), 30);
+      } });
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    const r = await p.verifyCredential({ signal: stop.signal });
+    A.eq([r.ok, r.status], [false, 'unreachable'], 'a key check stopped while the list arrives reads unreachable, as it did (got ' + JSON.stringify([r.status, r.error]) + ')');
+    A.eq(calls, [HOST + '/v1/models'], 'and nothing more is sent after the Stop');
+    A.eq(found.has(HOST), false, 'nothing is kept');
   }
 
   found.clear();
