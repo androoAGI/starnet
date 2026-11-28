@@ -170,6 +170,97 @@ const T0 = 1_800_000_000_000;
     A.eq(H.workItems({ feed: free, workers: [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, prompt: 'x', startedAt: T0 - 9000 }], now: T0 })[0].status, 'Working',
       'with no prompt pending the same worker is working (the gold is never a guess)');
   }
+  // 2026-11-28: a held ask says WHAT it wants and WHEN the harness denies it unanswered (the snapshot's deadlineAt: the waiter's
+  // own timer), and one the harness let run out says so on that work's card, where it used to go back to "Working"
+  {
+    const crew = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+    const words = row => ({ p1: 'change launch-email.md', q1: 'Which tone should the email take?', p9: 'change tagline.md' })[row.promptId] || '';
+    const g = H.createFeed();
+    H.applySnapshot(g, { ts: T0, runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 5000, source: 'interactive' }],
+      prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 120_000 }], queues: [] }, T0, words);
+    const card = t => H.workItems({ feed: g, agents: crew, now: t }).find(x => x.runId === 'r1');
+    A.eq([card(T0 + 1000).state, card(T0 + 1000).status], ['ask', 'Needs your OK'], 'the asking card still reads NEEDS YOUR OK');
+    A.eq(card(T0 + 1000).asked, { text: 'Wants to change launch-email.md. Denied in 1:59 if you don’t answer.', tone: 'ask' },
+      'it says what the ask wants, in the station\'s phrase, and the harness\'s own time left on it');
+    A.eq(card(T0 + 61_000).asked.text, 'Wants to change launch-email.md. Denied in 0:59 if you don’t answer.', 'the time left counts down between polls');
+    A.eq(card(T0 + 200_000).asked.text, 'Wants to change launch-email.md. Denied in 0:00 if you don’t answer.', 'never a negative clock while the expiry is on its way');
+    // the station's clock, never the page's: a page an hour ahead still counts the station's 10 minutes
+    const skew = H.createFeed();
+    H.applySnapshot(skew, { ts: T0 - 3_600_000, runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 3_605_000 }],
+      prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 - 3_600_000 + 600_000 }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: skew, agents: crew, now: T0 })[0].asked.text, 'Wants to change launch-email.md. Denied in 10:00 if you don’t answer.',
+      'the time left is deadlineAt − the snapshot\'s ts: a page clock that disagrees with the station\'s never moves it');
+    const old = H.createFeed();
+    H.applySnapshot(old, { runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 5000 }], prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write' }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: old, agents: crew, now: T0 })[0].asked.text, 'Wants to change launch-email.md.', 'an older station that lists no deadline gets no countdown (never a guessed default)');
+    const blind = H.createFeed();
+    H.applySnapshot(blind, { ts: T0, runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 5000 }], prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'zz', deadlineAt: T0 + 30_000 }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: blind, agents: crew, now: T0 })[0].asked.text, 'Wants your OK. Denied in 0:30 if you don’t answer.', 'an ask this page cannot name still says it wants your OK, and when it closes');
+    // a question is a question
+    const q = H.createFeed();
+    H.applySnapshot(q, { ts: T0, runs: [{ runId: 'r2', agentId: 'agent', startedAt: T0 - 5000 }], prompts: [{ runId: 'r2', agentId: 'agent', promptId: 'q1', tool: 'brief.ask', deadlineAt: T0 + 90_000 }], queues: [] }, T0, words);
+    const qi = H.workItems({ feed: q, agents: crew, now: T0 })[0];
+    A.eq([qi.status, qi.asked.text], ['Asks you a question', 'Asks you: Which tone should the email take? If you don’t answer in 1:30, it ends its turn and leaves the question in the conversation.'],
+      'an in-turn question reads as one, with what the harness does if nobody answers (taskbrief-tools.js: the durable end-run question, never "it goes on")');
+    A.ok(/no live answer \(walked away, disconnected, or the store refused a stale write\): fall through to\s*\/\/ the durable end-run question below/.test(read('sidecar/taskbrief-tools.js'))
+      && /control: \{\s*final: true, reason: 'done', text: 'TASK_QUESTION: '/.test(read('sidecar/taskbrief-tools.js')),
+      '…which is what the brief tool does with an unanswered in-turn question: the turn ends on it');
+    // a foreground worker's ask is filed under its lead: the lead's card names who asks
+    const fg = H.createFeed();
+    H.applySnapshot(fg, { ts: T0, runs: [{ runId: 'lead1', agentId: 'agent', startedAt: T0 - 20_000 }], prompts: [{ runId: 'lead1', agentId: 'researcher', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 60_000 }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: fg, agents: crew, now: T0 })[0].asked.text, 'ORION wants to change launch-email.md. Denied in 1:00 if you don’t answer.', 'another agent\'s ask on a card is named');
+    // it runs out: the card says so at once, and keeps saying it
+    A.ok(!H.onAskSettled(g, { promptId: 'p1', decision: 'once' }, T0 + 2000) && g.asks.has('p1'), 'an answer the Commander gave leaves nothing behind');
+    A.ok(!H.onAskSettled(g, { promptId: 'nope', decision: 'deny', expired: true }, T0 + 2000), 'an expiry for an ask this HUD never listed is not its to word');
+    A.ok(H.onAskSettled(g, { promptId: 'p1', decision: 'deny', expired: true }, T0 + 121_000), 'the harness\'s expiry is taken');
+    const after = card(T0 + 121_000);
+    A.eq([after.state, after.status, after.asked], ['live', 'Working', { text: 'No answer in time — denied: change launch-email.md.', tone: 'expired' }],
+      'the card stops asking at once (not at the next poll) and says the ask was denied for want of an answer');
+    H.applySnapshot(g, { ts: T0 + 124_000, runs: [], prompts: [], queues: [] }, T0 + 124_000, words);
+    const done = H.workItems({ feed: g, agents: crew, now: T0 + 130_000, finished: [{ runId: 'r1', agentId: 'agent', reason: 'done', endedAt: T0 + 125_000, title: 'Draft the launch email' }] }).find(x => x.runId === 'r1');
+    A.eq([done.state, done.status, done.asked && done.asked.text], ['done', 'Completed', 'No answer in time — denied: change launch-email.md.'],
+      'a run that then completes still says what was never done: "Completed" alone hid it');
+    H.onAskSettled(q, { promptId: 'q1', decision: 'deny', expired: true }, T0 + 91_000);
+    A.eq(H.workItems({ feed: q, agents: crew, now: T0 + 91_000 })[0].asked.text, 'No answer in time — it ended its turn and left the question in the conversation.', 'a question nobody answered says where it went');
+    // a background worker's ask: the worker's card holds it; its lead's finished card does not repeat it
+    const bg = H.createFeed();
+    H.applySnapshot(bg, { ts: T0, runs: [{ runId: 'wrun1', agentId: 'researcher', startedAt: T0 - 9000, source: 'subagent' }],
+      prompts: [{ runId: 'lead1', workerRunId: 'wrun1', agentId: 'researcher', promptId: 'p9', tool: 'fs.write', deadlineAt: T0 + 600_000, background: true }], queues: [] }, T0, words);
+    const wk = [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, canInterrupt: true, prompt: 'Write the tagline', startedAt: T0 - 9000 }];
+    const lead = [{ runId: 'lead1', agentId: 'agent', reason: 'done', endedAt: T0 - 1000, title: 'Plan the launch' }];
+    let list = H.workItems({ feed: bg, workers: wk, finished: lead, agents: crew, now: T0 });
+    A.eq(list.find(x => x.workerId === 'w1').asked.text, 'Wants to change tagline.md. Denied in 10:00 if you don’t answer.', 'the worker\'s own card says what it wants');
+    A.eq(list.find(x => x.runId === 'lead1' && x.kind === 'done').asked, null, 'its lead\'s finished card does not repeat an ask that is its worker\'s');
+    H.onAskSettled(bg, { promptId: 'p9', decision: 'deny', expired: true }, T0 + 600_000);
+    list = H.workItems({ feed: bg, workers: wk, finished: lead, agents: crew, now: T0 + 600_000 });
+    A.eq([list.find(x => x.workerId === 'w1').status, list.find(x => x.workerId === 'w1').asked.text], ['Working', 'No answer in time — denied: change tagline.md.'], 'the expiry is the worker\'s card\'s');
+    A.eq(list.find(x => x.runId === 'lead1' && x.kind === 'done').asked, null, '…and only the worker\'s');
+    // a glance: the card keys' closing aside is not what the ask is; a long phrase is cut at a word
+    A.eq(H.askGlance('open a browser window so YOU can log in to linkedin.com (you type your password in that window — the agent never sees it)'),
+      'open a browser window so YOU can log in to linkedin.com', 'the closing aside about the card\'s keys is cut');
+    const long = H.askGlance('send a message to ' + 'everyone on the launch list '.repeat(8));
+    A.ok(long.length <= 141 && /…$/.test(long) && !/ …$/.test(long), 'a long phrase is cut at a word, with an ellipsis');
+    // the page side: the station's phrase from the prompt this page holds (Chat.consentPhrase), a question's own words
+    global.Channels = { allPending: () => [{ wsId: 'w', p: { promptId: 'p1', tool: 'fs.write', argsSummary: '{"path":"launch-email.md"}' } },
+      { wsId: 'w', p: { promptId: 'q1', tool: 'brief.ask', argsSummary: '{"question":"Which tone?"}' } }] };
+    global.Chat = { consentPhrase: p => 'change ' + (p.argsSummary ? JSON.parse(p.argsSummary).path : 'a file') };
+    try {
+      A.eq(H.askWords({ promptId: 'p1', tool: 'fs.write' }), 'change launch-email.md', 'an ask this page holds is worded by the station\'s own phrase');
+      A.eq(H.askWords({ promptId: 'q1', tool: 'brief.ask' }), 'Which tone?', 'a question is its own words');
+      A.eq(H.askWords({ promptId: 'gone', tool: 'fs.write' }), 'change a file', 'an ask this page never received is named from its tool alone');
+    } finally { delete global.Channels; delete global.Chat; }
+    const js = read('frontend/app/hudmode.js'), css = read('frontend/css/hudmode.css');
+    A.ok(js.includes("if (!applySnapshot(S.feed, snap, now(), askWords)) snapshotFailed(S.feed);") && js.includes("U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });"),
+      'the poll names each ask and the bus brings its expiry');
+    A.ok(js.includes('summary.append(agent, status, task, asked);') && js.includes("setText(card.asked, it.asked ? it.asked.text : '');") && js.includes("if (it.state === 'ask') return 'It is waiting on your answer in the conversation.';"),
+      'the ask line sits on the card\'s face (seen without opening it), and an asking card never reads "waiting for the agent"');
+    A.ok(/html\.hud-mode body #hud-activity \.hud-asked:empty \{ display: none; \}/.test(css)
+      && /#hud-activity \.hud-asked \{\s*grid-column: 1 \/ -1; font-size: 15px;[^}]*color: var\(--gold, #e9c46a\);/.test(css)
+      && /#hud-activity \.hud-asked\[data-tone="expired"\] \{ color: color-mix\(in srgb, var\(--bad, #ff4a3d\) 75%, var\(--text\)\); \}/.test(css),
+      'the ask line wears the card\'s gold; one that ran out, the fault words');
+    A.ok(/html\.hud-mode body #hud-activity \.ph-controls\[hidden\],\s*html\.hud-mode body #hud-activity \.ph-controls > \[hidden\] \{ display: none !important; \}/.test(css),
+      'a key the card holds back is gone whatever the look\'s display (seen 11-28: a finished card offered STOP WORK under the silver device\'s .ph-controls { display: flex })');
+  }
   // an event-only run survives a short grace (snapshot older than its run.start), then must be confirmed
   H.onRunStart(f, { agentId: 'agent', runId: 'fresh', trigger: 'directive', model: 'm' }, T0 + 9000);
   H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0 + 10_000);

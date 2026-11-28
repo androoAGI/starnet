@@ -14,7 +14,11 @@
      · WORKING cards are the runs GET /api/state/snapshot lists as live (the authority the world
        reconciles against), enriched by the real agent.run.* / agent.tool_call events on U.bus (the step
        a run is on). A run the snapshot stops listing is gone, whatever the last event said.
-     · NEEDS YOUR OK is the snapshot showing a permission prompt pending on that run.
+     · NEEDS YOUR OK is the snapshot showing a permission prompt pending on that run. Its card says what the ask wants in
+       the station's own words (Chat.consentPhrase, from the prompt this page holds) and counts down to the snapshot's
+       deadlineAt — the harness's own fail-closed timer, never a default. An ask the harness let run out
+       (permission.response expired:true) leaves "No answer in time — denied" on that work's card, where it used to
+       read "Working" again as though nothing had happened.
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
        GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
      · a failing poll says so; before the first answer lands the feed claims nothing.
@@ -50,7 +54,8 @@
   /* ---------------- pure feed model (unit-tested in test/hudmode.test.js) ---------------- */
 
   function createFeed() {
-    return { runs: new Map(), recent: [], prompts: new Set(), queues: new Map(), snapAt: 0, snapOk: null };
+    // asks: promptId -> the open ask (snapshot); expired: runId -> the ask the harness let run out (this page saw it happen)
+    return { runs: new Map(), recent: [], prompts: new Set(), asks: new Map(), expired: new Map(), queues: new Map(), snapAt: 0, snapOk: null };
   }
 
   function touchRun(feed, p, now) {
@@ -133,8 +138,8 @@
 
   /* The snapshot is the authority on WHAT is running. Event-only runs survive a short grace (the
      snapshot may simply be older than the run.start that arrived a moment ago); anything else the
-     snapshot does not list is dropped. */
-  function applySnapshot(feed, snap, now) {
+     snapshot does not list is dropped. `wordsOf(promptRow)` (optional) names what an open ask wants. */
+  function applySnapshot(feed, snap, now, wordsOf) {
     if (!snap || !Array.isArray(snap.runs)) return false;
     const live = new Set();
     for (const s of snap.runs) {
@@ -161,11 +166,27 @@
     // wait on the Commander, so the worker's card and its widget row read NEEDS YOUR OK, never "Working" (seen 11-28: two
     // crew held on a file write read "Working" in the HUD while COMMS said "2 need you")
     feed.prompts = new Set();
+    const asks = new Map(), serverAt = Number(snap.ts);
     for (const p of (Array.isArray(snap.prompts) ? snap.prompts : [])) {
       if (!p) continue;
       if (p.runId) feed.prompts.add(String(p.runId));
       if (p.workerRunId) feed.prompts.add(String(p.workerRunId));
+      if (!p.promptId) continue;
+      const id = String(p.promptId), had = feed.asks.get(id);
+      // the time left is the harness's own deadline against the snapshot's own clock (deadlineAt − ts), counted down from
+      // the moment this snapshot landed: a page clock that disagrees with the station's never moves it. No deadlineAt (an
+      // older station): no countdown at all
+      const left = isFinite(Number(p.deadlineAt)) && isFinite(serverAt) && serverAt > 0 ? Math.max(0, Number(p.deadlineAt) - serverAt) : null;
+      // what it wants, in the station's words while this page holds the prompt; kept from the last poll that had them, so
+      // an ask that runs out can still be named after the conversation lets it go
+      let words = '';
+      try { words = typeof wordsOf === 'function' ? String(wordsOf(p) || '') : ''; } catch (_) {}
+      asks.set(id, {
+        promptId: id, runId: String(p.runId || ''), workerRunId: String(p.workerRunId || ''), agentId: String(p.agentId || ''),
+        question: p.tool === 'brief.ask', words: words || (had && had.words) || '', leftMs: left, leftAt: now
+      });
     }
+    feed.asks = asks;
     feed.queues = new Map();
     for (const q of (Array.isArray(snap.queues) ? snap.queues : [])) {
       if (q && q.agentId && (q.depth | 0) > 0) feed.queues.set(String(q.agentId), q.depth | 0);
@@ -176,6 +197,65 @@
   }
 
   function snapshotFailed(feed) { feed.snapOk = false; }
+
+  /* An ask settled (permission.response on U.bus). Only one the harness let RUN OUT is kept (expired:true: the fail-closed
+     timer denied it, consentwait.js — the page never sends that word itself): its run and worker cards say so for as long as
+     they show, where they used to go back to "Working" as though nothing was asked. Its card stops asking at once, not at the
+     next poll. Any other answer leaves nothing behind: the Commander gave it. */
+  function onAskSettled(feed, p, now) {
+    if (!p || !p.promptId || p.expired !== true) return false;
+    const a = feed.asks.get(String(p.promptId));
+    if (!a) return false;
+    feed.asks.delete(a.promptId);
+    // the note rides the asker's own work: a background worker's card (its run), else the run that asked (a foreground
+    // worker's ask is filed under its lead, and names it)
+    feed.expired.set(a.workerRunId || a.runId, { words: a.words, question: a.question, agentId: a.agentId, at: now });
+    for (const id of [a.runId, a.workerRunId]) {
+      if (id && !Array.from(feed.asks.values()).some(x => x.runId === id || x.workerRunId === id)) feed.prompts.delete(id);
+    }
+    for (const [id, n] of feed.expired) if (now - n.at > FINISHED_WINDOW_MS) feed.expired.delete(id);
+    return true;
+  }
+
+  /* What an ask wants, cut to a glance: the station's phrase without its closing aside (the card keys' notes —
+     "(you type your password in that window…)", "(reads; "Always"… trusts it for later)" — are about keys the HUD has not
+     got), at most ASK_WORDS_MAX characters, cut at a word. */
+  const ASK_WORDS_MAX = 140;
+  function askGlance(phrase) {
+    let s = String(phrase || '').replace(/\s+/g, ' ').trim().replace(/\s*\([^()]*\)\s*$/, '').trim();
+    if (s.length > ASK_WORDS_MAX) s = s.slice(0, ASK_WORDS_MAX).replace(/\s+\S*$/, '') + '…';
+    return s;
+  }
+
+  /* The card's ask line: what its open ask wants and how long the harness gives it (the countdown names what the harness
+     does when nobody answers: an approval fail-closes to a denial — the call never runs; an in-turn question ends the turn
+     with the question kept in the conversation, taskbrief-tools.js's durable end-run question), or that one ran out.
+     Another agent's ask on this card (a worker's, under its lead) is named. null when the card holds neither. A finished
+     card (`ended`) only keeps the note: an ask still open under a lead whose turn is over is its worker's card's to show. */
+  function askLineOf(feed, runId, cardAgentId, agentName, t, ended) {
+    if (!runId) return null;
+    // a sentence ends once: a phrase that already closes (a question mark, a cut "…") keeps its own mark
+    const close = (s, mark) => { s = String(s).replace(/[.\s]+$/, ''); return /[…?!]$/.test(s) ? s : s + mark; };
+    const other = id => (id && id !== cardAgentId ? String(agentName(id) || '') : '');
+    const open = ended ? [] : Array.from(feed.asks.values()).filter(a => a.runId === runId || a.workerRunId === runId);
+    if (open.length) {
+      const left = a => (a.leftMs == null ? Infinity : a.leftMs - (t - a.leftAt));
+      const a = open.slice().sort((x, y) => left(x) - left(y))[0], ms = left(a), more = open.length - 1;
+      const who = other(a.agentId), what = a.words ? askGlance(a.words) : '';
+      const head = a.question
+        ? (who ? who + ' asks you' : 'Asks you') + (what ? ': ' + close(what, '.') : ' a question.')
+        : (who ? who + ' wants' : 'Wants') + (what ? ' to ' + close(what, '.') : ' your OK.');
+      const clock = ms === Infinity ? '' : fmtClock(Math.max(0, ms));
+      const tail = !clock ? '' : a.question ? ' If you don’t answer in ' + clock + ', it ends its turn and leaves the question in the conversation.' : ' Denied in ' + clock + ' if you don’t answer.';
+      return { text: head + (more ? ' (+' + more + ' more)' : '') + tail, tone: 'ask' };
+    }
+    const n = feed.expired.get(runId);
+    if (!n) return null;
+    const who = other(n.agentId);
+    const text = n.question ? 'No answer in time — ' + (who || 'it') + ' ended its turn and left the question in the conversation.'
+      : 'No answer in time — ' + (who ? who + '’s ask was denied' : 'denied') + (n.words ? ': ' + close(askGlance(n.words), '.') : '.');
+    return { text, tone: 'expired' };
+  }
 
   /** mcp__github__create_issue → GITHUB::CREATE.ISSUE, web_search → WEB.SEARCH (the CAM-HUD spelling). */
   function toolLabel(name) {
@@ -371,6 +451,10 @@
     const workerRuns = new Set(workers.map(w => w && w.runId).filter(Boolean));
     const seen = new Set();
     const out = [];
+    const nameOf = id => who(id).name;
+    // a run whose open asks are all questions (brief.ask) is asking a question, not for an OK
+    const questionOnly = id => { const on = Array.from((feed.asks || new Map()).values()).filter(a => a.runId === id || a.workerRunId === id); return on.length > 0 && on.every(a => a.question); };
+    const askStatus = id => (questionOnly(id) ? 'Asks you a question' : 'Needs your OK');
 
     for (const r of feed.runs.values()) {
       // the harness's own self-talk (a post-reply pass, a reflection) is real but it is not the Commander's work
@@ -381,7 +465,8 @@
       out.push({
         key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color,
         state: asking ? 'ask' : 'live',
-        status: asking ? 'Needs your OK' : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
+        status: asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
+        asked: askLineOf(feed, r.runId, r.agentId, nameOf, t),
         time: r.startedAt ? fmtElapsed(t - r.startedAt) : '', sortAt: r.startedAt || t,
         task: found.task || TRIGGER_WORDS[r.trigger] || SOURCE_WORDS[r.source] || 'Working on a task',
         result: '', tools: [], outputs: [], directions: [],
@@ -405,7 +490,8 @@
         key: 'worker:' + wk.id, kind: 'worker', workerId: wk.id, generation: wk.generation, runId: wk.runId || '',
         agentId: wk.agentId, name: w.name, color: w.color,
         state: running ? (asking ? 'ask' : 'live') : end[0],
-        status: running ? (asking ? 'Needs your OK' : wk.working ? 'Working' : 'Starting') : end[1],
+        status: running ? (asking ? askStatus(wk.runId) : wk.working ? 'Working' : 'Starting') : end[1],
+        asked: wk.runId ? askLineOf(feed, String(wk.runId), wk.agentId, nameOf, t, !running) : null,
         time: running ? (wk.startedAt ? fmtElapsed(t - wk.startedAt) : '') : (endAt ? fmtAgo(t - endAt) : ''),
         sortAt: running ? (wk.startedAt || t) : endAt,
         task: oneLine(wk.prompt, 200) || 'Delegated work',
@@ -432,6 +518,7 @@
       out.push({
         key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color,
         state: f[0], status: f[1], time: fmtAgo(t - endAt), sortAt: endAt,
+        asked: askLineOf(feed, String(row.runId), row.agentId, nameOf, t, true),
         task: oneLine(row.title || row.deliveryPrompt || row.sessionTitle, 200) || 'Task',
         result: String(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
         tools: uniq(arr(row.toolTrace).map(x => x && x.name && toolLabel(x.name)).filter(Boolean)),
@@ -516,6 +603,26 @@
     try { if (typeof App !== 'undefined' && App.heroId) return String(App.heroId()); } catch (_) {}
     return '';
   }
+  /* What an open ask wants, in the station's own words: the phrase COMMS, NEEDS YOU and the bell say (Chat.consentPhrase),
+     read from the prompt this page holds (Channels.allPending: its permission.prompt); a question is the question itself, as
+     NEEDS YOU shows it. An ask this page never received (another page's run) is named from the snapshot's tool alone. */
+  function askWords(row) {
+    let p = null;
+    try {
+      if (typeof Channels !== 'undefined' && Channels.allPending) {
+        const hit = Channels.allPending().find(x => x && x.p && String(x.p.promptId) === String(row && row.promptId));
+        if (hit) p = hit.p;
+      }
+    } catch (_) {}
+    const ask = p || { tool: String((row && row.tool) || '') };
+    if (ask.tool === 'brief.ask') {
+      const src = typeof ask.argsSummary === 'string' ? ask.argsSummary : '';
+      try { const j = JSON.parse(src || '{}'); if (j && typeof j.question === 'string' && j.question.trim()) return j.question.trim(); } catch (_) {}
+      return src.trim() && !/^\s*[[{]/.test(src) ? src.trim() : '';
+    }
+    try { if (typeof Chat !== 'undefined' && Chat.consentPhrase) return String(Chat.consentPhrase(ask) || ''); } catch (_) {}
+    return ask.tool ? 'use ' + toolLabel(ask.tool) : '';
+  }
   function gameScreen() { return $('screen-game'); }
   function inGame() { const g = gameScreen(); return !!(g && g.classList.contains('active')); }
 
@@ -548,7 +655,7 @@
   // survives every poll. The markup is the project ACTIVITY card (project-home.js createCard).
   function createCard(key) {
     const node = el('details', 'ph-card'), summary = el('summary');
-    const agent = el('span', 'ph-agent'), status = el('span', 'ph-status'), task = el('span', 'ph-task');
+    const agent = el('span', 'ph-agent'), status = el('span', 'ph-status'), task = el('span', 'ph-task'), asked = el('span', 'hud-asked');
     const body = el('div', 'ph-card-body');
     const result = el('pre', 'ph-result'), tools = el('p', 'ph-tools'), outputs = el('p', 'ph-tools'), directions = el('pre', 'ph-directions');
     const controls = el('div', 'ph-controls');
@@ -557,10 +664,10 @@
     const nav = el('div', 'ph-controls hud-card-nav'), open = el('button', 'btn', 'OPEN CONVERSATION');
     const receipt = el('p', 'ph-receipt'); receipt.setAttribute('role', 'status');
     send.type = stop.type = open.type = 'button';
-    summary.append(agent, status, task); controls.append(input, send, stop); nav.append(open);
+    summary.append(agent, status, task, asked); controls.append(input, send, stop); nav.append(open);
     body.append(result, tools, outputs, directions, controls, nav, receipt); node.append(summary, body);
     node.dataset.key = key;
-    const card = { node, agent, status, task, result, tools, outputs, directions, controls, input, send, stop, open, receipt, item: null, pending: false };
+    const card = { node, agent, status, task, asked, result, tools, outputs, directions, controls, input, send, stop, open, receipt, item: null, pending: false };
     node.addEventListener('toggle', () => refit());
     open.addEventListener('click', () => openConversation(card.item));
     async function command(kind) {
@@ -595,7 +702,8 @@
   /* A card with no reply text on this page. The reply may well exist (a routine's, a Telegram thread's, one in a
      conversation this page has not loaded): say where it is, never that there was none. */
   function noResultWords(it) {
-    if (it.state === 'live' || it.state === 'ask') return 'Waiting for the agent’s result.';
+    if (it.state === 'ask') return 'It is waiting on your answer in the conversation.';
+    if (it.state === 'live') return 'Waiting for the agent’s result.';
     if (it.state === 'stopped') return 'Stopped before it finished.';
     if (it.state === 'interrupted') return 'Interrupted before it finished.';
     return it.streamId ? 'Its reply is in the conversation.' : 'Its reply isn’t shown here.';
@@ -608,6 +716,8 @@
     if (it.color) card.agent.style.color = it.color; else card.agent.style.removeProperty('color');
     setText(card.status, it.status + (it.time ? ' · ' + it.time : ''));
     setText(card.task, it.task);
+    setText(card.asked, it.asked ? it.asked.text : '');
+    if (it.asked) card.asked.dataset.tone = it.asked.tone; else delete card.asked.dataset.tone;
     setText(card.result, it.result || noResultWords(it));
     setText(card.tools, it.tools.length ? 'Tools used: ' + it.tools.join(', ') : '');
     setText(card.outputs, it.outputs.map(o => 'Output: ' + o).join('\n'));
@@ -616,7 +726,7 @@
     card.input.hidden = card.send.hidden = !it.canSteer;
     card.stop.hidden = !it.canStop;
     card.send.disabled = card.stop.disabled = card.pending;
-    card.node.setAttribute('aria-label', it.name + ' · ' + it.status + (it.time ? ' ' + it.time : '') + ': ' + it.task);
+    card.node.setAttribute('aria-label', it.name + ' · ' + it.status + (it.time ? ' ' + it.time : '') + ': ' + it.task + (it.asked ? '. ' + it.asked.text : ''));
   }
 
   /* ---------------- WIDGET: the HUD at its smallest ----------------
@@ -965,7 +1075,7 @@
     S.fetching = true;
     fetch('/api/state/snapshot', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then(snap => { if (!applySnapshot(S.feed, snap, now())) snapshotFailed(S.feed); })
+      .then(snap => { if (!applySnapshot(S.feed, snap, now(), askWords)) snapshotFailed(S.feed); })
       .catch(() => snapshotFailed(S.feed))
       .then(() => { S.fetching = false; render(); });
   }
@@ -997,6 +1107,8 @@
     U.bus.on('agent.token', p => { if (onToken(S.feed, p, now()) && S.active) render(); });
     U.bus.on('agent.run.end', p => { onRunEnd(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.run.error', p => { onRunError(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
+    // an ask the harness let run out: its card says so at once (onAskSettled keeps only expired:true)
+    U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });
   }
 
   /* ---------------- desktop window ---------------- */
@@ -1191,7 +1303,7 @@
     enter, exit, toggle, setView, setPinned,
     active: () => S.active, currentView: () => S.view, pinned: () => S.pinned,
     // pure model — exported for tests
-    createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed,
+    createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed, onAskSettled, askGlance, askWords,
     view: view, workItems, feedSummary, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
     _feed: () => S.feed, _render: render, _poll: poll, _pollHistory: pollHistory
   };
