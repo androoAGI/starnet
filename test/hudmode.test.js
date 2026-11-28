@@ -274,6 +274,10 @@ const T0 = 1_800_000_000_000;
       'the ask line wears the card\'s gold; one that ran out, the fault words');
     A.ok(/html\.hud-mode body #hud-activity \.ph-controls\[hidden\],\s*html\.hud-mode body #hud-activity \.ph-controls > \[hidden\] \{ display: none !important; \}/.test(css),
       'a key the card holds back is gone whatever the look\'s display (seen 11-28: a finished card offered STOP WORK under the silver device\'s .ph-controls { display: flex })');
+    A.ok(/#hud-activity \.ph-card > summary \{\s*display: grid; grid-template-columns: auto minmax\(0, 1fr\);/.test(css)
+      && /#hud-activity \.ph-status \{\s*justify-self: end; min-width: 0; text-align: right;\s*font-size: 15px;[^}]*white-space: normal;/.test(css)
+      && js.includes("setText(card.status, it.status + (it.time ? '\\u00a0·\\u00a0' + String(it.time).replace(/ /g, '\\u00a0') : ''));"),
+      'a long status wraps beside the name, never over it, and keeps its time whole (seen 11-28: "NOVA" ran into "Interrupted when the station stopped · 14m ago")');
   }
   // an event-only run survives a short grace (snapshot older than its run.start), then must be confirmed
   H.onRunStart(f, { agentId: 'agent', runId: 'fresh', trigger: 'directive', model: 'm' }, T0 + 9000);

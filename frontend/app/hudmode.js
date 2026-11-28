@@ -727,7 +727,8 @@
     card.node.dataset.state = it.state;
     setText(card.agent, it.name);
     if (it.color) card.agent.style.color = it.color; else card.agent.style.removeProperty('color');
-    setText(card.status, it.status + (it.time ? ' · ' + it.time : ''));
+    // the time stays with the status's last word when a long status wraps ("…station / stopped · 20m ago", never "· 20m / ago")
+    setText(card.status, it.status + (it.time ? '\u00a0·\u00a0' + String(it.time).replace(/ /g, '\u00a0') : ''));
     setText(card.task, it.task);
     setText(card.asked, it.asked ? it.asked.text : '');
     if (it.asked) card.asked.dataset.tone = it.asked.tone; else delete card.asked.dataset.tone;
