@@ -124,6 +124,7 @@ async function say(p) {
     const refused = make('https://gateway.test/sdk', async url => { calls.push(String(url)); return /\/v1\/models$/.test(String(url)) ? json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 401) : notFound(); });
     const rr = await refused.verifyCredential({});
     A.eq([rr.status, rr.httpStatus], ['rejected', 401], 'a 401 from the form that exists is what the check reports');
+    A.eq(rr.asked, ['https://gateway.test/sdk/models', 'https://gateway.test/sdk/v1/models'], 'and it names both URLs it asked');
     A.eq(found.size, 0, 'a refusal settles nothing');
   }
 

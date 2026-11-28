@@ -2769,10 +2769,15 @@
       // worker it started share the ceiling of the run that started them: run-spend-pool.js signinAdmit)
       // signinNext null: the turn's first check, before a fold may shrink the prompt; the attempt's check measures what is sent
       const nextTokens = (signinNext && (maxSubscriptionTokens < Infinity || signinPool)) ? signinNext() : 0;
-      if (nextTokens > 0 && subscriptionTokens + nextTokens > maxSubscriptionTokens) return signinStop(subscriptionTokens, maxSubscriptionTokens, true);
+      // THE FIRST CALL IS NEVER REFUSED ON A MEASURE (0.15.5 hunt: a thread estimated above a lowered ceiling was refused at
+      // 0 tokens on every message; v0.15.4 sent it). While this run has counted nothing, its own measure stops it only
+      // when its family's pool would not let the call out either (signinAdmit: the family counted or reserved something)
+      const over = nextTokens > 0 && subscriptionTokens + nextTokens > maxSubscriptionTokens;
+      if (over && subscriptionTokens > 0) return signinStop(subscriptionTokens, maxSubscriptionTokens, true);
       if (nextTokens > 0 && signinPool) {
         let t = null;
         try { t = signinPool.admit(subscriptionTokens, nextTokens); } catch (e) { failNote('loop.signinPool.admit', e); }
+        if (t && over) return signinStop(subscriptionTokens, maxSubscriptionTokens, true);   // a worker's first call in a family that has used tokens
         if (t && t.hold) return t;   // a family member's sign-in call is in flight: forSpend() waits for it, then asks again
         if (t && typeof t.cap === 'number') return signinStop(t.tokens, t.cap, t.projected === true);
       }

@@ -857,7 +857,8 @@ function makeMediaService(options) {
 
   /* The STT ladder (Groq whisper → OpenAI whisper → OpenRouter audio-in chat → the local engine → a 'gap' OpenRouter
      credential → Mistral Voxtral → Together Whisper → Gemini inline audio). A failure is { ok:false, reason, outcome }: `outcome` is the typed SpeechOutcome over every leg tried;
-     `reason` stays the LAST leg's legacy text (what callers have always shown). `apiKey`: an OpenRouter key the page sent
+     `reason` stays the LAST leg's legacy text (what callers have always shown), except that a leg which only refuses the
+     clip here, with nothing sent (Gemini and a WebM), never replaces the reason of a leg that asked its provider. `apiKey`: an OpenRouter key the page sent
      with this request (openRouterPageKey), which goes where the station's own credential would have gone and to the
      endpoint that key resolves to. Otherwise the OpenRouter leg is the station's credential (credentialFor), placed by its
      rank: a 'primary' one (the keychain's, the branded export: what the alias covered) before the local engine, as it
@@ -866,6 +867,7 @@ function makeMediaService(options) {
   async function transcribeAudioBuffer(audioBuf, format, apiKey) {
     const lad = SO.ladder();
     let lastReason = 'no transcription';
+    let asked = false;   // a leg asked its provider about this clip: a later leg that only refuses it HERE keeps that reason
     const failed = reason => {
       const outcome = lad.outcome();
       speechStatus.record(outcome, 'stt');
@@ -891,6 +893,7 @@ function makeMediaService(options) {
     const contentType = 'audio/' + format;
     // a Whisper leg: the operator's transcription endpoint, else the one saved with that provider's key
     const whisper = async (engine, k, model) => {
+      asked = true;
       const result = await sttTranscribe(sttEnvBase[engine] || legBase(engine, k), k, model, audioBuf, filename, contentType, engine);
       if (result.ok) return heard(engine, result.text);
       lastReason = engine + ': ' + result.reason;
@@ -903,6 +906,7 @@ function makeMediaService(options) {
       const audio = audioBuf.toString('base64');
       for (const model of sttModels) {
         let response;
+        asked = true;
         try {
           response = await fetchFn(base + '/chat/completions', voiceFetchOpts({
             method: 'POST',
@@ -930,7 +934,9 @@ function makeMediaService(options) {
     const gemini = async () => {
       const mime = GEMINI_STT_MIME[String(format).toLowerCase()];
       if (!mime) {
-        lastReason = 'gemini: cannot take ' + format + ' audio';
+        // refused here, nothing sent: it is the reason only when no leg asked a provider (0.15.5 hunt: beside a Groq or
+        // OpenAI key, a rate limit or a refused key read "gemini: cannot take webm audio")
+        if (!asked) lastReason = 'gemini: cannot take ' + format + ' audio';
         lad.fail(SO.leg('gemini', 'bad_input', { detail: 'Gemini takes no ' + format + ' audio' }));
         return null;
       }

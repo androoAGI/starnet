@@ -168,7 +168,8 @@
        A member's call goes out while used + the reservations in flight + its own measure stay within the ceiling.
        Otherwise: if another member's call is in flight, the call is HELD until that one books (it may count less than
        reserved); with nothing in flight, the run STOPS before the call, PROJECTED (the ceiling was not reached: the
-       call would pass it). A stop that is not projected is a ceiling the family really reached (used >= cap).
+       call would pass it), unless the family has counted nothing yet: its first call always goes out.
+       A stop that is not projected is a ceiling the family really reached (used >= cap).
        Unlike dollars, a lone run is decided here too: a single run's next call is measured the same way (Matthew's
        second report: a 200,000-token ceiling stopped a run at 220,000, because it was checked only between calls).
        What the measure cannot know: how long the answer will be (the longest answer so far stands in), and a cache the
@@ -205,7 +206,10 @@
       const next = Math.max(1, count(nextTokens));
       if (used + reserved + next > capTokens) {
         if (reserved > 0) return { hold: tokNextSettle() };
-        return { tokens: used, cap: capTokens, projected: true };
+        // THE FAMILY'S FIRST CALL GOES OUT (0.15.5 hunt): with nothing counted and nothing in flight, a measure alone
+        // never refuses the call (a long thread under a lowered ceiling was refused at 0 tokens on every message, where
+        // v0.15.4 sent it and counted it at the cached rate). It is reserved at its measure, so a worker beside it waits.
+        if (used > 0) return { tokens: used, cap: capTokens, projected: true };
       }
       m.reserved = next;
       return null;
