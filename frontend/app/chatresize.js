@@ -49,9 +49,13 @@
   // holds COMMS under it and a larger one gives it back. Fitting the already-fitted width instead left COMMS narrow
   // for the rest of the session once any smaller window had held it.
   let wanted = null, dragging = false, wasShown = false;
+  // UNDER THE COMMANDER'S HAND the seam is never snapped back to the old choice, but it is still held inside the
+  // window: a window that shrank while the seam was held left COMMS past the right edge, and letting go saved that
+  // width (regression hunt 2026-11-28; 0.15.4 fitted it). So a fit in mid-drag fits the width the seam is at.
   function refit() {
-    if (dragging || game.classList.contains('comms-expanded')) return;
-    const w = wanted || parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10);
+    if (game.classList.contains('comms-expanded')) return;
+    const cur = parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10);
+    const w = dragging ? cur : (wanted || cur);
     if (w) apply(w);
   }
 
@@ -74,6 +78,13 @@
     new ResizeObserver(sayShut).observe(stageWrap);
     sayShut();
   }
+  // THE CREW RAIL MOVES THE STAGE'S LEFT EDGE TOO (regression hunt 2026-11-28, the same family as the report above).
+  // Shown again after COMMS was widened with the rail hidden, or dragged wider beside a full COMMS, the rail pushed
+  // COMMS up to 199px past the right edge until the window was resized: nothing but a window resize ever asked for a
+  // fit, and a stage that stays swallowed (0 wide) tells its own observer nothing. The rail's box changing is a reason
+  // to fit, exactly like the window's; hidden again, the chosen width comes back.
+  const rail = document.getElementById('left');
+  if (rail && typeof ResizeObserver === 'function') new ResizeObserver(() => refit()).observe(rail);
 
   // restore a saved width (re-clamped to the current window)
   try { const s = parseInt(localStorage.getItem(KEY), 10); if (s) { wanted = s; apply(s); } } catch (_) {}

@@ -39,7 +39,7 @@ function station({ innerWidth, saved = null, shown = false, crew = 232, railOff 
     get clientWidth() { return env.shown ? stageW() : 0; },
   };
   const handle = { addEventListener: (t, fn) => { on.handle[t] = fn; }, setPointerCapture() {}, releasePointerCapture() {} };
-  const els = { 'comms-resizer': handle, 'screen-game': game, 'stage-wrap': stageWrap };
+  const els = { 'comms-resizer': handle, 'screen-game': game, 'stage-wrap': stageWrap, left: {} };
   const sandbox = {
     document: { getElementById: id => els[id] || null, body: { classList: { add() {}, remove() {} } } },
     localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
@@ -66,6 +66,9 @@ function station({ innerWidth, saved = null, shown = false, crew = 232, railOff 
     show: () => { env.shown = true; observed(); },
     hide: () => { env.shown = false; observed(); },
     resize: w => { env.innerWidth = w; (on.window.resize || []).forEach(fn => fn({ type: 'resize' })); observed(); },
+    // the crew rail hidden / shown, or dragged to a new width: the grid re-lays and the observed boxes report it
+    rail: off => { env.railOff = !!off; observed(); },
+    crewTo: w => { env.crew = w; observed(); },
     down: x => on.handle.pointerdown(pointer(x)),
     move: x => { on.handle.pointermove(pointer(x)); frame(); },
     up: x => on.handle.pointerup(pointer(x)),
@@ -157,6 +160,49 @@ const xFor = (innerWidth, w) => innerWidth - PAD - w;
   A.eq(s.saved(), null, 'and forgets the saved one');
   s.resize(1280); s.resize(1920);
   A.eq(s.chat(), null, 'which a resize does not bring back');
+}
+
+// 8. THE SAME FAMILY, FROM THE RAIL (regression hunt 2026-11-28, measured in the page on 0.15.4 and on the candidate:
+//    199px past the edge): COMMS widened while the crew rail is hidden, then the rail is shown again
+{
+  const s = station({ innerWidth: 1280, railOff: true });
+  s.show();
+  s.down(xFor(1280, 360)); s.move(xFor(1280, 1239)); s.up(xFor(1280, 1239));
+  A.eq(s.chat(), 1239, 'with the rail hidden COMMS can take its room too');
+  A.eq(s.over(), 0, 'inside the window');
+  s.rail(false);
+  A.eq(s.over(), 0, 'the rail coming back does not push COMMS past the right edge');
+  A.eq(s.chat(), 1008, 'COMMS gives the rail its room back');
+  A.eq(s.saved(), 1239, 'and the chosen width is not rewritten by that');
+  s.rail(true);
+  A.eq(s.chat(), 1239, 'hidden again, the chosen width comes back');
+  A.eq(s.over(), 0, 'still inside the window');
+}
+
+// 9. the crew seam dragged wider beside a COMMS that fills its room (32px past the edge on the candidate)
+{
+  const s = station({ innerWidth: 1280, saved: 1166, crew: 200 });
+  s.show();
+  A.eq(s.chat(), 1040, 'beside a 200 rail COMMS fills everything right of it');
+  s.crewTo(232);
+  A.eq(s.over(), 0, 'a wider rail does not push COMMS past the right edge');
+  A.eq(s.chat(), 1008, 'COMMS gives up exactly what the rail took');
+  s.crewTo(200);
+  A.eq(s.chat(), 1040, 'and takes it back when the rail narrows');
+}
+
+// 10. the window shrinks while the seam is held (the candidate left 169px past the edge and SAVED it; 0.15.4 fitted)
+{
+  const s = station({ innerWidth: 1920, crew: 200 });
+  s.show();
+  s.down(xFor(1920, 360)); s.move(xFor(1920, 1209));
+  A.eq(s.chat(), 1209, 'held at 1209 in a 1920 window');
+  s.resize(1280);
+  A.eq(s.over(), 0, 'a window that shrinks under a held seam keeps COMMS inside it');
+  A.eq(s.chat(), 1040, 'at the most the smaller window can hold');
+  s.up(xFor(1280, 1040));
+  A.eq(s.saved(), 1040, 'and letting go saves the width that is on screen, not one past the edge');
+  A.eq(s.over(), 0, 'nothing is cut after the seam is let go');
 }
 
 A.report('comms-width-fit.test');
