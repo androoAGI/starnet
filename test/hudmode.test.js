@@ -210,7 +210,20 @@ const T0 = 1_800_000_000_000;
     H.applySnapshot(fg, { ts: T0, runs: [{ runId: 'lead1', agentId: 'agent', startedAt: T0 - 20_000 }], prompts: [{ runId: 'lead1', agentId: 'researcher', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 60_000 }], queues: [] }, T0, words);
     A.eq(H.workItems({ feed: fg, agents: crew, now: T0 })[0].asked.text, 'ORION wants to change launch-email.md. Denied in 1:00 if you don’t answer.', 'another agent\'s ask on a card is named');
     // it runs out: the card says so at once, and keeps saying it
-    A.ok(!H.onAskSettled(g, { promptId: 'p1', decision: 'once' }, T0 + 2000) && g.asks.has('p1'), 'an answer the Commander gave leaves nothing behind');
+    // the Commander answers (here, or on the phone, Telegram, voice): the card stops asking at once and keeps no note
+    const askRow = { runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 120_000 };
+    const runRow = { runId: 'r1', agentId: 'agent', startedAt: T0 - 5000, source: 'interactive' };
+    const ans = H.createFeed();
+    H.applySnapshot(ans, { ts: T0, runs: [runRow], prompts: [askRow], queues: [] }, T0, words, T0 - 50);
+    A.ok(H.onAskSettled(ans, { promptId: 'p1', decision: 'once' }, T0 + 2000), 'an answer settles the ask');
+    const answered = () => H.workItems({ feed: ans, agents: crew, now: T0 + 6000 })[0];
+    A.eq([answered().state, answered().status, answered().asked], ['live', 'Working', null],
+      'an answered ask stops asking at once (it read "Denied in 1:58 if you don’t answer" until the next poll) and leaves nothing behind: the Commander gave it');
+    H.applySnapshot(ans, { ts: T0 + 1500, runs: [runRow], prompts: [askRow], queues: [] }, T0 + 2100, words, T0 + 1500);
+    A.eq([answered().status, answered().asked], ['Working', null], 'a poll that left before the answer still lists it: it does not put the ask back');
+    H.applySnapshot(ans, { ts: T0 + 5000, runs: [runRow], prompts: [askRow], queues: [] }, T0 + 5100, words, T0 + 5000);
+    A.eq([answered().status, answered().asked && answered().asked.text], ['Needs your OK', 'Wants to change launch-email.md. Denied in 1:54 if you don’t answer.'],
+      '…one asked for after the answer that still lists it is the harness still waiting (the answer never reached it): it shows again');
     A.ok(!H.onAskSettled(g, { promptId: 'nope', decision: 'deny', expired: true }, T0 + 2000), 'an expiry for an ask this HUD never listed is not its to word');
     A.ok(H.onAskSettled(g, { promptId: 'p1', decision: 'deny', expired: true }, T0 + 121_000), 'the harness\'s expiry is taken');
     const after = card(T0 + 121_000);
@@ -250,8 +263,9 @@ const T0 = 1_800_000_000_000;
       A.eq(H.askWords({ promptId: 'gone', tool: 'fs.write' }), 'change a file', 'an ask this page never received is named from its tool alone');
     } finally { delete global.Channels; delete global.Chat; }
     const js = read('frontend/app/hudmode.js'), css = read('frontend/css/hudmode.css');
-    A.ok(js.includes("if (!applySnapshot(S.feed, snap, now(), askWords)) snapshotFailed(S.feed);") && js.includes("U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });"),
-      'the poll names each ask and the bus brings its expiry');
+    A.ok(js.includes('const sent = now();') && js.includes("if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed);")
+      && js.includes("U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });"),
+      'the poll names each ask (and says when it was asked for), and the bus brings each answer and expiry');
     A.ok(js.includes('summary.append(agent, status, task, asked);') && js.includes("setText(card.asked, it.asked ? it.asked.text : '');") && js.includes("if (it.state === 'ask') return 'It is waiting on your answer in the conversation.';"),
       'the ask line sits on the card\'s face (seen without opening it), and an asking card never reads "waiting for the agent"');
     A.ok(/html\.hud-mode body #hud-activity \.hud-asked:empty \{ display: none; \}/.test(css)
