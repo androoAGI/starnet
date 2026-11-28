@@ -111,33 +111,57 @@
     // ...and every other style's side column: a unit right under the back corner, then the next hard against it
     ws_col_back: { w: 2, h: 2, p: [['cable_reel', 0, 0], ['gas_cylinders', 1, 0], ['tool_chest', 1, 1]] },
     ws_col_mid: { w: 1, h: 2, p: [['rackV', 0, 0]] },
-    st_col_back: { w: 3, h: 2, p: [['rackV', 0, 0], ['crate', 1, 1]] },
-    st_col_mid: { w: 1, h: 2, p: [['industrial_servicecab', 0, 0]] },
-    cm_col_back: { w: 2, h: 2, p: [['bridge_relaystack', 0, 0], ['control_pedestal', 1, 1]] },
+    st_col_back: { w: 1, h: 2, p: [['pick_shelf', 0, 0]] },
+    st_col_mid: { w: 1, h: 2, p: [['pick_shelf', 0, 0]] },
+    cm_col_back: { w: 1, h: 2, p: [['patch_panel', 0, 0], ['receiver_cabinet', 0, 1]] },
     cm_col_mid: { w: 1, h: 2, p: [['war_intelcab', 0, 0]] },
     gym_col_back: { w: 2, h: 2, p: [['water_cooler', 0, 0], ['towel_cubby', 0, 1]] },
     gym_col_mid: { w: 1, h: 2, p: [['quarters_vending', 0, 0]] },
-    gd_col_back: { w: 3, h: 2, p: [['grow_tower', 0, 0], ['industrial_planter', 1, 1]] },
-    gd_col_mid: { w: 1, h: 2, p: [['tallplant', 0, 0], ['monstera', 0, 1]] },
+    gd_col_back: { w: 2, h: 3, p: [['monstera', 0, 0], ['grow_bed', 0, 1]] },
+    gd_col_mid: { w: 2, h: 2, p: [['brassica_bed', 0, 0]] },
     // (a column's first row keeps its inner tile open: the back corner piece above it is walked up to from there)
     q_col_back: { w: 2, h: 2, p: [['crew_cot', 0, 0], ['bedside_drawer', 1, 1]] },
     q_col_mid: { w: 1, h: 2, p: [['crew_cot', 0, 0]] },
     lg_col_back: { w: 2, h: 2, p: [['guitar', 0, 0], ['record_shelf', 0, 1]] },
     lg_col_mid: { w: 2, h: 1, p: [['record_shelf', 0, 0]] },
-    lib_col_back: { w: 2, h: 2, p: [['bookshelf', 0, 0], ['monstera', 0, 1]] },
-    lib_col_mid: { w: 1, h: 2, p: [['telescope', 0, 0]] },
+    lib_col_back: { w: 1, h: 2, p: [['oak_bookcase', 0, 0]] },
+    lib_col_mid: { w: 1, h: 2, p: [['oak_bookcase', 0, 0]] },
     cafe_col_back: { w: 3, h: 3, p: [['booth', 0, 0], ['loungetable', 0, 1], ['mug', 1, 1], ['booth', 0, 2, 2]] },
     cafe_col_mid: { w: 1, h: 2, p: [['tallplant', 0, 0], ['quarters_minifridge', 0, 1]] },
     work_col_back: { w: 2, h: 2, p: [['industrial_locker', 0, 0], ['monitor_stand', 0, 1]] },
     work_col_mid: { w: 1, h: 2, p: [['rackV', 0, 0]] },
-    games_col_back: { w: 1, h: 2, p: [['arcade', 0, 0]] },
-    games_col_mid: { w: 1, h: 2, p: [['pinball', 0, 0]] },
+    games_col_back: { w: 2, h: 3, p: [['cue_rack', 0, 0], ['drinks_counter', 0, 1], ['bar_stool', 0, 2], ['bar_stool', 1, 2]] },
+    games_col_mid: { w: 1, h: 1, p: [['tallplant', 0, 0]] },
     microscope_station: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['longtable', 2, 0], ['desk_monitor', 2, 0], ['microscope', 3, 0], ['vial_rack', 4, 0], ['stool', 3, 1]] },
     specimen_store: { pair: true, w: 4, h: 1, wall: true, p: [['specimen_shelf', 0, 0], ['specimen_shelf', 2, 0]] },
     robot_cell: { w: 8, h: 3, p: [['hazardpad', 1, 2], ['robot_arm', 1, 0], ['control_pedestal', 0, 2], ['tool_chest', 3, 1], ['fabricator', 4, 0], ['tool_cart', 7, 1]] },
     machine_row: { pair: true, w: 5, h: 2, p: [['lathe', 0, 0], ['tool_chest', 3, 0], ['gas_cylinders', 4, 0], ['stool', 1, 1]] },
     // (his target workshop's front corners: an electronics bench, its stool and a plant, 2026-11-28)
     elec_corner: { pair: true, w: 4, h: 2, p: [['electronics_bench', 0, 0], ['stool', 1, 1], ['tallplant', 3, 0]] },
+    /* FROM THE ROUND-10 TARGET ROOMS (2026-11-28): each style's centre group, front-corner unit and side column, piece for piece
+       as its painting has them. */
+    cozy_hearth: { w: 8, h: 5, p: [['floral_rug', 0, 0], ['wingback_chair', 0, 1], ['tea_table', 2, 2], ['wingback_chair_rust', 6, 1]] },
+    bureau_corner: { pair: true, w: 3, h: 2, p: [['tallplant', 0, 1], ['writing_bureau', 1, 0], ['stool', 1, 1]] },
+    cozy_col_back: { w: 1, h: 3, p: [['blanket_chest', 0, 0], ['book_cubby', 0, 1]] },
+    cozy_col_mid: { w: 1, h: 1, p: [['monstera', 0, 0]] },
+    study_hall: { w: 10, h: 5, p: [['green_rug', 0, 0], ['spindle_chair', 2, 0], ['spindle_chair', 4, 0], ['spindle_chair', 6, 0], ['study_table', 1, 1], ['spindle_chair', 2, 3], ['spindle_chair', 5, 3], ['spindle_chair', 7, 3]] },
+    billiard_hall: { w: 9, h: 5, p: [['rug_large', 2, 0], ['billiard_table', 1, 1]] },
+    card_nook: { pair: true, w: 4, h: 2, p: [['card_chair', 0, 0], ['card_table', 1, 0], ['card_chair', 3, 0], ['tallplant', 0, 1]] },
+    citrus_court: { w: 7, h: 6, p: [['garden_bench', 1, 0], ['garden_bench', 4, 0], ['citrus_planter', 2, 2], ['garden_bench', 1, 5], ['garden_bench', 4, 5]] },
+    potting_corner: { pair: true, w: 3, h: 2, p: [['potting_bench', 0, 0], ['plant', 0, 1], ['stool', 1, 1], ['watering_can', 2, 1]] },
+    desk_pool: { w: 11, h: 5, p: [['crew_desk', 0, 0], ['crew_desk', 4, 0], ['crew_desk', 8, 0], ['swivel_chair', 1, 1], ['swivel_chair', 5, 1], ['swivel_chair', 9, 1], ['crew_desk', 0, 3], ['crew_desk', 4, 3], ['crew_desk', 8, 3], ['swivel_chair', 1, 4], ['swivel_chair', 5, 4], ['swivel_chair', 9, 4]] },
+    coffee_corner: { pair: true, w: 4, h: 1, p: [['coffee_credenza', 0, 0]] },
+    desk_col_back: { w: 1, h: 3, p: [['binder_shelf', 0, 0], ['supply_cupboard', 0, 2]] },
+    // (two working seats at its head, where the crew sit to meet: the painted chairs down its sides are the look)
+    boardroom_long: { w: 5, h: 6, p: [['chair', 1, 0], ['chair', 3, 0], ['conference_chair', 0, 2], ['conference_chair', 0, 3], ['conference_chair', 0, 4], ['boardroom_table', 1, 1], ['conference_chair_west', 4, 2], ['conference_chair_west', 4, 3], ['conference_chair_west', 4, 4]] },
+    lectern_corner: { pair: true, w: 3, h: 1, p: [['tallplant', 0, 0], ['lectern', 1, 0]] },
+    meet_col_back: { w: 1, h: 2, p: [['binder_shelf', 0, 0]] },
+    plot_table: { w: 7, h: 3, p: [['handset_pedestal', 0, 0], ['plotting_table', 1, 0], ['handset_pedestal', 6, 0], ['swivel_chair', 2, 2], ['swivel_chair', 4, 2]] },
+    df_corner: { pair: true, w: 5, h: 2, p: [['tallplant', 0, 1], ['df_desk', 1, 0], ['stool', 2, 1]] },
+    // (the comms room's working console stands where its painting has the direction-finding desks: the room must have one)
+    df_console: { pair: true, w: 4, h: 2, p: [['tallplant', 0, 1], ['consoleL', 1, 0]] },
+    packing_station: { w: 10, h: 2, p: [['pallet_jack', 0, 1], ['packing_bench', 2, 0], ['freight_pallet', 8, 0]] },
+    dispatch_corner: { pair: true, w: 5, h: 1, p: [['tallplant', 0, 0], ['dispatch_counter', 1, 0]] },
     power_bay: { pair: true, w: 4, h: 2, p: [['generator', 0, 0], ['cable_reel', 2, 0], ['gas_cylinders', 3, 1]] },
     parts_wall: { pair: true, w: 4, h: 1, wall: true, p: [['parts_shelf', 0, 0], ['parts_shelf', 2, 0]] },
     cylinder_store: { pair: true, w: 4, h: 2, p: [['gas_cylinders', 0, 0], ['gas_cylinders', 1, 0], ['cable_reel', 2, 0], ['tool_chest', 3, 1]] },
@@ -159,20 +183,20 @@
      the field the hero stands on. The conveyor hall has no recipe: its floor is for lines. */
   const RECIPES = {
     lounge: { back: { under: ['media_cabinet'], underTwin: ['aquarium_cabinet'] }, hero: ['sofa_set', 'snug_sofa'], fill: ['reading_pair', 'galley_wall', 'glass_bench', 'booth_pair', 'music_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'ember', density: 0.3 },
-    cozy: { back: { centre: ['tv'], motif: ['bookshelf', 'bookshelf', 'fishtank'] }, hero: ['snug_sofa', 'reading_pair'], fill: ['reading_pair', 'rest_corner', 'pet_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'amber', density: 0.32 },
-    games: { back: { motif: ['arcade', 'arcade2', 'pinball', 'gachapon', 'jukebox', 'arcade2', 'arcade'], tight: true }, hero: ['pool_table', 'card_table'], fill: ['card_table', 'dj_corner', 'booth_pair', 'spectators', 'beanbag_pit', 'bar_nook', 'music_corner'], accent: 'orchid', density: 0.32 },
-    library: { back: { motif: ['bookshelf'], fill: true, tight: true }, hero: ['study_table', 'reading_pair'], fill: ['reading_pair', 'telescope_nook', 'archive_table', 'easel_corner', 'display_case'], accent: 'ember', density: 0.28 },
+    cozy: { back: { motif: ['wood_stove'], under: ['reading_shelf'] }, hero: ['cozy_hearth', 'snug_sofa', 'reading_pair'], fill: ['reading_pair', 'rest_corner', 'pet_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'amber', density: 0.32 },
+    games: { back: { motif: ['jukebox', 'pinball', 'arcade2', 'arcade'], wall: [], tight: true }, hero: ['billiard_hall', 'pool_table', 'card_table'], fill: ['card_table', 'spectators', 'beanbag_pit', 'music_corner'], accent: 'orchid', density: 0.32 },
+    library: { back: { motif: ['archive_shelf'], under: ['card_catalogue'], tight: true }, hero: ['study_hall', 'study_table', 'reading_pair'], fill: ['reading_pair', 'telescope_nook', 'archive_table', 'easel_corner', 'display_case'], accent: 'ember', density: 0.28 },
     quarters: { back: { centre: ['slim_locker', 'washstand', 'slim_locker'], under: ['drawer_counter'], tight: true }, hero: ['quarters_commons', 'cafe_four', 'rest_corner', 'beanbag_pit'], fill: ['cot_row', 'bunk_bay', 'wash_bay', 'cryo_row', 'pet_corner', 'music_corner', 'glass_bench', 'rest_corner'], accent: 'moss', density: 0.28 },
-    garden: { back: { centre: ['tallplant'], motif: ['industrial_planter', 'grow_tower', 'industrial_planter', 'monstera'], fill: true, tight: true }, hero: ['tree_court', 'koi_court', 'grove'], fill: ['hydro_rows', 'plant_bed', 'potting_bench', 'grove', 'easel_corner'], accent: 'meadow', density: 0.3 },
+    garden: { back: { centre: ['pump_cabinet'], under: ['lettuce_trough'], tight: true }, hero: ['citrus_court', 'tree_court', 'koi_court', 'grove'], fill: ['hydro_rows', 'plant_bed', 'potting_bench', 'grove', 'easel_corner'], accent: 'meadow', density: 0.3 },
     cafe: { back: { centre: ['serve_counter'], motif: ['coffee'], under: ['quarters_minifridge', 'coffee_counter'], tight: true }, hero: ['dining_hall', 'cafe_four', 'cafe_round'], fill: ['cafe_four', 'cafe_round', 'booth_pair', 'plant_bed'], accent: 'bone', density: 0.3 },
-    desks: { back: { centre: ['whiteboard'], motif: ['bookshelf', 'chartwall'] }, hero: ['desk_row', 'desk_nook'], fill: ['huddle', 'file_wall', 'break_bench', 'coffee_point', 'briefing_stand', 'reading_pair'], accent: 'teal', density: 0.26 },
-    meeting: { back: { centre: ['bigscreen'], motif: ['plant', 'calwall'] }, hero: ['boardroom', 'huddle'], fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
+    desks: { back: { centre: ['filing_low', 'filing_low'], over: ['schedule_board', 'schedule_board'], under: ['flat_file'], wall: [], tight: true }, guideIn: 2, hero: ['desk_pool', 'desk_row', 'desk_nook'], fill: ['huddle', 'file_wall', 'break_bench', 'coffee_point', 'briefing_stand', 'reading_pair'], accent: 'teal', density: 0.26 },
+    meeting: { back: { centre: ['display_cabinet', 'av_credenza', 'display_cabinet'], over: ['briefing_screen'], under: ['walnut_credenza'], wall: [], tight: true }, hero: ['boardroom_long', 'boardroom', 'huddle'], fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
     // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
     lab: { back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], motif: ['monitor_stand', 'specimen_shelf'], tight: true }, hero: ['holo_core', 'orrery_core', 'lab_bench'], must: { needs: ['desk'], v: ['lab_desk', 'desk_nook', 'lab_bench'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
     workshop: { back: { centre: ['fabricator'], motif: ['parts_shelf', 'industrial_drawerbank', 'rackV', 'industrial_servicecab'], under: ['fab_bench'], tight: true }, hero: ['robot_cell', 'fab_bay', 'bench_nook'], must: { needs: ['bench'], v: ['bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
-    comms: { back: { centre: ['commswall'], motif: ['screens', 'rack', 'screens'], tight: true }, hero: ['war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['consoleL'], v: ['ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
-    storage: { back: { centre: ['shelf'], motif: ['parts_shelf', 'industrial_locker', 'rackV', 'rackV', 'industrial_locker'], tight: true }, hero: ['pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
+    comms: { back: { centre: ['transmitter_console', 'transmitter_console'], over: ['wave_scope', 'wave_scope'], under: ['tape_logger'], tight: true }, hero: ['plot_table', 'war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['consoleL'], v: ['df_console', 'ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
+    storage: { back: { motif: ['slim_locker', 'case_rack', 'parts_cabinet'], fill: true, toCorner: true, tight: true }, hero: ['packing_station', 'pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
     // the main room, dressed round what already works there: a bridge with nothing but its desk is the first thing anyone sees
     court: { hero: ['koi_court'], fill: ['grove', 'reading_pair', 'potting_bench', 'glass_bench'], accent: 'meadow', density: 0.16 },
     bridge: { back: { centre: ['bigscreen'], motif: ['chartwall', 'screens'] }, hero: ['holo_core'], fill: ['huddle', 'break_bench', 'reading_pair', 'coffee_point', 'file_wall', 'briefing_stand'], density: 0.24 },
@@ -240,34 +264,35 @@
   const SLOTS = {
     lab: { corner: ['microscope_station'], side: ['med_bay', 'sample_station', 'culture_table'], flank: ['med_bay', 'cold_store', 'culture_table'] },
     workshop: { corner: ['elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'cylinder_store', 'machine_row'], flank: ['power_bay', 'supply_cart', 'machine_row'] },
-    storage: { corner: ['cylinder_store', 'supply_cart'], side: ['power_bay', 'cylinder_store', 'supply_cart'], flank: ['supply_cart', 'cylinder_store'] },
-    comms: { corner: ['watch_post', 'console_nook', 'intel_island'], side: ['watch_post', 'mail_bay'], flank: ['briefing_stand', 'watch_post'] },
+    storage: { corner: ['dispatch_corner', 'cylinder_store', 'supply_cart'], side: ['power_bay', 'cylinder_store', 'supply_cart'], flank: ['supply_cart', 'cylinder_store'] },
+    comms: { corner: ['df_corner', 'watch_post', 'console_nook', 'intel_island'], side: ['watch_post', 'mail_bay'], flank: ['briefing_stand', 'watch_post'] },
     gym: { corner: ['cardio_row', 'weights_pair'], side: ['locker_bench', 'cooldown'], flank: ['cardio_row', 'squat_bay'] },
-    garden: { corner: ['potting_bench', 'plant_bed'], side: ['hydro_rows', 'plant_bed'], flank: ['hydro_rows', 'plant_bed'] },
+    garden: { corner: ['potting_corner', 'potting_bench', 'plant_bed'], side: ['hydro_rows', 'plant_bed'], flank: ['hydro_rows', 'plant_bed'] },
     quarters: { corner: ['writing_desk', 'cot_row'], side: ['cot_row', 'pet_corner'], flank: ['cot_row', 'glass_bench'] },
     lounge: { corner: ['reading_pair'], side: ['reading_pair', 'pet_corner'], flank: ['music_corner', 'glass_bench'] },
-    cozy: { corner: ['reading_pair', 'rest_corner'], side: ['pet_corner', 'reading_pair'], flank: ['reading_pair', 'glass_bench'] },
-    games: { corner: ['spectators', 'music_corner'], side: ['spectators', 'beanbag_pit'], flank: ['card_table', 'spectators'] },
-    library: { corner: ['archive_table', 'reading_pair', 'telescope_nook'], side: ['display_case', 'reading_pair'], flank: ['display_case', 'reading_pair'] },
+    cozy: { corner: ['bureau_corner', 'reading_pair', 'rest_corner'], side: ['pet_corner', 'reading_pair'], flank: ['reading_pair', 'glass_bench'] },
+    games: { corner: ['card_nook', 'spectators', 'music_corner'], side: ['spectators', 'beanbag_pit'], flank: ['card_table', 'spectators'] },
+    library: { corner: ['reading_pair', 'archive_table', 'reading_pair', 'telescope_nook'], side: ['display_case', 'reading_pair'], flank: ['display_case', 'reading_pair'] },
     cafe: { corner: ['cafe_corner', 'cafe_round'], side: ['cafe_round', 'plant_bed'], flank: ['cafe_four', 'cafe_round'] },
-    desks: { corner: ['desk_nook', 'huddle'], side: ['huddle', 'break_bench'], flank: ['huddle', 'break_bench'] },
-    meeting: { corner: ['huddle', 'break_bench'], side: ['briefing_stand', 'huddle'], flank: ['huddle', 'break_bench'] },
+    desks: { corner: ['coffee_corner', 'desk_nook', 'huddle'], side: ['huddle', 'break_bench'], flank: ['huddle', 'break_bench'] },
+    meeting: { corner: ['lectern_corner', 'huddle', 'break_bench'], side: ['briefing_stand', 'huddle'], flank: ['huddle', 'break_bench'] },
   };
   /* THE BACK CORNERS and THE SIDE COLUMNS by style (2026-11-27): the corner piece beside each back corner (left, right: the same
      width, so the wall balances) and the units lined down each side wall from it. */
   const BACK_CORNER = {
-    lab: ['tube', 'specimen_shelf'], workshop: ['industrial_locker', 'parts_shelf'], storage: ['parts_shelf', 'parts_shelf'], comms: ['rack', 'rack'],
-    gym: ['locker_pair', 'locker_pair'], quarters: ['plant_bookcase', 'plant_bookcase'], lounge: ['plant_bookcase', 'plant_bookcase'], cozy: ['bookshelf', 'bookshelf'],
-    cafe: ['quarters_vending', 'quarters_vending'], desks: ['bookshelf', 'bookshelf'], meeting: ['bookshelf', 'bookshelf'],
+    lab: ['tube', 'specimen_shelf'], workshop: ['industrial_locker', 'parts_shelf'], comms: ['rack', 'rack'],
+    gym: ['locker_pair', 'locker_pair'], quarters: ['plant_bookcase', 'plant_bookcase'], lounge: ['plant_bookcase', 'plant_bookcase'],
+    cafe: ['quarters_vending', 'quarters_vending'], desks: ['filing_tower', 'filing_tower'], meeting: ['tallplant', 'tallplant'],
+    library: ['archive_shelf', 'archive_shelf'], garden: ['herb_rack', 'herb_rack'],
   };
   const COLUMNS = {
     lab: { back: ['lab_col_back'], mid: ['lab_col_mid'] }, workshop: { back: ['ws_col_back'], mid: ['ws_col_mid'] },
     storage: { back: ['st_col_back'], mid: ['st_col_mid'] }, comms: { back: ['cm_col_back'], mid: ['cm_col_mid'] },
     gym: { back: ['gym_col_back'], mid: ['gym_col_mid'] }, garden: { back: ['gd_col_back'], mid: ['gd_col_mid'] },
     quarters: { back: ['q_col_back'], mid: ['q_col_mid'] }, lounge: { back: ['lg_col_back'], mid: ['lg_col_mid'] },
-    cozy: { back: ['lg_col_back'], mid: ['lib_col_mid'] }, library: { back: ['lib_col_back'], mid: ['lib_col_mid'] },
-    cafe: { back: ['cafe_col_back'], mid: ['cafe_col_mid'] }, desks: { back: ['work_col_back'], mid: ['work_col_mid'] },
-    meeting: { back: ['work_col_back'], mid: ['lg_col_mid'] }, games: { back: ['games_col_back'], mid: ['games_col_mid'] },
+    cozy: { back: ['cozy_col_back'], mid: ['cozy_col_mid'] }, library: { back: ['lib_col_back'], mid: ['lib_col_mid'] },
+    cafe: { back: ['cafe_col_back'], mid: ['cafe_col_mid'] }, desks: { back: ['desk_col_back'], mid: ['work_col_mid'] },
+    meeting: { back: ['meet_col_back'], mid: ['meet_col_back'] }, games: { back: ['games_col_back'], mid: ['games_col_mid'] },
   };
   const dressOf = id => Object.assign({}, DRESS[{ bridge: 'work', court: 'green' }[id] || FAMILY_OF(id)] || DRESS.work, DRESS_STYLE[id], BACK_CORNER[id] ? { backCorner: BACK_CORNER[id] } : null);
   const variantOf = (id, n) => { const base = RECIPES[id], v = VARIANTS[id], k = v && n ? n % (v.length + 1) : 0; return k ? Object.assign({}, base, v[k - 1]) : base; };
@@ -278,8 +303,9 @@
   for (const id of Object.keys(RECIPES)) if (!RECIPES[id].spare) RECIPES[id].spare = SPARES[FAMILY[id]] || SPARES.work;
   for (const id of Object.keys(RECIPES)) RECIPES[id].dress = dressOf(id);
   // (the floor guide is a working room's mark: a lounge, a garden or an arcade with a safety line round its sofa reads as a depot.
-  // A mess hall is the exception: his target cafe rings its four tables with a faded ochre line, 2026-11-28)
-  for (const id of Object.keys(RECIPES)) if (id !== 'cafe' && ['living', 'play', 'green'].indexOf(FAMILY[id]) >= 0) RECIPES[id].noGuide = true;
+  // A mess hall and a garden are the exceptions: their target paintings ring the tables and the citrus court with a faded
+  // ochre line, 2026-11-28)
+  for (const id of Object.keys(RECIPES)) if (id !== 'cafe' && id !== 'garden' && ['living', 'play', 'green'].indexOf(FAMILY[id]) >= 0) RECIPES[id].noGuide = true;
   for (const id of Object.keys(RECIPES)) if (SLOTS[id] || COLUMNS[id]) RECIPES[id].slots = Object.assign({}, SLOTS[id], COLUMNS[id] ? { column: COLUMNS[id] } : null);
   const THEMES = {
     noir: { plan: 'enfilade', name: 'Noir', about: 'black stone, oxblood walls, deep shadow and pools of lamplight', words: ['dark', 'moody', 'black', 'shadow', 'luxury', 'sleek', 'detective'], accent: 'oxblood', corridor: { style: 'onyx', mat: 'runner', walls: { style: 'onyx', mat: 'panelled' } }, hull: { mat: 'monocoque' },
@@ -446,6 +472,9 @@
         x = x0;
         types.forEach(t => { const sp = S.spec(t); if (add(t, x, backRow(sp), 0)) depth = Math.max(depth, sp.h); x += sp.w; });
         spanL = x0; spanR = x0 + cw - 1;
+        // (what hangs over the centre run, centred on it: his target desks, meeting room and comms room, 2026-11-28)
+        const over = (back.over || []).filter(t => S.spec(t)), ow = over.reduce((n, t) => n + S.spec(t).w, 0);
+        if (ow && ow <= cw) { let ox = x0 + ((cw - ow) >> 1); for (const t of over) { add(t, ox, R.y1, 0); ox += S.spec(t).w; } }
         break;
       }
     }
@@ -484,7 +513,7 @@
         // (a wall with no doorway in it takes each piece as a mirrored PAIR, or not at all: the quarters stood one bunk right of its
         // galley and none left, which reads as a mistake, 2026-11-28)
         if (!northDoors.length) {
-          for (let step = 0; step < 6 && xl - sp.w + 1 >= R.x1 + 1; step++) {
+          for (let step = 0; step < 6 && xl - sp.w + 1 >= R.x1 + (back.toCorner ? 0 : 1); step++) {
             const px = xl - sp.w + 1, mx = R.x1 + R.x2 - px - sp.w + 1;
             if (mx > px + sp.w - 1 && clearsNorthDoor(px, sp.w) && clearsNorthDoor(mx, sp.w) && fits(sp, px, backRow(sp)) && fits(sp, mx, backRow(sp)) && add(t, px, backRow(sp), 0)) {
               add(t, mx, backRow(sp), 0); depth = Math.max(depth, sp.h); xl = px - 1 - gap; xr = Math.max(xr, mx + sp.w + gap); moved = true; break;
@@ -511,7 +540,8 @@
     if (motif.length) walkWall(motif, back.fill ? 40 : motif.length, back.fill ? freeOf : (sp, x, y) => shortOfCorners(sp, x) && freeOf(sp, x, y));
     // ...and on toward the corners with the style's own wall pieces, so the wall reads as fitted out, not as a centrepiece and a gap
     // (a window's width short of the corner pieces: a wall furnished corner to corner could never take a hallway north)
-    if (recipe.back) walkWall((dress.wall || []).filter(t => S.spec(t)), 24, (sp, x, y) => shortOfCorners(sp, x) && standsAt(sp, x, y));
+    // (a back wall the style lists piece for piece takes none: his target office's cabinets stand hard together, 2026-11-28)
+    if (recipe.back) walkWall((back.wall || dress.wall || []).filter(t => S.spec(t)), 24, (sp, x, y) => shortOfCorners(sp, x) && standsAt(sp, x, y));
     // ---- vignettes
     const mirrored = v => ({ id: v.id, w: v.w, h: v.h, wall: v.wall, p: v.p.map(([t, x, y, r]) => {
       const sp = S.spec(t); if (!sp) return [t, x, y, r];
@@ -667,11 +697,16 @@
     // desks stand over the frame's lower corners, the line running on behind them)
     const cornerOf = (g, x, y) => (x === g.x || x === g.x + g.w - 1) && (y === g.y || y === g.y + g.h - 1);
     const layGuide = keepsFront => {
+    // (a style whose painting rings a wide centre group close to its side units says how near: his target office, 2026-11-28)
+    const gm = recipe.guideIn || 3;
     if (hero && !guide && S.spec('floor_guide') && !recipe.noGuide) {
       const solidOn = (x, y) => { const o = occ.get(tileKey(x, y)); return !!o && o !== 'flat'; };
       for (const [mx, mt, mb] of [[2, 1, 1], [2, 1, 2], [1, 1, 1], [1, 1, 2]]) {
         const g = { x: hero.x - mx, y: hero.y - mt, w: hero.w + 2 * mx, h: hero.h + mt + mb };
-        if (g.x < R.x1 + 3 || g.x + g.w - 1 > R.x2 - 3 || g.y < R.y1 + 1 || g.y + g.h - 1 > R.y2 - 1) continue;
+        // (a centre group half a tile off the middle of the room, an odd group in an even room, still gets a frame centred in the
+        // room: one more column on its short side, so the line mirrors the walls, 2026-11-28)
+        if ((R.x2 - R.x1 + 1 - g.w) % 2 === 1) { if (R.x1 + R.x2 - (2 * g.x + g.w - 1) > 0) g.w++; else { g.x--; g.w++; } }
+        if (g.x < R.x1 + gm || g.x + g.w - 1 > R.x2 - gm || g.y < R.y1 + 1 || g.y + g.h - 1 > R.y2 - 1) continue;
         let clear = true;
         for (let y = g.y; y < g.y + g.h && clear; y++) for (let x = g.x; x < g.x + g.w; x++) {
           const edge = (x === g.x || y === g.y || x === g.x + g.w - 1 || y === g.y + g.h - 1) && !cornerOf(g, x, y);
@@ -710,8 +745,9 @@
        machine and a fridge are tall pieces drawn face-on, and the only wall this view shows behind a piece is the north one. So
        they take the back wall, from each corner inward, a pairing group with its twin across the room. */
     const queue = vs(recipe.fill);
+    // (a back wall with pieces under its windows is furnished already: a fridge and a vending machine there took the window run)
     for (const v of queue) {
-      if (!v.wall || used.has(v)) continue;
+      if (!v.wall || used.has(v) || (back.under && back.under.length)) continue;
       let ok = false;
       for (let k = 0; k <= W - v.w - 2 && !ok; k++) for (const [x, east] of [[R.x1 + 1 + k, false], [R.x2 - k - v.w, true]]) {
         // (a clear tile either side of the centre piece: a fridge hard against the whiteboard hides its edge)
@@ -730,7 +766,10 @@
     const slotPool = name => { const ids = recipe.slots && recipe.slots[name]; return ids ? vs(ids).filter(v => !v.wall) : pool; };
     // (a front corner the room's equipment already holds takes nothing more: a second unit stood half way up one side wall only,
     // where the floor guide left room on that side and not the other)
+    // (a style's front corners try its painted unit first, whatever the turn: each target room has one, 2026-11-28)
+    const turnWas = turn; turn = 0;
     const atCorner = cornerTop > R.y2 ? fillSlot(slotPool('corner'), corner, true, true) : null;
+    turn = turnWas;
     if (atCorner) cornerTop = Math.min(cornerTop, atCorner.ay);
     layGuide(false);
     /* THE SIDE COLUMNS (2026-11-27). In every reference room the side walls are lined from the back corner down: a unit right
@@ -742,6 +781,8 @@
       // (it starts under whatever stands in the back corner: a cafe's vending machine is two tiles deep)
       let y = R.y1 + 1;
       while (y < R.y2 && (solidAt(R.x1, y) || solidAt(R.x2, y))) y++;
+      // (a back-corner piece boxed in by the cabinet beside it keeps the tile under it open, or nobody could walk up to it)
+      if (y === R.y1 + 1 && solidAt(R.x1, R.y1) && solidAt(R.x1 + 1, R.y1)) y++;
       for (const id of col.back || []) {
         const v = V[id]; if (!v || y + v.h - 1 > cornerTop - 4) continue;
         if (canPair(v, R.x1, y, true)) { placeSet(v, R.x1, y); placeSet(mirrored(v), twinX(R.x1, v.w), y); }
@@ -792,7 +833,8 @@
       for (const p of c.placed) if (rides(S.spec(p.t))) for (let i = 0; i < (p.w || 1); i++) taken.add(tileKey(p.x + i, p.y));
       let n = seed % topList.length;
       for (const p of c.placed.slice()) {
-        const sp = S.spec(p.t); if (!sp || !sp.surface) continue;
+        // (a table painted laid, its glasses and pads drawn on it, takes nothing more: his target boardroom, 2026-11-28)
+        const sp = S.spec(p.t); if (!sp || !sp.surface || sp.laid) continue;
         const free = []; for (let i = 0; i < p.w; i++) if (!taken.has(tileKey(p.x + i, p.y))) free.push(p.x + i);
         while (free.length > (p.w >= 3 ? 1 : 0)) { const x = free.shift(); if (add(topList[n++ % topList.length], x, p.y, 0)) taken.add(tileKey(x, p.y)); }
       }
@@ -891,7 +933,9 @@
       let b = a; while (b + 1 < midX && open(b + 1)) b++;
       const n = b - a + 1;
       if (open(a) && n >= Math.max(vp.w, uw) && clearsNorthDoor(a, n) && clearsNorthDoor(twinX(a, n), n)) {
-        const ux = a + ((n - uw) >> 1);
+        // (a back-corner piece with a side column under it keeps the tile beside it open: boxed in, nobody could walk up to it)
+        const boxed = a === R.x1 + 1 && solidAt(R.x1, R.y1) && solidAt(R.x1, R.y1 + 1) && n > uw;
+        const ux = boxed ? a + 1 + ((n - 1 - uw) >> 1) : a + ((n - uw) >> 1);
         let x = ux, fits = true;
         under.forEach((t, i) => { const sp = S.spec(t), tw = S.spec(twinOfUnder(i)); if (!freeOf(sp, x, R.y1) || !freeOf(tw, twinX(x, sp.w), R.y1)) fits = false; x += sp.w; });
         if (fits) {

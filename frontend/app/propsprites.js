@@ -10805,6 +10805,73 @@ const PropSprites = (() => {
   F.tool_cart = additionBody(18);
   F.pegboard = additionPlate;
   F.wall_schematic = additionPlate;
+  /* from the target cozy, library, games, garden, desks, meeting, comms and storage rooms (2026-11-28): every piece those paintings furnish with that the catalogue lacked */
+  F.wood_stove = additionBody(14);
+  F.reading_shelf = additionBody(22);
+  F.blanket_chest = additionBody(7);
+  F.book_cubby = additionBody(7);
+  F.wingback_chair = additionBody(13);
+  F.wingback_chair_rust = additionBody(13);
+  F.tea_table = additionBody(26);
+  F.floral_rug = additionPlate;
+  F.writing_bureau = additionBody(14);
+  F.card_catalogue = additionBody(22);
+  F.archive_shelf = additionBody(7);
+  F.library_ladder = additionBody(7);
+  F.oak_bookcase = additionBody(7);
+  F.study_table = additionBody(30);
+  F.spindle_chair = additionBody(7);
+  F.green_rug = additionPlate;
+  F.cue_rack = additionBody(7);
+  F.drinks_counter = additionBody(14);
+  F.bar_stool = additionBody(6);
+  F.billiard_table = additionBody(30);
+  F.card_table = additionBody(14);
+  F.card_chair = additionBody(7);
+  F.scoreboard = additionPlate;
+  F.herb_rack = additionBody(14);
+  F.lettuce_trough = additionBody(29);
+  F.pump_cabinet = additionBody(29);
+  F.grow_bed = additionBody(14);
+  F.brassica_bed = additionBody(14);
+  F.citrus_planter = additionBody(22);
+  F.garden_bench = additionBody(14);
+  F.potting_bench = additionBody(22);
+  F.watering_can = additionBody(5);
+  F.filing_tower = additionBody(7);
+  F.flat_file = additionBody(29);
+  F.filing_low = additionBody(22);
+  F.schedule_board = additionPlate;
+  F.binder_shelf = additionBody(7);
+  F.supply_cupboard = additionBody(7);
+  F.crew_desk = additionBody(22);
+  F.swivel_chair = additionBody(7);
+  F.coffee_credenza = additionBody(29);
+  F.walnut_credenza = additionBody(22);
+  F.display_cabinet = additionBody(7);
+  F.briefing_screen = additionPlate;
+  F.av_credenza = additionBody(30);
+  F.boardroom_table = additionBody(22);
+  F.conference_chair = additionBody(7);
+  F.lectern = additionBody(12);
+  F.patch_panel = additionBody(7);
+  F.receiver_cabinet = additionBody(7);
+  F.tape_logger = additionBody(29);
+  F.tube_amp = additionBody(7);
+  F.transmitter_console = additionBody(22);
+  F.wave_scope = additionPlate;
+  F.plotting_table = additionBody(30);
+  F.handset_pedestal = additionBody(7);
+  F.df_desk = additionBody(29);
+  F.parts_cabinet = additionBody(14);
+  F.case_rack = additionBody(22);
+  F.pick_shelf = additionBody(7);
+  F.packing_bench = additionBody(30);
+  F.pallet_jack = additionBody(14);
+  F.freight_pallet = additionBody(14);
+  F.dispatch_counter = additionBody(29);
+  /* the conference chair's mirror, for the east side of a boardroom table (the same painted art, flipped, 2026-11-28) */
+  F.conference_chair_west = additionBody(7);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11183,6 +11250,73 @@ const PropSprites = (() => {
     { id: "tool_cart", label: "TOOL CART", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "pegboard", label: "PEGBOARD", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
     { id: "wall_schematic", label: "WALL SCHEMATIC", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    /* from the target cozy, library, games, garden, desks, meeting, comms and storage rooms (2026-11-28): every piece those paintings furnish with that the catalogue lacked */
+    { id: "wood_stove", label: "WOOD STOVE", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "reading_shelf", label: "READING SHELF", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "blanket_chest", label: "BLANKET CHEST", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "book_cubby", label: "BOOK CUBBY", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "wingback_chair", label: "WINGBACK CHAIR", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "wingback_chair_rust", label: "WINGBACK CHAIR RUST", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "tea_table", label: "TEA TABLE", cat: "lounge", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "floral_rug", label: "FLORAL RUG", cat: "lounge", tier: "cosmetic", w: 8, h: 5, animated: false, blocks: false, flat: true },
+    { id: "writing_bureau", label: "WRITING BUREAU", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "card_catalogue", label: "CARD CATALOGUE", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "archive_shelf", label: "ARCHIVE SHELF", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "library_ladder", label: "LIBRARY LADDER", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "oak_bookcase", label: "OAK BOOKCASE", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "study_table", label: "STUDY TABLE", cat: "lounge", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
+    { id: "spindle_chair", label: "SPINDLE CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "green_rug", label: "GREEN RUG", cat: "lounge", tier: "cosmetic", w: 10, h: 5, animated: false, blocks: false, flat: true },
+    { id: "cue_rack", label: "CUE RACK", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "drinks_counter", label: "DRINKS COUNTER", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "bar_stool", label: "BAR STOOL", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "billiard_table", label: "BILLIARD TABLE", cat: "lounge", tier: "cosmetic", w: 7, h: 3, animated: false, blocks: true },
+    { id: "card_table", label: "CARD TABLE", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "card_chair", label: "CARD CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "scoreboard", label: "SCOREBOARD", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "herb_rack", label: "HERB RACK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "lettuce_trough", label: "LETTUCE TROUGH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "pump_cabinet", label: "PUMP CABINET", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "grow_bed", label: "GROW BED", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "brassica_bed", label: "BRASSICA BED", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "citrus_planter", label: "CITRUS PLANTER", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "garden_bench", label: "GARDEN BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "potting_bench", label: "POTTING BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "watering_can", label: "WATERING CAN", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "filing_tower", label: "FILING TOWER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "flat_file", label: "FLAT FILE", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "filing_low", label: "FILING LOW", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "schedule_board", label: "SCHEDULE BOARD", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "binder_shelf", label: "BINDER SHELF", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "supply_cupboard", label: "SUPPLY CUPBOARD", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "crew_desk", label: "CREW DESK", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "swivel_chair", label: "SWIVEL CHAIR", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "coffee_credenza", label: "COFFEE CREDENZA", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "walnut_credenza", label: "WALNUT CREDENZA", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "display_cabinet", label: "DISPLAY CABINET", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "briefing_screen", label: "BRIEFING SCREEN", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
+    { id: "av_credenza", label: "AV CREDENZA", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
+    { id: "boardroom_table", label: "BOARDROOM TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 5, animated: false, blocks: true, surface: true, laid: true },
+    { id: "conference_chair", label: "CONFERENCE CHAIR", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "lectern", label: "LECTERN", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "patch_panel", label: "PATCH PANEL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "receiver_cabinet", label: "RECEIVER CABINET", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tape_logger", label: "TAPE LOGGER", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "tube_amp", label: "TUBE AMP", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "transmitter_console", label: "TRANSMITTER CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "wave_scope", label: "WAVE SCOPE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "plotting_table", label: "PLOTTING TABLE", cat: "screens", tier: "cosmetic", w: 5, h: 2, animated: false, blocks: true },
+    { id: "handset_pedestal", label: "HANDSET PEDESTAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "df_desk", label: "DF DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "parts_cabinet", label: "PARTS CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "case_rack", label: "CASE RACK", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "pick_shelf", label: "PICK SHELF", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "packing_bench", label: "PACKING BENCH", cat: "storage", tier: "cosmetic", w: 6, h: 2, animated: false, blocks: true },
+    { id: "pallet_jack", label: "PALLET JACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "freight_pallet", label: "FREIGHT PALLET", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "dispatch_counter", label: "DISPATCH COUNTER", cat: "storage", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    /* the conference chair's mirror, for the east side of a boardroom table (the same painted art, flipped, 2026-11-28) */
+    { id: "conference_chair_west", label: "CONFERENCE CHAIR W", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};

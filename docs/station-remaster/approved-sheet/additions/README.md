@@ -13,6 +13,11 @@ folder and given a 6 px clear margin:
 - from the target cafe, lounge, quarters, gym and workshop: mess table, reading chair, record shelf, bedside drawer,
   washstand, slim locker, study desk, crew berth, towel cubby, water cooler, plate tree, rest bench, fab bench, electronics
   bench, tool cart, and three pieces hung on the wall face: gym rack, pegboard, wall schematic
+- from the target den, library, arcade, garden, office, meeting room, comms room and stores (round 10 paintings): 64
+  pieces, from the den's wood stove, wingbacks and laid tea table to the arcade's billiard table, the garden's citrus
+  planter, the office's crew desks, the boardroom table, the plotting table and the packing bench; rugs lie flat and four
+  boards and screens hang on the wall face (schedule board, briefing screen, wave scope, scoreboard); the west-facing
+  conference chair is the east-facing one flipped
 
 ## What is here
 

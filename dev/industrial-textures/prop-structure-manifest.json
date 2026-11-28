@@ -5596,6 +5596,1436 @@
           }
         }
       }
+    },
+    "wood_stove": {
+      "label": "WOOD STOVE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wood_stove",
+          "r": 0,
+          "image": "wood_stove.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -47,
+            "width": 24,
+            "height": 59
+          }
+        }
+      }
+    },
+    "reading_shelf": {
+      "label": "READING SHELF",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "reading_shelf",
+          "r": 0,
+          "image": "reading_shelf.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.1,
+            "width": 36,
+            "height": 13.1
+          }
+        }
+      }
+    },
+    "blanket_chest": {
+      "label": "BLANKET CHEST",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "blanket_chest",
+          "r": 0,
+          "image": "blanket_chest.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.8,
+            "width": 12,
+            "height": 14.8
+          }
+        }
+      }
+    },
+    "book_cubby": {
+      "label": "BOOK CUBBY",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "book_cubby",
+          "r": 0,
+          "image": "book_cubby.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 20
+          }
+        }
+      }
+    },
+    "wingback_chair": {
+      "label": "WINGBACK CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wingback_chair",
+          "r": 0,
+          "image": "wingback_chair.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": -5.2,
+            "width": 22,
+            "height": 29.2
+          }
+        }
+      }
+    },
+    "wingback_chair_rust": {
+      "label": "WINGBACK CHAIR RUST",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wingback_chair_rust",
+          "r": 0,
+          "image": "wingback_chair_rust.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": -5.3,
+            "width": 22,
+            "height": 29.3
+          }
+        }
+      }
+    },
+    "tea_table": {
+      "label": "TEA TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tea_table",
+          "r": 0,
+          "image": "tea_table.png",
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 2,
+            "y": -6.7,
+            "width": 44,
+            "height": 30.7
+          }
+        }
+      }
+    },
+    "floral_rug": {
+      "label": "FLORAL RUG",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floral_rug",
+          "r": 0,
+          "image": "floral_rug.png",
+          "footprint": {
+            "w": 8,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.8,
+            "width": 96,
+            "height": 62.8
+          }
+        }
+      }
+    },
+    "writing_bureau": {
+      "label": "WRITING BUREAU",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "writing_bureau",
+          "r": 0,
+          "image": "writing_bureau.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -25.2,
+            "width": 24,
+            "height": 37.2
+          }
+        }
+      }
+    },
+    "card_catalogue": {
+      "label": "CARD CATALOGUE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_catalogue",
+          "r": 0,
+          "image": "card_catalogue.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.3,
+            "width": 36,
+            "height": 24.3
+          }
+        }
+      }
+    },
+    "archive_shelf": {
+      "label": "ARCHIVE SHELF",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "archive_shelf",
+          "r": 0,
+          "image": "archive_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.8,
+            "width": 12,
+            "height": 32.8
+          }
+        }
+      }
+    },
+    "library_ladder": {
+      "label": "LIBRARY LADDER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "library_ladder",
+          "r": 0,
+          "image": "library_ladder.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.7,
+            "width": 12,
+            "height": 25.7
+          }
+        }
+      }
+    },
+    "oak_bookcase": {
+      "label": "OAK BOOKCASE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "oak_bookcase",
+          "r": 0,
+          "image": "oak_bookcase.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -59.3,
+            "width": 12,
+            "height": 83.3
+          }
+        }
+      }
+    },
+    "study_table": {
+      "label": "STUDY TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "study_table",
+          "r": 0,
+          "image": "study_table.png",
+          "footprint": {
+            "w": 8,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15,
+            "width": 96,
+            "height": 39
+          }
+        }
+      }
+    },
+    "spindle_chair": {
+      "label": "SPINDLE CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "spindle_chair",
+          "r": 0,
+          "image": "spindle_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5,
+            "width": 12,
+            "height": 17
+          }
+        }
+      }
+    },
+    "green_rug": {
+      "label": "GREEN RUG",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "green_rug",
+          "r": 0,
+          "image": "green_rug.png",
+          "footprint": {
+            "w": 10,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": 5,
+            "width": 120,
+            "height": 55
+          }
+        }
+      }
+    },
+    "cue_rack": {
+      "label": "CUE RACK",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cue_rack",
+          "r": 0,
+          "image": "cue_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28,
+            "width": 12,
+            "height": 40
+          }
+        }
+      }
+    },
+    "drinks_counter": {
+      "label": "DRINKS COUNTER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drinks_counter",
+          "r": 0,
+          "image": "drinks_counter.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.3,
+            "width": 24,
+            "height": 23.3
+          }
+        }
+      }
+    },
+    "bar_stool": {
+      "label": "BAR STOOL",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "bar_stool",
+          "r": 0,
+          "image": "bar_stool.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": -6.2,
+            "width": 10,
+            "height": 18.2
+          }
+        }
+      }
+    },
+    "billiard_table": {
+      "label": "BILLIARD TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "billiard_table",
+          "r": 0,
+          "image": "billiard_table.png",
+          "footprint": {
+            "w": 7,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.4,
+            "width": 84,
+            "height": 48.4
+          }
+        }
+      }
+    },
+    "card_table": {
+      "label": "CARD TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_table",
+          "r": 0,
+          "image": "card_table.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19,
+            "width": 24,
+            "height": 31
+          }
+        }
+      }
+    },
+    "card_chair": {
+      "label": "CARD CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_chair",
+          "r": 0,
+          "image": "card_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8,
+            "width": 12,
+            "height": 20
+          }
+        }
+      }
+    },
+    "scoreboard": {
+      "label": "SCOREBOARD",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "scoreboard",
+          "r": 0,
+          "image": "scoreboard.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 4.3,
+            "width": 12,
+            "height": 7.7
+          }
+        }
+      }
+    },
+    "herb_rack": {
+      "label": "HERB RACK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "herb_rack",
+          "r": 0,
+          "image": "herb_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21.2,
+            "width": 24,
+            "height": 33.2
+          }
+        }
+      }
+    },
+    "lettuce_trough": {
+      "label": "LETTUCE TROUGH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "lettuce_trough",
+          "r": 0,
+          "image": "lettuce_trough.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.5,
+            "width": 48,
+            "height": 13.5
+          }
+        }
+      }
+    },
+    "pump_cabinet": {
+      "label": "PUMP CABINET",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pump_cabinet",
+          "r": 0,
+          "image": "pump_cabinet.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.1,
+            "width": 48,
+            "height": 36.1
+          }
+        }
+      }
+    },
+    "grow_bed": {
+      "label": "GROW BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grow_bed",
+          "r": 0,
+          "image": "grow_bed.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.5,
+            "width": 24,
+            "height": 40.5
+          }
+        }
+      }
+    },
+    "brassica_bed": {
+      "label": "BRASSICA BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "brassica_bed",
+          "r": 0,
+          "image": "brassica_bed.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.8,
+            "width": 24,
+            "height": 36.8
+          }
+        }
+      }
+    },
+    "citrus_planter": {
+      "label": "CITRUS PLANTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "citrus_planter",
+          "r": 0,
+          "image": "citrus_planter.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -26.1,
+            "width": 36,
+            "height": 50.1
+          }
+        }
+      }
+    },
+    "garden_bench": {
+      "label": "GARDEN BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "garden_bench",
+          "r": 0,
+          "image": "garden_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 1.7,
+            "width": 24,
+            "height": 10.3
+          }
+        }
+      }
+    },
+    "potting_bench": {
+      "label": "POTTING BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "potting_bench",
+          "r": 0,
+          "image": "potting_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 36,
+            "height": 32.7
+          }
+        }
+      }
+    },
+    "watering_can": {
+      "label": "WATERING CAN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "watering_can",
+          "r": 0,
+          "image": "watering_can.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 5,
+            "width": 8,
+            "height": 7
+          }
+        }
+      }
+    },
+    "filing_tower": {
+      "label": "FILING TOWER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "filing_tower",
+          "r": 0,
+          "image": "filing_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.6,
+            "width": 12,
+            "height": 26.6
+          }
+        }
+      }
+    },
+    "flat_file": {
+      "label": "FLAT FILE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "flat_file",
+          "r": 0,
+          "image": "flat_file.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.3,
+            "width": 48,
+            "height": 14.3
+          }
+        }
+      }
+    },
+    "filing_low": {
+      "label": "FILING LOW",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "filing_low",
+          "r": 0,
+          "image": "filing_low.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.3,
+            "width": 36,
+            "height": 13.3
+          }
+        }
+      }
+    },
+    "schedule_board": {
+      "label": "SCHEDULE BOARD",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "schedule_board",
+          "r": 0,
+          "image": "schedule_board.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          }
+        }
+      }
+    },
+    "binder_shelf": {
+      "label": "BINDER SHELF",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "binder_shelf",
+          "r": 0,
+          "image": "binder_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.1,
+            "width": 12,
+            "height": 26.1
+          }
+        }
+      }
+    },
+    "supply_cupboard": {
+      "label": "SUPPLY CUPBOARD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "supply_cupboard",
+          "r": 0,
+          "image": "supply_cupboard.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.5,
+            "width": 12,
+            "height": 24.5
+          }
+        }
+      }
+    },
+    "crew_desk": {
+      "label": "CREW DESK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "crew_desk",
+          "r": 0,
+          "image": "crew_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.5,
+            "width": 36,
+            "height": 25.5
+          }
+        }
+      }
+    },
+    "swivel_chair": {
+      "label": "SWIVEL CHAIR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "swivel_chair",
+          "r": 0,
+          "image": "swivel_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.1,
+            "width": 12,
+            "height": 17.1
+          }
+        }
+      }
+    },
+    "coffee_credenza": {
+      "label": "COFFEE CREDENZA",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "coffee_credenza",
+          "r": 0,
+          "image": "coffee_credenza.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.1,
+            "width": 48,
+            "height": 32.1
+          }
+        }
+      }
+    },
+    "walnut_credenza": {
+      "label": "WALNUT CREDENZA",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "walnut_credenza",
+          "r": 0,
+          "image": "walnut_credenza.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.1,
+            "width": 36,
+            "height": 13.1
+          }
+        }
+      }
+    },
+    "display_cabinet": {
+      "label": "DISPLAY CABINET",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "display_cabinet",
+          "r": 0,
+          "image": "display_cabinet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22,
+            "width": 12,
+            "height": 34
+          }
+        }
+      }
+    },
+    "briefing_screen": {
+      "label": "BRIEFING SCREEN",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "briefing_screen",
+          "r": 0,
+          "image": "briefing_screen.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.5,
+            "width": 72,
+            "height": 32.5
+          }
+        }
+      }
+    },
+    "av_credenza": {
+      "label": "AV CREDENZA",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "av_credenza",
+          "r": 0,
+          "image": "av_credenza.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -0.6,
+            "width": 72,
+            "height": 12.6
+          }
+        }
+      }
+    },
+    "boardroom_table": {
+      "label": "BOARDROOM TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "boardroom_table",
+          "r": 0,
+          "image": "boardroom_table.png",
+          "footprint": {
+            "w": 3,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.3,
+            "width": 36,
+            "height": 62.3
+          }
+        }
+      }
+    },
+    "conference_chair": {
+      "label": "CONFERENCE CHAIR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "conference_chair",
+          "r": 0,
+          "image": "conference_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.8,
+            "width": 12,
+            "height": 21.8
+          }
+        }
+      }
+    },
+    "lectern": {
+      "label": "LECTERN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "lectern",
+          "r": 0,
+          "image": "lectern.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": -22.8,
+            "width": 20,
+            "height": 34.8
+          }
+        }
+      }
+    },
+    "patch_panel": {
+      "label": "PATCH PANEL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "patch_panel",
+          "r": 0,
+          "image": "patch_panel.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.9,
+            "width": 12,
+            "height": 24.9
+          }
+        }
+      }
+    },
+    "receiver_cabinet": {
+      "label": "RECEIVER CABINET",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "receiver_cabinet",
+          "r": 0,
+          "image": "receiver_cabinet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.7,
+            "width": 12,
+            "height": 35.7
+          }
+        }
+      }
+    },
+    "tape_logger": {
+      "label": "TAPE LOGGER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tape_logger",
+          "r": 0,
+          "image": "tape_logger.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.8,
+            "width": 48,
+            "height": 13.8
+          }
+        }
+      }
+    },
+    "tube_amp": {
+      "label": "TUBE AMP",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tube_amp",
+          "r": 0,
+          "image": "tube_amp.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21.6,
+            "width": 12,
+            "height": 33.6
+          }
+        }
+      }
+    },
+    "transmitter_console": {
+      "label": "TRANSMITTER CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "transmitter_console",
+          "r": 0,
+          "image": "transmitter_console.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.1,
+            "width": 36,
+            "height": 23.1
+          }
+        }
+      }
+    },
+    "wave_scope": {
+      "label": "WAVE SCOPE",
+      "family": "screens",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "wave_scope",
+          "r": 0,
+          "image": "wave_scope.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.4,
+            "width": 36,
+            "height": 11.6
+          }
+        }
+      }
+    },
+    "plotting_table": {
+      "label": "PLOTTING TABLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plotting_table",
+          "r": 0,
+          "image": "plotting_table.png",
+          "footprint": {
+            "w": 5,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.3,
+            "width": 60,
+            "height": 27.3
+          }
+        }
+      }
+    },
+    "handset_pedestal": {
+      "label": "HANDSET PEDESTAL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "handset_pedestal",
+          "r": 0,
+          "image": "handset_pedestal.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.4,
+            "width": 12,
+            "height": 25.4
+          }
+        }
+      }
+    },
+    "df_desk": {
+      "label": "DF DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "df_desk",
+          "r": 0,
+          "image": "df_desk.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -25.7,
+            "width": 48,
+            "height": 37.7
+          }
+        }
+      }
+    },
+    "parts_cabinet": {
+      "label": "PARTS CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "parts_cabinet",
+          "r": 0,
+          "image": "parts_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.5,
+            "width": 24,
+            "height": 22.5
+          }
+        }
+      }
+    },
+    "case_rack": {
+      "label": "CASE RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "case_rack",
+          "r": 0,
+          "image": "case_rack.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -27.3,
+            "width": 36,
+            "height": 39.3
+          }
+        }
+      }
+    },
+    "pick_shelf": {
+      "label": "PICK SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pick_shelf",
+          "r": 0,
+          "image": "pick_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.7,
+            "width": 12,
+            "height": 37.7
+          }
+        }
+      }
+    },
+    "packing_bench": {
+      "label": "PACKING BENCH",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "packing_bench",
+          "r": 0,
+          "image": "packing_bench.png",
+          "footprint": {
+            "w": 6,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.2,
+            "width": 72,
+            "height": 43.2
+          }
+        }
+      }
+    },
+    "pallet_jack": {
+      "label": "PALLET JACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pallet_jack",
+          "r": 0,
+          "image": "pallet_jack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.6,
+            "width": 24,
+            "height": 32.6
+          }
+        }
+      }
+    },
+    "freight_pallet": {
+      "label": "FREIGHT PALLET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "freight_pallet",
+          "r": 0,
+          "image": "freight_pallet.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.7,
+            "width": 24,
+            "height": 27.7
+          }
+        }
+      }
+    },
+    "dispatch_counter": {
+      "label": "DISPATCH COUNTER",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dispatch_counter",
+          "r": 0,
+          "image": "dispatch_counter.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 48,
+            "height": 32.7
+          }
+        }
+      }
+    },
+    "conference_chair_west": {
+      "label": "CONFERENCE CHAIR W",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "conference_chair_west",
+          "r": 0,
+          "image": "conference_chair_west.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.8,
+            "width": 12,
+            "height": 21.8
+          }
+        }
+      }
     }
   }
 }
