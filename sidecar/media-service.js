@@ -25,8 +25,9 @@ const STT_OPENAI_MODEL = 'whisper-1';
 const STT_MISTRAL_MODEL = 'voxtral-mini-latest';
 const STT_TOGETHER_MODEL = 'openai/whisper-large-v3';
 const STT_GAP_WHISPER = [['mistral', STT_MISTRAL_MODEL], ['together', STT_TOGETHER_MODEL]];
-// Gemini documents these audio types and not WebM, so a WebM recording is never sent there to fail.
-const GEMINI_STT_MIME = { wav: 'audio/wav', mp3: 'audio/mp3', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac', m4a: 'audio/mp4', mp4: 'audio/mp4' };
+// Gemini documents these audio types and not WebM, so a WebM recording is never sent there to fail. mpeg: an MP3
+// under its registered name (a clip labelled audio/mpeg reaches the ladder as 'mpeg'), which was refused here unsent.
+const GEMINI_STT_MIME = { wav: 'audio/wav', mp3: 'audio/mp3', mpeg: 'audio/mp3', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac', m4a: 'audio/mp4', mp4: 'audio/mp4' };
 /* A GEMINI 2xx THAT IS NOT A TRANSCRIPT (0.15.5 audit). generateContent answers 200 when it blocks the audio (no
    candidate and a promptFeedback.blockReason, or a candidate ended for SAFETY and the like) and when it stops at its
    output limit (finishReason MAX_TOKENS, with the words so far). Read as a transcript, a blocked voice note was a mic

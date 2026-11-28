@@ -8,7 +8,10 @@
    The rule: only a candidate that finished (STOP), or names no finish reason, is a transcript; with no words it is a
    clip with no speech. A block or a cut-off answer FAILS that model's attempt with Gemini's own reason, like any other
    failure of the leg: the next model is asked, and when none answers the reason and the typed outcome say what Gemini did.
-   Which providers are asked, and in what order, does not change. */
+   Which providers are asked, and in what order, does not change.
+
+   Also here: an MP3 under its registered name. A clip labelled audio/mpeg reaches the ladder as 'mpeg', which the leg
+   refused unsent ("gemini: cannot take mpeg audio") although it transcribes the same bytes as audio/mp3. */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('node:fs');
@@ -148,6 +151,50 @@ async function route(svc, type) {
     A.eq(asked(calls), [both[0]], name + ': in one request');
     const out = await route(svc);
     A.eq([out.status, out.body, 'reason' in out.body], [200, { text }, false], name + ': /api/stt answers the words and no reason');
+  }
+
+  // ---- an MP3 under its registered name: audio/mpeg is MP3 to the Gemini leg (0.15.5 audit) ----
+  // A raw MP3 labelled audio/mpeg reaches the ladder as 'mpeg'. The Gemini leg knew only 'mp3': it refused the clip
+  // here, sent nothing, and /api/stt said "gemini: cannot take mpeg audio" for bytes it transcribes as audio/mp3.
+  const heard = () => ok(said('the quick brown fox', 'STOP'));
+  const inline = call => JSON.parse(call.body).contents[0].parts[0].inline_data;
+  {
+    const calls = [];
+    const svc = await service(calls, GEMINI, heard);
+    const r = await svc.transcribeAudioBuffer(clip, 'mpeg');
+    A.eq([r.ok, r.text], [true, 'the quick brown fox'], 'an mpeg clip is transcribed by Gemini (was "gemini: cannot take mpeg audio"; got ' + JSON.stringify(r.reason) + ')');
+    A.eq(asked(calls), [both[0]], 'it is sent to Gemini, once');
+    A.eq(calls.length && inline(calls[0]), { mime_type: 'audio/mp3', data: clip.toString('base64') }, 'as audio/mp3, with the clip\'s own bytes');
+  }
+  {
+    // the route: the same bytes under audio/mp3, audio/mpeg, audio/x-mpeg and a JSON body naming mpeg send the same request
+    const sent = {};
+    for (const [label, req] of [
+      ['audio/mp3', { headers: { 'content-type': 'audio/mp3' }, __body: clip }],
+      ['audio/mpeg', { headers: { 'content-type': 'audio/mpeg' }, __body: clip }],
+      ['audio/x-mpeg', { headers: { 'content-type': 'audio/x-mpeg' }, __body: clip }],
+      ['a JSON body with format "mpeg"', { headers: { 'content-type': 'application/json' }, __body: Buffer.from(JSON.stringify({ audio: clip.toString('base64'), format: 'mpeg' })) }]
+    ]) {
+      const calls = [];
+      const svc = await service(calls, GEMINI, heard);
+      const out = {};
+      await svc.handleStt(req, { headersSent: false, writeHead(status) { out.status = status; this.headersSent = true; }, end(v) { out.body = JSON.parse(String(v || '{}')); } });
+      A.eq([out.status, out.body], [200, { text: 'the quick brown fox' }], '/api/stt, ' + label + ': the words, and no reason (got ' + JSON.stringify(out.body) + ')');
+      sent[label] = calls.map(c => c.url + ' ' + c.body);
+      A.eq(sent[label].length, 1, '/api/stt, ' + label + ': one request to Gemini');
+      A.eq(sent[label], sent['audio/mp3'], '/api/stt, ' + label + ': the very request an audio/mp3 label sends');
+    }
+  }
+  {
+    // the legs before Gemini are asked first, as before, and a format Gemini does not take is still refused unsent
+    const calls = [];
+    const svc = await service(calls, { groq: 'groq-key', gemini: 'gemini-key' }, u => (/groq/.test(u) ? { ok: false, status: 429, text: async () => 'slow down' } : heard()));
+    const r = await svc.transcribeAudioBuffer(clip, 'mpeg');
+    A.eq([r.ok, asked(calls).map(a => a.split(' ')[0])], [true, ['groq.invalid', 'gemini.invalid']], 'mpeg beside a Groq key: Groq first, then Gemini');
+    const none = [];
+    const only = await service(none, GEMINI, heard);
+    const w = await only.transcribeAudioBuffer(Buffer.from('webm-bytes'), 'webm');
+    A.eq([w.ok, w.reason, none.length], [false, 'gemini: cannot take webm audio', 0], 'a WebM clip is still refused here, with nothing sent');
   }
 
   for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* temp dir */ } }
