@@ -331,6 +331,7 @@ test/shell-wrapper-quoting.test.js
 test/shell-command-resolution.test.js
 test/shell-ordinary-corpus.test.js
 test/shell-posix-one-line.test.js
+test/shell-posix-cd-options.test.js
 test/procledger.test.js
 test/inputguard.test.js
 test/timeout.test.js

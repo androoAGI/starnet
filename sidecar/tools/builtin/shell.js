@@ -1873,12 +1873,13 @@
        - `(cd X ...)`: the move ends with the subshell. Inside it the shell is in X; the folder outside (st.outer) comes back
          at the closing parenthesis.
      Both come back as candidates BESIDE the moved one, never instead of it, so a later command is judged from every folder
-     it could run in, as before. */
-  function moveToPosix(st, target, opts, andThen, subshell) {
+     it could run in, as before. unsure: this `cd` may fail though its folder is there (an option only bash has), so it is
+     read as a `cd` into a folder that is not there yet: sure while its `&&` chain lasts, both folders otherwise. */
+  function moveToPosix(st, target, opts, andThen, subshell, unsure) {
     const P = opts.pathMod, fs = opts.fs, was = st.cwds;
     if (!was) return;
     const next = [];
-    let there = true;
+    let there = unsure !== true;
     for (const c of was) {
       const to = P.resolve(c, target);
       if (/^[\\/]{2}/.test(to)) { st.cwds = null; st.why = 'a network folder is never read'; return; }
@@ -1951,12 +1952,28 @@
       if (posixRun) while (tokens[k + 1] && /^\(+$/.test(String(tokens[k].value))) k++;
       const first = String(tokens[k].value), verb = exeName(first).replace(/^[({]+/, '');
       if (verb === 'cd' || verb === 'pushd') {
-        const arg = tokens[k + 1] ? String(tokens[k + 1].value).replace(/\)+$/, '') : '';
+        /* `cd` WITH OPTIONS, READ AS THE SHELL READS IT (the second 0.15.5 audit, 2026-11-28). A `cd`'s options (-L, -P, -e,
+           -@, alone or combined as in -LP) come before the folder and `--` ends them: the folder is the first word after
+           them. The option was read as the folder, so `cd -- src && git -C .. status` was judged from the folder the line had
+           left (refused; v0.15.4 ran it) and `cd -P /tmp && ls` was not seen to leave. Only on a POSIX run, only for `cd`, and
+           only when a folder follows the options: `cd -P` by itself, `cd -- -`, a redirection in that place and every other
+           word that starts with - are read as before. -e and -@ are a newer bash's own (dash, and the bash 3.2 that is
+           /bin/sh on a Mac, refuse them and stay where they stood), so a `cd` that carries one is sure only while its `&&`
+           chain lasts (unsure). */
+        let at = k + 1, unsure = false;
+        if (posixRun && verb === 'cd') {
+          let j = at, bashOnly = false;
+          while (tokens[j] && /^-[LPe@]+$/.test(String(tokens[j].value))) { if (/[e@]/.test(String(tokens[j].value))) bashOnly = true; j++; }
+          if (tokens[j] && String(tokens[j].value) === '--') j++;
+          const folder = tokens[j] ? String(tokens[j].value).replace(/\)+$/, '') : '';
+          if (j > at && folder && folder !== '-' && !/^(?:\d*|&)[<>]/.test(String(tokens[j].raw))) { at = j; unsure = bashOnly; }
+        }
+        const arg = tokens[at] ? String(tokens[at].value).replace(/\)+$/, '') : '';
         if (verb === 'pushd') st.stack.push(st.cwds && st.cwds.slice());
-        if (!arg || arg === '-' || /[$`*?~\[\]{}]/.test(String(tokens[k + 1].raw))) loseFolder(st, head);
+        if (!arg || arg === '-' || /[$`*?~\[\]{}]/.test(String(tokens[at].raw))) loseFolder(st, head);
         // (a target that starts with - is an option, so the word read here is not where the shell goes: both folders, as before)
-        else if (posixRun && head.conditional !== true && first[0] !== '{' && arg[0] !== '-') moveToPosix(st, arg, opts, head.andThen === true, k > 0 || first[0] === '(');
-        else moveTo(st, arg, opts, conditional);
+        else if (posixRun && head.conditional !== true && first[0] !== '{' && arg[0] !== '-') moveToPosix(st, arg, opts, head.andThen === true, k > 0 || first[0] === '(', unsure);
+        else moveTo(st, arg, opts, conditional || unsure);
       } else if (verb === 'popd') { if (st.stack.length) st.cwds = st.stack.pop(); }
       /* WHERE THE NARROWING ENDS (moveToPosix). The folders set aside come back as candidates for the commands after this one:
          the ones a failed `cd` would have left the shell in, once the `&&` chain it heads is over; and the ones outside a
