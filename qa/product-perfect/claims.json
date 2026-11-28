@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a310438fd5e4879215fa9f60e21cbc20a2b16ee2",
+    "sourceCommit": "f09468593cea67d3394ce1c88b3c44b7795e8a03",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -923,8 +923,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 826327,
-        "sha256": "0765a9768881f39e800549f52dafd8fbb8fdefc02858dfa7c7bc7ad3a0eee5b0"
+        "bytes": 826339,
+        "sha256": "9aca2bb9e301ac93c24acb41ec3de38f25bbc78418b246a77a046321028edc72"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 103603,
-        "sha256": "067b37d196b2e11505fed9b88d4026e1bc1c7c96e9d95a911ae93e3f48d0c779"
+        "bytes": 105137,
+        "sha256": "1a076e5f6f4c7c1f7ff1cbc9e7bc88497aa133f97cdc2a991f60cad7091ed147"
       },
       {
         "path": "frontend/app/stationquests.js",
@@ -1558,8 +1558,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 980430,
-        "sha256": "5d32703503338bc6661b81b14a4f77dd3664af287fb1a1a5a3031555cf957c8f"
+        "bytes": 980902,
+        "sha256": "0a7b78b5b154dd1230b7cf36daf1010fdc12ac8bafda24e1b5944b832757bdf7"
       },
       {
         "path": "frontend/app/worldlab.js",
