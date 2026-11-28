@@ -12954,16 +12954,32 @@ let questRefreshState = (() => { try { const o = loadResilient(QUESTREFRESH_FILE
 function persistQuestRefresh() { try { saveResilient(QUESTREFRESH_FILE, { v: 1, state: questRefreshState }); } catch (e) { console.warn('[questrefresh] persist failed:', (e && e.message) || e); } }
 function questRefreshNote(entry) { questRefreshState = QuestRefresh.note(questRefreshState, entry, { now: Date.now() }); persistQuestRefresh(); }
 function questActionable(q) { return q.status === 'open' && (!q.disposition || (q.disposition.type === 'later' && q.disposition.snoozeUntil != null && q.disposition.snoozeUntil <= Date.now())); }
-function questProgressContext() { return QuestRefresh.progressContext(journeyStore.read(), questStore.list(), commanderGoals.get()); }
+/* THE GOAL A REFRESH PLANS FOR (audit 11-28): the goal path, unless the Commander has since TYPED a different goal over that
+   path (CHANGE MY GOAL: QuestRefresh.statedGoal). Then the path is set aside for planning: their words are the direction,
+   its quests are not filed under the path's step, and the path's goal never comes back as the north star. */
+function questPlanGoal() { const arc = commanderGoals.get(); return (arc && QuestRefresh.statedGoal(questRefreshState, arc)) ? null : arc; }
+function questProgressContext() { return QuestRefresh.progressContext(journeyStore.read(), questStore.list(), questPlanGoal()); }
+/* WHAT A PLANNING PASS IS BOUND TO (audit 11-28): the goal it plans for and that goal's step, and, where no goal path leads,
+   the goal in the Commander's own words. The check used to read the path alone, so a goal typed in the quest log could
+   change under a pass in flight unnoticed: the station showed the new goal beside a quest just minted for the old one. */
+function questDirectionKey() {
+  const goal = questPlanGoal();
+  const said = goal ? null : QuestRefresh.statedGoal(questRefreshState, null);
+  return QuestRefresh.goalBinding(goal) + (said ? '\n' + said.text : '');
+}
 function questContextKey() {
   const quests = questStore.list();
   const context = { goal: commanderGoals.get(), progress: questProgressContext(),
     resolved: quests.filter(q => q.status !== 'open').map(q => [q.id, q.status]),
     deferred: quests.filter(q => q.disposition).map(q => [q.id, questActionable(q)]) };
+  // a goal the Commander TYPED is part of the context, so the next automatic look plans for a change of it (an overtaken
+  // pass is thrown away, above). Added only when there is one: every other station's key is the same as before.
+  const said = questPlanGoal() ? null : QuestRefresh.statedGoal(questRefreshState, null);
+  if (said && said.groundedIn === QuestRefresh.STATED_GROUNDING) context.said = said.text;
   return crypto.createHash('sha256').update(JSON.stringify(context)).digest('hex');
 }
-function questRefreshOpenCount() { try { const goalId = (commanderGoals.get() || {}).id || null; return questStore.list().filter(q => questActionable(q) && (q.goalId || null) === goalId).length; } catch (_) { return 0; } }
-async function mintQuestRecommendations(quests, why, capturedGoal = commanderGoals.get()) {
+function questRefreshOpenCount() { try { const goalId = (questPlanGoal() || {}).id || null; return questStore.list().filter(q => questActionable(q) && (q.goalId || null) === goalId).length; } catch (_) { return 0; } }
+async function mintQuestRecommendations(quests, why, capturedGoal = questPlanGoal(), direction = questDirectionKey()) {
   const declinedIdx = buildDeclinedIndex(null); let minted = 0;
   const activeGoal = capturedGoal;
   /* OUTCOME LEARNING (2026-08-30): the `success` feature was a hardcoded guess (0.8 / 0.55) since the ranker
@@ -12986,7 +13002,7 @@ async function mintQuestRecommendations(quests, why, capturedGoal = commanderGoa
       risk: 0.1, interruption: q.contract && q.contract.type === 'attest' ? 0.35 : 0, duplicate: 0 }
   })), personalizationStore.read().enabled ? recommendationLedger.summary() : null);
   for (const rankedQ of ranked) {
-    if (QuestRefresh.goalBinding(activeGoal) !== QuestRefresh.goalBinding(commanderGoals.get())) {
+    if (direction !== questDirectionKey()) {
       questRefreshNote({ outcome: 'skipped', reason: 'goal or next milestone changed during planning — refresh will use the new direction' });
       break;
     }
@@ -13112,8 +13128,8 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
   try {
-    const capturedGoal = commanderGoals.get();
-    const capturedGoalBinding = QuestRefresh.goalBinding(capturedGoal);
+    const capturedGoal = questPlanGoal();
+    const capturedGoalBinding = questDirectionKey();
     const pack = nightshiftContextPack();
     const refreshStamp = draftStamp(pack), refreshAdmitted = () => forgetRegistry.admit(refreshStamp);   // the sessions this pass's prompt quotes: what it writes carries the stamp, and a delete since refuses it
     const activityBlock = (pack.activityLines || []).slice(0, 10).map(a => '• ' + a).join('\n');
@@ -13145,7 +13161,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)).slice(0, 5);
     // the goal note and the dossier are Commander-authored stored text: scrubbed (prompt-scrub), and the directive and
     // the grounding veto below read these same strings
-    const goalNote = commanderGoals.note();
+    const goalNote = capturedGoal ? commanderGoals.note() : '';   // a path the Commander typed a new goal over is not this pass's ACTIVE GOAL
     // V3 §6: a dossier the shared readiness gate has JUDGED not-ready (a synced verdict with ok:false —
     // e.g. a blitzed onboarding whose only beliefs are seeds) is INADMISSIBLE as quest evidence: it neither
     // satisfies hasEvidence nor reaches the directive. A save with NO verdict (server-only boot, legacy
@@ -13210,11 +13226,14 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const out = await spend.stream(provider, req, cost);
     if (!refreshAdmitted()) { questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'a session this pass read was deleted while it planned' }); return; }
 
-    if (capturedGoalBinding !== QuestRefresh.goalBinding(commanderGoals.get())) {
+    if (capturedGoalBinding !== questDirectionKey()) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', reason: 'goal or next milestone changed during planning — refresh will use the new direction' });
       return;
     }
-    const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress)].filter(Boolean).join('\n');
+    // THE GOAL IN THE COMMANDER'S OWN WORDS IS EVIDENCE TOO (audit 11-28): with no goal path the directive shows the planner
+    // that goal ("THE COMMANDER'S GOAL"), so a quest citing it is grounded. Left out, a new station's first quest was rejected.
+    const saidGoal = (!evidenceCtx.goalNote && evidenceCtx.northStar && evidenceCtx.northStar.source === 'goal') ? String(evidenceCtx.northStar.text || '') : '';
+    const grounding = [evidenceCtx.goalNote, dossierBlock, activityBlock, interestsBlock, JSON.stringify(evidenceCtx.progress), saidGoal].filter(Boolean).join('\n');
     // dedupe against the titles the model was SHOWN (scrubbed) as well as the stored ones: more dedupe is never less safe
     const shownTitles = evidenceCtx.openQuests.concat(evidenceCtx.completedQuests).map(q => q.title);
     const stagedTitles = QuestRefresh.pendingQuests(questRefreshState).map(q => q.title);   // a staged suggestion is already on offer
@@ -13250,7 +13269,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
       questRefreshNote({ ...refreshStamp, outcome: 'staged', reason: 'quests wait for the Commander to confirm the inferred north star', title: parsed.quests[0].title });
       return;
     }
-    await mintQuestRecommendations(parsed.quests.map(q => Object.assign({}, q, refreshStamp)), why, capturedGoal);
+    await mintQuestRecommendations(parsed.quests.map(q => Object.assign({}, q, refreshStamp)), why, capturedGoal, capturedGoalBinding);
   } catch (e) {
     try { questRefreshNote({ outcome: 'error', reason: (e && e.message) || 'quest refresh cycle failed' }); } catch (_) {}
   } finally {
@@ -21647,7 +21666,7 @@ async function handleQuestsRefreshGoal(req, res) {
   const guess = before.proposedNorthStar;
   const sameAsGuess = !!(guess && QuestRefresh._internals.norm(guess.text) === QuestRefresh._internals.norm(text));
   if (guess && !sameAsGuess) questRefreshState = QuestRefresh.declineNorthStar(questRefreshState, { now: Date.now() });
-  questRefreshState = QuestRefresh.setCommanderGoal(questRefreshState, text, { now: Date.now() });
+  questRefreshState = QuestRefresh.setCommanderGoal(questRefreshState, text, { now: Date.now(), arc: commanderGoals.get() });   // typed over a goal path: it outranks that path from here on
   persistQuestRefresh();
   if (guess) {
     const decided = await recommendationLedger.verdictTarget('northstar', 'pending', sameAsGuess ? 'completed' : 'declined', sameAsGuess ? 'completed' : 'wrong_thing', Date.now()).catch(swallow('recledger.verdict', null));

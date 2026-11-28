@@ -11380,23 +11380,34 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      (GoalStore.acceptMilestone → launchDirective). It sends once, only into the quest's brand-new session and
      only when COMMS is free; a return visit, a busy COMMS, or a quest the Commander performs (commander /
      together → "HELP ME PREPARE") keeps the prefill-and-edit path, so nothing is ever sent twice or behind their back. */
+  /* THE SESSION OF THIS QUEST AND THIS AGENT (release audit 2026-11-28). The session used to be found by its displayed title
+     alone: a kept session of the same title that belonged to ANOTHER agent took the hand-off (agent one ran agent two's
+     quest, with agent two's quest id), and two quests whose titles agree in their first 80 characters shared one session.
+     A session made here now stores its quest's id (Workstreams questId) and is found by that id and its agent. A quest
+     HANDED to an agent opens only such a session. An ask that is only prepared (HELP ME PREPARE, an idea, a review) may
+     still return to a same-titled session of that agent that belongs to no other quest. And nothing is sent or prepared
+     unless COMMS really moved to that session. */
   function questSessionTitle(q) { return ('quest: ' + String((q && q.title) || 'a quest')).slice(0, 80); }
   function questOpenSession(q) {
     const w = WS();
     if (!q || !w || !w.create) return false;
     const title = questSessionTitle(q);
-    const existing = (w.list ? w.list() : []).find(s => s && !s.archived && s.title === title);
+    // a ledger quest names the agent that minted it — its session binds to THAT agent; kinds that carry
+    // no agent (station work, builds) fall to the hero, same as the away-workshop queue path.
+    const boundAgent = (q.agentId && String(q.agentId)) || (heroAgent() && heroAgent().id) || 'agent';
+    const qid = q.id != null ? String(q.id) : '';
+    const handed = q.kind === 'ledger' && q.executionMode === 'agent';
+    const existing = (w.list ? w.list() : []).find(s => s && !s.archived && String(s.agentId || 'agent') === boundAgent
+      && (s.questId ? s.questId === qid : (!handed && s.title === title)));
     let sid = existing ? existing.id : null;
     if (!sid) {
-      // a ledger quest names the agent that minted it — its session binds to THAT agent; kinds that carry
-      // no agent (station work, builds) fall to the hero, same as the away-workshop queue path.
-      const boundAgent = (q.agentId && String(q.agentId)) || (heroAgent() && heroAgent().id) || 'agent';
-      const made = w.create(title, { activate: false, agentId: boundAgent });
+      const made = w.create(title, { activate: false, agentId: boundAgent, questId: qid || undefined });
       sid = made && made.id;
       if (sid) persistWS();
     }
     if (!sid) return false;
     if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(sid);
+    if (w.activeId && w.activeId() !== sid) return false;
     // The ask names the quest and the honest completion condition, so the agent starts on the real objective
     // rather than a title fragment.
     if (typeof Chat !== 'undefined') {
@@ -11406,13 +11417,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + (cw ? '\n\nIt counts as done when: ' + cw : '');
       // quest plan Phase 4: a ledger quest handed to its agent always starts (a re-hand after a stalled run is the retry),
       // and the run carries the quest id so the sidecar binds it — the run's end settles the quest, not a guess here.
-      const handed = q.kind === 'ledger' && q.executionMode === 'agent';
       const startsWork = (!existing || handed) && q.executionMode === 'agent' && Chat.send && !(Chat.isBusy && Chat.isBusy());
       if (startsWork) {
         Chat.send(ask, handed ? { questId: q.id } : undefined);
         notify('Quest started — the work is running in its own session.', 'good');
       } else if (Chat.prefill) {
-        Chat.prefill(ask + '\n\n');
+        // a handed quest that is only prepared (COMMS is busy) keeps its quest: sent later from this session, its run is bound too
+        Chat.prefill(ask + '\n\n', handed ? { questId: q.id } : undefined);
         notify('Conversation prepared. Edit and send it when you are ready.', 'good');
       }
     }
@@ -12338,10 +12349,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       })())
       + pane('progress', 'q-journal-progress', () => systemsHtml() + journeyHtml() + stationPrestigeHtml() + milestonesHtml)
       + pane('completed', 'q-journal-history', () => {
-        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own fold below (moved, never dropped).
-        const won = done.filter(categories[0][2]), setup = done.filter(q => !categories[0][2](q));
+        // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own folds below (moved, never dropped).
+        // Each fold is named as its open list is (audit 11-28: finished About you quests sat under "Station setup done").
+        const won = done.filter(categories[0][2]), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
+        const doneFold = (label, rows) => rows.length ? '<details class="q-setup-done"><summary>' + label + ' (' + rows.length + ')</summary><div class="gx-tros q-grid q-done">' + rows.map(tro).join('') + '</div></details>' : '';
         return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
-          + (setup.length ? '<details class="q-setup-done"><summary>Station setup done (' + setup.length + ')</summary><div class="gx-tros q-grid q-done">' + setup.map(tro).join('') + '</div></details>' : '')
+          + doneFold('Station setup done', setup) + doneFold('About you done', about)
           + journeyChaptersHtml();
       })
       + '</div>';

@@ -406,6 +406,7 @@ test/questinject.test.js
 test/quests-tool.test.js
 test/questsweeps.test.js
 test/questrefresh.test.js
+test/questrefresh-direction.test.js
 test/threads-store.test.js
 test/threadmine.test.js
 test/declinedindex.test.js
@@ -954,6 +955,7 @@ test/declutter-recovery.test.js
 test/notifications-useful.test.js
 test/bell-settles.test.js
 test/quest-log-window.test.js
+test/quest-handoff.test.js
 test/window-render.ratchet.test.js
 test/world-idle-renderer.test.js
 test/personas-fun-five.test.js

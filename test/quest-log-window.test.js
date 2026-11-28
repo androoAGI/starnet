@@ -99,7 +99,9 @@ A.ok(/the station had nothing it could honestly ground/.test(station), 'a reject
 /* ---- 3. a quest starts in its own session ---- */
 const stationFns = station.slice(station.indexOf('function questGoDest'), station.indexOf('function buildQuests'));
 A.ok(/return 'session'/.test(station) && !/GO ▸ task board/.test(station), 'work/ledger quests route to their OWN session — the TASK BOARD misroute is dead');
-A.ok(/function questOpenSession/.test(station) && /\.find\(s => s && !s\.archived && s\.title === title\)/.test(station), 'START QUEST is idempotent by title (a second click returns to the same conversation)');
+// release audit 2026-11-28: a title alone picked another agent's (or another quest's) session; executed in test/quest-handoff.test.js
+A.ok(/function questOpenSession/.test(station) && /\.find\(s => s && !s\.archived && String\(s\.agentId \|\| 'agent'\) === boundAgent\s*\n\s*&& \(s\.questId \? s\.questId === qid : \(!handed && s\.title === title\)\)\)/.test(station),
+  'START QUEST is idempotent (a second click returns to the same conversation): the session of THAT quest and THAT agent by its stored quest id; a title alone only for an ask that is prepared, never sent, and belongs to no other quest');
 A.ok(/Chat\.prefill\(/.test(station.slice(station.indexOf('function questOpenSession'), station.indexOf('function questSessionTitle') + 4000)), 'a quest the Commander performs, a revisit, or a busy COMMS keeps the PREFILL path');
 { const qos = station.slice(station.indexOf('function questOpenSession'), station.indexOf('function questOpenSession') + 3000);
   A.ok(/const startsWork = \(!existing \|\| handed\) && q\.executionMode === 'agent' && Chat\.send && !\(Chat\.isBusy && Chat\.isBusy\(\)\)/.test(qos), 'START QUEST sends only for an AGENT quest, only into its brand-new session (or a ledger quest handed again), only when COMMS is free');
@@ -291,6 +293,15 @@ A.ok(rendered.includes('id="q-view-completed"'), 'completed quests remain access
 buttons['[data-quest-view]'][4].click();
 A.ok(/q-setup-done[^]*Station setup done \(1\)[^]*Recruit a specialist/.test(rendered), 'Phase 6: finished setup keeps its own TROPHIES fold, moved not dropped');
 A.ok(rendered.includes('No trophies yet'), 'no goal step done yet reads honestly');
+// release audit 2026-11-28: a finished ABOUT YOU quest is not station setup. It was filed under "Station setup done";
+// it keeps its own fold, named as the open list names it.
+questRows[1].status = 'done';
+ctx.buildQuests(body);
+{ const fold = label => { const at = rendered.indexOf('<summary>' + label); return at < 0 ? '' : rendered.slice(at, rendered.indexOf('</details>', at)); };
+  A.ok(/^<summary>Station setup done \(1\)<\/summary>/.test(fold('Station setup done')) && fold('Station setup done').includes('Recruit a specialist') && !fold('Station setup done').includes('Your &lt;tools&gt;'),
+    'the setup fold holds finished station setup only, and counts only that');
+  A.ok(/^<summary>About you done \(1\)<\/summary>/.test(fold('About you done')) && fold('About you done').includes('Your &lt;tools&gt;') && !fold('About you done').includes('Recruit a specialist'),
+    'a finished About you quest sits in its own fold, moved not dropped'); }
 buttons['[data-quest-view]'][1].click();
 delete body.dataset.questCategory;
 questRows = [];
