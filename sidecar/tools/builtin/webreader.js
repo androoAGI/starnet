@@ -42,7 +42,7 @@
   const TEXT_MAX = 12000;
   const Challenge = req('./browserchallenge.js');
   const { looksChallenged, looksBlockedText, CHALLENGE_TITLES } = Challenge;
-  const Quality = req('./searchquality.js');   // an ad is never a result; an off-topic engine is a dry engine (11-20)
+  const Quality = req('./searchquality.js');   // an ad is never a result; an on-topic engine is preferred, no row is dropped for topic (11-20, 11-27)
   const AD_RE = 'new RegExp(' + JSON.stringify(Quality.AD_URL_SOURCE) + ", 'i')";   // the same test, inside the page
 
   // In-page result extractors. DOM queries, not regex-over-HTML: the browser already parsed the page,
@@ -80,7 +80,10 @@
      ORDER IS NOT TRUST (live-found 2026-11-20): headless Bing geolocates the machine and can ignore the place in
      the query (a PC read as Mexico City got hymn lyrics, then WhatsApp threads, for "plumbers Manchester book
      online"). So "first non-empty wins" is now "first ON-TOPIC wins": search() runs every engine's rows through
-     searchquality.judgeRelevance, and an engine whose rows barely mention the query counts as dry. */
+     searchquality.judgeRelevance, and an engine whose rows barely mention the query is passed over for the next.
+     PASSED OVER IS NOT THROWN AWAY (release hunt 2026-11-27): when no engine clears the bar, the one with the best
+     on-topic share answers with every row it returned. The judge matches words; it cannot tell a wrong answer from
+     a corrected typo or a page in another language, so it never removes a row. */
   const EXTRACT_DDG_MAIN = `(() => {
     const out = [];
     for (const row of document.querySelectorAll('[data-testid="result"], article[data-nrn]')) {
@@ -212,10 +215,12 @@
       });
     }
 
-    /* search(query, { signal, onLaunched }) -> { engine, results:[{title,url,snippet}], offTopic?:[engineId] } — results:[]
-       when every engine is dry. Engines are tried in order inside ONE queue slot; the first ON-TOPIC one wins (ads
-       dropped, then searchquality.judgeRelevance). When no engine passes, the engine with the most on-topic rows
-       answers with ONLY those rows (offTopic names the engines passed over); none at all -> results:[] + offTopic. onLaunched() fires once the
+    /* search(query, { signal, onLaunched }) -> { engine, results:[{title,url,snippet}], offTopic?:[engineId], loose?:true }
+       — results:[] only when every engine is dry (no rows, or ads alone). Engines are tried in order inside ONE queue
+       slot; the first ON-TOPIC one wins (ads dropped, then searchquality.judgeRelevance; offTopic names the engines
+       passed over). When no engine passes, the engine with the best on-topic share answers with ALL its rows, an
+       equal share keeping the earlier engine, and the answer is marked loose:true so web_search can say so. A row is
+       never dropped for topic: an engine that returned rows always has them returned. onLaunched() fires once the
        browser has STARTED — at once for a warm one, else when its first page answers (a slow page counts: the browser
        is up) — so a caller can bound the start without ever cutting short a healthy browser's reading (review 10-14). */
     function search(query, opts) {
@@ -238,8 +243,8 @@
         // deliberately NOT unref'd: an operational wait must hold the event loop open (an unref'd
         // timer here let the whole test process drain and exit mid-poll); only the IDLE timer unrefs
         const sleepMs = (ms) => new Promise(res => setTimeout(res, ms));
-        const offTopic = [];                     // engines that answered, but not about this query
-        let best = { engine: '', rows: [] };     // the most on-topic rows any of them had
+        const offTopic = [];                     // engines that answered, but below the on-topic bar
+        let best = null;                         // of those, the best on-topic share: { engine, rows (all of them), share }
         for (const eng of ENGINES) {
           if (signal && signal.aborted) break;
           try {
@@ -263,7 +268,8 @@
               const verdict = Quality.judgeRelevance(query, rows);
               if (verdict.pass) { armIdle(); return offTopic.length ? { engine: eng.id, results: rows.slice(0, RESULTS_MAX), offTopic } : { engine: eng.id, results: rows.slice(0, RESULTS_MAX) }; }
               offTopic.push(eng.id);
-              if (verdict.onTopic.length > best.rows.length) best = { engine: eng.id, rows: verdict.onTopic };
+              // strictly better only: on an equal share the earlier engine keeps the answer, as v0.15.4 chose it
+              if (!best || verdict.share > best.share) best = { engine: eng.id, rows, share: verdict.share };
             }
           } catch (e) {
             // the browser itself could not start: the next engine would only relaunch it — stop, and say so
@@ -271,6 +277,8 @@
             if (lf) {
               launchDown = { at: clock(), reason: lf };
               teardown(); armIdle();
+              // rows an earlier engine already returned still answer; the dead browser is held down and named from the next search on
+              if (best) break;
               return { engine: '', results: [], reason: downNote(), launchFailed: true };
             }
             // a slow engine page is survivable (navigate's stopLoading recovery) — only a
@@ -283,8 +291,8 @@
           }
         }
         armIdle();
-        if (best.rows.length) return { engine: best.engine, results: best.rows.slice(0, RESULTS_MAX), offTopic };
-        return offTopic.length ? { engine: '', results: [], offTopic } : { engine: '', results: [] };
+        if (best) return { engine: best.engine, results: best.rows.slice(0, RESULTS_MAX), offTopic, loose: true };
+        return { engine: '', results: [] };
       });
     }
 
