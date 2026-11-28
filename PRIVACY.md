@@ -38,7 +38,7 @@ StarNet makes outbound network requests in exactly these situations. Nothing els
 ### 1. Your chosen AI model provider (using your key)
 
 When an agent runs, StarNet calls the model provider **you** configured, authenticated with
-**your** API key (or your ChatGPT, Grok or Kimi sign-in). Your prompts, conversation, and any content the
+**your** API key (or your ChatGPT, Grok, Kimi or Google sign-in). Your prompts, conversation, and any content the
 agent works with are sent to that provider so it can generate a response — the same as any app
 that uses that provider. StarNet is a pass-through here; it does not sit in the middle.
 
@@ -52,6 +52,9 @@ Depending on what you set up, that provider is one of:
 - Grok via sign-in (`api.x.ai` / `auth.x.ai`)
 - Kimi for Coding via sign-in (`api.kimi.com` / `auth.kimi.com`, or `api.kimi.ai` /
   `auth.kimi.ai` for a Global account)
+- Gemini via Google sign-in (`cloudcode-pa.googleapis.com`; the sign-in itself uses
+  `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com`, which returns the email
+  address of the Google account you signed in with)
 - or another OpenAI-compatible provider you point it at (xAI, Groq, Mistral, DeepSeek,
   Together, Fireworks, Perplexity, Cerebras).
 
@@ -97,6 +100,14 @@ as an anti-abuse guard.)
 Agent voices are synthesized through your model provider (OpenRouter) by default. If you
 configure an **ElevenLabs** voice with your own ElevenLabs key, the line to be spoken is sent
 to `api.elevenlabs.io` instead. No voices, no TTS requests.
+
+**Speech-to-text.** Audio you record with the mic, voice notes and audio files that arrive on a chat
+channel you connected, and audio from a paired voice device are turned into text. A Groq, OpenAI or
+OpenRouter key you hold is asked first (`api.groq.com`, `api.openai.com`, or the OpenRouter address
+saved with that key). Without one, the local voice engine, or for the mic your system's own dictation,
+transcribes on your machine. If that is missing or cannot read the clip, a Mistral, Together or Gemini
+key you hold is asked (`api.mistral.ai`, `api.together.xyz`, `generativelanguage.googleapis.com`). The
+audio goes only to a provider whose key you hold; with none of those keys it is sent nowhere.
 
 ### 6. A version check for updates (no personal data)
 
