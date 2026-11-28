@@ -247,5 +247,29 @@ async function settled(p) { let v, done = false; p.then(x => { v = x; done = tru
     A.ok(/const onAbort = \(\) => \{ stoppedFirst = true; finish\('cancelled'\); \};/.test(gs), 'a stopped group turn withdraws its ask the same way');
   }
 
+  // 2026-11-28 WHEN IT CLOSES: the finisher carries its deny deadline on the station's clock while the prompt waits — armed at
+  // timeoutMs, moved once by the ack's extension — so GET /api/state/snapshot can list it (deadlineAt) and the HUD counts down
+  // to THIS timer, never to a default it would have to assume
+  {
+    const clock = makeClock(), pending = new Map();
+    let at = 5000;
+    const wait = makeConsentWait({
+      pending, signal: makeSignal(), timeoutMs: 120000, extendMs: 600000, now: () => at,
+      uuid: () => 'pd', setTimeoutFn: clock.setTimeout.bind(clock), clearTimeoutFn: clock.clearTimeout.bind(clock),
+      emitPrompt: () => { A.eq(pending.get('pd').deadlineAt, 125000, 'the deadline is set before the prompt is announced (a snapshot taken at once already has it)'); }
+    });
+    const p = wait.ask();
+    const fin = pending.get('pd');
+    A.eq(fin.deadlineAt, 125000, 'the deadline is the armed timer: asked at 5s + the 120s floor');
+    at = 35000; clock.advance(30000);
+    A.ok(fin.extend(), 'the ack extends');
+    A.eq(fin.deadlineAt, 635000, 'the ack moves it to the extension it armed: acked at 35s + 600s');
+    A.ok(!fin.extend() && fin.deadlineAt === 635000, 'a second ack moves nothing (one-shot)');
+    clock.advance(600000);
+    A.eq((await settled(p)).v, 'deny', 'and it fail-closes exactly at that deadline');
+    const host = readSidecarSource();
+    A.ok(/if \(f && Number\.isFinite\(f\.deadlineAt\)\) row\.deadlineAt = f\.deadlineAt;/.test(host), 'the snapshot lists each open ask\'s deadline from its own finisher');
+  }
+
   A.report('consentwait');
 })();
