@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f09468593cea67d3394ce1c88b3c44b7795e8a03",
+    "sourceCommit": "cc574d8f68b91d99cf18a6cafbe1724beeb19815",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -873,8 +873,8 @@
       },
       {
         "path": "frontend/app/projection-prop-effects.js",
-        "bytes": 53788,
-        "sha256": "c6e50aa5136e7569e8276520e6ac2bab505dbc486942a60b2bcedde982be14a2"
+        "bytes": 56137,
+        "sha256": "df0f9425f703cf3e16a6a54e19966cac56773db019d4c2706f660f5b8f170d9c"
       },
       {
         "path": "frontend/app/projects.js",
@@ -888,8 +888,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-data.js",
-        "bytes": 166673,
-        "sha256": "e9dc76e7994470f49d375a1628f5a6ea9cf18bb0ddaa0eadc5faf5504c7fad0b"
+        "bytes": 175407,
+        "sha256": "cd5661a5d4fa8a2ef017e5e1caa9219dcb8445d28c7606068fad21a5789150d6"
       },
       {
         "path": "frontend/app/prop-catalog-fixture.js",
@@ -923,8 +923,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 826339,
-        "sha256": "9aca2bb9e301ac93c24acb41ec3de38f25bbc78418b246a77a046321028edc72"
+        "bytes": 828024,
+        "sha256": "6b4a9e1490561e105fa300ba68178cfe597af698d8ce0f3a540ecbb2c60abe48"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 105137,
-        "sha256": "1a076e5f6f4c7c1f7ff1cbc9e7bc88497aa133f97cdc2a991f60cad7091ed147"
+        "bytes": 106035,
+        "sha256": "888d5ad29b4b278cba6eb886307e9072d85fa2ecaa1be7f62ada19c95d428c45"
       },
       {
         "path": "frontend/app/stationquests.js",
@@ -1558,8 +1558,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 980902,
-        "sha256": "0a7b78b5b154dd1230b7cf36daf1010fdc12ac8bafda24e1b5944b832757bdf7"
+        "bytes": 981486,
+        "sha256": "e43281fea3aab8b8cb7f52bdd8320bb94568ca62fcbf26ec090af29ce9740758"
       },
       {
         "path": "frontend/app/worldlab.js",
