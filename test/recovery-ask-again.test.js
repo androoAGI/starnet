@@ -14,6 +14,7 @@ const harness = fs.readFileSync(path.join(root, 'frontend', 'app', 'harness.js')
 const { readSidecarIndex } = require('./helpers/source.js');
 const index = readSidecarIndex();
 const src = A.fnBody(chat, 'async function recoverSafeRun');
+const registry = require('../frontend/app/provider-registry.js');
 
 A.ok(/commanderAsked: true/.test(harness) && /prepareAutomaticRecovery\(row, opts\)/.test(harness), 'the client sends the Commander\'s yes only when the caller passes it');
 A.ok(/automatic && runRecoveryWasContinuation\(current\) && body\.commanderAsked !== true/.test(index), 'the continue route refuses an automatic retry of an interrupted continuation without the yes');
@@ -23,14 +24,17 @@ function make(rows, over) {
   const o = over || {};
   const lines = [], sent = [], prepared = [], offered = [];
   const claims = new Set(), notices = new Set();
-  const fn = new Function('fetch', 'Harness', 'Channels', 'isActiveWs', 'recoveryClaims', 'recoveryNotices', 'toolLine', 'offerRecoveryReview', 'send', 'choices',
+  // the page around it: the choice row on screen (recoveryOffers; choices() returns the row it drew) and the route the
+  // conversation runs on (an API key route here, the one the billing sentence is for)
+  const fn = new Function('fetch', 'Harness', 'Channels', 'isActiveWs', 'recoveryClaims', 'recoveryNotices', 'toolLine', 'offerRecoveryReview', 'send', 'choices', 'recoveryOffers', 'SK',
     src + '\nreturn recoverSafeRun;')(
     async () => ({ ok: true, json: async () => ({ briefs: [] }) }),
-    { runRecoveries: async () => rows, prepareAutomaticRecovery: async (row, opts) => { prepared.push({ row, opts }); if (o.prepareFails) throw new Error('no'); return { continuationToken: 'tok' }; } },
+    { runRecoveries: async () => rows, getProv: () => 'openrouter', prepareAutomaticRecovery: async (row, opts) => { prepared.push({ row, opts }); if (o.prepareFails) throw new Error('no'); return { continuationToken: 'tok' }; } },
     { isBusy: () => false }, () => true, claims, notices,
     line => lines.push(line), o.onReview || (() => { throw new Error('unexpected review path'); }),
     async (text, options) => { sent.push({ text, options }); },
-    (items, onPick) => offered.push({ items, onPick })
+    (items, onPick) => { const row = { isConnected: true }; offered.push({ items, onPick, row }); return row; },
+    new Map(), { providers: { registry } }
   );
   return { fn, lines, sent, prepared, offered, claims, notices };
 }

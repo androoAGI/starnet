@@ -36,6 +36,10 @@
         ANYWAY; pressed, the choice is kept in localStorage (the floor APIs the engine lacked, and the StarNet version) and
         the banner is not shown again until either changes. It is read at DOMContentLoaded, after every other script has
         run, never before; a banner for a module that did not load is never skipped.
+        "EVERY PART LOADED" IS THE ACCOUNTING OF (5), not the critical set (audit 11-28): the banner said every part loaded,
+        and kept the choice, on a boot where a station script threw while loading or showed no load event (boot check
+        DEGRADED). Such a boot now gets the banner every time, whatever was chosen before; it says how many of the page's
+        scripts are confirmed to have loaded, and CONTINUE ANYWAY carries on for that launch only: nothing is kept.
 
    Exposes `window.BootGuard`: state(), verdict(), summaryLine(), report(), check(), render(). Node-requirable for
    tests. */
@@ -502,9 +506,15 @@
     reloadBtn.onclick = () => { try { root.location.reload(); } catch (_) {} };
     acts.appendChild(copyBtn); if (!old) acts.appendChild(reloadBtn);   // RELOAD cannot update a web engine
     if (old && state.loadedAll) {
-      lead.textContent += ' every part of StarNet loaded, so you can carry on: most of it works, but some windows (like setup’s model picker) may not until you update.';
+      // loadedAll is the critical set plus no failed load: a script that threw while loading, or one with no load event,
+      // leaves it true (the station mostly works, so the way past stays). Only the accounting says EVERY script ran (header 6)
+      const notRun = notRunNow(), a = state.accounting;
+      lead.textContent += !notRun.length
+        ? ' every part of StarNet loaded, so you can carry on: most of it works, but some windows (like setup’s model picker) may not until you update.'
+        : ' ' + (a && a.listed ? 'only ' + a.ran + ' of ' + a.total + ' parts of StarNet are confirmed to have loaded' : notRun.length + ' part(s) of StarNet did not load')
+          + ', so some of it may be missing. you can carry on, but some things may not work, and this screen will show again next time.';
       const goBtn = doc.createElement('button'); goBtn.type = 'button'; goBtn.className = 'btn bgf-continue'; goBtn.textContent = '▸ CONTINUE ANYWAY';
-      goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} rememberContinue(below); };
+      goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} if (!notRun.length) rememberContinue(below); };
       acts.appendChild(goBtn);
     }
     // the reasons box only when there is a reason: an old engine that ran every module has none, and showed an empty gold frame
@@ -560,8 +570,9 @@
       state.loadedAll = !!loaded;
       // a shared/ retry is still in flight: hold the banner until it loads (→ reload) or gives up (→ render).
       if (state.retry.pending && !state.retry.exhausted) { state.retry.deferred = true; return; }
-      // the Commander already pressed CONTINUE ANYWAY for this engine on this StarNet (every module loaded): no banner again
-      if (state.loadedAll && continuedBefore()) { sendReport(); return; }
+      // the Commander already pressed CONTINUE ANYWAY for this engine on this StarNet, and every station script ran again:
+      // no banner. A boot where one did not run is said each time, and leaves the kept choice as it is (header 6)
+      if (state.loadedAll && !notRunNow().length && continuedBefore()) { sendReport(); return; }
       render();
       sendReport();
     } catch (_) {}
