@@ -241,8 +241,10 @@
     return { why: 'the ' + (r.scope || 'spending') + ' spending cap is reached' + (typeof r.cap === 'number' ? ' (' + usd(r.usd) + ' of ' + usd(r.cap) + ')' : ''),
       exit: r.exit ? String(r.exit) : 'RESUME it or raise it in ' + LIMITS };
   }
-  /* makeGovernor({ budget, auxTokenGate(providerId) -> { blocked, used, ceiling }, classOfProvider(providerId) -> class,
-     onError(kind, e)? }). onError notes what a refused check threw; it must not throw (the host's failNote never does). */
+  /* makeGovernor({ budget, auxTokenGate(providerId) -> { blocked, used, ceiling }, classOfProvider(providerId, o) -> class,
+     onError(kind, e)? }). onError notes what a refused check threw; it must not throw (the host's failNote never does).
+     classOfProvider also hears the admission itself (o): a route whose payer differs by sign-in (Claude Code, cli-payer.js) is
+     classed for the account the caller names (o.account), never for another account's answer. */
   function makeGovernor(deps) {
     deps = deps || {};
     const budget = deps.budget, auxTokenGate = deps.auxTokenGate, classOfProvider = deps.classOfProvider;
@@ -263,7 +265,7 @@
       let cls = 'metered';
       try {
         if (!k) throw new Error('no paid call path named ' + String(kind));
-        if (!k.dollars) { const c = classOfProvider(o.providerId); if (isClass(c)) cls = c; }   // an unknown answer reads as a key: the strictest
+        if (!k.dollars) { const c = classOfProvider(o.providerId, o); if (isClass(c)) cls = c; }   // an unknown answer reads as a key: the strictest
       } catch (e) { return failed(kind, cls, e); }
       // the token gate first: it is the one a figure that drops on its own clears, so a caller can wait on it alone (the
       // automatic quest look stops before it stamps its cadence only for this one)
