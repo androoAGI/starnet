@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c9f4f357f33234233c8d30589700027e2250c9ef",
+    "sourceCommit": "2fd03464bf49092aaada513757b752d7659134b4",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 13685,
-        "sha256": "c1c161fe6572eb3e9b365e47f0527f52f2aba69dc46f20b25c0d578866869ddb"
+        "bytes": 13960,
+        "sha256": "0db983a7e90b5dcc8b1934d133e03a7fa145246735c7fd295eb1b21c0192e72b"
       },
       {
         "path": "TERMS.md",
@@ -873,8 +873,8 @@
       },
       {
         "path": "frontend/app/projection-prop-effects.js",
-        "bytes": 43531,
-        "sha256": "648cf1da7173cb58e97591864b09db3ca09acc62c65c17fc7f2f3d9714522dca"
+        "bytes": 44829,
+        "sha256": "aee3b152f57b01f3f221052643118840d927501ca1df793d34aad8c1e842311f"
       },
       {
         "path": "frontend/app/projects.js",
