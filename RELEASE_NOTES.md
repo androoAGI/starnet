@@ -60,6 +60,7 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 
 ## Runs, chats and work lines
 
+- **COMMS stays where you put it when a run ends.** When a run finished, COMMS tidied up at once: the tool calls folded under the RUN COMPLETE line, that line moved under the reply and the MY READ card folded away. That moved the lines you were reading, so COMMS seemed to snap back to a spot a little above where you had scrolled. A tidy-up that would move what you are reading now waits until you scroll it out of sight, send your next message or open the chat again. Until then the bottom of COMMS can show up to about two lines of empty space.
 - **A group chat's "failed" row says why,** in words you can read. The group header no longer draws an empty portrait frame, and names are separated by dots.
 - **A work-line job names the stage working on it** before that stage runs, and after a crash it says which stage it stopped in (GitHub #191). A stage whose job record cannot be saved does not run; a routine's first stage is the exception, and notes the failed save.
 - **Web search prefers the engine whose results match the query, and drops ad links.** When no engine's results match well, it returns the best engine's results with a line saying they may be only loosely related.
@@ -87,7 +88,7 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 
 ## Known issues
 
-- **COMMS rows can jump up** when content above them shrinks.
+- **COMMS rows can still jump** when something other than a run's end shrinks above them, and in a group chat, which does not have this change.
 - **After you change an agent's model, its routine no longer runs its terminal command or script unattended** until you give those permissions again. This is unchanged from 0.15.4.
 - **A run's first call is never measured against the SIGN-IN TOKEN CEILING,** and on a Claude Code sign-in neither is a worker's first call, so a run or a team can pass the ceiling by that call before it stops. On any sign-in, an answer longer than any so far in the run can still go over.
 - **A worker stopped at the ceiling can show its notification twice.**
