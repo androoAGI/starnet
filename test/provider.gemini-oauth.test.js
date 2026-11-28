@@ -301,5 +301,141 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     A.ok(gen && /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-test:streamGenerateContent/.test(gen.url) && gen.init.headers['x-goog-api-key'] === 'KEY', 'a Gemini API key still goes to the public API');
   }
 
+  /* 0.15.5 audit: THE KEY CHECK'S DEADLINE REACHES THE PROJECT SETUP. The host gives a sign-in's check 15 s
+     (verifyProviderPair). The setup's requests took no signal: a Google that answered late kept the check pending past
+     its deadline, and its answer then turned the check into "verified". */
+  const aborted = () => Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
+  const PROJECT = { currentTier: { id: 'standard-tier', name: 'Standard' }, cloudaicompanionProject: 'late-project' };
+  // a Google that answers `ms` from now, on a connection that dies with the request's signal (as fetch's does)
+  const slowGoogle = (ms, log) => (url, init) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => { if (log) log.push('answered'); resolve(json(PROJECT)); }, ms);
+    if (init && init.signal) init.signal.addEventListener('abort', () => { clearTimeout(t); if (log) log.push('stopped'); reject(aborted()); }, { once: true });
+  });
+  // a transport that does not hear the signal: its answer lands 20 ms AFTER the Stop (200 ms from now when it got none)
+  const deafGoogle = () => (url, init) => new Promise(resolve => {
+    const answer = () => resolve(json(PROJECT));
+    if (init && init.signal) init.signal.addEventListener('abort', () => setTimeout(answer, 20), { once: true });
+    else setTimeout(answer, 200);
+  });
+  {
+    // every request of the setup carries the signal; a setup with none sends the request it always sent
+    const stop = new AbortController();
+    const f = recordingFetch(url => /loadCodeAssist/.test(url) ? json({ allowedTiers: [{ id: 'free-tier', isDefault: true }] })
+      : /onboardUser/.test(url) ? json({ name: 'operations/op-1', done: false }) : json({ done: true, response: { cloudaicompanionProject: { id: 'managed-9' } } }));
+    const r = await codeAssist.setupUser({ fetch: f, token: 'AT', delay: async () => {}, signal: stop.signal });
+    A.eq(r.projectId, 'managed-9', 'a setup that is not stopped names its project as before');
+    A.eq(f.calls.map(c => c.init.signal === stop.signal), [true, true, true], 'loadCodeAssist, onboardUser and the poll each carry the caller\'s signal');
+    const plain = recordingFetch(() => json(PROJECT));
+    await codeAssist.setupUser({ fetch: plain, token: 'AT' });
+    A.ok(!('signal' in plain.calls[0].init), 'a setup with no signal sends the request it always sent');
+  }
+  {
+    // stopped before Google answers: the setup ends with the Stop, as a request that never arrived
+    const stop = new AbortController(), log = [];
+    setTimeout(() => stop.abort(), 30);
+    let e = null, r = null; try { r = await codeAssist.setupUser({ fetch: slowGoogle(300, log), token: 'AT', signal: stop.signal }); } catch (x) { e = x; }
+    A.ok(e && e.code === 'code_assist_network_error' && !e.reloginRequired, 'a stopped setup is a failure to reach Google, never a verdict on the account (got ' + JSON.stringify(r || (e && e.message)) + ')');
+    A.eq(log, ['stopped'], 'the request ended with the Stop, before Google answered');
+  }
+  {
+    // an answer that lands after the Stop names no project
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 30);
+    let e = null, r = null; try { r = await codeAssist.setupUser({ fetch: deafGoogle(), token: 'AT', signal: stop.signal }); } catch (x) { e = x; }
+    A.ok(e && e.code === 'code_assist_network_error', 'an answer that arrives after the Stop is not a project (got ' + JSON.stringify(r || (e && e.message)) + ')');
+  }
+  {
+    // the wait between two polls ends with the Stop: no poll is sent after it
+    const stop = new AbortController();
+    const f = recordingFetch(url => /loadCodeAssist/.test(url) ? json({ allowedTiers: [{ id: 'free-tier', isDefault: true }] })
+      : /onboardUser/.test(url) ? json({ name: 'operations/op-1', done: false }) : json({ done: true, response: { cloudaicompanionProject: { id: 'managed-9' } } }));
+    let e = null, r = null;
+    try { r = await codeAssist.setupUser({ fetch: f, token: 'AT', signal: stop.signal, delay: () => { setTimeout(() => stop.abort(), 30); return new Promise(done => setTimeout(done, 300)); } }); } catch (x) { e = x; }
+    A.ok(e && e.code === 'code_assist_network_error', 'a Stop during the wait for onboarding ends the setup (got ' + JSON.stringify(r || (e && e.message)) + ')');
+    A.eq(f.calls.length, 2, 'and the operation is not polled after it');
+  }
+  {
+    // the adapter hands the key check's signal to the project lookup; a run's own lookup passes none
+    const seen = [];
+    const stop = new AbortController();
+    const p = makeGeminiProvider({ fetch: recordingFetch(() => sse(line({ response: { candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] } }) + '\n')),
+      codeAssist: { token: 'AT', resolveProject: async (tok, signal) => { seen.push(signal); return 'proj'; } } });
+    await collect(p, { model: 'gemini-3-flash', messages: [{ role: 'user', content: 'a' }] });
+    const v = await p.verifyCredential({ signal: stop.signal });
+    A.eq([v.ok, v.status], [true, 'verified'], 'a sign-in Google names a project for verifies');
+    A.eq([seen.length, seen[0] === undefined, seen[1] === stop.signal], [2, true, true], 'the key check\'s signal reaches the project lookup; a run passes none');
+  }
+  {
+    // THE HOST'S CHECK, as shipped: index.js selectProvider + verifyProviderPair + geminiCodeAssistFor +
+    // geminiSetupProject, the real factory, adapter and setupUser. Only Google, the stores and the length of the
+    // deadline (40 ms for the host's own 15000) are fixtures.
+    const { readSidecarSource, functionSourceIn } = require('./helpers/source.js');
+    const sidecar = readSidecarSource();
+    const factory = require('../sidecar/providers/factory.js'), registry = require('../sidecar/providers/registry.js');
+    const hold = setInterval(() => {}, 1000);   // the host's deadline timer is unref'd: keep the loop open while a check waits on it
+    const station = (google, adapter) => {
+      const notes = [], saved = [], signals = [];
+      const oauthProviders = { 'gemini-oauth': { tokens: { access_token: 'AT' }, pending: new Map() } };
+      const readiness = require('../sidecar/provider-readiness.js').makeProviderReadiness({ now: () => 1000, digest: s => crypto.createHash('sha256').update(s).digest('hex') });
+      const deps = {
+        getProviderProfile: registry.getProviderProfile, registryProviderUsesCodex: registry.providerUsesCodex,
+        registryProviderUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerRequiresKey: registry.providerRequiresKey,
+        providerRequiresBaseUrl: registry.providerRequiresBaseUrl, normalizeProvider: registry.normalizeProviderId,
+        selectProviderRaw: factory.selectProvider, codeAssist, oauthProviders, oauthAccountEntries: new Map(), geminiSessionId: 'sess',
+        saveOAuthTokens: (id, t) => saved.push(t.project_id), saveAccountTokens() {},
+        ensureOAuthAccessToken: async () => 'AT', ensureAccountAccessToken: async () => 'AT', ensureCodexAccessToken: async () => 'AT',
+        orderedAccountChain: () => [{ id: '' }], oauthAccountEntry: () => null, oauthPrimaryStatus: id => oauthProviders[id],
+        providerRuntimeKey: () => '', providerRuntimeBaseUrl: () => '',
+        credStore: { endpointOf: () => ({}), syncReadiness() {}, urlSecretParts: () => [], maskedUrl: u => u },
+        providerVerification: Object.assign({}, readiness, { note: (slot, key, url, result, row) => { notes.push(result.status); return readiness.note(slot, key, url, result, row); } }),
+        providerLabelOf: () => 'Gemini', accountLabelOf: () => 'account 1', kimiMshHeaders: () => ({}), oauthInferenceHeaders: () => ({}),
+        kimiRegion: { resolveBaseUrl: (region, base) => base }, kimiPrimaryRegion: () => '', googleRelayGuard: () => ({ guardProvider: p => p }),
+        redact: s => s, providerReadiness: () => ({ configured: true }), failNote: (tag, e) => { throw e; }, process: { env: {} },
+        globalThis: { fetch: (url, init) => { signals.push(init && init.signal); return google(url, init); } },
+        setTimeout: (fn, ms) => setTimeout(fn, ms === 15000 ? 40 : ms)
+      };
+      const lifted = ['geminiOAuthEntryForToken', 'geminiSetupProject', 'geminiCodeAssistFor', 'cleanProviderKey', 'checkedWhere', 'verifyProviderPair'];
+      if (adapter) deps.selectProvider = () => adapter; else lifted.unshift('selectProvider');
+      const verifyProviderPair = new Function(...Object.keys(deps), lifted.map(n => functionSourceIn(sidecar, n)).join('\n') + '\nreturn verifyProviderPair;')(...Object.values(deps));
+      return { notes, saved, signals, row: () => readiness.evidence('gemini-oauth@primary', 'AT', '').status, check: () => verifyProviderPair('gemini-oauth', { provider: 'gemini-oauth' }, false) };
+    };
+    const timedOut = (r, what) => {
+      A.eq([r.ok, r.credentialVerified, r.reachable], [false, false, false], what + ': the check is not verified (got ' + JSON.stringify([r.verificationStatus, r.error]) + ')');
+      A.ok(/^credential validation timed out after 15s · checked Gemini account 1$/.test(r.error || ''), what + ': it ends as timed out, naming the account: ' + r.error);
+    };
+
+    // Google answers after the deadline: the check ends AT the deadline, timed out, and its request is dropped
+    let log = [];
+    let s = station(slowGoogle(400, log));
+    let r = await s.check();
+    timedOut(r, 'Google answers after the deadline');
+    A.eq(log, ['stopped'], 'the setup request ended with the deadline, before Google answered');
+    A.eq([s.signals.length, !!(s.signals[0] && s.signals[0].aborted)], [1, true], 'the host\'s own deadline signal is the one the setup request carried');
+    A.ok(!s.notes.includes('verified') && s.row() !== 'verified', 'nothing is recorded as verified: ' + JSON.stringify([s.notes, s.row()]));
+    A.eq(s.saved, [], 'and no project is stamped on the sign-in by a check that timed out');
+
+    // a transport that does not hear the signal: its late answer never becomes "verified", and names no project
+    s = station(deafGoogle());
+    r = await s.check();
+    timedOut(r, 'a late answer on a transport that ignores the signal');
+    A.ok(!s.notes.includes('verified') && s.row() !== 'verified', 'a late answer is never recorded as verified: ' + JSON.stringify([s.notes, s.row()]));
+    A.eq(s.saved, [], 'a late answer stamps no project');
+
+    // the host's own rule, for ANY adapter: an answer that lands after the deadline proves nothing
+    s = station(null, { verifyCredential: o => new Promise(resolve => o.signal.addEventListener('abort',
+      () => setTimeout(() => resolve({ ok: true, credentialVerified: true, status: 'verified', reachable: true, httpStatus: 200, models: [{ id: 'm' }] }), 20), { once: true })) });
+    r = await s.check();
+    timedOut(r, 'an adapter that answers "verified" after the deadline');
+    A.eq([r.catalogAvailable, r.modelCount, r.verificationStatus], [false, 0, 'unreachable'], 'its late models are not reported either');
+    A.ok(!s.notes.includes('verified') && s.row() !== 'verified', 'and it is never recorded as verified: ' + JSON.stringify([s.notes, s.row()]));
+
+    // inside the deadline nothing changes: the sign-in verifies and its project is stored
+    s = station(async () => json(PROJECT));
+    r = await s.check();
+    A.eq([r.ok, r.credentialVerified, r.verificationStatus, r.error], [true, true, 'verified', undefined], 'an answer inside the deadline verifies the sign-in');
+    A.eq([s.saved, s.row()], [['late-project'], 'verified'], 'and its project and its verdict are stored');
+    clearInterval(hold);
+  }
+
   A.report('provider.gemini-oauth.test');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -170,6 +170,18 @@ async function say(p) {
     A.eq(calls, ['https://api.anthropic.com/v1/models'], '#190: the check reached /v1/models');
     A.ok(!r.error, 'a verified key carries no error');
 
+    // 0.15.5 audit: a gateway that serves the API at its root and answers /v1/models with a 2xx health object of its
+    // own (it verified on v0.15.4). The route verifies the key with the root's models, never "no usable models".
+    found.clear();
+    calls = [];
+    const atRoot = api('https://gateway.test', calls);
+    s = station({ ANTHROPIC_BASE_URL: 'https://gateway.test' }, async (url, init) => String(url) === 'https://gateway.test/v1/models'
+      ? (calls.push(String(url)), json({ status: 'ok' })) : atRoot(url, init));
+    r = await s.validate({ provider: 'anthropic', key: 'sk-ant-fixture' });
+    A.eq([r.ok, r.credentialVerified, r.catalogAvailable, r.modelCount], [true, true, true, 1], 'a health object at /v1/models: the key-check route verifies with the root\'s model list (got ' + JSON.stringify(r.error) + ')');
+    A.eq(calls, ['https://gateway.test/v1/models', 'https://gateway.test/models'], 'the route asked the SDK form, then the root');
+    A.eq(found.get('https://gateway.test'), 'https://gateway.test', 'and the root that returned the list is kept');
+
     // a gateway that is not there: the refusal names both URLs and the variable, and masks the credential in the URL
     found.clear();
     calls = [];

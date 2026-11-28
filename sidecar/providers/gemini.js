@@ -286,9 +286,10 @@
       if (!ca || typeof ca.getToken !== 'function') return;
       caToken = String((await ca.getToken()) || '') || caToken;
     }
-    async function ensureCaProject() {
+    // signal: a key check's deadline, handed on to the project setup's own requests (code-assist.js setupUser)
+    async function ensureCaProject(signal) {
       if (!ca || caProject || typeof ca.resolveProject !== 'function') return;
-      caProject = String((await ca.resolveProject(caToken)) || '');
+      caProject = String((await ca.resolveProject(caToken, signal)) || '');
     }
     const defaultContext = Number(opts.defaultContext || 0) || 0;
     // The composition root has resolved this and handed it here since the seam existed; the adapter ignored it.
@@ -682,7 +683,7 @@
         try {
           await ensureCaToken();
           if (typeof ca.resolveProject === 'function') caProject = '';   // ask Google afresh, not the stored answer
-          await ensureCaProject();
+          await ensureCaProject(o && o.signal);
           if (!caProject) return { ok: false, credentialVerified: false, status: 'unverified', reachable: true, error: 'Google named no project for this account' };
           return { ok: true, credentialVerified: true, status: 'verified', reachable: true, models: await fetchList() };
         } catch (e) {

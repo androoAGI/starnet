@@ -2,11 +2,12 @@
    Gemini CLI's "Login with Google". The control plane a Google sign-in needs before its first request, plus the
    constants the Gemini adapter's codeAssist mode speaks (gemini.js):
 
-     setupUser({ fetch, token, projectId?, delay? }) -> { projectId, tierId, tierName }
+     setupUser({ fetch, token, projectId?, delay?, signal? }) -> { projectId, tierId, tierName }
        loadCodeAssist -> (no current tier) onboardUser on the account's default tier -> poll the long-running
        operation -> the Google-managed project every request must name. Mirrors Gemini CLI's setup.ts _doSetupUser:
        the FREE tier never sends a project (Google answers "Precondition Failed" when it does); any other tier needs
-       one, from GOOGLE_CLOUD_PROJECT (the host passes it) or the account.
+       one, from GOOGLE_CLOUD_PROJECT (the host passes it) or the account. `signal` (a key check's deadline) rides
+       every request and ends the wait between polls: a stopped setup throws, it never names a project late.
 
    Google's own refusals are surfaced VERBATIM, never guessed at (truthful telemetry): an account the backend will not
    serve answers with `ineligibleTiers[].reasonMessage` (since 2026-06-18 that includes free and Google AI Pro/Ultra
@@ -61,15 +62,20 @@ function caError(message, code, extra) {
   return e;
 }
 
+// the caller's Stop: no answer from Google, so the same code as a request that never arrived
+function stopped(method) { return caError('Could not reach Google Code Assist (' + method + '): the check was stopped', 'code_assist_network_error'); }
+
 async function call(doFetch, token, method, body, opts) {
   const url = opts && opts.url ? opts.url : methodUrl(method);
+  const signal = (opts && opts.signal) || null;
   let res;
   try {
-    res = await doFetch(url, { method: (opts && opts.method) || 'POST', headers: headers(token), body: (opts && opts.method === 'GET') ? undefined : JSON.stringify(body || {}) });
+    res = await doFetch(url, Object.assign({ method: (opts && opts.method) || 'POST', headers: headers(token), body: (opts && opts.method === 'GET') ? undefined : JSON.stringify(body || {}) }, signal ? { signal } : {}));
   } catch (e) {
     throw caError('Could not reach Google Code Assist (' + method + '): ' + ((e && e.message) || e), 'code_assist_network_error');
   }
   let j = null; try { j = await res.json(); } catch (_) { j = null; }
+  if (signal && signal.aborted) throw stopped(method);   // a body cut by the Stop is not an empty answer
   if (!res.ok) {
     const err = (j && j.error) || {};
     const msg = String(err.message || res.statusText || ('HTTP ' + res.status));
@@ -104,12 +110,20 @@ async function setupUser(opts) {
   const token = String(opts.token || '');
   const projectId = String(opts.projectId || '').trim();
   const delay = typeof opts.delay === 'function' ? opts.delay : (ms) => new Promise(r => setTimeout(r, ms));
+  const signal = opts.signal || null;
+  // the wait between two polls ends with the Stop, not five seconds after it
+  const pause = (ms) => (!signal ? delay(ms) : new Promise((resolve, reject) => {
+    const stop = () => reject(stopped('getOperation'));
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    Promise.resolve(delay(ms)).then(() => { signal.removeEventListener('abort', stop); resolve(); }, reject);
+  }));
   if (!doFetch) throw new Error('setupUser requires fetch');
   if (!token) throw caError('Not signed in to Google.', 'gemini-oauth_not_connected', { reloginRequired: true });
   if (/^\d+$/.test(projectId)) throw caError('GOOGLE_CLOUD_PROJECT must be the project ID (letters and dashes), not the project number.', 'code_assist_numeric_project');
 
   const meta = Object.assign({}, CLIENT_METADATA, projectId ? { duetProject: projectId } : {});
-  const load = await call(doFetch, token, 'loadCodeAssist', Object.assign({ metadata: meta }, projectId ? { cloudaicompanionProject: projectId } : {}));
+  const load = await call(doFetch, token, 'loadCodeAssist', Object.assign({ metadata: meta }, projectId ? { cloudaicompanionProject: projectId } : {}), { signal });
 
   if (load.currentTier) {
     const tierId = String((load.paidTier && load.paidTier.id) || load.currentTier.id || 'standard-tier');
@@ -134,10 +148,10 @@ async function setupUser(opts) {
   const onboardBody = free
     ? { tierId: tier.id, metadata: Object.assign({}, CLIENT_METADATA) }   // FREE: never a project (Precondition Failed)
     : Object.assign({ tierId: tier.id, metadata: meta }, projectId ? { cloudaicompanionProject: projectId } : {});
-  let op = await call(doFetch, token, 'onboardUser', onboardBody);
+  let op = await call(doFetch, token, 'onboardUser', onboardBody, { signal });
   for (let i = 0; !op.done && op.name && i < ONBOARD_POLL_ATTEMPTS; i++) {
-    await delay(ONBOARD_POLL_MS);
-    op = await call(doFetch, token, 'getOperation', null, { method: 'GET', url: ENDPOINT + '/' + API_VERSION + '/' + op.name });
+    await pause(ONBOARD_POLL_MS);
+    op = await call(doFetch, token, 'getOperation', null, { method: 'GET', url: ENDPOINT + '/' + API_VERSION + '/' + op.name, signal });
   }
   if (!op.done && op.name) throw caError('Google is still setting up Gemini for this account. Try signing in again in a minute.', 'code_assist_onboarding_timeout');
   const resp = op.response || {};

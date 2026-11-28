@@ -160,7 +160,10 @@
          (apiRefused: a refused key, a rate limit, an overload)   form is never asked, and nothing is kept
        anything else (a 404, a gateway's own refusal, a page)     not the API: the other form is asked, once
      A 404 never says the API answered: the real API answers a wrong path AND an unknown model with a 404 not_found_error.
-     When neither form answers as the API, the FIRST answer stands and both URLs are named. */
+     When neither form answers as the API, the FIRST answer stands and both URLs are named.
+     FOR THE MODEL LIST, A 2xx IS THE API'S ONLY WHEN IT CARRIES A MODEL LIST (listAnswered, 0.15.5 audit). A gateway that
+     serves the API at its root can answer /v1/models with a 2xx JSON of its own (a health object): taken as the API, that
+     kept /v1 as the root, so the key check found no models and every run went to a path that is not there. */
   const VERSIONED_BASE = /\/v\d+[a-z0-9]*$/i;
   const BARE_HOST = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+$/i;
   const rootFound = new Map();   // base as configured -> the root that answered
@@ -174,6 +177,16 @@
     if (!res || !res.ok) return false;
     const type = (res.headers && typeof res.headers.get === 'function') ? String(res.headers.get('content-type') || '') : '';
     return !type || /json|event-stream/i.test(type);
+  }
+  // a model list: an object carrying a `data` array, what the key check reads. The body is read from a COPY, so the
+  // answer the caller will read is never consumed (both readers of /models read all of it themselves). An answer that
+  // cannot be copied keeps the header's word; the caller's Stop is rethrown, as in apiRefused.
+  async function listAnswered(res, signal) {
+    if (typeof res.clone !== 'function') return true;
+    let j = null;
+    try { j = await res.clone().json(); }
+    catch (e) { if (isAbort(e, signal)) throw e; return false; }   // not JSON, or a body that never arrived whole
+    return !!(j && typeof j === 'object' && Array.isArray(j.data));
   }
   /* THE API'S OWN REFUSAL: a non-2xx that is not a 404 and whose body is Anthropic's error envelope, { type: 'error',
      error: { type } } with one of the types its API documents. The body is read from a COPY, so the answer the caller
@@ -518,14 +531,15 @@
       const res = await doFetch(first, init);
       askedOf.set(res, [first]);
       if (settled || roots.length < 2) return res;
-      if (apiAnswered(res)) { rootFound.set(baseUrl, roots[0]); return res; }
       const signal = init && init.signal;
+      const list = suffix === '/models';   // its 2xx is the API's only when it carries a model list
+      if (apiAnswered(res) && (!list || await listAnswered(res, signal))) { rootFound.set(baseUrl, roots[0]); return res; }
       // the API itself refused here (a refused key, a rate limit): that is the answer, and the other form is never asked
       if (await apiRefused(res, signal, first)) return res;
       const second = roots[1] + suffix;
       const other = await doFetch(second, init);
       // the first form did not answer as the API: the other form is the root only if IT does
-      if (apiAnswered(other)) { askedOf.set(other, [first, second]); rootFound.set(baseUrl, roots[1]); drop(res); return other; }
+      if (apiAnswered(other) && (!list || await listAnswered(other, signal))) { askedOf.set(other, [first, second]); rootFound.set(baseUrl, roots[1]); drop(res); return other; }
       // ...and when the API is there and refuses, its refusal is the verdict (only a 2xx settles a root)
       if (await apiRefused(other, signal, second)) { askedOf.set(other, [first, second]); drop(res); return other; }
       // neither did: the first answer stands, and the check names both URLs it asked
