@@ -5859,6 +5859,132 @@
           "exposure": 1
         }
       }
+    },
+    "research_desk": {
+      "views": {
+        "s": {
+          "image": "research_desk.png",
+          "sourceWidth": 360,
+          "sourceHeight": 289,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.9,
+            "width": 36,
+            "height": 28.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "wall_console": {
+      "views": {
+        "s": {
+          "image": "wall_console.png",
+          "sourceWidth": 240,
+          "sourceHeight": 301,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.1,
+            "width": 24,
+            "height": 30.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "parts_bench": {
+      "views": {
+        "s": {
+          "image": "parts_bench.png",
+          "sourceWidth": 360,
+          "sourceHeight": 266,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.6,
+            "width": 36,
+            "height": 26.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "drafting_table": {
+      "views": {
+        "s": {
+          "image": "drafting_table.png",
+          "sourceWidth": 360,
+          "sourceHeight": 329,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.9,
+            "width": 36,
+            "height": 32.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "floor_vent_sq": {
+      "views": {
+        "s": {
+          "image": "floor_vent_sq.png",
+          "sourceWidth": 120,
+          "sourceHeight": 119,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0.5,
+            "y": 0.5917,
+            "width": 11,
+            "height": 10.9083
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "deck_light": {
+      "views": {
+        "s": {
+          "image": "deck_light.png",
+          "sourceWidth": 120,
+          "sourceHeight": 56,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1.5,
+            "y": 3.8,
+            "width": 9,
+            "height": 4.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   },
   "revisedViews": [

@@ -7370,9 +7370,9 @@ const World = (() => {
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
         if (isFlatProp(p.t)) {
           decals.push(p);
-          // (a flat piece that gives light, a wall sconce, lights the room from where it is drawn)
-          if (WALL_HUNG[p.t] && PropSprites.lightOf) {
-            const hung = Object.assign({}, p, { y: p.y - WALL_HUNG[p.t] }), lt = PropSprites.lightOf(hung, false, reduceMotion(), null);
+          // (a flat piece that gives light, a wall sconce or a deck light, lights the room from where it is drawn)
+          if (PropSprites.EMIT && PropSprites.EMIT[p.t] && PropSprites.lightOf) {
+            const hung = Object.assign({}, p, { y: p.y - (WALL_HUNG[p.t] || 0) }), lt = PropSprites.lightOf(hung, false, reduceMotion(), null);
             if (lt) propLights.push(Object.assign({}, lt, { originX: (p.x + (p.w || 1) / 2) * T, originY: (hung.y + (p.h || 1) / 2) * T }));
           }
           continue;

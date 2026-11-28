@@ -10779,6 +10779,14 @@ const PropSprites = (() => {
   F.locker_pair = additionBody(30);
   F.drawer_counter = additionBody(12);
   F.wall_sconce = additionPlate;
+  /* from his reference rooms (2026-11-28): a research desk, a wall console, a parts bench, a drafting table, and the square vent and amber deck light set in their floors */
+  F.research_desk = additionBody(20);
+  F.wall_console = additionBody(28);
+  F.parts_bench = additionBody(18);
+  F.drafting_table = additionBody(24);
+  F.floor_vent_sq = additionPlate;
+  F.deck_light = additionPlate;
+  /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
      id        — F key (the draw fn) AND the model's prop.t
@@ -11130,6 +11138,14 @@ const PropSprites = (() => {
     { id: "locker_pair", label: "LOCKER PAIR", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
     { id: "drawer_counter", label: "DRAWER COUNTER", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
     { id: "wall_sconce", label: "WALL SCONCE", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* from his reference rooms (2026-11-28): a research desk, a wall console, a parts bench, a drafting table, and the square vent and amber deck light set in their floors */
+    { id: "research_desk", label: "RESEARCH DESK", cat: "lab", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "wall_console", label: "WALL CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "parts_bench", label: "PARTS BENCH", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "drafting_table", label: "DRAFTING TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "floor_vent_sq", label: "SQUARE VENT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "deck_light", label: "DECK LIGHT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
   // The wider industrial art occupies three real tiles; picking, placement and
@@ -11927,7 +11943,8 @@ const PropSprites = (() => {
     gigs_thumbwall: { c: [255, 150, 200], r: 20, a: 0.08, m: 'screen', y: 0.35 }, pub_mailpod: { c: AMBER_RGB, r: 16, a: 0.06, m: 'steady', y: 0.4 },
     treasury_token_furnace: { c: [255, 130, 50], r: 26, a: 0.16, m: 'fire', y: 0.45 }, goldcrate: { c: [255, 214, 120], r: 14, a: 0.06, m: 'steady', y: 0.4 },
     gigs_servercart: { c: [120, 255, 180], r: 14, a: 0.08, m: 'screen', y: 0.4 }, bridge_relaystack: { c: [120, 200, 255], r: 20, a: 0.10, m: 'screen', y: 0.3 },
-    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, wall_sconce: { c: WARM_RGB, r: 30, a: 0.20, m: 'steady', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
+    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, wall_sconce: { c: WARM_RGB, r: 30, a: 0.20, m: 'steady', y: 0.5 },
+    deck_light: { c: AMBER_RGB, r: 16, a: 0.16, m: 'steady', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
   };
   /* the light a placed prop emits THIS frame, or null. `work` is the same lit flag `draw` receives. The
      modulation is deterministic on `now` + the prop's position, so two identical screens never flicker in

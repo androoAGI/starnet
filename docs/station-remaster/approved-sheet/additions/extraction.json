@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 44,
+  "count": 50,
   "method": "Catalogue additions, one authored image each. Same alpha core threshold180 and Euclidean radius3 as the approved sheet extraction. All original RGB and retained alpha preserved; only detached translucent background alpha removed. Tight crop; no resizing, repainting or recoloring.",
   "sourcesPreserved": true,
   "records": [
@@ -2068,6 +2068,288 @@
         "zero": 632,
         "partial": 8059,
         "opaque255": 189,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "research_desk",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/research_desk.png",
+      "sourceSha256": "91ab8c56bc96c608f9e53ddb4aadbae4535bf658f8194ae3276ad1d221e4daf7",
+      "output": "frontend/assets/industrial/approved-sheet/research_desk.png",
+      "outputSha256": "ca7a9230d7fa9f41c70d9d7ce061182ac70921aadd78c3597a4b2893adbf7649",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 301
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 289
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 289
+      },
+      "width": 360,
+      "height": 289,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 289
+      },
+      "retainedPixels": 74701,
+      "alphaResidueRemoved": 479,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 29339,
+        "partial": 73422,
+        "opaque255": 1279,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "wall_console",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/wall_console.png",
+      "sourceSha256": "9511a86078e01a63233ff08260dbcb1aa39090a9c96c6b947c50f3001aee748b",
+      "output": "frontend/assets/industrial/approved-sheet/wall_console.png",
+      "outputSha256": "268ee4a79079e11ca0d8b7f3414027a8335d2c94ce7c38bbd03fcae65ee5bd8b",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 313
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 301
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 301
+      },
+      "width": 240,
+      "height": 301,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 301
+      },
+      "retainedPixels": 70403,
+      "alphaResidueRemoved": 240,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 1837,
+        "partial": 69495,
+        "opaque255": 908,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "parts_bench",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/parts_bench.png",
+      "sourceSha256": "36ac56e7328664865c83e326bfa478c5fe492f4d48a96ca4bc26531747095149",
+      "output": "frontend/assets/industrial/approved-sheet/parts_bench.png",
+      "outputSha256": "7bdab24da2a4ce4493663602d01ffe1712b602e28f3b667162c508fa8be39f28",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 278
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 266
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 266
+      },
+      "width": 360,
+      "height": 266,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 266
+      },
+      "retainedPixels": 87972,
+      "alphaResidueRemoved": 353,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 7788,
+        "partial": 87172,
+        "opaque255": 800,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "drafting_table",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/drafting_table.png",
+      "sourceSha256": "772eb9cb0e3420d60e390faa5ef6ce73d6ad54cfdb3327dba6fb78f2bda6f430",
+      "output": "frontend/assets/industrial/approved-sheet/drafting_table.png",
+      "outputSha256": "fb546ca938ea4100e32094be6f8c539c74e0ca0b4a8a19cd020948d9f19213c8",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 341
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 329
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 329
+      },
+      "width": 360,
+      "height": 329,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 329
+      },
+      "retainedPixels": 92262,
+      "alphaResidueRemoved": 523,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 26178,
+        "partial": 91115,
+        "opaque255": 1147,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "floor_vent_sq",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/floor_vent_sq.png",
+      "sourceSha256": "276b92cdc2b18cbfe2af79a5562583e6952fe7078c8bf590beb9f762ac7b55a5",
+      "output": "frontend/assets/industrial/approved-sheet/floor_vent_sq.png",
+      "outputSha256": "10d479fdb1d46cae1e1dbf945371ff191c68ff6a808ffeafd359fb4ded1e5128",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 131
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 119
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 119
+      },
+      "width": 120,
+      "height": 119,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 119
+      },
+      "retainedPixels": 14280,
+      "alphaResidueRemoved": 0,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 0,
+        "partial": 13821,
+        "opaque255": 459,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "deck_light",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/deck_light.png",
+      "sourceSha256": "6c763aefb233cf622ca87a330f968feab89c9b301af1e8a7ac906721ce36a354",
+      "output": "frontend/assets/industrial/approved-sheet/deck_light.png",
+      "outputSha256": "f034e2093e5e0eaa96b32d19ab1e3bf60eff890263de78cc29910fedec8ca158",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 68
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 56
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 56
+      },
+      "width": 120,
+      "height": 56,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 56
+      },
+      "retainedPixels": 6598,
+      "alphaResidueRemoved": 11,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 122,
+        "partial": 6305,
+        "opaque255": 293,
         "maxAlpha": 255
       },
       "liveVerified": false

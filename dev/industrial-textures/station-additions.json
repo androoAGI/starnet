@@ -45,6 +45,12 @@
     { "id": "plant_bookcase", "label": "PLANT BOOKCASE", "family": "storage", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
     { "id": "locker_pair", "label": "LOCKER PAIR", "family": "storage", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
     { "id": "drawer_counter", "label": "DRAWER COUNTER", "family": "storage", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
-    { "id": "wall_sconce", "label": "WALL SCONCE", "family": "decor", "w": 1, "h": 1, "width": 8, "x": 2, "base": 12, "flat": true }
+    { "id": "wall_sconce", "label": "WALL SCONCE", "family": "decor", "w": 1, "h": 1, "width": 8, "x": 2, "base": 12, "flat": true },
+    { "id": "research_desk", "label": "RESEARCH DESK", "family": "lab", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "wall_console", "label": "WALL CONSOLE", "family": "screens", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
+    { "id": "parts_bench", "label": "PARTS BENCH", "family": "storage", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "drafting_table", "label": "DRAFTING TABLE", "family": "decor", "w": 3, "h": 2, "width": 36, "x": 0, "base": 24 },
+    { "id": "floor_vent_sq", "label": "SQUARE VENT", "family": "decor", "w": 1, "h": 1, "width": 11, "x": 0.5, "base": 11.5, "flat": true },
+    { "id": "deck_light", "label": "DECK LIGHT", "family": "decor", "w": 1, "h": 1, "width": 9, "x": 1.5, "base": 8, "flat": true }
   ]
 }

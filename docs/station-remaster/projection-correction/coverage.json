@@ -1,6 +1,6 @@
 {
   "status": "candidate; visual owner acceptance separate",
-  "totalProps": 204,
+  "totalProps": 210,
   "revisedViewCount": 178,
   "revisedProps": [
     "airlock",
@@ -176,13 +176,16 @@
     "decal_medcross",
     "decal_power",
     "decal_wrench",
+    "deck_light",
     "desk_monitor",
+    "drafting_table",
     "drawer_counter",
     "dumbbell_rack",
     "exercise_bike",
     "floor_grate",
     "floor_grille",
     "floor_hatch",
+    "floor_vent_sq",
     "fountain",
     "galley",
     "gas_cylinders",
@@ -197,8 +200,10 @@
     "microscope_bench",
     "monitor_stand",
     "orrery",
+    "parts_bench",
     "parts_shelf",
     "plant_bookcase",
+    "research_desk",
     "robot_arm",
     "serve_counter",
     "shower_pod",
@@ -209,6 +214,7 @@
     "tree_planter",
     "vial_rack",
     "viewport",
+    "wall_console",
     "wall_sconce"
   ]
 }

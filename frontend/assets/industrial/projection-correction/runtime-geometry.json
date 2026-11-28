@@ -2736,6 +2736,78 @@
         "width": 80,
         "height": 111
       }
+    },
+    "research_desk:s": {
+      "image": "research_desk.png",
+      "width": 360,
+      "height": 289,
+      "sha256": "ca7a9230d7fa9f41c70d9d7ce061182ac70921aadd78c3597a4b2893adbf7649",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 289
+      }
+    },
+    "wall_console:s": {
+      "image": "wall_console.png",
+      "width": 240,
+      "height": 301,
+      "sha256": "268ee4a79079e11ca0d8b7f3414027a8335d2c94ce7c38bbd03fcae65ee5bd8b",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 301
+      }
+    },
+    "parts_bench:s": {
+      "image": "parts_bench.png",
+      "width": 360,
+      "height": 266,
+      "sha256": "7bdab24da2a4ce4493663602d01ffe1712b602e28f3b667162c508fa8be39f28",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 266
+      }
+    },
+    "drafting_table:s": {
+      "image": "drafting_table.png",
+      "width": 360,
+      "height": 329,
+      "sha256": "fb546ca938ea4100e32094be6f8c539c74e0ca0b4a8a19cd020948d9f19213c8",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 329
+      }
+    },
+    "floor_vent_sq:s": {
+      "image": "floor_vent_sq.png",
+      "width": 120,
+      "height": 119,
+      "sha256": "10d479fdb1d46cae1e1dbf945371ff191c68ff6a808ffeafd359fb4ded1e5128",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 119
+      }
+    },
+    "deck_light:s": {
+      "image": "deck_light.png",
+      "width": 120,
+      "height": 56,
+      "sha256": "f034e2093e5e0eaa96b32d19ab1e3bf60eff890263de78cc29910fedec8ca158",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 56
+      }
     }
   }
 }

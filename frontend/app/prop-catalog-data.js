@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 205,
-  "supportedViews": 283,
+  "catalogTypes": 211,
+  "supportedViews": 295,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "93f2a10037405cfe89b3911e5bbf446fbb97bf7e83c2868ed79ef37b83bf60d0",
+  "sourceSha256": "a79a07977d31455b77c127c13a0bc9338ca77a380c2b183dfd4124549f7cfd7d",
   "categories": [
     {
       "id": "workstation",
@@ -8261,6 +8261,354 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": true,
       "image": "wall_sconce.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "research_desk:s",
+      "id": "research_desk",
+      "face": "s",
+      "r": 0,
+      "label": "RESEARCH DESK",
+      "category": "lab",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -16.9,
+        "width": 36,
+        "height": 28.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "research_desk.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "wall_console:s",
+      "id": "wall_console",
+      "face": "s",
+      "r": 0,
+      "label": "WALL CONSOLE",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -18.1,
+        "width": 24,
+        "height": 30.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "wall_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "parts_bench:s",
+      "id": "parts_bench",
+      "face": "s",
+      "r": 0,
+      "label": "PARTS BENCH",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -14.6,
+        "width": 36,
+        "height": 26.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "parts_bench.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "drafting_table:s",
+      "id": "drafting_table",
+      "face": "s",
+      "r": 0,
+      "label": "DRAFTING TABLE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.9,
+        "width": 36,
+        "height": 32.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "drafting_table.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "floor_vent_sq:s",
+      "id": "floor_vent_sq",
+      "face": "s",
+      "r": 0,
+      "label": "SQUARE VENT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0.5,
+        "y": 0.5917,
+        "width": 11,
+        "height": 10.9083
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "floor_vent_sq.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "floor_vent_sq:w",
+      "id": "floor_vent_sq",
+      "face": "w",
+      "r": 1,
+      "label": "SQUARE VENT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0.5,
+        "y": 0.5917,
+        "width": 11,
+        "height": 10.9083
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "floor_vent_sq.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "floor_vent_sq:n",
+      "id": "floor_vent_sq",
+      "face": "n",
+      "r": 2,
+      "label": "SQUARE VENT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0.5,
+        "y": 0.5917,
+        "width": 11,
+        "height": 10.9083
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "floor_vent_sq.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "floor_vent_sq:e",
+      "id": "floor_vent_sq",
+      "face": "e",
+      "r": 3,
+      "label": "SQUARE VENT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0.5,
+        "y": 0.5917,
+        "width": 11,
+        "height": 10.9083
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "floor_vent_sq.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "deck_light:s",
+      "id": "deck_light",
+      "face": "s",
+      "r": 0,
+      "label": "DECK LIGHT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1.5,
+        "y": 3.8,
+        "width": 9,
+        "height": 4.2
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "deck_light.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "deck_light:w",
+      "id": "deck_light",
+      "face": "w",
+      "r": 1,
+      "label": "DECK LIGHT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1.5,
+        "y": 3.8,
+        "width": 9,
+        "height": 4.2
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "deck_light.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "deck_light:n",
+      "id": "deck_light",
+      "face": "n",
+      "r": 2,
+      "label": "DECK LIGHT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1.5,
+        "y": 3.8,
+        "width": 9,
+        "height": 4.2
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "deck_light.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "deck_light:e",
+      "id": "deck_light",
+      "face": "e",
+      "r": 3,
+      "label": "DECK LIGHT",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1.5,
+        "y": 3.8,
+        "width": 9,
+        "height": 4.2
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "deck_light.png",
       "surface": false,
       "animated": false
     }

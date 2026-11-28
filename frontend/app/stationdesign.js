@@ -274,8 +274,9 @@
   const FAMILY = { lounge: 'living', cozy: 'living', quarters: 'living', library: 'living', cafe: 'living', desks: 'work', meeting: 'work', lab: 'work', comms: 'work', workshop: 'heavy', works: 'heavy', storage: 'heavy', gym: 'heavy', games: 'play', garden: 'green' };
   for (const id of Object.keys(RECIPES)) if (!RECIPES[id].spare) RECIPES[id].spare = SPARES[FAMILY[id]] || SPARES.work;
   for (const id of Object.keys(RECIPES)) RECIPES[id].dress = dressOf(id);
-  // (the floor guide is a working room's mark: a lounge, a garden or an arcade with a safety line round its sofa reads as a depot)
-  for (const id of Object.keys(RECIPES)) if (['living', 'play', 'green'].indexOf(FAMILY[id]) >= 0) RECIPES[id].noGuide = true;
+  // (the floor guide is a working room's mark: a lounge, a garden or an arcade with a safety line round its sofa reads as a depot.
+  // A mess hall is the exception: his target cafe rings its four tables with a faded ochre line, 2026-11-28)
+  for (const id of Object.keys(RECIPES)) if (id !== 'cafe' && ['living', 'play', 'green'].indexOf(FAMILY[id]) >= 0) RECIPES[id].noGuide = true;
   for (const id of Object.keys(RECIPES)) if (SLOTS[id] || COLUMNS[id]) RECIPES[id].slots = Object.assign({}, SLOTS[id], COLUMNS[id] ? { column: COLUMNS[id] } : null);
   const THEMES = {
     noir: { plan: 'enfilade', name: 'Noir', about: 'black stone, oxblood walls, deep shadow and pools of lamplight', words: ['dark', 'moody', 'black', 'shadow', 'luxury', 'sleek', 'detective'], accent: 'oxblood', corridor: { style: 'onyx', mat: 'runner', walls: { style: 'onyx', mat: 'panelled' } }, hull: { mat: 'monocoque' },
@@ -839,12 +840,25 @@
       // the clear stretch of each side wall under its column: a grate in it, so it reads as floor kept clear, not as a gap
       const grate = S.spec('floor_grate');
       if (colEnd != null && grate && cornerTop - colEnd >= 3) layPair('floor_grate', R.x1 + 1, colEnd);
+      /* WARM DECK LIGHTS (2026-11-28, from his target rooms): small amber lights set in the deck, above and below each side grate, and
+         either side of every doorway's threshold. Flat, walked over, and each one a real warm light in the room. */
+      if (S.spec('deck_light')) {
+        if (colEnd != null && grate && cornerTop - colEnd >= 3) { layPair('deck_light', R.x1 + 1, colEnd - 1); layPair('deck_light', R.x1 + 1, colEnd + grate.h); }
+        for (const side of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+          const on = doors.filter(d => (d.dx || 0) === side[0] && (d.dy || 0) === side[1]);
+          if (!on.length) continue;
+          if (side[1]) { const lo = Math.min(...on.map(d => d.x)), hi = Math.max(...on.map(d => d.x)), y = side[1] > 0 ? R.y1 : R.y2; lay('deck_light', lo - 1, y); lay('deck_light', hi + 1, y); }
+          else { const lo = Math.min(...on.map(d => d.y)), hi = Math.max(...on.map(d => d.y)), x = side[0] > 0 ? R.x1 : R.x2; lay('deck_light', x, lo - 1); lay('deck_light', x, hi + 1); }
+        }
+      }
       // the front: a drain grille either side of the front doorway
       const front = dress.front && S.spec(dress.front);
       if (front) for (const d of doors.filter(q => q.dy < 0 && q.y === R.y2)) {
         const lo = doors.filter(q => q.dy < 0 && q.y === R.y2).reduce((m, q) => Math.min(m, q.x), d.x);
         if (d.x !== lo) continue;
-        const x = lo - front.w; if (x > R.x1 + 1 && layPair(dress.front, x, R.y2)) break;
+        let done = false;
+        for (const x of [lo - front.w, lo - front.w - 1]) if (x > R.x1 + 1 && layPair(dress.front, x, R.y2)) { done = true; break; }   // (one out when a deck light holds the threshold)
+        if (done) break;
       }
       // the style's stencil on the room's axis, in front of the main group: only where the axis falls on a tile
       const fy = guide ? guide.y + guide.h - 2 : R.y2 - 2;
