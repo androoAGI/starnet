@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "536eecbe2e91b1ff6aaefd33a6dd298828c345cd",
+    "sourceCommit": "f3f2767ae290620ed854c0cfee199e4f420cfc6e",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 18848,
-        "sha256": "dc2e19cc37901e2d732390a6b9d3d914a9a2b0fb4e6a61ae80a5c5dfbeeb7bd5"
+        "bytes": 20944,
+        "sha256": "f801ea87d0de6c15280965d6a814858f2454cc3730ac60dc5e694c89fc6dafc2"
       },
       {
         "path": "TERMS.md",
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 36326,
-        "sha256": "37616ac396593fe206a644868040f522e4b982f3f359cd40761e2d6fd2e6c1e4"
+        "bytes": 37604,
+        "sha256": "6c952f2354c0d7c72f0d52c7fafe3b2730520a31b10041bb6ce80086486e22ee"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 970245,
-        "sha256": "2c7398a763da19cd749b19164a7e16fe55aa598fea5167ff04a5efeec825bc1e"
+        "bytes": 975029,
+        "sha256": "a993ee4fd018b50296821ef8598fa9d4972b11ef0edc723979edafe6dab4cb5c"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1045399,
-        "sha256": "4d66e2c155d273b8bd4b516557e6afc24ce96c9776013121cb6603a84f536c9b"
+        "bytes": 1046875,
+        "sha256": "40519f2ff1954c12969c3b3c466c7484b76807e3543f5a623a2fbd7d35fd268f"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1548,8 +1548,8 @@
       },
       {
         "path": "frontend/app/workstreams.js",
-        "bytes": 85951,
-        "sha256": "8e2e37416ec7970d2cc78d978b7ff613fc9c2b093ff3a99402eb6dcc50e98e62"
+        "bytes": 86267,
+        "sha256": "f03a02e2e0f3b30b030a398ee413eae1fdb157c4318fbdaed778302059d7606b"
       },
       {
         "path": "frontend/app/workview.js",
