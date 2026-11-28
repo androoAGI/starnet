@@ -176,6 +176,7 @@ test/media-service.test.js
 test/voice-cache-key-version.test.js
 test/stt-openrouter-key-only.test.js
 test/stt-refusal-keeps-reason.test.js
+test/stt-gemini-outcome.test.js
 test/tts-page-key-provider.test.js
 test/speech-outcome.table.test.js
 test/speech-ladder.conformance.test.js

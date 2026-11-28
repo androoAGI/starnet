@@ -27,6 +27,25 @@ const STT_TOGETHER_MODEL = 'openai/whisper-large-v3';
 const STT_GAP_WHISPER = [['mistral', STT_MISTRAL_MODEL], ['together', STT_TOGETHER_MODEL]];
 // Gemini documents these audio types and not WebM, so a WebM recording is never sent there to fail.
 const GEMINI_STT_MIME = { wav: 'audio/wav', mp3: 'audio/mp3', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac', m4a: 'audio/mp4', mp4: 'audio/mp4' };
+/* A GEMINI 2xx THAT IS NOT A TRANSCRIPT (0.15.5 audit). generateContent answers 200 when it blocks the audio (no
+   candidate and a promptFeedback.blockReason, or a candidate ended for SAFETY and the like) and when it stops at its
+   output limit (finishReason MAX_TOKENS, with the words so far). Read as a transcript, a blocked voice note was a mic
+   that heard nothing, and a cut-off one was passed on as all that was said. -> null for a transcript: a candidate that
+   finished (STOP) or names no finish reason; with no words that is a clip with no speech, as the prompt asks. Else
+   { code, says }: the leg's SpeechOutcome code and what Gemini did, with Gemini's own reason. */
+function geminiSttProblem(json) {
+  const candidate = json && Array.isArray(json.candidates) ? json.candidates[0] : null;
+  if (!candidate) {
+    const feedback = (json && json.promptFeedback) || {};
+    const why = String(feedback.blockReason || '').trim();
+    if (!why) return { code: 'bad_response', says: 'returned no transcript' };
+    return { code: 'refused', says: 'blocked the audio (' + why + ')' + (feedback.blockReasonMessage ? ': ' + String(feedback.blockReasonMessage).slice(0, 120) : '') };
+  }
+  const finish = String(candidate.finishReason || '').trim().toUpperCase();
+  if (!finish || finish === 'STOP' || finish === 'FINISH_REASON_UNSPECIFIED') return null;
+  if (finish === 'MAX_TOKENS') return { code: 'bad_response', says: 'cut the transcript off at its output limit (MAX_TOKENS)' };
+  return { code: 'refused', says: (/SAFETY|RECITATION|BLOCKLIST|PROHIBITED|SPII/.test(finish) ? 'blocked the audio (' : 'ended without a transcript (') + finish + ')' };
+}
 /* VERSIONED voice-cache keys (bug 81812888). Before 0efc04afe an Edge stream cut before turn.end was cached as a
    whole clip under the full sentence's key and replayed cut in half for good. The fix stopped new truncations but
    left every poisoned clip on disk, so each key now starts with a version segment: a clip written under an older
@@ -960,6 +979,9 @@ function makeMediaService(options) {
           continue;
         }
         let json; try { json = await response.json(); } catch (_) { lastReason = 'bad json from ' + nativeModel; lad.fail(SO.leg('gemini', 'bad_response', { detail: lastReason })); continue; }
+        // a block or a cut-off answer fails this model like any other failure: never empty or partial words as a transcript
+        const problem = geminiSttProblem(json);
+        if (problem) { lastReason = nativeModel + ' → gemini ' + problem.says; lad.fail(SO.leg('gemini', problem.code, { detail: lastReason })); continue; }
         const parts = (json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [];
         return heard('gemini', parts.map(p => (p && typeof p.text === 'string' && !p.thought) ? p.text : '').join('').trim());
       }
