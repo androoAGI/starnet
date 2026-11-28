@@ -220,17 +220,27 @@ const SteadyView = (() => {
        with its stamp line shown whenever it landed in a new minute. absorb gave that whole height away, the dressed row
        came out shorter, and the bottom reader slid (probe 11-28: 12-15 px). So a follow only BOOKS the absorb. It runs
        once, at the next animation frame: after the task that appended and dressed the row, and before that frame paints.
-       Until then the held room stays, so no read in between can find the transcript shorter (the clamp rule). */
+       Until then the held room stays, so no read in between can find the transcript shorter (the clamp rule).
+       `after` runs right behind that absorb, in the same frame (the caller re-pins a follower there): the room given away sits
+       ABOVE the new row, and on a short COMMS (a phone: ~140 px) the browser's scroll anchoring can pick a row at the bottom as
+       its anchor and move the view up for it — 14-15 px for one frame (probe 11-28, 390x664) — and a view left a pixel off the
+       bottom also stops the browser following the new row's own margin transition (it ended 3-10 px short). */
     const frame = typeof opts.frame === 'function' ? opts.frame
       : (typeof requestAnimationFrame === 'function' ? (fn => requestAnimationFrame(fn)) : null);
     let booked = null;
-    /** Returns 'none' (nothing held), 'booked' (it runs at the next frame), or 'now' (no frames here: it ran at once). */
-    function absorbSoon() {
+    /** Returns 'none' (nothing held: `after` does not run), 'booked' (it runs at the next frame, `after` right behind it; a
+        second follow in the same task adds its `after` to that booking), or 'now' (no frames here: both ran at once). */
+    function absorbSoon(after) {
       if (!holds.length) return 'none';
-      if (booked) return 'booked';
-      if (!frame) { absorb(); return 'now'; }
-      const token = booked = {};
-      frame(() => { if (booked !== token) return; booked = null; absorb(); });
+      const then = typeof after === 'function' ? after : null;
+      if (booked) { if (then) booked.after.push(then); return 'booked'; }
+      if (!frame) { absorb(); if (then) then(); return 'now'; }
+      const token = booked = { after: then ? [then] : [] };
+      frame(() => {
+        if (booked !== token) return;   // released or dropped since: that room is gone, and so is the follow it owed
+        booked = null; absorb();
+        for (const fn of token.after) { try { fn(); } catch (_) { /* one caller's follow never stops another's */ } }
+      });
       return 'booked';
     }
     /** the run compacted: every held room goes with it. Returns how many rows gave theirs back. */

@@ -161,9 +161,27 @@ const Chat = (() => {
   function nearBottom() { return !log || (log.scrollHeight - log.scrollTop - log.clientHeight < 40); }
   function autoscroll() {
     // STEADY VIEW: a row that landed under held room takes it, so the transcript keeps its height. That happens at the next
-    // frame, once the row's caller has finished dressing it (row() follows before its caller adds classes and content).
-    if (steady) steady.absorbSoon();
+    // frame, once the row's caller has finished dressing it (row() follows before its caller adds classes and content), and a
+    // follower is put back on the newest line right behind it, in that frame (refollow).
+    if (steady) steady.absorbSoon(refollow);
     if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
+  }
+  // the held room a new row took sat above it: on a short COMMS (a phone) the browser's scroll anchoring can move the view up for
+  // it, one frame before the scroll handler pins it back. Only a follower is moved; a reader scrolled up stays where they are.
+  // The row is often still easing in (the rating ask's margins run a .26 s transition) and, on a phone, the browser no longer
+  // follows that growth (probe 11-28: it ended 3-10 px short), so a follower is kept on the newest line until it settles: frame
+  // by frame, for 400 ms at most, and never against the reader's own hand.
+  function refollow() {
+    if (!(stick && log)) return;
+    log.scrollTop = log.scrollHeight;
+    if (typeof requestAnimationFrame !== 'function') return;
+    const until = Date.now() + 400;
+    const step = () => {
+      if (!stick || !log || userScrollHeld || Date.now() - userScrollAt < 1200 || Date.now() > until) return;
+      if (log.scrollHeight - log.scrollTop - log.clientHeight > 0.5) log.scrollTop = log.scrollHeight;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   /* A QUESTION OR APPROVAL CARD follows the bottom like any row — unless that cuts its TOP off (who asks and what): then it
      shows from its top and the follow waits until it is answered (2026-10-13 review). One card is held at a time: a second

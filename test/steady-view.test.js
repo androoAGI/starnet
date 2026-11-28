@@ -272,12 +272,15 @@ function box(heights, viewH, k) {
     A.eq(card.style.marginBottom, '42px', '…and gives nothing yet');
     b.bottom();
     rate.h = 26;              // workRateBeat dresses it
-    A.eq(sv.absorbSoon(), 'booked', 'a second follow in the same task books nothing new');
+    const ran = [];
+    A.eq(sv.absorbSoon(() => ran.push(card.style.marginBottom)), 'booked', 'a second follow in the same task books nothing new');
     A.eq(frames.length, 1, '…one frame, one absorb');
+    A.eq(ran.length, 0, 'its follow waits for the frame too');
     A.eq(b.log.scrollHeight, sh0 + 26, 'dressed, the transcript is still taller than before: no read in between can clamp');
     b.bottom();
     frames.shift()();
     A.eq(card.style.marginBottom, '16px', 'at the frame the DRESSED row takes its 26 px (2 + 14 left)');
+    A.eq(ran, ['16px'], 'the follow runs once, in that frame, right behind the absorb (the room already given)');
     A.eq(b.log.scrollHeight, sh0, 'the transcript keeps its height');
     const after = b.onScreen();
     after.delete(rate.id);
@@ -300,20 +303,25 @@ function box(heights, viewH, k) {
     // a host with no animation frames (node): the follow absorbs at once
     const { b, sv } = setup();
     b.add(26);
-    A.eq(sv.absorbSoon(), 'now', 'no frames: it absorbs at once');
+    let heldWhenFollowed = -1;
+    A.eq(sv.absorbSoon(() => { heldWhenFollowed = sv.readout().held; }), 'now', 'no frames: it absorbs at once');
     A.eq(sv.readout().held, 14, '…26 of the 40 px taken');
+    A.eq(heldWhenFollowed, 14, '…and its follow ran right behind the absorb');
   }
   {
     // a booking outlived by its holds: release / drop leave the frame nothing to do; nothing held books nothing
     const frames = [];
     const { b, card, sv } = setup({ frame: fn => { frames.push(fn); return frames.length; } });
     b.add(26);
-    A.eq(sv.absorbSoon(), 'booked', 'booked');
+    let followed = 0;
+    A.eq(sv.absorbSoon(() => followed++), 'booked', 'booked');
     sv.release();
     frames.shift()();
     A.eq(card.style.marginBottom, '', 'release gave the room back and the stale frame did nothing');
-    A.eq(sv.absorbSoon(), 'none', 'nothing held: nothing to book');
+    A.eq(followed, 0, '…not even the follow it carried (the compaction that released it follows on its own)');
+    A.eq(sv.absorbSoon(() => followed++), 'none', 'nothing held: nothing to book');
     A.eq(frames.length, 0, '…and no frame');
+    A.eq(followed, 0, '…and no follow from it (the caller follows as it always did)');
   }
 }
 {
@@ -449,7 +457,11 @@ const lift = (header, ctx, name) => {
   const sa = A.fnBody(chat, '  function streamingAgent(whoName, whoAgentId, runRoot) {');
   A.ok(/done\(\) \{ if \(typeof steady !== 'undefined' && steady && seg\) steady\.closing\(seg\.d, closeSeg\); else closeSeg\(\); \}/.test(sa),
     'the run\'s last paragraph closes through steady.closing (its caret\'s line is held), guarded for the sandboxes that lift streamingAgent');
-  A.ok(/function autoscroll\(\) \{(\s*\/\/[^\n]*)*\s*if \(steady\) steady\.absorbSoon\(\);/.test(chat), 'every follow books held room for the row that landed under it (absorbed at the next frame)');
+  A.ok(/function autoscroll\(\) \{(\s*\/\/[^\n]*)*\s*if \(steady\) steady\.absorbSoon\(refollow\);/.test(chat), 'every follow books held room for the row that landed under it (absorbed at the next frame, a follower re-pinned right behind it)');
+  const rf = A.fnBody(chat, '  function refollow() {');
+  A.ok(/^\s*function refollow\(\) \{\s*if \(!\(stick && log\)\) return;\s*log\.scrollTop = log\.scrollHeight;/.test(rf), 'that re-pin moves only a follower: a reader scrolled up stays where they are');
+  A.ok(/const until = Date\.now\(\) \+ 400;/.test(rf) && /if \(!stick \|\| !log \|\| userScrollHeld \|\| Date\.now\(\) - userScrollAt < 1200 \|\| Date\.now\(\) > until\) return;/.test(rf),
+    'while the new row eases in it keeps a follower on the newest line, for 400 ms at most, and stops at the reader\'s own hand');
   A.ok(!/steady\.absorb\(\)/.test(chat), 'nothing in chat.js absorbs synchronously: a row is measured only once its caller has dressed it');
   const van = A.fnBody(chat, '  function vanish(node, onGone) {');
   A.ok(van.indexOf('if (vanishNow)') > 0 && van.indexOf('if (vanishNow)') < van.indexOf('if (node.__vanishing) return;'),
