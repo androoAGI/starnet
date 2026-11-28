@@ -11,7 +11,7 @@
      signed-out   no token is stored for it
      expired      the provider refused to renew it (the stored dead marker): sign in again
      rejected     the provider answered this exact token with an auth refusal
-     duplicate    signed in, and an EARLIER entry of the same provider is signed in to the same account: it adds no usage
+     duplicate    signed in, and an EARLIER entry of the same provider HOLDS the same account: it adds no usage
      verified     the provider confirmed this exact token
      unverified   signed in, and the provider has not been asked about this exact token yet (or could not be reached)
 
@@ -23,9 +23,15 @@
      Gemini       the Google address userinfo reported at sign-in (the access token is opaque)
      '' = unknown. An unknown identity is never called a duplicate of anything: no guess.
 
+   WHO HOLDS AN ACCOUNT (holds()): an entry that is signed in, not expired, and not refused by the provider. A refused
+   entry is out of every run's account chain (index.js accountLive), so it holds nothing: signing in to its account again
+   is the repair, not a copy (0.15.5 hunt: ADD ACCOUNT refused that sign-in as a duplicate of the dead row; v0.15.4
+   stored it and ran on it), and the entry that then runs is never called a copy of the refused one.
+
    THE RULES index.js keeps with it (test/signin-accounts.invariant.test.js walks them at random):
-     R1  admit(): a sign-in that would ADD an account already signed in under another entry is refused, and nothing is
-         stored. A sign-in that replaces an entry's own account is always admitted.
+     R1  admit(): a sign-in that would ADD an account another entry holds is refused, and nothing is stored. A sign-in
+         that replaces an entry's own account is always admitted, and so is one to an account only a refused or expired
+         entry is signed in to.
      R2  removing or signing out one entry changes that entry only: every other entry keeps its token, its identity and
          its place. States are derived, so a copy whose original left becomes verified or unverified on its own.
      R3  'verified' is only ever said of the exact token the provider confirmed. A renewed token starts unverified and
@@ -87,12 +93,14 @@
     return e.evidence === 'verified' ? 'verified' : 'unverified';
   }
   const live = e => !!(e && e.hasToken && !e.dead);
+  // holds its account: signed in, not expired, and not refused by the provider (a refused entry runs nothing)
+  const holds = e => live(e) && e.evidence !== 'rejected';
 
   function project(provider, entries) {
     const list = Array.isArray(entries) ? entries : [];
     return list.map((e, i) => {
       let dup = -1;
-      if (live(e) && e.identity) for (let j = 0; j < i; j++) if (live(list[j]) && list[j].identity === e.identity) { dup = j; break; }
+      if (live(e) && e.identity) for (let j = 0; j < i; j++) if (holds(list[j]) && list[j].identity === e.identity) { dup = j; break; }
       const s = state(e, dup >= 0);
       return { account: String((e && e.account) || ''), index: i, label: 'account ' + (i + 1), state: s,
         duplicateOf: s === 'duplicate' ? dup : -1, signedIn: SIGNED_IN.indexOf(s) >= 0 };
@@ -106,7 +114,7 @@
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (replacing != null && String((e && e.account) || '') === String(replacing)) continue;
-      if (live(e) && e.identity === id) return { ok: false, duplicateOf: i, label: 'account ' + (i + 1) };
+      if (holds(e) && e.identity === id) return { ok: false, duplicateOf: i, label: 'account ' + (i + 1) };
     }
     return { ok: true };
   }

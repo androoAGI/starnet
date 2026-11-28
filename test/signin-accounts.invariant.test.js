@@ -11,8 +11,11 @@
    lines of handleCodexPoll are the fixture's `primary()` (they assign module variables a lifted function cannot own).
 
    Each seed is a fixed walk of sign-ins, additions, renewals, checks, removals and sign-outs. After EVERY step:
-     R1  an addition (or an extra signed in again) of an account another entry holds is refused 409 account_duplicate
-         and stores nothing: no folder, no token, every row as it was. So no two extras ever hold one account.
+     R1  an addition (or an extra signed in again) of an account another entry HOLDS is refused 409 account_duplicate
+         and stores nothing: no folder, no token, every row as it was. An entry holds its account while it is signed in
+         and the provider has not refused it: a refused entry runs nothing, so signing in to its account again is the
+         repair and is admitted (v0.15.4 stored it and ran on it; the 0.15.5 candidate refused it as a copy of the dead
+         row). So two extras hold one account only where a refused entry was repaired and then came back.
      R2  a removal takes exactly that entry: every other entry keeps its token, its email and its order, and the
          first sign-in is untouched.
      R3  a row is 'verified' only while the provider confirmed its CURRENT token; a renewed token is not.
@@ -51,6 +54,21 @@ const jwt = (who, acct) => 'h.' + b64({ exp: 4102444800, n: ++issued, 'https://a
   const unknown = [{ account: '', hasToken: true, identity: '' }, { account: 'aa', hasToken: true, identity: '' }];
   A.eq(S.project('grok', unknown).map(r => r.state), ['unverified', 'unverified'], 'two sign-ins nobody can name are not called copies');
   A.eq(S.admit('grok', unknown, '', null), { ok: true }, 'a sign-in nobody can name is admitted');
+  // WHO HOLDS AN ACCOUNT: a refused or expired entry holds nothing, so its account can be signed in to again (the repair)
+  const who = S.identity('codex', a);
+  const held = (evidence, dead) => [{ account: '', hasToken: true, dead: dead || null, identity: who, evidence }];
+  A.eq(S.admit('codex', held('verified'), who, null), { ok: false, duplicateOf: 0, label: 'account 1' }, 'an account a verified entry holds is not added again');
+  A.eq(S.admit('codex', held('unverified'), who, null), { ok: false, duplicateOf: 0, label: 'account 1' }, 'nor one an unverified entry holds');
+  A.eq(S.admit('codex', held('rejected'), who, null), { ok: true }, 'an account only a REFUSED entry is signed in to is admitted: that is its repair');
+  A.eq(S.admit('codex', held('verified', { code: 'invalid_grant' }), who, null), { ok: true }, 'and so is one only an expired entry is signed in to');
+  A.eq(S.admit('codex', held('rejected').concat([{ account: 'x1', hasToken: true, identity: who, evidence: 'unverified' }]), who, null), { ok: false, duplicateOf: 1, label: 'account 2' },
+    'once repaired, the account is held again: a third sign-in to it is refused, naming the entry that holds it');
+  A.eq(S.admit('codex', held('rejected').concat([{ account: 'x1', hasToken: true, identity: 'codex|ws-bob|user-bob', evidence: 'verified' }]), who, 'x1'), { ok: true },
+    'an extra signed in again as the account a refused entry is signed in to is admitted too');
+  const repaired = S.project('codex', held('rejected').concat([{ account: 'x1', hasToken: true, identity: who, evidence: 'unverified' }]));
+  A.eq(repaired.map(r => [r.state, r.duplicateOf]), [['rejected', -1], ['unverified', -1]], 'the entry that repairs a refused one is never called its copy: it is the one that runs');
+  const back = S.project('codex', held('verified').concat([{ account: 'x1', hasToken: true, identity: who, evidence: 'verified' }]));
+  A.eq(back.map(r => [r.state, r.duplicateOf]), [['verified', -1], ['duplicate', 0]], 'a copy of an entry that holds its account is still a copy');
   // every state, first match wins
   const st = (e, dup) => S.state(e, dup);
   A.eq([st({}), st({ hasToken: true, dead: { code: 'x' } }), st({ hasToken: true, evidence: 'rejected' }, true), st({ hasToken: true, evidence: 'verified' }, true),
@@ -61,7 +79,7 @@ const jwt = (who, acct) => 'h.' + b64({ exp: 4102444800, n: ++issued, 'https://a
 
 // ================= the station: index.js's own functions over real stores =================
 const LIFT = ['oauthLabel', 'oauthAccountEntry', 'saveAccountTokens', 'accountEmailOf', 'oauthPrimaryStatus', 'signinEntries', 'accountCheckMark',
-  'accountRows', 'refuseDuplicateAccount', 'handleOAuthAccounts'];
+  'accountRows', 'refuseDuplicateAccount', 'handleOAuthAccounts', 'accountLive'];
 const LIFTED = LIFT.map(n => { const s = sidecarFunctionSource(n); A.ok(s.length > 40, 'fixture: ' + n + ' is lifted from the sidecar'); return s; });
 const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
 function liftPage(name) {
@@ -140,6 +158,7 @@ function station() {
       return html.split('class="key-row prov-acct').slice(1);
     },
     folders: () => { try { return fs.readdirSync(path.join(root, 'accounts', 'codex')).sort(); } catch (_) { return []; } },
+    inRunChain: id => c.accountLive('codex', id),   // index.js's own test of which accounts a run may open on
     done() { fs.rmSync(root, { recursive: true, force: true }); }
   };
 }
@@ -152,19 +171,21 @@ async function walk(seed, steps) {
   const st = station(), rand = rng(seed), pick = list => list[Math.floor(rand() * list.length)];
   const proven = new Map();   // account id -> the token the provider confirmed (the walk's own record of every 'ok' check)
   const at = step => 'seed ' + seed + ' step ' + step + ': ';
-  let counts = { refused: 0, added: 0, removed: 0 };
+  let counts = { refused: 0, added: 0, removed: 0, repaired: 0 };
+  const repairedIds = new Set();   // accounts signed in to again while only a REFUSED entry was signed in to them
+  const refusedHas = (rows, id, except) => rows.some(r => r.connected && r.state === 'rejected' && r.account !== except && S.identity('codex', st.tokenOf(r.account)) === id);
   try {
     for (let step = 0; step < steps; step++) {
       const before = await st.rows(), foldersBefore = st.folders();
       const extras = before.slice(1), who = pick(PEOPLE), roll = rand();
       const idOf = r => S.identity('codex', st.tokenOf(r.account));
-      // who holds which account now, in row order: a refusal names the FIRST entry that holds it
-      const held = before.filter(r => r.connected).map(r => [idOf(r), r]);
+      // who HOLDS which account now, in row order (signed in, and not refused by the provider): a refusal names the FIRST
+      const held = before.filter(r => r.connected && r.state !== 'rejected').map(r => [idOf(r), r]);
       const holderOf = (id, except) => (held.find(([k, r]) => k === id && r.account !== except) || [])[1] || null;
       let did = '';
       if (roll < 0.14) { did = 'the first sign-in signs in as ' + who; st.primary(jwt(who)); }
       else if (roll < 0.34 && before.length < 8) {
-        const token = jwt(who), holder = holderOf(S.identity('codex', { access_token: token }), null);
+        const token = jwt(who), addId = S.identity('codex', { access_token: token }), holder = holderOf(addId, null);
         const r = await st.add(token);
         did = 'add ' + who;
         if (holder) {   // R1
@@ -175,7 +196,8 @@ async function walk(seed, steps) {
           A.eq(await st.rows(), before, at(step) + 'a refused addition changes no row');
         } else {
           counts.added++;
-          A.eq([r.status, r.body.status], [200, 'connected'], at(step) + 'a new account is added (' + JSON.stringify(r.body) + ')');
+          if (refusedHas(before, addId, null)) { counts.repaired++; repairedIds.add(addId); }   // the repair of a refused entry: admitted
+          A.eq([r.status, r.body.status], [200, 'connected'], at(step) + 'an account nobody holds is added (' + JSON.stringify(r.body) + ')');
           A.eq(st.folders().length, foldersBefore.length + 1, at(step) + 'exactly one folder is created');
         }
       } else if (roll < 0.44 && extras.length) {
@@ -188,7 +210,10 @@ async function walk(seed, steps) {
           counts.refused++;
           A.eq([r.status, r.body.code], [409, 'account_duplicate'], at(step) + 'an extra signed in again as an account ' + holder.label + ' holds is refused');
           A.eq(JSON.stringify(st.tokenOf(x.account)), kept, at(step) + 'and keeps the token it had');
-        } else A.eq([r.status, r.body.status, r.body.account], [200, 'connected', x.account], at(step) + 'an extra signs in again in place');
+        } else {
+          if (refusedHas(before, id, x.account)) { counts.repaired++; repairedIds.add(id); }
+          A.eq([r.status, r.body.status, r.body.account], [200, 'connected', x.account], at(step) + 'an extra signs in again in place');
+        }
       } else if (roll < 0.56 && extras.length) {   // R2
         const x = pick(extras);
         const others = before.filter(r => r.account !== x.account), tokens = others.map(r => JSON.stringify(st.tokenOf(r.account))), first = st.c.codexTokens;
@@ -217,15 +242,24 @@ async function walk(seed, steps) {
       A.ok(rows.every(r => S.STATES.indexOf(r.state) >= 0), where + 'every row has exactly one known state: ' + rows.map(r => r.state).join(','));
       A.ok(rows.every(r => r.connected === (['verified', 'unverified', 'duplicate', 'rejected'].indexOf(r.state) >= 0)), where + 'signed in is said of exactly the signed-in states');
       A.ok(!JSON.stringify(rows).includes('h.eyJ'), where + 'no token in the rows');
-      // R1: no two EXTRAS ever hold one account (a copy can only be the first sign-in's, which always wins its own sign-in)
-      const liveExtras = rows.slice(1).filter(r => r.connected).map(r => S.identity('codex', st.tokenOf(r.account)));
-      A.eq(new Set(liveExtras).size, liveExtras.length, where + 'no two extras hold the same account');
+      // R1: no two EXTRAS hold one account (a copy can only be the first sign-in's, which always wins its own sign-in),
+      // except an account that was repaired while a refused entry was signed in to it, when that entry came back
+      const holding = rows.slice(1).filter(r => r.connected && r.state !== 'rejected').map(r => S.identity('codex', st.tokenOf(r.account)));
+      const twice = holding.filter((id, i) => holding.indexOf(id) !== i);
+      A.ok(twice.every(id => repairedIds.has(id)), where + 'no two extras hold the same account, but one repaired after a refusal: ' + JSON.stringify(twice));
+      // a row that is signed in, not refused, and behind an entry that holds the same account is always NAMED a copy
+      rows.forEach((r, i) => {
+        if (!r.connected || r.state === 'rejected') return;
+        const id = S.identity('codex', st.tokenOf(r.account));
+        const first = rows.slice(0, i).find(x => x.connected && x.state !== 'rejected' && S.identity('codex', st.tokenOf(x.account)) === id);
+        A.eq([r.state === 'duplicate', r.duplicateOf], [!!first, first ? first.label : ''], where + r.label + ' is a copy exactly when an earlier entry holds its account');
+      });
       for (const r of rows) {
         if (r.state === 'duplicate') {
           const orig = rows.find(x => x.label === r.duplicateOf);
-          A.ok(orig && orig.connected && rows.indexOf(orig) < rows.indexOf(r) && S.identity('codex', st.tokenOf(orig.account)) === S.identity('codex', st.tokenOf(r.account)),
-            where + r.label + ' is called a copy only of an earlier, signed-in row that holds the same account');
-          A.ok(orig && orig.primary, where + 'and that row is the first sign-in');
+          A.ok(orig && orig.connected && orig.state !== 'rejected' && rows.indexOf(orig) < rows.indexOf(r) && S.identity('codex', st.tokenOf(orig.account)) === S.identity('codex', st.tokenOf(r.account)),
+            where + r.label + ' is called a copy only of an earlier, signed-in row that HOLDS the same account (never of a refused one)');
+          A.ok(orig && (orig.primary || repairedIds.has(S.identity('codex', st.tokenOf(r.account)))), where + 'and that row is the first sign-in, or an entry that came back after its account was repaired');
         } else A.eq(r.duplicateOf, '', where + r.label + ' names no row it copies');
         // R3
         if (r.state === 'verified') A.ok(proven.get(r.account) === st.tokenOf(r.account).access_token, where + r.label + ' is verified only for the token the provider confirmed');
@@ -244,10 +278,11 @@ async function walk(seed, steps) {
 }
 
 (async () => {
-  const total = { refused: 0, added: 0, removed: 0 };
+  const total = { refused: 0, added: 0, removed: 0, repaired: 0 };
   for (let seed = 1; seed <= 24; seed++) { const c = await walk(seed, 70); for (const k of Object.keys(total)) total[k] += c[k]; }
   // the walks must have exercised the rules they claim to hold
   A.ok(total.refused >= 20 && total.added >= 20 && total.removed >= 20, 'the walks refused, added and removed accounts many times: ' + JSON.stringify(total));
+  A.ok(total.repaired >= 3, 'and repaired an account a refused entry was signed in to: ' + JSON.stringify(total));
 
   // #193, spelled out once: the copy is refused; a station that already holds one shows it, and removing it keeps the first
   const st = station();
@@ -272,6 +307,34 @@ async function walk(seed, steps) {
     const drawn = st.page(rows);
     A.ok(drawn.length === 1 && drawn[0].includes('● SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test'), '#193: and its row is still on the page');
   } finally { st.done(); }
+
+  // THE REPAIR, spelled out once (0.15.5 hunt): the provider refused account 1, and ADD ACCOUNT signs in to it again
+  const rs = station();
+  try {
+    rs.primary(jwt('ann'));
+    rs.check('', 'no');   // the provider answered this exact token with an auth refusal
+    A.eq((await rs.rows()).map(r => [r.label, r.state]), [['account 1', 'rejected']], 'repair: account 1 reads refused');
+    A.eq(rs.inRunChain(''), false, 'repair: and no run opens on it');
+    const again = await rs.add(jwt('ann'));
+    A.eq([again.status, again.body.status, again.body.code], [200, 'connected', undefined], 'repair: the same account is admitted through ADD ACCOUNT (was 409 account_duplicate): ' + JSON.stringify(again.body));
+    A.eq(rs.folders().length, 1, 'repair: the new sign-in is stored');
+    let rows = await rs.rows();
+    A.eq(rows.map(r => [r.label, r.state, r.duplicateOf, r.connected]), [['account 1', 'rejected', '', true], ['account 2', 'unverified', '', true]], 'repair: the new sign-in is its own row, never a copy of the refused one');
+    A.eq([rs.inRunChain(''), rs.inRunChain(rows[1].account)], [false, true], 'repair: a run opens on the new sign-in, never on the refused one');
+    let drawn = rs.page(rows);
+    A.ok(drawn.length === 2 && drawn[0].includes('THE PROVIDER REFUSED IT') && drawn[1].includes('● SIGNED IN · UNVERIFIED') && !drawn[1].includes('ADDS NO USAGE'), 'repair: the page never says the working sign-in adds no usage');
+    rs.check(rows[1].account, 'ok');
+    rows = await rs.rows();
+    A.eq(rows.map(r => r.state), ['rejected', 'verified'], 'repair: the provider confirms the new sign-in');
+    const third = await rs.add(jwt('ann'));
+    A.eq([third.status, third.body.code, third.body.duplicateOf], [409, 'account_duplicate', 'account 2'], 'repair: the account is held again, so a third sign-in to it is refused, naming the entry that holds it');
+    A.eq(rs.folders().length, 1, 'repair: and nothing more is stored');
+    rs.check('', 'ok');   // the first sign-in comes back: the second is now the copy, and says so
+    rows = await rs.rows();
+    A.eq(rows.map(r => [r.state, r.duplicateOf]), [['verified', ''], ['duplicate', 'account 1']], 'repair: when the refused entry comes back, the later one is named its copy');
+    drawn = rs.page(rows);
+    A.ok(drawn[1].includes('SAME ACCOUNT AS ACCOUNT 1'), 'repair: and the page says which row it copies');
+  } finally { rs.done(); }
 
   A.report('signin-accounts.invariant.test');
 })().catch(e => { console.error(e); process.exitCode = 1; });
