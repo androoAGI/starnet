@@ -32,6 +32,10 @@
         a station that mostly works is never taken away by the banner). Once per page load the counts, those paths,
         kinds and lines go to the desktop shell (starnet_boot_report), which writes one "page-boot:" line to
         startup.log for support and the installed acceptance.
+     6. CONTINUE ANYWAY IS REMEMBERED. An engine below the floor that ran every module gets the banner with CONTINUE
+        ANYWAY; pressed, the choice is kept in localStorage (the floor APIs the engine lacked, and the StarNet version) and
+        the banner is not shown again until either changes. It is read at DOMContentLoaded, after every other script has
+        run, never before; a banner for a module that did not load is never skipped.
 
    Exposes `window.BootGuard`: state(), verdict(), summaryLine(), report(), check(), render(). Node-requirable for
    tests. */
@@ -389,6 +393,62 @@
     return L.join('\n');
   }
 
+  /* CARRY ON, REMEMBERED (2026-11-27). CONTINUE ANYWAY only took the overlay away, so an engine below the floor that runs
+     every module (macOS 11.0 to 12.2, an older WebKitGTK: engines 0.15.4 ran with no banner at all) got the full-window
+     banner on every launch and every reload. The choice is now kept: the floor APIs this engine lacked and the StarNet
+     version it was pressed on. While both hold, the banner is not shown again. The missing set is compared at once. The
+     version is the station's to say (the page carries none), so it is asked after the fact, only on an engine below the
+     floor (GET /api/version through Harness.api, which exists because every module loaded): another version drops the
+     choice and shows the banner; a station that does not answer changes nothing. Storage that cannot be read or written
+     leaves the banner exactly as it was: shown each time. */
+  const CONTINUE_KEY = 'starnet.bootguard.continue';   // localStorage: { v: StarNet version ('' until known), missing: 'api,api' }
+  function readContinue() {
+    try {
+      const raw = root.localStorage && root.localStorage.getItem(CONTINUE_KEY);
+      const rec = raw ? JSON.parse(raw) : null;
+      if (!rec || typeof rec !== 'object' || typeof rec.missing !== 'string' || !rec.missing) return null;
+      return { v: typeof rec.v === 'string' ? rec.v : '', missing: rec.missing };
+    } catch (_) { return null; }
+  }
+  function writeContinue(rec) {
+    try {
+      if (!root.localStorage) return false;
+      if (rec) root.localStorage.setItem(CONTINUE_KEY, JSON.stringify(rec)); else root.localStorage.removeItem(CONTINUE_KEY);
+      return true;
+    } catch (_) { return false; }
+  }
+  // the running StarNet's version, asked of the station once per page load; '' when it cannot be known
+  let versionAsked = null;
+  function runningVersion() {
+    if (versionAsked) return versionAsked;
+    versionAsked = new Promise(function (resolve) {
+      try {
+        if (typeof Harness === 'undefined' || !Harness || !Harness.api || typeof Harness.api.get !== 'function') { resolve(''); return; }
+        Harness.api.get('/api/version', { timeoutMs: 10000 }).then(function (j) { resolve(String((j && (j.app || j.harness)) || '').slice(0, 80)); }, function () { resolve(''); });
+      } catch (_) { resolve(''); }
+    });
+    return versionAsked;
+  }
+  function rememberContinue(missing) {
+    const key = missing.join(',');
+    if (!key || !writeContinue({ v: '', missing: key })) return;   // at once: a reload before the station answers must not bring it back
+    runningVersion().then(function (v) {
+      const now = readContinue();
+      if (v && now && now.missing === key && !now.v) writeContinue({ v: v, missing: key });
+    });
+  }
+  // true when the Commander already chose to carry on with this engine; its version is checked after the fact (above)
+  function continuedBefore() {
+    const rec = readContinue();
+    if (!rec || rec.missing !== floorMissing().join(',')) return false;
+    runningVersion().then(function (v) {
+      if (!v) return;
+      if (!rec.v) { writeContinue({ v: v, missing: rec.missing }); return; }
+      if (rec.v !== v) { writeContinue(null); render(); }
+    });
+    return true;
+  }
+
   function copyText(text) {
     try { if (typeof Diag !== 'undefined' && Diag && Diag.copyText) return Promise.resolve(Diag.copyText(text)); } catch (_) {}
     try {
@@ -444,7 +504,7 @@
     if (old && state.loadedAll) {
       lead.textContent += ' every part of StarNet loaded, so you can carry on: most of it works, but some windows (like setup’s model picker) may not until you update.';
       const goBtn = doc.createElement('button'); goBtn.type = 'button'; goBtn.className = 'btn bgf-continue'; goBtn.textContent = '▸ CONTINUE ANYWAY';
-      goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} };
+      goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} rememberContinue(below); };
       acts.appendChild(goBtn);
     }
     // the reasons box only when there is a reason: an old engine that ran every module has none, and showed an empty gold frame
@@ -500,6 +560,8 @@
       state.loadedAll = !!loaded;
       // a shared/ retry is still in flight: hold the banner until it loads (→ reload) or gives up (→ render).
       if (state.retry.pending && !state.retry.exhausted) { state.retry.deferred = true; return; }
+      // the Commander already pressed CONTINUE ANYWAY for this engine on this StarNet (every module loaded): no banner again
+      if (state.loadedAll && continuedBefore()) { sendReport(); return; }
       render();
       sendReport();
     } catch (_) {}
@@ -519,6 +581,6 @@
     installed, verdict, summaryLine, report, check, render, verify,
     PROBES: PROBES.map(p => ({ name: p[0], file: p[1] })),
     FLOOR, FLOOR_PROBES: FLOOR_PROBES.map(p => p[0]),
-    _internals: { belowFloor, floorMissing, account, onError, onLoad, onRejection, shortPath, isStationScript, isSharedScript, reasonText, errorKind, PROBES, RETRY_WAITS, RELOAD_MAX, SENT_NOT_RUN }
+    _internals: { belowFloor, floorMissing, account, onError, onLoad, onRejection, shortPath, isStationScript, isSharedScript, reasonText, errorKind, PROBES, RETRY_WAITS, RELOAD_MAX, SENT_NOT_RUN, CONTINUE_KEY }
   };
 });
