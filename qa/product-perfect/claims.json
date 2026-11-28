@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "2fd03464bf49092aaada513757b752d7659134b4",
+    "sourceCommit": "97d5a424a24a75ce07822b9e10c3a56e8024fe6e",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -28,8 +28,8 @@
       },
       {
         "path": "PRIVACY.md",
-        "bytes": 16881,
-        "sha256": "b2a603556516835c066da2bde8ca23e2da4aae716cdbd5760b80496036498265"
+        "bytes": 17829,
+        "sha256": "0880ae9324737fb935ddbbad8851d7289545b0095d73be849a087891b3b50772"
       },
       {
         "path": "README.md",
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 13960,
-        "sha256": "0db983a7e90b5dcc8b1934d133e03a7fa145246735c7fd295eb1b21c0192e72b"
+        "bytes": 17849,
+        "sha256": "d2a2bb9c11380eb6aedc47454902ff1f25769c0567b4d53d1c25a95bfd2380e6"
       },
       {
         "path": "TERMS.md",
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 32407,
-        "sha256": "58f195d365c9d15ecabb9f8aadb292ce29eccfb601b583f870544edb188da86b"
+        "bytes": 36326,
+        "sha256": "37616ac396593fe206a644868040f522e4b982f3f359cd40761e2d6fd2e6c1e4"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -358,8 +358,8 @@
       },
       {
         "path": "frontend/app/chatresize.js",
-        "bytes": 8069,
-        "sha256": "3b1ef6b6fc1959d31b0ce714e35c0944536274f24b2ffd7ac2d35f6d4a555fbd"
+        "bytes": 9585,
+        "sha256": "42b2b78d978cfa57132c860396a1beb5202707a8e6df939a340d08852d2982b0"
       },
       {
         "path": "frontend/app/classicons.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1044843,
-        "sha256": "fad34286e333bcf1d6457ed99503f07cfce778e28ef9d3a611f3bf75ff5517fa"
+        "bytes": 1045399,
+        "sha256": "4d66e2c155d273b8bd4b516557e6afc24ce96c9776013121cb6603a84f536c9b"
       },
       {
         "path": "frontend/app/steering-message.js",
