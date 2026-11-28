@@ -10738,17 +10738,25 @@ const PropSprites = (() => {
      whatever size it is laid (the composer sizes it round each room's centre group), half a tile in from its footprint edge so
      the line runs down the middle of its border tiles. No painted image: one line art at every size. */
   F.floor_guide = (x, y, w, h) => {
-    const i = TILE / 2, c = Math.min(TILE - 1, Math.max(4, Math.min(w, h) / 4));
-    const x0 = x + i, y0 = y + i, x1 = x + w - i, y1 = y + h - i;
-    const path = () => { ctx.beginPath(); ctx.moveTo(x0 + c, y0); ctx.lineTo(x1 - c, y0); ctx.lineTo(x1, y0 + c); ctx.lineTo(x1, y1 - c); ctx.lineTo(x1 - c, y1); ctx.lineTo(x0 + c, y1); ctx.lineTo(x0, y1 - c); ctx.lineTo(x0, y0 + c); ctx.closePath(); };
+    // a 1px painted line half a tile in from the footprint, its corners cut at 45 degrees in single-pixel steps
+    const i = TILE / 2, c = Math.round(Math.min(TILE - 1, Math.max(4, Math.min(w, h) / 4)));
+    const x0 = Math.round(x + i), y0 = Math.round(y + i), x1 = Math.round(x + w - i) - 1, y1 = Math.round(y + h - i) - 1;
+    if (x1 - x0 < 2 * c + 2 || y1 - y0 < 2 * c + 2) return nativeIs(Infinity);
     ctx.save();
-    ctx.lineJoin = 'miter';
-    path(); ctx.strokeStyle = chromaOf('rgba(28,20,8,0.55)'); ctx.lineWidth = 1.5; ctx.stroke();
-    path(); ctx.strokeStyle = chromaOf('#a9823a'); ctx.lineWidth = 0.8; ctx.stroke();
+    const line = (col) => {
+      const r = (rx, ry, rw, rh) => px(rx, ry, rw, rh, col);
+      r(x0 + c, y0, x1 - x0 - 2 * c + 1, 1); r(x0 + c, y1, x1 - x0 - 2 * c + 1, 1);
+      r(x0, y0 + c, 1, y1 - y0 - 2 * c + 1); r(x1, y0 + c, 1, y1 - y0 - 2 * c + 1);
+      for (let t = 1; t < c; t++) {
+        r(x0 + c - t, y0 + t, 1, 1); r(x1 - c + t, y0 + t, 1, 1);
+        r(x0 + c - t, y1 - t, 1, 1); r(x1 - c + t, y1 - t, 1, 1);
+      }
+    };
+    ctx.globalAlpha = 0.85; line('#a9823a');
     // worn: a few stretches where the paint has thinned, the same ones every frame (keyed on where the line lies)
-    ctx.strokeStyle = chromaOf('rgba(70,52,22,0.6)'); ctx.lineWidth = 0.8;
-    const len = Math.max(1, (x1 - x0) - 2 * c);
-    for (let k = 0; k < 3; k++) { const s = x0 + c + ((((x * 7 + y * 13 + k * 29) % 97) + 97) % 97) / 97 * len * 0.8; ctx.beginPath(); ctx.moveTo(s, k & 1 ? y1 : y0); ctx.lineTo(s + 2 + k, k & 1 ? y1 : y0); ctx.stroke(); }
+    ctx.globalAlpha = 0.7;
+    const len = Math.max(1, x1 - x0 - 2 * c - 6);
+    for (let k = 0; k < 3; k++) { const sx = x0 + c + Math.round(((((x * 7 + y * 13 + k * 29) % 97) + 97) % 97) / 97 * len); px(sx, k & 1 ? y1 : y0, 2 + k, 1, '#5a4420'); }
     ctx.restore();
     nativeIs(Infinity);
   };
@@ -11094,7 +11102,6 @@ const PropSprites = (() => {
     { id: "floor_grate", label: "FLOOR GRATE", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: false, flat: true },
     { id: "floor_grille", label: "DRAIN GRILLE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
     { id: "floor_hatch", label: "FLOOR HATCH", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: false, flat: true },
-    { id: "floor_guide", label: "FLOOR GUIDE", cat: "decor", tier: "cosmetic", w: 8, h: 6, animated: false, blocks: false, flat: true, desc: "A thin amber line painted on the deck round a room's main group. Walkable; furniture stands inside it." },
     { id: "tool_chest", label: "TOOL CHEST", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "cable_reel", label: "CABLE REEL", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
     { id: "specimen_shelf", label: "SPECIMEN SHELF", cat: "lab", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
@@ -11118,6 +11125,12 @@ const PropSprites = (() => {
     IndustrialTextures.ready.then(fitIndustrialDesks);
   }
   for (const c of CATALOG) BY_ID[c.id] = c;
+  /* DECK MARKINGS (2026-11-27): painted lines the station builder lays at the size of what they surround (the amber floor guide
+     round a room's main group). Not catalogue pieces: no picker tile, no painted art of one size, never placed by hand. */
+  const DECK_MARKS = [
+    { id: "floor_guide", label: "FLOOR GUIDE", cat: "decor", tier: "cosmetic", w: 8, h: 6, animated: false, blocks: false, flat: true, desc: "A thin amber line painted on the deck round a room's main group. Walkable; furniture stands inside it." },
+  ];
+  for (const c of DECK_MARKS) BY_ID[c.id] = c;
   const CATS = CATALOG.reduce((o, c) => { (o[c.cat] = o[c.cat] || []).push(c); return o; }, {});
 
   /* STARTER — the shelf of essentials pinned above the ⚙ SYSTEMS drawers (build.js renders it).
