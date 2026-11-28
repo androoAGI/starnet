@@ -11082,7 +11082,7 @@ const PropSprites = (() => {
     { id: "dumbbell_rack", label: "DUMBBELL RACK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
     { id: "galley", label: "GALLEY", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
     { id: "cot", label: "CREW COT", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
-    { id: "viewport", label: "VIEWPORT", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false },
+    { id: "viewport", label: "VIEWPORT", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
     { id: "tree_planter", label: "TREE PLANTER", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
     { id: "grow_tower", label: "GROW TOWER", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
     { id: "squat_rack", label: "SQUAT RACK", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
