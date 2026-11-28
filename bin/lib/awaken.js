@@ -26,6 +26,7 @@
           · roster(list) (the crew panel learns the new agent) */
 'use strict';
 const { randomUUID } = require('node:crypto');
+const appModules = require('./app-modules.js');
 
 const seg = (text, cps, holdAfter) => ({ text: String(text), cps: cps || 44, hold: holdAfter || 0 });
 
@@ -318,10 +319,23 @@ function makeAwakening(deps) {
     if (outcome && outcome !== 'failed' && outcome !== 'empty') return 'the wire test did not finish — ' + why + '. fix it here, then try again; the awakening won’t start on an unproven wire.';
     return 'your model didn’t answer — ' + why + '. fix it here, then try again; the awakening won’t start on a dead wire.';
   }
+  /* THE GOOGLE SIGN-IN SAYS WHAT IT RISKS, IN THE TERMINAL TOO (0.15.5 audit). The desktop app carries the sentence on its
+     GEMINI (GOOGLE) card and on its first-run screen; the terminal's two doors to that sign-in (the first one, and another
+     account through /connect) went straight to the browser link. The sentence is the card's own, read from the app
+     (app-modules.js geminiOAuthRisk; deps.geminiRisk is a test's own reader), never a copy, and it is said BEFORE
+     anything is started: no link without it. */
+  async function googleRiskSaid() {
+    let line = '', why = '';
+    try { line = String((deps.geminiRisk || appModules.geminiOAuthRisk)() || '').trim(); } catch (e) { why = String((e && e.message) || e); }
+    if (!line) { await io.say([seg('the Google sign-in was not started: its account notice could not be read beside this starnet' + (why ? ' (' + why + ')' : '') + '. sign in from the StarNet desktop app — SETTINGS › AI & MODELS.', 44, 300)], { who: 'STARNET' }); return false; }
+    await io.say([seg(line, 44, 300)], { who: 'STARNET' });
+    return true;
+  }
   // a sign-in shown in the terminal: the code and the link, polled until it lands (or the person goes back).
   // o.add: ANOTHER account of a subscription already signed in (subscription stacking) — the station's /add routes, the
   // same link and code; a Claude Code account that never finished signing in is removed again, so nothing is left behind
   async function signIn(b, o) {
+    if (b.id === 'gemini-oauth' && !(await googleRiskSaid())) return false;
     if (o && o.add) return addAccount(b);
     if (b.flow === 'local') {
       const r = await st.get('/api/models/ollama', 15000);

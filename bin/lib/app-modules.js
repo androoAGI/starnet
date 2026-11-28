@@ -77,6 +77,18 @@ function makeComposer(Personas) {
   };
 }
 
+/* THE GEMINI (GOOGLE) SIGN-IN'S RISK LINE, as the app's Settings card holds it (stationui.js GEMINI_OAUTH_RISK). The
+   terminal says the card's own sentence before it offers that sign-in's link (awaken.js signIn), so there is no third
+   copy to drift. Throws when the card no longer has it; test/gemini-oauth-risk.test.js reads it from the real file. */
+let geminiRisk = '';
+function geminiOAuthRisk() {
+  if (geminiRisk) return geminiRisk;
+  const m = /\bconst GEMINI_OAUTH_RISK = ('(?:[^'\\\r\n]|\\.)*');/.exec(fs.readFileSync(path.join(APP_DIR, 'stationui.js'), 'utf8'));
+  const text = m ? String(vm.runInNewContext(m[1])).trim() : '';   // m[1] is one quoted string literal, nothing else
+  if (!text) throw new Error('stationui.js no longer has GEMINI_OAUTH_RISK');
+  return (geminiRisk = text);
+}
+
 let cache = null;
 function load() {
   if (cache) return cache;
@@ -95,4 +107,4 @@ function load() {
   return m;
 }
 
-module.exports = { load, liftFunction, APP_DIR, COMPOSER_PARTS };
+module.exports = { load, liftFunction, geminiOAuthRisk, APP_DIR, COMPOSER_PARTS };
