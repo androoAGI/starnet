@@ -12,6 +12,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot_report;
+mod start_report;
 mod credentials;
 mod desktop_assets;
 mod erase_all;
@@ -5624,6 +5625,19 @@ fn starnet_boot_report(report: serde_json::Value, state: State<AppState>) {
     }
 }
 
+/// How the page's startup ended (gh#203: bootguard.js watching app.js's startup): passed, a step stuck past the page's
+/// bound, or a throw. start_report.rs sanitizes it (step and screen ids, durations, error type names, station paths and
+/// lines only) and this writes its one `page-start:` line to startup.log, within boot_report's per-process budget.
+/// `async`, off the main thread: a startup that is stuck may be stuck behind a main thread that is busy, and this line is
+/// how that becomes visible. Diagnostic only: it answers nothing and refuses nothing.
+#[tauri::command]
+async fn starnet_start_report(report: serde_json::Value, state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(line) = start_report::accept(&report, &boot_report::BUDGET) {
+        log_startup(&state.inner().startup_log, line);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn starnet_lifecycle_status(state: State<AppState>) -> LifecycleView {
     let preferences = lifecycle_preferences_snapshot(state.inner());
@@ -5775,6 +5789,7 @@ fn main() {
             starnet_lifecycle_status,
             starnet_sidecar_status,
             starnet_boot_report,
+            starnet_start_report,
             starnet_restart_sidecar,
             starnet_start_fresh,
             starnet_erase_everything,

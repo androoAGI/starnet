@@ -41,6 +41,7 @@ test/diagnostics-build.test.js
 test/diagnostics-dead-engine.test.js
 test/diagnostics-copy-gesture.test.js
 test/bootguard.test.js
+test/startup-watch.test.js
 test/mac-boot-compat.test.js
 test/webkit-floor-syntax.test.js
 test/engine-floor.test.js

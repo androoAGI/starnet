@@ -6634,9 +6634,16 @@ const App = (() => {
   }
 
   /* ---------- boot ---------- */
+  // STARTUP IS WATCHED (gh#203): each step of init() names itself to BootGuard, which shows the step a startup that is
+  // stuck or failed stopped at (and tells the desktop shell's startup.log). An id for the log, words for the screen.
+  function bootStep(id, text) {
+    try { if (typeof BootGuard !== 'undefined' && BootGuard && BootGuard.step) BootGuard.step(id, text); } catch (_) {}
+  }
   async function init() {
     pageRecoveredByHost = takeRecoveryMarker();   // #181: read (and strip) the host's recovery mark before anything else
+    bootStep('keys', 'reading your provider connections');
     if (Harness.init) await Harness.init();   // desktop: load the keychain "configured?" flag first
+    bootStep('interface', 'setting up the station’s windows');
     if (typeof StationUI !== 'undefined') StationUI.init();   // applies saved theme/CRT settings, wires the bottom bar
     if (typeof Updates !== 'undefined' && typeof StationUI !== 'undefined') Updates.init({ notify: StationUI.notify, rerender: key => StationUI.invalidate(key, null, { fresh: true }) });   // the Update Center repaints next frame, its controls showing the new state
 
@@ -6730,7 +6737,9 @@ const App = (() => {
     // the gate returns without ever touching the stored doc.
     // THIS WINDOW'S CRASH JOURNAL first (cloudsave openJournal, save-latch-kill): the local save read below is this window's
     // own — a dead window's it continues, never another live tab's — and every other dead window's unsent work is merged in
+    bootStep('journal', 'opening this window’s save journal');
     try { if (typeof CloudSave !== 'undefined' && CloudSave.openJournal) await CloudSave.openJournal(); } catch (_) {}
+    bootStep('save', 'reading your saved station');
     const localStatus = Save.loadStatus ? Save.loadStatus() : { status: (Save.load() ? 'ok' : 'none'), version: 0 };
     if (localStatus.status === 'future') { showFutureSaveGate(localStatus.version); return; }
 
@@ -6796,22 +6805,27 @@ const App = (() => {
       // and if that is slow/blocked, awaiting it here strands boot on the connect screen forever (the seeded DEV
       // shoot regression). The catalog is cosmetic for resume (dropdown/pricing/context gauge), so fire it in the
       // BACKGROUND and enter the station immediately — pricing fills in a beat later, the floor never waits.
+      bootStep('readiness', 'waiting for the station to confirm your AI provider');
       const canResume = await savedCanResume({ onPending: bootVeilLine });   // waits out a verdict the station is still working out (11-17)
       if (canResume) {
         if (Harness.getProv && Harness.getProv() !== 'codex' && Harness.listModels) { Promise.resolve(Harness.listModels()).catch(() => {}); }
+        bootStep('station', 'opening the station');
         resumeInto(saved); return;
       }
       // saved station, but the credentials are gone (cache/origin wipe). RESUME-mode recovery screen: a banner,
       // the model pre-filled, identity locked read-only — the agent is preserved, only the brain re-connects.
       // Here the model dropdown DOES want the catalog, but bound the wait so a hung network can't strand the
       // recovery screen either — a timeout just yields an empty dropdown the Commander can still type a slug into.
+      bootStep('models', 'loading the model list');
       if (Harness.getProv && Harness.getProv() !== 'codex' && Harness.listModels) await Harness.listModels();
       // the station's first answer after a silent boot can land READY while the catalog loads: then it resumes, never RESUME
-      if (Harness.configured && Harness.configured()) { resumeInto(saved); return; }
+      if (Harness.configured && Harness.configured()) { bootStep('station', 'opening the station'); resumeInto(saved); return; }
+      bootStep('resume', 'opening the RESUME screen');
       resumingSaved = saved;
       show('screen-connect'); initConnect(saved.agent.name, true, saved.agent);
       return;
     }
+    bootStep('first-run', 'opening the first-run screens');
     // A definitive empty active save is not automatically a first run. If the host proves prior-install
     // lineage elsewhere, hold in read-only Recovery Mode. This check is immediately before showSplash(), so
     // every onboarding path is structurally dominated by it.
@@ -6825,7 +6839,17 @@ const App = (() => {
     // FIRST RUN (no save) — the key-art boot splash, then PRESS ANY KEY → CREATE YOUR OVERSEER.
     showSplash();
   }
-  init();
+  /* STARTUP IS WATCHED (gh#203). init() was called bare: a step that threw, or waited on something that never answered,
+     left the boot screen on "establishing local uplink" for good, with nothing on screen and nothing in startup.log after
+     the page-boot line (sent before startup runs). BootGuard now watches it: a throw shows the startup card at once with the
+     error's type, file and line; a step that outlives every wait startup allows shows it naming that step (and takes it away
+     if the step finishes after all); the desktop shell logs how startup ended. A page whose BootGuard did not load (its own
+     banner cannot say so) still logs a startup that throws. */
+  {
+    const started = init();
+    if (typeof BootGuard !== 'undefined' && BootGuard && BootGuard.watchStartup) BootGuard.watchStartup(started);
+    else started.catch(e => { try { console.error('[startup] the station did not start', e); } catch (_) {} });
+  }
 
   // crewCount: the live crew size (hero + summoned minds) — read by the quest log's station arc.
   // agentName/heroId (G1b): the station-quest generator names the acting agent from the LIVE roster
