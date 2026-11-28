@@ -1591,6 +1591,7 @@ test/projection-prop-effects.test.js
 test/projection-load-geometry.test.js
 dev/industrial-textures/prop-catalog-review.test.cjs
 test/projection-depth-rendering.test.js
+test/prop-art-reduced.test.js
 test/station-templates.test.js
 test/build-share.test.js
 test/community-maps.test.js

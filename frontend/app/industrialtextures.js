@@ -115,10 +115,13 @@ const IndustrialTextures = (() => {
     if (lazyArt) { for (const name of Object.keys(images)) delete images[name]; }   // repainted from the originals as they are drawn
     else for (const [name, img] of Object.entries(originals)) images[name] = paintOriginal(name, img);
     materials.clear(); wallStrips.clear(); emitters.clear(); shellTints.clear();
+    // REDUCED PROP ART and the workstation glass copies are derived from the pictures above: re-derived on their next draw
+    reduced.clear(); workstationScreens.clear();
   }
   function _dbgLoseMaterials() {
     let count = 0;
-    for (const c of new Set([...Object.values(images), ...materials.values(), ...wallStrips.values(), ...emitters.values(), ...shellTints.values()])) {
+    const screens = [...workstationScreens.values()].flatMap(s => s ? [s.off, ...s.frames.values()] : []);
+    for (const c of new Set([...Object.values(images), ...materials.values(), ...wallStrips.values(), ...emitters.values(), ...shellTints.values(), ...reduced.values(), ...screens])) {
       if (!c || !c.getContext) continue;
       const g = c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);count++;
     }
@@ -501,13 +504,122 @@ const IndustrialTextures = (() => {
     }
     ctx.restore(); return true;
   }
+  /* REDUCED PROP ART (2026-11-27, Andrew: "every prop looks fine but the consoles / desk / agent computer the main default
+     one seems to stragely have this problem": its rims and lamps twitch while the camera glides).
+     The pictures below (workstations, chairs, command furniture, the crate, casing grain) were drawn from their full
+     ~1000 px sources onto the stage on every frame: the default 2x1 agent desk spreads 768 px of art over 26 world px, a
+     9:1 reduction per frame at the usual zoom. Since engine 158 (WebView2/Edge; on Andrew's PC from Nov 24) the stage draws on Skia Graphite,
+     where a reduction that steep reads a different few source texels each time the camera moves a fraction of a pixel,
+     so a bright rim or lamp blinks. Measured on one seeded station with the same code: the 2x1 desk's camera-motion
+     flicker was 0.28 on Edge 157 and 1.63 on Edge 158, while the remastered props (PropRemaster reduces each view once,
+     DENSITY 6) stayed at 0.2-0.4. So these pictures are reduced ONCE per picture and drawn size, to ART_DENSITY px per
+     world px, and a frame draws that at 6/zoom instead of 9:1. The reduction is an exact area average computed on the
+     CPU, not a chain of GPU half steps: Graphite ignores imageSmoothingQuality (high, medium and low drew identically on
+     Edge 158), and its 2:1 steps brightened a test lamp grid by 11%, so only the CPU gives every backend the same
+     picture. The desk art is already read once for its glass (workstationScreen), so its reduction costs no extra GPU
+     read; another picture is read once per drawn size. ART_DENSITY is world.js MAXZ, so the closest zoom still meets a
+     texel per device pixel; a context denser than that, or a source already within 1.5x, draws the source as before.
+     Reductions are derived art: restoreMaterials drops them with the pictures they came from, a lost one drops itself,
+     and _dbgLoseMaterials wipes them with every other derived canvas. */
+  const ART_DENSITY = 6, REDUCED_MAX = 256;
+  const reduced = new Map();   // key -> reduced canvas, least recently drawn first
+  const artIds = new WeakMap(), knownPixels = new WeakMap(), unreadable = new WeakSet();
+  let nextArtId = 1;
+  // how much of output cell k ([start + k*step, start + (k+1)*step)) each source cell 0..limit-1 covers, normalised per cell
+  function coverage(start, step, n, limit) {
+    const cells = new Array(n);
+    for (let k = 0; k < n; k++) {
+      const a = start + k * step, b = a + step, idx = [], wt = [];
+      let sum = 0;
+      for (let i = Math.max(0, Math.floor(a)); i < Math.min(limit, Math.ceil(b)); i++) {
+        const w = Math.min(b, i + 1) - Math.max(a, i);
+        if (w > 0) { idx.push(i); wt.push(w); sum += w; }
+      }
+      for (let i = 0; i < wt.length; i++) wt[i] /= sum || 1;
+      cells[k] = { idx, wt };
+    }
+    return cells;
+  }
+  // (sx,sy,sw,sh) of pixels px (ImageData-like) as a tw x th canvas: each output pixel the coverage-weighted mean of the
+  // source pixels under it, averaged in premultiplied alpha so transparent edges keep their colour
+  function reduce(px, sx, sy, sw, sh, tw, th) {
+    const W = px.width, H = px.height, d = px.data, cols = coverage(sx, sw / tw, tw, W), rows = coverage(sy, sh / th, th, H);
+    const r0 = Math.max(0, Math.floor(sy)), r1 = Math.min(H, Math.ceil(sy + sh)), band = new Float32Array(Math.max(0, r1 - r0) * tw * 4);
+    for (let y = r0; y < r1; y++) {
+      const row = y * W * 4, out = (y - r0) * tw * 4;
+      for (let k = 0; k < tw; k++) {
+        const { idx, wt } = cols[k];
+        let r = 0, g = 0, b = 0, a = 0;
+        for (let t = 0; t < idx.length; t++) { const i = row + idx[t] * 4, al = d[i + 3] * wt[t]; r += d[i] * al; g += d[i + 1] * al; b += d[i + 2] * al; a += al; }
+        const o = out + k * 4; band[o] = r; band[o + 1] = g; band[o + 2] = b; band[o + 3] = a;
+      }
+    }
+    const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+    const g = cv.getContext('2d');
+    if (!g || !g.createImageData || !g.putImageData) return null;
+    const image = g.createImageData(tw, th), o8 = image.data;
+    for (let j = 0; j < th; j++) {
+      const { idx, wt } = rows[j];
+      for (let k = 0; k < tw; k++) {
+        let r = 0, gg = 0, b = 0, a = 0;
+        for (let t = 0; t < idx.length; t++) { const i = ((idx[t] - r0) * tw + k) * 4, w = wt[t]; r += band[i] * w; gg += band[i + 1] * w; b += band[i + 2] * w; a += band[i + 3] * w; }
+        const o = (j * tw + k) * 4;
+        if (a > 0) { o8[o] = r / a; o8[o + 1] = gg / a; o8[o + 2] = b / a; o8[o + 3] = a; }
+      }
+    }
+    g.putImageData(image, 0, 0);
+    return cv;
+  }
+  // the source pixels under (sx,sy,sw,sh): pixels this module already holds (the desk art it scanned for glass, the glass and
+  // sweep copies it built), else one read of that rect of the source canvas; null when the source cannot be read
+  function pixelsFor(im, sx, sy, sw, sh) {
+    const known = knownPixels.get(im);
+    if (known) return { px: known, ox: 0, oy: 0 };
+    if (unreadable.has(im) || !im.getContext) return null;
+    const x0 = Math.max(0, Math.floor(sx)), y0 = Math.max(0, Math.floor(sy));
+    const x1 = Math.min(im.width, Math.ceil(sx + sw)), y1 = Math.min(im.height, Math.ceil(sy + sh));
+    try {
+      const g = im.getContext('2d'), px = g && g.getImageData && x1 > x0 && y1 > y0 ? g.getImageData(x0, y0, x1 - x0, y1 - y0) : null;
+      if (px) return { px, ox: x0, oy: y0 };
+    } catch (_) {}
+    return null;
+  }
+  // The picture to draw for (sx,sy,sw,sh) of `im` landing on a dw x dh world rect: a reduction, or null for the source itself.
+  function artFor(ctx, im, sx, sy, sw, sh, dw, dh) {
+    if (!im || !(sw > 0) || !(sh > 0) || !(dw > 0) || !(dh > 0) || unreadable.has(im)) return null;
+    const m = ctx && ctx.getTransform ? ctx.getTransform() : null;
+    if (m && Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) > ART_DENSITY * 1.001) return null;
+    const tw = Math.max(1, Math.round(dw * ART_DENSITY)), th = Math.max(1, Math.round(dh * ART_DENSITY));
+    if (sw <= tw * 1.5 && sh <= th * 1.5) return null;
+    let id = artIds.get(im);
+    if (!id) { id = nextArtId++; artIds.set(im, id); }
+    const key = id + ':' + sx + ',' + sy + ',' + sw + ',' + sh + ':' + tw + 'x' + th;
+    let cv = reduced.get(key);
+    if (cv) { reduced.delete(key); reduced.set(key, cv); return cv; }
+    try {
+      const src = typeof document !== 'undefined' ? pixelsFor(im, sx, sy, sw, sh) : null;
+      cv = src ? reduce(src.px, sx - src.ox, sy - src.oy, sw, sh, tw, th) : null;
+    } catch (_) { cv = null; }
+    // a source that cannot be read or reduced draws itself, as before, and is never retried (a repaint is a new source)
+    if (!cv) { unreadable.add(im); return null; }
+    reduced.set(key, cv);
+    while (reduced.size > REDUCED_MAX) reduced.delete(reduced.keys().next().value);
+    if (cv.addEventListener) cv.addEventListener('contextlost', () => { if (reduced.get(key) === cv) reduced.delete(key); }, { once: true });
+    return cv;
+  }
+  // A whole picture onto (x,y,w,h), through its reduction when it has one.
+  function drawArt(ctx, im, x, y, w, h) {
+    ctx.drawImage(artFor(ctx, im, 0, 0, im.width, im.height, w, h) || im, x, y, w, h);
+  }
   // Fine authored grain sits inside native casing faces, beneath their hardware.
   // It never paints lights, text, upholstery or the prop's external silhouette.
   function propPanel(ctx, x, y, w, h, base) {
     if (!enabled() || w < 4 || h < 2) return false;
     const im = material('remaster/floors/plate', base);
     ctx.save(); ctx.globalAlpha *= .34; ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(im, im.width * .035, im.height * .035, im.width * .18, im.height * .18, x, y, w, h);
+    const sx = im.width * .035, sy = im.height * .035, sw = im.width * .18, sh = im.height * .18, small = artFor(ctx, im, sx, sy, sw, sh, w, h);
+    if (small) ctx.drawImage(small, x, y, w, h);
+    else ctx.drawImage(im, sx, sy, sw, sh, x, y, w, h);
     ctx.restore(); return true;
   }
   function workstationFit(x, y, w, h, facing) {
@@ -533,6 +645,7 @@ const IndustrialTextures = (() => {
     const im = fit.im, g = im.getContext('2d');
     if (!g || !g.getImageData) return null;
     const data = g.getImageData(0, 0, im.width, im.height);
+    knownPixels.set(im, data);   // REDUCED PROP ART: the desk's reduction reads these, not the canvas again
     const off = document.createElement('canvas'); off.width = im.width; off.height = im.height;
     const og = off.getContext('2d');
     // Canvas-less consumers retain the image path; native/browser renderers own pixels.
@@ -550,7 +663,7 @@ const IndustrialTextures = (() => {
       const pixel = i / 4, x = pixel % im.width, y = Math.floor(pixel / im.width);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    og.putImageData(dim, 0, 0);
+    og.putImageData(dim, 0, 0); knownPixels.set(off, dim);
     const value = { off, x: x0, y: y0, w: x1-x0+1, h: y1-y0+1, frames: new Map(), original };
     workstationScreens.set(fit.name, value); return value;
   }
@@ -570,7 +683,7 @@ const IndustrialTextures = (() => {
       const i = (y*screen.w+x)*4;
       d[i]=115; d[i+1]=235; d[i+2]=244; d[i+3]=Math.round(Math.min(1,cyan/100)*beam*125);
     }
-    g.putImageData(patch,0,0); screen.frames.set(phase,cv); return cv;
+    g.putImageData(patch,0,0); knownPixels.set(cv,patch); screen.frames.set(phase,cv); return cv;
   }
   /* STILL READOUT (world.js STILL VERDICT, 2026-10-21): when the last workstation drawn next changes on the clock, read by
      PropSprites (workstationNext): the occupied screen's sweep steps every 175 ms, so its next phase edge is due; a vacant,
@@ -583,14 +696,14 @@ const IndustrialTextures = (() => {
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const occupied = state ? (typeof state.occupied === 'boolean' ? state.occupied : !!state.work) : true;
     const screen = facing === 'n' ? null : workstationScreen(fit);
-    ctx.drawImage(!occupied && screen ? screen.off : fit.im, fit.x, fit.y, fit.w, fit.h);
+    drawArt(ctx, !occupied && screen ? screen.off : fit.im, fit.x, fit.y, fit.w, fit.h);   // REDUCED PROP ART
     if (state && occupied && screen && screen.w > 0 && screen.h > 0 && !(state && state.still)) {
       const phase = Math.floor((Math.max(0, Number(state && state.now) || 0) % 2800) / 175);
       const t = Math.max(0, Number(state && state.now) || 0); wsChangeAt = t > 0 ? (Math.floor(t / 175) + 1) * 175 : Infinity;
       const patch = workstationSweep(screen, fit, phase);
       ctx.globalCompositeOperation = 'source-atop';
       ctx.globalAlpha *= state && state.work ? .8 + .2*Math.min(1, Math.max(0, state.heat || 0)) : .65;
-      ctx.drawImage(patch, fit.x + screen.x / fit.im.width * fit.w, fit.y + screen.y / fit.im.height * fit.h,
+      drawArt(ctx, patch, fit.x + screen.x / fit.im.width * fit.w, fit.y + screen.y / fit.im.height * fit.h,
         screen.w / fit.im.width * fit.w, screen.h / fit.im.height * fit.h);
     }
     ctx.restore(); return true;
@@ -616,7 +729,7 @@ const IndustrialTextures = (() => {
     const im = images['chair-' + facing], scale = Math.min(w / im.width, (h + 4) / im.height);
     const dw = im.width * scale, dh = im.height * scale;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(im, x + (w - dw) / 2, y + h - dh, dw, dh);
+    drawArt(ctx, im, x + (w - dw) / 2, y + h - dh, dw, dh);
     ctx.restore(); return true;
   }
   // Larger command furniture has real catalog footprints. Its transparent
@@ -628,13 +741,13 @@ const IndustrialTextures = (() => {
       // Floor paint follows the actual decal rectangle, including quarter turns.
       // Its transparent middle preserves the deck texture and allows furnishings.
       ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(images[name], x, y, w, h); ctx.restore(); return true;
+      drawArt(ctx, images[name], x, y, w, h); ctx.restore(); return true;
     }
     const im = images[name], rise = name === 'console-bank' ? 30 : 12;
     const scale = Math.min(w / im.width, (h + rise) / im.height);
     const dw = im.width * scale, dh = im.height * scale;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(im, x + (w - dw) / 2, y + h - dh, dw, dh);
+    drawArt(ctx, im, x + (w - dw) / 2, y + h - dh, dw, dh);
     ctx.restore(); return true;
   }
   // One-prop review only. Its original 2x1 placement rectangle and ground line
@@ -645,13 +758,14 @@ const IndustrialTextures = (() => {
     const scale = Math.min((w + 2) / im.width, (h + 10) / im.height);
     const dw = im.width * scale, dh = im.height * scale;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(im, x + (w - dw) / 2, y + h - dh, dw, dh);
+    drawArt(ctx, im, x + (w - dw) / 2, y + h - dh, dw, dh);
     ctx.restore(); return true;
   }
   return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials,
     _dbgArtTouch: name => !!images[name],   // probes/tests: draw-side read of one material (LAZY ART paints it here)
     drawBase, floor, wall, wallStrip, wallPatch, crown, doorReturn, viewportFrame, shell, shellPlate, propPanel, workstation, workstationEmitter, chair, crate,
     furniture, workstationNext: () => wsChangeAt, supportsWall: id => enabled() && (wallIds.includes(id)||wallMaterials.includes(id)),
-    status: () => ({ requested, loaded, failed: failed.slice(), assets: Object.keys(lazyArt ? originals : images), lazyArt, artHeld: lazyArt ? Object.keys(images).length : Object.keys(images).length, artPainted: artStats.painted, artEvicted: artStats.evicted }) });
+    status: () => ({ requested, loaded, failed: failed.slice(), assets: Object.keys(lazyArt ? originals : images), lazyArt, artHeld: lazyArt ? Object.keys(images).length : Object.keys(images).length, artPainted: artStats.painted, artEvicted: artStats.evicted,
+      artReduced: reduced.size }) });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = IndustrialTextures;
