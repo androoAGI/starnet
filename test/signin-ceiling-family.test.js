@@ -112,12 +112,14 @@ async function runLoop(p, limits, extra = {}) {
     assert.equal(end.subscriptionTokens, 150000);
   }
   {
-    // the host names the route's payer before any call: a first call bigger than the ceiling never goes out
+    // the host names the route's payer before any call. A run's FIRST call is never refused on its measure alone (it used
+    // to be: 0 calls, 0 tokens, on every message; v0.15.4 sent it): it goes out, is counted, and the ceiling it reached
+    // stops the second (test/signin-ceiling-first-call.test.js)
     const classify = () => 'subscription'; classify.cls = 'subscription';
     const p = signinProvider();
     const { end } = await runLoop(p, { maxSubscriptionTokens: 500 }, { billingClassOf: classify, approxTokens: 2000 });
-    assert.equal(p.calls, 0, 'a 2,000-token prompt under a 500-token ceiling: no call');
-    assert.equal(end.reason, 'budget'); assert.equal(end.budgetProjected, true); assert.equal(end.subscriptionTokens, 0);
+    assert.equal(p.calls, 1, 'a 2,000-token prompt under a 500-token ceiling: the first call, never a second');
+    assert.equal(end.reason, 'budget'); assert.notEqual(end.budgetProjected, true); assert.equal(end.subscriptionTokens, 1000);
     // ...and a metered route is not a sign-in call: this ceiling never measures it
     const metered = () => 'metered'; metered.cls = 'metered';
     const q = signinProvider();

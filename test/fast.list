@@ -75,6 +75,7 @@ test/spend-strict-unknown.test.js
 test/soft-rail-unknown-history.test.js
 test/run-spend-pool.test.js
 test/signin-ceiling-family.test.js
+test/signin-ceiling-first-call.test.js
 test/unpriced-ceiling-setting.test.js
 test/billing-class.parity.test.js
 test/fallback-chain.test.js
