@@ -10732,6 +10732,26 @@ const PropSprites = (() => {
   F.floor_grate = additionPlate;
   F.floor_grille = additionPlate;
   F.floor_hatch = additionPlate;
+  /* FLOOR GUIDE (2026-11-27, Andrew: "really study why my generations and references I sent look so perfect"). Every one of his
+     four reference rooms marks its centre with a thin worn amber line on the deck, cornered off, round the room's main group: it
+     is what makes open floor read as a planned zone and not as floor nobody furnished. Pure deck paint, drawn here in code at
+     whatever size it is laid (the composer sizes it round each room's centre group), half a tile in from its footprint edge so
+     the line runs down the middle of its border tiles. No painted image: one line art at every size. */
+  F.floor_guide = (x, y, w, h) => {
+    const i = TILE / 2, c = Math.min(TILE - 1, Math.max(4, Math.min(w, h) / 4));
+    const x0 = x + i, y0 = y + i, x1 = x + w - i, y1 = y + h - i;
+    const path = () => { ctx.beginPath(); ctx.moveTo(x0 + c, y0); ctx.lineTo(x1 - c, y0); ctx.lineTo(x1, y0 + c); ctx.lineTo(x1, y1 - c); ctx.lineTo(x1 - c, y1); ctx.lineTo(x0 + c, y1); ctx.lineTo(x0, y1 - c); ctx.lineTo(x0, y0 + c); ctx.closePath(); };
+    ctx.save();
+    ctx.lineJoin = 'miter';
+    path(); ctx.strokeStyle = chromaOf('rgba(28,20,8,0.55)'); ctx.lineWidth = 1.5; ctx.stroke();
+    path(); ctx.strokeStyle = chromaOf('#a9823a'); ctx.lineWidth = 0.8; ctx.stroke();
+    // worn: a few stretches where the paint has thinned, the same ones every frame (keyed on where the line lies)
+    ctx.strokeStyle = chromaOf('rgba(70,52,22,0.6)'); ctx.lineWidth = 0.8;
+    const len = Math.max(1, (x1 - x0) - 2 * c);
+    for (let k = 0; k < 3; k++) { const s = x0 + c + ((((x * 7 + y * 13 + k * 29) % 97) + 97) % 97) / 97 * len * 0.8; ctx.beginPath(); ctx.moveTo(s, k & 1 ? y1 : y0); ctx.lineTo(s + 2 + k, k & 1 ? y1 : y0); ctx.stroke(); }
+    ctx.restore();
+    nativeIs(Infinity);
+  };
   F.tool_chest = additionBody(17);
   F.cable_reel = additionBody(28);
   F.specimen_shelf = additionBody(26);
@@ -11074,6 +11094,7 @@ const PropSprites = (() => {
     { id: "floor_grate", label: "FLOOR GRATE", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: false, flat: true },
     { id: "floor_grille", label: "DRAIN GRILLE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
     { id: "floor_hatch", label: "FLOOR HATCH", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: false, flat: true },
+    { id: "floor_guide", label: "FLOOR GUIDE", cat: "decor", tier: "cosmetic", w: 8, h: 6, animated: false, blocks: false, flat: true, desc: "A thin amber line painted on the deck round a room's main group. Walkable; furniture stands inside it." },
     { id: "tool_chest", label: "TOOL CHEST", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "cable_reel", label: "CABLE REEL", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
     { id: "specimen_shelf", label: "SPECIMEN SHELF", cat: "lab", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },

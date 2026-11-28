@@ -3221,10 +3221,12 @@
       }
       return false;
     };
-    const add = (t, x, y, r) => {
+    const add = (t, x, y, r, size) => {
       // a LEFT/RIGHT twin against a side wall faces into the room (a heavy bag on the west wall faces east)
       { const sf = sideFacing(S, t), s0 = S.spec(t); if (sf != null && s0 && ((sf === 1 && x === R.x1) || (sf === 3 && x + s0.w - 1 === R.x2))) t = twinOf(S, t) || t; }
-      const sp = S.spec(t); if (!sp || blocks(sp, x, y)) return false;
+      // (deck paint laid to a size of its own: a floor guide is drawn round whatever group it marks)
+      let sp = S.spec(t); if (sp && size && sp.flat) sp = Object.assign({}, sp, { w: size.w | 0 || sp.w, h: size.h | 0 || sp.h });
+      if (!sp || blocks(sp, x, y)) return false;
       const solid = sp.blocks !== false;
       // a desk needs its own seat row clear, and keeps it clear for what comes after
       const row = isWorkstation(st, t) ? seatRow({ t, x, y, w: sp.w, h: sp.h, r: r || 0 }, S) : [];
