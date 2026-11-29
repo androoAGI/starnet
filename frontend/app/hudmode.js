@@ -375,6 +375,17 @@
     cut_short: ['unfinished', 'The reply was cut short'], interrupted: ['interrupted', 'Interrupted when the station stopped'],
     blocked: ['unfinished', 'Held by a reviewer']
   };
+  /* A QUESTION STILL OPEN (11-29). Work that ended by asking you a question needs you only while the station's own record
+     holds that question unanswered: a clarifying task brief in its conversation (GET /api/task-briefs?status=clarifying, the
+     record COMMS restores an open question card from) with a question asked while it ran and no answer yet. Answered since,
+     cancelled, or a record this page could not read (null): it asked you, and that is history, the card's plain lamp, never
+     counted as needing you (seen 11-29: "5 NEED YOU" over two questions their conversations had already answered). */
+  const ASKED_BEFORE = ['asked', 'Asked you a question'];
+  function questionOpen(briefs, streamId, from, to) {
+    if (!Array.isArray(briefs) || !streamId) return false;
+    return briefs.some(b => b && b.status === 'clarifying' && b.streamId === streamId
+      && arr(b.questions).some(q => q && !q.answer && Number(q.askedAt) >= from && Number(q.askedAt) <= to));
+  }
   // a finished run's OUTCOME (RunOutcome.ofRow) -> its FINISH card
   const FINISH_OF = {
     succeeded: 'done', asked: 'clarifying', stopped: 'cancelled', failed: 'error', out_of_budget: 'budget', step_limit: 'max_iters',
@@ -449,7 +460,8 @@
   }
 
   /** The feed. input = { feed, workers (GET /api/subagents records), finished (GET /api/runs rows),
-      agents (roster), streams (Workstreams), now }. Returns cards in the order a glance needs them:
+      briefs (GET /api/task-briefs?status=clarifying briefs; null = unread), agents (roster), streams (Workstreams), now }.
+      Returns cards in the order a glance needs them:
       needs your OK, then working (oldest first), then finished (newest first). A run appears once:
       a delegated worker's run is its worker card, a live run is never also a finished one. */
   function workItems(input) {
@@ -457,6 +469,7 @@
     const t = isFinite(i.now) ? i.now : Date.now();
     const feed = i.feed || createFeed();
     const agents = arr(i.agents), streams = arr(i.streams), workers = arr(i.workers), finished = arr(i.finished);
+    const briefs = Array.isArray(i.briefs) ? i.briefs : null;
     const who = id => {
       const a = agents.find(x => x && x.id === id);
       return { name: String((a && (a.name || a.id)) || (id ? String(id).slice(0, 10) : 'AGENT')).toUpperCase(), color: (a && a.color) || '' };
@@ -496,8 +509,9 @@
       const asking = running && !!wk.runId && feed.prompts.has(wk.runId);
       // a worker the liveness check stopped (the sidecar records "stalled: …") was not lost to a restart
       const stalled = wk.status === 'stale' && /^stalled\b/.test(String(wk.reason || ''));
-      const end = stalled ? ['interrupted', 'Interrupted: it made no progress']
+      let end = stalled ? ['interrupted', 'Interrupted: it made no progress']
         : (workerEnd(wk) || ['fault', wk.status ? 'Ended (' + String(wk.status) + ')' : 'Ended']);
+      if (!running && end === FINISH.clarifying && !questionOpen(briefs, wk.streamId, Number(wk.startedAt) || endAt, endAt)) end = ASKED_BEFORE;
       const w = who(wk.agentId);
       out.push({
         key: 'worker:' + wk.id, kind: 'worker', workerId: wk.id, generation: wk.generation, runId: wk.runId || '',
@@ -526,7 +540,8 @@
       // (typed-outcomes) keyed on the row's OUTCOME: a provider-cut 'done' reads cut short, and a reason this deck has no words for (or none at
       // all) is never "Completed". Review 9.1: the outcome, never the bare reason — an end-only refusal (reason 'error', stamped 'refused') read
       // the red "Needs attention" (RunOutcome.reasonOf keeps any reason but 'done')
-      const f = row.clarifying ? FINISH.clarifying : (FINISH[typeof RunOutcome !== 'undefined' ? FINISH_OF[RunOutcome.ofRow(row).outcome] : String(row.reason || 'error')] || FINISH.error);
+      let f = row.clarifying ? FINISH.clarifying : (FINISH[typeof RunOutcome !== 'undefined' ? FINISH_OF[RunOutcome.ofRow(row).outcome] : String(row.reason || 'error')] || FINISH.error);
+      if (f === FINISH.clarifying && !questionOpen(briefs, row.streamId, Number(row.startedAt) || endAt, endAt)) f = ASKED_BEFORE;
       const w = who(row.agentId);
       out.push({
         key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color, running: false,
@@ -542,8 +557,8 @@
       shown++;
     }
 
-    // what needs you first: an ask whose timer is running, then a question whose turn already ended (it waits in the
-    // conversation, no timer), then live work (oldest first), then finished work (newest first). An ended question used to sort
+    // what needs you first: an ask whose timer is running, then a question whose turn already ended and the station's record
+    // still holds open (it waits in the conversation, no timer), then live work (oldest first), then finished work (newest first). An ended question used to sort
     // with the live asks by its end time, so one from 20m ago sat above "Denied in 0:34 if you don't answer" (seen 11-28)
     const rank = it => (it.state === 'ask' ? (it.running ? 0 : 1) : it.state === 'live' ? 2 : 3);
     return out.sort((a, b) => {
@@ -596,7 +611,7 @@
   const doc = root && root.document;
   const S = {
     active: false, view: 'activity', pinned: true, desktop: false, busy: false,
-    pollT: 0, histT: 0, tickT: 0, histSoon: 0, feed: createFeed(), workers: [], finished: [], histOk: null,
+    pollT: 0, histT: 0, tickT: 0, histSoon: 0, feed: createFeed(), workers: [], finished: [], briefs: null, histOk: null,
     els: null, cards: new Map(), bound: false, fetching: false, fetchingHist: false, titleWas: null, foldedH: 0,
     widget: null, frameT: 0, widgetFit: null, followId: '', followPinned: ''
   };
@@ -1066,7 +1081,7 @@
   function render() {
     if (!S.els || !S.active) return;
     const t = now();
-    const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, agents: roster(), streams: streams(), now: t });
+    const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t });
     S.lastItems = items;
     const sum = feedSummary(items, S.feed, S.histOk);
     hudClass().toggle('hud-asking', sum.tone === 'ask');
@@ -1106,8 +1121,11 @@
     if (!S.active || S.fetchingHist || typeof fetch !== 'function') return;
     S.fetchingHist = true;
     const get = url => fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
-    Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40')])
-      .then(([w, h]) => { S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.histOk = true; })
+    // the questions still waiting on you, from the station's own record (questionOpen): a failed read claims none (null)
+    // and never fails the history beside it
+    const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);
+    Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open])
+      .then(([w, h, b]) => { S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.briefs = b; S.histOk = true; })
       .catch(() => { S.histOk = false; })
       .then(() => { S.fetchingHist = false; render(); });
   }
@@ -1123,7 +1141,8 @@
     if (S.bound || typeof U === 'undefined' || !U.bus) return;
     S.bound = true;
     // Always listening (cheap), so a run already under way when the HUD opens still shows its step.
-    U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) render(); });
+    // a new turn may be the answer to a question that ended its run: read the record again soon, not in 12s
+    U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.tool_call', p => { onToolCall(S.feed, p, now()); if (S.active) render(); });
     U.bus.on('agent.tool_result', p => { if (onToolResult(S.feed, p, now()) && S.active) render(); });
     U.bus.on('agent.token', p => { if (onToken(S.feed, p, now()) && S.active) render(); });

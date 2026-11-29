@@ -284,8 +284,9 @@ const T0 = 1_800_000_000_000;
     H.applySnapshot(mix, { ts: T0, runs: [{ runId: 'r5', agentId: 'agent', startedAt: T0 - 10_000 }, { runId: 'r6', agentId: 'researcher', startedAt: T0 - 30_000 }],
       prompts: [{ runId: 'r5', agentId: 'agent', promptId: 'p5', tool: 'fs.write', deadlineAt: T0 + 50_000 }], queues: [] }, T0, () => 'change brief.md');
     const order = H.workItems({ feed: mix, agents: crew, now: T0, finished: [
-      { runId: 'old1', agentId: 'agent', reason: 'clarifying', endedAt: T0 - 1_200_000, title: 'ask me a choice question' },
-      { runId: 'old2', agentId: 'agent', reason: 'done', endedAt: T0 - 60_000, title: 'Draft the brief' }] });
+      { runId: 'old1', agentId: 'agent', reason: 'clarifying', streamId: 'wsQ', startedAt: T0 - 1_210_000, endedAt: T0 - 1_200_000, title: 'ask me a choice question' },
+      { runId: 'old2', agentId: 'agent', reason: 'done', endedAt: T0 - 60_000, title: 'Draft the brief' }],
+      briefs: [{ status: 'clarifying', streamId: 'wsQ', questions: [{ askedAt: T0 - 1_205_000 }] }] });
     A.eq(order.map(x => [x.runId, x.state, x.running]), [['r5', 'ask', true], ['old1', 'ask', false], ['r6', 'live', true], ['old2', 'done', false]],
       'the live ask first, then the question whose turn ended, then live work, then finished work');
   }
@@ -352,10 +353,10 @@ const T0 = 1_800_000_000_000;
     { runId: 'self0', agentId: 'agent', reason: 'done', title: 'Assistant reply (context only)', internal: true, endedAt: T0 - 10_000 },
     { runId: 'wrun0', agentId: 'coder', reason: 'cancelled', title: 'dup of the worker', endedAt: T0 - 60_000 },
     { runId: 'live1', agentId: 'agent', reason: 'done', title: 'stale row of a live run', endedAt: T0 - 1 },
-    { runId: 'ask1', agentId: 'agent', reason: 'done', clarifying: true, deliveryText: 'Which account?', title: 'Pay the bill', endedAt: T0 - 30_000 },
+    { runId: 'ask1', agentId: 'agent', reason: 'done', clarifying: true, deliveryText: 'Which account?', title: 'Pay the bill', streamId: 'ws3', startedAt: T0 - 40_000, endedAt: T0 - 30_000 },
     { runId: 'test1', agentId: 'agent', reason: 'done', stepTest: true, endedAt: T0 - 5 }
   ];
-  const items = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
+  const items = H.workItems({ feed: f, workers, finished, agents, streams, now: T0, briefs: [{ status: 'clarifying', streamId: 'ws3', questions: [{ askedAt: T0 - 35_000 }] }] });
   A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1'],
     'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out; every run once');
   const [cron, ask, live, worker, stopped, old] = items;
@@ -374,11 +375,54 @@ const T0 = 1_800_000_000_000;
   A.eq(H.workItems({ feed: lone, now: T0 }).map(x => [x.name, x.task]), [['GHOST', 'Message from Telegram']], 'no conversation on this page: the run says where it came from, under the agent\'s id');
   // the summary line
   A.eq(H.feedSummary(items, f, true), { text: '2 NEED YOU · 2 WORKING', tone: 'ask' }, 'summary counts what needs you and what is working');
+  // the same station with no record holding that question open (answered since, or a read that failed): it is history
+  const unread = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
+  A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done']],
+    'with no record holding its question open, a run that ended asking sorts with finished work under its plain lamp');
+  A.eq(H.feedSummary(unread, f, true), { text: '1 NEEDS YOU · 2 WORKING', tone: 'ask' }, '…and is never counted as needing you');
   A.eq(H.feedSummary([], H.createFeed(), null), { text: '…', tone: 'dim' }, 'before the first answer: nothing claimed');
   A.eq(H.feedSummary([], f, false), { text: 'NO LINK', tone: 'bad' }, 'a failing history poll is said');
   const quiet = H.createFeed(); H.applySnapshot(quiet, { runs: [], prompts: [], queues: [] }, T0);
   A.eq(H.feedSummary([old], quiet, true), { text: 'ALL QUIET', tone: 'dim' }, 'finished work only: all quiet');
   A.eq(H.oneLine('a  b\n c', 40), 'a b c', 'one line');
+}
+
+// ---- an ended question needs you only while the station's record holds it open (seen 11-29: "5 NEED YOU" over two
+// questions their conversations had already answered) ----
+{
+  const agents = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+  const HR = 3_600_000;
+  const q = (runId, streamId, endAt) => ({ runId, agentId: 'agent', reason: 'clarifying', clarifying: true, streamId, startedAt: endAt - 10_000, endedAt: endAt, title: 'ask me a choice question' });
+  const finished = [
+    q('q1', 'ws1', T0 - 3 * HR),   // asked, and answered in its conversation since
+    q('q2', 'ws1', T0 - HR),       // the question that conversation holds open now: asked while q2 ran
+    q('q3', 'ws2', T0 - 2 * HR),   // its conversation's record holds no question open
+    q('q4', '', T0 - 1_800_000)    // no conversation to hold one
+  ];
+  const workers = [{ id: 'w9', runId: 'wq', agentId: 'researcher', status: 'error', reason: 'clarifying', prompt: 'Find the venue', streamId: 'wsW', startedAt: T0 - 3_000_000, completedAt: T0 - 2_400_000 }];
+  const open = [{ status: 'clarifying', streamId: 'ws1', questions: [{ askedAt: T0 - 3 * HR - 5000, answer: 'the blue one' }, { askedAt: T0 - HR - 5000 }] }];
+  const seen = list => list.map(x => [x.key, x.state, x.status]);
+  global.RunOutcome = require('../frontend/app/runoutcome.js');
+  try {
+    const items = H.workItems({ feed: H.createFeed(), workers, finished, briefs: open, agents, now: T0 });
+    A.eq(seen(items), [['done:q2', 'ask', 'Asked you a question'], ['done:q4', 'asked', 'Asked you a question'], ['worker:w9', 'asked', 'Asked you a question'],
+      ['done:q3', 'asked', 'Asked you a question'], ['done:q1', 'asked', 'Asked you a question']],
+      'only the question the record holds open waits on you; the rest asked you and are history, newest first among finished work');
+    A.eq(H.feedSummary(items, H.createFeed(), true), { text: '1 NEEDS YOU', tone: 'ask' }, 'the headline counts the one question still open, not five');
+    const unread = H.workItems({ feed: H.createFeed(), workers, finished, agents, now: T0 });
+    A.ok(unread.length === 5 && unread.every(x => x.state === 'asked'), 'a record this page could not read claims no question open');
+    A.eq(H.feedSummary(unread, H.createFeed(), true), { text: 'ALL QUIET', tone: 'dim' }, '…and nothing is said to need you');
+    const answered = [{ status: 'ready', streamId: 'ws1', questions: [{ askedAt: T0 - 3 * HR - 5000, answer: 'the blue one' }, { askedAt: T0 - HR - 5000, answer: 'Friday' }] }];
+    A.eq(H.workItems({ feed: H.createFeed(), finished, briefs: answered, agents, now: T0 }).find(x => x.key === 'done:q2').state, 'asked', 'answered: history');
+    const later = [{ status: 'clarifying', streamId: 'ws1', questions: [{ askedAt: T0 - 60_000 }] }];
+    A.eq(H.workItems({ feed: H.createFeed(), finished, briefs: later, agents, now: T0 }).filter(x => x.state === 'ask').length, 0,
+      'a question a later turn asked is that turn\'s, never an older card\'s');
+  } finally { delete global.RunOutcome; }
+  const js = read('frontend/app/hudmode.js');
+  A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);")
+    && js.includes('S.briefs = b; S.histOk = true;') && js.includes('briefs: S.briefs, agents: roster()')
+    && js.includes("U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });"),
+    'the history poll reads the record beside it (a failed read claims none and fails nothing), and a new turn reads it again soon');
 }
 
 // ---- WIDGET: one tile per agent at work, the clock ----
