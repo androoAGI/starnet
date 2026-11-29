@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 133,
+  "count": 139,
   "method": "Catalogue additions, one authored image each. Same alpha core threshold180 and Euclidean radius3 as the approved sheet extraction. All original RGB and retained alpha preserved; only detached translucent background alpha removed. Tight crop; no resizing, repainting or recoloring.",
   "sourcesPreserved": true,
   "records": [
@@ -6251,6 +6251,288 @@
         "zero": 8111,
         "partial": 17478,
         "opaque255": 571,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "arcade_rocket",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/arcade_rocket.png",
+      "sourceSha256": "b338568ef90615a2b393473b56ecac58d64ab15a849a0aa5968f083f58b7d0c9",
+      "output": "frontend/assets/industrial/approved-sheet/arcade_rocket.png",
+      "outputSha256": "c4f4891f8a4b51ebc5685efd96a3de9b7035268297ac072fe1b60caf85ad8c55",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 271
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 259
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 259
+      },
+      "width": 120,
+      "height": 259,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 259
+      },
+      "retainedPixels": 28348,
+      "alphaResidueRemoved": 150,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 2732,
+        "partial": 2026,
+        "opaque255": 26322,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "arcade_racer",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/arcade_racer.png",
+      "sourceSha256": "d547a7125e9dcca94e97655777775199130f408514a9495fff123f338405af86",
+      "output": "frontend/assets/industrial/approved-sheet/arcade_racer.png",
+      "outputSha256": "1a3e2f1369be994429da4f91cc3068f47d0037bfc374602ec5e04c1801c37bee",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 302
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 290
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 290
+      },
+      "width": 120,
+      "height": 290,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 290
+      },
+      "retainedPixels": 32261,
+      "alphaResidueRemoved": 364,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 2539,
+        "partial": 2264,
+        "opaque255": 29997,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "pinball_planet",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/pinball_planet.png",
+      "sourceSha256": "2765514e8856302830ab2d650237d975ced4a4c9535cce2e1c2530c751619788",
+      "output": "frontend/assets/industrial/approved-sheet/pinball_planet.png",
+      "outputSha256": "9e7b909789c96fe0bb2377ec77df432151bb8c157a82d6ed311904a7242b5155",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 235
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 223
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 223
+      },
+      "width": 120,
+      "height": 223,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 223
+      },
+      "retainedPixels": 22285,
+      "alphaResidueRemoved": 221,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 4475,
+        "partial": 21673,
+        "opaque255": 612,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "grand_jukebox",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/grand_jukebox.png",
+      "sourceSha256": "7cf67471faff1104f217f2e88c024bea1388e7d20c6e66287fd7b38cb448288f",
+      "output": "frontend/assets/industrial/approved-sheet/grand_jukebox.png",
+      "outputSha256": "18905aa7b8d2eb73df79275f5cf44b9646801c240d0ac253addd9a1b60647412",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 152,
+        "height": 230
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 140,
+        "height": 218
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 140,
+        "height": 218
+      },
+      "width": 140,
+      "height": 218,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 140,
+        "height": 218
+      },
+      "retainedPixels": 27414,
+      "alphaResidueRemoved": 142,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 3106,
+        "partial": 26882,
+        "opaque255": 532,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "billiard_rug",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/billiard_rug.png",
+      "sourceSha256": "6751795bead2d981f95c543c892b21c5d91e31bf2b9cedb1c2730ace501465f6",
+      "output": "frontend/assets/industrial/approved-sheet/billiard_rug.png",
+      "outputSha256": "cb214d7ea8965efef4720da11fc34e3ead1bbafa3a07dde669452986630da88c",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 1092,
+        "height": 632
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 1080,
+        "height": 620
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 1080,
+        "height": 620
+      },
+      "width": 1080,
+      "height": 620,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1080,
+        "height": 620
+      },
+      "retainedPixels": 667134,
+      "alphaResidueRemoved": 79,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 2466,
+        "partial": 5418,
+        "opaque255": 661716,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "boardroom_rug",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/boardroom_rug.png",
+      "sourceSha256": "f26c899e58b9ddb11caa4d058f5fc6c152160cedb003b51611b6518c017d0ac3",
+      "output": "frontend/assets/industrial/approved-sheet/boardroom_rug.png",
+      "outputSha256": "9fa63841fead52ea403aeb3a5060b23697c386cec4be42af953b9b26cb1a6da7",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 852,
+        "height": 711
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 840,
+        "height": 699
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 840,
+        "height": 699
+      },
+      "width": 840,
+      "height": 699,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 840,
+        "height": 699
+      },
+      "retainedPixels": 586451,
+      "alphaResidueRemoved": 35,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 709,
+        "partial": 5608,
+        "opaque255": 580843,
         "maxAlpha": 255
       },
       "liveVerified": false

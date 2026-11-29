@@ -18,6 +18,8 @@ folder and given a 6 px clear margin:
   planter, the office's crew desks, the boardroom table, the plotting table and the packing bench; rugs lie flat and four
   boards and screens hang on the wall face (schedule board, briefing screen, wave scope, scoreboard); the west-facing
   conference chair is the east-facing one flipped
+- from the target arcade and meeting room (2026-11-29): rocket and racing arcade cabinets, a planet pinball, a grand
+  jukebox, and the two flat rugs under the billiard table and the boardroom table
 
 ## What is here
 

@@ -7026,6 +7026,138 @@
           }
         }
       }
+    },
+    "arcade_rocket": {
+      "label": "ROCKET ARCADE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "arcade_rocket",
+          "r": 0,
+          "image": "arcade_rocket.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.9,
+            "width": 12,
+            "height": 25.9
+          }
+        }
+      }
+    },
+    "arcade_racer": {
+      "label": "RACING ARCADE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "arcade_racer",
+          "r": 0,
+          "image": "arcade_racer.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17,
+            "width": 12,
+            "height": 29
+          }
+        }
+      }
+    },
+    "pinball_planet": {
+      "label": "PLANET PINBALL",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pinball_planet",
+          "r": 0,
+          "image": "pinball_planet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.3,
+            "width": 12,
+            "height": 22.3
+          }
+        }
+      }
+    },
+    "grand_jukebox": {
+      "label": "GRAND JUKEBOX",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grand_jukebox",
+          "r": 0,
+          "image": "grand_jukebox.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -9.8,
+            "width": 14,
+            "height": 21.8
+          }
+        }
+      }
+    },
+    "billiard_rug": {
+      "label": "BILLIARD RUG",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "billiard_rug",
+          "r": 0,
+          "image": "billiard_rug.png",
+          "footprint": {
+            "w": 9,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2,
+            "width": 108,
+            "height": 62
+          }
+        }
+      }
+    },
+    "boardroom_rug": {
+      "label": "BOARDROOM RUG",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "boardroom_rug",
+          "r": 0,
+          "image": "boardroom_rug.png",
+          "footprint": {
+            "w": 7,
+            "h": 7
+          },
+          "bounds": {
+            "x": 0,
+            "y": 14.1,
+            "width": 84,
+            "height": 69.9
+          }
+        }
+      }
     }
   }
 }

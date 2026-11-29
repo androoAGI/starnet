@@ -134,6 +134,12 @@
     { "id": "pallet_jack", "label": "PALLET JACK", "family": "storage", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
     { "id": "freight_pallet", "label": "FREIGHT PALLET", "family": "storage", "w": 2, "h": 2, "width": 24, "x": 0, "base": 24 },
     { "id": "dispatch_counter", "label": "DISPATCH COUNTER", "family": "storage", "w": 4, "h": 1, "width": 48, "x": 0, "base": 12 },
-    { "id": "conference_chair_west", "label": "CONFERENCE CHAIR W", "family": "decor", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 }
+    { "id": "conference_chair_west", "label": "CONFERENCE CHAIR W", "family": "decor", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 },
+    { "id": "arcade_rocket", "label": "ROCKET ARCADE", "family": "lounge", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 },
+    { "id": "arcade_racer", "label": "RACING ARCADE", "family": "lounge", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 },
+    { "id": "pinball_planet", "label": "PLANET PINBALL", "family": "lounge", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 },
+    { "id": "grand_jukebox", "label": "GRAND JUKEBOX", "family": "lounge", "w": 1, "h": 1, "width": 14, "x": -1, "base": 12 },
+    { "id": "billiard_rug", "label": "BILLIARD RUG", "family": "lounge", "w": 9, "h": 5, "width": 108, "x": 0, "base": 60, "flat": true },
+    { "id": "boardroom_rug", "label": "BOARDROOM RUG", "family": "decor", "w": 7, "h": 7, "width": 84, "x": 0, "base": 84, "flat": true }
   ]
 }

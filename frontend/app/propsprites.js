@@ -10872,6 +10872,13 @@ const PropSprites = (() => {
   F.dispatch_counter = additionBody(29);
   /* the conference chair's mirror, for the east side of a boardroom table (the same painted art, flipped, 2026-11-28) */
   F.conference_chair_west = additionBody(7);
+  /* from the target arcade and meeting room (2026-11-29): the painted arcade machines and the rugs under their tables */
+  F.arcade_rocket = additionBody(20);
+  F.arcade_racer = additionBody(20);
+  F.pinball_planet = additionBody(18);
+  F.grand_jukebox = additionBody(18);
+  F.billiard_rug = additionPlate;
+  F.boardroom_rug = additionPlate;
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11317,6 +11324,13 @@ const PropSprites = (() => {
     { id: "dispatch_counter", label: "DISPATCH COUNTER", cat: "storage", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
     /* the conference chair's mirror, for the east side of a boardroom table (the same painted art, flipped, 2026-11-28) */
     { id: "conference_chair_west", label: "CONFERENCE CHAIR W", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    /* from the target arcade and meeting room (2026-11-29): the painted arcade machines and the rugs under their tables */
+    { id: "arcade_rocket", label: "ROCKET ARCADE", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "arcade_racer", label: "RACING ARCADE", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pinball_planet", label: "PLANET PINBALL", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "grand_jukebox", label: "GRAND JUKEBOX", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "billiard_rug", label: "BILLIARD RUG", cat: "lounge", tier: "cosmetic", w: 9, h: 5, animated: false, blocks: false, flat: true },
+    { id: "boardroom_rug", label: "BOARDROOM RUG", cat: "decor", tier: "cosmetic", w: 7, h: 7, animated: false, blocks: false, flat: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};

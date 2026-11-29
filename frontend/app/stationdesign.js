@@ -145,7 +145,7 @@
     cozy_col_back: { w: 1, h: 3, p: [['blanket_chest', 0, 0], ['book_cubby', 0, 1]] },
     cozy_col_mid: { w: 1, h: 1, p: [['monstera', 0, 0]] },
     study_hall: { w: 10, h: 5, p: [['green_rug', 0, 0], ['spindle_chair', 2, 0], ['spindle_chair', 4, 0], ['spindle_chair', 6, 0], ['study_table', 1, 1], ['spindle_chair', 2, 3], ['spindle_chair', 5, 3], ['spindle_chair', 7, 3]] },
-    billiard_hall: { w: 9, h: 5, p: [['rug_large', 2, 0], ['billiard_table', 1, 1]] },
+    billiard_hall: { w: 9, h: 5, p: [['billiard_rug', 0, 0], ['billiard_table', 1, 2]] },
     card_nook: { pair: true, w: 4, h: 2, p: [['card_chair', 0, 0], ['card_table', 1, 0], ['card_chair', 3, 0], ['tallplant', 0, 1]] },
     citrus_court: { w: 7, h: 6, p: [['garden_bench', 1, 0], ['garden_bench', 4, 0], ['citrus_planter', 2, 2], ['garden_bench', 1, 5], ['garden_bench', 4, 5]] },
     potting_corner: { pair: true, w: 3, h: 2, p: [['potting_bench', 0, 0], ['plant', 0, 1], ['stool', 1, 1], ['watering_can', 2, 1]] },
@@ -153,7 +153,7 @@
     coffee_corner: { pair: true, w: 4, h: 1, p: [['coffee_credenza', 0, 0]] },
     desk_col_back: { w: 1, h: 3, p: [['binder_shelf', 0, 0], ['supply_cupboard', 0, 2]] },
     // (two working seats at its head, where the crew sit to meet: the painted chairs down its sides are the look)
-    boardroom_long: { w: 5, h: 6, p: [['chair', 1, 0], ['chair', 3, 0], ['conference_chair', 0, 2], ['conference_chair', 0, 3], ['conference_chair', 0, 4], ['boardroom_table', 1, 1], ['conference_chair_west', 4, 2], ['conference_chair_west', 4, 3], ['conference_chair_west', 4, 4]] },
+    boardroom_long: { w: 7, h: 7, p: [['boardroom_rug', 0, 0], ['chair', 2, 0], ['chair', 4, 0], ['conference_chair', 1, 2], ['conference_chair', 1, 3], ['conference_chair', 1, 4], ['boardroom_table', 2, 1], ['conference_chair_west', 5, 2], ['conference_chair_west', 5, 3], ['conference_chair_west', 5, 4]] },
     lectern_corner: { pair: true, w: 3, h: 1, p: [['tallplant', 0, 0], ['lectern', 1, 0]] },
     meet_col_back: { w: 1, h: 2, p: [['binder_shelf', 0, 0]] },
     plot_table: { w: 7, h: 3, p: [['handset_pedestal', 0, 0], ['plotting_table', 1, 0], ['handset_pedestal', 6, 0], ['swivel_chair', 2, 2], ['swivel_chair', 4, 2]] },
@@ -184,13 +184,13 @@
   const RECIPES = {
     lounge: { back: { under: ['media_cabinet'], underTwin: ['aquarium_cabinet'] }, hero: ['sofa_set', 'snug_sofa'], fill: ['reading_pair', 'galley_wall', 'glass_bench', 'booth_pair', 'music_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'ember', density: 0.3 },
     cozy: { back: { motif: ['wood_stove'], under: ['reading_shelf'] }, hero: ['cozy_hearth', 'snug_sofa', 'reading_pair'], fill: ['reading_pair', 'rest_corner', 'pet_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'amber', density: 0.32 },
-    games: { back: { motif: ['jukebox', 'pinball', 'arcade2', 'arcade'], wall: [], tight: true }, hero: ['billiard_hall', 'pool_table', 'card_table'], fill: ['card_table', 'spectators', 'beanbag_pit', 'music_corner'], accent: 'orchid', density: 0.32 },
+    games: { back: { motif: ['grand_jukebox', 'arcade_racer', 'pinball_planet', 'arcade_rocket'], run: 2, wall: [], tight: true }, hero: ['billiard_hall', 'pool_table', 'card_table'], fill: ['card_table', 'spectators', 'beanbag_pit', 'music_corner'], accent: 'ember', density: 0.32 },
     library: { back: { motif: ['archive_shelf'], under: ['card_catalogue'], tight: true }, hero: ['study_hall', 'study_table', 'reading_pair'], fill: ['reading_pair', 'telescope_nook', 'archive_table', 'easel_corner', 'display_case'], accent: 'ember', density: 0.28 },
     quarters: { back: { centre: ['slim_locker', 'washstand', 'slim_locker'], under: ['drawer_counter'], tight: true }, hero: ['quarters_commons', 'cafe_four', 'rest_corner', 'beanbag_pit'], fill: ['cot_row', 'bunk_bay', 'wash_bay', 'cryo_row', 'pet_corner', 'music_corner', 'glass_bench', 'rest_corner'], accent: 'moss', density: 0.28 },
     garden: { back: { centre: ['pump_cabinet'], under: ['lettuce_trough'], tight: true }, hero: ['citrus_court', 'tree_court', 'koi_court', 'grove'], fill: ['hydro_rows', 'plant_bed', 'potting_bench', 'grove', 'easel_corner'], accent: 'meadow', density: 0.3 },
     cafe: { back: { centre: ['serve_counter'], motif: ['coffee'], under: ['quarters_minifridge', 'coffee_counter'], tight: true }, hero: ['dining_hall', 'cafe_four', 'cafe_round'], fill: ['cafe_four', 'cafe_round', 'booth_pair', 'plant_bed'], accent: 'bone', density: 0.3 },
     desks: { back: { centre: ['filing_low', 'filing_low'], over: ['schedule_board', 'schedule_board'], under: ['flat_file'], wall: [], tight: true }, guideIn: 2, hero: ['desk_pool', 'desk_row', 'desk_nook'], fill: ['huddle', 'file_wall', 'break_bench', 'coffee_point', 'briefing_stand', 'reading_pair'], accent: 'teal', density: 0.26 },
-    meeting: { back: { centre: ['display_cabinet', 'av_credenza', 'display_cabinet'], over: ['briefing_screen'], under: ['walnut_credenza'], wall: [], tight: true }, hero: ['boardroom_long', 'boardroom', 'huddle'], fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
+    meeting: { back: { centre: ['display_cabinet', 'av_credenza', 'display_cabinet'], over: ['briefing_screen'], under: ['walnut_credenza'], doorMotif: ['display_cabinet'], wall: [], tight: true }, hero: ['boardroom_long', 'boardroom', 'huddle'], noGuide: true, fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
     // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
     lab: { back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], motif: ['monitor_stand', 'specimen_shelf'], tight: true }, hero: ['holo_core', 'orrery_core', 'lab_bench'], must: { needs: ['desk'], v: ['lab_desk', 'desk_nook', 'lab_bench'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
@@ -478,7 +478,10 @@
         break;
       }
     }
-    const gap = back.tight ? 0 : 1, motif = (back.motif || []).filter(t => S.spec(t));
+    // (a centre run a north door took stands its door pieces either side of the doorway instead: a meeting room whose screen
+    // wall is a door keeps its display cabinets beside it, 2026-11-29)
+    const lostCentre = centre.length && spanL > spanR && back.doorMotif;
+    const gap = back.tight ? 0 : 1, motif = ((lostCentre ? back.doorMotif : back.motif) || []).filter(t => S.spec(t));
     // (2026-11-24: the wall either side of a centre piece stayed open for three tiles, as a frame and as somewhere a hallway
     // could still open. The standard is a wall with no bare stretch in it: one tile of frame, none when the pieces stand tight.)
     const frame = centre.length ? gap : 0, dress = recipe.dress || {};
@@ -502,7 +505,8 @@
       }
     }
     // a motif walked out from the centre stops a window short of the corner pieces (four tiles, three when the wall is short)
-    const openRun = Math.min(xl - cl + 1, cr - xr + 1) >= 4 ? 4 : 3;
+    // (a style whose painting runs its machines nearer the corner says how near: his target arcade, 2026-11-29)
+    const openRun = back.run != null ? back.run : Math.min(xl - cl + 1, cr - xr + 1) >= 4 ? 4 : 3;
     const shortOfCorners = (sp, x) => x >= cl + openRun && x + sp.w - 1 <= cr - openRun;
     // a list walked outward both ways: left of what stands, then its mirror on the right; a doorway's lane steps the run past it
     const walkWall = (list, limit, fits) => {

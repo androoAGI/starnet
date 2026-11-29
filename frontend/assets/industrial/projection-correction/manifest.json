@@ -7728,6 +7728,132 @@
           "exposure": 1
         }
       }
+    },
+    "arcade_rocket": {
+      "views": {
+        "s": {
+          "image": "arcade_rocket.png",
+          "sourceWidth": 120,
+          "sourceHeight": 259,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.9,
+            "width": 12,
+            "height": 25.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "arcade_racer": {
+      "views": {
+        "s": {
+          "image": "arcade_racer.png",
+          "sourceWidth": 120,
+          "sourceHeight": 290,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17,
+            "width": 12,
+            "height": 29
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pinball_planet": {
+      "views": {
+        "s": {
+          "image": "pinball_planet.png",
+          "sourceWidth": 120,
+          "sourceHeight": 223,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.3,
+            "width": 12,
+            "height": 22.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "grand_jukebox": {
+      "views": {
+        "s": {
+          "image": "grand_jukebox.png",
+          "sourceWidth": 140,
+          "sourceHeight": 218,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -9.8,
+            "width": 14,
+            "height": 21.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "billiard_rug": {
+      "views": {
+        "s": {
+          "image": "billiard_rug.png",
+          "sourceWidth": 1080,
+          "sourceHeight": 620,
+          "footprint": {
+            "w": 9,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2,
+            "width": 108,
+            "height": 62
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "boardroom_rug": {
+      "views": {
+        "s": {
+          "image": "boardroom_rug.png",
+          "sourceWidth": 840,
+          "sourceHeight": 699,
+          "footprint": {
+            "w": 7,
+            "h": 7
+          },
+          "bounds": {
+            "x": 0,
+            "y": 14.1,
+            "width": 84,
+            "height": 69.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   },
   "revisedViews": [

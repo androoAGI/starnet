@@ -1,10 +1,10 @@
 {
   "version": 1,
   "coordinateSpace": "full-export-normalized",
-  "catalogTypes": 293,
-  "views": 317,
+  "catalogTypes": 299,
+  "views": 323,
   "effectTypes": 88,
-  "quietTypes": 205,
+  "quietTypes": 211,
   "records": [
     {
       "id": "industrial_locker",
@@ -2591,7 +2591,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10894",
+        "frontend/app/propsprites.js:10901",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2659,7 +2659,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10895",
+        "frontend/app/propsprites.js:10902",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2710,7 +2710,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10896",
+        "frontend/app/propsprites.js:10903",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2733,7 +2733,7 @@
       "sha256": "911d1ba2e047c25ccbd52c112c337691c048fdbd868a629a592cff03c0f46651",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10897",
+        "frontend/app/propsprites.js:10904",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10253,6 +10253,114 @@
       "regions": [],
       "evidence": [
         "frontend/app/propsprites.js:10874",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "arcade_rocket",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/arcade_rocket.png",
+      "sourceWidth": 120,
+      "sourceHeight": 259,
+      "sha256": "c4f4891f8a4b51ebc5685efd96a3de9b7035268297ac072fe1b60caf85ad8c55",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10876",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "arcade_racer",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/arcade_racer.png",
+      "sourceWidth": 120,
+      "sourceHeight": 290,
+      "sha256": "1a3e2f1369be994429da4f91cc3068f47d0037bfc374602ec5e04c1801c37bee",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10877",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "pinball_planet",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/pinball_planet.png",
+      "sourceWidth": 120,
+      "sourceHeight": 223,
+      "sha256": "9e7b909789c96fe0bb2377ec77df432151bb8c157a82d6ed311904a7242b5155",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10878",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "grand_jukebox",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/grand_jukebox.png",
+      "sourceWidth": 140,
+      "sourceHeight": 218,
+      "sha256": "18905aa7b8d2eb73df79275f5cf44b9646801c240d0ac253addd9a1b60647412",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10879",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "billiard_rug",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/billiard_rug.png",
+      "sourceWidth": 1080,
+      "sourceHeight": 620,
+      "sha256": "cb214d7ea8965efef4720da11fc34e3ead1bbafa3a07dde669452986630da88c",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10880",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "boardroom_rug",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/boardroom_rug.png",
+      "sourceWidth": 840,
+      "sourceHeight": 699,
+      "sha256": "9fa63841fead52ea403aeb3a5060b23697c386cec4be42af953b9b26cb1a6da7",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10881",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],

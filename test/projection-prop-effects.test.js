@@ -68,4 +68,4 @@ assert(fx.frameBounds('steamvent').y<0);assert(fx.frameBounds('treasury_pnl_holo
 global.OffscreenCanvas=class{constructor(w,h){allocations++;this.width=w;this.height=h;}getContext(){return {drawImage(){}};}};
 for(const id of ['fishtank','lavalamp','incubator']){const spec=manifest.props[id].views.s,p=fx.prepare(id,'s',{width:spec.sourceWidth,height:spec.sourceHeight},spec);assert(p?.image);assert(Math.max(p.width,p.height)<=256);fx.dispose(p);assert.equal(p.image,null);}
 assert.equal(allocations,3);delete global.OffscreenCanvas;
-console.log('PASS projection effects: 293 types/317 views, image bindings, source hashes, idle/occupied/work/scan/connection/result/count truth, crop mapping, reduced motion, frame bounds, context restore, bounded preparation.');
+console.log('PASS projection effects: 299 types/323 views, image bindings, source hashes, idle/occupied/work/scan/connection/result/count truth, crop mapping, reduced motion, frame bounds, context restore, bounded preparation.');
