@@ -57,7 +57,16 @@ const killedBy = (p) => p.then(r => { throw new Error('expected a killed command
     A.eq(shell._internals.escapesWorkspace('robocopy src dst /S /E'), null, 'robocopy /S /E option slashes are NOT a floor escape');
     A.eq(shell._internals.escapesWorkspace('type subdir\\file.txt'), null, 'in-workspace relative backslash path is NOT a floor escape');
     A.eq(shell._internals.escapesWorkspace('mkdir foo\\bar'), null, 'relative mkdir foo\\bar is NOT a floor escape');
-    A.throws(() => tool.run({ cmd: 'type \\Users\\andro\\hosts' }, ctx()), 'drive-root path refused by the tool');
+    // The drive-root row is a WINDOWS rule: `\Users\andro\hosts` is a path only to a Windows shell. In a POSIX shell a backslash
+    // is an escape, so that word names no folder, and since 2026-11-22 (9a1e2c63b) a POSIX run does not refuse it. This check ran
+    // unguarded and went red on the first Linux CI run of the 0.15.5 candidate (fast-gate 46308829372, 2026-11-29); local gates
+    // run on Windows and never saw it. Each host now holds its own truth.
+    if (process.platform === 'win32') A.throws(() => tool.run({ cmd: 'type \\Users\\andro\\hosts' }, ctx()), 'drive-root path refused by the tool');
+    else A.eq(shell._internals.escapesWorkspace('type \\Users\\andro\\hosts', 'posix'), null, 'on a POSIX run a backslash-rooted word is not a path: the drive-root row does not apply');
+    // whatever the host, the dialect decides: said to be POSIX the row is skipped, unsaid it is kept (as before), and the
+    // rows that are paths in every shell (`..`, a drive letter) are refused either way
+    A.eq(shell._internals.escapesWorkspace('type \\Users\\andro\\hosts', 'posix'), null, 'drive-root row skipped when the caller says the shell is POSIX');
+    A.ok(shell._internals.escapesWorkspace('cat ../x', 'posix') !== null && shell._internals.escapesWorkspace('cat C:\\Windows\\win.ini', 'posix') !== null, 'a parent path and a drive-letter path are refused in a POSIX shell too');
 
     // FILES BEFORE THE SHELL (2026-10-25): a path refusal names the file tools as the way in ONLY when the host says this
     // run carries them (ctx.fileToolsOnWire), and the cwd route only where cwd may leave the workspace (the local backend)
