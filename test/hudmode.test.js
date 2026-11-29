@@ -278,6 +278,16 @@ const T0 = 1_800_000_000_000;
       && /#hud-activity \.ph-status \{\s*justify-self: end; min-width: 0; text-align: right;\s*font-size: 15px;[^}]*white-space: normal;/.test(css)
       && js.includes("setText(card.status, it.status + (it.time ? '\\u00a0·\\u00a0' + String(it.time).replace(/ /g, '\\u00a0') : ''));"),
       'a long status wraps beside the name, never over it, and keeps its time whole (seen 11-28: "NOVA" ran into "Interrupted when the station stopped · 14m ago")');
+    // ACTIVITY: an ask whose timer is running comes before questions whose turns already ended (seen 11-28: two questions from
+    // 20m ago sat above "Denied in 0:34 if you don't answer"); then live work, then the rest
+    const mix = H.createFeed();
+    H.applySnapshot(mix, { ts: T0, runs: [{ runId: 'r5', agentId: 'agent', startedAt: T0 - 10_000 }, { runId: 'r6', agentId: 'researcher', startedAt: T0 - 30_000 }],
+      prompts: [{ runId: 'r5', agentId: 'agent', promptId: 'p5', tool: 'fs.write', deadlineAt: T0 + 50_000 }], queues: [] }, T0, () => 'change brief.md');
+    const order = H.workItems({ feed: mix, agents: crew, now: T0, finished: [
+      { runId: 'old1', agentId: 'agent', reason: 'clarifying', endedAt: T0 - 1_200_000, title: 'ask me a choice question' },
+      { runId: 'old2', agentId: 'agent', reason: 'done', endedAt: T0 - 60_000, title: 'Draft the brief' }] });
+    A.eq(order.map(x => [x.runId, x.state, x.running]), [['r5', 'ask', true], ['old1', 'ask', false], ['r6', 'live', true], ['old2', 'done', false]],
+      'the live ask first, then the question whose turn ended, then live work, then finished work');
   }
   // an event-only run survives a short grace (snapshot older than its run.start), then must be confirmed
   H.onRunStart(f, { agentId: 'agent', runId: 'fresh', trigger: 'directive', model: 'm' }, T0 + 9000);
@@ -373,7 +383,7 @@ const T0 = 1_800_000_000_000;
 
 // ---- WIDGET: one tile per agent at work, the clock ----
 {
-  const it = (agentId, state, sortAt, status) => ({ agentId, name: agentId.toUpperCase(), color: '', state, sortAt, status });
+  const it = (agentId, state, sortAt, status) => ({ agentId, name: agentId.toUpperCase(), color: '', state, sortAt, status, running: state === 'live' || state === 'ask' });
   const agents = [{ id: 'agent', name: 'Nova', color: '#4af' }, { id: 'researcher', name: 'Orion' }];
   let p = H.widgetTiles([it('agent', 'live', T0 - 5000, 'Working'), it('agent', 'live', T0 - 9000, 'Using WEB.SEARCH'), it('researcher', 'ask', T0 - 1000, 'Needs your OK'), it('coder', 'done', T0, 'Completed')], 'agent', agents);
   A.eq(p.tiles.map(x => [x.agentId, x.state, x.startedAt, x.step, x.working]), [['researcher', 'ask', T0 - 1000, 'Needs your OK', true], ['agent', 'live', T0 - 9000, 'Using WEB.SEARCH', true]],
@@ -382,6 +392,18 @@ const T0 = 1_800_000_000_000;
   A.eq([p.tiles.length, p.more], [3, 2], 'at most three tiles, the rest counted');
   p = H.widgetTiles([it('agent', 'done', T0 - 60_000, 'Completed')].map(x => Object.assign(x, { time: '1m ago' })), 'agent', agents);
   A.eq(p.tiles.map(x => [x.name, x.working, x.state, x.step]), [['NOVA', false, 'idle', 'Completed · 1m ago']], 'nothing under way: the agent on the line, idle, with its last finish');
+  // a question whose turn already ended is not work under way (seen 11-28: NOVA's question from 20m ago held the agent cam as a
+  // running tile, its clock counting since it ended, over NOVA's live approval with its timer running)
+  const ended = Object.assign(it('agent', 'ask', T0 - 1_200_000, 'Asked you a question'), { running: false, time: '20m ago' });
+  p = H.widgetTiles([ended, it('agent', 'ask', T0 - 10_000, 'Needs your OK')], 'agent', agents);
+  A.eq(p.tiles.map(x => [x.agentId, x.state, x.startedAt, x.step, x.working]), [['agent', 'ask', T0 - 10_000, 'Needs your OK', true]],
+    'the live ask holds the agent cam, never a question whose turn already ended');
+  p = H.widgetTiles([ended], 'agent', agents);
+  A.eq(p.tiles.map(x => [x.working, x.state, x.step]), [[false, 'idle', 'Asked you a question · 20m ago']], 'a question that ended is the idle agent\'s last word, never a running clock');
+  const older = Object.assign(it('agent', 'ask', T0 - 8 * 3_600_000, 'Asked you a question'), { running: false, time: '8h ago' });
+  const lately = Object.assign(it('agent', 'done', T0 - 3_600_000, 'Completed'), { time: '1h ago' });
+  A.eq(H.widgetTiles([older, ended, lately], 'agent', agents).tiles[0].step, 'Asked you a question · 20m ago', 'the idle agent\'s LAST finish is its newest end…');
+  A.eq(H.widgetTiles([older, lately], 'agent', agents).tiles[0].step, 'Completed · 1h ago', '…never the oldest question the deck puts first');
   A.eq(H.widgetTiles([], 'nobody', []).tiles, [], 'no roster, no tile');
   A.eq([H.fmtClock(42_000), H.fmtClock(725_000), H.fmtClock(3_723_000), H.fmtClock(-1)], ['0:42', '12:05', '1:02:03', ''], 'run clock');
 }
