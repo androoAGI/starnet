@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3ff8f3183d682ffd3b42bf53012892306d0480a4",
+    "sourceCommit": "7c0067b2e9e4f4eddb47fc0108160d93d523b191",
     "pathSetSha256": "6f5f6851cd00f3ca00a0ad1b590fa3e6bdb943d10a39ca4ba720f8e34e14b539",
     "files": [
       {
@@ -603,8 +603,8 @@
       },
       {
         "path": "frontend/app/hudmode.js",
-        "bytes": 77147,
-        "sha256": "71aa893ca16a4a845583e6532c3a88ddce5322c36b0cdd4a83bea930d3a1e5f9"
+        "bytes": 78099,
+        "sha256": "4940096afbc397b8fca2a8f4d3584645db6745b53c6f8c79dd67009b1b22b7ff"
       },
       {
         "path": "frontend/app/industrialtextures.js",
