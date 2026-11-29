@@ -375,11 +375,14 @@
     cut_short: ['unfinished', 'The reply was cut short'], interrupted: ['interrupted', 'Interrupted when the station stopped'],
     blocked: ['unfinished', 'Held by a reviewer']
   };
-  /* A QUESTION STILL OPEN (11-29). Work that ended by asking you a question needs you only while the station's own record
+  /* A QUESTION STILL OPEN (11-29). A run that ended by asking you a question needs you only while the station's own record
      holds that question unanswered: a clarifying task brief in its conversation (GET /api/task-briefs?status=clarifying, the
      record COMMS restores an open question card from) with a question asked while it ran and no answer yet. Answered since,
-     cancelled, or a record this page could not read (null): it asked you, and that is history, the card's plain lamp, never
-     counted as needing you (seen 11-29: "5 NEED YOU" over two questions their conversations had already answered). */
+     cancelled, or a record this page could not read (null): it asked you, and that is history — the question's own gold word
+     and lamp (the outcome family: a question never wears a stop's look), without the frame of work that waits on you, sorted
+     with finished work and never counted (seen 11-29: "5 NEED YOU" over two questions their conversations had already
+     answered). A delegated worker that asked is not judged here: NEEDS YOU keeps it as a Questions row in its lead's
+     conversation until you dismiss it, and the HUD says the same. */
   const ASKED_BEFORE = ['asked', 'Asked you a question'];
   function questionOpen(briefs, streamId, from, to) {
     if (!Array.isArray(briefs) || !streamId) return false;
@@ -509,9 +512,8 @@
       const asking = running && !!wk.runId && feed.prompts.has(wk.runId);
       // a worker the liveness check stopped (the sidecar records "stalled: …") was not lost to a restart
       const stalled = wk.status === 'stale' && /^stalled\b/.test(String(wk.reason || ''));
-      let end = stalled ? ['interrupted', 'Interrupted: it made no progress']
+      const end = stalled ? ['interrupted', 'Interrupted: it made no progress']
         : (workerEnd(wk) || ['fault', wk.status ? 'Ended (' + String(wk.status) + ')' : 'Ended']);
-      if (!running && end === FINISH.clarifying && !questionOpen(briefs, wk.streamId, Number(wk.startedAt) || endAt, endAt)) end = ASKED_BEFORE;
       const w = who(wk.agentId);
       out.push({
         key: 'worker:' + wk.id, kind: 'worker', workerId: wk.id, generation: wk.generation, runId: wk.runId || '',

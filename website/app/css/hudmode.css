@@ -263,7 +263,9 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card
   border-bottom: 0; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .07);
 }
 /* the agent, behind the head's lamp: a jewel in a dark pocket, lit while it works, gold when it needs you, red on a
-   fault, the warn tone when it was cut off or did not finish, green when done; dark when stopped */
+   fault, the warn tone when it was cut off or did not finish, green when done; dark when stopped. A question already
+   answered (data-state "asked", hudmode.js questionOpen) keeps the question's gold, unlit like every finished lamp and
+   without the gold edge of work that waits on you */
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-agent {
   display: inline-flex; align-items: center; gap: 10px; min-width: 0;
   font-size: 17px; letter-spacing: 1px; opacity: 1;
@@ -282,6 +284,9 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #fff) 0, var(--gold, #e9c46a) 48%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #000) 100%);
   box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(0, 0, 0, .35), 0 1px 0 2px rgba(255, 255, 255, .16), 0 0 7px 1px rgba(var(--gold-rgb, 233, 196, 106), .7);
 }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="asked"] .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #fff) 0, var(--gold, #e9c46a) 48%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #000) 100%);
+}
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="fault"] .ph-agent::before {
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--bad, #ff4a3d) 45%, #fff) 0, var(--bad, #ff4a3d) 48%, color-mix(in srgb, var(--bad, #ff4a3d) 45%, #000) 100%);
 }
@@ -299,7 +304,7 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-stat
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="live"] .ph-status {
   color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6);
 }
-html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="ask"] .ph-status { color: var(--gold, #e9c46a); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card:is([data-state="ask"], [data-state="asked"]) .ph-status { color: var(--gold, #e9c46a); }
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="fault"] .ph-status { color: var(--bad, #ff4a3d); }
 /* review 9 / 9.1: a run or worker a restart or the liveness check cut off, or a run that did not finish (a limit, a
    refusal, an empty or a cut reply) — the warn tone (RunOutcome.look), never the stop's plain card nor the fault's red */
