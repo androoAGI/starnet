@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 294,
-  "supportedViews": 405,
+  "catalogTypes": 300,
+  "supportedViews": 417,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "cf327f48ee0d57698a87e2e7543d71ac57fd5b4c6588e00c8d182469bdf5875e",
+  "sourceSha256": "c3ced835a3b0f151ec0fe60bd217714868ad6838e539f54c5b6f74e1fe47df3f",
   "categories": [
     {
       "id": "workstation",
@@ -11799,6 +11799,354 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": false,
       "image": "conference_chair_west.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "arcade_rocket:s",
+      "id": "arcade_rocket",
+      "face": "s",
+      "r": 0,
+      "label": "ROCKET ARCADE",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -13.9,
+        "width": 12,
+        "height": 25.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "arcade_rocket.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "arcade_racer:s",
+      "id": "arcade_racer",
+      "face": "s",
+      "r": 0,
+      "label": "RACING ARCADE",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -17,
+        "width": 12,
+        "height": 29
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "arcade_racer.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pinball_planet:s",
+      "id": "pinball_planet",
+      "face": "s",
+      "r": 0,
+      "label": "PLANET PINBALL",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -10.3,
+        "width": 12,
+        "height": 22.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "pinball_planet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "grand_jukebox:s",
+      "id": "grand_jukebox",
+      "face": "s",
+      "r": 0,
+      "label": "GRAND JUKEBOX",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -9.8,
+        "width": 14,
+        "height": 21.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "grand_jukebox.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "billiard_rug:s",
+      "id": "billiard_rug",
+      "face": "s",
+      "r": 0,
+      "label": "BILLIARD RUG",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 9,
+        "h": 5
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2,
+        "width": 108,
+        "height": 62
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "billiard_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "billiard_rug:w",
+      "id": "billiard_rug",
+      "face": "w",
+      "r": 1,
+      "label": "BILLIARD RUG",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 5,
+        "h": 9
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2,
+        "width": 108,
+        "height": 62
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "billiard_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "billiard_rug:n",
+      "id": "billiard_rug",
+      "face": "n",
+      "r": 2,
+      "label": "BILLIARD RUG",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 9,
+        "h": 5
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2,
+        "width": 108,
+        "height": 62
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "billiard_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "billiard_rug:e",
+      "id": "billiard_rug",
+      "face": "e",
+      "r": 3,
+      "label": "BILLIARD RUG",
+      "category": "lounge",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 5,
+        "h": 9
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2,
+        "width": 108,
+        "height": 62
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "billiard_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "boardroom_rug:s",
+      "id": "boardroom_rug",
+      "face": "s",
+      "r": 0,
+      "label": "BOARDROOM RUG",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 7,
+        "h": 7
+      },
+      "bounds": {
+        "x": 0,
+        "y": 14.1,
+        "width": 84,
+        "height": 69.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "boardroom_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "boardroom_rug:w",
+      "id": "boardroom_rug",
+      "face": "w",
+      "r": 1,
+      "label": "BOARDROOM RUG",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 7,
+        "h": 7
+      },
+      "bounds": {
+        "x": 0,
+        "y": 14.1,
+        "width": 84,
+        "height": 69.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "boardroom_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "boardroom_rug:n",
+      "id": "boardroom_rug",
+      "face": "n",
+      "r": 2,
+      "label": "BOARDROOM RUG",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 7,
+        "h": 7
+      },
+      "bounds": {
+        "x": 0,
+        "y": 14.1,
+        "width": 84,
+        "height": 69.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "boardroom_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "boardroom_rug:e",
+      "id": "boardroom_rug",
+      "face": "e",
+      "r": 3,
+      "label": "BOARDROOM RUG",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 7,
+        "h": 7
+      },
+      "bounds": {
+        "x": 0,
+        "y": 14.1,
+        "width": 84,
+        "height": 69.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "boardroom_rug.png",
       "surface": false,
       "animated": false
     }

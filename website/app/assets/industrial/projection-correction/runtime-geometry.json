@@ -3804,6 +3804,78 @@
         "width": 120,
         "height": 218
       }
+    },
+    "arcade_rocket:s": {
+      "image": "arcade_rocket.png",
+      "width": 120,
+      "height": 259,
+      "sha256": "c4f4891f8a4b51ebc5685efd96a3de9b7035268297ac072fe1b60caf85ad8c55",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 259
+      }
+    },
+    "arcade_racer:s": {
+      "image": "arcade_racer.png",
+      "width": 120,
+      "height": 290,
+      "sha256": "1a3e2f1369be994429da4f91cc3068f47d0037bfc374602ec5e04c1801c37bee",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 290
+      }
+    },
+    "pinball_planet:s": {
+      "image": "pinball_planet.png",
+      "width": 120,
+      "height": 223,
+      "sha256": "9e7b909789c96fe0bb2377ec77df432151bb8c157a82d6ed311904a7242b5155",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 223
+      }
+    },
+    "grand_jukebox:s": {
+      "image": "grand_jukebox.png",
+      "width": 140,
+      "height": 218,
+      "sha256": "18905aa7b8d2eb73df79275f5cf44b9646801c240d0ac253addd9a1b60647412",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 140,
+        "height": 218
+      }
+    },
+    "billiard_rug:s": {
+      "image": "billiard_rug.png",
+      "width": 1080,
+      "height": 620,
+      "sha256": "cb214d7ea8965efef4720da11fc34e3ead1bbafa3a07dde669452986630da88c",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1080,
+        "height": 620
+      }
+    },
+    "boardroom_rug:s": {
+      "image": "boardroom_rug.png",
+      "width": 840,
+      "height": 699,
+      "sha256": "9fa63841fead52ea403aeb3a5060b23697c386cec4be42af953b9b26cb1a6da7",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 840,
+        "height": 699
+      }
     }
   }
 }

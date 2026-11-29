@@ -125,7 +125,7 @@
         { w: 9, h: 5, pieces: [['rug_large', 2, 0], ['beanbag', 3, 1], ['beanbag', 5, 1], ['couch', 2, 4], ['sidetable', 1, 4], ['lavalamp', 1, 4], ['sidetable', 7, 4], ['plasmaglobe', 7, 4], ['recliner_r', 0, 2]] },
         { w: 6, h: 4, pieces: [['rug_small', 1, 0], ['couch', 0, 3], ['sidetable', 5, 3], ['lavalamp', 5, 3]] }],
       corners: ['tallplant', 'monstera', 'plant', 'terrarium'], sides: ['beanbag', 'guitar', 'coffee', 'radio'] },
-    games: { name: 'an arcade', about: 'arcade cabinets, pinballs, a jukebox, a pool table, a vending machine, speakers', kind: 'hab', deck: { style: 'violet', mat: 'hex' }, walls: { mat: 'acoustic' },
+    games: { name: 'an arcade', about: 'arcade cabinets, pinballs, a jukebox, a pool table, a vending machine, speakers', kind: 'hab', deck: { style: 'hull', mat: 'resin' }, walls: { mat: 'wainscot' },
       feature: { left: ['arcade', 'arcade2', 'arcade', 'arcade2'], right: ['pinball', 'pinball', 'gachapon', 'jukebox'] },
       centre: [
         { w: 8, h: 5, pieces: [['rug_large', 1, 0], ['quarters_pooltable', 1, 1], ['stool', 7, 1], ['stool', 7, 3], ['stool', 0, 4]] },
