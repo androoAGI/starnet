@@ -448,15 +448,24 @@
     return 'Stop requested.';
   }
 
+  /* A QUESTION READS AS WORDS (11-29). brief_ask ends its run on the line 'TASK_QUESTION: <question> || <options, or
+     [free text]>' and a preference fork on 'FORK: …' (fork.js): machine lines that COMMS turns into a question card. The HUD
+     draws no such card, so a card's text reads them the way a group reply does: the question as a line of prose, its
+     options as a short list under it (Fork.readable; byte-identical when the text holds no marker). */
+  function readableText(v) {
+    const s = String(v == null ? '' : v);
+    return (typeof Fork !== 'undefined' && Fork && typeof Fork.readable === 'function') ? Fork.readable(s) : s;
+  }
+
   /** What a run said: the assistant rows its own conversation tagged with that run (the transcript COMMS
-      renders), joined. '' when this page holds no such rows. */
+      renders), joined, its question lines read as words. '' when this page holds no such rows. */
   function replyOfRun(runId, streamId, streams) {
     for (const s of arr(streams)) {
       if (!s || !(s.id === streamId || arr(s.runIds).includes(runId))) continue;
       // a folded direction streams back as a '[steering] …' line inside the reply text (COMMS draws it as its own
       // note row): it is the Commander's words, never the agent's result
-      const said = arr(s.history).filter(h => h && h.role === 'assistant' && h.sourceRunId === runId && !h.error)
-        .map(h => textOf(h.content).replace(/(^|\n)\[steering\] [^\n]*/g, '$1')).join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+      const said = readableText(arr(s.history).filter(h => h && h.role === 'assistant' && h.sourceRunId === runId && !h.error)
+        .map(h => textOf(h.content).replace(/(^|\n)\[steering\] [^\n]*/g, '$1')).join('\n\n')).replace(/\n{3,}/g, '\n\n').trim();
       if (said) return said.length > 2000 ? said.slice(0, 1999) + '…' : said;
     }
     return '';
@@ -524,7 +533,7 @@
         time: running ? (wk.startedAt ? fmtElapsed(t - wk.startedAt) : '') : (endAt ? fmtAgo(t - endAt) : ''),
         sortAt: running ? (wk.startedAt || t) : endAt,
         task: oneLine(wk.prompt, 200) || 'Delegated work',
-        result: String(wk.result || ''), tools: [], outputs: artifactNames(wk.artifacts),
+        result: readableText(wk.result || ''), tools: [], outputs: artifactNames(wk.artifacts),
         directions: arr(wk.steerHistory).map(s => (s && s.status === 'applied' ? 'Direction applied: ' : 'Direction queued: ') + ((s && s.text) || '')),
         canSteer: running && !!wk.canInterrupt, canStop: running && !!wk.canInterrupt,
         streamId: wk.streamId || wk.parentStreamId || ''
@@ -550,7 +559,7 @@
         state: f[0], status: f[1], time: fmtAgo(t - endAt), sortAt: endAt,
         asked: askLineOf(feed, String(row.runId), row.agentId, nameOf, t, true),
         task: oneLine(row.title || row.deliveryPrompt || row.sessionTitle, 200) || 'Task',
-        result: String(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
+        result: readableText(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
         tools: uniq(arr(row.toolTrace).map(x => x && x.name && toolLabel(x.name)).filter(Boolean)),
         outputs: artifactNames(row.artifacts), directions: [],
         canSteer: false, canStop: false, streamId: row.streamId || ''
