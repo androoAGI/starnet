@@ -11,6 +11,7 @@
      · the station serves none of its sign-in routes and loads no stored sign-in for it;
      · no door offers it: not SETTINGS › AI & MODELS, not the first-run screen, not the model picker, not the terminal;
      · no error message sends anyone to a card that is gone;
+     · the desktop shell's provider table does not know it, so no key is ever filed under it;
      · the release notes and PRIVACY.md do not describe it;
      · a Gemini API key under GEMINI is untouched.
    The sign-in's own modules (sidecar/providers/google-oauth.js, code-assist.js, the adapter's codeAssist mode) are still
@@ -73,6 +74,15 @@ for (const file of ['frontend/index.html', 'frontend/app/stationui.js', 'fronten
     const hit = MENTION.exec(read(file));
     A.ok(!hit, file + ' does not name the sign-in' + (hit ? ' (found "' + hit[0] + '")' : ''));
   }
+}
+
+// ---- the desktop shell: no keychain slot under it ----
+{
+  // src-tauri/src/credentials.rs known_provider is the shell's own provider table. The first cut of the pull left the
+  // sign-in's arm in it, and test/provider-aliases-parity.test.js went red: the shell knew a provider the station did not.
+  const shell = read('src-tauri/src/credentials.rs');
+  const hit = /gemini-oauth|google-gemini-cli|gemini-cli|google-oauth/.exec(shell);
+  A.ok(!hit, 'the desktop shell\'s provider table does not know the sign-in' + (hit ? ' (found "' + hit[0] + '")' : ''));
 }
 
 // ---- what users are told ----
