@@ -405,20 +405,25 @@ const T0 = 1_800_000_000_000;
   global.RunOutcome = require('../frontend/app/runoutcome.js');
   try {
     const items = H.workItems({ feed: H.createFeed(), workers, finished, briefs: open, agents, now: T0 });
-    A.eq(seen(items), [['done:q2', 'ask', 'Asked you a question'], ['done:q4', 'asked', 'Asked you a question'], ['worker:w9', 'asked', 'Asked you a question'],
+    A.eq(seen(items), [['done:q2', 'ask', 'Asked you a question'], ['worker:w9', 'ask', 'Asked you a question'], ['done:q4', 'asked', 'Asked you a question'],
       ['done:q3', 'asked', 'Asked you a question'], ['done:q1', 'asked', 'Asked you a question']],
-      'only the question the record holds open waits on you; the rest asked you and are history, newest first among finished work');
-    A.eq(H.feedSummary(items, H.createFeed(), true), { text: '1 NEEDS YOU', tone: 'ask' }, 'the headline counts the one question still open, not five');
+      'only the question the record holds open waits on you, beside a worker that asked (NEEDS YOU keeps that one until dismissed); the rest asked you and are history, newest first among finished work');
+    A.eq(H.feedSummary(items, H.createFeed(), true), { text: '2 NEED YOU', tone: 'ask' }, 'the headline counts the open question and the worker, not five');
     const unread = H.workItems({ feed: H.createFeed(), workers, finished, agents, now: T0 });
-    A.ok(unread.length === 5 && unread.every(x => x.state === 'asked'), 'a record this page could not read claims no question open');
-    A.eq(H.feedSummary(unread, H.createFeed(), true), { text: 'ALL QUIET', tone: 'dim' }, '…and nothing is said to need you');
+    A.eq(seen(unread).map(x => x.slice(0, 2)), [['worker:w9', 'ask'], ['done:q4', 'asked'], ['done:q2', 'asked'], ['done:q3', 'asked'], ['done:q1', 'asked']],
+      'a record this page could not read claims no run\'s question open');
+    A.eq(H.feedSummary(unread, H.createFeed(), true), { text: '1 NEEDS YOU', tone: 'ask' }, '…and only the worker is said to need you');
     const answered = [{ status: 'ready', streamId: 'ws1', questions: [{ askedAt: T0 - 3 * HR - 5000, answer: 'the blue one' }, { askedAt: T0 - HR - 5000, answer: 'Friday' }] }];
     A.eq(H.workItems({ feed: H.createFeed(), finished, briefs: answered, agents, now: T0 }).find(x => x.key === 'done:q2').state, 'asked', 'answered: history');
     const later = [{ status: 'clarifying', streamId: 'ws1', questions: [{ askedAt: T0 - 60_000 }] }];
     A.eq(H.workItems({ feed: H.createFeed(), finished, briefs: later, agents, now: T0 }).filter(x => x.state === 'ask').length, 0,
       'a question a later turn asked is that turn\'s, never an older card\'s');
   } finally { delete global.RunOutcome; }
-  const js = read('frontend/app/hudmode.js');
+  const js = read('frontend/app/hudmode.js'), css = read('frontend/css/hudmode.css');
+  A.ok(/#hud-activity \.ph-card:is\(\[data-state="ask"\], \[data-state="asked"\]\) \.ph-status \{ color: var\(--gold, #e9c46a\); \}/.test(css)
+    && /#hud-activity \.ph-card\[data-state="asked"\] \.ph-agent::before \{\s*background: radial-gradient\([^;]*var\(--gold, #e9c46a\) 48%[^;]*;\s*\}/.test(css)
+    && !/\[data-state="asked"\] \{/.test(css),
+    'an answered question keeps the question\'s gold word and lamp (a question never wears a stop\'s look), unlit, without the gold edge of work that waits on you');
   A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);")
     && js.includes('S.briefs = b; S.histOk = true;') && js.includes('briefs: S.briefs, agents: roster()')
     && js.includes("U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });"),
