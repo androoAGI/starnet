@@ -25,7 +25,7 @@ A.eq(C.PROVIDERS.map(p => [p.id, p.name, p.endpoint, p.blurb]), appProviders.map
 A.eq(C.GROUPS.map(g => [g.id, g.label, g.note, g.ids || null]), appGroups.map(g => [g.id, g.label, g.note, g.ids || null]), 'the app\'s four groups');
 A.ok(appProviders.every(p => p.live), 'every app provider is live (none is "coming soon" here)');
 const grouped = C.ordered().map(p => p.id);
-A.eq(grouped.slice(0, 7), ['starnet', 'codex', 'grok', 'kimi', 'gemini-oauth', 'claude-cli', 'openrouter'], 'the groups in order: credits, subscriptions, then keys');
+A.eq(grouped.slice(0, 6), ['starnet', 'codex', 'grok', 'kimi', 'claude-cli', 'openrouter'], 'the groups in order: credits, subscriptions, then keys');
 A.eq(grouped.slice(-2), ['ollama', 'custom'], 'your own models last');
 A.eq(grouped.length, appProviders.length, 'none dropped, none twice');
 
@@ -46,7 +46,6 @@ A.eq([C.status(P('ollama'), f)[0], C.status(P('ollama'), { ollama: true })[0]], 
 A.eq([C.status(P('custom'), f)[0], C.status(P('custom'), {})[0]], ['● ENDPOINT SAVED', '○ NO ENDPOINT'], 'custom: an endpoint');
 A.eq(['starnet', 'codex', 'grok', 'kimi', 'claude-cli', 'ollama', 'custom', 'openrouter', 'gemini'].map(C.flowOf), ['credits', 'device', 'device', 'device', 'claude', 'local', 'custom', 'key', 'key'], 'each provider connects its app way');
 A.eq(C.brainOf('grok'), { id: 'grok', flow: 'device', path: 'grok' }, 'a device sign-in is the awakening\'s');
-A.eq(C.brainOf('gemini-oauth'), { id: 'gemini-oauth', flow: 'device', path: 'gemini-oauth' }, 'the Google sign-in rides the same start/poll legs (a browser page, no code)');
 A.eq(C.brainOf('anthropic'), null, 'a key provider is no sign-in');
 A.eq(C.need(P('codex')), 'ChatGPT subscription', 'a sign-in says its subscription');
 A.eq(C.need(P('groq')), 'fast inference', 'a key provider its blurb');

@@ -36,10 +36,10 @@ try { BillingClass = require('../sidecar/billing-class.js'); } catch (e) { loadE
 const src = readSidecarSource();
 
 /* THE DELIBERATE CHANGES (spend-governor S1; Andrew decisions 1 and 5). Everything else equals the base golden.
-   - the sign-in seatbelt counts every ChatGPT, Grok, Kimi and Gemini (Google sign-in) attempt, whatever its usage says;
+   - the sign-in seatbelt counts every ChatGPT, Grok and Kimi attempt, whatever its usage says;
    - a Claude Code run on a subscription login is a subscription run: its rows are unmetered (INSIGHTS and RUNS say
      "subscription", never $0.00), and a cut call on it is no dollar floor. With paid images its row stays metered. */
-const SIGN_IN_PLANS = ['codex', 'grok', 'kimi', 'gemini-oauth'];   // GEMINI OAUTH (a Google sign-in) is the same plan shape
+const SIGN_IN_PLANS = ['codex', 'grok', 'kimi'];
 const DELIBERATE = {
   seatbeltCounts: (id) => SIGN_IN_PLANS.includes(id) ? { plain: true, costZero: true, signIn: true, priced: true } : null,
   runRow: (id) => id === 'claude-cli' ? { 'signIn media=0': { unmetered: true, usageMissingIfCut: false }, 'signIn media=0.04': { unmetered: false, usageMissingIfCut: false } } : null

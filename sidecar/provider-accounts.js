@@ -19,7 +19,7 @@
    } */
 'use strict';
 
-const PROVIDERS = ['claude-cli', 'codex', 'grok', 'kimi', 'gemini-oauth'];
+const PROVIDERS = ['claude-cli', 'codex', 'grok', 'kimi'];
 const MAX_ACCOUNTS = 7;                 // + the primary = 8, the API-key pool's ceiling (credpool MAX_KEYS)
 const ID_RE = /^[a-f0-9]{8,32}$/;
 

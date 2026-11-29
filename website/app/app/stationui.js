@@ -5534,7 +5534,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'codex',         name: 'CHATGPT (CODEX)',   endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key',  live: true },
     { id: 'grok',          name: 'GROK (XAI)',        endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key', live: true },
     { id: 'kimi',          name: 'KIMI FOR CODING',   endpoint: 'OAuth · Moonshot subscription', blurb: 'sign-in, no API key', live: true },
-    { id: 'gemini-oauth',  name: 'GEMINI (GOOGLE)',   endpoint: 'OAuth · Google account (Code Assist)', blurb: 'sign in with Google, no API key', live: true },
     { id: 'openai',        name: 'OPENAI API',        endpoint: 'api.openai.com/v1',          blurb: 'OpenAI-compatible', live: true },
     { id: 'anthropic',     name: 'ANTHROPIC',         endpoint: 'api.anthropic.com/v1',       blurb: 'Claude native API', live: true },
     { id: 'gemini',        name: 'GEMINI',            endpoint: 'generativelanguage.googleapis.com/v1beta', blurb: 'Google native API', live: true },
@@ -5709,13 +5708,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // The OTHER keyless device-code OAuth providers (grok/kimi) follow codex's exact contract but through the
   // SHARED path — one status cache + one refresh + one row/handler parameterized by provider id, so we never
   // copy the codex block per provider. Codex keeps its own literal state above (the source-lock tests pin it).
-  const OAUTH_EXTRA = ['grok', 'kimi', 'gemini-oauth'];                 // codex is handled by the literal path above
+  const OAUTH_EXTRA = ['grok', 'kimi'];                 // codex is handled by the literal path above
   const OAUTH_ALL = ['codex'].concat(OAUTH_EXTRA);      // every keyless device-code provider
   function isOAuthProvider(id) { return OAUTH_ALL.indexOf(id) >= 0; }
-  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth', 'gemini-oauth': 'Gemini OAuth' };
+  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth' };
   function oauthMaskLabel(pid) { return oauthLabels[pid] || (provName(pid) + ' OAuth'); }
-  const oauthStatus = { grok: null, kimi: null, 'gemini-oauth': null };       // last /api/auth/<pid>/status truth per provider
-  const oauthChecking = { grok: false, kimi: false, 'gemini-oauth': false };
+  const oauthStatus = { grok: null, kimi: null };       // last /api/auth/<pid>/status truth per provider
+  const oauthChecking = { grok: false, kimi: false };
   function refreshOAuthStatus(pid) {
     if (oauthChecking[pid] || typeof fetch !== 'function') return;
     oauthChecking[pid] = true;
@@ -5873,17 +5872,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   /* KIMI ACCOUNT REGION (#70): a Kimi account lives in ONE deployment — Global (kimi.ai) or China (kimi.com) — and can
      only sign in there. This strip picks where the NEXT sign-in (⏼ SIGN IN, RE-SIGN-IN, ＋ ADD ACCOUNT) goes and says
      which region the stored sign-in belongs to (the sidecar's status `region`, never a guess). */
-  /* GEMINI (GOOGLE) SIGN-IN RISK (Andrew, 0.15.5 waiver walk 2026-11-25: "Add a warning line", wording "Both facts"). The
-     sign-in uses the Gemini CLI's public client on Google's Code Assist backend. Google's Gemini CLI terms name that use
-     from third-party software as grounds for suspending the account, and Google stopped serving free and AI Pro / Ultra
-     personal accounts there on 2026-06-18. The app said neither: the card read "sign in with Google, no API key". The
-     strip sits on the card whether or not a sign-in is stored, because the risk does not end at the sign-in. The same
-     sentence is on the first-run screen (overseer-setup.js GEMINI_OAUTH_RISK; test/gemini-oauth-risk.test.js keeps the
-     two identical). It is his wording: change it only on his word. */
-  const GEMINI_OAUTH_RISK = '⚠ Google\'s terms name this sign-in from a third-party app as grounds to suspend the account. Since June 2026 Google also refuses personal accounts here (free, AI Pro, AI Ultra). A key under GEMINI carries neither risk.';
-  function geminiRiskHtml() {
-    return '<div class="prov-region prov-risk" role="note" aria-label="Gemini Google sign-in risk"><span class="dim">' + esc(GEMINI_OAUTH_RISK) + '</span></div>';
-  }
   function kimiRegionHtml() {
     if (typeof KimiRegion === 'undefined') return '';
     const next = KimiRegion.get();
@@ -5896,7 +5884,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<span class="dim">' + (stored ? 'signed in on ' + esc(stored) + ' · ' : '') + 'pick where your Kimi account lives before you sign in</span>' +
     '</div>';
   }
-  const STACKABLE_OAUTH = ['codex', 'grok', 'kimi', 'gemini-oauth'];
+  const STACKABLE_OAUTH = ['codex', 'grok', 'kimi'];
   const oauthAccts = {};   // pid -> { list: undefined|null|{accounts,max}, at, pending, box: null|{ account, msg, code, uri, openUri } }
   function oauthAcctState(pid) { return (oauthAccts[pid] = oauthAccts[pid] || { list: undefined, at: 0, pending: false, box: null }); }
   function refreshOAuthAccounts(pid, force) {
@@ -6148,7 +6136,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function providerLogoHtml(id) {
-    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id === 'gemini-oauth' ? 'gemini' : id) + '.svg';
+    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id) + '.svg';
     return '<span class="prov-logo' + (id === 'starnet' ? ' prov-logo-starnet' : '') + '" aria-hidden="true" style="--provider-icon:url(&quot;' + esc(new URL('assets/brand/' + asset, document.baseURI).href) + '&quot;)"></span>';
   }
 
@@ -6159,7 +6147,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      what you need; its address rides the tip. The group with no id list takes every provider the others do not name. */
   const PROVIDER_GROUPS = [
     { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', ids: ['starnet'] },
-    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'gemini-oauth', 'claude-cli'] },
+    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'claude-cli'] },
     { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website' },
     { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', ids: ['ollama', 'custom'] }
   ];
@@ -6293,7 +6281,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         (wantsClaudeSignin && !claudeCard.account ? claudeFlowBoxHtml(claudeFlowing, claudeBox) : '') +
         (isClaude && claudeCliSt && claudeCliSt.installed ? claudeAccountsHtml() : '') +
         (p.id === 'kimi' && p.live ? kimiRegionHtml() : '') +
-        (p.id === 'gemini-oauth' && p.live ? geminiRiskHtml() : '') +
         (STACKABLE_OAUTH.indexOf(p.id) >= 0 ? oauthAccountsHtml(p.id) : '') +
         // the card's device-code box is drawn FROM oauthCardFlow, so a Settings repaint mid-sign-in (a status check
         // landing, the first-open probes) redraws the code the Commander still has to type instead of losing it
@@ -6542,7 +6529,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         // ---- grok / kimi OAuth row actions — the SHARED path: same wiring as codex, but through the generalized
         //      engine OAuthSignIn.for(pid) and this provider's own inline device-code surface. No Harness store. ----
-        const oauthAct = act && act.match(/^(grok|kimi|gemini-oauth)-(resign|logout)$/);
+        const oauthAct = act && act.match(/^(grok|kimi)-(resign|logout)$/);
         if (oauthAct) {
           const pid = oauthAct[1];
           const engine = (typeof OAuthSignIn !== 'undefined') ? OAuthSignIn.for(pid) : null;

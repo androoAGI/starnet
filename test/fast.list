@@ -212,7 +212,7 @@ test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
 test/provider.gemini.test.js
 test/provider.gemini-oauth.test.js
-test/gemini-oauth-risk.test.js
+test/gemini-oauth-pulled.test.js
 test/provider.toolschema.test.js
 test/provider.prices.test.js
 test/prices.all-providers.test.js

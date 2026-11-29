@@ -9,7 +9,9 @@
        operation polled; Google's ineligible-tier and verification refusals carried in Google's own words.
      · adapter: the cloudcode-pa endpoint, bearer token, {model, project, user_prompt_id, request} envelope, the
        {response:{…}} frame unwrap, one project lookup per adapter, no per-token price, the static roster, and errors
-       signed 'gemini oauth http …' (the page's door for this card). */
+       signed 'gemini oauth http …'.
+   NOT OFFERED IN 0.15.5: the sign-in was pulled on 2026-11-29 (test/gemini-oauth-pulled.test.js). These modules are in
+   the tree and reached by nothing; this file keeps them honest until they are removed. */
 'use strict';
 const A = require('./_assert.js');
 const crypto = require('crypto');
@@ -284,14 +286,6 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     A.ok(!SA.admit('gemini-oauth', entries, 'gemini-oauth|me@gmail.com', null).ok, 'adding the same Google account again is refused');
     A.ok(SA.admit('gemini-oauth', entries, 'gemini-oauth|other@gmail.com', null).ok, 'a different Google account is admitted');
   }
-  // REVIEW 11-23 #6: a dead token at the Code Assist project setup routes to the GEMINI (GOOGLE) re-sign-in door
-  {
-    const FE = require('../frontend/app/friendlyerror.js');
-    const v = FE.friendlyError('Google Code Assist refused loadCodeAssist (HTTP 401): Request had invalid authentication credentials.');
-    A.ok(v && v.kind === 'oauth' && v.provider === 'gemini-oauth', 'a setup 401 is the Gemini sign-in\'s door, not a generic error');
-    const v2 = FE.friendlyError('Google Code Assist refused loadCodeAssist (HTTP 403): The caller does not have permission');
-    A.ok(!(v2 && v2.kind === 'oauth'), 'a 403 refusal keeps Google\'s sentence, never a reconnect door');
-  }
   {
     // the API-key path is untouched
     const f = recordingFetch(() => sse(line({ candidates: [{ content: { parts: [{ text: 'k' }] }, finishReason: 'STOP' }] }) + '\n'));
@@ -366,74 +360,53 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     A.eq([seen.length, seen[0] === undefined, seen[1] === stop.signal], [2, true, true], 'the key check\'s signal reaches the project lookup; a run passes none');
   }
   {
-    // THE HOST'S CHECK, as shipped: index.js selectProvider + verifyProviderPair + geminiCodeAssistFor +
-    // geminiSetupProject, the real factory, adapter and setupUser. Only Google, the stores and the length of the
-    // deadline (40 ms for the host's own 15000) are fixtures.
+    // THE HOST'S OWN RULE, for ANY adapter (index.js verifyProviderPair, lifted as shipped): an answer that lands after
+    // the check's deadline proves nothing. It was first proven on the Google sign-in, which 0.15.5 does not offer
+    // (pulled 2026-11-29, test/gemini-oauth-pulled.test.js), so it is held here on a sign-in that is offered (Grok) with
+    // a stand-in adapter. Only the stores and the length of the deadline (40 ms for the host's own 15000) are fixtures.
     const { readSidecarSource, functionSourceIn } = require('./helpers/source.js');
     const sidecar = readSidecarSource();
-    const factory = require('../sidecar/providers/factory.js'), registry = require('../sidecar/providers/registry.js');
+    const registry = require('../sidecar/providers/registry.js');
     const hold = setInterval(() => {}, 1000);   // the host's deadline timer is unref'd: keep the loop open while a check waits on it
-    const station = (google, adapter) => {
-      const notes = [], saved = [], signals = [];
-      const oauthProviders = { 'gemini-oauth': { tokens: { access_token: 'AT' }, pending: new Map() } };
+    const station = (adapter) => {
+      const notes = [];
+      const oauthProviders = { grok: { tokens: { access_token: 'AT' }, pending: new Map() } };
       const readiness = require('../sidecar/provider-readiness.js').makeProviderReadiness({ now: () => 1000, digest: s => crypto.createHash('sha256').update(s).digest('hex') });
       const deps = {
         getProviderProfile: registry.getProviderProfile, registryProviderUsesCodex: registry.providerUsesCodex,
         registryProviderUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerRequiresKey: registry.providerRequiresKey,
         providerRequiresBaseUrl: registry.providerRequiresBaseUrl, normalizeProvider: registry.normalizeProviderId,
-        selectProviderRaw: factory.selectProvider, codeAssist, oauthProviders, oauthAccountEntries: new Map(), geminiSessionId: 'sess',
-        saveOAuthTokens: (id, t) => saved.push(t.project_id), saveAccountTokens() {},
+        selectProvider: () => adapter, oauthProviders, oauthAccountEntries: new Map(),
         ensureOAuthAccessToken: async () => 'AT', ensureAccountAccessToken: async () => 'AT', ensureCodexAccessToken: async () => 'AT',
         orderedAccountChain: () => [{ id: '' }], oauthAccountEntry: () => null, oauthPrimaryStatus: id => oauthProviders[id],
         providerRuntimeKey: () => '', providerRuntimeBaseUrl: () => '',
         credStore: { endpointOf: () => ({}), syncReadiness() {}, urlSecretParts: () => [], maskedUrl: u => u },
         providerVerification: Object.assign({}, readiness, { note: (slot, key, url, result, row) => { notes.push(result.status); return readiness.note(slot, key, url, result, row); } }),
-        providerLabelOf: () => 'Gemini', accountLabelOf: () => 'account 1', kimiMshHeaders: () => ({}), oauthInferenceHeaders: () => ({}),
+        providerLabelOf: () => 'Grok', accountLabelOf: () => 'account 1', kimiMshHeaders: () => ({}), oauthInferenceHeaders: () => ({}),
         kimiRegion: { resolveBaseUrl: (region, base) => base }, kimiPrimaryRegion: () => '', googleRelayGuard: () => ({ guardProvider: p => p }),
         redact: s => s, providerReadiness: () => ({ configured: true }), failNote: (tag, e) => { throw e; }, process: { env: {} },
-        globalThis: { fetch: (url, init) => { signals.push(init && init.signal); return google(url, init); } },
+        globalThis: { fetch: () => { throw new Error('the stand-in adapter makes no request'); } },
         setTimeout: (fn, ms) => setTimeout(fn, ms === 15000 ? 40 : ms)
       };
-      const lifted = ['geminiOAuthEntryForToken', 'geminiSetupProject', 'geminiCodeAssistFor', 'cleanProviderKey', 'checkedWhere', 'verifyProviderPair'];
-      if (adapter) deps.selectProvider = () => adapter; else lifted.unshift('selectProvider');
+      const lifted = ['cleanProviderKey', 'checkedWhere', 'verifyProviderPair'];
       const verifyProviderPair = new Function(...Object.keys(deps), lifted.map(n => functionSourceIn(sidecar, n)).join('\n') + '\nreturn verifyProviderPair;')(...Object.values(deps));
-      return { notes, saved, signals, row: () => readiness.evidence('gemini-oauth@primary', 'AT', '').status, check: () => verifyProviderPair('gemini-oauth', { provider: 'gemini-oauth' }, false) };
+      return { notes, row: () => readiness.evidence('grok@primary', 'AT', '').status, check: () => verifyProviderPair('grok', { provider: 'grok' }, false) };
     };
-    const timedOut = (r, what) => {
-      A.eq([r.ok, r.credentialVerified, r.reachable], [false, false, false], what + ': the check is not verified (got ' + JSON.stringify([r.verificationStatus, r.error]) + ')');
-      A.ok(/^credential validation timed out after 15s · checked Gemini account 1$/.test(r.error || ''), what + ': it ends as timed out, naming the account: ' + r.error);
-    };
+    const VERIFIED = { ok: true, credentialVerified: true, status: 'verified', reachable: true, httpStatus: 200, models: [{ id: 'm' }] };
 
-    // Google answers after the deadline: the check ends AT the deadline, timed out, and its request is dropped
-    let log = [];
-    let s = station(slowGoogle(400, log));
+    // an answer that lands 20 ms after the deadline's Stop
+    let s = station({ verifyCredential: o => new Promise(resolve => o.signal.addEventListener('abort', () => setTimeout(() => resolve(VERIFIED), 20), { once: true })) });
     let r = await s.check();
-    timedOut(r, 'Google answers after the deadline');
-    A.eq(log, ['stopped'], 'the setup request ended with the deadline, before Google answered');
-    A.eq([s.signals.length, !!(s.signals[0] && s.signals[0].aborted)], [1, true], 'the host\'s own deadline signal is the one the setup request carried');
-    A.ok(!s.notes.includes('verified') && s.row() !== 'verified', 'nothing is recorded as verified: ' + JSON.stringify([s.notes, s.row()]));
-    A.eq(s.saved, [], 'and no project is stamped on the sign-in by a check that timed out');
-
-    // a transport that does not hear the signal: its late answer never becomes "verified", and names no project
-    s = station(deafGoogle());
-    r = await s.check();
-    timedOut(r, 'a late answer on a transport that ignores the signal');
-    A.ok(!s.notes.includes('verified') && s.row() !== 'verified', 'a late answer is never recorded as verified: ' + JSON.stringify([s.notes, s.row()]));
-    A.eq(s.saved, [], 'a late answer stamps no project');
-
-    // the host's own rule, for ANY adapter: an answer that lands after the deadline proves nothing
-    s = station(null, { verifyCredential: o => new Promise(resolve => o.signal.addEventListener('abort',
-      () => setTimeout(() => resolve({ ok: true, credentialVerified: true, status: 'verified', reachable: true, httpStatus: 200, models: [{ id: 'm' }] }), 20), { once: true })) });
-    r = await s.check();
-    timedOut(r, 'an adapter that answers "verified" after the deadline');
+    A.eq([r.ok, r.credentialVerified, r.reachable], [false, false, false], 'an adapter that answers "verified" after the deadline: the check is not verified (got ' + JSON.stringify([r.verificationStatus, r.error]) + ')');
+    A.ok(/^credential validation timed out after 15s · checked Grok account 1$/.test(r.error || ''), 'it ends as timed out, naming the account: ' + r.error);
     A.eq([r.catalogAvailable, r.modelCount, r.verificationStatus], [false, 0, 'unreachable'], 'its late models are not reported either');
     A.ok(!s.notes.includes('verified') && s.row() !== 'verified', 'and it is never recorded as verified: ' + JSON.stringify([s.notes, s.row()]));
 
-    // inside the deadline nothing changes: the sign-in verifies and its project is stored
-    s = station(async () => json(PROJECT));
+    // inside the deadline nothing changes: the sign-in verifies
+    s = station({ verifyCredential: async () => VERIFIED });
     r = await s.check();
     A.eq([r.ok, r.credentialVerified, r.verificationStatus, r.error], [true, true, 'verified', undefined], 'an answer inside the deadline verifies the sign-in');
-    A.eq([s.saved, s.row()], [['late-project'], 'verified'], 'and its project and its verdict are stored');
+    A.eq(s.row(), 'verified', 'and its verdict is stored');
     clearInterval(hold);
   }
 

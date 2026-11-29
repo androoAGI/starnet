@@ -533,7 +533,7 @@ const ModelDock = (() => {
         if (j && j.error) throw new Error(j.error);
         if (!Array.isArray(j.models)) throw new Error((j && j.error) || 'invalid catalog response');
         list = j.models.map(m => asModel(m, p)); confirmed = !j.fallback && !list.some(m => m.fallback);
-      } else if (p === 'grok' || p === 'kimi' || p === 'gemini-oauth') {
+      } else if (p === 'grok' || p === 'kimi') {
         // the other keyless device-code providers: gate on the OAuth status, discover models via /api/auth/<pid>/models.
         if (!(await oauthProviderEnabled(p))) return disconnected();
         const r = await apiFetch('/api/auth/' + p + '/models', { cache: 'no-store' });
@@ -600,7 +600,7 @@ const ModelDock = (() => {
     loadTiers(!!force).then(() => { if (!loading && generation === fetchGeneration) renderList(); }).catch(() => {});
     // 'starnet' first: a linked station's own credits are the most direct way to run, and its catalog is
     // the whole managed lineup. providerEnabled() keeps it out of the list when no credits are configured.
-    const ids = ['starnet', 'codex', 'grok', 'kimi', 'gemini-oauth', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'custom'];
+    const ids = ['starnet', 'codex', 'grok', 'kimi', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'custom'];
     const active = provider();
     if (ids.indexOf(active) < 0) ids.unshift(active);
     const pending = ids.map(p => fetchProviderModels(p, force));
@@ -1053,7 +1053,7 @@ const ModelDock = (() => {
   async function computeCatalog(force, ensure) {
     // #93: 'starnet' leads here exactly as in the dock — without it a per-agent picker offered managed credits only
     // while the FOCUSED agent already ran on them. providerEnabled() drops it (empty list) when the station is unlinked.
-    const ids = ['starnet', 'codex', 'grok', 'kimi', 'gemini-oauth', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'custom'];
+    const ids = ['starnet', 'codex', 'grok', 'kimi', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'custom'];
     const active = provider();
     if (ids.indexOf(active) < 0) ids.unshift(active);
     const balance = refreshStarnetBalance().catch(() => {});

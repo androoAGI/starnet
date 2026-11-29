@@ -1,6 +1,6 @@
 # StarNet v0.15.5
 
-Turning Full Access on now gives an agent the whole computer, and an agent that 0.15.3 fenced to its project folders gets that reach back. This release also makes the sign-in token ceiling hold for a whole team run, puts quests to work on desktop stations, judges shell commands by the file they run instead of refusing them, opens a large station sooner, fits the station on a phone, and adds Gemini sign-in with a Google account.
+Turning Full Access on now gives an agent the whole computer, and an agent that 0.15.3 fenced to its project folders gets that reach back. This release also makes the sign-in token ceiling hold for a whole team run, puts quests to work on desktop stations, judges shell commands by the file they run instead of refusing them, opens a large station sooner, and fits the station on a phone.
 
 ## Before you update
 
@@ -36,7 +36,6 @@ Turning Full Access on now gives an agent the whole computer, and an agent that 
 ## Sign-ins, keys and credits
 
 - **One row and one state per provider account** (GitHub #193). Each account shows as verified, unverified, checking, refused, expired or "same account as N", and a working sign-in no longer reads UNVERIFIED once its provider has answered. A signed-in provider always shows its account row, also with a single account.
-- **Gemini with a Google sign-in (new).** GEMINI (GOOGLE) in SETTINGS › AI & MODELS signs in with a Google account, with no API key. Read the line on its card before you use it: "⚠ Google's terms name this sign-in from a third-party app as grounds to suspend the account. Since June 2026 Google also refuses personal accounts here (free, AI Pro, AI Ultra). A key under GEMINI carries neither risk." An expired Google sign-in says to reconnect Gemini. The terminal shows the same line before it offers the sign-in link.
 - **A Claude Code run on a Claude subscription is not held by the dollar limits.** With more than one Claude Code sign-in, each call is judged by the sign-in that makes it: a sign-in on an API key is held by the dollar limits even when another one is on a subscription. Background work that is not tied to one sign-in (a skill review, the curator) is held unless every connected sign-in is known to be on a subscription.
 - **After ADD CREDITS or MANAGE PLAN the STORE re-reads your balance by itself** (GitHub #182), and every place that shows the balance follows. REFRESH updates them too. UNLINK no longer hangs: it gives up after 12 seconds and says so, and it is offered when a link is saved but credits are not live.
 - **An Anthropic base URL without `/v1` works** (GitHub #190), whether it comes from `ANTHROPIC_BASE_URL` or was saved with the key. A bare host is asked at `/v1`, and at its root when `/v1` does not answer as the API; another unversioned path is tried as written, then with `/v1`. For the model list, an answer counts as the API's only when it carries a model list, so a gateway that answers `/v1/models` with a page of its own is asked at its root too.

@@ -93,7 +93,7 @@ put('lowering', 'removes an agent, a project, a routine, a loop, a hook, a plugi
   ex('/api/apps/delete'), ex('/api/widgets/remove'), ex('/api/workshop/remove'), ex('/api/userprops/delete'),
   'DELETE rx TRIGGER_ID_RX', 'DELETE rx LINE_JOB_RX']);
 put('lowering', 'drops a sign-in, a key or a linked account', [ex('/api/auth/grok/logout'), ex('/api/auth/kimi/logout'),
-  ex('/api/auth/codex/remove'), ex('/api/auth/grok/remove'), ex('/api/auth/kimi/remove'), ex('/api/auth/gemini-oauth/logout'), ex('/api/auth/gemini-oauth/remove'), ex('/api/auth/claude-cli/remove'),
+  ex('/api/auth/codex/remove'), ex('/api/auth/grok/remove'), ex('/api/auth/kimi/remove'), ex('/api/auth/claude-cli/remove'),
   ex('/api/auth/claude-cli/cancel'), ex('/api/auth/codex/logout'), ex('/api/connectors/remove'), ex('/api/connectors/oauth/cancel'),
   ex('/api/servicekeys/scrub'), ex('/api/servicekeys/remove'), ex('/api/spotify/disconnect'), ex('/api/credits/unlink'),
   ex('/api/browser/signins/forget')]);
@@ -124,8 +124,7 @@ put('neutral', 'the owner\'s own provider sign-ins and keys: credentials for the
     ex('/api/auth/kimi/start'), ex('/api/auth/kimi/poll'), ex('/api/auth/codex/add'), "POST qsplit '/api/auth/codex/account-start'",
     ex('/api/auth/codex/account-poll'), ex('/api/auth/grok/add'), "POST qsplit '/api/auth/grok/account-start'",
     ex('/api/auth/grok/account-poll'), ex('/api/auth/kimi/add'), "POST qsplit '/api/auth/kimi/account-start'",
-    ex('/api/auth/kimi/account-poll'), ex('/api/auth/gemini-oauth/start'), ex('/api/auth/gemini-oauth/poll'), ex('/api/auth/gemini-oauth/add'),
-    "POST qsplit '/api/auth/gemini-oauth/account-start'", ex('/api/auth/gemini-oauth/account-poll'), ex('/api/auth/claude-cli/start'), ex('/api/auth/claude-cli/poll'), ex('/api/auth/claude-cli/code'),
+    ex('/api/auth/kimi/account-poll'), ex('/api/auth/claude-cli/start'), ex('/api/auth/claude-cli/poll'), ex('/api/auth/claude-cli/code'),
     ex('/api/auth/claude-cli/add'), ex('/api/providers/probe'), ex('/api/providers/validate'), ex('/api/providers/engine-key'),
     ex('/api/providers/connect'), ex('/api/providers/connect/take'), ex('/api/credits/link/start'), ex('/api/credits/link/poll'),
     ex('/api/spotify/auth/start')]);

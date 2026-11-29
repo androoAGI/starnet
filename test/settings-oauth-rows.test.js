@@ -24,8 +24,7 @@ A.ok(/window\.OAuthSignIn\s*=\s*OAuthSignIn/.test(signin), 'OAuthSignIn is expos
 
 // ---- Settings: grok + kimi are provider cards, and the shared oauth machinery drives them ----
 A.ok(/id: 'grok'/.test(ui) && /id: 'kimi'/.test(ui), 'grok + kimi appear as Settings provider cards');
-A.ok(/OAUTH_EXTRA\s*=\s*\[\s*'grok'\s*,\s*'kimi'\s*,\s*'gemini-oauth'\s*\]/.test(ui), 'the extra keyless OAuth providers are grok + kimi + gemini-oauth (a Google sign-in)');
-A.ok(/id: 'gemini-oauth'/.test(ui), 'GEMINI (GOOGLE) appears as a Settings provider card');
+A.ok(/OAUTH_EXTRA\s*=\s*\[\s*'grok'\s*,\s*'kimi'\s*\]/.test(ui), 'the extra keyless OAuth providers are grok + kimi');
 // full status truth, not a bool — the SAME expired-shape guard the codex row uses, but on the shared refresh.
 A.ok(/oauthStatus\[pid\]\s*=\s*next/.test(ui), 'the shared refresh stores connected+expired+reason (not a lone bool)');
 A.ok(/expired:\s*!!\(j && j\.expired\)/.test(ui), 'the shared status carries the expired truth from /api/auth/<pid>/status');
@@ -53,7 +52,7 @@ A.ok(/OAuthSignIn\.for\(pid\)/.test(ui), 'RE-SIGN-IN / DISCONNECT drive the shar
   A.ok(!!m, 'the sign-in row actions are handled by ONE parameterized handler, not a block per provider');
   const re = m ? new Function('return ' + m[1])() : /$^/;
   const extra = (/const OAUTH_EXTRA\s*=\s*\[([^\]]*)\]/.exec(ui) || ['', ''])[1].split(',').map(x => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
-  A.ok(extra.length >= 3, 'OAUTH_EXTRA lists the non-codex sign-ins');
+  A.ok(extra.length >= 2, 'OAUTH_EXTRA lists the non-codex sign-ins');
   for (const pid of extra) for (const verb of ['resign', 'logout']) {
     const hit = re.exec(pid + '-' + verb);
     A.ok(!!hit && hit[1] === pid && hit[2] === verb, 'the row handler answers ' + pid + '-' + verb);

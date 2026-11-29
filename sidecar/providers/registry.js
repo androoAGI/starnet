@@ -288,44 +288,6 @@
       order: 36
     },
     {
-      /* GEMINI OAUTH — Gemini on a Google sign-in, the way Gemini CLI's "Login with Google" (and Hermes Agent's
-         google-gemini-cli provider) does it: an installed-app PKCE sign-in (providers/google-oauth.js) and inference on
-         Google's Code Assist backend (cloudcode-pa v1internal, providers/code-assist.js) through the native Gemini
-         adapter's codeAssist mode. Separate id from the API-key 'gemini' profile (same model family, different
-         service and auth), like codex vs openai. authType 'oauth_device_code' puts it on the host's shared sign-in
-         machinery (oauthProviders + the /api/auth/<id>/* routes); its sign-in is a browser redirect, not a typed code.
-         Google's terms name third-party use of this sign-in as grounds for account suspension, and the backend stopped
-         serving free and Google AI Pro/Ultra personal accounts on 2026-06-18: Google's own refusal is shown verbatim. */
-      id: 'gemini-oauth',
-      aliases: ['google-gemini-cli', 'gemini-cli', 'google-oauth'],
-      name: 'Gemini (Google sign-in)',
-      label: 'GEMINI OAUTH',
-      endpoint: 'OAuth, Google account (Code Assist)',
-      blurb: 'sign in with Google, no API key',
-      live: true,
-      adapter: 'gemini',
-      apiMode: 'gemini_generate_content',
-      authType: 'oauth_device_code',
-      signInKind: 'browser_redirect',   // no code to type: the browser comes back to this machine by itself
-      keyRequired: false,
-      modelsRequireAuth: true,
-      baseUrl: 'https://cloudcode-pa.googleapis.com',
-      defaultReasoningEffort: 'medium',
-      unmetered: true,
-      credentialPool: false,
-      supportsTools: true,
-      supportsReasoning: null,
-      staticModels: [
-        { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro (preview)', context_length: 1048576, supportsTools: true, supportsReasoning: true },
-        { id: 'gemini-3-pro-preview', name: 'Gemini 3 Pro (preview)', context_length: 1048576, supportsTools: true, supportsReasoning: true },
-        { id: 'gemini-3-flash', name: 'Gemini 3.5 Flash', context_length: 1048576, supportsTools: true, supportsReasoning: true },
-        { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash (preview)', context_length: 1048576, supportsTools: true, supportsReasoning: true },
-        { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', context_length: 1048576, supportsTools: true, supportsReasoning: true },
-        { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', context_length: 1048576, supportsTools: true, supportsReasoning: true }
-      ],
-      order: 13
-    },
-    {
       // NOTE: 'grok' is intentionally NO LONGER an alias here — it is now the id of the OAuth (subscription)
       // Grok profile below. This api.x.ai/v1 profile is the API-KEY Grok ('XAI'), a separate id, exactly as
       // 'openai' (API key) and 'codex' (OAuth) coexist. Users choosing "GROK OAUTH" vs "XAI" pick their auth.

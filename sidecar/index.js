@@ -6545,7 +6545,7 @@ async function refreshCodexTokensOnce() {
 // ---- Grok / Kimi (subscription) device-OAuth — the SAME protected-sibling posture as the codex tokens above:
 //      tokens live ONLY in WORKSPACES/<id>/tokens.json (out of the fs jail) and NEVER ride the event bus.
 //      Codex is deliberately NOT in this table (it keeps its own proprietary wire + ensureCodexAccessToken). ----
-const OAUTH_PROVIDER_IDS = ['grok', 'kimi', 'gemini-oauth'];
+const OAUTH_PROVIDER_IDS = ['grok', 'kimi'];
 // The static X-Msh-* device signature the kimi-cli sends, plus the runtime OS version + a stable per-install
 // device id (minted once, persisted with the tokens). Sent on EVERY kimi auth request AND on inference.
 function kimiMshHeaders(deviceId) {
@@ -15278,17 +15278,6 @@ const ROUTES = [
   { m: 'POST', qsplit: '/api/auth/kimi/account-start', h: (req, res) => handleOAuthAccounts(req, res, 'kimi', 'account-start') },
   { m: 'POST', exact: '/api/auth/kimi/account-poll', h: (req, res) => handleOAuthAccounts(req, res, 'kimi', 'account-poll') },
   { m: 'POST', exact: '/api/auth/kimi/remove', h: (req, res) => handleOAuthAccounts(req, res, 'kimi', 'remove') },
-  // GEMINI OAUTH — the same verbs; the "device code" is a Google browser sign-in that lands on a loopback listener.
-  { m: 'POST', exact: '/api/auth/gemini-oauth/start', h: (req, res) => handleOAuthStart(req, res, 'gemini-oauth') },
-  { m: 'POST', exact: '/api/auth/gemini-oauth/poll', h: (req, res) => handleOAuthPoll(req, res, 'gemini-oauth') },
-  { m: 'GET', exact: '/api/auth/gemini-oauth/status', h: (req, res) => handleOAuthStatus(req, res, 'gemini-oauth') },
-  { m: 'GET', exact: '/api/auth/gemini-oauth/models', h: (req, res) => handleOAuthModels(req, res, 'gemini-oauth') },
-  { m: 'POST', exact: '/api/auth/gemini-oauth/logout', h: (req, res) => handleOAuthLogout(req, res, 'gemini-oauth') },
-  { m: 'GET', exact: '/api/auth/gemini-oauth/accounts', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'accounts') },
-  { m: 'POST', exact: '/api/auth/gemini-oauth/add', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'add') },
-  { m: 'POST', qsplit: '/api/auth/gemini-oauth/account-start', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'account-start') },
-  { m: 'POST', exact: '/api/auth/gemini-oauth/account-poll', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'account-poll') },
-  { m: 'POST', exact: '/api/auth/gemini-oauth/remove', h: (req, res) => handleOAuthAccounts(req, res, 'gemini-oauth', 'remove') },
   { m: 'GET', qsplit: '/api/auth/claude-cli/status', h: (req, res) => handleClaudeCliAuth(req, res, 'status') },
   { m: 'POST', exact: '/api/auth/claude-cli/start', h: (req, res) => handleClaudeCliAuth(req, res, 'start') },
   { m: 'POST', exact: '/api/auth/claude-cli/poll', h: (req, res) => handleClaudeCliAuth(req, res, 'poll') },

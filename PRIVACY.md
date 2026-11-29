@@ -38,7 +38,7 @@ StarNet makes outbound network requests in exactly these situations. Nothing els
 ### 1. Your chosen AI model provider (using your key)
 
 When an agent runs, StarNet calls the model provider **you** configured, authenticated with
-**your** API key (or your ChatGPT, Grok, Kimi or Google sign-in). Your prompts, conversation, and any content the
+**your** API key (or your ChatGPT, Grok or Kimi sign-in). Your prompts, conversation, and any content the
 agent works with are sent to that provider so it can generate a response — the same as any app
 that uses that provider. StarNet is a pass-through here; it does not sit in the middle.
 
@@ -52,9 +52,6 @@ Depending on what you set up, that provider is one of:
 - Grok via sign-in (`api.x.ai` / `auth.x.ai`)
 - Kimi for Coding via sign-in (`api.kimi.com` / `auth.kimi.com`, or `api.kimi.ai` /
   `auth.kimi.ai` for a Global account)
-- Gemini via Google sign-in (`cloudcode-pa.googleapis.com`; the sign-in itself uses
-  `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com`, which returns the email
-  address of the Google account you signed in with)
 - or another OpenAI-compatible provider you point it at (xAI, Groq, Mistral, DeepSeek,
   Together, Fireworks, Perplexity, Cerebras).
 
@@ -170,7 +167,6 @@ always under the service name `ai.skynet.harness`.
 | ChatGPT / Codex sign-in token | `codex/tokens.json` | **Plaintext** JSON on disk |
 | Grok sign-in token | `grok/tokens.json` | **Plaintext** JSON on disk |
 | Kimi sign-in token | `kimi/tokens.json` | **Plaintext** JSON on disk |
-| Google sign-in token for Gemini (GEMINI OAUTH) | `gemini-oauth/tokens.json` | **Plaintext** JSON on disk |
 | Google and other connector credentials, account identity and configuration | `connectors/state.json` and its recovery copy | **AES-256-GCM encrypted on desktop**, with an encryption key in the OS keychain; bare sidecar development without a supplied key remains plaintext |
 | Channel message history (Discord/Telegram chats the bot saw) | `channels/*.history.json` | **Plaintext** JSON on disk |
 | Agent memory ledgers (accepted/declined memory proposals, dossiers, goals) | per-agent `*.json` | **Plaintext** JSON on disk |
@@ -205,7 +201,7 @@ tests), the OS keychain isn't reachable, so those bot tokens **fall back to a pl
 
 These integration secrets are **plaintext even on desktop** today: the **Spotify** OAuth token
 (`.secrets/spotify.json`) and the **ChatGPT/Codex**, **Grok**, and **Kimi** sign-in tokens
-(`codex/tokens.json`, `grok/tokens.json`, `kimi/tokens.json`, and `gemini-oauth/tokens.json`). If that matters to you, keep
+(`codex/tokens.json`, `grok/tokens.json`, and `kimi/tokens.json`). If that matters to you, keep
 those integrations off. (Transcripts are run through a redaction step at write-time to avoid
 capturing secret-shaped tokens in your chat history, but the transcript file itself is plaintext.)
 

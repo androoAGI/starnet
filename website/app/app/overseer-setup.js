@@ -4,11 +4,8 @@ window.OverseerSetup = (() => {
   let recovery = false;
   let hooks = {}, modelBefore = '', currentModel = {}, nameWired = false;
   const screen = () => el('screen-connect');
-  // the same sentence as the GEMINI (GOOGLE) card in Settings (stationui.js GEMINI_OAUTH_RISK): this screen is the other
-  // door to that sign-in. His wording (2026-11-25); test/gemini-oauth-risk.test.js keeps the two identical.
-  const GEMINI_OAUTH_RISK = '⚠ Google\'s terms name this sign-in from a third-party app as grounds to suspend the account. Since June 2026 Google also refuses personal accounts here (free, AI Pro, AI Ultra). A key under GEMINI carries neither risk.';
   const providers = {
-    grok: ['Grok','Sign in'], kimi: ['Kimi','Sign in'], 'gemini-oauth': ['Gemini','Google sign-in'], openrouter: ['OpenRouter','API key'],
+    grok: ['Grok','Sign in'], kimi: ['Kimi','Sign in'], openrouter: ['OpenRouter','API key'],
     openai: ['OpenAI','ChatGPT or API key'], anthropic: ['Anthropic','API key'], gemini: ['Gemini','API key'],
     ollama: ['Ollama','Free · local'], xai: ['xAI','API key'], groq: ['Groq','API key'],
     mistral: ['Mistral','API key'], deepseek: ['DeepSeek','API key'], together: ['Together','API key'],
@@ -24,13 +21,12 @@ window.OverseerSetup = (() => {
       : provider === 'claude-cli' ? 'Sign in with your Claude subscription, then choose a model.'
       : provider === 'custom' ? 'Enter your endpoint, then choose or enter a model ID.'
       : provider === 'openai' ? 'Sign in with ChatGPT or add an OpenAI API key.'
-      : provider === 'gemini-oauth' ? 'Sign in, then choose a model from your account. ' + GEMINI_OAUTH_RISK
       : ['grok','kimi','codex'].includes(provider) ? 'Sign in, then choose a model from your account.'
       : 'Add your provider’s API key, then choose a model.';
     const logo = el('ov-connection-logo');
     if (logo) {
       logo.classList.toggle('ov-starnet-logo', provider === 'starnet');
-      logo.style.setProperty('--provider-icon', 'url("' + new URL('assets/brand/' + (provider === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (provider === 'codex' ? 'openai' : provider === 'gemini-oauth' ? 'gemini' : provider) + '.svg'), document.baseURI).href + '")');
+      logo.style.setProperty('--provider-icon', 'url("' + new URL('assets/brand/' + (provider === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (provider === 'codex' ? 'openai' : provider) + '.svg'), document.baseURI).href + '")');
     }
   }
   function beginConnection() {
@@ -123,7 +119,7 @@ window.OverseerSetup = (() => {
       const id = button.dataset.prov, info = providers[id];
       if (!info) return;
       const icon = document.createElement('span'); icon.className = 'ov-provider-logo';
-      icon.style.setProperty('--provider-icon', 'url("' + new URL('assets/brand/providers/' + (id === 'gemini-oauth' ? 'gemini' : id) + '.svg', document.baseURI).href + '")');
+      icon.style.setProperty('--provider-icon', 'url("' + new URL('assets/brand/providers/' + id + '.svg', document.baseURI).href + '")');
       icon.setAttribute('aria-hidden', 'true');
       const label = document.createElement('span'); label.className = 'ov-provider-label';
       const name = document.createElement('span'); name.textContent = info[0];

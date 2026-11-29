@@ -470,12 +470,6 @@ for (const raw of [
   A.eq(died.kind, 'oauth', 'a dead grok refresh is the oauth class');
   A.eq(died.signedOut, false, 'a dead refresh is not "never signed in"');
   A.eq(actionButton(died).label, '⏼ RECONNECT GROK', 'a dead grok refresh reads RECONNECT GROK');
-  // a Google sign-in that could not be renewed is the same class (integration audit 11-24: the run's line matched no rule
-  // and read "Something went wrong on that turn — try again", with no way to reconnect)
-  const googleDied = friendlyError(new Error('GEMINI OAUTH sign-in needed: Google token refresh failed: Token has been expired or revoked. · GEMINI OAUTH account 1'));
-  A.eq([googleDied.kind, googleDied.provider, googleDied.signedOut], ['oauth', 'gemini-oauth', false], 'a dead Google refresh is the oauth class, for the Gemini sign-in');
-  A.ok(/reconnect/i.test(googleDied.userMessage) && !/try again/i.test(googleDied.userMessage), 'it says to reconnect, never to try again: ' + googleDied.userMessage);
-  A.eq(actionButton(googleDied).label, '⏼ RECONNECT GEMINI (GOOGLE)', 'and the door reads RECONNECT GEMINI (GOOGLE)');
   // a keyed provider with no key: name it
   const noKey = friendlyError(new Error('sidecar HTTP 400 — missing key/model — connect a XAI API key'));
   A.eq(noKey.kind, 'auth', 'a keyed guard stays auth');
