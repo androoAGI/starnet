@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f3f2767ae290620ed854c0cfee199e4f420cfc6e",
+    "sourceCommit": "3b793e0ab9c11d818968ff95bc492dccf92e8c64",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -28,8 +28,8 @@
       },
       {
         "path": "PRIVACY.md",
-        "bytes": 17829,
-        "sha256": "0880ae9324737fb935ddbbad8851d7289545b0095d73be849a087891b3b50772"
+        "bytes": 17449,
+        "sha256": "4dff9c88b7acfda1401209f159599d1fa00c9c1345d6dd2f93c8cb4d370f5681"
       },
       {
         "path": "README.md",
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 20944,
-        "sha256": "f801ea87d0de6c15280965d6a814858f2454cc3730ac60dc5e694c89fc6dafc2"
+        "bytes": 20378,
+        "sha256": "cada4e8ba5d42fee06c8439248939d6c041a9822ec81e1ee1704fad12c86f61e"
       },
       {
         "path": "TERMS.md",
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 530140,
-        "sha256": "403c5e8595772bfe65e45b9a9658d6e9fe20b8ffa5df09e14df2cd0fb183a0a8"
+        "bytes": 529855,
+        "sha256": "5f26acf338e8ed9d77e13cbeefcd54410bfa61e50032ebbcd7749a271f392a00"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 123823,
-        "sha256": "a03663e28d061cd5756769234f50f8ab0b7ccf69d28d44f68e5c7ba4d3f1dbc0"
+        "bytes": 122505,
+        "sha256": "885035ceecfca378a6a4241a3f92e08af99b58843a6f9b424284aefdd1584511"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -738,8 +738,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 58981,
-        "sha256": "d357a1fa2ee7444390645b5d6d9891ef0b199ada17496cca1077287253f66a31"
+        "bytes": 58925,
+        "sha256": "f6e959e4874b2fcb0d44cd34a46b27bce4663e2b9cbfed51ce79d1d616ed80c1"
       },
       {
         "path": "frontend/app/modelpicker.js",
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 8988,
-        "sha256": "f13948951bcd81209fbeb5b83dda27a7561e522615f44a5d01529dcb89009946"
+        "bytes": 8272,
+        "sha256": "09e7caa848e8796312f1d752a917775edada0f0acf891b526480631c82de7d3a"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -943,8 +943,8 @@
       },
       {
         "path": "frontend/app/provider-registry.js",
-        "bytes": 37193,
-        "sha256": "32fd4c1cebe688e958d4d9456a48a537ec7e14f9b73170be29df441d359194d8"
+        "bytes": 34595,
+        "sha256": "e314531d173e8cbc14963670e792e8c52533a57a9b8113eda7a1a13f17793316"
       },
       {
         "path": "frontend/app/qr.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1046875,
-        "sha256": "40519f2ff1954c12969c3b3c466c7484b76807e3543f5a623a2fbd7d35fd268f"
+        "bytes": 1045226,
+        "sha256": "241518b47e26a2d68d321e6d810d9b17f2edfeeb94024d9fac2f51bb53e78986"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1933,8 +1933,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102548,
-        "sha256": "5cefefecc43c8fcec80047b125761e6aca4ed387043bf861017b3668c4144ccd"
+        "bytes": 102443,
+        "sha256": "6bb1c6b492cfebcc59663010d26775ed7f501827b6a289b4d85a0bfbffe05ac5"
       },
       {
         "path": "frontend/js/arcade.js",
