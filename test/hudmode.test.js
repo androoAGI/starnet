@@ -430,6 +430,77 @@ const T0 = 1_800_000_000_000;
     'the history poll reads the record beside it (a failed read claims none and fails nothing), and a new turn reads it again soon');
 }
 
+// ---- 11-29: an open question stays on the HUD until it is answered ----
+/* The deck showed at most ten finished cards from the last 12 hours, capped BEFORE ranking, out of the 40 newest runs it reads:
+   an open question older than the ten newest finishes fell off and the header read ALL QUIET while the station's record held
+   it open (seen 11-29: the 11th-newest finish asked). The record decides: an open question is never aged out or capped away
+   with finished work, and one whose run this page did not read is drawn from the record itself. */
+{
+  const HR = 3_600_000;
+  const agents = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+  const streams = ['wsQ', 'wsB', 'wsFree', 'wsBusy'].map(id => ({ id, history: [] }));
+  const done = (runId, endAt) => ({ runId, agentId: 'agent', reason: 'done', streamId: 'wsBusy', startedAt: endAt - 5000, endedAt: endAt, title: 'routine work ' + runId });
+  const busy = Array.from({ length: 11 }, (_, k) => done('d' + k, T0 - (k + 1) * 60_000));   // eleven newer finishes
+  const asked = { runId: 'qOld', agentId: 'agent', reason: 'clarifying', clarifying: true, streamId: 'wsQ', startedAt: T0 - 2 * HR - 10_000, endedAt: T0 - 2 * HR, title: 'pick the launch venue' };
+  const briefQ = { id: 'tb_q', status: 'clarifying', streamId: 'wsQ', agentId: 'agent', originalDirective: 'pick the launch venue',
+    questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - 2 * HR - 5000 }] };
+  const keys = list => list.map(x => [x.key, x.state]);
+  global.RunOutcome = require('../frontend/app/runoutcome.js');
+  try {
+    const items = H.workItems({ feed: H.createFeed(), finished: busy.concat(asked), briefs: [briefQ], agents, streams, now: T0 });
+    A.eq(keys(items)[0], ['done:qOld', 'ask'], 'a question the record holds open stays, first, past the ten newest finishes');
+    A.eq(items.filter(x => x.state === 'done').length, 10, 'and the ten newest finishes keep their ten places');
+    A.eq(H.feedSummary(items, H.createFeed(), true), { text: '1 NEEDS YOU', tone: 'ask' }, 'the header counts it: never ALL QUIET over an open question');
+    A.ok(!H.workItems({ feed: H.createFeed(), finished: busy.concat(asked), agents, streams, now: T0 }).some(x => x.key === 'done:qOld'),
+      'with no record read, the cap stands as before: nothing claims the old question open');
+
+    const days = Object.assign({}, asked, { startedAt: T0 - 72 * HR - 10_000, endedAt: T0 - 72 * HR });
+    const daysBrief = Object.assign({}, briefQ, { questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - 72 * HR - 5000 }] });
+    A.eq(H.workItems({ feed: H.createFeed(), finished: [days], briefs: [daysBrief], agents, streams, now: T0 }).map(x => [x.key, x.state, x.time]),
+      [['done:qOld', 'ask', '3d ago']], 'an open question older than the 12-hour window stays too, its age in days');
+
+    // its run is not among the runs the page read: the record itself is the card
+    const fromRecord = H.workItems({ feed: H.createFeed(), finished: busy, briefs: [briefQ], agents, streams, now: T0 });
+    const card = fromRecord.find(x => x.key === 'brief:tb_q');
+    A.eq(card && [card.state, card.status, card.name, card.task, card.result, card.time, card.streamId, card.running, card.canSteer, card.canStop],
+      ['ask', 'Asked you a question', 'NOVA', 'pick the launch venue', 'Which venue?\n- Hall\n- Roof', '2h ago', 'wsQ', false, false, false],
+      'a question whose run the page did not read is drawn from the record: who asked, about what, the question and its options, since when, and its conversation');
+    A.eq(fromRecord[0].key, 'brief:tb_q', 'it leads the deck like any open question');
+    A.eq(H.feedSummary(fromRecord, H.createFeed(), true).text, '1 NEEDS YOU', 'and the header counts it');
+    const free = { id: 'tb_f', status: 'clarifying', streamId: 'wsFree', agentId: 'researcher', originalDirective: 'plan the offsite',
+      questions: [{ text: 'What dates work?', options: [], mode: 'conversation', askedAt: T0 - 3 * HR }] };
+    const fc = H.workItems({ feed: H.createFeed(), briefs: [free], agents, streams, now: T0 }).find(x => x.key === 'brief:tb_f');
+    A.eq(fc && [fc.name, fc.result, fc.time], ['ORION', 'What dates work?', '3h ago'], 'an open-ended question reads as the question alone');
+    const batch = { id: 'tb_b', status: 'clarifying', streamId: 'wsB', agentId: 'agent', originalDirective: 'ship it', questions: [
+      { text: 'First?', options: ['a', 'b'], askedAt: T0 - HR, answer: 'a' }, { text: 'Second?', options: ['c', 'd'], askedAt: T0 - HR }, { text: 'Third?', options: ['e', 'f'], askedAt: T0 - HR }] };
+    const bc = H.workItems({ feed: H.createFeed(), briefs: [batch], agents, streams, now: T0 }).find(x => x.key === 'brief:tb_b');
+    A.eq(bc && bc.result, 'Second?\n- c\n- d', 'a batch shows the first question still open: the one the conversation asks next');
+
+    // never a second card, never a claim the record does not make
+    A.eq(keys(H.workItems({ feed: H.createFeed(), finished: [asked], briefs: [briefQ], agents, streams, now: T0 })), [['done:qOld', 'ask']],
+      'a run card that already holds the question open is the only card for it');
+    const resumed = { runId: 'qNew', agentId: 'agent', reason: 'clarifying', clarifying: true, streamId: 'wsQ', startedAt: T0 - 600_000, endedAt: T0 - 590_000, title: 'pick the launch venue' };
+    A.eq(keys(H.workItems({ feed: H.createFeed(), finished: [resumed], briefs: [briefQ], agents, streams, now: T0 })), [['brief:tb_q', 'ask'], ['done:qNew', 'asked']],
+      'a later turn that only posed the old question again is history; the question itself stays open from the record');
+    const f = H.createFeed();
+    H.applySnapshot(f, { ts: T0, runs: [{ runId: 'rLive', agentId: 'agent', startedAt: T0 - 30_000, streamId: 'wsQ' }],
+      prompts: [{ promptId: 'p1', runId: 'rLive', agentId: 'agent', tool: 'brief.ask', streamId: 'wsQ', deadlineAt: T0 + 60_000 }], queues: [] }, T0);
+    const nowAsking = Object.assign({}, briefQ, { questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - 20_000 }] });
+    A.eq(keys(H.workItems({ feed: f, briefs: [nowAsking], agents, streams, now: T0 })), [['run:rLive', 'ask']],
+      'a question its run is asking right now is that run\'s card, never a second one from the record');
+    const worker = { id: 'w1', runId: 'wr1', agentId: 'researcher', status: 'running', working: true, prompt: 'scout venues', parentStreamId: 'wsQ', startedAt: T0 - 60_000 };
+    A.ok(H.workItems({ feed: H.createFeed(), workers: [worker], briefs: [briefQ], agents, streams, now: T0 }).some(x => x.key === 'brief:tb_q' && x.state === 'ask'),
+      'a delegated worker still working in that conversation does not hide its open question');
+    const cards = briefs => H.workItems({ feed: H.createFeed(), briefs, agents, streams, now: T0 }).filter(x => x.key.startsWith('brief:')).length;
+    A.eq(cards([Object.assign({}, briefQ, { status: 'ready' })]), 0, 'an answered brief is no card');
+    A.eq(cards([Object.assign({}, briefQ, { status: 'cancelled' })]), 0, 'nor a cancelled one');
+    A.eq(cards([Object.assign({}, briefQ, { questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - HR, answer: 'Hall' }] })]), 0, 'nor one whose questions are all answered');
+    A.eq(cards([Object.assign({}, briefQ, { streamId: 'ws-deleted' })]), 0, 'nor one in a conversation this page does not hold: OPEN CONVERSATION could not land on it');
+    A.eq(cards([Object.assign({}, briefQ, { streamId: '' })]), 0, 'nor one with no conversation');
+    A.eq(cards(null), 0, 'a record this page could not read draws nothing');
+  } finally { delete global.RunOutcome; }
+}
+
 // ---- WIDGET: one tile per agent at work, the clock ----
 {
   const it = (agentId, state, sortAt, status) => ({ agentId, name: agentId.toUpperCase(), color: '', state, sortAt, status, running: state === 'live' || state === 'ask' });
@@ -462,6 +533,8 @@ A.eq(H.toolLabel('web_search'), 'WEB.SEARCH', 'tool label');
 A.eq(H.toolLabel(''), '', 'no tool, no label');
 A.eq([H.fmtElapsed(59_000), H.fmtElapsed(61_000), H.fmtElapsed(3_723_000)], ['59s', '1m 01s', '1h 02m'], 'elapsed clock');
 A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just now', '5m ago', '2h ago'], 'ago words');
+// an open question stays until it is answered, so an age can run to days: "3d ago", never "504h ago" (11-29)
+A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_000)], ['47h ago', '2d ago', '21d ago'], 'two days and more read in days');
 {
   const mem = new Map();
   const store = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
