@@ -295,7 +295,9 @@
     if (s < 45) return 'just now';
     const m = Math.round(s / 60);
     if (m < 60) return m + 'm ago';
-    return Math.round(m / 60) + 'h ago';
+    // an open question stays until it is answered, so an age can run to days: "3d ago", never "504h ago" (11-29)
+    const h = Math.round(m / 60);
+    return h < 48 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
   }
 
   // run.end reasons in the HUD's words. 'clarifying' is the agent asking the Commander a question:
@@ -488,6 +490,7 @@
     };
     const workerRuns = new Set(workers.map(w => w && w.runId).filter(Boolean));
     const seen = new Set();
+    const liveIn = new Set();   // conversations a live run of the Commander's work is in (the record's own card waits for it to end)
     const out = [];
     const nameOf = id => who(id).name;
     // a run whose open asks are all questions (brief.ask) is asking a question, not for an OK
@@ -499,6 +502,7 @@
       if (!r || r.internal || workerRuns.has(r.runId) || r.source === 'subagent') continue;
       const asking = feed.prompts.has(r.runId);
       const found = taskOfRun(r.runId, streams, r.streamId);
+      for (const sid of [r.streamId, found.streamId]) if (sid) liveIn.add(String(sid));
       const w = who(r.agentId);
       out.push({
         key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color, running: true,
@@ -544,15 +548,19 @@
     let shown = 0;
     const rows = finished.slice().sort((a, b) => ((b && (b.endedAt || b.ts)) || 0) - ((a && (a.endedAt || a.ts)) || 0));
     for (const row of rows) {
-      if (shown >= FINISHED_MAX) break;
       if (!row || !row.runId || row.internal || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
       const endAt = row.endedAt || row.ts || 0;
-      if (!endAt || t - endAt > FINISHED_WINDOW_MS) continue;
+      if (!endAt) continue;
       // (typed-outcomes) keyed on the row's OUTCOME: a provider-cut 'done' reads cut short, and a reason this deck has no words for (or none at
       // all) is never "Completed". Review 9.1: the outcome, never the bare reason — an end-only refusal (reason 'error', stamped 'refused') read
       // the red "Needs attention" (RunOutcome.reasonOf keeps any reason but 'done')
       let f = row.clarifying ? FINISH.clarifying : (FINISH[typeof RunOutcome !== 'undefined' ? FINISH_OF[RunOutcome.ofRow(row).outcome] : String(row.reason || 'error')] || FINISH.error);
-      if (f === FINISH.clarifying && !questionOpen(briefs, row.streamId, Number(row.startedAt) || endAt, endAt)) f = ASKED_BEFORE;
+      const open = f === FINISH.clarifying && questionOpen(briefs, row.streamId, Number(row.startedAt) || endAt, endAt);
+      if (f === FINISH.clarifying && !open) f = ASKED_BEFORE;
+      // AN OPEN QUESTION STAYS UNTIL IT IS ANSWERED (11-29): finished work is the ten newest finishes of the last 12 hours, but a
+      // question the record holds open is never aged out or capped away with it (the cap ran before the ranking, so an open
+      // question older than the ten newest finishes fell off and the header read ALL QUIET over it)
+      if (!open && (shown >= FINISHED_MAX || t - endAt > FINISHED_WINDOW_MS)) continue;
       const w = who(row.agentId);
       out.push({
         key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color, running: false,
@@ -565,7 +573,32 @@
         canSteer: false, canStop: false, streamId: row.streamId || ''
       });
       seen.add(row.runId);
-      shown++;
+      if (!open) shown++;
+    }
+
+    /* An open question whose run this page did not read (the HUD reads the 40 newest runs) is drawn from the record itself:
+       who asked, about what, the first question still open (the one the conversation asks next) with its options as a short
+       list, since when, and its conversation. One card per conversation: never beside a run card that already holds its
+       question open, nor while a run is live there (a question asked right now is that run's card). Only in a conversation
+       this page holds and lists, so OPEN CONVERSATION lands on it; a record this page could not read draws nothing. */
+    if (briefs) {
+      const held = new Set(streams.map(s => s && s.id).filter(Boolean));
+      const asking = new Set(out.filter(x => x.kind === 'done' && x.state === FINISH.clarifying[0]).map(x => x.streamId));
+      for (const b of briefs) {
+        if (!b || b.status !== 'clarifying' || !b.streamId || !held.has(b.streamId) || asking.has(b.streamId) || liveIn.has(b.streamId)) continue;
+        const q = arr(b.questions).find(x => x && !x.answer);
+        const text = q ? String(q.text || '').trim() : '';
+        if (!text) continue;
+        const at = Number(q.askedAt) || 0, w = who(b.agentId);
+        out.push({
+          key: 'brief:' + (b.id || b.streamId), kind: 'done', runId: '', agentId: b.agentId || 'agent', name: w.name, color: w.color, running: false,
+          state: FINISH.clarifying[0], status: FINISH.clarifying[1], time: at ? fmtAgo(t - at) : '', sortAt: at || t, asked: null,
+          task: oneLine(b.originalDirective, 200) || 'Task',
+          result: [text].concat(arr(q.options).map(o => String(o == null ? '' : o).trim()).filter(Boolean).map(o => '- ' + o)).join('\n'),
+          tools: [], outputs: [], directions: [], canSteer: false, canStop: false, streamId: b.streamId
+        });
+        asking.add(b.streamId);
+      }
     }
 
     // what needs you first: an ask whose timer is running, then a question whose turn already ended and the station's record
