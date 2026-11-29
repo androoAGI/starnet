@@ -600,6 +600,31 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
     'live self-talk is marked by the sidecar and never shown as the Commander\'s work');
 }
 
+// ---- 11-29: a question asked by the marker grammar reads as words in the card, never as the machine line ----
+/* brief_ask ends its run on the line 'TASK_QUESTION: <question> || <options, or [free text]>' (sidecar/taskbrief-tools.js) and
+   the HUD's expanded card printed it raw. COMMS turns that line into a question card; the HUD draws no such card, so the card
+   reads it the way a group reply does (Fork.readable): the question as a line of prose, its options as a short list under it. */
+{
+  const ROW = 'TASK_QUESTION: Commander, what should the conveyor deliver first? || Validate business opportunities | Build approved prototypes | Fulfill digital-service orders';
+  const WORDS = 'Commander, what should the conveyor deliver first?\n- Validate business opportunities\n- Build approved prototypes\n- Fulfill digital-service orders';
+  const agents = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+  const had = Object.prototype.hasOwnProperty.call(global, 'Fork'), prev = global.Fork;
+  global.Fork = require('../frontend/app/fork.js');
+  try {
+    const st = [{ id: 'wsM', runIds: ['rM'], history: [{ role: 'user', content: 'set up the conveyor' }, { role: 'assistant', sourceRunId: 'rM', content: ROW }] }];
+    A.eq(H.replyOfRun('rM', 'wsM', st), WORDS, 'the question reads as a line of prose and its options as a short list, never "TASK_QUESTION: … || a | b"');
+    const freeText = [{ id: 'wsF', history: [{ role: 'assistant', sourceRunId: 'rF', content: 'One thing first.\nTASK_QUESTION: When is the launch? || [free text]' }] }];
+    A.eq(H.replyOfRun('rF', 'wsF', freeText), 'One thing first.\nWhen is the launch?', 'an open question is the question alone: "[free text]" is the marker\'s grammar, never an option');
+    const prose = [{ id: 'wsP', history: [{ role: 'assistant', sourceRunId: 'rP', content: 'Done. The FORK: in the road was the old bridge.' }] }];
+    A.eq(H.replyOfRun('rP', 'wsP', prose), 'Done. The FORK: in the road was the old bridge.', 'a reply without a marker stays exactly as it was');
+    const items = H.workItems({ feed: H.createFeed(), agents, now: T0,
+      finished: [{ runId: 'rD', agentId: 'agent', reason: 'clarifying', clarifying: true, startedAt: T0 - 90_000, endedAt: T0 - 60_000, deliveryText: ROW }],
+      workers: [{ id: 'wk1', runId: 'rW', agentId: 'researcher', status: 'done', prompt: 'Find the venue', result: 'Two fit.\nFORK: which matters more? || price | distance', completedAt: T0 - 120_000 }] });
+    A.eq(items.find(x => x.key === 'done:rD').result, WORDS, 'a delivered reply that asked reads the same way');
+    A.eq(items.find(x => x.key === 'worker:wk1').result, 'Two fit.\nwhich matters more?\n- price\n- distance', 'and so does a worker\'s result');
+  } finally { if (had) global.Fork = prev; else delete global.Fork; }
+}
+
 // ---- desktop wiring ----
 {
   const main = read('src-tauri/src/main.rs');
