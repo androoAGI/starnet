@@ -476,7 +476,7 @@
       const found = taskOfRun(r.runId, streams, r.streamId);
       const w = who(r.agentId);
       out.push({
-        key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color,
+        key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color, running: true,
         state: asking ? 'ask' : 'live',
         status: asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
         asked: askLineOf(feed, r.runId, r.agentId, nameOf, t),
@@ -501,7 +501,7 @@
       const w = who(wk.agentId);
       out.push({
         key: 'worker:' + wk.id, kind: 'worker', workerId: wk.id, generation: wk.generation, runId: wk.runId || '',
-        agentId: wk.agentId, name: w.name, color: w.color,
+        agentId: wk.agentId, name: w.name, color: w.color, running,
         state: running ? (asking ? 'ask' : 'live') : end[0],
         status: running ? (asking ? askStatus(wk.runId) : wk.working ? 'Working' : 'Starting') : end[1],
         asked: wk.runId ? askLineOf(feed, String(wk.runId), wk.agentId, nameOf, t, !running) : null,
@@ -529,7 +529,7 @@
       const f = row.clarifying ? FINISH.clarifying : (FINISH[typeof RunOutcome !== 'undefined' ? FINISH_OF[RunOutcome.ofRow(row).outcome] : String(row.reason || 'error')] || FINISH.error);
       const w = who(row.agentId);
       out.push({
-        key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color,
+        key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color, running: false,
         state: f[0], status: f[1], time: fmtAgo(t - endAt), sortAt: endAt,
         asked: askLineOf(feed, String(row.runId), row.agentId, nameOf, t, true),
         task: oneLine(row.title || row.deliveryPrompt || row.sessionTitle, 200) || 'Task',
@@ -542,11 +542,14 @@
       shown++;
     }
 
-    const rank = s => (s === 'ask' ? 0 : s === 'live' ? 1 : 2);
+    // what needs you first: an ask whose timer is running, then a question whose turn already ended (it waits in the
+    // conversation, no timer), then live work (oldest first), then finished work (newest first). An ended question used to sort
+    // with the live asks by its end time, so one from 20m ago sat above "Denied in 0:34 if you don't answer" (seen 11-28)
+    const rank = it => (it.state === 'ask' ? (it.running ? 0 : 1) : it.state === 'live' ? 2 : 3);
     return out.sort((a, b) => {
-      const d = rank(a.state) - rank(b.state);
+      const d = rank(a) - rank(b);
       if (d) return d;
-      return rank(a.state) < 2 ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
+      return rank(a) < 3 ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
     });
   }
 
@@ -759,7 +762,9 @@
   function widgetTiles(items, onLine, agents) {
     const busy = new Map();
     for (const it of arr(items)) {
-      if (it.state !== 'live' && it.state !== 'ask') continue;
+      // work under way only: a question whose turn already ended keeps the gold 'ask' state but is not running — it was a
+      // running tile, its clock counting since it ended, over the same agent's live approval (seen 11-28)
+      if (it.running !== true || (it.state !== 'live' && it.state !== 'ask')) continue;
       const had = busy.get(it.agentId);
       if (!had || (it.state === 'ask' && had.state !== 'ask') || (it.state === had.state && it.sortAt < had.sortAt)) busy.set(it.agentId, it);
     }
@@ -769,7 +774,9 @@
     }
     const a = arr(agents).find(x => x && x.id === onLine) || arr(agents)[0];
     if (!a) return { tiles: [], more: 0 };
-    const last = arr(items).find(it => it.agentId === a.id);
+    // its LAST finish: the newest end, never the first in the deck's order (which puts the oldest waiting question first:
+    // "Asked you a question · 8h ago" over a run that completed an hour ago, seen 11-28)
+    const last = arr(items).filter(it => it.agentId === a.id).sort((x, y) => (y.sortAt || 0) - (x.sortAt || 0))[0];
     return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', startedAt: 0,
       step: last ? last.status + (last.time ? ' · ' + last.time : '') : 'Nothing running' }], more: 0 };
   }
