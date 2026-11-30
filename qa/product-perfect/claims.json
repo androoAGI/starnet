@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3b793e0ab9c11d818968ff95bc492dccf92e8c64",
+    "sourceCommit": "e18a097185684b07936f86a43697a927b8a0fd4c",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -1458,8 +1458,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 165622,
-        "sha256": "e5528a4d0872300e91571b499f67ea82c9323072f36a90d3c17b73c120d23f6b"
+        "bytes": 168369,
+        "sha256": "e412a85912498d3c7fbb22474e4fb4834799b475c5d48b75f73001a16a98835c"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -1633,8 +1633,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 440591,
-        "sha256": "f5649312e9f7ee0002f6150977b45a365342c562223f10af812408ce9dfff024"
+        "bytes": 440816,
+        "sha256": "eb0c03414aab2bc74db700796ec23ad6cc18962a80312c45fabd411a9f76b030"
       },
       {
         "path": "frontend/css/asciifx.css",
