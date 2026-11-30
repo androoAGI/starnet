@@ -140,6 +140,17 @@
   // The window Ollama's own exceed_context_size refusal proved a task needs, per model (endpoint -> model -> num_ctx).
   // The step-down sizes from the chars/4 estimate, which a dense prompt (digit-heavy logs, CJK) beats: without this
   // record every task turn stepped down, was refused and resized back up — two reloads and a lost KV cache a turn.
+  /* The models this PROCESS has seen /api/ps list off the GPU (endpoint -> Set of models): one of the two facts that give a
+     local model the lean request (ollama-native.js fitOf). Recorded from the reads the adapter already makes; none is added
+     to find it. */
+  const ollamaSpills = new Map();
+  function noteOllamaSpill(endpoint, model, ps) {
+    if (!ps || !ollamaNative || !ollamaNative.spillsToCpu(ps, model)) return;
+    let s = ollamaSpills.get(endpoint);
+    if (!s) { s = new Set(); ollamaSpills.set(endpoint, s); }
+    s.add(String(model || ''));
+  }
+  function ollamaSpilled(endpoint, model) { const s = ollamaSpills.get(endpoint); return !!(s && s.has(String(model || ''))); }
   const ollamaProven = new Map();
   function provenOllamaWindow(endpoint, model) { const m = ollamaProven.get(endpoint); return (m && m.get(String(model || ''))) || 0; }
   function noteProvenOllamaWindow(endpoint, model, numCtx) {
@@ -586,6 +597,15 @@
     }
     const pinnedCtx = Math.max(0, Math.floor(Number(opts.numCtx) || 0));
     const ctxCeiling = Math.max(0, Math.floor(Number(opts.maxCtx) || 0)) || (ollamaNative ? ollamaNative.DEFAULT_MAX_CTX : 0);
+    /* THE USER'S OWN WINDOW (0.15.5 fix plan 2.9). StarNet sends num_ctx on every request, and a request's num_ctx outranks the
+       model's Modelfile and the server's OLLAMA_CONTEXT_LENGTH, so a user who set 8K was overridden up to 64K. What can be
+       known of it: the model's own num_ctx (/api/show `parameters`, any server) and OLLAMA_CONTEXT_LENGTH as StarNet's own
+       environment holds it (opts.hostCtx, the factory reads it), applied only to a server on THIS computer (a remote
+       server's environment is not ours to read). Either is a ceiling StarNet never asks past; a pin (SKYNET_OLLAMA_NUM_CTX)
+       still wins outright. A model with neither keeps the ceiling it had. */
+    const hostCtx = (opts.nativeOllama === true && ollamaIsLoopback) ? Math.max(0, Math.floor(Number(opts.hostCtx) || 0)) : 0;
+    const fitFacts = (facts, model) => ollamaNative.fitOf(facts, { spilled: ollamaSpilled(nativeBase, model), hostCtx, pinned: pinnedCtx, ceiling: ctxCeiling });
+    const ceilingFor = facts => ollamaNative ? ollamaNative.effectiveCeiling(ctxCeiling, ollamaNative.fitOf(facts, { hostCtx }).userCtx) : ctxCeiling;
     const modelFacts = new Map();      // model -> Promise<{ contextLength, supportsTools, supportsReasoning }>
     const knownFacts = new Map();      // model -> the settled facts, for the synchronous contextLimit()/supportsTools()
     /* SHARED CATALOG (providers/catalog-cache.js, attached by the factory). Without it this instance keeps its own list
@@ -655,6 +675,7 @@
       async function read() {
         timer = null;
         const ps = await ollamaStatus();
+        noteOllamaSpill(nativeBase, body.model, ps);
         if (ps && !ollamaNative.psRow(ps, body.model)) missing = true;   // a read that did not list the model (see sawMissing)
         if (stopped) return;
         const others = otherOllamaCalls(nativeBase, self);
@@ -726,14 +747,15 @@
         + env + ' if it needs longer. [' + original + ']';
       return e;
     }
-    // The window this model actually gets here: a pinned size, else min(its trained maximum, the ceiling).
-    function usableWindow(modelMax) {
+    // The window this model actually gets here: a pinned size, else min(its trained maximum, the ceiling) — the ceiling under
+    // the user's own window when the model's facts state one (ceilingFor; none stated = the ceiling as it was).
+    function usableWindow(modelMax, facts) {
       if (pinnedCtx) return pinnedCtx;
-      return modelMax > 0 ? Math.min(modelMax, ctxCeiling) : 0;
+      return modelMax > 0 ? Math.min(modelMax, facts ? ceilingFor(facts) : ctxCeiling) : 0;
     }
     function applyFacts(m, f) {
       if (!m || !f) return;
-      const win = usableWindow(f.contextLength);
+      const win = usableWindow(f.contextLength, f);
       if (win) m.context_length = win;
       if (typeof f.supportsTools === 'boolean') m.supportsTools = f.supportsTools;
       if (f.supportsReasoning === true && m.supportsReasoning == null) m.supportsReasoning = true;
@@ -879,6 +901,8 @@
         const facts = await factsFor(req.model);
         const modelMax = (facts && facts.contextLength) || 0;
         const need = ollamaNative.estimateTokens(body) + (Number(body.max_tokens) || 0);
+        // the ceiling under the user's own window (the model's num_ctx, OLLAMA_CONTEXT_LENGTH here): ctxCeiling when none is stated
+        const ceiling = ceilingFor(facts);
         // First use of this model in this process: if Ollama already holds it loaded at a usable window (StarNet was
         // restarted inside the keep-alive, or the Commander loaded it larger), keep that window rather than reload.
         // A TASK (it carries tools: the long prompt that times out) keeps a window bigger than it needs only while the model
@@ -889,14 +913,17 @@
           const held = ollamaWindow(nativeBase, req.model);
           const task = !!(req.tools && req.tools.length);
           // ...never below a window Ollama has already refused to fit a task in (it counts tokens; the estimate guesses)
-          const fits = task ? Math.max(ollamaNative.pickNumCtx(need, { ceiling: ctxCeiling, modelMax }), provenOllamaWindow(nativeBase, req.model)) : Infinity;
+          const fits = task ? Math.max(ollamaNative.pickNumCtx(need, { ceiling, modelMax }), provenOllamaWindow(nativeBase, req.model)) : Infinity;
           if (!held) {
             const ps = await ollamaStatus();
+            noteOllamaSpill(nativeBase, req.model, ps);
             const loaded = ollamaNative.loadedWindow(ps, req.model);
-            if (loaded > 0 && loaded <= (usableWindow(modelMax) || ctxCeiling)
+            if (loaded > 0 && loaded <= (usableWindow(modelMax, facts) || ceiling)
               && !(loaded > fits && ollamaNative.spillsToCpu(ps, req.model))) noteOllamaWindow(nativeBase, req.model, loaded);
-          } else if (held > fits && ollamaNative.spillsToCpu(await ollamaStatus(), req.model)) {
-            lowerOllamaWindow(nativeBase, req.model, fits);
+          } else if (held > fits) {
+            const ps = await ollamaStatus();
+            noteOllamaSpill(nativeBase, req.model, ps);
+            if (ollamaNative.spillsToCpu(ps, req.model)) lowerOllamaWindow(nativeBase, req.model, fits);
           }
         }
         /* BACKGROUND CALLS DO NOT THINK (measured on qwen3:8b, 2026-09-30). After a task the host fires its own
@@ -914,7 +941,7 @@
            turn and task (slow on a CPU). Native Ollama's off is think:false, told only to a model that can think. */
         const reasoningOff = canonicalEffort(requestedEffort) === 'none';
         const think =((background || reasoningOff) && facts && facts.supportsReasoning === true) ? false : undefined;
-        wire = { native: true, modelMax, think, openCall: openCalls.get(req) || null, numCtx: ollamaNative.pickNumCtx(need, { pinned: pinnedCtx, ceiling: ctxCeiling, modelMax, floor: ollamaWindow(nativeBase, req.model) }) };
+        wire = { native: true, modelMax, ceiling, think, openCall: openCalls.get(req) || null, numCtx: ollamaNative.pickNumCtx(need, { pinned: pinnedCtx, ceiling, modelMax, floor: ollamaWindow(nativeBase, req.model) }) };
       }
       // WAIT TRUTH (#99): while the native request is unanswered, its probe's notes are yielded as { type:'waiting' }
       // events (not stream output: the loop shows them on the wait line). A note still queued when the answer lands is
@@ -1179,6 +1206,7 @@
           if (native && e && e.timeout && e.phase === 'connect' && !e.ollamaPlacement) {
             e.ollamaPlacement = true;
             const ps = await ollamaStatus();
+            noteOllamaSpill(nativeBase, body.model, ps);
             e.message += ' — ' + ollamaNative.placementNote(ps, body.model, ollamaNative.estimateTokens(body), ollamaIsLoopback ? 'on this computer' : 'at ' + ollamaHost);
             /* NO RE-SEND OF A LOADED MODEL'S SILENCE (#99 follow-up). Every re-send aborts Ollama mid-request and sends the
                same prompt to the same model, so a CPU-spilled model that needs longer than the ceiling to answer a task
@@ -1226,7 +1254,7 @@
           // as-is — its wording classifies as context_overflow and the loop's reactive compaction takes it from there.
           const over = ollamaNative.exceedFrom(detail);
           if (over && !pinnedCtx) {
-            const next = ollamaNative.pickNumCtx(over.promptTokens + (Number(body.max_tokens) || 0), { ceiling: ctxCeiling, modelMax: wire.modelMax, floor: wire.numCtx + 1 });
+            const next = ollamaNative.pickNumCtx(over.promptTokens + (Number(body.max_tokens) || 0), { ceiling: wire.ceiling || ctxCeiling, modelMax: wire.modelMax, floor: wire.numCtx + 1 });
             if (next > wire.numCtx) { noteProvenOllamaWindow(nativeBase, body.model, next); wire.numCtx = next; attempt--; continue; }
           }
           // A model without a thinking mode refuses `think`; the request means the same without it.
@@ -1434,7 +1462,7 @@
     async function warmCatalog(model) {
       if (nativeWire && model) {
         const f = await factsFor(model);
-        if (f && usableWindow(f.contextLength)) { maybeRewarmCatalog(); return catalog || []; }
+        if (f && usableWindow(f.contextLength, f)) { maybeRewarmCatalog(); return catalog || []; }
       }
       adoptShared();
       if (catalog && catalog.length) { maybeRewarmCatalog(); return catalog; }
@@ -1472,9 +1500,18 @@
       const m = findModel(id);
       if (m && m.context_length) return m.context_length;
       const f = nativeWire ? heldFacts(id) : null;
-      const served = f ? usableWindow(f.contextLength) : 0;
+      const served = f ? usableWindow(f.contextLength, f) : 0;
       if (served) return served;
       return (shared && shared.windowFact(id)) || defaultContext;
+    }
+    /* SMALL-MODEL FIT (0.15.5 fix plan 2.9): what a run on this model is sized by, for the host to decide the lean request and
+       the pre-dispatch fit check before the run's first call (ollama-native.js fitOf). Native Ollama only (null elsewhere: a
+       hosted or /v1 route is never asked). Reads /api/show through factsFor, the same cached read every native request makes
+       first, so it adds no request the run would not have made; an unreadable /api/show is unknown facts (not lean). */
+    async function localFit(id) {
+      if (!nativeWire || !ollamaNative || !id) return null;
+      const facts = await factsFor(id);
+      return Object.assign(fitFacts(facts, id), { known: !!facts, pinned: pinnedCtx });
     }
     // the most output one call can bill (provider.js outputLimit): the catalog's max output for the model, or the
     // max_tokens this profile sends (profile.maxOutputTokens), whichever is lower; 0 = neither is known
@@ -1604,7 +1641,7 @@
 
     // localRuntime names the Ollama server this instance talks to, so the loop never fails a local out-of-memory
     // over to another model on the same server.
-    return { stream, listModels, verifyCredential, warmCatalog, contextLimit, outputLimit, priceOf, supportsTools, supportsImages, reasoningEfforts, effortAsSent, cacheAnchors, prefixFold, endpointFacts: endpointFactsOf, localRuntime: nativeBase || undefined };
+    return { stream, listModels, verifyCredential, warmCatalog, localFit, contextLimit, outputLimit, priceOf, supportsTools, supportsImages, reasoningEfforts, effortAsSent, cacheAnchors, prefixFold, endpointFacts: endpointFactsOf, localRuntime: nativeBase || undefined };
   }
 
   return { makeOpenAICompatibleProvider, _internals: { normalizeModel, reportedWindow, cleanBaseUrl, responseErrorDetail, safeErrorField, makeArgsTracker, clampToDeclared, canonicalEffort, paramNamed, supportedEffortsFrom, toolsForceNone, replayReasoningContent } };
