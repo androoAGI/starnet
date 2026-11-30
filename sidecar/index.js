@@ -531,6 +531,7 @@ const { makeVerifyTool } = require('./tools/builtin/verify.js');    // the workb
 const { makeLspManager } = require('./lsp-manager.js');             // lazy installed-language-server edit diagnostics
 const { makeOrchestrationTools } = require('./tools/builtin/orchestration.js');   // Stage 2: team.dispatch (lead->worker delegation)
 const { makeStationTools, planSummaryFrom: stationPlanSummary } = require('./tools/builtin/station.js');               // session verbs (list/create/focus) over the station bridge
+const { makeWorkDecideTools } = require('./tools/builtin/work-decide.js');   // GitHub #197: the owner's word on a held WORK job, carried by the lead
 const { makeStationControlTools, cardFor: stationControlCard } = require('./tools/builtin/station-control.js');      // station.settings/control/power: the lead changes the station for the Commander
 const { makeRoutineTools } = require('./tools/builtin/routines.js'); // ROUTINES: agent-created StarNet cron jobs
 const { makeLoopTools } = require('./tools/builtin/loops.js');       // LOOPS: model-facing durable standing-objective controls
@@ -26405,6 +26406,25 @@ async function runOnceCore(o) {
     },
     // a worker runs the pair it runs on every other surface (run-wire.js): its pin, else the station default
     resolveWire: (aid) => runWireFor(aid)
+  }).register(registry);
+  /* THE OWNER'S WORD ON A HELD WORK JOB (GitHub #197, tools/builtin/work-decide.js): work.decide reaches the WORKFLOWS
+     window's one decision core (lineResume.resume — exactly once, the station's authority re-checked) for the lead. OWNER ONLY: the
+     run's own origin as TrustedLearning reads "who gave this directive" (the watched COMMS run or the owner's paired channel DM; never
+     a worker, a line stage, a group, a recovery or outside content), WITHOUT its host-power clause — an ask-first lead answering its
+     owner's DM has host power withheld, and deciding a hold lends nothing: the resumed walk runs power-withheld (resumeProfileFor). */
+  makeWorkDecideTools({
+    listJobs: () => { lineJobsRefreshForRead(); return LineJobs.list(lineJobs, { limit: 30 }); },
+    getJob: (id) => { lineJobsRefreshForRead(); return LineJobs.get(lineJobs, id); },
+    resume: async (id, body) => { const r = lineResume.resume(id, body); if (r && r.done) r.done.catch(e => failNote('work.decide.done', e)); return r; },
+    ownerSpoke: () => {
+      const source = o.ownerDirective === true ? 'interactive-owner' : (o.channelSender === true && o.channelSenderOwner === true ? 'channel-owner' : '');
+      if (!source) return { ok: false, why: o.channelSender === true ? 'a channel message from someone who is not the paired owner' : 'this run was not started by the owner\'s own message' };
+      const origin = Object.assign({}, o, { internal, hostPowerWithheld: false, untrustedEntry: untrustedEntryRun, source,
+        handoff: !!o.lineHop || !!(Pipeline.isHandoff && Pipeline.isHandoff(TurnDirective.typedText(directive))) });
+      return TrustedLearning.eligible(origin) ? { ok: true } : { ok: false, why: 'this run is a worker, a line stage, a group, a recovery or outside content, not the owner\'s own message' };
+    },
+    ownerWords: () => latestUserText(messages),
+    turnKey: () => String(streamId || '') + '\0' + String(latestUserText(messages) || '')
   }).register(registry);
   // session.list/create/focus: the LEAD's session verbs, over the same station bridge dispatch's resolver
   // uses. Same 'orchestrator' capability gate as team.* — conferred on the lead run only, so a delegated
