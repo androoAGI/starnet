@@ -104,5 +104,22 @@ const SUPPLY_MSG = "StarNet's model supply is temporarily out; your credits are 
     A.ok(v.kind === 'call_timeout' && v.retryable === false && /time limit for one call/.test(v.userMessage) && /not sent again/.test(v.userMessage), 'the Commander reads it plainly: ' + v.userMessage);
     A.eq(NodeFriendly.friendlyError('provider stream error: call_timeout').kind, 'call_timeout', 'the relay\'s bare code reads the same');
   }
+  // ---- 4. #182: too many calls open at once on the account (429 `too_many_inflight`): StarNet's own limit, retried, in its words ---
+  {
+    const INF = 'Too many StarNet calls in progress for this account (at most 8 at once). Retrying shortly will work.';
+    const r = relay(() => new Response(JSON.stringify({ error: { message: INF, type: 'rate_limit', code: 'too_many_inflight' } }),
+      { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '0' } }));
+    const err = await drain(makeOpenAICompatibleProvider({ fetch: r.fetch, key: 'fixture-only', baseUrl: BASE }), { model: 'm', messages: [{ role: 'user', content: 'hi' }] });
+    A.ok(r.bodies.length >= 2, 'the in-flight refusal is retried with backoff (' + r.bodies.length + ' calls before the loop takes over)');
+    A.ok(!!err && err.transient === true, 'and stays transient for the loop\'s own ladder');
+    const cls = classifyApiError(err);
+    A.eq([cls.reason, cls.retryable, cls.shouldFallback], ['rate_limit', true, false], 'still a rate limit to every consumer (retry policy, fallback, outcome code)');
+    const SAID = 'Too many StarNet calls are running on your account at once (limit 8) — they free up as current calls finish; try again in a moment.';
+    A.ok(cls.message.indexOf(SAID) === 0, 'the run error (COMMS, the CLI, the log) says StarNet\'s own limit: ' + cls.message);
+    for (const [label, args] of [['run error, coded', [cls.message, null, { code: cls.reason }]], ['words', [err.message]], ['error', [err]]]) {
+      const v = NodeFriendly.friendlyError(...args);
+      A.ok(v.userMessage === SAID && v.kind === 'rate_limit' && v.retryable === true, 'the Commander reads StarNet\'s limit, never the provider (' + label + '): ' + v.userMessage);
+    }
+  }
   A.report('credits-route-1108');
 })().catch(error => { A.ok(false, error.stack); A.report('credits-route-1108'); });
