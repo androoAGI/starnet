@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
 const SOURCE_DIR = path.join(ROOT, 'frontend', 'assets', 'furniture');
-const OUT_DIR = path.join(ROOT, 'docs', 'prop-sprite-review', 'three-webgl');
+const OUT_DIR = path.join(ROOT, 'art', 'prop-sprite-review', 'three-webgl');
 const VARIANT_DIR = path.join(OUT_DIR, 'variants');
 const TEMPLATE_DIR = path.join(OUT_DIR, 'templates');
 const THREE_URL = 'https://unpkg.com/three@0.165.0/build/three.module.js';

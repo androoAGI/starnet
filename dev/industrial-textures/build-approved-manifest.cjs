@@ -8,7 +8,7 @@ const screenAmbient=new Set('tv ticker chartwall commswall gigs_thumbwall crt_pi
 // Measured station cadet is 21.57 world pixels tall. Seats need human-scale
 // backs and cushions, while consoles/cabinets may legitimately rise above it.
 const heightCaps={couch:23,industrial_bench:17,chair:22,dinerchair:21,booth:24,podchair:26,beanbag:14,recliner:23,recliner_r:23,lowtable:18,glasstable:18,loungetable:18,sidetable:18,dinertable:24,longtable:24};
-const surfaces=JSON.parse(fs.readFileSync('docs/station-remaster/approved-sheet/utility/surface-points.json')).props;
+const surfaces=JSON.parse(fs.readFileSync('art/station-remaster/approved-sheet/utility/surface-points.json')).props;
 (async()=>{
  const props={};
  for(const [id,p]of Object.entries(structure.props)){

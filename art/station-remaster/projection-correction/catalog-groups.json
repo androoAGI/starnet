@@ -1,0 +1,116 @@
+{
+  "groups": [
+    {
+      "name": "utility",
+      "file": "art/station-remaster/catalog-utility/integration.json"
+    },
+    {
+      "name": "storage",
+      "file": "art/station-remaster/catalog-storage/integration.json"
+    },
+    {
+      "name": "machinery",
+      "file": "art/station-remaster/catalog-machinery/integration.json"
+    },
+    {
+      "name": "crew",
+      "file": "art/station-remaster/catalog-crew/exports.json"
+    },
+    {
+      "name": "tables",
+      "file": "art/station-remaster/catalog-tables/integration.json"
+    },
+    {
+      "name": "glass-depth",
+      "file": "art/station-remaster/catalog-glass-fix/integration.json"
+    },
+    {
+      "name": "crew-facings",
+      "file": "art/station-remaster/catalog-crew-facings/exports.json"
+    },
+    {
+      "name": "command",
+      "file": "art/station-remaster/catalog-command/integration.json"
+    },
+    {
+      "name": "floor",
+      "file": "art/station-remaster/catalog-floor/integration.json"
+    },
+    {
+      "name": "club",
+      "file": "art/station-remaster/catalog-crew-rest-1/exports.json"
+    },
+    {
+      "name": "workflow",
+      "file": "art/station-remaster/catalog-utility-rest-1/integration.json"
+    },
+    {
+      "name": "craft-publishing",
+      "file": "art/station-remaster/catalog-utility-rest-2/integration.json"
+    },
+    {
+      "name": "fitness",
+      "file": "art/station-remaster/catalog-crew-rest-2/exports.json"
+    },
+    {
+      "name": "comms-optics",
+      "file": "art/station-remaster/catalog-utility-rest-3/integration.json"
+    },
+    {
+      "name": "storage-carts",
+      "file": "art/station-remaster/catalog-storage-rest-1/integration.json"
+    },
+    {
+      "name": "cameras-work",
+      "file": "art/station-remaster/catalog-storage-rest-4/integration.json"
+    },
+    {
+      "name": "walls-displays",
+      "file": "art/station-remaster/catalog-storage-rest-2/integration.json"
+    },
+    {
+      "name": "accessories",
+      "file": "art/station-remaster/catalog-crew-rest-3/exports.json"
+    },
+    {
+      "file": "art/station-remaster/catalog-utility-rest-4/integration.json",
+      "name": "treasury-war"
+    },
+    {
+      "file": "art/station-remaster/catalog-storage-rest-3/integration.json",
+      "name": "archive-tech"
+    },
+    {
+      "file": "art/station-remaster/catalog-storage-rest-5/integration.json",
+      "name": "desk-facings"
+    },
+    {
+      "name": "plants-decor",
+      "file": "art/station-remaster/catalog-crew-rest-4/exports.json"
+    },
+    {
+      "name": "camera-audit",
+      "file": "art/station-remaster/camera-audit/integration.json"
+    },
+    {
+      "name": "sharpness-restoration",
+      "file": "art/station-remaster/sharpness-restoration/integration.json"
+    },
+    {
+      "name": "dispatch-polish",
+      "file": "art/station-remaster/dispatch-polish/integration.json"
+    },
+    {
+      "name": "tactical-table-polish",
+      "file": "art/station-remaster/tactical-table-polish/integration.json"
+    },
+    {
+      "name": "capability-refresh",
+      "file": "art/station-remaster/capability-refresh/integration.json"
+    },
+    {
+      "name": "capability-v2",
+      "file": "art/station-remaster/capability-v2/integration.json"
+    }
+  ]
+}

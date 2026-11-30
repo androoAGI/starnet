@@ -2,7 +2,7 @@
 
 Updated 2026-09-28: the guide now serves every **work preset** (Software Studio, Research Station, Creative
 Studio, Operations Station, Cozy Workshop), not only Creative Studio. See
-[DEFAULT-STATIONS.md](station-remaster/DEFAULT-STATIONS.md) for the catalog.
+[DEFAULT-STATIONS.md](../art/station-remaster/DEFAULT-STATIONS.md) for the catalog.
 
 - **When it opens:** right after a work preset is applied; from WORK › WORKFLOWS while any step of the guided line has
   nobody working it (once staffed, WORKFLOWS opens the Workflow panel as before); and from Build Mode → Presets →
