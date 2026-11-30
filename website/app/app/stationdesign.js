@@ -248,10 +248,10 @@
   const FAMILY_OF = id => FAMILY[id] || 'work';
   const DRESS = {
     living: { lamp: 'brass_floorlamp', pocket: ['tallplant', 'sidetable', 'plant'], wall: ['bookshelf', 'plant', 'sidetable'], sides: ['bookshelf', 'tallplant', 'sidetable'], tops: ['mug', 'bookstack', 'desklamp', 'radio', 'figurine'] },
-    work: { pocket: ['monitor_stand', 'tallplant', 'sidetable', 'rackV'], wall: ['monitor_stand', 'industrial_drawerbank', 'plant'], sides: ['monitor_stand', 'industrial_drawerbank', 'tallplant'], tops: ['desk_monitor', 'mug', 'desklamp', 'bookstack'], pair: ['floor_grate', 'industrial_floorvent'], front: 'floor_grille' },
-    heavy: { pocket: ['tool_chest', 'gas_cylinders', 'cable_reel', 'boxes', 'crate'], wall: ['parts_shelf', 'gas_cylinders', 'industrial_locker', 'cable_reel'], sides: ['parts_shelf', 'gas_cylinders', 'cable_reel', 'tool_chest'], tops: ['toolbox', 'mug', 'desk_monitor'], pair: ['floor_hatch', 'floor_grate', 'hazardpad'], front: 'floor_grille' },
+    work: { lamp: 'deck_light', pocket: ['monitor_stand', 'tallplant', 'sidetable', 'rackV'], wall: ['monitor_stand', 'industrial_drawerbank', 'plant'], sides: ['monitor_stand', 'industrial_drawerbank', 'tallplant'], tops: ['desk_monitor', 'mug', 'desklamp', 'bookstack'], pair: ['floor_grate', 'industrial_floorvent'], front: 'floor_grille' },
+    heavy: { lamp: 'deck_light', pocket: ['tool_chest', 'gas_cylinders', 'cable_reel', 'boxes', 'crate'], wall: ['parts_shelf', 'gas_cylinders', 'industrial_locker', 'cable_reel'], sides: ['parts_shelf', 'gas_cylinders', 'cable_reel', 'tool_chest'], tops: ['toolbox', 'mug', 'desk_monitor'], pair: ['floor_hatch', 'floor_grate', 'hazardpad'], front: 'floor_grille' },
     play: { lamp: 'brass_floorlamp', pocket: ['speaker', 'tallplant', 'sidetable'], wall: ['speaker', 'plant', 'gachapon'], sides: ['speaker', 'tallplant', 'sidetable'], tops: ['mug', 'figurine', 'radio'] },
-    green: { pocket: ['grow_tower', 'tallplant', 'monstera', 'plant'], wall: ['grow_tower', 'industrial_planter', 'monstera'], sides: ['grow_tower', 'industrial_planter', 'monstera'], tops: ['plant', 'mug', 'toolbox'], front: 'floor_grille' },
+    green: { lamp: 'deck_light', pocket: ['grow_tower', 'tallplant', 'monstera', 'plant'], wall: ['grow_tower', 'industrial_planter', 'monstera'], sides: ['grow_tower', 'industrial_planter', 'monstera'], tops: ['plant', 'mug', 'toolbox'], front: 'floor_grille' },
   };
   const DRESS_STYLE = {
     lab: { pocket: ['monitor_stand', 'gas_cylinders', 'research_samplecart', 'terrarium', 'specimen_shelf'], wall: ['specimen_shelf', 'monitor_stand', 'incubator'], sides: ['specimen_shelf', 'monitor_stand', 'gas_cylinders'], tops: ['desk_monitor', 'vial_rack', 'microscope', 'mug'], decal: 'decal_medcross' },
@@ -861,7 +861,7 @@
     const emit = S.EMIT || {};
     const lights = () => { const out = []; for (const p of c.placed) if (emit[p.t]) out.push({ x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2 }); for (const p of c.existing || []) if (emit[p.t]) out.push({ x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2 }); return out; };
     // (a style may name its own lamp: his target den and library light their corners with a brass arc lamp, warm, where the
-    // deck's own floor light glows cold cyan, 2026-11-30)
+    // deck's own floor light glows cold cyan; his working rooms and garden with an amber deck light, 2026-11-30)
     const lampId = dress.lamp && S.spec(dress.lamp) ? dress.lamp : 'arc_floorlight';
     const lampSp = S.spec(lampId), lamps = Math.max(2, Math.round(area / 55));
     // (2026-11-22: in PAIRS, mirrored across the room. One at a time, each in the darkest spot left, they landed anywhere: beside one
