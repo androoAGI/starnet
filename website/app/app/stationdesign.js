@@ -187,7 +187,7 @@
   const RECIPES = {
     lounge: { back: { under: ['media_cabinet'], underTwin: ['aquarium_cabinet'] }, hero: ['sofa_set', 'snug_sofa'], fill: ['reading_pair', 'galley_wall', 'glass_bench', 'booth_pair', 'music_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'ember', density: 0.3 },
     cozy: { back: { motif: ['wood_stove'], under: ['reading_shelf'] }, hero: ['cozy_hearth', 'snug_sofa', 'reading_pair'], fill: ['reading_pair', 'rest_corner', 'pet_corner', 'beanbag_pit', 'coffee_point', 'easel_corner'], accent: 'amber', density: 0.32 },
-    games: { back: { motif: ['grand_jukebox', 'arcade_racer', 'pinball_planet', 'arcade_rocket'], run: 2, wall: [], tight: true }, hero: ['billiard_hall', 'pool_table', 'card_table'], fill: ['card_table', 'spectators', 'beanbag_pit', 'music_corner'], accent: 'ember', density: 0.32 },
+    games: { back: { centre: ['wall_sconce', 'viewport', 'wall_sconce'], motif: ['grand_jukebox', 'arcade_racer', 'pinball_planet', 'arcade_rocket'], run: 2, wall: [], tight: true }, hero: ['billiard_hall', 'pool_table', 'card_table'], fill: ['card_table', 'spectators', 'beanbag_pit', 'music_corner'], accent: 'ember', density: 0.32 },
     library: { back: { motif: ['archive_shelf'], under: ['card_catalogue'], tight: true }, hero: ['study_hall', 'study_table', 'reading_pair'], fill: ['reading_pair', 'telescope_nook', 'archive_table', 'easel_corner', 'display_case'], accent: 'ember', density: 0.28 },
     quarters: { back: { centre: ['slim_locker', 'washstand', 'slim_locker'], under: ['drawer_counter'], tight: true }, hero: ['quarters_commons', 'cafe_four', 'rest_corner', 'beanbag_pit'], fill: ['cot_row', 'bunk_bay', 'wash_bay', 'cryo_row', 'pet_corner', 'music_corner', 'glass_bench', 'rest_corner'], accent: 'moss', density: 0.28 },
     garden: { back: { centre: ['pump_cabinet'], under: ['lettuce_trough'], tight: true }, hero: ['citrus_court', 'tree_court', 'koi_court', 'grove'], fill: ['hydro_rows', 'plant_bed', 'potting_bench', 'grove', 'easel_corner'], accent: 'meadow', density: 0.3 },
@@ -256,7 +256,8 @@
   const DRESS_STYLE = {
     lab: { pocket: ['monitor_stand', 'gas_cylinders', 'research_samplecart', 'terrarium', 'specimen_shelf'], wall: ['specimen_shelf', 'monitor_stand', 'incubator'], sides: ['specimen_shelf', 'monitor_stand', 'gas_cylinders'], tops: ['desk_monitor', 'vial_rack', 'microscope', 'mug'], decal: 'decal_medcross' },
     workshop: { decal: 'decal_gear' },
-    storage: { decal: 'decal_arrow' },
+    // (his target stores keep grates beside the packing bench: a hatch's black square read as a hole in the deck, 2026-11-30)
+    storage: { decal: 'decal_arrow', pair: ['floor_grate'] },
     comms: { pocket: ['monitor_stand', 'control_pedestal', 'rackV', 'tallplant'], wall: ['monitor_stand', 'rackV', 'control_pedestal'], sides: ['monitor_stand', 'control_pedestal', 'rackV'], decal: 'decal_power' },
     gym: { pocket: ['dumbbell_rack', 'tallplant', 'sidetable'], wall: ['dumbbell_rack', 'plant', 'industrial_locker'], sides: ['dumbbell_rack', 'tallplant', 'industrial_locker'], tops: ['mug', 'radio'], pair: ['floor_grate'], decal: 'decal_arrow' },
     bridge: { decal: 'decal_arrow' },
