@@ -10577,7 +10577,10 @@ const Chat = (() => {
     const src = activeWs;
     const title = String(args || '').trim() || (Workstreams.titleOf(src) + ' branch');
     const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat' });   // a branch inherits the SOURCE stream's kind
-    ws.history = (src.history || []).map(m => Object.assign({}, m));
+    // a copied row keeps naming the stream it was written in: a row with a rowId but no streamId would read as one of the BRANCH's own
+    // rows, so the open would ask the station to vouch for it there, the station could not (503 TRANSCRIPT_UNVOUCHED), and every send
+    // would be held (test/branch-stream-stamp.test.js). A row that names its stream already is copied untouched.
+    ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }) : Object.assign({}, m));
     ws.lane = 'todo';
     load(ws); refreshWorkflowViews();
     localLine('Branched from ' + streamLabel(src) + '.');
