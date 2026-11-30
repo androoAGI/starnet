@@ -320,6 +320,7 @@ test/starnet-run-id-header.e2e.test.js
 test/model-tiers.http.test.js
 test/remote.e2e.test.js
 test/remote.relay.e2e.test.js
+test/remote-desk-live.e2e.test.js
 test/subscription-stacking.e2e.test.js
 test/subscription-stacking-oauth.e2e.test.js
 test/signin-account-states.e2e.test.js

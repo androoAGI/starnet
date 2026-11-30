@@ -14839,6 +14839,16 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
     return { ok: true, enabled: !!enabled };
   }
 });
+/* A DESK RUN STREAMS TO THE PHONES TOO (#205: a reply was live on only the device that started it). handleRun hands each
+   conversation run's own events here; remote/run-frames.js makes the frames a phone already reads for its own runs. Straight
+   to the sessions' broadcast, never remoteBroadcast: that one pushes a notification on every run.ended, and a phone must not
+   buzz for a reply the Commander is reading at the desk. Only a conversation the phone's thread list shows (remoteHost.seesStream),
+   decided once the run confirms it started and only while a phone is listening. */
+const remoteDeskMirror = require('./remote/run-frames.js').makeDeskMirror({
+  broadcast: (evt) => remoteSessions.broadcast(evt),
+  listening: () => remoteDevices.enabled() && remoteSessions.list().some(s => s.sink),
+  sees: (streamId) => remoteHost.seesStream(streamId)
+});
 // A paired device with a microphone and a speaker (the AIPI-Lite companion): its Opus frames are wrapped as Ogg and
 // go through the SAME decoder + STT chain Telegram voice notes use; replies are spoken in the station's own voice.
 const remoteVoice = require('./remote/voice.js').makeRemoteVoice({
@@ -24654,12 +24664,18 @@ async function handleRun(req, res) {
   // if a tool ever echoes one back); makeEmitter validates against the frozen registry first.
   // leadStarted/leadEnded: did THIS run's lifecycle reach the page? A throw out of runOnce must still end it (catch below).
   let leadStarted = false, leadEnded = false;
+  // #205: a conversation run streams to the paired phones too (remoteDeskMirror), from the same redacted lines the page gets.
+  // Never the page's self-talk (retitle, goal judge…): an internal run is not a reply anyone reads.
+  const phoneWatch = (!internal && streamId) ? remoteDeskMirror.watch({ runId, agentId, streamId }) : null;
   const bus = { emit: (name, payload) => {
     if (payload && payload.runId === runId) { if (name === 'agent.run.start') leadStarted = true; else if (name === 'agent.run.end') leadEnded = true; }
+    let line;
     try {
-      if (sink) sink.write(name, redact(payload));
-      else res.write(JSON.stringify({ name, payload: redact(payload) }) + '\n');
+      line = redact(payload);
+      if (sink) sink.write(name, line);
+      else res.write(JSON.stringify({ name, payload: line }) + '\n');
     } catch (_) {}
+    if (phoneWatch && line !== undefined) { try { phoneWatch.emit(name, line); } catch (e) { failNote('run.phoneMirror', e); } }
   } };
   const emit = wrapEmitDiag(makeEmitter(bus, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
 
@@ -24969,6 +24985,7 @@ async function handleRun(req, res) {
     const ps = pendingSummonByRun.get(runId);   // settle any summon request still open → null (no agent created)
     if (ps) { for (const f of ps.values()) { try { f(null); } catch (_) {} } pendingSummonByRun.delete(runId); }
     kaOff();
+    if (phoneWatch) { try { phoneWatch.end({ aborted: ac.signal.aborted }); } catch (e) { failNote('run.phoneMirror.end', e); } }   // #205: the phones' copy of this run ends with it (no push)
     if (sink) sink.end();   // the run's last line on the page's stream (a page that left already took it off)
     else { try { res.end(); } catch (_) {} }
   }
