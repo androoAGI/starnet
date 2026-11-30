@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "e035379dbed3f403b204433fccec6fc1716e490c",
+    "sourceCommit": "b5cec1ec374a53c3d629b745ee3e5c71fd5584d9",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 115298,
-        "sha256": "42d1ebcb232df319122b6166732b13abb6384272ea57d461bce2c4caa30064bf"
+        "bytes": 115501,
+        "sha256": "713fe1b8ae1bfa8aa90ef1e08377a74698882bf007ca6d352e1505a2524a7883"
       },
       {
         "path": "frontend/app/stationquests.js",
