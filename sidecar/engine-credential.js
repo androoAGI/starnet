@@ -79,17 +79,21 @@ function keyCharProblem(v) {
 }
 
 /* normalizeInput(input) -> { ok, record|null, error } — the page's config for one provider, cleaned. */
-function normalizeInput(input) {
+// opts.stored: a record read back from the station's own file. It loads exactly as it did before wake-key-guard: the
+// character refusal is for a NEW key only, so a key saved by an older build is never silently dropped (with its base URL)
+// on load; its calls keep saying what they said, and the next save of that provider is refused by name.
+function normalizeInput(input, opts) {
   const o = (input && typeof input === 'object') ? input : {};
+  const fresh = !(opts && opts.stored);
   const key = cleanKey(o.key);
   if (key.length > MAX_KEY) return { ok: false, error: 'that key is too long to be a provider key' };
-  if (keyCharProblem(key)) return { ok: false, error: keyCharProblem(key) };
+  if (fresh && keyCharProblem(key)) return { ok: false, error: keyCharProblem(key) };
   const pool = [];
   for (const raw of (Array.isArray(o.keyPool) ? o.keyPool : [])) {
     const k = cleanKey(raw);
     if (!k || pool.indexOf(k) >= 0) continue;
     if (k.length > MAX_KEY) return { ok: false, error: 'a spare key is too long to be a provider key' };
-    if (keyCharProblem(k)) return { ok: false, error: 'A spare key: ' + keyCharProblem(k) };
+    if (fresh && keyCharProblem(k)) return { ok: false, error: 'A spare key: ' + keyCharProblem(k) };
     pool.push(k);
     if (pool.length >= MAX_POOL) break;
   }
@@ -116,7 +120,7 @@ function readProviders(raw) {
   for (const id of Object.keys(src)) {
     const s = src[id];
     if (!ID_RE.test(id) || !s || typeof s !== 'object' || Array.isArray(s)) continue;
-    const n = normalizeInput(s);
+    const n = normalizeInput(s, { stored: true });
     if (!n.ok) continue;
     const rev = REV_RE.test(String(s.rev || '')) ? String(s.rev) : '0';
     if (n.record) out[id] = Object.assign(n.record, { rev });

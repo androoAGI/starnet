@@ -474,6 +474,12 @@ A.ok(NR.bindingPhrase('no-provider').indexOf(EC.UNATTENDED_REMEDY) >= 0, 'nightr
     const pool = C.normalizeInput({ key: 'sk-good', keyPool: ['sk-sp”are'] });
     A.ok(!pool.ok && /^A spare key: This key contains ” \(U\+201D\) at position 6/.test(String(pool.error)), 'a spare key too: ' + pool.error);
     A.eq(C.normalizeInput({ key: 'sk-ant-api03-good' }).record, { key: 'sk-ant-api03-good' }, 'an ASCII key is stored as before');
+    // a key an OLDER build already saved is never dropped on load (its base URL with it): only a new save is refused
+    const old = C.makeEngineKeys({ load: () => ({ version: 1, providers: { custom: { key: 'sk-x—y', baseUrl: 'http://127.0.0.1:1234/v1', rev: 'r1' } } }), persist: () => true });
+    const kept = old.get('custom');
+    A.ok(!!kept && kept.key === 'sk-x—y' && kept.baseUrl === 'http://127.0.0.1:1234/v1', 'a stored record with such a key still loads, base URL included: ' + JSON.stringify(kept));
+    const resaved = old.put('custom', { key: 'sk-x—y', baseUrl: 'http://127.0.0.1:1234/v1' });
+    A.ok(!resaved.ok && resaved.invalid && /^This key contains — \(U\+2014\)/.test(String(resaved.error)), 'a new save of it is refused by name: ' + JSON.stringify(resaved));
   }
 }
 
