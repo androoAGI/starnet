@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3417dcf00f5400a7336fbcc57f6f1975433c27a6",
+    "sourceCommit": "f90717d67ee3a283606bcf3073fcd7ece8dbc13f",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 531914,
-        "sha256": "c848e99930952a9aec3cb44cee2e576a054ad99c73888ad29683e4ae97252157"
+        "bytes": 532723,
+        "sha256": "d361a007422b1754c2438c91f2739fffa7ef95d37be4bf4c7f3dbeb415688897"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -303,8 +303,8 @@
       },
       {
         "path": "frontend/app/backup.js",
-        "bytes": 28406,
-        "sha256": "5659ad766acf19a9fb8685702765d62a0cfcf1b5cd3a386aa49bf223ac4c85fb"
+        "bytes": 34293,
+        "sha256": "ebbc0edf4e3fc770a0baa064ab910eec43efd0a81ffb79d016400530634d8203"
       },
       {
         "path": "frontend/app/battlepass.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 975029,
-        "sha256": "a993ee4fd018b50296821ef8598fa9d4972b11ef0edc723979edafe6dab4cb5c"
+        "bytes": 975505,
+        "sha256": "1dd2d880cbb0355004ba34e1176539827987c02a46ea9401f95868cd58ab064c"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 122505,
-        "sha256": "885035ceecfca378a6a4241a3f92e08af99b58843a6f9b424284aefdd1584511"
+        "bytes": 123682,
+        "sha256": "3dd8a34943e0af07a23fa9127bb35a4e3016b50d6caa4c5493981744f35c9dcd"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -583,8 +583,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 171726,
-        "sha256": "6b4029dcb72ac7f659c616086cdffd34be1d59b1e4f4759b8254b488b9f42afa"
+        "bytes": 173195,
+        "sha256": "a5cac8159886b9fc61cd6081548ab9ded31efee2f001832bad6ec3c5bb27612e"
       },
       {
         "path": "frontend/app/hint.js",
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 8272,
-        "sha256": "09e7caa848e8796312f1d752a917775edada0f0acf891b526480631c82de7d3a"
+        "bytes": 9515,
+        "sha256": "00f1672f3bbd3b50d93c11284471d562e760846944aa6a826e7de9a98bfc0ef4"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1045226,
-        "sha256": "241518b47e26a2d68d321e6d810d9b17f2edfeeb94024d9fac2f51bb53e78986"
+        "bytes": 1045520,
+        "sha256": "d14b859466d16544ec2c76f71bd790c4dbb04d04ac6fce5aa6e08f57b07d8e20"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1458,8 +1458,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 165622,
-        "sha256": "e5528a4d0872300e91571b499f67ea82c9323072f36a90d3c17b73c120d23f6b"
+        "bytes": 169048,
+        "sha256": "521db375a8c853c28562ea0cc8a196df56b1b8add1ffc32dff811049b03f3db2"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -1633,8 +1633,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 440591,
-        "sha256": "f5649312e9f7ee0002f6150977b45a365342c562223f10af812408ce9dfff024"
+        "bytes": 440816,
+        "sha256": "eb0c03414aab2bc74db700796ec23ad6cc18962a80312c45fabd411a9f76b030"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1748,8 +1748,8 @@
       },
       {
         "path": "frontend/css/overseer-setup.css",
-        "bytes": 24705,
-        "sha256": "41cd40182fdbb7083a6e93d6e21fbca2622f5bfd9b6e6d7302c16d4c378865a4"
+        "bytes": 25048,
+        "sha256": "f44f681b1303460633f63556f2428ebf51d90567460cc6bfb2b2d7a758cd221b"
       },
       {
         "path": "frontend/css/panelchrome.css",
