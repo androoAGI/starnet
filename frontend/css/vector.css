@@ -3306,7 +3306,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-boot .boot-veil {
   animation: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 8px), linear-gradient(180deg, #010203 0, #05070a 100%);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-boot :is(.boot-mark, .boot-bar) { --boot-ink: var(--vx-node); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-boot :is(.boot-mark, .boot-bar) { color: var(--vx-node); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-splash :is(#sp-stars, .sp-nebula) { clip-path: inset(10px round 16px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-splash #sp-stars { background: linear-gradient(180deg, #010203 0, #05070a 100%); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-splash :is(.sp-floor, .cc-bracket) { display: none; }

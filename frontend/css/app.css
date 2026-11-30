@@ -10,17 +10,18 @@
    real screen. Solid ink so there's never a flash of the wrong screen (the old #screen-connect .active
    bug); reuses the phosphor vars so it matches whatever theme is about to load. */
 #screen-boot { background: radial-gradient(ellipse 46% 30% at 50% 46%, rgba(var(--ph-rgb), .07), transparent 72%), var(--ink); align-items: center; justify-content: center; }
-/* the real STARNET mark (the traced wordmark, masked so it takes the theme ink), a hairline sweep, one status line.
+/* the real STARNET mark (the traced wordmark, masked so it takes the theme ink: `color`, painted as currentColor), a hairline sweep, one status line.
    The glow sits on the wrapper: a mask clips its own element's filter, so the shadow rides the masked ::before. */
-.boot-veil { --boot-ink: var(--ph-bright); display: flex; flex-direction: column; align-items: center; text-align: center; animation: boot-in .4s ease-out .15s both; }
+.boot-veil { display: flex; flex-direction: column; align-items: center; text-align: center; animation: boot-in .4s ease-out .15s both; }
+.boot-mark, .boot-bar { color: var(--ph-bright); }
 .boot-mark { width: min(62vw, 460px); aspect-ratio: 946 / 160; filter: drop-shadow(0 0 16px rgba(var(--ph-rgb), .34)); }
 .boot-mark::before {
-  content: ''; display: block; width: 100%; height: 100%; background: var(--boot-ink);
+  content: ''; display: block; width: 100%; height: 100%; background: currentColor;
   -webkit-mask: url(../assets/brand/starnet-wordmark.svg) center / contain no-repeat;
           mask: url(../assets/brand/starnet-wordmark.svg) center / contain no-repeat;
 }
 .boot-bar { position: relative; overflow: hidden; width: min(44vw, 240px); height: 2px; margin-top: 36px; border-radius: 2px; background: rgba(var(--ph-rgb), .16); }
-.boot-bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 34%; border-radius: inherit; background: var(--boot-ink); animation: boot-sweep 1.7s steps(40) infinite; }
+.boot-bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 34%; border-radius: inherit; background: currentColor; animation: boot-sweep 1.7s steps(40) infinite; }
 .boot-line { color: var(--ph-dim); font-size: 16px; letter-spacing: 4px; text-transform: uppercase; margin-top: 16px; }
 @keyframes boot-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
