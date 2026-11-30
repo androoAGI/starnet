@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3b793e0ab9c11d818968ff95bc492dccf92e8c64",
+    "sourceCommit": "9a1726e0aa12225a6cf2ca2c6493f64a1133d3c3",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 529855,
-        "sha256": "5f26acf338e8ed9d77e13cbeefcd54410bfa61e50032ebbcd7749a271f392a00"
+        "bytes": 530249,
+        "sha256": "7c0be84923d03c455695f84e553df44e51bbb9bebe6e01c63afe40269434f03e"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -383,8 +383,8 @@
       },
       {
         "path": "frontend/app/codexsignin.js",
-        "bytes": 17062,
-        "sha256": "903649b883a9dfb0b9d283cb258fba35cc8d0e3b99a7f883548c8bbb2e4f5a29"
+        "bytes": 18792,
+        "sha256": "7b09130dac0965a1daa28770e1e5889c52e7f45986daa25b2d2da22bf5e8ba14"
       },
       {
         "path": "frontend/app/communitymaps.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1045226,
-        "sha256": "241518b47e26a2d68d321e6d810d9b17f2edfeeb94024d9fac2f51bb53e78986"
+        "bytes": 1045706,
+        "sha256": "4dff9eda558ba1e7c3371282412e4f955766e23ed2f6add1cbd895ef735ad6b1"
       },
       {
         "path": "frontend/app/steadyview.js",
