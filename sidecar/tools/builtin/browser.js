@@ -2161,10 +2161,115 @@
       }
       return 'clicked';
     }
-    async function type(node, text) {
+    /* CLEAR + READ-BACK (2026-11-30: a customer on Windows 0.15.4, and GH #189's TikTok caption editor). type() inserts
+       at the caret its focusing click left, so 'new' into a field holding 'old' became 'oldnew' and the call still said
+       "typed" — the agent could neither replace a prefilled field nor see that it had not. `clear` selects the focused
+       field's whole content (select() for an input/textarea, a range over a contenteditable's editing host) so the
+       insert REPLACES it; an empty replacement deletes the selection with one Backspace. Every type then reads the
+       settled field back. Deep focus is followed through open shadow roots and same-origin frames; a cross-origin
+       frame is asked through its own adopted session. A disabled field takes no focus, so the click point names it. */
+    function fieldExpr(mode, pt) {
+      return `(() => {
+        const field = (el) => {
+          if (!el || el.nodeType !== 1) return null;
+          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el;
+          if (!el.isContentEditable) return null;
+          let h = el; while (h.parentElement && h.parentElement.isContentEditable) h = h.parentElement;
+          return h;
+        };
+        let el = document.activeElement, cross = false;
+        for (let i = 0; i < 12 && el; i++) {
+          if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
+          if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') break;
+          let d = null; try { d = el.contentDocument; } catch (e) { d = null; }
+          if (!d) { cross = true; el = null; break; }
+          el = d.activeElement;
+        }
+        let f = field(el);
+        const focused = !!f, pt = ${JSON.stringify(pt || null)};
+        if (!f && pt && !cross) {
+          let doc = document, x = pt.x, y = pt.y, hit = null;
+          for (let i = 0; i < 12; i++) {
+            hit = doc.elementFromPoint(x, y);
+            for (let j = 0; j < 8 && hit && hit.shadowRoot; j++) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; }
+            if (!hit || (hit.tagName !== 'IFRAME' && hit.tagName !== 'FRAME')) break;
+            let d = null; try { d = hit.contentDocument; } catch (e) { d = null; }
+            if (!d) break;
+            const r = hit.getBoundingClientRect(); x -= r.left + hit.clientLeft; y -= r.top + hit.clientTop; doc = d;
+          }
+          f = field(hit) || (hit && hit.closest ? hit.closest('input,textarea') : null);
+        }
+        const out = { starnetField: 1, hasFocus: document.hasFocus(), cross, focused };
+        if (!f) return out;
+        const plain = f.tagName === 'INPUT' || f.tagName === 'TEXTAREA';
+        out.kind = plain ? f.tagName.toLowerCase() : 'editable';
+        out.disabled = plain && f.matches(':disabled');
+        out.readonly = plain && !!f.readOnly;
+        if (${JSON.stringify(mode)} === 'select' && focused && !out.disabled && !out.readonly) {
+          if (plain) f.select();
+          else {
+            const root = f.getRootNode(), sel = (root.getSelection && root.getSelection()) || f.ownerDocument.getSelection();
+            const r = f.ownerDocument.createRange(); r.selectNodeContents(f); sel.removeAllRanges(); sel.addRange(r);
+          }
+        }
+        const cps = Array.from(String(plain ? f.value : (f.innerText || '')));
+        out.length = cps.length;
+        if (plain && f.type === 'password') out.password = true;
+        else out.preview = cps.slice(0, 200).join('');
+        return out;
+      })()`;
+    }
+    // quiet (the read-back): any failure is "nothing to report"; otherwise a closed tab still fails the action
+    async function probeField(c, mode, pt, quiet) {
+      const ask = async (sid) => {
+        try {
+          const r = await c.send('Runtime.evaluate', { expression: fieldExpr(mode, sid === undefined ? pt : null), returnByValue: true }, sid, 5000);
+          const v = r && !r.exceptionDetails && r.result && r.result.value;
+          return v && v.starnetField === 1 ? v : null;
+        } catch (e) {
+          if (!quiet && e && (e.code === 'REF_TAB_CLOSED' || e.code === 'TARGET_DETACHED')) throw e;
+          return null;
+        }
+      };
+      const top = await ask(undefined);
+      // out-of-process frames belong to the ORIGINAL tab only (see collectNodes)
+      if (!top || !top.cross || (activeSession && activeSession !== openerSession)) return top;
+      for (const [sid] of frameSessions) {
+        const f = await ask(sid);
+        if (f && f.focused && f.hasFocus) return f;
+      }
+      return top;
+    }
+    function fieldLine(f, verb) {
+      if (!f || !f.kind) return '';
+      const what = (f.kind === 'editable' ? 'the editor ' : 'the field ') + verb + ' ' + f.length + ' character' + (f.length === 1 ? '' : 's');
+      if (f.password) return what + ' (a password field: its value is not shown)';
+      return what + (f.length > 200 ? ', the first 200 of them: ' : ': ')
+        + fenceExternal(JSON.stringify(f.preview), 'field value read back from the controlled browser');
+    }
+    async function type(node, text, opts) {
+      const clear = !!(opts && opts.clear);
       const c = await pinTab();
       await clickOn(c, node);   // the focusing click rides the SAME pin: one tab for the whole action
       const chars = Array.from(String(text || ''));
+      let said = 'typed';
+      if (clear) {
+        const f = await probeField(c, 'select', center(node));
+        if (f && f.kind && (f.disabled || f.readonly)) {
+          return 'not typed: the field is ' + (f.disabled ? 'disabled' : 'read-only') + ', so nothing was cleared or typed\n' + fieldLine(f, 'still holds');
+        }
+        if (!f || !f.kind || !f.focused) {
+          return 'not typed: clicking that ref did not put the cursor in a text field, so nothing was cleared or typed. '
+            + 'Take a fresh browser.snapshot and target the input itself.';
+        }
+        if (!chars.length) {
+          for (const step of ['rawKeyDown', 'keyUp']) {
+            await c.send('Input.dispatchKeyEvent', { type: step, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+            if (step === 'rawKeyDown') await inputPause(25, 70);
+          }
+        }
+        said = chars.length ? 'typed (replacing what the field held)' : 'typed: cleared the field';
+      }
       const paced = Math.min(chars.length, 40);
       let at = 0;
       try {
@@ -2180,7 +2285,8 @@
         throw e;
       }
       await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return 'typed';
+      const line = fieldLine(await probeField(c, 'read', null, true), 'now holds');
+      return line ? said + '\n' + line : said;
     }
     async function press(key) {
       const c = await pinTab();
@@ -3498,7 +3604,7 @@
       return (out && typeof out === 'object') ? Object.assign({}, out, { recovered: true }) : String(out) + note;
     }
     async function click(ref, opts) { const d = ensureDriver(); return actOnRef(ref, n => d.click(n, opts)); }
-    async function type(ref, text) { const d = ensureDriver(); return actOnRef(ref, n => d.type(n, text)); }
+    async function type(ref, text, opts) { const d = ensureDriver(); return actOnRef(ref, n => d.type(n, text, opts)); }
     async function press(key) { const d = ensureDriver(); requireReadTab('browser.press'); return d.press(key); }
     // A driver that predates one of these (an injected fake) says so plainly instead of throwing a
     // TypeError the agent cannot interpret.
@@ -4289,8 +4395,11 @@
           if (/opened a NEW tab/.test(content)) return { content, summary: 'clicked, opened a new tab', control: { revealTools: ['browser.tab_select', 'browser.tabs'] } };
           return { content, summary: /Download completed/.test(content) ? 'download completed' : 'clicked' };
         }),
-      exec('browser.type', 'Click/focus an element by ref from the latest browser.snapshot, then type text into it.', { type: 'object', required: ['ref', 'text'], properties: { ref: { type: 'string' }, text: { type: 'string' } } },
-        async a => ({ content: await session.type(a.ref, a.text), summary: 'typed' })),
+      exec('browser.type', 'Click/focus an element by ref from the latest browser.snapshot, then type text into it; clear:true empties the field first.', { type: 'object', required: ['ref', 'text'], properties: { ref: { type: 'string' }, text: { type: 'string' }, clear: { type: 'boolean' } } },
+        async a => {
+          const content = await session.type(a.ref, a.text, a.clear === true ? { clear: true } : undefined);
+          return { content, summary: /^not typed/.test(content) ? 'not typed' : 'typed' };
+        }),
       exec('browser.scroll', 'Scroll the page by x/y CSS pixels.', { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
         async a => ({ content: await session.scroll(a.x || 0, a.y || 0), summary: 'scrolled' }), false),
       exec('browser.hover', 'Move the pointer over an element by ref from the latest browser.snapshot. Menus, tooltips and disclosure widgets only render their real targets on hover — take a fresh snapshot afterwards to see what appeared.', { type: 'object', required: ['ref'], properties: { ref: { type: 'string' } } },
