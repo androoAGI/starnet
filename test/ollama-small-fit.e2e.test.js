@@ -98,7 +98,8 @@ async function captureRun(entry) {
 module.exports = { captureRun, MODELS };
 
 if (require.main === module) (async () => {
-  const rig = await captureRun();
+  // SMALL_FIT_ENTRY (a red run only): boot another build's sidecar/index.js, e.g. the public tag's, under the same assertions
+  const rig = await captureRun(process.env.SMALL_FIT_ENTRY || undefined);
   try {
     const names = b => (b.tools || []).map(t => t.function.name);
     const firstWithTools = list => list.find(c => Array.isArray(c.body.tools) && c.body.tools.length) || null;
