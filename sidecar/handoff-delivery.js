@@ -20,8 +20,8 @@
    real workspace.
 
    SAFETY: the destination folder is created inside the recipient's REAL workspace and re-proven after mkdir (a planted
-   link named handoff/ cannot carry the write out); an existing link at the destination is replaced, never followed;
-   bytes land in a temp file that is renamed over the destination. Bounded: MAX_FILES per delivery, MAX_FILE_BYTES per
+   link named handoff/ cannot carry the write out); an existing link at the destination is removed, never followed;
+   bytes are streamed into an exclusively created file and proven by sha256 (copyProven). Bounded: MAX_FILES per delivery, MAX_FILE_BYTES per
    file, MAX_TOTAL_BYTES per delivery. A file over a bound, or one that fails, is reported in `skipped` with why — never
    silently dropped — and keeps its read grant, so fs.read still reaches it.
 
@@ -54,6 +54,47 @@ async function sha256File(fsp, file) {
     }
   } finally { await fh.close(); }
   return h.digest('hex');
+}
+
+/* the copy: whatever is at dest goes first (a link is removed, never written through), then the bytes are streamed into an
+   EXCLUSIVELY created file through FileHandles (the persist lint's owned-protocol writer: no temp + rename, and nothing ever
+   holds a whole video in memory), fsynced, and read back. Proven twice: the bytes streamed and the bytes on disk both hash to
+   the source's sha256 taken before the copy (a source that changed mid-copy, or a short write, fails it). A failed copy is
+   removed. Nothing reads a hand-off copy before deliver() returns, so the copy needs no atomic rename to be safe. */
+async function copyProven(fsp, src, dest, sha256) {
+  for (let attempt = 0; ; attempt++) {
+    await fsp.rm(dest, { recursive: true, force: true });
+    let out;
+    try { out = await fsp.open(dest, 'wx'); }
+    catch (e) { if (e && e.code === 'EEXIST' && attempt < 2) continue; throw e; }   // another delivery raced us to the name
+    let ok = false;
+    try {
+      const h = crypto.createHash('sha256');
+      const inp = await fsp.open(src, 'r');
+      try {
+        const buf = Buffer.allocUnsafe(1024 * 1024);
+        for (;;) {
+          const { bytesRead } = await inp.read(buf, 0, buf.length, null);
+          if (!bytesRead) break;
+          h.update(buf.subarray(0, bytesRead));
+          let off = 0;
+          while (off < bytesRead) {
+            const { bytesWritten } = await out.write(buf, off, bytesRead - off);
+            if (!bytesWritten) throw new Error('the copy made no write progress');
+            off += bytesWritten;
+          }
+        }
+      } finally { await inp.close(); }
+      await out.sync();
+      if (h.digest('hex') !== sha256) throw new Error('the file changed while it was being handed');
+      ok = true;
+    } finally {
+      await out.close();
+      if (!ok) { try { await fsp.rm(dest, { force: true }); } catch (_) {} }
+    }
+    if (await sha256File(fsp, dest) !== sha256) { try { await fsp.rm(dest, { force: true }); } catch (_) {} throw new Error('the copy did not read back the same bytes'); }
+    return;
+  }
 }
 
 // create base/seg1/seg2/… refusing any segment that already exists as a link (or as a non-folder): -> the real final folder, or ''
@@ -118,16 +159,8 @@ async function deliver(o) {
       const destDirReal = await mkdirNoLinks(fsp, P, ownReal, [DIR, from].concat(tail.slice(0, -1)));
       if (!destDirReal || !inside(destDirReal, P.join(ownReal, DIR))) { out.skipped.push({ source, why: 'the hand-off folder is a link out of the workspace' }); continue; }
       const finalDest = P.join(destDirReal, tail[tail.length - 1]);
-      try { const l = await fsp.lstat(finalDest); if (l.isSymbolicLink() || !l.isFile()) await fsp.rm(finalDest, { recursive: true, force: true }); }
-      catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
       const sha256 = await sha256File(fsp, real);
-      const tmp = finalDest + '.handoff-' + crypto.randomBytes(4).toString('hex') + '.tmp';
-      try {
-        await fsp.copyFile(real, tmp);
-        const got = await sha256File(fsp, tmp);
-        if (got !== sha256) throw new Error('the copy did not read back the same bytes');
-        await fsp.rename(tmp, finalDest);
-      } catch (e) { try { await fsp.rm(tmp, { force: true }); } catch (_) {} throw e; }
+      await copyProven(fsp, real, finalDest, sha256);
       total += st.size;
       out.delivered.push({ from, source, local: finalDest, rel: [DIR, from].concat(tail).join('/'), bytes: st.size, sha256 });
     } catch (e) {
