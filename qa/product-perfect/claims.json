@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3b793e0ab9c11d818968ff95bc492dccf92e8c64",
+    "sourceCommit": "00eef78e38b278f268ae6aeae99754a6218a562f",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -1488,8 +1488,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 88966,
-        "sha256": "e65234bf99399cd7eb8333a48b78e5e408fbb75708f57415a7cddbe1b6a1426b"
+        "bytes": 92775,
+        "sha256": "fd99706bb0e652cfd5dec912cc8b50f509bb8ee3b9470c895b1ffa0f59b10614"
       },
       {
         "path": "frontend/app/windows/trophies.js",
