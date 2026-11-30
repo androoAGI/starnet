@@ -1542,6 +1542,7 @@ test/desk-merge-redaction.test.js
 test/session-reliability.e2e.test.js
 test/harness-placement.test.js
 test/github-device.test.js
+test/mcp.github-403-truth.test.js
 test/onboarding-refresh.test.js
 test/first-minutes-labels.test.js
 test/tutorial-platform-guide.test.js

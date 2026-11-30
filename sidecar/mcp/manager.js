@@ -387,6 +387,12 @@
         tokenProvider: Object.prototype.hasOwnProperty.call(cfg, 'tokenProvider')
           ? (typeof cfg.tokenProvider === 'function' ? cfg.tokenProvider : null)
           : (prev ? prev.tokenProvider : null),
+        // a HOST-authored note for a failed call (errorNote(toolName, args, readOnly) -> '' | text), appended OUTSIDE the
+        // untrusted fence by the tool def (translate.js) — e.g. GitHub's missing 'workflow' permission. Carried like
+        // tokenProvider: a reconfigure that does not name it keeps it.
+        errorNote: Object.prototype.hasOwnProperty.call(cfg, 'errorNote')
+          ? (typeof cfg.errorNote === 'function' ? cfg.errorNote : null)
+          : (prev ? prev.errorNote : null),
         state: 'down', detail: '', tools: [], client: null, transport: null, connecting: null, ts: clock.now(),
         reconnectAttempt: 0, reconnectTimer: null, _epoch: 0,
         cacheFingerprint: transportKind === 'stdio' ? String(fingerprintConfig({
@@ -597,8 +603,10 @@
     /* The http call path with auth truth. A 401 gets ONE forced-fresh-token reconnect + retry (the bearer may
        simply have expired mid-session — tokenProvider(true) refreshes on the server's word, not the local
        clock); a second 401 is a dead credential and flips the connector to the honest reauth state instead of
-       counting toward "unreachable". Non-401 failures keep the consecutive-failure net unchanged. */
+       counting toward "unreachable". A 403 (a reachable server's permission answer) never counts either; other
+       failures keep the consecutive-failure net unchanged. */
     const SESSION_404 = /^connector HTTP 404\b/;
+    const FORBIDDEN_403 = /^connector HTTP 403\b/;
     function toolStillPublished(c, toolName) {
       if (!(c.tools || []).some(t => t && t.name === toolName)) throw new Error('connector tool "' + toolName + '" is no longer published by the current server');
     }
@@ -663,6 +671,11 @@
         }
         // a caller's own cancel (the run was stopped) says nothing about the connector's health
         if (e && e.cancelled) throw e;
+        /* PERMISSION, NOT REACHABILITY (fix plan 0.15.5, GitHub connector). A 403 is the server ANSWERING: it is up
+           and refusing this one request (GitHub: a workflow file needs the 'workflow' permission). Counting it made
+           three refused writes read "connector unreachable" and dropped every tool. It neither counts nor resets the
+           net — 5xx and network failures accrue exactly as before. */
+        if (FORBIDDEN_403.test(msg)) throw e;
         if (CALL_FAIL_LIMIT > 0) {
           c._callFails = (c._callFails || 0) + 1;
           if (c._callFails >= CALL_FAIL_LIMIT && c.state === 'up') { onTransportDeath(c, c._epoch, 'connector unreachable (' + c._callFails + ' consecutive call failures)'); }
@@ -697,7 +710,7 @@
       if (!c || configIssue(c) || (c.state !== 'up' && c.state !== 'cached')) return [];
       const bound = (toolName, args, ctx) => call(c.id, toolName, args, ctx);   // ctx rides through for connector_required + the run's abort signal
       const defTimeoutMs = (c.timeoutMs || timeoutMs) + REGISTRY_SLACK_MS;
-      const defs = (c.tools || []).map(t => makeToolDef({ connectorId: c.id, label: c.label, mcpTool: t, call: bound, localProcess: c.transportKind === 'stdio', timeoutMs: defTimeoutMs }));
+      const defs = (c.tools || []).map(t => makeToolDef({ connectorId: c.id, label: c.label, mcpTool: t, call: bound, localProcess: c.transportKind === 'stdio', timeoutMs: defTimeoutMs, errorNote: c.errorNote || null }));
       /* The resources/prompts tools are projected ONLY for a server that actually publishes them, so a
          tools-only connector's catalogue is byte-identical to before — nobody pays schema bytes for a
          primitive their server does not serve. They ride the same projection as tools, which is why they

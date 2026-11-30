@@ -100,4 +100,33 @@ function createDeviceFlow({ fetchImpl, complete, snapshot, now, clientId = CLIEN
   function cancelAll() { for (const key of attempts.keys()) cancel(key); }
   return { start, poll, cancel, cancelAll };
 }
-module.exports = { createDeviceFlow, CLIENT_ID, TOKEN_ENDPOINT };
+/* WORKFLOW FILES (fix plan 0.15.5, GitHub connector). GitHub refuses any create/update/delete under .github/workflows/
+   unless the token carries the 'workflow' scope, and the sign-in above asks for `repo read:org` only — so reads work and
+   a workflow write comes back 403. This is StarNet's own note for a FAILED write call that targets such a path: definite
+   when the stored grant's scope is known (GitHub's token response `scope`, kept on the grant) and lacks 'workflow',
+   conditional when StarNet cannot see the token's scope (a pasted token), '' otherwise (another path, a read-only tool, or
+   a grant that has 'workflow'). Pure. */
+const WORKFLOW_PATH = /^\.github\/workflows\//;
+function workflowPaths(args) {
+  const a = args && typeof args === 'object' ? args : {};
+  const out = [];
+  if (typeof a.path === 'string') out.push(a.path);
+  if (Array.isArray(a.files)) for (const f of a.files) if (f && typeof f.path === 'string') out.push(f.path);
+  return out.map(p => p.replace(/^(\.\/|\/)+/, '')).filter(p => WORKFLOW_PATH.test(p));
+}
+function workflowScopeNote({ args, readOnly, scope } = {}) {
+  if (readOnly === true || !workflowPaths(args).length) return '';
+  // GitHub's scope names only ('repo', 'read:org', 'admin:repo_hook'): nothing else rides outside the fence
+  const granted = typeof scope === 'string' ? scope.split(/[ ,]+/).filter(s => /^[a-z][a-z0-9:_-]{0,39}$/i.test(s)) : [];
+  const known = granted.length > 0;
+  if (granted.includes('workflow')) return '';
+  if (!known) {
+    return 'GitHub requires the \'workflow\' permission to create, change or delete files under .github/workflows/. ' +
+      'StarNet cannot see which permissions this connector\'s token carries; if it lacks \'workflow\', that is why this failed. ' +
+      'Other files are not affected.';
+  }
+  return 'GitHub requires the \'workflow\' permission to create, change or delete files under .github/workflows/, and this ' +
+    'connector\'s current GitHub sign-in does not include it (granted: ' + granted.join(', ') + '). Workflow files cannot be ' +
+    'written through this connection; tell the Commander. Other files are not affected, and the connector itself is reachable.';
+}
+module.exports = { createDeviceFlow, CLIENT_ID, TOKEN_ENDPOINT, workflowScopeNote };
