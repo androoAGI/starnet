@@ -137,9 +137,6 @@
     const id = String(model || '');
     if (m && numCtx < (m.get(id) || 0)) m.set(id, numCtx);
   }
-  // The window Ollama's own exceed_context_size refusal proved a task needs, per model (endpoint -> model -> num_ctx).
-  // The step-down sizes from the chars/4 estimate, which a dense prompt (digit-heavy logs, CJK) beats: without this
-  // record every task turn stepped down, was refused and resized back up — two reloads and a lost KV cache a turn.
   /* The models this PROCESS has seen /api/ps list off the GPU (endpoint -> Set of models): one of the two facts that give a
      local model the lean request (ollama-native.js fitOf). Recorded from the reads the adapter already makes; none is added
      to find it. */
@@ -151,6 +148,9 @@
     s.add(String(model || ''));
   }
   function ollamaSpilled(endpoint, model) { const s = ollamaSpills.get(endpoint); return !!(s && s.has(String(model || ''))); }
+  // The window Ollama's own exceed_context_size refusal proved a task needs, per model (endpoint -> model -> num_ctx).
+  // The step-down sizes from the chars/4 estimate, which a dense prompt (digit-heavy logs, CJK) beats: without this
+  // record every task turn stepped down, was refused and resized back up — two reloads and a lost KV cache a turn.
   const ollamaProven = new Map();
   function provenOllamaWindow(endpoint, model) { const m = ollamaProven.get(endpoint); return (m && m.get(String(model || ''))) || 0; }
   function noteProvenOllamaWindow(endpoint, model, numCtx) {
