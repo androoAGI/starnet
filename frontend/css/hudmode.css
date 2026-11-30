@@ -1,11 +1,23 @@
 /* STARNET hudmode.css — HUD MODE (app/hudmode.js): StarNet folded down to a small always-on-top panel.
-   body.hud-mode hides every station region except the real COMMS panel, which fills the (desktop:
-   small, always-on-top) window. body.hud-view-activity (where the HUD opens) swaps the conversation for
-   ACTIVITY: the project activity feed (project-home.css) for the whole station, one .ph-card per piece
-   of work, in exactly the project feed's glass. COMMS itself is untouched: it is already designed.
-   The only additions here are state marks (needs your OK, a fault) as edge/text changes, never glow.
-   The selectors lead with `html body.hud-mode` so they outrank every responsive #screen-game.active
-   breakpoint (a 400px HUD sits inside all of them). */
+   html.hud-mode hides every station region except the real COMMS panel, which fills the (desktop: small,
+   always-on-top) window. The HUD has three places, named by one key bar under the COMMS head (the lit key
+   is where you are): AGENT CAM (the widget: the real station, small, and who is working), ACTIVITY (the
+   project activity feed for the whole station, one .ph-card per piece of work) and CHAT (the conversation).
+
+   THE HUD WEARS THE STATION'S OWN LOOK (Andrew 2026-11-28: "the starnet HUD is a bit outdated and doesnt
+   fit with the new style"). Its classes (hud-mode, hud-view-activity, hud-view-widget, hud-folded,
+   hud-asking) live on <html>, never on <body>, so the look sheets that leave a body.hud-mode alone
+   (glass-comms, pipglass, VECTOR) dress the HUD exactly as they dress the station: COMMS in the HUD IS the
+   station's COMMS — its head, its transcript screen, its cards, its composer deck. phone.css is the one
+   sheet that must never reach the HUD (a 400px window sits inside its phone widths): it opens on
+   html:where(:not(.hud-mode)).
+   This sheet owns two things only:
+   - THE FRAME: which regions show and where they sit. The geometry is marked !important: it is this
+     sheet's at every skin and every width (the phone.css precedent), so no responsive breakpoint of the
+     station can move it;
+   - THE HUD'S OWN SURFACES (the key bar, PIN and STATION, ACTIVITY, the agent cam's rows), dressed in
+     VECTOR's own recipes word for word (THE SILVER DEVICE, below).
+   State stays the station's: gold waits on you, red is a fault, the warn tone a cut-off or unfinished run. */
 
 #hud-activity { display: none; }
 #comms-hud { display: none; }
@@ -21,338 +33,391 @@
 #comms-hud:is(:hover, :focus-visible) { color: var(--ph-bright); background: var(--gd-hover, var(--ph-faint)); border-color: var(--ph); }
 #comms-hud:focus-visible { outline: 1px solid var(--ph); outline-offset: 1px; }
 
-/* ---- frame: COMMS alone fills the window ---- */
-html body.hud-mode #screen-game.active {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: "chat";
-  padding: 4px; gap: 0;
-  overflow: hidden;
+/* ==== THE FRAME ==== */
+
+/* ---- COMMS alone fills the window ---- */
+html.hud-mode body #screen-game.active {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  grid-template-areas: "chat" !important;
+  padding: 6px !important; gap: 0 !important;
+  overflow: hidden !important;
 }
 /* The station's own regions leave; #terms (the station windows COMMS opens: ADD AGENTS, files,
    settings) stays, so every door the conversation opens still opens inside the HUD. */
-html body.hud-mode #screen-game.active > :is(#topbar, #left, #stage-wrap, #crew-resizer, #bottombar, #nav-coach) { display: none !important; }
-html body.hud-mode #logo { display: none !important; }
+html.hud-mode body #screen-game.active > :is(#topbar, #left, #stage-wrap, #crew-resizer, #bottombar, #nav-coach) { display: none !important; }
+html.hud-mode body #logo { display: none !important; }
 /* the COMMS header is the HUD's drag handle; the themed MIN/MAX/CLOSE bar would offer MAXIMIZE on a corner panel */
-html body.hud-mode.sn-chrome #sn-titlebar { display: none !important; }
-html body.hud-mode.sn-chrome .screen { top: 0; }
-html body.hud-mode #chat-panel { grid-area: chat; flex: 1 1 auto; min-height: 0; }
-html body.hud-mode :is(#comms-resizer, #comms-hud) { display: none !important; }
-html body.hud-mode #chat-panel > h3 { cursor: default; user-select: none; -webkit-user-select: none; }
-/* anything waiting on the Commander: the panel's hairline turns gold (an edge, not a glow) */
-html body.hud-mode.hud-asking #chat-panel { border-color: var(--gold, #e9c46a); }
+html.hud-mode body.sn-chrome #sn-titlebar { display: none !important; }
+html.hud-mode body.sn-chrome .screen { top: 0 !important; }
+html.hud-mode body #chat-panel { grid-area: chat !important; flex: 1 1 auto; min-width: 0 !important; min-height: 0 !important; }
+html.hud-mode body :is(#comms-resizer, #comms-hud) { display: none !important; }
+html.hud-mode body #chat-panel > h3 { cursor: default; user-select: none; -webkit-user-select: none; }
+/* the run's state and clock are on its WORKING row in the transcript, and ACTIVITY states every run itself: in a
+   400px head they only squeezed the title and pushed the keys out of the window */
+html.hud-mode body #chat-panel > h3 :is(#chat-status, #chat-elapsed) { display: none !important; }
+/* the glass key rule sets display; a hidden HUD key must stay hidden (PIN outside the desktop shell) */
+html.hud-mode body #chat-panel :is(.hud-ctl, .hud-nav) .btn[hidden] { display: none !important; }
+/* the HUD's own keys exist only while the HUD is on: back in the full station the COMMS head is exactly as designed
+   (they are appended once, on first entry, and stay in the DOM) */
+html:not(.hud-mode) #chat-panel :is(.hud-ctl, .hud-nav) { display: none !important; }
+/* the toast rack seats itself on the station's bottom bar (stationui.js seatToastRack), which the HUD hides: it kept the
+   station's last seat, and its 356px column ran off a 254px agent cam (seen 2026-11-28). In the HUD it sits inside the
+   window, across its foot */
+html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; }
 
-/* ---- ACTIVITY: the feed replaces the conversation ---- */
-html body.hud-mode.hud-view-activity #hud-activity { display: block; }
-html body.hud-mode.hud-view-activity #chat-panel :is(#chat-log, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
-html body.hud-mode.hud-view-activity #chat-panel > .project-home:not(.hud-activity) { display: none !important; }
-html body.hud-mode #hud-activity .ph-empty[hidden] { display: none; }
-/* the header's own run readout belongs to the conversation; ACTIVITY states every run itself */
-html body.hud-mode.hud-view-activity #chat-panel > h3 :is(#chat-status, #chat-elapsed) { display: none !important; }
-/* the glass button rule sets display; a hidden HUD control must stay hidden (PIN outside the desktop shell) */
-html body.hud-mode #chat-panel .hud-ctl .btn[hidden] { display: none !important; }
+/* ---- ACTIVITY: the feed takes the conversation's place ---- */
+html.hud-mode.hud-view-activity body #hud-activity { display: block; }
+html.hud-mode.hud-view-activity body #chat-panel :is(#chat-log, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
+html.hud-mode.hud-view-activity body #chat-panel > .project-home:not(.hud-activity) { display: none !important; }
+html.hud-mode body #hud-activity .ph-empty[hidden] { display: none; }
+/* a key the card holds back (finished work, a run the station cannot stop or steer) is GONE, whatever the silver device's
+   display: the look's `.ph-controls { display: flex }` outranked a plain [hidden] and a finished card offered STOP WORK on work
+   that had ended (seen 2026-11-28) */
+html.hud-mode body #hud-activity .ph-controls[hidden],
+html.hud-mode body #hud-activity .ph-controls > [hidden] { display: none !important; }
+html.hud-mode body #hud-activity .ph-result:empty { display: none; }
+html.hud-mode body #hud-activity .hud-asked:empty { display: none; }
 
-/* state marks on the project card: what the work needs, as edge and text changes */
-html body.hud-mode #hud-activity .ph-card[data-state="live"] .ph-status { color: var(--ph-bright); opacity: 1; }
-html body.hud-mode #hud-activity .ph-card[data-state="ask"] { border-color: var(--gold, #e9c46a); }
-html body.hud-mode #hud-activity .ph-card[data-state="ask"] .ph-status { color: var(--gold, #e9c46a); opacity: 1; }
-html body.hud-mode #hud-activity .ph-card[data-state="fault"] .ph-status { color: var(--bad, #ff4a3d); opacity: 1; }
-/* review 9: a run or a worker a restart or the liveness check cut off — the warn tone (RunOutcome.look), never the stop's plain card nor the fault */
-html body.hud-mode #hud-activity .ph-card[data-state="interrupted"] .ph-status { color: var(--warn, #ffe97a); opacity: 1; }
-/* review 9.1: a run that did not finish (a limit, a refusal, an empty or a cut reply) — the warn tone (RunOutcome.look), never the failure's red */
-html body.hud-mode #hud-activity .ph-card[data-state="unfinished"] .ph-status { color: var(--warn, #ffe97a); opacity: 1; }
-html body.hud-mode #hud-activity .ph-controls[hidden],
-html body.hud-mode #hud-activity .ph-controls > [hidden] { display: none; }
-html body.hud-mode #hud-activity .hud-card-nav { margin-top: 6px; }
-html body.hud-mode #hud-activity .ph-result:empty { display: none; }
-
-/* ---- WIDGET (where the HUD opens): the real station, small, and who is working ----
-   The station's own view (#stage-wrap: the world canvas and its camera frame) comes back inside the
-   HUD at widget size; the rows under it are crew-row glass: lamp (the station .dot), name, run clock,
-   step. The row being watched takes the selected glass state; waiting on the Commander, the gold edge. */
+/* ---- AGENT CAM (the widget, where the HUD opens): the real station, small, and who is working ----
+   The station's own view (#stage-wrap: the world canvas) comes back inside the HUD at widget size, the world
+   alone (Andrew 09-30: no camera frame marks, no station buttons, no camera words); the rows under it say who
+   is working. The picture takes every pixel the window gives it and the rows keep their own height: the
+   window opens at the widget's default size and, once the Commander drags it, stays the size they chose. */
 #hud-widget, .hud-wview { display: none; }
-/* the picture takes every pixel the window gives it; the rows keep their own height under it. The window
-   opens at the widget's default size and, once the Commander drags it, stays the size they chose. */
-html body.hud-mode.hud-view-widget #screen-game.active {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(120px, 1fr) auto;
-  grid-template-areas: "view" "hud";
-  align-content: stretch; justify-content: stretch;
-  gap: 4px;
+html.hud-mode.hud-view-widget body #screen-game.active {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(120px, 1fr) auto !important;
+  grid-template-areas: "view" "hud" !important;
+  align-content: stretch !important; justify-content: stretch !important;
+  gap: 0 !important;
 }
-html body.hud-mode.hud-view-widget #chat-panel { display: none !important; }
-html body.hud-mode.hud-view-widget #screen-game.active > #stage-wrap {
-  display: block !important; grid-area: view; position: relative;
-  width: auto; height: auto; min-width: 0; min-height: 0;
+html.hud-mode.hud-view-widget body #chat-panel { display: none !important; }
+html.hud-mode.hud-view-widget body #screen-game.active > #stage-wrap {
+  display: block !important; grid-area: view !important; position: relative !important;
+  width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important;
 }
-/* only the world and its camera frame: the station's own buttons and toasts stay with the station */
-html body.hud-mode.hud-view-widget #stage-wrap > :not(#stage):not(.cam-hud) { display: none !important; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-cine { display: none !important; }
-html body.hud-mode.hud-view-widget .hud-wview {
+/* only the world: the station's own buttons and toasts stay with the station */
+html.hud-mode.hud-view-widget body #stage-wrap > :not(#stage):not(.cam-hud) { display: none !important; }
+html.hud-mode.hud-view-widget body #stage-wrap .cam-hud { display: none !important; }
+/* the picture is one key: held to move the window, clicked to open ACTIVITY (the hand says so) */
+html.hud-mode.hud-view-widget body .hud-wview {
   display: block; grid-area: view; position: relative; z-index: 5;
   width: auto; height: auto; margin: 0; padding: 0;
-  background: transparent; border: 0; border-radius: 5px; box-shadow: none; cursor: pointer;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  cursor: grab;
 }
-html body.hud-mode.hud-view-widget .hud-wview:focus-visible { outline: 1px solid var(--ph); outline-offset: -2px; }
-html body.hud-mode.hud-view-widget.hud-asking #stage-wrap { outline: 1px solid var(--gold, #e9c46a); outline-offset: -1px; }
-html body.hud-mode.hud-view-widget #hud-widget {
+html.hud-mode.hud-view-widget body .hud-wview:active { cursor: grabbing; }
+html.hud-mode.hud-view-widget body #hud-widget {
   grid-area: hud;
-  display: flex; flex-direction: column; gap: 2px;
-  width: auto; min-width: 0; box-sizing: border-box; padding: 4px;
-  background: var(--gd-face, var(--panel));
-  border: 1px solid var(--gd-edge, var(--ph-dim)); border-radius: 5px;
-  box-shadow: var(--gd-shadow, none);
+  display: flex; flex-direction: column;
+  min-width: 0; box-sizing: border-box;
   font-family: 'VT323', 'Courier New', monospace; color: var(--text);
   user-select: none; -webkit-user-select: none;
 }
-#hud-widget .hud-wrows { display: flex; flex-direction: column; gap: 2px; }
-#hud-widget .hud-wrow {
-  position: relative; display: grid; grid-template-columns: 8px minmax(0, auto) 1fr auto; align-items: baseline; column-gap: 7px;
-  margin: 0; padding: 5px 8px;
-  font: inherit; color: var(--text); text-align: left;
-  background: transparent; border: 1px solid transparent; border-radius: 4px; box-shadow: none;
-  cursor: pointer;
-  transition: background var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease-soft), box-shadow var(--t-fast) var(--ease-soft);
-}
-#hud-widget .hud-wrow:is(:hover, :focus-visible, .on) {
-  background: var(--gd-hover, var(--ph-faint)); border-color: var(--gd-edge, var(--ph-dim));
-  box-shadow: inset 0 1px 0 var(--gd-light, transparent);
-}
-#hud-widget .hud-wrow:focus-visible { outline: 1px solid var(--ph); outline-offset: -2px; }
-#hud-widget .hud-wrow[data-state="ask"] { border-color: var(--gold, #e9c46a); }
-#hud-widget .hud-wrow > .dot { width: 6px; height: 6px; margin: 0; align-self: center; }
-#hud-widget .hud-wrow[data-state="idle"] > .dot { animation: none; opacity: .64; }
-#hud-widget .hud-wname { font-size: 16px; letter-spacing: 1px; color: var(--ph-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#hud-widget .hud-wstep { grid-column: 2 / 4; grid-row: 2; font-size: 13px; line-height: 1.2; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#hud-widget .hud-wclock { grid-column: 4; grid-row: 1 / 3; align-self: center; font-size: 24px; line-height: 1; letter-spacing: 1px; color: var(--ph-bright); font-variant-numeric: tabular-nums; }
-#hud-widget .hud-wrow[data-state="idle"] .hud-wclock { font-size: 15px; color: var(--ph-dim); letter-spacing: 1.5px; }
-#hud-widget .hud-wrow[data-state="ask"] .hud-wstep { color: var(--gold, #e9c46a); opacity: 1; }
-#hud-widget .hud-wmore {
-  margin: 0; padding: 4px 8px; cursor: pointer; text-align: left;
-  font: 13px/1.2 'VT323', monospace; letter-spacing: .5px;
-  color: var(--ph-dim); background: transparent; border: 1px solid transparent; border-radius: 4px;
-}
+#hud-widget .hud-wrows { display: flex; flex-direction: column; }
 #hud-widget .hud-wmore[hidden] { display: none; }
-#hud-widget .hud-wmore:is(:hover, :focus-visible) { color: var(--ph-bright); background: var(--gd-hover, var(--ph-faint)); border-color: var(--gd-edge, var(--ph-dim)); }
-@media (prefers-reduced-motion: reduce) { #hud-widget .hud-wrow { transition: none; } #hud-widget .hud-wrow > .dot { animation: none; } }
 
-/* ---- WIDGET, cleaner: one panel, the picture, the rows ----
-   The camera's words (label, LIVE, TRACKING, FEED and the identity strip behind them) belong to the big
-   station; at widget size the row under the picture already names who is watched and what it is doing,
-   so only the station's corner marks stay. The view and its rows join into one glass panel: the view takes
-   the top corners, the rows the bottom, the view's own hairline is the seam. */
-html body.hud-mode.hud-view-widget #screen-game.active { gap: 0; }
-html body.hud-mode.hud-view-widget #stage-wrap :is(.cam-label, .cam-rec, .cam-feed, .cam-mode) { display: none !important; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-hud::before { content: none; display: none; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-c { font-size: 16px; opacity: .6; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-tl { top: 5px; left: 7px; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-tr { top: 5px; right: 7px; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-bl { bottom: 5px; left: 7px; }
-html body.hud-mode.hud-view-widget #stage-wrap .cam-br { bottom: 5px; right: 7px; }
-html body.hud-mode.hud-view-widget #screen-game.active > #stage-wrap { border-radius: 5px 5px 0 0; }
-html body.hud-mode.hud-view-widget .hud-wview { border-radius: 5px 5px 0 0; }
-html body.hud-mode.hud-view-widget #hud-widget { border-top: 0; border-radius: 0 0 5px 5px; padding: 3px 4px 4px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow { padding: 4px 7px; }
-/* the "watched" row marks a choice; with one agent there is nothing to choose between, so no inner box */
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow.on:only-child:not(:hover):not(:focus-visible) {
-  background: transparent; border-color: transparent; box-shadow: none;
-}
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="ask"]:only-child { border-color: var(--gold, #e9c46a); }
+/* ==== THE SILVER DEVICE — the HUD's own surfaces in VECTOR's own recipes (Andrew 2026-11-28). The head, the
+   transcript screen, the cards and the composer deck are VECTOR's already (the HUD is the station's COMMS);
+   what VECTOR never drew is dressed here from its sections, word for word:
+   - PIN and STATION are the dock key's chrome dome (section 25), seated in the head's bay as CREW's knobs are
+     (section 27);
+   - the key bar is the rail head's seat and caps (section 18), the place you are on pressed and lit;
+   - ACTIVITY is the transcript's own screen (section 19's LCD) with a pane per piece of work (section 30): its
+     agent lamp is the head's jewel, its field a well, its keys the windows' glossy caps;
+   - the agent cam is the station view in its own bezel (section 21) over a playlist screen (section 19): a line
+     of lit type per agent, the watched one on the lit band.
+   Paint only: nothing here moves a region or adds a control. VECTOR only, as VECTOR's sections 25-30 are: every
+   selector is scoped body.vx:not(.vx-b) ==== */
 
-/* the widget is the world alone: no camera frame marks either (Andrew 09-30) */
-html body.hud-mode.hud-view-widget #stage-wrap .cam-hud { display: none !important; }
+/* ---- anything waiting on the Commander: the head's lamp (section 27's jewel on the name key) burns gold, in CHAT and in
+   ACTIVITY alike; the device's housing has no frame line to colour. On the agent cam, a gold line runs inside the screen's
+   edge (a row that needs you may be one of the "+N more") ---- */
+html.hud-mode.hud-asking body.vx:not(.vx-b) #screen-game #chat-panel > h3::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #fff) 0, var(--gold, #e9c46a) 48%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #000) 100%);
+  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px rgba(0, 0, 0, .35), 0 1px 0 2px rgba(255, 255, 255, .55), 0 0 7px 1px rgba(var(--gold-rgb, 233, 196, 106), .7);
+}
+html.hud-mode.hud-view-widget.hud-asking body.vx:not(.vx-b) #screen-game #hud-widget {
+  box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb, 233, 196, 106), .75), var(--vx-lcd-shadow);
+}
 
-/* ---- the caption under the cam: one slim line per agent, no inner boxes (Andrew 09-30: a HUD, not panels) ----
-   lamp · NAME · step ............ clock. Rows share the panel; a hairline separates them. */
-html body.hud-mode.hud-view-widget #hud-widget { padding: 0; gap: 0; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrows { gap: 0; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow {
-  grid-template-columns: 6px auto minmax(0, 1fr) auto; grid-template-rows: auto; align-items: center; column-gap: 8px;
-  padding: 6px 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+/* ---- PIN and STATION: the dock key's chrome dome, 28px in the head's 42px bay (7px all round, as CREW's knobs sit),
+   the last key's tail concentric with the bay's end. app.css clips the head's right side (overflow: hidden): the
+   domes' rims and drop shadows need it open. PINNED is pressed and lit, as an open dock key is ---- */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .h3-right {
+  overflow: visible; max-width: none; margin-right: -14px; align-items: center;
 }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow + .hud-wrow { border-top: 1px solid var(--gd-edge, var(--ph-dim)); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow:is(:hover, :focus-visible) { background: var(--gd-hover, var(--ph-faint)); border-color: var(--gd-edge, var(--ph-dim)); box-shadow: none; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow.on:not(:only-child) { background: var(--gd-hover, var(--ph-faint)); box-shadow: inset 2px 0 0 var(--ph); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="ask"] { box-shadow: inset 2px 0 0 var(--gold, #e9c46a); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wname { font-size: 15px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wstep { grid-column: 3; grid-row: 1; font-size: 13px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wclock { grid-column: 4; grid-row: 1; font-size: 18px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="idle"] .hud-wclock { font-size: 13px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wmore { border-top: 1px solid var(--gd-edge, var(--ph-dim)); border-radius: 0; padding: 5px 10px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .hud-ctl { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .hud-ctl > .btn {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  height: 28px; min-height: 0; margin: 0; padding: 0 10px; border: 0; border-radius: 9px;
+  font: 16px/1 'VT323', monospace; letter-spacing: 1px; white-space: nowrap;
+  background:
+    radial-gradient(ellipse 30% 40% at 22% 22%, #fff 0, rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, #f4f7fa 0, #e9edf1 26%, #c3cad2 50%, #8f98a3 74%, #6b747f 100%);
+  box-shadow:
+    var(--vx-veil), inset 0 -1px 0 rgba(255, 255, 255, .5), inset 0 1px 0 #fff,
+    inset 0 -9px 8px -4px rgba(5, 8, 10, .85), inset -7px 0 7px -5px rgba(5, 8, 10, .6), inset 6px 0 7px -5px rgba(5, 8, 10, .3),
+    0 0 0 1px #050608, 0 2px 3px rgba(0, 0, 0, .7);
+  color: var(--vx-ink); text-shadow: 0 1px 0 var(--vx-ink-hi);
+  transition: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .hud-ctl > .btn:last-child { border-radius: 9px 14px 14px 9px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .hud-ctl > .btn:is(:hover, :focus-visible) {
+  background:
+    radial-gradient(ellipse 30% 40% at 22% 22%, #fff 0, rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, #fff 0, color-mix(in srgb, var(--vx-core) 40%, #e9edf1) 26%, color-mix(in srgb, var(--ph) 40%, #c3cad2) 50%, color-mix(in srgb, var(--ph) 55%, #8f98a3) 74%, color-mix(in srgb, var(--ph) 60%, #6b747f) 100%);
+  color: var(--vx-ink-hot);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .hud-ctl > .btn:focus-visible { outline: 2px solid var(--vx-node); outline-offset: 2px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 .hud-ctl > .btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ph) 50%, #000) 0, var(--ph) 42%, color-mix(in srgb, var(--vx-core) 75%, #fff) 100%);
+  box-shadow:
+    inset 0 3px 5px rgba(0, 0, 0, .7), inset 3px 0 5px -2px rgba(0, 0, 0, .5), inset -3px 0 5px -2px rgba(0, 0, 0, .35), inset 0 -1px 0 rgba(255, 255, 255, .6),
+    0 0 0 1px #050608, 0 0 12px rgba(var(--ph-rgb), .6);
+  color: #020604; text-shadow: none;
+}
 
-/* the HUD's own header controls exist only while the HUD is on: back in the full station the COMMS header is
-   exactly as designed (they are appended once, on first entry, and stay in the DOM) */
-body:not(.hud-mode) #chat-panel .hud-ctl { display: none !important; }
+/* ---- ACTIVITY's head: the place's name on the same key, sized to its word as section 27 sizes COMMS (1ch and the
+   3px tracking a letter: COMMS is 5ch + 54px, so ACTIVITY is 8ch + 63px). Its readout is section 27's lit type; what
+   it says leads with what needs you: gold while something waits on you, red on a fault, the warn tone for a cut-off
+   run. Section 27 names the readout through an id inside :is(), so these rules carry the title's id ---- */
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3::after { width: calc(8ch + 63px); }
+/* in a 400px head every pixel the keys leave is the readout's: it grows into the title's room before it gives way to an
+   ellipsis (left at its own width it cut "ALL QUIET" short with 16px of the bay still empty) */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .comms-session { flex: 1 1 auto; }
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum[data-tone="ask"] {
+  color: color-mix(in srgb, var(--gold, #e9c46a) 80%, #fff); text-shadow: 0 0 7px rgba(var(--gold-rgb, 233, 196, 106), .7);
+}
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum[data-tone="bad"] {
+  color: color-mix(in srgb, var(--bad, #ff4a3d) 80%, #fff); text-shadow: 0 0 7px color-mix(in srgb, var(--bad, #ff4a3d) 70%, transparent);
+}
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum[data-tone="warn"] {
+  color: color-mix(in srgb, var(--warn, #ffe97a) 80%, #fff); text-shadow: 0 0 7px color-mix(in srgb, var(--warn, #ffe97a) 60%, transparent);
+}
 
-/* ==== THE NEW GLASS (Andrew 09-30: "use inspo from the gorgeous new glass style … u keep making it look like the
-   ugly older version") ====
-   The HUD wears the station's NEWEST material — the Workflow panel / Build Library sheet (workflow-panel.css,
-   refit-polish.css) — not the older 5px gd panel with its striped header, 3px keys and 13px text:
-   a 12px frosted sheet (the refit glass over the refit sheet, blur 18px, one hairline, a lifted shadow), a plain
-   header with a hairline under it, 8px glass keys read at 15-16px, 10px cards, 17px reading text, nothing under
-   14px, and housed lamps (dark ring, top light). State stays an EDGE / FILL / RAIL change — never a glow.
-   The refit tokens live on .refit-overlay; the HUD restates the same values for itself. COMMS's own transcript,
-   composer and identity bar are untouched (it is already designed): only the HUD's frame, header and its own
-   surfaces (ACTIVITY, the widget) change. */
-html body.hud-mode {
-  --hud-glass: linear-gradient(125deg, rgba(var(--ph-bright-rgb), .09), rgba(var(--ph-rgb), .045) 48%, rgba(var(--ph-rgb), .015));
-  --hud-sheet-fill: color-mix(in srgb, var(--panel) 92%, transparent);
-  --hud-edge: rgba(var(--ph-rgb), .2);
-  --hud-light: inset 0 1px 0 rgba(var(--ph-bright-rgb), .07);
-  --hud-hover: rgba(var(--ph-rgb), .1);
-  --hud-on: rgba(var(--ph-rgb), .13);
-  --hud-card: linear-gradient(165deg, rgba(var(--ph-rgb), .075), transparent 46%), color-mix(in srgb, var(--panel2) 88%, transparent);
-  --hud-lift: 0 12px 36px rgba(0, 0, 0, .4), inset 0 1px rgba(var(--ph-rgb), .08);
-  --hud-lamp: 0 0 0 1px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .3);
+/* ---- the key bar: the HUD's three places on one chrome seat (the rail head's SESSIONS | PROJECTS seat), each a glossy
+   cap; the place you are on is pressed and lit. Something waiting on you writes ACTIVITY's word in gold from every
+   place ---- */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav {
+  display: flex; flex: none; gap: 4px; margin: 10px 15px 6px; padding: 4px; border-radius: 999px;
+  background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
 }
-html body.hud-mode #screen-game.active { padding: 6px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  flex: 1 1 auto; min-width: 0; height: 30px; min-height: 0; margin: 0; padding: 0 10px;
+  border: 0; border-radius: 6px; clip-path: none;
+  font: 16px/1 'VT323', monospace; letter-spacing: 1.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+  transition: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn:first-child { border-radius: 16px 6px 6px 16px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn:last-child { border-radius: 6px 16px 16px 6px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn:is(:hover, :focus-visible) {
+  background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 55%, #fff); text-shadow: 0 0 8px rgba(var(--ph-rgb), 1);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn:focus-visible { outline: 2px solid var(--vx-node); outline-offset: 2px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn.hud-asks:not(.on) {
+  color: color-mix(in srgb, var(--gold, #e9c46a) 85%, #fff); text-shadow: 0 0 7px rgba(var(--gold-rgb, 233, 196, 106), .8);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > .hud-nav > .btn.on {
+  background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
+  color: #020604; text-shadow: none; transform: translateY(1px);
+}
 
-/* ---- the sheet ---- */
-html body.hud-mode #chat-panel {
-  border: 1px solid var(--hud-edge); border-radius: 12px; overflow: hidden;
-  background: var(--hud-glass), var(--hud-sheet-fill);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-  box-shadow: var(--hud-lift);
+/* ---- ACTIVITY: the feed is the COMMS screen (the transcript's own LCD, set into the panel body) and each piece of work
+   is a pane on it ---- */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > #hud-activity {
+  margin: 4px 16px 16px; padding: 10px; border-radius: 12px; corner-shape: round;
+  background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow); color: var(--text); text-shadow: none;
+  scrollbar-width: thin; scrollbar-color: rgba(var(--ph-rgb), .45) transparent;
 }
-/* no scanline film, and no bracket corners: those are the older CRT panel's marks */
-html body.hud-mode #chat-panel::before, html body.hud-mode #chat-panel::after { display: none; }
-html body.hud-mode.hud-asking #chat-panel { border-color: var(--gold, #e9c46a); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity :is(.ph-empty, .ph-notice) {
+  margin: 6px 6px 12px; font-size: 16px; line-height: 1.45; opacity: 1; color: rgba(var(--ph-rgb), .78);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-notice { color: var(--warn, var(--gold, #e9c46a)); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card {
+  margin: 0 0 10px; overflow: hidden; border: 0; border-radius: 10px;
+  background: var(--vx-pane); box-shadow: var(--vx-pane-shadow);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card:last-child { margin-bottom: 0; }
+/* a card that waits on you keeps its gold: the wash laid over the pane, and a gold line in its edge */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="ask"] {
+  background: linear-gradient(180deg, rgba(var(--gold-rgb, 233, 196, 106), .08), rgba(var(--gold-rgb, 233, 196, 106), .015) 55%), var(--vx-pane);
+  box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb, 233, 196, 106), .6), var(--vx-pane-shadow);
+}
+/* the name keeps its own width and the status takes the rest, wrapping at the right edge: a long status ("Interrupted
+   when the station stopped · 14m ago") squeezed the name's column to 31px and the two ran into each other (seen 11-28) */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card > summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px;
+  padding: 11px 13px; border-radius: 0; list-style: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card > summary::-webkit-details-marker { display: none; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card > summary:is(:hover, :focus-visible) {
+  background: linear-gradient(90deg, rgba(var(--ph-rgb), .14), rgba(var(--ph-rgb), .05));
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card > summary:focus-visible { outline: 2px solid var(--vx-node); outline-offset: -2px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[open] > summary {
+  border-bottom: 0; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .07);
+}
+/* the agent, behind the head's lamp: a jewel in a dark pocket, lit while it works, gold when it needs you, red on a
+   fault, the warn tone when it was cut off or did not finish, green when done; dark when stopped. A question already
+   answered (data-state "asked", hudmode.js questionOpen) keeps the question's gold, unlit like every finished lamp and
+   without the gold edge of work that waits on you */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-agent {
+  display: inline-flex; align-items: center; gap: 10px; min-width: 0;
+  font-size: 17px; letter-spacing: 1px; opacity: 1;
+  color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-agent::before {
+  content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #6d7682 0, #2a3037 55%, #0b0e11 100%);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(0, 0, 0, .35), 0 1px 0 2px rgba(255, 255, 255, .16);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="live"] .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--vx-core) 60%, #fff) 0, var(--ph) 48%, color-mix(in srgb, var(--ph) 45%, #000) 100%);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(0, 0, 0, .35), 0 1px 0 2px rgba(255, 255, 255, .16), 0 0 7px 1px rgba(var(--ph-rgb), .7);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="ask"] .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #fff) 0, var(--gold, #e9c46a) 48%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #000) 100%);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px rgba(0, 0, 0, .35), 0 1px 0 2px rgba(255, 255, 255, .16), 0 0 7px 1px rgba(var(--gold-rgb, 233, 196, 106), .7);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="asked"] .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #fff) 0, var(--gold, #e9c46a) 48%, color-mix(in srgb, var(--gold, #e9c46a) 45%, #000) 100%);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="fault"] .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--bad, #ff4a3d) 45%, #fff) 0, var(--bad, #ff4a3d) 48%, color-mix(in srgb, var(--bad, #ff4a3d) 45%, #000) 100%);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card:is([data-state="interrupted"], [data-state="unfinished"]) .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--warn, #ffe97a) 45%, #fff) 0, var(--warn, #ffe97a) 48%, color-mix(in srgb, var(--warn, #ffe97a) 45%, #000) 100%);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="done"] .ph-agent::before {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ok, #62ff9e) 45%, #fff) 0, var(--ok, #62ff9e) 48%, color-mix(in srgb, var(--ok, #62ff9e) 45%, #000) 100%);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-status {
+  justify-self: end; min-width: 0; text-align: right;
+  font-size: 15px; letter-spacing: .5px; opacity: 1; white-space: normal; font-variant-numeric: tabular-nums;
+  color: rgba(var(--ph-rgb), .78); text-shadow: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="live"] .ph-status {
+  color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card:is([data-state="ask"], [data-state="asked"]) .ph-status { color: var(--gold, #e9c46a); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card[data-state="fault"] .ph-status { color: var(--bad, #ff4a3d); }
+/* review 9 / 9.1: a run or worker a restart or the liveness check cut off, or a run that did not finish (a limit, a
+   refusal, an empty or a cut reply) — the warn tone (RunOutcome.look), never the stop's plain card nor the fault's red */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card:is([data-state="interrupted"], [data-state="unfinished"]) .ph-status { color: var(--warn, #ffe97a); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-task { font-size: 17px; line-height: 1.4; color: var(--text); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-task::before { color: rgba(var(--ph-rgb), .7); }
+/* the ask line (hudmode.js askLineOf), seen without opening the card: what a held ask wants and the harness's own time left
+   on it, in the card's gold; an ask that ran out keeps the fault words of the widget's rows (it was denied, nobody answered) */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .hud-asked {
+  grid-column: 1 / -1; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+  color: var(--gold, #e9c46a);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .hud-asked[data-tone="expired"] { color: color-mix(in srgb, var(--bad, #ff4a3d) 75%, var(--text)); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card-body { padding: 11px 13px 13px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-card-body > p:first-child { opacity: 1; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-result { margin: 0 0 10px; font: 16px/1.45 'VT323', monospace; color: var(--text); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity :is(.ph-tools, .ph-directions, .ph-receipt) {
+  margin: 0 0 8px; font-size: 15px; line-height: 1.4; opacity: 1; color: rgba(var(--ph-rgb), .78);
+}
+/* steering: the direction field is a well, the keys are the windows' glossy caps. SEND DIRECTION is the one key the
+   card wants pressed: lit, and only while it can be pressed. STOP WORK writes red only under the hand */
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls textarea {
+  flex: 1 0 100%; box-sizing: border-box; min-height: 64px; margin: 0 0 2px; padding: 10px 12px;
+  border: 0; border-radius: 8px; outline: none;
+  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+  font: 16px/1.4 'VT323', monospace; color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls textarea::placeholder { color: rgba(var(--ph-rgb), .6); opacity: 1; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls textarea:focus { box-shadow: inset 0 0 0 1px var(--vx-node), var(--vx-well-shadow); }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls .btn {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-height: 34px; margin: 0; padding: 6px 14px; border: 0; border-radius: 8px;
+  font: 16px/1.1 'VT323', monospace; letter-spacing: 1px;
+  background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+  transition: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls .btn:is(:hover, :focus-visible):not(:disabled) { background: var(--vx-cap-hot) border-box; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls .btn:focus-visible { outline: 2px solid var(--vx-node); outline-offset: 2px; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls .btn:disabled { opacity: .45; cursor: default; }
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls:not(.hud-card-nav) > .btn:first-of-type:not(:disabled) {
+  background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow); color: #020604; text-shadow: none;
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .ph-controls:not(.hud-card-nav) > .btn + .btn:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--bad, #ff4a3d); text-shadow: 0 0 6px color-mix(in srgb, var(--bad, #ff4a3d) 60%, transparent);
+}
+html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel #hud-activity .hud-card-nav { margin: 4px 0 0; }
 
-/* ---- the header: a plain title over a hairline (the Workflow panel's head), not a striped strip ---- */
-html body.hud-mode #chat-panel > h3 {
-  min-height: 52px; box-sizing: border-box; padding: 8px 10px 8px 16px; margin: 0;
-  display: flex; align-items: center; gap: 10px;
-  background: none; border: 0; border-bottom: 1px solid var(--hud-edge); border-radius: 0; box-shadow: none;
-  font-size: 17px; letter-spacing: 1.4px; color: var(--ph-bright); text-shadow: none;
+/* ---- AGENT CAM: the rows are a playlist screen set into the housing under the picture: a line of lit type per agent
+   (LED · NAME · step ........ clock), never a plate. The watched agent rides the playlist's lit band (with one agent
+   there is nothing to choose between, so no band). A row waiting on you wears the gold rail of a track that needs you,
+   and section 19 keeps such a track out of the lit slot: watched, it takes a faint gold band instead, so its gold words
+   stay gold ---- */
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget {
+  margin: 10px 4px 4px; padding: 4px 0; border: 0; border-radius: 12px; corner-shape: round;
+  background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
-html body.hud-mode #chat-panel > h3::before, html body.hud-mode #chat-panel > h3::after { display: none; }
-html body.hud-mode #chat-panel .hud-ctl { gap: 6px; align-items: center; flex: 0 0 auto; }
-/* the keys are never cut: the title gives way (to an ellipsis) before a key loses an edge */
-html body.hud-mode #chat-panel > h3 .h3-right { flex: 0 0 auto; margin-left: auto; min-width: 0; overflow: visible; justify-content: flex-end; align-items: center; gap: 8px; }
-/* the run's state and clock are on its WORKING row in the transcript (and the ACTIVITY key counts the work);
-   in a HUD-wide header they only squeezed the title and pushed the keys out of the window */
-html body.hud-mode #chat-panel > h3 :is(#chat-status, #chat-elapsed) { display: none !important; }
-html body.hud-mode #chat-panel > h3 #comms-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the HUD's keys: the Build Library's glass key */
-html body.hud-mode #chat-panel .hud-ctl .btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 34px; padding: 5px 11px; font: 15px/1.1 'VT323', monospace; letter-spacing: .6px;
-  color: var(--ph); border: 1px solid var(--hud-edge); border-radius: 8px;
-  background: var(--hud-glass); box-shadow: var(--hud-light); text-shadow: none;
-  transition: background-color var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease-soft), color var(--t-fast) var(--ease-soft);
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow {
+  position: relative; display: grid; grid-template-columns: 7px auto minmax(0, 1fr) auto; grid-template-rows: auto;
+  align-items: center; column-gap: 9px; box-sizing: border-box;
+  min-height: 32px; margin: 0; padding: 3px 12px 3px 11px;
+  font: inherit; text-align: left; color: var(--text);
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; cursor: pointer;
 }
-html body.hud-mode #chat-panel .hud-ctl .btn:is(:hover, :focus-visible) { color: var(--ph-bright); border-color: rgba(var(--ph-rgb), .45); background: var(--hud-hover); box-shadow: var(--hud-light); }
-html body.hud-mode #chat-panel .hud-ctl .btn:active { box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
-html body.hud-mode #chat-panel .hud-ctl .btn[aria-pressed="true"] { color: var(--ph-bright); border-color: var(--ph); background: var(--hud-on); box-shadow: var(--hud-light), inset 0 -2px 0 rgba(var(--ph-rgb), .65); }
-html body.hud-mode #chat-panel .hud-ctl .btn:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
-
-/* ---- ACTIVITY: each piece of work is a glass card (the Workflow panel's card) ---- */
-html body.hud-mode #hud-activity { padding: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ph-dim) transparent; }
-html body.hud-mode #hud-activity :is(.ph-empty, .ph-notice) { margin: 6px 4px 12px; font-size: 16px; line-height: 1.45; opacity: 1; color: var(--ph-dim); }
-html body.hud-mode #hud-activity .ph-notice { color: var(--warn, var(--gold)); }
-html body.hud-mode #hud-activity .ph-card {
-  margin: 0 0 10px; overflow: hidden;
-  border: 1px solid var(--hud-edge); border-radius: 10px;
-  background: var(--hud-card); box-shadow: var(--hud-light), 0 2px 6px rgba(0, 0, 0, .25);
-  transition: border-color var(--t-fast) var(--ease-soft);
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow:is(:hover, :focus-visible) {
+  background: linear-gradient(90deg, rgba(var(--ph-rgb), .16), rgba(var(--ph-rgb), .06));
 }
-html body.hud-mode #hud-activity .ph-card:hover { border-color: rgba(var(--ph-rgb), .45); }
-html body.hud-mode #hud-activity .ph-card > summary {
-  grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px;
-  padding: 12px 14px; border-radius: 0; list-style: none;
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow:focus-visible { outline: 2px solid var(--vx-node); outline-offset: -2px; }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow.on:not(:only-child):not([data-state="ask"]) {
+  background:
+    var(--vx-litg),
+    linear-gradient(180deg, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(var(--ph-rgb), .62), rgba(var(--ph-rgb), .34));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(0, 0, 0, .45);
 }
-html body.hud-mode #hud-activity .ph-card > summary::-webkit-details-marker { display: none; }
-html body.hud-mode #hud-activity .ph-card > summary:is(:hover, :focus-visible) { background: var(--hud-hover); }
-html body.hud-mode #hud-activity .ph-card > summary:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -2px; }
-html body.hud-mode #hud-activity .ph-card[open] > summary { border-bottom: 1px solid var(--hud-edge); }
-/* the agent, with its housed lamp: lit while it works, gold when it needs you, red on a fault, calm when done */
-html body.hud-mode #hud-activity .ph-agent {
-  display: inline-flex; align-items: center; gap: 9px; min-width: 0;
-  font-size: 17px; letter-spacing: .8px; color: var(--ph-bright); opacity: 1;
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow.on:not(:only-child):not([data-state="ask"]) :is(.hud-wname, .hud-wstep, .hud-wclock) {
+  color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .9);
 }
-html body.hud-mode #hud-activity .ph-agent::before {
-  content: ""; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--ph-dim); box-shadow: var(--hud-lamp);
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="ask"] { box-shadow: inset 3px 0 0 var(--gold, #e9c46a); }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="ask"].on:not(:only-child) {
+  background: linear-gradient(90deg, rgba(var(--gold-rgb, 233, 196, 106), .22), rgba(var(--gold-rgb, 233, 196, 106), .05));
+  box-shadow: inset 3px 0 0 var(--gold, #e9c46a), inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -1px 0 rgba(0, 0, 0, .45);
 }
-html body.hud-mode #hud-activity .ph-card[data-state="live"] .ph-agent::before { background-color: var(--ph); box-shadow: var(--hud-lamp), 0 0 4px rgba(var(--ph-rgb), .3); }
-html body.hud-mode #hud-activity .ph-card[data-state="ask"] .ph-agent::before { background: var(--gold, #e9c46a); box-shadow: var(--hud-lamp), 0 0 4px rgba(var(--gold-rgb, 233, 196, 106), .3); }
-html body.hud-mode #hud-activity .ph-card[data-state="fault"] .ph-agent::before { background: var(--bad, #ff4a3d); }
-html body.hud-mode #hud-activity .ph-card[data-state="done"] .ph-agent::before { background: var(--ok, #62ff9e); }
-html body.hud-mode #hud-activity .ph-status { font-size: 15px; letter-spacing: .4px; color: var(--ph-dim); opacity: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-html body.hud-mode #hud-activity .ph-task { font-size: 17px; line-height: 1.4; color: var(--text); }
-html body.hud-mode #hud-activity .ph-task::before { color: var(--ph-dim); }
-html body.hud-mode #hud-activity .ph-card-body { padding: 12px 14px 14px; }
-html body.hud-mode #hud-activity .ph-card-body > p:first-child { opacity: 1; }
-html body.hud-mode #hud-activity .ph-result { margin: 0 0 10px; font: 16px/1.45 'VT323', monospace; color: var(--text); }
-html body.hud-mode #hud-activity :is(.ph-tools, .ph-directions, .ph-receipt) { margin: 0 0 8px; font-size: 15px; line-height: 1.4; color: var(--ph-dim); opacity: 1; }
-/* steer: a recessed field (the Build Library field), then the keys in one row */
-html body.hud-mode #hud-activity .ph-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
-html body.hud-mode #hud-activity .ph-controls textarea {
-  flex: 1 0 100%; box-sizing: border-box; min-height: 64px; margin: 0; padding: 10px 12px;
-  font: 16px/1.4 'VT323', monospace; color: var(--ph-bright);
-  border: 1px solid var(--hud-edge); border-radius: 8px; background: rgba(0, 0, 0, .18);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .15); text-shadow: none; outline: none;
+/* the LED: the playlist's small light on the screen, in its true state colour */
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow > .dot {
+  width: 7px; height: 7px; margin: 0; border: 0; border-radius: 50%; animation: none; opacity: 1;
+  background: var(--ph-bright); box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), 0 0 6px rgba(var(--ph-rgb), .8);
 }
-html body.hud-mode #hud-activity .ph-controls textarea::placeholder { color: var(--ph-dim); opacity: .8; }
-html body.hud-mode #hud-activity .ph-controls textarea:focus { border-color: var(--ph); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .15), 0 0 0 2px rgba(var(--ph-rgb), .1); }
-html body.hud-mode #hud-activity .ph-controls .btn {
-  margin: 0; min-height: 36px; padding: 7px 14px; font: 16px/1.15 'VT323', monospace; letter-spacing: .6px;
-  color: var(--ph); border: 1px solid var(--hud-edge); border-radius: 8px;
-  background: var(--hud-glass); box-shadow: var(--hud-light); text-shadow: none;
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="idle"] > .dot { background: rgba(var(--ph-rgb), .35); box-shadow: 0 0 0 1px rgba(0, 0, 0, .7); }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="ask"] > .dot { background: var(--gold, #e9c46a); box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), 0 0 6px rgba(var(--gold-rgb, 233, 196, 106), .8); }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="fault"] > .dot { background: var(--bad, #ff4a3d); box-shadow: 0 0 0 1px rgba(0, 0, 0, .7); }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wname {
+  font-size: 17px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45);
 }
-html body.hud-mode #hud-activity .ph-controls .btn:is(:hover, :focus-visible):not(:disabled) { color: var(--ph-bright); border-color: rgba(var(--ph-rgb), .45); background: var(--hud-hover); }
-html body.hud-mode #hud-activity .ph-controls .btn:active:not(:disabled) { box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
-html body.hud-mode #hud-activity .ph-controls .btn:disabled { opacity: .4; cursor: default; }
-/* SEND DIRECTION is the card's primary key: lit glass, not a slab */
-html body.hud-mode #hud-activity .ph-controls:not(.hud-card-nav) .btn:first-of-type { color: var(--ph-bright); background: rgba(var(--ph-rgb), .16); border-color: var(--ph); }
-html body.hud-mode #hud-activity .ph-controls:not(.hud-card-nav) .btn:first-of-type:is(:hover, :focus-visible):not(:disabled) { background: rgba(var(--ph-rgb), .24); }
-/* STOP WORK turns red only under the hand */
-html body.hud-mode #hud-activity .ph-controls:not(.hud-card-nav) .btn + .btn:is(:hover, :focus-visible):not(:disabled) { color: var(--bad, #ff4a3d); border-color: var(--bad, #ff4a3d); background: color-mix(in srgb, var(--bad, #ff4a3d) 8%, transparent); }
-html body.hud-mode #hud-activity .hud-card-nav { margin: 4px 0 0; }
-
-/* ---- WIDGET: one frosted sheet — the station view on top, the caption under it ---- */
-html body.hud-mode.hud-view-widget #screen-game.active > #stage-wrap {
-  border: 1px solid var(--hud-edge); border-bottom: 0; border-radius: 12px 12px 0 0; overflow: hidden;
-  box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .07);
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wstep {
+  grid-column: 3; grid-row: 1; font-size: 15px; line-height: 1.2; opacity: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(var(--ph-rgb), .75);
 }
-html body.hud-mode.hud-view-widget .hud-wview { border-radius: 12px 12px 0 0; }
-/* the agent cam is held to move it (and clicked to open ACTIVITY): the hand says so */
-html body.hud-mode.hud-view-widget .hud-wview { cursor: grab; }
-html body.hud-mode.hud-view-widget .hud-wview:active { cursor: grabbing; }
-html body.hud-mode.hud-view-widget.hud-asking #stage-wrap { outline: 0; border-color: var(--gold, #e9c46a); }
-html body.hud-mode.hud-view-widget #hud-widget {
-  padding: 5px; gap: 2px;
-  border: 1px solid var(--hud-edge); border-radius: 0 0 12px 12px;
-  background: var(--hud-glass), var(--hud-sheet-fill);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-  box-shadow: var(--hud-lift);
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wclock {
+  grid-column: 4; grid-row: 1; align-self: center; font-size: 20px; line-height: 1; letter-spacing: .6px; font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 7px rgba(var(--ph-rgb), .75);
 }
-html body.hud-mode.hud-view-widget.hud-asking #hud-widget { border-color: var(--gold, #e9c46a); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrows { gap: 2px; }
-/* a row: lamp · NAME · step ........ clock — a plate that lights under the hand, like a Build Library tile */
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow {
-  grid-template-columns: 10px auto minmax(0, 1fr) auto; column-gap: 10px;
-  padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; box-shadow: none;
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="idle"] .hud-wclock { font-size: 15px; letter-spacing: 1.2px; color: rgba(var(--ph-rgb), .6); text-shadow: none; }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="ask"] .hud-wstep { color: var(--gold, #e9c46a); }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="fault"] :is(.hud-wclock, .hud-wstep) { color: color-mix(in srgb, var(--bad, #ff4a3d) 75%, var(--text)); text-shadow: none; }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wrow[data-state="fault"] .hud-wclock { font-size: 15px; letter-spacing: 1.2px; }
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wmore {
+  margin: 0; padding: 5px 12px; text-align: left; cursor: pointer;
+  font: 15px/1.2 'VT323', monospace; letter-spacing: .5px; color: rgba(var(--ph-rgb), .75);
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
 }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow + .hud-wrow { border-top: 1px solid transparent; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow:is(:hover, :focus-visible) { background: var(--hud-hover); border-color: rgba(var(--ph-rgb), .45); box-shadow: var(--hud-light); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -2px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow.on:not(:only-child) { background: var(--hud-on); border-color: var(--hud-edge); box-shadow: var(--hud-light), inset 0 -2px 0 rgba(var(--ph-rgb), .65); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="ask"],
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="ask"]:only-child { border-color: color-mix(in srgb, var(--gold, #e9c46a) 60%, transparent); background: rgba(var(--gold-rgb, 233, 196, 106), .06); box-shadow: var(--hud-light); }
-/* the housed lamp (the Workflow panel's status lamp) in place of the station's small pulsing dot */
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow > .dot {
-  width: 10px; height: 10px; border-radius: 50%; animation: none; opacity: 1;
-  background-color: var(--ph); box-shadow: var(--hud-lamp), 0 0 4px rgba(var(--ph-rgb), .3);
+html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game #hud-widget .hud-wmore:is(:hover, :focus-visible) {
+  color: color-mix(in srgb, var(--vx-core) 80%, #fff); background: linear-gradient(90deg, rgba(var(--ph-rgb), .16), rgba(var(--ph-rgb), .06));
 }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="idle"] > .dot { background: var(--ph-dim); box-shadow: var(--hud-lamp); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="ask"] > .dot { background: var(--gold, #e9c46a); box-shadow: var(--hud-lamp), 0 0 4px rgba(var(--gold-rgb, 233, 196, 106), .3); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="fault"] > .dot { background-color: var(--bad, #ff4a3d); box-shadow: var(--hud-lamp); }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="fault"] :is(.hud-wclock, .hud-wstep) { color: color-mix(in srgb, var(--bad, #ff4a3d) 75%, var(--text)); opacity: 1; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="fault"] .hud-wclock { font-size: 15px; letter-spacing: 1.2px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wname { font-size: 17px; letter-spacing: .8px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wstep { font-size: 15px; color: var(--text); opacity: .7; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wclock { font-size: 20px; letter-spacing: .6px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wrow[data-state="idle"] .hud-wclock { font-size: 14px; letter-spacing: 1.2px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wmore { padding: 6px 10px; font-size: 15px; border: 1px solid transparent; border-radius: 8px; }
-html body.hud-mode.hud-view-widget #hud-widget .hud-wmore:is(:hover, :focus-visible) { color: var(--ph-bright); background: var(--hud-hover); border-color: rgba(var(--ph-rgb), .45); }

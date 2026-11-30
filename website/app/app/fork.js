@@ -180,7 +180,10 @@
     ANY_LINE_ALL.lastIndex = 0;
     return s.replace(ANY_LINE_ALL, (m, pre, q, opts) => {
       const head = trimEnd(String(pre || ''), ' \t');
-      const list = String(opts || '').split('|').map(undeco).filter(Boolean).map(o => '- ' + o).join('\n');
+      // brief_ask writes an open question as '|| [free text]' (sidecar/taskbrief-tools.js): as the whole option list the
+      // sentinel is the marker's own grammar, read as no options exactly as taskParse reads it, never an option to list (11-29)
+      const raw = String(opts || '').split('|').map(undeco);
+      const list = raw.join('|').trim() === '[free text]' ? '' : raw.filter(Boolean).map(o => '- ' + o).join('\n');
       return (head ? head + '\n' : '') + undeco(q) + (list ? '\n' + list : '');
     });
   }

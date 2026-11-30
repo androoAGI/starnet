@@ -5624,7 +5624,7 @@ function channelAskConsent(o) {
   let untrack = null, askedId = '';
   return makeConsentWait({
     pending: pend, signal: o.signal, timeoutMs: CONSENT_TIMEOUT_MS, extendMs: CONSENT_ACK_EXTEND_MS,
-    uuid: () => crypto.randomUUID(),
+    uuid: () => crypto.randomUUID(), now: () => Date.now(),
     // NO ANSWER IN TIME is not "denied" (2026-10-11): the broker maps 'timeout' to a distinct, still-closed result the
     // model reads as "nobody answered", and the surface (hub onTimeout) tells the chat the action did not run.
     timeoutDecision: 'timeout',
@@ -20125,7 +20125,7 @@ function handleLifecycleQuit(req, res) {
                                                           //   conversation included): a channel hub's run is listed under its channel, a /v1 run under 'api'.
                                                           //   Without a run here a reconnect would clear its agent from the floor mid-run (reconcileFromSnapshot
                                                           //   drops any agent not listed). A background worker is its manager's row (confirmed, source 'subagent').
-       prompts: [ { runId, agentId, promptId } ],  // OPEN consent prompts awaiting a human (pendingByRun)
+       prompts: [ { runId, agentId, promptId, tool?, deadlineAt? } ],  // OPEN consent prompts awaiting a human (pendingByRun); deadlineAt = when its fail-closed timer denies it (server clock, as ts)
        summons: [ { runId, requestId } ],          // OPEN team.summon requests awaiting the browser (pendingSummonByRun)
        queues:  [ { agentId, depth } ]             // per-agent inbound work-item depth (queueDepth), depth>0 only
      }
@@ -20173,6 +20173,9 @@ function handleStateSnapshot(req, res) {
         // (the conversation, what it asks for) — the same fields its permission.prompt carried (askHuman)
         const row = { runId: runId, agentId: (ask && ask.workerAgentId) || agentId, promptId: promptId };
         if (ask && ask.tool) row.tool = ask.tool;   // additive: a reloaded floor words a question (brief.ask) as one, not an approval
+        // additive (2026-11-28): when the fail-closed timer denies it unanswered — the waiter's own deadline (consentwait.js),
+        // an ack's one extension included — on this snapshot's clock (ts): the HUD counts down to it, never to a default
+        if (f && Number.isFinite(f.deadlineAt)) row.deadlineAt = f.deadlineAt;
         if (ask && ask.exactCommand === true) row.exactCommand = true;   // additive (GHSA-2hpj #4): a reloaded card offers no ALWAYS for a command
         if (ask && ask.tooLongForSession === true) row.tooLongForSession = true;   // additive (final review B8): …nor "for this session" for a long one
         if (ask && f.detached) Object.assign(row, { background: true, tool: ask.tool, scope: ask.scope, argsSummary: ask.argsSummary,
@@ -24698,7 +24701,7 @@ async function handleRun(req, res) {
       // Node 18 / 20.0-20.2 have no AbortSignal.any: the ask then rides the run's own signal and the timeout (still
       // fail-closed; only the instant withdrawal when that one worker stops is lost)
       pending, signal: detached ? by.signal : (by && by.signal && typeof AbortSignal.any === 'function') ? AbortSignal.any([ac.signal, by.signal]) : ac.signal, timeoutMs: CONSENT_TIMEOUT_MS, extendMs: CONSENT_ACK_EXTEND_MS,
-      uuid: () => crypto.randomUUID(),
+      uuid: () => crypto.randomUUID(), now: () => Date.now(),
       // nobody answered in time (or the run dropped): the prompt fail-closed to deny — say so on the run's stream
       // (expired:true, additive) so the desk card and the CREW frame stop asking
       onAutoDeny: (promptId, expired) => { announced = true; try { say('permission.response', (detached && !expired) ? { promptId, decision: 'deny', stopped: true } : { promptId, decision: 'deny', expired: true }); } catch (e) { failNote('consent.autoDenyResponse', e); } },

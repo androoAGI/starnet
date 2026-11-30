@@ -2470,7 +2470,7 @@ const Chat = (() => {
   function paintTitle() {
     const t = el('comms-title'); if (!t) return;
     if (typeof ProjectHome !== 'undefined' && ProjectHome.owns && ProjectHome.owns()) return;   // the project home names the panel while shown
-    if (document.body && document.body.classList.contains('hud-view-activity')) return;          // the HUD's ▮ ACTIVITY view owns it
+    if (document.documentElement && document.documentElement.classList.contains('hud-view-activity')) return;   // the HUD's ACTIVITY view owns it (the HUD's classes live on <html>)
     const ws = activeWs || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const name = ws ? sessionTitleText(ws) : '';
     const painted = name ? (t.dataset.session === name && !!t.querySelector('.comms-session')) : t.textContent === 'COMMS';

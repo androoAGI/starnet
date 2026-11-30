@@ -66,6 +66,11 @@ A.eq(F.liveText('The FORK: in the road\nnext'), 'The FORK: in the road\nnext', '
 /* ---------- readable: a marker no card took over reads as prose, never syntax ---------- */
 A.eq(F.readable('Pick one.\nFORK: tone? || casual | formal'), 'Pick one.\ntone?\n- casual\n- formal', 'an unclaimed marker becomes the question and a short option list');
 A.eq(F.readable('no marker here'), 'no marker here', 'readable is byte-identical without a marker');
+// brief_ask writes an open question as 'TASK_QUESTION: <question> || [free text]' (sidecar/taskbrief-tools.js): the sentinel
+// is the marker's own grammar (TaskIntent.parse reads it as no options), so it never reads as an option either (11-29)
+A.eq(F.readable('One thing first.\nTASK_QUESTION: When is the launch? || [free text]'), 'One thing first.\nWhen is the launch?', 'an open question reads as the question alone, never "- [free text]"');
+A.eq(F.readable('TASK_QUESTION: When? || **[free text]**'), 'When?', 'decoration around the sentinel changes nothing');
+A.eq(F.readable('TASK_QUESTION: Which? || [free text] | a list'), 'Which?\n- [free text]\n- a list', 'the sentinel means no options only when it is the whole option list (as TaskIntent.parse reads it)');
 
 /* ---------- ONE CASE RULE, ONE KEYWORD GRAMMAR (rc review 2026-10-14) ----------
    The loop's "the reply waits on the Commander" check was case-insensitive while the chat's parse was not, so a title-case
