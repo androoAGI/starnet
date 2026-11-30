@@ -1555,6 +1555,15 @@
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
     }
+    // A sign-in that never came back. On an early-access Google card the likely cause is a consent Google hard-blocks
+    // ("This app is blocked", no Advanced): say there is no way through yet and name Selected Google files, but only when
+    // that card can sign in on this build (the sidecar's signInAvailable verdict).
+    function ccTimeoutText(e, files) {
+      const line = 'Sign-in timed out. Sign in again, then return to your task.';
+      if (!e || !e.earlyAccess) return line;
+      return line + ' If Google said the app is blocked, there is no way through yet' +
+        (files && files.name && files.signInAvailable !== false ? ' — use ' + files.name + ' instead.' : '.');
+    }
     // OAuth sign-in: start the flow, open the provider's consent (browser tab on desktop, popup in a browser),
     // then poll until the connector connects — but only if the consent window actually opened.
     async function ccSignIn(id, msgOut, labelOverride, googleDisclosed = false) {
@@ -1643,7 +1652,7 @@
           if (c && c.state === 'up') { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); sfx('click'); notify('Connector "' + label + '" connected', 'good'); out.classList.add('ok'); out.textContent = '✓ ' + label + ' signed in — ' + (c.toolCount || 0) + ' tool(s)'; ccRefresh(); refresh(); try { if (win && !win.closed) win.close(); } catch (_) {} return; }
           if (c && c.state === 'error' && (!c.oauth || c.oauthAuthorized)) { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); sfx('bad'); out.textContent = '✕ ' + label + ' — ' + (c.detail || 'connection failed'); ccRefresh(); refresh(); return; }
         } catch (_) {}
-        if (tries > 150) { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); out.classList.remove('ok'); out.textContent = 'Sign-in timed out. Sign in again, then return to your task.'; }   // ~5-minute cap
+        if (tries > 150) { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); out.classList.remove('ok'); out.textContent = ccTimeoutText(e, ccEntry('google-files')); }   // ~5-minute cap
       }, 2000);
       ccTimers.set(id, timer);
       if (H.scopeOf) H.scopeOf(body).own('cc-signin-' + id, () => { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); });   // close stops the wait at once
