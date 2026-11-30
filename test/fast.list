@@ -41,6 +41,7 @@ test/diagnostics-build.test.js
 test/diagnostics-dead-engine.test.js
 test/diagnostics-copy-gesture.test.js
 test/bootguard.test.js
+test/startup-watch.test.js
 test/mac-boot-compat.test.js
 test/webkit-floor-syntax.test.js
 test/engine-floor.test.js
@@ -912,6 +913,7 @@ test/grok-reasoning-truth.test.js
 test/reasoning-dials.test.js
 test/dock-effort-wording.test.js
 test/provider-connections-ui.test.js
+test/harness-key-status.test.js
 test/newhero-reset.test.js
 test/harness-internal.test.js
 test/stale-token-recovery.test.js
@@ -1436,6 +1438,7 @@ test/lint-emits.js
 test/lint-determinism.js
 test/station-bridge.test.js
 test/station-commands.test.js
+test/start-feed.test.js
 test/station-tools.test.js
 test/station-control.test.js
 test/station-show.test.js

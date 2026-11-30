@@ -1023,7 +1023,8 @@ function page(script, opts) {
   {
     const init = A.fnBody(app, '  async function init()');
     A.ok(init.length > 2000 && /const canResume = await savedCanResume\(\{ onPending: bootVeilLine \}\);/.test(init), 'boot decides through savedCanResume, the veil naming the wait');
-    A.ok(/await Harness\.listModels\(\);\s*\n(\s*\/\/[^\n]*\n)*\s*if \(Harness\.configured && Harness\.configured\(\)\) \{ resumeInto\(saved\); return; \}/.test(init),
+    // the startup watchdog's step label (gh#203) may name the step before the resume; nothing else may sit in the block
+    A.ok(/await Harness\.listModels\(\);\s*\n(\s*\/\/[^\n]*\n)*\s*if \(Harness\.configured && Harness\.configured\(\)\) \{ (?:bootStep\('station', '[^'\n]*'\); )?resumeInto\(saved\); return; \}/.test(init),
       'boot re-checks after the catalog load: an answer that landed READY meanwhile resumes instead of opening RESUME');
     A.ok(!/const canResume = !!\(Harness\.getKey\(\) \|\| \(Harness\.configured/.test(app), 'the one-shot boot rule is gone');
     A.ok(/const entered = await onWakeAttempt\(door\);/.test(S.onWake), 'WAKE carries its door ticket into the attempt');

@@ -12,6 +12,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot_report;
+mod start_report;
 mod credentials;
 mod desktop_assets;
 mod erase_all;
@@ -4170,16 +4171,24 @@ fn harness_has_provider_key(provider: String) -> bool {
     read_key_for(normalize_provider(&provider)).is_some()
 }
 
+/// Each keychain provider's "configured?" flag and spare-key count — never a value. 26 keychain reads, so they run on a
+/// blocking worker, never the main thread (gh#203): as a synchronous command this ran ON the main thread, so a keychain
+/// that does not answer (locked, or waiting on an access prompt) held the window's event loop with it, and the page
+/// awaited it at startup. The page no longer waits for it either (harness.js readAlternateCounts).
 #[tauri::command]
-fn harness_provider_key_status() -> Vec<ProviderKeyStatus> {
-    KEYCHAIN_PROVIDERS
-        .iter()
-        .map(|provider| ProviderKeyStatus {
-            provider: provider.to_string(),
-            configured: read_key_for(provider).is_some(),
-            alternate_count: read_key_pool_for(provider).len(),
-        })
-        .collect()
+async fn harness_provider_key_status() -> Result<Vec<ProviderKeyStatus>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        KEYCHAIN_PROVIDERS
+            .iter()
+            .map(|provider| ProviderKeyStatus {
+                provider: provider.to_string(),
+                configured: read_key_for(provider).is_some(),
+                alternate_count: read_key_pool_for(provider).len(),
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| format!("the keychain read could not finish ({e})"))
 }
 
 /// Remove the BYOK key from the keychain and clear it on the running sidecar.
@@ -5616,6 +5625,19 @@ fn starnet_boot_report(report: serde_json::Value, state: State<AppState>) {
     }
 }
 
+/// How the page's startup ended (gh#203: bootguard.js watching app.js's startup): passed, a step stuck past the page's
+/// bound, or a throw. start_report.rs sanitizes it (step and screen ids, durations, error type names, station paths and
+/// lines only) and this writes its one `page-start:` line to startup.log, within boot_report's per-process budget.
+/// `async`, off the main thread: a startup that is stuck may be stuck behind a main thread that is busy, and this line is
+/// how that becomes visible. Diagnostic only: it answers nothing and refuses nothing.
+#[tauri::command]
+async fn starnet_start_report(report: serde_json::Value, state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(line) = start_report::accept(&report, &boot_report::BUDGET) {
+        log_startup(&state.inner().startup_log, line);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn starnet_lifecycle_status(state: State<AppState>) -> LifecycleView {
     let preferences = lifecycle_preferences_snapshot(state.inner());
@@ -5767,6 +5789,7 @@ fn main() {
             starnet_lifecycle_status,
             starnet_sidecar_status,
             starnet_boot_report,
+            starnet_start_report,
             starnet_restart_sidecar,
             starnet_start_fresh,
             starnet_erase_everything,

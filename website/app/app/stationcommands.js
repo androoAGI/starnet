@@ -1196,6 +1196,8 @@ const StationCommands = (() => {
       try { if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect(); } catch (_) {}
       try { if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh(); } catch (_) {}
       try { if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('settings'); } catch (_) {}
+      // on RESUME (gh#203: the key it asks for came from the terminal), its banner says what the station now answers
+      try { if (typeof App !== 'undefined' && App && App.resumeReask) App.resumeReask(); } catch (_) {}
       return { provider, store: h.isDesktop && h.isDesktop() ? 'keychain' : 'browser', verified: !!(res && res.credentialVerified), endpointOnly: !got.key };
     },
     /* A LEAD'S ESCALATION MEETS THE DESK (fix-sec2, review 9; sidecar/index.js callOwnRouteAtDesk). The station hands this
@@ -1452,15 +1454,83 @@ const StationCommands = (() => {
     }
   }
 
-  function init() {
-    if (typeof U === 'undefined' || !U.bus || !U.bus.on) return;
-    U.bus.on('station.command', msg => {
-      if (!msg || !msg.id || !msg.verb) return;
-      run(String(msg.id), String(msg.verb), msg.args);
-    });
+  // every station.command this page hears runs once: the start feed and the station view's feed overlap at the hand-over
+  const handled = new Set();
+  function dispatch(msg) {
+    if (!msg || !msg.id || !msg.verb) return;
+    const id = String(msg.id);
+    if (handled.has(id)) return;
+    handled.add(id);
+    if (handled.size > 256) handled.delete(handled.values().next().value);
+    run(id, String(msg.verb), msg.args);
   }
 
-  return { init, run, reconcile, previewFor, verbs: () => Object.keys(VERBS) };
+  /* A KEY FROM THE TERMINAL BEFORE THE STATION OPENS (gh#203). Commands reach this page on the station view's feed, which
+     opens only with the station view itself (world.js connectChannelBridge, inside World.init). So a desktop window on its
+     boot screen, or on RESUME asking "Enter your key to continue", heard no /connect, and the terminal was told to open
+     StarNet while StarNet was open and asking for that very key. Until the station view's feed is meant to be live
+     (World.linkState: bridged, and not paused back to a start screen), the desktop window holds a feed of its own for the
+     one verb that needs no station: provider.key. It signs in as every page does (a single-use ApiTicket, a fresh one per
+     connect) with ?stage=start, so the station counts it for /connect alone and never as an open station view
+     (sidecar/index.js keyPageListening). It closes once the station view's feed takes over and opens again if the station
+     goes back to a start screen (DISCONNECT): a browser holds six connections per host, so it never stays beside the
+     station view's feed. A browser page has no need of it: with no station view open, the terminal saves a browser
+     station's key itself (code 'no-page'). */
+  const START_VERBS = new Set(['provider.key']);
+  const startFeed = (() => {
+    let es = null, retry = null, loop = null, backoff = 1000;
+    function stationFeedMeant() {
+      try {
+        const s = typeof World !== 'undefined' && World && World.linkState ? World.linkState() : null;
+        return !!(s && s.bridged && !s.paused);
+      } catch (_) { return false; }
+    }
+    function wanted() {
+      const h = typeof Harness === 'object' && Harness ? Harness : null;
+      return !!(h && h.isDesktop && h.isDesktop()) && !stationFeedMeant();
+    }
+    function close() {
+      if (retry) { clearTimeout(retry); retry = null; }
+      if (es) { const src = es; es = null; try { src.close(); } catch (_) {} }
+    }
+    function open() {
+      if (es || retry || typeof EventSource === 'undefined' || typeof ApiTicket === 'undefined' || !ApiTicket || !ApiTicket.sseUrl) return;
+      let src;
+      try { src = new EventSource(ApiTicket.sseUrl('stage=start')); } catch (_) { return; }
+      es = src;
+      src.onopen = () => { if (es === src) backoff = 1000; };
+      src.onmessage = ev => {
+        if (es !== src) return;
+        let m = null;
+        try { m = JSON.parse(ev.data); } catch (_) { return; }
+        if (m && m.name === 'station.command' && m.payload && START_VERBS.has(String(m.payload.verb))) dispatch(m.payload);
+      };
+      // a spent single-use ticket cannot sign the browser's own reconnect: close, then sign in again with a fresh one
+      src.onerror = () => {
+        if (es !== src) return;
+        es = null;
+        try { src.close(); } catch (_) {}
+        retry = setTimeout(() => { retry = null; sync(); }, backoff);
+        backoff = Math.min(15000, backoff * 2);
+      };
+    }
+    function sync() { if (wanted()) open(); else close(); }
+    function start() {
+      sync();
+      if (loop) return;
+      // through PollGate: every 2 s while the window can be seen, a 30 s floor while it is away (never a stop)
+      loop = (typeof PollGate !== 'undefined' && PollGate && PollGate.every) ? PollGate.every(sync, { ms: 2000, immediate: false }) : setInterval(sync, 2000);
+    }
+    return { start, sync, isOpen: () => !!es };
+  })();
+
+  function init() {
+    if (typeof U === 'undefined' || !U.bus || !U.bus.on) return;
+    U.bus.on('station.command', dispatch);
+    startFeed.start();
+  }
+
+  return { init, run, reconcile, previewFor, verbs: () => Object.keys(VERBS), startFeedOpen: () => startFeed.isOpen() };
 })();
 
 document.addEventListener('DOMContentLoaded', () => StationCommands.init());
