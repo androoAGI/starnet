@@ -97,6 +97,28 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     const noone = await H.deliver({ fsp, pathMod: path, workspaces: WS, to: '../lead', files: [brief] });
     A.eq(noone.delivered.length + noone.skipped.length, 0, 'an unsafe recipient id receives nothing');
 
+    // ---- 7b. a file from OUTSIDE every workspace (a lead's Downloads file) is delivered when the caller names the recipient's reach ----
+    {
+      const elsewhere = path.join(top, 'elsewhere'), other = path.join(top, 'elsewhere2');
+      fs.mkdirSync(elsewhere, { recursive: true }); fs.mkdirSync(other, { recursive: true });
+      const photo = path.join(elsewhere, 'photo.png'), photo2 = path.join(other, 'photo.png');
+      fs.writeFileSync(photo, Buffer.from([1, 2, 3, 4, 5])); fs.writeFileSync(photo2, 'second photo');
+      const old = await H.deliver({ fsp, pathMod: path, workspaces: WS, to: 'designer', files: [photo] });
+      A.eq([old.delivered.length, old.skipped.length], [0, 0], 'a caller that names no reach keeps the old rule: an outside file is left alone');
+      const r7 = await H.deliver({ fsp, pathMod: path, workspaces: WS, to: 'designer', files: [photo, photo2, proj], reachable: [project], from: 'lead' });
+      A.eq(r7.delivered.length, 2, 'both outside files are delivered; the project file is not: ' + JSON.stringify(r7));
+      const c1 = r7.delivered.find(x => x.source === photo), c2 = r7.delivered.find(x => x.source === photo2);
+      A.ok(c1 && /^handoff\/lead\/_files\/[0-9a-f]{8}\/photo\.png$/.test(c1.rel), 'under handoff/<from>/_files/<folder>/<name>: ' + (c1 && c1.rel));
+      A.ok(c1 && Buffer.compare(fs.readFileSync(c1.local), fs.readFileSync(photo)) === 0 && c1.from === 'lead', 'with the same bytes, from the one who handed it');
+      A.ok(c2 && c2.local !== c1.local && fs.readFileSync(c2.local, 'utf8') === 'second photo', 'two files with one name never collide');
+      A.ok(!r7.delivered.some(x => x.source === proj) && !r7.skipped.some(x => x.source === proj), 'a file in the recipient\'s own project is left where it reaches it');
+      fs.writeFileSync(photo, 'edited');
+      const again = await H.deliver({ fsp, pathMod: path, workspaces: WS, to: 'designer', files: [photo], reachable: [project], from: 'lead' });
+      A.eq([again.delivered[0] && again.delivered[0].local, fs.readFileSync(c1.local, 'utf8')], [c1.local, 'edited'], 'handing the same file again refreshes the same copy');
+      const r7b = await H.deliver({ fsp, pathMod: path, workspaces: WS, to: 'designer', files: [photo], reachable: [project], from: '../x' });
+      A.ok(/^handoff\/crew\/_files\//.test(r7b.delivered[0] && r7b.delivered[0].rel), 'an unsafe sender name falls back to crew');
+    }
+
     // ---- 8. the run's note: every copy and every refusal, nothing when nothing was handed ----
     const note = H.note(r);
     A.ok(/^\[HANDED FILES/.test(note), 'the note opens with its header');

@@ -14,10 +14,11 @@
 
    and the copy is proven (sha256 of the bytes read back equals the source's) before the receiving run starts. The copy is
    the recipient's own file: every tool reads it, it can be uploaded or sent, and it is still there next turn. A file in a
-   project folder is NOT copied (every agent working in that project already reaches it) and neither is the recipient's
-   own file. Nothing here grants anything: the caller hands only paths the host already proved (RunPaths.locateProduced,
-   or the lead's own path-trust read guard), and this module re-proves each source is a regular file inside its sender's
-   real workspace.
+   folder the recipient already reaches (its run's project) is NOT copied, and neither is the recipient's own file. A file
+   from outside every workspace that the recipient does NOT reach (a lead's Downloads file) is copied too, when the caller
+   names the recipient's reach (below). Nothing here grants anything: the caller hands only paths the host already proved
+   (RunPaths.locateProduced, or the lead's own path-trust read guard), and this module re-proves each source is a regular
+   file on a local absolute path.
 
    SAFETY: the destination folder is created inside the recipient's REAL workspace and re-proven after mkdir (a planted
    link named handoff/ cannot carry the write out); an existing link at the destination is removed, never followed;
@@ -25,8 +26,11 @@
    file, MAX_TOTAL_BYTES per delivery. A file over a bound, or one that fails, is reported in `skipped` with why — never
    silently dropped — and keeps its read grant, so fs.read still reaches it.
 
-   deliver({ fsp, pathMod, workspaces, to, files, maxFileBytes?, maxTotalBytes? }) -> { delivered: [{ from, source, local, rel, bytes, sha256 }],
-                                                               skipped: [{ source, why }] }
+   deliver({ fsp, pathMod, workspaces, to, files, reachable?, from?, maxFileBytes?, maxTotalBytes? })
+     -> { delivered: [{ from, source, local, rel, bytes, sha256 }], skipped: [{ source, why }] }
+   reachable: the folders the recipient already reaches (its run's project root). Given, a file there is never copied and a
+     file outside every workspace AND outside them is copied too, to handoff/<from>/_files/<folder hash>/<name> (`from` names
+     who handed it; default 'crew'). Absent, a file outside the workspaces is taken for a project file and left alone.
    note(result) -> the [HANDED FILES] block the receiving run reads ('' when nothing was handed). */
 'use strict';
 const crypto = require('node:crypto');
@@ -35,6 +39,7 @@ const MAX_FILES = 64;
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 const DIR = 'handoff';
+const OUTSIDE = '_files';   // handoff/<from>/_files/<folder hash>/<name>: a handed file from outside every workspace
 const ID_RX = /^[A-Za-z0-9_-]{1,40}$/;
 
 function makeInside(P) {
@@ -123,6 +128,12 @@ async function deliver(o) {
   const inside = makeInside(P);
   let wsReal = '';
   try { wsReal = await fsp.realpath(x.workspaces); } catch (_) { return out; }
+  // the folders the recipient already reaches (its run's project): a file there is never copied. Absent = the old rule.
+  const reach = [];
+  for (const r of (Array.isArray(x.reachable) ? x.reachable : [])) {
+    if (typeof r !== 'string' || !r.trim() || !P.isAbsolute(r)) continue;
+    try { reach.push(await fsp.realpath(r)); } catch (_) { /* a project folder that is gone reaches nothing */ }
+  }
   const seen = new Set();
   let total = 0;
   const maxFile = Number.isFinite(x.maxFileBytes) && x.maxFileBytes >= 0 ? x.maxFileBytes : MAX_FILE_BYTES;
@@ -137,15 +148,26 @@ async function deliver(o) {
       const real = await fsp.realpath(source);
       const st = await fsp.stat(real);
       if (!st.isFile()) { out.skipped.push({ source, why: 'not a file' }); continue; }
-      // only a file in ANOTHER agent's private workspace is copied: a project file is already reachable, the recipient's own is its own
-      if (!inside(real, wsReal)) continue;
-      const parts = P.relative(wsReal, real).split(P.sep);
-      const from = parts[0] || '';
-      if (!ID_RX.test(from) || parts.length < 2) { out.skipped.push({ source, why: 'not inside an agent workspace' }); continue; }
-      if (from.toLowerCase() === to.toLowerCase()) continue;
-      const rel = parts.slice(1);
-      // a file the recipient already holds as a delivery (handoff/<x>/… of the SENDER) keeps its sender's path, never nests deeper
-      const tail = (rel[0] === DIR && rel.length > 2) ? rel.slice(2) : rel;
+      // a file the recipient already reaches (its own project) is left where it is
+      if (reach.some(r => inside(real, r))) continue;
+      let from, tail;
+      if (inside(real, wsReal)) {
+        const parts = P.relative(wsReal, real).split(P.sep);
+        from = parts[0] || '';
+        if (!ID_RX.test(from) || parts.length < 2) { out.skipped.push({ source, why: 'not inside an agent workspace' }); continue; }
+        if (from.toLowerCase() === to.toLowerCase()) continue;   // the recipient's own file is its own
+        const rel = parts.slice(1);
+        // a file the recipient already holds as a delivery (handoff/<x>/… of the SENDER) keeps its sender's path, never nests deeper
+        tail = (rel[0] === DIR && rel.length > 2) ? rel.slice(2) : rel;
+      } else if (reach.length || Array.isArray(x.reachable)) {
+        /* A FILE FROM OUTSIDE EVERY WORKSPACE that the recipient does not reach (a lead's Downloads file, another project's file):
+           the caller proved it readable (the lead's own read guard), so it is delivered too, under handoff/<from>/_files/<folder>/
+           <name>. <folder> is a short hash of the file's real folder, so two files with one name never collide and handing the
+           same file again refreshes the same copy. */
+        from = x.from && ID_RX.test(String(x.from)) ? String(x.from) : 'crew';
+        const folder = P.sep === '\\' ? P.dirname(real).toLowerCase() : P.dirname(real);
+        tail = [OUTSIDE, crypto.createHash('sha256').update(folder).digest('hex').slice(0, 8), P.basename(real)];
+      } else continue;   // a caller that names no reach keeps the old rule: a file outside the workspaces is a project file
       if (tail.some(s => !s || s === '.' || s === '..')) { out.skipped.push({ source, why: 'an unsafe file name' }); continue; }
       if (st.size > maxFile) { out.skipped.push({ source, why: 'larger than ' + Math.round(maxFile / 1048576) + ' MB (read it at its path)' }); continue; }
       if (total + st.size > maxTotal) { out.skipped.push({ source, why: 'this hand-off already carries ' + Math.round(maxTotal / 1048576) + ' MB (read it at its path)' }); continue; }

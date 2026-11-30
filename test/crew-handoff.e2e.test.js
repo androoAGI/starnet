@@ -15,7 +15,10 @@
              writer's workspace stays refused; a worker whose listed `files` cannot be handed is NOT STARTED and its row says why;
              a BACKGROUND scout's file is delivered to the lead after the lead's run ended.
      TURN 2  the lead's next message: the original path is refused WITH the copy it holds named; the copy reads; so does the
-             scout's. */
+             scout's.
+     TURN 3  the lead hands on a file from OUTSIDE every workspace (the owner's own folder; reading it asks the owner once):
+             the designer receives its own proven copy under handoff/lead/_files/<folder>/ and reads it (before this, such a
+             file got a one-run read grant only and no copy). */
 'use strict';
 const A = require('./_assert.js');
 const http = require('node:http');
@@ -43,6 +46,14 @@ const original = () => path.join(WS, 'writer', 'brief.md');
 const leadCopy = () => path.join(WS, 'lead', 'handoff', 'writer', 'brief.md');
 const designerCopy = () => path.join(WS, 'designer', 'handoff', 'writer', 'brief.md');
 const scoutCopy = () => path.join(WS, 'lead', 'handoff', 'scout', 'scout.md');
+// TURN 3: a file from OUTSIDE every workspace (the owner's own folder, as a Downloads file would be)
+const NOTES = 'OUTSIDE_NOTES_9: the owner\'s own notes.';
+let OUTSIDE_FILE = '';
+const outsideCopy = () => {
+  const folder = path.dirname(fs.realpathSync(OUTSIDE_FILE));
+  const h = require('node:crypto').createHash('sha256').update(path.sep === '\\' ? folder.toLowerCase() : folder).digest('hex').slice(0, 8);
+  return path.join(WS, 'designer', 'handoff', 'lead', '_files', h, path.basename(OUTSIDE_FILE));
+};
 
 function startProvider() {
   const requests = [];
@@ -71,12 +82,22 @@ function startProvider() {
         if (n === 0) return sse(res, call('s_write', 'fs_write', { path: 'scout.md', content: SCOUTED }), 'tool_calls');
         return sse(res, { content: 'Scouted.' });
       }
+      if (sys.includes(DESIGNER) && lastUser.includes('TURN3_DESIGN')) {
+        if (n === 0) return sse(res, call('d3_copy', 'fs_read', { path: outsideCopy() }), 'tool_calls');
+        return sse(res, { content: 'Designed from the notes.' });
+      }
       if (sys.includes(DESIGNER)) {
         if (n === 0) return sse(res, call('d_read', 'fs_read', { path: original() }), 'tool_calls');
         if (n === 1) return sse(res, call('d_copy', 'fs_read', { path: designerCopy() }), 'tool_calls');
         if (n === 2) return sse(res, call('d_list', 'fs_list', { path: '.' }), 'tool_calls');
         if (n === 3) return sse(res, call('d_write', 'fs_write', { path: original(), content: 'designer edit' }), 'tool_calls');
         return sse(res, { content: 'Designed from the brief.' });
+      }
+      if (lastUser.includes('TURN3')) {
+        if (n === 0) return sse(res, call('l3_read', 'fs_read', { path: OUTSIDE_FILE }), 'tool_calls');
+        if (n === 1) return sse(res, call('l3_brief', 'brief_proceed', { objective: 'a design from the owner\'s notes', deliverable: 'a design', assumptions: ['the designer does the work'] }), 'tool_calls');
+        if (n === 2) return sse(res, call('l3_d', 'team_dispatch', { workers: [{ agentId: 'designer', prompt: 'TURN3_DESIGN: design from the notes I hand you.', files: [OUTSIDE_FILE] }] }), 'tool_calls');
+        return sse(res, { content: 'Turn three finished.' });
       }
       if (lastUser.includes('TURN2')) {
         if (n === 0) return sse(res, call('l2_orig', 'fs_read', { path: original() }), 'tool_calls');
@@ -112,6 +133,9 @@ const rowsOf = text => { try { const j = JSON.parse(text); return Array.isArray(
     STARNET_OPENROUTER_BASE: provider.baseUrl, SKYNET_OPENROUTER_BASE: provider.baseUrl
   } });
   WS = fs.realpathSync(fixture.workspace);
+  const ownerDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'crew-handoff-owner-'));
+  OUTSIDE_FILE = path.join(fs.realpathSync(ownerDir), 'notes.md');
+  fs.writeFileSync(OUTSIDE_FILE, NOTES);
   try {
     // ASK mode everywhere; the Commander's standing grants for delegating and for saving files. No Full Access.
     fs.writeFileSync(path.join(fixture.workspace, 'permissions.allow.json'), JSON.stringify({ version: 1, allow: ['orchestrator:execute', 'cabinet:write'], meta: {} }), 'utf8');
@@ -123,12 +147,31 @@ const rowsOf = text => { try { const j = JSON.parse(text); return Array.isArray(
       { agentId: 'scout', name: 'Scout', system: SCOUT + ' You scout.', provider: 'openrouter', model: 'test/model', approvalMode: 'ask' }
     ] });
     A.eq(roster.status, 200, 'the roster accepts a lead and three crew, all ASK');
-    const run = async (text) => {
+    // approve: the owner clicks Approve once on every card (turn 3 only; turns 1 and 2 must ask nothing)
+    const run = async (text, approve) => {
       const r = await fixture.request('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         provider: 'openrouter', model: 'test/model', key: 'fixture-openrouter-key', agentId: 'lead', isTask: true,
         streamId: 'crew-handoff', placed: ['workbench', 'studio', 'cabinet'], messages: [{ role: 'user', content: text }] }) });
-      const events = (await r.text()).split('\n').filter(Boolean).map(x => { try { return JSON.parse(x); } catch (_) { return null; } }).filter(Boolean);
-      return { status: r.status, end: events.filter(e => e.name === 'agent.run.end').pop() };
+      const reader = r.body.getReader(), dec = new TextDecoder(), events = [], prompts = [];
+      let buf = '', runId = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+          let ev = null; try { ev = line ? JSON.parse(line) : null; } catch (_) {}
+          if (!ev) continue;
+          events.push(ev);
+          if (ev.name === 'agent.run.start' && !runId) runId = ev.payload.runId;
+          if (ev.name === 'permission.prompt') {
+            prompts.push(ev.payload);
+            if (approve) await fixture.json('POST', '/api/consent', { runId: ev.payload.runId || runId, promptId: ev.payload.promptId, decision: 'once' });
+          }
+        }
+      }
+      return { status: r.status, end: events.filter(e => e.name === 'agent.run.end').pop(), prompts };
     };
     A.ok(!fs.existsSync(path.join(WS, 'lead')), 'the lead starts with NO workspace folder of its own (the measured failure)');
 
@@ -170,9 +213,24 @@ const rowsOf = text => { try { const j = JSON.parse(text); return Array.isArray(
     A.ok(/inside another agent workspace/.test(orig2) && orig2.indexOf('you hold the copy that was handed to you at ' + leadCopy()) >= 0, 'next turn the original is refused WITH the copy the lead holds named: ' + orig2.slice(0, 400));
     A.eq(toolResultFor(provider.requests, 'l2_copy').trim(), BRIEF, 'and the lead\'s copy reads');
     A.eq(toolResultFor(provider.requests, 'l2_scout').trim(), SCOUTED, 'so does the background scout\'s');
+
+    // ================= TURN 3: the lead hands on a file from OUTSIDE every workspace =================
+    A.eq([t1.prompts.length, t2.prompts.length], [0, 0], 'turns one and two asked the owner nothing');
+    const t3 = await run('TURN3: hand my notes at ' + OUTSIDE_FILE + ' to the Designer.', true);
+    A.ok(t3.status === 200 && t3.end && t3.end.payload && t3.end.payload.reason === 'done', 'turn three finishes');
+    A.ok(t3.prompts.length >= 1, 'the lead\'s read of a folder outside the station asked the owner first (ASK mode): ' + JSON.stringify(t3.prompts.map(p => p.tool)));
+    A.eq(toolResultFor(provider.requests, 'l3_read').trim(), NOTES, 'the lead reads the owner\'s file (the message named it)');
+    const d3r = rowsOf(toolResultFor(provider.requests, 'l3_d'))[0] || {};
+    A.ok(d3r.reason === 'done' && Array.isArray(d3r.handedIn) && d3r.handedIn.indexOf(OUTSIDE_FILE) >= 0, 'the designer was handed the outside file: ' + toolResultFor(provider.requests, 'l3_d').slice(0, 600));
+    const d3First = provider.requests.find(q => systemOf(q.body).includes(DESIGNER) && userOf(q.body).includes('TURN3_DESIGN'));
+    const open3 = d3First ? userOf(d3First.body) : '';
+    A.ok(open3.indexOf(OUTSIDE_FILE + '  →  ' + outsideCopy()) >= 0, 'its opening note names its own copy under handoff/lead/_files/: ' + open3.slice(open3.indexOf('[HANDED'), open3.indexOf('[HANDED') + 400));
+    A.eq(fs.existsSync(outsideCopy()) && fs.readFileSync(outsideCopy(), 'utf8'), NOTES, 'the copy is in the designer\'s own workspace with the same bytes');
+    A.eq(toolResultFor(provider.requests, 'd3_copy').trim(), NOTES, 'and the designer reads it');
   } finally {
     await fixture.dispose();
     provider.server.closeAllConnections(); await new Promise(r => provider.server.close(r));
+    try { fs.rmSync(ownerDir, { recursive: true, force: true }); } catch (_) {}
   }
   A.report('crew-handoff.e2e.test');
 })().catch(e => { console.log('FAIL: crew-handoff.e2e.test threw — ' + (e && e.stack || e)); process.exit(1); });

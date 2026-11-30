@@ -26167,7 +26167,9 @@ async function runOnceCore(o) {
      on the original stays, so a path named in a frame still reads. */
   let handedDelivery = { delivered: [], skipped: [] };
   if (runReadGrants.size && WORKSPACES) {
-    try { handedDelivery = await HandoffDelivery.deliver({ fsp, pathMod: path, workspaces: WORKSPACES, to: agentId, files: Array.from(runReadGrants) }); }
+    // a handed file outside every workspace and outside this run's project is delivered too (under handoff/<from>/_files/)
+    try { handedDelivery = await HandoffDelivery.deliver({ fsp, pathMod: path, workspaces: WORKSPACES, to: agentId, files: Array.from(runReadGrants),
+      reachable: [o.projectRoot, o.workdir].filter(r => typeof r === 'string' && r), from: o.delegatedBy || 'crew' }); }
     catch (e) { failNote('run.handoff-deliver', e); }
   }
   const handedFilesBlock = (() => { const t = HandoffDelivery.note(handedDelivery); return t ? '\n\n' + t : ''; })();
@@ -26315,7 +26317,8 @@ async function runOnceCore(o) {
       const list = (Array.isArray(paths) ? paths : []).map(String).filter(Boolean);
       for (const p of list) { runReadGrants.delete(p); runReadGrants.add(p); if (runReadGrants.size > 64) runReadGrants.delete(runReadGrants.values().next().value); }
       if (!list.length || !WORKSPACES) return { delivered: [], skipped: [] };
-      return HandoffDelivery.deliver({ fsp, pathMod: path, workspaces: WORKSPACES, to: agentId, files: list });
+      return HandoffDelivery.deliver({ fsp, pathMod: path, workspaces: WORKSPACES, to: agentId, files: list,
+        reachable: [o.projectRoot, o.workdir].filter(r => typeof r === 'string' && r) });
     },
     /* A LEAD HANDS ITS OWN FILES ON (crew hand-off lane; GitHub #189 B7 "verify receipt and readability before starting"): the
        exact files a lead names for a worker (team.dispatch `files`, or an absolute path in its brief) are proved with THIS run's
