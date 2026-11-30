@@ -50,7 +50,7 @@
   function deletedWithReaders(dependents) {
     const names = (Array.isArray(dependents) ? dependents : []).map(d => (d && (d.name || d.id)) || '').filter(Boolean);
     if (!names.length) return 'routine deleted';
-    return 'routine deleted — ' + names.join(', ') + (names.length === 1 ? ' still reads' : ' still read') + ' from it: EDIT ' + (names.length === 1 ? 'it' : 'each') + ' to remove it';
+    return 'routine deleted — ' + names.join(', ') + (names.length === 1 ? ' still reads' : ' still read') + ' from it: open EDIT TASK on ' + (names.length === 1 ? 'it' : 'each') + ' to take it out';
   }
   /* an authoritative ISO instant -> the viewer's own wall clock ("Thu, Aug 13, 5:30 PM EDT"). Pure
      display: the instant comes from the server's schedule math, this only decides which clock face it is
