@@ -4529,11 +4529,14 @@ async fn starnet_reveal_path(
 
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let mut command = Command::new("explorer.exe");
         if is_dir {
             command.arg(&artifact);
         } else {
-            command.arg(format!("/select,{}", artifact.display()));
+            // Raw, not `.arg`: std would wrap a path with spaces as one quoted token
+            // (`"/select,C:\a b\x.md"`), which Explorer does not read as the /select switch.
+            command.raw_arg(explorer_select_arg(&artifact));
         }
         command
             .spawn()
@@ -4566,6 +4569,14 @@ async fn starnet_reveal_path(
         .map_err(|e| format!("Failed to reveal artifact: {e}"))?;
 
     Ok(())
+}
+
+/// Explorer's select switch for one file: `/select,"<path>"`, quoting only the path so a
+/// path with spaces still parses as the switch. Passed with `raw_arg`. A Windows path
+/// cannot contain `"`, so the quotes cannot be closed early by the path itself.
+#[cfg(any(windows, test))]
+fn explorer_select_arg(path: &Path) -> String {
+    format!("/select,\"{}\"", path.display())
 }
 
 /// THE DESK PROOF (GHSA-2hpj-9wm7-rvg5 #1). The sidecar refuses an AUTHORITY change (FULL BYPASS on, a FULL ACCESS or
@@ -4620,8 +4631,30 @@ fn desk_confirm_words_ok(id: &str, title: &str, summary: &str, verb: &str) -> Re
 
 #[cfg(test)]
 mod artifact_open_tests {
-    use super::{resolve_artifact_path, safe_native_artifact_extension, strip_verbatim};
+    use super::{
+        explorer_select_arg, resolve_artifact_path, safe_native_artifact_extension, strip_verbatim,
+    };
     use std::path::Path;
+
+    #[test]
+    fn explorer_select_arg_quotes_only_the_path() {
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\My Files\r.md")),
+            r#"/select,"C:\My Files\r.md""#
+        );
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\work\report.md")),
+            r#"/select,"C:\work\report.md""#
+        );
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\Users\Zoë\Dokumente\Bericht ü.md")),
+            r#"/select,"C:\Users\Zoë\Dokumente\Bericht ü.md""#
+        );
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\R&D\a & b.md")),
+            r#"/select,"C:\R&D\a & b.md""#
+        );
+    }
 
     fn temp_root() -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
