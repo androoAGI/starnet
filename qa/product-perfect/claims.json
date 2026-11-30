@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "db15ff5b8f1d1cd0fe582705c251c761513b00e8",
+    "sourceCommit": "4c67ec94545f3f790e29d238574c74ad3b7f0dae",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 975505,
-        "sha256": "1dd2d880cbb0355004ba34e1176539827987c02a46ea9401f95868cd58ab064c"
+        "bytes": 980155,
+        "sha256": "6e9ddbe2909bbb0774bfccbeb377fa429b682ca588cec6b77b80ee309858c239"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -1103,8 +1103,8 @@
       },
       {
         "path": "frontend/app/remotesessions.js",
-        "bytes": 6820,
-        "sha256": "174ceb5d39b2a7aaae728f38c82defd63500c8739208c3d57e04477da6051903"
+        "bytes": 7356,
+        "sha256": "7f39ccd978d4acf35cb598d137516cb13e13a288d0b734c8a067411efdf6f998"
       },
       {
         "path": "frontend/app/remoteview.js",
