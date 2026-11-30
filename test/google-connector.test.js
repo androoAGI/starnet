@@ -157,6 +157,21 @@ const catalog = require('../sidecar/mcp/catalog.js');
   const ui = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/connectors.js'), 'utf8');
   assert.ok(!/data-cc-oclient|enroll in the preview|placeholder="client secret"/.test(ui));
   assert.ok(ui.includes('SIGN IN WITH GOOGLE'));
+  {
+    // A Google sign-in that times out on an early-access card names the hard block Google sometimes shows instead of
+    // Advanced ("This app is blocked", 11-30), and the connection to use, only when that card can sign in here.
+    const start = ui.indexOf('function ccTimeoutText(');
+    assert.ok(start > 0 && /out\.textContent = ccTimeoutText\(e, ccEntry\('google-files'\)\);/.test(ui), 'the sign-in timeout line comes from ccTimeoutText');
+    const open = ui.indexOf('{', start); let depth = 0, end = open;
+    for (; end < ui.length; end++) { if (ui[end] === '{') depth++; else if (ui[end] === '}' && --depth === 0) break; }
+    const timeoutText = require('node:vm').runInNewContext('(' + ui.slice(start, end + 1) + ')');
+    const files = { id: 'google-files', name: 'Selected Google files', signInAvailable: true };
+    assert.equal(timeoutText({ id: 'google-docs', earlyAccess: true }, files),
+      'Sign-in timed out. Sign in again, then return to your task. If Google said the app is blocked, there is no way through yet — use Selected Google files instead.');
+    assert.equal(timeoutText({ id: 'google-sheets', earlyAccess: true }, Object.assign({}, files, { signInAvailable: false })),
+      'Sign-in timed out. Sign in again, then return to your task. If Google said the app is blocked, there is no way through yet.', 'never points at a card this build cannot connect');
+    assert.equal(timeoutText({ id: 'notion' }, files), 'Sign-in timed out. Sign in again, then return to your task.', 'a non-Google sign-in keeps its line');
+  }
   const train = fs.readFileSync(path.join(__dirname, '../.github/workflows/release-train.yml'), 'utf8');
   assert.ok(train.includes('run: node scripts/stage-google-client.mjs\n'));
   assert.ok(!train.includes('stage-google-client.mjs --optional'));
