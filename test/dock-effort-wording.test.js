@@ -56,8 +56,8 @@ A.ok(providers.length >= 15 && providers.indexOf('codex') >= 0 && providers.inde
   try { pageDefault = new Function('normalizeProviderId', pageSrc + '\nreturn defaultReasoningEffortForProvider;')(p => registry.normalizeProviderId(p || 'openrouter', '')); }   // eslint-disable-line no-new-func
   catch (e) { A.ok(false, 'the page\'s default rule compiles: ' + e.message); }
   const codex = require('../sidecar/providers/codex.js');
-  A.eq(codex.DEFAULT_REASONING_EFFORT, 'low', 'the Codex adapter runs at low when nothing is chosen');
-  const special = { codex: 'low', kimi: 'none', ollama: 'none' };
+  A.eq(codex.DEFAULT_REASONING_EFFORT, 'medium', 'the Codex adapter runs at medium when nothing is chosen (low before 2026-11-30)');
+  const special = { kimi: 'none', ollama: 'none' };
   for (const p of providers) {
     const want = special[p] || 'medium';
     A.eq(registry.defaultReasoningEffortForProvider(p), want, p + ': the registry default is ' + want);
@@ -66,8 +66,8 @@ A.ok(providers.length >= 15 && providers.indexOf('codex') >= 0 && providers.inde
     A.eq(marked, [want], p + ': exactly one level is marked the default, the provider\'s own (' + want + ')');
     A.ok(gloss(want, p).endsWith(DEFAULT_NOTE), p + ': the marker closes that level\'s gloss: ' + JSON.stringify(gloss(want, p)));
   }
-  A.eq(gloss('medium', 'codex'), 'balanced reasoning', 'Codex: medium is no longer called the default');
-  A.eq(gloss('low', 'codex'), 'light reasoning — quick answers — the default', 'Codex: low is');
+  A.eq(gloss('medium', 'codex'), 'balanced reasoning — the default', 'Codex: medium is the default again (model-quality audit 2026-11-30)');
+  A.eq(gloss('low', 'codex'), 'light reasoning — quick answers', 'Codex: low is no longer called the default');
   A.eq(gloss('medium', 'openrouter'), 'balanced reasoning — the default', 'OpenRouter: medium reads as it did');
   A.eq(gloss('none', 'ollama'), 'no extra reasoning — fastest, cheapest — the default', 'Ollama: off is the default');
   // an alias resolves like its provider; an unknown route reads as the station's default wire

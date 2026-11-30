@@ -252,7 +252,7 @@
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20, 32);
   }
 
-  const DEFAULT_REASONING_EFFORT = 'low';
+  const DEFAULT_REASONING_EFFORT = 'medium';   // the Codex CLI's own default (model-quality audit 2026-11-30: at low a model often reasons not at all)
   function normalizeCodexReasoningEffort(value) {
     const key = String(value || DEFAULT_REASONING_EFFORT).trim().toLowerCase().replace(/[\s_-]+/g, '');
     const map = {

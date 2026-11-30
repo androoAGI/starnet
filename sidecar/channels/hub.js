@@ -1859,7 +1859,7 @@
       const approvalsOn = wantApprovals || (ownerTrusted && !ownerBound && buttonsOk && !!askConsent && !!resolveConsent);
       const provider = String(sec.provider || 'openrouter').trim().toLowerCase() || 'openrouter';
       const usingCodex = provider === 'codex' || provider === 'openai-codex';
-      const reasoningEffort = sec.reasoningEffort || sec.reasoning_effort || (usingCodex ? 'low' : 'medium');
+      const reasoningEffort = sec.reasoningEffort || sec.reasoning_effort || 'medium';
 
       // B4 — persist the chat→agent binding (+ this hub's channel) so the autonomous notifier can find which chat to
       // ping for a given agent when a cron run produces work. Best-effort: a store hiccup must never block the reply.
