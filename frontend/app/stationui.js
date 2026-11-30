@@ -8303,9 +8303,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       importBtn.addEventListener('click', () => fileIn.click());
       fileIn.addEventListener('change', () => {
         const f = fileIn.files && fileIn.files[0]; if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          let env; try { env = JSON.parse(String(reader.result || '')); } catch (_) { setMsg('that is not a valid StarNet backup file'); sfx('bad'); fileIn.value = ''; return; }
+        // Backup.readImport names a zip, a macOS "._" file, an empty or cut-off copy, an unreadable pick and a recovery
+        // bundle before parsing; only a plain parse failure keeps this door's own words
+        Backup.readImport(f).then(read => {
+          if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
+          const env = read.doc;
           setMsg('importing…');
           Harness.api.post('/api/config/import', { envelope: env })
             .then(async ({ ok, j }) => {
@@ -8340,8 +8342,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               }
               sfx('level');
             }).catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
-        };
-        reader.readAsText(f);
+        }).catch(e => { setMsg('the file could not be read' + (e && e.message ? ' (' + e.message + ')' : '')); sfx('bad'); fileIn.value = ''; });
       });
     }
   }

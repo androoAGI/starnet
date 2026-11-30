@@ -382,6 +382,99 @@ const Backup = (() => {
     });
   }
 
+  /* WHAT THE PICKED FILE IS, BEFORE IT IS PARSED (Mac -> Windows import, 11-30). Every way a pick could fail used to read
+     "file is not valid JSON": a read the reader refused, a zip, the "._name" AppleDouble file macOS leaves beside a copy on
+     a FAT/exFAT stick or a network share, an empty or cut-off copy, a recovery bundle. Each is now named, with the one
+     thing to do about it. Sniffing reads the FIRST BYTES only (a recovery bundle can be hundreds of MB), so a file that is
+     clearly not a backup is never read whole. validate() is unchanged: this only changes the words of a refusal. */
+  const SNIFF_BYTES = 512;
+  const RECOVERY_SCHEMA = 'starnet.station-recovery';
+  const RECOVERY_HEAD_RE = /^\s*\{\s*"schema"\s*:\s*"starnet\.station-recovery"/;
+  const IMPORT_WORDS = {
+    zip: () => 'this is a zip archive, not a backup file. Unzip it first, then pick the .json file inside',
+    appledouble: name => {
+      const real = /^\._./.test(String(name || '')) ? String(name).slice(2) : '';
+      return 'this is a macOS metadata file' + (name ? ' ("' + name + '")' : '') + ', not the backup. Pick ' +
+        (real ? '"' + real + '", ' : '') + 'the file with the same name without the "._" prefix';
+    },
+    empty: bytes => 'the file is empty (' + bytes + ' bytes). Export the backup again, or copy it over again',
+    blank: bytes => 'the file holds only blank space (' + bytes + ' bytes). Export the backup again, or copy it over again',
+    truncated: bytes => 'the file is cut off (' + bytes + ' bytes, it ends partway through). Copy it over again, or export the backup again',
+    recovery: () => 'this is a recovery bundle (the whole station), not a backup this button restores. Restore it with the station recovery tool: quit StarNet, then run the restore command shown in SETTINGS › APP & BACKUP › RECOVERY BUNDLE',
+    unreadable: why => 'the file could not be read' + (why ? ' (' + why + ')' : '') + '. If it is on a cloud drive, a USB stick or a network share, copy it to this computer first, then pick it again',
+    json: () => 'file is not valid JSON'
+  };
+  const fail = (kind, arg) => ({ ok: false, kind, error: IMPORT_WORDS[kind](arg) });
+  function readWhy(e) {
+    const name = e && typeof e.name === 'string' && e.name !== 'Error' ? e.name : '';
+    return name || String((e && e.message) || '').slice(0, 120);
+  }
+  function utf8Bytes(text) {
+    try { if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text).length; } catch (_) {}
+    return String(text).length;
+  }
+  // the first bytes of a File/Blob (null when the pick is not a Blob, e.g. a test's plain string)
+  async function readHead(file) {
+    if (!file || typeof file.slice !== 'function' || typeof file === 'string') return null;
+    const part = file.slice(0, SNIFF_BYTES);
+    if (part && typeof part.arrayBuffer === 'function') return new Uint8Array(await part.arrayBuffer());
+    if (typeof FileReader === 'undefined') return null;
+    return new Promise((resolve, reject) => {
+      try {
+        const fr = new FileReader();
+        if (typeof fr.readAsArrayBuffer !== 'function') return resolve(null);
+        fr.onload = () => resolve(fr.result ? new Uint8Array(fr.result) : null);
+        fr.onerror = () => reject(fr.error || new Error('read failed'));
+        fr.readAsArrayBuffer(part);
+      } catch (e) { reject(e); }
+    });
+  }
+  // codes: the first bytes (numbers 0-255) or the first char codes of the read text (every signature below is ASCII,
+  // which UTF-8 decoding keeps as the same code)
+  function sniffKind(codes, head) {
+    const at = i => codes[i];
+    if (at(0) === 0x50 && at(1) === 0x4b && at(2) === 0x03 && at(3) === 0x04) return 'zip';           // PK\x03\x04
+    if (at(0) === 0x00 && at(1) === 0x05 && at(2) === 0x16 && at(3) === 0x07) return 'appledouble';   // AppleDouble magic
+    if (RECOVERY_HEAD_RE.test(String(head || '').replace(/^﻿/, ''))) return 'recovery';
+    return null;
+  }
+  /* readImport(file) -> { ok: true, doc, text } | { ok: false, kind, error }. Both import doors use it: Backup.importFile
+     (RESTORE BACKUP) and SETTINGS › APP & BACKUP › IMPORT STATION, which words a plain parse failure its own way (kind 'json'). */
+  async function readImport(file) {
+    const name = file && typeof file.name === 'string' ? file.name : '';
+    const size = file && typeof file.size === 'number' ? file.size : null;
+    if (size === 0) return fail('empty', 0);
+    let head = null;
+    try { head = await readHead(file); }
+    catch (e) { return fail('unreadable', readWhy(e)); }
+    if (head && head.length) {
+      let ascii = '';
+      for (let i = 0; i < head.length; i++) ascii += String.fromCharCode(head[i]);
+      const kind = sniffKind(head, ascii);
+      if (kind) return fail(kind, name);
+    }
+    let text;
+    try { text = await readFileText(file); }
+    catch (e) { return fail('unreadable', readWhy(e)); }
+    const bytes = size == null ? utf8Bytes(text) : size;
+    const codes = []; for (let i = 0; i < 4 && i < text.length; i++) codes.push(text.charCodeAt(i));
+    const kind = sniffKind(codes, text.slice(0, SNIFF_BYTES));
+    if (kind) return fail(kind, name);
+    text = text.replace(/^﻿/, '');   // a byte-order mark some editors write (the reader normally drops it already)
+    if (!text.length) return fail('empty', bytes);
+    if (!text.trim()) return fail('blank', bytes);
+    let doc;
+    try { doc = JSON.parse(text); }
+    catch (_) {
+      // cut off: it opens as JSON and never closes (a copy that stopped partway)
+      const t = text.trim(), first = t[0], last = t[t.length - 1];
+      if ((first === '{' && last !== '}') || (first === '[' && last !== ']')) return fail('truncated', bytes);
+      return fail('json');
+    }
+    if (doc && typeof doc === 'object' && doc.schema === RECOVERY_SCHEMA) return fail('recovery');
+    return { ok: true, doc, text };
+  }
+
   // push the bundle's memory snapshot back to the sidecar so a restored/moved agent isn't amnesiac. The route
   // merges additively (existing notes win), so this is safe to call even over an agent that already has memory.
   // A refusal is a partial restore, never a fabricated zero-memory success.
@@ -397,9 +490,9 @@ const Backup = (() => {
   }
 
   async function importFile(file) {
-    let doc;
-    try { doc = JSON.parse(await readFileText(file)); }
-    catch (_) { return { ok: false, error: 'file is not valid JSON' }; }
+    const read = await readImport(file);
+    if (!read.ok) return { ok: false, error: read.error };
+    const doc = read.doc;
     const res = applyBundle(doc);
     if (res.ok) {
       // A portable backup is an explicit restore, unlike an ordinary page load.
@@ -439,6 +532,6 @@ const Backup = (() => {
     return res;
   }
 
-  return { exportAll, exportStation, stationFileName, createRecoveryBundle, isCapturing, describeRecovery, recoverySteps, recoveryCheckCommand, importFile, applyBundle, validate, collectStore, build, isCredentialKey, SCHEMA, VERSION, SECRET_POLICY };
+  return { exportAll, exportStation, stationFileName, createRecoveryBundle, isCapturing, describeRecovery, recoverySteps, recoveryCheckCommand, importFile, readImport, applyBundle, validate, collectStore, build, isCredentialKey, SCHEMA, VERSION, SECRET_POLICY };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Backup;
