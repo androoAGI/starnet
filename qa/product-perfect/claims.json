@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c87baba05c6aa151586f2ee651caa1cad7e6a1a3",
+    "sourceCommit": "b3d1cce3406d85982f8b0b3f940344b43c8ab7c4",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 9387,
-        "sha256": "cec7a52b852d43fcf313c3ae7c857fa449f4c9d59f86db835a4ecbba84098300"
+        "bytes": 9515,
+        "sha256": "00f1672f3bbd3b50d93c11284471d562e760846944aa6a826e7de9a98bfc0ef4"
       },
       {
         "path": "frontend/app/overseer.js",
