@@ -28,7 +28,8 @@ A.ok(/OAUTH_EXTRA\s*=\s*\[\s*'grok'\s*,\s*'kimi'\s*\]/.test(ui), 'the extra keyl
 // full status truth, not a bool — the SAME expired-shape guard the codex row uses, but on the shared refresh.
 A.ok(/oauthStatus\[pid\]\s*=\s*next/.test(ui), 'the shared refresh stores connected+expired+reason (not a lone bool)');
 A.ok(/expired:\s*!!\(j && j\.expired\)/.test(ui), 'the shared status carries the expired truth from /api/auth/<pid>/status');
-A.ok(/fetch\('\/api\/auth\/'\s*\+\s*pid\s*\+\s*'\/status'/.test(ui), 'the shared refresh reads the real per-provider status route');
+// §1.6: through AuthStatusRead (codexsignin.js), so a failed read keeps the last-known state instead of "disconnected"
+A.ok(/AuthStatusRead\.get\('\/api\/auth\/'\s*\+\s*pid\s*\+\s*'\/status'/.test(ui), 'the shared refresh reads the real per-provider status route');
 A.ok(/function isOAuthProvider/.test(ui) && /isOAuthProvider\(p\.id\)/.test(ui), 'the provider card render is generalized over the OAuth providers (not codex-only branches)');
 
 // ---- dead sign-in renders EXPIRED, never SIGNED IN; the row survives so recovery is reachable ----

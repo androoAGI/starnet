@@ -5680,9 +5680,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshCodexConnectionStatus() {
     if (codexConnectionChecking || typeof fetch !== 'function') return;
     codexConnectionChecking = true;
-    fetch('/api/auth/codex/status', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : { connected: false })
+    AuthStatusRead.get('/api/auth/codex/status')
       .then(j => {
+        // a FAILED read (no answer, an error status, not a status) is unknown, never "disconnected": the row keeps its
+        // last-known state and asks again with backoff (FIX_PLAN_0155 §1.6)
+        if (!j) { AuthStatusRead.retryLater('settings:codex', refreshCodexConnectionStatus); return; }
+        AuthStatusRead.ok('settings:codex');
         // carry the WHOLE truth shape: `connected` alone can't distinguish "never signed in" from the
         // consumed-refresh-token death (`expired` + `reason`) — the row must render those differently.
         const next = { connected: !!(j && j.connected), expired: !!(j && j.expired), reason: (j && j.reason) || '' };
@@ -5718,9 +5721,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshOAuthStatus(pid) {
     if (oauthChecking[pid] || typeof fetch !== 'function') return;
     oauthChecking[pid] = true;
-    fetch('/api/auth/' + pid + '/status', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : { connected: false })
+    AuthStatusRead.get('/api/auth/' + pid + '/status')
       .then(j => {
+        // a failed read is unknown, never "disconnected": keep the last-known state, ask again with backoff (§1.6)
+        if (!j) { AuthStatusRead.retryLater('settings:' + pid, () => refreshOAuthStatus(pid)); return; }
+        AuthStatusRead.ok('settings:' + pid);
         // carry the WHOLE truth shape (connected + expired + reason), exactly like codex — a lone bool can't
         // distinguish "never signed in" from the dead-refresh-token death the row must render differently.
         const next = { connected: !!(j && j.connected), expired: !!(j && j.expired), reason: (j && j.reason) || '', region: (j && j.region) || '' };

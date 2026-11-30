@@ -32109,37 +32109,79 @@ async function handleGenericChannelDisconnect(req, res, id) {
 //   POST /logout         -> forgets the stored tokens
 // Tokens live ONLY in the protected CODEX_TOKENS_FILE (loadCodexTokens/saveCodexTokens) — never on the bus.
 
-// POST /api/auth/codex/start — ask OpenAI for a device/user code. Returns the code + the URL the user opens.
+/* THE STATION'S OWN DEVICE-CODE POLLER (FIX_PLAN_0155 §1.6). The exchange used to run only inside the page's /poll:
+   a closed, hidden or throttled window, a stopped poll or a restart right after the approval lost a sign-in the person
+   had finished in the browser. Now /start begins ONE poller per device code (providers/device-login-poller.js) that asks
+   the provider on its own interval until the code's deadline, exchanges EXACTLY ONCE and stores the tokens through the
+   same store as before; the page's /poll only reads it. A newer /start for the same sign-in supersedes the pending one,
+   and a sign-out (or a removed account) ends it, so a late approval never signs the person back in. */
+const deviceLogins = require('./providers/device-login-poller.js').makeDeviceLoginPoller({
+  now: () => Date.now(),
+  setTimer: (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; },
+  clearTimer: t => clearTimeout(t),
+  note: (key, status, code) => { if (status !== 'connected') console.log('  · device sign-in ' + String(key).split(':')[0] + ' ended: ' + status + (code ? ' (' + code + ')' : '')); }
+});
+function cancelledSignIn() { return { http: 200, body: { status: 'error', code: 'cancelled', error: 'This sign-in was cancelled.' } }; }
+// the poller's answer, as the route always answered it
+function sendDeviceAnswer(json, answer) { return json(answer.http || 200, answer.body); }
+
+// ChatGPT's device poll: 403/404 = still waiting; a transport failure is a blip (the RFC 8628 providers already keep
+// polling through one), never the end of a sign-in the person may be approving right now.
+function codexDevicePoll(device_auth_id, user_code) {
+  return async () => {
+    try {
+      const poll = await codexAuth.pollDeviceLogin({ fetch: globalThis.fetch, device_auth_id, user_code });
+      return poll.pending ? { pending: true } : { pending: false, value: poll };
+    } catch (e) {
+      if (e && e.code === 'device_code_poll_failed') return { pending: true };
+      throw e;
+    }
+  };
+}
+function beginCodexPrimaryLogin(device_auth_id, user_code, intervalS, expiresInS, askNow) {
+  return deviceLogins.begin('codex:' + device_auth_id, {
+    group: 'codex:primary', intervalS, expiresInS, askNow,
+    pollOnce: codexDevicePoll(device_auth_id, user_code),
+    finish: async (poll, ctl) => {
+      const creds = await codexAuth.exchangeCode({ fetch: globalThis.fetch, authorization_code: poll.authorization_code, code_verifier: poll.code_verifier, now: Date.now() });
+      if (!ctl.alive()) return cancelledSignIn();   // signed out while the exchange ran: store nothing
+      codexTokens = { access_token: creds.access_token, refresh_token: creds.refresh_token, last_refresh: creds.last_refresh, auth_mode: creds.auth_mode };
+      codexAuthDead = null;   // a completed device sign-in supersedes any recorded dead-token state (fresh envelope carries no marker)
+      saveCodexTokens(codexTokens);
+      console.log('  · ChatGPT subscription connected (Codex OAuth) — agents can now run on it');
+      await settleAccountChecks('codex', [''], 4000);   // R3: the page's next read already carries the provider's answer
+      return { http: 200, body: { status: 'connected', state: accountRows('codex')[0].state } };
+    },
+    fail: e => ({ http: 502, body: { status: 'error', error: ((e && e.message) || 'ChatGPT sign-in failed') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_poll_error' } })
+  });
+}
+
+// POST /api/auth/codex/start — ask OpenAI for a device/user code. Returns the code + the URL the user opens, and the
+// station starts asking OpenAI about that code itself (beginCodexPrimaryLogin).
 async function handleCodexStart(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   try {
     const d = await codexAuth.startDeviceLogin({ fetch: globalThis.fetch });
+    beginCodexPrimaryLogin(d.device_auth_id, d.user_code, d.interval, d.expires_in, false);
     json(200, { user_code: d.user_code, verification_uri: d.verification_uri, device_auth_id: d.device_auth_id, interval: d.interval, expires_in: d.expires_in });
   } catch (e) {
     json(502, { error: ((e && e.message) || 'failed to start ChatGPT sign-in') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_request_failed' });
   }
 }
 
-// POST /api/auth/codex/poll { device_auth_id, user_code } — one poll tick. Pending until the user finishes in the
-// browser; on completion it exchanges the authorization_code for tokens and persists them.
+// POST /api/auth/codex/poll { device_auth_id, user_code } — the page READS the station's poller: pending until the user
+// finishes in the browser, then the poller's one exchange's answer. A code this station never started (it restarted
+// under a page that is still polling) is adopted: asked about at once, then on the provider's interval, as before.
 async function handleCodexPoll(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
   const device_auth_id = String(body.device_auth_id || ''), user_code = String(body.user_code || '');
   if (!device_auth_id || !user_code) return json(400, { error: 'missing device_auth_id / user_code' });
-  try {
-    const poll = await codexAuth.pollDeviceLogin({ fetch: globalThis.fetch, device_auth_id, user_code });
-    if (poll.pending) return json(200, { status: 'pending' });
-    const creds = await codexAuth.exchangeCode({ fetch: globalThis.fetch, authorization_code: poll.authorization_code, code_verifier: poll.code_verifier, now: Date.now() });
-    codexTokens = { access_token: creds.access_token, refresh_token: creds.refresh_token, last_refresh: creds.last_refresh, auth_mode: creds.auth_mode };
-    codexAuthDead = null;   // a completed device sign-in supersedes any recorded dead-token state (fresh envelope carries no marker)
-    saveCodexTokens(codexTokens);
-    console.log('  · ChatGPT subscription connected (Codex OAuth) — agents can now run on it');
-    await settleAccountChecks('codex', [''], 4000);   // R3: the page's next read already carries the provider's answer
-    json(200, { status: 'connected', state: accountRows('codex')[0].state });
-  } catch (e) {
-    json(502, { status: 'error', error: ((e && e.message) || 'ChatGPT sign-in failed') + signInWhere('codex', '', signInServiceOf('codex')), code: (e && e.code) || 'device_code_poll_error' });
-  }
+  if (!deviceLogins.has('codex:' + device_auth_id)) beginCodexPrimaryLogin(device_auth_id, user_code, 5, 0, true);
+  const answer = await deviceLogins.read('codex:' + device_auth_id);
+  if (!answer) return json(400, { status: 'error', error: 'unknown or expired sign-in — start again', code: 'login_not_found' });
+  const out = answer.body.status === 'pending' ? { status: 'pending' } : answer.body;   // codex's pending answer carries no interval (as before)
+  sendDeviceAnswer(json, { http: answer.http, body: out });
 }
 
 // GET /api/auth/codex/status — booleans/strings only; never the tokens.
@@ -32504,6 +32546,7 @@ async function handleCodexModels(req, res) {
 // POST /api/auth/codex/logout — forget the stored ChatGPT credentials.
 function handleCodexLogout(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  deviceLogins.cancelGroup('codex:primary');   // a sign-in still pending ends here: a late approval never signs back in
   if (!clearCodexTokens()) return json(500, { error: 'logout could not be persisted; credentials remain connected', code: 'codex_logout_persist_failed' });
   codexTokens = null;
   json(200, { connected: false });
@@ -32553,6 +32596,7 @@ async function handleOAuthStart(req, res, id) {
     pruneOAuthPending(entry);
     const login_id = crypto.randomUUID();
     entry.pending.set(login_id, { device_code: d.device_code, interval: d.interval, at: Date.now(), region: pick.region, auth });
+    beginOAuthPrimaryLogin(id, login_id, d.expires_in);   // the station asks the provider itself from here on
     // device_code is DELIBERATELY absent from this payload — it stays server-side (entry.pending).
     // device_auth_id mirrors login_id so the ONE shared browser sign-in engine (codexsignin.js) works verbatim.
     json(200, Object.assign({ login_id, device_auth_id: login_id, user_code: d.user_code, verification_uri: d.verification_uri, verification_uri_complete: d.verification_uri_complete, interval: d.interval, expires_in: d.expires_in },
@@ -32562,47 +32606,65 @@ async function handleOAuthStart(req, res, id) {
   }
 }
 
-// POST /api/auth/<id>/poll { login_id } — one poll tick; on completion it persists the tokens.
+// The station's own poller for a primary Grok/Kimi sign-in (see deviceLogins above): it asks with the server-side
+// device_code on the provider's interval (a slow_down lengthens it) and stores the tokens once, exactly as the page's
+// poll used to. The pending entry leaves entry.pending when the poller ends, whatever the ending.
+function beginOAuthPrimaryLogin(id, login_id, expiresInS) {
+  const entry = oauthProviders[id], pending = entry && entry.pending.get(login_id);
+  if (!pending) return null;
+  const auth = pending.auth || entry.auth;
+  return deviceLogins.begin(id + ':' + login_id, {
+    group: id + ':primary', intervalS: pending.interval, expiresInS,
+    pollOnce: async (intervalS) => {
+      const poll = await auth.pollDeviceLogin({ fetch: globalThis.fetch, device_code: pending.device_code, interval: intervalS, now: Date.now() });
+      if (poll && poll.pending) {
+        if (poll.interval) pending.interval = poll.interval;   // honor a slow_down replacement interval
+        return { pending: true, interval: poll.interval };
+      }
+      return { pending: false, value: poll };
+    },
+    finish: async (poll, ctl) => {
+      // poll resolved to the normalized token envelope — a completed device sign-in supersedes any dead marker.
+      // kimi: the credential carries its region from here on; refreshes and inference follow it (#70).
+      let signedIn = Object.assign({}, poll, entry.deviceId ? { device_id: entry.deviceId } : {}, pending.region ? { region: pending.region } : {});
+      if (id === 'gemini-oauth') {
+        // Google's verdict on the account comes BEFORE the new tokens replace anything (geminiCheckSignIn)
+        const check = await geminiCheckSignIn(signedIn, oauthLabel(id));
+        if (check.refused) {
+          entry.pending.delete(login_id);
+          const e = check.refused;
+          return { http: 200, body: { status: 'error', error: e.message, code: e.code, validationUrl: e.validationUrl || undefined } };
+        }
+        signedIn = check.tokens;
+      }
+      entry.pending.delete(login_id);
+      if (!ctl.alive()) return cancelledSignIn();   // signed out while the token grant ran: store nothing
+      entry.tokens = signedIn;
+      if (pending.region) { entry.region = pending.region; entry.auth = auth; }
+      entry.authDead = null;
+      saveOAuthTokens(id, entry.tokens);
+      console.log('  · ' + oauthLabel(id) + ' subscription connected (' + (id === 'gemini-oauth' ? 'Google sign-in' : 'device OAuth') + ') — agents can now run on it');
+      await settleAccountChecks(id, [''], 4000);   // R3: the page's next read already carries the provider's answer
+      return { http: 200, body: { status: 'connected', state: accountRows(id)[0].state } };
+    },
+    fail: e => {
+      entry.pending.delete(login_id);
+      return { http: 502, body: { status: 'error', error: ((e && e.message) || (oauthLabel(id) + ' sign-in failed')) + signInWhere(id, '', signInServiceOf(id, pending.region)), code: (e && e.code) || 'device_code_poll_error' } };
+    }
+  });
+}
+
+// POST /api/auth/<id>/poll { login_id } — the page READS the station's poller (beginOAuthPrimaryLogin): pending until the
+// person finishes, then the one token grant's answer. It never asks the provider itself.
 async function handleOAuthPoll(req, res, id) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const entry = oauthProviders[id];
   if (!entry) return json(404, { status: 'error', error: 'unknown provider' });
   let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { status: 'error', error: 'bad json' }); }
   const login_id = String(body.login_id || body.device_auth_id || '');   // engine sends device_auth_id (codex vocabulary)
-  const pending = login_id && entry.pending.get(login_id);
-  if (!pending) return json(400, { status: 'error', error: 'unknown or expired sign-in — start again', code: 'login_not_found' });
-  try {
-    const auth = pending.auth || entry.auth;
-    const poll = await auth.pollDeviceLogin({ fetch: globalThis.fetch, device_code: pending.device_code, interval: pending.interval, now: Date.now() });
-    if (poll && poll.pending) {
-      if (poll.interval) pending.interval = poll.interval;   // honor a slow_down replacement interval
-      return json(200, { status: 'pending', interval: pending.interval });
-    }
-    // poll resolved to the normalized token envelope — a completed device sign-in supersedes any dead marker.
-    // kimi: the credential carries its region from here on; refreshes and inference follow it (#70).
-    let signedIn = Object.assign({}, poll, entry.deviceId ? { device_id: entry.deviceId } : {}, pending.region ? { region: pending.region } : {});
-    if (id === 'gemini-oauth') {
-      // Google's verdict on the account comes BEFORE the new tokens replace anything (geminiCheckSignIn)
-      const check = await geminiCheckSignIn(signedIn, oauthLabel(id));
-      if (check.refused) {
-        entry.pending.delete(login_id);
-        const e = check.refused;
-        return json(200, { status: 'error', error: e.message, code: e.code, validationUrl: e.validationUrl || undefined });
-      }
-      signedIn = check.tokens;
-    }
-    entry.tokens = signedIn;
-    if (pending.region) { entry.region = pending.region; entry.auth = auth; }
-    entry.authDead = null;
-    saveOAuthTokens(id, entry.tokens);
-    entry.pending.delete(login_id);
-    console.log('  · ' + oauthLabel(id) + ' subscription connected (' + (id === 'gemini-oauth' ? 'Google sign-in' : 'device OAuth') + ') — agents can now run on it');
-    await settleAccountChecks(id, [''], 4000);   // R3: the page's next read already carries the provider's answer
-    json(200, { status: 'connected', state: accountRows(id)[0].state });
-  } catch (e) {
-    entry.pending.delete(login_id);
-    json(502, { status: 'error', error: ((e && e.message) || (oauthLabel(id) + ' sign-in failed')) + signInWhere(id, '', signInServiceOf(id, pending.region)), code: (e && e.code) || 'device_code_poll_error' });
-  }
+  const answer = login_id ? await deviceLogins.read(id + ':' + login_id) : null;
+  if (!answer) return json(400, { status: 'error', error: 'unknown or expired sign-in — start again', code: 'login_not_found' });
+  sendDeviceAnswer(json, answer);
 }
 
 // GET /api/auth/<id>/status — booleans/strings only; never the tokens.
@@ -32633,6 +32695,7 @@ function handleOAuthLogout(req, res, id) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const entry = oauthProviders[id];
   if (!entry) return json(404, { error: 'unknown provider' });
+  deviceLogins.cancelGroup(id + ':primary');   // a sign-in still pending ends here: a late approval never signs back in
   if (!clearOAuthTokens(id)) return json(500, { error: 'logout could not be persisted; credentials remain connected', code: 'oauth_logout_persist_failed' });
   entry.tokens = null;
   if (id === 'gemini-oauth') { try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.logout-listeners', e); } }
@@ -32649,6 +32712,59 @@ function handleOAuthLogout(req, res, id) {
      POST /api/auth/<pid>/remove { account }          -> forgets that account's tokens and deletes its folder
    Device handles (codex's user_code/PKCE exchange, RFC 8628's device_code) stay server-side in accountLogins — only a
    login id reaches the browser. No payload ever carries a token. */
+/* The station's own poller for an extra-account sign-in (see deviceLogins): the same exchange-once rule as the primary.
+   One pending sign-in per account (a NEW add supersedes an earlier unfinished add); removing the account ends its
+   poller. Everything after the tokens arrive is the old account-poll body, unchanged. */
+function beginAccountLogin(pid, id, intervalS, expiresInS) {
+  const p = accountLogins.get(id);
+  if (!p) return null;
+  const label = oauthLabel(pid);
+  return deviceLogins.begin('acct:' + pid + ':' + id, {
+    group: pid + ':acct:' + (p.account || '+new'), intervalS, expiresInS,
+    pollOnce: pid === 'codex' ? codexDevicePoll(id, p.user_code) : async (curS) => {
+      const poll = await p.auth.pollDeviceLogin({ fetch: globalThis.fetch, device_code: p.device_code, interval: curS, now: Date.now() });
+      if (poll && poll.pending) { if (poll.interval) p.interval = poll.interval; return { pending: true, interval: poll.interval }; }
+      return { pending: false, value: poll };
+    },
+    finish: async (poll, ctl) => {
+      let tokens;
+      if (pid === 'codex') {
+        const creds = await codexAuth.exchangeCode({ fetch: globalThis.fetch, authorization_code: poll.authorization_code, code_verifier: poll.code_verifier, now: Date.now() });
+        tokens = { access_token: creds.access_token, refresh_token: creds.refresh_token, last_refresh: creds.last_refresh, auth_mode: creds.auth_mode };
+      } else {
+        tokens = Object.assign({}, poll, { device_id: p.deviceId }, p.region ? { region: p.region } : {});
+      }
+      accountLogins.delete(id);
+      if (!ctl.alive()) return cancelledSignIn();   // the account was removed while the exchange ran: store nothing
+      // R1 (#193): the same account a second time adds no usage. Refused before anything is stored: a new account gets
+      // no folder, and an extra being signed in again keeps what it had.
+      const duplicate = refuseDuplicateAccount(pid, tokens, p.account || null);
+      if (duplicate) return { http: 409, body: duplicate };
+      if (pid === 'gemini-oauth') {
+        // the same verdict the primary sign-in gets, before an account folder exists or an old sign-in is replaced
+        const check = await geminiCheckSignIn(tokens, 'another ' + label + ' account');
+        if (check.refused) return { http: 200, body: { status: 'error', error: check.refused.message, code: check.refused.code, validationUrl: check.refused.validationUrl || undefined } };
+        tokens = check.tokens;
+      }
+      // only NOW does a new account get its folder: a sign-in that never finished leaves nothing behind
+      const acctId = p.account || providerAccounts.add(pid).id;
+      const entry = oauthAccountEntry(pid, acctId);
+      if (!entry) return { http: 404, body: { status: 'error', error: 'that ' + label + ' account was removed while it was signing in', code: 'account_not_found' } };
+      if (p.deviceId && pid !== 'codex') { entry.deviceId = p.deviceId; entry.auth = p.auth; if (p.region) entry.region = p.region; }
+      entry.tokens = tokens; entry.authDead = null;
+      saveAccountTokens(entry, entry.tokens);
+      noteAccountAuth(pid, acctId, { installed: true, loggedIn: true });
+      console.log('  · another ' + label + ' subscription account connected — runs continue on it when an account hits its limit');
+      await settleAccountChecks(pid, [acctId], 4000);   // R3
+      const row = accountRows(pid).find(r => r.account === acctId);
+      return { http: 200, body: { status: 'connected', account: acctId, state: row ? row.state : 'unverified' } };
+    },
+    fail: e => {
+      accountLogins.delete(id);
+      return { http: 502, body: { status: 'error', error: ((e && e.message) || (label + ' sign-in failed')) + signInWhere(pid, p.account || null, signInServiceOf(pid, p.region)), code: (e && e.code) || 'device_code_poll_error' } };
+    }
+  });
+}
 async function handleOAuthAccounts(req, res, pid, verb) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const label = oauthLabel(pid);
@@ -32674,6 +32790,7 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       if (pid === 'codex') {
         const d = await codexAuth.startDeviceLogin({ fetch: globalThis.fetch });
         accountLogins.set(d.device_auth_id, { pid, account, user_code: d.user_code, at: now });
+        beginAccountLogin(pid, d.device_auth_id, d.interval, d.expires_in);   // the station asks OpenAI itself from here on
         return json(200, { account, user_code: d.user_code, verification_uri: d.verification_uri, device_auth_id: d.device_auth_id, interval: d.interval, expires_in: d.expires_in });
       }
       // grok / kimi: a new account gets its own stable device id from the first request (kimi signs every call with it)
@@ -32687,58 +32804,24 @@ async function handleOAuthAccounts(req, res, pid, verb) {
       const d = await auth.startDeviceLogin({ fetch: globalThis.fetch });
       const login_id = crypto.randomUUID();
       accountLogins.set(login_id, { pid, account, device_code: d.device_code, interval: d.interval, deviceId, auth, region: pick.region, at: now });
+      beginAccountLogin(pid, login_id, d.interval, d.expires_in);   // the station asks the provider itself from here on
       return json(200, Object.assign({ account, login_id, device_auth_id: login_id, user_code: d.user_code, verification_uri: d.verification_uri, verification_uri_complete: d.verification_uri_complete, interval: d.interval, expires_in: d.expires_in },
         pick.region ? { region: pick.region } : {}));
     }
 
     if (verb === 'account-poll') {
+      // the page READS the station's poller (beginAccountLogin); it never asks the provider itself
       const id = String(body.login_id || body.device_auth_id || '');
-      const p = id && accountLogins.get(id);
-      if (!p || p.pid !== pid) return json(400, { status: 'error', error: 'unknown or expired sign-in — start again', code: 'login_not_found' });
-      let tokens;
-      try {
-        if (pid === 'codex') {
-          const poll = await codexAuth.pollDeviceLogin({ fetch: globalThis.fetch, device_auth_id: id, user_code: p.user_code });
-          if (poll.pending) return json(200, { status: 'pending' });
-          const creds = await codexAuth.exchangeCode({ fetch: globalThis.fetch, authorization_code: poll.authorization_code, code_verifier: poll.code_verifier, now: Date.now() });
-          tokens = { access_token: creds.access_token, refresh_token: creds.refresh_token, last_refresh: creds.last_refresh, auth_mode: creds.auth_mode };
-        } else {
-          const poll = await p.auth.pollDeviceLogin({ fetch: globalThis.fetch, device_code: p.device_code, interval: p.interval, now: Date.now() });
-          if (poll && poll.pending) { if (poll.interval) p.interval = poll.interval; return json(200, { status: 'pending', interval: p.interval }); }
-          tokens = Object.assign({}, poll, { device_id: p.deviceId }, p.region ? { region: p.region } : {});
-        }
-      } catch (e) {
-        accountLogins.delete(id);
-        return json(502, { status: 'error', error: ((e && e.message) || (label + ' sign-in failed')) + signInWhere(pid, p.account || null, signInServiceOf(pid, p.region)), code: (e && e.code) || 'device_code_poll_error' });
-      }
-      accountLogins.delete(id);
-      // R1 (#193): the same account a second time adds no usage. Refused before anything is stored: a new account gets
-      // no folder, and an extra being signed in again keeps what it had.
-      const duplicate = refuseDuplicateAccount(pid, tokens, p.account || null);
-      if (duplicate) return json(409, duplicate);
-      if (pid === 'gemini-oauth') {
-        // the same verdict the primary sign-in gets, before an account folder exists or an old sign-in is replaced
-        const check = await geminiCheckSignIn(tokens, 'another ' + label + ' account');
-        if (check.refused) return json(200, { status: 'error', error: check.refused.message, code: check.refused.code, validationUrl: check.refused.validationUrl || undefined });
-        tokens = check.tokens;
-      }
-      // only NOW does a new account get its folder: a sign-in that never finished leaves nothing behind
-      const acctId = p.account || providerAccounts.add(pid).id;
-      const entry = oauthAccountEntry(pid, acctId);
-      if (!entry) return json(404, { status: 'error', error: 'that ' + label + ' account was removed while it was signing in', code: 'account_not_found' });
-      if (p.deviceId && pid !== 'codex') { entry.deviceId = p.deviceId; entry.auth = p.auth; if (p.region) entry.region = p.region; }
-      entry.tokens = tokens; entry.authDead = null;
-      saveAccountTokens(entry, entry.tokens);
-      noteAccountAuth(pid, acctId, { installed: true, loggedIn: true });
-      console.log('  · another ' + label + ' subscription account connected — runs continue on it when an account hits its limit');
-      await settleAccountChecks(pid, [acctId], 4000);   // R3
-      const row = accountRows(pid).find(r => r.account === acctId);
-      return json(200, { status: 'connected', account: acctId, state: row ? row.state : 'unverified' });
+      const answer = id ? await deviceLogins.read('acct:' + pid + ':' + id) : null;
+      if (!answer) return json(400, { status: 'error', error: 'unknown or expired sign-in — start again', code: 'login_not_found' });
+      const out = (pid === 'codex' && answer.body.status === 'pending') ? { status: 'pending' } : answer.body;   // codex's pending carries no interval (as before)
+      return json(answer.http || 200, out);
     }
 
     if (verb === 'remove') {
       const id = String(body.account || '');
       if (!id || !oauthAccountEntry(pid, id)) return json(404, { ok: false, error: 'no such ' + label + ' account', code: 'account_not_found' });
+      deviceLogins.cancelGroup(pid + ':acct:' + id);   // a sign-in for this account still pending ends with it
       // R2: this entry only. Its own token entry, its sign-in verdict and its check go; nothing of another entry is read.
       { const gone = oauthAccountEntries.get(pid + ':' + id);   // a Google account's sign-in listener goes with it
         if (gone && gone.auth && typeof gone.auth.closeAll === 'function') { try { gone.auth.closeAll(); } catch (e) { failNote('gemini-oauth.remove-listener', e); } } }

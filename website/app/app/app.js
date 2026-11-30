@@ -2603,8 +2603,10 @@ const App = (() => {
   // GET /api/auth/codex/status -> reflect connected/not into the sign-in block (never touches the tokens).
   async function refreshCodexStatus() {
     const statusEl = el('codex-status'), signinBtn = el('btn-codex-signin'), logoutBtn = el('btn-codex-logout');
-    let j = { connected: false };
-    try { const r = await fetch('/api/auth/codex/status'); j = await r.json(); } catch (_) {}
+    // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
+    const j = await AuthStatusRead.get('/api/auth/codex/status');
+    if (!j) { AuthStatusRead.retryLater('genesis:codex', refreshCodexStatus); return; }
+    AuthStatusRead.ok('genesis:codex');
     codexConnected = !!j.connected;
     oauthConnected.codex = codexConnected;   // the generic wake gate reads the map; codex keeps its literal too
     // keep Harness.configured('codex') truthful the moment sign-in state is known (codex is NOT a keychain
@@ -2732,8 +2734,10 @@ const App = (() => {
   // the awakening see a live brain the moment sign-in state is known (same law as the codex fix, 2026-07-19).
   async function refreshOAuthGenesisStatus(pid) {
     const c = OAUTH_GENESIS[pid]; if (!c || pid === 'codex') return refreshCodexStatus();
-    let j = { connected: false };
-    try { const r = await fetch('/api/auth/' + pid + '/status'); j = await r.json(); } catch (_) {}
+    // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
+    const j = await AuthStatusRead.get('/api/auth/' + pid + '/status');
+    if (!j) { AuthStatusRead.retryLater('genesis:' + pid, () => refreshOAuthGenesisStatus(pid)); return; }
+    AuthStatusRead.ok('genesis:' + pid);
     oauthConnected[pid] = !!j.connected;
     if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured(pid, oauthConnected[pid]);
     if (pid === 'kimi' && j.region && typeof KimiRegion !== 'undefined') KimiRegion.noteSignedIn(j.region);   // #70: default the next sign-in to the stored one's region
