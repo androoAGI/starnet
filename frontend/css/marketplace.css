@@ -295,7 +295,7 @@
    text (0) → rule (1, ::after) → diamond (2, ::before). */
 .mkt-sect-h { display: flex; align-items: center; gap: 12px; position: relative; color: var(--ph);
   background: none; padding: 0; width: auto; max-width: none; text-shadow: 0 0 9px var(--ph-glow2);
-  font-size: 11.5px; letter-spacing: 3px; margin: 20px 0 10px; }
+  font-size: 14px; letter-spacing: 3px; margin: 20px 0 10px; }
 .mkt-sect-h::after { content: ""; order: 1; flex: 1 1 auto; height: 1px; position: static;
   width: auto; max-width: none; margin: 0; transform: none; pointer-events: none;
   background: linear-gradient(90deg, var(--ph-dim), var(--ph-faint) 88%); }
@@ -836,7 +836,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-roster, .mkt-recruit .mkt-dossier { border: 1px solid var(--ph-faint); border-radius: 7px;
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .06); background: rgba(0,0,0,.15); overscroll-behavior: contain; }
 .mkt-recruit .mkt-roster { padding: 0 7px 24px; }
-.mkt-recruit .mkt-sect-h { font-size: 12px; letter-spacing: 2px; margin: 18px 5px 8px; }
+.mkt-recruit .mkt-sect-h { font-size: 14px; letter-spacing: 2px; margin: 18px 5px 8px; }
 .mkt-recruit .mkt-grid.mkt-rows { grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .mkt-recruit .mkt-rows .mkt-card { grid-template-columns: 50px minmax(0, 1fr) auto; gap: 12px;
   min-height: 76px; padding: 10px 12px; border: 1px solid transparent; border-left: 2px solid var(--ph-faint);
@@ -1099,7 +1099,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 /* The expanded recipe area is a small editor, with one purpose visible at a time. */
 .mkt-recipe-detail-tabs { display: flex; gap: 4px; padding: 4px; margin-top: 14px;
   border: 1px solid var(--ph-faint); border-radius: 7px; background: rgba(0,0,0,.16); }
-.mkt-recipe-detail-tabs button { flex: 1; font: inherit; font-size: 13px; padding: 9px 6px;
+.mkt-recipe-detail-tabs button { flex: 1; font: inherit; font-size: 14px; padding: 9px 6px;
   color: var(--ph-dim); background: transparent; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
 .mkt-recipe-detail-tabs button[aria-selected="true"] { color: var(--ph-bright); border-color: var(--ui-edge);
   background: var(--ui-face); box-shadow: inset 0 1px 0 var(--ui-highlight); }
@@ -1108,12 +1108,12 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipe-detail-panel[hidden] { display: none; }
 .mkt-detail-note { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: var(--ph-dim); }
 .mkt-recipe-detail-panel .mkt-intake { margin: 18px 0; gap: 10px; }
-.mkt-recipe-detail-panel .mkt-lbl-hint { display: block; margin-top: 5px; font-size: 12px; }
+.mkt-recipe-detail-panel .mkt-lbl-hint { display: block; margin-top: 5px; font-size: 14px; }
 .mkt-recipe-detail-panel .mkt-sop-steps { padding-left: 22px; margin: 8px 0; }
 .mkt-recipe-detail-panel .mkt-sop-steps li { padding: 7px 0 7px 5px; font-size: 14px; line-height: 1.5; }
 .mkt-recipe-detail-panel .mkt-sop-steps li::marker { color: var(--ph-dim); }
 .mkt-recipe-instructions { border-top: 1px solid var(--ph-faint); padding-top: 12px; }
-.mkt-recipe-instructions pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px;
+.mkt-recipe-instructions pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14px;
   line-height: 1.65; color: var(--text); padding: 12px; background: rgba(0,0,0,.15); border-radius: 6px; }
 .mkt-reuse-actions, .mkt-reuse-actions .mkt-cta-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .mkt-reuse-actions { flex-direction: column; align-items: flex-start; }

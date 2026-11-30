@@ -66,5 +66,10 @@ const MKT = ['.mkt-lbl-hint', '.mkt-lbl', '.mkt-opt', '.mkt-intake-opt', '.mkt-i
 A.eq(MKT.filter(s => !(sizeOf(mktCss, s) >= 14)).join(' | '), '', 'the library’s familiarity panel, scout log and recipe options read at 14px or more');
 A.eq(['.proj-add-lbl', '.proj-add button.proj-add-cancel', '.proj-add-hint'].filter(s => !(sizeOf(appCss, s) >= 14)).join(' | '), '', 'the add-project card’s label, cancel and hint read at 14px or more in every look');
 A.ok(sizeOf(read('frontend/css/overseer-setup.css'), '#screen-connect #ov-name-length') >= 14, 'the first screen’s name counter reads at 14px or more');
+A.eq(['.mkt-sect-h', '.mkt-recruit .mkt-sect-h', '.mkt-recipe-detail-tabs button', '.mkt-recipe-detail-panel .mkt-lbl-hint', '.mkt-recipe-instructions pre'].filter(s => !(sizeOf(mktCss, s) >= 14)).join(' | '), '',
+  'the library’s section heads, recipe detail tabs, option hints and the role’s instructions read at 14px or more');
+A.ok(sizeOf(read('frontend/css/pipglass.css'), 'body.glass-demo:not(.hud-mode) .term .mkt-sect-h') >= 14, 'and the glass layer does not shrink a section head again');
+const tutCss = read('frontend/css/tutorial.css');
+A.eq(['.tut-coach-who', '.tut-brief-foot'].filter(s => !(sizeOf(tutCss, s) >= 14)).join(' | '), '', 'the tutorial’s speaker line and the briefing’s foot read at 14px or more');
 
 A.report('ui-old-look');

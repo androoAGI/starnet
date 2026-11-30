@@ -33,7 +33,7 @@
 }
 .tut-coach.no-anim { animation: none; }
 .tut-coach-who {
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--ph, #ffaa33);
@@ -156,7 +156,7 @@
 .tut-brief-box { flex: 0 0 12px; color: var(--ph, #ffaa33); }
 .tut-brief-item.done .tut-brief-box { color: var(--ok); }
 .tut-brief-item.flash { animation: tutBriefFlash .8s ease; }
-.tut-brief-foot { padding: 4px 9px 7px; font-size: 13px; color: var(--ph-dim); }
+.tut-brief-foot { padding: 4px 9px 7px; font-size: 14px; color: var(--ph-dim); }
 @keyframes tutBriefFlash { from { background: rgba(var(--ok-rgb), 0.35); } to { background: transparent; } }
 
 /* Field Manual: a chaptered game handbook inside the shared panel shell. */
