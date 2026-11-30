@@ -936,6 +936,21 @@ const Harness = (() => {
   // #62: no provider key contains whitespace — a key pasted out of a narrow SSH terminal can carry a line wrap (or a
   // zero-width char from a web page) in its MIDDLE, which .trim() never removed. Strip them all (the sidecar does too).
   const cleanKey = k => String(k == null ? '' : k).replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, '');
+  /* wake-key-guard (macOS 0.15.3): a key with a character above U+00FF (a typographic \u2019 \u2014 \u201c a document or chat app swapped
+     in) can never ride an HTTP header \u2014 undici threw "Cannot convert argument to a ByteString\u2026" and WAKE showed it raw. Named
+     with its 1-based position in the cleaned key BEFORE any call, never stripped or replaced. The station says the same words
+     (sidecar/engine-credential.js keyCharProblem \u2014 keep the two in step). '' = nothing to refuse. PURE (test-locked). */
+  function keyCharProblem(key) {
+    const chars = Array.from(cleanKey(key));
+    for (let i = 0; i < chars.length; i++) {
+      const cp = chars[i].codePointAt(0);
+      if (cp > 0xff) {
+        return 'This key contains ' + chars[i] + ' (U+' + cp.toString(16).toUpperCase().padStart(4, '0') + ') at position ' + (i + 1)
+          + ' \u2014 re-copy it from your provider (a document or chat app may have changed a character).';
+      }
+    }
+    return '';
+  }
   /* #62: WHY a key check failed, in words. The sidecar's /api/providers/validate answers 200 with { error } for a
      provider verdict, but the route itself can be refused before it runs (403 forbidden origin/host/token, 423 frozen)
      with a non-JSON body — which used to fold into "the provider did not verify this key" while the provider was
@@ -977,6 +992,9 @@ const Harness = (() => {
   async function validateAndSetKeyPool(keys, provider) {
     const p = normalizeProviderId(provider || getProv());
     const cleaned = Array.from(new Set((Array.isArray(keys) ? keys : []).map(cleanKey).filter(Boolean))).slice(0, 8);
+    for (const candidate of cleaned) {
+      if (keyCharProblem(candidate)) throw new Error('A spare key: ' + keyCharProblem(candidate) + ' Your previous spare keys are unchanged.');
+    }
     for (const candidate of cleaned) {
       const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: getBaseUrl(p) || '', model: p === getProv() ? getModel() : '' });
       if (!r.ok || !j.credentialVerified) throw new Error((r.ok && !j.error ? 'a spare key was rejected' : keyCheckFailure(r.status, j, text, code)) + ' — your previous spare keys are unchanged');
@@ -1270,6 +1288,9 @@ const Harness = (() => {
     const candidate = cleanKey(key);
     if (!candidate) return setKey('', p);
     const hadKey = hasStoredCredential(p);   // a first-time WAKE has no previous key to keep — never claim one
+    // a key no header can carry is named here, before the station or the provider is asked (wake-key-guard)
+    const badChar = keyCharProblem(candidate);
+    if (badChar) throw new Error(badChar + (hadKey ? ' Your previous key is unchanged.' : ' Nothing was saved.'));
     const checkModel = String(model || '').trim() || (p === getProv() ? getModel() : '');
     const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: getBaseUrl(p) || '', model: checkModel });
     if (!r.ok || !j.credentialVerified) {
@@ -2385,7 +2406,7 @@ const Harness = (() => {
     // stationcommands.js station.desk_confirm): the same confirmation a click on that setting gets
     confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
     getSelectionRevision, getKey, setKey, setKeyPool, validateAndSetKeyPool, keyPoolSize, storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
-    listModels, probeProvider, validateAndSetKey, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
+    listModels, probeProvider, validateAndSetKey, keyCharProblem, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
     runStreamState: () => runStream.state(),   // the page's ONE run stream: { open, id, runs, unsupported, heldBack }
     streamPost,   // a run a button starts (Run now / Retry / an app refresh / a workshop build), on the page's ONE run stream
     runRecoveries, prepareAutomaticRecovery, resolveRunRecovery, prepareReviewedRecovery,

@@ -3641,9 +3641,11 @@ const App = (() => {
       // a validation bounce (absent/edited key or model) releases the latch so the user can retry, and the RESUME banner
       // takes the station's answer this attempt read. An attempt a re-entry overtook leaves the screen to that re-entry
       // (it re-renders RESUME, re-arming WAKE, or enters): it never resets the button of a newer WAKE.
-      if (!entered && door.open()) { waking = false; wakeBtnBusy(false); paintResumeBanner(); }
+      // (an attempt that ends before its wire test keeps no draft: a later start must not restore a check that never ran)
+      if (!entered && door.open()) { clearWakeDraft(); waking = false; wakeBtnBusy(false); paintResumeBanner(); }
     } catch (e) {
       if (!door.open()) return;   // overtaken: the error belongs to a screen this attempt no longer owns
+      clearWakeDraft();
       waking = false; wakeBtnBusy(false);
       // #39: after a sidecar restart the refusal surfaced as "Failed to fetch", which reads like the user's own network.
       const refused = refusedPageLine();
@@ -3788,6 +3790,9 @@ const App = (() => {
       }
       return false;
     }
+    // #181, from the attempt's first wait (wake-key-guard): a page that dies during the credit read, the endpoint save or the
+    // KEY check comes back to these choices too, not only one that dies during the wire test (never a key: saveWakeDraft)
+    if (!resumingSaved) saveWakeDraft(model, baseUrl);
     // Which credential the wire test is about to ride, in the Commander's words — the merged OPENAI card has
     // two doors (ChatGPT sign-in vs API key) and a dead-wire error that doesn't name the door sends people
     // re-signing-in to ChatGPT when the request never left on it.
@@ -3851,6 +3856,10 @@ const App = (() => {
       // Only fires when there genuinely was a stored key to lose (prefilledKey non-empty), the value actually
       // changed, and it hasn't already been confirmed this screen. An untouched pre-fill saves the same key
       // (a no-op replace) so it never trips; a blank field keeps the stored key (handled below) so it never trips.
+      // a key no HTTP header can carry (a typographic ’ — “ swapped in by a document or chat app) is named here, before any check
+      // or store: it reached the provider header and WAKE said "could not start — Cannot convert argument to a ByteString…"
+      const keyBad = key && Harness.keyCharProblem ? Harness.keyCharProblem(key) : '';
+      if (keyBad) { msg.className = 'msg bad'; msg.textContent = keyBad + ' Nothing was saved.'; return false; }
       if (prefilledKey && key && key !== prefilledKey && !keyOverwriteConfirmed) {
         keyOverwriteConfirmed = true;   // arm: this same WAKE press now goes through; a second press confirms
         msg.textContent = 'this replaces the key already stored on this station. press WAKE again to confirm — or restore the old key to keep it.';
@@ -3882,7 +3891,6 @@ const App = (() => {
     }
     wakeBtnBusy(true);
     msg.textContent = 'testing the wire — one real call to ' + model + '…';
-    if (!resumingSaved) saveWakeDraft(model, baseUrl);   // #181: a page that dies during the test comes back to these choices
     const wire = await preflightWire();
     clearWakeDraft();
     // ONE DOOR: RETRY / a restored backup re-entered while the wire was tested. That re-entry resumed the station or
