@@ -119,6 +119,7 @@ test/e2e.acceptance-nudge.test.js
 test/e2e.connector-readback.test.js
 test/recipe-drift.http.test.js
 test/cron.api.test.js
+test/routine-deps.http.test.js
 test/cron.run-now.e2e.test.js
 test/desktop-endpoint-handover.e2e.test.js
 test/routine-keys.e2e.test.js
