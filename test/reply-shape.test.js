@@ -4,7 +4,7 @@
    A. the module (sidecar/reply-shape.js): which runs carry the [REPLY SHAPE] block and which do not;
    B. the wording: nothing per-run in it (it rides the cached prefix), it never weakens a truth rule, and it leaves the
       code-change report's files and verification alone;
-   C. one site: index.js appends it once, inside cacheSystemPrefix, with the run's real surface / ownerTrusted / internal /
+   C. one site: runOnceCore appends it once, inside cacheSystemPrefix, with the run's real surface / ownerTrusted / internal /
       delegatedBy / grantedRun.
 
    RED on the base (a41235372): sidecar/reply-shape.js does not exist and no system prompt carries [REPLY SHAPE].
@@ -42,12 +42,15 @@ const personasSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app'
 A.ok(/key: 'verbosity', label: 'LENGTH'/.test(personasSrc) && /CUSTOM STYLE \(overrides preset style/.test(personasSrc), 'B10: personas.js still names the LENGTH trait and the CUSTOM STYLE block');
 A.ok(/ If your persona's LENGTH or CUSTOM STYLE asks for more detail, follow it\.$/.test(N), 'B10: and the note yields, last, to one that asks for MORE detail (every persona has a LENGTH line)');
 
-// C. one site in index.js
-const src = fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'index.js'), 'utf8');
-A.eq((src.match(/ReplyShape\.rides\(/g) || []).length, 1, 'C1: index.js decides it once');
+// C. one site: the run loop (runOnceCore) decides and appends it; counted over the whole sidecar (test/helpers/source.js)
+const Source = require('./helpers/source.js');
+const all = Source.readSidecarSource();
+const src = Source.sidecarTopLevelFunction('runOnceCore');
+A.ok(src.length > 1000, 'C0: runOnceCore found (' + src.length + ' chars)');
+A.eq((all.match(/ReplyShape\.rides\(/g) || []).length, 1, 'C1: the sidecar decides it once');
 A.ok(/const replyShapeOn = ReplyShape\.rides\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun \}\);\s*\n\s*const toolNote = /.test(src),
   'C1: with the run\'s real surface, ownerTrusted, internal, delegatedBy and grantedRun, before the [HARNESS] note');
-A.eq((src.match(/ReplyShape\.NOTE/g) || []).length, 1, 'C2: index.js appends the block at exactly one place');
+A.eq((all.match(/ReplyShape\.NOTE/g) || []).length, 1, 'C2: the sidecar appends the block at exactly one place');
 A.ok(/const cacheSystemPrefix = persona\.stable \+ toolNote \+ teamNote \+ operatorManual\s*\n\s*\+ \(replyShapeOn \? ReplyShape\.NOTE : ''\)/.test(src),
   'C2: it rides cacheSystemPrefix, right after the operator manual');
 // C3. the [HARNESS] closing sentence: a conversation gets the answer, everyone else keeps the final report, byte for byte
