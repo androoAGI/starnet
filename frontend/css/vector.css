@@ -1915,7 +1915,7 @@ html body.vx:not(.hud-mode) #screen-game :is(.crew-resizer, .col-resizer) {
    2px phosphor bar of app.css sat 4px BELOW the seam, on the SESSIONS | PROJECTS seat's chrome rim. It is now a short run of
    the same conduit the column seams are made of (dark tube, lit core, specular line, chrome rim), lying across the gap
    between the last crew card and the seat. Still invisible until hovered or dragged; only the drawing changed */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game .row-resizer::after {
+html body.vx:not(.hud-mode) #screen-game .row-resizer::after {
   top: -4px; width: 64px; height: 5px; margin-left: -32px; border-radius: 999px;
   background:
     linear-gradient(180deg, transparent 1px, rgba(255, 255, 255, .45) 1.5px, transparent 2.5px),
@@ -1923,8 +1923,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game .row-resizer::after {
     linear-gradient(180deg, #050608, #2a3038 22%, #0b0e11 55%, #2a3038 82%, #050608);
   box-shadow: 0 0 0 1px #050608, 0 0 0 2px rgba(201, 208, 216, .55);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game .row-resizer:hover::after,
-html body.vx.row-resizing:not(.hud-mode):not(.vx-b) #screen-game .row-resizer::after {
+html body.vx:not(.hud-mode) #screen-game .row-resizer:hover::after,
+html body.vx.row-resizing:not(.hud-mode) #screen-game .row-resizer::after {
   box-shadow: 0 0 0 1px #050608, 0 0 0 2px rgba(201, 208, 216, .55), 0 0 7px 1px rgba(var(--ph-rgb), .45);
 }
 /* the command line: the prompt mark sits on the text's line */
