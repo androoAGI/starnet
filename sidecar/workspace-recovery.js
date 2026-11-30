@@ -84,9 +84,28 @@ function decodeSave(raw) {
   if (!isObj(doc) || doc.schema !== 'starnet.save' || !isObj(doc.agent)) return null;
   return {
     stationName: String(doc.agent.name || doc.agent.id || 'Prior station').slice(0, 120),
+    stationId: String(doc.agent.id || '').slice(0, 64),   // the save's own identity (its overseer's id): a preview, never a path
     updatedAt: Math.max(0, Number(doc.updatedAt || envelope.updatedAt || envelope.savedAt) || 0),
     saveVersion: Math.max(0, Number(doc.version) || 0)
   };
+}
+
+// The crew a candidate's roster names, for the picker's preview; null when no roster can be read (never a guess).
+const ROSTER_NAMES = ['agent.roster.json', 'agent.roster.json.bak'];
+const MAX_ROSTER_PREVIEW_BYTES = 8 * 1024 * 1024;
+function rosterCrewCount(root, fs, path) {
+  for (const name of ROSTER_NAMES) {
+    const file = path.join(root, name);
+    try {
+      if (!fs.existsSync(file)) continue;
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > MAX_ROSTER_PREVIEW_BYTES) continue;
+      const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const rows = isObj(value) && Array.isArray(value.agents) ? value.agents : (Array.isArray(value) ? value : null);
+      if (rows) return rows.filter(isObj).length;
+    } catch (e) { failNote('recovery.preview.roster', e); }
+  }
+  return null;
 }
 
 function readRootCandidate(root, deps) {
@@ -105,7 +124,8 @@ function readRootCandidate(root, deps) {
         sourceRoot: root,
         sourceFile: name,
         bytes: raw.length,
-        saveSha256: sha256(raw)
+        saveSha256: sha256(raw),
+        crewCount: rosterCrewCount(root, fs, path)
       });
     } catch (_) { sawSave = true; }
   }
@@ -117,7 +137,10 @@ function inspectCandidates(opts) {
   const platform = String(o.platform || process.platform);
   const home = String(o.home || '');
   const current = path.resolve(String(o.workspaceRoot || ''));
-  const roots = uniqueRoots(o.candidateRoots, path, platform).filter(root => !samePath(root, current, path, platform));
+  // explicitOnlyRoots (the MSIX-virtualized roots, workspace-safety.js msixWorkspaceCandidates): listed for the Commander's
+  // pick and applied when the Commander picked one, but never the automatic candidate. The auto branch below never passes them.
+  const explicitOnly = uniqueRoots(o.explicitOnlyRoots, path, platform);
+  const roots = uniqueRoots((o.candidateRoots || []).concat(explicitOnly), path, platform).filter(root => !samePath(root, current, path, platform));
   const candidates = [];
   for (const root of roots) {
     const found = readRootCandidate(root, { fs, path });
@@ -126,7 +149,7 @@ function inspectCandidates(opts) {
     candidates.push(Object.assign(found, {
       id: sha256(Buffer.from(root + '\0' + identity)).slice(0, 24),
       displayRoot: displayPath(root, home, path, platform)
-    }));
+    }, explicitOnly.some(row => samePath(row, root, path, platform)) ? { explicitOnly: true } : {}));
   }
   candidates.sort((a, b) => Number(b.recoverable) - Number(a.recoverable) || b.updatedAt - a.updatedAt || a.displayRoot.localeCompare(b.displayRoot));
   const valid = candidates.filter(row => row.recoverable);
@@ -134,21 +157,23 @@ function inspectCandidates(opts) {
     candidates,
     recoverableCount: valid.length,
     distinctSaveCount: new Set(valid.map(row => row.saveSha256)).size,
-    automaticCandidateId: valid.length === 1 ? valid[0].id : null
+    automaticCandidateId: valid.length === 1 && !valid[0].explicitOnly ? valid[0].id : null
   };
 }
 
 function publicCandidate(row) {
-  return {
+  return Object.assign({
     id: row.id,
     recoverable: row.recoverable === true,
     stationName: row.recoverable ? row.stationName : 'Unreadable prior save',
+    stationId: row.recoverable ? String(row.stationId || '') : '',
+    crewCount: row.recoverable && Number.isInteger(row.crewCount) ? row.crewCount : null,
     updatedAt: row.recoverable ? row.updatedAt : 0,
     saveVersion: row.recoverable ? row.saveVersion : 0,
     bytes: row.recoverable ? row.bytes : 0,
     displayRoot: row.displayRoot,
     reason: row.recoverable ? undefined : row.reason
-  };
+  }, row.explicitOnly ? { explicitOnly: true } : {});
 }
 
 function publicInspection(inspection) {
@@ -725,11 +750,14 @@ function applyPendingRecoveryLocked(opts) {
         console.warn('[recovery] auto station recovery SKIPPED (' + policy.code + '): ' + policy.reason);
         return { applied: false, pending: false, autoSkipped: true, code: policy.code, reason: policy.reason };
       }
+      // AUTOMATIC RECOVERY NEVER SEES AN EXPLICIT-ONLY ROOT (MSIX, fix plan 0.15.5 §1.5): not to import it, not to count it,
+      // not to acknowledge it in the restored record. Only the Commander's pick in the Recovery picker brings one in.
+      const autoOpts = Object.assign({}, o, { explicitOnlyRoots: [] });
       const active = readRootCandidate(current, { fs, path });
-      const inspection = inspectCandidates(Object.assign({}, o, { candidateRoots: policy.candidateRoots }));
+      const inspection = inspectCandidates(Object.assign({}, autoOpts, { candidateRoots: policy.candidateRoots }));
       if ((!active || !active.recoverable) && inspection.recoverableCount === 1 && inspection.automaticCandidateId) {
-        requestRecovery(Object.assign({}, o, { inspection, candidateId: inspection.automaticCandidateId }));
-        return applyPendingRecoveryLocked(Object.assign({}, o, { auto: false }));   // stay inside the held lock
+        requestRecovery(Object.assign({}, autoOpts, { inspection, candidateId: inspection.automaticCandidateId }));
+        return applyPendingRecoveryLocked(Object.assign({}, autoOpts, { auto: false }));   // stay inside the held lock
       }
     }
     return { applied: false, pending: false };
@@ -791,7 +819,7 @@ function publicLastResult(o) {
   const path = o.path || pathNative, platform = String(o.platform || process.platform);
   const last = readLastResult(o.workspaceRoot, o);
   if (!last) return last;
-  const roots = uniqueRoots([o.workspaceRoot, path.dirname(path.resolve(String(o.workspaceRoot || '')))].concat(o.candidateRoots || []).concat(o.home || []), path, platform)
+  const roots = uniqueRoots([o.workspaceRoot, path.dirname(path.resolve(String(o.workspaceRoot || '')))].concat(o.candidateRoots || []).concat(o.explicitOnlyRoots || []).concat(o.home || []), path, platform)
     .sort((a, b) => b.length - a.length);
   if (typeof last.error === 'string') {
     for (const root of roots) last.error = last.error.split(root).join(displayPath(root, o.home, path, platform));

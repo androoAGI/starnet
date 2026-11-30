@@ -62,7 +62,7 @@ const { makeConcurrencyGate } = require('./concurrency.js');
 const { makeWorkspaceLease } = require('./workspace-lease.js');
 const { makeWorkspaceOwner, makeBootedAt, describeIdentity: describeOwnerIdentity } = require('./workspace-owner.js');
 const { makeProcessIdentity } = require('./process-identity.js');
-const { classifyWorkspace, workspaceCandidates } = require('./workspace-safety.js');
+const { classifyWorkspace, workspaceCandidates, msixWorkspaceCandidates } = require('./workspace-safety.js');
 const { inspectWorkspaceLineage, requestFresh } = require('./workspace-lineage.js');
 const stationRecord = require('./station-record.js');   // THE station lifecycle fact: one record per workspace, one module
 const workspaceRecovery = require('./workspace-recovery.js');
@@ -719,6 +719,10 @@ const outputArtifacts = makeOutputArtifacts({ fsp, fs, pathMod: path, root: WORK
 const RECOVERY_CANDIDATE_ROOTS = workspaceCandidates({
   path: path, env: process.env, platform: process.platform, homedir: () => os.homedir()
 }).concat([path.resolve(__dirname, 'workspaces'), path.resolve(__dirname, '..', 'workspaces')]);
+// MSIX-virtualized 0.13.x stations (%LOCALAPPDATA%/Packages/<pkg>/LocalCache/...; fix plan 0.15.5 §1.5): EXPLICIT-ONLY. They reach
+// the Commander's Recovery picker and an explicit recovery request, never the automatic branch (workspace-recovery.js), and
+// the shell's first-run migration and ERASE EVERYTHING never see them. Windows only; DEV/QA never looks sideways.
+const MSIX_RECOVERY_ROOTS = DEV_MODE ? [] : msixWorkspaceCandidates({ fs, path, env: process.env, platform: process.platform });
 // The build this process is: a pending START FRESH runs only on the build that took it. The shell exports STARNET_APP_VERSION.
 const BUILD_VERSION = (() => { try { return String(ENV('APP_VERSION') || '').trim() || String(require('../package.json').version); } catch (e) { failNote('lineage.build-version', e); return ''; } })();
 
@@ -730,6 +734,7 @@ const processIdentity = makeProcessIdentity();
 const startupWorkspaceRecovery = workspaceRecovery.applyPendingRecovery({
   fs, path, platform: process.platform, home: os.homedir(), workspaceRoot: WORKSPACES,
   candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS, auto: !DEV_MODE, now: Date.now, buildVersion: BUILD_VERSION,
+  explicitOnlyRoots: MSIX_RECOVERY_ROOTS,   // applied only for a request the Commander made; the auto branch strips them
   lockBootedAt: makeBootedAt(() => Date.now()),   // a recovery lock left by a pre-reboot crash must not brick every boot (exit 73)
   lockProcessIdentity: processIdentity,           // ...nor one whose holder PID was recycled within this boot
   // a station browser process left on the generation's profile (one can outlive the sidecar that closed it, and a crash leaves
@@ -849,11 +854,14 @@ const stationLife = stationRecord.ensure({ fs, path, platform: process.platform,
 // isolated DEV/QA roots deliberately do not look sideways into the Commander's production profile.
 const workspaceLineage = inspectWorkspaceLineage({
   fs: fs, path: path, platform: process.platform, workspaceRoot: WORKSPACES, now: Date.now,
-  candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS
+  candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS, msixRoots: MSIX_RECOVERY_ROOTS
 });
+// The MSIX roots the picker lists are exactly the ones lineage counted as evidence: only while this workspace holds no
+// station (workspace-lineage.js), so a Commander with a station here and leftover package copies sees no new gate or row.
+const LISTED_MSIX_ROOTS = workspaceLineage.evidence.filter(row => row.kind === 'msix-workspace').map(row => row.root);
 const workspaceRecoveryInspection = workspaceRecovery.inspectCandidates({
   fs, path, platform: process.platform, home: os.homedir(), workspaceRoot: WORKSPACES,
-  candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS
+  candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS, explicitOnlyRoots: LISTED_MSIX_ROOTS
 });
 workspaceLineage.recovery = workspaceRecovery.publicInspection(workspaceRecoveryInspection);
 // diagnostics-visible note (GET lineage/report): the reason automatic recovery was skipped (scratch root or
@@ -863,12 +871,13 @@ if (startupWorkspaceRecovery && startupWorkspaceRecovery.autoSkipped) {
 }
 // how the last START FRESH ended (additive): the gate's visible exit when a request did not run
 workspaceLineage.lastFresh = workspaceRecovery.lastFreshResult({ fs, path, platform: process.platform, home: os.homedir(), workspaceRoot: WORKSPACES,
-  candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS }) || undefined;
+  candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS, explicitOnlyRoots: MSIX_RECOVERY_ROOTS }) || undefined;
 
 // The lineage route group: what the gate reads and its two lifecycle requests (sidecar/lineage-routes.js).
 const lineageRoutes = makeLineageRoutes({
   fs, path, platform: process.platform, arch: process.arch, homedir: () => os.homedir(), workspaceRoot: WORKSPACES,
   candidateRoots: DEV_MODE ? [] : RECOVERY_CANDIDATE_ROOTS, lineage: workspaceLineage, inspection: workspaceRecoveryInspection,
+  msixRoots: MSIX_RECOVERY_ROOTS, listedMsixRoots: LISTED_MSIX_ROOTS,
   recovery: workspaceRecovery, stationView: () => stationLife.publicView(), requestFresh, buildVersion: BUILD_VERSION,
   desktopShell: DESKTOP_SHELL, readBody, now: Date.now, log: line => console.log(line),
   // both lifecycle requests rename this generation at the next boot: the station browser goes first, orphan and all (the
