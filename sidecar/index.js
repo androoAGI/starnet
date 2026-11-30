@@ -4334,8 +4334,9 @@ function resolveAuxModel() {
 }
 /* ---- W3.5 ONE-SHOT PASS MODEL (cost audit 2026-11-08; oneshot-model.js decides, this reads its inputs) ----------------
    Study · thread mining · the scout cycle · a session title run on the SMALL model of the run's provider family (Andrew,
-   11-08): on by default, all off with STARNET_AUX_SMALL_MODEL=0. Reflection moves there only with
-   STARNET_AUX_SMALL_REFLECTION=1 (default off). The user's own aux model (resolveAuxModel) always wins, as before. The small
+   11-08): on by default, all off with STARNET_AUX_SMALL_MODEL=0. Reflection rides it too since the model-quality audit
+   (2026-11-30, Andrew's yes: it fired after a third of task runs on the flagship, a fresh cache write each time);
+   STARNET_AUX_SMALL_REFLECTION=0 keeps it on the run model. The user's own aux model (resolveAuxModel) always wins, as before. The small
    model is only ever an id the run provider's own catalog lists, read here under a ceiling: a catalog that does not answer
    in time keeps the run model. Where the provider prices its models, the small model must also cost less than the run's
    (oneshot-model.js PRICE CHECK, the adapter's own priceOf); a `:free` or $0 run keeps its model. */
@@ -4371,7 +4372,7 @@ function oneShotCatalog(provider, providerId) {
 async function oneShotPlan(kind, o) {
   const p = o && o.provider;
   const ctx = { runModel: String((o && (o.runModel || o.model)) || ''), explicit: resolveAuxModel() || '',
-    smallOn: ENV('AUX_SMALL_MODEL') !== '0', reflectionOn: ENV('AUX_SMALL_REFLECTION') === '1',
+    smallOn: ENV('AUX_SMALL_MODEL') !== '0', reflectionOn: ENV('AUX_SMALL_REFLECTION') !== '0',
     // the run provider's own per-million prices (null on a subscription route): the small model must cost less than the run's
     priceOf: (p && typeof p.priceOf === 'function') ? (id => p.priceOf(id)) : null };
   const first = OneShot.pick(kind, ctx);
@@ -4714,7 +4715,7 @@ async function runReflection(o) {
       { role: 'user', content: prompt }
     ] };
     if (runId) req.runId = runId;   // run attribution (starnet proxy header; other providers ignore it)
-    // W3.5: the run model unless STARNET_AUX_SMALL_REFLECTION=1 moves it to the family's small model (one retry on the run model)
+    // W3.5: the family's small model (one retry on the run model); STARNET_AUX_SMALL_REFLECTION=0 keeps the run model
     const text = await oneShotStream('reflection', o, spend, req, t => OneShot.isNone(t) || reflectParse(t).length > 0);
     replied = !!String(text || '').trim();
     return text;
