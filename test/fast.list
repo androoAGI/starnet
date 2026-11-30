@@ -546,6 +546,7 @@ test/run-journal.loop.test.js
 test/longhaul-retention.test.js
 test/autonomy-ledger.test.js
 test/artifacts.test.js
+test/artifacts-produced.test.js
 test/deliverable-store.test.js
 test/idempotency-ledger.test.js
 test/idempotency-continuation-scope.test.js
@@ -1308,6 +1309,7 @@ test/line-runner-owned-admission.test.js
 test/line-jobs.invariant.test.js
 test/line-job-cron-durability.test.js
 test/line-handoff-files.test.js
+test/handoff-delivery.test.js
 test/line-stops.invariant.test.js
 test/cross-surface-continuity.test.js
 test/channels.first-message-stream.test.js

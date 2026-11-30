@@ -141,6 +141,12 @@
         if (name === 'fs.edit') return addFile('file', args.path, undefined);
         if (name === 'fs.patch') { for (const p of patchWrites(args.patch)) addFile('file', p, undefined); return; }
         if (name === 'image_generate') { const p = imagePathFrom(r); if (p) addFile('image', p, undefined); return; }
+        // a file any other tool saved and named itself (registry.js `produced`: screenshots, PDFs, downloads, voice, renders) —
+        // absolute paths, so the hand-off resolves them where they really are (crew hand-off lane, 2026-11-30)
+        if (Array.isArray(r.produced)) {
+          for (const x of r.produced.slice(0, 16)) if (x && (x.kind === 'file' || x.kind === 'image') && typeof x.path === 'string' && x.path) addFile(x.kind, x.path, typeof x.bytes === 'number' ? x.bytes : undefined);
+          if (r.produced.length) return;
+        }
         const target = mcpMessageTarget(name);
         if (target) return addMessage(target);
       } catch (_) { /* a collector hiccup must never break a run */ }

@@ -76,6 +76,7 @@ const SchedulerState = require('./scheduler-state.js');   // one authority for w
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
+const HandoffDelivery = require('./handoff-delivery.js');   // crew hand-off lane: a handed file is COPIED into the receiving agent's workspace
 const RunPaths = require('./run-paths.js');   // the ONE per-run path object every tool reads (ctx.paths)
 const { makeWebTools, makePoliteScheduler } = require('./tools/builtin/web.js');
 const { makeWebReader } = require('./tools/builtin/webreader.js');
@@ -26158,6 +26159,17 @@ async function runOnceCore(o) {
      team.dispatch hands a later worker its earlier siblings' files (o.handoffReads), and grants the lead its workers'
      saved files once they return (grantReads below). Read-only, exact real paths, gone when the run ends. */
   const runReadGrants = new Set((Array.isArray(o.handoffReads) ? o.handoffReads : []).map(String).filter(Boolean).slice(0, 64));
+  /* THE BELT DELIVERS THE BOX (crew hand-off lane 2026-11-30, sidecar/handoff-delivery.js; GitHub #185/#189). A grant alone
+     reached fs.read for this one run; an upload, a send, a listing or the next turn refused the file. Every handed file in
+     ANOTHER agent's private workspace is now copied into this agent's own handoff/<sender>/ folder and proven byte for byte
+     BEFORE the model starts; the run is told where its copies are (handedFilesBlock, in the <run_context> note). The grant
+     on the original stays, so a path named in a frame still reads. */
+  let handedDelivery = { delivered: [], skipped: [] };
+  if (runReadGrants.size && WORKSPACES) {
+    try { handedDelivery = await HandoffDelivery.deliver({ fsp, pathMod: path, workspaces: WORKSPACES, to: agentId, files: Array.from(runReadGrants) }); }
+    catch (e) { failNote('run.handoff-deliver', e); }
+  }
+  const handedFilesBlock = (() => { const t = HandoffDelivery.note(handedDelivery); return t ? '\n\n' + t : ''; })();
   const runSessionRoots = new Set();   // folders a "session" answer approved for THIS run only (pathtrust.js 1b)
   const runPathTrust = (abs, o2) => pathTrustCore.guard(abs, {
     scope: (o2 && o2.scope) || 'read', surface: surface, prompt: pathPrompt || null, sessionRoots: runSessionRoots,
@@ -26295,7 +26307,36 @@ async function runOnceCore(o) {
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(aid || ''))) return [];
       return RunPaths.locateProduced({ fsp, pathMod: path, list, projectRoot: (where && where.projectRoot) || '', jail: path.join(WORKSPACES, String(aid)) });
     },
-    grantReads: (paths) => { for (const p of (Array.isArray(paths) ? paths : [])) if (runReadGrants.size < 64 && p) runReadGrants.add(String(p)); },
+    /* THE LEAD RECEIVES WHAT ITS WORKERS MADE (crew hand-off lane): an exact-file grant for this run (newest wins at the cap) AND a
+       delivered copy in the lead's own handoff/<worker>/ folder, so its next message, a background worker that finished after this
+       run, an upload or a send all reach it. Returns the delivery ({ delivered, skipped }) so the dispatch row names the lead's copy. */
+    grantReads: async (paths) => {
+      const list = (Array.isArray(paths) ? paths : []).map(String).filter(Boolean);
+      for (const p of list) { runReadGrants.delete(p); runReadGrants.add(p); if (runReadGrants.size > 64) runReadGrants.delete(runReadGrants.values().next().value); }
+      if (!list.length || !WORKSPACES) return { delivered: [], skipped: [] };
+      return HandoffDelivery.deliver({ fsp, pathMod: path, workspaces: WORKSPACES, to: agentId, files: list });
+    },
+    /* A LEAD HANDS ITS OWN FILES ON (crew hand-off lane; GitHub #189 B7 "verify receipt and readability before starting"): the
+       exact files a lead names for a worker (team.dispatch `files`, or an absolute path in its brief) are proved with THIS run's
+       own read guard — a lead hands on only what it may read itself — and must be existing regular files. -> { ok:[abs real],
+       refused:[{ path, why }] } */
+    handOnFiles: async (paths) => {
+      const ok = [], refused = [];
+      for (const raw of (Array.isArray(paths) ? paths : []).slice(0, 64)) {
+        const p = String(raw == null ? '' : raw).trim();
+        if (!p) continue;
+        try {
+          const target = path.isAbsolute(p) ? p : (runPaths ? (await runPaths.resolve(p, { scope: 'read' })).abs : '');
+          if (!target) throw new Error('give the file as an absolute path');
+          if (path.isAbsolute(p)) await runPathTrust(p, { scope: 'read' });
+          const real = await fsp.realpath(target);
+          if (!(await fsp.stat(real)).isFile()) throw new Error('not a file');
+          if (ok.indexOf(real) < 0) ok.push(real);
+        } catch (e) { refused.push({ path: p, why: String((e && e.code === 'ENOENT') ? 'no such file' : ((e && e.message) || e)).slice(0, 200) }); }
+      }
+      return { ok, refused };
+    },
+    workspacesRoot: WORKSPACES,
     coordinateResults: require('./overseer.js').isCoordinatorRun({ ...o, agentId, surface }),
     // every coordinator worker is filed in its own thread under the conversation that delegated it (orchestration.js
     // fileUnderThreads). Idempotent per requestId; a taken title gets a numeric suffix rather than refusing the work.
@@ -28559,10 +28600,10 @@ async function runOnceCore(o) {
   const delegatedBlock = (!grantedRun && typeof o.delegatedContext === 'string' && o.delegatedContext.trim()) ? '\n\n' + PromptScrub.scrubStored(o.delegatedContext.trim()) : '';
   // the crew call is NOT a run-context block: it trails the Commander's words as its own <crew_call> note (below)
   // (with STARNET_SLIM_NOTE on, runtimeSkillBlock, runtimeBlock and questsBlock are here without their constant paragraphs: THE SLIM NOTE, above)
-  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + runtimeBlock;
+  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + runtimeBlock;
   const taskSystem = stablePrefix
     ? FinishLine.append(cacheSystemPrefix + serviceKeysBlock + taskDoctrine + journeyBlock + deliverableNote, { isTask, internal, tools: resolved.tools, restated: howToWorkLean })
-    : FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + stationEvidenceBlock + runtimeSkillBlock
+    : FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + handedFilesBlock + stationEvidenceBlock + runtimeSkillBlock
       + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + journeyBlock
       + deliverableNote + crewCallNote + runtimeBlock), { isTask, internal, tools: resolved.tools });   // STABLE_PREFIX=0: the per-run blocks get the run_context belt
   const sys = internal
