@@ -833,6 +833,7 @@ test/seedstore.test.js
 test/autonomy.test.js
 test/autonomystore.test.js
 test/backup-autonomy.test.js
+test/backup-import-sniff.test.js
 test/autonomy-confirmation.http.test.js
 test/autonomy-ui.test.js
 test/autojobs.test.js
