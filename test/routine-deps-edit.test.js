@@ -42,8 +42,8 @@ const plain = v => JSON.parse(JSON.stringify(v));
 
 // ---- deletedWithReaders: the delete's toast ----
 A.eq(H.deletedWithReaders([]), 'routine deleted', 'nothing reads from it: the plain toast');
-A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }]), 'routine deleted — Morning digest still reads from it: EDIT it to remove it', 'one reader is named');
-A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }, { id: 'c', name: '' }]), 'routine deleted — Morning digest, c still read from it: EDIT each to remove it', 'several are named (an unnamed one by its id)');
+A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }]), 'routine deleted — Morning digest still reads from it: open EDIT TASK on it to take it out', 'one reader is named');
+A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }, { id: 'c', name: '' }]), 'routine deleted — Morning digest, c still read from it: open EDIT TASK on each to take it out', 'several are named (an unnamed one by its id)');
 
 // ---- the round trip: field -> patch -> the real store -> the form's read-back check ----
 {
