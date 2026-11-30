@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d4ce57f729ad075612cef03efbb0b17ae5aef52c",
+    "sourceCommit": "826f2da14634b31d9260ab73e34a5bdcc190d2c5",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -873,8 +873,8 @@
       },
       {
         "path": "frontend/app/projection-prop-effects.js",
-        "bytes": 83700,
-        "sha256": "51f5270d234f38ce8f670f59e71bc73b31f5b7c51dec41f43d78cf226ac99f49"
+        "bytes": 84591,
+        "sha256": "d362b2644eb3657a032ad6a2ba77227f0ab715b70943374fe5b354b15c3a4cdc"
       },
       {
         "path": "frontend/app/projects.js",
@@ -888,8 +888,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-data.js",
-        "bytes": 259064,
-        "sha256": "c6aad7204aad8fdb353eb01da02f3adb1d7791e6763b519febaf12a75ced8be6"
+        "bytes": 260977,
+        "sha256": "dbe9b5ac1a4b61c77f6ab97ba305d667520230442229a463cfbefe2e7ee7eb79"
       },
       {
         "path": "frontend/app/prop-catalog-fixture.js",
@@ -923,8 +923,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 845357,
-        "sha256": "95e42b290074e80539a629fa46890cf97f2471d8c47157be3341b0fa6ebc32d0"
+        "bytes": 846385,
+        "sha256": "5442d91ab196d71b0a86b6d2cd64e7655a32de48655ac51d36b9571c202bcb5e"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1128,8 +1128,8 @@
       },
       {
         "path": "frontend/app/roomstyles.js",
-        "bytes": 25203,
-        "sha256": "81d684b1f30bbcf54decc89ed77f88ade110b08d28721eec8e8b77700f8a6763"
+        "bytes": 25199,
+        "sha256": "f7ac9e7f0d9b18b20ac5c2b0c3be8c5b81943eed1be5ff8ee28335cfa3b20f5b"
       },
       {
         "path": "frontend/app/routinenudgestore.js",
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 113843,
-        "sha256": "5e8835ab174d99d34bf4d34994b3d34fddc29dbc6837fc24d465e1c9ed5eeec2"
+        "bytes": 115183,
+        "sha256": "a3af15a1997d2e7a79cb7c4f18cf86a55fb808bedde0745c0b6da52a272c33ed"
       },
       {
         "path": "frontend/app/stationquests.js",
