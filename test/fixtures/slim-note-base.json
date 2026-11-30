@@ -1,6 +1,6 @@
 {
  "about": "sha256 of every first request test/slim-note.e2e.test.js drives, as the BASE commit sends it with STARNET_SLIM_NOTE unset (run ids, dates, temp paths and ports masked). The lane must send exactly these with the switch off. Re-record only from the base's own sources (see the test header).",
- "recordedFrom": "d21384868",
+ "recordedFrom": "c3b792b10",
  "platform": "win32",
  "requests": [
   {
@@ -308,11 +308,11 @@
   },
   {
    "id": "lead with crew (openrouter)",
-   "sha": "d40d421b3f41434c5a0d781d2f55b83b82dda6993f667b267fe7a918c498c5fb",
-   "bytes": 99665,
+   "sha": "e73b878b78284946c06dd3bc57aceae1b5205b7a0ee1d5d0a6e59a17ba205551",
+   "bytes": 99660,
    "parts": {
     "system": "05d215650b97d64060f23dc90ba7db322c6c5367497d78b581e99c7d6f28f6b2",
-    "tools": "e4318248ae6001bf671050eb281f85f3f93a51a4edd8ac43cd9451a2593ce7a2",
+    "tools": "d5ed973a4816797d9678d6fc398da2462ba175aadc5ada8bb74e29afde95a305",
     "messages": [
      "4e80434a31824d000b50fd5ea2fe346a65bd5f1ea823cf953e695a893ace9c72",
      "3620ed148f000f40c62d1c601b43d4dab3f0507bae2ce75adbb3a4dd7496aafc"

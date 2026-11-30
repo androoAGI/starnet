@@ -2,7 +2,7 @@
  "about": "sha256 of the five calls test/prefix-lanes.e2e.test.js captures with every prefix-lane switch OFF (whole request, system text, tools array; claude-cli: system prompt file, argv, stdin), per platform (the prompt names the host shell). Re-record (--update) only on the base, or when a default byte changes on purpose for a reason outside these lanes, and say so in that commit.",
  "platforms": {
   "win32": {
-   "recordedAt": "d21384868",
+   "recordedAt": "c3b792b10",
    "calls": {
     "comms": {
      "request": "91bf68067397421d684ac5173e08389e68794127d2a7d952cf15bc616e846afb",
@@ -21,12 +21,12 @@
      "toolBytes": 48030
     },
     "lead": {
-     "request": "d3684f10c1c102df259d24bd99696dc4b916d3d3cec3225aabf226fd70b4b3df",
+     "request": "e28bee2822f0b8b52b7b8fe64731274ae6dcfd4d8c6adff7501f2844ab940714",
      "system": "ec612c1f849ab390670543516ceadd565e3d22d747277f1aef3f4d4bf1a369fe",
-     "tools": "e4318248ae6001bf671050eb281f85f3f93a51a4edd8ac43cd9451a2593ce7a2",
+     "tools": "d5ed973a4816797d9678d6fc398da2462ba175aadc5ada8bb74e29afde95a305",
      "systemBytes": 33210,
      "tools_": 75,
-     "toolBytes": 63147
+     "toolBytes": 63142
     },
     "worker": {
      "request": "a5b12f268066c96d8895b9047574e4034bb9ff21f234a7467888503a423fc04a",
