@@ -961,7 +961,7 @@ html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-vis
   background:
     linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
     linear-gradient(90deg, rgba(var(--ph-rgb), .1), rgba(var(--ph-rgb), .02) 70%, transparent) !important;
-  outline: 1px dashed var(--vx-line); outline-offset: -3px;
+  outline: 1px solid var(--vx-line); outline-offset: -3px;
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) b { color: var(--vx-node) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .8) !important; }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) small { color: color-mix(in srgb, var(--ph) 75%, transparent) !important; text-shadow: none !important; }

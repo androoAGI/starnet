@@ -393,7 +393,7 @@ input[type=file]::file-selector-button:hover { border-color: var(--ph); backgrou
   color: var(--ph-dim); text-transform: uppercase;
 }
 .cc-tb-tag { color: var(--ink); background: var(--ph); padding: 1px 9px; letter-spacing: 3px; text-shadow: none; }
-.cc-tb-rule { flex: 1; height: 0; border-top: 1px dashed var(--ph-faint); }
+.cc-tb-rule { flex: 1; height: 0; border-top: 1px solid var(--ph-faint); }
 .cc-tb-mode { color: var(--ph); letter-spacing: 3px; }
 .cc-tb-rec { color: var(--ok); letter-spacing: 2px; animation: cc-blink 1.4s steps(1) infinite; }   /* live-local session dot */
 /* PHOSPHOR tint selector — lives in the titlebar as console hardware (zero added panel height). Each
@@ -1155,7 +1155,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 .cd-flow:hover { color: var(--ph); border-color: var(--ph-dim); }
 .cd-brief-copy { white-space: nowrap; }
 /* a belief the char cap shortened/dropped from the composed briefing — gold = "needs your attention" */
-.cd-trim-tag { display: inline-block; margin-right: 6px; padding: 0 5px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); border: 1px dashed rgba(var(--gold-rgb), .6); border-radius: 2px; cursor: help; }
+.cd-trim-tag { display: inline-block; margin-right: 6px; padding: 0 5px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(var(--gold-rgb), .6); border-radius: 2px; cursor: help; }
 /* the dimension sections: a two-column grid in the widened window (single column of short cards wasted it) */
 .cd-dims { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 22px; align-items: start; }
 .cd-sec { margin-top: 14px; min-width: 0; }
@@ -1169,11 +1169,11 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 .cd-curio { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 2px 6px; }
 .cd-curio:empty { display: none; }
 .cd-curio-lbl { color: var(--ph-dim); font-size: 11px; letter-spacing: 0.3px; }
-.cd-reenable { font: inherit; font-size: 11px; color: var(--ph); background: transparent; border: 1px dashed var(--ph-dim); border-radius: 3px; padding: 2px 8px; cursor: pointer; letter-spacing: 0.4px; }
+.cd-reenable { font: inherit; font-size: 11px; color: var(--ph); background: transparent; border: 1px solid var(--ph-dim); border-radius: 3px; padding: 2px 8px; cursor: pointer; letter-spacing: 0.4px; }
 .cd-reenable:hover { border-color: var(--ph); border-style: solid; }
 .cd-rec { padding: 7px 10px; border-radius: 3px; background: var(--ph-faint); border: 1px solid var(--ph-faint); border-left: 2px solid var(--ph-dim); margin-bottom: 7px; }
 .cd-rec.pinned { border-left-color: var(--gold); }
-.cd-rec.cd-observed { border-left-color: var(--ph-mid, var(--ph-dim)); border-left-style: dashed; }   /* GROWTH Tier 1: a station-observed (study) belief reads distinct from a Commander-authored one */
+.cd-rec.cd-observed { border-left-color: var(--ph-mid, var(--ph-dim)); border-left-style: solid; }   /* GROWTH Tier 1: a station-observed (study) belief reads distinct from a Commander-authored one */
 .cd-body { color: var(--ph-bright); font-size: 14px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
 .cd-meta { margin-top: 6px; font-size: 11px; color: var(--ph-dim); letter-spacing: 0.3px; }
 .cd-observed-tag { display: inline-block; margin-right: 6px; padding: 0 5px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); background: var(--ph-dim); border-radius: 2px; vertical-align: 1px; }
@@ -1183,10 +1183,10 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 .cd-count.warn { color: var(--warn); }
 /* guided starter chips (empty dims + the add editor): tap → the editor opens with the sentence started */
 .cd-starters { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 7px; }
-.cd-starter { font: inherit; font-size: 11px; letter-spacing: 0.4px; cursor: pointer; color: var(--ph-dim); background: transparent; border: 1px dashed var(--ph-faint); border-radius: 3px; padding: 2px 8px; }
+.cd-starter { font: inherit; font-size: 11px; letter-spacing: 0.4px; cursor: pointer; color: var(--ph-dim); background: transparent; border: 1px solid var(--ph-faint); border-radius: 3px; padding: 2px 8px; }
 .cd-starter:hover { color: var(--ph); border-color: var(--ph-dim); border-style: solid; }
 .cd-add { margin: 2px 0 4px; }
-.cd-addbtn { font: inherit; font-size: 12px; color: var(--ph-dim); background: transparent; border: 1px dashed var(--ph-dim); border-radius: 3px; padding: 3px 10px; cursor: pointer; letter-spacing: 0.5px; }
+.cd-addbtn { font: inherit; font-size: 12px; color: var(--ph-dim); background: transparent; border: 1px solid var(--ph-dim); border-radius: 3px; padding: 3px 10px; cursor: pointer; letter-spacing: 0.5px; }
 .cd-addbtn:hover { color: var(--ph); border-color: var(--ph); }
 .cd-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--ph-bright); background: var(--ink); border: 1px solid var(--ph-dim); border-radius: 2px; padding: 4px 6px; min-height: 44px; resize: vertical; }
 .cd-edit:focus { outline: none; border-color: var(--ph); }
@@ -1212,8 +1212,8 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 }
 .choice:active { transform: translateY(1px); }
 /* T3.9 — the SECONDARY bug-report affordance under a failed turn: subdued so it never competes with the primary
-   recovery chip (dashed, dimmer, smaller). Brightens to a normal chip on hover so it stays discoverable. */
-.choice.quiet { font-size: 12px; letter-spacing: 0.3px; border-style: dashed; border-color: var(--ph-faint); color: var(--ph-dim); text-shadow: none; padding: 3px 8px; background: transparent; box-shadow: none; }
+   recovery chip (a faint line, dimmer, smaller). Brightens to a normal chip on hover so it stays discoverable. */
+.choice.quiet { font-size: 12px; letter-spacing: 0.3px; border-style: solid; border-color: var(--ph-faint); color: var(--ph-dim); text-shadow: none; padding: 3px 8px; background: transparent; box-shadow: none; }
 .choice.quiet:hover, .choice.quiet:focus-visible { color: var(--ph-bright); border-color: var(--ph-dim); border-style: solid; }
 .choice.quiet:disabled { cursor: default; opacity: 0.7; }
 /* TASK BRIEF — the host-validated recommended default on a task question: gold-marked so one tap accepts
@@ -1280,7 +1280,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
    gold: gold in this log means "a decision is on you", and this card is explicitly non-blocking. It rides
    .cmsg.tool for the beat plumbing (no copy button, no speaker header), and .cmsg.tool typesets 13.5px/dim
    — every size + colour rule below is what lifts it back out of that whisper register.
-   The assumption chips are CORRECTABLE guesses, so they wear the quiet dashed chip look (never the
+   The assumption chips are CORRECTABLE guesses, so they wear the quiet faint-line chip look (never the
    bright primary .choice — tapping one starts a correction, it doesn't accept anything). */
 .cmsg.tb-read {
   font-size: 15px; margin: 7px 0; padding: 9px 12px 10px;
@@ -1307,7 +1307,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
   font: inherit; font-size: 13px; letter-spacing: 0.3px; line-height: 1.25; cursor: pointer;
   text-align: left; max-width: 100%; overflow-wrap: anywhere;
   color: var(--ph); background: transparent; text-shadow: none;
-  border: 1px dashed var(--ph-dim); border-radius: 4px; padding: 4px 9px;
+  border: 1px solid var(--ph-dim); border-radius: 4px; padding: 4px 9px;
   transition: color .1s, border-color .1s, background-color .1s;
 }
 .tb-read-assump:hover, .tb-read-assump:focus-visible {
@@ -1316,7 +1316,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 /* a retired card (correction already folded in, or the run ended): the chips must stop advertising an action
    they can no longer perform — the input they wrote into is gone. */
 .tb-read-assump:disabled { opacity: .45; cursor: default; }
-.tb-read-assump:disabled:hover { color: var(--ph); border-color: var(--ph-dim); border-style: dashed; background: transparent; }
+.tb-read-assump:disabled:hover { color: var(--ph); border-color: var(--ph-dim); border-style: solid; background: transparent; }
 .tb-read-fix { margin-top: 7px; }
 /* SPECIFICITY, not preference: the base field rule is `input:not([type])` (0,1,1) and this input carries no
    type attribute, so a bare `.tb-read-in` (0,1,0) LOSES — the correction box silently rendered at the 19px
@@ -1406,7 +1406,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 }
 .fnv-opt .fnv-num { color: var(--ph-dim); font-size: 14px; flex: 0 0 auto; min-width: 16px; }
 .fnv-opt:hover .fnv-num { color: var(--ph); }
-.fnv-opt.custom { border-style: dashed; }
+.fnv-opt.custom { border-style: solid; border-color: var(--ph-faint); }
 .fnv-opt.skip { color: var(--ph-dim); }
 .fnv-opt.skip:hover { color: var(--ph); }
 .fnv-custom { display: flex; align-items: center; gap: 6px; }
@@ -2033,14 +2033,14 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 /* ---------- onboarding / save additions ---------- */
 /* (title-screen rules removed with the title screen; #data-status now styled by .title-status at the top of this file) */
 /* (deleted: .lead-banner — the old create-screen orchestrator framing banner, unused since the ov-* redesign) */
-/* section subheads dominate the field labels they group (labels are 16px). A trailing dashed rule runs
+/* section subheads dominate the field labels they group (labels are 16px). A trailing faint rule runs
    the head out to the column edge — terminal-readout texture without another heavy border. */
 .cc-head {
   display: flex; align-items: center; gap: 9px;
   margin: 12px 0 4px; color: var(--ph); letter-spacing: 2px; font-size: 17px;
   text-shadow: 0 0 8px var(--ph-glow2);
 }
-.cc-head::after { content: ''; flex: 1; height: 0; border-top: 1px dashed var(--ph-faint); }
+.cc-head::after { content: ''; flex: 1; height: 0; border-top: 1px solid var(--ph-faint); }
 .cc-head .dim { letter-spacing: .5px; font-size: 14px; flex: 0 0 auto; }
 .byok-note { font-size: 12px; margin-top: 6px; line-height: 1.28; opacity: .9; }
 /* progressive-disclosure toggle for the key-safety note — a quiet inline link, expands the note on demand */
@@ -2099,7 +2099,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
   text-shadow: none; font-weight: normal;
 }
 .ov-step .dim { font-size: 13px; letter-spacing: .4px; text-transform: none; }
-.ov-step::after { content: ''; flex: 1; min-width: 12px; height: 0; border-top: 1px dashed var(--ph-faint); }
+.ov-step::after { content: ''; flex: 1; min-width: 12px; height: 0; border-top: 1px solid var(--ph-faint); }
 .ov-step .ov-req { order: 9; }   /* the REQUIRED tag rides at the rule's far end */
 .ov-leadtag {
   display: inline-flex; align-items: center; gap: 7px; color: var(--gold); font-size: 12px; letter-spacing: 2px;
@@ -2245,10 +2245,10 @@ input.field-locked { opacity: .55; filter: none; cursor: not-allowed; background
 .ov-actions .msg { margin: 0; text-align: right; max-width: 520px; }
 .ov-actions .msg:empty { min-height: 0; }
 
-/* the MORE reveal on the provider row — dashed, quieter than a real provider chip */
+/* the MORE reveal on the provider row — a faint line, quieter than a real provider chip */
 .prov-more {
   font-family: inherit; font-size: 14px; color: var(--ph-dim); background: none;
-  border: 2px dashed var(--ph-faint); padding: 6px 12px; cursor: pointer;
+  border: 2px solid var(--ph-faint); padding: 6px 12px; cursor: pointer;
   letter-spacing: 1px; text-transform: uppercase; line-height: 1;
 }
 .prov-more:hover { color: var(--ph); border-color: var(--ph-dim); }
@@ -2316,7 +2316,7 @@ input.field-locked { opacity: .55; filter: none; cursor: not-allowed; background
 /* (deleted: the archetype/arch-name card grid — genesis personality is the .ov-vchip chip row now; the live
    .voice-preview below is still used by renderVoicePreview.) */
 .voice-preview {
-  margin-top: 9px; border: 1px dashed var(--ph-dim); border-radius: 5px;
+  margin-top: 9px; border: 1px solid var(--ph-dim); border-radius: 5px;
   padding: 8px 10px; background: rgba(0,0,0,.3);
 }
 .vp-quote { color: var(--ph-bright); font-size: 15px; line-height: 1.25; }
@@ -3018,7 +3018,7 @@ body:has(#terms > .term:not(.term-min-hidden)) #nav-coach { visibility: hidden; 
    Rhythm survives every palette, and this is the one state on a fail-closed deny timer — so the
    more urgent beat is honest rather than decorative. */
 .ws-dot.needsyou { background: var(--gold); animation: wsPulseUrgent .72s steps(6, jump-none) infinite; }
-.ws-dot.connecting { background: transparent; border: 1px dashed var(--ph-dim); animation: none; }
+.ws-dot.connecting { background: transparent; border: 1px solid var(--ph-dim); animation: none; }
 .ws-dot.failed { background: var(--bad); animation: none; box-shadow: none; }
 @keyframes wsPulseUrgent {
   0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(var(--gold-rgb), .7); }
@@ -3644,7 +3644,7 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
 .q-node-tag { margin-top: 4px; font-size: 8px; letter-spacing: .14em; color: var(--gold); opacity: .9;
   border: 1px solid rgba(var(--gold-rgb), .45); border-radius: 2px; padding: 0 4px; white-space: nowrap; }
 /* AHEAD — visible and numbered, never locked: the order is information, not a gate. */
-.q-node-ahead .q-node-dot { border-style: dashed; }
+.q-node-ahead .q-node-dot { border-style: solid; opacity: .55; }
 /* the payoff line — what finishing the path advances the station to. Sits under the nodes, above the
    action, so the path reads: here is the route, here is where it leads, here is the next step. */
 .q-track-payoff { margin-top: 13px; padding-top: 10px; border-top: 1px solid var(--ph-glow2);
@@ -4049,7 +4049,7 @@ body.crew-rail-off #screen-game.active {
 .refit-section-label {
   flex: 0 0 auto; color: var(--ph-dim); font-size: 11px; letter-spacing: 2px;
   text-shadow: none; white-space: nowrap; padding-bottom: 2px;
-  border-bottom: 1px dashed rgba(120,200,255,.10);
+  border-bottom: 1px solid rgba(120,200,255,.10);
 }
 .refit-tools {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4076,7 +4076,7 @@ body.crew-rail-off #screen-game.active {
 .refit-group-label {
   display: flex; align-items: baseline; gap: 6px; min-width: 0;
   font-size: 9.5px; letter-spacing: 2px; color: var(--ph); opacity: .6;
-  border-bottom: 1px dashed rgba(120,200,255,.13); padding-bottom: 1px; line-height: 1.15;
+  border-bottom: 1px solid rgba(120,200,255,.13); padding-bottom: 1px; line-height: 1.15;
 }
 .refit-group-why {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -4427,9 +4427,9 @@ body.crew-rail-off #screen-game.active {
 .refit-linetile-cv { display: block; max-width: 100%; image-rendering: pixelated; pointer-events: none; }
 .refit-linetile .refit-matname { line-height: 1.15; letter-spacing: .5px; color: var(--ph-bright); text-align: center; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
 .refit-linetile-stat { letter-spacing: .4px; color: var(--ph-dim); white-space: nowrap; }
-/* DECK-FIT HONESTY: a line the floor has nowhere to put stays armable (never gate the sandbox) — a dashed edge, a dimmed
+/* DECK-FIT HONESTY: a line the floor has nowhere to put stays armable (never gate the sandbox) — a faint edge, a dimmed
    miniature and its small line in the warn tone; FITS LAID OUT reads as an offer, not a refusal. Matte: no glow, no fill. */
-.refit-linetile.nofit { border-style: dashed; }
+.refit-linetile.nofit { border-style: solid; border-color: rgba(var(--ph-rgb), .14); }
 .refit-linetile.nofit .refit-linetile-view { opacity: .5; }
 .refit-linetile.nofit:not(.laidfit) .refit-linetile-stat { color: var(--warn); }
 .refit-linetile.laidfit .refit-linetile-stat { color: var(--ph); }
@@ -4683,7 +4683,7 @@ body.crew-rail-off #screen-game.active {
 /* ===== TOOLSETS console: one CRT pill-switch row per capability family ===== */
 /* COMPUTE is the always-on core: seated INTO the panel (a well, not a raised tile) so it reads as
    part of the chassis rather than as one more switchable row. Dashed edge keeps "not a control". */
-.ts-core { align-items: center; gap: 8px; border: 1px dashed var(--ph-dim); border-radius: var(--r-sm);
+.ts-core { align-items: center; gap: 8px; border: 1px solid var(--ph-dim); border-radius: var(--r-sm);
   padding: 9px 11px; margin-bottom: 8px; background: rgba(0,0,0,.30); box-shadow: var(--well); opacity: .9; }
 .ts-core .ts-glyph { color: var(--ph); }
 .ts-core-tag { font-size: 10px; letter-spacing: 1.5px; color: var(--gold); border: 1px solid var(--gold);
@@ -5773,7 +5773,7 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 .cc-alternatives summary { cursor:pointer; }
 .con-searching .con-sec-nomatch { display: none; }
 .con-searching .con-sec + .con-sec { margin-top: 18px; }
-.con-search-empty { margin: 28px 20px; padding: 18px; border: 1px dashed var(--ph-dim); color: var(--ph-bright); text-align: center; letter-spacing: .6px; }
+.con-search-empty { margin: 28px 20px; padding: 18px; border: 1px solid var(--ph-dim); color: var(--ph-bright); text-align: center; letter-spacing: .6px; }
 
 /* responsive: on a narrow viewport the rail sits on top as a horizontal strip */
 @media (max-width: 720px) {
@@ -5893,7 +5893,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled {
 @media (min-width: 560px) { .lp-shapes { grid-template-columns: 1fr 1fr; } }
 
 /* the inline rejection-reason panel (replaced a native window.prompt) */
-.lp-why { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--ph-faint); }
+.lp-why { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--ph-faint); }
 .lp-why-in { width: 100%; }
 .lp-why-cost { font-size: 11px; color: var(--bad); }
 /* the dock badge — how many loop results are waiting on the Commander */
@@ -5945,7 +5945,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled {
   width: 18px; height: 18px; border-radius: 50%; flex: 0 0 18px;
   background: var(--gold); color: #0a0a0a; font-size: 11px; font-weight: 700; line-height: 1;
 }
-.lp-stage { border-top: 1px dashed var(--ph-faint); padding-top: 2px; animation: lpReveal .18s ease-out; }
+.lp-stage { border-top: 1px solid var(--ph-faint); padding-top: 2px; animation: lpReveal .18s ease-out; }
 @keyframes lpReveal { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
 
@@ -5977,7 +5977,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled {
 /* the check line: a stated fact, not a question, when we could detect it */
 .lp-checkline { font-size: 11.5px; color: var(--ph-bright); line-height: 1.6; margin: 8px 0 4px; }
 .lp-checkline code { background: rgba(0,0,0,.35); border: 1px solid var(--ph-faint); padding: 1px 6px; color: var(--gold); }
-.lp-link { font-family: inherit; font-size: 11px; color: var(--ph-dim); background: none; border: 0; border-bottom: 1px dotted var(--ph-faint); cursor: pointer; padding: 0; margin-left: 4px; }
+.lp-link { font-family: inherit; font-size: 11px; color: var(--ph-dim); background: none; border: 0; border-bottom: 1px solid var(--ph-faint); cursor: pointer; padding: 0; margin-left: 4px; }
 .lp-link:hover { color: var(--ph-bright); border-bottom-color: var(--ph); }
 /* (`.exec-policy` retired — the idle-cell policy is no longer a row in the crew list; it is the body
    of the ADVANCED fold at the foot of the pane, styled by .perm-adv above.) */
@@ -5989,7 +5989,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled {
 .perm-agent[data-profile-agent]{display:block}
 .perm-agent[data-profile-agent]>.pc-axis,.perm-agent[data-profile-agent]>.pc-more,.perm-agent[data-profile-agent] .ov-vchips,.perm-agent[data-profile-agent] .mc-acts,.perm-agent[data-profile-agent] .exec-ssh{min-width:0}
 .perm-agent[data-profile-agent] .mc-acts .bb,.perm-agent[data-profile-agent] .exec-ssh .bb{margin-left:0}
-.exec-ssh{width:100%;box-sizing:border-box;margin-top:8px;padding-top:5px;border-top:1px dashed color-mix(in srgb,var(--ph) 28%,transparent)}
+.exec-ssh{width:100%;box-sizing:border-box;margin-top:8px;padding-top:5px;border-top:1px solid color-mix(in srgb,var(--ph) 28%,transparent)}
 .exec-ssh .set-row{display:grid;grid-template-columns:minmax(100px,130px) minmax(0,1fr);gap:8px;align-items:center}
 .exec-ssh .key-input{width:100%;min-width:0}
 .exec-ssh .mc-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
@@ -6065,7 +6065,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled {
 /* the ONE file that IS the deliverable, when the agent named one */
 .dlv-hero { border-color: var(--gold); color: var(--gold); }
 
-.dlv-empty { border: 1px dashed var(--ph-faint); border-radius: var(--r-sm); padding: 18px 14px; text-align: center;
+.dlv-empty { border: 1px solid var(--ph-faint); border-radius: var(--r-sm); padding: 18px 14px; text-align: center;
   font-size: 11px; letter-spacing: 1.6px; color: var(--ph-dim); }
 .dlv-empty span { display: block; margin-top: 7px; font-size: 12px; letter-spacing: 0; line-height: 1.5;
   color: var(--text); opacity: 0.6; }

@@ -153,9 +153,9 @@
 .quests-win .q-star-reached { border-color: var(--gold); }
 .quests-win .q-star-reached .q-star-glyph { color: var(--gold); text-shadow: 0 0 16px var(--gold); }
 /* STATION SYSTEMS (systems.js) — the constellation's star tile, wearing each system's dock icon. Offline = dim and
-   dashed (it still opens: clicking brings it online); NEW = gold edge until the Commander opens it. */
+   a faint line (it still opens: clicking brings it online); NEW = gold edge until the Commander opens it. */
 .quests-win .q-sys .q-star-glyph svg { width: 26px; height: 26px; display: block; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: square; stroke-linejoin: miter; }
-.quests-win .q-sys-off { color: var(--ph-dim); border-style: dashed; background: transparent; }
+.quests-win .q-sys-off { color: var(--ph-dim); border-style: solid; background: transparent; }
 .quests-win .q-sys-off:hover { color: var(--ph); }
 .quests-win .q-sys.q-star-reached .q-star-glyph { color: var(--ph); text-shadow: none; }
 .quests-win .q-sys.q-star-reached { border-color: rgba(var(--ph-rgb),.35); }

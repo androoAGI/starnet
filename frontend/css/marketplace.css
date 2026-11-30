@@ -367,7 +367,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-intake-opt.sel { color: var(--ink); background: var(--ph); border-color: var(--ph); text-shadow: none; }
 .mkt-intake-opt.rec:not(.sel) { color: var(--gold); border-color: var(--gold); }
 .mkt-intake-opt.rec.sel { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 9px rgba(var(--gold-rgb), .35); }
-.mkt-intake-skip { font-size: 11.5px; border-style: dashed; color: var(--ph-dim); }
+.mkt-intake-skip { font-size: 11.5px; border-style: solid; color: var(--ph-dim); }
 /* ---- TYPED FILL-INS: the launch form's per-kind controls (chips / path+BROWSE / connector select) ----
    Same phosphor vocabulary as the intake chips above — a fill-in and a decision should not look like two
    different products. The chip row carries the invalid state for a choice param (its real input is hidden). */
