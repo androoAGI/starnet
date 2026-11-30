@@ -26,6 +26,32 @@
   function deviceTz() {
     try { return (Intl.DateTimeFormat().resolvedOptions().timeZone) || undefined; } catch (_) { return undefined; }
   }
+  /* UPSTREAM ROUTINES IN EDIT (routine-deps, 2026-11-30). A routine reading a deleted routine's results kept its id and every
+     fire failed on it, and only the CREATE form had the field, so nothing on the panel could take it away. EDIT has the same
+     field now. contextEdit reads it the way the station stores it (trimmed, de-duplicated, in order) against what the routine
+     reads now: `changed` decides whether the save sends contextFrom at all, `adds` whether the edit names a NEW upstream (only
+     that one is new text for its unattended permissions, so only that asks to keep them), `bad` an entry that is no routine id. */
+  const CONTEXT_ID = /^[A-Za-z0-9_-]{1,40}$/, CONTEXT_MAX = 8;
+  function contextEdit(saved, text) {
+    const was = Array.isArray(saved) ? saved.map(String) : [];
+    const list = [];
+    for (const raw of String(text == null ? '' : text).split(',')) { const s = raw.trim(); if (s && list.indexOf(s) < 0) list.push(s); }
+    return { list, changed: list.length !== was.length || list.some((r, i) => r !== was[i]),
+      adds: list.filter(r => was.indexOf(r) < 0), bad: list.filter(r => !CONTEXT_ID.test(r)) };
+  }
+  // what each upstream id is, by name; one that no longer exists says so (the station refuses nothing for keeping or removing it)
+  function contextNames(ids, jobs) {
+    return (Array.isArray(ids) ? ids : []).map(id => {
+      const up = (Array.isArray(jobs) ? jobs : []).find(x => x && x.id === id);
+      return up ? (up.name || id) : '⚠ ' + String(id).slice(0, 8) + '… (deleted)';
+    }).join(', ');
+  }
+  // the delete's toast when other routines still read from the deleted one (POST /api/cron/remove `dependents`)
+  function deletedWithReaders(dependents) {
+    const names = (Array.isArray(dependents) ? dependents : []).map(d => (d && (d.name || d.id)) || '').filter(Boolean);
+    if (!names.length) return 'routine deleted';
+    return 'routine deleted — ' + names.join(', ') + (names.length === 1 ? ' still reads' : ' still read') + ' from it: EDIT ' + (names.length === 1 ? 'it' : 'each') + ' to remove it';
+  }
   /* an authoritative ISO instant -> the viewer's own wall clock ("Thu, Aug 13, 5:30 PM EDT"). Pure
      display: the instant comes from the server's schedule math, this only decides which clock face it is
      read off. '' when the runtime has no Intl/zone, so callers fall back to the server's own rendering. */
@@ -653,6 +679,9 @@
       host.innerHTML =
         '<label class="sn-menu-field">Name<input class="key-input" data-edit-name maxlength="80" autocomplete="off"></label>' + runAsField +
         '<label class="sn-menu-field">What should it do?<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
+        // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
+        '<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas" autocomplete="off"></label>' +
+        (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
         '<div class="mc-detail" data-edit-error role="alert" hidden></div>' +
         '<div class="mc-acts"><button class="bb xs" data-edit="save">✓ SAVE CHANGES</button>' +
         // shown only after the desk did not keep a granted routine's permissions through this change (review2 #2)
@@ -665,15 +694,19 @@
       const errorEl = host.querySelector('[data-edit-error]');
       const cancelBtn = host.querySelector('[data-edit="cancel"]');
       const withoutBtn = host.querySelector('[data-edit="save-without"]');
+      const contextEl = host.querySelector('[data-edit-context]');
       nameEl.value = job.name || '';
       promptEl.value = job.prompt || '';
+      contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
       host.addEventListener('click', async ev2 => {
         const action = ev2.target.closest('button[data-edit]'); if (!action) return;
         if (editSaving) return;
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
         const name = nameEl.value.trim(), prompt = promptEl.value.trim();
+        const ctx = contextEdit(job.contextFrom, contextEl.value);
         const error = !name ? 'give this routine a name' : (!prompt && !job.script ? 'enter instructions for this routine' : '')
+          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a routine ID' : ctx.list.length > CONTEXT_MAX ? 'a routine can read from at most ' + CONTEXT_MAX + ' others' : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
         if (error) { errorEl.textContent = error; errorEl.hidden = false; sfx('bad'); return; }
         // Only send changed fields. An agent may have edited the other field since this form opened;
@@ -683,6 +716,7 @@
         if (prompt !== (job.prompt || '')) patch.prompt = prompt;
         const agentEl = host.querySelector('[data-edit-agent]');
         if (agentEl && agentEl.value && agentEl.value !== curAgent) patch.agentId = agentEl.value;
+        if (ctx.changed) patch.contextFrom = ctx.list;   // sent only when changed, like the fields above
         if (!Object.keys(patch).length) { closeEdit(); return; }
         const withoutGrants = action.dataset.edit === 'save-without';
         const restLabel = action.textContent;
@@ -696,7 +730,8 @@
           // runs. A new task or a new agent keeps them only with a yes at the desk; when that is declined, the change can
           // still be saved without them (taking a permission away never needs the desk). That second choice is this form's
           // own SAVE WITHOUT ITS PERMISSIONS button, shown with the reason, never a native dialog.
-          const holds = !withoutGrants && Array.isArray(job.unattendedGrants) && job.unattendedGrants.length > 0 && ('prompt' in patch || 'agentId' in patch);
+          // routine-deps: a NEW upstream is new text for them too; letting one go (or reordering) keeps them with no question
+          const holds = !withoutGrants && Array.isArray(job.unattendedGrants) && job.unattendedGrants.length > 0 && ('prompt' in patch || 'agentId' in patch || ('contextFrom' in patch && ctx.adds.length > 0));
           const response = await Harness.api.post('/api/cron/update', holds ? { id, patch, keepGrants: true } : { id, patch });
           if (holds && !response.ok && (response.code === 'desk_confirm_required' || response.code === 'desk_only' || response.code === 'desk_locked')) {
             errorEl.textContent = 'Not saved: ' + Harness.api.why(response) + ', so this routine cannot keep its unattended permissions through this change. ' +
@@ -706,7 +741,9 @@
           }
           const result = response.j;
           if (!response.ok) throw new Error('changes were not saved: ' + Harness.api.why(response));
-          if (!result.job || Object.keys(patch).some(k => result.job[k] !== patch[k])) throw new Error('could not verify the saved changes');
+          // a list is read back by its items (the station stores contextFrom as it was sent, already normalized here)
+          const savedAs = (got, want) => Array.isArray(want) ? JSON.stringify((Array.isArray(got) ? got : []).map(String)) === JSON.stringify(want) : got === want;
+          if (!result.job || Object.keys(patch).some(k => !savedAs(result.job[k], patch[k]))) throw new Error('could not verify the saved changes');
           const dropped = Array.isArray(result.grantsDropped) ? result.grantsDropped : [];
           notify(dropped.length ? 'routine updated — it no longer works unattended, because what it runs changed' : 'routine updated', 'good'); sfx('click'); closeEdit(); refresh();
         } catch (e) {
@@ -830,7 +867,9 @@
         // ⛔ A REFUSAL RESOLVES: Harness.api.post rejects only when no answer came, so the toast reads r.ok. It used to
         // announce a delete the sidecar had REFUSED — and then refresh() re-drew the still-present row underneath it.
         sfx('bad');
-        try { const r = await Harness.api.post('/api/cron/remove', { id }); notify(r.ok ? 'routine deleted' : 'could not delete this routine: ' + Harness.api.why(r), r.ok ? 'good' : 'warn'); }
+        // routine-deps: a delete names the routines that still read from it (their fires fail on it until it is edited out)
+        try { const r = await Harness.api.post('/api/cron/remove', { id }); const readers = r.ok && r.j && Array.isArray(r.j.dependents) ? r.j.dependents : [];
+          notify(r.ok ? deletedWithReaders(readers) : 'could not delete this routine: ' + Harness.api.why(r), r.ok && !readers.length ? 'good' : 'warn'); }
         catch (_) { notify('could not reach the station — the routine was not deleted', 'warn'); }
         refresh(); return;
       }
