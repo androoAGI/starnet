@@ -250,6 +250,8 @@ test/outcome-family.census.test.js
 test/outcome-unpark.test.js
 test/help-copy-matches-screen.test.js
 test/codexsignin.test.js
+test/device-login-poller.test.js
+test/auth-status-hold.test.js
 test/oauthsignin.test.js
 test/hooks.test.js
 test/shellhooks.test.js
