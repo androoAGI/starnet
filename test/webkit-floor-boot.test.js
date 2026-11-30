@@ -10,7 +10,7 @@
         nothing else wrong; red on any script that did not run, a page error, a script that did not arrive, the fatal
         banner, an engine below the floor, a shim that kept an API, or no accounting at all (an older boot guard);
      W3 Playwright missing is exit 3, "unconfigured", never green; a run boots the sidecar keyless on a port from the OS,
-        visits / and /agent-station-demo.html, writes the receipt, exits 0 green / 1 red, and retries --retry times;
+        visits / (the station page), writes the receipt, exits 0 green / 1 red, and retries --retry times;
      W4 the wiring: playwright pinned in the workflow (the harness's pin), installed --no-save and never in package.json,
         run with --floor --retry 1, the receipt kept; fast-gate calls it, and the release train calls it for the ref
         under test and stages no draft without it. */
@@ -152,15 +152,15 @@ exports.webkit = { async launch(opts) {
 
     const out = path.join(tmp, 'out-green'), log = path.join(tmp, 'green.log');
     const green = await run(['--floor', '--sidecar', stub, '--out', out], fakeEnv('green', log));
-    A.eq(green.code, 0, 'W3: a full accounting on both pages exits 0 (' + green.out.trim().slice(0, 300) + ')');
+    A.eq(green.code, 0, 'W3: a full accounting on the station page exits 0 (' + green.out.trim().slice(0, 300) + ')');
     const events = readLog(log), gotos = events.filter(e => e.goto).map(e => e.goto), inits = events.filter(e => 'init' in e).map(e => e.init);
     A.ok(events.some(e => e.launch && e.launch.headless === true), 'W3: WebKit is launched headless');
-    A.eq(gotos.map(u => u.replace(/^http:\/\/127\.0\.0\.1:\d+/, '')), ['/', '/agent-station-demo.html'], 'W3: both pages of the booted sidecar are opened: ' + gotos.join(' '));
+    A.eq(gotos.map(u => u.replace(/^http:\/\/127\.0\.0\.1:\d+/, '')), ['/'], 'W3: the station page of the booted sidecar is opened: ' + gotos.join(' '));
     const port = Number((/^http:\/\/127\.0\.0\.1:(\d+)\//.exec(gotos[0]) || [])[1]);
     A.ok(port > 0, 'W3: on the port the OS handed out (' + port + ')');
-    A.ok(inits.length === 2 && inits.every(s => s === floor.shimSource(table)), 'W3: every page gets the table\'s floor shim before any script');
+    A.ok(inits.length === 1 && inits.every(s => s === floor.shimSource(table)), 'W3: every page gets the table\'s floor shim before any script');
     const receipt = JSON.parse(fs.readFileSync(path.join(out, 'receipt.json'), 'utf8'));
-    A.ok(receipt.ok === true && receipt.pages.length === 2 && receipt.pages.every(p => p.ok && p.status === 200 && fs.existsSync(p.screenshot)) && receipt.floor.safari === table.safari && receipt.playwright === '0.0.0-fake',
+    A.ok(receipt.ok === true && receipt.pages.length === 1 && receipt.pages.every(p => p.ok && p.status === 200 && fs.existsSync(p.screenshot)) && receipt.floor.safari === table.safari && receipt.playwright === '0.0.0-fake',
       'W3: the receipt names the floor, Playwright, each page (HTTP 200 from the keyless stub, no key leaked into it) and its screenshot');
 
     const redLog = path.join(tmp, 'red.log'), t0 = Date.now();

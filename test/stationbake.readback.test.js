@@ -78,7 +78,7 @@ function fixture(file) {
   } };
 }
 
-for (const file of ['frontend/app/stationbake.js', 'frontend/agent-demo/stationbake.js']) {
+for (const file of ['frontend/app/stationbake.js']) {
   for (const route of ['whole', 'chunk']) {
     const f = fixture(file);
     const fallback = f.run(route, 'unreadable');

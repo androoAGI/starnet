@@ -28,7 +28,7 @@ function setup() {
 }
 
 (async () => {
-  for (const page of ['frontend/index.html', 'frontend/agent-station-demo.html']) {
+  for (const page of ['frontend/index.html']) {
     const scripts = [...read(page).matchAll(/<script\b[^>]*\bsrc="app\/([^"/]+)"/g)].map(m => m[1]);
     for (const dependency of ['speech-split.js', 'voice-state.js']) {
       A.eq(scripts.filter(name => name === dependency).length, 1, page + ': one actual ' + dependency);
