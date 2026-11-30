@@ -34,7 +34,9 @@
             availability: { mediaRoute, voiceRoute, spotifyConnected, ptyRuntime },
             followups: { terminal, shellBg, routines, loops, tasks } (capability/followups.js: false = proven none),
             prefixTail (true = STARNET_PREFIX_TAIL is on: the specialist tail is held like a dormant follow-up),
-            recipeReader (true = STARNET_PREFIX_RECIPES is on: a run with no skill.view on its wire is offered recipe.read) } */
+            recipeReader (true = STARNET_PREFIX_RECIPES is on: a run with no skill.view on its wire is offered recipe.read),
+            leanLocal (true = the run's model is a small local one (providers/ollama-native.js fitOf): only the LEAN_KEEP
+             families ride the wire, every other granted tool is held behind tool.search) } */
 'use strict';
 
 const { composeOffice, stationWithObject, stationWithConnectors } = require('./office.js');
@@ -50,6 +52,21 @@ const Followups = require('./followups.js');
 const { NAME: RECIPE_READER } = require('../tools/builtin/recipe-read.js');
 const { planConnectorDeferral } = require('../tools/builtin/toolsearch.js');
 const { note: failNote } = require('../failopen.js');
+
+/* THE LEAN REQUEST FOR A SMALL LOCAL MODEL (0.15.5 fix plan 2.9, facts.leanLocal). A one-word task on a 4B model sent ~31K
+   tokens (the system prompt and ~65 KB of tool schemas), so the window ladder asked Ollama for 64K and an 8 GB card spilled
+   to the CPU. On a run the host decided is lean, only files, the shell, the web and tool.search ride the wire; every other
+   granted tool stays GRANTED, dispatchable, named in the [HARNESS] list of tools not loaded yet and found by tool_search,
+   exactly like every other deferral here. Host offers that a run exists to call keep their place: the Task Brief controls,
+   a group turn's tools, a widget's own update tools, recipe.read, and keys.save where it is offered. manual.read stays too
+   (one small schema): without it on the wire the prompt inlines the WHOLE operator manual (~25K characters) instead of its
+   index, which would cost the lean request far more than the schema. */
+const LEAN_KEEP_RE = /^(?:fs\.|shell\.|shell_|web_)/;
+const LEAN_KEEP_NAMES = Object.freeze({ 'tool.search': 1, 'manual.read': 1, 'keys.save': 1 });
+const LEAN_KEEP_INJECTED = Object.freeze({ 'task-brief': 1, 'group-turn': 1, 'widget-scope': 1, 'recipe-reader': 1 });
+function leanKeeps(name, injected) {
+  return LEAN_KEEP_NAMES[name] === 1 || LEAN_KEEP_RE.test(name) || LEAN_KEEP_INJECTED[injected && injected[name]] === 1;
+}
 
 /* DIRECT-DOMAIN WITHHOLDING — what a run its lead scoped to one host (onlyHost) may not even see: delegation and open
    web search, the two typo-cascade routes. One predicate for the deferred pool, the wire list, tool.search and dispatch. */
@@ -264,6 +281,14 @@ function projectTools(agent, origin, role, facts) {
      record leaves the wire while the host PROVES nothing of its kind exists (facts.followups false). Still granted, named
      in [HARNESS], found by tool.search, and revealed by its starter's result; an unknown fact keeps it advertised. Decided
      after every other deferral, so a control already held for another reason keeps that reason. */
+  /* THE LEAN REQUEST (facts.leanLocal, LEAN_KEEP above): decided before the follow-ups and the tail, which then find nothing
+     more to hold. Only where a held name can be found again: a task run with tool search on and granted. */
+  let leanDeferred = [];
+  if (isTask && !deferralOff && facts.leanLocal === true && resolved.tools.indexOf('tool.search') >= 0) {
+    const held = new Set(resolved.deferred || []);
+    leanDeferred = resolved.tools.filter(n => !held.has(n) && !ddw(n) && !leanKeeps(n, injected));
+    if (leanDeferred.length) resolved.deferred = (resolved.deferred || []).concat(leanDeferred);
+  }
   let dormantFollowups = [];
   /* THE SPECIALIST TAIL (cost audit W3.9a, facts.prefixTail = STARNET_PREFIX_TAIL): the same hold, from the same module and
      over the same wire, for the Resolve, widget and skill.write tools. Off (the default), it holds nothing and this block
@@ -301,7 +326,7 @@ function projectTools(agent, origin, role, facts) {
   const advertised = isTask ? coreNames : [];
   const deferredWire = isTask ? Array.from(deferredNames) : [];
   const projection = { station, resolved, preAuthorityTools, widgetScope, keySaveOffered, crewless, deferralOff,
-    connectorDeferral, unavailable, dormantFollowups, specialistTail, tailWords, recipeReader, advertised, coreNames, deferredNames, deferredWire, pendingFacts, sources, injected };
+    connectorDeferral, unavailable, dormantFollowups, specialistTail, tailWords, recipeReader, leanDeferred, advertised, coreNames, deferredNames, deferredWire, pendingFacts, sources, injected };
   projection.rows = rowsOf(projection, { agentId, registry, authority: facts.authority, surface, enabledToolsets, directDomain: facts.directDomain, groupTurn: Array.isArray(origin.groupTools) });
   return projection;
 }

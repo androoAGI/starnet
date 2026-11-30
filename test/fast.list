@@ -170,6 +170,7 @@ test/provider.ollama-native.test.js
 test/provider.ollama-system.test.js
 test/ollama-wait-truth.test.js
 test/ollama-loaded-timeout.test.js
+test/ollama-small-fit.test.js
 test/provider.host-notes.test.js
 test/provider.host-fences.test.js
 test/realtime-voice.test.js

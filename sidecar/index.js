@@ -182,6 +182,7 @@ const {
 } = require('./providers/factory.js');
 const { makeCatalogCache, runWindow: catalogRunWindow } = require('./providers/catalog-cache.js');
 const { promptTierCeiling } = require('./providers/prices.js');
+const OllamaNative = require('./providers/ollama-native.js');   // SMALL-MODEL FIT (0.15.5 fix plan 2.9): the pre-dispatch fit check and its refusal
 /* RESTRICTED GOOGLE DATA NEVER RIDES THE STARNET RELAY (mcp/google-relay-guard.js). Every provider this process
    builds for StarNet Managed ('starnet' — the one StarNet-operated path model traffic can take) streams through
    the guard, so primary runs, fallbacks and auxiliary passes all send a copy with Gmail/Drive tool results
@@ -26811,6 +26812,21 @@ async function runOnceCore(o) {
     voiceRoute: voiceRouteNow(),
     ptyRuntime: terminalSessions.available()                   // node-pty loads once at boot
   } : {};
+  /* SMALL-MODEL FIT (0.15.5 fix plan 2.9; reported on Windows, Qwen 3.5 4B, 8 GB VRAM: ~31K tokens for a one-word request, and
+     the ladder asked Ollama for 64K). A task run on a native Ollama route asks its model's facts first (providers/ollama-native.js
+     fitOf, through the adapter's localFit: the same cached /api/show its first request reads): a model Ollama says has under
+     ~9B weights, or one this process saw spilling off the GPU, gets the LEAN request (the projection's leanLocal, plus the
+     specialist tail and the recipe reader: those PREFIX switches' ON states); a window the user set (the model's num_ctx, OLLAMA_CONTEXT_LENGTH here) is a
+     ceiling, and a first request that cannot fit it is refused before it is sent (below, before the run starts). Every other
+     route, and a model whose size is unstated and that never spilled, is asked nothing new here and runs as it did. */
+  let localFit = null;
+  if (isTask && !o.outputOnly && (providerId === 'ollama' || providerId === 'custom')) {
+    try {
+      const probe = runWatch.watch(selectProvider({ provider: providerId, fetch: globalThis.fetch, key: runKey, baseUrl, reasoningEffort }), providerId, runKey, runKeyWatch);
+      if (probe && typeof probe.localFit === 'function') localFit = await probe.localFit(model);
+    } catch (e) { failNote('run.local-fit', e); localFit = null; }
+  }
+  const leanRun = !!(localFit && localFit.lean);
   const projectionAgent = { id: agentId };
   const projectionOrigin = { surface, floorless: !!o.floorless, ownerTrusted, trigger, cronJobId: o.cronJobId, isTask, station: o.station,
     extraObjects: o.extraObjects, unattendedGrants, enabledToolsets: o.enabledToolsets, groupTools: Array.isArray(o.groupTools) ? o.groupTools : undefined };
@@ -26822,11 +26838,14 @@ async function runOnceCore(o) {
     leanCrew: ENV('LEAN_CREW'), crewCount: crewCountFor(agentId), connectorDefer: CONNECTOR_DEFER, availability,
     // DORMANT FOLLOW-UP CONTROLS (cost audit W1.3): live handles and records, read only where a deferral can apply
     followups: (isTask && !deferralOff) ? followupFactsFor(agentId) : undefined,
-    // THE SPECIALIST TAIL (cost audit W3.9a): held like a dormant follow-up only while STARNET_PREFIX_TAIL is on
-    prefixTail: prefixLaneOn('PREFIX_TAIL'),
+    // THE SPECIALIST TAIL (cost audit W3.9a): held like a dormant follow-up only while STARNET_PREFIX_TAIL is on, or on a
+    // small local model's lean request (SMALL-MODEL FIT above)
+    prefixTail: prefixLaneOn('PREFIX_TAIL') || leanRun,
     // THE RECIPE READER (cost audit W3.9c): a run with no skill.view on its wire is offered recipe.read only while
-    // STARNET_PREFIX_RECIPES is on
-    recipeReader: prefixLaneOn('PREFIX_RECIPES')
+    // STARNET_PREFIX_RECIPES is on, or on a lean request
+    recipeReader: prefixLaneOn('PREFIX_RECIPES') || leanRun,
+    // THE LEAN REQUEST (SMALL-MODEL FIT above): only files, the shell, the web and tool.search ride the wire
+    leanLocal: leanRun
   };
   // Host-created group-turn closures scope these tools to this exact live group turn; registering them is this run's effect.
   if (Array.isArray(o.groupTools)) for (const def of o.groupTools) registry.register(def);
@@ -29025,6 +29044,18 @@ async function runOnceCore(o) {
   // (e.g. a screen-capture turn). A continuation's is its SOURCE's directive. The run-end title and the line-hop check
   // read THIS capture too (bug e7dcb889 family): latestUserText(msgs) after the loop named the run after a capture label.
   const runDirective = latestUserText(recoveredTranscript ? msgs.slice(0, recoveredTranscript.base) : msgs);
+  /* SMALL-MODEL FIT, THE PRE-DISPATCH CHECK (0.15.5 fix plan 2.9): on a lean request, or under a window the user set, a first
+     request that cannot fit the window is refused here, before anything is sent or journaled, with the window, the request
+     size and the two fixes (providers/ollama-native.js fitRefusal) instead of a slow CPU spill or Ollama's refusal deep in the
+     run. Counted at the measured 4.7 characters a token, so only a request that cannot fit even counted generously is
+     refused. A pinned window (SKYNET_OLLAMA_NUM_CTX) is the Commander's own choice and is sent as it is. */
+  if (localFit && !localFit.pinned && (localFit.lean || localFit.userCtx > 0) && activeProviderId === providerId && !o.outputOnly) {
+    const verdict = OllamaNative.fitVerdict({ messages: msgs, tools: toolDefs }, localFit.window);
+    if (verdict) {
+      refuse({ message: OllamaNative.fitRefusal(model, verdict, localFit), failureCode: 'model_unsuitable' });
+      return;
+    }
+  }
   if (!o.syntheticTrigger) TurnDirective.install(runTranscript, directive, runDirective, kinds.directiveKind, attachReport, retryDirective);   // a new directive's content is the captured wording when it carries files (their text rides only the model's copy; each file is an attachment row beside it), runDirective's bytes otherwise; a reused directive writes none but hands the run its files' rows
   if (!internal) {
     try {
