@@ -1800,6 +1800,8 @@ test/thread-ux-regressions.test.js
 
 test/thread-flow-navigation.test.js
 test/remote-dispatch-history.test.js
+test/remote-desk-mirror.test.js
+test/desk-foreign-refresh.test.js
 test/group-add.test.js
 test/group-kickoff.test.js
 
