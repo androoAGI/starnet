@@ -73,7 +73,7 @@
 .wf-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wf-kick { font-size: 14px; letter-spacing: 1.8px; color: var(--ph-dim); }
 .wf-panel .bb.wf-x { min-width: 36px; padding-inline: 0; }
-.wf-name-in { width: 100%; box-sizing: border-box; background: transparent; border: 0; border-bottom: 1px dashed var(--ph-dim); color: var(--ph-bright);
+.wf-name-in { width: 100%; box-sizing: border-box; background: transparent; border: 0; border-bottom: 1px solid var(--ph-dim); color: var(--ph-bright);
   font: inherit; font-size: 26px; line-height: 1.2; letter-spacing: .6px; padding: 4px 10px; }
 /* the name is a glass field (the generic input rule sizes it; only the material is restated here) */
 .wf-panel input.wf-name-in { border: 1px solid var(--wf-edge); border-radius: 10px; background: linear-gradient(180deg, rgba(0,0,0,.5), transparent 70%), var(--bg); box-shadow: var(--wf-well-shadow); text-shadow: none; }
@@ -146,14 +146,14 @@
   box-shadow: 0 0 0 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.3), 0 0 4px rgba(var(--gold-rgb),.3); }
 .wf-node .dot.ok { background: var(--ok); box-shadow: 0 0 0 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.3), 0 0 4px rgba(var(--ok-rgb),.3); }
 /* a junction is a smaller machine: a narrower tile, the loop's cyan "goes round" edge */
-.wf-node.gate { width: 110px; border-style: dashed; border-color: color-mix(in srgb, var(--wf-cyan) 60%, transparent); }
+.wf-node.gate { width: 110px; border-style: solid; border-color: color-mix(in srgb, var(--wf-cyan) 60%, transparent); }
 .wf-node.gate .wf-nname { color: var(--wf-cyan); }
 .wf-node.gate.join { border-color: rgba(var(--ph-rgb),.35); }
 .wf-node.gate.join .wf-nname { color: var(--ph-bright); }
-/* no INBOX yet / + OUTBOX: a dashed place where the machine goes */
-.wf-node.none { border-style: dashed; }
-.wf-node.wf-addend { justify-content: center; border-style: dashed; color: var(--gold); font-size: 16px; letter-spacing: .8px; }
-.wf-colgroup { position: relative; display: grid; gap: 8px; padding: 28px 8px 8px; border: 1px dashed rgba(var(--ph-rgb),.3); border-radius: 12px; background: rgba(var(--ph-rgb),.02); }
+/* no INBOX yet / + OUTBOX: a faint place where the machine goes */
+.wf-node.none { border-style: solid; border-color: rgba(var(--ph-rgb), .16); }
+.wf-node.wf-addend { justify-content: center; border-style: solid; color: var(--gold); font-size: 16px; letter-spacing: .8px; }
+.wf-colgroup { position: relative; display: grid; gap: 8px; padding: 28px 8px 8px; border: 1px solid rgba(var(--ph-rgb),.3); border-radius: 12px; background: rgba(var(--ph-rgb),.02); }
 .wf-colmode { position: absolute; top: 7px; left: 11px; font-size: 14px; letter-spacing: 1.2px; color: var(--ph-dim); }
 /* a join sits on the MIDDLE of the tiles (2026-09-30, Andrew: "CENTER THE ARROW IN THE MIDDLE NOT ON THE TOP"): three rows —
    what it carries over the line, the line with the + that adds to it ON it, and an empty row as tall as the first — so the
@@ -175,8 +175,8 @@
   transition: background-color var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease-soft), color var(--t-fast) var(--ease-soft); }
 .wf-plus:hover { border-color: var(--gold); color: var(--gold); background: linear-gradient(180deg, rgba(var(--gold-rgb),.14), rgba(var(--gold-rgb),.04)), var(--panel2); }
 .wf-plus.on { border-color: var(--gold); color: var(--gold); background: linear-gradient(180deg, rgba(var(--gold-rgb),.2), rgba(var(--gold-rgb),.08)), var(--panel2); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb),.4), 0 1px 3px rgba(0,0,0,.4); }
-/* a "+" that can only refuse (2026-09-27 audit B3): dimmed and dashed; hover shows WHY (data-tip) */
-.wf-plus.off { opacity: .45; border-style: dashed; cursor: not-allowed; }
+/* a "+" that can only refuse (2026-09-27 audit B3): dimmed on a faint line; hover shows WHY (data-tip) */
+.wf-plus.off { opacity: .45; border-style: solid; cursor: not-allowed; }
 .wf-plus.off:hover { border-color: var(--wf-edge); color: inherit; background: var(--panel2); opacity: .7; }
 .wf-ins { flex: 0 0 auto; padding: 12px 18px; border-bottom: 1px solid var(--wf-edge); background: linear-gradient(180deg, rgba(var(--gold-rgb),.05), rgba(var(--gold-rgb),.015)); box-shadow: inset 0 1px 0 rgba(var(--gold-rgb),.12); }
 .wf-inserter { display: grid; gap: 9px; }
@@ -237,9 +237,9 @@
 .wf-agent .nm { font-size: 19px; color: var(--ph-bright); letter-spacing: .6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-agent .st { font-size: 15px; color: var(--ph-dim); line-height: 1.2; }
 .wf-agent .st.free { color: var(--ok); }
-.wf-agent.recruit { border-style: dashed; border-color: rgba(var(--ph-rgb),.3); background: transparent; box-shadow: none; }
+.wf-agent.recruit { border-style: solid; border-color: rgba(var(--ph-rgb),.3); background: transparent; box-shadow: none; }
 .wf-agent.recruit:hover:not(:disabled) { border-color: rgba(var(--ph-rgb),.55); background: var(--wf-hover); }
-.wf-agent.recruit .av { display: grid; place-items: center; font-size: 26px; background: transparent; border: 1px dashed rgba(var(--ph-rgb),.4); color: var(--ph); box-shadow: none; }
+.wf-agent.recruit .av { display: grid; place-items: center; font-size: 26px; background: transparent; border: 1px solid rgba(var(--ph-rgb),.4); color: var(--ph); box-shadow: none; }
 .wf-compute { display: grid; gap: 8px; justify-items: start; }
 
 /* the contract: GETS → DOES → HANDS OFF → TO — one recessed form, labels on a quiet plate column */
@@ -249,20 +249,20 @@
 .wf-chip:hover { border-color: rgba(var(--ph-rgb),.45); color: var(--ph-bright); background: var(--wf-hover); }
 .wf-chip[aria-pressed="true"] { background: var(--wf-on); border-color: var(--ph); color: var(--ph-bright); box-shadow: var(--wf-light), inset 0 -2px 0 rgba(var(--ph-rgb),.65); }
 /* a line edit that cannot be made here (conveyor-links phase D): shown OFF, its reason in the tip — the same language as an OFF + */
-.wf-chip.off, .wf-foot .bb.off { opacity: .45; border-style: dashed; cursor: not-allowed; }
+.wf-chip.off, .wf-foot .bb.off { opacity: .45; border-style: solid; cursor: not-allowed; }
 /* an edit with no room where the line stands, ARMED: a second click tidies the line round it — the warn face ArmConfirm chips
    wear, matte: the panel's own pressed-chip bar in warn, no glow */
 .wf-chip.armed, .wf-foot .bb.armed { color: var(--warn); border-color: var(--warn); box-shadow: var(--wf-light), inset 0 -2px 0 color-mix(in srgb, var(--warn) 55%, transparent); }
 .wf-chip.off:hover { border-color: var(--wf-edge); color: inherit; background: var(--refit-glass, var(--wf-plate)); opacity: .7; }
 .wf-shape .wf-chips { margin: 0 0 6px; }
 /* a line that ends on a step: its OUTBOX place on the strip is the button that adds one */
-.wf-node.wf-addend { border-style: dashed; color: var(--gold); justify-content: center; font-size: 17px; min-height: 64px; align-content: center; }
+.wf-node.wf-addend { border-style: solid; color: var(--gold); justify-content: center; font-size: 17px; min-height: 64px; align-content: center; }
 /* the SPLITTER mode switch (2026-09-28): two chips that each say what the choice does — a pressed one is the mode the floor has */
 .wf-modepicks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 8px; }
 .wf-modepick { display: grid; gap: 5px; text-align: left; padding: 11px 13px; align-items: start; align-content: start; min-height: 0; border-radius: 10px; }
 .wf-modepick b { font-weight: normal; font-size: 17px; line-height: 1.2; letter-spacing: .8px; }
 .wf-modepick small { font-size: 15px; line-height: 1.3; color: var(--muted, var(--text)); }
-.wf-modepick.off { opacity: .5; border-style: dashed; cursor: not-allowed; }
+.wf-modepick.off { opacity: .5; border-style: solid; cursor: not-allowed; }
 .wf-modepick.off:hover { border-color: var(--wf-edge); color: var(--ph); background: var(--refit-glass, var(--wf-plate)); }
 .wf-modepicks-3 { grid-template-columns: repeat(3, minmax(0,1fr)); }   /* the TEST view: WATCH IT · STEP THROUGH · RUN ONE REAL JOB */
 .wf-why { margin: 0 0 10px; padding: 0 0 0 18px; font-size: 16px; line-height: 1.4; color: var(--ph-dim); }   /* why a splitter choice is not available yet — said in the panel, not only on hover (2026-10-10) */
@@ -318,7 +318,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-hop:hover { border-color: rgba(var(--ph-rgb),.45); background: var(--wf-hover); }
 .wf-hop.sel { border-color: var(--gold); color: var(--ph-bright); background: rgba(var(--gold-rgb),.08); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb),.3), var(--wf-light); }
 .wf-hop.edited { border-color: var(--wf-cyan); }
-.wf-hop.revise { border-style: dashed; }
+.wf-hop.revise { border-style: solid; border-color: rgba(var(--gold-rgb), .5); }
 
 /* footer: the Build Library's quiet base strip */
 .wf-foot { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 18px; border-top: 1px solid var(--wf-edge); background: rgba(0,0,0,.12); }
@@ -398,7 +398,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-start .trg-list { margin: 0; }
 .wf-start .trg-list:empty { display: none; }
 .wf-panel .trg-row { font-size: 17px; line-height: 1.35; letter-spacing: .2px; margin: 0; padding: 7px 0; }
-.wf-panel .trg-row + .trg-row { border-top: 1px dashed var(--wf-edge); }
+.wf-panel .trg-row + .trg-row { border-top: 1px solid var(--wf-edge); }
 .wf-panel .lt-row { border-bottom: 0; }
 .wf-panel .trg-row-meta { font-size: 15px; line-height: 1.35; }
 .wf-panel .trg-armline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -427,7 +427,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 
 /* LINE TRIGGERS (2026-09-23): folder / webhook rows on the INBOX. The URL and the once-only key are readouts the
    Commander copies, so they wrap anywhere and select as one token; the key box is the only lit (gold-edged) object. */
-.lt-row { padding: 8px 0 10px; border-bottom: 1px dashed var(--wf-edge); }
+.lt-row { padding: 8px 0 10px; border-bottom: 1px solid var(--wf-edge); }
 .lt-row:last-child { border-bottom: 0; }
 .lt-acts { padding-left: 1.15em; margin-top: 6px; }
 .lt-url { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
@@ -449,7 +449,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-branches { margin: 0; padding: 0 0 0 1.1em; display: grid; gap: 4px; font-size: 17px; color: var(--ph-bright); }
 .wf-branches li::marker { color: var(--wf-cyan); }
 .wf-routes { display: grid; gap: 8px; }
-.wf-route { display: grid; grid-template-columns: minmax(140px, 34%) 1fr; gap: 8px 12px; align-items: start; padding: 9px 0; border-bottom: 1px dashed var(--wf-edge); }
+.wf-route { display: grid; grid-template-columns: minmax(140px, 34%) 1fr; gap: 8px 12px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--wf-edge); }
 .wf-route:last-child { border-bottom: 0; }
 .wf-route-k { font-size: 16px; letter-spacing: 1px; color: var(--ph); display: grid; gap: 2px; }
 .wf-route-k small { font-size: 14px; line-height: 1.25; letter-spacing: .2px; color: var(--ph-dim); }

@@ -33,7 +33,7 @@
 }
 .tut-coach.no-anim { animation: none; }
 .tut-coach-who {
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--ph, #ffaa33);
@@ -156,7 +156,7 @@
 .tut-brief-box { flex: 0 0 12px; color: var(--ph, #ffaa33); }
 .tut-brief-item.done .tut-brief-box { color: var(--ok); }
 .tut-brief-item.flash { animation: tutBriefFlash .8s ease; }
-.tut-brief-foot { padding: 4px 9px 7px; font-size: 13px; color: var(--ph-dim); }
+.tut-brief-foot { padding: 4px 9px 7px; font-size: 14px; color: var(--ph-dim); }
 @keyframes tutBriefFlash { from { background: rgba(var(--ok-rgb), 0.35); } to { background: transparent; } }
 
 /* Field Manual: a chaptered game handbook inside the shared panel shell. */
@@ -173,7 +173,7 @@
 .fm-chapter { margin-bottom: 10px; }
 .fm-chapter h2 { font: 25px/1.1 VT323, monospace; color: var(--ph); margin: 3px 0 0; }
 .fm-lead { font-size: 18px; color: var(--text); margin: 0 0 16px; line-height: 1.4; }
-.fm-note { font-size: 15px; color: var(--text); margin: 14px 0; border-top: 1px dashed var(--ph-dim); padding-top: 10px; line-height: 1.45; }
+.fm-note { font-size: 15px; color: var(--text); margin: 14px 0; border-top: 1px solid var(--ph-dim); padding-top: 10px; line-height: 1.45; }
 .fm-entry { border-left: 2px solid var(--ph-dim); padding: 2px 0 3px 12px; margin: 18px 0; break-inside: avoid; }
 .fm-entry-h { font: 19px/1.2 VT323, monospace; color: var(--ph); margin: 3px 0 6px; }
 .fm-entry-b { font-size: 16px; color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
