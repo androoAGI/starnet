@@ -8537,6 +8537,16 @@ async function ensureConnectorOauthToken(id, force) {
   }
   return { token: t.accessToken, refreshError: null };
 }
+/* GitHub's 'workflow' permission note (github-device.js workflowScopeNote; fix plan 0.15.5): a failed GitHub write under
+   .github/workflows/ gets StarNet's own word outside the untrusted fence. The OAuth grant's scope is read at failure time
+   (GitHub's token response `scope`, kept on the grant), so a later sign-in is seen at once; a pasted token's scope is
+   not knowable here and the note says so. Any connector that is not GitHub gets no note. */
+function githubErrorNoteFor(cfg) {
+  const isGithub = !!cfg && (cfg.id === 'github' || /^https:\/\/api\.githubcopilot\.com(\/|$)/i.test(String(cfg.url || '')));
+  if (!isGithub) return null;
+  return (toolName, args, readOnly) => require('./mcp/github-device.js').workflowScopeNote({ toolName, args, readOnly,
+    scope: cfg.oauth ? ((connectorOauth.byId[cfg.id] && connectorOauth.byId[cfg.id].scope) || null) : null });
+}
 // configure a connector, injecting a fresh OAuth bearer for oauth connectors (kept out of the persisted config).
 async function configureConnectorCfg(cfg, options) {
   const generation = connectorResetGeneration;
@@ -8556,9 +8566,9 @@ async function configureConnectorCfg(cfg, options) {
     // reconnect / Reload — an oauth connector no longer dies ~1h in when the access token expires. We ALWAYS
     // register + connect (even when signed-out): a missing token yields an HONEST 401/error the panel shows and can
     // re-sign-in from, rather than the connector vanishing from /api/connectors.
-    return connectors.configure(cfg.id, Object.assign({}, cfg, { token: '', tokenProvider: (force) => ensureConnectorOauthToken(cfg.id, force === true) }), options);
+    return connectors.configure(cfg.id, Object.assign({}, cfg, { token: '', tokenProvider: (force) => ensureConnectorOauthToken(cfg.id, force === true), errorNote: githubErrorNoteFor(cfg) }), options);
   }
-  return connectors.configure(cfg.id, Object.assign({}, cfg, { tokenProvider: null }), options);
+  return connectors.configure(cfg.id, Object.assign({}, cfg, { tokenProvider: null, errorNote: githubErrorNoteFor(cfg) }), options);
 }
 
 /* ---- TOOLSETS kill-switch store (the reference harness's "toolsets" surface): a per-capId-FAMILY on/off flag

@@ -200,7 +200,16 @@
       network: true,                                     // every remote MCP call is an outward network effect
       timeoutMs: o.timeoutMs || 0,                       // 0 -> inherit the host's per-tool timeout (CAPS.toolTimeoutMs)
       run: async function (args, ctx) {
-        const res = await call(mcpTool.name, args || {}, ctx);   // ctx (runId/emit) lets the manager emit connector_required
+        /* HOST NOTE (fix plan 0.15.5, GitHub connector). The connector's errorNote is StarNet's own word on a failed
+           call (e.g. GitHub's 'workflow' permission for .github/workflows/ files) — host-authored, so it is appended
+           AFTER the untrusted fence, never inside it. No errorNote, or an empty note: the failure is byte-identical. */
+        const withNote = s => {
+          const note = typeof o.errorNote === 'function' ? String(o.errorNote(mcpTool.name, args || {}, readOnly) || '') : '';
+          return note ? s + '\n\n[StarNet note — written by StarNet, not by the ' + label + ' connector: ' + note + ']' : s;
+        };
+        let res;
+        try { res = await call(mcpTool.name, args || {}, ctx); }   // ctx (runId/emit) lets the manager emit connector_required
+        catch (e) { if (e && typeof e.message === 'string') e.message = withNote(e.message); throw e; }
         // Clamp BEFORE the error branch too: a failing server is just as able to hand back a
         // megabyte of stack trace as a succeeding one.
         const rendered = renderContent(res && res.content);
@@ -214,8 +223,8 @@
            failed result from an untrusted source now latches the run's taint as well.) */
         if (res && res.isError) {
           const body = text || ('MCP tool ' + mcpTool.name + ' reported an error');
-          const e = new Error(fence.fenceExternal(body, 'ERROR from the ' + label + ' connector'));
-          if (clamped.truncated) e.fullContent = fence.fenceExternal(rendered, 'ERROR from the ' + label + ' connector');
+          const e = new Error(withNote(fence.fenceExternal(body, 'ERROR from the ' + label + ' connector')));
+          if (clamped.truncated) e.fullContent = withNote(fence.fenceExternal(rendered, 'ERROR from the ' + label + ' connector'));
           // MCP's structuredContent is the protocol-safe place for a server to state an order-sensitive
           // recovery requirement. The registry normalizes this to strict identifiers before it becomes a host
           // frame; free-form server text stays inside the external-content fence above.
