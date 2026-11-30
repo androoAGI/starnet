@@ -484,6 +484,7 @@ const OneShot = require('./oneshot-model.js');                 // W3.5: which mo
 const AuxGovernor = require('./auxgovernor.js');              // aux-budget lane: PURE joint ceiling over the post-run aux passes (priority + budget)
 const EffortClamp = require('./providers/effort-clamp.js');   // WIRE THE CLAUDE-CLI EFFORT (W3.8): the switch's parser (cliEffortMode reads STARNET_CLI_EFFORT through ENV()); the adapters share its clamp
 const CrewDefaults = require('../frontend/app/crewdefaults.js');   // LEANER CREW DEFAULTS (W3.3 + W3.4): the switch's parser and its crew effort rule (crewDefaultsMode reads STARNET_CREW_DEFAULTS through ENV(); the page loads the same module)
+const ReplyShape = require('./reply-shape.js');              // the [REPLY SHAPE] block: answer first, length matched to the ask (runs the Commander reads in a conversation)
 const BatchHint = require('./batch-hint.js');                // W2.3: the batching sentence at the end of the task doctrine and its switch's parser (batchHintOn reads STARNET_BATCH_HINT through ENV())
 const { makeAuxAdmission } = require('./aux-admission.js');
 const LearnedTail = require('./learned-tail.js');             // issue #105: learned blocks of a persona stay out of the cached prefix
@@ -28061,6 +28062,9 @@ async function runOnceCore(o) {
      list is PARTIAL", and the names of the granted tools that are not loaded yet. A request that carries no tools
      (outputOnly: the loop is handed none) would keep the list; its verbatim system never shows this note at all. */
   const liveNamesLean = prefixLaneOn('LIVE_NAMES') && toolDefs.length > 0 && !o.outputOnly;
+  // THE REPLY SHAPE (sidecar/reply-shape.js): does the Commander read this run's reply in a conversation? Read once: the
+  // [HARNESS] closing sentence below and the [REPLY SHAPE] block in cacheSystemPrefix agree by construction.
+  const replyShapeOn = ReplyShape.rides({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun });
   const toolNote = (isTask && wireNames.length)
     ? '\n\n[HARNESS] You are running in a REAL agent harness on the Commander\'s machine, at a workstation with '
       + (liveNamesLean ? 'the LIVE tools in your tool list. ' : 'these LIVE tools: ' + wireNames.join(', ') + '. ')
@@ -28101,8 +28105,11 @@ async function runOnceCore(o) {
       + (hasNotebookWrite ? 'Save explicit preferences, corrections, and approved reusable design requirements with notebook_write before claiming they are remembered. Read an existing memory before correcting it; use replaceId and previousBody to update it rather than appending an opposite fact. Pin approved requirements within their intended scope, retain artifact/reference paths, and re-read approved artifacts before making variants. Current user instructions override recalled context. ' : '')
       + workDisciplineNote
       + (hasWriteTools ? 'Saving a file shows the Commander a quick one-click approval prompt — so just CALL the write tool when you are ready; do not ask permission in chat or claim you cannot save. If they decline, carry on without it. ' : '')
-      + 'Keep working across as many tool calls as the task needs; when it is fully done, give the Commander a clear '
-      + 'final report of what you found/did' + (hasWriteTools ? ' and which files you saved.' : '.')
+      + 'Keep working across as many tool calls as the task needs; when it is fully done, '
+      // a conversation's reader gets the [REPLY SHAPE] answer ("final report" pulled models back into headed sections:
+      // measured 2026-11-30, see sidecar/reply-shape.js); a routine, worker or other unattended run keeps its report
+      + (replyShapeOn ? 'answer the Commander in the [REPLY SHAPE] form' + (hasWriteTools ? ' and name any files you saved.' : '.')
+        : 'give the Commander a clear final report of what you found/did' + (hasWriteTools ? ' and which files you saved.' : '.'))
       + ' Never end a reply by only announcing your next action ("Let me read the file", "Fixing it now") — a reply '
       + 'with no tool calls ends your run. If you name a next step, make that tool call in the SAME reply.'
     : '';
@@ -28501,6 +28508,7 @@ async function runOnceCore(o) {
     runtimeSkillBlock = slim.skills; questsBlock = slim.quests; runtimeBlock = slim.runtime; slimStable = slim.stable;
   }
   const cacheSystemPrefix = persona.stable + toolNote + teamNote + operatorManual
+    + (replyShapeOn ? ReplyShape.NOTE : '')   // sidecar/reply-shape.js: a byte-stable block, only where a conversation reads the reply
     // A tool deferred as CERTAINLY unavailable (resolved.unavailable: no image connection, no Spotify token, no PTY...)
     // is not a power this run has, even though it stays searchable. The ground-truth block must not claim it while the
     // unavailable line above says it can't work. Connector tools deferred only for SIZE still work via tool_search.

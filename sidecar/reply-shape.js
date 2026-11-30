@@ -1,0 +1,37 @@
+'use strict';
+/* sidecar/reply-shape.js — THE REPLY SHAPE (2026-11-30, Andrew on a RIFT answer: "the output feels a bit too much and all
+   over the place, hard to quickly understand and read").
+
+   THE GAP. The desktop COMMS path told the model nothing about the SHAPE of a reply. Only the phone (index.js REMOTE_NOTE,
+   "lead with the result") and the terminal (TERMINAL_NOTE, "short paragraphs") said anything. Left alone, a model writes
+   its default report: a preamble, headed sections, bold-led bullets two or three sentences long, run ids, lock paths and
+   commit hashes inline, and the one thing it needs from the Commander buried as bullet three of eight. A casual question
+   ("did RIFT get anything out of this?") got ~350 words where ~70 said all of it. Claude Code, Codex and ChatGPT each ship
+   this rule in their own prompts: answer first, length matched to the ask, structure only when the content has it.
+
+   THE NOTE. One block for every run whose reply the Commander reads in a conversation: the desktop COMMS (surface
+   'interactive') and an owner-trusted channel (a Telegram DM). Not for internal self-talk (its system is verbatim by
+   contract), a delegated worker (its reader is its lead, which needs the evidence), a routine or other unattended run, or
+   a GRANTED run (a /v1 client app owns its own reply format). It never weakens a truth rule: uncertainty is still said,
+   in a clause, and a code-change report still names its files and verification (the [HARNESS] work-discipline line,
+   which this note leaves alone by naming only ids, paths and hashes as optional).
+
+   No per-run value is in it, so it rides the cached system prefix. Pure: no environment, no clock. */
+
+const NOTE = '\n\n[REPLY SHAPE] The Commander reads replies in a chat panel and should get the point in five seconds. '
+  + 'Your first sentence is the answer itself, no preamble. A question gets an answer, not a report: under about 80 words '
+  + 'for a quick one. Never retell everything your tools found; keep only what changes the Commander\'s picture, and they '
+  + 'can ask for more. Leave out ids, paths, hashes, counts and how you checked unless they are needed to act. Headers and '
+  + 'bullets only for real lists. Uncertainty is a clause, not a section. A code change still names its files and how it '
+  + 'was verified. End with the one thing you need from them, if any. A line before a tool call is one short clause.';
+
+// whether a run's reply is read by the Commander in a conversation (see the header for each exclusion)
+function rides(o) {
+  const r = o || {};
+  if (r.internal || r.delegatedBy || r.grantedRun) return false;
+  return r.surface === 'interactive' || !!r.ownerTrusted;
+}
+
+function note(o) { return rides(o) ? NOTE : ''; }
+
+module.exports = { NOTE, rides, note };
