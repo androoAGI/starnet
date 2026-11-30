@@ -217,9 +217,9 @@ A.ok(/#crew-search-close \{[^}]*border-radius: 50%/.test(css), 'the crew finder 
 const rawCss = read('frontend/css/vector.css');
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
 const cut = (title) => { const at = rawCss.indexOf(title); return at < 0 ? -1 : rawCss.lastIndexOf('/*', at); };
-const baseAt = cut('23 · THE BLACK CHASSIS'), bAt = cut('24 · VARIATION B'), pAt = cut('25 · THE PERFECTED VECTOR'), fAt = cut('26 · THE FIT'), hAt = cut('27 · THE HEADS'), nAt = cut('28 · THE PANELS'), iAt = cut('29 · THE INSIDES'), cAt = cut('30 · THE CARDS'), lAt = cut('31 · THE REST'), xAt = cut('32 · THE FORMAT'), tAt = cut('33 · THE FIRST TEST'), sAt = cut('34 · THE SECOND TEST'), crewAt = cut('35 · THE CREW LENS'), popAt = cut('36 · THE PIECES THAT POP UP'), missAt = cut('37 · THE PIECES THE SWEEP MISSED'), retAt = cut('39 · THE RETURN');
-A.ok(baseAt > 0 && bAt > baseAt && pAt > bAt && fAt > pAt && hAt > fAt && nAt > hAt && iAt > nAt && cAt > iAt && lAt > cAt && xAt > lAt && tAt > xAt && sAt > tAt && crewAt > sAt && popAt > crewAt && missAt > popAt && retAt > missAt,
-  'vector.css carries the black chassis, variation B, the perfected VECTOR, the fit pass, the heads, the panels, the insides, the cards, the rest, the format, the two tests’ fixes, the crew lens and the pieces that pop up or were missed as sections 23 to 37 in that order, then the return (39)');
+const baseAt = cut('23 · THE BLACK CHASSIS'), bAt = cut('24 · VARIATION B'), pAt = cut('25 · THE PERFECTED VECTOR'), fAt = cut('26 · THE FIT'), hAt = cut('27 · THE HEADS'), nAt = cut('28 · THE PANELS'), iAt = cut('29 · THE INSIDES'), cAt = cut('30 · THE CARDS'), lAt = cut('31 · THE REST'), xAt = cut('32 · THE FORMAT'), tAt = cut('33 · THE FIRST TEST'), sAt = cut('34 · THE SECOND TEST'), crewAt = cut('35 · THE CREW LENS'), popAt = cut('36 · THE PIECES THAT POP UP'), missAt = cut('37 · THE PIECES THE SWEEP MISSED'), retAt = cut('39 · THE RETURN'), flushAt = cut('40 · THE FLUSH');
+A.ok(baseAt > 0 && bAt > baseAt && pAt > bAt && fAt > pAt && hAt > fAt && nAt > hAt && iAt > nAt && cAt > iAt && lAt > cAt && xAt > lAt && tAt > xAt && sAt > tAt && crewAt > sAt && popAt > crewAt && missAt > popAt && retAt > missAt && flushAt > retAt,
+  'vector.css carries the black chassis, variation B, the perfected VECTOR, the fit pass, the heads, the panels, the insides, the cards, the rest, the format, the two tests’ fixes, the crew lens and the pieces that pop up or were missed as sections 23 to 37 in that order, then the return (39) and the flush (40)');
 const cssA = strip(rawCss.slice(0, baseAt));
 const cssBase = strip(rawCss.slice(baseAt, bAt));
 const cssB = strip(rawCss.slice(bAt, pAt));
@@ -236,7 +236,8 @@ const cssS = strip(rawCss.slice(sAt, crewAt));
 const cssK = strip(rawCss.slice(crewAt, popAt));
 const cssPop = strip(rawCss.slice(popAt, missAt));
 const cssMiss = strip(rawCss.slice(missAt, retAt));
-const cssRet = strip(rawCss.slice(retAt));
+const cssRet = strip(rawCss.slice(retAt, flushAt));
+const cssFlush = strip(rawCss.slice(flushAt));
 // an at-rule's own prelude (@container ... {) is not a selector: drop it, and its closing brace leaves an empty chunk
 const selsOf = (t) => t.replace(/@[a-z-]+[^{};]*\{/g, '').split('}').map(r => r.slice(0, Math.max(0, r.indexOf('{')))).filter(x => x.trim()).flatMap(x => x.split(/,\n/)).map(x => x.trim());
 // a selector list can also run on ONE line, so the line-start check alone is not enough: every root in a section must carry its gate
@@ -1376,4 +1377,32 @@ A.ok(/var\(--vx-cap\)/.test(lastRet(':is(.btn, .btn-sm) {')) && /var\(--vx-cap-o
 const idxRet = read('frontend/index.html'), appRet = read('frontend/app/app.js');
 A.ok(!/<h2>▮ (SAVE FROM A NEWER STARNET|YOUR SAVE WAS DAMAGED|STATION DATA UNREACHABLE|PRIOR STATION DATA FOUND)/.test(idxRet), 'the gate titles carry no block glyph');
 A.ok(/title\.textContent = 'RESUME ' \+ nm/.test(appRet) && /banner\.innerHTML = 'RESUMING <b>'/.test(appRet), 'the RESUME title and banner carry no block glyph');
+// ---- section 40 · THE FLUSH (Andrew 2026-11-30: "old UI keeps surfacing ... no more missing spots"). A sweep asked the browser,
+// for every painted piece on every window, tab, fold, menu, pop-up, full screen and HUD view, which sheet wins its fill, edge and
+// shadow. The pieces an older sheet still painted take the device's materials here ----
+const selsFlush = selsOf(cssFlush);
+const FLUSHED = ['#screen-game #left .proj-add', '#screen-game #terms .term:not(.pw) .q-setup-done', '#screen-connect .ov-advanced'];
+A.ok(selsFlush.length >= 20, 'the flush is its own section (' + selsFlush.length + ' selectors)');
+A.eq(selsFlush.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
+A.eq(selsFlush.filter(x => !FLUSHED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
+  'and each is about one of the flushed pieces, by its exact name');
+A.eq(stray(cssFlush, ':not(.vx-b)').join(' | '), '', 'none slips its scope inside a one-line list');
+A.ok(!/\[class/.test(cssFlush) && !/@/.test(cssFlush) && !/[;{\s]filter:\s/.test(cssFlush) && !/#stage-wrap/.test(cssFlush) && !/!important/.test(cssFlush), 'no [class] selector, no at-rule, no filter, no !important, nothing under #stage-wrap');
+A.ok(!/animation|transition|font-family|position:|z-index|visibility|content: '[^']/.test(cssFlush), 'it adds no motion, changes no face, moves nothing and writes no word');
+const lastFlush = (frag) => (cssFlush.match(new RegExp('[^{}]*' + frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^{]*\\{[^}]*\\}', 'g')) || []).pop() || '';
+A.ok(/var\(--vx-tile\)/.test(lastFlush('.proj-add {')) && /border: 0/.test(lastFlush('.proj-add {')), 'ADD PROJECT FOLDER is a tile on the playlist LCD, not the gold-railed card');
+A.ok(/var\(--vx-well\)/.test(lastFlush('.proj-add input {')) && /font-size: 16px/.test(lastFlush('.proj-add input {')), 'its path sits in a well in readable type, not the black gradient field');
+A.ok(/var\(--vx-seat\)/.test(lastFlush('.proj-add-row {')) && /var\(--vx-cap\)/.test(lastFlush('.proj-add-row > button {')) && /min-height: 30px/.test(lastFlush('.proj-add-row > button {')),
+  'BROWSE, DISCOVER and ADD are caps on one chrome seat');
+A.ok(/var\(--vx-cap-on\)/.test(lastFlush('button.proj-add-go:is(:hover, :focus-visible):not(:disabled) {')), 'ADD is the lit cap, at rest and under the pointer');
+A.ok(/var\(--vx-knob\)/.test(lastFlush('button.proj-add-cancel {')) && /color: var\(--bad\)/.test(lastFlush('button.proj-add-cancel:is(:hover, :focus-visible) {')), 'cancel is the round knob, red under the pointer');
+A.ok(/color: var\(--warn\)/.test(lastFlush('.proj-add-hint.err {')) && /opacity: \.5/.test(lastFlush('.proj-add-row > button:disabled {')), 'a refused path still reads in the warning colour, and a key that is busy still dims: the states survive the restyle');
+A.ok(/\.ov-advanced > summary \{ list-style: none; \}/.test(cssFlush) && /\.ov-advanced > summary::-webkit-details-marker \{ display: none; \}/.test(cssFlush)
+  && /\.ov-advanced > summary::before \{[^}]*border-right: 1\.5px solid currentColor;[^}]*rotate\(-45deg\)/.test(cssFlush) && /\.ov-advanced\[open\] > summary::before \{ transform: rotate\(45deg\); \}/.test(cssFlush)
+  && /\.q-setup-done > summary,/.test(cssFlush) && /\.q-setup-done\[open\] > summary::before,/.test(cssFlush),
+  'the two folds the browser still marked carry the drawn chevron that turns when the fold opens');
+const appFlush = read('frontend/app/app.js'), suiFlush = read('frontend/app/stationui.js');
+A.ok(appFlush.includes("li.className = 'proj-add'") && appFlush.includes('<div class="proj-add-row">') && appFlush.includes('<button class="proj-add-go">ADD</button>') && appFlush.includes('class="proj-add-cancel"') && appFlush.includes("hint.classList.toggle('err', !!isErr)")
+  && suiFlush.includes('<details class="q-setup-done"><summary>') && read('frontend/index.html').includes('<details class="ov-advanced"'),
+  'each piece is still written by its module under the names the look styles');
 A.report('vector-identity');

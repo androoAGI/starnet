@@ -4821,3 +4821,73 @@ html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #scr
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) .btn-xl:is(:hover, :focus-visible):not(:disabled) {
   background: var(--vx-cap-on-raw); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink);
 }
+
+/* ============================================================
+   40 · THE FLUSH — Andrew 2026-11-30: "old UI keeps surfacing ... make the UI fully updated everywhere. No more missing spots."
+   A sweep of every window, tab, fold, menu, pop-up, full screen and HUD view asked the browser, for each painted piece, which
+   sheet wins its fill, edge and shadow. These are the pieces an older sheet still painted and no rule here named. Section 36's
+   recipe: a tile or bay shell, keys are caps on a chrome seat, fields are wells, a close key is the round knob. Paint and size
+   only: words, states, controls and places stay the modules' own.
+   ============================================================ */
+
+/* --- ADD PROJECT FOLDER (the PROJECTS rail, + key): it was the old CRT card: a gold rail on a brown wash, a black gradient
+   field, three 11px outlined keys. Now a tile on the playlist LCD: the path in a well, BROWSE / DISCOVER / ADD caps on one
+   seat with ADD the lit cap, cancel the round knob, what DISCOVER found a list of slots --- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add {
+  gap: 8px; margin: 4px 4px 8px; padding: 9px 9px 10px; border: 0; border-radius: 10px;
+  background: var(--vx-tile); box-shadow: var(--vx-tile-shadow);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-lbl {
+  opacity: 1; font-size: 15px; letter-spacing: 2.4px; color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input {
+  height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+  color: var(--vx-core); font-size: 16px; letter-spacing: .6px;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input:focus { box-shadow: var(--vx-well-shadow), 0 0 0 1px rgba(var(--ph-rgb), .55); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row {
+  gap: 4px; padding: 4px; border-radius: 11px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button {
+  flex: 1 1 auto; min-height: 30px; padding: 0 8px; border: 0; border-radius: 7px;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); font-size: 15px; letter-spacing: 1.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-add-cancel {
+  flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+  color: var(--vx-ink); font-size: 14px; line-height: 1; text-shadow: none;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-add-cancel:is(:hover, :focus-visible) { outline: 0; background: var(--vx-knob-hot); color: var(--bad); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-discover-results {
+  gap: 3px; padding: 5px; border: 0; border-radius: 8px; background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-discover-pick {
+  padding: 6px 9px; border: 0; border-radius: 6px; background: var(--vx-slot); box-shadow: none; color: var(--text); font-size: 15px;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-discover-pick:is(:hover, :focus-visible) { outline: 0; background: var(--vx-slot-hot); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-discover-pick :is(span, em) { font-size: 14px; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-hint { font-size: 15px; line-height: 1.3; color: var(--text); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-hint.err { color: var(--warn); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:disabled { opacity: .5; cursor: default; }
+
+/* --- TWO FOLDS THE BROWSER STILL MARKED (QUEST LOG › TROPHIES "Station setup done", and the first screen's advanced options):
+   section 32's fold mark, a drawn chevron that turns when the fold opens. No triangle painted by the browser --- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done > summary,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced > summary { list-style: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done > summary::-webkit-details-marker,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced > summary::-webkit-details-marker { display: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done > summary::before,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced > summary::before {
+  content: ''; display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 10px 3px 3px; vertical-align: middle;
+  border: 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done[open] > summary::before,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced[open] > summary::before { transform: rotate(45deg); }
