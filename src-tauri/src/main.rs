@@ -2505,6 +2505,12 @@ fn spawn_sidecar_with_retry(app: &AppHandle, state: &AppState) -> bool {
         if listening {
             return true;
         }
+        // The window is up while the engine boots: a quit during the boot stops the child it waits on. That is
+        // not a failed start; the quit owns the exit (no Retry/Cancel box after the user closed StarNet).
+        if state.shutting_down.load(Ordering::SeqCst) {
+            log_startup(&state.startup_log, "startup: StarNet is quitting; the engine start stands down");
+            return false;
+        }
         // No native Retry/Cancel dialog exists off Windows, so nobody pressed Cancel: treating the stub's
         // `false` as one aborted setup and panicked the app on any slow or failed first spawn. Keep the
         // pre-dialog behaviour there — open the window and let the guardian keep retrying.
@@ -2528,6 +2534,36 @@ fn spawn_sidecar_with_retry(app: &AppHandle, state: &AppState) -> bool {
             "startup: user chose Retry — respawning sidecar",
         );
     }
+}
+
+/// The first engine start, run beside the window instead of before it. Cancel on the Retry/Cancel box stops the
+/// child and exits: a setup Err would panic in Tauri (release builds abort, 0xC0000409), so the exit is ours. A
+/// terminal start that is cancelled exits EXIT_START_CANCELLED: `starnet` waits on this process, and a 0 reads as a
+/// hand-off to a StarNet already starting (review 0.14.1, F5). A quit while the engine boots owns its own exit.
+fn start_engine_beside_window(app: AppHandle, launched_for_terminal: bool) {
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        if !spawn_sidecar_with_retry(&app, &state) {
+            if state.shutting_down.load(Ordering::SeqCst) {
+                return;
+            }
+            state.shutting_down.store(true, Ordering::SeqCst);
+            state.kill_sidecar();
+            log_startup(&state.startup_log, "startup: cancelled by user; exiting cleanly");
+            if launched_for_terminal {
+                std::process::exit(terminal_session::EXIT_START_CANCELLED);
+            }
+            std::process::exit(0);
+        }
+        if state.shutting_down.load(Ordering::SeqCst) {
+            return;
+        }
+        // Respawn the sidecar if it crashes while the window is open (see spawn_guardian); started only now, so a
+        // guardian never races this first start into a second child.
+        spawn_guardian(app.clone());
+        // Keep the tray tooltip/status honest against live sidecar truth.
+        spawn_tray_updater(app.clone());
+    });
 }
 
 // ---- watchdog: respawn a crashed sidecar so the open window keeps working ----
@@ -3375,6 +3411,10 @@ fn join_terminal_session(app: &AppHandle, pid: u32) {
 }
 
 /// The init script every main-window document runs first.
+/// LAUNCH OVERLAP (2026-11-30): the window opens while the engine still boots (start_engine_beside_window).
+/// `__STARNET_ENGINE_READY__` settles on the engine's first HTTP answer (any status; `no-cors`, so a CORS rule can
+/// never read as "down"); until then every fetch bound for the engine waits for it instead of failing, and an abort
+/// still rejects it at once. After the first answer the shim is the old pass-through: a later restart fails as before.
 fn webview_init_script(port: u16, api_token: &str) -> String {
     // The frontend is served LOCALLY (bundled via frontendDist), NOT from the sidecar's
     // http origin — Tauri denies IPC (the keychain commands) to remote origins. This shim
@@ -3384,7 +3424,7 @@ fn webview_init_script(port: u16, api_token: &str) -> String {
     // a page that ever loads in this window (a dropped link, a stray navigation) never receives
     // it. The on_navigation guard in build_main_window is the primary control; this is the second layer.
     let init = format!(
-        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch;window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=window.__STARNET_API__+u;return _sf(u,o)}};}}"
+        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false;var _probe=function(){{return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store'}}).then(function(){{_up=true}},function(){{return new Promise(function(r){{setTimeout(r,100)}}).then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
     );
     // Windows runs WITHOUT native decorations (see the window builder below): this flag
     // tells the frontend (app/titlebar.js) to render its own themed titlebar with
@@ -5980,28 +6020,15 @@ fn main() {
             for line in install_manifest::startup_presence(&state.install, INSTALL_MANIFEST, cfg!(debug_assertions)) {
                 log_startup(&state.startup_log, line);
             }
-            // Bring the sidecar up before starting background supervision. Cancel drops
-            // the owned state and child, before a guardian or hidden window can be created.
-            // A setup Err becomes a panic in Tauri, and release builds use panic = "abort" — a user
-            // pressing Cancel used to "crash" with 0xC0000409. Stop the child ourselves and exit cleanly.
-            // A terminal start that is cancelled exits EXIT_START_CANCELLED instead: `starnet` waits on this process,
-            // and a 0 reads as a hand-off to a StarNet already starting (review 0.14.1, F5).
-            if !spawn_sidecar_with_retry(app.handle(), &state) {
-                state.shutting_down.store(true, Ordering::SeqCst);
-                state.kill_sidecar();
-                log_startup(&state.startup_log, "startup: cancelled by user; exiting cleanly");
-                drop(state);
-                if launched_for_terminal {
-                    std::process::exit(terminal_session::EXIT_START_CANCELLED);
-                }
-                std::process::exit(0);
-            }
             app.manage(state);
             app.manage(PendingUpdate(Mutex::new(None)));
             app.manage(hud_mode::HudState::default());
 
-            // Respawn the sidecar if it crashes while the window is open (see spawn_guardian).
-            spawn_guardian(app.handle().clone());
+            // LAUNCH OVERLAP (2026-11-30): the engine boots on its own thread while this one builds the window, so
+            // the page's 284 scripts load during the engine's boot instead of after it (a launch used to be engine
+            // ~2.3 s warm / 22 s cold, THEN the window, THEN the page). The page holds every engine call until the
+            // engine answers (webview_init_script). The guardian and the tray poller start once it is up.
+            start_engine_beside_window(app.handle().clone(), launched_for_terminal);
             // `starnet` sessions that asked to join while setup was still starting are tracked now, like the one that
             // started this StarNet (review 0.14.1, F6)
             let watch_terminals = {
@@ -6078,8 +6105,8 @@ fn main() {
                 }
                 tray_builder.build(app)?;
                 app.manage(TrayHandles { status: status_item });
-                // Keep the tray tooltip/status honest against live sidecar truth.
-                spawn_tray_updater(app.handle().clone());
+                // The tray poller (spawn_tray_updater) starts once the engine is up (start_engine_beside_window):
+                // until then the menu keeps its non-committal "checking…" line.
             }
 
             // Purge stale WebView2 compiled/GPU caches when the packaged build changed, BEFORE the
