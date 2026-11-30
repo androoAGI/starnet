@@ -431,4 +431,37 @@ const F = (err, status, opts) => friendlyError(err, status, opts);
     'an unsupported PARAMETER is not the account refusing the model');
 }
 
+/* #182 (email + GitHub): a funded StarNet-credits account read "The model provider is busy (too many requests)" — but the
+   429 was the StarNet relay's OWN per-account limit on calls open at once (starnet-cloud src/app.js admit(): error.code
+   `too_many_inflight`, "Too many StarNet calls in progress for this account (at most N at once). Retrying shortly will work.").
+   It stays a rate_limit (retryable; every consumer of the reason unchanged) and its words name StarNet's limit, not a provider. */
+{
+  const INF = 'Too many StarNet calls in progress for this account (at most 8 at once). Retrying shortly will work.';
+  // openai-compatible.js's exact shape: its own sentence (label + status), the relay's body kept for its code
+  const relay = (msg, code) => Object.assign(new Error('StarNet http 429 - ' + msg), { status: 429, ownMessage: true,
+    body: { error: { message: msg, type: 'rate_limit', code: code } } });
+  const c = R(relay(INF, 'too_many_inflight'));
+  A.eq([c.reason, c.retryable, c.shouldFallback, c.shouldCompress], ['rate_limit', true, false, false],
+    'too_many_inflight stays a retryable rate_limit (retry policy, fallback and every reason consumer unchanged)');
+  A.ok(/^Too many StarNet calls are running on your account at once \(limit 8\) — they free up as current calls finish; try again in a moment\./.test(c.message),
+    'its words name StarNet\'s own per-account limit, with the N the relay said: ' + c.message);
+  A.ok(c.message.indexOf(INF) > 0, 'the relay\'s own words ride along in brackets');
+  A.ok(!/provider is busy/i.test(c.message), 'never "the model provider is busy"');
+  const words = R(Object.assign(new Error('StarNet http 429 - ' + INF), { status: 429 }));
+  A.eq(words.reason, 'rate_limit', 'the relay\'s words alone (no body) read the same');
+  A.ok(/^Too many StarNet calls are running on your account at once \(limit 8\)/.test(words.message), 'with the same sentence');
+  const noN = R(relay('busy', 'too_many_inflight'));
+  A.ok(/^Too many StarNet calls are running on your account at once — they free up/.test(noN.message) && !/\(limit/.test(noN.message),
+    'the code alone, with no N in the words, says no number: ' + noN.message);
+  A.eq(R({ code: 'too_many_inflight', message: INF }).reason, 'rate_limit', 'the code with no status is a rate limit too (was unknown)');
+  // unchanged: a plain 429, and the two terminal 429s keep their precedence over the new words
+  const plain = R(httpErr(429, 'slow down'));
+  A.eq([plain.reason, plain.message], ['rate_limit', 'openrouter http 429 — slow down'], 'a plain 429 keeps its reason and its words');
+  A.eq(R(httpErr(429, 'openai http 429 — insufficient_quota: You exceeded your current quota')).reason, 'billing', 'insufficient_quota 429 is still billing');
+  A.eq(R(bodyErr(429, { error: { code: 'usage_limit_reached', message: 'The usage limit has been reached' } })).reason, 'quota_exhausted',
+    'usage_limit_reached 429 is still quota_exhausted');
+  A.eq(R(relay(INF, 'usage_limit_reached')).reason, 'quota_exhausted', 'a spent-plan code outranks the in-flight words');
+  A.eq(R(relay(INF + ' insufficient_quota', 'insufficient_quota')).reason, 'billing', 'an empty-wallet code outranks the in-flight words');
+}
+
 A.report('errorclass.test');
