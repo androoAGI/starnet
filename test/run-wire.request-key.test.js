@@ -48,7 +48,7 @@ function station(o) {
   const calls = [];
   const env = Object.assign({}, opts.env || {});
   const c = {
-    RunWire, voiceChatRoute: VoiceRoute,
+    engineCredential: require('../sidecar/engine-credential.js'), RunWire, voiceChatRoute: VoiceRoute,
     agentRoster: new Map([['agent', { name: 'NOVA', provider: 'openrouter', model: 'main-test' }]]),
     runtimeKeys: Object.assign(Object.create(null), opts.keys || {}), runtimeBaseUrls: Object.create(null), runtimeKey: String((opts.keys || {}).openrouter || ''),
     engineKeys: { get: id => (opts.page && opts.page[id]) || null },

@@ -4042,6 +4042,44 @@ fn harness_store_key(key: String, state: State<AppState>) -> Result<(), String> 
     Ok(())
 }
 
+/// wake-key-guard (macOS 0.15.3): a key with a character above U+00FF (a typographic ’ — “ a document or chat app swapped in)
+/// can never ride an HTTP header; the sidecar's undici threw "Cannot convert argument to a ByteString". Refused before the
+/// keychain is touched, naming the character and its 1-based position, in the words the page and the sidecar use
+/// (harness.js / engine-credential.js keyCharProblem). Never stripped or replaced: a changed character is a different key.
+fn key_char_refusal(key: &str) -> Option<String> {
+    key.chars().enumerate().find(|(_, c)| (*c as u32) > 0xFF).map(|(i, c)| {
+        format!(
+            "This key contains {c} (U+{:04X}) at position {} — re-copy it from your provider (a document or chat app may have changed a character).",
+            c as u32,
+            i + 1
+        )
+    })
+}
+
+#[cfg(test)]
+mod key_char_refusal_tests {
+    use super::key_char_refusal;
+
+    #[test]
+    fn a_character_no_header_can_carry_is_named_with_its_position() {
+        assert_eq!(
+            key_char_refusal("sk-ant-x\u{2014}y").as_deref(),
+            Some("This key contains \u{2014} (U+2014) at position 9 — re-copy it from your provider (a document or chat app may have changed a character).")
+        );
+        assert!(key_char_refusal("ab\u{1F600}c")
+            .unwrap()
+            .contains("(U+1F600) at position 3 "));
+        for ok in [
+            "sk-ant-api03-AbC_d-123",
+            "sk-or-v1-0123456789abcdef",
+            "caf\u{e9}\u{ff}",
+            "",
+        ] {
+            assert_eq!(key_char_refusal(ok), None, "{ok}");
+        }
+    }
+}
+
 /// Store/clear the key for one provider and optionally update its runtime base URL.
 /// The key never returns to the WebView; only configured booleans do.
 #[tauri::command]
@@ -4065,6 +4103,9 @@ fn harness_store_provider_key(
             "StarNet runs on this station's account link, not an API key, so nothing was stored"
                 .to_string(),
         );
+    }
+    if let Some(why) = key_trimmed.as_deref().and_then(key_char_refusal) {
+        return Err(why);
     }
     let mut rollback: Option<(keyring::Entry, Option<String>)> = None;
     if let Some(ref key_value) = key_trimmed {
@@ -4131,6 +4172,9 @@ fn harness_store_provider_key_pool(
     let mut cleaned: Vec<String> = Vec::new();
     for key in keys {
         let trimmed = key.trim().to_string();
+        if let Some(why) = key_char_refusal(&trimmed) {
+            return Err(format!("A spare key: {why}"));
+        }
         if !trimmed.is_empty() && !cleaned.contains(&trimmed) {
             cleaned.push(trimmed);
         }

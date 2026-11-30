@@ -32180,6 +32180,9 @@ async function verifyProviderPair(id, body, candidateOnly, onCredential, opts) {
   if (!oauth && typeof onCredential === 'function') onCredential(key, baseUrl, where);
   if (providerRequiresKey(id) && !key) return { ok: false, credentialVerified: false, status: 'missing', error: 'a candidate key is required' };
   if (providerRequiresBaseUrl(id) && !baseUrl) return { ok: false, credentialVerified: false, status: 'missing', error: 'a base URL is required' };
+  // wake-key-guard: a key no HTTP header can carry (a character above U+00FF) is named, never sent (undici's ByteString throw)
+  const badChar = oauth ? '' : engineCredential.keyCharProblem(key);
+  if (badChar) return { ok: false, provider: id, reachable: false, credentialVerified: false, status: 'bad_character', error: badChar };
   let slot = providerVerification.keySlot(id, key), account = '', adapter;
   if (oauth) {
     // body.account names ONE sign-in ('' the first, an extra's id): the station's own check and a page asking about a

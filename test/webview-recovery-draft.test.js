@@ -148,8 +148,17 @@ for (const tree of ['frontend/app', 'website/app/app']) {
   const wake = A.fnBody(src, 'async function onWakeAttempt(');
   A.ok(wake.length > 2000 && wake.length < src.length / 2, t + 'onWakeAttempt sliced');
   const save = wake.indexOf('saveWakeDraft(model, baseUrl)'), test = wake.indexOf('await preflightWire()'), clear = wake.indexOf('clearWakeDraft()');
-  A.ok(save > 0 && save < test && test < clear, t + 'the setup is kept just before the wire test and cleared as soon as it returns');
+  A.ok(save > 0 && save < test && test < clear, t + 'the setup is kept before the wire test and cleared as soon as it returns');
+  // wake-key-guard (macOS 0.15.3): a page that died during the KEY check (or the credit read, or the endpoint save) came back
+  // with nothing, because the choices were kept only once the wire test began. They are kept from the attempt's first wait.
+  const firstWait = wake.search(/\bawait\b/), keyCheck = wake.indexOf('Harness.validateAndSetKey(key');
+  A.ok(save > 0 && save < firstWait && save < keyCheck, t + 'the setup is kept before the attempt\'s first wait (the key check included)');
+  A.ok(wake.indexOf('saveWakeDraft(') === wake.lastIndexOf('saveWakeDraft('), t + 'kept once per attempt');
   A.ok(/if \(!resumingSaved\) saveWakeDraft/.test(wake), t + 'a saved station resuming keeps nothing (its save is the record)');
+  // an attempt that ends without reaching the wire test (a bounce, a throw) leaves no draft behind for a later start to restore
+  const onWake = A.fnBody(src, 'async function onWake()');
+  A.ok(/if \(!entered && door\.open\(\)\) \{ clearWakeDraft\(\);/.test(onWake), t + 'a bounced attempt drops its draft');
+  A.ok(/if \(!door\.open\(\)\) return;[^\n]*\n\s+clearWakeDraft\(\);/.test(onWake), t + 'a thrown attempt drops its draft');
   const init = A.fnBody(src, 'async function init()');
   A.ok(init.length > 2000 && init.length < src.length / 2, t + 'init sliced');
   A.ok(/^\{\s*pageRecoveredByHost = takeRecoveryMarker\(\);/.test(init.slice(init.indexOf('{'))), t + 'init reads the host mark before anything else');
