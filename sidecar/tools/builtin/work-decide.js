@@ -49,11 +49,11 @@ function makeWorkDecideTools(deps) {
     name: 'work.decide', capability: 'orchestrator', impact: 'none', scope: 'write', requiresConsent: false,
     // the owner's own words are the decision; a run that read outside content this turn may not carry one
     taintLocked: true, timeoutMs: WAIT_MAX_MS + 30000,
-    description: 'The WORK jobs a line HELD for a person (stopped at a reviewer\'s gate). No action: list them (id, line, job, why, allowed decisions). With job + action: apply the OWNER\'S decision — approve, send_back (note = what to change) or stop — to THAT SAME job (never a new one) and, with wait (default), report how it ended. Only on the owner\'s own message, for the job the owner named (its id from the hold notice). The same message never decides twice.',
+    description: 'WORK jobs HELD for a person at a reviewer\'s gate. No action: list them (id, why held, allowed decisions). With job + action: apply the OWNER\'S decision — approve, send_back (note = the owner\'s requested fix) or stop — to THAT SAME job (never a new one) and, with wait (default), report how it ended. Only on the owner\'s own message, for the job the owner named (its id from the hold notice). The same message never decides twice.',
     schema: { type: 'object', properties: {
       job: { type: 'string', description: 'The held job\'s id as the owner named it (job-…).' },
       action: { type: 'string', enum: ACTIONS },
-      note: { type: 'string', description: 'For send_back: what the owner wants changed, in their words.' },
+      note: { type: 'string', description: 'For send_back: the owner\'s requested fix, in their words.' },
       wait: { type: 'boolean', description: 'Wait (up to ~100 s) and report how the resumed job ended. Default true.' }
     } },
     run: async (args, ctx) => {
