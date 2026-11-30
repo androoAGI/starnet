@@ -52,6 +52,9 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
   A.ok(/cannot hand work to other agents or start a workflow line/.test(line), 'it says both things a routine cannot do');
   A.ok(/Workflow panel, ADD A SCHEDULE/.test(line), 'and the same step tool.search names');
   A.ok(line.length <= 330, 'the note stays short: every routine fire pays for it (' + line.length + ' chars)');
+  // the step it names is a real button: the wording and the Workflow panel may not drift apart
+  A.ok(/id="trg-new"[^>]*>⊕ ADD A SCHEDULE<\/button>/.test(read('frontend/app/workflowpanel.js')), 'the line\'s Workflow panel really has an ADD A SCHEDULE button');
+  A.ok(/runsLine: true, arm: true \}\)/.test(read('frontend/app/workflowpanel.js')), 'and what it saves is a routine that runs the line');
 
   A.eq(Solo.createHint('CLIPPER', []), '', 'a station with no workflow line: no hint');
   A.eq(Solo.createHint('CLIPPER', null), '', 'no list at all: no hint');
