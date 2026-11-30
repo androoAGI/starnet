@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f90717d67ee3a283606bcf3073fcd7ece8dbc13f",
+    "sourceCommit": "db15ff5b8f1d1cd0fe582705c251c761513b00e8",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 532723,
-        "sha256": "d361a007422b1754c2438c91f2739fffa7ef95d37be4bf4c7f3dbeb415688897"
+        "bytes": 533625,
+        "sha256": "48c2daee496fd24705df20ad1c9281bb553fd85ca60ed387f0ca4a007b1f169d"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -383,8 +383,8 @@
       },
       {
         "path": "frontend/app/codexsignin.js",
-        "bytes": 17062,
-        "sha256": "903649b883a9dfb0b9d283cb258fba35cc8d0e3b99a7f883548c8bbb2e4f5a29"
+        "bytes": 18792,
+        "sha256": "7b09130dac0965a1daa28770e1e5889c52e7f45986daa25b2d2da22bf5e8ba14"
       },
       {
         "path": "frontend/app/communitymaps.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1045520,
-        "sha256": "d14b859466d16544ec2c76f71bd790c4dbb04d04ac6fce5aa6e08f57b07d8e20"
+        "bytes": 1049168,
+        "sha256": "d4632a8901286e760cd604a9d4a7dd43a892b01404a7e77435f327f8c6d5e076"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1458,8 +1458,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 169048,
-        "sha256": "521db375a8c853c28562ea0cc8a196df56b1b8add1ffc32dff811049b03f3db2"
+        "bytes": 170118,
+        "sha256": "b330ae4774d0aa907fdf668d3b915242a0b7a1620747bccd76301bda14a1ce50"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -1488,8 +1488,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 88966,
-        "sha256": "e65234bf99399cd7eb8333a48b78e5e408fbb75708f57415a7cddbe1b6a1426b"
+        "bytes": 92790,
+        "sha256": "ac7fa7ba97058697bf676d187f4ec849bd748c2c01982052edb7acaa93f58c42"
       },
       {
         "path": "frontend/app/windows/trophies.js",
