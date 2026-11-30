@@ -3212,7 +3212,7 @@ body.rows-inbox #workstreams .ws-kebab { grid-area: meta; }
   background: rgba(var(--gold-rgb), .05); border-left: 2px solid var(--gold); border-radius: 0 3px 3px 0;
 }
 .proj-add-head { display: flex; align-items: center; justify-content: space-between; }
-.proj-add-lbl { font-size: 10px; letter-spacing: 1.5px; color: var(--gold); opacity: .9; }
+.proj-add-lbl { font-size: 14px; letter-spacing: 1.5px; color: var(--gold); opacity: .9; }
 .proj-add-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .proj-add input {
   width: 100%; box-sizing: border-box; min-width: 0; font-family: inherit; font-size: 13px; color: var(--ph-bright);
@@ -3233,7 +3233,7 @@ body.rows-inbox #workstreams .ws-kebab { grid-area: meta; }
 }
 .proj-add button.proj-add-go:hover { color: var(--gold); border-color: var(--gold); box-shadow: 0 0 8px rgba(var(--gold-rgb), .35); }
 /* the head ✕ is a quiet bare glyph, not a boxed button */
-.proj-add button.proj-add-cancel { border: 0; padding: 0 2px; font-size: 11px; color: var(--ph-dim); }
+.proj-add button.proj-add-cancel { border: 0; padding: 0 2px; font-size: 14px; color: var(--ph-dim); }
 .proj-add button.proj-add-cancel:hover { color: var(--ph-bright); }
 .proj-discover-results {
   max-height: 180px; overflow: auto; display: flex; flex-direction: column; gap: 4px;
@@ -3247,7 +3247,7 @@ body.rows-inbox #workstreams .ws-kebab { grid-area: meta; }
 .proj-discover-pick b { color: var(--ph-bright); font-weight: normal; }
 .proj-discover-pick span { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ph-dim); font-size: 10px; }
 .proj-discover-pick em { grid-column: 2; grid-row: 1; color: var(--gold); font-size: 9px; font-style: normal; text-transform: uppercase; letter-spacing: 1px; }
-.proj-add-hint { font-size: 11px; color: var(--ph-dim); line-height: 1.3; }
+.proj-add-hint { font-size: 14px; color: var(--ph-dim); line-height: 1.3; }
 .proj-add-hint.err { color: var(--warn); }
 
 /* ---- session row actions: pin marker · hover ⋯ · archived state · in-place rename ---- */
