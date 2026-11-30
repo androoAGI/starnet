@@ -6963,6 +6963,69 @@
           "exposure": 1
         }
       }
+    },
+    "brass_floorlamp": {
+      "views": {
+        "s": {
+          "image": "brass_floorlamp.png",
+          "sourceWidth": 140,
+          "sourceHeight": 250,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3,
+            "y": -13,
+            "width": 14,
+            "height": 25
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "garden_bench_w": {
+      "views": {
+        "s": {
+          "image": "garden_bench_w.png",
+          "sourceWidth": 120,
+          "sourceHeight": 384,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.4,
+            "width": 12,
+            "height": 38.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "garden_bench_e": {
+      "views": {
+        "s": {
+          "image": "garden_bench_e.png",
+          "sourceWidth": 120,
+          "sourceHeight": 384,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.4,
+            "width": 12,
+            "height": 38.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   }
 }

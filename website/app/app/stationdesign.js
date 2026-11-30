@@ -24,7 +24,7 @@
   const V = {
     sofa_set: { w: 9, h: 5, p: [['rug_large', 2, 0], ['lowtable', 3, 2], ['mug', 3, 2], ['bookstack', 5, 2], ['couch', 2, 4], ['recliner_r', 1, 2], ['recliner', 7, 2], ['sidetable', 1, 4], ['lavalamp', 1, 4], ['sidetable', 7, 4], ['plasmaglobe', 7, 4]] },
     snug_sofa: { w: 7, h: 4, p: [['rug', 1, 0], ['loungetable', 2, 1], ['mug', 2, 1], ['couch', 1, 3], ['sidetable', 0, 3], ['lavalamp', 0, 3], ['sidetable', 6, 3], ['radio', 6, 3]] },
-    reading_pair: { pair: true, w: 4, h: 3, p: [['rug_small', 0, 0], ['arc_floorlight', 0, 0], ['reading_chair', 1, 1], ['sidetable', 2, 1], ['bookstack', 2, 1], ['tallplant', 0, 2]] },
+    reading_pair: { pair: true, w: 4, h: 3, p: [['rug_small', 0, 0], ['brass_floorlamp', 0, 0], ['reading_chair', 1, 1], ['sidetable', 2, 1], ['bookstack', 2, 1], ['tallplant', 0, 2]] },
     beanbag_pit: { w: 6, h: 3, p: [['rug', 1, 0], ['beanbag', 1, 1], ['loungetable', 2, 1], ['figurine', 2, 1], ['beanbag', 4, 1], ['beanbag', 2, 0]] },
     bar_nook: { w: 6, h: 2, wall: true, p: [['quarters_minifridge', 0, 0], ['bar', 1, 0], ['coffee', 5, 0], ['stool', 2, 1], ['stool', 3, 1]] },
     card_table: { w: 6, h: 4, p: [['pokertable', 1, 1], ['chair', 2, 0, 0], ['chair', 3, 0, 0], ['chair', 0, 1, 3], ['chair', 5, 1, 1], ['chair', 2, 3, 2], ['chair', 3, 3, 2]] },
@@ -54,7 +54,7 @@
     boardroom: { w: 11, h: 4, p: [['chair', 2, 0, 0], ['chair', 4, 0, 0], ['chair', 6, 0, 0], ['chair', 8, 0, 0], ['chair', 0, 1, 3], ['longtable', 1, 1], ['mug', 1, 1], ['longtable', 4, 1], ['research_papers', 4, 1], ['longtable', 7, 1], ['desklamp', 9, 1], ['chair', 10, 1, 1], ['chair', 2, 2, 2], ['chair', 4, 2, 2], ['chair', 6, 2, 2], ['chair', 8, 2, 2]] },
     war_table: { w: 7, h: 4, p: [['wartable', 1, 1], ['podchair', 2, 0, 0], ['podchair', 4, 0, 0], ['podchair', 0, 1, 3], ['podchair', 6, 1, 1], ['podchair', 2, 3, 2], ['podchair', 4, 3, 2]] },
     exhibit_hall: { w: 9, h: 5, p: [['rug_large', 2, 0], ['terrarium', 3, 2], ['fishtank', 4, 2], ['terrarium', 6, 2], ['sidetable', 0, 2], ['modelship', 0, 2], ['sidetable', 8, 2], ['plasmaglobe', 8, 2], ['industrial_bench', 3, 4]] },
-    display_case: { pair: true, w: 4, h: 2, p: [['sidetable', 0, 0], ['figurine', 0, 0], ['terrarium', 1, 0], ['sidetable', 2, 0], ['modelship', 2, 0], ['arc_floorlight', 3, 0]] },
+    display_case: { pair: true, w: 4, h: 2, p: [['sidetable', 0, 0], ['figurine', 0, 0], ['terrarium', 1, 0], ['sidetable', 2, 0], ['modelship', 2, 0], ['brass_floorlamp', 3, 0]] },
     coffee_point: { w: 3, h: 2, wall: true, p: [['quarters_minifridge', 0, 0], ['coffee', 1, 0], ['quarters_vending', 2, 0]] },
     holo_core: { w: 6, h: 4, p: [['holotable', 1, 1], ['podchair', 2, 0, 0], ['podchair', 0, 1, 3], ['podchair', 5, 1, 1], ['podchair', 3, 3, 2]] },
     lab_bench: { w: 8, h: 3, p: [['desk', 0, 0], ['longtable', 4, 0], ['research_papers', 4, 0], ['deskterminal', 6, 0], ['research_samplecart', 4, 1], ['tube', 0, 2]] },
@@ -142,12 +142,15 @@
        as its painting has them. */
     cozy_hearth: { w: 8, h: 5, p: [['floral_rug', 0, 0], ['wingback_chair', 0, 1], ['tea_table', 2, 2], ['wingback_chair_rust', 6, 1]] },
     bureau_corner: { pair: true, w: 3, h: 2, p: [['tallplant', 0, 1], ['writing_bureau', 1, 0], ['stool', 1, 1]] },
+    // (his target library's reading corner: a green armchair on a rug, the brass lamp leaning over it, a side table of books, a plant)
+    lib_reader: { pair: true, w: 4, h: 3, p: [['rug_small', 1, 0], ['brass_floorlamp', 0, 0], ['wingback_chair', 1, 0], ['sidetable', 3, 1], ['bookstack', 3, 1], ['tallplant', 0, 2]] },
     cozy_col_back: { w: 1, h: 3, p: [['blanket_chest', 0, 0], ['book_cubby', 0, 1]] },
     cozy_col_mid: { w: 1, h: 1, p: [['monstera', 0, 0]] },
     study_hall: { w: 10, h: 5, p: [['green_rug', 0, 0], ['spindle_chair', 2, 0], ['spindle_chair', 4, 0], ['spindle_chair', 6, 0], ['study_table', 1, 1], ['spindle_chair', 2, 3], ['spindle_chair', 5, 3], ['spindle_chair', 7, 3]] },
     billiard_hall: { w: 9, h: 5, p: [['billiard_rug', 0, 0], ['billiard_table', 1, 2]] },
     card_nook: { pair: true, w: 4, h: 2, p: [['card_chair', 0, 0], ['card_table', 1, 0], ['card_chair', 3, 0], ['tallplant', 0, 1]] },
-    citrus_court: { w: 7, h: 6, p: [['garden_bench', 1, 0], ['garden_bench', 4, 0], ['citrus_planter', 2, 2], ['garden_bench', 1, 5], ['garden_bench', 4, 5]] },
+    // (a bench either side of the tree as well as above and below it, a tile clear of the planter, as his target garden, 2026-11-30)
+    citrus_court: { w: 9, h: 6, p: [['garden_bench', 2, 0], ['garden_bench', 5, 0], ['garden_bench_w', 1, 2], ['citrus_planter', 3, 2], ['garden_bench_e', 7, 2], ['garden_bench', 2, 5], ['garden_bench', 5, 5]] },
     potting_corner: { pair: true, w: 3, h: 2, p: [['potting_bench', 0, 0], ['plant', 0, 1], ['stool', 1, 1], ['watering_can', 2, 1]] },
     desk_pool: { w: 11, h: 5, p: [['crew_desk', 0, 0], ['crew_desk', 4, 0], ['crew_desk', 8, 0], ['swivel_chair', 1, 1], ['swivel_chair', 5, 1], ['swivel_chair', 9, 1], ['crew_desk', 0, 3], ['crew_desk', 4, 3], ['crew_desk', 8, 3], ['swivel_chair', 1, 4], ['swivel_chair', 5, 4], ['swivel_chair', 9, 4]] },
     coffee_corner: { pair: true, w: 4, h: 1, p: [['coffee_credenza', 0, 0]] },
@@ -244,10 +247,10 @@
      then by style where a style has its own. Everything here is decoration, and the deck pieces are walked over. */
   const FAMILY_OF = id => FAMILY[id] || 'work';
   const DRESS = {
-    living: { pocket: ['tallplant', 'sidetable', 'plant'], wall: ['bookshelf', 'plant', 'sidetable'], sides: ['bookshelf', 'tallplant', 'sidetable'], tops: ['mug', 'bookstack', 'desklamp', 'radio', 'figurine'] },
+    living: { lamp: 'brass_floorlamp', pocket: ['tallplant', 'sidetable', 'plant'], wall: ['bookshelf', 'plant', 'sidetable'], sides: ['bookshelf', 'tallplant', 'sidetable'], tops: ['mug', 'bookstack', 'desklamp', 'radio', 'figurine'] },
     work: { pocket: ['monitor_stand', 'tallplant', 'sidetable', 'rackV'], wall: ['monitor_stand', 'industrial_drawerbank', 'plant'], sides: ['monitor_stand', 'industrial_drawerbank', 'tallplant'], tops: ['desk_monitor', 'mug', 'desklamp', 'bookstack'], pair: ['floor_grate', 'industrial_floorvent'], front: 'floor_grille' },
     heavy: { pocket: ['tool_chest', 'gas_cylinders', 'cable_reel', 'boxes', 'crate'], wall: ['parts_shelf', 'gas_cylinders', 'industrial_locker', 'cable_reel'], sides: ['parts_shelf', 'gas_cylinders', 'cable_reel', 'tool_chest'], tops: ['toolbox', 'mug', 'desk_monitor'], pair: ['floor_hatch', 'floor_grate', 'hazardpad'], front: 'floor_grille' },
-    play: { pocket: ['speaker', 'tallplant', 'sidetable'], wall: ['speaker', 'plant', 'gachapon'], sides: ['speaker', 'tallplant', 'sidetable'], tops: ['mug', 'figurine', 'radio'] },
+    play: { lamp: 'brass_floorlamp', pocket: ['speaker', 'tallplant', 'sidetable'], wall: ['speaker', 'plant', 'gachapon'], sides: ['speaker', 'tallplant', 'sidetable'], tops: ['mug', 'figurine', 'radio'] },
     green: { pocket: ['grow_tower', 'tallplant', 'monstera', 'plant'], wall: ['grow_tower', 'industrial_planter', 'monstera'], sides: ['grow_tower', 'industrial_planter', 'monstera'], tops: ['plant', 'mug', 'toolbox'], front: 'floor_grille' },
   };
   const DRESS_STYLE = {
@@ -272,7 +275,7 @@
     lounge: { corner: ['reading_pair'], side: ['reading_pair', 'pet_corner'], flank: ['music_corner', 'glass_bench'] },
     cozy: { corner: ['bureau_corner', 'reading_pair', 'rest_corner'], side: ['pet_corner', 'reading_pair'], flank: ['reading_pair', 'glass_bench'] },
     games: { corner: ['card_nook', 'spectators', 'music_corner'], side: ['spectators', 'beanbag_pit'], flank: ['card_table', 'spectators'] },
-    library: { corner: ['reading_pair', 'archive_table', 'reading_pair', 'telescope_nook'], side: ['display_case', 'reading_pair'], flank: ['display_case', 'reading_pair'] },
+    library: { corner: ['lib_reader', 'reading_pair', 'archive_table', 'reading_pair', 'telescope_nook'], side: ['display_case', 'reading_pair'], flank: ['display_case', 'reading_pair'] },
     cafe: { corner: ['cafe_corner', 'cafe_round'], side: ['cafe_round', 'plant_bed'], flank: ['cafe_four', 'cafe_round'] },
     desks: { corner: ['coffee_corner', 'desk_nook', 'huddle'], side: ['huddle', 'break_bench'], flank: ['huddle', 'break_bench'] },
     meeting: { corner: ['lectern_corner', 'huddle', 'break_bench'], side: ['briefing_stand', 'huddle'], flank: ['huddle', 'break_bench'] },
@@ -781,6 +784,19 @@
        in), then the front unit. A style with a column stands it here; one without keeps the single side unit. */
     const col = recipe.slots && recipe.slots.column;
     let atSide = null, colEnd = null;
+    // (a doorway beside a unit refuses its front row, the stools, not the unit: his target arcade keeps its bar on the door side,
+    // 2026-11-30)
+    const seatless = v => {
+      const p = v.p.filter(([t, , y]) => y + ((S.spec(t) || {}).h || 1) < v.h);
+      if (!p.length || p.length === v.p.length) return null;
+      const h = p.reduce((n, [t, , y]) => Math.max(n, y + ((S.spec(t) || {}).h || 1)), 1);
+      return Object.assign({}, v, { h, p });
+    };
+    const sideOf = (v, right) => {
+      const at = u => { const x = right ? twinX(R.x1, u.w) : R.x1; return canSet(u, x, y0, true) && keepsWallRun(tilesOf(u, x, y0, new Set())) ? { u, x } : null; };
+      let y0 = 0;
+      return y => { y0 = y; const u = right ? mirrored(v) : v, s = seatless(v); return at(u) || (s ? at(right ? mirrored(s) : s) : null); };
+    };
     if (col) {
       // (it starts under whatever stands in the back corner: a cafe's vending machine is two tiles deep)
       let y = R.y1 + 1;
@@ -792,10 +808,9 @@
         if (canPair(v, R.x1, y, true)) { placeSet(v, R.x1, y); placeSet(mirrored(v), twinX(R.x1, v.w), y); }
         else {
           // (a doorway in one side wall takes that side's first unit only: a cafe with a hatch on the right still stands its left booth)
-          const l = canSet(v, R.x1, y, true) && keepsWallRun(tilesOf(v, R.x1, y, new Set())), mv = mirrored(v), mx = twinX(R.x1, v.w);
-          const r = canSet(mv, mx, y, true) && keepsWallRun(tilesOf(mv, mx, y, new Set()));
+          const l = sideOf(v, false)(y), r = sideOf(v, true)(y);
           if (!l && !r) continue;
-          if (l) placeSet(v, R.x1, y); if (r) placeSet(mv, mx, y);
+          if (l) placeSet(l.u, l.x, y); if (r) placeSet(r.u, r.x, y);
         }
         groups.push(id); stood.set(id, 1);
         atSide = { v, ax: R.x1, ay: y }; y += v.h; break;
@@ -806,10 +821,9 @@
         else {
           // a doorway in one side wall takes that side's place: the other side still stands its unit (his reference lab's right
           // wall is a door, its left wall lined all the way down)
-          const l = canSet(v, R.x1, y, true) && keepsWallRun(tilesOf(v, R.x1, y, new Set())), mv = mirrored(v), mx = twinX(R.x1, v.w);
-          const r = canSet(mv, mx, y, true) && keepsWallRun(tilesOf(mv, mx, y, new Set()));
+          const l = sideOf(v, false)(y), r = sideOf(v, true)(y);
           if (!l && !r) continue;
-          if (l) placeSet(v, R.x1, y); if (r) placeSet(mv, mx, y);
+          if (l) placeSet(l.u, l.x, y); if (r) placeSet(r.u, r.x, y);
         }
         groups.push(id); y += v.h;
         if (!atSide) atSide = { v, ax: R.x1, ay: y - v.h };
@@ -846,7 +860,10 @@
     // ---- light: real sources in the darkest places beside what stands, so a room has pools instead of one flat wash
     const emit = S.EMIT || {};
     const lights = () => { const out = []; for (const p of c.placed) if (emit[p.t]) out.push({ x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2 }); for (const p of c.existing || []) if (emit[p.t]) out.push({ x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2 }); return out; };
-    const lampSp = S.spec('arc_floorlight'), lamps = Math.max(2, Math.round(area / 55));
+    // (a style may name its own lamp: his target den and library light their corners with a brass arc lamp, warm, where the
+    // deck's own floor light glows cold cyan, 2026-11-30)
+    const lampId = dress.lamp && S.spec(dress.lamp) ? dress.lamp : 'arc_floorlight';
+    const lampSp = S.spec(lampId), lamps = Math.max(2, Math.round(area / 55));
     // (2026-11-22: in PAIRS, mirrored across the room. One at a time, each in the darkest spot left, they landed anywhere: beside one
     // chair of six, under a table's end. A lamp either side of the room reads as lighting; a lone one reads as something dropped.)
     if (lampSp) for (let n = 0; n < lamps; n += 2) {
@@ -866,7 +883,7 @@
         if (!best || d > best.d) best = { x, mx, y, d };
       }
       if (!best || best.d < 5) break;
-      add('arc_floorlight', best.x, best.y, 0); add('arc_floorlight', best.mx, best.y, 0);
+      add(lampId, best.x, best.y, 0); add(lampId, best.mx, best.y, 0);
     }
     // ---- THE DENSE STANDARD: the deck. Grates either side of the main group, hardware in mirrored pairs across the open floor,
     // a drain run and the style's stencil at the front. All of it is walked over, so it may lie in a doorway's lane.
