@@ -276,7 +276,7 @@
         active: active,
         away: away,
         halted: true,
-        stateText: '⛔ HALTED — E-STOP engaged',
+        stateText: '■ HALTED — E-STOP engaged',
         why: 'autonomy is stopped and will not run until you lift the halt — press an ON ITS OWN rung above, or RESUME AUTOMATION in the top bar',
         presence: away ? 'you’re away' : 'you’re present',
         awayRuleText: awayRuleText(s),

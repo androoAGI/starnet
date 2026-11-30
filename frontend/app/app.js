@@ -2246,8 +2246,8 @@ const App = (() => {
   // NOT cosmetic — it drives the REAL consent broker in the sidecar (full → bypass the gate; ask → prompt on any
   // mutation/network call), threaded through pushRoster → /api/roster. `np` is the nameplate readout.
   const APPROVAL = Object.freeze([
-    Object.freeze({ id: 'ask',  label: 'ASK FOR APPROVAL', icon: '✋', desc: 'stops to check with you before it writes, runs, or reaches out', np: 'asks for approval' }),
-    Object.freeze({ id: 'full', label: 'FULL POWER', icon: '⚡', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full power' })
+    Object.freeze({ id: 'ask',  label: 'ASK FOR APPROVAL', icon: '◇', desc: 'stops to check with you before it writes, runs, or reaches out', np: 'asks for approval' }),
+    Object.freeze({ id: 'full', label: 'FULL POWER', icon: '◆', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full power' })
   ]);
   const approvalById = id => APPROVAL.find(a => a.id === id) || APPROVAL[0];
   function applyTheme(t) {

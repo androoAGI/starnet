@@ -381,7 +381,7 @@ const Tutorial = (() => {
       const core = q('.refit-core-card[data-prop="' + k.prop + '"]');
       if (!core) return kitFocus(q('[data-access-cap="' + WorldModel.capForProp(k.prop) + '"]'), 'choose ' + k.power + ' in the core tool access row.', 'step-core-ability');
       return kitFocus(core, 'choose ' + k.power + ' (' + k.label + '), then click a clear tile in my room to place it.', 'step-tile-' + k.prop + (offerReq ? '-req' : ''),
-        offerReq ? { action: { label: '⚡ requisition the rest', onClick: runRequisition } } : undefined);
+        offerReq ? { action: { label: 'requisition the rest', onClick: runRequisition } } : undefined);
     }
     // all capability + workstation gear is on the ⚙ SYSTEMS tier; if they wandered into ✦ DECOR, bring them back
     const tierActive = q('.refit-tier.active'), tierFn = q('.refit-tier-functional');
@@ -400,7 +400,7 @@ const Tutorial = (() => {
     return kitFocus(q('.refit-proptile[data-prop="' + k.prop + '"]'),
       'pick ' + k.label + ' (' + k.power + '), then click a spot in my room to drop it in.' + (offerReq ? ' — or say the word and i’ll requisition the rest myself.' : ''),
       'step-tile-' + k.prop + (offerReq ? '-req' : ''),
-      offerReq ? { action: { label: '⚡ requisition the rest', onClick: runRequisition } } : undefined);
+      offerReq ? { action: { label: 'requisition the rest', onClick: runRequisition } } : undefined);
   }
   // "requisition the rest" — the agent places its own remaining gear through the REAL placement path
   // (Build.requisition → station.addProp at a validated tile). Each landing fires the normal placement hook

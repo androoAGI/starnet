@@ -3106,7 +3106,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
     return '<div class="cf-card" id="ag-approval-card">' +
-      '<div class="cf-head"><span class="cf-file">✋ approval prompts</span></div>' +
+      '<div class="cf-head"><span class="cf-file">approval prompts</span></div>' +
       '<div class="cf-desc">' + (remote
         ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
         : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
@@ -3375,7 +3375,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         const ok = access.config.setApproval(a && a.id, id);
         if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
-        notify(id === 'full' ? '⚡ ' + ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : '✋ ' + ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
@@ -7414,7 +7414,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       creditsUnlinkErrorMarkup() +
       '<p class="set-about">Link this station to your <b>StarNet account</b> to run agents on managed credits — no provider key needed. You will confirm a short code in your browser.</p>' +
       (note ? '<div class="set-row" style="color:var(--gold,#e8c15a)">' + esc(note) + '</div>' : '') +
-      '<div class="mc-acts"><button class="bb sm" id="credits-link">🔗 LINK STATION</button></div>' +
+      '<div class="mc-acts"><button class="bb sm" id="credits-link">LINK STATION</button></div>' +
       '<div class="mc-hint">Linking opens your browser to confirm — StarNet never handles your payment details.</div>' +
       '<div id="credits-link-state"></div>';
     const btn = host.querySelector('#credits-link');
@@ -12190,7 +12190,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // (→ the quest stays open, a declineNote the agent sees next run). Truthful: only a real pending attest shows.
       const pend = (q.kind === 'ledger' && q.status !== 'done' && q.attest) ? q.attest : null;
       const attestHtml = pend
-        ? '<div class="sub q-attest-line">⏳ awaiting your confirmation'
+        ? '<div class="sub q-attest-line">◇ awaiting your confirmation'
             + (pend.evidence ? ' — &ldquo;' + esc(String(pend.evidence).slice(0, 140)) + '&rdquo;' : '') + '</div>'
           + '<div class="consent-btns q-mt">'
           + '<button class="consent-btn q-attest-yes" data-qid="' + esc(q.id) + '">Confirm &#10003;</button>'

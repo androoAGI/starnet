@@ -346,12 +346,12 @@ const Voice = (() => {
   }
   const edgeSwitchedOff = v => (v.legs || []).some(l => l.engine === 'edge' && l.code === 'disabled');
   function speechTooltip(v) {
-    if (v.code === 'no_key') return '🔇 real voice needs an OpenRouter, Gemini, or OpenAI credential' + (edgeSwitchedOff(v) ? ' — the free Edge voice is switched off' : '') + ' · reply shown as text';
-    if (v.code === 'billing') return '🔇 real voice offline — ' + speechSays(v) + ' · reply shown as text';
-    if (v.code === 'stale_session' || v.code === 'token_withheld') return '🔇 voice offline — ' + speechSays(v) + ' · reply shown as text';
-    if (v.code === 'legacy_transient') return '🔇 real voice unreachable · reply shown as text';
-    if (!v.terminal) return '🔇 real voice unreachable — ' + speechSays(v) + ' · reply shown as text';
-    return '🔇 real voice failed — ' + speechSays(v) + ' · reply shown as text';
+    if (v.code === 'no_key') return 'real voice needs an OpenRouter, Gemini, or OpenAI credential' + (edgeSwitchedOff(v) ? ' — the free Edge voice is switched off' : '') + ' · reply shown as text';
+    if (v.code === 'billing') return 'real voice offline — ' + speechSays(v) + ' · reply shown as text';
+    if (v.code === 'stale_session' || v.code === 'token_withheld') return 'voice offline — ' + speechSays(v) + ' · reply shown as text';
+    if (v.code === 'legacy_transient') return 'real voice unreachable · reply shown as text';
+    if (!v.terminal) return 'real voice unreachable — ' + speechSays(v) + ' · reply shown as text';
+    return 'real voice failed — ' + speechSays(v) + ' · reply shown as text';
   }
   // TRUTHFUL TELEMETRY, off the header. The voice swap must never be silent, but the COMMS status bar
   // (#chat-status) is for RUN-STATE only — never voice-outage banners (Andrew 2026-07-13: "there should
@@ -845,7 +845,7 @@ const Voice = (() => {
       if (p && p.catch) p.catch(err => {
         if (done) return;
         // browser still blocking audio (no gesture yet) → tell the user instead of going silently quiet
-        if (err && err.name === 'NotAllowedError') setStatus('🔇 tap anywhere to turn on the agent\'s voice');
+        if (err && err.name === 'NotAllowedError') setStatus('tap anywhere to turn on the agent\'s voice');
         endFailed(err);
       });
     } catch (error) { endFailed(error); }
@@ -1388,7 +1388,7 @@ const Voice = (() => {
     if (coordinator && !pendingDiag) { maybeRearm(); return; }
     // Hands-free gave up after three "empty" listens without ever naming why. If those listens failed for a
     // REASON (a 403 after a respawn, a provider 500), say that instead of implying nobody spoke.
-    if (emptyStreak >= MAX_EMPTY) { emptyStreak = 0; setStatus(takeDiag() || 'voice mode — tap 🎤 when ready'); return; }
+    if (emptyStreak >= MAX_EMPTY) { emptyStreak = 0; setStatus(takeDiag() || 'voice mode — tap the mic when ready'); return; }
     maybeRearm();
   }
 
@@ -1945,8 +1945,8 @@ const Voice = (() => {
         endListening();
         // a failed mic OPEN (timeout on a dismissed prompt, getUserMedia error, recorder start failure) is
         // recoverable — say so plainly and invite a retry, rather than a cryptic 'mic: mic-failed' dead end.
-        if (msg === 'mic-failed' || msg === 'rec-failed' || msg === 'rec-error') setStatus('mic didn\'t open — click 🎤 to try again');
-        else if (hard) setStatus('Voice input: ' + micErrorText(msg) + ' — click 🎤 to try again');
+        if (msg === 'mic-failed' || msg === 'rec-failed' || msg === 'rec-error') setStatus('mic didn\'t open — click the mic to try again');
+        else if (hard) setStatus('Voice input: ' + micErrorText(msg) + ' — click the mic to try again');
       },
       onEnd: () => { endListening(); }
     });
