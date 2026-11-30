@@ -7917,6 +7917,69 @@
           "exposure": 1
         }
       }
+    },
+    "monitor_bank": {
+      "views": {
+        "s": {
+          "image": "monitor_bank.png",
+          "sourceWidth": 240,
+          "sourceHeight": 181,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.1,
+            "width": 24,
+            "height": 18.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "weld_bench": {
+      "views": {
+        "s": {
+          "image": "weld_bench.png",
+          "sourceWidth": 360,
+          "sourceHeight": 261,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.1,
+            "width": 36,
+            "height": 26.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "equipment_case": {
+      "views": {
+        "s": {
+          "image": "equipment_case.png",
+          "sourceWidth": 240,
+          "sourceHeight": 175,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.5,
+            "width": 24,
+            "height": 17.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   },
   "revisedViews": [

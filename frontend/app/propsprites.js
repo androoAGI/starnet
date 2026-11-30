@@ -10884,6 +10884,10 @@ const PropSprites = (() => {
   /* from the target garden (2026-11-30): the benches either side of the citrus tree, turned side-on */
   F.garden_bench_w = additionBody(14);
   F.garden_bench_e = additionBody(14);
+  /* from his reference engineering and fabrication rooms (2026-11-30): the CRT monitor bank, the weld jig bench, the hard equipment case */
+  F.monitor_bank = additionBody(16);
+  F.weld_bench = additionBody(14);
+  F.equipment_case = additionBody(10);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11341,6 +11345,10 @@ const PropSprites = (() => {
     /* from the target garden (2026-11-30): the benches either side of the citrus tree, turned side-on */
     { id: "garden_bench_w", label: "GARDEN BENCH (WEST)", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
     { id: "garden_bench_e", label: "GARDEN BENCH (EAST)", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    /* from his reference engineering and fabrication rooms (2026-11-30): the CRT monitor bank, the weld jig bench, the hard equipment case */
+    { id: "monitor_bank", label: "MONITOR BANK", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "weld_bench", label: "WELD BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "equipment_case", label: "EQUIPMENT CASE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};

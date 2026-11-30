@@ -1,6 +1,6 @@
 {
   "status": "candidate; visual owner acceptance separate",
-  "totalProps": 302,
+  "totalProps": 305,
   "revisedViewCount": 178,
   "revisedProps": [
     "airlock",
@@ -213,6 +213,7 @@
     "drinks_counter",
     "dumbbell_rack",
     "electronics_bench",
+    "equipment_case",
     "exercise_bike",
     "fab_bench",
     "filing_low",
@@ -249,6 +250,7 @@
     "mess_table",
     "microscope",
     "microscope_bench",
+    "monitor_bank",
     "monitor_stand",
     "oak_bookcase",
     "orrery",
@@ -304,6 +306,7 @@
     "water_cooler",
     "watering_can",
     "wave_scope",
+    "weld_bench",
     "wingback_chair",
     "wingback_chair_rust",
     "wood_stove",

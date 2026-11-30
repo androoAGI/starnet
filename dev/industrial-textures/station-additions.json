@@ -143,6 +143,9 @@
     { "id": "boardroom_rug", "label": "BOARDROOM RUG", "family": "decor", "w": 7, "h": 7, "width": 84, "x": 0, "base": 84, "flat": true },
     { "id": "brass_floorlamp", "label": "BRASS FLOOR LAMP", "family": "decor", "w": 1, "h": 1, "width": 14, "x": 3, "base": 12 },
     { "id": "garden_bench_w", "label": "GARDEN BENCH (WEST)", "family": "decor", "w": 1, "h": 2, "width": 12, "x": 0, "base": 24 },
-    { "id": "garden_bench_e", "label": "GARDEN BENCH (EAST)", "family": "decor", "w": 1, "h": 2, "width": 12, "x": 0, "base": 24 }
+    { "id": "garden_bench_e", "label": "GARDEN BENCH (EAST)", "family": "decor", "w": 1, "h": 2, "width": 12, "x": 0, "base": 24 },
+    { "id": "monitor_bank", "label": "MONITOR BANK", "family": "screens", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 },
+    { "id": "weld_bench", "label": "WELD BENCH", "family": "decor", "w": 3, "h": 1, "width": 36, "x": 0, "base": 12 },
+    { "id": "equipment_case", "label": "EQUIPMENT CASE", "family": "storage", "w": 2, "h": 1, "width": 24, "x": 0, "base": 12 }
   ]
 }

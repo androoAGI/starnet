@@ -7224,6 +7224,72 @@
           }
         }
       }
+    },
+    "monitor_bank": {
+      "label": "MONITOR BANK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "monitor_bank",
+          "r": 0,
+          "image": "monitor_bank.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.1,
+            "width": 24,
+            "height": 18.1
+          }
+        }
+      }
+    },
+    "weld_bench": {
+      "label": "WELD BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "weld_bench",
+          "r": 0,
+          "image": "weld_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.1,
+            "width": 36,
+            "height": 26.1
+          }
+        }
+      }
+    },
+    "equipment_case": {
+      "label": "EQUIPMENT CASE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "equipment_case",
+          "r": 0,
+          "image": "equipment_case.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.5,
+            "width": 24,
+            "height": 17.5
+          }
+        }
+      }
     }
   }
 }

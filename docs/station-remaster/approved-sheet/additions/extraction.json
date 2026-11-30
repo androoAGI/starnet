@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 142,
+  "count": 145,
   "method": "Catalogue additions, one authored image each. Same alpha core threshold180 and Euclidean radius3 as the approved sheet extraction. All original RGB and retained alpha preserved; only detached translucent background alpha removed. Tight crop; no resizing, repainting or recoloring.",
   "sourcesPreserved": true,
   "records": [
@@ -6674,6 +6674,147 @@
         "zero": 1820,
         "partial": 43238,
         "opaque255": 1022,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "monitor_bank",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/monitor_bank.png",
+      "sourceSha256": "c7a597b54700f2c9a0647cdc2291418e3da74a7ec18ddce206efc9247b25571f",
+      "output": "frontend/assets/industrial/approved-sheet/monitor_bank.png",
+      "outputSha256": "374891a7bf404c8f383e729cf04cc7477f4e3d6ba1b1d08db6b9a44c578c6a92",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 193
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 181
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 181
+      },
+      "width": 240,
+      "height": 181,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 181
+      },
+      "retainedPixels": 38573,
+      "alphaResidueRemoved": 214,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 4867,
+        "partial": 37598,
+        "opaque255": 975,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "weld_bench",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/weld_bench.png",
+      "sourceSha256": "28c36c0861db90a6d211fcdb8fc5d4bb47ba7304822f41ce88c29410d962cf6f",
+      "output": "frontend/assets/industrial/approved-sheet/weld_bench.png",
+      "outputSha256": "92fedcc040e6c4f7f01deba80b0a3206db8abda8de0c148f11f1d2901c051f3a",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 372,
+        "height": 273
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 261
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 360,
+        "height": 261
+      },
+      "width": 360,
+      "height": 261,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 261
+      },
+      "retainedPixels": 86510,
+      "alphaResidueRemoved": 318,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 7450,
+        "partial": 85552,
+        "opaque255": 958,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "equipment_case",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/equipment_case.png",
+      "sourceSha256": "1fb91abdf8ba583efccbbecb2cde51197f07a05de19860c85209fa1a609fd2b9",
+      "output": "frontend/assets/industrial/approved-sheet/equipment_case.png",
+      "outputSha256": "918d052e2c21d4e07cfb93e2b546f8cd35306c1ffc7e0bdae9f2531e558a6e12",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 252,
+        "height": 187
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 175
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 240,
+        "height": 175
+      },
+      "width": 240,
+      "height": 175,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 175
+      },
+      "retainedPixels": 39965,
+      "alphaResidueRemoved": 224,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 2035,
+        "partial": 39287,
+        "opaque255": 678,
         "maxAlpha": 255
       },
       "liveVerified": false

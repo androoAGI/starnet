@@ -25,6 +25,6 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
    }
   }
  }
- assert.equal(additions.records.length,142,'catalogue additions (2026-11-24, + 7 back-wall cabinets, a wall sconce, 6 reference-room, 18 target-room and 65 round-10 target-room pieces 2026-11-28, + 4 arcade machines and 2 rugs 2026-11-29, + the brass floor lamp and two side-on garden benches 2026-11-30), one authored image each');
- assert.equal(views,326);console.log('approved-sheet-assets: PASS 302 props, 326 views, '+retained+' exact source RGBA pixels; immutable master, complete facings and unchanged footprints');
+ assert.equal(additions.records.length,145,'catalogue additions (2026-11-24, + 7 back-wall cabinets, a wall sconce, 6 reference-room, 18 target-room and 65 round-10 target-room pieces 2026-11-28, + 4 arcade machines and 2 rugs 2026-11-29, + the brass floor lamp and two side-on garden benches 2026-11-30, + the monitor bank, weld bench and equipment case 2026-11-30), one authored image each');
+ assert.equal(views,329);console.log('approved-sheet-assets: PASS 305 props, 329 views, '+retained+' exact source RGBA pixels; immutable master, complete facings and unchanged footprints');
 })().catch(e=>{console.error(e);process.exitCode=1;});
