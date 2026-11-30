@@ -141,7 +141,8 @@
   function bindsThinking(id) { return isClaude(id) && hasAny(id, BINDING_CLAUDE); }
 
   function cleanBaseUrl(value) {
-    return String(value || DEFAULT_BASE).trim().replace(/\/+$/, '');
+    const base = String(value || DEFAULT_BASE).trim().replace(/\/+$/, '');
+    return base.toLowerCase() + '/v1' === DEFAULT_BASE ? DEFAULT_BASE : base;
   }
   /* #190 A BASE URL WRITTEN THE SDK WAY. This adapter adds /messages and /models to a base that already ends in the API
      version (https://api.anthropic.com/v1). Anthropic's SDKs and Claude Code read ANTHROPIC_BASE_URL as the ROOT and add
