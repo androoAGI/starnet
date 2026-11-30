@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 303,
-  "supportedViews": 420,
+  "catalogTypes": 306,
+  "supportedViews": 423,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "e463361dff4238726d8796d54b940215395c43a23977a84d0cb34c14e07fe90c",
+  "sourceSha256": "5417bfa06b4ffea93fbabde5718e512bf28e01dacd85e0528da758725df75d96",
   "categories": [
     {
       "id": "workstation",
@@ -12234,6 +12234,93 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": false,
       "image": "garden_bench_e.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "monitor_bank:s",
+      "id": "monitor_bank",
+      "face": "s",
+      "r": 0,
+      "label": "MONITOR BANK",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.1,
+        "width": 24,
+        "height": 18.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "monitor_bank.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "weld_bench:s",
+      "id": "weld_bench",
+      "face": "s",
+      "r": 0,
+      "label": "WELD BENCH",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -14.1,
+        "width": 36,
+        "height": 26.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "weld_bench.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "equipment_case:s",
+      "id": "equipment_case",
+      "face": "s",
+      "r": 0,
+      "label": "EQUIPMENT CASE",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -5.5,
+        "width": 24,
+        "height": 17.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "equipment_case.png",
       "surface": false,
       "animated": false
     }
