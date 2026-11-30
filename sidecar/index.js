@@ -475,6 +475,7 @@ const { makeTaskBriefStore } = require('./taskbrief-store.js'); // durable origi
 const WorkflowTakeover = require('./workflow-takeover.js');
 const TaskBriefPolicy = require('./taskbrief-policy.js');       // host validation + mutation boundary
 const { registerTaskBriefTools, noteHeldCall } = require('./taskbrief-tools.js'); // structured ask/proceed controls
+const { implicitProceed } = require('./taskbrief-tools.js');   // a clear brief settled on the request (briefSettleFor, switch-gated)
 const CrewCall = require('./crew-call.js');   // names a crew member the Commander asked for at the END of the lead prompt
 const DelegationHint = require('./delegation-hint.js');   // W2.9: the WHAT A WORKER COSTS line of the team note and its switch's parser (delegationHintOn reads STARNET_DELEGATION_HINT through ENV())
 const TaskIntent = require('../frontend/app/fork.js').TaskIntent;    // shared TASK_QUESTION protocol + prompt doctrine
@@ -4502,6 +4503,12 @@ function batchHintOn() { return BatchHint.on(ENV('BATCH_HINT')); }
    TaskBriefPolicy.looksOnly, and nothing but that gate (briefHoldFor) reads it. Off by default: unset, blank or '0' is the
    gate as it was. */
 function briefReadOnlyShell() { return /^(1|true|yes|on)$/i.test(String(ENV('BRIEF_READONLY_SHELL') || '').trim()); }
+/* briefImplicitProceed — the A CLEAR TASK STARTS WITHOUT A SETTLE switch (model-quality audit 2026-11-30), read here and
+   nowhere else: STARNET_BRIEF_IMPLICIT_PROCEED through ENV(). On ('1'), a call the Task Brief would hold settles the brief
+   on the request's own words first when no question was ever asked on it (TaskBriefPolicy.clearToStart; briefSettleFor
+   below), so the first write runs instead of costing a held call and a retry. Off by default: unset, blank or '0' is the
+   gate as it was. */
+function briefImplicitProceed() { return /^(1|true|yes|on)$/i.test(String(ENV('BRIEF_IMPLICIT_PROCEED') || '').trim()); }
 /* prefixLaneOn — the PREFIX cost lanes' switches (cost audit W3.9 and W2.5), each read here and nowhere else, through ENV(),
    at each use:
      STARNET_PREFIX_TAIL      the specialist tail leaves the wire (capability/followups.js)
@@ -27554,8 +27561,25 @@ async function runOnceCore(o) {
      the brief_update / brief_proceed calls first, unless the batch also asks (brief_ask) — the ONE rule lives in
      TaskBriefPolicy.settleFirst. A batch containing brief.* is never parallel (PARALLEL_UNSAFE_FAMILY), so this always
      applies. Names resolve the way dispatch resolves them (wire, then any registered tool, then as sent). */
+  /* A CLEAR TASK STARTS WITHOUT A SETTLE (model-quality audit 2026-11-30; briefImplicitProceed, read once per run). With
+     the switch on, a call the brief would hold first settles a brief no question was ever asked on, on the request's own
+     words (TaskBriefPolicy.clearToStart), and then meets every check it always met, the hold included. A call whose batch
+     also asks (brief_ask) is never settled for: briefFirstOrder notes the ids of the latest batch that asks (by id: the
+     call dispatch receives is a renamed copy of the one the loop orders), so a model that chose to ask still pauses before
+     any write. A stale or repeated id can only keep the hold. Off (the default): nothing below reads it but one `if`. */
+  const briefImplicitPass = briefImplicitProceed();
+  let briefAskingIds = new Set();
+  const briefSettleFor = async (c, liveTool) => {
+    if (!briefImplicitPass || !taskBriefState || briefAskingIds.has(String(c.id)) || internalBriefTools.indexOf(c.name) >= 0) return;
+    if (TaskBriefPolicy.canMutate(taskBriefState.brief, liveTool, c).ok || !TaskBriefPolicy.clearToStart(taskBriefState.brief)) return;
+    try { await implicitProceed(taskBriefStore, taskBriefState, Date.now()); } catch (e) { failNote('taskbrief.implicit-proceed', e); }
+  };
   const briefFirstOrder = internalBriefTools.length
-    ? (calls) => TaskBriefPolicy.settleFirst(calls, c => fromWire.get(c.name) || allWire.get(c.name) || c.name)
+    ? (calls) => {
+        const nameOf = c => fromWire.get(c.name) || allWire.get(c.name) || c.name;
+        if (briefImplicitPass) briefAskingIds = new Set(calls.some(c => nameOf(c) === 'brief.ask') ? calls.map(c => String(c.id)) : []);
+        return TaskBriefPolicy.settleFirst(calls, nameOf);
+      }
     : null;
   // Per-run latches/counters/artifacts live in `execution`; policy and side effects remain in this host.
   const dispatch = async (c, ctx) => {
@@ -27652,6 +27676,7 @@ async function runOnceCore(o) {
     });
     if (postTaint.needsConfirmation) {
       // READY BEFORE ASKED: a call the Task Brief will hold is held before its card opens (briefHoldFor, W-A1)
+      await briefSettleFor(c, liveTool);
       const heldFirst = briefHoldFor(c, liveTool);
       if (heldFirst) return toolBudgetStopFor(c) || heldFirst;
       let decision = 'deny', humanAnswered = false;
@@ -27737,6 +27762,7 @@ async function runOnceCore(o) {
     const internalBriefControl = internalBriefTools.indexOf(c.name) >= 0;
     const budgetStop = toolBudgetStopFor(c);
     if (budgetStop) return budgetStop;
+    await briefSettleFor(c, liveTool);
     const held = briefHoldFor(c, liveTool);
     if (held) return held;
     /* EVIDENCE-PROGRESS GUARD. The old loop guard below catches an identical call only when it FAILS. The

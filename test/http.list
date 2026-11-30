@@ -44,6 +44,7 @@ test/taskbrief.held-answer.e2e.test.js
 test/batch-hint.e2e.test.js
 test/delegation-hint.e2e.test.js
 test/brief-readonly-shell.e2e.test.js
+test/brief-implicit-proceed.e2e.test.js
 test/classify-declared-offer.e2e.test.js
 test/toolsets-preview-equals-run.e2e.test.js
 test/output-recovery.e2e.test.js

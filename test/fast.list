@@ -710,6 +710,7 @@ test/authority-census.test.js
 test/dormant-followups.test.js
 test/tool-search-switch.test.js
 test/taskbrief.held-again.test.js
+test/taskbrief.implicit-proceed.test.js
 test/held-ledger-187.test.js
 test/prefix-lanes.test.js
 test/register-impact.test.js
