@@ -52,6 +52,7 @@ test/project-root.e2e.test.js
 test/project-parked-output.e2e.test.js
 test/e2e.worker-project-files.test.js
 test/crew-handoff.e2e.test.js
+test/work-decide.e2e.test.js
 test/live-doctor.e2e.test.js
 test/report-0110.e2e.test.js
 test/consent-full-request.e2e.test.js
