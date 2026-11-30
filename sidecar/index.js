@@ -276,6 +276,7 @@ function channelBodyError(e) {
 const { MIME, CHANNEL_UPLOAD_MAX_BYTES, mimeForPath, safeDownloadName, isActiveDeliverable, parseRange, isTextDocument, documentViewHtml, DOC_VIEW_CSP, DOC_VIEW_MAX_BYTES } = require('./file-response.js');
 const { reflect, reflectSalient, refusedAction, recordFromProposal, feedbackFor, highStakes, parse: reflectParse } = require('./reflect.js');
 const FeedbackMemory = require('./feedbackmemory.js');   // THE COMMANDER'S TASTE: verdicts + corrections -> durable like/dislike memory
+const CorrectionCue = require('./correction-cue.js');   // a typed "you forgot X" / "that's wrong" is feedback on the last work, rated or not
 const TasteRef = require('./tasteref.js');   // DESIGN ANCHOR: the rated run's real files / palette / fonts / image args / method, captured on a verdict
 const Failreview = require('./failreview.js');   // failure-review aux pass: PURE lesson producer for FAILED runs (reflect.js mold)
 const LearningEligibility = require('./learning-eligibility.js');   // memory-truth-1027: the ONE rule for which runs may teach which learning pass
@@ -29925,6 +29926,13 @@ async function runOnceCore(o) {
   if (_learn['trusted-capture']) {
     await captureTrustedLearning({ agentId, runId, projectRoot: o.projectRoot || '', input: trustedLearningInput, learningEvidence, outcome: _learn.kind });
   }
+  // the same owner words, read as feedback on the session's previous finished work ("you forgot the footer"). Not behind
+  // the trusted-capture pass gate: a bare "that's wrong" is often not classed as a task, and it still corrects the last
+  // one. trustedLearningInput is the owner gate (null for a routine, a worker, a guest, a hand-off or a recovery); a run
+  // the Commander stopped says nothing about the earlier work.
+  if (trustedLearningInput && !internal && !signal.aborted) {
+    await captureChatCorrection({ agentId, runId, streamId: o.streamId || '', startedAt: runStartedAt, input: trustedLearningInput });
+  }
   /* W1.4 ONE COOLDOWN RESOLVER: the four learning passes ask learningPassDue (learning-cooldown.js policy) whether their
      window lets them spend. Feedback always gets through: a preference or correction cue in the Commander's OWN latest
      words (commanderWords: host-minted from the owner's own surfaces only, so a routine's or a worker's brief that says
@@ -35124,6 +35132,38 @@ async function recordFeedbackMemory(o) {
     failNote('feedback.memory', e);
     return { stored: false, reason: 'could not save' };
   }
+}
+
+/* A TYPED CORRECTION IS FEEDBACK (chat-corrections lane, Andrew 2026-11-30: "it's not just the thumbs, it's the feedback
+   text: hey u did this wrong, u forgot to do this"). Before this, plain criticism became taste only when it followed a
+   👍/👎 within the chat's 10-minute window; with no rating it reached later work only if the reflection model happened to
+   notice it. Now the Commander's own next message in the SAME session, when it reads as a correction of the work
+   (correction-cue.js correctionIn: it points back at the agent or its work, never a new brief that merely holds a
+   correction word), folds into the previous finished run's feedback record through the one feedback write path
+   (recordFeedbackMemory: the personalization pause, the redaction, the learning-window open and the crew-wide taste all
+   come with it). A run that was rated keeps its verdict; an unrated one is filed as CORRECTED, never as a rating it
+   did not get (no XP moves). Owner-only: `input` is the host-captured trusted directive (TrustedLearning.capture), so a
+   routine, a worker's brief, a channel guest or quoted material never reaches here.
+   o: { agentId, runId, streamId, startedAt, input } -> recordFeedbackMemory's answer, or null when nothing applies */
+const CHAT_CORRECTION_WINDOW_MS = 30 * 60 * 1000;   // a deliverable takes a while to review: the chat's rated window is 10 min
+async function captureChatCorrection(o) {
+  try {
+    const words = String((o && o.input && o.input.content) || '').trim();
+    if (!words || !o.streamId || !CorrectionCue.correctionIn(words) || TrustedLearning.quotedMaterial(words)) return null;
+    // the work being corrected: this agent's newest finished run in this session before this one
+    const prev = runStore.list(String(o.agentId || 'agent'), { streamId: String(o.streamId), limit: 4 }).find(r => r && r.runId !== o.runId);
+    if (!prev || prev.reason !== 'done' || prev.clarifying || prev.internal || prev.ownerDirective !== true || prev.delegatedBy || prev.stepTest || prev.taintedBy) return null;
+    const endedAt = Number(prev.endedAt) || Number(prev.ts) || 0;
+    const startedAt = Number(o.startedAt) || 0;
+    if (!endedAt || !startedAt || endedAt > startedAt || startedAt - endedAt > CHAT_CORRECTION_WINDOW_MS) return null;
+    let saved = null;
+    try { saved = saveStore.load('agent') || null; } catch (e) { failNote('feedback.chat-correction.save', e); }
+    const epoch = Math.max(1, Math.floor(Number(saved && saved.agent && saved.agent.createdAt) || 1));
+    const rating = growthRatings.get(prev.runId, epoch);
+    const out = await recordFeedbackMemory({ agentId: String(o.agentId || 'agent'), runId: prev.runId, verdict: rating ? rating.verdict : 'correction', words, directive: prev.deliveryPrompt || prev.title || '' });
+    console.log('[memory] chat correction run=' + o.runId + ' of=' + prev.runId + ' rated=' + (rating ? rating.verdict : 'no') + ' stored=' + !!(out && out.stored) + (out && out.reason ? ' reason=' + out.reason : ''));
+    return out;
+  } catch (e) { failNote('feedback.chat-correction', e); return null; }
 }
 
 // Owner statements survive research and short turns without an auxiliary model inferring their meaning.

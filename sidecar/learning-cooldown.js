@@ -44,6 +44,10 @@ const NONE_BACKOFF = Object.freeze([1, 1, 4, 10]);
 // an explicit preference or correction in the Commander's own words. Broad on purpose: a false hit costs one extra
 // attempt per pass, a miss loses feedback the next run should have learned from.
 const CUE = /\b(?:remember|always|never|from now on|from here on|going forward|next time|in (?:the )?future|prefer(?:s|red|ence|ences)?|don'?t|do not|stop \w+ing|instead of)\b/i;
+// plain criticism is a correction too (chat-corrections lane, Andrew 2026-11-30: "hey u did this wrong, u forgot to do
+// this"): none of the words above was in "you forgot the footer" or "that's wrong". Same broad posture. Whether such a
+// message is SAVED as taste is the narrow structural rule in correction-cue.js, never this list.
+const CORRECTION_CUE = /\b(?:wrong|incorrect|inaccurate|forgot|forgotten|forgetting|missed|missing|left out|leave out|ignored|should(?:n'?t| not)? have|not what i|isn'?t (?:right|correct|what)|redo|try again|do it again|start over|you didn'?t|you did not|you never)\b/i;
 // phrases that carry a cue word but give no instruction ("never mind", "I don't know why ...")
 const NOT_CUE = /\b(?:never ?mind|don'?t know|do not know)\b/gi;
 const CLASS_PART_CHARS = 80;   // per part of a failure class (stage / code are enumerated; this only bounds a stray one)
@@ -53,10 +57,11 @@ const FORGETS_KEPT = 256;      // forget orders kept (agents deleted or reset)
 
 const isKind = kind => KINDS.indexOf(kind) >= 0;
 
-// does the Commander's latest turn carry an explicit preference or correction cue?
+// does the Commander's latest turn carry an explicit preference or correction cue? A correction word ("wrong", "you
+// forgot", "missed", "should have": CORRECTION_CUE) counts as much as a preference word.
 function cueIn(text) {
   const t = String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'").replace(NOT_CUE, ' ');
-  return !!t.trim() && CUE.test(t);
+  return !!t.trim() && (CUE.test(t) || CORRECTION_CUE.test(t));
 }
 
 // a failed run's class: what kind of failure it was, never which run (stage and code are enumerated by loop.js)
@@ -162,4 +167,4 @@ function make(opts) {
   };
 }
 
-module.exports = { KINDS, NONE_BACKOFF, CUE, cueIn, failureClass, make };
+module.exports = { KINDS, NONE_BACKOFF, CUE, CORRECTION_CUE, cueIn, failureClass, make };
