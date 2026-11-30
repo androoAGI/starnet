@@ -8,7 +8,8 @@
  * stays flushed in every sheet and script, including the surfaces a tour cannot reach:
  *   1. no dashed or dotted edge anywhere (the UI law: inactive = opacity + a faint SOLID line);
  *   2. no colour pictograph in a UI string (it draws in full colour beside VT323);
- *   3. the small print the sweep measured stays at 14px or more.
+ *   3. the small print the sweep measured stays at 14px or more;
+ *   4. no chrome is typed in characters: the battle pass draws its boxes, meters, rules and lamps.
  */
 
 const fs = require('node:fs');
@@ -72,4 +73,21 @@ A.ok(sizeOf(read('frontend/css/pipglass.css'), 'body.glass-demo:not(.hud-mode) .
 const tutCss = read('frontend/css/tutorial.css');
 A.eq(['.tut-coach-who', '.tut-brief-foot'].filter(s => !(sizeOf(tutCss, s) >= 14)).join(' | '), '', 'the tutorial’s speaker line and the briefing’s foot read at 14px or more');
 
+
+// ---- 4. no chrome typed in characters: the battle pass -------------------------------------------------------
+// It drew a boxed tier, [###...] bars, rules of dashes and a flame of brackets in ASCII. Each is an element the sheet draws now.
+const sui = read('frontend/app/stationui.js');
+const pass = sui.slice(sui.indexOf('function bpRule('), sui.indexOf("+ '</section>';", sui.indexOf('function passHtml()')));
+A.ok(pass.length > 2000 && pass.includes('function passHtml()'), 'the scan reads the pass’s own builder (' + pass.length + ' chars)');
+A.ok(!/<pre/.test(pass), 'the pass holds no <pre> drawing');
+A.ok(!/BattlePass\.bar\(/.test(pass) && !/\.repeat\(/.test(pass), 'no bar or rule is typed out of repeated characters');
+A.ok(!/\[ CLAIM \]|\[ OFFLINE \]|\[x\]|\[#\]|\[ \]|\^ YOU ARE HERE|\+ FRAME:|'=='|'>>'|'--'/.test(pass), 'no bracket key, tick box, pointer or link is typed in characters');
+A.ok(pass.includes("function bpMeter(pct, cls)") && pass.includes('<span class="bp-meter \' + cls + \'" aria-hidden="true"><i style="width:\' + w + \'%"></i></span>'), 'a meter is a track with a fill sized from the real percentage');
+A.ok(pass.includes('<div class="bp-tier" aria-hidden="true"><span>TIER</span><b>\' + pad(m.tier) + \'</b></div>') && pass.includes('<i class="bp-rule-line"></i>') && pass.includes('<span class="bp-flame" aria-hidden="true"></span>') && pass.includes('<b class="bp-cell"></b>') && pass.includes('<span class="bp-check" aria-hidden="true"></span>'),
+  'the tier badge, the rules, the streak lamp, the week cells and the challenge ticks are drawn parts');
+A.ok(pass.includes('<button class="consent-btn bp-claim" data-tier="\' + t.tier + \'">CLAIM</button>'), 'CLAIM is a station key');
+const qCss = read('frontend/css/quests.css');
+A.ok(!/\.quests-win \.bp pre/.test(qCss) && /\.quests-win \.bp-meter > i \{/.test(qCss) && /\.quests-win \.bp-rule-line \{[^}]*border-top: 1px solid/.test(qCss), 'and the sheet draws them: a meter fill, a ruled line');
+A.eq(['hull', 'starline', 'deep-field', 'double'].filter(f => !new RegExp('\\.bp-frame-' + f + ' \\.bp-rule-line \\{').test(qCss)).join(' | '), '', 'every frame a tier can earn still changes the pass’s rules: the reward stays visible');
+A.eq((qCss.match(/\.quests-win \.bp[\w-]*[^{]*\{[^}]*font-size:\s*(?:[0-9]|1[0-3])(?:\.\d+)?px/g) || []).join(' | '), '', 'and nothing in the pass reads under 14px');
 A.report('ui-old-look');

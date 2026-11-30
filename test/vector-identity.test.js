@@ -922,8 +922,8 @@ A.ok(/flex-wrap: wrap;/.test(trackRule) && !/overflow|scrollbar/.test(trackRule)
   'the tier track wraps in a narrow window and never scrolls sideways: no tier sits off the edge behind a scrollbar');
 A.ok(questCss.includes('.quests-win .bp-node { flex: 1 1 80px;') && questCss.includes('.quests-win .bp-node :is(.bp-here, .bp-node-frame, .bp-need, .bp-got, .bp-claim) { white-space: nowrap; }'),
   'the tiers share the line in equal parts (never under 80px) and a tier’s one-line labels stay one line');
-A.ok(suiJs.includes("'<ol class=\"bp-track\">' + nodes + '</ol>'") && suiJs.includes("const box = '.------.\\n| T ' + pad(t.tier) + ' |\\n\\'------\\'';"),
-  'and the pass keeps its drawn track: the same boxes and links, only laid out so all of them show');
+A.ok(suiJs.includes("'<ol class=\"bp-track\">' + nodes + '</ol>'") && suiJs.includes("<span class=\"bp-box\" aria-hidden=\"true\">T ' + pad(t.tier) + '</span>'"),
+  'and the pass keeps its track: the same tiers and links, each tier a drawn tile (no box typed in characters), laid out so all of them show');
 const sysFn = suiJs.slice(suiJs.indexOf('function systemsHtml()'), suiJs.indexOf('function refreshSystems()'));
 A.ok(sysFn.includes("'<details class=\"q-systems q-progress-section\" id=\"q-systems\"' + (openNow ? ' open' : '') + '><summary><span>Station systems</span><span class=\"q-section-note\">'")
   && sysFn.includes("+ s.online + ' OF ' + s.total + ' ONLINE</span></summary><div class=\"q-section-body\">'"),
@@ -947,7 +947,7 @@ A.eq([...new Set(cssX.match(/(?<![a-z-])content:[^;]*;/g) || [])].sort().join(' 
 A.eq([...new Set(cssX.match(/(?<![a-z-])position:[^;]*;/g) || [])].join(' '), 'position: static;', 'nothing is lifted out of the flow');
 A.ok(!/font-family|z-index|animation|transition|(?<![a-z-])float:/.test(cssX), 'the format changes no face and adds no motion or stacking');
 A.ok(!/\.cmsg|#chat-log|#chat-panel|\.dg-line|presence|\.nudge|\.consent/.test(cssX), 'the format names nothing inside the conversation');
-A.ok(!/\.q-pass|\.bp-|battle/.test(cssX), 'the battle pass keeps its drawn reward track');
+A.ok(!/\.q-pass|\.bp-|battle/.test(cssX), 'the format leaves the battle pass to its own rules (quests.css draws it, section 40 gives it the device’s materials)');
 A.ok(!/[;{\s]filter:\s/.test(cssX) && !/#stage-wrap/.test(cssX) && !/\[class/.test(cssX), 'the format declares no filter, styles nothing under #stage-wrap and adds no [class] selector');
 A.ok(!/@/.test(cssX), 'the format has no at-rule');
 A.ok(!/url\(/.test(cssX) && !/repeating-/.test(cssX) && !/background-size/.test(cssX), 'a screen stays plain: the format draws no crest, trace, scan line or grid');
@@ -1381,7 +1381,7 @@ A.ok(/title\.textContent = 'RESUME ' \+ nm/.test(appRet) && /banner\.innerHTML =
 // for every painted piece on every window, tab, fold, menu, pop-up, full screen and HUD view, which sheet wins its fill, edge and
 // shadow. The pieces an older sheet still painted take the device's materials here ----
 const selsFlush = selsOf(cssFlush);
-const FLUSHED = ['#screen-game #left .proj-add', '#screen-game #terms .term:not(.pw) .q-setup-done', '#screen-connect .ov-advanced'];
+const FLUSHED = ['#screen-game #left .proj-add', '#screen-game #terms .term:not(.pw) .bp', '#screen-game #terms .term:not(.pw) .q-setup-done', '#screen-connect .ov-advanced'];
 A.ok(selsFlush.length >= 20, 'the flush is its own section (' + selsFlush.length + ' selectors)');
 A.eq(selsFlush.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsFlush.filter(x => !FLUSHED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
@@ -1405,4 +1405,10 @@ const appFlush = read('frontend/app/app.js'), suiFlush = read('frontend/app/stat
 A.ok(appFlush.includes("li.className = 'proj-add'") && appFlush.includes('<div class="proj-add-row">') && appFlush.includes('<button class="proj-add-go">ADD</button>') && appFlush.includes('class="proj-add-cancel"') && appFlush.includes("hint.classList.toggle('err', !!isErr)")
   && suiFlush.includes('<details class="q-setup-done"><summary>') && read('frontend/index.html').includes('<details class="ov-advanced"'),
   'each piece is still written by its module under the names the look styles');
+// the battle pass in the device's materials (section 40): the tier badge, the tier tiles and the meters are wells
+A.ok(/\.bp :is\(\.bp-tier, \.bp-box, \.bp-meter\) \{[^}]*var\(--vx-well\)[^}]*var\(--vx-well-shadow\)/.test(cssFlush), 'the pass’s tier badge, tier tiles and meters are wells');
+A.ok(/\.bp :is\(\.bp-now, \.bp-claimable\) \.bp-box \{[^}]*0 0 0 1px var\(--gold\)/.test(cssFlush) && /\.bp \.bp-done \.bp-box \{[^}]*rgba\(var\(--ph-rgb\), \.55\)/.test(cssFlush),
+  'a tier keeps its state on the tile: gold where you are or what you can claim, the hue when done');
+A.ok(/\.bp \.bp-meter > i \{[^}]*linear-gradient\(90deg, var\(--ph\), var\(--vx-core\)\)/.test(cssFlush) && /\.bp \.bp-chal\.done \.bp-meter > i \{[^}]*var\(--gold\)/.test(cssFlush),
+  'a meter is a lit fill in its well, gold once the challenge is done');
 A.report('vector-identity');
