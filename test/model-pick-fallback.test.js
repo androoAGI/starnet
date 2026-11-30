@@ -98,6 +98,11 @@ function drive(label, dialog) {
   const d = dialogOn({ show: NATIVE.show, close: NATIVE.close });
   drive('M2 no showModal', d);
   A.eq(d.calls, ['show', 'close', 'show', 'close'], 'M2: the picker opens non-modally through show()');
+  const s2 = station(dialogOn({ show: NATIVE.show, close: NATIVE.close }));
+  s2.el('ov-model-open').onclick();
+  A.ok(s2.el('ov-model-dialog').classList.contains('ov-dialog-fallback'), 'M2: an open non-modal picker wears the fallback class (lifted over the setup screen)');
+  s2.el('ov-model-cancel').onclick();
+  A.ok(!s2.el('ov-model-dialog').classList.contains('ov-dialog-fallback'), 'M2: and sheds it on close');
 }
 // M3 no <dialog> at all (Safari before 15.4)
 {
