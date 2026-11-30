@@ -6474,11 +6474,14 @@ const App = (() => {
       const candidateHtml = candidates.map(row => {
         const when = row && row.updatedAt ? new Date(row.updatedAt).toLocaleString() : 'time unavailable';
         const size = row && row.bytes ? Math.max(1, Math.ceil(row.bytes / 1024)) + ' KB' : 'size unavailable';
+        // the preview that tells two stations apart (fix plan 0.15.5 §1.5): its crew (when a roster was readable) and its id
+        const crew = row && Number.isInteger(row.crewCount) ? 'crew ' + row.crewCount + ' · ' : '';
+        const sid = row && row.stationId ? 'id ' + String(row.stationId).slice(0, 24) + ' · ' : '';
         const on = !!(row && row.id === selected);
         return '<button class="lineage-candidate' + (on ? ' on' : '') + '" data-candidate-id="' + U.esc(row && row.id || '') + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (row && row.recoverable ? '' : ' disabled') + '>' +
           '<b>' + U.esc(row && row.stationName || 'Prior station') + '</b>' +
           '<span>' + U.esc(row && row.displayRoot || 'local StarNet storage') + '</span>' +
-          '<small>' + U.esc(row && row.recoverable ? when + ' · ' + size : row && row.reason || 'unreadable save') + '</small></button>';
+          '<small>' + U.esc(row && row.recoverable ? crew + sid + when + ' · ' + size : row && row.reason || 'unreadable save') + '</small></button>';
       }).join('');
       box.innerHTML = evidenceHtml + (candidateHtml ? '<div class="lineage-candidates" aria-label="Recoverable stations">' + candidateHtml + '</div>' : '');
     }
@@ -6489,7 +6492,8 @@ const App = (() => {
       if (!recover) return;
       recover.hidden = validCandidates.length === 0;
       recover.disabled = !selected;
-      recover.textContent = validCandidates.length === 1 ? '⟳ RECOVER AUTOMATICALLY' : '⟳ RECOVER SELECTED STATION';
+      // an explicit-only candidate (an MSIX package copy) is never the automatic one: the Commander picks it, and the label says so
+      recover.textContent = validCandidates.length === 1 && recovery.automaticCandidateId ? '⟳ RECOVER AUTOMATICALLY' : '⟳ RECOVER SELECTED STATION';
     };
     if (box) Array.from(box.querySelectorAll('.lineage-candidate')).forEach(btn => {
       btn.onclick = () => {
