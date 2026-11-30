@@ -7158,6 +7158,72 @@
           }
         }
       }
+    },
+    "brass_floorlamp": {
+      "label": "BRASS FLOOR LAMP",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "brass_floorlamp",
+          "r": 0,
+          "image": "brass_floorlamp.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3,
+            "y": -13,
+            "width": 14,
+            "height": 25
+          }
+        }
+      }
+    },
+    "garden_bench_w": {
+      "label": "GARDEN BENCH (WEST)",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "garden_bench_w",
+          "r": 0,
+          "image": "garden_bench_w.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.4,
+            "width": 12,
+            "height": 38.4
+          }
+        }
+      }
+    },
+    "garden_bench_e": {
+      "label": "GARDEN BENCH (EAST)",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "garden_bench_e",
+          "r": 0,
+          "image": "garden_bench_e.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.4,
+            "width": 12,
+            "height": 38.4
+          }
+        }
+      }
     }
   }
 }

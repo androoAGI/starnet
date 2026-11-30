@@ -1,6 +1,6 @@
 {
   "status": "candidate; visual owner acceptance separate",
-  "totalProps": 299,
+  "totalProps": 302,
   "revisedViewCount": 178,
   "revisedProps": [
     "airlock",
@@ -180,6 +180,7 @@
     "boardroom_rug",
     "boardroom_table",
     "book_cubby",
+    "brass_floorlamp",
     "brassica_bed",
     "briefing_screen",
     "cable_reel",
@@ -226,6 +227,8 @@
     "freight_pallet",
     "galley",
     "garden_bench",
+    "garden_bench_e",
+    "garden_bench_w",
     "gas_cylinders",
     "generator",
     "grand_jukebox",

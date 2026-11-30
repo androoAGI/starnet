@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 300,
-  "supportedViews": 417,
+  "catalogTypes": 303,
+  "supportedViews": 420,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "c3ced835a3b0f151ec0fe60bd217714868ad6838e539f54c5b6f74e1fe47df3f",
+  "sourceSha256": "e463361dff4238726d8796d54b940215395c43a23977a84d0cb34c14e07fe90c",
   "categories": [
     {
       "id": "workstation",
@@ -12147,6 +12147,93 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": true,
       "image": "boardroom_rug.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "brass_floorlamp:s",
+      "id": "brass_floorlamp",
+      "face": "s",
+      "r": 0,
+      "label": "BRASS FLOOR LAMP",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 3,
+        "y": -13,
+        "width": 14,
+        "height": 25
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "brass_floorlamp.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "garden_bench_w:s",
+      "id": "garden_bench_w",
+      "face": "s",
+      "r": 0,
+      "label": "GARDEN BENCH (WEST)",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -14.4,
+        "width": 12,
+        "height": 38.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "garden_bench_w.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "garden_bench_e:s",
+      "id": "garden_bench_e",
+      "face": "s",
+      "r": 0,
+      "label": "GARDEN BENCH (EAST)",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -14.4,
+        "width": 12,
+        "height": 38.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "garden_bench_e.png",
       "surface": false,
       "animated": false
     }

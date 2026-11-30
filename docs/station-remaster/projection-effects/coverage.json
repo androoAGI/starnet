@@ -1,10 +1,10 @@
 {
   "version": 1,
   "coordinateSpace": "full-export-normalized",
-  "catalogTypes": 299,
-  "views": 323,
+  "catalogTypes": 302,
+  "views": 326,
   "effectTypes": 88,
-  "quietTypes": 211,
+  "quietTypes": 214,
   "records": [
     {
       "id": "industrial_locker",
@@ -2591,7 +2591,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10901",
+        "frontend/app/propsprites.js:10906",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2659,7 +2659,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10902",
+        "frontend/app/propsprites.js:10907",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2710,7 +2710,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10903",
+        "frontend/app/propsprites.js:10908",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2733,7 +2733,7 @@
       "sha256": "911d1ba2e047c25ccbd52c112c337691c048fdbd868a629a592cff03c0f46651",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10904",
+        "frontend/app/propsprites.js:10909",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10361,6 +10361,60 @@
       "regions": [],
       "evidence": [
         "frontend/app/propsprites.js:10881",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "brass_floorlamp",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/brass_floorlamp.png",
+      "sourceWidth": 140,
+      "sourceHeight": 250,
+      "sha256": "f2403c96917da30080b837d18dc4ac78a32c091f4390233a77c7e29a094bd1b9",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10883",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "garden_bench_w",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/garden_bench_w.png",
+      "sourceWidth": 120,
+      "sourceHeight": 384,
+      "sha256": "c823a3f074ad39280a40afaced2244a16bc58159d83bdc701784743cc626c4ba",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10885",
+        "frontend/app/propsprites.js:11296",
+        "frontend/app/propremaster.js:285"
+      ],
+      "frameBounds": null
+    },
+    {
+      "id": "garden_bench_e",
+      "view": "s",
+      "classification": "none",
+      "reason": "Catalogue addition (2026-11-24): painted furniture, storage, floor hardware or stencil. A screen among them is a painted readout with no live state behind it; no invented activity, light or motion.",
+      "inCurrentDemo": true,
+      "image": "frontend/assets/industrial/projection-correction/garden_bench_e.png",
+      "sourceWidth": 120,
+      "sourceHeight": 384,
+      "sha256": "be5989334f3c827bf7271f1b27fc052ffc5d6b38a9c6bfb5162344fd146df655",
+      "regions": [],
+      "evidence": [
+        "frontend/app/propsprites.js:10886",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],

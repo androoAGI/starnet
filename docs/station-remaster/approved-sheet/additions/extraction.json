@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 139,
+  "count": 142,
   "method": "Catalogue additions, one authored image each. Same alpha core threshold180 and Euclidean radius3 as the approved sheet extraction. All original RGB and retained alpha preserved; only detached translucent background alpha removed. Tight crop; no resizing, repainting or recoloring.",
   "sourcesPreserved": true,
   "records": [
@@ -6533,6 +6533,147 @@
         "zero": 709,
         "partial": 5608,
         "opaque255": 580843,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "brass_floorlamp",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/brass_floorlamp.png",
+      "sourceSha256": "047a4b68f657a94c52e701c1c9d4ecbfd61e589626f78f2cf08eacc2c53ddc9a",
+      "output": "frontend/assets/industrial/approved-sheet/brass_floorlamp.png",
+      "outputSha256": "f2403c96917da30080b837d18dc4ac78a32c091f4390233a77c7e29a094bd1b9",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 152,
+        "height": 262
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 140,
+        "height": 250
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 140,
+        "height": 250
+      },
+      "width": 140,
+      "height": 250,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 140,
+        "height": 250
+      },
+      "retainedPixels": 7642,
+      "alphaResidueRemoved": 157,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 27358,
+        "partial": 7033,
+        "opaque255": 609,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "garden_bench_w",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/garden_bench_w.png",
+      "sourceSha256": "be4dbf9f1dcaf6505d3e32e142ea4645c21698a786cc58078d3dae9e1e593142",
+      "output": "frontend/assets/industrial/approved-sheet/garden_bench_w.png",
+      "outputSha256": "c823a3f074ad39280a40afaced2244a16bc58159d83bdc701784743cc626c4ba",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 396
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 384
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 384
+      },
+      "width": 120,
+      "height": 384,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 384
+      },
+      "retainedPixels": 44260,
+      "alphaResidueRemoved": 125,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 1820,
+        "partial": 43238,
+        "opaque255": 1022,
+        "maxAlpha": 255
+      },
+      "liveVerified": false
+    },
+    {
+      "id": "garden_bench_e",
+      "source": "docs/station-remaster/approved-sheet/additions/sources/garden_bench_e.png",
+      "sourceSha256": "7ea45c260a65dba3997fc92977074f824fb2e70b818e1840676be02bf257de8e",
+      "output": "frontend/assets/industrial/approved-sheet/garden_bench_e.png",
+      "outputSha256": "be5989334f3c827bf7271f1b27fc052ffc5d6b38a9c6bfb5162344fd146df655",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "width": 132,
+        "height": 396
+      },
+      "cropInCell": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 384
+      },
+      "sourceCrop": {
+        "left": 6,
+        "top": 6,
+        "width": 120,
+        "height": 384
+      },
+      "width": 120,
+      "height": 384,
+      "alphaBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 384
+      },
+      "retainedPixels": 44260,
+      "alphaResidueRemoved": 125,
+      "coreThreshold": 180,
+      "edgeRadius": 3,
+      "opaqueCellEdgePixels": 0,
+      "rgbChanges": 0,
+      "retainedAlphaChanges": 0,
+      "alpha": {
+        "zero": 1820,
+        "partial": 43238,
+        "opaque255": 1022,
         "maxAlpha": 255
       },
       "liveVerified": false

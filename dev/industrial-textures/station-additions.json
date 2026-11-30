@@ -140,6 +140,9 @@
     { "id": "pinball_planet", "label": "PLANET PINBALL", "family": "lounge", "w": 1, "h": 1, "width": 12, "x": 0, "base": 12 },
     { "id": "grand_jukebox", "label": "GRAND JUKEBOX", "family": "lounge", "w": 1, "h": 1, "width": 14, "x": -1, "base": 12 },
     { "id": "billiard_rug", "label": "BILLIARD RUG", "family": "lounge", "w": 9, "h": 5, "width": 108, "x": 0, "base": 60, "flat": true },
-    { "id": "boardroom_rug", "label": "BOARDROOM RUG", "family": "decor", "w": 7, "h": 7, "width": 84, "x": 0, "base": 84, "flat": true }
+    { "id": "boardroom_rug", "label": "BOARDROOM RUG", "family": "decor", "w": 7, "h": 7, "width": 84, "x": 0, "base": 84, "flat": true },
+    { "id": "brass_floorlamp", "label": "BRASS FLOOR LAMP", "family": "decor", "w": 1, "h": 1, "width": 14, "x": 3, "base": 12 },
+    { "id": "garden_bench_w", "label": "GARDEN BENCH (WEST)", "family": "decor", "w": 1, "h": 2, "width": 12, "x": 0, "base": 24 },
+    { "id": "garden_bench_e", "label": "GARDEN BENCH (EAST)", "family": "decor", "w": 1, "h": 2, "width": 12, "x": 0, "base": 24 }
   ]
 }

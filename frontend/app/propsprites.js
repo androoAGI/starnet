@@ -10879,6 +10879,11 @@ const PropSprites = (() => {
   F.grand_jukebox = additionBody(18);
   F.billiard_rug = additionPlate;
   F.boardroom_rug = additionPlate;
+  /* from the target library (2026-11-30): the brass arc floor lamp that lights the reading corners warm */
+  F.brass_floorlamp = additionBody(22);
+  /* from the target garden (2026-11-30): the benches either side of the citrus tree, turned side-on */
+  F.garden_bench_w = additionBody(14);
+  F.garden_bench_e = additionBody(14);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11331,6 +11336,11 @@ const PropSprites = (() => {
     { id: "grand_jukebox", label: "GRAND JUKEBOX", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "billiard_rug", label: "BILLIARD RUG", cat: "lounge", tier: "cosmetic", w: 9, h: 5, animated: false, blocks: false, flat: true },
     { id: "boardroom_rug", label: "BOARDROOM RUG", cat: "decor", tier: "cosmetic", w: 7, h: 7, animated: false, blocks: false, flat: true },
+    /* from the target library (2026-11-30): the brass arc floor lamp that lights the reading corners warm */
+    { id: "brass_floorlamp", label: "BRASS FLOOR LAMP", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false },
+    /* from the target garden (2026-11-30): the benches either side of the citrus tree, turned side-on */
+    { id: "garden_bench_w", label: "GARDEN BENCH (WEST)", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "garden_bench_e", label: "GARDEN BENCH (EAST)", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
@@ -12129,7 +12139,7 @@ const PropSprites = (() => {
     gigs_thumbwall: { c: [255, 150, 200], r: 20, a: 0.08, m: 'screen', y: 0.35 }, pub_mailpod: { c: AMBER_RGB, r: 16, a: 0.06, m: 'steady', y: 0.4 },
     treasury_token_furnace: { c: [255, 130, 50], r: 26, a: 0.16, m: 'fire', y: 0.45 }, goldcrate: { c: [255, 214, 120], r: 14, a: 0.06, m: 'steady', y: 0.4 },
     gigs_servercart: { c: [120, 255, 180], r: 14, a: 0.08, m: 'screen', y: 0.4 }, bridge_relaystack: { c: [120, 200, 255], r: 20, a: 0.10, m: 'screen', y: 0.3 },
-    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, wall_sconce: { c: WARM_RGB, r: 30, a: 0.20, m: 'steady', y: 0.5 },
+    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, wall_sconce: { c: WARM_RGB, r: 30, a: 0.20, m: 'steady', y: 0.5 }, brass_floorlamp: { c: [255, 200, 130], r: 36, a: 0.26, m: 'steady', y: 0.2 },
     deck_light: { c: AMBER_RGB, r: 16, a: 0.16, m: 'steady', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
   };
   /* the light a placed prop emits THIS frame, or null. `work` is the same lit flag `draw` receives. The
