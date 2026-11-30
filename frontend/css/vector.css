@@ -1911,6 +1911,22 @@ html body.vx:not(.hud-mode) #screen-game :is(.crew-resizer, .col-resizer) {
     linear-gradient(90deg, #050608, #2a3038 18%, #0b0e11 50%, #2a3038 82%, #050608) center / 9px 100% no-repeat;
   filter: drop-shadow(0 0 4px rgba(var(--ph-rgb), .35)) brightness(calc(1 - var(--vx-dim, 0) * .7));
 }
+/* the CREW / SESSIONS seam's grip (Andrew 11-30: "meant for the older version of starnet, and it doesnt really fit"): the
+   2px phosphor bar of app.css sat 4px BELOW the seam, on the SESSIONS | PROJECTS seat's chrome rim. It is now a short run of
+   the same conduit the column seams are made of (dark tube, lit core, specular line, chrome rim), lying across the gap
+   between the last crew card and the seat. Still invisible until hovered or dragged; only the drawing changed */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game .row-resizer::after {
+  top: -4px; width: 64px; height: 5px; margin-left: -32px; border-radius: 999px;
+  background:
+    linear-gradient(180deg, transparent 1px, rgba(255, 255, 255, .45) 1.5px, transparent 2.5px),
+    linear-gradient(90deg, rgba(var(--ph-rgb), 0) 0, rgba(var(--ph-rgb), .8) 20%, color-mix(in srgb, var(--vx-core) 55%, #fff) 50%, rgba(var(--ph-rgb), .8) 80%, rgba(var(--ph-rgb), 0)) center / 100% 2px no-repeat,
+    linear-gradient(180deg, #050608, #2a3038 22%, #0b0e11 55%, #2a3038 82%, #050608);
+  box-shadow: 0 0 0 1px #050608, 0 0 0 2px rgba(201, 208, 216, .55);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game .row-resizer:hover::after,
+html body.vx.row-resizing:not(.hud-mode):not(.vx-b) #screen-game .row-resizer::after {
+  box-shadow: 0 0 0 1px #050608, 0 0 0 2px rgba(201, 208, 216, .55), 0 0 7px 1px rgba(var(--ph-rgb), .45);
+}
 /* the command line: the prompt mark sits on the text's line */
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline { align-items: center; min-height: 0; }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline .prompt { height: auto; align-self: center; }
