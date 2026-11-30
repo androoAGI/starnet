@@ -83,7 +83,7 @@ async function commandStep(step, loop) {
 }
 
 function checkRefBaseline(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_PHASE4_REF_BASELINE.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_PHASE4_REF_BASELINE.md');
   const text = readText(file);
   const required = ['real paid model call', 'task loop', 'file deliverables', 'shell', 'restart', 'spend', 'cancellation'];
   const missing = required.filter(term => text.toLowerCase().indexOf(term) < 0);

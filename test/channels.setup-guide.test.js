@@ -1,6 +1,6 @@
 /* node test/channels.setup-guide.test.js — the CHANNELS setup guide must be VISIBLE on a cold card.
 
-   The defect this locks (F7 of docs/CONNECTOR_UX_PLAN.md): every platform card rendered its SETUP GUIDE
+   The defect this locks (F7 of docs/archive/2026-07/CONNECTOR_UX_PLAN.md): every platform card rendered its SETUP GUIDE
    as a collapsed <details>, so a first-time Commander saw only "BOT TOKEN — FROM @BOTFATHER" and an empty
    input. The steps that tell you where the token comes from existed and were good — they were folded away
    at exactly the moment they were needed, which is the whole reason people report "I didn't know I had to

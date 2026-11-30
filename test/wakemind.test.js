@@ -127,7 +127,7 @@ const src = require('fs').readFileSync(require('path').join(__dirname, '../front
   .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is deterministic (no clock/randomness)');
 
-/* ========== V3 interview builders (docs/ONBOARDING_V3_PLAN.md §3-4) ========== */
+/* ========== V3 interview builders (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §3-4) ========== */
 
 /* ---------- BELIEF lines: validated, capped, never mis-filed ---------- */
 {

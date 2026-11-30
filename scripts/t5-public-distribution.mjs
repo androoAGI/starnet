@@ -119,7 +119,7 @@ function readGate(label) {
   return { file, status: readJson(file) };
 }
 function checkPlan(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_T5_PUBLIC_DISTRIBUTION.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_T5_PUBLIC_DISTRIBUTION.md');
   const text = readText(file).toLowerCase();
   const required = [PROOF_SCHEMA, 'publicdistributionready=true', 'authenticode', 'latest.json', 'single stable public channel', 'smartscreen'];
   const missing = required.filter(term => text.indexOf(term.toLowerCase()) < 0);

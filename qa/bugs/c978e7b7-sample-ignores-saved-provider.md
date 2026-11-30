@@ -28,7 +28,7 @@ Save a managed entry dock and custom BYOK second dock without an environment def
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/routing.sample-provider.e2e.test.js; source fix e33914cb2
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/routing.sample-provider.e2e.test.js; source fix e33914cb2
 
 ## Verdict
 

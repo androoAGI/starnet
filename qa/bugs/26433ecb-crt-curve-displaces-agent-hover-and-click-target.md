@@ -32,11 +32,11 @@ Source anchor: test/world-agent-click.test.js. Live seeded Chromium at port 8962
 
 ## Verdict
 
-Source fixed in f8b60bef0. Live before/after evidence: qa/curve-pointer-0912.md. Installer and owner recovery remain unverified.
+Source fixed in f8b60bef0. Live before/after evidence: qa/archive/curve-pointer-0912.md. Installer and owner recovery remain unverified.
 
 ## Regression
 
-Live center passed while four edge positions missed before repair; all five passed afterward. Registered test/world-agent-click.test.js passes 40 assertions. Visible in-app browser click opened the correct dossier at the right side of the canvas. See qa/curve-pointer-0912.md.
+Live center passed while four edge positions missed before repair; all five passed afterward. Registered test/world-agent-click.test.js passes 40 assertions. Visible in-app browser click opened the correct dossier at the right side of the canvas. See qa/archive/curve-pointer-0912.md.
 
 
 

@@ -9,7 +9,7 @@ found: 2026-09-10
 lane: hermes-stress-0910
 fix: 61eeac2b40c9fd0e2e0a5d2b342f44de74119078
 origin: audit
-report: docs/HERMES_STRESS_AUDIT_2026-09-10.md
+report: docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md
 ---
 
 # Result contracts reject useful constraints and API JSON formats are ignored
@@ -20,7 +20,7 @@ Useful JSON constraints are refused and API response_format is silently ignored.
 
 ## Repro
 
-Run test/result-contract.test.js. Original reproducer and input are in docs/HERMES_STRESS_AUDIT_2026-09-10.md and qa/audits/hermes-stress-2026-09-10/.
+Run test/result-contract.test.js. Original reproducer and input are in docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md and qa/audits/hermes-stress-2026-09-10/.
 
 ## Evidence
 

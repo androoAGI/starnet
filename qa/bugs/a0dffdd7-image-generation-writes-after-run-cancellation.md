@@ -35,4 +35,4 @@ Reconciled 2026-10-27 (reliability wave 1, quick win 37): the recommendation abo
 
 test/managed-image.e2e.test.js releases a held provider response only after cancellation acknowledgement and asserts no output or deliverable. test/image.test.js covers pre-cancel, ignored upstream abort, download cancellation and abort during staged write; old output stays intact and staging is removed. Received billed usage remains recorded even when publication is cancelled.
 
-Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.
+Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.

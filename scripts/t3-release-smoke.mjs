@@ -107,7 +107,7 @@ function hasAnyTool(toolCalls, names) {
   return names.some(name => hasTool(toolCalls, name));
 }
 function checkPlan(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_T3_RELEASE_SMOKE.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_T3_RELEASE_SMOKE.md');
   const text = readText(file).toLowerCase();
   const required = ['installed-app', 'release smoke', 'starnet.t3-installed-workload-proof.v1', 'dev-server proof does not count', 'timeout'];
   const missing = required.filter(term => text.indexOf(term) < 0);

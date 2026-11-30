@@ -28,7 +28,7 @@ Load managed model catalog entries using supported id/name variants, select tier
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/tier-model-catalog.test.js; source fix e33914cb2
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/tier-model-catalog.test.js; source fix e33914cb2
 
 ## Verdict
 

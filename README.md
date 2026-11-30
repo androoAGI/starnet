@@ -12,7 +12,7 @@
 [Download](https://github.com/androoAGI/starnet-releases/releases/latest) ·
 [Install guide](INSTALL.md) ·
 [Run from source](#run-from-source) ·
-[Docs](docs/INDEX.md) ·
+[Docs](docs/README.md) ·
 [Contributing](CONTRIBUTING.md)
 
 <img src=".github/media/station-iso.png" alt="The StarNet station — rooms, crew, and workstations rendered from live harness state" width="540">
@@ -166,8 +166,8 @@ The frontend consumes real sidecar events over localhost HTTP/NDJSON and SSE. Se
 to the local authority:
 **Secrets are held by the sidecar / OS keychain, never in the frontend**.
 
-Start with [docs/INDEX.md](docs/INDEX.md) for the living documentation. Older planning
-documents remain in the repository as design history and are labeled accordingly.
+Start with [docs/README.md](docs/README.md), the map of the living documentation. Finished plans,
+handoffs and audits are kept as design history in `docs/archive/`.
 
 ## Testing
 

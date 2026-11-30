@@ -1,5 +1,5 @@
 /* sidecar/mint-ledger.js — the PURE dedup gate + per-agent mint ledger for agent-initiated creations
-   (W6 "mint ledger", docs/AWAY_WORKSHOP_PLAN.md). This is the same disease the memory-question overhaul
+   (W6 "mint ledger", docs/archive/2026-07/AWAY_WORKSHOP_PLAN.md). This is the same disease the memory-question overhaul
    cured for memory proposals: an unattended agent minted TWO near-identical "ULTRON daily operating loop"
    routines because the create choke points deduped only on job UUID, never on NAME. The reference
    implementations this reuses (never reinvents) are the declined ledger in memory-store.js:76-87 and the

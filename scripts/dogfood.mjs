@@ -224,7 +224,7 @@ async function main() {
       required: true,
       skip: true,
       blocked: true,
-      reason: 'Needs an attended browser/desktop session with screenshots, run ids, transcript ids, artifact paths, and ledger rows from docs/STARNET_DOGFOOD_TASK_PACK.md.',
+      reason: 'Needs an attended browser/desktop session with screenshots, run ids, transcript ids, artifact paths, and ledger rows from docs/archive/2026-07/STARNET_DOGFOOD_TASK_PACK.md.',
       class: 'attended-proof'
     },
     {

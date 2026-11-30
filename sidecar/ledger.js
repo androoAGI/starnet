@@ -229,7 +229,7 @@
        (insights.js honors it) while /api/budget's spentToday + lifetime and the budget governor's day and
        global pools counted the full figure — and that phantom spend then BLOCKED a later real BYOK run with
        reason 'budget' and a CAP HIT note naming money nobody spent. The contract was already written down
-       in docs/STARNET_REF_REPLACEMENT_LOOPS.md: exclude unmetered rows from metered USD aggregates while
+       in docs/archive/2026-07/STARNET_REF_REPLACEMENT_LOOPS.md: exclude unmetered rows from metered USD aggregates while
        still counting runs and tokens. count()/all() are deliberately untouched — the run HAPPENED. A row that names its
        payer (billingClass) is read by that payer's POLICY row; makeEntry keeps its unmetered flag in step with it. */
     function metered(r) { return (r && knownClass(r.billingClass)) ? BillingClass.POLICY[r.billingClass].ledgerMetered : !(r && r.unmetered); }

@@ -28,7 +28,7 @@ Receive a Gemini function call carrying an opaque thoughtSignature, execute the 
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider.gemini.test.js; source fix fe30cc1b4
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider.gemini.test.js; source fix fe30cc1b4
 
 ## Verdict
 

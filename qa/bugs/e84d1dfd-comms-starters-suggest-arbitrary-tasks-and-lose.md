@@ -36,7 +36,7 @@ Owner screenshot 2026-09-06. Source baseline 94028fa48 in frontend/app/starters.
 Source repaired in 33d995fed. Installed desktop and reporter recovery remain unverified.
 
 ## Regression
-Baseline selected the first catalog recipe, offered morning recipes without prior use, and sent only a session title into a new conversation. test/starters.test.js now executes the selector and production DOM/click functions: 37 assertions pass for activity ordering, age filtering, archive/busy/shipped exclusion, actual session context, same-agent filtering, nonduplicated rendering and editable drafts. Live seeded app on port 9296 displayed stacked task templates, filled the composer without sending, and after restart opened the persisted "Prepare the launch checklist" conversation with its original user message. Browser warning/error log was empty. See docs/SESSION_STARTERS_2026-09-06.md.
+Baseline selected the first catalog recipe, offered morning recipes without prior use, and sent only a session title into a new conversation. test/starters.test.js now executes the selector and production DOM/click functions: 37 assertions pass for activity ordering, age filtering, archive/busy/shipped exclusion, actual session context, same-agent filtering, nonduplicated rendering and editable drafts. Live seeded app on port 9296 displayed stacked task templates, filled the composer without sending, and after restart opened the persisted "Prepare the launch checklist" conversation with its original user message. Browser warning/error log was empty. See docs/archive/2026-09/SESSION_STARTERS_2026-09-06.md.
 
 
 

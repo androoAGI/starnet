@@ -91,4 +91,6 @@ binary; platform keyring; updater → GitHub Releases `androoAGI/starnet-release
 - `scripts/` — gates, golden screenshots (`shoot.mjs`, `golden.mjs`, `audit.mjs`), release
   tooling, QA crew runners.
 - `design/mockups/` — throwaway HTML mockups (not product code).
-- `docs/` — see the doc map in [docs/BRAIN.md](docs/BRAIN.md); most plan docs are historical.
+- `docs/` — see the map in [docs/README.md](docs/README.md); finished plans and audits are in `docs/archive/`.
+- `art/` — art working sets (station remaster sources, industrial textures, prop sprite reviews) read by the
+  `dev/industrial-textures` scripts and the art tests; nothing here ships.

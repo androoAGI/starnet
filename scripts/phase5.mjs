@@ -169,7 +169,7 @@ async function commandStep(step, loop) {
 }
 
 function checkWorkloadBaseline(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_PHASE5_REF_WORKLOADS.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_PHASE5_REF_WORKLOADS.md');
   const text = readText(file).toLowerCase();
   const required = ['ready-to-replace', 'contract-green is not ref-proven', 'live model', 'browser', 'computer-use', 'desktop'];
   const missing = required.filter(term => text.indexOf(term) < 0);

@@ -1,6 +1,6 @@
 /* sidecar/cron-store.js — the PURE lifecycle reducer for the scheduled-routines store (CRON Commit 2).
 
-   This is the second half of the determinism split (see cron.js header + docs/CRON_INTEGRATION_PLAN.md
+   This is the second half of the determinism split (see cron.js header + docs/archive/2026-07/CRON_INTEGRATION_PLAN.md
    §3.2): cron.js owns the schedule MATH, this file owns the job-RECORD lifecycle. Both are pure — every
    function is a transform over (jobs, args) with `now`/`id`/`runId` INJECTED as parameters, never read
    from the wall clock or rng. There is NO Date.now / Math.random / new Date() / setTimeout / fs here, so

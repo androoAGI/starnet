@@ -35,4 +35,4 @@ Reconciled 2026-10-27 (reliability wave 1, quick win 37): the recommendation abo
 
 Late catalogs preserve the explicit provider/model choice and focused agent. The real browser delayed-Ollama probe retains StarNet / anthropic/test-model. test/model-provider-reconcile.test.js covers provider and same-provider switches, A-to-B-to-A, explicit same-pair writes, agent identity and confirmed empty catalogs.
 
-Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.
+Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.

@@ -39,7 +39,7 @@ The original developer-credential prompt is source-fixed by cb8385c56 and was ab
 in signed 49d859186 installed acceptance. All five real fixture reads passed after
 that upgrade, with a real Docs reconnect. The new release instead explicitly defers
 the integrations, retains saved grants, blocks OAuth/runtime use and omits the
-publisher registration; see `docs/RELEASE_0.11.0_GOOGLE_DEFERRAL.md` and
+publisher registration; see `docs/archive/2026-09/RELEASE_0.11.0_GOOGLE_DEFERRAL.md` and
 `test/google-release-deferred.e2e.test.js`. Close the original prompt defect as
 source-fixed. This does not certify public Google activation, all lifecycle paths,
 or the replacement installer: those remain separate future-release acceptance work.
@@ -73,7 +73,7 @@ Data-access review is still unsubmitted: Google requires intended-use selections
 OAuth/demo video covering this project's clients. Productivity categories were reviewed but
 cannot be saved without the required video. No video URL, public data-access approval,
 Limited Use attestation, or real-account lifecycle receipt has been fabricated. See
-`docs/RELEASE_FOLLOWTHROUGH_2026-09-06.md`.
+`docs/archive/2026-09/RELEASE_FOLLOWTHROUGH_2026-09-06.md`.
 
 Before: fresh Gmail card required client ID and client secret input. After: the seeded UI at 127.0.0.1:8946 showed SIGN IN WITH GOOGLE and zero application-credential inputs. With a synthetic provider, callback completion changed the card to MANAGE SERVICE and displayed six Gmail tools plus a verified synthetic account identity. After restarting the seeded sidecar with --keep and opening a fresh browser tab, the connected Gmail account and all six tools were restored in the live UI. `test/google-connector.test.js` exercises all 23 native MCP operations and the package configuration guard; `test/google-signin.e2e.test.js` drives the real sidecar across consent, cancellation, persistence failures, restart, refresh, revocation and removal. These tests do not prove Google public approval.
 

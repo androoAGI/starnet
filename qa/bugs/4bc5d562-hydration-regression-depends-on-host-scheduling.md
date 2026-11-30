@@ -27,4 +27,4 @@ The unchanged rerun passed 306 assertions. The repaired test advances a bounded 
 
 ## Verdict
 
-Source QA repair verified; complete final candidate gate receipts are recorded in docs/AUDIT_0.11.1_FOR_0.11.2.md.
+Source QA repair verified; complete final candidate gate receipts are recorded in docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md.
