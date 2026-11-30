@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f2541b88573f322909b5c23dcced2c3436744954",
+    "sourceCommit": "b72d1049fc7f7224bf22c22d65d07bb49ddfc85f",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1045199,
-        "sha256": "62c87918743af69d1a772adad8329a0b3977b33bc9a016fb9c7c7012c7c5a360"
+        "bytes": 1044742,
+        "sha256": "8a0080a8ee549272cc4bc62a85faf04ece59d0ef14c8832ca6afe54162fb01df"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1778,8 +1778,8 @@
       },
       {
         "path": "frontend/css/quests.css",
-        "bytes": 27908,
-        "sha256": "db75708dbe1e0a03a7728b88a147bf84e22ac5a16791682930848ef422754cb9"
+        "bytes": 30730,
+        "sha256": "c28a70fa92540f2d7462071d56c53288908adb64c5da64e18c000e81fb79300f"
       },
       {
         "path": "frontend/css/readability.css",
@@ -1853,8 +1853,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 408514,
-        "sha256": "46d6badc27b09bc645190d2d8216d1205d98d327a6f4c820b7ca8ad7f519833c"
+        "bytes": 409889,
+        "sha256": "a4009b5a0ef704df537edc0b1dca3e528720ea5ed54b84303bf4b93e80da54fe"
       },
       {
         "path": "frontend/css/warroom.css",
