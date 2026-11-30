@@ -137,12 +137,24 @@
     robot_cell: { w: 8, h: 3, p: [['hazardpad', 1, 2], ['robot_arm', 1, 0], ['control_pedestal', 0, 2], ['tool_chest', 3, 1], ['fabricator', 4, 0], ['tool_cart', 7, 1]] },
     machine_row: { pair: true, w: 5, h: 2, p: [['lathe', 0, 0], ['tool_chest', 3, 0], ['gas_cylinders', 4, 0], ['stool', 1, 1]] },
     // (his target workshop's front corners: an electronics bench, its stool and a plant, 2026-11-28)
+    // his reference rooms' front corners: the CRT monitor bank on its stand, a bench, the hard equipment case (2026-11-30)
+    eng_bench: { pair: true, w: 6, h: 2, p: [['monitor_bank', 0, 0], ['bench', 2, 0], ['stool', 3, 1]] },
+    case_bench: { pair: true, w: 6, h: 2, p: [['equipment_case', 0, 0], ['bench', 2, 0], ['stool', 3, 1]] },
     elec_corner: { pair: true, w: 4, h: 2, p: [['electronics_bench', 0, 0], ['stool', 1, 1], ['tallplant', 3, 0]] },
     /* FROM THE ROUND-10 TARGET ROOMS (2026-11-28): each style's centre group, front-corner unit and side column, piece for piece
        as its painting has them. */
     cozy_hearth: { w: 8, h: 5, p: [['floral_rug', 0, 0], ['wingback_chair', 0, 1], ['tea_table', 2, 2], ['wingback_chair_rust', 6, 1]] },
     bureau_corner: { pair: true, w: 3, h: 2, p: [['tallplant', 0, 1], ['writing_bureau', 1, 0], ['stool', 1, 1]] },
     // (his target library's reading corner: a green armchair on a rug, the brass lamp leaning over it, a side table of books, a plant)
+    // (his reference labs' front corners: a microscope bench beside a desk with its DNA screen and papers, a stool at the desk, 2026-11-30)
+    lab_desk_corner: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['research_desk', 2, 0], ['stool', 3, 1]] },
+    // (his reference medical room's side walls: a console with its monitors against the wall)
+    // his reference medical room: a bed against each side wall under the back corner, its cart below (2026-11-30)
+    med_col_back: { w: 2, h: 3, p: [['medbed', 0, 0], ['research_samplecart', 0, 2]] },
+    // (his reference engineering room's centre: the engineer's desk, a red tool chest, the drafting table, a parts trolley, 2026-11-30)
+    eng_core: { w: 11, h: 2, p: [['electronics_bench', 0, 0], ['stool', 1, 1], ['tool_chest', 3, 0], ['drafting_table', 4, 0], ['tool_cart', 8, 0], ['parts_shelf', 9, 0]] },
+    // (his reference fabrication room's centre: the robot arm over the piece in its jig, its control pedestal, a tool cart, a press)
+    fab_cell: { w: 9, h: 3, p: [['robot_arm', 0, 0], ['weld_bench', 2, 1], ['control_pedestal', 0, 2], ['hazardpad', 2, 2], ['tool_cart', 5, 1], ['generator', 7, 0]] },
     lib_reader: { pair: true, w: 4, h: 3, p: [['rug_small', 1, 0], ['brass_floorlamp', 0, 0], ['wingback_chair', 1, 0], ['sidetable', 3, 1], ['bookstack', 3, 1], ['tallplant', 0, 2]] },
     cozy_col_back: { w: 1, h: 3, p: [['blanket_chest', 0, 0], ['book_cubby', 0, 1]] },
     cozy_col_mid: { w: 1, h: 1, p: [['monstera', 0, 0]] },
@@ -197,7 +209,7 @@
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
     // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
     lab: { back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], motif: ['monitor_stand', 'specimen_shelf'], tight: true }, hero: ['holo_core', 'orrery_core', 'lab_bench'], must: { needs: ['desk'], v: ['lab_desk', 'desk_nook', 'lab_bench'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
-    workshop: { back: { centre: ['fabricator'], motif: ['parts_shelf', 'industrial_drawerbank', 'rackV', 'industrial_servicecab'], under: ['fab_bench'], tight: true }, hero: ['robot_cell', 'fab_bay', 'bench_nook'], must: { needs: ['bench'], v: ['bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
+    workshop: { back: { centre: ['fabricator'], motif: ['wall_console', 'parts_shelf', 'rackV', 'industrial_servicecab'], under: ['fab_bench'], tight: true }, guideIn: 1, hero: ['eng_core', 'robot_cell', 'fab_bay', 'bench_nook'], must: { needs: ['bench'], v: ['eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
     comms: { back: { centre: ['transmitter_console', 'transmitter_console'], over: ['wave_scope', 'wave_scope'], under: ['tape_logger'], tight: true }, hero: ['plot_table', 'war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['consoleL'], v: ['df_console', 'ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
     storage: { back: { motif: ['slim_locker', 'case_rack', 'parts_cabinet'], fill: true, toCorner: true, tight: true }, hero: ['packing_station', 'pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
     // the main room, dressed round what already works there: a bridge with nothing but its desk is the first thing anyone sees
@@ -227,9 +239,13 @@
       { back: { centre: ['chartwall'], motif: ['whiteboard', 'bookshelf'] }, hero: ['boardroom', 'desk_row'], fill: ['desk_nook', 'file_wall', 'briefing_stand', 'break_bench'] }],
     meeting: [{ back: { centre: ['whiteboard'], motif: ['plant', 'chartwall'] }, hero: ['war_table', 'huddle'], fill: ['break_bench', 'coffee_point', 'briefing_stand'] },
       { hero: ['huddle'], fill: ['huddle', 'reading_pair', 'break_bench'] }],
-    lab: [{ hero: ['holo_core', 'lab_bench'], fill: ['med_bay', 'specimen_row', 'culture_table', 'microscope_station', 'specimen_store', 'cold_store'] },
+    // (the second lab is his reference medical room: beds under the windows, the orrery in the middle with a bed either side of it,
+    // monitor consoles against the side walls, 2026-11-30)
+    lab: [{ back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], under: ['medbed'], underTwin: ['wall_console'], tight: true }, hero: ['orrery_core', 'holo_core'], fill: ['med_bay', 'sample_station', 'microscope_station', 'culture_table'],
+      slots: { corner: ['lab_desk_corner', 'microscope_station'], side: ['sample_station', 'culture_table'], flank: ['med_bay'], column: { back: ['med_col_back'], mid: ['lab_col_mid'] } } },
       { hero: ['lab_bench', 'sample_station'], fill: ['orrery_core', 'microscope_station', 'specimen_row', 'med_bay', 'cold_store', 'culture_table'] }],
-    workshop: [{ hero: ['fab_bay', 'bench_nook'], fill: ['power_bay', 'parts_row', 'forge', 'machine_row', 'salvage_heap', 'supply_cart', 'thread_store'] },
+    // (the second workshop is his reference fabrication room: the robot cell in the middle, presses and power either side)
+    workshop: [{ hero: ['fab_cell', 'robot_cell', 'fab_bay'], must: { needs: ['bench'], v: ['case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['case_bench', 'elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: ['power_bay', 'machine_row'], column: { back: ['ws_col_back'], mid: ['ws_col_mid'] } } },
       { hero: ['bench_nook', 'fab_bay'], fill: ['robot_cell', 'supply_cart', 'parts_wall', 'packing_line', 'machine_row', 'parts_row'] }],
     comms: [{ hero: ['war_table', 'tactical', 'ops_row'], fill: ['coffee_point', 'signal_rack', 'mail_bay', 'intel_island'] },
       { hero: ['ops_row', 'console_nook'], fill: ['war_table', 'signal_rack', 'briefing_stand', 'salvage_heap'] }],
@@ -255,7 +271,7 @@
   };
   const DRESS_STYLE = {
     lab: { pocket: ['monitor_stand', 'gas_cylinders', 'research_samplecart', 'terrarium', 'specimen_shelf'], wall: ['specimen_shelf', 'monitor_stand', 'incubator'], sides: ['specimen_shelf', 'monitor_stand', 'gas_cylinders'], tops: ['desk_monitor', 'vial_rack', 'microscope', 'mug'], decal: 'decal_medcross' },
-    workshop: { decal: 'decal_gear' },
+    workshop: { decal: 'decal_gear', pair: ['floor_grate', 'hazardpad'] },
     // (his target stores keep grates beside the packing bench: a hatch's black square read as a hole in the deck, 2026-11-30)
     storage: { decal: 'decal_arrow', pair: ['floor_grate'] },
     comms: { pocket: ['monitor_stand', 'control_pedestal', 'rackV', 'tallplant'], wall: ['monitor_stand', 'rackV', 'control_pedestal'], sides: ['monitor_stand', 'control_pedestal', 'rackV'], decal: 'decal_power' },
@@ -266,8 +282,8 @@
      pallet stack or a parts heap reads as a mess anywhere but a store, so it is never offered here. A style with no list uses
      its fill groups. */
   const SLOTS = {
-    lab: { corner: ['microscope_station'], side: ['med_bay', 'sample_station', 'culture_table'], flank: ['med_bay', 'cold_store', 'culture_table'] },
-    workshop: { corner: ['elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'cylinder_store', 'machine_row'], flank: ['power_bay', 'supply_cart', 'machine_row'] },
+    lab: { corner: ['lab_desk_corner', 'microscope_station'], side: ['sample_station', 'culture_table'], flank: [] },
+    workshop: { corner: ['eng_bench', 'elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'cylinder_store', 'machine_row'], flank: ['machine_row', 'supply_cart'] },
     storage: { corner: ['dispatch_corner', 'cylinder_store', 'supply_cart'], side: ['power_bay', 'cylinder_store', 'supply_cart'], flank: ['supply_cart', 'cylinder_store'] },
     comms: { corner: ['df_corner', 'watch_post', 'console_nook', 'intel_island'], side: ['watch_post', 'mail_bay'], flank: ['briefing_stand', 'watch_post'] },
     gym: { corner: ['cardio_row', 'weights_pair'], side: ['locker_bench', 'cooldown'], flank: ['cardio_row', 'squat_bay'] },
@@ -510,7 +526,8 @@
     }
     // a motif walked out from the centre stops a window short of the corner pieces (four tiles, three when the wall is short)
     // (a style whose painting runs its machines nearer the corner says how near: his target arcade, 2026-11-29)
-    const openRun = back.run != null ? back.run : Math.min(xl - cl + 1, cr - xr + 1) >= 4 ? 4 : 3;
+    // (a wall a north door already opens takes its pieces on toward the corners: his reference engineering room, 2026-11-30)
+    const openRun = back.run != null ? back.run : northDoors.length ? 1 : Math.min(xl - cl + 1, cr - xr + 1) >= 4 ? 4 : 3;
     const shortOfCorners = (sp, x) => x >= cl + openRun && x + sp.w - 1 <= cr - openRun;
     // a list walked outward both ways: left of what stands, then its mirror on the right; a doorway's lane steps the run past it
     const walkWall = (list, limit, fits) => {
@@ -954,21 +971,33 @@
       let a = R.x1; while (a < midX && !open(a)) a++;
       let b = a; while (b + 1 < midX && open(b + 1)) b++;
       const n = b - a + 1;
-      if (open(a) && n >= Math.max(vp.w, uw) && clearsNorthDoor(a, n) && clearsNorthDoor(twinX(a, n), n)) {
+      // (a stretch too short for a window still takes its low pieces: his reference medical room stands a bed between the corner
+      // plant and the specimen tube, with no window over it, 2026-11-30)
+      const win = n >= vp.w;
+      if (open(a) && n >= uw && clearsNorthDoor(a, n) && clearsNorthDoor(twinX(a, n), n)) {
         // (a back-corner piece with a side column under it keeps the tile beside it open: boxed in, nobody could walk up to it)
         const boxed = a === R.x1 + 1 && solidAt(R.x1, R.y1) && solidAt(R.x1, R.y1 + 1) && n > uw;
         const ux = boxed ? a + 1 + ((n - 1 - uw) >> 1) : a + ((n - uw) >> 1);
         let x = ux, fits = true;
         under.forEach((t, i) => { const sp = S.spec(t), tw = S.spec(twinOfUnder(i)); if (!freeOf(sp, x, R.y1) || !freeOf(tw, twinX(x, sp.w), R.y1)) fits = false; x += sp.w; });
+        // (and only while the back wall keeps three open tiles in a row: a wall furnished corner to corner can never take a hallway
+        // north, and the builder then refuses to move a room there, 2026-11-30)
+        if (fits) {
+          const taken = new Set(); let tx = ux;
+          under.forEach((t, i) => { const w = S.spec(t).w; for (let k = 0; k < w; k++) { taken.add(tx + k); taken.add(twinX(tx, w) + k); } tx += w; });
+          let run = 0, best = 0;
+          for (let xx = R.x1; xx <= R.x2; xx++) { if (taken.has(xx) || solidAt(xx, R.y1) || belts[tileKey(xx, R.y1)]) run = 0; else best = Math.max(best, ++run); }
+          if (best < 3) fits = false;
+        }
         if (fits) {
           x = ux;
           under.forEach((t, i) => { const sp = S.spec(t); if (add(t, x, R.y1, 0)) add(twinOfUnder(i), twinX(x, sp.w), R.y1, 0); x += sp.w; });
           const cx = a + ((n - vp.w) >> 1);
-          if (add('viewport', cx, R.y1, 0)) add('viewport', twinX(cx, vp.w), R.y1, 0);
+          if (win && add('viewport', cx, R.y1, 0)) add('viewport', twinX(cx, vp.w), R.y1, 0);
           // a brass sconce on the wall beside each window, on the side toward the middle of the room (his target cafe and lounge
           // light the wall between the windows; the outer side is the corner piece's)
           const sx = cx + vp.w;
-          if (S.spec('wall_sconce') && sx < midX && twinX(sx, 1) > sx && clearsNorthDoor(sx, 1) && clearsNorthDoor(twinX(sx, 1), 1) && add('wall_sconce', sx, R.y1, 0)) add('wall_sconce', twinX(sx, 1), R.y1, 0);
+          if (win && S.spec('wall_sconce') && sx < midX && twinX(sx, 1) > sx && clearsNorthDoor(sx, 1) && clearsNorthDoor(twinX(sx, 1), 1) && add('wall_sconce', sx, R.y1, 0)) add('wall_sconce', twinX(sx, 1), R.y1, 0);
           underDone = true;
         }
       }
