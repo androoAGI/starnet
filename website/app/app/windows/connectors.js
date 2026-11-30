@@ -1004,8 +1004,11 @@
                 cached: ['var(--gold)', '◐ idle · starts on use'],
                 down: ['var(--ph-dim)', '○ disabled'], error: ['var(--bad)', '✕ error'] })[state] || ['var(--ph-dim)', '○ ' + esc(state || 'unknown')];
     }
-    function row(c, ri) {
+    // msg: this row's own sign-in line ({ text, ok }, from rowMsgs) — said where the SIGN IN was pressed, never only in
+    // the pane's bottom line, which sits below the fold (Fiverr 11-30: a refused sign-in "had no visible result").
+    function row(c, ri, msg) {
       const b = c.releaseDeferred ? ['var(--gold)', '○ deferred'] : badge(c.state);
+      const said = msg && msg.text ? '<div class="msg mc-row-msg' + (msg.ok ? ' ok' : '') + '" role="status" aria-live="polite">' + esc(msg.text) + '</div>' : '';
       const tools = (c.tools && c.tools.length) ? '<div class="mc-tools">' + c.tools.map(t => '<code>' + esc(t) + '</code>').join('') + '</div>' : '';
       const detail = (c.state === 'error' && c.detail) ? '<div class="mc-detail">' + esc(c.detail) + '</div>' : '';
       const next = c.releaseDeferred ? (c.credentialSaved ? 'Saved connection retained.' : 'Unavailable in this release.') : !c.enabled ? 'Turn on the switch above to let agents use this service.'
@@ -1028,7 +1031,7 @@
           '<b>' + esc(c.label || c.id) + '</b>' +
           '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
         (c.account && c.account.email ? '<div class="mc-summary">Account at last sign-in: ' + esc(c.account.email) + '</div>' : '') +
-        (next ? '<div class="mc-summary">' + esc(next) + '</div>' : '') +
+        (next ? '<div class="mc-summary">' + esc(next) + '</div>' : '') + said +
         '<details class="mc-inspect"><summary>' + (detail ? 'Error &amp; connection details' : 'Connection details') + (c.tools && c.tools.length ? ' · ' + c.tools.length + ' tools' : '') + '</summary>' +
           '<div class="mc-hint">Service ID: <code>' + esc(c.id) + '</code></div>' +
           '<div class="mc-url dim">' + where + timeout + '</div>' +
@@ -1053,6 +1056,45 @@
         '</div></div>';
     }
     let lastList = [];
+    // A row's SIGN IN progress and outcome live with that row: kept across list repaints until its next SIGN IN or
+    // RELOAD (or its removal). ccSignIn writes through rowSay(id) exactly as it writes any message line.
+    const rowMsgs = new Map();   // connector id -> { text, ok }
+    function rowSay(id) {
+      const cur = () => rowMsgs.get(id) || { text: '', ok: false };
+      const paint = () => {
+        const m = cur();
+        if (!m.text) rowMsgs.delete(id); else rowMsgs.set(id, m);
+        const rowEl = listEl.querySelector('.mc-row[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+        if (!rowEl) return;   // repainted later from rowMsgs by refresh()
+        let line = rowEl.querySelector(':scope > .mc-row-msg');
+        if (!m.text) { if (line) line.remove(); return; }
+        if (!line) {
+          line = document.createElement('div'); line.className = 'msg mc-row-msg';
+          line.setAttribute('role', 'status'); line.setAttribute('aria-live', 'polite');
+          rowEl.insertBefore(line, rowEl.querySelector(':scope > .mc-inspect'));
+        }
+        line.classList.toggle('ok', !!m.ok); line.textContent = m.text;
+      };
+      const set = (patch) => { rowMsgs.set(id, Object.assign({}, cur(), patch)); paint(); };
+      return {
+        get textContent() { return cur().text; },
+        set textContent(v) { set({ text: String(v == null ? '' : v) }); },
+        classList: {
+          add: c => { if (c === 'ok') set({ ok: true }); },
+          remove: c => { if (c === 'ok') set({ ok: false }); },
+          contains: c => c === 'ok' && !!cur().ok
+        },
+        before: node => msgEl.before(node)   // the Google disclosure keeps its place above the pane's message line
+      };
+    }
+    // ⏼ SIGN IN on a row: one click = at most one auth flow. ccSignIn marks the id pending before its first await, so a
+    // second click while that flow runs starts nothing and leaves the row's line as it is.
+    function startRowSignIn(id) {
+      if (ccPending.has(id)) { sfx('bad'); return false; }
+      rowMsgs.delete(id);
+      ccSignIn(id, rowSay(id));
+      return true;
+    }
     async function refresh() {
       try {
         const j = await Harness.api.get('/api/connectors');
@@ -1098,7 +1140,7 @@
         notices.innerHTML += storageNoticeHtml(storage);
         if (list.length) {
           const expanded = new Set(Array.from(listEl.querySelectorAll('.mc-inspect[open]')).map(el => el.closest('.mc-row').dataset.id));
-          listEl.innerHTML = list.map(row).join('');
+          listEl.innerHTML = list.map((c, i) => row(c, i, rowMsgs.get(c.id))).join('');
           listEl.querySelectorAll('.mc-inspect').forEach(el => { el.open = expanded.has(el.closest('.mc-row').dataset.id); });
         }
         else {
@@ -1150,7 +1192,7 @@
           notify('Connector "' + id + '" was NOT removed', 'warn');
           msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
         } else {
-          notify('Connector "' + id + '" removed'); sfx('click'); if (editing === id) resetForm(); ccRefresh();
+          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); if (editing === id) resetForm(); ccRefresh();
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       if (btn && btn.isConnected) btn.disabled = false;
@@ -1178,13 +1220,14 @@
       if (act === 'edit') { const c = lastList.find(x => x.id === id); if (c) startEdit(c); return; }
       // ⏼ RE-SIGN-IN: a fresh OAuth consent for an installed connector — the callback upserts new tokens and
       // reconnects, so this works for revoked/expired grants where RELOAD just re-errors. ccSignIn owns the
-      // pending/poll state; its progress lands in THIS pane's message line (msgEl), not the catalog's.
-      if (act === 'resign') { sfx('click'); ccSignIn(id, msgEl); return; }
+      // pending/poll state; its progress and outcome land on THIS ROW (rowSay), not the pane's off-screen bottom line.
+      if (act === 'resign') { if (startRowSignIn(id)) sfx('click'); return; }
       if (act === 'remove' && btn.dataset.wired === '1') return; // ArmConfirm owns both clicks.
       if (act === 'remove') { await removeConnector(id, btn); return; } // defensive fallback for stripped builds.
       btn.disabled = true;
       try {
         if (act === 'reload') {
+          if (!ccPending.has(id)) rowMsgs.delete(id);   // a fresh look at the row retires its last sign-in line
           msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + id + '…';
           const r = await Harness.api.post('/api/connectors/refresh', { id }, CONNECT_WAIT);
           const j = r.j || {};

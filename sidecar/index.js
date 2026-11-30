@@ -19651,7 +19651,15 @@ async function handleConnectorOauthStart(req, res) {
   } catch (e) {
     completed = true;
     const msg = (e && e.message) || 'oauth start failed';
-    json(/cancelled/i.test(msg) ? 499 : 502, { error: msg, attemptId, cancelled: /cancelled/i.test(msg) });
+    const out = { error: msg, attemptId, cancelled: /cancelled/i.test(msg) };
+    if (e && e.code === 'dcr_refused') {
+      // The vendor refused app registration; nothing was saved before it (no client, no grant, config untouched).
+      // Say the row's public tools still work only when the live connection proves it (up with tools, unsigned).
+      out.code = 'dcr_refused';
+      const live = connectors.status(entry.id) || {};
+      if (live.state === 'up' && Number(live.toolCount) > 0) out.error = msg + ' The connector\'s public tools still work.';
+    }
+    json(/cancelled/i.test(msg) ? 499 : 502, out);
   } finally {
     if (connectorOauthAttempts.get(attemptId) === attempt) connectorOauthAttempts.delete(attemptId);
     req.removeListener('aborted', abortOnClose);
