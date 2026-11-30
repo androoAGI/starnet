@@ -178,34 +178,49 @@
    Plain-ASCII art (VT323 owns every glyph) on the station's phosphor + gold tokens. Rules are text runs clipped by
    the panel width, so the frame stays ASCII at any window size; the tier track scrolls sideways like a pass. */
 .quests-win .bp { font-size: 16px; color: var(--ph); container-type: inline-size; container-name: bpass; }
-.quests-win .bp pre { margin: 0; font: inherit; line-height: 1.05; white-space: pre; }
-.quests-win .bp-rule { display: flex; white-space: nowrap; overflow: hidden; color: rgba(var(--ph-rgb),.55); margin: 14px 0 10px; line-height: 1; letter-spacing: 1px; }
+.quests-win .bp-rule { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; line-height: 1; }
 .quests-win .bp-rule:first-child { margin-top: 0; }
-.quests-win .bp-rule-label { color: var(--gold); letter-spacing: 1.5px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.quests-win .bp-rule-run { flex: 1 1 0; min-width: 0; overflow: hidden; }
-.quests-win .bp-frame-hull .bp-rule, .quests-win .bp-frame-starline .bp-rule, .quests-win .bp-frame-deep-field .bp-rule { color: rgba(var(--gold-rgb),.7); text-shadow: 0 0 6px rgba(var(--gold-rgb),.35); }
+.quests-win .bp-rule-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; letter-spacing: 1.5px; color: var(--gold); }
+/* a FRAME (the cosmetic a tier earns) is the weight and colour of the pass's rules: BASIC a hairline, DOUBLE a heavier line,
+   HULL gold with square end nodes, STARLINE a lit gold hairline with nodes, DEEP FIELD the heavy lit line */
+.quests-win .bp-rule-line { position: relative; flex: 1 1 0; min-width: 12px; height: 0; border-top: 1px solid rgba(var(--ph-rgb),.3); }
+.quests-win .bp-frame-double .bp-rule-line { border-top: 2px solid rgba(var(--ph-rgb),.5); }
+.quests-win .bp-frame-hull .bp-rule-line { border-top: 2px solid rgba(var(--gold-rgb),.7); }
+.quests-win .bp-frame-starline .bp-rule-line { border-top: 1px solid var(--gold); box-shadow: 0 0 6px rgba(var(--gold-rgb),.6); }
+.quests-win .bp-frame-deep-field .bp-rule-line { border-top: 2px solid var(--gold); box-shadow: 0 0 8px rgba(var(--gold-rgb),.7); }
+.quests-win :is(.bp-frame-hull, .bp-frame-starline, .bp-frame-deep-field) .bp-rule-line::before, .quests-win :is(.bp-frame-hull, .bp-frame-starline, .bp-frame-deep-field) .bp-rule-line::after { content: ''; position: absolute; top: -4px; width: 6px; height: 6px; background: var(--gold); }
+.quests-win :is(.bp-frame-hull, .bp-frame-starline, .bp-frame-deep-field) .bp-rule-line::before { left: 0; }
+.quests-win :is(.bp-frame-hull, .bp-frame-starline, .bp-frame-deep-field) .bp-rule-line::after { right: 0; }
 
 .quests-win .bp-hero { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 18px; align-items: center; padding: 6px 2px; }
-.quests-win .bp-tier { color: var(--ph-bright); font-size: 20px; text-shadow: 0 0 10px var(--ph-glow); }
-.quests-win .bp-eyebrow { display: block; font-size: 12px; letter-spacing: 1.5px; color: var(--ph-dim); }
+.quests-win .bp-tier { display: grid; justify-items: center; gap: 2px; min-width: 84px; padding: 9px 14px 8px; border: 1px solid rgba(var(--ph-rgb),.22); border-radius: 10px; background: rgba(0,0,0,.2); }
+.quests-win .bp-tier span { font-size: 14px; letter-spacing: 2.4px; color: var(--ph-dim); }
+.quests-win .bp-tier b { font-weight: normal; font-size: 32px; line-height: 1; letter-spacing: 2px; color: var(--ph-bright); text-shadow: 0 0 10px var(--ph-glow); }
+.quests-win .bp-eyebrow { display: block; font-size: 14px; letter-spacing: 1.5px; color: var(--ph-dim); }
 .quests-win .bp-rank { display: block; font-weight: normal; font-size: 34px; line-height: 1.05; letter-spacing: 3px; color: var(--gold); text-shadow: 0 0 12px rgba(var(--gold-rgb),.45); }
-.quests-win .bp-xp { margin: 6px 0 2px; font-size: 18px; white-space: nowrap; }
-.quests-win .bp-bar-s { display: none; }
+.quests-win .bp-xp { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; font-size: 18px; white-space: nowrap; }
+/* a meter is a drawn track with a fill, never a row of typed cells */
+.quests-win .bp-meter { display: inline-block; flex: 0 1 auto; height: 10px; overflow: hidden; vertical-align: middle; border: 1px solid rgba(var(--ph-rgb),.25); border-radius: 999px; background: rgba(0,0,0,.3); }
+.quests-win .bp-meter > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ph), var(--ph-bright)); }
+.quests-win .bp-meter.bp-bar { flex: 1 1 120px; max-width: 320px; }
+.quests-win .bp-meter.bp-mini { width: 96px; height: 8px; margin-right: 4px; }
 .quests-win .bp-stale { margin: 0 0 8px; }
 .quests-win .bp-reset { margin: -4px 0 8px; text-align: right; letter-spacing: .5px; }
 .quests-win .bp-xp b { color: var(--ph-bright); font-weight: normal; }
-.quests-win .bp-bar { color: var(--ph-bright); text-shadow: 0 0 6px var(--ph-glow); letter-spacing: 0; }
 .quests-win .bp .sub { font-size: 14px; line-height: 1.45; color: var(--ph-dim); }
 
 .quests-win .bp-streak { display: grid; grid-template-columns: auto auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 1px solid rgba(var(--ph-rgb),.18); border-radius: 10px; background: rgba(0,0,0,.14); }
-.quests-win .bp-flame { color: var(--ph-dim); font-size: 15px; }
-.quests-win .bp-streak.lit .bp-flame { color: var(--gold); text-shadow: 0 0 8px rgba(var(--gold-rgb),.7); animation: bp-flicker 1.6s steps(3) infinite; }
-.quests-win .bp-streak.risk .bp-flame { animation: none; opacity: .75; }
+.quests-win .bp-flame { width: 14px; height: 14px; border-radius: 50%; background: rgba(var(--ph-rgb),.16); box-shadow: 0 0 0 1px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18); }
+.quests-win .bp-streak.lit .bp-flame { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold) 55%, #fff) 0, var(--gold) 50%, color-mix(in srgb, var(--gold) 45%, #000) 100%); box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 8px rgba(var(--gold-rgb),.7); animation: bp-flicker 1.6s steps(3) infinite; }
+.quests-win .bp-streak.risk .bp-flame { background: var(--warn); box-shadow: 0 0 0 1px rgba(0,0,0,.55); animation: none; opacity: .85; }
 .quests-win .bp-streak-n { font-weight: normal; font-size: 30px; color: var(--ph-bright); }
 .quests-win .bp-streak.lit .bp-streak-n { color: var(--gold); }
-.quests-win .bp-week { grid-column: 1 / -1; display: flex; gap: 3px; margin-top: 4px; }
-.quests-win .bp-day { display: flex; flex-direction: column; align-items: center; font-size: 14px; color: var(--ph-dim); white-space: pre; }
-.quests-win .bp-day i { font-style: normal; font-size: 11px; }
+.quests-win .bp-week { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 6px; }
+.quests-win .bp-day { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 14px; color: var(--ph-dim); }
+.quests-win .bp-cell { width: 14px; height: 14px; border: 1px solid rgba(var(--ph-rgb),.3); border-radius: 3px; background: rgba(0,0,0,.25); }
+.quests-win .bp-day.on .bp-cell { border-color: var(--gold); background: var(--gold); }
+.quests-win .bp-day.today .bp-cell { box-shadow: 0 0 0 1px var(--ph-bright); }
+.quests-win .bp-day i { font-style: normal; font-size: 14px; }
 .quests-win .bp-day.on { color: var(--gold); }
 .quests-win .bp-day.today i { color: var(--ph-bright); text-decoration: underline; text-underline-offset: 2px; }
 .quests-win .bp-day.future { opacity: .45; }
@@ -220,35 +235,35 @@
 .quests-win .bp-node { flex: 1 1 80px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 80px; text-align: center; }
 /* a tier's one-line labels stay one line: a label a few px wider than its tier is centred over the link beside it */
 .quests-win .bp-node :is(.bp-here, .bp-node-frame, .bp-need, .bp-got, .bp-claim) { white-space: nowrap; }
-.quests-win .bp-box { color: rgba(var(--ph-rgb),.45); font-size: 17px; }
-.quests-win .bp-node-title { font-size: 13px; letter-spacing: 1px; color: var(--ph-dim); }
-.quests-win .bp-node-frame { font-size: 11px; color: rgba(var(--gold-rgb),.75); }
-.quests-win .bp-node .bp-need { font-size: 12px; color: var(--ph-dim); }
-.quests-win .bp-node .bp-got { font-size: 12px; color: var(--ph-dim); }
-.quests-win .bp-done .bp-box { color: var(--ph); }
+.quests-win .bp-box { display: grid; place-items: center; min-width: 62px; height: 36px; padding: 0 10px; box-sizing: border-box; border: 1px solid rgba(var(--ph-rgb),.22); border-radius: 8px; background: rgba(0,0,0,.2); font-size: 17px; letter-spacing: 1px; color: rgba(var(--ph-rgb),.6); }
+.quests-win .bp-node-title { font-size: 14px; letter-spacing: 1px; color: var(--ph-dim); }
+.quests-win .bp-node-frame { font-size: 14px; color: rgba(var(--gold-rgb),.75); }
+.quests-win .bp-node .bp-need { font-size: 14px; color: var(--ph-dim); }
+.quests-win .bp-node .bp-got { font-size: 14px; color: var(--ph-dim); }
+.quests-win .bp-done .bp-box { border-color: rgba(var(--ph-rgb),.5); color: var(--ph); }
 .quests-win .bp-done .bp-node-title { color: var(--ph); }
-.quests-win .bp-now .bp-box { color: var(--gold); text-shadow: 0 0 10px rgba(var(--gold-rgb),.6); }
+.quests-win .bp-now .bp-box { border-color: var(--gold); color: var(--gold); text-shadow: 0 0 10px rgba(var(--gold-rgb),.6); }
 .quests-win .bp-now .bp-node-title { color: var(--gold); }
-.quests-win .bp-here { font-size: 12px; color: var(--ph-bright); letter-spacing: 1px; animation: bp-flicker 1.2s steps(2) infinite; }
+.quests-win .bp-here { font-size: 14px; color: var(--ph-bright); letter-spacing: 1px; animation: bp-flicker 1.2s steps(2) infinite; }
 .quests-win .bp-ahead { opacity: .7; }
-.quests-win .bp-claimable .bp-box { color: var(--gold); }
-.quests-win .bp .bp-claim { font: inherit; font-size: 13px; padding: 2px 6px; border: 0; background: none; color: var(--gold); cursor: pointer; letter-spacing: 1px; animation: bp-flicker 1s steps(2) infinite; }
-.quests-win .bp .bp-claim:hover { color: var(--ph-bright); background: rgba(var(--gold-rgb),.12); }
-.quests-win .bp-link { flex: 0 0 auto; align-self: flex-start; margin-top: 18px; font-size: 17px; color: rgba(var(--ph-rgb),.35); letter-spacing: 0; }
-.quests-win .bp-link-done { color: var(--ph); }
-.quests-win .bp-link-now { color: var(--gold); }
+.quests-win .bp-claimable .bp-box { border-color: var(--gold); color: var(--gold); }
+.quests-win .bp .bp-claim { padding: 4px 12px; font-size: 14px; letter-spacing: 1px; color: var(--gold); }
+.quests-win .bp-link { flex: 0 0 18px; align-self: flex-start; height: 0; margin-top: 17px; border-top: 2px solid rgba(var(--ph-rgb),.22); }
+.quests-win .bp-link-done { border-top-color: var(--ph); }
+.quests-win .bp-link-now { border-top-color: var(--gold); }
 .quests-win .bp-flash .bp-box { animation: bp-claimed .9s ease-out 2; }
 @keyframes bp-claimed { 0% { color: var(--ph-bright); text-shadow: 0 0 18px rgba(var(--gold-rgb),1); } 100% { text-shadow: 0 0 0 rgba(var(--gold-rgb),0); } }
 
 .quests-win .bp-chals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .quests-win .bp-chal { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 9px 12px; border: 1px solid rgba(var(--ph-rgb),.14); border-radius: 8px; background: rgba(var(--ph-rgb),.025); }
-.quests-win .bp-check { color: var(--ph-bright); font-size: 18px; }
+.quests-win .bp-check { position: relative; width: 16px; height: 16px; border: 1px solid rgba(var(--ph-rgb),.35); border-radius: 4px; background: rgba(0,0,0,.25); }
+.quests-win .bp-chal.done .bp-check { border-color: var(--gold); }
+.quests-win .bp-chal.done .bp-check::after { content: ''; position: absolute; left: 5px; top: 1px; width: 4px; height: 9px; border-right: 2px solid var(--gold); border-bottom: 2px solid var(--gold); transform: rotate(45deg); }
 .quests-win .bp-chal-title { display: block; font-size: 16px; line-height: 1.35; color: var(--ph-bright); overflow-wrap: anywhere; }
-.quests-win .bp-chal-meter { display: block; font-size: 14px; color: var(--ph-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; }
-.quests-win .bp-mini { color: var(--ph); }
+.quests-win .bp-chal-meter { display: flex; align-items: center; font-size: 14px; color: var(--ph-dim); margin-top: 4px; white-space: nowrap; overflow: hidden; }
 .quests-win .bp-pts { margin-left: 6px; color: var(--gold); letter-spacing: .5px; }
 .quests-win .bp-chal.done { border-color: rgba(var(--gold-rgb),.45); background: rgba(var(--gold-rgb),.06); }
-.quests-win .bp-chal.done .bp-check, .quests-win .bp-chal.done .bp-mini { color: var(--gold); }
+.quests-win .bp-chal.done .bp-meter > i { background: var(--gold); }
 .quests-win .bp-done-tag { color: var(--gold); letter-spacing: 1.5px; font-size: 14px; }
 .quests-win .bp .bp-go { padding: 6px 14px; }
 .quests-win .bp-law { margin: 12px 0 0; }
@@ -258,10 +273,8 @@
   .quests-win .bp-streak { grid-column: 1 / -1; }
 }
 @container bpass (max-width: 420px) {
-  .quests-win .bp-bar-l { display: none; }
-  .quests-win .bp-bar-s { display: inline; }
   .quests-win .bp-rank { font-size: 28px; letter-spacing: 2px; }
-  .quests-win .bp-tier { font-size: 16px; }
+  .quests-win .bp-tier { min-width: 64px; padding: 6px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .quests-win .bp-streak.lit .bp-flame, .quests-win .bp-here, .quests-win .bp .bp-claim, .quests-win .bp-claimbar, .quests-win .bp-flash .bp-box { animation: none; }

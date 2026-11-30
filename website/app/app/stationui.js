@@ -11497,9 +11497,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      Andrew: "it should feel like a Fortnite battle pass, except the goals are based off the user's actual goals."
      BattlePass.build (pure, battlepass.js) projects the sidecar's OWN Commander progression — level = tier, achievement
      points = pass pts, achievement timestamps = the streak + this week's challenges — so every number here is one the
-     journey ledger already proves. Rewards are cosmetic and applied on the spot (a rank title, an ASCII frame every
-     five tiers); CLAIM is a per-viewer acknowledgement with a sting, never a gate. Drawn in plain ASCII so VT323 owns
-     every glyph. */
+     journey ledger already proves. Rewards are cosmetic and applied on the spot (a rank title, a frame every
+     five tiers: the weight and colour of the pass's rules); CLAIM is a per-viewer acknowledgement with a sting, never a
+     gate. Every box, meter, lamp and rule is an element the sheet draws: no chrome is typed in characters. */
   const BP_KEY = 'starnet.battlepass.v1';
   function bpClaimed() { try { const r = JSON.parse(localStorage.getItem(BP_KEY) || 'null'); return r && Number(r.claimedTier) || 0; } catch (_) { return 0; } }
   function bpSetClaimed(t) { try { localStorage.setItem(BP_KEY, JSON.stringify({ claimedTier: t })); } catch (_) {} }
@@ -11514,11 +11514,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return BattlePass.build({ progression: j.progression, goal: g ? { id: g.id, text: g.text, done: pr.done, total: pr.total } : null,
       goalRegistered: registered, goalSaved: !!(g && g.successCondition), metric, claimedTier: bpClaimed(), now: Date.now() });
   }
-  function bpRule(frame, label) {
-    const run = frame.run.repeat(240);
-    return '<div class="bp-rule" aria-hidden="true"><span>' + esc(frame.corner) + esc(frame.run.repeat(2)) + '</span>'
-      + (label ? '<span class="bp-rule-label"> ' + esc(label) + ' </span>' : '')
-      + '<span class="bp-rule-run">' + esc(run) + '</span><span>' + esc(frame.corner) + '</span></div>';
+  function bpRule(label) {
+    return '<div class="bp-rule" aria-hidden="true">' + (label ? '<span class="bp-rule-label">' + esc(label) + '</span>' : '') + '<i class="bp-rule-line"></i></div>';
+  }
+  function bpMeter(pct, cls) {
+    const w = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    return '<span class="bp-meter ' + cls + '" aria-hidden="true"><i style="width:' + w + '%"></i></span>';
   }
   function passHtml() {
     const m = bpModel();
@@ -11528,54 +11529,50 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the sidecar went quiet: these are the last VERIFIED numbers, not live ones — say so (sweep 10-20; the PROGRESS view
     // and the topbar's "Lv N · saved" already do). CLAIM still works: it only marks tiers the ledger already proved.
     let stale = false; try { const st = JourneyStore.state && JourneyStore.state(); stale = !!(st && st.stale); } catch (_) {}
-    const staleHtml = stale ? '<div class="sub warn bp-stale">[ OFFLINE ] showing your last verified pass — points and streak refresh when the station reconnects.</div>' : '';
-    // the flame: lit while the streak is alive, an ember when it is at risk, cold ash at zero.
-    const flame = s.current > 0
-      ? (s.atRisk ? '   .   \n  ( )  \n (   ) \n  \'-\'  ' : '   (   \n  ) )  \n ( ( ( \n  \'-\'  ')
-      : '       \n       \n   .   \n  \'-\'  ';
+    const staleHtml = stale ? '<div class="sub warn bp-stale">OFFLINE · showing your last verified pass — points and streak refresh when the station reconnects.</div>' : '';
+    // the streak lamp: lit while the streak is alive, the warning tone when it is at risk, dark at zero (the sheet reads .lit / .risk).
     const weekRow = s.week.map(d => '<span class="bp-day' + (d.active ? ' on' : '') + (d.today ? ' today' : '') + (d.future ? ' future' : '') + '">'
-      + '<i>' + d.label + '</i>' + (d.active ? '[#]' : d.future ? ' · ' : '[ ]') + '</span>').join('');
+      + '<i>' + d.label + '</i><b class="bp-cell"></b></span>').join('');
     const streakLine = s.current > 0
       ? (s.atRisk ? 'earn points today to keep it alive' : 'today counted — come back tomorrow')
       : (m.empty ? 'a day counts when you earn pass points' : 'earn points today to start a new streak');
     const nodes = m.track.map((t, i) => {
-      const box = '.------.\n| T ' + pad(t.tier) + ' |\n\'------\'';
       const need = Math.max(0, (t.tier - 1) * m.perTier - m.points);
-      const foot = t.claimable ? '<button class="bp-claim" data-tier="' + t.tier + '">[ CLAIM ]</button>'
-        : t.state === 'now' ? '<span class="bp-here">^ YOU ARE HERE</span>'
+      const foot = t.claimable ? '<button class="consent-btn bp-claim" data-tier="' + t.tier + '">CLAIM</button>'
+        : t.state === 'now' ? '<span class="bp-here">YOU ARE HERE</span>'
         : t.state === 'done' ? '<span class="bp-got">CLAIMED</span>'
         : '<span class="bp-need">' + need + ' PTS</span>';
-      const link = i < m.track.length - 1 ? '<span class="bp-link bp-link-' + (t.state === 'ahead' ? 'ahead' : t.state === 'now' ? 'now' : 'done') + '" aria-hidden="true">' + (t.state === 'done' ? '==' : t.state === 'now' ? '>>' : '--') + '</span>' : '';
-      return '<li class="bp-node bp-' + t.state + (t.claimable ? ' bp-claimable' : '') + '" aria-label="Tier ' + t.tier + ', ' + esc(t.title) + ', ' + (t.claimable ? 'earned, ready to claim' : t.state === 'now' ? 'your current tier' : t.state === 'done' ? 'claimed' : need + ' points away') + '"><pre class="bp-box" aria-hidden="true">' + box + '</pre>'
+      const link = i < m.track.length - 1 ? '<span class="bp-link bp-link-' + (t.state === 'ahead' ? 'ahead' : t.state === 'now' ? 'now' : 'done') + '" aria-hidden="true"></span>' : '';
+      return '<li class="bp-node bp-' + t.state + (t.claimable ? ' bp-claimable' : '') + '" aria-label="Tier ' + t.tier + ', ' + esc(t.title) + ', ' + (t.claimable ? 'earned, ready to claim' : t.state === 'now' ? 'your current tier' : t.state === 'done' ? 'claimed' : need + ' points away') + '"><span class="bp-box" aria-hidden="true">T ' + pad(t.tier) + '</span>'
         + '<span class="bp-node-title">' + esc(t.title) + '</span>'
-        + (t.frame ? '<span class="bp-node-frame">+ FRAME: ' + esc(t.frame) + '</span>' : '')
+        + (t.frame ? '<span class="bp-node-frame">FRAME · ' + esc(t.frame) + '</span>' : '')
         + foot + '</li>' + link;
     }).join('');
     const claimAll = m.claimable.length
       ? '<div class="bp-claimbar"><span>' + m.claimable.length + ' tier' + (m.claimable.length === 1 ? '' : 's') + ' earned and waiting</span><button class="consent-btn bp-claim-all" data-tier="' + m.tier + '">CLAIM ALL</button></div>' : '';
     const chal = m.challenges.map(c => '<li class="bp-chal' + (c.done ? ' done' : '') + '">'
-      + '<span class="bp-check" aria-hidden="true">' + (c.done ? '[x]' : '[ ]') + '</span>'
+      + '<span class="bp-check" aria-hidden="true"></span>'
       + '<span class="bp-chal-main"><span class="bp-chal-title">' + esc(c.title) + '</span>'
-      + '<span class="bp-chal-meter"><span class="bp-mini">' + esc(BattlePass.bar(c.have / c.need * 100, Math.min(12, c.need * 4))) + '</span> ' + c.have + '/' + c.need
+      + '<span class="bp-chal-meter">' + bpMeter(c.have / c.need * 100, 'bp-mini') + ' ' + c.have + '/' + c.need
       + ' <span class="bp-pts">' + esc(c.pts) + '</span></span></span>'
       + (c.done ? '<span class="bp-done-tag">DONE</span>' : '<button class="consent-btn bp-go" data-view="' + esc(c.go.view) + '"' + (c.go.category ? ' data-category="' + esc(c.go.category) + '"' : '') + '>GO</button>') + '</li>').join('');
     return '<section class="bp bp-frame-' + esc(f.name.toLowerCase().replace(/\s+/g, '-')) + '" aria-label="Battle pass">'
-      + bpRule(f, 'SEASON ' + m.season.no + ' · ' + m.season.name + ' · ' + m.season.daysLeft + 'D LEFT') + staleHtml
+      + bpRule('SEASON ' + m.season.no + ' · ' + m.season.name + ' · ' + m.season.daysLeft + 'D LEFT') + staleHtml
       + '<div class="bp-hero">'
-      + '<pre class="bp-tier" aria-hidden="true"> .--------.\n |  TIER  |\n |   ' + pad(m.tier) + '   |\n \'--------\'</pre>'
+      + '<div class="bp-tier" aria-hidden="true"><span>TIER</span><b>' + pad(m.tier) + '</b></div>'
       + '<div class="bp-hero-main"><span class="bp-eyebrow">RANK</span><b class="bp-rank">' + esc(m.rank) + '</b>'
-      + '<div class="bp-xp"><span class="bp-bar bp-bar-l" aria-hidden="true">' + esc(BattlePass.bar(m.pct, 24)) + '</span><span class="bp-bar bp-bar-s" aria-hidden="true">' + esc(BattlePass.bar(m.pct, 10)) + '</span> <b>' + m.into + '</b>/' + m.perTier + ' PTS</div>'
+      + '<div class="bp-xp">' + bpMeter(m.pct, 'bp-bar') + '<span><b>' + m.into + '</b>/' + m.perTier + ' PTS</span></div>'
       + '<div class="sub">' + m.toNext + ' pts to TIER ' + (m.tier + 1) + ' · ' + esc(m.nextRank) + ' &nbsp;·&nbsp; season +' + m.season.pts + ' pts</div></div>'
-      + '<div class="bp-streak' + (s.current > 0 ? ' lit' : '') + (s.atRisk ? ' risk' : '') + '"><pre class="bp-flame" aria-hidden="true">' + flame + '</pre>'
+      + '<div class="bp-streak' + (s.current > 0 ? ' lit' : '') + (s.atRisk ? ' risk' : '') + '"><span class="bp-flame" aria-hidden="true"></span>'
       + '<div><b class="bp-streak-n">' + s.current + '</b> DAY STREAK<div class="sub">' + esc(streakLine) + '</div><div class="sub dim">BEST ' + s.best + '</div></div>'
       + '<div class="bp-week" aria-label="Last seven days">' + weekRow + '</div></div>'
       + '</div>'
-      + bpRule(f, 'TIER TRACK') + claimAll
+      + bpRule('TIER TRACK') + claimAll
       + '<ol class="bp-track">' + nodes + '</ol>'
-      + bpRule(f, 'WEEKLY CHALLENGES') + '<div class="sub bp-reset">resets in ' + esc(m.week.resetsIn.toLowerCase()) + '</div>'
+      + bpRule('WEEKLY CHALLENGES') + '<div class="sub bp-reset">resets in ' + esc(m.week.resetsIn.toLowerCase()) + '</div>'
       + '<ul class="bp-chals">' + chal + '</ul>'
       + '<p class="sub dim bp-law">Points come only from real progress on your goals: +10 for each goal quest you confirm, planned step you finish, or metric checkpoint you pass, and +100 when you confirm a goal is achieved. Station, profile, and build quests earn no points. Tiers give titles and frames only. Every tool works at every tier.</p>'
-      + bpRule(f, '')
+      + bpRule('')
       + '</section>';
   }
 
