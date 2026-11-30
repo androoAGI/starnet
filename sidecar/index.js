@@ -1597,7 +1597,8 @@ const ledgerIo = {
   }
 };
 // unknownChargeUsd: the floor of the assumption an unreadable charge counts at (STARNET_UNKNOWN_CHARGE_USD, env only)
-const ledger = makeLedger({ io: ledgerIo, clock: { now: () => Date.now() }, nextId: () => crypto.randomUUID(), unknownChargeUsd: Number(ENV('UNKNOWN_CHARGE_USD')) });
+const ledger = makeLedger({ io: ledgerIo, clock: { now: () => Date.now() }, nextId: () => crypto.randomUUID(), unknownChargeUsd: Number(ENV('UNKNOWN_CHARGE_USD')),
+  floorOf: (runId) => measuredSpendFloor(runId) });   // an interrupted run's measured floor, never its bound (THE MEASURED FLOOR)
 // #164: images whose cost is unknown, in any 24 hours across every run (spend.js makeMediaDayGate)
 const mediaDayGate = makeMediaDayGate({ read: () => ledger.unknownImageWindow(), limit: Number(ENV('IMAGE_UNKNOWN_COST_DAY_MAX')) });
 // every housekeeping pass meters its model calls through ONE of these and books them, $0 subscription calls too (ledger.js);
@@ -17481,9 +17482,51 @@ function budgetUnsettledRuns() {
       runId: r.runId, agentId: r.agentId || '', ts: r.ts || null, title: title.slice(0, 120), ...(evaluation ? { kind: 'evaluation' } : damaged ? { kind: 'damaged' } : {}),
       provider: r.provider || null, model: r.model || null, managed: typeof r.managed === 'boolean' ? r.managed : null,
       runCapUsd: (typeof r.runCapUsd === 'number' && r.runCapUsd > 0) ? r.runCapUsd : null,
-      bound: item.bound || null, countAs: item.countAs || null
+      bound: item.bound || null, countAs: item.countAs || null,
+      // (additive) what its finished calls are measured at: the charge is AT LEAST this (measuredSpendFloor below)
+      ...(item.floor ? { floor: item.floor } : {})
     };
   });
+}
+/* THE MEASURED FLOOR (spend floor, 2026-11-30; ledger.js THE MEASURED FLOOR). A run the process died inside books nothing, yet
+   each model call it FINISHED left a priced usage receipt (.usage/calls.jsonl, usage-receipts.js THE CALL'S PRICE) first, so
+   its charge is AT LEAST their sum. Read from the receipts once per open receipt (a run whose receipt is open makes no more
+   calls: the crash ended it, or it ended unpriced) and kept until it is settled. Per receipt under THIS run's own id — a
+   continuation is another run, with its own id, its own calls and its own booked row, so nothing is counted twice:
+     priced, on a route whose spend is metered      -> its usd joins the floor (calls)
+     on a sign-in plan or a local model (unmetered) -> planCalls: no charge per call, nothing to add
+     tokens nobody priced, or no usage at all       -> unpricedCalls (and its model): the floor EXCLUDES it and says so
+   The call the run was inside when the process died left no receipt: nothing here claims it. -> floor | null (no receipt
+   names the run, or the receipts could not be read). A floor is never a bound, a countAs, a settlement or a total. */
+const spendFloors = new Map();
+function measuredSpendFloor(runId) {
+  const id = String(runId || '');
+  if (!id) return null;
+  if (spendFloors.has(id)) return spendFloors.get(id);
+  const open = new Set(ledger.unsettledRuns().map(r => String(r.runId)));
+  for (const k of spendFloors.keys()) if (!open.has(k)) spendFloors.delete(k);   // settled since: its floor is history
+  const want = new Map();
+  for (const k of open.add(id)) if (!spendFloors.has(k)) want.set(k, { usd: 0, calls: 0, unpricedCalls: 0, planCalls: 0, unpricedModels: [] });
+  let recs;
+  try { recs = usageReceipts.records(); } catch (e) { failNote('budget.floor.read', e); return null; }   // unread: ask again next time
+  const metered = new Map();
+  const meteredRoute = (p) => {
+    if (!metered.has(p)) { let m = null; try { m = billing.policyOf(p).ledgerMetered === true; } catch (e) { failNote('budget.floor.route', e); } metered.set(p, m); }
+    return metered.get(p);
+  };
+  for (const rec of recs) {
+    const f = rec && want.get(String(rec.runId || ''));
+    if (!f) continue;
+    const route = meteredRoute(String(rec.provider || ''));
+    if (route === false) f.planCalls++;
+    else if (route === true && typeof rec.usd === 'number' && Number.isFinite(rec.usd) && rec.usd >= 0) { f.usd += rec.usd; f.calls++; }
+    else { f.unpricedCalls++; if (rec.model) f.unpricedModels.push(String(rec.model)); }
+  }
+  for (const [k, f] of want) {
+    f.usd = Math.round(f.usd * 1e8) / 1e8;
+    spendFloors.set(k, (f.calls || f.unpricedCalls || f.planCalls) ? f : null);
+  }
+  return spendFloors.get(id) || null;
 }
 /* ---- GET /api/credits — the managed-credit STORE surface (balance + recent history + the external purchase URL).
    HONESTY LAW: 404s when managed credits are NOT configured, so the frontend renders no STORE card and shows no
@@ -17874,9 +17917,10 @@ async function handleBudgetResume(req, res) {
   }
   json(200, { resumed: scope, cap, status: budget.status(Date.now()) });
 }
-/* ---- POST /api/budget/settle { runId, usd } | { runId, mode: 'bound' | 'limit' } — the Commander's ONE way to clear an
+/* ---- POST /api/budget/settle { runId, usd } | { runId, mode: 'bound' | 'limit' | 'measured' } — the Commander's ONE way to clear an
    interrupted run's unknown spend: book what the provider dashboard shows (usd), or in one click the row's figure ('bound':
-   ledger.js countAs, its limit, the charge its line records or the assumption; 'limit': the recorded limit only). Only a run found unsettled at boot is accepted (404
+   ledger.js countAs, its limit, the charge its line records or the assumption; 'limit': the recorded limit only; 'measured': the
+   measured floor, the priced calls it finished). Only a run found unsettled at boot is accepted (404
    otherwise — a live run books itself); the row is journaled-then-appended through the ledger's strict path and the
    receipt removed, so history is complete again and stays so across restarts. Deliberately NOT a station-control
    action: attesting what a provider charged belongs to the Commander, never to an agent. A settlement that reopens spending
@@ -17893,6 +17937,12 @@ async function handleBudgetSettle(req, res) {
     const item = ledger.unknownItems().find(i => i.runId === runId);
     if (!item || !item.countAs || !(item.countAs.usd > 0)) return json(400, { error: 'this run has no figure to count it at — enter its charge' });
     usd = item.countAs.usd; how = item.countAs.source;
+  } else if (body.mode === 'measured') {
+    // the MEASURED FLOOR (budgetUnsettledRuns `floor`): the sum of the priced calls the run finished, booked as 'measured' —
+    // what the charge is at least, never claimed as entered. The server's own figure, never one the page sends.
+    const item = ledger.unknownItems().find(i => i.runId === runId);
+    if (!item || !item.floor || !(item.floor.usd > 0)) return json(400, { error: 'StarNet measured no priced call for this run — enter its charge' });
+    usd = item.floor.usd; how = 'measured';
   } else if (body.mode === 'limit') {
     // a StarNet-credit receipt's charge is in the STORE's RECENT ACTIVITY (listed by run id), not on a provider dashboard
     if (!(typeof open.runCapUsd === 'number' && Number.isFinite(open.runCapUsd) && open.runCapUsd > 0)) return json(400, { error: open.managed === true ? 'this run recorded no per-run limit — enter what StarNet charged for it (SETTINGS → AI & MODELS › STORE › RECENT ACTIVITY lists each charge with its run id)' : open.managed === false ? 'this run recorded no per-run limit — enter the charge from your provider dashboard' : 'this run recorded no per-run limit or billing source — verify its charge in StarNet Recent Activity or the original provider billing records before entering it' });
@@ -17915,7 +17965,7 @@ async function handleBudgetSettle(req, res) {
   // spend-unknown. The ledger row above is the authority — a row this could not restamp (not scanned yet, or a failed
   // append) is healed from it by syncInterruptedRunHistory at the next scan/boot.
   try { runStore.settleSpend(runId, usd, how); } catch (e) { failNote('budget.settle.history', e); }
-  console.log('[budget] ' + (open.kind === 'damaged' ? 'unreadable spend record line ' : 'interrupted run ') + runId + ' settled at $' + usd + ({ limit: ' (its per-run limit)', recorded: ' (the charge its line records)', assumed: ' (the assumption for a charge nobody can read)' }[how] || ' (entered by the Commander)'));
+  console.log('[budget] ' + (open.kind === 'damaged' ? 'unreadable spend record line ' : 'interrupted run ') + runId + ' settled at $' + usd + ({ limit: ' (its per-run limit)', recorded: ' (the charge its line records)', assumed: ' (the assumption for a charge nobody can read)', measured: ' (the priced calls it finished: the charge is at least that)' }[how] || ' (entered by the Commander)'));
   return handleBudgetStatus(req, res);
 }
 

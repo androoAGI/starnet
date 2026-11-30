@@ -56,6 +56,15 @@
      run that had no per-run limit is counted in one click (COUNT AS) or by its charge; a failed save is replayed by a restart;
      an unreadable record is fixed on disk. Any of them also clears when that limit is set to 0. The loop and the governor
      both say this (loop.js stopForSpend, billing-class.js refusalWords). */
+  /* The figure the refusal tells the Commander to press: what SPENDING LIMITS' one-click COUNT AS books for the first open item —
+     its MEASURED FLOOR when the host measured one above $0 (ledger.js: the priced calls an interrupted run finished), else its
+     countAs. Words only: what every limit counts an item at (floorOf, boundUsd below) never reads the measured floor. */
+  function offeredUsd(u) {
+    if (!(u && u.listed)) return null;
+    const first = u.items.find(item => item && ((item.floor && num(item.floor.usd) > 0) || (item.countAs && num(item.countAs.usd) > 0)));
+    if (!first) return null;
+    return (first.floor && num(first.floor.usd) > 0) ? num(first.floor.usd) : num(first.countAs.usd);
+  }
   function unknownExit(cause, scope, countAsUsd) {
     const zero = 'set ' + (LIMIT_NAMES[scope] || 'that limit') + ' to 0';
     if (cause === 'write') return 'restart StarNet: it replays the spend it could not save';
@@ -219,16 +228,14 @@
       if (governed && unknown()) {
         if (strict) {
           const cause = unknownCause(), u = unknownState(now, agentId);
-          const first = u && u.listed && u.items.find(item => item && item.countAs && num(item.countAs.usd) > 0);
-          const countAsUsd = first ? num(first.countAs.usd) : null;
+          const countAsUsd = offeredUsd(u);
           return { scope: strict, unknown: true, code: 'spend_history_unavailable', cause,
             ...(countAsUsd != null ? { countAsUsd } : {}), exit: unknownExit(cause, strict, countAsUsd) };
         }
         // Only the unchosen soft rail is governed (GHSA-2hpj #8): nobody watching -> pause until the history is whole;
         // someone watching -> keep counting, against the recorded spend plus every open item at its floor.
         const cause = unknownCause(), u = unknownState(now, agentId);
-        const first = u && u.listed && u.items.find(item => item && item.countAs && num(item.countAs.usd) > 0);
-        const countAsUsd = first ? num(first.countAs.usd) : null;
+        const countAsUsd = offeredUsd(u);
         // 0.15.4 audit S1: the pause is for an open item that can sit INSIDE a limit in force. One that cannot (the only
         // limit is PER DAY and the item is older than the day) leaves that limit checkable, so it pauses nothing: a
         // receipt left by a run interrupted weeks ago used to stop every routine until someone settled it by hand.

@@ -72,6 +72,7 @@ test/budget-caps.test.js
 test/budget-stop-door.test.js
 test/unknown-spend-state.test.js
 test/spend-strict-unknown.test.js
+test/spend-measured-floor.test.js
 test/soft-rail-unknown-history.test.js
 test/run-spend-pool.test.js
 test/signin-ceiling-family.test.js
