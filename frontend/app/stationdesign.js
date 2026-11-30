@@ -781,6 +781,19 @@
        in), then the front unit. A style with a column stands it here; one without keeps the single side unit. */
     const col = recipe.slots && recipe.slots.column;
     let atSide = null, colEnd = null;
+    // (a doorway beside a unit refuses its front row, the stools, not the unit: his target arcade keeps its bar on the door side,
+    // 2026-11-30)
+    const seatless = v => {
+      const p = v.p.filter(([t, , y]) => y + ((S.spec(t) || {}).h || 1) < v.h);
+      if (!p.length || p.length === v.p.length) return null;
+      const h = p.reduce((n, [t, , y]) => Math.max(n, y + ((S.spec(t) || {}).h || 1)), 1);
+      return Object.assign({}, v, { h, p });
+    };
+    const sideOf = (v, right) => {
+      const at = u => { const x = right ? twinX(R.x1, u.w) : R.x1; return canSet(u, x, y0, true) && keepsWallRun(tilesOf(u, x, y0, new Set())) ? { u, x } : null; };
+      let y0 = 0;
+      return y => { y0 = y; const u = right ? mirrored(v) : v, s = seatless(v); return at(u) || (s ? at(right ? mirrored(s) : s) : null); };
+    };
     if (col) {
       // (it starts under whatever stands in the back corner: a cafe's vending machine is two tiles deep)
       let y = R.y1 + 1;
@@ -792,10 +805,9 @@
         if (canPair(v, R.x1, y, true)) { placeSet(v, R.x1, y); placeSet(mirrored(v), twinX(R.x1, v.w), y); }
         else {
           // (a doorway in one side wall takes that side's first unit only: a cafe with a hatch on the right still stands its left booth)
-          const l = canSet(v, R.x1, y, true) && keepsWallRun(tilesOf(v, R.x1, y, new Set())), mv = mirrored(v), mx = twinX(R.x1, v.w);
-          const r = canSet(mv, mx, y, true) && keepsWallRun(tilesOf(mv, mx, y, new Set()));
+          const l = sideOf(v, false)(y), r = sideOf(v, true)(y);
           if (!l && !r) continue;
-          if (l) placeSet(v, R.x1, y); if (r) placeSet(mv, mx, y);
+          if (l) placeSet(l.u, l.x, y); if (r) placeSet(r.u, r.x, y);
         }
         groups.push(id); stood.set(id, 1);
         atSide = { v, ax: R.x1, ay: y }; y += v.h; break;
@@ -806,10 +818,9 @@
         else {
           // a doorway in one side wall takes that side's place: the other side still stands its unit (his reference lab's right
           // wall is a door, its left wall lined all the way down)
-          const l = canSet(v, R.x1, y, true) && keepsWallRun(tilesOf(v, R.x1, y, new Set())), mv = mirrored(v), mx = twinX(R.x1, v.w);
-          const r = canSet(mv, mx, y, true) && keepsWallRun(tilesOf(mv, mx, y, new Set()));
+          const l = sideOf(v, false)(y), r = sideOf(v, true)(y);
           if (!l && !r) continue;
-          if (l) placeSet(v, R.x1, y); if (r) placeSet(mv, mx, y);
+          if (l) placeSet(l.u, l.x, y); if (r) placeSet(r.u, r.x, y);
         }
         groups.push(id); y += v.h;
         if (!atSide) atSide = { v, ax: R.x1, ay: y - v.h };

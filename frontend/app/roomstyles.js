@@ -131,7 +131,7 @@
         { w: 8, h: 5, pieces: [['rug_large', 1, 0], ['quarters_pooltable', 1, 1], ['stool', 7, 1], ['stool', 7, 3], ['stool', 0, 4]] },
         { w: 5, h: 3, pieces: [['quarters_pooltable', 0, 0], ['stool', 4, 2]] }],
       corners: ['speaker', 'speaker', 'plant', 'plant'], sides: ['quarters_vending', 'booth', 'holopet', 'stool'] },
-    library: { name: 'a library', about: 'walls of bookshelves, a reading nook with recliners, a study table, a telescope', kind: 'quarters', deck: { style: 'oak', mat: 'parquet' }, walls: { mat: 'panelled' },
+    library: { name: 'a library', about: 'walls of bookshelves, a reading nook with recliners, a study table, a telescope', kind: 'quarters', deck: { style: 'oak', mat: 'plank' }, walls: { mat: 'panelled' },
       feature: { left: ['bookshelf', 'bookshelf', 'bookshelf'], right: ['bookshelf', 'bookshelf', 'bookshelf'] },
       centre: [
         { w: 12, h: 3, pieces: [['rug', 0, 0], ['recliner_r', 0, 1], ['sidetable', 1, 1], ['desklamp', 1, 1], ['recliner', 3, 1], ['industrial_roundtable', 8, 1], ['dinerchair', 7, 1, 3], ['dinerchair', 10, 1, 1], ['bookstack', 9, 0]] },
@@ -162,7 +162,7 @@
         { w: 12, h: 3, pieces: [['desk', 0, 0], ['desk', 4, 0], ['desk', 8, 0]] },
         { w: 7, h: 3, pieces: [['desk', 0, 0], ['desk', 4, 0]] }],
       corners: ['tallplant', 'plant', 'plant', 'monstera'], sides: ['rack', 'coffee', 'plant', 'bookstack'] },
-    meeting: { name: 'a meeting room', about: 'a long table with chairs, a big screen, coffee', kind: 'hab', deck: { style: 'indigo', mat: 'panel' }, walls: { mat: 'panelled' },
+    meeting: { name: 'a meeting room', about: 'a long table with chairs, a big screen, coffee', kind: 'hab', deck: { style: 'hull', mat: 'panel' }, walls: { mat: 'panelled' },
       feature: { left: ['plant'], centre: ['bigscreen'], right: ['plant'] },
       centre: [
         { w: 9, h: 4, pieces: [['chair', 1, 0], ['chair', 4, 0], ['chair', 7, 0], ['longtable', 0, 1], ['longtable', 3, 1], ['longtable', 6, 1], ['chair', 1, 2, 2], ['chair', 4, 2, 2], ['chair', 7, 2, 2]] },

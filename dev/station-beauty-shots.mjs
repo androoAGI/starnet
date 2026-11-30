@@ -50,6 +50,9 @@ try {
   const art = await evalJS(cdp, `(async () => { await PropRemaster.ready; await PropRemaster.whenRecovered(); const s = PropRemaster.status(); return { views: s.views.length, failures: s.failures, lost: s.lost }; })()`);
   if (!art || !art.views || art.lost) throw new Error('the painted prop art is not loaded (' + JSON.stringify(art) + '): refusing to shoot stand-ins');
   console.log('painted prop art: ' + art.views + ' views' + (art.failures.length ? ', ' + art.failures.length + ' failed' : ''));
+  // --lighting N: the ROOM LIGHTING setting (0-100) the rooms are shot under, as a player who moved the slider sees them
+  const li = args.indexOf('--lighting');
+  if (li >= 0) { const n = Number(args[li + 1]); await evalJS(cdp, `StationUI.setLook({ roomLighting: ${n} }) && true`); console.log('room lighting ' + n); }
   await sleep(1500);
   const report = [];
   for (const sc of scenes) {
