@@ -19388,19 +19388,27 @@ async function handleServiceKeyRemove(req, res) {
 const EARLY_ACCESS_BLURB = 'Early access — Google has not finished verifying StarNet yet. When Google says the app isn’t verified, choose Advanced, then Go to StarNet. ';
 /* Advanced is not always there: Google hard-blocks some consents ("This app is blocked", no Advanced — Docs on Windows,
    Sheets on a personal account, 11-30). The card says so, and names Selected Google files only when this build can
-   connect it (encrypted storage), the same rule the held cards follow. */
+   connect it (encrypted storage), the same rule the held cards follow. Past the user cap only a SAVED connection's
+   card still carries these lines: every new sign-in is held and never shows them. */
 function earlyAccessBlockedLine() {
   const files = connectorCatalog.get('google-files');
   const filesWork = !!files && !connectorStorageError && annotateConnectorAvailability(Object.assign({}, files)).signInAvailable !== false;
   return 'If Google says the app is blocked, there is no way through yet' + (filesWork ? ' — use ' + files.name + ' instead. ' : '. ');
+}
+// This installation already holds a connection for exactly this Google service (an oauth connector is only ever
+// saved by a completed sign-in), so its Google account is one Google's user cap already counts.
+function googleConnectionSaved(e) {
+  const id = e && (e.catalogId || e.id), url = String((e && e.url) || '');
+  return !!id && (connectorConfigs || []).some(c => c && c.id === id && String(c.url || '') === url);
 }
 function annotateConnectorAvailability(e) {
   if (!e) return e;
   if (e.staticOauth) e.needsClient = !connectorOauthClient(e.staticOauth.authorizationServer).clientId;
   if (e.googleApi) {
     e.releaseDeferred = googleConnectorDeferred(e);
-    // a restricted service Google blocks outright: no SIGN IN, the card names the connection that works instead
-    e.signInHeld = !e.releaseDeferred && googleClientConfig.signInHeld(e);
+    // a sign-in Google blocks outright (restricted tier; past the 100-user cap the sensitive tier too): no SIGN IN,
+    // the card names the connection to try instead. A saved connection is inside the cap and may sign in again.
+    e.signInHeld = !e.releaseDeferred && googleClientConfig.signInHeld(e, { saved: googleConnectionSaved(e) });
     let useWorks = false;
     if (e.signInHeld) {
       const use = googleClientConfig.heldUse(e), alt = use && connectorCatalog.get(use.id);
@@ -19680,7 +19688,7 @@ async function handleConnectorOauthStart(req, res) {
   if (connectorStorageError) return json(503, { error: connectorStorageError, code: 'connector_storage_locked', signInAvailable: false });
   if (googleClientConfig.isSelectedFiles(entry) && !connectorVault.protected) return json(503, { error: 'Selected Google files requires encrypted credential storage in the StarNet desktop app.', code: 'connector_storage_required' });
   if (googleConnectorDeferred(entry)) return json(503, { error: googleDeferredMessage(entry), code: 'google_release_deferred', signInAvailable: false });
-  if (googleClientConfig.signInHeld(entry)) return json(503, { error: annotateConnectorAvailability(Object.assign({}, entry, { googleApi: true })).signInMessage, code: 'google_signin_held', signInAvailable: false });
+  if (googleClientConfig.signInHeld(entry, { saved: googleConnectionSaved(entry) })) return json(503, { error: annotateConnectorAvailability(Object.assign({}, entry, { googleApi: true })).signInMessage, code: 'google_signin_held', signInAvailable: false });
   const rawAttempt = String(body.attemptId || '').trim();
   const attemptId = /^[A-Za-z0-9_-]{8,80}$/.test(rawAttempt) ? rawAttempt : crypto.randomBytes(12).toString('hex');
   if (connectorOauthAttempts.has(attemptId)) return json(409, { error: 'this sign-in attempt is already running', attemptId });
