@@ -4189,7 +4189,9 @@ const RAISED = { agentId: 'agent', runId: 'r-raised', reason: 'done', outcome: '
       const ended = (outcome, extra) => Object.assign({ type: 'run.ended', agentId: 'forge', error: 'the provider\'s safety system blocked this request', outcome, tone: RunOutcome.look(outcome).tone }, extra);
       const toasts = { refused: toastOf(ended('refused')), failed: toastOf(ended('failed')), stopped: toastOf(ended('stopped')), out_of_budget: toastOf(ended('out_of_budget')),
         olderRefused: toastOf({ type: 'run.ended', agentId: 'forge', error: 'blocked', outcome: 'refused' }), oldest: toastOf({ type: 'run.ended', agentId: 'forge', error: 'boom' }) };
-      const hostSends = /tone: RunOutcome\.look\(oc\)\.tone \}/.test(sidecarRead8('sidecar/remote/host.js')) && /outcome: oc\.outcome, tone: RunOutcome\.look\(oc\)\.tone/.test(sidecarRead8('sidecar/remote/host.js'));
+      // (#205) the phone's run.ended is made in ONE place for a phone run and a desk run it watches: sidecar/remote/run-frames.js endFrame
+      const hostSends = /tone: RunOutcome\.look\(oc\)\.tone \}/.test(sidecarRead8('sidecar/remote/run-frames.js')) && /outcome: oc\.outcome, tone: RunOutcome\.look\(oc\)\.tone/.test(sidecarRead8('sidecar/remote/run-frames.js'))
+        && /broadcast\(frames\.endFrame\(/.test(sidecarRead8('sidecar/remote/host.js'));
       const offLook = Object.keys(cls).filter(k => k !== 'endOnly' && cls[k] !== RunOutcome.look(k).tone);
       A.ok(!!endLook && done.length === Object.keys(END).length && !offLook.length && cls.endOnly === 'warn' && /^Failed/.test(said.failed.word) && /^Did not finish · hit a spending limit/.test(said.out_of_budget.word)
         && !/^Did not finish/.test(said.failed.word) && toasts.refused === 'warn' && toasts.failed === 'bad' && toasts.stopped === 'plain' && toasts.out_of_budget === 'warn'

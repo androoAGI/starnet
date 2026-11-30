@@ -2132,9 +2132,9 @@ const Chat = (() => {
     if (continuityEvents.length > 64) continuityEvents.shift();
   }
   function continuityDiagnostics() { return continuityEvents.map(e => ({ ...e })); }
-  function loadServerHistory(ws, loadToken, timeoutMs) {
+  function loadServerHistory(ws, loadToken, timeoutMs, opts) {
     if (!ws || !ws.id) return Promise.resolve(false);
-    const read = { history: ws.history, ref: ws.historyRef || null, promise: null, timeoutMs: timeoutMs > 0 ? timeoutMs : 0, retryable: false, serverFailed: false };   // 0 = the open-time 8 s window; ref: the packed form this read starts from (a clear or an undo changes it)
+    const read = { history: ws.history, ref: ws.historyRef || null, promise: null, timeoutMs: timeoutMs > 0 ? timeoutMs : 0, retryable: false, serverFailed: false, keepView: !!(opts && opts.keepView) };   // 0 = the open-time 8 s window; ref: the packed form this read starts from (a clear or an undo changes it)
     historyLoads.set(ws, read);
     noteContinuity(ws, 'history-loading');
     read.promise = reconcileServerHistory(ws, loadToken, read);
@@ -2387,6 +2387,8 @@ const Chat = (() => {
     // the open conversation draws what its history now holds
     const paint = () => {
       if (!activeWs || activeWs.id !== ws.id || historyPinSeq !== loadToken || Channels.isBusy(ws.id)) return;
+      // #205 quiet refresh: hold the room BEFORE the rows go (the clamp rule)
+      const held = read.keepView && typeof holdReader === 'function' ? holdReader() : null;
       if (log) log.innerHTML = '';
       renderHistory(); replayChannel(); syncStatus(); maybeEmptyState();
       read.repaint = false;
@@ -2395,6 +2397,7 @@ const Chat = (() => {
       // An explicit reveal made before this repaint (NEEDS YOU Open, a search hit) keeps its place: the repaint rebuilt
       // every row, so find the same one again rather than leave the reader at the top of the conversation.
       if (revealKey && !stick && log) { const again = log.querySelector(revealKey); if (again) revealHistory(again); }
+      if (held) held.release();   // the reader is back where they were
       pinLoadedHistoryAfterLayout(loadToken);
     };
     noteContinuity(ws, reachable ? 'history-loaded' : 'history-unavailable');
@@ -2584,6 +2587,66 @@ const Chat = (() => {
     const again = () => sealMarked.add(ws);
     try { Promise.resolve(loadServerHistory(ws, -1)).then(ok => { if (!ok) again(); }, again); } catch (_) { again(); }   // (-1: no open session carries that pin, so nothing repaints)
     return true;
+  }
+  /* ANOTHER DEVICE'S REPLY LANDS WITHOUT MOVING YOU (#205: "you can't see the live chat replies on both the pc and the phone
+     simultaneously"). A run this page did not start (a phone's) ended in the conversation on screen: its reply is read in the way
+     an open reads it (the same transcript GET, merge and retraction proof), but as a QUIET refresh, never a reload:
+       · debounced (a burst of ends is one read), and only while this conversation is idle: no run of its own streaming or being
+         sent (Channels.isBusy is set before a send's first await), no open-time pin still settling, nothing live in the
+         transcript that a repaint would drop (an approval or question card, chips, a review deck, the awakening), and focus not
+         on anything inside the transcript. Otherwise it waits and looks again, for up to FOREIGN_WAIT_MS; past that the next
+         open merges it, as before;
+       · the reader stays put (holdReader): one at the newest line follows the new rows, one up in history keeps their line and
+         is shown the new-messages key. The room is held BEFORE the rows are cleared, so no layout read can clamp the view;
+       · the message box, its draft and the caret are never touched.
+     A conversation that is not on screen needs nothing: opening it merges the station's transcript. */
+  const FOREIGN_REFRESH_MS = 600, FOREIGN_RETRY_MS = 2000, FOREIGN_WAIT_MS = 10 * 60 * 1000;
+  const foreignRefresh = new Map();   // session id -> { timer, since }
+  function refreshFromStation(ws) {
+    if (!ws || !ws.id || ws.conversationMode === 'group') return false;   // (a group chat's history is the backend's own copy)
+    const was = foreignRefresh.get(ws.id);
+    if (was) clearTimeout(was.timer);
+    const entry = { timer: null, since: was ? was.since : Date.now() };
+    foreignRefresh.set(ws.id, entry);
+    entry.timer = setTimeout(() => foreignRefreshNow(ws, entry), FOREIGN_REFRESH_MS);
+    return true;
+  }
+  // why the open conversation cannot take a quiet repaint right now ('' = it can)
+  function foreignRefreshBlocked(ws) {
+    if (Channels.isBusy(ws.id)) return 'busy';
+    if (historyPinPending) return 'pinning';
+    if (interview || activeTurnin || activeChoiceRows.size || taskQuestionLive() || (log && log.querySelector('[data-live-ask]'))) return 'live';
+    const f = typeof document !== 'undefined' ? document.activeElement : null;
+    if (log && f && f !== log && log.contains(f)) return 'focus';
+    return '';
+  }
+  function foreignRefreshNow(ws, entry) {
+    if (foreignRefresh.get(ws.id) !== entry) return;
+    if (!isActiveWs(ws) || (typeof Workstreams !== 'undefined' && Workstreams.get(ws.id) !== ws)) { foreignRefresh.delete(ws.id); return; }   // left it: its open merges
+    if (foreignRefreshBlocked(ws)) {
+      if (Date.now() - entry.since > FOREIGN_WAIT_MS) { foreignRefresh.delete(ws.id); return; }
+      entry.timer = setTimeout(() => foreignRefreshNow(ws, entry), FOREIGN_RETRY_MS);
+      return;
+    }
+    foreignRefresh.delete(ws.id);
+    noteContinuity(ws, 'history-foreign-refresh');
+    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false); } catch (_) { /* a failed read changes nothing: the next open merges */ }
+  }
+  /* THE READER STAYS PUT through a repaint (the clamp rule: hold room BEFORE the shrink). Clearing the transcript makes it shorter, and
+     any layout read in that moment clamps the scroll offset; so the transcript's whole height is held as bottom padding first, the
+     rows are drawn again under it, and release() gives it back and puts the reader where they were. */
+  function holdReader() {
+    if (!log) return null;
+    const top = log.scrollTop, follow = stick, was = log.style.paddingBottom, height = log.scrollHeight;
+    log.style.paddingBottom = (height + log.clientHeight) + 'px';
+    if (typeof steady !== 'undefined' && steady) steady.drop();   // STEADY VIEW: the transcript is drawn again (as load does)
+    return { release() {
+      log.style.paddingBottom = was;
+      if (follow) { stick = true; log.scrollTop = log.scrollHeight; hideNewPill(); refollow(); return; }
+      stick = false;
+      log.scrollTop = top;
+      if (log.scrollHeight > height) showNewPill(true);   // new rows landed below: the key says so, the view does not move
+    } };
   }
   /* THE SEAL SWEEP'S READ (app.js drives it when the page is idle). Ask the station for the rows a batch of sessions hold inline without
      a seal (POST /api/transcript/rows: <= 1000 ids across <= 50 sessions) and keep what it returns as seals. It changes no conversation:
@@ -12654,7 +12717,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk,
+  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();
