@@ -336,6 +336,7 @@ test/crew-call.http.test.js
 test/legacy-spend-provenance.http.test.js
 test/ledger-damaged-line.http.test.js
 test/ledger-aux-receipt.http.test.js
+test/spend-measured-floor.http.test.js
 
 test/connector-recovery-reconnect.http.test.js
 
