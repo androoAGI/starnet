@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3b793e0ab9c11d818968ff95bc492dccf92e8c64",
+    "sourceCommit": "739a434bba0d2c58ce6cdc39241c4be949869ab2",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 529855,
-        "sha256": "5f26acf338e8ed9d77e13cbeefcd54410bfa61e50032ebbcd7749a271f392a00"
+        "bytes": 530664,
+        "sha256": "faf0e412102c0a7f260a3232143141232e4f69f40a708cf03e4d98cb079abfc6"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -583,8 +583,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 170228,
-        "sha256": "913c012f7188601416535cb7f50211cc93b2280f203a45bdf070188918e0c482"
+        "bytes": 171697,
+        "sha256": "c7e9c2e0213b83cd39cb243605fea1270fa1120e0a87542d1f4a9195bbf8d573"
       },
       {
         "path": "frontend/app/hint.js",
