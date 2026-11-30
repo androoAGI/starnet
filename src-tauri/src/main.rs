@@ -3412,9 +3412,11 @@ fn join_terminal_session(app: &AppHandle, pid: u32) {
 
 /// The init script every main-window document runs first.
 /// LAUNCH OVERLAP (2026-11-30): the window opens while the engine still boots (start_engine_beside_window).
-/// `__STARNET_ENGINE_READY__` settles on the engine's first HTTP answer (any status; `no-cors`, so a CORS rule can
-/// never read as "down"); until then every fetch bound for the engine waits for it instead of failing, and an abort
-/// still rejects it at once. After the first answer the shim is the old pass-through: a later restart fails as before.
+/// `__STARNET_ENGINE_READY__` settles when the engine answers /api/health PROMPTLY (within 1 s; any status, `no-cors`,
+/// so a CORS rule can never read as "down"), or 8 s after its first answer. A just-listening engine is busy for seconds
+/// under load (measured 11-30: a 4.6 s health answer), and the page's boot save read has a 2.5 s budget: asking it then
+/// showed the SAVE-UNKNOWN gate. Until it settles every fetch bound for the engine waits instead of failing, and an
+/// abort still rejects it at once. Afterwards the shim is the old pass-through: a later restart fails as before.
 fn webview_init_script(port: u16, api_token: &str) -> String {
     // The frontend is served LOCALLY (bundled via frontendDist), NOT from the sidecar's
     // http origin — Tauri denies IPC (the keychain commands) to remote origins. This shim
@@ -3424,7 +3426,7 @@ fn webview_init_script(port: u16, api_token: &str) -> String {
     // a page that ever loads in this window (a dropped link, a stray navigation) never receives
     // it. The on_navigation guard in build_main_window is the primary control; this is the second layer.
     let init = format!(
-        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false;var _probe=function(){{return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store'}}).then(function(){{_up=true}},function(){{return new Promise(function(r){{setTimeout(r,100)}}).then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
+        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false,_first=0;var _later=function(){{return new Promise(function(r){{setTimeout(r,100)}})}};var _probe=function(){{var s=Date.now();return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store'}}).then(function(){{var n=Date.now();if(!_first)_first=n;if(n-s<=1000||n-_first>=8000){{_up=true;return}}return _later().then(_probe)}},function(){{return _later().then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
     );
     // Windows runs WITHOUT native decorations (see the window builder below): this flag
     // tells the frontend (app/titlebar.js) to render its own themed titlebar with

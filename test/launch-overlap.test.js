@@ -45,9 +45,11 @@ function harness() {
   const calls = [];
   let engineUp = false;
   const timers = [];
+  let clock = 1000, healthLatency = 0;   // a fake clock: a busy engine's health answer takes `healthLatency` ms
   const sandbox = {
     location: { protocol: 'tauri:', hostname: 'localhost' },
-    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    setTimeout: (fn, ms) => { timers.push(fn); clock += ms || 0; return timers.length; },
+    Date: { now: () => clock },
     String, Promise, Error,
   };
   sandbox.window = sandbox;
@@ -55,13 +57,14 @@ function harness() {
     calls.push({ u: typeof u === 'string' ? u : String(u && u.url || u), o });
     const s = typeof u === 'string' ? u : String(u && u.url || u);
     if (s.indexOf(API) === 0 && !engineUp) return Promise.reject(new TypeError('Failed to fetch'));
+    if (s === API + '/api/health') clock += healthLatency;
     return Promise.resolve({ ok: true, url: s });
   };
   vm.createContext(sandbox);
   vm.runInContext(script, sandbox);
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   const tick = async () => { await flush(); const run = timers.splice(0); run.forEach(f => f()); await flush(); };
-  return { sandbox, calls, setUp: v => { engineUp = v; }, tick, flush };
+  return { sandbox, calls, setUp: v => { engineUp = v; }, setLatency: ms => { healthLatency = ms; }, now: () => clock, tick, flush };
 }
 
 (async () => {
@@ -116,6 +119,24 @@ function harness() {
   A.eq(reqDone, false, 'a Request bound for the engine waits too');
   h2.setUp(true); await h2.tick(); await h2.tick(); await req;
   A.ok(reqDone, 'and goes out once the engine is up');
+
+  // a just-listening engine that is still busy (11-30: a 4.6 s health answer, then the page's 2.5 s save read timed out
+  // into the SAVE-UNKNOWN gate): a slow answer is not ready; a prompt one is
+  const h3 = harness(); h3.setUp(true); h3.setLatency(1500);
+  let busyReady = false; h3.sandbox.__STARNET_ENGINE_READY__.then(() => { busyReady = true; });
+  let busyFetch = false; const bf = h3.sandbox.fetch('/api/save').then(() => { busyFetch = true; });
+  for (let i = 0; i < 3; i++) await h3.tick();
+  A.eq(busyReady, false, 'an engine that answers health slowly (1.5 s) is not ready yet');
+  A.eq(busyFetch, false, 'and the save read still waits');
+  h3.setLatency(50); await h3.tick(); await h3.tick(); await bf;
+  A.ok(busyReady && busyFetch, 'the first prompt answer (50 ms) makes it ready and lets the save read go');
+  // a machine that never gets prompt still proceeds: 8 s after the first answer
+  const h4 = harness(); h4.setUp(true); h4.setLatency(1500);
+  let slowReady = false; h4.sandbox.__STARNET_ENGINE_READY__.then(() => { slowReady = true; });
+  await h4.flush(); const firstAt = h4.now();
+  for (let i = 0; i < 30 && !slowReady; i++) await h4.tick();
+  A.ok(slowReady, 'an engine that is never prompt is still taken as ready');
+  A.ok(h4.now() - firstAt >= 8000 - 1500 && h4.now() - firstAt <= 8000 + 1500 + 200, 'and only after ~8 s of slow answers (took ' + (h4.now() - firstAt) + ' ms)');
 
   // the page: init() waits for the engine before it asks anything
   const init = A.fnBody(appJs, 'async function init()');
