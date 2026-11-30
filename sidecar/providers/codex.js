@@ -136,7 +136,29 @@
      This wire used to run a second pairing pass of its own here (2026-08-25, before the shared pass existed); the
      provider-conformance-suite (2026-10-27) deleted it, and test/provider.codex.pairing.test.js pins the same invariants
      through the whole wire instead. */
-  function messagesToInput(messages) {
+  /* KEEP THE MODEL'S REASONING BETWEEN TOOL STEPS (model-quality audit 2026-11-30; STARNET_CODEX_REASONING_REPLAY). The body
+     asks for reasoning.encrypted_content, but with store:false the backend keeps nothing: unless the reasoning items come back
+     in `input`, every tool step starts the model's thinking over (the Codex CLI hands them back). With the switch on, the stream
+     parks each finished reasoning item on its assistant turn (msg.reasoning, a codex_reasoning block: the loop treats it as
+     opaque) and the next request replays it right before that turn's message and calls, as the CLI does: type, summary and
+     encrypted_content, never the item id (with store:false an id names an item the backend never kept). A block from another
+     model is never replayed (a fallback or a model change mid-run). Off (unset, blank, '0'): nothing is captured or sent and
+     every body is byte-identical to before. */
+  function codexReplayOn(env) {
+    const e = env || ((typeof process !== 'undefined' && process.env) ? process.env : {});
+    const raw = e.STARNET_CODEX_REASONING_REPLAY != null ? e.STARNET_CODEX_REASONING_REPLAY : e.SKYNET_CODEX_REASONING_REPLAY;
+    return /^(1|true|yes|on)$/i.test(String(raw == null ? '' : raw).trim());
+  }
+  function reasoningItemsOf(msg, model) {
+    if (!msg || !Array.isArray(msg.reasoning) || !model) return [];
+    const out = [];
+    for (const b of msg.reasoning) {
+      if (!b || b.type !== 'codex_reasoning' || b.model !== model || typeof b.encrypted_content !== 'string' || !b.encrypted_content) continue;
+      out.push({ type: 'reasoning', summary: Array.isArray(b.summary) ? b.summary : [], encrypted_content: b.encrypted_content });
+    }
+    return out;
+  }
+  function messagesToInput(messages, replayModel) {
     const input = [];
     for (const msg of (messages || [])) {
       if (!msg || typeof msg !== 'object') continue;
@@ -146,6 +168,7 @@
         continue;
       }
       if (role === 'assistant') {
+        if (replayModel) for (const r of reasoningItemsOf(msg, replayModel)) input.push(r);
         const parts = contentToParts(msg.content, 'assistant');
         if (parts.length) input.push({ role: 'assistant', content: parts });
         if (Array.isArray(msg.tool_calls)) {
@@ -251,6 +274,8 @@
     const renew = (typeof opts.renewToken === 'function') ? opts.renewToken : null;
     const baseUrl = (opts.baseUrl || BASE).replace(/\/$/, '');
     const reasoningEffort = normalizeCodexReasoningEffort(opts.reasoningEffort || DEFAULT_REASONING_EFFORT);
+    // read once per adapter (one per run), so a run never changes form midway; opts.reasoningReplay is the tests' override
+    const replayReasoning = (opts.reasoningReplay != null) ? opts.reasoningReplay === true : codexReplayOn();
     // WINDOW FACTS (providers/catalog-cache.js, attached by the factory). The account's live list reports each slug's
     // context_window, and a run's adapter never lists: the window the dock's listing saw answers contextLimit instead of
     // a flat 272000. No list is shared (a token is one account), only the window each slug REPORTED. Absent = as before.
@@ -265,10 +290,11 @@
       // one arrives paired (messagesToInput relies on it). Then the ONE role projection (projectRoles 'native').
       const { instructions, rest } = extractInstructions(provider.projectRoles(provider.prepareWireMessages(req.messages || [], 'codex'), 'native'));
       const effort = effortFor(req.reasoningEffort);
+      const model = req.model || DEFAULT_MODEL;
       const body = {
-        model: req.model || DEFAULT_MODEL,
+        model,
         instructions: instructions || 'You are a helpful assistant.',
-        input: messagesToInput(rest),
+        input: messagesToInput(rest, (replayReasoning && effort !== 'none') ? model : ''),
         store: false,
         stream: true,
         reasoning: { effort, summary: 'auto' }
@@ -366,6 +392,11 @@
           }
           case 'response.output_item.done': {
             const oi = ev.output_index;
+            // KEEP THE MODEL'S REASONING (STARNET_CODEX_REASONING_REPLAY): a finished reasoning item is parked on this turn
+            if (replayReasoning && ev.item && ev.item.type === 'reasoning' && typeof ev.item.encrypted_content === 'string' && ev.item.encrypted_content) {
+              yield { type: 'reasoning', block: { type: 'codex_reasoning', model: body.model, summary: Array.isArray(ev.item.summary) ? ev.item.summary : [], encrypted_content: ev.item.encrypted_content } };
+              return;
+            }
             if (itemKind.get(oi) === 'function_call' && toolIndexOf.has(oi)) {
               const idx = toolIndexOf.get(oi), item = ev.item || {};
               // last-resort fallback: if NOTHING delivered the args (no inline, no delta, no args.done), take

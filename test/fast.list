@@ -231,6 +231,7 @@ test/provider.oauth-device.test.js
 test/codex-auth-state.test.js
 test/provider.codex.test.js
 test/provider.codex.pairing.test.js
+test/provider.codex-reasoning-replay.test.js
 test/credpool.test.js
 test/credrotate.test.js
 test/sanitize.test.js
