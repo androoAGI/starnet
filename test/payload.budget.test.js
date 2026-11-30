@@ -149,21 +149,23 @@ const HOST = '127.0.0.1';
    every agent pays it on every call; the fenced agent's own approval clause carries the rest. Measured 22,289 /
    22,510 / 25,457 system chars; tools and tool bytes unchanged. Intended growth: the system budgets move by 60.  Stacked on the cost stack 2026-11-13 (0.15.2 candidate): its +60 system chars / +63 prefix bytes ride the HEAD budgets. THE PRODUCT PHOTO LOCK (agent/product-lock-1109) in the same candidate: image_generate's product argument, +327 tool bytes on comms-task (57,677 -> 58,004) and claude-cli 84,790 -> 85,174 bytes with the fence; each budget = measurement + the headroom it had before (223 / 160 / 20).
    THE REPLY SHAPE 2026-11-30 (agent/reply-shape-1130, Andrew: a COMMS answer "feels a bit too much and all over the place"):
-   every run whose reply the Commander reads in a conversation gains the [REPLY SHAPE] block (sidecar/reply-shape.js, 680
-   chars: answer first, length matched to the ask, no retelling of tool findings, structure only for real lists) and its
-   [HARNESS] note closes on "answer the Commander in the [REPLY SHAPE] form" instead of "a clear final report" (-12). Every
-   row here is such a run: +668 system chars, +668 prefix bytes, +668 claude-cli bytes; tools untouched. Intended growth,
-   measured on a real model the same day (claude -p, same facts, trunk vs lane system): Opus 253/258 -> 92/115 words, bold
-   labels 8-9 -> 1; Sonnet ~245 -> ~145. Every system / prefix / cli budget moves by exactly 668, keeping its headroom.
+   every run whose reply the Commander reads in a conversation gains the [REPLY SHAPE] block (sidecar/reply-shape.js, 754
+   chars: answer first, length matched to the ask, no retelling of tool findings, structure only for real lists, and a
+   persona LENGTH that asks for more detail wins) and its [HARNESS] note closes on "answer the Commander in the [REPLY
+   SHAPE] form" instead of "a clear final report" (-12). Every row here is such a run: +742 system chars, +742 prefix
+   bytes, +742 claude-cli bytes; tools untouched. Intended growth, measured on real models the same day (claude -p, the
+   real COMMS system prompt with the default composed persona, the same facts and casual question, trunk vs lane): Opus
+   267/264 -> 116/142 words, Sonnet 252/243/271 -> 194/133/211, bold labels roughly halved; with LENGTH = Thorough the
+   note yields (Sonnet 244/251). Every system / prefix / cli budget moves by exactly 742, keeping its headroom.
    */
 const BUDGET = {
-  'default-new-install': { systemChars: 23010, tools: 66, toolBytes: 51300 },
-  'fully-granted-floor': { systemChars: 23230, tools: 66, toolBytes: 51300 },
-  'lead-with-crew': { systemChars: 26150, tools: 71, toolBytes: 56230 },
-  'comms-task': { systemChars: 32964, tools: 70, toolBytes: 58227, prefixBytes: 88790 }
+  'default-new-install': { systemChars: 23084, tools: 66, toolBytes: 51300 },
+  'fully-granted-floor': { systemChars: 23304, tools: 66, toolBytes: 51300 },
+  'lead-with-crew': { systemChars: 26224, tools: 71, toolBytes: 56230 },
+  'comms-task': { systemChars: 33038, tools: 70, toolBytes: 58227, prefixBytes: 88864 }
 };
 // the comms-task call on the claude-cli route, where the tool schemas are text inside the system prompt file (bytes)
-const CLI_BUDGET = { systemBytes: 85862 };
+const CLI_BUDGET = { systemBytes: 85936 };
 /* THE PREFIX LANES, EACH ON ALONE (cost audit W3.9; every switch is OFF by default, so the rows above are what ships).
    One more hermetic station per switch sends the comms-task call again (from the starter floor less the props a row's
    `without` names), on the model wire and on claude-cli, and each row is that call's own ratchet: the measurement plus the comms-task row's headroom (tool bytes +223, fixed prefix +160,
@@ -173,22 +175,22 @@ const LANE_BUDGET = {
   // W3.9a, the specialist tail off the wire (3 Resolve tools, 2 widget tools, skill.write): 70 -> 64 tools, 58,004 -> 51,283
   // tool bytes, 87,962 -> 81,241 prefix bytes (the six names move from the live list to the not-loaded list: system
   // unchanged); claude-cli 85,174 -> 78,777
-  STARNET_PREFIX_TAIL: { systemChars: 32964, tools: 64, toolBytes: 51506, prefixBytes: 82069, cliBytes: 79465 },
+  STARNET_PREFIX_TAIL: { systemChars: 33038, tools: 64, toolBytes: 51506, prefixBytes: 82143, cliBytes: 79539 },
   // W3.9b, two doctrine blocks said once (CONNECTING A PLATFORM as its rules with the walk-through behind manual.read; HOW
   // TO WORK without the three sentences FINISH THE JOB restates): 32,206 -> 30,414 system chars (+90 headroom, as the
   // comms-task row), 87,962 -> 86,130 prefix bytes; tools untouched; claude-cli 85,174 -> 83,342. (First measured at
   // 30,243 / 85,959 / 83,171 with a core that told every run to call connectors.list; the core now asks it only of a run
   // that has the tool and keeps the section's own LOOK IT UP and BEFORE DECLINING lines: +171 chars, set the same day.)
-  STARNET_PREFIX_DOCTRINE: { systemChars: 31172, tools: 70, toolBytes: 58227, prefixBytes: 86958, cliBytes: 84030 },
+  STARNET_PREFIX_DOCTRINE: { systemChars: 31246, tools: 70, toolBytes: 58227, prefixBytes: 87032, cliBytes: 84104 },
   // W3.9c, recipes read without the SERVER CART. The comms-task call itself is untouched (it has skill.view), so this row
   // is the call the lane is for: the same task from the starter floor WITHOUT its notebook (`without`). Off, that call
   // inlines every enabled recipe body (88,324 prefix bytes: 40,294 of system text, 60 tools); on, it carries the recipe
   // index and one more tool, recipe_read: 31,057 system chars, 61 tools, 48,486 tool bytes, 77,775 prefix bytes;
   // claude-cli 75,475
-  STARNET_PREFIX_RECIPES: { without: ['notebook'], systemChars: 31815, tools: 61, toolBytes: 48709, prefixBytes: 78603, cliBytes: 76163 },
+  STARNET_PREFIX_RECIPES: { without: ['notebook'], systemChars: 31889, tools: 61, toolBytes: 48709, prefixBytes: 78677, cliBytes: 76237 },
   // W2.5, the joined live tool-name list out of [HARNESS] (the request carries every name already): 32,206 -> 31,229
   // system chars, 87,962 -> 86,985 prefix bytes; tools untouched; claude-cli 85,174 -> 84,197
-  STARNET_LIVE_NAMES: { systemChars: 31987, tools: 70, toolBytes: 58227, prefixBytes: 87813, cliBytes: 84885 }
+  STARNET_LIVE_NAMES: { systemChars: 32061, tools: 70, toolBytes: 58227, prefixBytes: 87887, cliBytes: 84959 }
 };
 
 /* THE COMMS PERSONA: the `system` the station page sends for its lead (frontend/app/app.js composeSystemPrompt), composed

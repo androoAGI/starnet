@@ -35,7 +35,12 @@ A.ok(/Headers and bullets only for real lists/.test(N), 'B5: structure only when
 A.ok(/Uncertainty is a clause/.test(N), 'B6: uncertainty is still said (truth rule kept)');
 A.ok(/A code change still names its files and how it was verified\./.test(N), 'B7: a code-change report keeps its files and verification ([HARNESS] work discipline)');
 A.ok(/End with the one thing you need from them/.test(N), 'B8: the one ask comes last');
-A.ok(N.length <= 700, 'B9: kept short: every conversational call pays it (' + N.length + ' chars)');
+A.ok(N.length <= 760, 'B9: kept short: every conversational call pays it (' + N.length + ' chars)');
+// B10. the Commander's own length setting is never overruled: the persona trait's label and the custom block's heading,
+// exactly as frontend/app/personas.js writes them into the EFFECTIVE STYLE block
+const personasSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'personas.js'), 'utf8');
+A.ok(/key: 'verbosity', label: 'LENGTH'/.test(personasSrc) && /CUSTOM STYLE \(overrides preset style/.test(personasSrc), 'B10: personas.js still names the LENGTH trait and the CUSTOM STYLE block');
+A.ok(/ If your persona's LENGTH or CUSTOM STYLE asks for more detail, follow it\.$/.test(N), 'B10: and the note yields, last, to one that asks for MORE detail (every persona has a LENGTH line)');
 
 // C. one site in index.js
 const src = fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'index.js'), 'utf8');

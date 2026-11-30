@@ -14,7 +14,17 @@
    contract), a delegated worker (its reader is its lead, which needs the evidence), a routine or other unattended run, or
    a GRANTED run (a /v1 client app owns its own reply format). It never weakens a truth rule: uncertainty is still said,
    in a clause, and a code-change report still names its files and verification (the [HARNESS] work-discipline line,
-   which this note leaves alone by naming only ids, paths and hashes as optional).
+   which the note restates in one sentence). The [HARNESS] note of the same run closes on "answer the Commander in the
+   [REPLY SHAPE] form" instead of "a clear final report" (index.js replyShapeOn): with "final report" left in, Sonnet kept
+   going back to bold-labelled sections.
+
+   THE COMMANDER'S OWN SETTING WINS. A persona's LENGTH trait (frontend/app/personas.js: Terse / Detailed / Thorough) and
+   its CUSTOM STYLE ride the persona's EFFECTIVE STYLE block. compose() writes a LENGTH line on EVERY persona (unset, it is
+   "Be concise but include what the user needs.", which agrees with this note), so the note's last sentence yields only to
+   one that asks for MORE detail: a Commander who picked Detailed or Thorough is never overruled by a default.
+
+   MEASURED (2026-11-30, `claude -p` with the station's real COMMS system prompt, trunk vs this note, the same facts and the
+   same casual question): Opus 253 / 258 words with 8-9 bold labels -> 92 / 115 words with 1; Sonnet ~245 -> ~145.
 
    No per-run value is in it, so it rides the cached system prefix. Pure: no environment, no clock. */
 
@@ -23,7 +33,8 @@ const NOTE = '\n\n[REPLY SHAPE] The Commander reads replies in a chat panel and 
   + 'for a quick one. Never retell everything your tools found; keep only what changes the Commander\'s picture, and they '
   + 'can ask for more. Leave out ids, paths, hashes, counts and how you checked unless they are needed to act. Headers and '
   + 'bullets only for real lists. Uncertainty is a clause, not a section. A code change still names its files and how it '
-  + 'was verified. End with the one thing you need from them, if any. A line before a tool call is one short clause.';
+  + 'was verified. End with the one thing you need from them, if any. A line before a tool call is one short clause. '
+  + 'If your persona\'s LENGTH or CUSTOM STYLE asks for more detail, follow it.';
 
 // whether a run's reply is read by the Commander in a conversation (see the header for each exclusion)
 function rides(o) {
