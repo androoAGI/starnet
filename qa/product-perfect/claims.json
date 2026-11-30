@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3b793e0ab9c11d818968ff95bc492dccf92e8c64",
+    "sourceCommit": "9e546ba978641012c7ca09a7fad5062dc083ee3e",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -303,8 +303,8 @@
       },
       {
         "path": "frontend/app/backup.js",
-        "bytes": 28406,
-        "sha256": "5659ad766acf19a9fb8685702765d62a0cfcf1b5cd3a386aa49bf223ac4c85fb"
+        "bytes": 34293,
+        "sha256": "ebbc0edf4e3fc770a0baa064ab910eec43efd0a81ffb79d016400530634d8203"
       },
       {
         "path": "frontend/app/battlepass.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1045226,
-        "sha256": "241518b47e26a2d68d321e6d810d9b17f2edfeeb94024d9fac2f51bb53e78986"
+        "bytes": 1045520,
+        "sha256": "d14b859466d16544ec2c76f71bd790c4dbb04d04ac6fce5aa6e08f57b07d8e20"
       },
       {
         "path": "frontend/app/steadyview.js",
