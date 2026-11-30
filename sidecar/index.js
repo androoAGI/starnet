@@ -19231,6 +19231,14 @@ async function handleServiceKeyRemove(req, res) {
    IDEMPOTENT: browse() lists one entry object under both `connectors` and its group, so a second pass must not
    prefix the early-access sentence again (the card printed it twice). */
 const EARLY_ACCESS_BLURB = 'Early access — Google has not finished verifying StarNet yet. When Google says the app isn’t verified, choose Advanced, then Go to StarNet. ';
+/* Advanced is not always there: Google hard-blocks some consents ("This app is blocked", no Advanced — Docs on Windows,
+   Sheets on a personal account, 11-30). The card says so, and names Selected Google files only when this build can
+   connect it (encrypted storage), the same rule the held cards follow. */
+function earlyAccessBlockedLine() {
+  const files = connectorCatalog.get('google-files');
+  const filesWork = !!files && !connectorStorageError && annotateConnectorAvailability(Object.assign({}, files)).signInAvailable !== false;
+  return 'If Google says the app is blocked, there is no way through yet' + (filesWork ? ' — use ' + files.name + ' instead. ' : '. ');
+}
 function annotateConnectorAvailability(e) {
   if (!e) return e;
   if (e.staticOauth) e.needsClient = !connectorOauthClient(e.staticOauth.authorizationServer).clientId;
@@ -19248,7 +19256,7 @@ function annotateConnectorAvailability(e) {
     }
     if (!e.releaseDeferred && !e.signInHeld && googleClientConfig.EARLY_ACCESS === true && !googleClientConfig.isSelectedFiles(e)) {
       e.earlyAccess = true;
-      if (String(e.blurb || '').indexOf(EARLY_ACCESS_BLURB) !== 0) e.blurb = EARLY_ACCESS_BLURB + (e.blurb || '');   // catalog entries are fresh clones per request
+      if (String(e.blurb || '').indexOf(EARLY_ACCESS_BLURB) !== 0) e.blurb = EARLY_ACCESS_BLURB + earlyAccessBlockedLine() + (e.blurb || '');   // catalog entries are fresh clones per request
     }
     if (e.releaseDeferred) e.blurb = 'Planned for a later update. ' + e.blurb.replace(/^Planned for a later update\. /, '').replace(' Sign in with Google to connect your account.', '');
     e.signInAvailable = !connectorStorageError && !e.releaseDeferred && !e.signInHeld && !e.needsClient && (!googleClientConfig.isSelectedFiles(e) || connectorVault.protected);
