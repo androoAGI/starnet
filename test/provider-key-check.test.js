@@ -57,6 +57,40 @@ const checkRoute = sidecarFunctionSource('providerCheckRoute');
 A.ok(/const candidate = cleanProviderKey\(body\.key\);/.test(verifyPair) && /providerRuntimeKey\(id, candidate\)/.test(verifyPair), 'the shared verifier cleans probe input before resolving the credential');
 A.ok(/const candidate = cleanKey\(key\);/.test(harness), 'validateAndSetKey stores the CLEANED key it proved');
 
+// ---- wake-key-guard (macOS 0.15.3): a key no HTTP header can carry is refused by name BEFORE any call, on the page too ----
+{
+  const SAID = 'This key contains — (U+2014) at position 9 — re-copy it from your provider (a document or chat app may have changed a character).';
+  const mChar = /function keyCharProblem\(key\) \{[\s\S]*?\n  \}/.exec(harness);
+  A.ok(mChar, 'harness.js defines keyCharProblem');
+  if (mChar) {
+    const keyCharProblem = new Function(mClean[0] + '\n' + mChar[0] + '\nreturn keyCharProblem;')();
+    A.eq(keyCharProblem('sk-ant-x—y'), SAID, 'the page names the character and its position');
+    A.eq(keyCharProblem(' sk-ant-x​—y\n'), SAID, 'counted in the cleaned key, as the station counts it');
+    A.eq(keyCharProblem('sk-ant-x—y'), require('../sidecar/engine-credential.js').keyCharProblem('sk-ant-x—y'), 'page and station say the same words');
+    for (const ok of ['sk-ant-api03-AbC_d-123', 'sk-or-v1-0123456789abcdef', 'caféÿ', '']) A.eq(keyCharProblem(ok), '', 'the page accepts ' + JSON.stringify(ok));
+  }
+  const vk = A.fnBody(harness, 'async function validateAndSetKey(');
+  const vkCheck = vk.indexOf('keyCharProblem(candidate)'), vkPost = vk.indexOf("postKeyCheck('/api/providers/validate'");
+  A.ok(vkCheck > 0 && vkPost > vkCheck, 'validateAndSetKey refuses the key before it asks the station (no network call)');
+  const vp = A.fnBody(harness, 'async function validateAndSetKeyPool(');
+  A.ok(vp.indexOf('keyCharProblem(') > 0 && vp.indexOf('keyCharProblem(') < vp.indexOf('postKeyCheck('), 'a spare key too');
+  A.ok(/\bkeyCharProblem,/.test(harness.slice(harness.lastIndexOf('return {'))), 'Harness exposes keyCharProblem to the Wake screen');
+  const app = read('frontend', 'app', 'app.js');
+  const wake = A.fnBody(app, 'async function onWakeAttempt(');
+  const wCheck = wake.indexOf('Harness.keyCharProblem(key)'), wStore = wake.indexOf('Harness.validateAndSetKey(key');
+  A.ok(wCheck > 0 && wStore > wCheck, 'WAKE refuses a typed key with such a character before it checks or stores anything');
+  // the station's own check route refuses it before the adapter runs (the shared verifier: validate AND probe)
+  const vpair = sidecarFunctionSource('verifyProviderPair');
+  const sCheck = vpair.indexOf('engineCredential.keyCharProblem(key)'), sAdapter = vpair.indexOf('selectProvider(');
+  A.ok(sCheck > 0 && sAdapter > sCheck, 'verifyProviderPair refuses it before any adapter is built');
+  // the desktop store (src-tauri main.rs) refuses it before the keychain is touched
+  const rs = read('src-tauri', 'src', 'main.rs');
+  const store = A.fnBody(rs, 'fn harness_store_provider_key(');
+  A.ok(store.indexOf('key_char_refusal') > 0 && store.indexOf('key_char_refusal') < store.indexOf('set_password('), 'the keychain store refuses it before it writes');
+  const storePool = A.fnBody(rs, 'fn harness_store_provider_key_pool(');
+  A.ok(storePool.indexOf('key_char_refusal(') > 0 && storePool.indexOf('key_char_refusal(') < storePool.indexOf('set_password('), 'the spare-key store too');
+}
+
 // ---- server-side diagnosis: key-free, rate-limited ----
 const mNote = /function noteKeyCheckFailure\(route, id, result, candidate\) \{[\s\S]*?\n\}/.exec(sidecar);
 A.ok(mNote, 'index.js defines noteKeyCheckFailure');
@@ -137,7 +171,7 @@ async function sharedRouteProof() {
           httpStatus: verdict === 'ok' ? 200 : 401, error: verdict === 'ok' ? '' : 'rejected ' + actualKey,
           cause: verdict === 'ok' ? '' : 'echo ' + actualKey + ' fixture-password endpoint-secret ' + base };
       } }),
-      providerReadiness: () => ({ configured: false }), redact: String, keyCheckNoted: new Map(),
+      providerReadiness: () => ({ configured: false }), redact: String, keyCheckNoted: new Map(), engineCredential: require('../sidecar/engine-credential.js'),
       recordDiagError: line => errors.push(line), console: { warn: line => lines.push(line) }, failNote: (tag, e) => { throw e; }
     };
     const names = Object.keys(deps), bodies = ['cleanProviderKey', 'noteKeyCheckFailure', 'checkedWhere', 'verifyProviderPair', 'providerCheckRoute', 'handleProviderProbe', 'handleProviderValidate'].map(sidecarFunctionSource).join('\n');
@@ -182,6 +216,28 @@ async function sharedRouteProof() {
   await missing.request('validate', '{invalid');
   await missing.request('probe', { provider: 'unknown', key: offered });
   A.eq([missing.calls.length, missing.lines.length], [0, 0], 'missing credential, malformed JSON and unknown provider invent no verification or credential diagnostic');
+  // wake-key-guard: a key with a character above U+00FF is refused by name before any adapter call, on both routes and for
+  // a SAVED key too (undici's "Cannot convert argument to a ByteString" never reaches the Commander)
+  for (const route of ['probe', 'validate']) {
+    const typo = station(saved);
+    const r = await typo.request(route, { provider: 'openrouter', key: 'sk-ant-x—y' });
+    A.eq(typo.calls, [], route + ': no provider call is made for a key no header can carry');
+    A.eq([r.ok, r.credentialVerified], [false, false], route + ': not verified');
+    A.eq(r.error, 'This key contains — (U+2014) at position 9 — re-copy it from your provider (a document or chat app may have changed a character).',
+      route + ': the character and its position are named (got ' + JSON.stringify(r.error) + ')');
+    A.ok(!/ByteString/.test(JSON.stringify(r)), route + ': never the raw ByteString error');
+  }
+  {
+    const storedTypo = station('sk-or-v1-ab’cd');
+    const r = await storedTypo.request('probe', { provider: 'openrouter' });
+    A.eq([storedTypo.calls.length, /’ \(U\+2019\) at position 12/.test(String(r.error))], [0, true], 'a saved key with such a character is named too, with no call');
+    const fine = station(saved); fine.setVerdict('ok');
+    const ok = await fine.request('validate', { provider: 'openrouter', key: 'sk-ant-api03-AbC_d-123' });
+    A.eq([fine.calls, ok.credentialVerified], [['sk-ant-api03-AbC_d-123'], true], 'an ASCII key validates exactly as before');
+    const latin = station(saved);
+    await latin.request('validate', { provider: 'openrouter', key: 'café-key' });
+    A.eq(latin.calls, ['café-key'], 'a Latin-1 character (a header can carry it) still reaches the provider');
+  }
   const wire = JSON.stringify([s.lines, s.errors, s.responses]);
   A.ok(!wire.includes(saved) && !/endpoint-secret|fixture-password/.test(wire), 'saved credential and endpoint secrets never enter response or diagnostics');
   A.ok(s.responses.every(text => !/checkedKey|checkedEndpoint|onCredential/.test(text)), 'the diagnostic callback adds no internal credential field to JSON');

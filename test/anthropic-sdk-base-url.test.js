@@ -137,7 +137,7 @@ async function say(p) {
         envFirstName: names => { for (const n of names || []) if (env[n]) return n; return ''; }
       };
       const deps = {
-        readBody: async req => req.body, normalizeProviderIdFromRegistry: registry.normalizeProviderId,
+        engineCredential: require('../sidecar/engine-credential.js'), readBody: async req => req.body, normalizeProviderIdFromRegistry: registry.normalizeProviderId,
         getProviderProfile: registry.getProviderProfile, registryProviderUsesCodex: registry.providerUsesCodex,
         registryProviderUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerUsesCodex: registry.providerUsesCodex,
         providerUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerRequiresKey: registry.providerRequiresKey,
