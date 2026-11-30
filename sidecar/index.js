@@ -20426,7 +20426,9 @@ function handleCronCreate(req, res) {
     if (grants.length) { try { grantDrive = routineDriveFor(Object.assign({}, body, { agentId: parseCronAgentIdOr400(body.agentId) })); } catch (e) { grantDrive = null; } }
     const spec = Object.assign({}, body, { scriptDigest, grantDrive });
     if (grants.length && !deskGate(req, res, 'routine-grants', routineGrantScope(spec, grants), routineGrantWords(spec, grants))) return;
-    const out = await createCronJobFromSpec(body, { grantsConfirmed: grants.length > 0, scriptDigest, grantDrive });
+    // the Commander's own create (the desk's ROUTINES form, MAKE ROUTINE, an approved proposal): a name they once deleted is theirs
+    // to make again (routine-deps, 2026-11-30). The agent's routine.create keeps the refusal (createRoutine's own mintGate).
+    const out = await createCronJobFromSpec(body, { grantsConfirmed: grants.length > 0, scriptDigest, grantDrive, commander: true });
     /* ARM ON CREATE (routine reliability, 2026-10-01): the panel used to save a routine and then toast "saved, but
        the scheduler is off — this won't run" — a routine the Commander just made never firing is the most common
        way a routine "doesn't work". body.arm:true (sent by the CREATE form, same default as routine.create's
@@ -20533,7 +20535,11 @@ async function createCronJobFromSpec(body, opts) {
   // near-name match would hand "App: Tech News" the routine of "App: News" — then deleting one app deletes the other's.
   const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name);
   if (gate.dup) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
-  if (gate.reason === 'declined') return out(200, { ok: false, declined: true, message: mintLedger.ANTI_RETRY });
+  /* A DELETED NAME IS THE AGENT'S TO LEAVE ALONE, NOT THE COMMANDER'S (routine-deps, 2026-11-30): the declined mark stops the
+     agent that made a routine re-minting the one the Commander deleted. It also refused the Commander's own replacement
+     under that name, from the very form they deleted it in. POST /api/cron says commander:true; every other caller of this
+     path (an app's refresh routine, /routine add, a line's schedule) keeps the refusal. */
+  if (gate.reason === 'declined' && !(opts && opts.commander === true)) return out(200, { ok: false, declined: true, message: mintLedger.ANTI_RETRY });
   const id = crypto.randomUUID();
   let takeoverDuplicate = null;
   try {
@@ -20614,7 +20620,17 @@ function handleCronUpdate(req, res) {
     try {
       const current = cronStore.getJob(cronJobs, id), aid = patch.agentId || current.agentId;
       if (Object.prototype.hasOwnProperty.call(patch, 'skills')) { patch.skills = cronStringList(patch.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/); for (const ref of patch.skills) if (!skillStore.view(aid, ref, { bump: false })) throw new Error('unknown runtime skill "' + ref + '"'); }
-      if (Object.prototype.hasOwnProperty.call(patch, 'contextFrom')) { patch.contextFrom = cronStringList(patch.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/); for (const ref of patch.contextFrom) { if (ref === id) throw new Error('a routine cannot depend on itself'); if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream routine ' + ref); } if (cronContextCycle(id, patch.contextFrom)) throw new Error('routine context dependencies cannot form a cycle'); }
+      /* ONLY A NEW UPSTREAM IS CHECKED (routine-deps, 2026-11-30): a deleted routine's id stays in its readers' lists, and
+         checking every ref the edit sent refused any save that still carried it, so the stale one could never be let go of.
+         A ref the routine already reads is kept as it is (removing one, or keeping one, always saves); a ref it does not
+         read yet must be a live routine, not itself, and not close a cycle (removing refs cannot make one). */
+      if (Object.prototype.hasOwnProperty.call(patch, 'contextFrom')) {
+        patch.contextFrom = cronStringList(patch.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
+        const reads = cronStringList(current.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
+        const fresh = patch.contextFrom.filter(ref => reads.indexOf(ref) < 0);
+        for (const ref of fresh) { if (ref === id) throw new Error('a routine cannot depend on itself'); if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream routine ' + ref); }
+        if (fresh.length && cronContextCycle(id, patch.contextFrom)) throw new Error('routine context dependencies cannot form a cycle');
+      }
       if (Object.prototype.hasOwnProperty.call(patch, 'enabledToolsets')) patch.enabledToolsets = cronToolsetList(patch.enabledToolsets);
       if (Object.prototype.hasOwnProperty.call(patch, 'deliver')) {
         const mode = String(patch.deliver || 'local');
@@ -20715,7 +20731,11 @@ function handleCronRemove(req, res) {
     try { await withCronWrite(jobs => cronStore.removeJob(jobs, id)); }   // G4.3: re-read-modify-write under the lock
     catch (e) { return json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
     if (doomed && doomed.name) markMintDeclined(doomed.agentId, doomed.name);   // sticky: the agent must not resurrect it
-    json(200, { ok: true });
+    /* WHO STILL READS FROM IT (routine-deps, 2026-11-30): a routine whose contextFrom names the deleted one keeps that id, and
+       each of its fires fails on it until it is edited out. Nothing is scrubbed for them (the Commander decides what each
+       reads); the reply names them, read from the store as it is after the delete, so the page can say so. */
+    const dependents = doomed ? (cronJobs || []).filter(j => j && Array.isArray(j.contextFrom) && j.contextFrom.indexOf(id) >= 0).map(j => ({ id: String(j.id), name: String(j.name || '') })) : [];
+    json(200, { ok: true, dependents });
   }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
 }
 
