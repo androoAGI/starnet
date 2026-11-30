@@ -756,25 +756,37 @@
       jukebox: 'M6 12V3l7-1.5V10.5M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'
     };
     const tsIcon = id => '<svg viewBox="0 0 16 16" focusable="false"><path d="' + (TS_ICON[id] || 'M4 4h8v8H4z') + '"/></svg>';
+    // TASK DELEGATION is no prop's grant (it comes from the lead run, #192): it never reads NEEDS PROP
     function tsAvailability(t) {
       if (t.available) return 'AVAILABLE';
       if (t.switchEffective && !t.enabled) return 'DISABLED';
-      if (t.switchEffective && !t.placed && !t.profileGranted) return 'NEEDS PROP';
+      if (t.switchEffective && !t.placed && !t.profileGranted && t.object !== 'orchestrator') return 'NEEDS PROP';
       return 'UNAVAILABLE';
+    }
+    // where this agent's gear must stand, as GET /api/toolsets proved it (room + workstation), or null
+    let tsScope = null;
+    /* A DIAGNOSIS WITHOUT A CURE. This span named the exact missing prop and offered nothing to click, so the one row that
+       knows what is wrong was the one row you could not act on. The button hands off to the same BUILD MODE deep-link the
+       SKILLS library's PLACE uses (arms the palette on the prop), which is the honest path: the prop still lands where the
+       Commander puts it. #192: it also names the ROOM the gear must stand in and the workstation the agent already owns (a
+       CONSOLE is its seat and compute, nothing more), when the sidecar could prove them; never PLACE ONE for orchestration. */
+    function tsInertHint(t, scope) {
+      const gear = esc(t.object || 'prop');
+      const where = scope && scope.roomName
+        ? (scope.workstation && scope.workstation.label
+          ? esc(scope.workstation.label) + ' = this agent’s workstation (compute); other abilities come from gear in ' + esc(scope.roomName)
+          : 'this agent’s abilities come from gear in ' + esc(scope.roomName) + ', the room its bay is in') + ' — no ' + gear + ' there yet'
+        : 'no ' + gear + ' in this agent’s workspace — choose one matching prop for this ability';
+      const place = t.object && t.object !== 'orchestrator';
+      return '<span class="ts-inert">' + where +
+          (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
+        '</span>';
     }
     function tsRowHTML(t, ri) {
       const off = !t.available;
       const availability = tsAvailability(t);
       const inert = availability === 'NEEDS PROP';
-      // A DIAGNOSIS WITHOUT A CURE. This span named the exact missing prop and offered nothing to click,
-      // so the one row that knows what is wrong was the one row you could not act on. The button hands
-      // off to the same BUILD MODE deep-link the SKILLS library's PLACE uses (arms the palette on the prop),
-      // which is the honest path: the prop still lands where the Commander puts it.
-      const hint = inert
-        ? '<span class="ts-inert">no ' + esc(t.object || 'prop') + ' in this agent’s workspace — choose one matching prop for this ability' +
-            (t.object ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
-          '</span>'
-        : '';
+      const hint = inert ? tsInertHint(t, tsScope) : '';
       // the sidecar names an unrestricted grant 'Full Access'; on screen that is the FULL POWER posture (ONE ACCESS words)
       const source = t.grantSource === 'Full Access' ? 'FULL POWER' : t.grantSource;
       // ONE plain tag line under the name (old-UI review 10-26 #5): availability · where the grant comes from · whether risky
@@ -854,6 +866,7 @@
         const a = j.authority;
         tsAccessLine(a);
         const list = (j && j.toolsets) || [];
+        tsScope = j.scope || null;
         list.forEach(t => { if (t && t.id) tsLabels[t.id] = t.label || t.id; });   // the toast names the ability, not its id
         tsListEl.innerHTML = '<div class="ability-readout" aria-label="Selected agent toolset availability">' +
           '<div><b>' + list.filter(t => t.available).length + '</b><span>AVAILABLE</span></div>' +

@@ -155,7 +155,7 @@ const { makeCapCtx } = require('./capability/capGate.js');
 const ProjectTools = require('./capability/project-tools.js');   // ONE projection of a run's tools: granted / advertised / deferred / withheld, and why
 const ToolCatalog = require('./tools/catalog.js');   // the declared host tool catalogue a readout projects over (never dispatched)
 const { summarizeCapabilities } = require('./capability/capsummary.js');   // truthful "what you can/can't do" so the agent stops over-promising
-const { scopeForRun, makeSavedFloor } = require('./capability/cap-scope.js');   // ...and WHICH room a room-scoped agent's missing gear must go in
+const { scopeForRun, makeSavedFloor, consistentScope } = require('./capability/cap-scope.js');   // ...and WHICH room a room-scoped agent's missing gear must go in
 const { starnetManual, starnetManualIndex, starnetManualPointer, starnetManualTerminal, leanManualBlock, ON_DEMAND_RULE_SECTIONS } = require('./manual.js');   // truthful "how StarNet works" so the agent can guide a stuck Commander (interactive only); the index form keeps rules inline + a TOC served by manual.read
 const FinishLine = require('./finish-line.js');     // immutable "crawl to the finish line" task doctrine at the final prompt seam
 const { makeHarnessSnapshot } = require('./harness-snapshot.js');   // bounded secret-free build/scheduler/connectors/diagnostics truth for station.inspect
@@ -19038,6 +19038,7 @@ function handleToolsetsList(req, res) {
   });
   // the same placement a COMMS run receives: the page's floor as /api/run maps body.placed, else the saved floor
   const extraObjects = fromQuery ? queryObjects : savedObjects;
+  view.scope = toolsetsScope(agentId, fromQuery ? queryObjects : savedObjects);
   // why a query's plugin terminal is unbound, said apart (the saved floor keeps bound terminals only): named by its type
   // alone, or named plugin:<pluginId> with an id the run's rule refused
   const unbound = !fromQuery ? [] : [].concat(
@@ -19050,6 +19051,16 @@ function handleToolsetsList(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(view));
   });
+}
+/* WHERE this agent's gear must stand (GitHub #192): the room its floor abilities come from and the workstation it owns, for
+   the TOOLS rows' words ("CONSOLE = this agent's workstation (compute); other abilities come from gear in OPS"). Named only
+   when the saved floor reproduces the placement this answer used (cap-scope consistentScope: a stale save names no room);
+   null for an agent with no bay (its scope is the whole station) or any floor read that fails. */
+function toolsetsScope(agentId, objects) {
+  let s = null;
+  try { s = consistentScope(savedFloor(), agentId, { grantedTypes: objects || [] }); }
+  catch (e) { failNote('toolsets.scope', e); s = null; }
+  return s ? { roomName: s.roomName, via: s.via, workstation: s.workstation || null } : null;
 }
 /* PREVIEW CONTEXT (authority-census, 2026-10-30). GET /api/toolsets' `run` is not a family summary: it is what ONE named
    run would be offered — a task the Commander sends this agent from COMMS (the desktop lead: surface interactive, role
