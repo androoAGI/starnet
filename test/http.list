@@ -198,6 +198,7 @@ test/browser-upload.run.e2e.test.js
 test/browser-screencast-restart.e2e.test.js
 test/browser-mac-keys.e2e.test.js
 test/browser-type-clear.e2e.test.js
+test/browser-press-keys.e2e.test.js
 test/browser-minimized-window.e2e.test.js
 test/browser.stepin.e2e.test.js
 test/start-fresh-browser.e2e.test.js
