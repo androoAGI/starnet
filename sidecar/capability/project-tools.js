@@ -46,6 +46,7 @@ const { unavailableTools } = require('./effective-toolsets.js');
 const { withheldCommandTools } = require('./withheld.js');
 const { enforceSyntheticOnly, enforceRunAuthority, enforceEnabledToolsets, impactOfTool, isConnectorTool } = require('../inputpolicy.js');
 const { isRoutineTrigger } = require('../routine-identity.js');
+const { readerConferred } = require('../station-reader.js');
 const { dangerKey } = require('../permissions.js');
 const CrewDiet = require('../crew-diet.js');
 const Followups = require('./followups.js');
@@ -77,6 +78,9 @@ function directDomainWithheld(directDomain, name) {
 /* THE REACH FENCE (execution-profiles.js fencesHost): a TRUSTED PROJECT run on Full Power keeps every tool family Full
    Power projects; what it loses is host REACH (paths, the terminal floor, screen/input), which realDesktopAuthority, the
    run authority and the path guard decide. Physical-desktop tools stay off here through realDesktopAuthority. */
+// the objects FULL POWER never sweeps in: the builder is the lead's to lend, the station reader a routine run's alone
+const NEVER_SWEPT = Object.freeze({ builder: true, stationreader: true });
+
 function fullPowerOf(facts) {
   return facts.fullPower === true || facts.unrestrictedHost === true;
 }
@@ -121,12 +125,16 @@ function projectStation(agent, origin, role, facts) {
   if (ownerTrusted) add(stationWithObject(station, agentId, 'orchestrator'), 'owner-dm');
   // a group chat's LEAD may stand in a bay room (router.stationFor), which bypasses composeOffice: confer the kit directly
   if (role.lead && Array.isArray(origin.groupTools)) add(stationWithObject(station, agentId, 'orchestrator'), 'group-lead');
+  /* THE STATION READER (GH #204, a recorded authority move): a routine-triggered run reads the task board, the station
+     status, the routines, the sessions and the loops (registry.js stationreader), served from the saved station so no
+     page is needed. Never a lead's orchestration; off whenever TASK DELEGATION is off, on Full Access too. */
+  if (readerConferred(Object.assign({}, origin, { surface }), role, facts.disabledCaps)) add(stationWithObject(station, agentId, 'stationreader'), 'routine-reader');
   /* FULL POWER is capability authority: every execution object family and every configured connector. The
      LEAD-ONLY orchestration invariant holds (a delegated worker gets the whole computer but not team.dispatch), and
-     the BUILDER is never swept in: it is the lead's to lend. */
+     the BUILDER is never swept in: it is the lead's to lend. Nor is the STATION READER: it is a routine run's alone. */
   if (unrestricted) {
     for (const objectType of Object.keys(CAP_REGISTRY)) {
-      if (objectType !== 'builder' && (objectType !== 'orchestrator' || role.lead || ownerTrusted)) add(stationWithObject(station, agentId, objectType), 'full-power');
+      if (!NEVER_SWEPT[objectType] && (objectType !== 'orchestrator' || role.lead || ownerTrusted)) add(stationWithObject(station, agentId, objectType), 'full-power');
     }
     add(stationWithConnectors(station, agentId, connectorIds), 'full-power');
   }

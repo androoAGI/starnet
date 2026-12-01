@@ -1449,6 +1449,7 @@ test/station-bridge.test.js
 test/station-commands.test.js
 test/start-feed.test.js
 test/station-tools.test.js
+test/station-reader.test.js
 test/station-control.test.js
 test/station-show.test.js
 test/station-control-gaps.test.js
