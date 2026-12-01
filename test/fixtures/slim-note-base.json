@@ -1,14 +1,14 @@
 {
  "about": "sha256 of every first request test/slim-note.e2e.test.js drives, as the BASE commit sends it with STARNET_SLIM_NOTE unset (run ids, dates, temp paths and ports masked). The lane must send exactly these with the switch off. Re-record only from the base's own sources (see the test header).",
- "recordedFrom": "d5f452327",
+ "recordedFrom": "1cd3b9f50",
  "platform": "win32",
  "requests": [
   {
    "id": "fresh message 1 (anthropic)",
-   "sha": "4570ae2cbbf5c49233e1434ffc91839e93025fad456d03c744bed2bff3ba8376",
-   "bytes": 89757,
+   "sha": "eebd2e617e1d095dc40b145dd5f956c5d7c95a9760e10b128b321e58bf5d46e5",
+   "bytes": 90660,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "756e17a9882cbdcef149c98a65d51d95e75c497fa0418ae40c0f1fa8673ceb7b"
@@ -17,10 +17,10 @@
   },
   {
    "id": "fresh message 2 (anthropic)",
-   "sha": "965125a86eae20649dea045c1e1e7653a9704ef49c8bfb5b8323931c6933b2a6",
-   "bytes": 90340,
+   "sha": "f55cf9656f0f1c397dcb540e10dd21827f4bbd7f833a8f93d0b336b93d4fa137",
+   "bytes": 91243,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -31,10 +31,10 @@
   },
   {
    "id": "fresh message 3 (anthropic)",
-   "sha": "7e0105a252a9024c39e902174630c38c86d4bbfd74103583d92b82f5b0103c41",
-   "bytes": 90712,
+   "sha": "44511dbaee943399795aa52e0464df8eccc7ec714742d9b6a9e4fd3ae532ef92",
+   "bytes": 91615,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -47,10 +47,10 @@
   },
   {
    "id": "fresh message 4 (anthropic)",
-   "sha": "5f4b5727042381db1cf13cc13dca6fa2a497e6e55a0c2a623aa362e02c93d362",
-   "bytes": 91091,
+   "sha": "4a1d0c75629a51ef8236e10db7c4789a5c3680b4c227703a3d639aa0b7b22d61",
+   "bytes": 91994,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -65,10 +65,10 @@
   },
   {
    "id": "fresh message 5 (anthropic)",
-   "sha": "661666b6e6dfe5c5a1294389c8e073559b4b250ee8f9ff17141e4e9c27367671",
-   "bytes": 91219,
+   "sha": "9ac2e2f4d4e1a2df63467ca7ca01060b5b00cfadb397dc99185c25ed98bf7327",
+   "bytes": 92122,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -85,10 +85,10 @@
   },
   {
    "id": "fresh message 6 (anthropic)",
-   "sha": "6659552c01583c9d60347c89d918803d813162974dcbf0b493a789ab05ea248e",
-   "bytes": 91441,
+   "sha": "6df41c7fce4376a2315c9994bdbdf724e3efb297c5ab3edcf978fdb24dbe00ea",
+   "bytes": 92344,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -107,10 +107,10 @@
   },
   {
    "id": "fresh message 7 (anthropic)",
-   "sha": "d97c6a885df518b65e7232cabbf89dd6e16b48f9b4196d70ed56c1ea474aa065",
-   "bytes": 91645,
+   "sha": "b430307b2b74a19aa74dd69eee4a26af107ec270e2b6f1b0e2dd763b0f886cbd",
+   "bytes": 92548,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -131,10 +131,10 @@
   },
   {
    "id": "fresh message 8 (anthropic)",
-   "sha": "705be86d68f9f163bbcb677c7f75b9ba10e9b63745152f3738fa045c61612d07",
-   "bytes": 91812,
+   "sha": "f61f4560f8fa31ba89a402e40328d10f7e9fe9bbef541c9a0ed07d95a200acac",
+   "bytes": 92715,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "1b75936593bcdd520c8e8861f65ce94bd0e76f8f68e3d5353b63b3899becbb85",
@@ -157,10 +157,10 @@
   },
   {
    "id": "chat turn (anthropic)",
-   "sha": "35c8430ceba2315fbb8f06f4c7f7946ee8ca38381da474f2774762e0047a4cb1",
-   "bytes": 8241,
+   "sha": "bdd4074535457232f0df370b1a3642c0fd0cccc08cbf4e56960641c3a3ae9a6e",
+   "bytes": 9144,
    "parts": {
-    "system": "51a18466a3e86e57c64a31897394796b0d9377358faf3487928ba8e9dba36951",
+    "system": "e74ae0433854202ba208fe3b66b0c003b415f9548eb7aca78e346fd7fdfa84ba",
     "tools": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
     "messages": [
      "4ebee2e498b677d5bafa947208b57db4bb7757faab0a6d2050f811df80c43e29"
@@ -169,26 +169,26 @@
   },
   {
    "id": "task on a plain chat wire (custom)",
-   "sha": "27e74fbc17d7795b5e27b8bfd9bf0585036c7d6ab4c3a0447666bb0b8eff6243",
-   "bytes": 92037,
+   "sha": "498d0d06eb5a9b589b09872267ca3cf2ce4f53b961fdbf13343481125e07e0bc",
+   "bytes": 92940,
    "parts": {
-    "system": "8b80eee806a4e0d86a32f09999f3110cd3ff31ae50bad4e8900fdad88e868cfc",
+    "system": "84b065a842f95e0cd4dc667ce079ccff1fa55ddad4161dbbc4136037dafe7cab",
     "tools": "059e20892fabfc70030c2496de7843958d1b68ea534ff0d79d45bffa660df81b",
     "messages": [
-     "d75d6b4a4eae2e1312c47227183c278eb9451ed3f5a5c39041b0a4601aa2a675",
+     "f981197db7c8f39c3e70c8e0fc9aba6616224880251c95cad339919f08846800",
      "3a861b8971aabfc5df750cdf965c3d081952f30c0c19bd0b053103f0782a6041"
     ]
    }
   },
   {
    "id": "task on a Claude chat wire (openrouter)",
-   "sha": "cc0c8b26f402fa76f5c7c61f855b468d652fb3f6704fb6e6252061f3aa9dbefd",
-   "bytes": 92256,
+   "sha": "b9a044f0c61a1eb1bed27dacbf4c8ddae643225727e7eb6ce25b398433e1577e",
+   "bytes": 93159,
    "parts": {
-    "system": "92fbdfbd5e776346de7a8cff1b82f02bced656ca2844dee04a322634ec6fadc2",
+    "system": "740abe5d99973c369d9daa36e6b7ac2ca0321b58cc1593f7132aa47fad6d8d2b",
     "tools": "059e20892fabfc70030c2496de7843958d1b68ea534ff0d79d45bffa660df81b",
     "messages": [
-     "408d3f7c48f62c9ae635f89c5a36401fc05d9b3ae8a3710356ee23e327f5eee9",
+     "fc4fd620c5359697a4b49ecd176a576f219defda6a8bd7fa1e20444d7a57e632",
      "0ea2a6d01707ac201a5b5f89bc081897fe2f70a35fb70f889807d1b00f66ef98",
      "32f6970f5e2325ea539112683a7e7855f4f9dbc82789db74d7bb9e9b5a4008dc"
     ]
@@ -196,11 +196,11 @@
   },
   {
    "id": "claude-cli message 1",
-   "sha": "33ad68c61883eab138d489c242378309cb21c3e6dbdea0d27bb9b8a3627c3c26",
-   "bytes": 89102,
+   "sha": "bb26cbc1c755597c1292713d4de03ccf117020c846df8fca39887448cd8c237e",
+   "bytes": 89991,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "9411f48df765b5a3465c51699fc68a9f9a96367dc631942d7c3c9fbe02146cd2",
+    "system": "f39b24892993a323222eefcabc792a73c895c8ce1bc3463375ed497cfcb1a298",
     "blocks": [
      "500b3222ae87fe211ea13625c601c193d80130e902a0fc921addbf866447a162"
     ]
@@ -208,11 +208,11 @@
   },
   {
    "id": "claude-cli message 2",
-   "sha": "653d77c97efa9cc07d057bcb72419c4529fcd12100f1876ed26fc4814aa5f27e",
-   "bytes": 89269,
+   "sha": "241a1e2ab918b91c61bae6011dfd7b14456801004bac0565f72a4baf66b4cc51",
+   "bytes": 90158,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "9411f48df765b5a3465c51699fc68a9f9a96367dc631942d7c3c9fbe02146cd2",
+    "system": "f39b24892993a323222eefcabc792a73c895c8ce1bc3463375ed497cfcb1a298",
     "blocks": [
      "d96e39aba8073668f84850923c36d657f4c72c06c541b2fbda0c581fdde4e218",
      "b3c67d1f24ae986118564204e58ffbdc7841cf6d858e3c38bffa06203d07bac4",
@@ -222,11 +222,11 @@
   },
   {
    "id": "claude-cli message 3",
-   "sha": "e01a1430efc2a85ebd4c0bd6b8526bf3dac1a44e2ab1d98fede0849e366c5196",
-   "bytes": 89419,
+   "sha": "e477f0aafae25ef6276ce0d1625db66605c9daef1b4b8f41491aafea16050637",
+   "bytes": 90308,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "9411f48df765b5a3465c51699fc68a9f9a96367dc631942d7c3c9fbe02146cd2",
+    "system": "f39b24892993a323222eefcabc792a73c895c8ce1bc3463375ed497cfcb1a298",
     "blocks": [
      "d96e39aba8073668f84850923c36d657f4c72c06c541b2fbda0c581fdde4e218",
      "b3c67d1f24ae986118564204e58ffbdc7841cf6d858e3c38bffa06203d07bac4",
@@ -238,11 +238,11 @@
   },
   {
    "id": "claude-cli message 4",
-   "sha": "f80584a8b3f8813ab2f9ee0483c601c64e5a37ca087a3902b6d0fa342135362e",
-   "bytes": 89574,
+   "sha": "6f06d15fe70ca603d227fdebabb69fa4e4b1063aecc4dfc2c4031438df36838f",
+   "bytes": 90463,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "9411f48df765b5a3465c51699fc68a9f9a96367dc631942d7c3c9fbe02146cd2",
+    "system": "f39b24892993a323222eefcabc792a73c895c8ce1bc3463375ed497cfcb1a298",
     "blocks": [
      "d96e39aba8073668f84850923c36d657f4c72c06c541b2fbda0c581fdde4e218",
      "b3c67d1f24ae986118564204e58ffbdc7841cf6d858e3c38bffa06203d07bac4",
@@ -256,11 +256,11 @@
   },
   {
    "id": "claude-cli shorter window 1",
-   "sha": "7a6b61e3a53ed9cce73602d5c579f19dfe8b5c91ccd1e4c11a9da8485d46a069",
-   "bytes": 90402,
+   "sha": "dca68a9c4c1616f96aebae143f8a15ded80ded8e7907c7174887cda0116b07eb",
+   "bytes": 91291,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "1028094dd10777223fc63d0bfe087ab240be0d8efb6e0390dccd2380ae0dccec",
+    "system": "5df00a1f6490208bf6738b73ca19ea2762e8f6aa7f154a0dd3395f4d61300964",
     "blocks": [
      "302a739796f9687385b1f06438d2b74037f544be4ee4a76ddc46afbeb01742d5",
      "b3c67d1f24ae986118564204e58ffbdc7841cf6d858e3c38bffa06203d07bac4",
@@ -272,11 +272,11 @@
   },
   {
    "id": "claude-cli shorter window 2",
-   "sha": "18abc0fe46ebdf746757d1ce1a46e6980bdfed679a3f2e00a49f9d5df5c16ece",
-   "bytes": 90554,
+   "sha": "b0fde4e428df47ebccaa3c63f1057df3747991e808551ceb1908cf6e5bb3030a",
+   "bytes": 91443,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "1028094dd10777223fc63d0bfe087ab240be0d8efb6e0390dccd2380ae0dccec",
+    "system": "5df00a1f6490208bf6738b73ca19ea2762e8f6aa7f154a0dd3395f4d61300964",
     "blocks": [
      "302a739796f9687385b1f06438d2b74037f544be4ee4a76ddc46afbeb01742d5",
      "b3c67d1f24ae986118564204e58ffbdc7841cf6d858e3c38bffa06203d07bac4",
@@ -290,11 +290,11 @@
   },
   {
    "id": "claude-cli shorter window 3",
-   "sha": "e791faa3764d0fad16190408e7100bb81c58a0a38418d5b394f6e3871b2b2d4f",
-   "bytes": 90691,
+   "sha": "df733e4a97a70112501cde9124f76aabd4cfd53620f7d18962bcea3567bb0310",
+   "bytes": 91580,
    "parts": {
     "args": "e1082ea71a8534c8a001d156baee8eddaa14fcfbbce9346eff9042b9f4a98b10",
-    "system": "5477d871586c172b34ac81e5828b48a82aca56626d137cfea1f4f33e02e08e68",
+    "system": "b3a44f066d359a3ca985e34963701e02b4c541a1d0fe104ac5102fe4de984e3f",
     "blocks": [
      "35d053596ad553842944aa7eb47238719b7206c3a82a924518625d7e5c4bd5b4",
      "b3c67d1f24ae986118564204e58ffbdc7841cf6d858e3c38bffa06203d07bac4",
@@ -308,13 +308,13 @@
   },
   {
    "id": "lead with crew (openrouter)",
-   "sha": "f2c7b0b9a1ec4ea5db3bc721f59d28ef05f1b4dc819b12f7a91d8c286542b717",
-   "bytes": 100309,
+   "sha": "3d0f6f0247e433264c0ca5a8225372d1f37feb0352497536d26941f1fcaccb9c",
+   "bytes": 101212,
    "parts": {
-    "system": "8256892021cd5b92602750d5518517cfa84d71786487be5a2148a4ba051e1e72",
+    "system": "d958e8b2a46c6a6d08f8d476093093ec0261bc39f7216535976817354a4a9ca5",
     "tools": "70fed6a5d2e598f9b92eb5f2d7c3163b1c87942c328a0206a4f145cf6d0a3e7e",
     "messages": [
-     "0f61755930c2bc7461a43375d6cc760ea6f33944fc65893caee63573cea2b58b",
+     "af644a4506de49ecceff78e66c6f65d6c28e599197bc295425d9667723bd2f68",
      "3620ed148f000f40c62d1c601b43d4dab3f0507bae2ce75adbb3a4dd7496aafc"
     ]
    }
@@ -335,10 +335,10 @@
   },
   {
    "id": "seeded message 1 (anthropic)",
-   "sha": "12ea6bd9666e808eceb471954f88b98720f16cfe99ca3985e546884f102e224c",
-   "bytes": 92940,
+   "sha": "56d1ea483b21ac00f83de8ae618d761eb82d469e6b4d493c5fe83e55d607155a",
+   "bytes": 93843,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "7ff8fdacd93e5ce73be993503be4c5f1e1ef7d44b156d332386964184ef83f16"
@@ -347,10 +347,10 @@
   },
   {
    "id": "seeded message 2 (anthropic)",
-   "sha": "085fca610606f1f3bcce22f03fd03a6b718ea333a44436df1b173cef460347db",
-   "bytes": 93166,
+   "sha": "a397163fa0f7f6d52035d7d40dbef0e95418b26867ca0d68d88311e11a6459f6",
+   "bytes": 94069,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
@@ -361,10 +361,10 @@
   },
   {
    "id": "seeded message 3 (anthropic)",
-   "sha": "72192627d56974fa777ddb4889975d4b631fa6fd74ac3660459943c1829ce0f1",
-   "bytes": 93629,
+   "sha": "45934e5f86c550d223897fb8d011cba58ddf72f43f9801a8a4bd1d2412ab4539",
+   "bytes": 94532,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
@@ -377,10 +377,10 @@
   },
   {
    "id": "seeded message 4 (anthropic)",
-   "sha": "b4caeea09e76a05f7a43a1749a0c9e2bb53be4ce84b34e72274fc452d839edb7",
-   "bytes": 95066,
+   "sha": "31d391facd48c05dc76b9849df43112d1962161fbd562c73e0f4899038e32216",
+   "bytes": 95969,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
@@ -395,10 +395,10 @@
   },
   {
    "id": "seeded message 5 (anthropic)",
-   "sha": "e14518ad59426b882e14839531fd5b0cbef042c38e97ff516c95696dd8e5cb85",
-   "bytes": 95271,
+   "sha": "9a00d3bd158ff5f940deecf8b974b1bf0d67e817276420909d85076f5b944b18",
+   "bytes": 96174,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
@@ -415,10 +415,10 @@
   },
   {
    "id": "seeded message 6 (anthropic)",
-   "sha": "b1f14e0b3a7def37f4527be57164886d064689ec58e3a52361119d2f792cb422",
-   "bytes": 93988,
+   "sha": "384917a02698b6dd736e4ccb70d67ed10df89ec8ca18bd805a11c3e7ff345f03",
+   "bytes": 94891,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
@@ -437,10 +437,10 @@
   },
   {
    "id": "seeded message 7 (anthropic)",
-   "sha": "28ca77c01b5742359ead39ffce1e70f732a0335573612464e2db56c6170e6083",
-   "bytes": 94247,
+   "sha": "402f2dc418c01e1e7f79b44ec15f214ee14f2af65975a1f6b353276cf7318d1d",
+   "bytes": 95150,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
@@ -461,10 +461,10 @@
   },
   {
    "id": "seeded message 8 (anthropic)",
-   "sha": "ea1798656bc04d592275a7ffde342fbc8005076440ac56f08e72f4c71d95a8ea",
-   "bytes": 94454,
+   "sha": "22d873eda5011825260d393e1637c62f43217589dabba5febdbd2c4d6d668495",
+   "bytes": 95357,
    "parts": {
-    "system": "fd763cfc6e5b2fc7414a1745e58b7f9a979d8b1c7033a2fae6cd60de49209cfa",
+    "system": "96d3f5bb6f2b0d3a06d686a32bd4939a020c060fa9b2321a6cef00655ece073a",
     "tools": "444f83be8c6998e6b8ecd6f7d7ba1c3c1503c9eda2d9f8b70d0c67a20b75af6a",
     "messages": [
      "572cbda8327afe92d5dd3698592cf0094889aaa56b094d79a9e0cb72376bc5e7",
