@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ce78291676af150e85b24f92f9df69df7e0072bd",
+    "sourceCommit": "fa6d3aa1ae402697280b475ba241d176de2ff4c0",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -1458,8 +1458,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 170118,
-        "sha256": "b330ae4774d0aa907fdf668d3b915242a0b7a1620747bccd76301bda14a1ce50"
+        "bytes": 170128,
+        "sha256": "19c90e02e16515794277167edd5db01b7e20c93a38d6f71f960d28696cd3ff9a"
       },
       {
         "path": "frontend/app/windows/logbook.js",
