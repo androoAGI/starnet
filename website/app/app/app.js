@@ -2283,8 +2283,7 @@ const App = (() => {
   // no board). The sidecar keeps its own copy (10 min) and bounds the cloud call, so this is one cheap local request.
   async function loadGenesisTiers() {
     try {
-      const r = await (Harness.apiFetch ? Harness.apiFetch('/api/model-tiers') : fetch('/api/model-tiers'));
-      const j = (r && r.ok) ? await r.json() : null;
+      const j = await Harness.api.get('/api/model-tiers', { timeoutMs: 6000 });
       return (j && j.ok !== false && Array.isArray(j.boards) && j.boards.length) ? j : null;
     } catch (_) { return null; }
   }

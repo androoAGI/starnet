@@ -84,12 +84,13 @@ function page(catalogs, o) {
     el: id => els[id] || null,
     Harness: {
       listModels: async p => (catalogs[p] || []).slice(),
-      apiFetch: async url => {
+      // Harness.api.get's contract: the parsed body of a 2xx JSON answer, else it throws
+      api: { get: async url => {
         asked.push(url);
         const t = typeof env.tiers === 'function' ? env.tiers() : env.tiers;
-        if (t && typeof t.json === 'function') return t;
-        return { ok: true, status: 200, json: async () => t };
-      }
+        if (t && typeof t.json === 'function') { if (!t.ok) throw new Error('http ' + t.status); return t.json(); }
+        return t;
+      } }
     },
     normalizeProviderId: p => registry.normalizeProviderId(p || 'openrouter', ''),
     isOAuthProviderId: p => { const prof = registry.getProviderProfile(p); return !!(prof && prof.authType === 'oauth_device_code'); },
@@ -262,8 +263,8 @@ if (rule && tierPicks) {
     const order = [];
     const pg = page({ starnet: CATALOG });
     pg.env.Harness.listModels = async () => { order.push('catalog'); return CATALOG.slice(); };
-    const inner = pg.env.Harness.apiFetch;
-    pg.env.Harness.apiFetch = async url => { order.push('tiers'); return inner(url); };
+    const inner = pg.env.Harness.api.get;
+    pg.env.Harness.api.get = async url => { order.push('tiers'); return inner(url); };
     await pg.api.loadModels('starnet');
     A.eq(order, ['tiers', 'catalog'], 'C: the tier list is requested before the catalog is awaited (both in flight at once)');
   }
@@ -281,8 +282,9 @@ if (rule && tierPicks) {
   }
   A.ok(/genesisAutoFill = '';[^\n]*\n\s*el\('in-model'\)\.value = recovery \?/.test(app), 'D: a resumed agent\'s saved model clears the mark');
   A.ok(/\{ genesisAutoFill = ''; el\('in-model'\)\.value = str\(d\.model, 200\);/.test(app), 'D: a restored draft\'s model clears the mark');
-  A.ok(/'\/api\/model-tiers'/.test(loaderSrc) && /qsplit: '\/api\/model-tiers', h: handleModelTiers/.test(fs.readFileSync(path.join(ROOT, 'sidecar/index.js'), 'utf8')),
-    'D: the page asks the route the sidecar serves');
+  A.ok(/Harness\.api\.get\('\/api\/model-tiers'/.test(loaderSrc) && !/apiFetch|\bfetch\(/.test(decomment(loaderSrc))
+    && /qsplit: '\/api\/model-tiers', h: handleModelTiers/.test(fs.readFileSync(path.join(ROOT, 'sidecar/index.js'), 'utf8')),
+    'D: the page asks the route the sidecar serves, through the station\'s JSON client (no raw fetch)');
   const a = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'));
   const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/app.js')); } catch (_) { return null; } })();
   A.ok(!!b && a.equals(b), 'D: website/app/app/app.js is byte-identical to frontend/app/app.js');
