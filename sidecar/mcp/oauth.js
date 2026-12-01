@@ -247,7 +247,7 @@
       const res = await fetchImpl(opts.registrationEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal });
       if (!res || res.status < 200 || res.status >= 300) {
         let d = '', text = '';
-        try { text = String(await res.text()); } catch (_) {}
+        try { text = String(await res.text()); } catch (e) { if (failNote) failNote('connector.oauth.dcr-body', e); }   // no body: the status alone is said
         try {
           const j = JSON.parse(text);
           if (j && typeof j.error === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(j.error)) d = j.error;
@@ -255,7 +255,7 @@
         // A vendor that answers registration with a WEB PAGE (a bot check / WAF interstitial: Fiverr, 11-30)
         // refused the app, not the user. Say whose host refused, never the page itself (it is untrusted HTML).
         let ctype = '';
-        try { ctype = String((res && res.headers && res.headers.get && res.headers.get('content-type')) || ''); } catch (_) {}
+        try { ctype = String((res && res.headers && res.headers.get && res.headers.get('content-type')) || ''); } catch (e) { if (failNote) failNote('connector.oauth.dcr-ctype', e); }
         const webPage = /\btext\/html\b|\bapplication\/xhtml/i.test(ctype) || /^\s*</.test(text);
         const err = webPage
           ? new Error(registrationHost(opts.registrationEndpoint) + ' refused app registration (HTTP ' + (res && res.status) + '; it returned a web page, likely a bot check).')
