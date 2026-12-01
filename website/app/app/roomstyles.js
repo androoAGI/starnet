@@ -229,7 +229,7 @@
     coworking: 'desks', work: 'desks', desk: 'desks', cubicle: 'desks', cubicles: 'desks', bullpen: 'desks', hq: 'desks', headquarters: 'desks', admin: 'desks',
     // the work rooms painted for him on 2026-11-30, each a layout of its style that a room named for it takes (stationdesign VARIANTS words)
     trading: 'desks', stocks: 'desks', stock: 'desks', exchange: 'desks', brokers: 'desks', broker: 'desks', newsroom: 'desks', press: 'desks', writing: 'desks', news: 'desks', writers: 'desks',
-    'design studio': 'desks', 'trading floor': 'desks', design: 'desks', drafting: 'desks', architecture: 'desks', chem: 'lab', chemical: 'lab', fabricator: 'workshop',
+    'design studio': 'desks', 'trading floor': 'desks', 'code lab': 'desks', 'dev lab': 'desks', 'software lab': 'desks', 'coding lab': 'desks', galley: 'cafe', code: 'desks', coding: 'desks', software: 'desks', programming: 'desks', dev: 'desks', developers: 'desks', design: 'desks', drafting: 'desks', architecture: 'desks', chem: 'lab', chemical: 'lab', fabricator: 'workshop',
     observation: 'lounge', playroom: 'games', play: 'games', party: 'games', mancave: 'games', 'man cave': 'games', esports: 'games', casino: 'games' };
   // a whole-room style by its id or a word for it ("arcade", "conveyor hall") — null when nothing matches
   function resolveRoom(raw) {

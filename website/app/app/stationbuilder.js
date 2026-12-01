@@ -1600,7 +1600,7 @@
       case 'floor': case 'walls': case 'hull': { const t = roomRef(o.room); if (!t.ok) return t; const v = {}; if (o.style != null) v.style = o.style; if (o.mat != null) v.mat = o.mat; if (!Object.keys(v).length) return refuse(op + ' needs a style and/or a mat'); const fn = op === 'floor' ? 'setDeck' : op === 'walls' ? 'setWalls' : 'setHull'; return did(st[fn](t.room.id, v), t.room.name + '\'s ' + (op === 'floor' ? 'floor' : op) + ' ' + [v.style, v.mat].filter(Boolean).join(' ')); }
       case 'paint': { const t = roomRef(o.room); if (!t.ok) return t; const tiles = (Array.isArray(o.tiles) ? o.tiles : []).map(tileOf).filter(Boolean).map(q => [q.x, q.y]); if (!tiles.length) return refuse('paint needs tiles: [[x, y], …]'); return did(st.paintTiles(t.room.id, tiles, o.style), tiles.length + ' tiles of ' + t.room.name + ' painted ' + o.style); }
       case 'style': { const t = roomRef(o.room); if (!t.ok) return t; const sid = env.RoomStyles && env.RoomStyles.resolveRoom ? env.RoomStyles.resolveRoom(o.style) : null; if (!sid) return refuse('style is one of ' + env.RoomStyles.ROOM_ORDER.join(', '));
-        const rec = env.RoomStyles.ROOMS[sid]; if (rec.deck) st.setDeck(t.room.id, rec.deck); if (rec.walls) st.setWalls(t.room.id, rec.walls); const d = dressRoom(st, env, t.room.id, sid); if (!d.ok) return d; for (const q of d.paint || []) st.paintTiles(t.room.id, q.tiles, q.style); return { ok: true, text: t.room.name + ' furnished as ' + rec.name.toLowerCase() + ' (' + (d.props.length ? piecesText(env, d.props) : 'no clear floor left') + ')' }; }
+        const rec = Object.assign({}, env.RoomStyles.ROOMS[sid], namedLook(env, sid, t.room.name)); if (rec.deck) st.setDeck(t.room.id, rec.deck); if (rec.walls) st.setWalls(t.room.id, rec.walls); const d = dressRoom(st, env, t.room.id, sid); if (!d.ok) return d; for (const q of d.paint || []) st.paintTiles(t.room.id, q.tiles, q.style); return { ok: true, text: t.room.name + ' furnished as ' + rec.name.toLowerCase() + ' (' + (d.props.length ? piecesText(env, d.props) : 'no clear floor left') + ')' }; }
       case 'place': {
         const t = String(o.t || o.piece || '');
         const sp = S && S.spec ? S.spec(t) : null;
@@ -2031,7 +2031,7 @@
         const dr = dressRoom(scratch, env, room.id, sid);
         if (!dr.ok) return dr;
         if (!dr.props.length) return refuse(room.name + ' has no clear floor left for ' + rec.name + ' (its lines and agents\' desks stay where they are).');
-        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: { roomId: room.id, deck: rec.deck, walls: rec.walls, name: name && name !== room.name ? name : null, paint: dr.paint }, props: dr.props };
+        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: Object.assign({ roomId: room.id, deck: rec.deck, walls: rec.walls }, namedLook(env, sid, name || room.name), { name: name && name !== room.name ? name : null, paint: dr.paint }), props: dr.props };
         summary = 'Refurnish ' + room.name + ' as ' + rec.name.replace(/^(a|an) /i, m => m.toLowerCase()) + ': ' + (old.length ? 'its ' + old.length + (old.length === 1 ? ' piece' : ' pieces') + ' of furniture are cleared (' + shortList(env, old) + '), and it' : 'it')
           + ' is furnished as ' + rec.name.toLowerCase() + ', floor and walls too (' + shortList(env, dr.props) + ')' + (spec.restyle.name ? '; renamed ' + spec.restyle.name : '') + '. ' + lostGear(env, old.filter(p => !dr.props.some(q => q.t === p.t))) + 'Its workflow lines and agents\' desks stay; one UNDO in Build mode brings it back as it was.';
         where = 'the refurnishing of ' + room.name;
@@ -2980,7 +2980,8 @@
       if (given && taken(name)) return refuse('A room is already called ' + name + '. Give this one another name.');
       for (let k = 2; !given && taken(name) && k < 50; k++) name = (auto.slice(0, 21) + ' ' + k);
       usedNames[norm(name)] = 1;
-      const roomSpec = { kind, name, floorStyle: style.floorStyle || (rec && !style.type ? rec.deck.style : undefined), floorMat: style.floorMat || (rec && !style.type ? rec.deck.mat : undefined), walls: rec ? rec.walls : undefined };
+      const recL = rec ? Object.assign({}, rec, namedLook(env, rstyle, name)) : null;
+      const roomSpec = { kind, name, floorStyle: style.floorStyle || (recL && !style.type ? recL.deck.style : undefined), floorMat: style.floorMat || (recL && !style.type ? recL.deck.mat : undefined), walls: recL ? recL.walls : undefined };
       // a size StarNet chose is an estimate: when the contents do not fit it, the room grows and tries again
       const tries = sz.size ? [[RW, RH]] : [[RW, RH], [RW + 2, RH + 1], [RW + 4, RH + 3], [RW + 7, RH + 5]].filter(([w, h], i) => !i || (w <= DESIGN_MAX[0] && h <= DESIGN_MAX[1]));
       let got = null, why = null;
@@ -3177,6 +3178,8 @@
       for (let i = placed.length - 1; i >= 0; i--) if (placed[i].gone) placed.splice(i, 1);
     }
   }
+  // a room asked for by name takes its painted variant's floor and walls over its style's (StationDesign.lookOf)
+  const namedLook = (env, sid, name) => { const SD = (env && env.StationDesign) || designModule(); return SD && SD.lookOf && sid && name ? SD.lookOf(sid, name) : null; };
   const designModule = () => { if (typeof StationDesign !== 'undefined') return StationDesign; try { return typeof require === 'function' ? require('./stationdesign.js') : null; } catch (_) { return null; } };
   // corner plants for a room made only of styled zones (no whole-room recipe, no line: a line's half keeps its floor)
   const ACCENTS = { corners: ['tallplant', 'plant', 'plant', 'tallplant'] };
@@ -4315,7 +4318,7 @@
     const themeId = inherits ? laidAs.theme : L.theme != null && SD ? SD.resolveTheme(L.theme) : null;
     if (L.theme != null && !themeId) return refuse('There is no theme "' + String(L.theme).slice(0, 40) + '". Themes: ' + (SD ? SD.THEME_ORDER.join(', ') : 'none on this page') + '.');
     const theme = themeId ? SD.THEMES[themeId] : null;
-    const recOf = sid => { const r = sid ? RS.ROOMS[sid] : null; return r && themeId ? SD.themed(r, sid, themeId) : r; };
+    const recOf = (sid, name) => { let r = sid ? RS.ROOMS[sid] : null; if (r && !themeId) { const l = namedLook(env, sid, name); if (l) r = Object.assign({}, r, l); } return r && themeId ? SD.themed(r, sid, themeId) : r; };
     // a prebuild is a starting point: its rooms, with its lines and their instructions, then any rooms the design adds
     if (L.from != null) {
       const T = env.StationTemplates, list = T && T.catalog ? T.catalog : [], pr = SD ? list.find(c => norm(c.id) === norm(L.from) || norm(c.name) === norm(L.from)) : null;
@@ -4390,7 +4393,7 @@
         probe.setDeck(a.id, theme ? theme.corridor : CORRIDOR_DECK); if (theme) probe.setWalls(a.id, theme.corridor.walls); hallIds.push(a.id);
       }
       for (const r of fail ? [] : geo.rooms) {
-        const q = pr.rooms.find(x => x.i === r.i), rec = recOf(q.style);
+        const q = pr.rooms.find(x => x.i === r.i), rec = recOf(q.style, q.name);
         const c = probe.canPlaceRoom([r.rect], (rec && rec.kind) || 'hab');
         if (!c.ok) { fail = /^overlaps /.test(c.msg || '') ? c.msg.replace(/^overlaps /, '') + ' is in the way of ' + q.name : (c.msg || q.name + ' does not fit'); break; }
         const a = probe.addRoom({ kind: (rec && rec.kind) || 'hab', name: q.name, rect: r.rect, floorStyle: rec ? rec.deck.style : undefined, floorMat: rec ? rec.deck.mat : undefined });
@@ -4416,7 +4419,7 @@
     const variantFor = q => { const n = seenStyle[q.style] = (seenStyle[q.style] || 0) + 1; return n - 1 + (isAddition && SD ? SD.hash(q.name) % 3 : 0); };
     laid.geo.halls.forEach((h, j) => parts.push({ hall: h.rect, hallDeck: theme ? theme.corridor : CORRIDOR_DECK, hallHull: theme ? theme.hull : undefined, hallWalls: theme ? theme.corridor.walls : undefined, room: null, roomId: null, lines: [], props: [], dress: h.dress ? h.outer || null : undefined, court: !!h.court, hallId: laid.hallIds[j] }));
     for (const r of laid.geo.rooms) {
-      const q = pr.rooms.find(x => x.i === r.i), id = laid.roomIds[r.i], rec = recOf(q.style);
+      const q = pr.rooms.find(x => x.i === r.i), id = laid.roomIds[r.i], rec = recOf(q.style, q.name);
       let lines = [], props = [], fillView = [];
       if (q.lines.length || q.zones.length) {
         const f = fillRoom(probe, env, id, r.rect, q.zones, q.lines, q.zones.length && !q.need.one ? { fx: 0.5, fy: 0.5, one: false } : { fx: 1, fy: 1, one: true }, q.name, 0);

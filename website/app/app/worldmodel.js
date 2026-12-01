@@ -332,8 +332,10 @@ const WorldModel = (() => {
     lunar: { label: 'LUNAR', pitch: [4, 2], suggest: 'sterile' },
     maggrid: { label: 'MAG GRID', pitch: [2, 2], suggest: 'corridor' },
     habitat: { label: 'HABITAT', pitch: [2, 2], suggest: 'corridor' },
+    // glazed two-tone quarry squares (a galley's floor, 2026-11-30)
+    checker: { label: 'CHECKER', pitch: [1, 1], suggest: 'bone' },
   };
-  const MAT_ORDER = ['spine', 'alloy', 'runner', 'treadway', 'meshway', 'plate', 'diamond', 'cargo', 'panel', 'tile', 'ceramic', 'resin', 'tread', 'soft', 'grate', 'hex', 'plank', 'turf', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat'];
+  const MAT_ORDER = ['spine', 'alloy', 'runner', 'treadway', 'meshway', 'plate', 'diamond', 'cargo', 'panel', 'tile', 'ceramic', 'resin', 'tread', 'soft', 'grate', 'hex', 'plank', 'turf', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat', 'checker'];
 
   /* the WALL material catalog — the deck's opposite number. Walls carry the same two axes as the
      floor (hue × recipe) and read from the same FLOOR_STYLES hue catalog, because a room should be

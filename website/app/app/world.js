@@ -3635,7 +3635,7 @@ const World = (() => {
     // the wall pieces of the work rooms painted for him (round 15, 2026-11-30)
     // (one hung over a tall machine hangs above its top: drawn in the floor pass, anything standing in front covers it)
     waveform_panel: 2.5, surgical_light: 2.6, engine_display: 2.6, gauge_strip: 2.4, socket_board: 2.6,
-    pinboard_drawings: 1.75, story_board: 1.6, beacon_strip: 1.2, situation_monitor: 1.75, traffic_monitor: 1.75, chart_screens: 1.6, exchange_board: 1.4 };
+    pinboard_drawings: 1.75, story_board: 1.6, beacon_strip: 1.2, situation_monitor: 1.75, traffic_monitor: 1.75, chart_screens: 1.6, exchange_board: 1.4, arch_whiteboard: 1.25, build_board: 1.25, plate_shelf: 1.9 };
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);
