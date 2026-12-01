@@ -147,6 +147,56 @@
     bureau_corner: { pair: true, w: 3, h: 2, p: [['tallplant', 0, 1], ['writing_bureau', 1, 0], ['stool', 1, 1]] },
     // (his target library's reading corner: a green armchair on a rug, the brass lamp leaning over it, a side table of books, a plant)
     // (his reference labs' front corners: a microscope bench beside a desk with its DNA screen and papers, a stool at the desk, 2026-11-30)
+    /* THE WORK ROOMS PAINTED FOR HIM (round 15, 2026-11-30: "i want it to look a lot more like the generations"): each group is a
+       piece of one painting, cut out and stood where it stands there. A front corner keeps the crew's own desk beside the painted one. */
+    starmap_core: { w: 7, h: 4, p: [['starmap_table', 1, 1], ['podchair', 3, 0, 0], ['podchair', 0, 1, 3], ['podchair', 6, 1, 1], ['podchair', 3, 3, 2]] },
+    micro_corner: { pair: true, w: 5, h: 2, p: [['microscope_desk', 0, 0], ['stool', 2, 1]] },
+    schematic_core: { w: 8, h: 3, p: [['operator_terminal', 0, 0], ['schematic_table', 1, 0], ['stool', 3, 2], ['stool', 6, 2]] },
+    crt_bench_ws: { pair: true, w: 8, h: 2, p: [['crt_testbench', 0, 0], ['bench', 4, 0], ['stool', 1, 1]] },
+    crt_corner: { pair: true, w: 5, h: 2, p: [['crt_testbench', 0, 0], ['stool', 1, 1]] },
+    pump_col: { w: 2, h: 1, p: [['pump_bench', 0, 0]] },
+    weld_core: { w: 9, h: 3, p: [['tool_chest', 0, 0], ['operator_terminal', 1, 1], ['weld_robot', 2, 0], ['hazardpad', 2, 2], ['jig_table', 4, 0], ['tool_chest', 8, 0]] },
+    fab_bench_ws: { pair: true, w: 8, h: 2, p: [['inspect_bench', 0, 0], ['bench', 4, 0], ['stool', 1, 1]] },
+    fab_corner: { pair: true, w: 5, h: 2, p: [['inspect_bench', 0, 0], ['stool', 1, 1]] },
+    stock_col: { w: 1, h: 3, p: [['cylinder_stand', 0, 0], ['stock_rack', 0, 1]] },
+    // (round 15's paintings, 2026-11-30: the chemistry lab, server room, operations command, design studio, newsroom and trading floor)
+    chem_core: { w: 10, h: 2, p: [['chem_island', 0, 0]] },
+    analyst_ws: { pair: true, w: 8, h: 2, p: [['analyst_desk', 0, 0], ['desk', 5, 0], ['stool', 2, 1]] },
+    analyst_corner: { pair: true, w: 5, h: 2, p: [['analyst_desk', 0, 0], ['stool', 2, 1]] },
+    solvent_col: { w: 1, h: 4, p: [['reagent_cart', 0, 0], ['solvent_cabinets', 0, 1]] },
+    data_core_hero: { w: 8, h: 3, p: [['telemetry_console_w', 0, 0], ['data_core', 2, 0], ['telemetry_console_e', 6, 0]] },
+    admin_ws: { pair: true, w: 7, h: 2, p: [['admin_desk', 0, 0], ['consoleL', 4, 0], ['stool', 1, 1]] },
+    admin_corner: { pair: true, w: 4, h: 2, p: [['admin_desk', 0, 0], ['stool', 1, 1]] },
+    rack_col: { w: 1, h: 4, p: [['server_cab_w', 0, 0], ['server_cab_w', 0, 1], ['server_cab_w', 0, 2], ['server_cab_w', 0, 3]] },
+    rack_col_mid: { w: 1, h: 2, p: [['server_cab_w', 0, 0], ['server_cab_w', 0, 1]] },
+    tactical_core: { w: 8, h: 3, p: [['tactical_table', 0, 0], ['swivel_chair', 2, 2], ['swivel_chair', 5, 2]] },
+    super_ws: { pair: true, w: 8, h: 3, p: [['supervisor_desk', 0, 0], ['consoleL', 5, 0], ['stool', 2, 2]] },
+    super_corner: { pair: true, w: 5, h: 3, p: [['supervisor_desk', 0, 0], ['stool', 2, 2]] },
+    duty_col: { w: 3, h: 3, p: [['duty_console_w', 0, 0], ['stool', 1, 2]] },
+    layout_core: { w: 10, h: 2, p: [['layout_table', 0, 0]] },
+    tech_ws: { pair: true, w: 7, h: 2, p: [['tech_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
+    tech_corner: { pair: true, w: 4, h: 2, p: [['tech_desk', 0, 0], ['stool', 1, 1]] },
+    maquette_col: { w: 2, h: 3, p: [['maquette_shelf', 0, 0], ['plan_file_low', 0, 2]] },
+    pigment_col: { w: 2, h: 2, p: [['pigment_drawers', 0, 0], ['roll_cubby', 0, 1]] },
+    writers_core: { w: 9, h: 3, p: [['writer_desk', 0, 0], ['writer_desk', 5, 0], ['typing_chair', 1, 2], ['typing_chair', 6, 2]] },
+    proof_ws: { pair: true, w: 7, h: 2, p: [['news_proof_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
+    proof_corner: { pair: true, w: 4, h: 2, p: [['news_proof_desk', 0, 0], ['stool', 1, 1]] },
+    archive_col: { w: 1, h: 4, p: [['archive_stack', 0, 0], ['archive_stack', 0, 2]] },
+    doc_col: { w: 1, h: 1, p: [['document_case', 0, 0]] },
+    broker_pit: { w: 10, h: 5, p: [['broker_desk', 0, 0], ['broker_desk', 6, 0], ['broker_chair', 1, 1], ['broker_chair', 7, 1], ['broker_desk', 0, 3], ['broker_desk', 6, 3], ['broker_chair', 1, 4], ['broker_chair', 7, 4]] },
+    senior_ws: { pair: true, w: 7, h: 2, p: [['senior_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
+    senior_corner: { pair: true, w: 4, h: 2, p: [['senior_desk', 0, 0], ['stool', 1, 1]] },
+    filing_col: { w: 1, h: 2, p: [['trade_filing', 0, 0], ['trade_filing', 0, 1]] },
+    coffee_col: { w: 2, h: 1, p: [['trade_coffee', 0, 0]] },
+    crew_desk: { w: 3, h: 2, p: [['desk', 0, 0]] },
+    // (the crew's own desk beside the painted one, toward the middle, where the room is wide enough for both)
+    micro_desk: { pair: true, w: 8, h: 2, p: [['microscope_desk', 0, 0], ['desk', 5, 0], ['stool', 2, 1]] },
+    nurse_desk_ws: { pair: true, w: 8, h: 2, p: [['nurse_desk', 0, 0], ['desk', 5, 0], ['stool', 2, 1]] },
+    grow_col: { w: 2, h: 2, p: [['grow_rack_cart', 0, 0]] },
+    belljar_col: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
+    scanner_core: { w: 4, h: 3, p: [['diag_scanner', 0, 0]] },
+    ward_col: { w: 4, h: 3, p: [['vitals_cart', 0, 0], ['ward_bed', 1, 0], ['iv_stand', 3, 0]] },
+    nurse_corner: { pair: true, w: 5, h: 2, p: [['nurse_desk', 0, 0], ['stool', 2, 1]] },
     lab_desk_corner: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['research_desk', 2, 0], ['stool', 3, 1]] },
     // (his reference medical room's side walls: a console with its monitors against the wall)
     // his reference medical room: a bed against each side wall under the back corner, its cart below (2026-11-30)
@@ -208,8 +258,8 @@
     meeting: { back: { centre: ['display_cabinet', 'av_credenza', 'display_cabinet'], over: ['briefing_screen'], under: ['walnut_credenza'], doorMotif: ['display_cabinet'], wall: [], tight: true }, hero: ['boardroom_long', 'boardroom', 'huddle'], noGuide: true, fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
     // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
-    lab: { back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], motif: ['monitor_stand', 'specimen_shelf'], tight: true }, hero: ['holo_core', 'orrery_core', 'lab_bench'], must: { needs: ['desk'], v: ['lab_desk', 'desk_nook', 'lab_bench'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
-    workshop: { back: { centre: ['fabricator'], motif: ['wall_console', 'parts_shelf', 'rackV', 'industrial_servicecab'], under: ['fab_bench'], tight: true }, guideIn: 1, hero: ['eng_core', 'robot_cell', 'fab_bay', 'bench_nook'], must: { needs: ['bench'], v: ['eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
+    lab: { words: ['research', 'science', 'laboratory'], back: { centre: ['assay_console'], over: ['waveform_panel'], tight: true }, hero: ['starmap_core', 'holo_core', 'orrery_core'], must: { needs: ['desk'], v: ['micro_desk', 'lab_desk'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
+    workshop: { words: ['engineering', 'engine', 'reactor', 'maintenance'], back: { sides: [['pressure_tower', '@engine_display', 'regulator_console', 'regulator_console', 'turbine_housing'], ['spares_shelf', 'power_cabinet', 'waveform_analyzer', 'cooling_manifold']], tight: true }, guideIn: 1, hero: ['schematic_core', 'eng_core', 'robot_cell'], must: { needs: ['bench'], v: ['crt_bench_ws', 'eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
     comms: { back: { centre: ['transmitter_console', 'transmitter_console'], over: ['wave_scope', 'wave_scope'], under: ['tape_logger'], tight: true }, hero: ['plot_table', 'war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['consoleL'], v: ['df_console', 'ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
     storage: { back: { motif: ['slim_locker', 'case_rack', 'parts_cabinet'], fill: true, toCorner: true, tight: true }, hero: ['packing_station', 'pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
     // the main room, dressed round what already works there: a bridge with nothing but its desk is the first thing anyone sees
@@ -235,20 +285,30 @@
       { back: { motif: ['monstera', 'tallplant'], fill: true, tight: true }, hero: ['plant_bed', 'grove'], fill: ['reading_pair', 'potting_bench', 'telescope_nook', 'grove', 'plant_bed'] }],
     cafe: [{ hero: ['cafe_round', 'cafe_four'], fill: ['booth_pair', 'cafe_round', 'plant_bed'] },
       { back: { centre: ['quarters_vending'], motif: ['coffee', 'plant', 'quarters_minifridge'], tight: true }, hero: ['card_table', 'cafe_round'], fill: ['booth_pair', 'coffee_point', 'glass_bench', 'plant_bed'] }],
-    desks: [{ back: { centre: ['bigscreen'], motif: ['plant', 'calwall'] }, fill: ['reading_pair', 'huddle', 'photo_set', 'break_bench'] },
-      { back: { centre: ['chartwall'], motif: ['whiteboard', 'bookshelf'] }, hero: ['boardroom', 'desk_row'], fill: ['desk_nook', 'file_wall', 'briefing_stand', 'break_bench'] }],
+    // (his painted design studio, newsroom and trading floor, 2026-11-30)
+    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], back: { sides: [['plan_pigeonhole', 'drafting_bay', 'roll_stand', '@pinboard_drawings'], ['plan_pigeonhole', 'drafting_bay', 'paper_cutter', '@pinboard_drawings']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['desk'], v: ['tech_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      slots: { corner: ['tech_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['maquette_col', 'desk_col_back'], mid: ['pigment_col', 'work_col_mid'] } } },
+      { words: ['news', 'newsroom', 'press', 'writing', 'writer', 'writers', 'editorial', 'copy', 'journal', 'journalism', 'publishing', 'docs', 'documentation'], back: { centre: ['teletype_bench'], over: ['story_board'], sides: [['card_catalog_tall'], ['card_catalog_tall']], tight: true }, hero: ['writers_core', 'desk_row'], must: { needs: ['desk'], v: ['proof_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      slots: { corner: ['proof_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['archive_col', 'desk_col_back'], mid: ['doc_col', 'work_col_mid'] } } },
+      { words: ['trading', 'trade', 'trader', 'traders', 'stock', 'stocks', 'exchange', 'broker', 'brokers', 'brokerage', 'market', 'markets', 'finance', 'financial', 'investing'], back: { centre: ['tape_printer', 'opening_bell'], over: ['exchange_board'], sides: [['quote_rack'], ['quote_rack']], tight: true }, hero: ['broker_pit', 'desk_pool'], must: { needs: ['desk'], v: ['senior_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      slots: { corner: ['senior_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['filing_col', 'desk_col_back'], mid: ['coffee_col', 'work_col_mid'] } } }],
     meeting: [{ back: { centre: ['whiteboard'], motif: ['plant', 'chartwall'] }, hero: ['war_table', 'huddle'], fill: ['break_bench', 'coffee_point', 'briefing_stand'] },
       { hero: ['huddle'], fill: ['huddle', 'reading_pair', 'break_bench'] }],
     // (the second lab is his reference medical room: beds under the windows, the orrery in the middle with a bed either side of it,
     // monitor consoles against the side walls, 2026-11-30)
-    lab: [{ back: { centre: ['incubator', 'desk', 'research_trendpillar', 'research_corelens', 'desk', 'incubator'], under: ['medbed'], underTwin: ['wall_console'], tight: true }, hero: ['orrery_core', 'holo_core'], fill: ['med_bay', 'sample_station', 'microscope_station', 'culture_table'],
-      slots: { corner: ['lab_desk_corner', 'microscope_station'], side: ['sample_station', 'culture_table'], flank: ['med_bay'], column: { back: ['med_col_back'], mid: ['lab_col_mid'] } } },
-      { hero: ['lab_bench', 'sample_station'], fill: ['orrery_core', 'microscope_station', 'specimen_row', 'med_bay', 'cold_store', 'culture_table'] }],
+    lab: [{ words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['desk'], v: ['nurse_desk_ws', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
+      slots: { corner: ['nurse_corner', 'lab_desk_corner'], side: ['med_bay'], flank: [], column: { back: ['ward_col', 'med_col_back'], mid: ['lab_col_mid'] } } },
+      // (his painted chemistry lab: fume hoods either side of the extraction console, the long island in the middle, 2026-11-30)
+      { words: ['chemistry', 'chem', 'chemical', 'chemicals', 'chemlab', 'reagent', 'reagents'], back: { centre: ['fume_hood', 'extraction_console', 'fume_hood'], over: ['waveform_panel'], sides: [['reagent_cabinet'], ['reagent_cabinet']], tight: true }, hero: ['chem_core', 'orrery_core'], must: { needs: ['desk'], v: ['analyst_ws', 'lab_desk'] }, fill: ['sample_station'],
+        slots: { corner: ['analyst_corner', 'lab_desk_corner'], side: [], flank: [], column: { back: ['solvent_col', 'lab_col_back'], mid: ['lab_col_mid'] } } }],
     // (the second workshop is his reference fabrication room: the robot cell in the middle, presses and power either side)
-    workshop: [{ hero: ['fab_cell', 'robot_cell', 'fab_bay'], must: { needs: ['bench'], v: ['case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['case_bench', 'elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: ['power_bay', 'machine_row'], column: { back: ['ws_col_back'], mid: ['ws_col_mid'] } } },
+    workshop: [{ words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['bench'], v: ['fab_bench_ws', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
       { hero: ['bench_nook', 'fab_bay'], fill: ['robot_cell', 'supply_cart', 'parts_wall', 'packing_line', 'machine_row', 'parts_row'] }],
-    comms: [{ hero: ['war_table', 'tactical', 'ops_row'], fill: ['coffee_point', 'signal_rack', 'mail_bay', 'intel_island'] },
-      { hero: ['ops_row', 'console_nook'], fill: ['war_table', 'signal_rack', 'briefing_stand', 'salvage_heap'] }],
+    // (his painted server room and operations command, 2026-11-30)
+    comms: [{ words: ['server', 'servers', 'data', 'datacenter', 'datacentre', 'mainframe', 'compute', 'database', 'backup', 'backups'], back: { centre: ['coolant_manifold'], fixed: true, sides: [['cooling_tower', 'service_bench', 'patch_rack'], ['cooling_tower', 'service_bench', 'patch_rack']], tight: true }, hero: ['data_core_hero', 'ops_row'], must: { needs: ['consoleL'], v: ['admin_ws', 'console_nook'] }, fill: ['signal_rack'],
+      slots: { corner: ['admin_corner', 'console_nook'], side: [], flank: [], column: { back: ['rack_col', 'cm_col_back'], mid: ['rack_col_mid', 'cm_col_mid'] } } },
+      { words: ['command', 'ops', 'operations', 'control', 'mission', 'watch', 'situation'], back: { centre: ['watch_console', 'watch_console'], over: ['situation_monitor', 'traffic_monitor'], sides: [['armoured_cabinet', '@beacon_strip'], ['armoured_cabinet', '@beacon_strip']], tight: true }, hero: ['tactical_core', 'tactical', 'war_table'], must: { needs: ['consoleL'], v: ['super_ws', 'df_console', 'console_nook'] }, fill: ['watch_post', 'briefing_stand'],
+      slots: { corner: ['super_corner', 'df_corner', 'console_nook'], side: [], flank: [], column: { back: ['duty_col', 'cm_col_back'], mid: ['cm_col_mid'] } } }],
     storage: [{ hero: ['supply_cart', 'pallet_row'], fill: ['pallet_row', 'locker_block', 'sorting_line', 'mail_bay'] },
       { back: { motif: ['rackV', 'industrial_locker'], fill: true, tight: true }, fill: ['supply_cart', 'parts_row', 'sorting_line', 'packing_line'] }],
     gym: [{ hero: ['spar_ring', 'lift_mat', 'weights_pair'], fill: ['cardio_row', 'weights_pair', 'bag_row', 'cooldown', 'coffee_point'] },
@@ -282,8 +342,8 @@
      pallet stack or a parts heap reads as a mess anywhere but a store, so it is never offered here. A style with no list uses
      its fill groups. */
   const SLOTS = {
-    lab: { corner: ['lab_desk_corner', 'microscope_station'], side: ['sample_station', 'culture_table'], flank: [] },
-    workshop: { corner: ['eng_bench', 'elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'cylinder_store', 'machine_row'], flank: ['machine_row', 'supply_cart'] },
+    lab: { corner: ['micro_corner', 'lab_desk_corner'], side: ['belljar_col', 'sample_station'], flank: [] },
+    workshop: { corner: ['crt_corner', 'eng_bench', 'elec_corner', 'machine_row', 'bench_nook'], side: ['power_bay', 'cylinder_store', 'machine_row'], flank: ['machine_row', 'supply_cart'] },
     storage: { corner: ['dispatch_corner', 'cylinder_store', 'supply_cart'], side: ['power_bay', 'cylinder_store', 'supply_cart'], flank: ['supply_cart', 'cylinder_store'] },
     comms: { corner: ['df_corner', 'watch_post', 'console_nook', 'intel_island'], side: ['watch_post', 'mail_bay'], flank: ['briefing_stand', 'watch_post'] },
     gym: { corner: ['cardio_row', 'weights_pair'], side: ['locker_bench', 'cooldown'], flank: ['cardio_row', 'squat_bay'] },
@@ -300,13 +360,13 @@
   /* THE BACK CORNERS and THE SIDE COLUMNS by style (2026-11-27): the corner piece beside each back corner (left, right: the same
      width, so the wall balances) and the units lined down each side wall from it. */
   const BACK_CORNER = {
-    lab: ['tube', 'specimen_shelf'], workshop: ['industrial_locker', 'parts_shelf'], comms: ['rack', 'rack'],
+    lab: ['crystal_cabinet', 'sample_fridge'], workshop: ['industrial_locker', 'parts_shelf'], comms: ['rack', 'rack'],
     gym: ['locker_pair', 'locker_pair'], quarters: ['plant_bookcase', 'plant_bookcase'], lounge: ['plant_bookcase', 'plant_bookcase'],
     cafe: ['quarters_vending', 'quarters_vending'], desks: ['filing_tower', 'filing_tower'], meeting: ['tallplant', 'tallplant'],
     library: ['archive_shelf', 'archive_shelf'], garden: ['herb_rack', 'herb_rack'],
   };
   const COLUMNS = {
-    lab: { back: ['lab_col_back'], mid: ['lab_col_mid'] }, workshop: { back: ['ws_col_back'], mid: ['ws_col_mid'] },
+    lab: { back: ['grow_col', 'lab_col_back'], mid: ['belljar_col', 'lab_col_mid'] }, workshop: { back: ['pump_col', 'ws_col_back'], mid: [] },
     storage: { back: ['st_col_back'], mid: ['st_col_mid'] }, comms: { back: ['cm_col_back'], mid: ['cm_col_mid'] },
     gym: { back: ['gym_col_back'], mid: ['gym_col_mid'] }, garden: { back: ['gd_col_back'], mid: ['gd_col_mid'] },
     quarters: { back: ['q_col_back'], mid: ['q_col_mid'] }, lounge: { back: ['lg_col_back'], mid: ['lg_col_mid'] },
@@ -315,13 +375,25 @@
     meeting: { back: ['meet_col_back'], mid: ['meet_col_back'] }, games: { back: ['games_col_back'], mid: ['games_col_mid'] },
   };
   const dressOf = id => Object.assign({}, DRESS[{ bridge: 'work', court: 'green' }[id] || FAMILY_OF(id)] || DRESS.work, DRESS_STYLE[id], BACK_CORNER[id] ? { backCorner: BACK_CORNER[id] } : null);
-  const variantOf = (id, n) => { const base = RECIPES[id], v = VARIANTS[id], k = v && n ? n % (v.length + 1) : 0; return k ? Object.assign({}, base, v[k - 1]) : base; };
+  /* A ROOM ASKED FOR BY NAME GETS THAT ROOM (2026-11-30, Andrew's work rooms: a medical bay, a server room, a trading floor). A
+     variant with `words` is the one a room whose name holds one of them takes ("MED BAY" -> the medical lab), a recipe's own
+     `words` keep its base layout ("RESEARCH LAB"); any other room takes the n-th: the recipe, then its variants, round again. */
+  const nameWords = name => ' ' + String(name || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ';
+  const variantOf = (id, n, name) => {
+    const base = RECIPES[id], v = VARIANTS[id] || [], w = nameWords(name), says = x => (x.words || []).some(t => w.indexOf(' ' + t + ' ') >= 0);
+    if (name && base && says(base)) return base;
+    const named = name && v.find(says);
+    if (named) return Object.assign({}, base, named);
+    const k = v.length && n ? n % (v.length + 1) : 0; return k ? Object.assign({}, base, v[k - 1]) : base;
+  };
 
   /* THEMES: one palette for a whole station, so it reads as one place. Each room takes its family's floor and walls; corridors,
      hull and the inlay follow. A theme changes materials only: never a piece, so never what a room can do. */
   const FAMILY = { lounge: 'living', cozy: 'living', quarters: 'living', library: 'living', cafe: 'living', desks: 'work', meeting: 'work', lab: 'work', comms: 'work', workshop: 'heavy', works: 'heavy', storage: 'heavy', gym: 'heavy', games: 'play', garden: 'green' };
   for (const id of Object.keys(RECIPES)) if (!RECIPES[id].spare) RECIPES[id].spare = SPARES[FAMILY[id]] || SPARES.work;
   for (const id of Object.keys(RECIPES)) RECIPES[id].dress = dressOf(id);
+  // (a variant painted with its own back-corner pieces: the medical bay's pharmacy and linen cabinets)
+  for (const id of Object.keys(VARIANTS)) for (const v of VARIANTS[id]) if (v.backCorner) v.dress = Object.assign({}, dressOf(id), { backCorner: v.backCorner });
   // (the floor guide is a working room's mark: a lounge, a garden or an arcade with a safety line round its sofa reads as a depot.
   // A mess hall and a garden are the exceptions: their target paintings ring the tables and the citrus court with a faded
   // ochre line, 2026-11-28)
@@ -435,6 +507,13 @@
     return best;
   }
 
+  /* PAINTED TWINS (2026-11-30): where a work-room painting stands a different piece of the same size on the other side of the room,
+     the mirrored unit takes that piece (the engineering room's pump bench west, its valve bench east). */
+  const PAIRS = {};
+  [['pump_bench', 'valve_bench'], ['spanner_rack', 'valve_board'], ['stock_rack', 'sheet_rack'], ['inspect_bench', 'finish_bench'], ['duty_console_w', 'duty_console_e'],
+    ['server_cab_w', 'server_cab_e'], ['telemetry_console_w', 'telemetry_console_e'], ['tech_desk', 'proof_desk'], ['mineral_bench', 'wetprep_bench'],
+    ['crystal_cabinet', 'sample_fridge'], ['pharmacy_cabinet', 'linen_cabinet'], ['dressing_counter', 'tray_counter'], ['archive_desk', 'sorting_desk'],
+    ['situation_monitor', 'traffic_monitor'], ['reagent_cart', 'eyewash'], ['solvent_cabinets', 'chem_fridge']].forEach(([a, b]) => { PAIRS[a] = b; PAIRS[b] = a; });
   /* COMPOSE a room. c: { R, S, doors, occ, belts, reserve, add, blocks, twinOf, recipe, seed }. add/blocks are the dresser's own, so
      every placing rule (a desk's seat row, a doorway's lane, what stands on what) holds exactly as it does for any other piece. */
   function compose(c) {
@@ -481,7 +560,8 @@
     const centre = (back.centre || []).map(t => S.spec(t)).filter(Boolean), cw = centre.reduce((n, s) => n + s.w, 0);
     let spanL = mid + 1, spanR = mid;
     if (centre.length) {
-      const offs = [0]; for (let k = 1; k < W; k++) offs.push(-k, k);
+      // (a centre the painting stands dead centre keeps there or gives way to a north doorway: the server room's manifold, 2026-11-30)
+      const offs = [0]; for (let k = 1; k < W && !back.fixed; k++) offs.push(-k, k);
       const types = (back.centre || []).filter(t => S.spec(t));
       for (const o of offs) {
         const x0 = R.x1 + ((W - cw) >> 1) + o;
@@ -494,7 +574,7 @@
         spanL = x0; spanR = x0 + cw - 1;
         // (what hangs over the centre run, centred on it: his target desks, meeting room and comms room, 2026-11-28)
         const over = (back.over || []).filter(t => S.spec(t)), ow = over.reduce((n, t) => n + S.spec(t).w, 0);
-        if (ow && ow <= cw) { let ox = x0 + ((cw - ow) >> 1); for (const t of over) { add(t, ox, R.y1, 0); ox += S.spec(t).w; } }
+        if (ow && ow <= cw + 2) { let ox = x0 + Math.floor((cw - ow) / 2); for (const t of over) { add(t, ox, R.y1, 0); ox += S.spec(t).w; } }
         break;
       }
     }
@@ -511,7 +591,7 @@
        window's width of open wall before the centre group. That open stretch is the one place a hallway can still come in from
        the north, and a window hung over it makes it read as wall that was meant, not as wall nobody furnished. */
     let cl = R.x1, cr = R.x2;
-    if (recipe.back && !back.fill) {
+    if (recipe.back && !back.fill && !back.sides) {
       const pt = dress.corner || 'tallplant', ps = S.spec(pt);
       // (not over a side column: a plant boxed in by the corner piece and the column's first unit could never be walked up to)
       if (ps && ps.w === 1 && !(recipe.slots && recipe.slots.column) && clearsNorthDoor(R.x1, 1) && clearsNorthDoor(R.x2, 1) && standsAt(ps, R.x1, R.y1) && standsAt(ps, R.x2, R.y1) && R.x2 - R.x1 >= 8) {
@@ -562,16 +642,34 @@
     };
     // (a motif that is not meant to run wall to wall stops three tiles short of each corner, like the dressing after it: a wall
     // furnished corner to corner can never take a hallway north)
-    if (motif.length) walkWall(motif, back.fill ? 40 : motif.length, back.fill ? freeOf : (sp, x, y) => shortOfCorners(sp, x) && freeOf(sp, x, y));
+    /* A BACK WALL PAINTED SIDE BY SIDE (2026-11-30, the work rooms painted for him): each side's pieces from its corner inward, as the
+       painting stands them, left and right different, up to a north doorway or the middle. A name with '@' hangs on the wall over
+       the next pieces instead of standing. Without a doorway the middle keeps three open tiles, where a hallway can still come in. */
+    if (back.sides) {
+      const half = (R.x2 - R.x1 + 1 - 3) >> 1;
+      back.sides.forEach((list, right) => {
+        let x = right ? R.x2 : R.x1, used = 0;
+        for (const name of list) {
+          const hang = name[0] === '@', t = hang ? name.slice(1) : name, sp = S.spec(t);
+          if (!sp) continue;
+          const px = right ? x - sp.w + 1 : x;
+          if (hang) { if (clearsNorthDoor(px, sp.w)) add(t, px, R.y1, 0); continue; }
+          if (used + sp.w > half || !clearsNorthDoor(px, sp.w) || !freeOf(sp, px, backRow(sp))) break;
+          if (!add(t, px, backRow(sp), 0)) break;
+          depth = Math.max(depth, sp.h); used += sp.w; x = right ? px - 1 : px + sp.w;
+        }
+      });
+    }
+    if (motif.length && !back.sides) walkWall(motif, back.fill ? 40 : motif.length, back.fill ? freeOf : (sp, x, y) => shortOfCorners(sp, x) && freeOf(sp, x, y));
     // ...and on toward the corners with the style's own wall pieces, so the wall reads as fitted out, not as a centrepiece and a gap
     // (a window's width short of the corner pieces: a wall furnished corner to corner could never take a hallway north)
     // (a back wall the style lists piece for piece takes none: his target office's cabinets stand hard together, 2026-11-28)
-    if (recipe.back) walkWall((back.wall || dress.wall || []).filter(t => S.spec(t)), 24, (sp, x, y) => shortOfCorners(sp, x) && standsAt(sp, x, y));
+    if (recipe.back && !back.sides) walkWall((back.wall || dress.wall || []).filter(t => S.spec(t)), 24, (sp, x, y) => shortOfCorners(sp, x) && standsAt(sp, x, y));
     // ---- vignettes
     const mirrored = v => ({ id: v.id, w: v.w, h: v.h, wall: v.wall, p: v.p.map(([t, x, y, r]) => {
       const sp = S.spec(t); if (!sp) return [t, x, y, r];
       const nr = r === 1 ? 3 : r === 3 ? 1 : r;
-      return [twinOf(S, t) || t, v.w - x - sp.w, y, nr];
+      return [(PAIRS[t] && S.spec(PAIRS[t]) ? PAIRS[t] : twinOf(S, t)) || t, v.w - x - sp.w, y, nr];
     }) });
     const placeSet = (v, ax, ay) => {
       const ps = v.p.map(([t, x, y, r]) => { const sp = S.spec(t); return sp ? { t, x: ax + x, y: ay + y, r: r || 0, sp } : null; }).filter(Boolean);
@@ -753,9 +851,12 @@
     if (!mustDone) {
       // (in the style's own order: its first unit is the one its rooms were drawn round)
       const was = turn; turn = 0;
-      const got = fillSlot(queuedMust, corner, true) || fillSlot(queuedMust, side, true) || fillSlot(queuedMust, flank, true);
+      // (a style may say where its equipment goes first: the painted work rooms keep their front corners for the painted desks and
+      // stand the crew's own desk against a side wall, 2026-11-30)
+      const spots = { corner, side, flank, low: v => side(v).filter(([, ay]) => ay + v.h - 1 <= R.y2 - 3).reverse() }, at = (recipe.must.at || ['corner', 'side', 'flank']).map(k => spots[k]).filter(Boolean);
+      let got = null, inCorner = false; for (const sp of at) { got = fillSlot(queuedMust, sp, true); if (got) { inCorner = sp === corner; break; } }
       turn = was;
-      if (got) { mustDone = hasNeed(); cornerTop = Math.min(cornerTop, got.ay); }
+      if (got) { mustDone = hasNeed(); if (inCorner) cornerTop = Math.min(cornerTop, got.ay); }
     }
     for (const v of queuedMust) {
       if (mustDone) break;
@@ -805,7 +906,8 @@
     // (a doorway beside a unit refuses its front row, the stools, not the unit: his target arcade keeps its bar on the door side,
     // 2026-11-30)
     const seatless = v => {
-      const p = v.p.filter(([t, , y]) => y + ((S.spec(t) || {}).h || 1) < v.h);
+      // (only the small pieces on its front row, the stools: a bed dropped from its unit left its cart and drip stand alone)
+      const p = v.p.filter(([t, , y]) => { const sp = S.spec(t) || {}; return y + (sp.h || 1) < v.h || (sp.w || 1) * (sp.h || 1) > 1; });
       if (!p.length || p.length === v.p.length) return null;
       const h = p.reduce((n, [t, , y]) => Math.max(n, y + ((S.spec(t) || {}).h || 1)), 1);
       return Object.assign({}, v, { h, p });
