@@ -23,6 +23,8 @@ const { makeRegistry } = require('../sidecar/tools/registry.js');
 const { makeToolSearchTool } = require('../sidecar/tools/builtin/toolsearch.js');
 const { makeRoutineTools } = require('../sidecar/tools/builtin/routines.js');
 
+const { readSidecarIndex } = require('./helpers/source.js');
+
 const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 (async () => {
@@ -171,7 +173,7 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
   const lead = composeOffice({ surface: 'autonomous', lead: true }).some(o => o.objectType === 'orchestrator');
   const notLead = composeOffice({ surface: 'autonomous', lead: false }).some(o => o.objectType === 'orchestrator');
   A.ok(lead && !notLead, 'only a lead\'s office holds the orchestrator object (team.dispatch, the line doors)');
-  const index = read('sidecar/index.js');
+  const index = readSidecarIndex();   // the host's own wiring, read through the source helper (test/source-helper.test.js H5)
   A.ok(/soloRoutine: soloRoutineRun \? SoloRoutine\.gap\(\) : null,/.test(index), 'the host hands tool.search the gap on a solo routine run only');
   A.ok(/soloRoutine: soloRoutineRun,/.test(index), 'and the capability note the same fact');
   A.ok(/\(soloRoutineRun && SoloRoutine\.LEAD_ONLY\.indexOf\(realName\) >= 0\) \? SoloRoutine\.gap\(\) : null;/.test(index), 'and a direct call to one of the lead\'s tools is refused with the same cause and step');
