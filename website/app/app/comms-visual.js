@@ -104,39 +104,67 @@ const CommsVisual = (() => {
     return frag;
   }
 
-  /* THE KIT. Matte wells, hairline rings, VT323; phosphor for the subject, gold for what needs the Commander, dim for meta.
-     Every colour is the live theme's (inherited custom properties). Class names are the vocabulary the [PICTURES] note
-     teaches the model. */
+  /* THE KIT (Andrew 12-01: "still looks quite cheap … make it cleaner"). ONE matte panel per picture, the house glass
+     recipe (dark fill, 1px phosphor hairline, 10 px radius); inside it nothing is boxed again: sections part on hairlines,
+     stats are one row of figures split by hairlines, bars are thin rules on a shared label column, cards are cells of one
+     ruled grid. Text is the reply's own --text at full or muted strength; phosphor is the data, gold what needs the
+     Commander, dim what is quiet. Nothing under ~14 px (.875em of the reply's 16-17 px). Every colour is the live theme's
+     (inherited custom properties). Class names are the vocabulary the [PICTURES] note teaches the model. */
   const KIT = ':host{display:block;contain:layout paint;overflow:hidden;position:relative;'
-    + '--line:rgba(var(--ph-rgb),.2);--well:rgba(0,0,0,.24);color:var(--text,inherit);font:inherit;line-height:1.3;white-space:normal}'
+    + '--line:rgba(var(--ph-rgb),.13);--mute:color-mix(in srgb,var(--text,currentColor) 60%,transparent);'
+    + 'color:var(--text,inherit);font:inherit;line-height:1.35;white-space:normal;border-radius:10px}'
+    /* the panel is the inner body, not :host: COMMS' own rules on the host span outrank :host and zeroed its padding */
+    + '.md-vis-body{background:linear-gradient(rgba(var(--ph-rgb),.035),rgba(var(--ph-rgb),.015)),rgba(0,0,0,.34);'
+    + 'border:1px solid rgba(var(--ph-rgb),.2);border-radius:10px;padding:14px 16px 15px}'
     + '*{box-sizing:border-box}'
-    + 'h1,h2,h3,h4,h5,h6{margin:0 0 8px;font-weight:400;color:var(--ph);letter-spacing:2px;text-transform:uppercase;font-size:.82em}'
-    + 'p{margin:0 0 8px}.dim{color:rgba(var(--ph-rgb),.55)}.ph{color:var(--ph)}.gold{color:var(--gold)}.bright{color:var(--ph-bright)}'
+    + 'h1,h2,h3,h4,h5,h6{margin:0 0 10px;font-weight:400;font-size:.875em;letter-spacing:1.6px;text-transform:uppercase;color:var(--mute)}'
+    + '.md-vis-body>:is(h1,h2,h3,h4,h5,h6):not(:first-child){margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}'
+    /* two parts with no heading between them still part on a hairline (stats then bars, never touching) */
+    + '.md-vis-body>:not(h1,h2,h3,h4,h5,h6)+:is(.stats,.bars,.timeline,.grid,.card,table,svg,figure){margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}'
+    + '.md-vis-body>:not(h1,h2,h3,h4,h5,h6)+.grid{padding-top:0}'
+    + 'p{margin:0 0 8px}.dim{color:var(--mute)}.ph{color:var(--ph)}.gold{color:var(--gold)}.bright{color:var(--ph-bright)}'
+    + 'b,strong{font-weight:400;color:var(--ph-bright)}'
     + 'svg{display:block;max-width:100%;height:auto;overflow:visible;color:var(--ph)}svg text{font-family:inherit;fill:currentColor}'
-    + '.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 10px}'
-    + '.stat{background:var(--well);border:1px solid var(--line);border-radius:8px;padding:9px 11px 8px;min-width:0;color:inherit}'
-    + '.stat b{display:block;font-weight:400;font-size:2em;line-height:1;color:var(--ph-bright)}'
-    + '.stat span{display:block;margin-top:4px;font-size:.82em;letter-spacing:1px;text-transform:uppercase;color:rgba(var(--ph-rgb),.62)}'
-    + '.stat.gold{border-color:rgba(var(--gold-rgb),.45)}.stat.gold b{color:var(--gold)}'
-    + '.bars{display:grid;gap:7px;margin:0 0 10px}.bar{display:grid;grid-template-columns:minmax(70px,30%) 1fr auto;align-items:center;gap:10px}'
-    + '.bar>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar>em{font-style:normal;color:var(--ph-bright);min-width:3ch;text-align:right}'
-    + '.bar>i{display:block;height:12px;border-radius:3px;background:var(--well);border:1px solid var(--line);position:relative;overflow:hidden}'
-    + '.bar>i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--v,0%);background:rgba(var(--ph-rgb),.72)}'
-    + '.bar.gold>i::after{background:rgba(var(--gold-rgb),.8)}.bar.gold>em{color:var(--gold)}'
-    + '.timeline{list-style:none;margin:0 0 10px;padding:2px 0 2px 16px;position:relative}'
-    + '.timeline::before{content:"";position:absolute;left:3px;top:8px;bottom:8px;width:1px;background:rgba(var(--ph-rgb),.35)}'
-    + '.timeline li{position:relative;margin:0 0 10px;padding-left:10px}.timeline li:last-child{margin-bottom:0}'
-    + '.timeline li::before{content:"";position:absolute;left:-16px;top:5px;width:7px;height:7px;border-radius:2px;background:var(--ph);box-shadow:0 0 0 3px rgba(0,0,0,.55)}'
-    + '.timeline li.gold::before{background:var(--gold)}.timeline li.dim::before{background:var(--ph-dim)}'
-    + '.timeline time{display:block;font-size:.82em;letter-spacing:1px;text-transform:uppercase;color:rgba(var(--ph-rgb),.6)}'
-    + '.timeline li,.timeline li.gold,.timeline li.dim{color:color-mix(in srgb,var(--text,currentColor) 72%,transparent)}'
-    + '.timeline b{display:block;font-weight:400;color:var(--ph-bright)}.timeline li.gold b{color:var(--gold)}.timeline li.dim b{color:rgba(var(--ph-rgb),.75)}'
-    + '.tag{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:4px;font-size:.82em;letter-spacing:1px;text-transform:uppercase;color:var(--ph)}'
-    + '.tag.gold{border-color:rgba(var(--gold-rgb),.5);color:var(--gold)}'
-    + '.card{background:var(--well);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}'
-    + '.card.gold{border-left:2px solid var(--gold)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 10px}'
-    + 'table{border-collapse:collapse;width:100%;margin:0 0 10px}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid rgba(var(--ph-rgb),.14)}'
-    + 'th{color:var(--ph);font-weight:400;letter-spacing:1px}'
+    /* stats: one row of figures, hairline-split, no boxes; five or more fold to rows of three */
+    + '.stats{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 0 4px}'
+    + '.stats:has(>.stat:nth-child(5)){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}'
+    + '.stat{min-width:0;padding:0 14px;border-left:1px solid var(--line);color:inherit;background:none}'
+    + '.stat b{display:block;font-weight:400;font-size:2.15em;line-height:1;color:var(--ph-bright);white-space:nowrap}'
+    + '.stats:has(>.stat:nth-child(4))>.stat{padding:0 11px}.stats:has(>.stat:nth-child(4))>.stat b{font-size:1.7em}'
+    + '.stats>.stat:first-child,.stats:has(>.stat:nth-child(4))>.stat:first-child,.stats:has(>.stat:nth-child(5))>.stat:nth-child(3n+1){padding-left:0;border-left:0}'
+    + '.stat span{display:block;margin-top:5px;font-size:.875em;line-height:1.2;color:var(--mute)}'
+    + '.stat.gold b{color:var(--gold)}.stat.dim b{color:var(--mute)}'
+    /* bars: one label column for every row, a thin rule, the value in a right-aligned column */
+    + '.bars{display:grid;grid-template-columns:fit-content(38%) minmax(0,1fr) max-content;column-gap:14px;row-gap:9px;align-items:center;margin:0 0 4px}'
+    + '.bar{display:contents}'
+    + '.bar>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text,inherit)}'
+    + '.bar>em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:var(--text,inherit)}'
+    + '.bar>i{display:block;height:6px;border-radius:3px;background:rgba(var(--ph-rgb),.1);position:relative;overflow:hidden}'
+    + '.bar>i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--v,0%);border-radius:3px;background:var(--ph)}'
+    + '.bar.gold>i::after{background:var(--gold)}.bar.gold>:is(span,em){color:var(--gold)}'
+    + '.bar.dim>i::after{background:rgba(var(--ph-rgb),.42)}.bar.dim>:is(span,em){color:var(--mute)}'
+    /* timeline: a hairline spine, square nodes, the date as a quiet caption over the event */
+    + '.timeline{list-style:none;margin:0 0 4px;padding:0 0 0 20px;position:relative}'
+    + '.timeline::before{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:1px;background:rgba(var(--ph-rgb),.24)}'
+    + '.timeline li{position:relative;margin:0 0 13px;color:var(--mute)}.timeline li:last-child{margin-bottom:0}'
+    + '.timeline li::before{content:"";position:absolute;left:-20px;top:4px;width:7px;height:7px;border-radius:1px;background:var(--ph)}'
+    + '.timeline li.gold::before{background:var(--gold)}.timeline li.dim::before{background:rgba(var(--ph-rgb),.4)}'
+    + '.timeline time{display:block;margin-bottom:1px;font-size:.875em;letter-spacing:1.2px;text-transform:uppercase;color:var(--mute)}'
+    + '.timeline b{display:block;color:var(--text,inherit)}.timeline li.gold b{color:var(--gold)}.timeline li.dim b{color:var(--mute)}'
+    /* a tag reads as a lead word in the line's own type, never a shrunken boxed chip */
+    + '.tag{display:inline;color:var(--ph-bright)}.tag::after{content:" \\00b7 ";color:var(--mute)}.tag.gold{color:var(--gold)}'
+    + '.tag:has(+:is(p,div,br,ul,ol,h3,h4,table)){display:block;margin:0 0 3px}.tag:has(+:is(p,div,br,ul,ol,h3,h4,table))::after{content:none}'
+    /* cards: alone, a quiet well; in a grid, cells of one ruled grid (the outer edges clip away) */
+    + '.card{padding:10px 12px;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;color:var(--mute)}'
+    + '.card>:is(h1,h2,h3,h4,h5,h6){margin:0 0 5px;font-size:1em;letter-spacing:.4px;text-transform:none;color:var(--text,inherit)}'
+    + '.card.gold>:is(h1,h2,h3,h4,h5,h6){color:var(--gold)}.card.dim{opacity:.62}'
+    + '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));overflow:hidden;margin:0 0 4px}'
+    /* a grid that is a section of the panel runs edge to edge: its cells meet the panel's own frame */
+    + '.md-vis-body>.grid{margin-left:-16px;margin-right:-16px}.md-vis-body>.grid:first-child{margin-top:-14px}.md-vis-body>.grid:last-child{margin-bottom:-15px}'
+    + '.grid>.card{margin:-1px 0 0 -1px;padding:12px 16px 13px;border:0;border-radius:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}'
+    + '.grid>.card.gold{box-shadow:inset 0 2px 0 var(--gold)}'
+    + 'table{border-collapse:collapse;width:100%;margin:0 0 4px}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--line)}'
+    + 'tr:last-child>td{border-bottom:0}th{font-weight:400;font-size:.875em;letter-spacing:1.2px;text-transform:uppercase;color:var(--mute)}'
     + '.md-vis-body>:last-child,.md-vis-body>:last-child>:last-child{margin-bottom:0}';
 
   // draw every closed, not-yet-drawn picture under root (root itself included)
