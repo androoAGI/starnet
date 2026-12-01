@@ -1038,7 +1038,7 @@
      Rooms do not move or resize: the refusal says to remove one and build it again where it should be. */
   const EDIT_KEYS = ['remove', 'refurnish', 'clear', 'add', 'seat', 'move', 'staff', 'refit', 'rearrange', 'retheme'];
   const EDIT_HOW = 'An edit is one of: { remove: a room or [rooms] }, { remove: { room, pieces } }, { remove: { line } }, { refurnish: { room, style, name } }, { clear: a room }, { add: { room, pieces } }, { seat: { agent, room } }, { move: { room, beside, side } }, { staff: { line, steps } }, { retheme: a palette }. Rooms do not resize: remove one and build it again the size it should be.';
-  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench)$/, KEEP_T = /^(airlock)$/;
+  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk)$/, KEEP_T = /^(airlock)$/;
   // the zones a room or hallway opens onto
   function zoneNeighbours(st, id) {
     const g = st.projectGeometry(), ox = g.origin.tx, oy = g.origin.ty, out = new Set();
@@ -3292,12 +3292,14 @@
       openPockets(st, placed, R);
       // what the style promises to work at survives all of that: a lab keeps its desk, wherever it can still be walked up to
       if (recipe.must && !st.props().some(p => st.roomAt(p.x, p.y) === roomId && recipe.must.needs.indexOf(p.t) >= 0)) {
-        const t = recipe.must.needs[0], sp = S.spec(t); let got = false;
+        // (the last-named need first: a painted room's terminal fits a cramped room its painted desk would crowd, 2026-12-01)
+        let got = false;
+        for (const t of recipe.must.needs.slice().reverse()) { const sp = S.spec(t);
         for (let y = R.y1; sp && !got && y + sp.h - 1 <= R.y2; y++) for (let x = R.x1; !got && x + sp.w - 1 <= R.x2; x++) {
           if (blocks(sp, x, y) || !add(t, x, y, 0)) continue;
           const last = placed[placed.length - 1]; pruneUnreachable(st, placed);
           if (placed.indexOf(last) >= 0) got = true; else for (let yy = y; yy < y + sp.h; yy++) for (let xx = x; xx < x + sp.w; xx++) occ.delete(xx + ',' + yy);
-        }
+        } }
       }
       return { ok: true, props: placed.map(({ id, gone, ...p }) => p), centre: !!made.hero, featureWall: 'north', paint: made.paint };
     }

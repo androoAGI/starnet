@@ -150,42 +150,42 @@
     /* THE WORK ROOMS PAINTED FOR HIM (round 15, 2026-11-30: "i want it to look a lot more like the generations"): each group is a
        piece of one painting, cut out and stood where it stands there. A front corner keeps the crew's own desk beside the painted one. */
     starmap_core: { w: 7, h: 4, p: [['starmap_table', 1, 1], ['podchair', 3, 0, 0], ['podchair', 0, 1, 3], ['podchair', 6, 1, 1], ['podchair', 3, 3, 2]] },
-    micro_corner: { pair: true, w: 5, h: 2, p: [['microscope_desk', 0, 0], ['stool', 2, 1]] },
+    micro_corner: { pair: true, w: 5, h: 2, p: [['microscope_desk', 0, 0]] },
     schematic_core: { w: 8, h: 3, p: [['operator_terminal', 0, 0], ['schematic_table', 1, 0], ['stool', 3, 2], ['stool', 6, 2]] },
     crt_bench_ws: { pair: true, w: 8, h: 2, p: [['crt_testbench', 0, 0], ['bench', 4, 0], ['stool', 1, 1]] },
-    crt_corner: { pair: true, w: 5, h: 2, p: [['crt_testbench', 0, 0], ['stool', 1, 1]] },
+    crt_corner: { pair: true, w: 5, h: 2, p: [['crt_testbench', 0, 0]] },
     pump_col: { w: 2, h: 1, p: [['pump_bench', 0, 0]] },
     weld_core: { w: 9, h: 3, p: [['tool_chest', 0, 0], ['operator_terminal', 1, 1], ['weld_robot', 2, 0], ['hazardpad', 2, 2], ['jig_table', 4, 0], ['tool_chest', 8, 0]] },
     fab_bench_ws: { pair: true, w: 8, h: 2, p: [['inspect_bench', 0, 0], ['bench', 4, 0], ['stool', 1, 1]] },
-    fab_corner: { pair: true, w: 5, h: 2, p: [['inspect_bench', 0, 0], ['stool', 1, 1]] },
+    fab_corner: { pair: true, w: 5, h: 2, p: [['inspect_bench', 0, 0]] },
     stock_col: { w: 1, h: 3, p: [['cylinder_stand', 0, 0], ['stock_rack', 0, 1]] },
     // (round 15's paintings, 2026-11-30: the chemistry lab, server room, operations command, design studio, newsroom and trading floor)
     chem_core: { w: 10, h: 2, p: [['chem_island', 0, 0]] },
     analyst_ws: { pair: true, w: 8, h: 2, p: [['analyst_desk', 0, 0], ['desk', 5, 0], ['stool', 2, 1]] },
-    analyst_corner: { pair: true, w: 5, h: 2, p: [['analyst_desk', 0, 0], ['stool', 2, 1]] },
+    analyst_corner: { pair: true, w: 5, h: 2, p: [['analyst_desk', 0, 0]] },
     solvent_col: { w: 1, h: 4, p: [['reagent_cart', 0, 0], ['solvent_cabinets', 0, 1]] },
     data_core_hero: { w: 8, h: 3, p: [['telemetry_console_w', 0, 0], ['data_core', 2, 0], ['telemetry_console_e', 6, 0]] },
     admin_ws: { pair: true, w: 7, h: 2, p: [['admin_desk', 0, 0], ['consoleL', 4, 0], ['stool', 1, 1]] },
-    admin_corner: { pair: true, w: 4, h: 2, p: [['admin_desk', 0, 0], ['stool', 1, 1]] },
+    admin_corner: { pair: true, w: 4, h: 2, p: [['admin_desk', 0, 0]] },
     rack_col: { w: 1, h: 4, p: [['server_cab_w', 0, 0], ['server_cab_w', 0, 1], ['server_cab_w', 0, 2], ['server_cab_w', 0, 3]] },
     rack_col_mid: { w: 1, h: 2, p: [['server_cab_w', 0, 0], ['server_cab_w', 0, 1]] },
     tactical_core: { w: 8, h: 3, p: [['tactical_table', 0, 0], ['swivel_chair', 2, 2], ['swivel_chair', 5, 2]] },
     super_ws: { pair: true, w: 8, h: 3, p: [['supervisor_desk', 0, 0], ['consoleL', 5, 0], ['stool', 2, 2]] },
-    super_corner: { pair: true, w: 5, h: 3, p: [['supervisor_desk', 0, 0], ['stool', 2, 2]] },
+    super_corner: { pair: true, w: 5, h: 3, p: [['supervisor_desk', 0, 0]] },
     duty_col: { w: 3, h: 3, p: [['duty_console_w', 0, 0], ['stool', 1, 2]] },
     layout_core: { w: 10, h: 2, p: [['layout_table', 0, 0]] },
     tech_ws: { pair: true, w: 7, h: 2, p: [['tech_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
-    tech_corner: { pair: true, w: 4, h: 2, p: [['tech_desk', 0, 0], ['stool', 1, 1]] },
+    tech_corner: { pair: true, w: 4, h: 2, p: [['tech_desk', 0, 0]] },
     maquette_col: { w: 2, h: 3, p: [['maquette_shelf', 0, 0], ['plan_file_low', 0, 2]] },
     pigment_col: { w: 2, h: 2, p: [['pigment_drawers', 0, 0], ['roll_cubby', 0, 1]] },
     writers_core: { w: 9, h: 3, p: [['writer_desk', 0, 0], ['writer_desk', 5, 0], ['typing_chair', 1, 2], ['typing_chair', 6, 2]] },
     proof_ws: { pair: true, w: 7, h: 2, p: [['news_proof_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
-    proof_corner: { pair: true, w: 4, h: 2, p: [['news_proof_desk', 0, 0], ['stool', 1, 1]] },
+    proof_corner: { pair: true, w: 4, h: 2, p: [['news_proof_desk', 0, 0]] },
     archive_col: { w: 1, h: 4, p: [['archive_stack', 0, 0], ['archive_stack', 0, 2]] },
     doc_col: { w: 1, h: 1, p: [['document_case', 0, 0]] },
     broker_pit: { w: 10, h: 5, p: [['broker_desk', 0, 0], ['broker_desk', 6, 0], ['broker_chair', 1, 1], ['broker_chair', 7, 1], ['broker_desk', 0, 3], ['broker_desk', 6, 3], ['broker_chair', 1, 4], ['broker_chair', 7, 4]] },
     senior_ws: { pair: true, w: 7, h: 2, p: [['senior_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
-    senior_corner: { pair: true, w: 4, h: 2, p: [['senior_desk', 0, 0], ['stool', 1, 1]] },
+    senior_corner: { pair: true, w: 4, h: 2, p: [['senior_desk', 0, 0]] },
     filing_col: { w: 1, h: 2, p: [['trade_filing', 0, 0], ['trade_filing', 0, 1]] },
     coffee_col: { w: 2, h: 1, p: [['trade_coffee', 0, 0]] },
     // (round 17's galley and code lab, the two of six Andrew picked, 2026-11-30)
@@ -195,7 +195,7 @@
     veg_col: { w: 1, h: 2, p: [['veg_bins', 0, 0]] },
     dev_pod: { w: 9, h: 4, p: [['standing_desk', 0, 0], ['divider_shelf', 4, 0], ['standing_desk', 5, 0], ['dev_desk', 0, 2], ['dev_desk', 5, 2], ['mesh_chair', 1, 3], ['mesh_chair', 6, 3]] },
     hw_ws: { pair: true, w: 7, h: 2, p: [['hwtest_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
-    hw_corner: { pair: true, w: 4, h: 2, p: [['hwtest_desk', 0, 0], ['stool', 1, 1]] },
+    hw_corner: { pair: true, w: 4, h: 2, p: [['hwtest_desk', 0, 0]] },
     closet_col: { w: 2, h: 3, p: [['server_closet', 0, 0]] },
     lounge_col: { w: 2, h: 2, p: [['dev_beanbag', 0, 0]] },
     crew_desk: { w: 3, h: 2, p: [['desk', 0, 0]] },
@@ -206,7 +206,7 @@
     belljar_col: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
     scanner_core: { w: 4, h: 3, p: [['diag_scanner', 0, 0]] },
     ward_col: { w: 4, h: 3, p: [['vitals_cart', 0, 0], ['ward_bed', 1, 0], ['iv_stand', 3, 0]] },
-    nurse_corner: { pair: true, w: 5, h: 2, p: [['nurse_desk', 0, 0], ['stool', 2, 1]] },
+    nurse_corner: { pair: true, w: 5, h: 2, p: [['nurse_desk', 0, 0]] },
     lab_desk_corner: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['research_desk', 2, 0], ['stool', 3, 1]] },
     // (his reference medical room's side walls: a console with its monitors against the wall)
     // his reference medical room: a bed against each side wall under the back corner, its cart below (2026-11-30)
@@ -232,7 +232,7 @@
     lectern_corner: { pair: true, w: 3, h: 1, p: [['tallplant', 0, 0], ['lectern', 1, 0]] },
     meet_col_back: { w: 1, h: 2, p: [['binder_shelf', 0, 0]] },
     plot_table: { w: 7, h: 3, p: [['handset_pedestal', 0, 0], ['plotting_table', 1, 0], ['handset_pedestal', 6, 0], ['swivel_chair', 2, 2], ['swivel_chair', 4, 2]] },
-    df_corner: { pair: true, w: 5, h: 2, p: [['tallplant', 0, 1], ['df_desk', 1, 0], ['stool', 2, 1]] },
+    df_corner: { pair: true, w: 5, h: 2, p: [['tallplant', 0, 1], ['df_desk', 1, 0]] },
     // (the comms room's working console stands where its painting has the direction-finding desks: the room must have one)
     df_console: { pair: true, w: 4, h: 2, p: [['tallplant', 0, 1], ['consoleL', 1, 0]] },
     packing_station: { w: 10, h: 2, p: [['pallet_jack', 0, 1], ['packing_bench', 2, 0], ['freight_pallet', 8, 0]] },
@@ -268,9 +268,9 @@
     meeting: { back: { centre: ['display_cabinet', 'av_credenza', 'display_cabinet'], over: ['briefing_screen'], under: ['walnut_credenza'], doorMotif: ['display_cabinet'], wall: [], tight: true }, hero: ['boardroom_long', 'boardroom', 'huddle'], noGuide: true, fill: ['coffee_point', 'huddle', 'briefing_stand', 'break_bench'], accent: 'cobalt', density: 0.26 },
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
     // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
-    lab: { words: ['research', 'science', 'laboratory'], back: { centre: ['assay_console'], over: ['waveform_panel'], tight: true }, hero: ['starmap_core', 'holo_core', 'orrery_core'], must: { needs: ['desk'], v: ['micro_desk', 'lab_desk'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
-    workshop: { words: ['engineering', 'engine', 'reactor', 'maintenance'], back: { sides: [['pressure_tower', '@engine_display', 'regulator_console', 'regulator_console', 'turbine_housing'], ['spares_shelf', 'power_cabinet', 'waveform_analyzer', 'cooling_manifold']], tight: true }, guideIn: 1, hero: ['schematic_core', 'eng_core', 'robot_cell'], must: { needs: ['bench'], v: ['crt_bench_ws', 'eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
-    comms: { back: { centre: ['transmitter_console', 'transmitter_console'], over: ['wave_scope', 'wave_scope'], under: ['tape_logger'], tight: true }, hero: ['plot_table', 'war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['consoleL'], v: ['df_console', 'ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
+    lab: { words: ['research', 'science', 'laboratory'], back: { centre: ['assay_console'], over: ['waveform_panel'], tight: true }, hero: ['starmap_core', 'holo_core', 'orrery_core'], must: { needs: ['microscope_desk', 'desk'], v: ['micro_corner', 'micro_desk', 'lab_desk'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
+    workshop: { words: ['engineering', 'engine', 'reactor', 'maintenance'], back: { sides: [['pressure_tower', '@engine_display', 'regulator_console', 'regulator_console', 'turbine_housing'], ['spares_shelf', 'power_cabinet', 'waveform_analyzer', 'cooling_manifold']], tight: true }, guideIn: 1, hero: ['schematic_core', 'eng_core', 'robot_cell'], must: { needs: ['crt_testbench', 'bench'], v: ['crt_corner', 'crt_bench_ws', 'eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
+    comms: { back: { centre: ['transmitter_console', 'transmitter_console'], over: ['wave_scope', 'wave_scope'], under: ['tape_logger'], tight: true }, hero: ['plot_table', 'war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['df_desk', 'consoleL'], v: ['df_corner', 'df_console', 'ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
     storage: { back: { motif: ['slim_locker', 'case_rack', 'parts_cabinet'], fill: true, toCorner: true, tight: true }, hero: ['packing_station', 'pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
     // the main room, dressed round what already works there: a bridge with nothing but its desk is the first thing anyone sees
     court: { hero: ['koi_court'], fill: ['grove', 'reading_pair', 'potting_bench', 'glass_bench'], accent: 'meadow', density: 0.16 },
@@ -299,31 +299,31 @@
       { hero: ['cafe_round', 'cafe_four'], fill: ['booth_pair', 'cafe_round', 'plant_bed'] },
       { back: { centre: ['quarters_vending'], motif: ['coffee', 'plant', 'quarters_minifridge'], tight: true }, hero: ['card_table', 'cafe_round'], fill: ['booth_pair', 'coffee_point', 'glass_bench', 'plant_bed'] }],
     // (his painted design studio, newsroom and trading floor, 2026-11-30)
-    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], deck: { style: 'walnut', mat: 'plank' }, back: { sides: [['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'roll_stand'], ['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'paper_cutter']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['desk'], v: ['tech_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], deck: { style: 'walnut', mat: 'plank' }, back: { sides: [['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'roll_stand'], ['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'paper_cutter']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['tech_desk', 'desk'], v: ['tech_corner', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['tech_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['maquette_col', 'desk_col_back'], mid: ['pigment_col', 'work_col_mid'] } } },
       // (his pick of round 17: the code lab, four dev desks round a shelf, architecture and build boards on the back wall)
-      { words: ['code', 'coding', 'coder', 'coders', 'dev', 'devs', 'developer', 'developers', 'software', 'programming', 'programmers', 'hacker', 'hackers', 'devops'], deck: { style: 'teal', mat: 'tile' }, back: { sides: [['?dev_locker', '@arch_whiteboard', 'test_bench'], ['?dev_locker', '@build_board', 'build_bench']], tight: true }, hero: ['dev_pod', 'desk_pool'], must: { needs: ['desk'], v: ['hw_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      { words: ['code', 'coding', 'coder', 'coders', 'dev', 'devs', 'developer', 'developers', 'software', 'programming', 'programmers', 'hacker', 'hackers', 'devops'], deck: { style: 'teal', mat: 'tile' }, back: { sides: [['?dev_locker', '@arch_whiteboard', 'test_bench'], ['?dev_locker', '@build_board', 'build_bench']], tight: true }, hero: ['dev_pod', 'desk_pool'], must: { needs: ['hwtest_desk', 'desk'], v: ['hw_corner', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['hw_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['lounge_col', 'desk_col_back'], mid: ['closet_col', 'work_col_mid'] } } },
-      { words: ['news', 'newsroom', 'press', 'writing', 'writer', 'writers', 'editorial', 'copy', 'journal', 'journalism', 'publishing', 'docs', 'documentation'], back: { centre: ['teletype_bench'], over: ['story_board'], sides: [['card_catalog_tall'], ['card_catalog_tall']], tight: true }, hero: ['writers_core', 'desk_row'], must: { needs: ['desk'], v: ['proof_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      { words: ['news', 'newsroom', 'press', 'writing', 'writer', 'writers', 'editorial', 'copy', 'journal', 'journalism', 'publishing', 'docs', 'documentation'], back: { centre: ['teletype_bench'], over: ['story_board'], sides: [['card_catalog_tall'], ['card_catalog_tall']], tight: true }, hero: ['writers_core', 'desk_row'], must: { needs: ['news_proof_desk', 'desk'], v: ['proof_corner', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['proof_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['archive_col', 'desk_col_back'], mid: ['doc_col', 'work_col_mid'] } } },
-      { words: ['trading', 'trade', 'trader', 'traders', 'stock', 'stocks', 'exchange', 'broker', 'brokers', 'brokerage', 'market', 'markets', 'finance', 'financial', 'investing'], back: { centre: ['tape_printer', 'opening_bell'], over: ['exchange_board'], sides: [['quote_rack'], ['quote_rack']], tight: true }, hero: ['broker_pit', 'desk_pool'], must: { needs: ['desk'], v: ['senior_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      { words: ['trading', 'trade', 'trader', 'traders', 'stock', 'stocks', 'exchange', 'broker', 'brokers', 'brokerage', 'market', 'markets', 'finance', 'financial', 'investing'], back: { centre: ['tape_printer', 'opening_bell'], over: ['exchange_board'], sides: [['quote_rack'], ['quote_rack']], tight: true }, hero: ['broker_pit', 'desk_pool'], must: { needs: ['senior_desk', 'desk'], v: ['senior_corner', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['senior_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['filing_col', 'desk_col_back'], mid: ['coffee_col', 'work_col_mid'] } } }],
     meeting: [{ back: { centre: ['whiteboard'], motif: ['plant', 'chartwall'] }, hero: ['war_table', 'huddle'], fill: ['break_bench', 'coffee_point', 'briefing_stand'] },
       { hero: ['huddle'], fill: ['huddle', 'reading_pair', 'break_bench'] }],
     // (the second lab is his reference medical room: beds under the windows, the orrery in the middle with a bed either side of it,
     // monitor consoles against the side walls, 2026-11-30)
-    lab: [{ words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['desk'], v: ['nurse_desk_ws', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
+    lab: [{ words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['nurse_desk', 'desk'], v: ['nurse_corner', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
       slots: { corner: ['nurse_corner', 'lab_desk_corner'], side: ['med_bay'], flank: [], column: { back: ['ward_col', 'med_col_back'], mid: ['lab_col_mid'] } } },
       // (his painted chemistry lab: fume hoods either side of the extraction console, the long island in the middle, 2026-11-30)
-      { words: ['chemistry', 'chem', 'chemical', 'chemicals', 'chemlab', 'reagent', 'reagents'], back: { centre: ['fume_hood', 'extraction_console', 'fume_hood'], over: ['waveform_panel'], sides: [['reagent_cabinet'], ['reagent_cabinet']], tight: true }, hero: ['chem_core', 'orrery_core'], must: { needs: ['desk'], v: ['analyst_ws', 'lab_desk'] }, fill: ['sample_station'],
+      { words: ['chemistry', 'chem', 'chemical', 'chemicals', 'chemlab', 'reagent', 'reagents'], back: { centre: ['fume_hood', 'extraction_console', 'fume_hood'], over: ['waveform_panel'], sides: [['reagent_cabinet'], ['reagent_cabinet']], tight: true }, hero: ['chem_core', 'orrery_core'], must: { needs: ['analyst_desk', 'desk'], v: ['analyst_corner', 'lab_desk'] }, fill: ['sample_station'],
         slots: { corner: ['analyst_corner', 'lab_desk_corner'], side: [], flank: [], column: { back: ['solvent_col', 'lab_col_back'], mid: ['lab_col_mid'] } } }],
     // (the second workshop is his reference fabrication room: the robot cell in the middle, presses and power either side)
-    workshop: [{ words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['bench'], v: ['fab_bench_ws', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
+    workshop: [{ words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['inspect_bench', 'bench'], v: ['fab_corner', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
       { hero: ['bench_nook', 'fab_bay'], fill: ['robot_cell', 'supply_cart', 'parts_wall', 'packing_line', 'machine_row', 'parts_row'] }],
     // (his painted server room and operations command, 2026-11-30)
-    comms: [{ words: ['server', 'servers', 'data', 'datacenter', 'datacentre', 'mainframe', 'compute', 'database', 'backup', 'backups'], back: { centre: ['coolant_manifold'], fixed: true, sides: [['cooling_tower', 'service_bench', 'patch_rack'], ['cooling_tower', 'service_bench', 'patch_rack']], tight: true }, hero: ['data_core_hero', 'ops_row'], must: { needs: ['consoleL'], v: ['admin_ws', 'console_nook'] }, fill: ['signal_rack'],
+    comms: [{ words: ['server', 'servers', 'data', 'datacenter', 'datacentre', 'mainframe', 'compute', 'database', 'backup', 'backups'], back: { centre: ['coolant_manifold'], fixed: true, sides: [['cooling_tower', 'service_bench', 'patch_rack'], ['cooling_tower', 'service_bench', 'patch_rack']], tight: true }, hero: ['data_core_hero', 'ops_row'], must: { needs: ['admin_desk', 'consoleL'], v: ['admin_corner', 'console_nook'] }, fill: ['signal_rack'],
       slots: { corner: ['admin_corner', 'console_nook'], side: [], flank: [], column: { back: ['rack_col', 'cm_col_back'], mid: ['rack_col_mid', 'cm_col_mid'] } } },
-      { words: ['command', 'ops', 'operations', 'control', 'mission', 'watch', 'situation'], back: { centre: ['watch_console', 'watch_console'], over: ['situation_monitor', 'traffic_monitor'], sides: [['armoured_cabinet', '@beacon_strip'], ['armoured_cabinet', '@beacon_strip']], tight: true }, hero: ['tactical_core', 'tactical', 'war_table'], must: { needs: ['consoleL'], v: ['super_ws', 'df_console', 'console_nook'] }, fill: ['watch_post', 'briefing_stand'],
+      { words: ['command', 'ops', 'operations', 'control', 'mission', 'watch', 'situation'], back: { centre: ['watch_console', 'watch_console'], over: ['situation_monitor', 'traffic_monitor'], sides: [['armoured_cabinet', '@beacon_strip'], ['armoured_cabinet', '@beacon_strip']], tight: true }, hero: ['tactical_core', 'tactical', 'war_table'], must: { needs: ['supervisor_desk', 'consoleL'], v: ['super_corner', 'df_console', 'console_nook'] }, fill: ['watch_post', 'briefing_stand'],
       slots: { corner: ['super_corner', 'df_corner', 'console_nook'], side: [], flank: [], column: { back: ['duty_col', 'cm_col_back'], mid: ['cm_col_mid'] } } }],
     storage: [{ hero: ['supply_cart', 'pallet_row'], fill: ['pallet_row', 'locker_block', 'sorting_line', 'mail_bay'] },
       { back: { motif: ['rackV', 'industrial_locker'], fill: true, tight: true }, fill: ['supply_cart', 'parts_row', 'sorting_line', 'packing_line'] }],
@@ -745,6 +745,8 @@
        units take, never closer than three tiles to a side wall. Nothing solid stands on the line (it joins the lanes). */
     let guide = null;
     // what the room is FOR stands whatever else fits: a prop is a capability, and a lab with no desk is a lie about what it can do
+    // (a painted room's must names its painted desk first and the terminal it replaced after: a room too small for the painted
+    // desk's corner set still stands the terminal set, 2026-12-01)
     const queuedMust = recipe.must && !c.placed.concat(c.existing || []).some(p => recipe.must.needs.indexOf(p.t) >= 0) ? vs(recipe.must.v) : [];
     const solidAt = (x, y) => { const o = occ.get(tileKey(x, y)); return !!o && o !== 'flat'; };
     const inRoom = (x, y) => x >= R.x1 && x <= R.x2 && y >= R.y1 && y <= R.y2;
@@ -897,8 +899,11 @@
     }
     // still nothing (a small room, its floor all doorway): the piece itself, wherever the room's own rules let it stand
     if (!mustDone && queuedMust.length) {
-      const t = recipe.must.needs[0], sp = S.spec(t);
-      for (let y = R.y1; sp && !mustDone && y + sp.h - 1 <= R.y2; y++) for (let x = R.x1; !mustDone && x + sp.w - 1 <= R.x2; x++) if (!blocks(sp, x, y)) mustDone = add(t, x, y, 0);
+      // (the last-named need first: a painted room names its painted desk, then the smaller terminal that fits a cramped room, 2026-12-01)
+      for (const t of recipe.must.needs.slice().reverse()) {
+        const sp = S.spec(t);
+        for (let y = R.y1; sp && !mustDone && y + sp.h - 1 <= R.y2; y++) for (let x = R.x1; !mustDone && x + sp.w - 1 <= R.x2; x++) if (!blocks(sp, x, y)) mustDone = add(t, x, y, 0);
+      }
     }
     /* WALL GROUPS STAND AGAINST THE BACK WALL (2026-11-22, Andrew: "it makes everything ugly"). A bar, a row of lockers, a vending
        machine and a fridge are tall pieces drawn face-on, and the only wall this view shows behind a piece is the north one. So
