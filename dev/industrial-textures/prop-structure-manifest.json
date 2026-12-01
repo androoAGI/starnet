@@ -6839,14 +6839,14 @@
           "r": 0,
           "image": "df_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -25.7,
-            "width": 48,
-            "height": 37.7
+            "x": -2.4,
+            "y": -10.62,
+            "width": 28.8,
+            "height": 22.62
           }
         }
       }
@@ -7499,14 +7499,14 @@
           "r": 0,
           "image": "microscope_desk.png",
           "footprint": {
-            "w": 5,
+            "w": 3,
             "h": 1
           },
           "bounds": {
             "x": 0,
-            "y": -29.1,
-            "width": 60,
-            "height": 41.1
+            "y": -12.66,
+            "width": 36,
+            "height": 24.66
           }
         }
       }
@@ -7807,14 +7807,14 @@
           "r": 0,
           "image": "nurse_desk.png",
           "footprint": {
-            "w": 5,
+            "w": 3,
             "h": 1
           },
           "bounds": {
             "x": 0,
-            "y": -26.6,
-            "width": 60,
-            "height": 38.6
+            "y": -11.16,
+            "width": 36,
+            "height": 23.16
           }
         }
       }
@@ -8159,14 +8159,14 @@
           "r": 0,
           "image": "crt_testbench.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -15.8,
-            "width": 48,
-            "height": 27.8
+            "x": -2.4,
+            "y": -4.68,
+            "width": 28.8,
+            "height": 16.68
           }
         }
       }
@@ -8467,14 +8467,14 @@
           "r": 0,
           "image": "inspect_bench.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -13.6,
-            "width": 48,
-            "height": 25.6
+            "x": -2.4,
+            "y": -3.36,
+            "width": 28.8,
+            "height": 15.36
           }
         }
       }
@@ -8489,14 +8489,14 @@
           "r": 0,
           "image": "finish_bench.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -12,
-            "width": 48,
-            "height": 24
+            "x": -2.4,
+            "y": -2.4,
+            "width": 28.8,
+            "height": 14.4
           }
         }
       }
@@ -8709,14 +8709,14 @@
           "r": 0,
           "image": "admin_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -24.3,
-            "width": 48,
-            "height": 36.3
+            "x": -2.4,
+            "y": -9.78,
+            "width": 28.8,
+            "height": 21.78
           }
         }
       }
@@ -8973,14 +8973,14 @@
           "r": 0,
           "image": "analyst_desk.png",
           "footprint": {
-            "w": 5,
+            "w": 3,
             "h": 1
           },
           "bounds": {
             "x": 0,
-            "y": -28.1,
-            "width": 60,
-            "height": 40.1
+            "y": -12.06,
+            "width": 36,
+            "height": 24.06
           }
         }
       }
@@ -9237,14 +9237,14 @@
           "r": 0,
           "image": "tech_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -29.3,
-            "width": 48,
-            "height": 41.3
+            "x": -2.4,
+            "y": -12.78,
+            "width": 28.8,
+            "height": 24.78
           }
         }
       }
@@ -9259,14 +9259,14 @@
           "r": 0,
           "image": "proof_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -24.9,
-            "width": 48,
-            "height": 36.9
+            "x": -2.4,
+            "y": -10.14,
+            "width": 28.8,
+            "height": 22.14
           }
         }
       }
@@ -9479,14 +9479,14 @@
           "r": 0,
           "image": "news_proof_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -24.1,
-            "width": 48,
-            "height": 36.1
+            "x": -2.4,
+            "y": -9.66,
+            "width": 28.8,
+            "height": 21.66
           }
         }
       }
@@ -9699,14 +9699,14 @@
           "r": 0,
           "image": "supervisor_desk.png",
           "footprint": {
-            "w": 5,
+            "w": 3,
             "h": 2
           },
           "bounds": {
             "x": 0,
-            "y": -25.9,
-            "width": 60,
-            "height": 49.9
+            "y": -5.94,
+            "width": 36,
+            "height": 29.94
           }
         }
       }
@@ -9941,14 +9941,14 @@
           "r": 0,
           "image": "senior_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -24.5,
-            "width": 48,
-            "height": 36.5
+            "x": -2.4,
+            "y": -9.9,
+            "width": 28.8,
+            "height": 21.9
           }
         }
       }
@@ -10161,14 +10161,14 @@
           "r": 0,
           "image": "standing_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 3,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -24.3,
-            "width": 48,
-            "height": 36.3
+            "x": 3.6,
+            "y": -9.78,
+            "width": 28.8,
+            "height": 21.78
           }
         }
       }
@@ -10183,14 +10183,14 @@
           "r": 0,
           "image": "dev_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 3,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -21,
-            "width": 48,
-            "height": 33
+            "x": 3.6,
+            "y": -7.8,
+            "width": 28.8,
+            "height": 19.8
           }
         }
       }
@@ -10249,14 +10249,14 @@
           "r": 0,
           "image": "hwtest_desk.png",
           "footprint": {
-            "w": 4,
+            "w": 2,
             "h": 1
           },
           "bounds": {
-            "x": 0,
-            "y": -25,
-            "width": 48,
-            "height": 37
+            "x": -2.4,
+            "y": -10.2,
+            "width": 28.8,
+            "height": 22.2
           }
         }
       }
