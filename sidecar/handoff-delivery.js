@@ -34,6 +34,7 @@
    note(result) -> the [HANDED FILES] block the receiving run reads ('' when nothing was handed). */
 'use strict';
 const crypto = require('node:crypto');
+const FailOpen = require('./failopen.js');   // a swallowed error leaves a trace (failopen-ratchet)
 
 const MAX_FILES = 64;
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
@@ -95,9 +96,9 @@ async function copyProven(fsp, src, dest, sha256) {
       ok = true;
     } finally {
       await out.close();
-      if (!ok) { try { await fsp.rm(dest, { force: true }); } catch (_) {} }
+      if (!ok) { try { await fsp.rm(dest, { force: true }); } catch (e) { FailOpen.note('handoff.partial-cleanup', e); } }
     }
-    if (await sha256File(fsp, dest) !== sha256) { try { await fsp.rm(dest, { force: true }); } catch (_) {} throw new Error('the copy did not read back the same bytes'); }
+    if (await sha256File(fsp, dest) !== sha256) { try { await fsp.rm(dest, { force: true }); } catch (e) { FailOpen.note('handoff.mismatch-cleanup', e); } throw new Error('the copy did not read back the same bytes'); }
     return;
   }
 }
@@ -132,7 +133,7 @@ async function deliver(o) {
   const reach = [];
   for (const r of (Array.isArray(x.reachable) ? x.reachable : [])) {
     if (typeof r !== 'string' || !r.trim() || !P.isAbsolute(r)) continue;
-    try { reach.push(await fsp.realpath(r)); } catch (_) { /* a project folder that is gone reaches nothing */ }
+    try { reach.push(await fsp.realpath(r)); } catch (e) { if (!e || e.code !== 'ENOENT') FailOpen.note('handoff.reach', e); }   // a project folder that is gone reaches nothing
   }
   const seen = new Set();
   let total = 0;

@@ -26172,7 +26172,8 @@ async function runOnceCore(o) {
       reachable: [o.projectRoot, o.workdir].filter(r => typeof r === 'string' && r), from: o.delegatedBy || 'crew' }); }
     catch (e) { failNote('run.handoff-deliver', e); }
   }
-  const handedFilesBlock = (() => { const t = HandoffDelivery.note(handedDelivery); return t ? '\n\n' + t : ''; })();
+  // withheld from a granted run (granted-context.js 'handed-files'): its file names were chosen by other agents' runs
+  const handedFilesBlock = grantedRun ? '' : (() => { const t = HandoffDelivery.note(handedDelivery); return t ? '\n\n' + t : ''; })();
   const runSessionRoots = new Set();   // folders a "session" answer approved for THIS run only (pathtrust.js 1b)
   const runPathTrust = (abs, o2) => pathTrustCore.guard(abs, {
     scope: (o2 && o2.scope) || 'read', surface: surface, prompt: pathPrompt || null, sessionRoots: runSessionRoots,
@@ -26416,6 +26417,7 @@ async function runOnceCore(o) {
      a worker, a line stage, a group, a recovery or outside content), WITHOUT its host-power clause — an ask-first lead answering its
      owner's DM has host power withheld, and deciding a hold lends nothing: the resumed walk runs power-withheld (resumeProfileFor). */
   makeWorkDecideTools({
+    now: () => Date.now(),   // the composition root hands the tool its clock
     listJobs: () => { lineJobsRefreshForRead(); return LineJobs.list(lineJobs, { limit: 30 }); },
     getJob: (id) => { lineJobsRefreshForRead(); return LineJobs.get(lineJobs, id); },
     resume: async (id, body) => { const r = lineResume.resume(id, body); if (r && r.done) r.done.catch(e => failNote('work.decide.done', e)); return r; },

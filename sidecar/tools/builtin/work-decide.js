@@ -29,7 +29,8 @@ const JOB_RX = /^job-[a-z0-9]{8,24}$/;   // routing/linejobs.js ID_RE
 
 function makeWorkDecideTools(deps) {
   const d = deps || {};
-  const now = typeof d.now === 'function' ? d.now : Date.now;
+  // the host injects its clock (lint-determinism: no ambient time in backend logic); without one, the wait below counts its 1 s naps
+  const now = typeof d.now === 'function' ? d.now : null;
   const sleep = typeof d.sleep === 'function' ? d.sleep : (ms => new Promise(r => setTimeout(r, ms)));
   const refuse = (msg) => ({ content: msg, summary: 'refused', isError: true });
   const heldJobs = () => { try { return (d.listJobs() || []).filter(j => j && j.status === 'held' && j.hold); } catch (_) { return []; } };
@@ -98,9 +99,9 @@ function makeWorkDecideTools(deps) {
       if (action === 'stop') return { content: 'STOPPED ' + id + ' on ' + lineOf(job) + ' on the owner\'s word.', summary: 'stopped' };
       const head = (action === 'approve' ? 'APPROVED' : 'SENT BACK') + ' ' + id + ' on ' + lineOf(job) + ' on the owner\'s word — the SAME job resumed.';
       if (a.wait === false || typeof d.getJob !== 'function') return { content: head + ' It is running; WORKFLOWS shows how it ends.', summary: action };
-      const until = now() + WAIT_MAX_MS;
+      const until = now ? now() + WAIT_MAX_MS : 0;
       let last = null;
-      while (now() < until) {
+      for (let naps = 0; naps < WAIT_MAX_MS / 1000 && (!now || now() < until); naps++) {
         if (ctx && ctx.signal && ctx.signal.aborted) break;
         await sleep(1000);
         last = d.getJob(id);
