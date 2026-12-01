@@ -3276,7 +3276,7 @@
     };
     /* A STYLE WITH A RECIPE IS COMPOSED (stationdesign.js): groups, a rhythm on the back wall, the empty floor filled, light and an
        inlay. A room with no recipe (the conveyor hall, a room of accents) dresses as it always has. */
-    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, (opts && opts.variant) || 0) : SD.RECIPES[styleId]) : null;
+    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, (opts && opts.variant) || 0, rm && rm.name) : SD.RECIPES[styleId]) : null;
     if (recipe) {
       const existing = st.props().filter(p => st.roomAt(p.x, p.y) === roomId);
       const made = SD.compose({ R, S, doors, occ, belts, reserve, add, blocks, placed, existing, twinOf, recipe: opts && opts.accent ? Object.assign({}, recipe, { accent: opts.accent }) : recipe, seed: SD.hash(rm.name) });
