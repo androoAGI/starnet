@@ -5,7 +5,7 @@ const PropCatalogData = {
   "catalogTypes": 455,
   "supportedViews": 629,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "3b4c1b612c0eff56f8c377a48fcb81724617e9773b34190e70f16c3bb61ca520",
+  "sourceSha256": "a4607045dcddf2f3c52149b334edf1daeb18330fba27d462fa018ee33f820ac7",
   "categories": [
     {
       "id": "workstation",
@@ -11547,17 +11547,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "DF DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -25.7,
-        "width": 48,
-        "height": 37.7
+        "x": -2.4,
+        "y": -10.62,
+        "width": 28.8,
+        "height": 22.62
       },
       "placement": "floor",
       "requiredMount": null,
@@ -12678,17 +12678,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "MICROSCOPE DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 5,
+        "w": 3,
         "h": 1
       },
       "bounds": {
         "x": 0,
-        "y": -29.1,
-        "width": 60,
-        "height": 41.1
+        "y": -12.66,
+        "width": 36,
+        "height": 24.66
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13171,17 +13171,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "NURSE DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 5,
+        "w": 3,
         "h": 1
       },
       "bounds": {
         "x": 0,
-        "y": -26.6,
-        "width": 60,
-        "height": 38.6
+        "y": -11.16,
+        "width": 36,
+        "height": 23.16
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14070,17 +14070,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "CRT TESTBENCH",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -15.8,
-        "width": 48,
-        "height": 27.8
+        "x": -2.4,
+        "y": -4.68,
+        "width": 28.8,
+        "height": 16.68
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14563,17 +14563,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "INSPECT BENCH",
-      "category": "decor",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -13.6,
-        "width": 48,
-        "height": 25.6
+        "x": -2.4,
+        "y": -3.36,
+        "width": 28.8,
+        "height": 15.36
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14595,14 +14595,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -12,
-        "width": 48,
-        "height": 24
+        "x": -2.4,
+        "y": -2.4,
+        "width": 28.8,
+        "height": 14.4
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14882,17 +14882,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "ADMIN DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -24.3,
-        "width": 48,
-        "height": 36.3
+        "x": -2.4,
+        "y": -9.78,
+        "width": 28.8,
+        "height": 21.78
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15317,17 +15317,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "ANALYST DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 5,
+        "w": 3,
         "h": 1
       },
       "bounds": {
         "x": 0,
-        "y": -28.1,
-        "width": 60,
-        "height": 40.1
+        "y": -12.06,
+        "width": 36,
+        "height": 24.06
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15752,17 +15752,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "TECH DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -29.3,
-        "width": 48,
-        "height": 41.3
+        "x": -2.4,
+        "y": -12.78,
+        "width": 28.8,
+        "height": 24.78
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15784,14 +15784,14 @@ const PropCatalogData = {
       "category": "screens",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -24.9,
-        "width": 48,
-        "height": 36.9
+        "x": -2.4,
+        "y": -10.14,
+        "width": 28.8,
+        "height": 22.14
       },
       "placement": "floor",
       "requiredMount": null,
@@ -16158,17 +16158,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "NEWS PROOF DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -24.1,
-        "width": 48,
-        "height": 36.1
+        "x": -2.4,
+        "y": -9.66,
+        "width": 28.8,
+        "height": 21.66
       },
       "placement": "floor",
       "requiredMount": null,
@@ -16709,17 +16709,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "SUPERVISOR DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 5,
+        "w": 3,
         "h": 2
       },
       "bounds": {
         "x": 0,
-        "y": -25.9,
-        "width": 60,
-        "height": 49.9
+        "y": -5.94,
+        "width": 36,
+        "height": 29.94
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17202,17 +17202,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "SENIOR DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -24.5,
-        "width": 48,
-        "height": 36.5
+        "x": -2.4,
+        "y": -9.9,
+        "width": 28.8,
+        "height": 21.9
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17669,14 +17669,14 @@ const PropCatalogData = {
       "category": "screens",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
+        "w": 3,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -24.3,
-        "width": 48,
-        "height": 36.3
+        "x": 3.6,
+        "y": -9.78,
+        "width": 28.8,
+        "height": 21.78
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17698,14 +17698,14 @@ const PropCatalogData = {
       "category": "screens",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
+        "w": 3,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -21,
-        "width": 48,
-        "height": 33
+        "x": 3.6,
+        "y": -7.8,
+        "width": 28.8,
+        "height": 19.8
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17782,17 +17782,17 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "HWTEST DESK",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
-        "w": 4,
+        "w": 2,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -25,
-        "width": 48,
-        "height": 37
+        "x": -2.4,
+        "y": -10.2,
+        "width": 28.8,
+        "height": 22.2
       },
       "placement": "floor",
       "requiredMount": null,
