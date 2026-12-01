@@ -7089,6 +7089,2547 @@
           "exposure": 1
         }
       }
+    },
+    "crystal_cabinet": {
+      "views": {
+        "s": {
+          "image": "crystal_cabinet.png",
+          "sourceWidth": 240,
+          "sourceHeight": 424,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -30.4,
+            "width": 24,
+            "height": 42.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "mineral_bench": {
+      "views": {
+        "s": {
+          "image": "mineral_bench.png",
+          "sourceWidth": 480,
+          "sourceHeight": 234,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.4,
+            "width": 48,
+            "height": 23.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "assay_console": {
+      "views": {
+        "s": {
+          "image": "assay_console.png",
+          "sourceWidth": 480,
+          "sourceHeight": 214,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.4,
+            "width": 48,
+            "height": 21.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "waveform_panel": {
+      "views": {
+        "s": {
+          "image": "waveform_panel.png",
+          "sourceWidth": 360,
+          "sourceHeight": 131,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.1,
+            "width": 36,
+            "height": 13.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "wetprep_bench": {
+      "views": {
+        "s": {
+          "image": "wetprep_bench.png",
+          "sourceWidth": 480,
+          "sourceHeight": 212,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.2,
+            "width": 48,
+            "height": 21.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "sample_fridge": {
+      "views": {
+        "s": {
+          "image": "sample_fridge.png",
+          "sourceWidth": 240,
+          "sourceHeight": 459,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -33.9,
+            "width": 24,
+            "height": 45.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "grow_rack_cart": {
+      "views": {
+        "s": {
+          "image": "grow_rack_cart.png",
+          "sourceWidth": 240,
+          "sourceHeight": 447,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 24,
+            "height": 44.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "belljar_cart": {
+      "views": {
+        "s": {
+          "image": "belljar_cart.png",
+          "sourceWidth": 240,
+          "sourceHeight": 360,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24,
+            "width": 24,
+            "height": 36
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "starmap_table": {
+      "views": {
+        "s": {
+          "image": "starmap_table.png",
+          "sourceWidth": 600,
+          "sourceHeight": 389,
+          "footprint": {
+            "w": 5,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.9,
+            "width": 60,
+            "height": 38.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "microscope_desk": {
+      "views": {
+        "s": {
+          "image": "microscope_desk.png",
+          "sourceWidth": 600,
+          "sourceHeight": 411,
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -29.1,
+            "width": 60,
+            "height": 41.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pharmacy_cabinet": {
+      "views": {
+        "s": {
+          "image": "pharmacy_cabinet.png",
+          "sourceWidth": 240,
+          "sourceHeight": 349,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.9,
+            "width": 24,
+            "height": 34.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "dressing_counter": {
+      "views": {
+        "s": {
+          "image": "dressing_counter.png",
+          "sourceWidth": 480,
+          "sourceHeight": 240,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12,
+            "width": 48,
+            "height": 24
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "vitals_tower": {
+      "views": {
+        "s": {
+          "image": "vitals_tower.png",
+          "sourceWidth": 120,
+          "sourceHeight": 352,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.2,
+            "width": 12,
+            "height": 35.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "sterilizer_cabinet": {
+      "views": {
+        "s": {
+          "image": "sterilizer_cabinet.png",
+          "sourceWidth": 240,
+          "sourceHeight": 249,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.9,
+            "width": 24,
+            "height": 24.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "surgical_light": {
+      "views": {
+        "s": {
+          "image": "surgical_light.png",
+          "sourceWidth": 240,
+          "sourceHeight": 138,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.8,
+            "width": 24,
+            "height": 13.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "blood_analyzer": {
+      "views": {
+        "s": {
+          "image": "blood_analyzer.png",
+          "sourceWidth": 120,
+          "sourceHeight": 298,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.8,
+            "width": 12,
+            "height": 29.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "oxygen_stand": {
+      "views": {
+        "s": {
+          "image": "oxygen_stand.png",
+          "sourceWidth": 120,
+          "sourceHeight": 329,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.9,
+            "width": 12,
+            "height": 32.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tray_counter": {
+      "views": {
+        "s": {
+          "image": "tray_counter.png",
+          "sourceWidth": 480,
+          "sourceHeight": 228,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.8,
+            "width": 48,
+            "height": 22.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "linen_cabinet": {
+      "views": {
+        "s": {
+          "image": "linen_cabinet.png",
+          "sourceWidth": 240,
+          "sourceHeight": 359,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.9,
+            "width": 24,
+            "height": 35.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "ward_bed": {
+      "views": {
+        "s": {
+          "image": "ward_bed.png",
+          "sourceWidth": 240,
+          "sourceHeight": 442,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.2,
+            "width": 24,
+            "height": 44.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "vitals_cart": {
+      "views": {
+        "s": {
+          "image": "vitals_cart.png",
+          "sourceWidth": 120,
+          "sourceHeight": 300,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18,
+            "width": 12,
+            "height": 30
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "iv_stand": {
+      "views": {
+        "s": {
+          "image": "iv_stand.png",
+          "sourceWidth": 120,
+          "sourceHeight": 427,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -30.7,
+            "width": 12,
+            "height": 42.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "diag_scanner": {
+      "views": {
+        "s": {
+          "image": "diag_scanner.png",
+          "sourceWidth": 480,
+          "sourceHeight": 564,
+          "footprint": {
+            "w": 4,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.4,
+            "width": 48,
+            "height": 56.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "nurse_desk": {
+      "views": {
+        "s": {
+          "image": "nurse_desk.png",
+          "sourceWidth": 600,
+          "sourceHeight": 386,
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -26.6,
+            "width": 60,
+            "height": 38.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cross_roundel": {
+      "views": {
+        "s": {
+          "image": "cross_roundel.png",
+          "sourceWidth": 120,
+          "sourceHeight": 120,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 12
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pressure_tower": {
+      "views": {
+        "s": {
+          "image": "pressure_tower.png",
+          "sourceWidth": 120,
+          "sourceHeight": 274,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.4,
+            "width": 12,
+            "height": 27.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "regulator_console": {
+      "views": {
+        "s": {
+          "image": "regulator_console.png",
+          "sourceWidth": 240,
+          "sourceHeight": 329,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.9,
+            "width": 24,
+            "height": 32.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "engine_display": {
+      "views": {
+        "s": {
+          "image": "engine_display.png",
+          "sourceWidth": 360,
+          "sourceHeight": 132,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.2,
+            "width": 36,
+            "height": 13.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "turbine_housing": {
+      "views": {
+        "s": {
+          "image": "turbine_housing.png",
+          "sourceWidth": 240,
+          "sourceHeight": 450,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -33,
+            "width": 24,
+            "height": 45
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "gauge_strip": {
+      "views": {
+        "s": {
+          "image": "gauge_strip.png",
+          "sourceWidth": 120,
+          "sourceHeight": 553,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -43.3,
+            "width": 12,
+            "height": 55.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cooling_manifold": {
+      "views": {
+        "s": {
+          "image": "cooling_manifold.png",
+          "sourceWidth": 360,
+          "sourceHeight": 417,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -29.7,
+            "width": 36,
+            "height": 41.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "waveform_analyzer": {
+      "views": {
+        "s": {
+          "image": "waveform_analyzer.png",
+          "sourceWidth": 120,
+          "sourceHeight": 279,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.9,
+            "width": 12,
+            "height": 27.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "power_cabinet": {
+      "views": {
+        "s": {
+          "image": "power_cabinet.png",
+          "sourceWidth": 120,
+          "sourceHeight": 293,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.3,
+            "width": 12,
+            "height": 29.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "spares_shelf": {
+      "views": {
+        "s": {
+          "image": "spares_shelf.png",
+          "sourceWidth": 240,
+          "sourceHeight": 343,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.3,
+            "width": 24,
+            "height": 34.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pump_bench": {
+      "views": {
+        "s": {
+          "image": "pump_bench.png",
+          "sourceWidth": 240,
+          "sourceHeight": 297,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 24,
+            "height": 29.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "spanner_rack": {
+      "views": {
+        "s": {
+          "image": "spanner_rack.png",
+          "sourceWidth": 240,
+          "sourceHeight": 159,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.9,
+            "width": 24,
+            "height": 15.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "valve_bench": {
+      "views": {
+        "s": {
+          "image": "valve_bench.png",
+          "sourceWidth": 240,
+          "sourceHeight": 280,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16,
+            "width": 24,
+            "height": 28
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "valve_board": {
+      "views": {
+        "s": {
+          "image": "valve_board.png",
+          "sourceWidth": 240,
+          "sourceHeight": 167,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.7,
+            "width": 24,
+            "height": 16.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "schematic_table": {
+      "views": {
+        "s": {
+          "image": "schematic_table.png",
+          "sourceWidth": 840,
+          "sourceHeight": 419,
+          "footprint": {
+            "w": 7,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.9,
+            "width": 84,
+            "height": 41.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "crt_testbench": {
+      "views": {
+        "s": {
+          "image": "crt_testbench.png",
+          "sourceWidth": 480,
+          "sourceHeight": 278,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.8,
+            "width": 48,
+            "height": 27.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tool_locker_pair": {
+      "views": {
+        "s": {
+          "image": "tool_locker_pair.png",
+          "sourceWidth": 240,
+          "sourceHeight": 387,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -26.7,
+            "width": 24,
+            "height": 38.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "bit_chest": {
+      "views": {
+        "s": {
+          "image": "bit_chest.png",
+          "sourceWidth": 120,
+          "sourceHeight": 316,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.6,
+            "width": 12,
+            "height": 31.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "hydraulic_press": {
+      "views": {
+        "s": {
+          "image": "hydraulic_press.png",
+          "sourceWidth": 360,
+          "sourceHeight": 612,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1.5294,
+            "y": -44,
+            "width": 32.9412,
+            "height": 56
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "die_rack": {
+      "views": {
+        "s": {
+          "image": "die_rack.png",
+          "sourceWidth": 240,
+          "sourceHeight": 461,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -34.1,
+            "width": 24,
+            "height": 46.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cnc_mill": {
+      "views": {
+        "s": {
+          "image": "cnc_mill.png",
+          "sourceWidth": 480,
+          "sourceHeight": 449,
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.9,
+            "width": 48,
+            "height": 44.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tool_carousel": {
+      "views": {
+        "s": {
+          "image": "tool_carousel.png",
+          "sourceWidth": 120,
+          "sourceHeight": 301,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.1,
+            "width": 12,
+            "height": 30.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "socket_board": {
+      "views": {
+        "s": {
+          "image": "socket_board.png",
+          "sourceWidth": 240,
+          "sourceHeight": 90,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 3,
+            "width": 24,
+            "height": 9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cylinder_stand": {
+      "views": {
+        "s": {
+          "image": "cylinder_stand.png",
+          "sourceWidth": 120,
+          "sourceHeight": 198,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.8,
+            "width": 12,
+            "height": 19.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "stock_rack": {
+      "views": {
+        "s": {
+          "image": "stock_rack.png",
+          "sourceWidth": 120,
+          "sourceHeight": 233,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.7,
+            "width": 12,
+            "height": 23.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "sheet_rack": {
+      "views": {
+        "s": {
+          "image": "sheet_rack.png",
+          "sourceWidth": 120,
+          "sourceHeight": 234,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.6,
+            "width": 12,
+            "height": 23.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "weld_robot": {
+      "views": {
+        "s": {
+          "image": "weld_robot.png",
+          "sourceWidth": 240,
+          "sourceHeight": 221,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 1.9,
+            "width": 24,
+            "height": 22.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "jig_table": {
+      "views": {
+        "s": {
+          "image": "jig_table.png",
+          "sourceWidth": 480,
+          "sourceHeight": 347,
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.7,
+            "width": 48,
+            "height": 34.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "operator_terminal": {
+      "views": {
+        "s": {
+          "image": "operator_terminal.png",
+          "sourceWidth": 120,
+          "sourceHeight": 226,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.6,
+            "width": 12,
+            "height": 22.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "inspect_bench": {
+      "views": {
+        "s": {
+          "image": "inspect_bench.png",
+          "sourceWidth": 480,
+          "sourceHeight": 256,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.6,
+            "width": 48,
+            "height": 25.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "finish_bench": {
+      "views": {
+        "s": {
+          "image": "finish_bench.png",
+          "sourceWidth": 480,
+          "sourceHeight": 240,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12,
+            "width": 48,
+            "height": 24
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cooling_tower": {
+      "views": {
+        "s": {
+          "image": "cooling_tower.png",
+          "sourceWidth": 120,
+          "sourceHeight": 318,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.8,
+            "width": 12,
+            "height": 31.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "service_bench": {
+      "views": {
+        "s": {
+          "image": "service_bench.png",
+          "sourceWidth": 240,
+          "sourceHeight": 142,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.2,
+            "width": 24,
+            "height": 14.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "patch_rack": {
+      "views": {
+        "s": {
+          "image": "patch_rack.png",
+          "sourceWidth": 120,
+          "sourceHeight": 334,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21.4,
+            "width": 12,
+            "height": 33.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "coolant_manifold": {
+      "views": {
+        "s": {
+          "image": "coolant_manifold.png",
+          "sourceWidth": 360,
+          "sourceHeight": 309,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -18.9,
+            "width": 36,
+            "height": 30.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "server_cab_w": {
+      "views": {
+        "s": {
+          "image": "server_cab_w.png",
+          "sourceWidth": 120,
+          "sourceHeight": 400,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28,
+            "width": 12,
+            "height": 40
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "server_cab_e": {
+      "views": {
+        "s": {
+          "image": "server_cab_e.png",
+          "sourceWidth": 120,
+          "sourceHeight": 401,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28.1,
+            "width": 12,
+            "height": 40.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "data_core": {
+      "views": {
+        "s": {
+          "image": "data_core.png",
+          "sourceWidth": 360,
+          "sourceHeight": 662,
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 6,
+            "y": -42.2,
+            "width": 36,
+            "height": 66.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "telemetry_console_w": {
+      "views": {
+        "s": {
+          "image": "telemetry_console_w.png",
+          "sourceWidth": 240,
+          "sourceHeight": 407,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.7,
+            "width": 24,
+            "height": 40.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "telemetry_console_e": {
+      "views": {
+        "s": {
+          "image": "telemetry_console_e.png",
+          "sourceWidth": 240,
+          "sourceHeight": 408,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.8,
+            "width": 24,
+            "height": 40.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "admin_desk": {
+      "views": {
+        "s": {
+          "image": "admin_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 363,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.3,
+            "width": 48,
+            "height": 36.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "cable_tray": {
+      "views": {
+        "s": {
+          "image": "cable_tray.png",
+          "sourceWidth": 480,
+          "sourceHeight": 69,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 5.1,
+            "width": 48,
+            "height": 6.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "reagent_cabinet": {
+      "views": {
+        "s": {
+          "image": "reagent_cabinet.png",
+          "sourceWidth": 120,
+          "sourceHeight": 302,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.2,
+            "width": 12,
+            "height": 30.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "mortar_bench": {
+      "views": {
+        "s": {
+          "image": "mortar_bench.png",
+          "sourceWidth": 360,
+          "sourceHeight": 147,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.7,
+            "width": 36,
+            "height": 14.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "fume_hood": {
+      "views": {
+        "s": {
+          "image": "fume_hood.png",
+          "sourceWidth": 240,
+          "sourceHeight": 406,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28.6,
+            "width": 24,
+            "height": 40.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "extraction_console": {
+      "views": {
+        "s": {
+          "image": "extraction_console.png",
+          "sourceWidth": 360,
+          "sourceHeight": 431,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -31.1,
+            "width": 36,
+            "height": 43.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "glassware_bench": {
+      "views": {
+        "s": {
+          "image": "glassware_bench.png",
+          "sourceWidth": 360,
+          "sourceHeight": 151,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.1,
+            "width": 36,
+            "height": 15.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "solvent_cabinets": {
+      "views": {
+        "s": {
+          "image": "solvent_cabinets.png",
+          "sourceWidth": 120,
+          "sourceHeight": 520,
+          "footprint": {
+            "w": 1,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16,
+            "width": 12,
+            "height": 52
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "reagent_cart": {
+      "views": {
+        "s": {
+          "image": "reagent_cart.png",
+          "sourceWidth": 120,
+          "sourceHeight": 210,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9,
+            "width": 12,
+            "height": 21
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "eyewash": {
+      "views": {
+        "s": {
+          "image": "eyewash.png",
+          "sourceWidth": 120,
+          "sourceHeight": 295,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.5,
+            "width": 12,
+            "height": 29.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "chem_fridge": {
+      "views": {
+        "s": {
+          "image": "chem_fridge.png",
+          "sourceWidth": 120,
+          "sourceHeight": 402,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.2,
+            "width": 12,
+            "height": 40.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "chem_island": {
+      "views": {
+        "s": {
+          "image": "chem_island.png",
+          "sourceWidth": 1200,
+          "sourceHeight": 447,
+          "footprint": {
+            "w": 10,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 120,
+            "height": 44.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "analyst_desk": {
+      "views": {
+        "s": {
+          "image": "analyst_desk.png",
+          "sourceWidth": 600,
+          "sourceHeight": 401,
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28.1,
+            "width": 60,
+            "height": 40.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "plan_pigeonhole": {
+      "views": {
+        "s": {
+          "image": "plan_pigeonhole.png",
+          "sourceWidth": 120,
+          "sourceHeight": 427,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -30.7,
+            "width": 12,
+            "height": 42.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "drafting_bay": {
+      "views": {
+        "s": {
+          "image": "drafting_bay.png",
+          "sourceWidth": 480,
+          "sourceHeight": 358,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.8,
+            "width": 48,
+            "height": 35.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "roll_stand": {
+      "views": {
+        "s": {
+          "image": "roll_stand.png",
+          "sourceWidth": 120,
+          "sourceHeight": 450,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -33,
+            "width": 12,
+            "height": 45
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "paper_cutter": {
+      "views": {
+        "s": {
+          "image": "paper_cutter.png",
+          "sourceWidth": 120,
+          "sourceHeight": 289,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.9,
+            "width": 12,
+            "height": 28.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pinboard_drawings": {
+      "views": {
+        "s": {
+          "image": "pinboard_drawings.png",
+          "sourceWidth": 240,
+          "sourceHeight": 203,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.3,
+            "width": 24,
+            "height": 20.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "drafting_stool": {
+      "views": {
+        "s": {
+          "image": "drafting_stool.png",
+          "sourceWidth": 120,
+          "sourceHeight": 144,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.4,
+            "width": 12,
+            "height": 14.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "maquette_shelf": {
+      "views": {
+        "s": {
+          "image": "maquette_shelf.png",
+          "sourceWidth": 240,
+          "sourceHeight": 417,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 24,
+            "height": 41.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "plan_file_low": {
+      "views": {
+        "s": {
+          "image": "plan_file_low.png",
+          "sourceWidth": 240,
+          "sourceHeight": 150,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3,
+            "width": 24,
+            "height": 15
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "pigment_drawers": {
+      "views": {
+        "s": {
+          "image": "pigment_drawers.png",
+          "sourceWidth": 240,
+          "sourceHeight": 102,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 1.8,
+            "width": 24,
+            "height": 10.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "roll_cubby": {
+      "views": {
+        "s": {
+          "image": "roll_cubby.png",
+          "sourceWidth": 240,
+          "sourceHeight": 147,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.7,
+            "width": 24,
+            "height": 14.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "layout_table": {
+      "views": {
+        "s": {
+          "image": "layout_table.png",
+          "sourceWidth": 1080,
+          "sourceHeight": 449,
+          "footprint": {
+            "w": 10,
+            "h": 2
+          },
+          "bounds": {
+            "x": 6,
+            "y": -20.9,
+            "width": 108,
+            "height": 44.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tech_desk": {
+      "views": {
+        "s": {
+          "image": "tech_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 413,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -29.3,
+            "width": 48,
+            "height": 41.3
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "proof_desk": {
+      "views": {
+        "s": {
+          "image": "proof_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 369,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.9,
+            "width": 48,
+            "height": 36.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "card_catalog_tall": {
+      "views": {
+        "s": {
+          "image": "card_catalog_tall.png",
+          "sourceWidth": 120,
+          "sourceHeight": 230,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11,
+            "width": 12,
+            "height": 23
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "archive_desk": {
+      "views": {
+        "s": {
+          "image": "archive_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 288,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.8,
+            "width": 48,
+            "height": 28.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "teletype_bench": {
+      "views": {
+        "s": {
+          "image": "teletype_bench.png",
+          "sourceWidth": 600,
+          "sourceHeight": 271,
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -15.1,
+            "width": 60,
+            "height": 27.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "sorting_desk": {
+      "views": {
+        "s": {
+          "image": "sorting_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 270,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15,
+            "width": 48,
+            "height": 27
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "story_board": {
+      "views": {
+        "s": {
+          "image": "story_board.png",
+          "sourceWidth": 600,
+          "sourceHeight": 219,
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -9.9,
+            "width": 60,
+            "height": 21.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "archive_stack": {
+      "views": {
+        "s": {
+          "image": "archive_stack.png",
+          "sourceWidth": 120,
+          "sourceHeight": 271,
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.1,
+            "width": 12,
+            "height": 27.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "document_case": {
+      "views": {
+        "s": {
+          "image": "document_case.png",
+          "sourceWidth": 120,
+          "sourceHeight": 154,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.4,
+            "width": 12,
+            "height": 15.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "writer_desk": {
+      "views": {
+        "s": {
+          "image": "writer_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 414,
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.4,
+            "width": 48,
+            "height": 41.4
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "typing_chair": {
+      "views": {
+        "s": {
+          "image": "typing_chair.png",
+          "sourceWidth": 120,
+          "sourceHeight": 168,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.8,
+            "width": 12,
+            "height": 16.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "news_proof_desk": {
+      "views": {
+        "s": {
+          "image": "news_proof_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 361,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.1,
+            "width": 48,
+            "height": 36.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "armoured_cabinet": {
+      "views": {
+        "s": {
+          "image": "armoured_cabinet.png",
+          "sourceWidth": 240,
+          "sourceHeight": 475,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -35.5,
+            "width": 24,
+            "height": 47.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "beacon_strip": {
+      "views": {
+        "s": {
+          "image": "beacon_strip.png",
+          "sourceWidth": 120,
+          "sourceHeight": 348,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.8,
+            "width": 12,
+            "height": 34.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "situation_monitor": {
+      "views": {
+        "s": {
+          "image": "situation_monitor.png",
+          "sourceWidth": 360,
+          "sourceHeight": 259,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.9,
+            "width": 36,
+            "height": 25.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "traffic_monitor": {
+      "views": {
+        "s": {
+          "image": "traffic_monitor.png",
+          "sourceWidth": 360,
+          "sourceHeight": 236,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.6,
+            "width": 36,
+            "height": 23.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "watch_console": {
+      "views": {
+        "s": {
+          "image": "watch_console.png",
+          "sourceWidth": 360,
+          "sourceHeight": 147,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.7,
+            "width": 36,
+            "height": 14.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "duty_console_w": {
+      "views": {
+        "s": {
+          "image": "duty_console_w.png",
+          "sourceWidth": 360,
+          "sourceHeight": 450,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21,
+            "width": 36,
+            "height": 45
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "duty_console_e": {
+      "views": {
+        "s": {
+          "image": "duty_console_e.png",
+          "sourceWidth": 360,
+          "sourceHeight": 462,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.2,
+            "width": 36,
+            "height": 46.2
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "operator_chair": {
+      "views": {
+        "s": {
+          "image": "operator_chair.png",
+          "sourceWidth": 120,
+          "sourceHeight": 187,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.7,
+            "width": 12,
+            "height": 18.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tactical_table": {
+      "views": {
+        "s": {
+          "image": "tactical_table.png",
+          "sourceWidth": 840,
+          "sourceHeight": 360,
+          "footprint": {
+            "w": 8,
+            "h": 2
+          },
+          "bounds": {
+            "x": 6,
+            "y": -12,
+            "width": 84,
+            "height": 36
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "supervisor_desk": {
+      "views": {
+        "s": {
+          "image": "supervisor_desk.png",
+          "sourceWidth": 600,
+          "sourceHeight": 499,
+          "footprint": {
+            "w": 5,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -25.9,
+            "width": 60,
+            "height": 49.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "quote_rack": {
+      "views": {
+        "s": {
+          "image": "quote_rack.png",
+          "sourceWidth": 240,
+          "sourceHeight": 669,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1.9552,
+            "y": -44,
+            "width": 20.0897,
+            "height": 56
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "chart_screens": {
+      "views": {
+        "s": {
+          "image": "chart_screens.png",
+          "sourceWidth": 480,
+          "sourceHeight": 161,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.1,
+            "width": 48,
+            "height": 16.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "clerk_console": {
+      "views": {
+        "s": {
+          "image": "clerk_console.png",
+          "sourceWidth": 600,
+          "sourceHeight": 129,
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -0.9,
+            "width": 60,
+            "height": 12.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "exchange_board": {
+      "views": {
+        "s": {
+          "image": "exchange_board.png",
+          "sourceWidth": 720,
+          "sourceHeight": 311,
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.1,
+            "width": 72,
+            "height": 31.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "tape_printer": {
+      "views": {
+        "s": {
+          "image": "tape_printer.png",
+          "sourceWidth": 360,
+          "sourceHeight": 201,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.1,
+            "width": 36,
+            "height": 20.1
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "opening_bell": {
+      "views": {
+        "s": {
+          "image": "opening_bell.png",
+          "sourceWidth": 120,
+          "sourceHeight": 198,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.8,
+            "width": 12,
+            "height": 19.8
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "trade_filing": {
+      "views": {
+        "s": {
+          "image": "trade_filing.png",
+          "sourceWidth": 120,
+          "sourceHeight": 327,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 12,
+            "height": 32.7
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "trade_coffee": {
+      "views": {
+        "s": {
+          "image": "trade_coffee.png",
+          "sourceWidth": 240,
+          "sourceHeight": 326,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.6,
+            "width": 24,
+            "height": 32.6
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "broker_desk": {
+      "views": {
+        "s": {
+          "image": "broker_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 309,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.9,
+            "width": 48,
+            "height": 30.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "broker_chair": {
+      "views": {
+        "s": {
+          "image": "broker_chair.png",
+          "sourceWidth": 120,
+          "sourceHeight": 169,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.9,
+            "width": 12,
+            "height": 16.9
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
+    },
+    "senior_desk": {
+      "views": {
+        "s": {
+          "image": "senior_desk.png",
+          "sourceWidth": 480,
+          "sourceHeight": 365,
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.5,
+            "width": 48,
+            "height": 36.5
+          },
+          "mode": "approved",
+          "exposure": 1
+        }
+      }
     }
   }
 }

@@ -22,7 +22,7 @@
         most ART_LRU_MAX are held, least recently used out first, and an evicted one is painted again on its next draw. With
         the flag off every material is painted at boot, as before.
      2b. THE DECODED BUDGET — the two bounds that keep decoded art small are pinned where nothing else pins them: the authored
-        props' MAX_PIXELS (12 Mi px, enforced before anything is allocated and again at the commit, and the real module refusing
+        props' MAX_PIXELS (16 Mi px since the painted work rooms, 2026-11-30, enforced before anything is allocated and again at the commit, and the real module refusing
         a view that does not fit) and the art LRU's worst case in bytes (ART_LRU_MAX of the largest real material, read from the
         shipped PNG headers). It pins code that was already right, so it is green on the commit below by construction; remove a
         bound or a guard and it goes red.
@@ -427,7 +427,7 @@ function loadProps() {
 
   // the authored props: the constant, the two guards on the real source, then the real module refusing a view that does not fit
   const maxPx = (propSrc.match(/const MAX_PIXELS = ([\d *]+);/) || [])[1];
-  A.eq((maxPx || '').trim(), '12 * 1024 * 1024', 'propremaster MAX_PIXELS is 12 Mi px (48 MiB of canvas at 4 bytes a pixel)');
+  A.eq((maxPx || '').trim(), '16 * 1024 * 1024', 'propremaster MAX_PIXELS is 16 Mi px (64 MiB of canvas at 4 bytes a pixel)');
   const guards = [...propSrc.matchAll(/if\(pixelBudget-\(replacing\?\.cost\|\|0\)\+cost>MAX_PIXELS\)throw Error\('decoded prop budget exceeded'\);/g)].map(m => m.index);
   A.eq([guards.length, (propSrc.match(/decoded prop budget exceeded/g) || []).length], [2, 2], 'the shared pixel budget is enforced in exactly two places, both refusing with "decoded prop budget exceeded"');
   const bodyAt = propSrc.indexOf('const body=canvas(pw,ph)'), maskAt = propSrc.indexOf('await image(v.nativeMask)'), chargeAt = propSrc.indexOf('pixelBudget+=cost-(replacing?.cost||0);entries.set(key,entry)');
@@ -435,7 +435,7 @@ function loadProps() {
   A.ok(guards.length === 2 && maskAt > 0 && chargeAt > 0 && maskAt < guards[1] && guards[1] < chargeAt, 'guard 2 runs at the commit, after the last decode await and before the charge');
   A.ok(guards.length === 2 && chargeAt > guards[1] && !/\bawait\b/.test(propSrc.slice(guards[1], chargeAt)), 'nothing suspends between guard 2 and the charge: two decodes in flight cannot both pass');
   {
-    const { P, made } = loadProps(), MAX = 12 * 1024 * 1024, im = { width: 8, height: 8 };
+    const { P, made } = loadProps(), MAX = 16 * 1024 * 1024, im = { width: 8, height: 8 };
     const spec = side => ({ image: 'runtime.png', sourceWidth: 8, sourceHeight: 8, footprint: { w: 1, h: 1 }, bounds: { x: 0, y: 0, width: side, height: side }, mode: 'approved', effects: false });
     A.eq(P.isProjection(), true, 'the default pack decodes at density 6 (the arithmetic below)');
     const cost = side => Math.ceil(side * 6) ** 2, big = Math.ceil(192 * 6), fits = Math.floor(MAX / cost(192));
@@ -445,7 +445,7 @@ function loadProps() {
     const n0 = made.length;
     A.eq(await P.registerRuntime('user_over', spec(192), im, 's'), false, 'the next full-size view is refused: the budget is shared, not per view');
     A.ok(made.slice(n0).every(c => c.width * c.height <= 64), '...and it allocated no fitted body canvas (only its 8x8 scan): guard 1 runs before the decode');
-    A.eq(await P.registerRuntime('user_wide', spec(140), im, 's'), false, 'a smaller view is refused too when it does not fit the room left (' + (MAX - fits * cost(192)) + ' px of ' + MAX + ')');
+    A.eq(await P.registerRuntime('user_wide', spec(160), im, 's'), false, 'a smaller view is refused too when it does not fit the room left (' + (MAX - fits * cost(192)) + ' px of ' + MAX + ')');
     A.eq(P.status().failures.map(f => f.reason), ['decoded prop budget exceeded', 'decoded prop budget exceeded'], 'both refusals say why');
     A.eq(P.status().pixels, fits * cost(192), 'a refusal charges nothing');
     A.eq(await P.registerRuntime('user_small', spec(100), im, 's'), true, 'what is left still takes a view that fits: the refusal is the budget, not a latch');

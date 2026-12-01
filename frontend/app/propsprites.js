@@ -10888,6 +10888,129 @@ const PropSprites = (() => {
   F.monitor_bank = additionBody(16);
   F.weld_bench = additionBody(14);
   F.equipment_case = additionBody(10);
+  /* from the work rooms painted for him (round 15, 2026-11-30): research and medical */
+  F.crystal_cabinet = additionBody(18);
+  F.mineral_bench = additionBody(12);
+  F.assay_console = additionBody(18);
+  F.waveform_panel = additionBody(18);
+  F.wetprep_bench = additionBody(12);
+  F.sample_fridge = additionBody(18);
+  F.grow_rack_cart = additionBody(18);
+  F.belljar_cart = additionBody(18);
+  F.starmap_table = additionBody(18);
+  F.microscope_desk = additionBody(18);
+  F.pharmacy_cabinet = additionBody(18);
+  F.dressing_counter = additionBody(12);
+  F.vitals_tower = additionBody(18);
+  F.sterilizer_cabinet = additionBody(18);
+  F.surgical_light = additionBody(18);
+  F.blood_analyzer = additionBody(18);
+  F.oxygen_stand = additionBody(18);
+  F.tray_counter = additionBody(12);
+  F.linen_cabinet = additionBody(18);
+  F.ward_bed = additionBody(18);
+  F.vitals_cart = additionBody(18);
+  F.iv_stand = additionBody(18);
+  F.diag_scanner = additionBody(18);
+  F.nurse_desk = additionBody(18);
+  F.cross_roundel = additionPlate;
+  /* from the work rooms painted for him (round 15, 2026-11-30): engineering and fabrication, server and chemlab, studio and newsroom, command and trading */
+  F.pressure_tower = additionBody(18);
+  F.regulator_console = additionBody(18);
+  F.engine_display = additionBody(18);
+  F.turbine_housing = additionBody(18);
+  F.gauge_strip = additionBody(18);
+  F.cooling_manifold = additionBody(18);
+  F.waveform_analyzer = additionBody(18);
+  F.power_cabinet = additionBody(18);
+  F.spares_shelf = additionBody(18);
+  F.pump_bench = additionBody(18);
+  F.spanner_rack = additionBody(18);
+  F.valve_bench = additionBody(18);
+  F.valve_board = additionBody(18);
+  F.schematic_table = additionBody(18);
+  F.crt_testbench = additionBody(18);
+  F.tool_locker_pair = additionBody(18);
+  F.bit_chest = additionBody(18);
+  F.hydraulic_press = additionBody(18);
+  F.die_rack = additionBody(18);
+  F.cnc_mill = additionBody(18);
+  F.tool_carousel = additionBody(18);
+  F.socket_board = additionBody(18);
+  F.cylinder_stand = additionBody(18);
+  F.stock_rack = additionBody(18);
+  F.sheet_rack = additionBody(18);
+  F.weld_robot = additionBody(18);
+  F.jig_table = additionBody(18);
+  F.operator_terminal = additionBody(18);
+  F.inspect_bench = additionBody(18);
+  F.finish_bench = additionBody(18);
+  F.cooling_tower = additionBody(18);
+  F.service_bench = additionBody(12);
+  F.patch_rack = additionBody(18);
+  F.coolant_manifold = additionBody(18);
+  F.server_cab_w = additionBody(18);
+  F.server_cab_e = additionBody(18);
+  F.data_core = additionBody(18);
+  F.telemetry_console_w = additionBody(18);
+  F.telemetry_console_e = additionBody(18);
+  F.admin_desk = additionBody(18);
+  F.cable_tray = additionPlate;
+  F.reagent_cabinet = additionBody(18);
+  F.mortar_bench = additionBody(12);
+  F.fume_hood = additionBody(18);
+  F.extraction_console = additionBody(18);
+  F.glassware_bench = additionBody(12);
+  F.solvent_cabinets = additionBody(18);
+  F.reagent_cart = additionBody(18);
+  F.eyewash = additionBody(18);
+  F.chem_fridge = additionBody(18);
+  F.chem_island = additionBody(18);
+  F.analyst_desk = additionBody(18);
+  F.plan_pigeonhole = additionBody(18);
+  F.drafting_bay = additionBody(18);
+  F.roll_stand = additionBody(18);
+  F.paper_cutter = additionBody(18);
+  F.pinboard_drawings = additionBody(18);
+  F.drafting_stool = additionBody(18);
+  F.maquette_shelf = additionBody(18);
+  F.plan_file_low = additionBody(18);
+  F.pigment_drawers = additionBody(18);
+  F.roll_cubby = additionBody(18);
+  F.layout_table = additionBody(18);
+  F.tech_desk = additionBody(18);
+  F.proof_desk = additionBody(18);
+  F.card_catalog_tall = additionBody(18);
+  F.archive_desk = additionBody(18);
+  F.teletype_bench = additionBody(18);
+  F.sorting_desk = additionBody(18);
+  F.story_board = additionBody(18);
+  F.archive_stack = additionBody(18);
+  F.document_case = additionBody(18);
+  F.writer_desk = additionBody(18);
+  F.typing_chair = additionBody(18);
+  F.news_proof_desk = additionBody(18);
+  F.armoured_cabinet = additionBody(18);
+  F.beacon_strip = additionBody(18);
+  F.situation_monitor = additionBody(18);
+  F.traffic_monitor = additionBody(18);
+  F.watch_console = additionBody(12);
+  F.duty_console_w = additionBody(18);
+  F.duty_console_e = additionBody(18);
+  F.operator_chair = additionBody(18);
+  F.tactical_table = additionBody(18);
+  F.supervisor_desk = additionBody(18);
+  F.quote_rack = additionBody(18);
+  F.chart_screens = additionBody(18);
+  F.clerk_console = additionBody(12);
+  F.exchange_board = additionBody(18);
+  F.tape_printer = additionBody(18);
+  F.opening_bell = additionBody(18);
+  F.trade_filing = additionBody(18);
+  F.trade_coffee = additionBody(18);
+  F.broker_desk = additionBody(18);
+  F.broker_chair = additionBody(18);
+  F.senior_desk = additionBody(18);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11312,7 +11435,7 @@ const PropSprites = (() => {
     { id: "display_cabinet", label: "DISPLAY CABINET", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "briefing_screen", label: "BRIEFING SCREEN", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
     { id: "av_credenza", label: "AV CREDENZA", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
-    { id: "boardroom_table", label: "BOARDROOM TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 5, animated: false, blocks: true, surface: true, laid: true },
+    { id: "boardroom_table", label: "BOARDROOM TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 5, animated: false, blocks: true, laid: true },
     { id: "conference_chair", label: "CONFERENCE CHAIR", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "lectern", label: "LECTERN", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
     { id: "patch_panel", label: "PATCH PANEL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
@@ -11349,6 +11472,129 @@ const PropSprites = (() => {
     { id: "monitor_bank", label: "MONITOR BANK", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
     { id: "weld_bench", label: "WELD BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
     { id: "equipment_case", label: "EQUIPMENT CASE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    /* from the work rooms painted for him (round 15, 2026-11-30): research and medical */
+    { id: "crystal_cabinet", label: "CRYSTAL CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "mineral_bench", label: "MINERAL BENCH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "assay_console", label: "ASSAY CONSOLE", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "waveform_panel", label: "WAVEFORM PANEL", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "wetprep_bench", label: "WETPREP BENCH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "sample_fridge", label: "SAMPLE FRIDGE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "grow_rack_cart", label: "GROW RACK CART", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "belljar_cart", label: "BELLJAR CART", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "starmap_table", label: "STARMAP TABLE", cat: "decor", tier: "cosmetic", w: 5, h: 2, animated: false, blocks: true },
+    { id: "microscope_desk", label: "MICROSCOPE DESK", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "pharmacy_cabinet", label: "PHARMACY CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "dressing_counter", label: "DRESSING COUNTER", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "vitals_tower", label: "VITALS TOWER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "sterilizer_cabinet", label: "STERILIZER CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "surgical_light", label: "SURGICAL LIGHT", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "blood_analyzer", label: "BLOOD ANALYZER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "oxygen_stand", label: "OXYGEN STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tray_counter", label: "TRAY COUNTER", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "linen_cabinet", label: "LINEN CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "ward_bed", label: "WARD BED", cat: "decor", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "vitals_cart", label: "VITALS CART", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "iv_stand", label: "IV STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "diag_scanner", label: "DIAG SCANNER", cat: "decor", tier: "cosmetic", w: 4, h: 3, animated: false, blocks: true },
+    { id: "nurse_desk", label: "NURSE DESK", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "cross_roundel", label: "CROSS ROUNDEL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* from the work rooms painted for him (round 15, 2026-11-30): engineering and fabrication, server and chemlab, studio and newsroom, command and trading */
+    { id: "pressure_tower", label: "PRESSURE TOWER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "regulator_console", label: "REGULATOR CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "engine_display", label: "ENGINE DISPLAY", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "turbine_housing", label: "TURBINE HOUSING", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "gauge_strip", label: "GAUGE STRIP", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "cooling_manifold", label: "COOLING MANIFOLD", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "waveform_analyzer", label: "WAVEFORM ANALYZER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "power_cabinet", label: "POWER CABINET", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "spares_shelf", label: "SPARES SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "pump_bench", label: "PUMP BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "spanner_rack", label: "SPANNER RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "valve_bench", label: "VALVE BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "valve_board", label: "VALVE BOARD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "schematic_table", label: "SCHEMATIC TABLE", cat: "decor", tier: "cosmetic", w: 7, h: 2, animated: false, blocks: true },
+    { id: "crt_testbench", label: "CRT TESTBENCH", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "tool_locker_pair", label: "TOOL LOCKER PAIR", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "bit_chest", label: "BIT CHEST", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "hydraulic_press", label: "HYDRAULIC PRESS", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "die_rack", label: "DIE RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "cnc_mill", label: "CNC MILL", cat: "decor", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "tool_carousel", label: "TOOL CAROUSEL", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "socket_board", label: "SOCKET BOARD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "cylinder_stand", label: "CYLINDER STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "stock_rack", label: "STOCK RACK", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "sheet_rack", label: "SHEET RACK", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "weld_robot", label: "WELD ROBOT", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "jig_table", label: "JIG TABLE", cat: "decor", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "operator_terminal", label: "OPERATOR TERMINAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "inspect_bench", label: "INSPECT BENCH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "finish_bench", label: "FINISH BENCH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "cooling_tower", label: "COOLING TOWER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "service_bench", label: "SERVICE BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "patch_rack", label: "PATCH RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "coolant_manifold", label: "COOLANT MANIFOLD", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "server_cab_w", label: "SERVER CAB W", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "server_cab_e", label: "SERVER CAB E", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "data_core", label: "DATA CORE", cat: "screens", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "telemetry_console_w", label: "TELEMETRY CONSOLE W", cat: "screens", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "telemetry_console_e", label: "TELEMETRY CONSOLE E", cat: "screens", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "admin_desk", label: "ADMIN DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "cable_tray", label: "CABLE TRAY", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "reagent_cabinet", label: "REAGENT CABINET", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "mortar_bench", label: "MORTAR BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "fume_hood", label: "FUME HOOD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "extraction_console", label: "EXTRACTION CONSOLE", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "glassware_bench", label: "GLASSWARE BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "solvent_cabinets", label: "SOLVENT CABINETS", cat: "storage", tier: "cosmetic", w: 1, h: 3, animated: false, blocks: true },
+    { id: "reagent_cart", label: "REAGENT CART", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "eyewash", label: "EYEWASH", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "chem_fridge", label: "CHEM FRIDGE", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "chem_island", label: "CHEM ISLAND", cat: "decor", tier: "cosmetic", w: 10, h: 2, animated: false, blocks: true },
+    { id: "analyst_desk", label: "ANALYST DESK", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "plan_pigeonhole", label: "PLAN PIGEONHOLE", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "drafting_bay", label: "DRAFTING BAY", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "roll_stand", label: "ROLL STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "paper_cutter", label: "PAPER CUTTER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pinboard_drawings", label: "PINBOARD DRAWINGS", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "drafting_stool", label: "DRAFTING STOOL", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "maquette_shelf", label: "MAQUETTE SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "plan_file_low", label: "PLAN FILE LOW", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "pigment_drawers", label: "PIGMENT DRAWERS", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "roll_cubby", label: "ROLL CUBBY", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "layout_table", label: "LAYOUT TABLE", cat: "decor", tier: "cosmetic", w: 10, h: 2, animated: false, blocks: true },
+    { id: "tech_desk", label: "TECH DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "proof_desk", label: "PROOF DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "card_catalog_tall", label: "CARD CATALOG TALL", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "archive_desk", label: "ARCHIVE DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "teletype_bench", label: "TELETYPE BENCH", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
+    { id: "sorting_desk", label: "SORTING DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "story_board", label: "STORY BOARD", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
+    { id: "archive_stack", label: "ARCHIVE STACK", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "document_case", label: "DOCUMENT CASE", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "writer_desk", label: "WRITER DESK", cat: "screens", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "typing_chair", label: "TYPING CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "news_proof_desk", label: "NEWS PROOF DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "armoured_cabinet", label: "ARMOURED CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "beacon_strip", label: "BEACON STRIP", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "situation_monitor", label: "SITUATION MONITOR", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "traffic_monitor", label: "TRAFFIC MONITOR", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "watch_console", label: "WATCH CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "duty_console_w", label: "DUTY CONSOLE W", cat: "screens", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "duty_console_e", label: "DUTY CONSOLE E", cat: "screens", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "operator_chair", label: "OPERATOR CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tactical_table", label: "TACTICAL TABLE", cat: "decor", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
+    { id: "supervisor_desk", label: "SUPERVISOR DESK", cat: "screens", tier: "cosmetic", w: 5, h: 2, animated: false, blocks: true },
+    { id: "quote_rack", label: "QUOTE RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "chart_screens", label: "CHART SCREENS", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "clerk_console", label: "CLERK CONSOLE", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "exchange_board", label: "EXCHANGE BOARD", cat: "screens", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
+    { id: "tape_printer", label: "TAPE PRINTER", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "opening_bell", label: "OPENING BELL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "trade_filing", label: "TRADE FILING", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "trade_coffee", label: "TRADE COFFEE", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "broker_desk", label: "BROKER DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "broker_chair", label: "BROKER CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "senior_desk", label: "SENIOR DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
