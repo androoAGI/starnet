@@ -5400,6 +5400,342 @@
         "width": 480,
         "height": 365
       }
+    },
+    "dev_locker:s": {
+      "image": "dev_locker.png",
+      "width": 240,
+      "height": 476,
+      "sha256": "c16687d29b427743a5364ffab31cedd81a3f549b56c991583e761d9f9150f413",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 476
+      }
+    },
+    "arch_whiteboard:s": {
+      "image": "arch_whiteboard.png",
+      "width": 600,
+      "height": 321,
+      "sha256": "2fe4204b02517ffc134f5ae56f3ef30870a2d163fd54a51ef2f07c6a848c196c",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 600,
+        "height": 321
+      }
+    },
+    "test_bench:s": {
+      "image": "test_bench.png",
+      "width": 600,
+      "height": 213,
+      "sha256": "1677fb7f4cf06e2ee407104e4f1e687d698b7a2660efc6d0554c1129822f42ca",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 600,
+        "height": 213
+      }
+    },
+    "build_board:s": {
+      "image": "build_board.png",
+      "width": 600,
+      "height": 271,
+      "sha256": "73ede4b7793ef123d48733795bdc2e85b54c0e3ed95ea455e1760461f4265e43",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 600,
+        "height": 271
+      }
+    },
+    "build_bench:s": {
+      "image": "build_bench.png",
+      "width": 600,
+      "height": 204,
+      "sha256": "355b5639f580c84c1467934e4d8fce34aca7d280f902f887d05b497ab353e7e9",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 600,
+        "height": 204
+      }
+    },
+    "server_closet:s": {
+      "image": "server_closet.png",
+      "width": 240,
+      "height": 613,
+      "sha256": "d0805af905a63ab01a47f8bc75d778e979be126bc5625e4abb06a78b3e2401e0",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 613
+      }
+    },
+    "dev_beanbag:s": {
+      "image": "dev_beanbag.png",
+      "width": 240,
+      "height": 247,
+      "sha256": "0936bce0cf2471d82165e4aab130341dde68123a14ce423eb91d05e9af40ca3d",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 247
+      }
+    },
+    "snack_bar:s": {
+      "image": "snack_bar.png",
+      "width": 240,
+      "height": 432,
+      "sha256": "22537f23ae3cc2553a5b212296264b62c1ce6ac70970b676454b28a4cbce2591",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 432
+      }
+    },
+    "olive_lounge_chair:s": {
+      "image": "olive_lounge_chair.png",
+      "width": 240,
+      "height": 282,
+      "sha256": "ecc7f601863c3912dc344aec2a433bde4c08e0a51c14c63a1207713cba284c92",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 282
+      }
+    },
+    "standing_desk:s": {
+      "image": "standing_desk.png",
+      "width": 480,
+      "height": 363,
+      "sha256": "4eae86eb5c6098942d521c4b5151659f46a89dceaf0683e4b0e3b66e1fef4004",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 480,
+        "height": 363
+      }
+    },
+    "dev_desk:s": {
+      "image": "dev_desk.png",
+      "width": 480,
+      "height": 330,
+      "sha256": "8d373656a6a25944304c19172061ed30bb21a2dcbb37736766b68b5453c7b25a",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 480,
+        "height": 330
+      }
+    },
+    "mesh_chair:s": {
+      "image": "mesh_chair.png",
+      "width": 120,
+      "height": 162,
+      "sha256": "c2d093efbbdfd37b9adf30b54f0e73c9bc5db8abd4781b028862ea764c8dd51f",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 162
+      }
+    },
+    "divider_shelf:s": {
+      "image": "divider_shelf.png",
+      "width": 120,
+      "height": 565,
+      "sha256": "988bbff3bdec234a5af8fc73a112e4db93f21743c39515a4efa0ddd92de671cc",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 565
+      }
+    },
+    "hwtest_desk:s": {
+      "image": "hwtest_desk.png",
+      "width": 480,
+      "height": 370,
+      "sha256": "b1a8f3dd1a736be4d007b0d1ded00792b74bbbcad816dda033f5786cbb717452",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 480,
+        "height": 370
+      }
+    },
+    "prep_counter:s": {
+      "image": "prep_counter.png",
+      "width": 360,
+      "height": 235,
+      "sha256": "37bd0da705b56c70d56da6c58b01b54250fec0400533787a8464c3a5bf454022",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 235
+      }
+    },
+    "bread_oven:s": {
+      "image": "bread_oven.png",
+      "width": 360,
+      "height": 538,
+      "sha256": "97dcbafcb01edd4c6607f5e99deb594cda9423c47e351666fc16e8cc2a57267c",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 538
+      }
+    },
+    "coldstore_door:s": {
+      "image": "coldstore_door.png",
+      "width": 240,
+      "height": 391,
+      "sha256": "6bc01d7c116c70405c07f9a77f8638f77805175d74dc6ec9ee0f9ee8af653197",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 391
+      }
+    },
+    "rinse_sink:s": {
+      "image": "rinse_sink.png",
+      "width": 240,
+      "height": 408,
+      "sha256": "956e9958f18dbff765c4d8873b8d67d012cb344a09627e28ea5fe0fdae99ef7e",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 408
+      }
+    },
+    "dishwasher:s": {
+      "image": "dishwasher.png",
+      "width": 120,
+      "height": 241,
+      "sha256": "888ccb29d3f5dbfbb45830d97cb95aab2e85e3bb909d8ad41cebd49fd5cf68db",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 241
+      }
+    },
+    "plate_shelf:s": {
+      "image": "plate_shelf.png",
+      "width": 240,
+      "height": 76,
+      "sha256": "9651b7df70aba8d353bffd96e714039e329c7157970caa9014c4885462e065c1",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 76
+      }
+    },
+    "finish_counter:s": {
+      "image": "finish_counter.png",
+      "width": 360,
+      "height": 272,
+      "sha256": "a8430a5bcacf9f8e04863f338a0cac0b38e899bb12b0455f7c7a9ed8280bf6d0",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 272
+      }
+    },
+    "crockery_cupboard:s": {
+      "image": "crockery_cupboard.png",
+      "width": 240,
+      "height": 376,
+      "sha256": "544e7bf20f53e7aed8ae871fc6b01f8776e15ee680b192f7069f49b456ac0a6b",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 376
+      }
+    },
+    "spice_shelf:s": {
+      "image": "spice_shelf.png",
+      "width": 120,
+      "height": 658,
+      "sha256": "3dc791405530e3e97554e6d77ad1f721c2ac9f42971c4fda51bd163b3616d4a4",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 658
+      }
+    },
+    "hydro_herb_rack:s": {
+      "image": "hydro_herb_rack.png",
+      "width": 120,
+      "height": 267,
+      "sha256": "992b00978c64202d66906a44dcffc29d3ec5e5ee352365e3899d653e34dfab53",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 267
+      }
+    },
+    "veg_bins:s": {
+      "image": "veg_bins.png",
+      "width": 120,
+      "height": 238,
+      "sha256": "980cabb1555f765ae767100b1fa8ee707dfaa243828ae9d13125ce9d5d4d7154",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 238
+      }
+    },
+    "range_island:s": {
+      "image": "range_island.png",
+      "width": 960,
+      "height": 880,
+      "sha256": "71a609a29da7767106e07623b2953dc3fc8526d5f6f55b189f7200b861571d4c",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 960,
+        "height": 880
+      }
+    },
+    "serving_pass:s": {
+      "image": "serving_pass.png",
+      "width": 480,
+      "height": 288,
+      "sha256": "cf164509bef98618f924f2b924805331a0d6f384b8271cebf36cb960a48d4bf8",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 480,
+        "height": 288
+      }
+    },
+    "tray_rack:s": {
+      "image": "tray_rack.png",
+      "width": 120,
+      "height": 220,
+      "sha256": "dc4c522a3e842aac7a0bc16f510a9ec802e07bdcf76a01f57272c34f4a348032",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 220
+      }
     }
   }
 }

@@ -188,6 +188,16 @@
     senior_corner: { pair: true, w: 4, h: 2, p: [['senior_desk', 0, 0], ['stool', 1, 1]] },
     filing_col: { w: 1, h: 2, p: [['trade_filing', 0, 0], ['trade_filing', 0, 1]] },
     coffee_col: { w: 2, h: 1, p: [['trade_coffee', 0, 0]] },
+    // (round 17's galley and code lab, the two of six Andrew picked, 2026-11-30)
+    range_core: { w: 8, h: 2, p: [['range_island', 0, 0]] },
+    pass_corner: { pair: true, w: 5, h: 1, p: [['serving_pass', 0, 0], ['tray_rack', 4, 0]] },
+    spice_col: { w: 1, h: 4, p: [['spice_shelf', 0, 0]] },
+    veg_col: { w: 1, h: 2, p: [['veg_bins', 0, 0]] },
+    dev_pod: { w: 9, h: 4, p: [['standing_desk', 0, 0], ['divider_shelf', 4, 0], ['standing_desk', 5, 0], ['dev_desk', 0, 2], ['dev_desk', 5, 2], ['mesh_chair', 1, 3], ['mesh_chair', 6, 3]] },
+    hw_ws: { pair: true, w: 7, h: 2, p: [['hwtest_desk', 0, 0], ['desk', 4, 0], ['stool', 1, 1]] },
+    hw_corner: { pair: true, w: 4, h: 2, p: [['hwtest_desk', 0, 0], ['stool', 1, 1]] },
+    closet_col: { w: 2, h: 3, p: [['server_closet', 0, 0]] },
+    lounge_col: { w: 2, h: 2, p: [['dev_beanbag', 0, 0]] },
     crew_desk: { w: 3, h: 2, p: [['desk', 0, 0]] },
     // (the crew's own desk beside the painted one, toward the middle, where the room is wide enough for both)
     micro_desk: { pair: true, w: 8, h: 2, p: [['microscope_desk', 0, 0], ['desk', 5, 0], ['stool', 2, 1]] },
@@ -283,11 +293,17 @@
       { hero: ['reading_pair', 'rest_corner'], fill: ['bunk_bay', 'music_corner', 'easel_corner', 'rest_corner'] }],
     garden: [{ hero: ['fountain_court', 'grove', 'koi_court'], fill: ['hydro_rows', 'plant_bed', 'reading_pair', 'potting_bench'] },
       { back: { motif: ['monstera', 'tallplant'], fill: true, tight: true }, hero: ['plant_bed', 'grove'], fill: ['reading_pair', 'potting_bench', 'telescope_nook', 'grove', 'plant_bed'] }],
-    cafe: [{ hero: ['cafe_round', 'cafe_four'], fill: ['booth_pair', 'cafe_round', 'plant_bed'] },
+    // (his pick of round 17: the station galley, its range island under the extractor, serving passes in the front corners)
+    cafe: [{ words: ['galley', 'kitchen', 'kitchens', 'cookhouse', 'chef', 'chefs', 'cooking', 'cook'], deck: { style: 'bone', mat: 'checker' }, walls: { mat: 'service' }, back: { sides: [['prep_counter', 'bread_oven'], ['crockery_cupboard', '@plate_shelf', 'rinse_sink', 'dishwasher']], tight: true }, hero: ['range_core', 'cafe_four'], fill: ['pass_corner'],
+      slots: { corner: ['pass_corner', 'cafe_corner'], side: [], flank: [], column: { back: ['spice_col', 'cafe_col_back'], mid: ['veg_col', 'cafe_col_mid'] } } },
+      { hero: ['cafe_round', 'cafe_four'], fill: ['booth_pair', 'cafe_round', 'plant_bed'] },
       { back: { centre: ['quarters_vending'], motif: ['coffee', 'plant', 'quarters_minifridge'], tight: true }, hero: ['card_table', 'cafe_round'], fill: ['booth_pair', 'coffee_point', 'glass_bench', 'plant_bed'] }],
     // (his painted design studio, newsroom and trading floor, 2026-11-30)
-    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], back: { sides: [['plan_pigeonhole', 'drafting_bay', 'roll_stand', '@pinboard_drawings'], ['plan_pigeonhole', 'drafting_bay', 'paper_cutter', '@pinboard_drawings']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['desk'], v: ['tech_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], deck: { style: 'walnut', mat: 'plank' }, back: { sides: [['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'roll_stand'], ['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'paper_cutter']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['desk'], v: ['tech_ws', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['tech_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['maquette_col', 'desk_col_back'], mid: ['pigment_col', 'work_col_mid'] } } },
+      // (his pick of round 17: the code lab, four dev desks round a shelf, architecture and build boards on the back wall)
+      { words: ['code', 'coding', 'coder', 'coders', 'dev', 'devs', 'developer', 'developers', 'software', 'programming', 'programmers', 'hacker', 'hackers', 'devops'], deck: { style: 'teal', mat: 'tile' }, back: { sides: [['?dev_locker', '@arch_whiteboard', 'test_bench'], ['?dev_locker', '@build_board', 'build_bench']], tight: true }, hero: ['dev_pod', 'desk_pool'], must: { needs: ['desk'], v: ['hw_ws', 'desk_nook'] }, fill: ['coffee_corner'],
+      slots: { corner: ['hw_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['lounge_col', 'desk_col_back'], mid: ['closet_col', 'work_col_mid'] } } },
       { words: ['news', 'newsroom', 'press', 'writing', 'writer', 'writers', 'editorial', 'copy', 'journal', 'journalism', 'publishing', 'docs', 'documentation'], back: { centre: ['teletype_bench'], over: ['story_board'], sides: [['card_catalog_tall'], ['card_catalog_tall']], tight: true }, hero: ['writers_core', 'desk_row'], must: { needs: ['desk'], v: ['proof_ws', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['proof_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['archive_col', 'desk_col_back'], mid: ['doc_col', 'work_col_mid'] } } },
       { words: ['trading', 'trade', 'trader', 'traders', 'stock', 'stocks', 'exchange', 'broker', 'brokers', 'brokerage', 'market', 'markets', 'finance', 'financial', 'investing'], back: { centre: ['tape_printer', 'opening_bell'], over: ['exchange_board'], sides: [['quote_rack'], ['quote_rack']], tight: true }, hero: ['broker_pit', 'desk_pool'], must: { needs: ['desk'], v: ['senior_ws', 'desk_nook'] }, fill: ['coffee_corner'],
@@ -379,6 +395,13 @@
      variant with `words` is the one a room whose name holds one of them takes ("MED BAY" -> the medical lab), a recipe's own
      `words` keep its base layout ("RESEARCH LAB"); any other room takes the n-th: the recipe, then its variants, round again. */
   const nameWords = name => ' ' + String(name || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ';
+  // (and its floor and walls: a named variant may carry its own deck and walls, as its painting has them, 2026-11-30)
+  const lookOf = (id, name) => {
+    const base = RECIPES[id], w = nameWords(name), says = x => (x.words || []).some(t => w.indexOf(' ' + t + ' ') >= 0);
+    if (!name || (base && says(base))) return null;
+    const v = (VARIANTS[id] || []).find(says);
+    return v && (v.deck || v.walls) ? Object.assign({}, v.deck ? { deck: v.deck } : null, v.walls ? { walls: v.walls } : null) : null;
+  };
   const variantOf = (id, n, name) => {
     const base = RECIPES[id], v = VARIANTS[id] || [], w = nameWords(name), says = x => (x.words || []).some(t => w.indexOf(' ' + t + ' ') >= 0);
     if (name && base && says(base)) return base;
@@ -513,7 +536,7 @@
   [['pump_bench', 'valve_bench'], ['spanner_rack', 'valve_board'], ['stock_rack', 'sheet_rack'], ['inspect_bench', 'finish_bench'], ['duty_console_w', 'duty_console_e'],
     ['server_cab_w', 'server_cab_e'], ['telemetry_console_w', 'telemetry_console_e'], ['tech_desk', 'proof_desk'], ['mineral_bench', 'wetprep_bench'],
     ['crystal_cabinet', 'sample_fridge'], ['pharmacy_cabinet', 'linen_cabinet'], ['dressing_counter', 'tray_counter'], ['archive_desk', 'sorting_desk'],
-    ['situation_monitor', 'traffic_monitor'], ['reagent_cart', 'eyewash'], ['solvent_cabinets', 'chem_fridge']].forEach(([a, b]) => { PAIRS[a] = b; PAIRS[b] = a; });
+    ['situation_monitor', 'traffic_monitor'], ['reagent_cart', 'eyewash'], ['solvent_cabinets', 'chem_fridge'], ['spice_shelf', 'hydro_herb_rack'], ['server_closet', 'snack_bar'], ['dev_beanbag', 'olive_lounge_chair'], ['arch_whiteboard', 'build_board'], ['test_bench', 'build_bench']].forEach(([a, b]) => { PAIRS[a] = b; PAIRS[b] = a; });
   /* COMPOSE a room. c: { R, S, doors, occ, belts, reserve, add, blocks, twinOf, recipe, seed }. add/blocks are the dresser's own, so
      every placing rule (a desk's seat row, a doorway's lane, what stands on what) holds exactly as it does for any other piece. */
   function compose(c) {
@@ -646,19 +669,29 @@
        painting stands them, left and right different, up to a north doorway or the middle. A name with '@' hangs on the wall over
        the next pieces instead of standing. Without a doorway the middle keeps three open tiles, where a hallway can still come in. */
     if (back.sides) {
-      const half = (R.x2 - R.x1 + 1 - 3) >> 1;
+      const half = (R.x2 - R.x1 + 1 - 3) >> 1, hung = [];
       back.sides.forEach((list, right) => {
         let x = right ? R.x2 : R.x1, used = 0;
+        // (a piece marked '?' gives way first when the side is short of its doorway: the code lab keeps its boards and benches
+        // and loses its lockers, 2026-11-30)
+        let room = 0; while (room < half && clearsNorthDoor(right ? R.x2 - room : R.x1, room + 1)) room++;
+        const wide = n => { const sp = S.spec(n.replace(/^[?@]+/, '')); return sp && n.indexOf('@') < 0 ? sp.w : 0; };
+        list = list.slice();
+        while (list.reduce((a, n) => a + wide(n), 0) > room && list.some(n => n[0] === '?')) list.splice(list.findIndex(n => n[0] === '?'), 1);
+        list = list.map(n => n.replace(/^\?/, ''));
         for (const name of list) {
           const hang = name[0] === '@', t = hang ? name.slice(1) : name, sp = S.spec(t);
           if (!sp) continue;
           const px = right ? x - sp.w + 1 : x;
-          if (hang) { if (clearsNorthDoor(px, sp.w)) add(t, px, R.y1, 0); continue; }
+          if (hang) { hung.push({ t, px, w: sp.w, right }); continue; }
           if (used + sp.w > half || !clearsNorthDoor(px, sp.w) || !freeOf(sp, px, backRow(sp))) break;
           if (!add(t, px, backRow(sp), 0)) break;
           depth = Math.max(depth, sp.h); used += sp.w; x = right ? px - 1 : px + sp.w;
         }
       });
+      // (a piece hung on both sides hangs on both or neither: the wall stays mirrored, the studio's pinboards, 2026-11-30)
+      const clear = h => clearsNorthDoor(h.px, h.w);
+      for (const h of hung) { const twin = hung.find(o => o !== h && o.t === h.t && o.right !== h.right); if (clear(h) && (!twin || clear(twin))) add(h.t, h.px, R.y1, 0); }
     }
     if (motif.length && !back.sides) walkWall(motif, back.fill ? 40 : motif.length, back.fill ? freeOf : (sp, x, y) => shortOfCorners(sp, x) && freeOf(sp, x, y));
     // ...and on toward the corners with the style's own wall pieces, so the wall reads as fitted out, not as a centrepiece and a gap
@@ -1239,5 +1272,5 @@
     return { score: r.score, grade: r.grade, station: r.station.slice(0, 3), rooms: worst.map(x => ({ name: x.name, score: x.score, fix: x.findings.slice(0, 3) })) };
   }
 
-  return { brief, gradeOf, variantOf, VARIANTS, ARCHITECTURES, VIGNETTES: V, RECIPES, SLOTS, THEMES, THEME_ORDER, FAMILY, GUIDE, resolveTheme, themeMenu, themed, themeOfKind, prebuildRooms, compose, critique, critiqueRoom, largestRect, hash };
+  return { brief, gradeOf, variantOf, lookOf, VARIANTS, ARCHITECTURES, VIGNETTES: V, RECIPES, SLOTS, THEMES, THEME_ORDER, FAMILY, GUIDE, resolveTheme, themeMenu, themed, themeOfKind, prebuildRooms, compose, critique, critiqueRoom, largestRect, hash };
 });

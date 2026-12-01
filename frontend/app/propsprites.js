@@ -11011,6 +11011,35 @@ const PropSprites = (() => {
   F.broker_desk = additionBody(18);
   F.broker_chair = additionBody(18);
   F.senior_desk = additionBody(18);
+  /* from his two picks of round 17 (2026-11-30): the code lab and the galley */
+  F.dev_locker = additionBody(18);
+  F.arch_whiteboard = additionBody(18);
+  F.test_bench = additionBody(18);
+  F.build_board = additionBody(18);
+  F.build_bench = additionBody(18);
+  F.server_closet = additionBody(18);
+  F.dev_beanbag = additionBody(18);
+  F.snack_bar = additionBody(18);
+  F.olive_lounge_chair = additionBody(18);
+  F.standing_desk = additionBody(18);
+  F.dev_desk = additionBody(18);
+  F.mesh_chair = additionBody(18);
+  F.divider_shelf = additionBody(18);
+  F.hwtest_desk = additionBody(18);
+  F.prep_counter = additionBody(18);
+  F.bread_oven = additionBody(18);
+  F.coldstore_door = additionBody(18);
+  F.rinse_sink = additionBody(18);
+  F.dishwasher = additionBody(18);
+  F.plate_shelf = additionBody(18);
+  F.finish_counter = additionBody(18);
+  F.crockery_cupboard = additionBody(18);
+  F.spice_shelf = additionBody(18);
+  F.hydro_herb_rack = additionBody(18);
+  F.veg_bins = additionBody(18);
+  F.range_island = additionBody(18);
+  F.serving_pass = additionBody(18);
+  F.tray_rack = additionBody(18);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11595,6 +11624,35 @@ const PropSprites = (() => {
     { id: "broker_desk", label: "BROKER DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
     { id: "broker_chair", label: "BROKER CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     { id: "senior_desk", label: "SENIOR DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    /* from his two picks of round 17 (2026-11-30): the code lab and the galley */
+    { id: "dev_locker", label: "DEV LOCKER", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "arch_whiteboard", label: "ARCH WHITEBOARD", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: false, flat: true },
+    { id: "test_bench", label: "TEST BENCH", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "build_board", label: "BUILD BOARD", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: false, flat: true },
+    { id: "build_bench", label: "BUILD BENCH", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "server_closet", label: "SERVER CLOSET", cat: "screens", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "dev_beanbag", label: "DEV BEANBAG", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "snack_bar", label: "SNACK BAR", cat: "decor", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "olive_lounge_chair", label: "OLIVE LOUNGE CHAIR", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "standing_desk", label: "STANDING DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "dev_desk", label: "DEV DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "mesh_chair", label: "MESH CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "divider_shelf", label: "DIVIDER SHELF", cat: "storage", tier: "cosmetic", w: 1, h: 3, animated: false, blocks: true },
+    { id: "hwtest_desk", label: "HWTEST DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "prep_counter", label: "PREP COUNTER", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "bread_oven", label: "BREAD OVEN", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "coldstore_door", label: "COLDSTORE DOOR", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "rinse_sink", label: "RINSE SINK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "dishwasher", label: "DISHWASHER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "plate_shelf", label: "PLATE SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "finish_counter", label: "FINISH COUNTER", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "crockery_cupboard", label: "CROCKERY CUPBOARD", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "spice_shelf", label: "SPICE SHELF", cat: "storage", tier: "cosmetic", w: 1, h: 4, animated: false, blocks: true },
+    { id: "hydro_herb_rack", label: "HYDRO HERB RACK", cat: "storage", tier: "cosmetic", w: 1, h: 3, animated: false, blocks: true },
+    { id: "veg_bins", label: "VEG BINS", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "range_island", label: "RANGE ISLAND", cat: "decor", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
+    { id: "serving_pass", label: "SERVING PASS", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "tray_rack", label: "TRAY RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
