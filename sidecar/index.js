@@ -928,7 +928,9 @@ const RUNTIME_KNOBS_FILE = path.join(WORKSPACES, 'runtime.knobs.json');
    so no agent workspace can ever resolve into it (cookie jar stays out of model reach). Chrome cannot share
    a user-data-dir across processes, so a single-owner in-process lease guards it — sufficient because one
    sidecar per WORKSPACES dir is a hard invariant (see durable-store law). A run that loses to the open station
-   browser falls back to its ephemeral per-run profile holding a copy of the saved sign-ins (seedCookies). */
+   browser falls back to its ephemeral per-run profile holding a copy of the saved sign-ins (seedCookies). A run that
+   loses to ANOTHER RUN waits, then browses SIGNED OUT on its own temporary profile with no copy, and is told so
+   (runBrowserDeps signedOutFallback). */
 const BROWSER_PROFILE_DIR = path.join(WORKSPACES, '.browser-profile');
 let browserProfileHolder = null;   // runId of the run whose browser currently owns the durable profile
 const browserProfileWaiters = new Set();
@@ -26281,6 +26283,10 @@ async function runOnceCore(o) {
     // loginPrompt, so browser.login refuses honestly there. The prompt rides the SAME fail-closed
     // permission.prompt consent channel as file writes (auto-deny on timeout/disconnect).
     persistentProfile: browserProfileLeaseFor(runId),
+    // ...and when ANOTHER RUN holds it past the wait, this run's own browser goes SIGNED OUT on its per-run folder above
+    // (no cookies copied, removed at close) and says so in its results, instead of refusing (browser.js SIGNED-OUT
+    // FALLBACK, Andrew's ruling 2026-11-30). browser.login still waits and refuses. Never set on the station's browser.
+    signedOutFallback: true,
     onProfileWait: waiting => { if (waiting) browserProfileWaiters.add(runId); else browserProfileWaiters.delete(runId); },
     attendedLogin: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? { prompt: o.loginPrompt } : null,
     // STEP-IN: browser.need_human parks THIS run on the station handoff host. agentId/runId are host facts, never

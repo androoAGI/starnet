@@ -931,6 +931,8 @@
      (no leading dot, __Host- among them) stays host-only, which Chromium reads from the domain's shape. */
   const SEED_COOKIES_MS = 15000;
   const STARTUP_TAB_MS = 8000;
+  // what a run browsing on the signed-out fallback is told (makeBrowserSession profileDeps, SIGNED-OUT FALLBACK)
+  const SIGNED_OUT_NOTE = 'Signed out: the station\'s signed-in browser was busy with another run, so this ran in a fresh signed-out browser (no cookies, no saved sign-ins).';
   function cookieParams(list) {
     const out = [];
     for (const c of (Array.isArray(list) ? list : [])) {
@@ -3356,7 +3358,8 @@
     // ONE durable station browser profile (cookies survive run end and sidecar restarts). acquire/release is
     // an in-process single-owner lease supplied by the host — Chrome cannot share a user-data-dir between
     // processes, and one-sidecar-per-save-dir is a hard invariant, so an in-process lease is sufficient.
-    // Ordinary tools wait for this profile; contention must never change account/session identity.
+    // Ordinary tools wait for this profile; contention never changes account identity silently: past the wait a run's
+    // own browser goes SIGNED OUT (no identity at all, said in its results) or, where the host does not allow that, refuses.
     let leaseHeld = false;
     /* ATTACH state. Sticky for the life of the session: once a run has driven the Commander's own browser
        it must not be able to quietly drop back to "ordinary headless" and re-open the eval door — the
@@ -3373,22 +3376,44 @@
       try { leaseHeld = pp.acquire() === true; } catch (_) { leaseHeld = false; }
       return leaseHeld;
     }
+    /* SIGNED-OUT FALLBACK (Andrew's ruling, 2026-11-30: a scheduled or parallel run used to wait ~8 s for the signed-in
+       profile, then refuse). A run whose signed-in profile is held by ANOTHER RUN past the wait now browses in a fresh
+       SIGNED-OUT browser on its own temporary profile: no cookies copied, no saved sign-in, nothing it does there kept
+       (cleanupProfile removes the folder when the run's browser closes). It is never silent: every navigate and the
+       first result after the switch carry SIGNED_OUT_NOTE. The host opts in (deps.signedOutFallback: index.js's per-run
+       browsers only, never the station's shared window), and only where the run has its OWN removable folder that is
+       not the durable profile. Sticky for the session: a run that went signed out stays signed out (no identity swaps
+       mid-run in either direction); only a human-consented browser.login, which still waits and refuses, can take the
+       durable profile afterwards. */
+    let signedOut = false;
+    const signedOutDrivers = new WeakSet();   // the drivers started signed out (the note's truth is per browser)
+    const signedOutTold = new WeakSet();      // ...and the ones whose first result already carried the note
+    function signedOutAllowed() {
+      const pp = deps.persistentProfile;
+      return deps.signedOutFallback === true && !!pp && !attachedToUserBrowser && deps.cleanupProfile === true
+        && typeof deps.profileDir === 'string' && !!deps.profileDir && deps.profileDir !== pp.dir;
+    }
     function profileDeps() {
+      // a session that went signed out stays there; seedCookies:null so nothing can copy a sign-in into it
+      if (signedOut && !leaseHeld && signedOutAllowed()) return { profileDir: deps.profileDir, cleanupProfile: true, profileIsPersistent: false, seedCookies: null, signedOut: true };
       // cleanupProfile:false is load-bearing — the durable profile must never ride the ephemeral rm on close.
       if (acquirePersistent()) return { profileDir: deps.persistentProfile.dir, cleanupProfile: false, profileIsPersistent: true };
       // The STATION's shared browser (browser-view.js) holds the profile while it is open, which can be for a long time.
       // A run that loses to IT browses on its own temporary profile with a COPY of the saved sign-ins (seedCookies: what
       // it signs in to there is not kept, and its handoff says `remembered: false` truthfully) rather than erroring or
-      // closing the browser the Commander is using. Against another RUN the old rule stands: wait, then refuse — two runs
-      // never silently swap account identity.
+      // closing the browser the Commander is using. Against another RUN: wait, then go signed out where the host allows it
+      // (above), else refuse — two runs never silently swap account identity.
       if (deps.persistentProfile && !attachedToUserBrowser && typeof deps.persistentProfile.fallback === 'function' && deps.persistentProfile.fallback()) {
         return typeof deps.persistentProfile.seedCookies === 'function' ? { profileIsPersistent: false, seedCookies: deps.persistentProfile.seedCookies } : { profileIsPersistent: false };
       }
       if (deps.persistentProfile && !attachedToUserBrowser) throw new Error('the station browser profile is in use by another agent run — retry after it finishes; saved logins were not replaced');
       return { profileIsPersistent: false };
     }
-    async function waitForProfile(signal) {
+    // opts.signedOut: the caller (an ordinary browser tool) accepts the signed-out fallback; browser.login never passes it
+    async function waitForProfile(signal, opts) {
       if (!deps.persistentProfile || attachedToUserBrowser || leaseHeld) return;
+      const mayGoSignedOut = !!(opts && opts.signedOut === true) && signedOutAllowed();
+      if (signedOut && mayGoSignedOut) return;
       const limit = deps.profileWaitMs == null ? 8000 : Math.max(0, Math.min(8000, deps.profileWaitMs));
       let reported = false;
       try {
@@ -3397,6 +3422,7 @@
         if (acquirePersistent()) return;
         if (typeof deps.persistentProfile.fallback === 'function' && deps.persistentProfile.fallback()) return;   // profileDeps goes temporary
         if (!reported && typeof deps.onProfileWait === 'function') { deps.onProfileWait(true); reported = true; }
+        if (elapsed >= limit && mayGoSignedOut) { signedOut = true; return; }   // profileDeps goes signed out
         if (elapsed >= limit) throw new Error('the station browser profile is in use by another agent run — retry after it finishes; saved logins were not replaced');
         await new Promise((resolve, reject) => {
           const done = () => { if (signal) signal.removeEventListener('abort', cancel); resolve(); };
@@ -3469,7 +3495,9 @@
         // Callers with an explicit mode must use ensureDriverMode(), which awaits that teardown.
         throw new Error('browser mode switch requires awaited teardown');
       }
-      driver = makeDriver(Object.assign({}, deps, profileDeps(), { headed }, reviveNext ? { reclaimProfile: true, reclaimPid: revivePid } : {}));
+      const pd = profileDeps();
+      driver = makeDriver(Object.assign({}, deps, pd, { headed }, reviveNext ? { reclaimProfile: true, reclaimPid: revivePid } : {}));
+      if (pd.signedOut && driver) signedOutDrivers.add(driver);
       reviveNext = false; revivePid = null;
       driverHeaded = headed;
       return driver;
@@ -3500,7 +3528,9 @@
         driver = null; driverHeaded = null;
       }
       version++; navEpoch++;   // any element refs belong to the torn-down browser - even if the new one fails to start
-      driver = makeDriver(Object.assign({}, deps, profileDeps(), overrides));
+      const pd = profileDeps();
+      driver = makeDriver(Object.assign({}, deps, pd, overrides));
+      if (pd.signedOut && driver) signedOutDrivers.add(driver);
       driverHeaded = !!overrides.headed;
       return driver;
     }
@@ -4264,13 +4294,21 @@
     // the driver's held-profile fallback note ('' when it runs on the profile it was given)
     function profileNote() {
       const d = driver || null;
+      if (d && signedOutDrivers.has(d)) return SIGNED_OUT_NOTE;
       return (d && typeof d.profileFallback === 'function' && d.profileFallback()) || '';
+    }
+    // the signed-out note ONCE per signed-out browser, for the first tool result after the switch ('' otherwise)
+    function signedOutNote() {
+      const d = driver || null;
+      if (!d || !signedOutDrivers.has(d) || signedOutTold.has(d)) return '';
+      signedOutTold.add(d);
+      return SIGNED_OUT_NOTE;
     }
     function attachedPort() {
       const d = driver || null;
       return d && typeof d.attachedPort === 'function' ? d.attachedPort() : null;
     }
-    return { waitForProfile, reset, navigate, snapshot, click, type, press, hover, drag, select: selectOption, viewport, forward, upload, clearUpload, uploadDocAlive, clearStagedInputs, uploadStage, tabs, selectTab, closeTab, inspect, evalPublic, evalAllowed, wait, find, pdf, intercept, emulate, attach, detach, attachedToUser: () => attachedToUserBrowser, testInput, testEval, testState, testSnapshot, scroll, back, getText, challengeStatus, consoleLog, networkLog, dialog, vision, screenshot, login, handoffSurface, freeze, thaw, frozen, handTo, hasDriver, savedCookies, close, visible, headlessFallback, profileNote, attachedPort, lastResponse, _internals: { refs, version: () => version, navEpoch: () => navEpoch, localMode: () => localMode, localOrigin: () => localOrigin, leaseHeld: () => leaseHeld } };
+    return { waitForProfile, reset, navigate, snapshot, click, type, press, hover, drag, select: selectOption, viewport, forward, upload, clearUpload, uploadDocAlive, clearStagedInputs, uploadStage, tabs, selectTab, closeTab, inspect, evalPublic, evalAllowed, wait, find, pdf, intercept, emulate, attach, detach, attachedToUser: () => attachedToUserBrowser, testInput, testEval, testState, testSnapshot, scroll, back, getText, challengeStatus, consoleLog, networkLog, dialog, vision, screenshot, login, handoffSurface, freeze, thaw, frozen, handTo, hasDriver, savedCookies, close, visible, headlessFallback, profileNote, signedOutNote, attachedPort, lastResponse, _internals: { refs, version: () => version, navEpoch: () => navEpoch, localMode: () => localMode, localOrigin: () => localOrigin, leaseHeld: () => leaseHeld, signedOut: () => signedOut } };
   }
 
   function makeBrowserTools(deps) {
@@ -5014,8 +5052,15 @@
       if (/^browser\.(test_|attach$|detach$|login$|need_human$)/.test(tool.name)) continue;
       const run = tool.run;
       tool.run = async (args, ctx) => {
-        if (typeof session.waitForProfile === 'function') await session.waitForProfile(ctx && ctx.signal);
-        return run(args, ctx);
+        // { signedOut: true }: past the wait, a run-private browser goes signed out rather than refusing (SIGNED-OUT FALLBACK)
+        if (typeof session.waitForProfile === 'function') await session.waitForProfile(ctx && ctx.signal, { signedOut: true });
+        const out = await run(args, ctx);
+        // never silent: the first result from a signed-out browser says so (navigate repeats it every time via profileNote)
+        const note = typeof session.signedOutNote === 'function' ? session.signedOutNote() : '';
+        if (!note) return out;
+        if (typeof out === 'string') return out.indexOf(note) >= 0 ? out : out + '\n' + note;
+        if (out && typeof out === 'object' && typeof out.content === 'string' && out.content.indexOf(note) < 0) out.content += '\n' + note;
+        return out;
       };
     }
     /* STEP-IN FROZEN RULE. While the Commander holds this browser (a browser.need_human handoff is live) the agent
