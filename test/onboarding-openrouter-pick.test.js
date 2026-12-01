@@ -14,8 +14,9 @@
    C. THE PAGE (the real loadModels / buildModelPicks / syncModelPicks, compiled out of app.js and run on a fake
       document): the empty field is filled with Opus 5.5 when the catalog lists it and with Opus 4.8 when it does not or is
       offline; the chip row is drawn from the same picks, so the chip marked "deepest" is the model that was filled in; a
-      model already in the field is never replaced; StarNet credit, OpenAI, Anthropic, Gemini and the Claude CLI get the
-      model they got before, even when their catalog lists Opus 5.5.
+      model already in the field is never replaced; OpenAI, Anthropic, Gemini and the Claude CLI get the model they got
+      before, even when their catalog lists Opus 5.5. (StarNet credit's row follows the cloud's tier list since 2026-11-30:
+      test/starnet-tier-picks.test.js.)
    D. one rule, two readers; the website mirror is the same bytes.
    RED on the base (agent/cand-0152 57c741da7): there is no modelPicksFor, and a catalog that lists Opus 5.5 still
    fills the field with Opus 4.8. */
@@ -38,6 +39,8 @@ const wasSrc = (app.match(/const OPENROUTER_DEEPEST_WAS = [^;\n]*;/) || [''])[0]
 const nowSrc = (app.match(/const OPENROUTER_DEEPEST_NOW = Object\.freeze\(\{[^}\n]*\}\);/) || [''])[0];
 const ruleSrc = functionSourceIn(app, 'modelPicksFor');
 A.ok(!!wasSrc && !!nowSrc && ruleSrc.length > 100 && ruleSrc.length < 900, 'app.js declares the rule (modelPicksFor) and the two ids it knows');
+// StarNet credit's half of the rule (2026-11-30, locked in test/starnet-tier-picks.test.js): the page code below needs it to compile
+const tierSrc = [(app.match(/const TIER_PICKS_AGENT_MAX = [^;\n]*;/) || [''])[0], functionSourceIn(app, 'tierPicksFrom'), functionSourceIn(app, 'loadGenesisTiers')].join('\n');
 
 /* The page's own code, on a fake document. catalogs: provider -> the list Harness.listModels answers ([] = offline). */
 function page(catalogs, o) {
@@ -62,9 +65,9 @@ function page(catalogs, o) {
   };
   const src = [
     'const { el, Harness, normalizeProviderId, isOAuthProviderId, refusedPageLine, renderModelPop, SFX, window, document } = env;',
-    'let pickedProvider = env.picked; let genesisModels = []; let genesisOffline = false;',
+    'let pickedProvider = env.picked; let genesisModels = []; let genesisOffline = false; let genesisAutoFill = "";',
     'const updateHint = () => syncModelPicks();',   // the page's updateHint ends by syncing the chip highlight
-    fallbackSrc, picksSrc, wasSrc, nowSrc, ruleSrc,
+    fallbackSrc, picksSrc, wasSrc, nowSrc, tierSrc, ruleSrc,
     functionSourceIn(app, 'defaultModelFor'), functionSourceIn(app, 'loadModels'), functionSourceIn(app, 'buildModelPicks'), functionSourceIn(app, 'syncModelPicks'),
     'return { loadModels, buildModelPicks, pick(p) { pickedProvider = p; }, state: () => ({ genesisModels, genesisOffline }),'
       + ' MODEL_PICKS, FALLBACK_MODELS, rule: typeof modelPicksFor === "function" ? modelPicksFor : null };'
@@ -110,14 +113,14 @@ if (rule) {
 {
   const first = {}; for (const p of Object.keys(PICKS)) first[p] = PICKS[p][0] && [PICKS[p][0].id, PICKS[p][0].tag];
   A.eq(first, {
-    starnet: ['openai/gpt-5.5', ''], openrouter: [WAS, 'deepest'], openai: ['gpt-5.5', 'deepest'], anthropic: ['claude-sonnet-5-5', 'balanced'],
+    starnet: ['anthropic/claude-sonnet-5.5', ''], openrouter: [WAS, 'deepest'], openai: ['gpt-5.5', 'deepest'], anthropic: ['claude-sonnet-5-5', 'balanced'],
     gemini: ['gemini-2.5-pro', 'deepest'], xai: ['grok-4.3', ''], groq: ['openai/gpt-oss-120b', 'fast'], mistral: ['mistral-large-latest', ''],
     deepseek: ['deepseek-chat', ''], together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', ''], fireworks: ['accounts/fireworks/models/deepseek-v3p1', ''],
     perplexity: ['sonar-pro', 'search'], cerebras: ['llama-4-scout-17b-16e-instruct', 'fast']
-  }, 'B: every provider\'s curated first pick is the one it was (OpenRouter\'s moves only through the rule)');
+  }, 'B: every provider\'s curated first pick is the one it was (OpenRouter\'s moves only through the rule; StarNet credit\'s was GPT-5.5 until 2026-11-30)');
   const F = base ? base.api.FALLBACK_MODELS : {};
   A.eq([F['claude-cli'] && F['claude-cli'][0], F.starnet && F.starnet[0], F.openai && F.openai[0], F.anthropic && F.anthropic[0]],
-    ['claude-sonnet-5-5', 'openai/gpt-5.5', 'gpt-5.5', 'claude-sonnet-5-5'], 'B: the Claude CLI, StarNet credit, OpenAI and Anthropic fallbacks are the ones they were');
+    ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5', 'gpt-5.5', 'claude-sonnet-5-5'], 'B: the Claude CLI, OpenAI and Anthropic fallbacks are the ones they were; StarNet credit\'s opens with its first pick');
   const dock = fs.readFileSync(path.join(ROOT, 'frontend/app/modeldock.js'), 'utf8');
   A.ok(/const CODEX_MODELS = \['gpt-5\.5', /.test(dock), 'B: the Codex lineup still opens with gpt-5.5');
   // the claim in the comment: the newer model lists lower, at the vendor's own rates as the station's price table holds them
@@ -168,7 +171,7 @@ if (rule) {
     await offline.api.loadModels('openrouter');
     A.eq([offline.els['in-model'].value, (offline.chips()[0] || {}).id], [WAS, WAS], 'C: a station whose catalog is unreachable gets Opus 4.8 in the field and on the chip');
   }
-  for (const [p, want] of [['starnet', 'openai/gpt-5.5'], ['openai', 'gpt-5.5'], ['anthropic', 'claude-sonnet-5-5'], ['gemini', 'gemini-2.5-pro'], ['claude-cli', 'claude-sonnet-5-5']]) {
+  for (const [p, want] of [['openai', 'gpt-5.5'], ['anthropic', 'claude-sonnet-5-5'], ['gemini', 'gemini-2.5-pro'], ['claude-cli', 'claude-sonnet-5-5']]) {
     const catalogs = {}; catalogs[p] = LIVE_WITH.concat([row('claude-opus-5-5'), row('openai/gpt-5.5'), row('gpt-5.5'), row('claude-sonnet-5-5'), row('gemini-2.5-pro')]);
     const pg = await load(catalogs, { provider: p });
     A.eq(pg.els['in-model'].value, want, 'C: ' + p + ': the field is filled with ' + want + ', as before (its catalog lists Opus 5.5 too)');
@@ -180,9 +183,12 @@ if (rule) {
   A.eq((code.match(/MODEL_PICKS\[/g) || []).length, 1, 'D: the curated picks are read in one place, the rule');
   A.eq((code.match(/modelPicksFor\(/g) || []).length, 3, 'D: the rule is declared once and read twice');
   const loadSrc = functionSourceIn(app, 'loadModels'), chipsSrc = functionSourceIn(app, 'buildModelPicks');
-  A.ok(/const picks = modelPicksFor\(p, list\);/.test(loadSrc) && /if \(!inp\.value\) inp\.value = defId;/.test(loadSrc), 'D: the prefill reads the rule with the catalog it just loaded, and fills only an empty field');
-  A.ok(/buildModelPicks\(list\);/.test(loadSrc), 'D: ...and redraws the chip row from that catalog');
-  A.ok(/modelPicksFor\(pickedProvider, catalog\)\.forEach\(/.test(chipsSrc), 'D: the chip row reads the same rule');
+  A.ok(/const picks = modelPicksFor\(p, list, tiers\);/.test(loadSrc), 'D: the prefill reads the rule with the catalog it just loaded');
+  A.ok(/const fillable = !inp\.value \|\| inp\.value === genesisAutoFill;/.test(loadSrc) && /if \(fillable\) inp\.value = genesisAutoFill = defId;/.test(loadSrc)
+    && (loadSrc.match(/inp\.value = /g) || []).length === 2 && (loadSrc.match(/if \(fillable\) inp\.value = genesisAutoFill = /g) || []).length === 2,
+    'D: ...and fills only an empty field, or the default an earlier load filled that nobody changed');
+  A.ok(/buildModelPicks\(list, tiers\);/.test(loadSrc), 'D: ...and redraws the chip row from that catalog');
+  A.ok(/modelPicksFor\(pickedProvider, catalog, tiers\)\.forEach\(/.test(chipsSrc), 'D: the chip row reads the same rule');
   A.ok(!/roster|agent\.model|Harness\.setModel|localStorage/.test(ruleSrc), 'D: the rule reads no saved model and writes nothing');
   const a = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'));
   const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/app.js')); } catch (_) { return null; } })();

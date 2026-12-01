@@ -2065,7 +2065,8 @@ const App = (() => {
     openrouter: ['gpt-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-5', 'google/gemini-2.5-pro'],
     // #93: STARNET MANAGED's catalog is the routed vendor/model lineup — a bare 'gpt-5.5' (the openrouter row it used
     // to borrow) is "not in the catalog" there and the dock cleared it. Its own list saves a catalog-shaped id.
-    starnet: ['openai/gpt-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-5', 'google/gemini-2.5-pro']
+    // 2026-11-30: the current generation, each id read off the live catalog that day ([0] = MODEL_PICKS.starnet[0]).
+    starnet: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'deepseek/deepseek-v4.1-flash']
   });
   // The genesis model catalog for the ACTIVE provider — {id, name, pricing, context_length, fallback?} items
   // feeding the themed #model-pop popover (which replaced the native <datalist>). genesisOffline flags a
@@ -2073,6 +2074,11 @@ const App = (() => {
   // (mirrors ModelDock's E4 honesty). Harness.listModels() populates the price/context map priceOf reads.
   let genesisModels = [];
   let genesisOffline = false;
+  // The model id loadModels itself put in an empty field ('' = none, or the Commander has since picked their own). A
+  // default nobody touched is still a default, so a later load may replace it with the pick that load arrives at: a
+  // Commander clicks the STARNET card BEFORE the station is linked, the field is filled from the list written into this
+  // build, and the link then brings the live catalog and the cloud's tier list (see modelPicksFor).
+  let genesisAutoFill = '';
   /* Why this page's keyed /api calls are refused, in one short phrase ('' = they are not, as far as the page knows).
      A page the station KEPT its key from (Harness.tokenWithheld: it could not prove this browser runs as the owner's OS
      user, sidecar/peerowner.js) is checked FIRST: it is not a restarted station (review threads-backend-05 /
@@ -2100,13 +2106,21 @@ const App = (() => {
     const p = normalizeProviderId(provider || pickedProvider);
     const countEl = el('model-count'), inp = el('in-model');
     el('model-hint').textContent = 'loading model catalog…';
+    // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
+    // read after it: the sidecar answers within its own 4s bound and never errors, so it cannot strand the catalog.
+    const tiersAsked = p === 'starnet' ? loadGenesisTiers() : null;
     const list = await Harness.listModels(p);
+    const tiers = tiersAsked ? await tiersAsked : null;
     if (p !== normalizeProviderId(pickedProvider)) return;
     // DEFAULT = the curated MODEL_PICKS[provider][0] — NOT the alphabetical regex hit the old code used (which
     // drifted onto stale slugs while the right answer sat one inch below in the picks). defaultModelFor() covers
     // providers without a curated pick (custom / ollama). The picks are read through modelPicksFor: OpenRouter's first
-    // one follows the catalog that was just loaded (W3.11), every other provider's are the curated list as written.
-    const picks = modelPicksFor(p, list);
+    // one follows the catalog that was just loaded (W3.11), StarNet credit's follow the cloud's tier list, every other
+    // provider's are the curated list as written.
+    const picks = modelPicksFor(p, list, tiers);
+    // an empty field, or one still holding the default an earlier load filled (genesisAutoFill): never a model the
+    // Commander picked, typed or saved
+    const fillable = !inp.value || inp.value === genesisAutoFill;
     let defId = (picks[0] && picks[0].id) || defaultModelFor(p);
     // A LOCAL catalog is exactly what is installed. The seed slug ('llama3.1') is only a name Ollama resolves if that
     // exact tag was pulled; prefilling it over a machine that has only qwen3:8b woke the agent on a model that does not
@@ -2118,7 +2132,7 @@ const App = (() => {
     if (list.length) {
       genesisModels = list; genesisOffline = false;
       countEl.textContent = '(' + list.length + ' in catalog)';
-      if (!inp.value) inp.value = defId;   // DEFAULT-FILL so a first ⏼ WAKE never bounces on an empty model (matches the Codex path)
+      if (fillable) inp.value = genesisAutoFill = defId;   // DEFAULT-FILL so a first ⏼ WAKE never bounces on an empty model (matches the Codex path)
       // Retire the "loading models…" placeholder once the catalog resolves — a default-filled field must not keep
       // asserting "loading" as its accessible name.
       inp.placeholder = 'search models — e.g. ' + defId;
@@ -2133,12 +2147,12 @@ const App = (() => {
       // catalog — say the one thing that fixes it.
       const refused = refusedPageLine();
       countEl.textContent = refused ? '(' + refused + ')' : '(catalog offline — type or pick a slug)';
-      if (!inp.value) inp.value = defId || FALLBACK[0];   // default-fill even offline so WAKE works; the Commander can overtype
+      if (fillable) inp.value = genesisAutoFill = defId || FALLBACK[0];   // default-fill even offline so WAKE works; the Commander can overtype
       inp.placeholder = 'type a model slug — e.g. ' + (defId || 'gpt-5.5');
     }
     // the chip row was drawn before this catalog arrived: draw it from the picks the field was just filled from (an
     // offline catalog is an empty list here, so the row is the curated picks as written)
-    buildModelPicks(list);
+    buildModelPicks(list, tiers);
     if (el('model-pop') && !el('model-pop').hidden) renderModelPop();   // live-refresh an open popover after a provider switch
     // OLLAMA status = the catalog truth for this machine: a non-empty live list IS "ollama detected"; an empty one
     // reads "not detected yet" with the setup pointer — never a claim the sidecar didn't earn.
@@ -2161,11 +2175,12 @@ const App = (() => {
      its menu is discovered live per-account (loadCodexModels), so a static list there could mislead. */
   const MODEL_PICKS = Object.freeze({
     // #93: managed ids are vendor/model, like OpenRouter's; [0] is the default a fresh STARNET setup saves.
+    // This row is what shows when the cloud's tier list cannot be read (modelPicksFor): the list's own top picks as of
+    // 2026-11-30, named as the catalog names them. It was GPT-5.5 / Sonnet 4.6 / Opus 4.8 / Gemini 2.5 Pro.
     starnet: [
-      { label: 'GPT-5.5', id: 'openai/gpt-5.5', tag: '' },
-      { label: 'Sonnet 4.6', id: 'anthropic/claude-sonnet-4.6', tag: 'balanced' },
-      { label: 'Opus 4.8', id: 'anthropic/claude-opus-4.8', tag: 'deepest' },
-      { label: 'Gemini 2.5 Pro', id: 'google/gemini-2.5-pro', tag: '' }
+      { label: 'Claude Sonnet 5.5', id: 'anthropic/claude-sonnet-5.5', tag: '' },
+      { label: 'Claude Opus 5.5', id: 'anthropic/claude-opus-5.5', tag: '' },
+      { label: 'DeepSeek V4.1 Flash', id: 'deepseek/deepseek-v4.1-flash', tag: 'cheap' }
     ],
     openrouter: [
       { label: 'Opus 4.8', id: 'anthropic/claude-opus-4.8', tag: 'deepest' },
@@ -2230,8 +2245,51 @@ const App = (() => {
      always the model the field was filled with. `provider` is used as the caller has it, exactly as MODEL_PICKS was. */
   const OPENROUTER_DEEPEST_WAS = 'anthropic/claude-opus-4.8';
   const OPENROUTER_DEEPEST_NOW = Object.freeze({ label: 'Opus 5.5', id: 'anthropic/claude-opus-5.5', tag: 'deepest' });
-  function modelPicksFor(provider, catalog) {
+  /* STARNET CREDIT'S PICKS FOLLOW STARNET'S OWN TIER LIST (2026-11-30). Commanders on StarNet credits reported the app
+     "recommending really old models". It did: this row was a list written into the build (GPT-5.5, Sonnet 4.6, Opus 4.8,
+     Gemini 2.5 Pro), so it aged with every model release, and its first entry, the model a new Commander's empty field is
+     filled with, was one the cloud's own tier list ranks at the bottom. The cloud already publishes that list (GET
+     /api/model-tiers, the linked cloud's /v1/tierlist: the model picker's "S · agent" badges read it) and its ids are the
+     managed catalog's ids, so the row is READ from it: the first two S-tier picks of its "agent" board in the cloud's
+     order, then its first S-tier "cheap" pick. Three chips: four of the catalog's names wrap the row onto a second line,
+     and the list's own advice is to start on the first and move up only when a desk needs it; every other placement is
+     one search away in the list above the row. A pick is offered ONLY when the live catalog this page just loaded lists
+     that exact id (the cloud places a model before it launches), and it is named as that catalog names it. The
+     placements are the cloud's
+     opinion and none is invented here: no tier list (the cloud did not answer), no live catalog (a station that is not
+     linked yet, or the offline seed), or none of its S-tier agent picks listed, and the row is the one written above. */
+  const TIER_PICKS_AGENT_MAX = 2;
+  function tierPicksFrom(tiers, catalog) {
+    const boards = (tiers && tiers.ok !== false && Array.isArray(tiers.boards)) ? tiers.boards : [];
+    const live = new Map();
+    for (const m of (Array.isArray(catalog) ? catalog : [])) if (m && m.id && m.fallback !== true) live.set(String(m.id), m);
+    if (!boards.length || !live.size) return [];
+    const top = key => {
+      const b = boards.find(x => x && x.key === key);
+      const s = (b && Array.isArray(b.tiers)) ? b.tiers.find(t => t && String(t.tier).toUpperCase() === 'S') : null;
+      return ((s && Array.isArray(s.models)) ? s.models : []).filter(m => m && m.id && live.has(String(m.id)));
+    };
+    const pick = (m, board, tag) => {
+      const id = String(m.id), name = String(live.get(id).name || '');
+      // the catalog's name without its vendor prefix ("Anthropic: Claude Sonnet 5.5"); a row with no name of its own is its id's tail
+      const label = (name && name !== id) ? name.replace(/^[^:/]{1,40}:\s+/, '').trim() : '';
+      return { label: label || id.split('/').pop(), id, tag, note: 'S-tier ' + board + (m.note ? ': ' + String(m.note) : '') };
+    };
+    const agent = top('agent').slice(0, TIER_PICKS_AGENT_MAX).map(m => pick(m, 'agent', ''));
+    if (!agent.length) return [];
+    return agent.concat(top('cheap').filter(m => !agent.some(a => a.id === String(m.id))).slice(0, 1).map(m => pick(m, 'cheap', 'cheap')));
+  }
+  // The cloud's tier list for this screen: null when it cannot be read (the cloud did not answer, or the answer names
+  // no board). The sidecar keeps its own copy (10 min) and bounds the cloud call, so this is one cheap local request.
+  async function loadGenesisTiers() {
+    try {
+      const j = await Harness.api.get('/api/model-tiers', { timeoutMs: 6000 });
+      return (j && j.ok !== false && Array.isArray(j.boards) && j.boards.length) ? j : null;
+    } catch (_) { return null; }
+  }
+  function modelPicksFor(provider, catalog, tiers) {
     const picks = MODEL_PICKS[provider] || [];
+    if (provider === 'starnet') { const ranked = tierPicksFrom(tiers, catalog); return ranked.length ? ranked : picks; }
     if (provider !== 'openrouter' || !picks.length || picks[0].id !== OPENROUTER_DEEPEST_WAS) return picks;
     const listed = Array.isArray(catalog) && catalog.some(m => m && m.fallback !== true && m.id === OPENROUTER_DEEPEST_NOW.id);
     return listed ? [OPENROUTER_DEEPEST_NOW].concat(picks.slice(1)) : picks;
@@ -2308,16 +2366,18 @@ const App = (() => {
   }
 
   // catalog: the live catalog loadModels just loaded for the picked provider (none on the first draw, before it arrives)
-  function buildModelPicks(catalog) {
+  // tiers: the cloud's tier list loadModels read beside it (StarNet credit only; none on the first draw)
+  function buildModelPicks(catalog, tiers) {
     const wrap = el('model-picks'); if (!wrap) return;
     wrap.innerHTML = '';
     if (isOAuthProviderId(pickedProvider)) return;   // discovered live per account; no static menu
-    modelPicksFor(pickedProvider, catalog).forEach(m => {
+    modelPicksFor(pickedProvider, catalog, tiers).forEach(m => {
       const b = document.createElement('button'); b.type = 'button';
-      b.className = 'mp-chip'; b.dataset.id = m.id; b.title = m.id;
+      // a pick read from the cloud's tier list says where the cloud placed it and why (the dock's row tip, same words)
+      b.className = 'mp-chip'; b.dataset.id = m.id; b.title = m.note ? m.id + ' · ' + m.note : m.id;
       b.appendChild(document.createTextNode(m.label));
       if (m.tag) { const t = document.createElement('b'); t.textContent = ' · ' + m.tag; b.appendChild(t); }
-      b.onclick = () => { el('in-model').value = m.id; SFX.click(); updateHint(); window.OverseerSetup?.modelPicked(); };
+      b.onclick = () => { genesisAutoFill = ''; el('in-model').value = m.id; SFX.click(); updateHint(); window.OverseerSetup?.modelPicked(); };
       wrap.appendChild(b);
     });
     syncModelPicks();
@@ -2387,7 +2447,7 @@ const App = (() => {
     if (modelPopReposition) { window.removeEventListener('scroll', modelPopReposition, true); window.removeEventListener('resize', modelPopReposition); modelPopReposition = null; }
   }
   function setModelPopIdx(i) { modelPopIdx = i; modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === i)); const cur = modelPopRows[i]; if (cur) cur.el.scrollIntoView({ block: 'nearest' }); }
-  function pickModelFromPop(id) { const inp = el('in-model'); inp.value = id; closeModelPop(); SFX.click(); updateHint(); if (window.OverseerSetup?.modelPicked()) return; inp.focus(); }
+  function pickModelFromPop(id) { const inp = el('in-model'); genesisAutoFill = ''; inp.value = id; closeModelPop(); SFX.click(); updateHint(); if (window.OverseerSetup?.modelPicked()) return; inp.focus(); }
   function renderModelPop() {
     const pop = el('model-pop'); if (!pop) return;
     const cur = el('in-model').value.trim();   // the committed selection (drives the highlighted ✓ row)
@@ -2430,7 +2490,7 @@ const App = (() => {
   // when the popover is open; with the popover closed, Enter still commits WAKE (the field's original behavior).
   function wireModelField() {
     const inp = el('in-model'); if (!inp) return;
-    inp.oninput = () => { modelPopQ = inp.value.trim(); openModelPop(); updateHint(); };
+    inp.oninput = () => { genesisAutoFill = ''; modelPopQ = inp.value.trim(); openModelPop(); updateHint(); };
     inp.onfocus = () => { if (!inp.readOnly) { modelPopQ = ''; openModelPop(); } };   // fresh focus browses the whole catalog
     inp.onblur = () => setTimeout(() => { if (document.activeElement !== inp && !el('ov-model-dialog')?.open) closeModelPop(); }, 130);
     inp.onkeydown = e => {
@@ -3315,6 +3375,7 @@ const App = (() => {
       el('in-key').placeholder = '•••••••• stored in keychain — leave blank to keep';
     }
     // RESUME pre-fills the saved agent's model; a fresh screen carries the last-used model.
+    genesisAutoFill = '';   // a SAVED model, never a default this screen filled: no later catalog load may replace it
     el('in-model').value = recovery ? (savedAgent.model || Harness.getModel()) : Harness.getModel();
     if (prefillName) el('in-name').value = prefillName;
     // a fresh create screen carries no stale voice picks — reset the module-level state so fine-tune
@@ -3734,7 +3795,7 @@ const App = (() => {
     const chip = prov && Array.from(document.querySelectorAll('.provider-row .prov')).find(b => b.dataset.prov === prov);
     if (chip) { userPickedProvider = true; selectProviderUI(prov); }
     if (str(d.baseUrl, 2048) && el('in-base-url')) el('in-base-url').value = str(d.baseUrl, 2048);
-    if (str(d.model, 200) && el('in-model')) { el('in-model').value = str(d.model, 200); updateHint(); }
+    if (str(d.model, 200) && el('in-model')) { genesisAutoFill = ''; el('in-model').value = str(d.model, 200); updateHint(); }
     if (typeof OverseerSetup !== 'undefined') {
       if (OverseerSetup.showStep) OverseerSetup.showStep('brain', false);
       if (chip && OverseerSetup.beginConnection) OverseerSetup.beginConnection();
