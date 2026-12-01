@@ -7531,6 +7531,7 @@ const overseer = require('./overseer.js').makeOverseer({ fs, path, writeDurable:
    reads the station with no page open. A save that cannot be read is said to be UNAVAILABLE, never read as empty. */
 const stationReader = StationReader.makeStationReader({
   readSave: () => saveStore.loadState('agent'),
+  setAside: () => { const n = saveStore.recoveryNotice('agent'); return n && n.kind === 'quarantined' ? n : null; },
   threads: () => overseer.threads(),
   liveRuns: () => runTable.live(),
   waitingRunIds: () => { const ids = []; for (const [id, prompts] of pendingByRun) if (prompts && prompts.size) ids.push(id); return ids; }

@@ -22,8 +22,10 @@
    "the scheduled job completing successfully did not mean it had full data coverage").
 
    PURE: no fs, no clock, no require of the host. Everything it reads is injected:
-     makeStationReader({ readSave, threads, liveRuns, waitingRunIds })
+     makeStationReader({ readSave, setAside, threads, liveRuns, waitingRunIds })
        readSave()      -> { status, doc }   savestore.loadState('agent'): status 'ok' | 'recovered' | 'absent' | other
+       setAside()      -> notice | null      savestore.recoveryNotice('agent') when its kind is 'quarantined': an 'absent'
+                                             save the store set aside as unreadable is UNAVAILABLE, not a station never saved
        threads()       -> rows               overseer.threads(): the saved sessions merged with the overseer's own threads,
                                              deletes and archived ones already removed
        liveRuns()      -> [{ runId, streamId, internal }]   run-table live()
@@ -69,7 +71,14 @@ function makeStationReader(deps) {
     let r;
     try { r = call(deps.readSave, null); } catch (e) { return { error: 'the saved station could not be read (' + ((e && e.message) || e) + ')' }; }
     const status = r && r.status;
-    if (status === 'absent') return { doc: {}, never: true };
+    /* A save the store SET ASIDE (it could not be parsed, savestore.js quarantine) leaves no file behind, so the next read
+       says 'absent': that is a lost save, not a station that never saved. The store's own recovery notice tells them apart. */
+    if (status === 'absent') {
+      let aside = null;
+      try { aside = call(deps.setAside, null); } catch (e) { return { error: 'the saved station could not be checked (' + ((e && e.message) || e) + ')' }; }
+      if (aside) return { error: 'its save file could not be read and was set aside' + (aside.quarantinedTo ? ' (' + String(aside.quarantinedTo).split(/[\\/]/).pop() + ')' : '') + ', and no readable copy has been saved since' };
+      return { doc: {}, never: true };
+    }
     if ((status === 'ok' || status === 'recovered') && r.doc && typeof r.doc === 'object') return { doc: r.doc };
     return { error: 'the saved station could not be read (its save file is ' + String(status || 'unreadable') + ')' };
   }

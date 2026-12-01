@@ -106,6 +106,15 @@ const READS = ['routine.list', 'session.list', 'station.status', 'task.list', 'l
       A.ok(!out.ok && out.unavailable === true && /UNAVAILABLE/.test(out.error) && new RegExp(st).test(out.error), 'a ' + st + ' save makes ' + verb + ' UNAVAILABLE, never empty');
     }
   }
+  {
+    // a save the store SET ASIDE as unreadable reads 'absent' next time: the store's recovery notice says it was lost
+    let aside = { kind: 'quarantined', quarantinedTo: '/ws/agent.save.json.corrupt-1' };
+    const lost = R.makeStationReader({ readSave: () => ({ status: 'absent' }), setAside: () => aside, threads: () => [] });
+    const out = await lost.request('station.tasks', {});
+    A.ok(!out.ok && out.unavailable && /set aside \(agent\.save\.json\.corrupt-1\)/.test(out.error), 'an absent save the store set aside as unreadable is UNAVAILABLE, never "never saved"');
+    aside = null;
+    A.ok((await lost.request('station.tasks', {})).ok, '...and with no such notice, absent is a station never saved (empty)');
+  }
   save = { status: 'ok', doc };
   const thrower = R.makeStationReader({ readSave: () => ({ status: 'ok', doc: {} }), threads: () => { throw new Error('overseer state unreadable'); } });
   const th = await thrower.request('station.tasks', {});
