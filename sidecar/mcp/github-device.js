@@ -2,6 +2,11 @@
 // Public application identifier, registered by androoAGI. Device flow never ships a client secret.
 const CLIENT_ID = 'Ov23livVcHfqh3CtI3wo';
 const TOKEN_ENDPOINT = 'https://github.com/login/oauth/access_token';
+/* The permissions a NEW GitHub sign-in asks for (FULL POWER = FULL ACCESS, Andrew 11-30): repositories, organizations, and
+   'workflow' so an agent can create, change or delete files under .github/workflows/ (GitHub refuses those writes without
+   it). Only the request widens: poll() still requires just 'repo' and 'read:org', and a grant saved before 'workflow' was
+   asked for loads and works unchanged — workflowScopeNote below says how to add it. */
+const SCOPES = 'repo read:org workflow';
 const oauth = require('./oauth.js');
 
 function createDeviceFlow({ fetchImpl, complete, snapshot, now, clientId = CLIENT_ID }) {
@@ -38,7 +43,7 @@ function createDeviceFlow({ fetchImpl, complete, snapshot, now, clientId = CLIEN
     attempts.set(attemptId, a);
     if (signal) { signal.addEventListener('abort', abort, { once: true }); if (signal.aborted) abort(); }
     try {
-      const j = await request('https://github.com/login/device/code', { client_id: clientId, scope: 'repo read:org' }, a);
+      const j = await request('https://github.com/login/device/code', { client_id: clientId, scope: SCOPES }, a);
       if (!j.device_code || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(j.user_code || '') || j.verification_uri !== 'https://github.com/login/device' || !(j.expires_in > 0)) {
         throw new Error('GitHub could not start device sign-in. Try again.');
       }
@@ -101,11 +106,14 @@ function createDeviceFlow({ fetchImpl, complete, snapshot, now, clientId = CLIEN
   return { start, poll, cancel, cancelAll };
 }
 /* WORKFLOW FILES (fix plan 0.15.5, GitHub connector). GitHub refuses any create/update/delete under .github/workflows/
-   unless the token carries the 'workflow' scope, and the sign-in above asks for `repo read:org` only — so reads work and
-   a workflow write comes back 403. This is StarNet's own note for a FAILED write call that targets such a path: definite
-   when the stored grant's scope is known (GitHub's token response `scope`, kept on the grant) and lacks 'workflow',
-   conditional when StarNet cannot see the token's scope (a pasted token), '' otherwise (another path, a read-only tool, or
-   a grant that has 'workflow'). Pure. */
+   unless the token carries the 'workflow' scope. The sign-in above asks for it (SCOPES), but a grant saved before it did
+   carries `repo read:org` only — so reads work and a workflow write comes back 403. This is StarNet's own note for a
+   FAILED write call that targets such a path: definite when the stored grant's scope is known (GitHub's token response
+   `scope`, kept on the grant) and lacks 'workflow', and then it names the EXISTING way to get it — the GitHub row's
+   ⏼ RE-SIGN-IN in ABILITIES › CONNECTED › SERVICES (frontend/app/windows/connectors.js row(), data-act="resign"), which
+   runs this same device flow; conditional when StarNet cannot see the token's scope (a pasted token), '' otherwise
+   (another path, a read-only tool, or a grant that has 'workflow'). Pure. */
+const RESIGN_PATH = 'ABILITIES › CONNECTED › SERVICES, the GitHub row, ⏼ RE-SIGN-IN';
 const WORKFLOW_PATH = /^\.github\/workflows\//;
 function workflowPaths(args) {
   const a = args && typeof args === 'object' ? args : {};
@@ -127,6 +135,7 @@ function workflowScopeNote({ args, readOnly, scope } = {}) {
   }
   return 'GitHub requires the \'workflow\' permission to create, change or delete files under .github/workflows/, and this ' +
     'connector\'s current GitHub sign-in does not include it (granted: ' + granted.join(', ') + '). Workflow files cannot be ' +
-    'written through this connection; tell the Commander. Other files are not affected, and the connector itself is reachable.';
+    'written through this connection until the Commander signs in to GitHub again (' + RESIGN_PATH + '); StarNet\'s GitHub ' +
+    'sign-in asks for \'workflow\'. Other files are not affected, and the connector itself is reachable.';
 }
-module.exports = { createDeviceFlow, CLIENT_ID, TOKEN_ENDPOINT, workflowScopeNote };
+module.exports = { createDeviceFlow, CLIENT_ID, TOKEN_ENDPOINT, SCOPES, RESIGN_PATH, workflowScopeNote };
