@@ -47,11 +47,11 @@ const Catalog = require('../sidecar/tools/catalog.js');
   const tools = catalog.list();
   A.ok(tools.length >= 140, 'the declared catalogue holds every host tool a run registers (' + tools.length + ')');
   const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'authority-matrix.json'), 'utf8'));
-  // the chain (authority-census.test.js): snapshot <- prior (the second recorded move, GH #204, moves no class) <- history
-  const prior = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', snapshot.history), 'utf8'));
-  const history = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', prior.history), 'utf8'));
+  const history = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', snapshot.history), 'utf8'));
+  // the chain (authority-census.test.js): snapshot <- prior2 (RECORDED MOVE 3, the routine station reader, GH #204, moves no class)
+  const prior2 = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', snapshot.prior2), 'utf8'));
   A.eq(history.capturedOn, '748b0462595530c190acda10b703243d413939b4', 'the history is 748b0462595\'s capture');
-  A.eq(Object.keys(prior.decl).filter(n => prior.decl[n] !== snapshot.decl[n]), [], 'the routine station reader (GH #204) moved no tool\'s impact or consent class');
+  A.eq(Object.keys(prior2.decl).filter(n => prior2.decl[n] !== snapshot.decl[n]), [], 'the routine station reader (GH #204) moved no tool\'s impact or consent class');
   const MOVED_READERS = ['channel.targets', 'shell.bg.read', 'terminal.read', 'terminal.status'];
   const classOf = (fx, name) => fx.decl[name].split(' ')[0];
   for (const t of tools) {
