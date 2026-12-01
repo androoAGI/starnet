@@ -432,3 +432,5 @@ test/granted-drop-notice.http.test.js
 test/granted-line-skill.http.test.js
 test/browser-signin-survives.e2e.test.js
 test/browser-signin-survives.run.e2e.test.js
+test/browser-signedout-fallback.e2e.test.js
+test/browser-signedout-fallback.run.e2e.test.js
