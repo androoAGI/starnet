@@ -312,7 +312,8 @@ for (const c of T.catalog) {
     const rv = SB.review(g.serialize(), env);
     for (const r of (rv && rv.rooms) || []) A.ok(!(r.fix || []).some(f => /lies on the bare floor/.test(f)), style + ': nothing lies on the floor in ' + r.name + ': ' + (r.fix || []).join(' '));
     const must = SD.RECIPES[style].must;
-    if (must) for (const r of rooms) { const id = room(g, r.name).id; A.ok(must.needs.every(t => g.props().some(p => p.t === t && g.roomAt(p.x, p.y) === id)), style + ': ' + r.name + ' keeps its real equipment'); }
+    // (each variant names its own desk, the painted rooms their painted one: what holds is a workstation in every room)
+    if (must) for (const r of rooms) { const id = room(g, r.name).id; A.ok(g.props().some(p => g.capForProp(p.t) === 'computer' && g.roomAt(p.x, p.y) === id), style + ': ' + r.name + ' keeps its real equipment'); }
   }
   // a replace moves the main room's pieces clear of its new doors, and one undo puts them back
   for (const pattern of PLANS.concat(['diamond'])) {

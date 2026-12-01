@@ -204,6 +204,8 @@ const WorldModel = (() => {
      stays shut = cost-safe), which the REFIT validator surfaces as NO COMPUTE. */
   const CAP_PROP_MAP = {
     console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',  // a workstation = compute
+    // the painted work rooms' desks, each the crew's seat in its room (Andrew 2026-12-01: they replace the black terminals there)
+    microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer',
     war_intelcab: 'cabinet', safe: 'cabinet', vault: 'cabinet', rack: 'cabinet', shelf: 'cabinet',                            // a locked cabinet = files
     comms_dish: 'dish', comms_uplink: 'dish', comms_beacon: 'dish',                                                           // a comms dish = web
     gigs_servercart: 'notebook', bridge_relaystack: 'notebook', core: 'notebook',                                            // a server/databank = memory
@@ -4924,7 +4926,7 @@ const WorldModel = (() => {
        the old invariant — the overseer always has a desk — honestly. Idempotent: no-op when the agent
        already owns any seat-type workstation. Falls back to the nearest valid spawn-room tile if the
        canonical spot is occupied; callers may still synthesize when even that fails (crowded floor). */
-    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1 };
+    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1 };
     // Is there anywhere to put the CHAIR? world.js seats a body on the tile row directly SOUTH of a
     // workstation (PropAnchor's 'south' approach), so a desk whose whole south row is wall or blocking
     // prop is a desk nobody can sit at. Pure geometry — the model still knows nothing about chairs.
