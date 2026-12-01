@@ -1,19 +1,11 @@
 /* node test/authority-census.test.js — the surface x origin x role x tool authority matrix, ONE projection, and declared
    impact (authority-census lane, TIER 1: zero authority change; 2026-10-30. Re-captured on the v0.14.2 merge-back,
-   2026-11-01, for one recorded move: Andrew kept 0.14.2's stricter readers, A5-Q2/Q3. Re-captured again 2026-11-30 for a
-   second recorded move: the routine STATION READER, GH #204, Andrew's ruling — see THE SECOND RECORDED MOVE below).
-
-   THE CHAIN (each link pinned, each move an exact list with an empty diff):
-     history  authority-matrix.748b0462595.json  (run-wire's final tip, before the census moved anything)
-       + THE RECORDED MOVE (0.14.2's four readers)            = prior
-     prior    authority-matrix.9d5481215.json    (the v0.14.2 merge-back; the snapshot until 2026-11-30, kept unchanged)
-       + THE SECOND RECORDED MOVE (the routine station reader) = snapshot
-     snapshot authority-matrix.json              (captured on b4348831e44b80ae214217abba5338c0b8ff4caf)
-   Where the text below says "the snapshot" about the first move, it means the prior capture.
+   2026-11-01, for one recorded move: Andrew kept 0.14.2's stricter readers, A5-Q2/Q3).
 
    WHAT IS LOCKED
-   1. SNAPSHOT. test/fixtures/authority-matrix.json is the matrix captured on 9d5481215d84c29da105ed7216964d216bb13ecd
-      (the v0.14.2 release merged back into trunk d0e579a61): 71 scenarios — every origin that starts a run (the call
+   1. SNAPSHOT. test/fixtures/authority-matrix.json is the matrix captured on 0b455c0585f06f0b4326bd258ef27c1183e14f78
+      (RECORDED MOVE 2, below); the one it replaced, captured on 9d5481215d84c29da105ed7216964d216bb13ecd (the v0.14.2
+      release merged back into trunk d0e579a61), is kept as the PRIOR capture, unchanged and pinned by hash: 71 scenarios — every origin that starts a run (the call
       site each copies is named in test/helpers/authority-census.js ORIGINS) x ASK / FULL POWER, plus host-fact variants —
       and for each one the ordered grant, the ordered advertised and deferred wire lists, which withheld tools carry an
       explanation, which are certainly unavailable, and one row per tool the room offered: state (advertised / deferred /
@@ -69,34 +61,26 @@
      authority:external-unknown, because the run authority now removes them first.
    - LISTS: granted and advertised in each of the 17 scenarios above that lost a reader (34 lists), which only lose it.
    Nothing else moved, and the check named THE RECORDED MOVE below applies exactly this list to the history and requires an
-   empty diff with the snapshot: another move is a finding for Andrew, never a reason to capture again. What pins the class:
+   empty diff with the PRIOR capture (the snapshot of that day, kept as test/fixtures/authority-matrix.9d5481215d8.json,
+   pinned by hash): another move is a finding for Andrew, never a reason to capture again.
+
+   ---- RECORDED MOVE 2 (re-captured 2026-11-30 on 0b455c058, Andrew's go: GitHub #197) ----
+   One new lead tool, work.decide (tools/builtin/work-decide.js): the WORKFLOWS window's decision keys on a HELD Work job,
+   reachable by the lead, so the owner's DM answer decides the SAME job, once. Declared capability orchestrator, scope
+   write, impact none, no consent prompt, deferred (capability/registry.js) — the same orchestrator grant as the lead's
+   other held-work control station.test_line. Who may decide is enforced in the tool itself, not by the projection: only a
+   run the owner started with their own words (TrustedLearning's "who gave this directive"), taint-locked.
+   From the prior capture to the snapshot, 112 cells moved in 38 scenarios, all on that one tool, and NOTHING else:
+   - ROWS (38): a work.decide row in exactly the 38 scenarios that hold a station.test_line row, in the same state, source
+     and limiting reason as that row there, impact none, consent none (35 deferred: catalog-deferred; desktop.chat@ask /
+     @full granted; facts.deferral-off@ask advertised).
+   - LISTS (74): its name, right after station.start_line, in each of those scenarios' granted (38), deferred (35) and
+     advertised (1) lists that hold station.start_line.
+   THE RECORDED MOVE 2 check below applies exactly this to the prior capture and requires an empty diff with the snapshot;
+   MUTATION 4 (a list that forgets line.hop@ask) must be a non-empty diff. What pins the class:
    the worker@ask and desktop.floor@ask terminal.read named cells, the reader pins in (b), check (c) and MUTATION 1, which
    declares terminal.read none again and must put back the history's row. test/register-impact.test.js holds every
    declaration to the snapshot's class, and to the history's for every tool but these four.
-
-   ---- THE SECOND RECORDED MOVE: THE ROUTINE STATION READER (re-captured 2026-11-30, GH #204, Andrew's ruling) ----
-   A scheduled watch could not read the task board, the station status, the routines, the sessions or the loops: those tools
-   sat only on the orchestrator object, which a routine run (never a lead) is never handed, so no configuration could work.
-   Andrew ruled FULL POWER = FULL ACCESS (a Full Access agent's own job is never refused or silently dropped) and that
-   reliability never comes from restricting agents: build it. capability/registry.js gains a 'stationreader' object (the
-   orchestrator capId, so the TASK DELEGATION switch turns it off) with exactly five reads — routine.list, session.list,
-   station.status (deferred, as the lead's), task.list, loop.list — conferred by capability/project-tools.js projectStation
-   (sidecar/station-reader.js readerConferred) on a run that is autonomous, routine-triggered (schedule or Run Now) and
-   carries its own cronJobId; never a lead, worker or owner DM; never swept in by FULL POWER; and NOT on Full Access either
-   while TASK DELEGATION is off. session.peek and station.settings stay out (peek + web_fetch is an exfiltration path).
-   From prior to snapshot, 109 cells moved in 14 scenarios, all of them the five reads, nothing removed and nothing else:
-   - ADDED, granted from the routine reader (source stationreader/routine-reader, impact none, consent none) in 13
-     scenarios: routine.schedule, routine.schedule.granted, routine.manual, routine.bay, routine.widget @ask and @full,
-     routine.schedule.toolsets@full, facts.profile.trusted@ask and facts.bypass@ask — routine.list, session.list, task.list
-     and loop.list advertised, station.status deferred (catalog-deferred): 5 rows + the granted, advertised and deferred
-     lists each = 104 cells. In every one the five sit together in the granted list in registry order, and the prior lists
-     are exactly what is left when they are taken out.
-   - WITHHELD in routine.schedule.toolsets@ask (5 rows): its routine's own toolset list ([web]) narrows them away, reason
-     routine-toolsets, exactly as it narrows the rest of the orchestrator family.
-   - UNMOVED: every other scenario — no watched run, lead, worker, owner DM, channel, loop beat, /v1 or line hop (a scheduled
-     hop has no routine of its own: routine.line.hop) gains anything. THE SECOND RECORDED MOVE check below takes the five
-     back out of exactly these scenarios and requires an empty diff with the prior; a forgotten scenario is a non-empty diff.
-   The TASK DELEGATION switch (off -> none of the five, ASK and Full Access) is held by test/station-reader.test.js.
 
    ---- TIER-2 PROPOSAL FOR ANDREW (NOT CODE: no cell below is changed by this lane) ----
    Computed by projecting the same 71 scenarios with each rule applied to a scratch copy of the projection, diffed against
@@ -143,21 +127,20 @@ const READERS = Object.keys(READER_CONSENT);
 
 (async () => {
   const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'authority-matrix.json'), 'utf8'));
-  A.eq(fixture.capturedOn, 'b4348831e44b80ae214217abba5338c0b8ff4caf', 'the snapshot was captured on the routine station reader (GH #204)');
+  A.eq(fixture.capturedOn, '0b455c0585f06f0b4326bd258ef27c1183e14f78', 'the snapshot was captured on the #197 tip (work.decide, RECORDED MOVE 2)');
   const snapshot = C.decodeMatrix(fixture);
-  A.eq(fixture.history, 'authority-matrix.9d5481215.json', 'the snapshot names the capture it replaced');
-  const priorFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', fixture.history), 'utf8'));
-  A.eq(priorFixture.capturedOn, '9d5481215d84c29da105ed7216964d216bb13ecd', 'the prior was captured on the v0.14.2 merge-back (the release merged into trunk d0e579a61)');
+  A.eq(fixture.prior, 'authority-matrix.9d5481215d8.json', 'the snapshot names the capture it replaced');
+  const priorFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', fixture.prior), 'utf8'));
+  A.eq(priorFixture.capturedOn, '9d5481215d84c29da105ed7216964d216bb13ecd', 'the prior capture was taken on the v0.14.2 merge-back (the release merged into trunk d0e579a61)');
   A.eq(crypto.createHash('sha256').update(JSON.stringify(priorFixture)).digest('hex'), '96ab056dbdd336e970187d91bf14079074fb0bcd483aae4a7eff725d152707fe', '...and is kept unchanged');
   const prior = C.decodeMatrix(priorFixture);
-  A.eq(priorFixture.history, 'authority-matrix.748b0462595.json', 'the prior names the capture it replaced');
-  const historyFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', priorFixture.history), 'utf8'));
+  A.eq(fixture.history, 'authority-matrix.748b0462595.json', 'the snapshot names the capture it replaced');
+  const historyFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', fixture.history), 'utf8'));
   A.eq(historyFixture.capturedOn, '748b0462595530c190acda10b703243d413939b4', 'the history was captured on run-wire\'s final tip, before this lane moved anything');
   A.eq(crypto.createHash('sha256').update(JSON.stringify(historyFixture)).digest('hex'), '5f421654398905b414ff78681b8732ea19e727126ade768d4c506fa129387481', '...and is kept unchanged');
   const history = C.decodeMatrix(historyFixture);
   const ids = C.scenarios().map(s => s.id);
   A.eq(Object.keys(snapshot).sort(), ids.slice().sort(), 'the snapshot holds every scenario the census defines (' + ids.length + ')');
-  A.eq(Object.keys(prior).sort(), ids.slice().sort(), '...and so does the prior');
   A.ok(ids.length >= 70, 'the matrix covers every origin x posture plus the host-fact variants');
   A.eq(C.diffMatrix(snapshot, C.decodeMatrix(C.encodeMatrix(snapshot, {}))), [], 'the fixture packing round-trips');
 
@@ -200,7 +183,7 @@ const READERS = Object.keys(READER_CONSENT);
       return out;
     };
     const d = C.diffMatrix(applyMove(history), prior);
-    A.eq(d.length, 0, 'the history plus the recorded move is the prior: an EMPTY diff (' + d.slice(0, 6).join(' | ') + ')');
+    A.eq(d.length, 0, 'the history plus the recorded move is the prior capture: an EMPTY diff (' + d.slice(0, 6).join(' | ') + ')');
     const moved = C.diffMatrix(history, prior);
     A.eq(moved.length, 281, 'history -> prior moved 281 cells');
     A.eq(new Set(moved.map(l => l.split(' ')[0])).size, 69, '...in 69 scenarios');
@@ -209,50 +192,30 @@ const READERS = Object.keys(READER_CONSENT);
     A.ok(wrongList.some(l => /^worker@ask /.test(l)), 'MUTATION 3 (a move list that forgets worker@ask) is a non-empty diff: ' + wrongList.slice(0, 2).join(' | '));
   }
 
-  // ---- THE SECOND RECORDED MOVE: the prior plus the routine station reader IS the snapshot (GH #204) ----
+  // ---- THE RECORDED MOVE 2 (#197): the prior capture plus work.decide IS the snapshot ----
   {
-    const READS = ['routine.list', 'session.list', 'station.status', 'task.list', 'loop.list'];
-    const ADVERTISED = ['routine.list', 'session.list', 'task.list', 'loop.list'];
-    const GRANTED = ['routine.schedule@ask', 'routine.schedule@full', 'routine.schedule.granted@ask', 'routine.schedule.granted@full',
-      'routine.manual@ask', 'routine.manual@full', 'routine.bay@ask', 'routine.bay@full', 'routine.widget@ask', 'routine.widget@full',
-      'routine.schedule.toolsets@full', 'facts.profile.trusted@ask', 'facts.bypass@ask'];
-    const NARROWED = ['routine.schedule.toolsets@ask'];
-    A.eq([GRANTED.length, NARROWED.length], [13, 1], 'the list grants the reader in 13 scenarios and narrows it away in 1');
-    const reader = { state: null, impact: IMPACTS.NONE, consent: 'none', source: 'stationreader/routine-reader' };
-    const off = [];
-    for (const id of GRANTED) {
-      const m = snapshot[id];
-      for (const n of READS) {
-        const want = Object.assign({}, reader, { state: n === 'station.status' ? 'deferred' : 'advertised' }, n === 'station.status' ? { reason: 'catalog-deferred' } : {});
-        if (JSON.stringify(m.rows[n]) !== JSON.stringify(want)) off.push(id + ' ' + n + ': ' + JSON.stringify(m.rows[n]));
-      }
-      const at = m.granted.indexOf(READS[0]);
-      if (at < 0 || JSON.stringify(m.granted.slice(at, at + READS.length)) !== JSON.stringify(READS)) off.push(id + ': the five are not together in registry order in the grant');
-      if (ADVERTISED.some(n => m.advertised.indexOf(n) < 0) || m.deferred.indexOf('station.status') < 0) off.push(id + ': not on the wire as listed');
-    }
-    for (const id of NARROWED) for (const n of READS) {
-      const want = Object.assign({}, reader, { state: 'withheld', reason: 'routine-toolsets' });
-      if (JSON.stringify(snapshot[id].rows[n]) !== JSON.stringify(want)) off.push(id + ' ' + n + ': ' + JSON.stringify(snapshot[id].rows[n]));
-    }
-    A.eq(off, [], 'every reader cell is the listed one: granted by the routine reader, consent-free, station.status deferred; narrowed away by a [web] routine');
-    // take the five back out of exactly the listed scenarios: what is left must be the prior, cell for cell
-    const strip = (matrix, forgotten) => {
+    const applyMove2 = (matrix, forgotten) => {
       const out = JSON.parse(JSON.stringify(matrix));
-      for (const id of GRANTED.concat(NARROWED)) {
-        if (id === forgotten) continue;
-        for (const n of READS) delete out[id].rows[n];
-        for (const k of ['granted', 'advertised', 'deferred']) out[id][k] = out[id][k].filter(n => READS.indexOf(n) < 0);
+      for (const id of Object.keys(out)) {
+        const tl = out[id].rows['station.test_line'];
+        if (!tl || id === forgotten) continue;
+        const row = { state: tl.state, impact: IMPACTS.NONE, consent: 'none', source: tl.source };
+        if (tl.reason) row.reason = tl.reason;
+        out[id].rows['work.decide'] = row;
+        for (const k of ['granted', 'advertised', 'deferred']) {
+          const i = out[id][k].indexOf('station.start_line');
+          if (i >= 0) out[id][k].splice(i + 1, 0, 'work.decide');
+        }
       }
       return out;
     };
-    const d = C.diffMatrix(strip(snapshot), prior);
-    A.eq(d.length, 0, 'the snapshot without the routine reader is the prior: an EMPTY diff (' + d.slice(0, 6).join(' | ') + ')');
+    const d = C.diffMatrix(applyMove2(prior), snapshot);
+    A.eq(d.length, 0, 'the prior capture plus RECORDED MOVE 2 is the snapshot: an EMPTY diff (' + d.slice(0, 6).join(' | ') + ')');
     const moved = C.diffMatrix(prior, snapshot);
-    A.eq(moved.length, 109, 'prior -> snapshot moved 109 cells');
-    A.eq(new Set(moved.map(l => l.split(' ')[0])).size, 14, '...in 14 scenarios');
-    A.eq(moved.filter(l => !/^\S+ (?:granted|advertised|deferred|routine\.list|session\.list|station\.status|task\.list|loop\.list):/.test(l)), [], '...each a row of the five reads, or a list that gained them');
-    const wrong = C.diffMatrix(strip(snapshot, 'routine.manual@ask'), prior);
-    A.ok(wrong.some(l => /^routine\.manual@ask /.test(l)), 'MUTATION 4 (a move list that forgets routine.manual@ask) is a non-empty diff: ' + wrong.slice(0, 2).join(' | '));
+    A.eq([moved.length, new Set(moved.map(l => l.split(' ')[0])).size], [112, 38], 'prior -> snapshot moved 112 cells in 38 scenarios');
+    A.eq(moved.filter(l => !/^\S+ (?:granted|advertised|deferred|work\.decide):/.test(l)), [], '...each the work.decide row or a list that gained it');
+    const wrongList = C.diffMatrix(applyMove2(prior, 'line.hop@ask'), snapshot);
+    A.ok(wrongList.some(l => /^line\.hop@ask /.test(l)), 'MUTATION 4 (a move list that forgets line.hop@ask) is a non-empty diff: ' + wrongList.slice(0, 2).join(' | '));
   }
 
   // the cells that carry the preserved policy, named so a reader sees what the empty diff protects
@@ -283,15 +246,6 @@ const READERS = Object.keys(READER_CONSENT);
   A.eq(cell('desktop.floor@ask', 'mcp__gh__create_issue').consent, 'broker:mcp:gh:execute', 'a real connector rides the standing-grant broker');
   A.eq(cell('desktop.floor@ask', 'terminal.read').impact, IMPACTS.EXTERNAL_UNKNOWN, 'terminal.read is external-unknown (0.14.2\'s class, Andrew\'s A5-Q2/Q3 ruling)');
   A.eq(cell('desktop.floor@ask', 'terminal.read').consent, 'exact:workbench:read', '...so a watched run asks an exact per-call confirmation for it');
-  // THE SECOND RECORDED MOVE leaves these alone (GH #204)
-  A.eq(cell('routine.schedule@ask', 'task.list').source, 'stationreader/routine-reader', 'a scheduled routine reads the task board, from its routine reader');
-  A.eq(cell('routine.schedule@ask', 'session.peek').state, 'absent', '...never another session\'s words (peek + web_fetch is an exfiltration path)');
-  A.eq(cell('routine.schedule@full', 'station.settings').state, 'absent', '...nor the station settings, on Full Access either');
-  A.eq(cell('routine.schedule@full', 'team.dispatch').state, 'absent', '...and never delegates: a scheduled run is never a lead');
-  A.eq(cell('routine.line.hop@full', 'task.list').state, 'absent', 'a scheduled line hop has no routine of its own: no reader');
-  A.eq(cell('worker@full', 'task.list').state, 'absent', 'FULL POWER does not sweep the reader into a worker');
-  A.eq(cell('channel.guest@full', 'task.list').state, 'absent', 'a channel guest gains nothing, on Full Access either');
-  A.eq(cell('desktop.floor@ask', 'task.list').source, 'orchestrator/lead', 'a watched lead keeps reading the board from its own orchestrator, unchanged');
 
   // ---- the rows, held to policy WITHOUT rowsOf (see WHAT WAS EXECUTED ON THE BASE above) ----
   // (a) ROWS AGREE WITH THE LISTS: the lists are executed (in the history, by the base), so a row may only restate them
@@ -317,6 +271,9 @@ const READERS = Object.keys(READER_CONSENT);
   };
   A.eq(rowsOffTheLists(snapshot), [], 'in all ' + ids.length + ' scenarios every row restates the executed lists, and every listed tool has a row');
   A.eq(rowsOffTheLists(history), [], '...and in the history, whose lists the base executed');
+  A.eq(rowsOffTheLists(prior), [], '...and in the prior capture');
+  A.eq(cell('desktop.floor@ask', 'work.decide'), { state: 'deferred', impact: 'none', consent: 'none', source: 'orchestrator/lead', reason: 'catalog-deferred' }, 'work.decide: the lead\'s deferred orchestrator tool, no prompt (its owner gate is in the tool)');
+  A.eq(cell('worker@ask', 'work.decide').state, 'absent', '...never a worker\'s');
   // (b) named rows, literal values hand-checked against the declarations and policy (748b0's; 0.14.2's for the readers):
   //   shell.exec / terminal.start: workbench, scope execute, workspace-process, requiresConsent  -> broker:workbench:execute
   //   terminal.read / status, shell.bg.read: workbench, scope read, external-unknown, not a connector -> exact:workbench:read

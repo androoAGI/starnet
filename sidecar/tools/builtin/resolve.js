@@ -506,7 +506,8 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
             + 'Free Resolve: File > Import > Timeline… and pick that file (media links by absolute path). '
             + 'Resolve Studio: resolve_control action=import_timeline path=' + rel + '.'
             + (notes.length ? '\nNotes: ' + notes.join('; ') : ''),
-          summary: 'fcpxml → ' + rel
+          summary: 'fcpxml → ' + rel,
+          produced: [{ kind: 'file', path: abs }]   // the run's artifact ledger carries it (a hand-off delivers it)
         };
       }
     };

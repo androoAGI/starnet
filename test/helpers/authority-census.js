@@ -69,6 +69,9 @@ const FACTORIES = [
   ['makeVerifyTool', r => req(r, 'sidecar/tools/builtin/verify.js').makeVerifyTool({ spawn: noop, fs, pathMod: path, root: 'census-root' })],
   ['makeComputerTools', r => req(r, 'sidecar/tools/builtin/computer.js').makeComputerTools({ allowPhysicalInput: false })],
   ['makeOrchestrationTools', r => req(r, 'sidecar/tools/builtin/orchestration.js').makeOrchestrationTools({ runOnce: noop, roster: () => ({}) })],
+  // GitHub #197 (recorded move 2): a tree from before it has no work-decide.js, and registers nothing here
+  ['makeWorkDecideTools', r => fs.existsSync(path.join(r, 'sidecar/tools/builtin/work-decide.js'))
+    ? req(r, 'sidecar/tools/builtin/work-decide.js').makeWorkDecideTools({ listJobs: () => [], getJob: () => null, resume: noop }) : { register: noop }],
   ['makeStationTools', r => req(r, 'sidecar/tools/builtin/station.js').makeStationTools({ station: {}, now: clock.now })],
   ['makeStationControlTools', r => req(r, 'sidecar/tools/builtin/station-control.js').makeStationControlTools({ station: {}, route: noop, surface: 'interactive' })],
   ['makeRoutineTools', r => req(r, 'sidecar/tools/builtin/routines.js').makeRoutineTools({ roster: () => ({}) })],

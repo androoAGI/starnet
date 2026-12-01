@@ -296,6 +296,28 @@ async function run() {
     A.eq(saves[0], { chatId: '777', rec: { agentId: 'researcher', channel: 'telegram', streamId: 'channel_telegram_777' } }, 'unbound chat records the resolved agent (and its canonical stream, from the first message)');
   }
 
+  // ---- J3b. AN EXPLICIT /talk IS ADDRESSED WORK (GitHub #197): the floor's INBOX never takes a chat the owner pointed at an agent ----
+  {
+    const runs = [];
+    const runOnce = async (o) => { runs.push(o.agentId); o.emit('agent.run.start', { agentId: o.agentId, runId: o.runId, trigger: 'event', model: o.model }); o.emit('agent.token', { agentId: o.agentId, runId: o.runId, delta: 'ok' }); o.emit('agent.run.end', { agentId: o.agentId, runId: o.runId, reason: 'done', turns: 1, usd: 0 }); };
+    const roster = [{ agentId: 'lead', name: 'Lead', model: 'm' }, { agentId: 'drafter', name: 'Drafter', model: 'm' }];
+    const mk = (store, rosterList) => makeChannelHub({ runOnce, store, send: () => Promise.resolve({ ok: true }), secrets: () => ({ key: 'k', model: 'm' }),
+      classify: () => true, newId: idGen(), roster: () => rosterList, resolveAgent: () => ({ agentId: 'drafter', dockId: 'p2' }) });   // the line's INBOX takes every message
+    const cases = [
+      [{ agentId: 'lead', talkedTo: 'lead', channel: 'telegram' }, roster, 'lead', 'a chat the owner /talk-ed to the off-floor lead reaches the lead, not the line'],
+      [{ agentId: 'lead', channel: 'telegram' }, roster, 'drafter', 'a binding the hub saved by itself (no mark) still rides the line\'s INBOX, as before'],
+      [{ agentId: 'lead', talkedTo: 'scout', channel: 'telegram' }, roster, 'drafter', 'a mark naming another agent (the chat was rebound since) is not honoured'],
+      [{ agentId: 'lead', talkedTo: 'lead', channel: 'telegram' }, [roster[1]], 'drafter', 'a /talk-ed agent that left the roster does not hold the chat'],
+      [{ agentId: 'drafter', talkedTo: 'drafter', channel: 'telegram' }, roster, 'drafter', 'a /talk-ed agent the floor routes to anyway is unchanged']
+    ];
+    for (const [rec, rosterList, want, what] of cases) {
+      const store = fakeStore(); store.recs.set('555', rec);
+      runs.length = 0;
+      await mk(store, rosterList).onInbound(dm('approve job-0123456789ab'));
+      A.eq(runs, [want], what);
+    }
+  }
+
   /* ---- J4. WORK BELONGS TO A LINE (Andrew's ruling, 2026-08-07) ----
      "each conveyor system built has a purpose and a different workflow — the conveyor system should
      visually run ONLY when the specific workflow is running."

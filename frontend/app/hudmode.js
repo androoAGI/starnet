@@ -14,11 +14,23 @@
      · WORKING cards are the runs GET /api/state/snapshot lists as live (the authority the world
        reconciles against), enriched by the real agent.run.* / agent.tool_call events on U.bus (the step
        a run is on). A run the snapshot stops listing is gone, whatever the last event said.
-     · NEEDS YOUR OK is the snapshot showing a permission prompt pending on that run.
+     · NEEDS YOUR OK is the snapshot showing a permission prompt pending on that run. Its card says what the ask wants in
+       the station's own words (Chat.consentPhrase, from the prompt this page holds) and counts down to the snapshot's
+       deadlineAt — the harness's own fail-closed timer, never a default. An answer (permission.response, from any
+       surface) stops the asking at once; an ask the harness let run out (expired:true) leaves "No answer in time —
+       denied" on that work's card, where it used to read "Working" again as though nothing had happened.
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
        GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
      · a failing poll says so; before the first answer lands the feed claims nothing.
-   Everything is event/interval driven; the HUD adds no animation loop of its own. */
+   Everything is event/interval driven; the HUD adds no animation loop of its own.
+
+   THE HUD WEARS THE STATION'S OWN LOOK (Andrew 2026-11-28: "outdated and doesnt fit with the new style … quite annoying to
+   navigate"). Its classes (hud-mode, hud-view-*, hud-folded, hud-asking) live on <html>, never on <body>: the station's look
+   sheets (vector.css, pipglass.css, crew-glass.css, cabinet-clean.css) gate every rule on body:not(.hud-mode), so a class on
+   <html> leaves them all reaching the HUD, and COMMS in the HUD is the station's COMMS. The phone layout (phone.css) is the one
+   sheet that must never reach it: it gates on html:not(.hud-mode). One key bar names the HUD's three places — AGENT CAM ·
+   ACTIVITY · CHAT, the lit key is where you are — in the same spot in every panel view, under the head that holds PIN and
+   STATION. */
 'use strict';
 
 (function (root, factory) {
@@ -32,6 +44,7 @@
   const POLL_MS = 4000;                    // live cadence while the HUD is up (local sidecar, tiny JSON)
   const HISTORY_MS = 12000;                // finished-work cadence (run history + worker ledger)
   const START_GRACE_MS = 8000;             // an event-only run the snapshot has not caught up with yet
+  const SETTLED_KEEP_MS = 60000;           // an answered ask is remembered this long against a poll that left before the answer
   const RECENT_MAX = 12;                   // finishes this page saw (one per run)
   const RECENT_TTL_MS = 15 * 60 * 1000;    // a finish older than this is history, not "recent"
   const LIVE_MAX = 5;                      // (summary model) live rows before "+N MORE"
@@ -42,7 +55,9 @@
   /* ---------------- pure feed model (unit-tested in test/hudmode.test.js) ---------------- */
 
   function createFeed() {
-    return { runs: new Map(), recent: [], prompts: new Set(), queues: new Map(), snapAt: 0, snapOk: null };
+    // asks: promptId -> the open ask (snapshot); expired: runId -> the ask the harness let run out (this page saw it happen);
+    // settled: promptId -> when this page heard it answered
+    return { runs: new Map(), recent: [], prompts: new Set(), asks: new Map(), expired: new Map(), settled: new Map(), queues: new Map(), snapAt: 0, snapOk: null };
   }
 
   function touchRun(feed, p, now) {
@@ -125,8 +140,9 @@
 
   /* The snapshot is the authority on WHAT is running. Event-only runs survive a short grace (the
      snapshot may simply be older than the run.start that arrived a moment ago); anything else the
-     snapshot does not list is dropped. */
-  function applySnapshot(feed, snap, now) {
+     snapshot does not list is dropped. `wordsOf(promptRow)` (optional) names what an open ask wants; `sentAt` (optional) is
+     when this snapshot was asked for. */
+  function applySnapshot(feed, snap, now, wordsOf, sentAt) {
     if (!snap || !Array.isArray(snap.runs)) return false;
     const live = new Set();
     for (const s of snap.runs) {
@@ -149,7 +165,36 @@
       if (live.has(id)) continue;
       if (r.confirmed || now - r.seenAt > START_GRACE_MS) feed.runs.delete(id);
     }
-    feed.prompts = new Set((Array.isArray(snap.prompts) ? snap.prompts : []).map(p => p && String(p.runId)).filter(Boolean));
+    // A delegated worker's approval is filed under its LEAD's run (runId) and names the worker's own run (workerRunId): both
+    // wait on the Commander, so the worker's card and its widget row read NEEDS YOUR OK, never "Working" (seen 11-28: two
+    // crew held on a file write read "Working" in the HUD while COMMS said "2 need you")
+    feed.prompts = new Set();
+    const asks = new Map(), serverAt = Number(snap.ts);
+    // an ask answered AFTER this snapshot was asked for (a poll in flight across the Commander's click) is not put back on its
+    // word; a snapshot asked for after the answer that still lists it is the harness still waiting, and shows it again
+    if (!feed.settled) feed.settled = new Map();
+    for (const [id, at] of feed.settled) if (now - at > SETTLED_KEEP_MS) feed.settled.delete(id);
+    for (const p of (Array.isArray(snap.prompts) ? snap.prompts : [])) {
+      if (!p) continue;
+      if (p.promptId && isFinite(sentAt) && feed.settled.get(String(p.promptId)) >= sentAt) continue;
+      if (p.runId) feed.prompts.add(String(p.runId));
+      if (p.workerRunId) feed.prompts.add(String(p.workerRunId));
+      if (!p.promptId) continue;
+      const id = String(p.promptId), had = feed.asks.get(id);
+      // the time left is the harness's own deadline against the snapshot's own clock (deadlineAt − ts), counted down from
+      // the moment this snapshot landed: a page clock that disagrees with the station's never moves it. No deadlineAt (an
+      // older station): no countdown at all
+      const left = isFinite(Number(p.deadlineAt)) && isFinite(serverAt) && serverAt > 0 ? Math.max(0, Number(p.deadlineAt) - serverAt) : null;
+      // what it wants, in the station's words while this page holds the prompt; kept from the last poll that had them, so
+      // an ask that runs out can still be named after the conversation lets it go
+      let words = '';
+      try { words = typeof wordsOf === 'function' ? String(wordsOf(p) || '') : ''; } catch (_) {}
+      asks.set(id, {
+        promptId: id, runId: String(p.runId || ''), workerRunId: String(p.workerRunId || ''), agentId: String(p.agentId || ''),
+        question: p.tool === 'brief.ask', words: words || (had && had.words) || '', leftMs: left, leftAt: now
+      });
+    }
+    feed.asks = asks;
     feed.queues = new Map();
     for (const q of (Array.isArray(snap.queues) ? snap.queues : [])) {
       if (q && q.agentId && (q.depth | 0) > 0) feed.queues.set(String(q.agentId), q.depth | 0);
@@ -160,6 +205,70 @@
   }
 
   function snapshotFailed(feed) { feed.snapOk = false; }
+
+  /* An ask settled (permission.response on U.bus: the Commander's answer here or on another surface — the phone, Telegram,
+     voice — a stop, or the harness's own expiry). Its card stops asking at once, not at the next poll: an answered ask kept
+     "Denied in 0:40 if you don't answer" for up to a poll (seen in review 11-28; the crew cards and the desk screen already
+     close an ask on any response). Only one the harness let RUN OUT leaves a note (expired:true: the fail-closed timer denied
+     it, consentwait.js — the page never sends that word itself): its run and worker cards say so for as long as they show,
+     where they used to go back to "Working" as though nothing was asked. Any other answer leaves nothing behind: the
+     Commander gave it. */
+  function onAskSettled(feed, p, now) {
+    if (!p || !p.promptId) return false;
+    const a = feed.asks.get(String(p.promptId));
+    if (!a) return false;
+    feed.asks.delete(a.promptId);
+    if (!feed.settled) feed.settled = new Map();
+    feed.settled.set(a.promptId, now);
+    // the note rides the asker's own work: a background worker's card (its run), else the run that asked (a foreground
+    // worker's ask is filed under its lead, and names it)
+    if (p.expired === true) feed.expired.set(a.workerRunId || a.runId, { words: a.words, question: a.question, agentId: a.agentId, at: now });
+    for (const id of [a.runId, a.workerRunId]) {
+      if (id && !Array.from(feed.asks.values()).some(x => x.runId === id || x.workerRunId === id)) feed.prompts.delete(id);
+    }
+    for (const [id, n] of feed.expired) if (now - n.at > FINISHED_WINDOW_MS) feed.expired.delete(id);
+    return true;
+  }
+
+  /* What an ask wants, cut to a glance: the station's phrase without its closing aside (the card keys' notes —
+     "(you type your password in that window…)", "(reads; "Always"… trusts it for later)" — are about keys the HUD has not
+     got), at most ASK_WORDS_MAX characters, cut at a word. */
+  const ASK_WORDS_MAX = 140;
+  function askGlance(phrase) {
+    let s = String(phrase || '').replace(/\s+/g, ' ').trim().replace(/\s*\([^()]*\)\s*$/, '').trim();
+    if (s.length > ASK_WORDS_MAX) s = s.slice(0, ASK_WORDS_MAX).replace(/\s+\S*$/, '') + '…';
+    return s;
+  }
+
+  /* The card's ask line: what its open ask wants and how long the harness gives it (the countdown names what the harness
+     does when nobody answers: an approval fail-closes to a denial — the call never runs; an in-turn question ends the turn
+     with the question kept in the conversation, taskbrief-tools.js's durable end-run question), or that one ran out.
+     Another agent's ask on this card (a worker's, under its lead) is named. null when the card holds neither. A finished
+     card (`ended`) only keeps the note: an ask still open under a lead whose turn is over is its worker's card's to show. */
+  function askLineOf(feed, runId, cardAgentId, agentName, t, ended) {
+    if (!runId) return null;
+    // a sentence ends once: a phrase that already closes (a question mark, a cut "…") keeps its own mark
+    const close = (s, mark) => { s = String(s).replace(/[.\s]+$/, ''); return /[…?!]$/.test(s) ? s : s + mark; };
+    const other = id => (id && id !== cardAgentId ? String(agentName(id) || '') : '');
+    const open = ended ? [] : Array.from(feed.asks.values()).filter(a => a.runId === runId || a.workerRunId === runId);
+    if (open.length) {
+      const left = a => (a.leftMs == null ? Infinity : a.leftMs - (t - a.leftAt));
+      const a = open.slice().sort((x, y) => left(x) - left(y))[0], ms = left(a), more = open.length - 1;
+      const who = other(a.agentId), what = a.words ? askGlance(a.words) : '';
+      const head = a.question
+        ? (who ? who + ' asks you' : 'Asks you') + (what ? ': ' + close(what, '.') : ' a question.')
+        : (who ? who + ' wants' : 'Wants') + (what ? ' to ' + close(what, '.') : ' your OK.');
+      const clock = ms === Infinity ? '' : fmtClock(Math.max(0, ms));
+      const tail = !clock ? '' : a.question ? ' If you don’t answer in ' + clock + ', it ends its turn and leaves the question in the conversation.' : ' Denied in ' + clock + ' if you don’t answer.';
+      return { text: head + (more ? ' (+' + more + ' more)' : '') + tail, tone: 'ask' };
+    }
+    const n = feed.expired.get(runId);
+    if (!n) return null;
+    const who = other(n.agentId);
+    const text = n.question ? 'No answer in time — ' + (who || 'it') + ' ended its turn and left the question in the conversation.'
+      : 'No answer in time — ' + (who ? who + '’s ask was denied' : 'denied') + (n.words ? ': ' + close(askGlance(n.words), '.') : '.');
+    return { text, tone: 'expired' };
+  }
 
   /** mcp__github__create_issue → GITHUB::CREATE.ISSUE, web_search → WEB.SEARCH (the CAM-HUD spelling). */
   function toolLabel(name) {
@@ -186,7 +295,9 @@
     if (s < 45) return 'just now';
     const m = Math.round(s / 60);
     if (m < 60) return m + 'm ago';
-    return Math.round(m / 60) + 'h ago';
+    // an open question stays until it is answered, so an age can run to days: "3d ago", never "504h ago" (11-29)
+    const h = Math.round(m / 60);
+    return h < 48 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
   }
 
   // run.end reasons in the HUD's words. 'clarifying' is the agent asking the Commander a question:
@@ -266,6 +377,20 @@
     cut_short: ['unfinished', 'The reply was cut short'], interrupted: ['interrupted', 'Interrupted when the station stopped'],
     blocked: ['unfinished', 'Held by a reviewer']
   };
+  /* A QUESTION STILL OPEN (11-29). A run that ended by asking you a question needs you only while the station's own record
+     holds that question unanswered: a clarifying task brief in its conversation (GET /api/task-briefs?status=clarifying, the
+     record COMMS restores an open question card from) with a question asked while it ran and no answer yet. Answered since,
+     cancelled, or a record this page could not read (null): it asked you, and that is history — the question's own gold word
+     and lamp (the outcome family: a question never wears a stop's look), without the frame of work that waits on you, sorted
+     with finished work and never counted (seen 11-29: "5 NEED YOU" over two questions their conversations had already
+     answered). A delegated worker that asked is not judged here: NEEDS YOU keeps it as a Questions row in its lead's
+     conversation until you dismiss it, and the HUD says the same. */
+  const ASKED_BEFORE = ['asked', 'Asked you a question'];
+  function questionOpen(briefs, streamId, from, to) {
+    if (!Array.isArray(briefs) || !streamId) return false;
+    return briefs.some(b => b && b.status === 'clarifying' && b.streamId === streamId
+      && arr(b.questions).some(q => q && !q.answer && Number(q.askedAt) >= from && Number(q.askedAt) <= to));
+  }
   // a finished run's OUTCOME (RunOutcome.ofRow) -> its FINISH card
   const FINISH_OF = {
     succeeded: 'done', asked: 'clarifying', stopped: 'cancelled', failed: 'error', out_of_budget: 'budget', step_limit: 'max_iters',
@@ -325,22 +450,32 @@
     return 'Stop requested.';
   }
 
+  /* A QUESTION READS AS WORDS (11-29). brief_ask ends its run on the line 'TASK_QUESTION: <question> || <options, or
+     [free text]>' and a preference fork on 'FORK: …' (fork.js): machine lines that COMMS turns into a question card. The HUD
+     draws no such card, so a card's text reads them the way a group reply does: the question as a line of prose, its
+     options as a short list under it (Fork.readable; byte-identical when the text holds no marker). */
+  function readableText(v) {
+    const s = String(v == null ? '' : v);
+    return (typeof Fork !== 'undefined' && Fork && typeof Fork.readable === 'function') ? Fork.readable(s) : s;
+  }
+
   /** What a run said: the assistant rows its own conversation tagged with that run (the transcript COMMS
-      renders), joined. '' when this page holds no such rows. */
+      renders), joined, its question lines read as words. '' when this page holds no such rows. */
   function replyOfRun(runId, streamId, streams) {
     for (const s of arr(streams)) {
       if (!s || !(s.id === streamId || arr(s.runIds).includes(runId))) continue;
       // a folded direction streams back as a '[steering] …' line inside the reply text (COMMS draws it as its own
       // note row): it is the Commander's words, never the agent's result
-      const said = arr(s.history).filter(h => h && h.role === 'assistant' && h.sourceRunId === runId && !h.error)
-        .map(h => textOf(h.content).replace(/(^|\n)\[steering\] [^\n]*/g, '$1')).join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+      const said = readableText(arr(s.history).filter(h => h && h.role === 'assistant' && h.sourceRunId === runId && !h.error)
+        .map(h => textOf(h.content).replace(/(^|\n)\[steering\] [^\n]*/g, '$1')).join('\n\n')).replace(/\n{3,}/g, '\n\n').trim();
       if (said) return said.length > 2000 ? said.slice(0, 1999) + '…' : said;
     }
     return '';
   }
 
   /** The feed. input = { feed, workers (GET /api/subagents records), finished (GET /api/runs rows),
-      agents (roster), streams (Workstreams), now }. Returns cards in the order a glance needs them:
+      briefs (GET /api/task-briefs?status=clarifying briefs; null = unread), agents (roster), streams (Workstreams), now }.
+      Returns cards in the order a glance needs them:
       needs your OK, then working (oldest first), then finished (newest first). A run appears once:
       a delegated worker's run is its worker card, a live run is never also a finished one. */
   function workItems(input) {
@@ -348,24 +483,32 @@
     const t = isFinite(i.now) ? i.now : Date.now();
     const feed = i.feed || createFeed();
     const agents = arr(i.agents), streams = arr(i.streams), workers = arr(i.workers), finished = arr(i.finished);
+    const briefs = Array.isArray(i.briefs) ? i.briefs : null;
     const who = id => {
       const a = agents.find(x => x && x.id === id);
       return { name: String((a && (a.name || a.id)) || (id ? String(id).slice(0, 10) : 'AGENT')).toUpperCase(), color: (a && a.color) || '' };
     };
     const workerRuns = new Set(workers.map(w => w && w.runId).filter(Boolean));
     const seen = new Set();
+    const liveIn = new Set();   // conversations a live run of the Commander's work is in (the record's own card waits for it to end)
     const out = [];
+    const nameOf = id => who(id).name;
+    // a run whose open asks are all questions (brief.ask) is asking a question, not for an OK
+    const questionOnly = id => { const on = Array.from((feed.asks || new Map()).values()).filter(a => a.runId === id || a.workerRunId === id); return on.length > 0 && on.every(a => a.question); };
+    const askStatus = id => (questionOnly(id) ? 'Asks you a question' : 'Needs your OK');
 
     for (const r of feed.runs.values()) {
       // the harness's own self-talk (a post-reply pass, a reflection) is real but it is not the Commander's work
       if (!r || r.internal || workerRuns.has(r.runId) || r.source === 'subagent') continue;
       const asking = feed.prompts.has(r.runId);
       const found = taskOfRun(r.runId, streams, r.streamId);
+      for (const sid of [r.streamId, found.streamId]) if (sid) liveIn.add(String(sid));
       const w = who(r.agentId);
       out.push({
-        key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color,
+        key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color, running: true,
         state: asking ? 'ask' : 'live',
-        status: asking ? 'Needs your OK' : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
+        status: asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
+        asked: askLineOf(feed, r.runId, r.agentId, nameOf, t),
         time: r.startedAt ? fmtElapsed(t - r.startedAt) : '', sortAt: r.startedAt || t,
         task: found.task || TRIGGER_WORDS[r.trigger] || SOURCE_WORDS[r.source] || 'Working on a task',
         result: '', tools: [], outputs: [], directions: [],
@@ -387,13 +530,14 @@
       const w = who(wk.agentId);
       out.push({
         key: 'worker:' + wk.id, kind: 'worker', workerId: wk.id, generation: wk.generation, runId: wk.runId || '',
-        agentId: wk.agentId, name: w.name, color: w.color,
+        agentId: wk.agentId, name: w.name, color: w.color, running,
         state: running ? (asking ? 'ask' : 'live') : end[0],
-        status: running ? (asking ? 'Needs your OK' : wk.working ? 'Working' : 'Starting') : end[1],
+        status: running ? (asking ? askStatus(wk.runId) : wk.working ? 'Working' : 'Starting') : end[1],
+        asked: wk.runId ? askLineOf(feed, String(wk.runId), wk.agentId, nameOf, t, !running) : null,
         time: running ? (wk.startedAt ? fmtElapsed(t - wk.startedAt) : '') : (endAt ? fmtAgo(t - endAt) : ''),
         sortAt: running ? (wk.startedAt || t) : endAt,
         task: oneLine(wk.prompt, 200) || 'Delegated work',
-        result: String(wk.result || ''), tools: [], outputs: artifactNames(wk.artifacts),
+        result: readableText(wk.result || ''), tools: [], outputs: artifactNames(wk.artifacts),
         directions: arr(wk.steerHistory).map(s => (s && s.status === 'applied' ? 'Direction applied: ' : 'Direction queued: ') + ((s && s.text) || '')),
         canSteer: running && !!wk.canInterrupt, canStop: running && !!wk.canInterrupt,
         streamId: wk.streamId || wk.parentStreamId || ''
@@ -404,33 +548,67 @@
     let shown = 0;
     const rows = finished.slice().sort((a, b) => ((b && (b.endedAt || b.ts)) || 0) - ((a && (a.endedAt || a.ts)) || 0));
     for (const row of rows) {
-      if (shown >= FINISHED_MAX) break;
       if (!row || !row.runId || row.internal || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
       const endAt = row.endedAt || row.ts || 0;
-      if (!endAt || t - endAt > FINISHED_WINDOW_MS) continue;
+      if (!endAt) continue;
       // (typed-outcomes) keyed on the row's OUTCOME: a provider-cut 'done' reads cut short, and a reason this deck has no words for (or none at
       // all) is never "Completed". Review 9.1: the outcome, never the bare reason — an end-only refusal (reason 'error', stamped 'refused') read
       // the red "Needs attention" (RunOutcome.reasonOf keeps any reason but 'done')
-      const f = row.clarifying ? FINISH.clarifying : (FINISH[typeof RunOutcome !== 'undefined' ? FINISH_OF[RunOutcome.ofRow(row).outcome] : String(row.reason || 'error')] || FINISH.error);
+      let f = row.clarifying ? FINISH.clarifying : (FINISH[typeof RunOutcome !== 'undefined' ? FINISH_OF[RunOutcome.ofRow(row).outcome] : String(row.reason || 'error')] || FINISH.error);
+      const open = f === FINISH.clarifying && questionOpen(briefs, row.streamId, Number(row.startedAt) || endAt, endAt);
+      if (f === FINISH.clarifying && !open) f = ASKED_BEFORE;
+      // AN OPEN QUESTION STAYS UNTIL IT IS ANSWERED (11-29): finished work is the ten newest finishes of the last 12 hours, but a
+      // question the record holds open is never aged out or capped away with it (the cap ran before the ranking, so an open
+      // question older than the ten newest finishes fell off and the header read ALL QUIET over it)
+      if (!open && (shown >= FINISHED_MAX || t - endAt > FINISHED_WINDOW_MS)) continue;
       const w = who(row.agentId);
       out.push({
-        key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color,
+        key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color, running: false,
         state: f[0], status: f[1], time: fmtAgo(t - endAt), sortAt: endAt,
+        asked: askLineOf(feed, String(row.runId), row.agentId, nameOf, t, true),
         task: oneLine(row.title || row.deliveryPrompt || row.sessionTitle, 200) || 'Task',
-        result: String(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
+        result: readableText(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
         tools: uniq(arr(row.toolTrace).map(x => x && x.name && toolLabel(x.name)).filter(Boolean)),
         outputs: artifactNames(row.artifacts), directions: [],
         canSteer: false, canStop: false, streamId: row.streamId || ''
       });
       seen.add(row.runId);
-      shown++;
+      if (!open) shown++;
     }
 
-    const rank = s => (s === 'ask' ? 0 : s === 'live' ? 1 : 2);
+    /* An open question whose run this page did not read (the HUD reads the 40 newest runs) is drawn from the record itself:
+       who asked, about what, the first question still open (the one the conversation asks next) with its options as a short
+       list, since when, and its conversation. One card per conversation: never beside a run card that already holds its
+       question open, nor while a run is live there (a question asked right now is that run's card). Only in a conversation
+       this page holds and lists, so OPEN CONVERSATION lands on it; a record this page could not read draws nothing. */
+    if (briefs) {
+      const held = new Set(streams.map(s => s && s.id).filter(Boolean));
+      const asking = new Set(out.filter(x => x.kind === 'done' && x.state === FINISH.clarifying[0]).map(x => x.streamId));
+      for (const b of briefs) {
+        if (!b || b.status !== 'clarifying' || !b.streamId || !held.has(b.streamId) || asking.has(b.streamId) || liveIn.has(b.streamId)) continue;
+        const q = arr(b.questions).find(x => x && !x.answer);
+        const text = q ? String(q.text || '').trim() : '';
+        if (!text) continue;
+        const at = Number(q.askedAt) || 0, w = who(b.agentId);
+        out.push({
+          key: 'brief:' + (b.id || b.streamId), kind: 'done', runId: '', agentId: b.agentId || 'agent', name: w.name, color: w.color, running: false,
+          state: FINISH.clarifying[0], status: FINISH.clarifying[1], time: at ? fmtAgo(t - at) : '', sortAt: at || t, asked: null,
+          task: oneLine(b.originalDirective, 200) || 'Task',
+          result: [text].concat(arr(q.options).map(o => String(o == null ? '' : o).trim()).filter(Boolean).map(o => '- ' + o)).join('\n'),
+          tools: [], outputs: [], directions: [], canSteer: false, canStop: false, streamId: b.streamId
+        });
+        asking.add(b.streamId);
+      }
+    }
+
+    // what needs you first: an ask whose timer is running, then a question whose turn already ended and the station's record
+    // still holds open (it waits in the conversation, no timer), then live work (oldest first), then finished work (newest first). An ended question used to sort
+    // with the live asks by its end time, so one from 20m ago sat above "Denied in 0:34 if you don't answer" (seen 11-28)
+    const rank = it => (it.state === 'ask' ? (it.running ? 0 : 1) : it.state === 'live' ? 2 : 3);
     return out.sort((a, b) => {
-      const d = rank(a.state) - rank(b.state);
+      const d = rank(a) - rank(b);
       if (d) return d;
-      return rank(a.state) < 2 ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
+      return rank(a) < 3 ? a.sortAt - b.sortAt : b.sortAt - a.sortAt;
     });
   }
 
@@ -477,13 +655,15 @@
   const doc = root && root.document;
   const S = {
     active: false, view: 'activity', pinned: true, desktop: false, busy: false,
-    pollT: 0, histT: 0, tickT: 0, histSoon: 0, feed: createFeed(), workers: [], finished: [], histOk: null,
+    pollT: 0, histT: 0, tickT: 0, histSoon: 0, feed: createFeed(), workers: [], finished: [], briefs: null, histOk: null,
     els: null, cards: new Map(), bound: false, fetching: false, fetchingHist: false, titleWas: null, foldedH: 0,
     widget: null, frameT: 0, widgetFit: null, followId: '', followPinned: ''
   };
 
   const now = () => Date.now();
   const $ = id => (doc ? doc.getElementById(id) : null);
+  // the HUD's classes sit on <html> (see the header): the station's look sheets gate on body:not(.hud-mode)
+  const hudClass = () => doc.documentElement.classList;
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const setText = (n, v) => { const t = String(v == null ? '' : v); if (n.textContent !== t) n.textContent = t; };
 
@@ -497,6 +677,26 @@
     try { const ref = typeof Chat !== 'undefined' && Chat.contextRef ? Chat.contextRef() : null; if (ref && ref.agentId) return String(ref.agentId); } catch (_) {}
     try { if (typeof App !== 'undefined' && App.heroId) return String(App.heroId()); } catch (_) {}
     return '';
+  }
+  /* What an open ask wants, in the station's own words: the phrase COMMS, NEEDS YOU and the bell say (Chat.consentPhrase),
+     read from the prompt this page holds (Channels.allPending: its permission.prompt); a question is the question itself, as
+     NEEDS YOU shows it. An ask this page never received (another page's run) is named from the snapshot's tool alone. */
+  function askWords(row) {
+    let p = null;
+    try {
+      if (typeof Channels !== 'undefined' && Channels.allPending) {
+        const hit = Channels.allPending().find(x => x && x.p && String(x.p.promptId) === String(row && row.promptId));
+        if (hit) p = hit.p;
+      }
+    } catch (_) {}
+    const ask = p || { tool: String((row && row.tool) || '') };
+    if (ask.tool === 'brief.ask') {
+      const src = typeof ask.argsSummary === 'string' ? ask.argsSummary : '';
+      try { const j = JSON.parse(src || '{}'); if (j && typeof j.question === 'string' && j.question.trim()) return j.question.trim(); } catch (_) {}
+      return src.trim() && !/^\s*[[{]/.test(src) ? src.trim() : '';
+    }
+    try { if (typeof Chat !== 'undefined' && Chat.consentPhrase) return String(Chat.consentPhrase(ask) || ''); } catch (_) {}
+    return ask.tool ? 'use ' + toolLabel(ask.tool) : '';
   }
   function gameScreen() { return $('screen-game'); }
   function inGame() { const g = gameScreen(); return !!(g && g.classList.contains('active')); }
@@ -530,7 +730,7 @@
   // survives every poll. The markup is the project ACTIVITY card (project-home.js createCard).
   function createCard(key) {
     const node = el('details', 'ph-card'), summary = el('summary');
-    const agent = el('span', 'ph-agent'), status = el('span', 'ph-status'), task = el('span', 'ph-task');
+    const agent = el('span', 'ph-agent'), status = el('span', 'ph-status'), task = el('span', 'ph-task'), asked = el('span', 'hud-asked');
     const body = el('div', 'ph-card-body');
     const result = el('pre', 'ph-result'), tools = el('p', 'ph-tools'), outputs = el('p', 'ph-tools'), directions = el('pre', 'ph-directions');
     const controls = el('div', 'ph-controls');
@@ -539,10 +739,10 @@
     const nav = el('div', 'ph-controls hud-card-nav'), open = el('button', 'btn', 'OPEN CONVERSATION');
     const receipt = el('p', 'ph-receipt'); receipt.setAttribute('role', 'status');
     send.type = stop.type = open.type = 'button';
-    summary.append(agent, status, task); controls.append(input, send, stop); nav.append(open);
+    summary.append(agent, status, task, asked); controls.append(input, send, stop); nav.append(open);
     body.append(result, tools, outputs, directions, controls, nav, receipt); node.append(summary, body);
     node.dataset.key = key;
-    const card = { node, agent, status, task, result, tools, outputs, directions, controls, input, send, stop, open, receipt, item: null, pending: false };
+    const card = { node, agent, status, task, asked, result, tools, outputs, directions, controls, input, send, stop, open, receipt, item: null, pending: false };
     node.addEventListener('toggle', () => refit());
     open.addEventListener('click', () => openConversation(card.item));
     async function command(kind) {
@@ -577,7 +777,8 @@
   /* A card with no reply text on this page. The reply may well exist (a routine's, a Telegram thread's, one in a
      conversation this page has not loaded): say where it is, never that there was none. */
   function noResultWords(it) {
-    if (it.state === 'live' || it.state === 'ask') return 'Waiting for the agent’s result.';
+    if (it.state === 'ask') return 'It is waiting on your answer in the conversation.';
+    if (it.state === 'live') return 'Waiting for the agent’s result.';
     if (it.state === 'stopped') return 'Stopped before it finished.';
     if (it.state === 'interrupted') return 'Interrupted before it finished.';
     return it.streamId ? 'Its reply is in the conversation.' : 'Its reply isn’t shown here.';
@@ -588,8 +789,11 @@
     card.node.dataset.state = it.state;
     setText(card.agent, it.name);
     if (it.color) card.agent.style.color = it.color; else card.agent.style.removeProperty('color');
-    setText(card.status, it.status + (it.time ? ' · ' + it.time : ''));
+    // the time stays with the status's last word when a long status wraps ("…station / stopped · 20m ago", never "· 20m / ago")
+    setText(card.status, it.status + (it.time ? '\u00a0·\u00a0' + String(it.time).replace(/ /g, '\u00a0') : ''));
     setText(card.task, it.task);
+    setText(card.asked, it.asked ? it.asked.text : '');
+    if (it.asked) card.asked.dataset.tone = it.asked.tone; else delete card.asked.dataset.tone;
     setText(card.result, it.result || noResultWords(it));
     setText(card.tools, it.tools.length ? 'Tools used: ' + it.tools.join(', ') : '');
     setText(card.outputs, it.outputs.map(o => 'Output: ' + o).join('\n'));
@@ -598,7 +802,7 @@
     card.input.hidden = card.send.hidden = !it.canSteer;
     card.stop.hidden = !it.canStop;
     card.send.disabled = card.stop.disabled = card.pending;
-    card.node.setAttribute('aria-label', it.name + ' · ' + it.status + (it.time ? ' ' + it.time : '') + ': ' + it.task);
+    card.node.setAttribute('aria-label', it.name + ' · ' + it.status + (it.time ? ' ' + it.time : '') + ': ' + it.task + (it.asked ? '. ' + it.asked.text : ''));
   }
 
   /* ---------------- WIDGET: the HUD at its smallest ----------------
@@ -617,7 +821,9 @@
   function widgetTiles(items, onLine, agents) {
     const busy = new Map();
     for (const it of arr(items)) {
-      if (it.state !== 'live' && it.state !== 'ask') continue;
+      // work under way only: a question whose turn already ended keeps the gold 'ask' state but is not running — it was a
+      // running tile, its clock counting since it ended, over the same agent's live approval (seen 11-28)
+      if (it.running !== true || (it.state !== 'live' && it.state !== 'ask')) continue;
       const had = busy.get(it.agentId);
       if (!had || (it.state === 'ask' && had.state !== 'ask') || (it.state === had.state && it.sortAt < had.sortAt)) busy.set(it.agentId, it);
     }
@@ -627,7 +833,9 @@
     }
     const a = arr(agents).find(x => x && x.id === onLine) || arr(agents)[0];
     if (!a) return { tiles: [], more: 0 };
-    const last = arr(items).find(it => it.agentId === a.id);
+    // its LAST finish: the newest end, never the first in the deck's order (which puts the oldest waiting question first:
+    // "Asked you a question · 8h ago" over a run that completed an hour ago, seen 11-28)
+    const last = arr(items).filter(it => it.agentId === a.id).sort((x, y) => (y.sortAt || 0) - (x.sortAt || 0))[0];
     return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', startedAt: 0,
       step: last ? last.status + (last.time ? ' · ' + last.time : '') : 'Nothing running' }], more: 0 };
   }
@@ -848,47 +1056,80 @@
     const list = el('div', 'ph-activity');
     section.append(notice, empty, list);
     panel.insertBefore(section, log);
-    // the HUD's hands live in the COMMS header, where the project feed keeps its CREW / ACTIVITY switch
+    // The HUD's hands, in the same place in every panel view (Andrew 11-28: "quite annoying to navigate" — the one view key
+    // used to flip between CHAT and ACTIVITY, so its spot did the opposite thing in each view, and four keys beside the title
+    // ran over it in a 400px window). The head keeps the window's own keys, PIN and STATION; under it one key bar names the
+    // HUD's three places, and the lit key is where you are.
     const ctl = el('span', 'ph-actions hud-ctl');
-    const view = el('button', 'btn'); view.type = 'button'; view.id = 'hud-view';
-    const small = el('button', 'btn', 'AGENT CAM'); small.type = 'button'; small.id = 'hud-small';
-    small.title = 'Shrink the HUD to the agent cam';
     const pin = el('button', 'btn', 'PIN'); pin.type = 'button'; pin.id = 'hud-pin'; pin.hidden = true;
     const exitBtn = el('button', 'btn', 'STATION'); exitBtn.type = 'button'; exitBtn.id = 'hud-exit';
     exitBtn.title = 'Back to the full station';
-    ctl.append(view, small, pin, exitBtn);
+    ctl.append(pin, exitBtn);
     const right = h3.querySelector('.h3-right') || h3;
     right.appendChild(ctl);
-    view.addEventListener('click', () => setView(S.view === 'activity' ? 'chat' : 'activity'));
+    const nav = el('div', 'hud-nav'); nav.id = 'hud-nav';
+    nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'HUD views');
+    const small = el('button', 'btn', 'AGENT CAM'); small.type = 'button'; small.id = 'hud-small';
+    small.title = 'Shrink the HUD to the agent cam';
+    const actKey = el('button', 'btn', 'ACTIVITY'); actKey.type = 'button'; actKey.id = 'hud-to-activity';
+    actKey.title = 'See all the work on the station';
+    const chatKey = el('button', 'btn', 'CHAT'); chatKey.type = 'button'; chatKey.id = 'hud-to-chat';
+    chatKey.title = 'Open the conversation';
+    nav.append(small, actKey, chatKey);
+    panel.insertBefore(nav, h3.nextSibling);
     small.addEventListener('click', () => setView('widget'));
+    actKey.addEventListener('click', () => setView('activity'));
+    chatKey.addEventListener('click', () => setView('chat'));
     pin.addEventListener('click', () => setPinned(!S.pinned));
     exitBtn.addEventListener('click', () => exit());
-    S.els = { panel, h3, section, notice, empty, list, ctl, view, pin, exit: exitBtn, title: $('comms-title') };
+    S.els = { panel, h3, section, notice, empty, list, ctl, nav, small, actKey, chatKey, pin, exit: exitBtn, title: $('comms-title') };
     return S.els;
   }
 
   function syncButtons() {
     if (!S.els) return;
-    const act = S.view === 'activity';
     const items = S.lastItems || [];
     const busy = items.filter(x => x.state === 'live' || x.state === 'ask').length;
-    setText(S.els.view, act ? 'CHAT' : ('ACTIVITY' + (busy ? ' · ' + busy : '')));
-    S.els.view.title = act ? 'Open the conversation' : 'See all the work on the station';
-    S.els.view.setAttribute('aria-pressed', 'false');
+    setText(S.els.actKey, 'ACTIVITY' + (busy ? ' · ' + busy : ''));
+    // something waits on the Commander: the ACTIVITY key says so in gold from every view
+    S.els.actKey.classList.toggle('hud-asks', items.some(x => x.state === 'ask'));
+    for (const [key, place] of [[S.els.small, 'widget'], [S.els.actKey, 'activity'], [S.els.chatKey, 'chat']]) {
+      const here = S.view === place;
+      key.classList.toggle('on', here);
+      key.setAttribute('aria-pressed', String(here));
+    }
     S.els.pin.hidden = !S.desktop;
     setText(S.els.pin, S.pinned ? 'PINNED' : 'PIN');
     S.els.pin.setAttribute('aria-pressed', String(S.pinned));
     S.els.pin.title = S.pinned ? 'Pinned above other windows' : 'Keep the HUD above other windows';
   }
 
+  /* ACTIVITY names the panel the way COMMS does — the place on the head's key, its live readout beside it (the summary: what
+     needs you, what works) — so the head reads the same in both views. The ▮ the old title led with is not a VT323 glyph
+     (it drew as a fat fallback box). */
+  function paintActivityTitle(sum) {
+    const t = S.els && S.els.title; if (!t) return;
+    const words = ' · ' + sum.text;
+    let s = t.querySelector(':scope > .hud-sum');
+    const head = t.firstChild;
+    if (!s || !head || head.nodeType !== 3 || head.nodeValue !== 'ACTIVITY' || head.nextSibling !== s) {
+      t.textContent = 'ACTIVITY';
+      s = el('span', 'comms-session hud-sum');
+      t.appendChild(s);
+    }
+    setText(s, words);
+    s.dataset.tone = sum.tone;
+    t.setAttribute('data-tip', 'All the work on the station: ' + sum.text);
+  }
+
   function render() {
     if (!S.els || !S.active) return;
     const t = now();
-    const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, agents: roster(), streams: streams(), now: t });
+    const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t });
     S.lastItems = items;
     const sum = feedSummary(items, S.feed, S.histOk);
-    doc.body.classList.toggle('hud-asking', sum.tone === 'ask');
-    if (S.view === 'activity' && S.els.title) setText(S.els.title, '▮ ACTIVITY');
+    hudClass().toggle('hud-asking', sum.tone === 'ask');
+    if (S.view === 'activity') paintActivityTitle(sum);
     setText(S.els.notice, sum.text === 'NO LINK' ? 'The station is not answering. What is shown may be out of date.' : '');
     S.els.empty.hidden = items.length > 0 || S.feed.snapOk == null;
     const have = new Map(S.cards);
@@ -912,9 +1153,10 @@
   function poll() {
     if (!S.active || S.fetching || typeof fetch !== 'function') return;
     S.fetching = true;
+    const sent = now();
     fetch('/api/state/snapshot', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then(snap => { if (!applySnapshot(S.feed, snap, now())) snapshotFailed(S.feed); })
+      .then(snap => { if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed); })
       .catch(() => snapshotFailed(S.feed))
       .then(() => { S.fetching = false; render(); });
   }
@@ -923,8 +1165,11 @@
     if (!S.active || S.fetchingHist || typeof fetch !== 'function') return;
     S.fetchingHist = true;
     const get = url => fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
-    Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40')])
-      .then(([w, h]) => { S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.histOk = true; })
+    // the questions still waiting on you, from the station's own record (questionOpen): a failed read claims none (null)
+    // and never fails the history beside it
+    const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);
+    Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open])
+      .then(([w, h, b]) => { S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.briefs = b; S.histOk = true; })
       .catch(() => { S.histOk = false; })
       .then(() => { S.fetchingHist = false; render(); });
   }
@@ -940,12 +1185,15 @@
     if (S.bound || typeof U === 'undefined' || !U.bus) return;
     S.bound = true;
     // Always listening (cheap), so a run already under way when the HUD opens still shows its step.
-    U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) render(); });
+    // a new turn may be the answer to a question that ended its run: read the record again soon, not in 12s
+    U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.tool_call', p => { onToolCall(S.feed, p, now()); if (S.active) render(); });
     U.bus.on('agent.tool_result', p => { if (onToolResult(S.feed, p, now()) && S.active) render(); });
     U.bus.on('agent.token', p => { if (onToken(S.feed, p, now()) && S.active) render(); });
     U.bus.on('agent.run.end', p => { onRunEnd(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.run.error', p => { onRunError(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
+    // an ask answered or let run out: its card stops asking at once (onAskSettled keeps a note only for expired:true)
+    U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });
   }
 
   /* ---------------- desktop window ---------------- */
@@ -983,16 +1231,17 @@
 
   function applyView() {
     const act = S.view === 'activity', small = S.view === 'widget';
-    doc.body.classList.toggle('hud-view-activity', act);
-    doc.body.classList.toggle('hud-view-widget', small);
-    doc.body.classList.toggle('hud-folded', act || small);
+    const c = hudClass();
+    c.toggle('hud-view-activity', act);
+    c.toggle('hud-view-widget', small);
+    c.toggle('hud-folded', act || small);
     // the world renders only while the widget shows it: ACTIVITY and CHAT cost no GPU
     if (small) worldStart(true); else { worldStop(); S.followId = ''; }
     if (S.els && S.els.title) {
       if (act) { if (S.titleWas == null) S.titleWas = S.els.title.textContent; }
       else if (S.titleWas != null) {
         S.els.title.textContent = S.titleWas; S.titleWas = null;
-        // ORG P26: the session may have changed under ▮ ACTIVITY — the one title writer repaints the open session's name
+        // ORG P26: the session may have changed under ACTIVITY — the one title writer repaints the open session's name
         S.els.title.removeAttribute('data-session');
         if (typeof Chat !== 'undefined' && Chat.paintTitle) Chat.paintTitle();
       }
@@ -1029,7 +1278,7 @@
     S.desktop = !!tauriCore(root);
     S.active = true;
     bindBus();
-    doc.body.classList.add('hud-mode');
+    hudClass().add('hud-mode');
     applyView();
     // the COMMS header is the HUD's drag handle. The title is 'deep': since org P26 it holds the session name in a child
     // <span class=comms-session>, and Tauri's bare attribute drags only when the press lands on the element ITSELF — so a
@@ -1070,7 +1319,7 @@
         S.pollT = S.histT = S.tickT = S.histSoon = 0;
         S.view = 'chat'; applyView();
         stopWidgetFrames();
-        doc.body.classList.remove('hud-mode', 'hud-folded', 'hud-view-activity', 'hud-view-widget', 'hud-asking');
+        hudClass().remove('hud-mode', 'hud-folded', 'hud-view-activity', 'hud-view-widget', 'hud-asking');
         if (S.els) {
           S.els.h3.removeAttribute('data-tauri-drag-region');
           if (S.els.title) S.els.title.removeAttribute('data-tauri-drag-region');
@@ -1139,7 +1388,7 @@
     enter, exit, toggle, setView, setPinned,
     active: () => S.active, currentView: () => S.view, pinned: () => S.pinned,
     // pure model — exported for tests
-    createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed,
+    createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed, onAskSettled, askGlance, askWords,
     view: view, workItems, feedSummary, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
     _feed: () => S.feed, _render: render, _poll: poll, _pollHistory: pollHistory
   };

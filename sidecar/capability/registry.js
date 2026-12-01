@@ -325,6 +325,9 @@
       { capId: 'orchestrator', tool: 'station.make_prop', scope: 'write', requiresConsent: true, network: true, deferred: true },
       { capId: 'orchestrator', tool: 'station.test_line', scope: 'write', requiresConsent: true, network: true, deferred: true },
       { capId: 'orchestrator', tool: 'station.start_line', scope: 'write', requiresConsent: true, network: false, deferred: true },
+      /* THE OWNER'S WORD ON A HELD WORK JOB (GitHub #197, tools/builtin/work-decide.js): deferred (tool_search "held work job"); the decision
+         itself is the owner's message, so no card — the tool refuses any run the owner did not start and is taint-locked. */
+      { capId: 'orchestrator', tool: 'work.decide', scope: 'write', requiresConsent: false, network: false, deferred: true },
       /* STATION CONTROL (2026-10-02): the Commander's settings, read and changed from chat — the crew's model/approval/reach/
          personality/name/skin, sessions, the look, spending, autonomy, memory, connectors, skills, apps, projects. Deferred
          (found by tool_search "settings"): a settings change is something the Commander asks for, not a headline every run

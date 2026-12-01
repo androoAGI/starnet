@@ -842,7 +842,7 @@ body.glass-demo:not(.hud-mode) .term :is(.mkt-do-launch, .mkt-do-save, .mkt-do-r
 body.glass-demo:not(.hud-mode) .term :is(.mkt-do-launch, .mkt-do-save, .mkt-do-recipe-save):not(.armed):hover { background: rgba(var(--ph-rgb), .24) !important; }
 body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-sub, .mkt-recruit .mkt-cta-sub) { font-size: 14px; line-height: 1.4; letter-spacing: .3px; color: var(--cg-mute); }
 body.glass-demo:not(.hud-mode) .term .mkt-card-side .mkt-chip { font-size: 13px; letter-spacing: 1px; }
-body.glass-demo:not(.hud-mode) .term .mkt-sect-h { font-size: 13px; letter-spacing: 2px; }
+body.glass-demo:not(.hud-mode) .term .mkt-sect-h { font-size: 14px; letter-spacing: 2px; }
 /* QUESTS: the 9px eyebrow, the over-tracked glowing headline, 12px action keys, cramped kind/state labels */
 body.glass-demo:not(.hud-mode) .quests-win .q-ns-eyebrow { font-size: 13px; letter-spacing: 1.6px; color: var(--cg-mute); }
 body.glass-demo:not(.hud-mode) .quests-win .q-return-card h3 { letter-spacing: .5px; text-shadow: none; background: none; border: 0; padding: 0; }

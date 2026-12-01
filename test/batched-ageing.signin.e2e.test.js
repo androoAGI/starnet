@@ -42,7 +42,10 @@ function startUpstream() {
   const posts = [];
   let prev = null, readBack = null;
   const server = http.createServer((req, res) => {
-    let raw = ''; req.on('data', b => { raw += b; }); req.on('end', () => {
+    // the body is decoded ONCE, from all its bytes: `raw += chunk` decoded each 64 KB chunk on its own, so a two-byte character
+    // that straddled a chunk boundary (a '·' in a tool description) read as two U+FFFD on that one request, and the fake cache
+    // counted the station's unchanged prefix as edited (2026-12-01: the crew hand-off stack's few extra bytes moved a boundary onto one)
+    const chunks = []; req.on('data', b => { chunks.push(b); }); req.on('end', () => { const raw = Buffer.concat(chunks).toString('utf8');
       if (req.method !== 'POST') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ models: [] })); }
       let body = null; try { body = JSON.parse(raw); } catch (_) { body = {}; }
       const main = Array.isArray(body.tools) && body.tools.length > 0 && JSON.stringify(body.input || []).indexOf(MARK) >= 0;

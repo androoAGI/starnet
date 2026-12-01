@@ -123,7 +123,8 @@
         return {
           content: 'Spoke ' + text.length + ' characters and saved ' + rel + ' (' + kb + ', ' + mime
             + (via ? ', via ' + via : '') + ').\n' + where.line + (viewer ? '\nPlay: ' + viewer : ''),
-          summary: 'voice → ' + rel
+          summary: 'voice → ' + rel,
+          produced: [{ kind: 'file', path: abs, bytes: buffer.length }]   // the run's artifact ledger carries it (a hand-off delivers it)
         };
       }
     };
