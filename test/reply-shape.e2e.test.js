@@ -75,6 +75,13 @@ async function run(fixture, model, extra) {
     A.ok(/when it is fully done, answer the Commander in the \[REPLY SHAPE\] form and name any files you saved\./.test(task[0] && task[0].system),
       '1: its [HARNESS] note closes on the [REPLY SHAPE] answer');
     A.ok(!/clear final report of what you found/.test(task[0] && task[0].system), '1: and no longer asks it for a final report');
+    A.eq(count(task[0] && task[0].system, ReplyShape.VISUAL_NOTE), 1, '1: the desktop COMMS turn carries the [PICTURES] block once (it can draw)');
+
+    from = model.seen.length;
+    await run(fixture, model, { isTask: true, client: 'terminal' });
+    const term = model.seen.slice(from);
+    A.ok(term.length >= 1 && count(term[0].system, ReplyShape.NOTE) === 1, '4: a terminal CLI turn still gets the [REPLY SHAPE] block');
+    A.eq(count(term[0] && term[0].system, '[PICTURES]'), 0, '4: but never [PICTURES] (the terminal would print raw HTML)');
 
     from = model.seen.length;
     await run(fixture, model, { isTask: false });

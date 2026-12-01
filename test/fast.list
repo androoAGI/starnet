@@ -1933,3 +1933,4 @@ test/granted-context.approval-line.test.js
 test/browser-signin-survives.test.js
 test/group-idbar-no-face.test.js
 test/reply-shape.test.js
+test/comms-visual.test.js

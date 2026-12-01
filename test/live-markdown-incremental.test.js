@@ -95,7 +95,7 @@ function body() {
 }
 const hydrated = [];
 // eslint-disable-next-line no-new-func
-const renderProse = new Function('renderMarkdown', 'hydrateFileRefs', /const MD_MARKERS = [^;]+;/.exec(chat)[0] + '\n' + extract('renderProse') + '\n' + extract('renderProseLive') + '\nreturn renderProse;')(
+const renderProse = new Function('renderMarkdown', 'hydrateFileRefs', /const MD_MARKERS = [^;]+;/.exec(chat)[0] + '\n' + extract('keepVisuals') + '\n' + extract('reuseVisuals') + '\n' + extract('renderProse') + '\n' + extract('renderProseLive') + '\nreturn renderProse;')(
   renderMarkdown, (b, roots) => hydrated.push(roots ? roots.length : 'all'));
 {
   const text = 'Intro paragraph with **bold**.\n\n- one\n- two\n\nSecond paragraph keeps `streaming` along\nand along.\n\n## Done\n\nTail words';

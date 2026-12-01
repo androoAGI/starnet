@@ -48,7 +48,7 @@ const all = Source.readSidecarSource();
 const src = Source.sidecarTopLevelFunction('runOnceCore');
 A.ok(src.length > 1000, 'C0: runOnceCore found (' + src.length + ' chars)');
 A.eq((all.match(/ReplyShape\.rides\(/g) || []).length, 1, 'C1: the sidecar decides it once');
-A.ok(/const replyShapeOn = ReplyShape\.rides\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun \}\);\s*\n\s*const toolNote = /.test(src),
+A.ok(/const replyShapeOn = ReplyShape\.rides\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun \}\);\s*\n(?:\s*const picturesOn = [^\n]*\n)?\s*const toolNote = /.test(src),
   'C1: with the run\'s real surface, ownerTrusted, internal, delegatedBy and grantedRun, before the [HARNESS] note');
 A.eq((src.match(/ReplyShape\.NOTE/g) || []).length, 1, 'C2: runOnceCore appends the block at exactly one place (granted-context.js only names it in its census)');
 A.ok(/const cacheSystemPrefix = persona\.stable \+ toolNote \+ teamNote \+ operatorManual\s*\n\s*\+ \(replyShapeOn \? ReplyShape\.NOTE : ''\)/.test(src),

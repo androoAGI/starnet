@@ -36,6 +36,20 @@ const NOTE = '\n\n[REPLY SHAPE] The Commander reads replies in a chat panel and 
   + 'was verified. End with the one thing you need from them, if any. A line before a tool call is one short clause. '
   + 'If your persona\'s LENGTH or CUSTOM STYLE asks for more detail, follow it.';
 
+/* PICTURES (Andrew 11-30: "the model should be more free to paint the picture of the output however it needs through charts
+   graphs etc."). The desktop COMMS draws a ```visual block (frontend/app/comms-visual.js: HTML or SVG in a sealed frame,
+   dressed in the station's look, with a kit of parts). Only the desktop COMMS can draw one: a terminal, the editor bridge,
+   the phone and a channel DM would show the raw HTML, so this rides only a run the desktop page started (paneClient
+   'comms'). Byte-stable, so it rides the cached prefix right after the [REPLY SHAPE] block. */
+const VISUAL_NOTE = '\n\n[PICTURES] COMMS draws pictures, and the Commander takes in a picture faster than a paragraph. '
+  + 'Whenever your answer holds numbers, a status, events over time, a comparison or more than two findings, show them in '
+  + 'a ```visual block (HTML or inline SVG, rendered in the reply in the station\'s style) instead of bullets. The '
+  + 'reply is then: one or two plain sentences with the answer, the picture, and the one ask. Parts: <div class="stats">'
+  + '<div class="stat"><b>3</b><span>label</span></div></div>; <div class="bars"><div class="bar"><span>label</span><i '
+  + 'style="--v:40%"></i><em>40%</em></div></div>; <ol class="timeline"><li><time>Oct 12</time><b>what</b> detail</li>'
+  + '</ol>; .card, .tag, .grid, h3; class gold marks what needs the Commander, dim what is quiet. SVG charts: currentColor '
+  + 'and var(--ph). No network or remote images. Short labels inside the picture; never repeat the prose in it.';
+
 // whether a run's reply is read by the Commander in a conversation (see the header for each exclusion)
 function rides(o) {
   const r = o || {};
@@ -45,4 +59,7 @@ function rides(o) {
 
 function note(o) { return rides(o) ? NOTE : ''; }
 
-module.exports = { NOTE, rides, note };
+// whether the reader is the desktop COMMS, the one surface that draws a ```visual block
+function picturesRide(o) { const r = o || {}; return rides(r) && r.surface === 'interactive' && !r.ownerTrusted && r.paneClient === 'comms'; }
+
+module.exports = { NOTE, VISUAL_NOTE, rides, note, picturesRide };

@@ -157,15 +157,22 @@ const HOST = '127.0.0.1';
    real COMMS system prompt with the default composed persona, the same facts and casual question, trunk vs lane): Opus
    267/264 -> 116/142 words, Sonnet 252/243/271 -> 194/133/211, bold labels roughly halved; with LENGTH = Thorough the
    note yields (Sonnet 244/251). Every system / prefix / cli budget moves by exactly 742, keeping its headroom.
+   PICTURES 2026-11-30 (agent/comms-visuals-1130, Andrew: replies look "kind of cheap"; "the model should be more free to
+   paint the picture of the output however it needs through charts graphs etc."): a run the desktop COMMS reads also
+   gains the [PICTURES] block (sidecar/reply-shape.js VISUAL_NOTE, 889 chars: draw a ```visual block of HTML / SVG with
+   the station kit; frontend/app/comms-visual.js renders it). Every row here is a desktop /api/run, so every system /
+   prefix / cli budget moves by exactly 889, keeping its headroom. Measured with claude -p on the real COMMS system:
+   Opus drew a timeline (RIFT question) and stat tiles + two bar charts (spend question); Sonnet drew tiles + bars for
+   spend and stayed in prose for the RIFT question.
    */
 const BUDGET = {
-  'default-new-install': { systemChars: 23084, tools: 66, toolBytes: 51300 },
-  'fully-granted-floor': { systemChars: 23304, tools: 66, toolBytes: 51300 },
-  'lead-with-crew': { systemChars: 26224, tools: 71, toolBytes: 56230 },
-  'comms-task': { systemChars: 33038, tools: 70, toolBytes: 58227, prefixBytes: 88864 }
+  'default-new-install': { systemChars: 23973, tools: 66, toolBytes: 51300 },
+  'fully-granted-floor': { systemChars: 24193, tools: 66, toolBytes: 51300 },
+  'lead-with-crew': { systemChars: 27113, tools: 71, toolBytes: 56230 },
+  'comms-task': { systemChars: 33927, tools: 70, toolBytes: 58227, prefixBytes: 89753 }
 };
 // the comms-task call on the claude-cli route, where the tool schemas are text inside the system prompt file (bytes)
-const CLI_BUDGET = { systemBytes: 85936 };
+const CLI_BUDGET = { systemBytes: 86825 };
 /* THE PREFIX LANES, EACH ON ALONE (cost audit W3.9; every switch is OFF by default, so the rows above are what ships).
    One more hermetic station per switch sends the comms-task call again (from the starter floor less the props a row's
    `without` names), on the model wire and on claude-cli, and each row is that call's own ratchet: the measurement plus the comms-task row's headroom (tool bytes +223, fixed prefix +160,
@@ -175,22 +182,22 @@ const LANE_BUDGET = {
   // W3.9a, the specialist tail off the wire (3 Resolve tools, 2 widget tools, skill.write): 70 -> 64 tools, 58,004 -> 51,283
   // tool bytes, 87,962 -> 81,241 prefix bytes (the six names move from the live list to the not-loaded list: system
   // unchanged); claude-cli 85,174 -> 78,777
-  STARNET_PREFIX_TAIL: { systemChars: 33038, tools: 64, toolBytes: 51506, prefixBytes: 82143, cliBytes: 79539 },
+  STARNET_PREFIX_TAIL: { systemChars: 33927, tools: 64, toolBytes: 51506, prefixBytes: 83032, cliBytes: 80428 },
   // W3.9b, two doctrine blocks said once (CONNECTING A PLATFORM as its rules with the walk-through behind manual.read; HOW
   // TO WORK without the three sentences FINISH THE JOB restates): 32,206 -> 30,414 system chars (+90 headroom, as the
   // comms-task row), 87,962 -> 86,130 prefix bytes; tools untouched; claude-cli 85,174 -> 83,342. (First measured at
   // 30,243 / 85,959 / 83,171 with a core that told every run to call connectors.list; the core now asks it only of a run
   // that has the tool and keeps the section's own LOOK IT UP and BEFORE DECLINING lines: +171 chars, set the same day.)
-  STARNET_PREFIX_DOCTRINE: { systemChars: 31246, tools: 70, toolBytes: 58227, prefixBytes: 87032, cliBytes: 84104 },
+  STARNET_PREFIX_DOCTRINE: { systemChars: 32135, tools: 70, toolBytes: 58227, prefixBytes: 87921, cliBytes: 84993 },
   // W3.9c, recipes read without the SERVER CART. The comms-task call itself is untouched (it has skill.view), so this row
   // is the call the lane is for: the same task from the starter floor WITHOUT its notebook (`without`). Off, that call
   // inlines every enabled recipe body (88,324 prefix bytes: 40,294 of system text, 60 tools); on, it carries the recipe
   // index and one more tool, recipe_read: 31,057 system chars, 61 tools, 48,486 tool bytes, 77,775 prefix bytes;
   // claude-cli 75,475
-  STARNET_PREFIX_RECIPES: { without: ['notebook'], systemChars: 31889, tools: 61, toolBytes: 48709, prefixBytes: 78677, cliBytes: 76237 },
+  STARNET_PREFIX_RECIPES: { without: ['notebook'], systemChars: 32778, tools: 61, toolBytes: 48709, prefixBytes: 79566, cliBytes: 77126 },
   // W2.5, the joined live tool-name list out of [HARNESS] (the request carries every name already): 32,206 -> 31,229
   // system chars, 87,962 -> 86,985 prefix bytes; tools untouched; claude-cli 85,174 -> 84,197
-  STARNET_LIVE_NAMES: { systemChars: 32061, tools: 70, toolBytes: 58227, prefixBytes: 87887, cliBytes: 84959 }
+  STARNET_LIVE_NAMES: { systemChars: 32950, tools: 70, toolBytes: 58227, prefixBytes: 88776, cliBytes: 85848 }
 };
 
 /* THE COMMS PERSONA: the `system` the station page sends for its lead (frontend/app/app.js composeSystemPrompt), composed

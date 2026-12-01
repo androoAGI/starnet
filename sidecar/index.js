@@ -24899,6 +24899,7 @@ async function handleRun(req, res) {
       ...(body && typeof body.quotesStream === 'string' && QUOTE_SID_RE.test(body.quotesStream) ? { quotes: [body.quotesStream], quotesAt: receivedAt } : {}),   // an internal call the page composed from a session's words (the retitle, the goal judge) quotes that session (commit 11; additive body field, a bad id dropped)
       oneShot: (internal && body && body.oneShot === 'title') ? 'title' : undefined,   // W3.5: the page's session-title run rides the family's small model (runOnceCore; additive body field, internal runs only)
       surface: 'interactive', prompt: promptConsent, pathPrompt: promptPathTrust, summon: summonRequest,   // team.summon → live summonAgent() round-trip; pathPrompt → NS-5 "work in <root>?" bless
+      paneClient: (body && (body.client === 'terminal' || body.client === 'editor')) ? body.client : 'comms',   // who reads the reply: only the desktop COMMS draws a ```visual block (reply-shape.js picturesRide)
       loginPrompt: askHuman,   // attended browser login: browser.login's two consent asks ride the same fail-closed permission.prompt channel
       // the Commander is AT the station (COMMS): this run may drive the shared, signed-in station browser
       // (the terminal CLI is on that same computer, token-authenticated, so its runs may too)
@@ -28065,6 +28066,7 @@ async function runOnceCore(o) {
   // THE REPLY SHAPE (sidecar/reply-shape.js): does the Commander read this run's reply in a conversation? Read once: the
   // [HARNESS] closing sentence below and the [REPLY SHAPE] block in cacheSystemPrefix agree by construction.
   const replyShapeOn = ReplyShape.rides({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun });
+  const picturesOn = ReplyShape.picturesRide({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun, paneClient: o.paneClient });
   const toolNote = (isTask && wireNames.length)
     ? '\n\n[HARNESS] You are running in a REAL agent harness on the Commander\'s machine, at a workstation with '
       + (liveNamesLean ? 'the LIVE tools in your tool list. ' : 'these LIVE tools: ' + wireNames.join(', ') + '. ')
@@ -28509,6 +28511,7 @@ async function runOnceCore(o) {
   }
   const cacheSystemPrefix = persona.stable + toolNote + teamNote + operatorManual
     + (replyShapeOn ? ReplyShape.NOTE : '')   // sidecar/reply-shape.js: a byte-stable block, only where a conversation reads the reply
+    + (picturesOn ? ReplyShape.VISUAL_NOTE : '')   // …and where the desktop COMMS (the one surface that draws a ```visual block) reads it
     // A tool deferred as CERTAINLY unavailable (resolved.unavailable: no image connection, no Spotify token, no PTY...)
     // is not a power this run has, even though it stays searchable. The ground-truth block must not claim it while the
     // unavailable line above says it can't work. Connector tools deferred only for SIZE still work via tool_search.
