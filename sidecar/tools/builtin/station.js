@@ -129,9 +129,15 @@
       let out;
       try { out = await station.request(verb, args || {}); }
       catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
-      return out && out.ok ? { ok: true, result: out.result } : { ok: false, error: String((out && out.error) || 'the station did not answer') };
+      if (out && out.ok) return { ok: true, result: out.result };
+      // a source the station reader could not read (sidecar/station-reader.js): said as unknown, never as a refusal or as empty
+      return Object.assign({ ok: false, error: String((out && out.error) || 'the station did not answer') }, out && out.unavailable === true ? { unavailable: true } : null);
     }
     const refuse = (error, summary) => ({ content: 'REFUSED: ' + error + ' — do not report this action as done.', summary: summary || 'refused' });
+    /* UNAVAILABLE IS NOT EMPTY (GH #204): a scheduled watch reading a source the station could not read is told it is
+       UNKNOWN, so it never reports "nothing waiting" over a board it never saw. Only the station reader sets it. */
+    const unknown = (error) => ({ content: 'UNAVAILABLE: ' + error + '. Report this source as unavailable (unknown), never as empty or as nothing waiting.', summary: 'unavailable' });
+    const notRead = (out) => out.unavailable ? unknown(out.error) : refuse(out.error);
     // {from, to} when `next` is `prev` with ONE word replaced everywhere (a name swap), else null — the first differing word decides
     function nameSwap(prev, next) {
       if (typeof prev !== 'string' || typeof next !== 'string' || prev === next) return null;
@@ -147,7 +153,7 @@
       schema: { type: 'object', properties: {} },
       run: async (args, ctx) => {
         const out = await ask('station.sessions', {});
-        if (!out.ok) return refuse(out.error);
+        if (!out.ok) return notRead(out);
         const r = out.result || {};
         // the caller's OWN conversation, marked (real-model run 2026-10-08: "can you pin this conversation?" listed three
         // sessions, guessed "General", and pinned the wrong one) — the run's session id, never a guess from the titles
@@ -230,7 +236,7 @@
       schema: { type: 'object', properties: {} },
       run: async () => {
         const out = await ask('station.status', {});
-        if (!out.ok) return refuse(out.error);
+        if (!out.ok) return notRead(out);
         const ws = (out.result && out.result.workstreams) || [];
         const busy = ws.filter(w => w && w.busy).length, held = ws.filter(w => w && w.approvalRequired).length;
         return { content: JSON.stringify(out.result), summary: ws.length + ' session(s), ' + busy + ' busy' + (held ? ', ' + held + ' awaiting approval' : '') };
@@ -243,7 +249,7 @@
       schema: { type: 'object', properties: {} },
       run: async () => {
         const out = await ask('station.tasks', {});
-        if (!out.ok) return refuse(out.error);
+        if (!out.ok) return notRead(out);
         const r = out.result || {};
         return { content: JSON.stringify(r), summary: (r.count != null ? r.count : (r.tasks || []).length) + ' board task(s)',
           control: (r.tasks || []).some(t => t && t.id) ? { revealTools: TASK_CONTROLS.slice() } : undefined };

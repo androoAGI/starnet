@@ -71,6 +71,7 @@ const { makeUpdatePreparation, sweepBackupTemps } = require('./update-preparatio
 const { makeAgentLifecycle } = require('./agent-lifecycle.js');
 const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed consent timer + human-visible ack extension
 const { killAll, markFaulted } = require('./halt.js');
+const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
 const SchedulerState = require('./scheduler-state.js');   // one authority for whether a stored routine time may fire
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
@@ -7525,6 +7526,15 @@ const overseer = require('./overseer.js').makeOverseer({ fs, path, writeDurable:
   // how long one hand-off's report waits on a straggler before NOVA reports the finished part (env OVERSEER_REPORT_CEILING_MS)
   reportCeilingMs: Math.max(30000, Number(process.env.OVERSEER_REPORT_CEILING_MS) || 600000) });
 
+/* THE STATION READER (GH #204): a routine-triggered run's task.list / session.list / station.status are answered from the
+   saved station and this process's own run facts (sidecar/station-reader.js), never the page bridge, so a scheduled watch
+   reads the station with no page open. A save that cannot be read is said to be UNAVAILABLE, never read as empty. */
+const stationReader = StationReader.makeStationReader({
+  readSave: () => saveStore.loadState('agent'),
+  threads: () => overseer.threads(),
+  liveRuns: () => runTable.live(),
+  waitingRunIds: () => { const ids = []; for (const [id, prompts] of pendingByRun) if (prompts && prompts.size) ids.push(id); return ids; }
+});
 // Data operations work without a renderer. Focus and other visual actions still
 // require a page acknowledgement. Legacy session IDs are read from the save store.
 function overseerStation(parentStreamId, parentRunId, quoteRoom) {
@@ -11866,9 +11876,16 @@ const LOOP_TICK_MS = Math.max(5000, parseInt(ENV('LOOP_TICK_MS') || '20000', 10)
 const LOOP_MAX_PARALLEL = num(ENV('LOOP_MAX_PARALLEL'), 0);
 const LOOP_MAX_RUN_MS = Math.max(60000, parseInt(ENV('LOOP_MAX_RUN_MS') || '1800000', 10) || 1800000);
 
+/* UNAVAILABLE IS NOT EMPTY (GH #204): why the loops file could not be read at boot ('' = it read, or there was none), so
+   loop.list says "unknown" instead of listing nothing. A later durable write (commitLoops) proves the store again. */
+let loopsUnreadable = '';
 function loadLoops() {
-  try { return loopjobStore.loadEnvelope(loadResilient(LOOPS_FILE, 'loops')).loops; }
-  catch (e) { console.warn('[loops] load failed:', (e && e.message) || e); return []; }
+  try {
+    const r = readResilient(LOOPS_FILE, 'loops');
+    loopsUnreadable = (r.status === 'ok' || r.status === 'recovered' || r.status === 'absent') ? '' : 'its file is ' + String(r.status || 'unreadable');
+    return loopjobStore.loadEnvelope((r.status === 'ok' || r.status === 'recovered') ? r.value : undefined).loops;
+  }
+  catch (e) { console.warn('[loops] load failed:', (e && e.message) || e); loopsUnreadable = 'it failed to load: ' + String((e && e.message) || e).slice(0, 160); return []; }
 }
 let loopJobs = loadLoops();
 function commitLoops(next) {
@@ -11883,6 +11900,7 @@ function commitLoops(next) {
   // Assign the RAM mirror only after the durable envelope was read back. A failed mutation therefore cannot
   // remain visible in the UI until restart while the disk correctly says it never landed.
   loopJobs = loopjobStore.loadEnvelope(loadResilient(LOOPS_FILE, 'loops')).loops;
+  loopsUnreadable = '';   // read back durably: the store is proven again
   return loopJobs;
 }
 function loadLoopsHalted() {
@@ -12517,7 +12535,9 @@ function loopStateSnapshot() {
       precheck: loopReadiness(l)
     }
   }));
-  return { loops: rows, halted: loopsHalted, armed: !!loopTimer, tickMs: LOOP_TICK_MS, inFlight: loopDriver.leases.size };
+  const out = { loops: rows, halted: loopsHalted, armed: !!loopTimer, tickMs: LOOP_TICK_MS, inFlight: loopDriver.leases.size };
+  if (loopsUnreadable) out.unreadable = loopsUnreadable;   // GH #204: only when the boot read failed (loop.list says unknown)
+  return out;
 }
 
 function modelLoopRow(id) {
@@ -26520,7 +26540,10 @@ async function runOnceCore(o) {
   // uses. Same 'orchestrator' capability gate as team.* — conferred on the lead run only, so a delegated
   // worker can never open or steal the Commander's sessions. Only visual actions require a live page.
   makeStationTools({ station: require('./overseer.js').isCoordinatorRun({ ...o, agentId, surface })
-    ? overseerStation(o.streamId, runId, ids => execution.quoteRoom(ids)) : stationBridge, scanText: t => cronGuard.scanRoutinePrompt(t), now: () => Date.now(),
+    ? overseerStation(o.streamId, runId, ids => execution.quoteRoom(ids))
+    // a routine-triggered run reads the saved station (GH #204): the same predicate that confers its stationreader object
+    : StationReader.isReaderRun({ surface, trigger, cronJobId: o.cronJobId, ownerTrusted }, { lead: !!o.lead, delegatedBy: o.delegatedBy || '' }) ? stationReader
+    : stationBridge, scanText: t => cronGuard.scanRoutinePrompt(t), now: () => Date.now(),
     quoteRoom: ids => execution.quoteRoom(ids),   // session.peek: one run reads at most QUOTES_MAX sessions (commit 11)
     // THE LENT BUILDER: a delegated run's planner refuses binds and recruits, and its builds carry its own name
     agentId, delegatedBy: o.delegatedBy || '',
