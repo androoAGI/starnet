@@ -331,9 +331,11 @@
          rejects a duplicate name — it says so itself, at call time, more precisely than a remembered note.
          A ROUTINE RUNS ONE AGENT ALONE (2026-11-30, capability/solo-routine.js): "one agent runs alone" and the pointer
          at station.start_line are what stop "put my workflow on a schedule" from becoming a routine that never walks
-         the line (cron-store `runsLine`) and can never delegate. Paid for in place ("whenever the Commander wants" ->
-         "for", "automate something broadly" -> "automate broadly"): +16 bytes. The rest is said at call time (soloHint). */
-      description: 'Create a StarNet ROUTINE: work one agent runs alone on a schedule (digests, research, monitoring, reports, drafts, reminders). Use it for anything recurring, scheduled or automated; never shell.exec, crontab or an OS scheduler. For a workflow line use station.start_line. Results come back to this chat by default; do not ask where to send them. Write a self-contained prompt: task, sources, format, what to flag. Asked to automate broadly? Create 2-5 routines your own tools can run now (web research, writing, checks; no connection needed), then list them. Call routine.list first; never duplicate.',
+         the line (cron-store `runsLine`) and can never delegate. Paid for in place, to the byte ("Use it
+         whenever the Commander wants" -> "Use for", "automate something broadly" -> "automate broadly", "do not ask
+         where to send them" -> "do not ask where"): 584 bytes before and after, because the claude-cli prompt file had 7
+         bytes of budget left (test/payload.budget.test.js). The rest is said at call time (soloHint). */
+      description: 'Create a StarNet ROUTINE: work one agent runs alone on a schedule (digests, research, monitoring, reports, drafts, reminders). Use for anything recurring, scheduled or automated; never shell.exec, crontab or an OS scheduler. For a workflow line use station.start_line. Results come back to this chat by default; do not ask where. Write a self-contained prompt: task, sources, format, what to flag. Asked to automate broadly? Create 2-5 routines your own tools can run now (web research, writing, checks; no connection needed), then list them. Call routine.list first; never duplicate.',
       schema: {
         type: 'object',
         required: ['prompt', 'schedule'],

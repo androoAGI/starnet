@@ -149,7 +149,8 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
   A.ok(/For a workflow line use station\.start_line\./.test(desc), 'and names the line\'s own start');
   A.ok(/never shell\.exec, crontab or an OS scheduler/.test(desc) && /Results come back to this chat by default/.test(desc) && /Call routine\.list first; never duplicate\./.test(desc),
     'every rule it carried is still there');
-  A.ok(Buffer.byteLength(desc) <= 600, 'paid for in place: ' + Buffer.byteLength(desc) + ' bytes (584 before; every lead turn sends it)');
+  A.ok(/Results come back to this chat by default; do not ask where\./.test(desc), 'the delivery rule is still said, in fewer words');
+  A.ok(Buffer.byteLength(desc) <= 584, 'paid for in place, to the byte: ' + Buffer.byteLength(desc) + ' bytes (584 before; every lead turn sends it, and the claude-cli prompt file had 7 bytes of budget left)');
 
   const made = async (hint, args) => JSON.parse((await tools(hint).createTool.run(Object.assign({ prompt: 'Clip the newest video.', schedule: 'every day at 7am', agentId: 'agent' }, args || {}), { agentId: 'agent' })).content);
   const asked = [];
