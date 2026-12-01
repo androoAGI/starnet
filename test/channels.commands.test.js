@@ -110,6 +110,7 @@ async function run() {
     await hub.onInbound(dm('/talk Codex'));
     A.ok(/Now talking to Codex/.test(sends[0]), 'switch confirmed with the real agent name');
     A.eq(store.recs.get('555').agentId, 'codex', 'chat record rebound to codex (persisted)');
+    A.eq(store.recs.get('555').talkedTo, 'codex', 'and marked as the owner\'s explicit choice (a work line\'s INBOX never takes it; GitHub #197)');
     // simulate a hub "reload": a brand-new hub instance over the SAME store must read the binding back
     const sends2 = [];
     const hub2 = makeChannelHub({

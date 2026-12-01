@@ -250,8 +250,8 @@ const quest = (n, extra) => Object.assign({ id: 'q:' + n, title: 'Quest number '
   A.ok(CORE.indexOf('? FinishLine.append(cacheSystemPrefix + serviceKeysBlock + taskDoctrine + journeyBlock + deliverableNote, { isTask, internal, tools: resolved.tools') > 0,
     'E: the system prompt\'s tail is composed as before (the tail has no cache anchor of its own on the Claude API: a conversation\'s first messages would write the moved text again)');
   A.eq(CORE.split('slimStable').length - 1, 4, 'E: and is used nowhere else (declared, set, placed; named once in the comment)');
-  A.ok(CORE.indexOf(': FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + stationEvidenceBlock + runtimeSkillBlock\n      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + journeyBlock\n      + deliverableNote + crewCallNote + runtimeBlock), { isTask, internal, tools: resolved.tools });') > 0,
-    'E: STARNET_STABLE_PREFIX=0 keeps its one system prompt as it was');
+  A.ok(CORE.indexOf(': FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + handedFilesBlock + stationEvidenceBlock + runtimeSkillBlock\n      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + journeyBlock\n      + deliverableNote + crewCallNote + runtimeBlock), { isTask, internal, tools: resolved.tools });') > 0,
+    'E: STARNET_STABLE_PREFIX=0 keeps its one system prompt as it was (plus the run\'s [HANDED FILES] note, crew hand-off lane)');
 }
 
 A.report('slim-note.test');

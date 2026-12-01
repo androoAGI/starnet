@@ -4114,7 +4114,7 @@
         if (ctx.room) d.room = ctx.room;
         ctx.emit('deliverable', d);
       }
-      return { rel, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
+      return { rel, abs, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
     }
     // Same jail, same content-addressing, same deliverable event as saveShot — but kind:'file' (a PDF
     // is a document the user opens, not pixels the chat inlines) and its own pdf/ shelf.
@@ -4133,7 +4133,7 @@
         if (ctx.room) d.room = ctx.room;
         ctx.emit('deliverable', d);
       }
-      return { rel, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
+      return { rel, abs, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
     }
     const navProps = { url: { type: 'string' } };
     if (allowVisible) navProps.visible = { type: 'boolean' };
@@ -4284,10 +4284,14 @@
       exec('browser.click', 'Click a visible element by ref from the latest browser.snapshot. If the click downloads a file, the result waits for Chromium and verifies the saved file under downloads/; pass that exact path to fs.read (Word .docx files are extracted automatically).', { type: 'object', required: ['ref'], properties: { ref: { type: 'string' } } },
         async (a, ctx) => {
           const runPaths = runPathsOf(ctx);
-          const content = await session.click(a.ref, runPaths ? { place: abs => runPaths.place(abs) } : undefined);
+          // the host-verified absolute path of a completed download (downloadClickReceipt names it through place): the run's
+          // artifact ledger carries it, so a hand-off delivers the downloaded file (crew hand-off lane, 2026-11-30)
+          const placed = [];
+          const content = await session.click(a.ref, runPaths ? { place: abs => { placed.push(String(abs)); return runPaths.place(abs); } } : undefined);
           // the new-tab note names browser.tab_select / browser.tabs, which are deferred: the hint must make them callable
           if (/opened a NEW tab/.test(content)) return { content, summary: 'clicked, opened a new tab', control: { revealTools: ['browser.tab_select', 'browser.tabs'] } };
-          return { content, summary: /Download completed/.test(content) ? 'download completed' : 'clicked' };
+          const done = /Download completed/.test(content);
+          return { content, summary: done ? 'download completed' : 'clicked', produced: done && placed.length ? [{ kind: 'file', path: placed[0] }] : undefined };
         }),
       exec('browser.type', 'Click/focus an element by ref from the latest browser.snapshot, then type text into it.', { type: 'object', required: ['ref', 'text'], properties: { ref: { type: 'string' }, text: { type: 'string' } } },
         async a => ({ content: await session.type(a.ref, a.text), summary: 'typed' })),
@@ -4589,7 +4593,8 @@
             // screenshot, not page content, and burying it inside would tell the model to distrust our own note.
             // The analyzed frame rides back WITH its description: the description is a second model's reading
             // of the pixels, and the run's own model should be able to check it against them.
-            return { content: fenceExternal(r.answer || '(vision model returned no text)', 'vision description of the page on screen') + saved, summary: 'vision', images: (r.image ? [{ mime: 'image/png', data: String(r.image) }] : null) };
+            return { content: fenceExternal(r.answer || '(vision model returned no text)', 'vision description of the page on screen') + saved, summary: 'vision', images: (r.image ? [{ mime: 'image/png', data: String(r.image) }] : null),
+              produced: shot ? [{ kind: 'image', path: shot.abs, bytes: shot.bytes }] : undefined };
           }
           const reason = (r && r.reason) || 'vision model is not configured';
           return { content: 'browser.vision unavailable: ' + reason + ' (captured ' + ((r && r.bytes) || 0) + ' bytes but did not analyze them).' + saved, summary: 'vision unavailable' };
@@ -4606,6 +4611,7 @@
           return {
             content: 'Screenshot saved to ' + shot.shown + ' (' + (shot.bytes / 1024).toFixed(0) + ' KB).\nView: ' + shot.viewer,
             summary: 'shot → ' + shot.rel,
+            produced: [{ kind: 'image', path: shot.abs, bytes: shot.bytes }],   // the run's artifact ledger carries it (a hand-off delivers it)
             // THE PIXELS THEMSELVES. Until this rode along, "screenshot" meant the model got a FILE PATH and
             // never saw the screen — it could prove a page to the Commander and remained blind to it itself.
             // The loop fences and attaches these (see loop.js SCREENSHOTS AS PIXELS); a text-only model simply
@@ -4627,7 +4633,8 @@
             const bytes = Math.round(String(data).length * 3 / 4);
             return { content: 'Rendered ' + bytes + ' bytes of PDF but this run has no workspace to save into, so it was discarded.', summary: 'not saved' };
           }
-          return { content: 'PDF saved to ' + doc.shown + ' (' + (doc.bytes / 1024).toFixed(0) + ' KB).\nView: ' + doc.viewer, summary: 'pdf → ' + doc.rel };
+          return { content: 'PDF saved to ' + doc.shown + ' (' + (doc.bytes / 1024).toFixed(0) + ' KB).\nView: ' + doc.viewer, summary: 'pdf → ' + doc.rel,
+            produced: [{ kind: 'file', path: doc.abs, bytes: doc.bytes }] };
         }),
       exec('browser.intercept', 'Block heavy resource types (image, media, font, stylesheet) in the station browser to make text research faster and cheaper — pages load without downloading what you were never going to read. Pass kinds:[] to turn blocking off. Blocked requests appear in browser.network as ERR_BLOCKED_BY_CLIENT, so nothing is hidden. Blocking "stylesheet" can change layout and hide elements — use it only for pure text scraping. Refused while attached to the Commander\'s own Chrome.', { type: 'object', required: ['kinds'], properties: { kinds: { type: 'array', items: { type: 'string', enum: ['image', 'media', 'font', 'stylesheet'] } } } },
         async a => {

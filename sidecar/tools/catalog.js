@@ -52,6 +52,7 @@ const FACTORIES = [
   ['makeVerifyTool', () => b('verify.js').makeVerifyTool({ spawn: noop, fs, pathMod: path, root: NO_ROOT })],
   ['makeComputerTools', (registry, platform) => b('computer.js').makeComputerTools({ allowPhysicalInput: false, platform })],
   ['makeOrchestrationTools', () => b('orchestration.js').makeOrchestrationTools({ runOnce: noop, roster: () => ({}) })],
+  ['makeWorkDecideTools', () => b('work-decide.js').makeWorkDecideTools({ listJobs: () => [], getJob: () => null, resume: noop })],
   ['makeStationTools', () => b('station.js').makeStationTools({ station: {}, now: clock.now })],
   ['makeStationControlTools', () => b('station-control.js').makeStationControlTools({ station: {}, route: noop, surface: 'autonomous' })],
   ['makeRoutineTools', () => b('routines.js').makeRoutineTools({ roster: () => ({}) })],
