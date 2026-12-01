@@ -31,7 +31,8 @@
 const CommsVisual = (() => {
   const MAX_SRC = 60000;   // a picture's source, in characters: past this it stays a code block
 
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  // the one HTML encoder (frontend/js/util.js U.esc, loaded first by index.html); node tests load it the same way
+  const esc = s => (typeof U !== 'undefined' ? U : require('../js/util.js')).esc(s);
   // a stable key per source, so a re-render can keep the picture it already drew
   function keyOf(src) { let h = 5381; const s = String(src); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + '-' + s.length; }
 
@@ -155,7 +156,7 @@ const CommsVisual = (() => {
         body.appendChild(sanitize(src, doc));
         shadow.replaceChildren(style, body);
         host.setAttribute('data-ready', '1');
-      } catch (_) { host.setAttribute('data-ready', 'failed'); }   // the source stays visible as code
+      } catch (_) { host.setAttribute('data-ready', 'unreadable'); }   // the source stays visible as code
     }
   }
 

@@ -75,6 +75,7 @@ const INPUTS = Object.freeze([
   { id: 'project-scope-line', vars: [], client: false, granted: 'host', how: 'projectscope / workflow folder lines naming the routine\'s sealed folder' },
   { id: 'tool-notes', vars: ['toolNote'], client: false, granted: 'host', how: 'the [HARNESS] tool list and work rules' },
   { id: 'reply-shape-note', vars: ['replyShapeOn', 'ReplyShape.NOTE'], client: false, granted: 'host', how: 'sidecar/reply-shape.js NOTE (a constant); ReplyShape.rides never gives it to a granted run' },
+  { id: 'pictures-note', vars: ['picturesOn', 'ReplyShape.VISUAL_NOTE'], client: false, granted: 'host', how: 'sidecar/reply-shape.js VISUAL_NOTE (a constant); only a desktop COMMS run carries it, never a granted run' },
   { id: 'operator-manual', vars: ['operatorManual'], client: false, granted: 'host', how: 'shipped manual text (interactive only)' },
   { id: 'capabilities', vars: ['summarizeCapabilities'], client: false, granted: 'host', how: 'the capabilities ground truth the host computes' },
   { id: 'skill-library', vars: ['skillBlock'], client: false, granted: 'host', how: 'the shipped recipe library and signed market recipes (which ones are on is a preference; every text is shipped or signed)' },
