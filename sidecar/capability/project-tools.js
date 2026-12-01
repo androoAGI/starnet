@@ -78,6 +78,9 @@ function directDomainWithheld(directDomain, name) {
 /* THE REACH FENCE (execution-profiles.js fencesHost): a TRUSTED PROJECT run on Full Power keeps every tool family Full
    Power projects; what it loses is host REACH (paths, the terminal floor, screen/input), which realDesktopAuthority, the
    run authority and the path guard decide. Physical-desktop tools stay off here through realDesktopAuthority. */
+// the objects FULL POWER never sweeps in: the builder is the lead's to lend, the station reader a routine run's alone
+const NEVER_SWEPT = Object.freeze({ builder: true, stationreader: true });
+
 function fullPowerOf(facts) {
   return facts.fullPower === true || facts.unrestrictedHost === true;
 }
@@ -131,7 +134,7 @@ function projectStation(agent, origin, role, facts) {
      the BUILDER is never swept in: it is the lead's to lend. Nor is the STATION READER: it is a routine run's alone. */
   if (unrestricted) {
     for (const objectType of Object.keys(CAP_REGISTRY)) {
-      if (objectType !== 'builder' && objectType !== 'stationreader' && (objectType !== 'orchestrator' || role.lead || ownerTrusted)) add(stationWithObject(station, agentId, objectType), 'full-power');
+      if (!NEVER_SWEPT[objectType] && (objectType !== 'orchestrator' || role.lead || ownerTrusted)) add(stationWithObject(station, agentId, objectType), 'full-power');
     }
     add(stationWithConnectors(station, agentId, connectorIds), 'full-power');
   }
