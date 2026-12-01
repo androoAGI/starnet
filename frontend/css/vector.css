@@ -4901,3 +4901,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp .b
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp :is(.bp-now, .bp-claimable) .bp-box { box-shadow: var(--vx-well-shadow), 0 0 0 1px var(--gold); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp .bp-meter > i { background: linear-gradient(90deg, var(--ph), var(--vx-core)); box-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp .bp-chal.done .bp-meter > i { background: var(--gold); box-shadow: 0 0 6px rgba(var(--gold-rgb), .6); }
+
+/* --- THE WORKFLOW PANEL'S TWO FOLDS (BUILD MODE: "Run by" on a step, "Optional limits · LINE BUDGET"): the same drawn chevron --- */
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary { list-style: none; }
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary::-webkit-details-marker { display: none; }
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary::before {
+  content: ''; display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 10px 3px 3px; vertical-align: middle;
+  border: 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced)[open] > summary::before { transform: rotate(45deg); }

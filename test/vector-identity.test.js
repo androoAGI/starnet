@@ -1381,7 +1381,7 @@ A.ok(/title\.textContent = 'RESUME ' \+ nm/.test(appRet) && /banner\.innerHTML =
 // for every painted piece on every window, tab, fold, menu, pop-up, full screen and HUD view, which sheet wins its fill, edge and
 // shadow. The pieces an older sheet still painted take the device's materials here ----
 const selsFlush = selsOf(cssFlush);
-const FLUSHED = ['#screen-game #left .proj-add', '#screen-game #terms .term:not(.pw) .bp', '#screen-game #terms .term:not(.pw) .q-setup-done', '#screen-connect .ov-advanced'];
+const FLUSHED = ['#screen-game #left .proj-add', '.refit-overlay .wf-panel', '#screen-game #terms .term:not(.pw) .bp', '#screen-game #terms .term:not(.pw) .q-setup-done', '#screen-connect .ov-advanced'];
 A.ok(selsFlush.length >= 20, 'the flush is its own section (' + selsFlush.length + ' selectors)');
 A.eq(selsFlush.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsFlush.filter(x => !FLUSHED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
@@ -1411,4 +1411,7 @@ A.ok(/\.bp :is\(\.bp-now, \.bp-claimable\) \.bp-box \{[^}]*0 0 0 1px var\(--gold
   'a tier keeps its state on the tile: gold where you are or what you can claim, the hue when done');
 A.ok(/\.bp \.bp-meter > i \{[^}]*linear-gradient\(90deg, var\(--ph\), var\(--vx-core\)\)/.test(cssFlush) && /\.bp \.bp-chal\.done \.bp-meter > i \{[^}]*var\(--gold\)/.test(cssFlush),
   'a meter is a lit fill in its well, gold once the challenge is done');
+A.ok(cssFlush.includes('.refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary { list-style: none; }') && cssFlush.includes('.wf-panel :is(.wf-more, .refit-workflow-advanced)[open] > summary::before { transform: rotate(45deg); }')
+  && read('frontend/app/workflowpanel.js').includes('<details class="wf-sec refit-workflow-advanced"><summary>') && read('frontend/app/workflowpanel.js').includes('<details class="wf-more"'),
+  'the workflow panel’s two folds carry the drawn chevron too, under the names its module writes');
 A.report('vector-identity');
