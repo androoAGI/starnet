@@ -27,7 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
 const { decomment } = require('./helpers/decomment.js');
-const { functionSourceIn } = require('./helpers/source.js');
+const { functionSourceIn, readSidecarSource } = require('./helpers/source.js');
 const registry = require('../frontend/app/provider-registry.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -283,7 +283,7 @@ if (rule && tierPicks) {
   A.ok(/genesisAutoFill = '';[^\n]*\n\s*el\('in-model'\)\.value = recovery \?/.test(app), 'D: a resumed agent\'s saved model clears the mark');
   A.ok(/\{ genesisAutoFill = ''; el\('in-model'\)\.value = str\(d\.model, 200\);/.test(app), 'D: a restored draft\'s model clears the mark');
   A.ok(/Harness\.api\.get\('\/api\/model-tiers'/.test(loaderSrc) && !/apiFetch|\bfetch\(/.test(decomment(loaderSrc))
-    && /qsplit: '\/api\/model-tiers', h: handleModelTiers/.test(fs.readFileSync(path.join(ROOT, 'sidecar/index.js'), 'utf8')),
+    && /qsplit: '\/api\/model-tiers', h: handleModelTiers/.test(readSidecarSource()),
     'D: the page asks the route the sidecar serves, through the station\'s JSON client (no raw fetch)');
   const a = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'));
   const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/app.js')); } catch (_) { return null; } })();
