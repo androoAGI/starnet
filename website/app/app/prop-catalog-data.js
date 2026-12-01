@@ -5,7 +5,7 @@ const PropCatalogData = {
   "catalogTypes": 455,
   "supportedViews": 629,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "a4607045dcddf2f3c52149b334edf1daeb18330fba27d462fa018ee33f820ac7",
+  "sourceSha256": "bc980539ba9090c56c750cddf67ddbebaf4c6b29a96598b36104201bea5086b4",
   "categories": [
     {
       "id": "workstation",
@@ -11492,14 +11492,14 @@ const PropCatalogData = {
       "category": "screens",
       "tier": "cosmetic",
       "footprint": {
-        "w": 5,
-        "h": 2
+        "w": 3,
+        "h": 1
       },
       "bounds": {
         "x": 0,
-        "y": -3.3,
-        "width": 60,
-        "height": 27.3
+        "y": -4.38,
+        "width": 36,
+        "height": 16.38
       },
       "placement": "floor",
       "requiredMount": null,
@@ -12652,14 +12652,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 5,
+        "w": 3,
         "h": 2
       },
       "bounds": {
         "x": 0,
-        "y": -14.9,
-        "width": 60,
-        "height": 38.9
+        "y": 0.66,
+        "width": 36,
+        "height": 23.34
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13058,14 +13058,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 2,
-        "h": 3
+        "w": 1,
+        "h": 2
       },
       "bounds": {
-        "x": 0,
-        "y": -8.2,
-        "width": 24,
-        "height": 44.2
+        "x": -1.2,
+        "y": -2.52,
+        "width": 14.4,
+        "height": 26.52
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13091,10 +13091,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -18,
-        "width": 12,
-        "height": 30
+        "x": 2.4,
+        "y": -6,
+        "width": 7.2,
+        "height": 18
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13120,10 +13120,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -30.7,
-        "width": 12,
-        "height": 42.7
+        "x": 2.4,
+        "y": -13.62,
+        "width": 7.2,
+        "height": 25.62
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13145,14 +13145,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
-        "h": 3
+        "w": 2,
+        "h": 2
       },
       "bounds": {
-        "x": 0,
-        "y": -20.4,
-        "width": 48,
-        "height": 56.4
+        "x": -2.4,
+        "y": -9.84,
+        "width": 28.8,
+        "height": 33.84
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14044,14 +14044,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 7,
-        "h": 2
+        "w": 4,
+        "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -17.9,
-        "width": 84,
-        "height": 41.9
+        "x": -1.2,
+        "y": -13.14,
+        "width": 50.4,
+        "height": 25.14
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14508,14 +14508,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
-        "h": 2
+        "w": 2,
+        "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -10.7,
-        "width": 48,
-        "height": 34.7
+        "x": -2.4,
+        "y": -8.82,
+        "width": 28.8,
+        "height": 20.82
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15291,14 +15291,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 10,
-        "h": 2
+        "w": 6,
+        "h": 1
       },
       "bounds": {
         "x": 0,
-        "y": -20.7,
-        "width": 120,
-        "height": 44.7
+        "y": -14.82,
+        "width": 72,
+        "height": 26.82
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15726,14 +15726,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 10,
-        "h": 2
+        "w": 6,
+        "h": 1
       },
       "bounds": {
-        "x": 6,
-        "y": -20.9,
-        "width": 108,
-        "height": 44.9
+        "x": 3.6,
+        "y": -14.94,
+        "width": 64.8,
+        "height": 26.94
       },
       "placement": "floor",
       "requiredMount": null,
@@ -16103,14 +16103,14 @@ const PropCatalogData = {
       "category": "screens",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
-        "h": 2
+        "w": 3,
+        "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -17.4,
-        "width": 48,
-        "height": 41.4
+        "x": 3.6,
+        "y": -12.84,
+        "width": 28.8,
+        "height": 24.84
       },
       "placement": "floor",
       "requiredMount": null,
@@ -16683,14 +16683,14 @@ const PropCatalogData = {
       "category": "decor",
       "tier": "cosmetic",
       "footprint": {
-        "w": 8,
-        "h": 2
+        "w": 4,
+        "h": 1
       },
       "bounds": {
-        "x": 6,
-        "y": -12,
-        "width": 84,
-        "height": 36
+        "x": -1.2,
+        "y": -9.6,
+        "width": 50.4,
+        "height": 21.6
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17147,14 +17147,14 @@ const PropCatalogData = {
       "category": "screens",
       "tier": "cosmetic",
       "footprint": {
-        "w": 4,
+        "w": 3,
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -18.9,
-        "width": 48,
-        "height": 30.9
+        "x": 3.6,
+        "y": -6.54,
+        "width": 28.8,
+        "height": 18.54
       },
       "placement": "floor",
       "requiredMount": null,
