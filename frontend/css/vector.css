@@ -4645,7 +4645,9 @@ html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .bb:is(:hover, :focus
 /* --- THE BOOT FAILURE SCREEN (bootguard.js, shown only when a module the station needs did not load): the card is a bay with its
    head on the chrome lip, what failed is a tile lit in the warning colour, the report a recessed well, COPY DIAGNOSTICS and
    RELOAD caps on one chrome seat, RELOAD the lit cap (it was the big key). The dim behind it is the module's own, set inline so
-   it survives app.css failing --- */
+   it survives app.css failing. The startup card (#bootguard-startup: STATION STARTUP IS STUCK / FAILED TO START, GitHub #203)
+   is built from the same parts, so each rule reaches it too --- */
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-card,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-card {
   padding: 0 22px 18px; border-color: transparent; border-radius: 16px;
   background:
@@ -4653,6 +4655,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-card {
     linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) border-box;
   box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7);
 }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-head,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-head {
   box-sizing: border-box; width: calc(100% + 44px); margin: 0 -22px; padding: 14px 22px 16px; vertical-align: top;
   border-radius: 15px 15px 0 0;
@@ -4660,7 +4663,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-head {
   box-shadow: inset 0 -3px 0 var(--vx-veilc), inset 0 -1px 0 #2a3037, inset 0 -2px 0 #eef2f6, inset 0 -3px 0 #c4ccd5, inset 0 -4px 0 #000;
   color: var(--vx-core); letter-spacing: 3px; text-shadow: 0 0 8px rgba(var(--ph-rgb), .7);
 }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-lead,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-lead { margin-top: 14px; }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-list,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-list {
   padding: 10px 14px 10px 32px; border: 0; border-radius: 8px;
   background:
@@ -4669,20 +4674,27 @@ html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-list {
     rgba(0, 3, 1, .5);
   box-shadow: inset 3px 0 0 var(--warn), inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .66);
 }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-pre,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-pre {
   padding: 9px 12px; border: 0; border-radius: 9px;
   background: var(--vx-well); box-shadow: var(--vx-well-shadow);
   color: rgba(var(--ph-rgb), .82); font-size: 15px;
 }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-actions,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions { gap: 4px; margin-top: 14px; padding: 4px; border-radius: 12px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow); }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-actions :is(.bgf-copy, .bgf-reload),
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions :is(.bgf-copy, .bgf-reload) {
   flex: 1 1 auto; min-height: 38px; padding: 0 18px; border: 0; border-radius: 8px;
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
   color: var(--vx-core); font-size: 17px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-actions .bgf-copy:is(:hover, :focus-visible):not(:disabled),
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-copy:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-actions .bgf-copy:disabled,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-copy:disabled { opacity: 1; color: rgba(var(--ph-rgb), .36); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-actions .bgf-reload,
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-reload { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-startup .bgf-actions .bgf-reload:is(:hover, :focus-visible),
 html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-reload:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-on-raw); }
 
 /* --- THE GLOSSARY BUBBLE AWAY FROM THE DOCK (hint.js: RECRUIT's "session", SETTINGS' DAILY LIMIT …): the readout card it already
