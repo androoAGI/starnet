@@ -114,6 +114,9 @@ function startMockOpenRouter() {
           // A conversation carrying this sentinel asks for FOUR connector calls in a row — the shape of the
           // reported repeated-approval bug. Sentinel-gated so every other scenario in this file is untouched.
           const wantsMany = msgs.some(m => m && m.role === 'user' && userWords(m).indexOf('FOURLOOKUPS') >= 0);
+          // FORCEMCP: a routine that calls the connector tool although it was never offered one: the reply it gets back
+          // must say WHY it is withheld. Sentinel-gated like FOURLOOKUPS, so every other scenario is untouched.
+          const forcesMcp = msgs.some(m => m && m.role === 'user' && userWords(m).indexOf('FORCEMCP') >= 0);
           requests.push(parsed);
 
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
@@ -125,6 +128,9 @@ function startMockOpenRouter() {
             res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 } }) + '\n\n');
           } else if (wantsMany && hasMcpTool && toolResults < 4) {
             res.write('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'mcp_lookup_' + toolResults, type: 'function', function: { name: 'mcp__demo__lookup', arguments: JSON.stringify({ query: 'asset-' + toolResults }) } }] } }] }) + '\n\n');
+            res.write('data: ' + JSON.stringify({ choices: [{ finish_reason: 'tool_calls', delta: {} }], usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 } }) + '\n\n');
+          } else if (forcesMcp && !hasToolResult) {
+            res.write('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'mcp_forced', type: 'function', function: { name: 'mcp__demo__lookup', arguments: JSON.stringify({ query: 'forced' }) } }] } }] }) + '\n\n');
             res.write('data: ' + JSON.stringify({ choices: [{ finish_reason: 'tool_calls', delta: {} }], usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 } }) + '\n\n');
           } else if (!hasToolResult && hasMcpTool) {
             res.write('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'mcp_lookup', type: 'function', function: { name: 'mcp__demo__lookup', arguments: JSON.stringify({ query: 'alpha' }) } }] } }] }) + '\n\n');
@@ -537,6 +543,27 @@ async function readNdjson(res) {
     A.ok(autonomousRequests.length > 0 && autonomousRequests.every(r => !(r.tools || []).some(t => t.function && t.function.name === 'mcp__demo__lookup')), 'autonomous model request does not expose the unknown MCP tool');
 
     await sse.waitFor(events => events.some(e => e.name === 'agent.run.end' && e.payload && e.payload.agentId === 'mcp-agent'), 5000, 'SSE run end');
+
+    /* THE WITHHELD WORDS (fix plan 0155 §2.2): an ungranted routine that calls a connector tool anyway is told why (the
+       routine lacks the connectors grant) and where the Commander gives it. Nothing reaches the MCP server. */
+    const forcedCreate = await fetch(B + '/api/cron', { method: 'POST', headers,
+      body: JSON.stringify({ name: 'MCP forced', prompt: 'FORCEMCP use the demo connector lookup', schedule: 'every 1h', agentId: 'mcp-agent', model: 'test/model', provider: 'openrouter' }) });
+    A.eq(forcedCreate.status, 200, 'created an ungranted routine that will call the connector anyway');
+    const forcedJob = (await forcedCreate.json()).job;
+    const forcedCallsBefore = mcp.calls.filter(c => c.msg && c.msg.method === 'tools/call').length;
+    const forcedPanel = await readNdjson(await fetch(B + '/api/cron/run', { method: 'POST', headers, body: JSON.stringify({ id: forcedJob.id }) }));
+    const forcedResult = forcedPanel.find(e => e.name === 'agent.tool_result' && e.payload && e.payload.callId === 'mcp_forced');
+    A.ok(forcedResult && forcedResult.payload.ok === false && forcedResult.payload.summary === 'withheld', 'the forced connector call is withheld: ' + JSON.stringify(forcedResult && forcedResult.payload).slice(0, 300));
+    // what the MODEL was told: the tool message the next request carries back for that call
+    const forcedReply = llm.requests.map(r => (r.messages || []).find(m => m && m.role === 'tool' && m.tool_call_id === 'mcp_forced')).find(Boolean);
+    const forcedText = forcedReply ? (typeof forcedReply.content === 'string' ? forcedReply.content : JSON.stringify(forcedReply.content)) : '';
+    A.ok(/WITHHELD/.test(forcedText) && /this routine was not granted your connected tools/.test(forcedText) && /ROUTINES panel/.test(forcedText),
+      'and the refusal says why (the routine lacks the connectors grant) and where it is given: ' + forcedText.slice(0, 400));
+    A.eq(mcp.calls.filter(c => c.msg && c.msg.method === 'tools/call').length, forcedCallsBefore, 'the forced call never reaches the MCP server');
+    const forcedRequest = llm.requests.find(r => (r.messages || []).some(m => m && m.role === 'user' && userWords(m).indexOf('FORCEMCP') >= 0));
+    const forcedSystem = forcedRequest ? (forcedRequest.messages || []).filter(m => m && m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n') : '';
+    A.ok(/use live MCP connector tools[^.]*unavailable on this run -- each needs either a watched session or an explicit per-routine grant the Commander sets on the routine itself/.test(forcedSystem),
+      'the routine was told up front: connected tools need a per-routine grant');
 
     /* UNATTENDED CONNECTOR GRANT (2026-07-25) — the SAME routine shape, but the Commander ticked "let this
        routine use your connected tools". Everything above proves the ungranted default is unchanged; this
