@@ -4,8 +4,11 @@
    #197 is "I answer from my phone and the job does not move". work-decide.e2e proves the decision from the watched COMMS run; this proves
    the SAME path through the channel the owner actually answers from: a fake Telegram Bot API, the real connect + desk confirm + /pair,
    the real long-poll adapter and hub, the real runOnce host for the lead, and a work line whose jobs are HELD at the reviewer's gate.
-   As in the report, the owner's DM reaches the LEAD: the lead has its own bot (an agent bot is hard-locked to its agent and never
-   floor-routed; a station-bot DM on a floor whose line has an INBOX is new work for that line, by design).
+   Run twice, once per way the owner's DM reaches the LEAD:
+     agent-bot  the lead has its own bot (hard-locked to its agent, never floor-routed);
+     station    the station bot, on a floor whose line has an INBOX: an UNADDRESSED "approve job-X" is new work for that line (by
+                design, unchanged: a new job, job 1 still held); after the owner's /talk Lead the chat is addressed to the lead, and
+                the floor's INBOX no longer takes it (hub.js AN EXPLICIT /talk IS ADDRESSED WORK; before it, /talk lost to the INBOX).
 
      1. a stranger DMs the bot "approve <job 1>"      -> refused at the door: no run, no reply to that chat, job 1 still held
      2. the paired owner DMs "approve <job 1>"         -> the lead finds work.decide, job 1 resumes from its cursor, the publisher runs
@@ -71,7 +74,7 @@ async function startTelegram() {
       setTimeout(() => { const i = waiters.indexOf(res); if (i >= 0) respond(waiters.splice(i, 1)[0], { ok: true, result: [] }); }, 50);
       return;
     }
-    if (method === 'sendMessage' || method === 'editMessageText') { sends.push(Object.assign({ method }, body)); return respond(res, { ok: true, result: { message_id: ++messageId } }); }
+    if (method === 'sendMessage' || method === 'editMessageText') { const id = ++messageId; sends.push(Object.assign({ method, sentId: id }, body)); return respond(res, { ok: true, result: { message_id: id } }); }
     return respond(res, { ok: true, result: true });
   });
   await new Promise(r => server.listen(0, HOST, r));
@@ -82,11 +85,17 @@ async function startTelegram() {
         chat: { id: chatId, type: 'private' }, from: { id: userId, username: userId === OWNER_USER ? 'commander' : 'stranger' }, text } });
       flush();
     },
+    tap(chatId, userId, data, msgId) {   // the owner taps an inline button (as channels.telegram.buttons.e2e)
+      queued.push({ update_id: ++updateId, callback_query: { id: 'cbq-' + updateId, from: { id: userId, username: 'commander' },
+        message: { message_id: msgId, chat: { id: chatId, type: 'private' } }, data } });
+      flush();
+    },
     close() { while (waiters.length) respond(waiters.shift(), { ok: true, result: [] }); server.closeAllConnections && server.closeAllConnections(); return new Promise(r => server.close(r)); }
   };
 }
 
-(async () => {
+async function scenario(MODE) {
+  const T = s => '[' + MODE + '] ' + s;
   const requests = [];   // { model, body }
   let drafts = 0;
   const provider = http.createServer((req, res) => {
@@ -140,6 +149,18 @@ async function startTelegram() {
     return out;
   };
   const sendsTo = chat => telegram.sends.filter(s => String(s.chat_id) === String(chat));
+  // the owner taps "Allow once" on every permission card the phone gets (an ASK-mode lead asks before work.decide writes)
+  const asked = [];
+  const tapper = setInterval(() => {
+    for (const s of sendsTo(OWNER_CHAT)) {
+      if (asked.some(a => a.sentId === s.sentId)) continue;
+      const kb = s.reply_markup && s.reply_markup.inline_keyboard;
+      const allow = Array.isArray(kb) ? [].concat(...kb).find(b => b && /Allow once/.test(b.text)) : null;
+      if (!allow) continue;
+      asked.push({ sentId: s.sentId, text: String(s.text || '') });
+      telegram.tap(OWNER_CHAT, OWNER_USER, allow.callback_data, s.sentId);
+    }
+  }, 100);
   try {
     fs.writeFileSync(path.join(fixture.workspace, 'permissions.allow.json'), JSON.stringify({ version: 1, allow: ['orchestrator:execute'], meta: {} }), 'utf8');
     await fixture.start();
@@ -152,10 +173,15 @@ async function startTelegram() {
       { agentId: 'fixer', name: 'Fixer', system: 'Fix.', provider: 'custom', model: 'fix-model' }] });
     A.eq(roster.status, 200, 'the roster accepts the lead and the line crew');
 
-    // ---- the owner gives the LEAD its own bot and pairs it from their phone (the real routes and adapter) ----
-    const connected = await fixture.deskJson('POST', '/api/channels/telegram/bots/connect', {
-      token: '123456:DECIDETOKEN', key: 'fixture-openrouter-key', model: 'test/model', provider: 'openrouter', agentId: 'lead', agentName: 'Lead' });
-    A.eq([connected.status, connected.body.pairingRequired], [200, true], 'the lead\'s own bot connects once the desk confirms: ' + JSON.stringify(connected.body).slice(0, 200));
+    // ---- the owner connects Telegram and pairs from their phone (the real routes and adapter) ----
+    //   agent-bot: the LEAD's own bot (hard-locked to the lead, never floor-routed)
+    //   station:   the station bot, connected for the lead; the floor's line INBOX takes unaddressed DMs
+    const connected = MODE === 'agent-bot'
+      ? await fixture.deskJson('POST', '/api/channels/telegram/bots/connect', {
+        token: '123456:DECIDETOKEN', key: 'fixture-openrouter-key', model: 'test/model', provider: 'openrouter', agentId: 'lead', agentName: 'Lead' })
+      : await fixture.deskJson('POST', '/api/channels/telegram/connect', {
+        token: '123456:DECIDETOKEN', key: 'fixture-openrouter-key', model: 'test/model', provider: 'openrouter', agentId: 'lead', agentName: 'Lead', system: 'You lead the crew.' });
+    A.eq([connected.status, connected.body.pairingRequired], [200, true], T('the bot connects once the desk confirms: ') + JSON.stringify(connected.body).slice(0, 200));
     await waitUntil(() => telegram.calls.some(c => c.method === 'getUpdates' && c.body && c.body.offset !== -1), 8000, 'the bot\'s first poll');
     telegram.push(OWNER_CHAT, OWNER_USER, '/pair ' + connected.body.pairingCode);
     await waitUntil(() => sendsTo(OWNER_CHAT).some(s => /paired/i.test(String(s.text || ''))), 8000, 'the owner-pair acknowledgement');
@@ -180,7 +206,20 @@ async function startTelegram() {
     await sleep(1500);
     A.eq(sendsTo(STRANGER_CHAT).length, 0, 'a stranger\'s DM gets no reply');
     A.eq([leadCalls(from).length, lineModels(from).length], [0, 0], 'and starts no run: no lead call, no line call');
-    A.eq((await job(J1)).status, 'held', 'job 1 is still held');
+    A.eq((await job(J1)).status, 'held', T('job 1 is still held'));
+
+    // ---- station bot only: an UNADDRESSED DM is new work for the line (by design, unchanged); /talk Lead addresses the chat ----
+    let jobsBase = 2;
+    if (MODE === 'station') {
+      from = requests.length;
+      const before = sendsTo(OWNER_CHAT).length;
+      telegram.push(OWNER_CHAT, OWNER_USER, 'yes, approve ' + J1);
+      await waitUntil(async () => (await jobsOnLine()).length === 3 && sendsTo(OWNER_CHAT).length > before, 30000, 'the unaddressed DM handled by the line');
+      A.eq([leadCalls(from).length, (await job(J1)).status], [0, 'held'], T('before /talk, the owner\'s DM rides the line\'s INBOX as NEW work (as before): the lead never runs, job 1 stays held'));
+      jobsBase = 3;
+      telegram.push(OWNER_CHAT, OWNER_USER, '/talk Lead');
+      await waitUntil(() => sendsTo(OWNER_CHAT).some(s => /Now talking to Lead/.test(String(s.text || ''))), 8000, 'the /talk Lead acknowledgement');
+    }
 
     // ---- 2. the paired owner approves job 1 from the DM ----
     from = requests.length;
@@ -194,7 +233,9 @@ async function startTelegram() {
         + '\nsends: ' + JSON.stringify(sendsTo(OWNER_CHAT).slice(sentBefore)).slice(0, 800) + '\njob: ' + JSON.stringify(await job(J1)).slice(0, 300);
       throw e;
     }
-    A.ok(leadCalls(from).length >= 2, 'the owner\'s DM ran the lead');
+    A.ok(leadCalls(from).length >= 2, T('the owner\'s DM ran the lead'));
+    A.ok(asked.every(a => /work\.decide/.test(a.text)), T('every approval the phone was asked for was the decision itself: ') + JSON.stringify(asked.map(a => a.text.split('\n')[2] || '')));
+    if (MODE === 'station') A.ok(asked.length >= 1, T('the ask-first lead asked the owner on the phone before deciding (the normal approval rule holds)'));
     A.ok(/work\.decide|work_decide/.test(resultOf(from, 'dm_find')) || toolNames((leadCalls(from)[0] || {}).body || {}).includes('work_decide'), 'the lead reaches work.decide from the DM run');
     const d1 = resultOf(from, 'dm_dec');
     A.ok(new RegExp('APPROVED ' + J1 + ' .*the SAME job resumed\\. It ended delivered').test(d1), 'work.decide reports the same job resumed and delivered: ' + d1.slice(0, 400));
@@ -202,7 +243,7 @@ async function startTelegram() {
     const j1 = await job(J1);
     A.eq([j1.outcome, j1.continuation && j1.continuation.decisions.length], ['delivered', 1], 'job 1 is delivered, with one decision on record');
     A.ok(/^owner-[a-f0-9]{32}$/.test(j1.continuation.decisions[0].token), 'the decision carries the owner-message token');
-    A.eq([(await job(J2)).status, (await jobsOnLine()).length], ['held', 2], 'job 2 is untouched and no new job was started');
+    A.eq([(await job(J2)).status, (await jobsOnLine()).length], ['held', jobsBase], T('job 2 is untouched and no new job was started'));
 
     // ---- 3. the same DM again: nothing restarts ----
     from = requests.length;
@@ -213,11 +254,17 @@ async function startTelegram() {
     A.ok(/Nothing was restarted/.test(d2), 'the lead carried the duplicate to work.decide, and was told nothing restarted: ' + d2.slice(0, 300));
     A.eq(lineModels(from), [], 'and the line made NO provider call');
     const j1b = await job(J1);
-    A.eq([j1b.status, j1b.continuation.decisions.length, (await jobsOnLine()).length], ['delivered', 1, 2], 'job 1 still delivered once, one decision, two jobs');
+    A.eq([j1b.status, j1b.continuation.decisions.length, (await jobsOnLine()).length], ['delivered', 1, jobsBase], T('job 1 still delivered once, one decision, no new job'));
   } finally {
+    clearInterval(tapper);
     await fixture.dispose();
     await telegram.close();
     provider.closeAllConnections && provider.closeAllConnections(); await new Promise(r => provider.close(r));
   }
+}
+
+(async () => {
+  await scenario('agent-bot');
+  await scenario('station');
   A.report('work-decide.channel-dm.e2e');
 })().catch(e => { console.log('FAIL: work-decide.channel-dm.e2e threw — ' + (e && e.stack || e)); process.exit(1); });
