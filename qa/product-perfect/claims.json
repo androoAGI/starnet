@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "e257fde1f5b66c4c0de304e22aee39570c0ecfee",
+    "sourceCommit": "20467992d550499e2752ff65a79dedcd09637604",
     "pathSetSha256": "357e0043c29f9fd3a539b2760387f920159bf6b2bb8cf1dc901d18b3ad444d31",
     "files": [
       {
@@ -388,8 +388,8 @@
       },
       {
         "path": "frontend/app/comms-visual.js",
-        "bytes": 13601,
-        "sha256": "1cc8f0c89d2336832fc2b56f83f45ec92e1db4954113af4492ec297d88fdefae"
+        "bytes": 16562,
+        "sha256": "aeb32e8165c391098b33b9789d9d4d16aa3990324646b085e31e6e467a7b2082"
       },
       {
         "path": "frontend/app/communitymaps.js",
