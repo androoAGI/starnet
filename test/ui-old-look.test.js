@@ -70,6 +70,7 @@ A.ok(sizeOf(read('frontend/css/overseer-setup.css'), '#screen-connect #ov-name-l
 A.eq(['.mkt-sect-h', '.mkt-recruit .mkt-sect-h', '.mkt-recipe-detail-tabs button', '.mkt-recipe-detail-panel .mkt-lbl-hint', '.mkt-recipe-instructions pre'].filter(s => !(sizeOf(mktCss, s) >= 14)).join(' | '), '',
   'the library’s section heads, recipe detail tabs, option hints and the role’s instructions read at 14px or more');
 A.ok(sizeOf(read('frontend/css/pipglass.css'), 'body.glass-demo:not(.hud-mode) .term .mkt-sect-h') >= 14, 'and the glass layer does not shrink a section head again');
+A.ok(sizeOf(read('frontend/css/pipglass.css'), 'body.glass-demo:not(.hud-mode) #screen-game #chat-panel .tool-chip .tc-stat') >= 14, 'a finished tool row’s duration stamp in COMMS reads at 14px or more');
 const tutCss = read('frontend/css/tutorial.css');
 A.eq(['.tut-coach-who', '.tut-brief-foot'].filter(s => !(sizeOf(tutCss, s) >= 14)).join(' | '), '', 'the tutorial’s speaker line and the briefing’s foot read at 14px or more');
 
