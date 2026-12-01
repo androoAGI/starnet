@@ -1254,9 +1254,12 @@ const Chat = (() => {
         if(!ln.trim()){flushParagraph();i++;continue;}
         if(/^[ \t]*```/.test(ln)) {
           flushParagraph();
+          // ```visual = a picture the agent drew (comms-visual.js); every other fence stays a code block
+          const visual=/^[ \t]*```[ \t]*visual[ \t]*$/i.test(ln) && typeof CommsVisual!=='undefined';
           const code=[];i++;
           while(has(i,to) && !/^[ \t]*```/.test(at(i)))code.push(at(i++));
-          if(has(i,to))i++;parts.push(renderFence(code));continue;
+          const closed=has(i,to);
+          if(closed)i++;parts.push(visual?CommsVisual.fence(code,closed):renderFence(code));continue;
         }
         const h=/^(#{1,6})\s+(.*)$/.exec(ln);
         if(h){flushParagraph();parts.push('<span class="md-h" role="heading" aria-level="'+h[1].length+'">'+reportInline(h[2])+'</span>');i++;continue;}
@@ -1319,6 +1322,26 @@ const Chat = (() => {
     live.next={norm,lines,marks,parts:kept};live.kept=mark.n;
     return html;
   }
+  /* A PICTURE ALREADY DRAWN KEEPS ITS FRAME (comms-visual.js). A re-render (the next streamed token, the run-end render)
+     would rebuild a visual block's iframe: a reload, a collapse to its 60 px seed height and a jump in the log. Frames are
+     keyed by their source, so the same picture moves into the new markup instead. */
+  function keepVisuals(root, into) {
+    const m = into || new Map();
+    if (root && root.matches && root.matches('.md-vis[data-vis-key][data-ready="1"]')) { const k = root.getAttribute('data-vis-key'); if (!m.has(k)) m.set(k, root); }
+    if (root && root.querySelectorAll) root.querySelectorAll('.md-vis[data-vis-key][data-ready="1"]').forEach(n => { const k = n.getAttribute('data-vis-key'); if (!m.has(k)) m.set(k, n); });
+    return m;
+  }
+  function reuseVisuals(drawn, roots) {
+    if (!drawn || !drawn.size) return false;
+    let swapped = false;
+    for (const r of roots) {
+      const list = [];
+      if (r && r.matches && r.matches('.md-vis[data-vis-key]')) list.push(r);
+      if (r && r.querySelectorAll) r.querySelectorAll('.md-vis[data-vis-key]').forEach(n => list.push(n));
+      for (const n of list) { const k = n.getAttribute('data-vis-key'), old = drawn.get(k); if (old && old !== n) { n.replaceWith(old); drawn.delete(k); swapped = true; } }
+    }
+    return swapped;
+  }
   // render agent prose into a body span. Fast textContent path when there's no URL AND no markdown marker (the
   // common streamed token) — no per-token HTML reparse; otherwise the escaped+linkified+markdown pipeline.
   function renderProse(bodyEl, raw, opts) {
@@ -1333,8 +1356,11 @@ const Chat = (() => {
     // rebuilding it (a rebuilt <img> collapses and re-grows each frame — flicker, and the log jumps under the reader)
     const shown = new Map();
     if (bodyEl.querySelectorAll) bodyEl.querySelectorAll('.md-img[data-ready]').forEach(n => { const k = n.getAttribute('data-md-path'); if (!shown.has(k)) shown.set(k, n); });
+    const drawn = keepVisuals(bodyEl);
     bodyEl.innerHTML = renderMarkdown(raw);
     if (shown.size) bodyEl.querySelectorAll('.md-img:not([data-ready])').forEach(n => { const k = n.getAttribute('data-md-path'), old = shown.get(k); if (old) { n.replaceWith(old); shown.delete(k); } });
+    reuseVisuals(drawn, [bodyEl]);
+    if (typeof CommsVisual !== 'undefined') CommsVisual.hydrate(bodyEl);
     hydrateFileRefs(bodyEl);
   }
   /* A LIVE REPLY'S FRAME (renderProse with opts.live — the streaming paragraph). The blocks renderMarkdown kept (live.kept) keep
@@ -1353,11 +1379,15 @@ const Chat = (() => {
     // an image that already loaded keeps its node when its block is drawn again (the full render's carry-over, above)
     const shown = new Map();
     for (const r of (ok ? gone : [bodyEl])) if (r.querySelectorAll) r.querySelectorAll('.md-img[data-ready]').forEach(n => { const k = n.getAttribute('data-md-path'); if (!shown.has(k)) shown.set(k, n); });
+    const drawn = new Map();
+    for (const r of (ok ? gone : [bodyEl])) keepVisuals(r, drawn);
     for (const n of gone) bodyEl.removeChild(n);
     const before = kids.length;
     bodyEl.insertAdjacentHTML('beforeend', md.parts.slice(from).join(''));
-    const added = Array.from(kids).slice(before);
+    let added = Array.from(kids).slice(before);
     if (shown.size) for (const r of added) if (r.querySelectorAll) r.querySelectorAll('.md-img:not([data-ready])').forEach(n => { const k = n.getAttribute('data-md-path'), old = shown.get(k); if (old) { n.replaceWith(old); shown.delete(k); } });
+    if (reuseVisuals(drawn, added)) added = Array.from(kids).slice(before);   // a kept frame may BE a top-level block
+    if (typeof CommsVisual !== 'undefined') for (const r of added) CommsVisual.hydrate(r);
     hydrateFileRefs(bodyEl, added);
     if (keep && added.length === md.parts.length - from) bodyEl.__mdLive = { md, nodes: (ok ? prior.nodes.slice(0, from) : []).concat(added) };
   }
