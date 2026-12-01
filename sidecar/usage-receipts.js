@@ -98,6 +98,13 @@ function makeUsageReceipts(opts) {
   const readings = (o.readings && typeof o.readings.get === 'function') ? o.readings : null;
   const scopeOf = typeof o.scope === 'function' ? o.scope : null;
   const onRecord = typeof o.onRecord === 'function' ? o.onRecord : null;
+  // true / false / null (unknown: priced as usual) — whether a provider's spend is metered (THE CALL'S PRICE)
+  const meteredOf = typeof o.metered === 'function' ? o.metered : null;
+  function meteredRoute(pid) {
+    if (!meteredOf) return null;
+    try { const m = meteredOf(pid); return m === true || m === false ? m : null; }
+    catch (e) { note('usage-receipts.metered', e); return null; }
+  }
   const file = o.file || '';
   const deps = file ? { fs: o.fs || require('fs'), path: o.path || require('path') } : null;
   const memory = [];
@@ -141,8 +148,10 @@ function makeUsageReceipts(opts) {
      nobody could say what its finished calls cost. So each receipt carries the dollars its call cost the way the run's own
      booking prices it (cost.js reconcile, with the adapter's own priceOf, on the model the request asked for, as loop.js
      does): the provider's reported cost, else the catalog price. -> { usd } when priced; { unpriced: true } when the call
-     used tokens nobody can price (a sign-in plan, a model the catalog has no price for); {} for a call that used none.
-     Never a guessed figure. A pricing fault leaves the call unpriced and the call goes on. */
+     used tokens nobody can price (a model the catalog has no price for); {} for a call that used none. A call on a route
+     whose spend is not metered (a sign-in plan, a local model: opts.metered(provider) === false, the same billing rule the
+     measured floor counts by) carries no price field at all: it has no charge per call, so it is neither a figure nor
+     "unpriced". Never a guessed figure. A pricing fault leaves the call unpriced and the call goes on. */
   function priceOfCall(meta, usage, model) {
     let r = null;
     try { r = makeCostEngine({ priceOf: meta.priceOf || undefined }).reconcile(usage, model); }
@@ -166,7 +175,7 @@ function makeUsageReceipts(opts) {
     const c = resolveUsage(usage);
     if (c) Object.assign(rec, c);
     else rec.usageMissing = true;
-    if (c) Object.assign(rec, priceOfCall(meta, usage, asked || served));
+    if (c && meteredRoute(meta.pid) !== false) Object.assign(rec, priceOfCall(meta, usage, asked || served));
     rec.end = end;
     if (end === 'error' && Number.isInteger(status)) rec.status = status;
     const w = windowSeen(meta.pid, meta.acct, startedAt);

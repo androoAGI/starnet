@@ -2531,6 +2531,7 @@ function unattendedNow() { const sc = unattendedScope.getStore(); return (sc && 
 // /api/usage/providers, and by the unattended hold's rail and its tokens per beat / per fire (W3.1).
 const usageReceipts = require('./usage-receipts.js').makeUsageReceipts({ clock: { now: () => Date.now() }, file: path.join(WORKSPACES, '.usage', 'calls.jsonl'), readings: subUsage,
   scope: () => unattendedNow(),
+  metered: (pid) => billing.policyOf(pid).ledgerMetered === true,   // a sign-in plan or local call carries no price (THE CALL'S PRICE)
   onRecord: (rec) => noteUnattendedReceipt(rec) });
 attachUsageReceipts(usageReceipts);
 const accountAuthSeen = new Map();

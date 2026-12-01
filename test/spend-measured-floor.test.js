@@ -42,6 +42,14 @@ const jsonEq = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b),
     assert.deepEqual([recs[2].usd, recs[2].unpriced], [undefined, true], 'tokens with no known price are unpriced, never $0: ' + JSON.stringify(recs[2]));
     assert.deepEqual([recs[3].usd, recs[3].unpriced], [undefined, true], 'an adapter with no priceOf is unpriced too');
     assert.deepEqual([recs[4].usd, recs[4].unpriced, recs[4].usageMissing], [undefined, undefined, true], 'a call whose usage never came is usageMissing, no price either way');
+    // a sign-in plan or a local model: no charge per call, so no price field at all (never "unpriced", never $0)
+    const P = makeUsageReceipts({ clock, metered: pid => pid === 'openrouter' ? true : pid === 'codex' ? false : (() => { throw new Error('policy'); })() });
+    const on = (pid) => P.wrap({ priceOf: () => priced, async *stream() { yield { type: 'usage', usage: { prompt_tokens: 1000, completion_tokens: 10 } }; yield { type: 'done' }; } }, { provider: pid });
+    for (const pid of ['openrouter', 'codex', 'broken']) await drain(on(pid), { model: 'test/model', runId: 'r2' });
+    const pr = P.records();
+    assert.ok(near(pr[0].usd, 1000 * 3 / 1e6 + 10 * 15 / 1e6) && pr[0].unpriced === undefined, 'a metered route is priced as before: ' + JSON.stringify(pr[0]));
+    assert.ok(!Object.keys(pr[1]).some(k => /usd|price/i.test(k)) && pr[1].uncachedIn === 1000, 'a sign-in plan call keeps its tokens and carries no price field: ' + JSON.stringify(pr[1]));
+    assert.ok(near(pr[2].usd, 1000 * 3 / 1e6 + 10 * 15 / 1e6), 'a route the billing rule cannot read is priced as usual (the floor counts it as unpriced or priced by its own read)');
   }
 
   // ---- 2. the ledger carries the floor beside, never instead of, the bound ----
