@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a24179a20d82a132af8b834439aef5d1e7d78022",
+    "sourceCommit": "68ed24674a78c38e333b10ef807eeea62bdb0f61",
     "pathSetSha256": "dbfd988199e94ee23040d892c54a496b30164cd39cbcb8d6922c1fa94a94c84a",
     "files": [
       {
@@ -888,8 +888,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-data.js",
-        "bytes": 392441,
-        "sha256": "9ce8ac37a90fb428b216bbfd5ba28ed841d01311f729e2584c7bcb755e7bc567"
+        "bytes": 392499,
+        "sha256": "c20b22ab39c1384dc5e9443176616052b310f6733b43e2f828d39afcfda4d6b0"
       },
       {
         "path": "frontend/app/prop-catalog-fixture.js",
@@ -923,8 +923,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 874188,
-        "sha256": "31e06f7e421b9f46f34fb447f017357fbee261447ac4a790513eb5d5e72862d5"
+        "bytes": 874186,
+        "sha256": "36c607a83dc69055f2781a4a2214ecfcf1efc842bce05cea9d6102bda07aacd6"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 136058,
-        "sha256": "52be72745c61905621a1e42ec5895866c5a6196a204ec2c8a45de9c69813af27"
+        "bytes": 136055,
+        "sha256": "b963df28f8fbc8166b4606e3c36d933027711b0caaa507dcee3798b9feae18b9"
       },
       {
         "path": "frontend/app/stationquests.js",
