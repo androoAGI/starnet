@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b72d1049fc7f7224bf22c22d65d07bb49ddfc85f",
+    "sourceCommit": "d87b39dcf3743fee4b1702fdbbd69cf5d4a94f5a",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -1373,8 +1373,8 @@
       },
       {
         "path": "frontend/app/typefloor.js",
-        "bytes": 14577,
-        "sha256": "0439249a14559347c97201ada961ba5c94c94efc2d2dbab3b4a5117b7da8c186"
+        "bytes": 15297,
+        "sha256": "d10c7ed97875ff3dfd26de3821f7ca7865cae2f7c47d81d153d3c7dc2e79cedb"
       },
       {
         "path": "frontend/app/understanding.js",
