@@ -120,7 +120,7 @@ const CommsVisual = (() => {
     + 'h1,h2,h3,h4,h5,h6{margin:0 0 10px;font-weight:400;font-size:.875em;letter-spacing:1.6px;text-transform:uppercase;color:var(--mute)}'
     + '.md-vis-body>:is(h1,h2,h3,h4,h5,h6):not(:first-child){margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}'
     /* two parts with no heading between them still part on a hairline (stats then bars, never touching) */
-    + '.md-vis-body>:not(h1,h2,h3,h4,h5,h6)+:is(.stats,.bars,.timeline,.grid,.card,table,svg,figure){margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}'
+    + '.md-vis-body>:not(h1,h2,h3,h4,h5,h6)+:is(.stats,.bars,.timeline,.grid,.card,.split,table,svg,figure){margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}'
     + '.md-vis-body>:not(h1,h2,h3,h4,h5,h6)+.grid{padding-top:0}'
     + 'p{margin:0 0 8px}.dim{color:var(--mute)}.ph{color:var(--ph)}.gold{color:var(--gold)}.bright{color:var(--ph-bright)}'
     + 'b,strong{font-weight:400;color:var(--ph-bright)}'
@@ -165,7 +165,74 @@ const CommsVisual = (() => {
     + '.grid>.card.gold{box-shadow:inset 0 2px 0 var(--gold)}'
     + 'table{border-collapse:collapse;width:100%;margin:0 0 4px}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--line)}'
     + 'tr:last-child>td{border-bottom:0}th{font-weight:400;font-size:.875em;letter-spacing:1.2px;text-transform:uppercase;color:var(--mute)}'
+    + 'tr.gold>td{color:var(--gold)}tr.dim>td{color:var(--mute)}'
+    /* THE DASHBOARD PARTS (Andrew 12-01 picked the dashboard style). A meter is a thin rule anywhere (a table cell, a line);
+       a chart is the model's own SVG geometry dressed by class (area, line, dot, band, base, lbl, val), so it writes points,
+       never colours; a donut is a conic-gradient the model gives as --seg, ringed by a mask, its total in the hole; a legend
+       matches the donut's four tones (gold, ph, dim, faint). */
+    + ':host{--ph2:rgba(var(--ph-rgb),.5);--ph3:rgba(var(--ph-rgb),.28)}'
+    + '.meter{display:block;min-width:70px;height:6px;border-radius:3px;background:linear-gradient(var(--ph),var(--ph)) 0 0/var(--v,0%) 100% no-repeat,rgba(var(--ph-rgb),.1)}'
+    + '.meter.gold{background-image:linear-gradient(var(--gold),var(--gold))}.meter.dim{background-image:linear-gradient(var(--ph2),var(--ph2))}'
+    + 'svg.chart{width:100%}svg.chart .area{fill:rgba(var(--ph-rgb),.13);stroke:none}'
+    + 'svg.chart .line{fill:none;stroke:var(--ph);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}svg.chart .line.gold{stroke:var(--gold)}'
+    + 'svg.chart .base{stroke:rgba(var(--ph-rgb),.2)}svg.chart .rule{stroke:rgba(var(--ph-rgb),.08)}svg.chart .band{fill:rgba(var(--gold-rgb),.07)}'
+    + 'svg.chart .dot{fill:var(--ph);stroke:#0b0708;stroke-width:2}svg.chart .dot.gold{fill:var(--gold)}'
+    + 'svg.chart text{font-size:14px}svg.chart .lbl{fill:var(--mute);text-anchor:middle}svg.chart .val{fill:var(--ph-bright);text-anchor:middle}svg.chart .val.gold{fill:var(--gold)}'
+    + '.split{display:flex;align-items:center;gap:20px}.split>:not(.donut){flex:1;min-width:0}'
+    + '.donut{position:relative;flex:0 0 118px;width:118px;height:118px;display:grid;place-items:center}'
+    + '.donut::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--seg,rgba(var(--ph-rgb),.2));'
+    + '-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 14px),#000 calc(100% - 13px));mask:radial-gradient(farthest-side,transparent calc(100% - 14px),#000 calc(100% - 13px))}'
+    + '.donut>b{position:relative;font-size:1.25em;color:var(--ph-bright)}'
+    + '.legend>div{display:grid;grid-template-columns:9px minmax(0,1fr) auto auto;align-items:center;column-gap:10px;margin:0 0 7px}.legend>div:last-child{margin-bottom:0}'
+    + '.legend>div::before{content:"";width:9px;height:9px;border-radius:2px;background:var(--ph)}'
+    + '.legend>div.gold::before{background:var(--gold)}.legend>div.dim::before{background:var(--ph2)}.legend>div.faint::before{background:var(--ph3)}'
+    + '.legend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.legend b{color:var(--ph-bright)}.legend em{font-style:normal;min-width:3ch;text-align:right;color:var(--mute)}'
+    + '.legend>div.gold>span{color:var(--gold)}'
     + '.md-vis-body>:last-child,.md-vis-body>:last-child>:last-child{margin-bottom:0}';
+
+  /* THE BRIEFING (Andrew 12-01 picked it with the dashboard). A finished reply that carries a picture reads as a briefing:
+     its opening paragraph is the headline, the picture follows, the reasoning after the last picture folds behind
+     [ ▸ DETAILS · N words ], and its closing line stands out (a gold ask when it is a question). A reply with no picture is
+     left exactly as written. Only a FINISHED render is briefed (chat.js renderProse, never a live frame: the live renderer
+     needs its blocks one to one with the body's children). plan() is the pure half: blocks = [{ vis, p, words, text }]. */
+  const FOLD_MIN_WORDS = 25;   // less reasoning than this stays in view: folding one short line hides nothing worth hiding
+  function plan(blocks) {
+    const list = Array.isArray(blocks) ? blocks : [];
+    let last = -1;
+    list.forEach((b, i) => { if (b && b.vis) last = i; });
+    if (last < 0) return null;
+    const out = { head: list[0] && list[0].p && last > 0 ? 0 : -1, fold: [], next: -1, ask: false };
+    const after = []; for (let i = last + 1; i < list.length; i++) after.push(i);
+    if (after.length) { out.next = after.pop(); out.ask = /\?(\s|$)/.test(String(list[out.next].text || '')); }
+    const words = after.reduce((n, i) => n + (list[i].words || 0), 0);
+    if (after.length && words >= FOLD_MIN_WORDS) out.fold = after;
+    out.words = words;
+    return out;
+  }
+  function brief(body) {
+    if (!body || !body.children || !body.ownerDocument) return false;
+    if (body.querySelector(':scope > .bf-more, :scope > .bf-next, :scope > .bf-head')) return false;   // already briefed
+    const kids = Array.from(body.children);
+    const blocks = kids.map(k => {
+      const text = k.textContent || '';
+      return { vis: k.classList.contains('md-vis') && k.hasAttribute('data-vis-key'), p: k.classList.contains('md-p'), text, words: text.split(/\s+/).filter(Boolean).length };
+    });
+    const p = plan(blocks);
+    if (!p) return false;
+    if (p.head >= 0) kids[p.head].classList.add('bf-head');
+    if (p.next >= 0) { kids[p.next].classList.add('bf-next'); if (p.ask) kids[p.next].classList.add('bf-ask'); }
+    if (p.fold.length) {
+      const doc = body.ownerDocument;
+      const more = doc.createElement('details'); more.className = 'bf-more';
+      const sum = doc.createElement('summary');
+      const label = doc.createElement('span'); label.className = 'bf-label'; label.textContent = 'details';
+      const count = doc.createElement('span'); count.className = 'bf-count'; count.textContent = p.words + ' words';
+      sum.append(label, count); more.appendChild(sum);
+      body.insertBefore(more, kids[p.fold[0]]);
+      for (const i of p.fold) more.appendChild(kids[i]);
+    }
+    return true;
+  }
 
   // draw every closed, not-yet-drawn picture under root (root itself included)
   function hydrate(root) {
@@ -188,6 +255,6 @@ const CommsVisual = (() => {
     }
   }
 
-  return { fence, hydrate, sanitize, keyOf, KIT, MAX_SRC };
+  return { fence, hydrate, sanitize, keyOf, plan, brief, KIT, MAX_SRC, FOLD_MIN_WORDS };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CommsVisual;

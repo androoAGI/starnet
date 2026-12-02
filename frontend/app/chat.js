@@ -1351,7 +1351,7 @@ const Chat = (() => {
     if (opts && opts.files) bodyEl.__fileRefs = opts.files;   // where this body's relative file links resolve (kept across re-renders)
     const prior = bodyEl.__mdLive; bodyEl.__mdLive = null;   // a streaming reply's previous frame (renderProseLive), kept only while it streams
     if (raw.indexOf('http') === -1 && !MD_MARKERS.test(raw)) { bodyEl.textContent = raw; return; }
-    if ((opts && opts.live) || prior) { renderProseLive(bodyEl, raw, prior, !!(opts && opts.live)); return; }
+    if ((opts && opts.live) || prior) { renderProseLive(bodyEl, raw, prior, !!(opts && opts.live)); if (!(opts && opts.live) && typeof CommsVisual !== 'undefined') CommsVisual.brief(bodyEl); return; }
     // a streaming reply re-renders every frame: carry an image that already loaded into the new markup instead of
     // rebuilding it (a rebuilt <img> collapses and re-grows each frame — flicker, and the log jumps under the reader)
     const shown = new Map();
@@ -1360,7 +1360,7 @@ const Chat = (() => {
     bodyEl.innerHTML = renderMarkdown(raw);
     if (shown.size) bodyEl.querySelectorAll('.md-img:not([data-ready])').forEach(n => { const k = n.getAttribute('data-md-path'), old = shown.get(k); if (old) { n.replaceWith(old); shown.delete(k); } });
     reuseVisuals(drawn, [bodyEl]);
-    if (typeof CommsVisual !== 'undefined') CommsVisual.hydrate(bodyEl);
+    if (typeof CommsVisual !== 'undefined') { CommsVisual.hydrate(bodyEl); CommsVisual.brief(bodyEl); }   // a finished reply with a picture reads as a briefing
     hydrateFileRefs(bodyEl);
   }
   /* A LIVE REPLY'S FRAME (renderProse with opts.live — the streaming paragraph). The blocks renderMarkdown kept (live.kept) keep

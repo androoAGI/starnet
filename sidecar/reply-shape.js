@@ -43,12 +43,18 @@ const NOTE = '\n\n[REPLY SHAPE] The Commander reads replies in a chat panel and 
    'comms'). Byte-stable, so it rides the cached prefix right after the [REPLY SHAPE] block. */
 const VISUAL_NOTE = '\n\n[PICTURES] COMMS draws pictures, and the Commander takes in a picture faster than a paragraph. '
   + 'Whenever your answer holds numbers, a status, events over time, a comparison or more than two findings, show them in '
-  + 'a ```visual block (HTML or inline SVG, rendered in the reply in the station\'s style) instead of bullets. The '
-  + 'reply is then: one or two plain sentences with the answer, the picture, and the one ask. Parts: <div class="stats">'
-  + '<div class="stat"><b>3</b><span>label</span></div></div>; <div class="bars"><div class="bar"><span>label</span><i '
-  + 'style="--v:40%"></i><em>40%</em></div></div>; <ol class="timeline"><li><time>Oct 12</time><b>what</b> detail</li>'
-  + '</ol>; .card, .tag, .grid, h3; class gold marks what needs the Commander, dim what is quiet. SVG charts: currentColor '
-  + 'and var(--ph). No network or remote images. Short labels inside the picture; never repeat the prose in it.';
+  + 'a ```visual block (HTML or inline SVG, rendered in the reply in the station\'s style) instead of bullets. A reply '
+  + 'with a picture reads as a briefing: one or two sentences that answer (shown as its headline), the picture, any '
+  + 'reasoning (folded under DETAILS), and a last short line with the one ask or next step. Parts: <div class="stats">'
+  + '<div class="stat"><b>39.75</b><span>this week</span></div></div>; <div class="bars"><div class="bar"><span>Thu</span>'
+  + '<i style="--v:100%"></i><em>12.40</em></div></div>; a trend: <svg class="chart" viewBox="0 0 400 140"> with <path '
+  + 'class="area">, <polyline class="line">, <circle class="dot gold" r="4">, <line class="base">, <rect class="band">, '
+  + '<text class="lbl"> (plot y 10 = max to 110 = zero, labels at y 132); shares: <div class="split"><div class="donut" '
+  + 'style="--seg:conic-gradient(var(--gold) 0 45%,var(--ph) 0 81%,var(--ph2) 0 94%,var(--ph3) 0)"><b>39.75</b></div>'
+  + '<div class="legend"><div class="gold"><span>CYPHER</span><b>17.90</b><em>45%</em></div> (rows gold, plain, dim, '
+  + 'faint match those tones)</div></div>; <i class="meter" style="--v:55%"></i> in a table cell; <ol class="timeline">'
+  + '<li><time>Oct 12</time><b>what</b> detail</li></ol>; .grid of .card, .tag, h3 titles. Class gold marks what needs '
+  + 'the Commander, dim what is quiet. No network or remote images. Short labels; never repeat the prose in the picture.';
 
 // whether a run's reply is read by the Commander in a conversation (see the header for each exclusion)
 function rides(o) {

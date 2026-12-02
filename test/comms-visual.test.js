@@ -79,12 +79,46 @@ const V = ReplyShape.VISUAL_NOTE;
 A.ok(V.startsWith('\n\n[PICTURES] ') && !/\d{4}-\d\d-\d\d|run_|tb_/.test(V), 'D8: one byte-stable block (it rides the cached prefix)');
 for (const part of ['class="stats"', 'class="stat"', 'class="bars"', 'class="bar"', '--v:', 'class="timeline"', '.card', '.tag', 'gold']) A.ok(V.indexOf(part) >= 0, 'D9: the note teaches the kit part ' + part);
 for (const cls of ['.stats', '.stat', '.bars', '.bar', '.timeline', '.card', '.tag', '.grid', '.gold', '.dim']) A.ok(CommsVisual.KIT.indexOf(cls) >= 0, 'D10: the kit styles ' + cls);
-A.ok(V.length <= 900, 'D11: kept short (' + V.length + ' chars)');
+A.ok(V.length <= 1600, 'D11: kept short (' + V.length + ' chars)');
 const Source = require('./helpers/source.js');
 const run = Source.sidecarTopLevelFunction('runOnceCore');
 A.ok(/const picturesOn = ReplyShape\.picturesRide\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun, paneClient: o\.paneClient \}\);/.test(run), 'D12: runOnceCore decides it with the run\'s real flags');
 A.ok(/\+ \(replyShapeOn \? ReplyShape\.NOTE : ''\)[^\n]*\n\s*\+ \(picturesOn \? ReplyShape\.VISUAL_NOTE : ''\)/.test(run), 'D13: it rides the cached prefix right after [REPLY SHAPE]');
 const all = Source.readSidecarSource();
 A.ok(/paneClient: \(body && \(body\.client === 'terminal' \|\| body\.client === 'editor'\)\) \? body\.client : 'comms',/.test(all), 'D14: /api/run names its reader: the terminal and editor clients, else the desktop COMMS');
+
+// E. THE BRIEFING + DASHBOARD (Andrew 12-01 picked "C + D combined"): a finished reply with a picture reads as a briefing
+const P = (o) => Object.assign({ vis: false, p: true, words: 10, text: 'x.' }, o);
+A.eq(CommsVisual.plan([P(), P(), P({ text: 'Ask?' })]), null, 'E1: a reply with no picture is left exactly as written');
+{
+  const pl = CommsVisual.plan([P(), P({ vis: true, p: false }), P({ words: 40 }), P({ words: 12 }), P({ text: 'Set it up?' })]);
+  A.eq(pl.head, 0, 'E2: the opening paragraph before the picture is the headline');
+  A.eq(JSON.stringify(pl.fold), '[2,3]', 'E3: the reasoning after the picture folds');
+  A.eq(pl.words, 52, 'E3: and the fold says how many words it holds (a real count)');
+  A.eq(pl.next, 4, 'E4: the closing line stays in view');
+  A.ok(pl.ask, 'E4: a closing question is an ask (gold)');
+}
+{
+  const pl = CommsVisual.plan([P(), P({ vis: true, p: false }), P({ words: 8 }), P({ text: 'Nothing needs action.' })]);
+  A.eq(pl.fold.length, 0, 'E5: less reasoning than FOLD_MIN_WORDS stays in view (folding one short line hides nothing)');
+  A.ok(!pl.ask, 'E6: a closing statement is not dressed as a question');
+  A.ok(CommsVisual.plan([P({ vis: true, p: false }), P({ text: 'Clear the lock? They need your approval.' })]).ask, 'E6: a closing line that asks mid-way is still an ask');
+}
+{
+  const pl = CommsVisual.plan([P({ vis: true, p: false }), P(), P({ vis: true, p: false }), P({ words: 30 }), P({ text: 'Go?' })]);
+  A.eq(pl.head, -1, 'E7: a reply that opens with its picture has no headline to raise');
+  A.eq(JSON.stringify(pl.fold), '[3]', 'E8: only what follows the LAST picture folds; text between pictures stays');
+}
+A.eq(CommsVisual.plan([P(), P({ vis: true, p: false })]).next, -1, 'E9: a reply that ends on its picture has no closing line');
+const rp = extract('renderProse');
+A.ok(/renderProseLive\(bodyEl, raw, prior, !!\(opts && opts\.live\)\); if \(!\(opts && opts\.live\) && typeof CommsVisual !== 'undefined'\) CommsVisual\.brief\(bodyEl\); return;/.test(rp),
+  'E10: the closing render of a streamed reply is briefed; a live frame never is (the live renderer needs blocks 1:1 with nodes)');
+A.ok(/CommsVisual\.hydrate\(bodyEl\); CommsVisual\.brief\(bodyEl\);/.test(rp), 'E11: a full render (history, restore) is briefed after its pictures are drawn');
+A.ok(/querySelector\(':scope > \.bf-more, :scope > \.bf-next, :scope > \.bf-head'\)\) return false/.test(vis), 'E12: a body is briefed once');
+for (const part of ['class="chart"', 'class="area"', 'class="line"', 'class="donut"', '--seg:conic-gradient', 'class="legend"', 'class="meter"', 'DETAILS'])
+  A.ok(V.indexOf(part) >= 0, 'E13: the note teaches ' + part);
+for (const cls of ['svg.chart', '.area', '.donut', '--seg', '.legend', '.meter', '.split', '--ph2', '--ph3']) A.ok(CommsVisual.KIT.indexOf(cls) >= 0, 'E14: the kit styles ' + cls);
+const css = fs.readFileSync(path.join(__dirname, '../frontend/css/comms.css'), 'utf8');
+A.ok(/\.bf-more > summary::-webkit-details-marker \{ display: none; \}/.test(css) && /\.bf-more > summary \{[^}]*list-style: none/.test(css), 'E15: the fold key is drawn by the station (no browser marker)');
 
 A.report('comms-visual.test');
