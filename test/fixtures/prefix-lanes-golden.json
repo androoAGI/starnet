@@ -2,28 +2,28 @@
  "about": "sha256 of the five calls test/prefix-lanes.e2e.test.js captures with every prefix-lane switch OFF (whole request, system text, tools array; claude-cli: system prompt file, argv, stdin), per platform (the prompt names the host shell). Re-record (--update) only on the base, or when a default byte changes on purpose for a reason outside these lanes, and say so in that commit.",
  "platforms": {
   "win32": {
-   "recordedAt": "e9a965c10",
+   "recordedAt": "f0510b4b0",
    "calls": {
     "comms": {
-     "request": "3d9679e539f2da405e93c111d47ef5e06bfbae9bf2281f94ef4e368ce21457f2",
+     "request": "bbe8dcdcdafa2405e41bd5f4817ca7852d5ab72e280643ea0cdf2848c43f51c7",
      "system": "4afd30f67fa51660095012e2cc5c3b6a6fadcfc06386e6d163293ac9a9327bba",
-     "tools": "371fcedbcf083d028fdcd186f47ac757d68be4a3325f1c596d5852d362035c85",
+     "tools": "2a8a2932832770b2b4f895a16acf7a14efbb31bcf8e0dec9cbd3d26ef55a8f2e",
      "systemBytes": 29971,
      "tools_": 70,
      "toolBytes": 58067
     },
     "cartless": {
-     "request": "38cc9958245911e4698676c9d20b1cc796cd2e51a026e7bd110e5b7caa0ab3cd",
+     "request": "b2dc8731d8fd72aa0cbae01bd2fb4b01f4b6c5f18dd4ff75e7a69d84f8f29689",
      "system": "4cf15fb2b84f4fe84e4ad5f70a7505859fa406987653df23ebc11e1c9f3d978b",
-     "tools": "a11d92bcccf0be5b4c3cfc460897ab4353276fb726396d4134ba3e957de31476",
+     "tools": "572c12dc8eaa427c20e7571a656a22a9b2d0f1421310564ac8452e4da1b91a5e",
      "systemBytes": 40307,
      "tools_": 60,
      "toolBytes": 48093
     },
     "lead": {
-     "request": "5708d8fd638987071c76ecba280f4f96ef848d25c00b3ae42f7612d62d5eed06",
+     "request": "211895e9aa041ee63633e1ba8b162137d285e1a3a4eb2cdc3a81b3cd06d1b7de",
      "system": "f1412bb73ee75402807ee8a89140a8172b7cbddf25b04a34d5786274583f8151",
-     "tools": "fdb2603154854fe7e1d70d171c56f7d0e78a3d381592e801237e52bf10331534",
+     "tools": "ab3c39a326a03ddfeba89bf462a73f27b372443a83f205d596960a01be3432bd",
      "systemBytes": 33223,
      "tools_": 75,
      "toolBytes": 63205
@@ -37,7 +37,7 @@
      "toolBytes": 37350
     },
     "cli": {
-     "system": "cdadbca20727479a48bb985a8b37deb4baf2b6c20da934d24bcd75f81c0928f3",
+     "system": "6056cb5d9e634b9f61ddc780f4ec9f7f80df0a5ddf993bbb3e1ad7a1244b8d0e",
      "argv": "b74623aca53de677ba136f3fd6e264fcb92385012dff623aa1fb6b21046b1cd2",
      "stdin": "1af0aa51db1365d932cc61cd41c8127b0d0068a047eb294223afc0cc63dabb17",
      "systemBytes": 85250

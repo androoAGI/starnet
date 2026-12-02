@@ -715,6 +715,7 @@ test/voice-tool.test.js
 test/media-project-placement.test.js
 test/conveyor-image-handoff.test.js
 test/delegated-command-gap.test.js
+test/solo-routine.test.js
 test/authority-census.test.js
 test/dormant-followups.test.js
 test/tool-search-switch.test.js

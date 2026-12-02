@@ -142,6 +142,7 @@ test/run-registry-coverage.http.test.js
 test/run-lifecycle.invariants.http.test.js
 test/cancel-spend-unknown.http.test.js
 test/cron.station-default.e2e.test.js
+test/solo-routine.http.test.js
 test/run-wire.parity.e2e.test.js
 test/cron.degraded.e2e.test.js
 test/cron.interrupted-settlement.http.test.js
