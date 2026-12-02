@@ -57,7 +57,7 @@
   // a field the model may honestly decline: "NONE" (any case) reads as empty, never as a belief.
   const noneIsEmpty = v => (/^none\.?$/i.test(v) ? '' : v);
 
-  /* ---- V3 (docs/ONBOARDING_V3_PLAN.md §4): BELIEF lines — the mind's synthesis of what it just learned ----
+  /* ---- V3 (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §4): BELIEF lines — the mind's synthesis of what it just learned ----
      Any interview reply may carry `BELIEF <dim>: <text>` lines: durable dossier beliefs SYNTHESIZED from the
      Commander's actual words (weight 'synth' at the write site — never the raw chip/canned shape S1 killed).
      Parsed tolerantly, validated against the real dossier dims (a typo'd dim is dropped, never mis-filed),
@@ -180,7 +180,7 @@
     return { read, purpose, stack: clamp(noneIsEmpty(grab(text, 'STACK')), BELIEF_CHARS), beliefs: parseBeliefLines(text) };
   }
 
-  /* ==== V3 INTERVIEW BUILDERS (docs/ONBOARDING_V3_PLAN.md §3-4) — the guided-discovery meeting ==== */
+  /* ==== V3 INTERVIEW BUILDERS (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §3-4) — the guided-discovery meeting ==== */
 
   /* ---- V3.1 THE DIG (B3) — after the tuesday answer: prove you listened, dig once, and pre-author the
      later beats' chips from THIS person's life (the possibility-space work starts here). One call carries

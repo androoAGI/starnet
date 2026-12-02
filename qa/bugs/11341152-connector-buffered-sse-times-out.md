@@ -28,7 +28,7 @@ Serve the JSON-RPC result as an SSE frame while keeping the HTTP stream open; wa
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/mcp.transport.test.js; source fix 6adda1348
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/mcp.transport.test.js; source fix 6adda1348
 
 ## Verdict
 

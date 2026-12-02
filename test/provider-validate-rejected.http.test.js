@@ -79,6 +79,18 @@ const KEYS = { 'sk-ant-api03-good': 200, 'sk-ant-api03-empty': 200, 'sk-ant-usr-
     const good = await check('sk-ant-api03-good');
     A.eq(good.body.credentialVerified, true, 'a key the API accepts verifies (got ' + JSON.stringify(good.body) + ')');
 
+    /* wake-key-guard (macOS 0.15.3): a key carrying a typographic character (an em dash from a document or chat app) used
+       to reach the x-api-key header, and undici threw "Cannot convert argument to a ByteString…", shown raw. It is now
+       refused by name and position before any call to the provider. */
+    const seenBefore = seen.length;
+    const typo = await check('sk-ant-x—y');
+    A.eq(typo.status, 200, 'a refused character answers 200 with a verdict');
+    A.eq(typo.body.credentialVerified, false, 'it is not verified');
+    A.eq(typo.body.error, 'This key contains — (U+2014) at position 9 — re-copy it from your provider (a document or chat app may have changed a character).',
+      'it names the character and its position (got ' + JSON.stringify(typo.body.error) + ')');
+    A.ok(!/ByteString/.test(JSON.stringify(typo.body)), 'never the raw ByteString error');
+    A.eq(seen.length, seenBefore, 'and the provider was never asked');
+
     A.ok(seen.some(s => /^GET \/v1\/models/.test(s)), 'the check really reached the fake /v1/models');
     A.ok(JSON.stringify([refused.body, scoped.body, empty.body, busy.body, unreached.body, good.body]).indexOf('sk-ant-') < 0, 'no answer echoes a candidate key');
   } catch (e) {

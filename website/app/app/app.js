@@ -2663,8 +2663,10 @@ const App = (() => {
   // GET /api/auth/codex/status -> reflect connected/not into the sign-in block (never touches the tokens).
   async function refreshCodexStatus() {
     const statusEl = el('codex-status'), signinBtn = el('btn-codex-signin'), logoutBtn = el('btn-codex-logout');
-    let j = { connected: false };
-    try { const r = await fetch('/api/auth/codex/status'); j = await r.json(); } catch (_) {}
+    // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
+    const j = await AuthStatusRead.get('/api/auth/codex/status');
+    if (!j) { AuthStatusRead.retryLater('genesis:codex', refreshCodexStatus); return; }
+    AuthStatusRead.ok('genesis:codex');
     codexConnected = !!j.connected;
     oauthConnected.codex = codexConnected;   // the generic wake gate reads the map; codex keeps its literal too
     // keep Harness.configured('codex') truthful the moment sign-in state is known (codex is NOT a keychain
@@ -2792,8 +2794,10 @@ const App = (() => {
   // the awakening see a live brain the moment sign-in state is known (same law as the codex fix, 2026-07-19).
   async function refreshOAuthGenesisStatus(pid) {
     const c = OAUTH_GENESIS[pid]; if (!c || pid === 'codex') return refreshCodexStatus();
-    let j = { connected: false };
-    try { const r = await fetch('/api/auth/' + pid + '/status'); j = await r.json(); } catch (_) {}
+    // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
+    const j = await AuthStatusRead.get('/api/auth/' + pid + '/status');
+    if (!j) { AuthStatusRead.retryLater('genesis:' + pid, () => refreshOAuthGenesisStatus(pid)); return; }
+    AuthStatusRead.ok('genesis:' + pid);
     oauthConnected[pid] = !!j.connected;
     if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured(pid, oauthConnected[pid]);
     if (pid === 'kimi' && j.region && typeof KimiRegion !== 'undefined') KimiRegion.noteSignedIn(j.region);   // #70: default the next sign-in to the stored one's region
@@ -3702,9 +3706,11 @@ const App = (() => {
       // a validation bounce (absent/edited key or model) releases the latch so the user can retry, and the RESUME banner
       // takes the station's answer this attempt read. An attempt a re-entry overtook leaves the screen to that re-entry
       // (it re-renders RESUME, re-arming WAKE, or enters): it never resets the button of a newer WAKE.
-      if (!entered && door.open()) { waking = false; wakeBtnBusy(false); paintResumeBanner(); }
+      // (an attempt that ends before its wire test keeps no draft: a later start must not restore a check that never ran)
+      if (!entered && door.open()) { clearWakeDraft(); waking = false; wakeBtnBusy(false); paintResumeBanner(); }
     } catch (e) {
       if (!door.open()) return;   // overtaken: the error belongs to a screen this attempt no longer owns
+      clearWakeDraft();
       waking = false; wakeBtnBusy(false);
       // #39: after a sidecar restart the refusal surfaced as "Failed to fetch", which reads like the user's own network.
       const refused = refusedPageLine();
@@ -3849,6 +3855,9 @@ const App = (() => {
       }
       return false;
     }
+    // #181, from the attempt's first wait (wake-key-guard): a page that dies during the credit read, the endpoint save or the
+    // KEY check comes back to these choices too, not only one that dies during the wire test (never a key: saveWakeDraft)
+    if (!resumingSaved) saveWakeDraft(model, baseUrl);
     // Which credential the wire test is about to ride, in the Commander's words — the merged OPENAI card has
     // two doors (ChatGPT sign-in vs API key) and a dead-wire error that doesn't name the door sends people
     // re-signing-in to ChatGPT when the request never left on it.
@@ -3912,6 +3921,10 @@ const App = (() => {
       // Only fires when there genuinely was a stored key to lose (prefilledKey non-empty), the value actually
       // changed, and it hasn't already been confirmed this screen. An untouched pre-fill saves the same key
       // (a no-op replace) so it never trips; a blank field keeps the stored key (handled below) so it never trips.
+      // a key no HTTP header can carry (a typographic ’ — “ swapped in by a document or chat app) is named here, before any check
+      // or store: it reached the provider header and WAKE said "could not start — Cannot convert argument to a ByteString…"
+      const keyBad = key && Harness.keyCharProblem ? Harness.keyCharProblem(key) : '';
+      if (keyBad) { msg.className = 'msg bad'; msg.textContent = keyBad + ' Nothing was saved.'; return false; }
       if (prefilledKey && key && key !== prefilledKey && !keyOverwriteConfirmed) {
         keyOverwriteConfirmed = true;   // arm: this same WAKE press now goes through; a second press confirms
         msg.textContent = 'this replaces the key already stored on this station. press WAKE again to confirm — or restore the old key to keep it.';
@@ -3943,7 +3956,6 @@ const App = (() => {
     }
     wakeBtnBusy(true);
     msg.textContent = 'testing the wire — one real call to ' + model + '…';
-    if (!resumingSaved) saveWakeDraft(model, baseUrl);   // #181: a page that dies during the test comes back to these choices
     const wire = await preflightWire();
     clearWakeDraft();
     // ONE DOOR: RETRY / a restored backup re-entered while the wire was tested. That re-entry resumed the station or
@@ -6527,11 +6539,14 @@ const App = (() => {
       const candidateHtml = candidates.map(row => {
         const when = row && row.updatedAt ? new Date(row.updatedAt).toLocaleString() : 'time unavailable';
         const size = row && row.bytes ? Math.max(1, Math.ceil(row.bytes / 1024)) + ' KB' : 'size unavailable';
+        // the preview that tells two stations apart (fix plan 0.15.5 §1.5): its crew (when a roster was readable) and its id
+        const crew = row && Number.isInteger(row.crewCount) ? 'crew ' + row.crewCount + ' · ' : '';
+        const sid = row && row.stationId ? 'id ' + String(row.stationId).slice(0, 24) + ' · ' : '';
         const on = !!(row && row.id === selected);
         return '<button class="lineage-candidate' + (on ? ' on' : '') + '" data-candidate-id="' + U.esc(row && row.id || '') + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (row && row.recoverable ? '' : ' disabled') + '>' +
           '<b>' + U.esc(row && row.stationName || 'Prior station') + '</b>' +
           '<span>' + U.esc(row && row.displayRoot || 'local StarNet storage') + '</span>' +
-          '<small>' + U.esc(row && row.recoverable ? when + ' · ' + size : row && row.reason || 'unreadable save') + '</small></button>';
+          '<small>' + U.esc(row && row.recoverable ? crew + sid + when + ' · ' + size : row && row.reason || 'unreadable save') + '</small></button>';
       }).join('');
       box.innerHTML = evidenceHtml + (candidateHtml ? '<div class="lineage-candidates" aria-label="Recoverable stations">' + candidateHtml + '</div>' : '');
     }
@@ -6542,7 +6557,8 @@ const App = (() => {
       if (!recover) return;
       recover.hidden = validCandidates.length === 0;
       recover.disabled = !selected;
-      recover.textContent = validCandidates.length === 1 ? '⟳ RECOVER AUTOMATICALLY' : '⟳ RECOVER SELECTED STATION';
+      // an explicit-only candidate (an MSIX package copy) is never the automatic one: the Commander picks it, and the label says so
+      recover.textContent = validCandidates.length === 1 && recovery.automaticCandidateId ? '⟳ RECOVER AUTOMATICALLY' : '⟳ RECOVER SELECTED STATION';
     };
     if (box) Array.from(box.querySelectorAll('.lineage-candidate')).forEach(btn => {
       btn.onclick = () => {
@@ -6695,9 +6711,22 @@ const App = (() => {
   }
 
   /* ---------- boot ---------- */
+  // STARTUP IS WATCHED (gh#203): each step of init() names itself to BootGuard, which shows the step a startup that is
+  // stuck or failed stopped at (and tells the desktop shell's startup.log). An id for the log, words for the screen.
+  function bootStep(id, text) {
+    try { if (typeof BootGuard !== 'undefined' && BootGuard && BootGuard.step) BootGuard.step(id, text); } catch (_) {}
+  }
   async function init() {
     pageRecoveredByHost = takeRecoveryMarker();   // #181: read (and strip) the host's recovery mark before anything else
+    // LAUNCH OVERLAP (11-30): the desktop window opens while its engine still boots; the scripts load meanwhile.
+    // Nothing below asks the station anything before it answers promptly (a cold engine takes ~22 s, under STALL_MS).
+    if (typeof window !== 'undefined' && window.__STARNET_ENGINE_READY__) {
+      bootStep('engine', 'waiting for the local engine to start');
+      await window.__STARNET_ENGINE_READY__;
+    }
+    bootStep('keys', 'reading your provider connections');
     if (Harness.init) await Harness.init();   // desktop: load the keychain "configured?" flag first
+    bootStep('interface', 'setting up the station’s windows');
     if (typeof StationUI !== 'undefined') StationUI.init();   // applies saved theme/CRT settings, wires the bottom bar
     if (typeof Updates !== 'undefined' && typeof StationUI !== 'undefined') Updates.init({ notify: StationUI.notify, rerender: key => StationUI.invalidate(key, null, { fresh: true }) });   // the Update Center repaints next frame, its controls showing the new state
 
@@ -6791,7 +6820,9 @@ const App = (() => {
     // the gate returns without ever touching the stored doc.
     // THIS WINDOW'S CRASH JOURNAL first (cloudsave openJournal, save-latch-kill): the local save read below is this window's
     // own — a dead window's it continues, never another live tab's — and every other dead window's unsent work is merged in
+    bootStep('journal', 'opening this window’s save journal');
     try { if (typeof CloudSave !== 'undefined' && CloudSave.openJournal) await CloudSave.openJournal(); } catch (_) {}
+    bootStep('save', 'reading your saved station');
     const localStatus = Save.loadStatus ? Save.loadStatus() : { status: (Save.load() ? 'ok' : 'none'), version: 0 };
     if (localStatus.status === 'future') { showFutureSaveGate(localStatus.version); return; }
 
@@ -6857,22 +6888,27 @@ const App = (() => {
       // and if that is slow/blocked, awaiting it here strands boot on the connect screen forever (the seeded DEV
       // shoot regression). The catalog is cosmetic for resume (dropdown/pricing/context gauge), so fire it in the
       // BACKGROUND and enter the station immediately — pricing fills in a beat later, the floor never waits.
+      bootStep('readiness', 'waiting for the station to confirm your AI provider');
       const canResume = await savedCanResume({ onPending: bootVeilLine });   // waits out a verdict the station is still working out (11-17)
       if (canResume) {
         if (Harness.getProv && Harness.getProv() !== 'codex' && Harness.listModels) { Promise.resolve(Harness.listModels()).catch(() => {}); }
+        bootStep('station', 'opening the station');
         resumeInto(saved); return;
       }
       // saved station, but the credentials are gone (cache/origin wipe). RESUME-mode recovery screen: a banner,
       // the model pre-filled, identity locked read-only — the agent is preserved, only the brain re-connects.
       // Here the model dropdown DOES want the catalog, but bound the wait so a hung network can't strand the
       // recovery screen either — a timeout just yields an empty dropdown the Commander can still type a slug into.
+      bootStep('models', 'loading the model list');
       if (Harness.getProv && Harness.getProv() !== 'codex' && Harness.listModels) await Harness.listModels();
       // the station's first answer after a silent boot can land READY while the catalog loads: then it resumes, never RESUME
-      if (Harness.configured && Harness.configured()) { resumeInto(saved); return; }
+      if (Harness.configured && Harness.configured()) { bootStep('station', 'opening the station'); resumeInto(saved); return; }
+      bootStep('resume', 'opening the RESUME screen');
       resumingSaved = saved;
       show('screen-connect'); initConnect(saved.agent.name, true, saved.agent);
       return;
     }
+    bootStep('first-run', 'opening the first-run screens');
     // A definitive empty active save is not automatically a first run. If the host proves prior-install
     // lineage elsewhere, hold in read-only Recovery Mode. This check is immediately before showSplash(), so
     // every onboarding path is structurally dominated by it.
@@ -6886,7 +6922,17 @@ const App = (() => {
     // FIRST RUN (no save) — the key-art boot splash, then PRESS ANY KEY → CREATE YOUR OVERSEER.
     showSplash();
   }
-  init();
+  /* STARTUP IS WATCHED (gh#203). init() was called bare: a step that threw, or waited on something that never answered,
+     left the boot screen on "establishing local uplink" for good, with nothing on screen and nothing in startup.log after
+     the page-boot line (sent before startup runs). BootGuard now watches it: a throw shows the startup card at once with the
+     error's type, file and line; a step that outlives every wait startup allows shows it naming that step (and takes it away
+     if the step finishes after all); the desktop shell logs how startup ended. A page whose BootGuard did not load (its own
+     banner cannot say so) still logs a startup that throws. */
+  {
+    const started = init();
+    if (typeof BootGuard !== 'undefined' && BootGuard && BootGuard.watchStartup) BootGuard.watchStartup(started);
+    else started.catch(e => { try { console.error('[startup] the station did not start', e); } catch (_) {} });
+  }
 
   // crewCount: the live crew size (hero + summoned minds) — read by the quest log's station arc.
   // agentName/heroId (G1b): the station-quest generator names the acting agent from the LIVE roster
@@ -6894,6 +6940,7 @@ const App = (() => {
   // currentAgent/agents/applyConfig (slash-plan): the slash-command suite reads/writes the live roster
   // and per-agent config (/agents, /model, /personality, …).
   return { show, refreshUsage, persist, pushRoster, refreshRail: renderRail, sessionDisplayName, openWorkstream, waitingSessionOf, launchRecipe, summonAgent, summonForRequest, crewCount: () => agents.size,
+    resumeReask,   // gh#203: a key the terminal saved (stationcommands provider.key) re-paints the RESUME banner from the station's answer
     tierModelFor,   // org P22 fix: the bay's MODEL helper names a SETTINGS tier pin instead of promising a copy
     leanTierModelFor,   // W3.4: the summon card names the tier model a lean summon preselects (null while the switch is off)
     // a team.spawn clone ('sub-<id>', never on the roster) is a HELPER: its raw id was the name on its approval card and NEEDS

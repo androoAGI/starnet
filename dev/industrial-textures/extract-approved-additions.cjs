@@ -1,6 +1,6 @@
 'use strict';
 // CATALOGUE ADDITIONS: props that did not exist in the approved 160 sheet (2026-11-24, the dense-station standard).
-// Each one is its own authored image in docs/station-remaster/approved-sheet/additions/sources. This packages them exactly as
+// Each one is its own authored image in art/station-remaster/approved-sheet/additions/sources. This packages them exactly as
 // extract-approved-repairs.cjs packages a repair (alpha core 180, Euclidean radius 3, tight crop, no resize, no repaint), writes
 // the receipts the approved-sheet test reads, and appends each prop to prop-structure-manifest.json (footprint and draw box).
 // Run from the repository root, then: build-approved-manifest, build-projection-correction, build-projection-load-geometry,
@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const sharp = require('sharp');
-const docs = 'docs/station-remaster/approved-sheet/additions';
+const docs = 'art/station-remaster/approved-sheet/additions';
 const out = 'frontend/assets/industrial/approved-sheet';
 const structureFile = 'dev/industrial-textures/prop-structure-manifest.json';
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');

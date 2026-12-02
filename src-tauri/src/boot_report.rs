@@ -62,7 +62,8 @@ pub struct BootReport {
 }
 
 /// `app/workflowline.js`, `js/util.js`, `shared/specialties.js`: a station script path and nothing else.
-fn station_path(s: &str) -> bool {
+/// (start_report.rs checks a failed startup's file with it too.)
+pub(crate) fn station_path(s: &str) -> bool {
     let Some((root, rest)) = s.split_once('/') else {
         return false;
     };
@@ -80,7 +81,8 @@ fn station_path(s: &str) -> bool {
 }
 
 /// `SyntaxError`, `TypeError`, `Error`: an error type name (the shape bootguard's errorKind keeps), never a message.
-fn error_kind(s: &str) -> bool {
+/// (start_report.rs checks a failed startup's error with it too.)
+pub(crate) fn error_kind(s: &str) -> bool {
     let b = s.as_bytes();
     (2..=48).contains(&b.len())
         && b[0].is_ascii_uppercase()

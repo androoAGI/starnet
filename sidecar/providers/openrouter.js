@@ -418,7 +418,7 @@
            path. The loop now executes an all-read-only batch under Promise.all with call-order-preserving emits
            (loop.js), and the host's parallelSafe predicate (index.js) keeps browser/shell/mcp/consent tools
            serial — so forcing one tool per turn here only bought extra full round trips (a four-file read cost
-           four prompt re-sends). Reverses docs/harness-runtime-spec.md's MVP position, dated 2026-08-17. */
+           four prompt re-sends). Reverses docs/archive/2026-08/harness-runtime-spec.md's MVP position, dated 2026-08-17. */
       }
       let res;
       const onSend = sentBody => effortSent.set(sentKey(req.model, req.reasoningEffort), (sentBody.reasoning && sentBody.reasoning.effort) || null);   // effortAsSent

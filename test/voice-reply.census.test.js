@@ -216,7 +216,7 @@ const ROWS = [
     for (const key of keys) A.ok(rowKeys.has(key), mod + '.' + key + ' has a census row (a new export needs one)');
     for (const key of rowKeys) A.ok(keys.indexOf(key) >= 0, mod + '.' + key + ': the row names a real export (no stale row)');
   }
-  for (const entry of ['frontend/index.html', 'frontend/agent-station-demo.html']) {
+  for (const entry of ['frontend/index.html']) {
     const html = read(entry), state = html.indexOf('<script src="app/voice-state.js">'), voice = html.indexOf('<script src="app/voice.js">');
     A.ok(state > 0 && voice > state, entry + ' loads app/voice-state.js before app/voice.js');
   }

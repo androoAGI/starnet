@@ -78,7 +78,7 @@ for (const api of [heldSubject, page.LineVerdict]) {
     A.ok(brief.length <= 600 && /A reply with no VERDICT line holds the work for a person\./.test(brief) && !/treated as/.test(brief), 'and it says what silence means, inside the 600 characters handoffPrompt keeps: ' + brief.length);
   }
 }
-for (const entry of ['frontend/index.html', 'frontend/agent-station-demo.html']) {
+for (const entry of ['frontend/index.html']) {
   const html = read(entry);
   const before = html.indexOf('<script src="app/line-verdict.js">');
   A.ok(before >= 0 && before < html.indexOf('<script src="app/pipeline.js">'), entry + ' loads the shared owner before its consumer');

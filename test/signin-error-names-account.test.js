@@ -85,12 +85,13 @@ for (const n of LIFT) { const s = sidecarFunctionSource(n); A.ok(s.length > 30, 
     // ---- 3. every sign-in failure goes through signInWhere ----
     const src = readSidecarSource();
     const fn = n => sidecarFunctionSource(n);
-    for (const [name, n] of [['handleCodexStart', 1], ['handleCodexPoll', 1], ['handleOAuthStart', 1], ['handleOAuthPoll', 1]]) {
-      const body = fn(name), failures = body.split('json(502,').slice(1).map(x => x.split('\n')[0]);
+    // §1.6: a poll's failure is answered by the station's device poller (begin*Login's fail); the page's poll relays it
+    for (const [name, n, mark] of [['handleCodexStart', 1, 'json(502,'], ['beginCodexPrimaryLogin', 1, 'http: 502,'], ['handleOAuthStart', 1, 'json(502,'], ['beginOAuthPrimaryLogin', 1, 'http: 502,']]) {
+      const body = fn(name), failures = body.split(mark).slice(1).map(x => x.split('\n')[0]);
       A.ok(failures.length >= n && failures.every(x => x.includes('signInWhere(')), name + ': every failure answer names the account (' + failures.length + ' site(s))');
     }
-    const accounts = fn('handleOAuthAccounts');
-    A.ok(/accountLogins\.delete\(id\);\n\s+return json\(502, \{ status: 'error', error: \(\(e && e\.message\) \|\| \(label \+ ' sign-in failed'\)\) \+ signInWhere\(pid, p\.account \|\| null,/.test(accounts), 'an extra account\'s failed sign-in names it (or "new account")');
+    const accounts = fn('beginAccountLogin');
+    A.ok(/accountLogins\.delete\(id\);\n\s+return \{ http: 502, body: \{ status: 'error', error: \(\(e && e\.message\) \|\| \(label \+ ' sign-in failed'\)\) \+ signInWhere\(pid, p\.account \|\| null,/.test(accounts), 'an extra account\'s failed sign-in names it (or "new account")');
     A.ok(/'ChatGPT sign-in needed: ' \+ \(\(e && e\.message\) \|\| e\) \+ signInWhere\('codex', ''\)/.test(src), 'a run refused for the ChatGPT sign-in names the account');
     A.ok(/oauthLabel\(providerId\) \+ ' sign-in needed: ' \+ \(\(e && e\.message\) \|\| e\) \+ signInWhere\(providerId, ''\)/.test(src), 'a run refused for a Grok / Kimi sign-in names the account');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

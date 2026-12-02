@@ -1,6 +1,6 @@
 /* STARNET — dossier.js : the PURE Commander Dossier engine — what the STATION knows about its Commander.
 
-   Phase A of the Commander Dossier (docs/COMMANDER_DOSSIER_PLAN.md): one station-wide, dimensioned,
+   Phase A of the Commander Dossier (docs/archive/2026-07/COMMANDER_DOSSIER_PLAN.md): one station-wide, dimensioned,
    local-first model of the human, unifying signals that today are thin + scattered. This is the durable
    BELIEF layer — a small set of named dimensions (identity / stack / goals / style / standing_orders / pain / ambition / people / schedule),
    each holding human-readable beliefs with provenance — that compose into every agent's system prompt so
@@ -50,7 +50,7 @@
   const COMPOSE_ORDER = ['goals', 'pain', 'ambition', 'identity', 'people', 'schedule', 'stack', 'style', 'standing_orders'];
   const TEXT_CHARS = 280;    // a single belief is capped (mirrors the §5.2 memory-record content cap)
 
-  // ONBOARDING V3 (docs/ONBOARDING_V3_PLAN.md §5): every belief carries an evidence WEIGHT — how the station
+  // ONBOARDING V3 (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §5): every belief carries an evidence WEIGHT — how the station
   // came to hold it. 'stated' = the Commander's own words; 'synth' = model-synthesized FROM their words;
   // 'observed' = learned from real work (study); 'seed' = mechanically copied from a config doc. The readiness
   // gate (understanding.js) counts only non-seed beliefs — a canned/doc-copied line can never convince the

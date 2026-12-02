@@ -8,7 +8,7 @@
  * syntax; this job gates the boot, in a real engine.
  *
  * WHAT. Boots the sidecar of this checkout KEYLESS and hermetic (scripts/canary/keyless-sidecar.mjs) on a port the OS
- * hands out, then opens / and /agent-station-demo.html in Playwright WebKit with the floor shim as an init script
+ * hands out, then opens / (the station page) in Playwright WebKit with the floor shim as an init script
  * (scripts/lib/engine-floor.mjs shimSource: every table API newer than the floor is deleted before any page script
  * runs) and requires, page by page:
  *   - the boot guard's own per-script accounting (BootGuard.verdict()): every station script counted, seen, and RAN;
@@ -25,7 +25,7 @@
  * playwright@PLAYWRIGHT_PIN with npm i --no-save). Not found: exit 3, "unconfigured", never green.
  *
  * USAGE  node scripts/qa/webkit-floor-boot.mjs [--floor] [--sidecar <entry.js> | --url <http://127.0.0.1:PORT>]
- *          [--pages /,/agent-station-demo.html] [--retry N] [--out <dir>] [--timeout-ms N] [--settle-ms N]
+ *          [--pages /] [--retry N] [--out <dir>] [--timeout-ms N] [--settle-ms N]
  *   --floor     apply the floor shim (CI always does; without it the run is today's WebKit, for comparison)
  *   --url       judge a sidecar that is already running (keyless) instead of booting one
  *   --retry N   run a red check again N more times, 5 s apart, on a fresh sidecar (CI: 1; a boot under CI load can flake)
@@ -41,7 +41,7 @@ import { withKeylessSidecar } from '../canary/keyless-sidecar.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const PLAYWRIGHT_PIN = '1.64.1';
-export const PAGES = Object.freeze(['/', '/agent-station-demo.html']);
+export const PAGES = Object.freeze(['/']);
 export const EXIT = Object.freeze({ green: 0, red: 1, usage: 2, unconfigured: 3 });
 const require = createRequire(import.meta.url);
 const sleep = ms => new Promise(r => setTimeout(r, ms));

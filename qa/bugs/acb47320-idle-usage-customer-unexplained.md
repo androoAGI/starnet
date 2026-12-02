@@ -28,7 +28,7 @@ Collect the affected run ledger, chosen provider/model, armed routines/loops/nig
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider-recovery.e2e.test.js
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider-recovery.e2e.test.js
 
 ## Verdict
 

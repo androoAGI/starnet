@@ -225,3 +225,18 @@ dev/.scratch-workspace-usl-proof/
 dev/.scratch-workspace.recovery-owner.json.generations/
 # local gate/sweep logs and scratch output moved out of the repo root. Never committed.
 /logs/
+
+# ONE scratch rule (organize plan, 2026-11-30): a lane's scratch goes in .scratch/<lane>/ or the OS temp
+# folder, never a new root folder. The patterns below also cover the scratch folders older lanes left at
+# the root and under dev/. Generated study output under output/ is local too (output/agent-animation-study
+# was untracked on 2026-11-30; the two smaller output/ folders that are still tracked stay tracked).
+.scratch/
+dev/.shots-*/
+.qa_tmp*/
+.uishots*/
+.bugloops*/
+.idlesoak*/
+.wallprobe*/
+.dev-workspaces*/
+.wrangler/
+/output/

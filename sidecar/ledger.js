@@ -14,6 +14,7 @@
                                   // how = 'entered' (default: the Commander typed the charge) | 'limit' (counted at its per-run
                                   // limit) | 'recorded' (at the charge a damaged line still records) | 'assumed' (at the assumption)
      unknownItems() -> item[],    // those receipts as the open unknown items, each with the figure it is counted at (below)
+                                  // and, given opts.floorOf, an interrupted run's measured floor (THE MEASURED FLOOR, below)
      markUnsettled(runId) -> boolean, // move an ended, unpriced dispatch receipt into the same recovery path without writing
      pendingRuns() -> int,        // runs this process dispatched whose spend is not booked yet
      all() -> entry[],            count() -> int,               runCount() -> int,   // rows minus aux rows
@@ -62,7 +63,24 @@
   const UNKNOWN_CHARGE_USD = 2;
   const EVALUATION_RUN_PREFIX = 'skill-eval-';   // skill-evaluation-runner.js names every evaluation run in this namespace
   // how a settlement booked its figure (settleUnsettled); an older build reads anything but 'limit' as 'entered'
-  const ATTESTED_AS = ['entered', 'limit', 'recorded', 'assumed'];
+  // 'measured' (spend floor, 2026-11-30): at the MEASURED FLOOR of an interrupted run (below), a figure the charge is at least
+  const ATTESTED_AS = ['entered', 'limit', 'recorded', 'assumed', 'measured'];
+  /* THE MEASURED FLOOR (spend floor, 2026-11-30; Apple Silicon 0.15.4: the sidecar was lost mid-run and spend read missing).
+     An interrupted run's finished model calls each left a priced usage receipt (usage-receipts.js) before the process died,
+     so its charge is AT LEAST their sum. The host measures it (opts.floorOf(runId) -> { usd, calls, unpricedCalls,
+     unpricedModels, planCalls } | null: it owns the receipt file) and each interrupted or evaluation item carries it as
+     `floor` ({ usd, source: 'measured', ... }), offered for settlement and shown as "at least". It is NEVER the item's bound,
+     never its countAs and never settled: what every limit counts the item at, and the strict unknown-spend rule, are exactly
+     what they were without it. Keyed by the run's own id: a continuation is another run with its own calls. */
+  function measuredFloor(m) {
+    if (!m || typeof m !== 'object' || !(typeof m.usd === 'number' && isFinite(m.usd) && m.usd >= 0)) return null;
+    const count = v => (typeof v === 'number' && isFinite(v) && v > 0) ? Math.floor(v) : 0;
+    const out = { usd: m.usd, source: 'measured', calls: count(m.calls), unpricedCalls: count(m.unpricedCalls) };
+    if (count(m.planCalls)) out.planCalls = count(m.planCalls);
+    const models = Array.isArray(m.unpricedModels) ? m.unpricedModels.map(v => modelName(v)).filter(v => v !== UNKNOWN_MODEL) : [];
+    if (out.unpricedCalls && models.length) out.unpricedModels = Array.from(new Set(models)).slice(0, 5);
+    return (out.calls || out.unpricedCalls || out.planCalls) ? out : null;
+  }
   function attestedAsOf(v) { return ATTESTED_AS.indexOf(v) >= 0 ? v : 'entered'; }
   function positiveUsd(v) { return typeof v === 'number' && isFinite(v) && v > 0; }
   function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : 0; }
@@ -229,7 +247,7 @@
        (insights.js honors it) while /api/budget's spentToday + lifetime and the budget governor's day and
        global pools counted the full figure — and that phantom spend then BLOCKED a later real BYOK run with
        reason 'budget' and a CAP HIT note naming money nobody spent. The contract was already written down
-       in docs/STARNET_REF_REPLACEMENT_LOOPS.md: exclude unmetered rows from metered USD aggregates while
+       in docs/archive/2026-07/STARNET_REF_REPLACEMENT_LOOPS.md: exclude unmetered rows from metered USD aggregates while
        still counting runs and tokens. count()/all() are deliberately untouched — the run HAPPENED. A row that names its
        payer (billingClass) is read by that payer's POLICY row; makeEntry keeps its unmetered flag in step with it. */
     function metered(r) { return (r && knownClass(r.billingClass)) ? BillingClass.POLICY[r.billingClass].ledgerMetered : !(r && r.unmetered); }
@@ -253,6 +271,11 @@
           ? (positiveUsd(r.recordedUsd) ? { usd: r.recordedUsd, source: 'recorded' } : { usd: assumption(), source: 'assumed' })
           : (positiveUsd(r.runCapUsd) ? { usd: r.runCapUsd, source: 'limit' } : null);
         const item = { runId: str(r.runId), kind, bound, countAs: bound ? Object.assign({}, bound) : { usd: assumption(), source: 'assumed' } };
+        if (kind !== 'damaged' && typeof opts.floorOf === 'function') {
+          let m = null;
+          try { m = measuredFloor(opts.floorOf(str(r.runId))); } catch (_) { m = null; }   // no measurement is no floor, never a refusal
+          if (m) item.floor = m;
+        }
         if (num(r.ts) > 0) item.ts = num(r.ts);
         if (str(r.agentId)) item.agentId = str(r.agentId);
         return item;

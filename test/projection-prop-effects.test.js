@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const fx=require('../frontend/app/projection-prop-effects.js');
 const manifest=require('../frontend/assets/industrial/projection-correction/manifest.json');
-const coverage=require('../docs/station-remaster/projection-effects/coverage.json');
+const coverage=require('../art/station-remaster/projection-effects/coverage.json');
 let reads=0,allocations=0;
 function record(id,state={},overrides={},view='s'){
  const binding=fx.classify(id,view)?.binding;

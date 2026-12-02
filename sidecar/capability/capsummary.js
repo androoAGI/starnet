@@ -22,6 +22,7 @@
 'use strict';
 
 const { delegatedCommandGap } = require('./withheld.js');
+const { note: soloRoutineNote } = require('./solo-routine.js');
 
 // capId -> plain-English power + the object/role that grants it. Order = display order.
 // `probe` is the capability's HEADLINE tool: the one whose survival actually justifies the prose.
@@ -217,6 +218,13 @@ function summarizeCapabilities(resolved, opts) {
         'if a file could not be saved, put its content in your reply.\n';
     }
   }
+
+  /* A ROUTINE RUNS ONE AGENT ALONE (solo-routine.js). opts.soloRoutine is host-minted on a routine's own run (never a line
+     stage, a worker or a watched conversation). Delegation and line starts are the lead's, and a scheduled run is never a
+     lead, under Full Power too: so this sits outside the missing-power block above, which a routine holding every floor
+     power never reaches. Before it, a routine told to "start the workflow" found no such tool and reported that, with no
+     cause and no step anyone could take. A toolless turn has no job that could have needed it. */
+  if (opts.soloRoutine === true && !interactive && !toolless && !delegatedBy && !holds(CAPS.find((c) => c.id === 'orchestrator'))) note += soloRoutineNote();
 
   note += '</capabilities_ground_truth>';
   return note;

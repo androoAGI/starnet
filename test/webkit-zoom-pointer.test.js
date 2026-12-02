@@ -27,7 +27,7 @@ const A = require('./_assert.js');
 const ROOT = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const utilSrc = read('frontend/js/util.js');
-const FILES = { build: 'frontend/app/build.js', world: 'frontend/app/world.js', review: 'frontend/agent-demo/review-world.js' };
+const FILES = { build: 'frontend/app/build.js', world: 'frontend/app/world.js' };
 const SRC = {};
 for (const [k, f] of Object.entries(FILES)) SRC[k] = read(f);
 
@@ -138,7 +138,7 @@ for (const [k, src] of Object.entries(SRC)) {
 const hook = (src, start, end) => { const i = src.indexOf(start); return i < 0 ? '' : src.slice(i, src.indexOf(end, i + start.length)); };
 A.ok(usesPointerRect(hook(SRC.build, 'const tileClient = (tx, ty) =>', '\n')), 'build.js tileClient (where a tile tip is said) reads U.pointerRect(cv)');
 A.ok(usesPointerRect(hook(SRC.build, '_tileEvent: ([tx, ty], button) =>', 'clientY:')), 'build.js _tileEvent reads U.pointerRect(cv)');
-for (const k of ['world', 'review']) {
+for (const k of ['world']) {
   A.ok(usesPointerRect(hook(SRC[k], 'const _dbgPropClientPoint = (t) =>', 'return {')), `${k}: _dbgPropClientPoint reads U.pointerRect(cv)`);
   A.ok(usesPointerRect(hook(SRC[k], 'propScreenRect: (t) =>', 'const kx')), `${k}: propScreenRect reads U.pointerRect(cv)`);
 }
@@ -146,7 +146,7 @@ A.ok(usesPointerRect(hook(SRC.world, 'const _dbgDeskClientPoint = (aid) =>', 'co
 
 /* ---- 6. The shipped website app carries the same code ---- */
 const MIRROR = { 'frontend/js/util.js': 'website/app/js/util.js', 'frontend/app/build.js': 'website/app/app/build.js',
-  'frontend/app/world.js': 'website/app/app/world.js', 'frontend/agent-demo/review-world.js': 'website/app/agent-demo/review-world.js' };
+  'frontend/app/world.js': 'website/app/app/world.js' };
 for (const [src, dst] of Object.entries(MIRROR)) A.ok(read(src) === read(dst), `${dst} mirrors ${src} exactly (npm run sync:website)`);
 
 A.report('webkit-zoom-pointer.test');

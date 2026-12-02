@@ -9,7 +9,7 @@ found: 2026-09-10
 lane: hermes-stress-0910
 fix: f952835ab7e078d0f9dae490cbb52e7b9c8cc29f
 origin: audit
-report: docs/HERMES_STRESS_AUDIT_2026-09-10.md
+report: docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md
 ---
 
 # Compatible API hides partial run failures and limits

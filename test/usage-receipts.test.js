@@ -94,7 +94,8 @@ const REQ = { model: 'gpt-5.5', runId: 'run-1', messages: [{ role: 'user', conte
   A.eq([lines.length, JSON.parse(lines[0]).account, JSON.parse(lines[0]).cacheWrite], [1, 'acct-9', 200], '...one JSON line per call, as written');
   for (let i = 0; i < 29; i++) await drain(one(), REQ);
   A.ok(fs.existsSync(file + '.1'), 'past maxBytes the file rolls to calls.jsonl.1');
-  const sizes = [fs.statSync(file).size, fs.statSync(file + '.1').size];
+  // the last append may have just rolled the live segment away (it is made again by the next receipt): it holds 0 bytes then
+  const sizes = [fs.existsSync(file) ? fs.statSync(file).size : 0, fs.statSync(file + '.1').size];
   const row = lines[0].length + 1;
   A.ok(sizes[0] <= 1200 + row && sizes[1] <= 1200 + row, 'each segment stays within maxBytes plus the row that rolled it (disk bounded): ' + sizes.join(', '));
   const back = fr.records();

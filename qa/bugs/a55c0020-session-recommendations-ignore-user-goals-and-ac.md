@@ -29,7 +29,7 @@ The empty session offers basic planning/comparison/drafting presets or recency s
 
 ## Evidence
 
-Owner correction on 2026-09-06. Baseline frontend/app/starters.js exports `pick` using recent timestamps and generic defaults. Regression anchors: test/starters.test.js and test/starterstore.test.js. Current source, live checks and limits: docs/PERSONALIZED_SESSIONS_2026-09-06.md.
+Owner correction on 2026-09-06. Baseline frontend/app/starters.js exports `pick` using recent timestamps and generic defaults. Regression anchors: test/starters.test.js and test/starterstore.test.js. Current source, live checks and limits: docs/archive/2026-09/PERSONALIZED_SESSIONS_2026-09-06.md.
 
 ## Verdict
 
@@ -37,7 +37,7 @@ Source repaired and owner-approved for merge. Full fast (726 steps) and HTTP (10
 
 ## Regression
 
-The old selector used recency shortcuts and basic presets without reading the substance of user requests or goals. The new context engine cites actual work and goals, rejects unsupported or stale continuations, and retains three substantial general defaults. The seeded live UI changed from a dashboard suggestion to a cookbook suggestion when the stated priority changed; selection restored the exact source session and evidence, and dismissal survived reload. Tests cover these boundaries, provider failure, feedback hydration, and exact draft/run attribution. Live generation used a deterministic local provider; real-model quality remains unverified. See docs/PERSONALIZED_SESSIONS_2026-09-06.md.
+The old selector used recency shortcuts and basic presets without reading the substance of user requests or goals. The new context engine cites actual work and goals, rejects unsupported or stale continuations, and retains three substantial general defaults. The seeded live UI changed from a dashboard suggestion to a cookbook suggestion when the stated priority changed; selection restored the exact source session and evidence, and dismissal survived reload. Tests cover these boundaries, provider failure, feedback hydration, and exact draft/run attribution. Live generation used a deterministic local provider; real-model quality remains unverified. See docs/archive/2026-09/PERSONALIZED_SESSIONS_2026-09-06.md.
 
 ## Sibling coverage
 

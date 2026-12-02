@@ -486,7 +486,7 @@ function loadProofValidation(installerInfo) {
 }
 
 function checkPlan(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_T4_UPDATE_DELIVERY.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_T4_UPDATE_DELIVERY.md');
   const text = readText(file).toLowerCase();
   const required = [
     'manual reinstall/update',

@@ -238,6 +238,22 @@
       + '. Why: ' + p.why + '. What works instead: ' + p.enable + '.';
   }
 
+  /* A ROUTINE RUNS ONE AGENT ALONE (capability/solo-routine.js). ctx.soloRoutine ({ names, why, enable }) is set by the
+     host on a routine's own run, where delegation and line starts are never granted: they are the lead's, and a
+     scheduled run is never a lead. A routine whose prompt said "start the workflow" or "hand this to the editor"
+     searched for either and was answered "No hidden tool matched", so it reported tools missing with no cause and no
+     step anyone could take. Asked in plain words, or by one of the tools' own names, it now gets the cause and the
+     step. Not matched on bare name fragments ("start", "test", "line", "team" are everyday words in a search), and
+     kept apart from the two notes above: a third cause, never printed as theirs. Absent ctx.soloRoutine: no change. */
+  const SOLO_WORDS = /\b(?:delegat(?:e|es|ed|ing|ion)|dispatch(?:es|ed|ing)?|teammates?|crew|workers?|sub-?agents?|spawn|workflows?|pipelines?|hand(?:s|ed|ing)?[ -]?off|(?:start|test)[._ ]line|team[._ ](?:dispatch|spawn))\b/i;
+  function soloNote(q, ctx) {
+    const s = (ctx && ctx.soloRoutine && typeof ctx.soloRoutine === 'object') ? ctx.soloRoutine : null;
+    const names = s && Array.isArray(s.names) ? s.names.slice().sort() : [];
+    if (!names.length || !SOLO_WORDS.test(String(q))) return '';
+    return 'NOT ON THIS RUN (these belong to a conversation the Commander starts): ' + names.join(', ')
+      + '. Why: ' + s.why + '. What works instead: ' + s.enable + '.';
+  }
+
   /* ALREADY LISTED. ctx.advertised names what this run already sends the model. Those tools are never in the hidden
      pool, so a model that missed one in its list ("browser navigate read text") was answered with the nearest HIDDEN
      tool — browser.test_navigate, which only opens localhost — as if that were the way to browse. Listed and hidden
@@ -326,7 +342,7 @@
       run: async (args, ctx) => {
         const q = args && args.query != null ? String(args.query) : '';
         const names = (ctx && Array.isArray(ctx.deferred)) ? ctx.deferred : [];
-        const blocked = q.trim() ? [withheldNote(q, ctx), policyNote(q, ctx)].filter(Boolean).join('\n') : '';
+        const blocked = q.trim() ? [withheldNote(q, ctx), policyNote(q, ctx), soloNote(q, ctx)].filter(Boolean).join('\n') : '';
         const pool = [];
         for (const n of names) {
           const t = registry && typeof registry.get === 'function' ? registry.get(n) : null;

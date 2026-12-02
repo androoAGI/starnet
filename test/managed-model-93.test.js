@@ -201,11 +201,13 @@ module.exports = (async () => {
     const harness = read('frontend', 'app', 'harness.js');
     const { functionSourceIn } = require('./helpers/source.js');
     const cache = require('../frontend/app/provider-readiness.js').makeCache();
-    const funcs = ['init', 'normalizeProviderId', 'readiness', 'configured'].map(n => functionSourceIn(harness, n)).join('\n');
+    // readAlternateCounts: init reads the keychain's spare-key counts beside startup, never awaited (gh#203)
+    const funcs = ['init', 'readAlternateCounts', 'normalizeProviderId', 'readiness', 'configured'].map(n => functionSourceIn(harness, n)).join('\n');
     for (const keychain of [true, false]) {
       let refreshed = 0;
       const ctx = { SK: { providers: { registry: require('../sidecar/providers/registry.js') } },
-        readinessCache: cache, DESKTOP: true, _alternateCountByProvider: {}, bootNotices() {}, ensureApiToken: async () => 't',
+        readinessCache: cache, DESKTOP: true, _alternateCountByProvider: {}, alternateWrites: 0, alternateWrittenAt: {}, stationUI() {},
+        bootNotices() {}, ensureApiToken: async () => 't',
         pushDesktopEndpoints: async () => [], getProv: () => 'starnet',
         refreshProviderReadiness: async () => { refreshed++; cache.accept([{ id: 'starnet', unattendedReady: true, configured: true,
           credential: { present: true, status: 'unverified' }, endpoint: { configured: true }, lastVerified: null }], cache.ticket()); },

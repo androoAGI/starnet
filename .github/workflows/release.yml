@@ -15,7 +15,7 @@
 # StarNet release build — machine-independent signed cut.
 #
 # Why this exists: local release builds depend on the dev machine's Smart App Control
-# state (SAC enforce blocks freshly compiled proc-macro DLLs — see docs/LAUNCH_CHECKLIST.md).
+# state (SAC enforce blocks freshly compiled proc-macro DLLs — see docs/archive/2026-08/LAUNCH_CHECKLIST.md).
 # This workflow produces the same signed installer + updater artifacts on a clean runner.
 #
 # Required repo secrets (Settings → Secrets and variables → Actions):

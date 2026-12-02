@@ -27,7 +27,7 @@ COMMANDER › Start a guided interview asks questions that need decoding — "wh
 
 Live COMMS text (station ORBIT, 2026-10-20): `[1/7] so i reach for the right tools instead of guessing —what’s open on your screen right now? that’s the honest answer.` then `{"stack":["stated:just this StarNet window"]}`.
 
-These asks are the scene-register rewrite `docs/ONBOARDING_V3_PLAN.md` proposed; its §1 PLAIN-QUESTION LAW (Andrew, 2026-07-20) supersedes that register: "Personality lives in ACK/reaction lines, NEVER in questions". Code: `frontend/app/interview.js` QUESTIONS asks, and `frontend/app/intake.js` `if (q.pre) segs.push({ text: q.pre, cps: 47, holdAfter: 300 })` (no separator before the ask).
+These asks are the scene-register rewrite `docs/archive/2026-07/ONBOARDING_V3_PLAN.md` proposed; its §1 PLAIN-QUESTION LAW (Andrew, 2026-07-20) supersedes that register: "Personality lives in ACK/reaction lines, NEVER in questions". Code: `frontend/app/interview.js` QUESTIONS asks, and `frontend/app/intake.js` `if (q.pre) segs.push({ text: q.pre, cps: 47, holdAfter: 300 })` (no separator before the ask).
 
 Regression: `test/intake-plain-questions.test.js` runs the real intake.js in a vm and asserts the rendered line plus a banned-shapes scan over every ask; RED before the fix (10 problems).
 

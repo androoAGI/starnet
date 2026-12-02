@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),sharp=require('sharp'),crypto=require('node:crypto');
 const owner=process.argv[2]||'C:/Users/andro/gen-trees/industrial-textures-0912';
-const dest='frontend/assets/industrial/scale-calibration',docs='docs/station-remaster/scale-calibration';
+const dest='frontend/assets/industrial/scale-calibration',docs='art/station-remaster/scale-calibration';
 const candidates=[['couch','coordinator/couch.png',62,24],['couch-alt','crew/couch-alt.png',62,24],['desk','coordinator/desk.png',38,24],['bookshelf','storage/bookshelf.png',26,22],['coffee','utility/coffee.png',13,18],['monstera','utility/monstera.png',12,13]];
 const manifest=JSON.parse(fs.readFileSync(path.join(owner,'frontend/assets/industrial/props-v3/manifest.json')));
 async function measure(file){const bytes=fs.readFileSync(file),r=await sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true});let l=r.info.width,t=r.info.height,right=-1,b=-1;for(let i=3;i<r.data.length;i+=4)if(r.data[i]){const n=(i-3)/4,x=n%r.info.width,y=Math.floor(n/r.info.width);l=Math.min(l,x);t=Math.min(t,y);right=Math.max(right,x);b=Math.max(b,y);}return{width:r.info.width,height:r.info.height,crop:{x:l,y:t,width:right-l+1,height:b-t+1},sha256:crypto.createHash('sha256').update(bytes).digest('hex')};}

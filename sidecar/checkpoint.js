@@ -1,6 +1,6 @@
 /* sidecar/checkpoint.js — the PURE snapshot-index reducer of the execution-spine rollback net (Commit 1).
 
-   The pure half of the checkpoint determinism split (docs/EXECUTION_SPINE_PLAN.md §3): this file owns the
+   The pure half of the checkpoint determinism split (docs/archive/2026-07/EXECUTION_SPINE_PLAN.md §3): this file owns the
    snapshot INDEX (which snapshots exist, their lineage, which one a rollback targets); the ambient half —
    the actual content-addressed shadow-git store under WORKSPACES/.checkpoints/<agentId>/, the real
    now-source, and id minting — lives ONLY in sidecar/index.js. Every function here is a pure transform with

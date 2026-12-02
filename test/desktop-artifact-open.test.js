@@ -30,6 +30,17 @@ A.ok(/fn starnet_open_artifact[\s\S]{0,500}resolve_artifact_path/.test(rust),
   'native open always passes through the artifact resolver');
 A.ok(/fn starnet_reveal_path[\s\S]{0,500}resolve_artifact_path/.test(rust),
   'native reveal always passes through the same artifact resolver');
+// Windows reveal of a FILE whose path has spaces (PR #188 report): std's `.arg` quotes the
+// whole `/select,<path>` token, which Explorer ignores and opens its default folder. The
+// switch is built by explorer_select_arg (`/select,"<path>"`) and passed raw.
+A.ok(/fn starnet_reveal_path[\s\S]{0,2500}command\.raw_arg\(explorer_select_arg\(&artifact\)\)/.test(rust),
+  'Windows file reveal passes the select switch raw, built by explorer_select_arg');
+A.ok(/fn explorer_select_arg\(path: &Path\) -> String \{\s*format!\("\/select,\\"\{\}\\"", path\.display\(\)\)/.test(rust),
+  'explorer_select_arg quotes only the path: /select,"<path>"');
+A.ok(!/\.arg\(format!\("\/select,/.test(rust),
+  'no reveal passes the select switch through std argument quoting (.arg(format!("/select,...)))');
+A.ok(/fn explorer_select_arg_quotes_only_the_path/.test(rust),
+  'a Rust unit test pins the select-switch shape (spaces, Unicode, &)');
 A.ok(/std::fs::canonicalize\(&candidate\)/.test(rust) && /path_is_within\(&canonical, &root\)/.test(rust),
   'the host canonicalizes symlinks and proves root containment');
 A.ok(/artifact_path_hits_hard_floor/.test(rust) && /value == "\.git"/.test(rust) && /value == "\.env"/.test(rust),

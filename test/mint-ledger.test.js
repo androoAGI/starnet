@@ -1,5 +1,5 @@
 /* node test/mint-ledger.test.js — the PURE mint-ledger dedup gate + per-agent ledger + boot sweep (W6).
-   Proves the disease from docs/AWAY_WORKSHOP_PLAN.md is cured: an agent can't re-create a routine it already
+   Proves the disease from docs/archive/2026-07/AWAY_WORKSHOP_PLAN.md is cured: an agent can't re-create a routine it already
    made (exact OR near-dup name), a deleted routine is never resurrected, the ledger is FIFO-capped and pure
    (input never mutated), the "you already maintain: …" summary reads plainly, and the boot sweep collapses an
    exact (agentId, name, prompt) triple keeping the OLDEST. Deterministic — `now` injected, no wall clock. */

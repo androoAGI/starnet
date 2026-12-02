@@ -44,7 +44,7 @@ function fakeEndpoint(chatModels) {
 // The REAL sidecar route, its provider seams bound to the real registry + factory and the fake endpoint.
 function sidecarValidate(endpointFetch) {
   const deps = {
-    readBody: async req => req.body, normalizeProviderIdFromRegistry: registry.normalizeProviderId,
+    engineCredential: require('../sidecar/engine-credential.js'), readBody: async req => req.body, normalizeProviderIdFromRegistry: registry.normalizeProviderId,
     getProviderProfile: registry.getProviderProfile, registryProviderUsesCodex: registry.providerUsesCodex,
     registryProviderUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerUsesCodex: registry.providerUsesCodex,
     providerUsesDeviceOAuth: registry.providerUsesDeviceOAuth, providerRequiresKey: registry.providerRequiresKey,
@@ -70,7 +70,7 @@ function browserHarness(store, validate, sent) {
   const kcSrc = /function keyCheckFailure\(status, j, text, code\) \{[\s\S]*?\n  \}/.exec(harness)[0];
   const H = new Function('normalizeProviderId', 'getProv', 'getModel', 'getBaseUrl', 'setKey', 'fetch', 'hasStoredCredential',
     "const cleanKey = k => String(k == null ? '' : k).replace(/[\\s\\u200b-\\u200d\\u2060\\ufeff]+/g, '');\n"
-    + kcSrc + '\n' + A.fnBody(harness, 'function keyCheckLine(') + '\n' + A.fnBody(harness, 'async function postKeyCheck(') + '\n' + A.fnBody(harness, 'async function validateAndSetKey(')
+    + kcSrc + '\n' + A.fnBody(harness, 'function keyCharProblem(') + '\n' + A.fnBody(harness, 'function keyCheckLine(') + '\n' + A.fnBody(harness, 'async function postKeyCheck(') + '\n' + A.fnBody(harness, 'async function validateAndSetKey(')
     + '\nreturn { validateAndSetKey };')(
     p => registry.normalizeProviderId(p, 'openrouter'), () => store.prov, () => store.model, p => store.baseUrl[p] || '',
     async (k, p) => { store.keys[p] = k; return {}; },

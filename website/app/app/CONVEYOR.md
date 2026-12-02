@@ -218,7 +218,7 @@ economy accent — keeps cyan/green meaningful) + a small drive LED.
   to the agent's desk, and fires `onDeliver`; a superseded run's box drops off the belt
   (`dropWorkitem`). The decorative auto-spawn was **removed** — every crate now means real work.
   Additive events: `workitem.placed/delivered/superseded`, `queue.status`. Plan:
-  `docs/CONVEYOR_PIPELINE_PLAN.md`.
+  `docs/archive/2026-07/CONVEYOR_PIPELINE_PLAN.md`.
 - **Junctions (done):** SPLITTER round-robins across its out-lanes; FILTER routes by the work-item's
   content tag (`routes[tag] || def`, never dropping); MERGER is a **lane funnel** — several lanes
   converge, every crate rides straight on. A merger has no config and combines nothing: the harness

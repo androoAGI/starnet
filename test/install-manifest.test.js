@@ -68,7 +68,7 @@ const ordered = (src, marks, msg) => {
   ordered(mainRs, [
     'reap_orphan_sidecars(&node_binary(&state.root), &keep, &state.startup_log);',
     'install_manifest::startup_presence(&state.install, INSTALL_MANIFEST, cfg!(debug_assertions))',
-    'if !spawn_sidecar_with_retry(app.handle(), &state) {'
+    'start_engine_beside_window(app.handle().clone(), launched_for_terminal);'
   ], 'setup runs the presence pass after the orphan reap and before the first spawn, release builds only');
   A.ok(/startup_presence\(&state\.install, INSTALL_MANIFEST, cfg!\(debug_assertions\)\) \{\s*log_startup\(&state\.startup_log, line\);/.test(mainRs), 'every presence line goes to startup.log');
   const retry = A.fnBody(mainRs, 'fn spawn_sidecar_with_retry(');

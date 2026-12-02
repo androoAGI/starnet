@@ -121,6 +121,9 @@
 #screen-connect #model-hint { margin:10px 0 20px; color:var(--text); opacity:.7; }
 #screen-connect #ov-model-dialog { width:min(600px,calc(100vw - 32px)); max-width:calc(100% - 24px); max-height:82vh; box-sizing:border-box; margin:auto; padding:22px; border:1px solid var(--gd-edge); border-radius:12px; background:var(--gd-face); color:var(--text); box-shadow:var(--gd-shadow),0 20px 100px rgba(0,0,0,.6); backdrop-filter:blur(24px); overflow:auto; }
 #screen-connect #ov-model-dialog[open] { display:flex; flex-direction:column; gap:16px; }
+/* an engine with no <dialog> (Safari before 15.4) neither hides a closed one nor lifts an open one: overseer-setup.js showDialog */
+#screen-connect #ov-model-dialog:not([open]) { display:none; }
+#screen-connect #ov-model-dialog.ov-dialog-fallback { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); margin:0; z-index:1000; }
 #screen-connect #ov-model-dialog::backdrop { background:rgba(0,0,0,.55); backdrop-filter:blur(4px); }
 #screen-connect .ov-model-dialog-head { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 #screen-connect #ov-model-dialog .ov-mdl-wrap { display:flex; flex-direction:column; min-height:160px; flex:1 1 auto; margin:0; overflow:hidden; }

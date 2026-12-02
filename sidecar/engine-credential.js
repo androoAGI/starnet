@@ -59,16 +59,41 @@ const REV_RE = /^[a-z0-9]{1,32}$/;
 // no provider key contains whitespace: strip a wrap / zero-width char from the middle too (same as cleanProviderKey)
 function cleanKey(v) { return String(v == null ? '' : v).replace(/[\s​-‍⁠﻿]+/g, ''); }
 
+/* wake-key-guard (macOS 0.15.3): A KEY NO HTTP HEADER CAN CARRY. A header value is a ByteString, so a character above U+00FF
+   (a typographic ’ — “ a document or chat app put in place of the one the provider printed) made undici throw "Cannot convert
+   argument to a ByteString…", and that raw sentence was all the Commander saw. Such a key is refused BEFORE any call, naming
+   the character and its 1-based position in the cleaned key (whitespace and zero-width characters are cleaned first, #62).
+   Never stripped or replaced: a changed character is a different key. Latin-1 (U+0000-U+00FF) rides a header and stays
+   accepted. '' = nothing to refuse. The page (harness.js keyCharProblem) and the desktop store (main.rs key_char_refusal) say
+   the same words. */
+function keyCharProblem(v) {
+  const chars = Array.from(cleanKey(v));
+  for (let i = 0; i < chars.length; i++) {
+    const cp = chars[i].codePointAt(0);
+    if (cp > 0xff) {
+      return 'This key contains ' + chars[i] + ' (U+' + cp.toString(16).toUpperCase().padStart(4, '0') + ') at position ' + (i + 1)
+        + ' — re-copy it from your provider (a document or chat app may have changed a character).';
+    }
+  }
+  return '';
+}
+
 /* normalizeInput(input) -> { ok, record|null, error } — the page's config for one provider, cleaned. */
-function normalizeInput(input) {
+// opts.stored: a record read back from the station's own file. It loads exactly as it did before wake-key-guard: the
+// character refusal is for a NEW key only, so a key saved by an older build is never silently dropped (with its base URL)
+// on load; its calls keep saying what they said, and the next save of that provider is refused by name.
+function normalizeInput(input, opts) {
   const o = (input && typeof input === 'object') ? input : {};
+  const fresh = !(opts && opts.stored);
   const key = cleanKey(o.key);
   if (key.length > MAX_KEY) return { ok: false, error: 'that key is too long to be a provider key' };
+  if (fresh && keyCharProblem(key)) return { ok: false, error: keyCharProblem(key) };
   const pool = [];
   for (const raw of (Array.isArray(o.keyPool) ? o.keyPool : [])) {
     const k = cleanKey(raw);
     if (!k || pool.indexOf(k) >= 0) continue;
     if (k.length > MAX_KEY) return { ok: false, error: 'a spare key is too long to be a provider key' };
+    if (fresh && keyCharProblem(k)) return { ok: false, error: 'A spare key: ' + keyCharProblem(k) };
     pool.push(k);
     if (pool.length >= MAX_POOL) break;
   }
@@ -95,7 +120,7 @@ function readProviders(raw) {
   for (const id of Object.keys(src)) {
     const s = src[id];
     if (!ID_RE.test(id) || !s || typeof s !== 'object' || Array.isArray(s)) continue;
-    const n = normalizeInput(s);
+    const n = normalizeInput(s, { stored: true });
     if (!n.ok) continue;
     const rev = REV_RE.test(String(s.rev || '')) ? String(s.rev) : '0';
     if (n.record) out[id] = Object.assign(n.record, { rev });
@@ -223,4 +248,4 @@ function credentialError(o) {
   }
 }
 
-module.exports = { makeEngineKeys, credentialError, unpairedExits, normalizeInput, cleanKey, UNATTENDED_REMEDY, WHERE, FILE_VERSION };
+module.exports = { makeEngineKeys, credentialError, unpairedExits, normalizeInput, cleanKey, keyCharProblem, UNATTENDED_REMEDY, WHERE, FILE_VERSION };

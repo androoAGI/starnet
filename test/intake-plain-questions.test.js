@@ -6,7 +6,7 @@
       as the Commander's STATED stack. Several asks still carried the retired scene register — a hypothetical
       ("say i work for you for a year, free and tireless — what exists at the end…"), "catch yourself
       complaining", "the rule you catch yourself repeating" — the decode-work the PLAIN-QUESTION LAW
-      (docs/ONBOARDING_V3_PLAN.md §1, Andrew 2026-07-20) bans: personality lives in reactions, never in questions.
+      (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §1, Andrew 2026-07-20) bans: personality lives in reactions, never in questions.
    2. intake.js typed the lead-in and the ask as back-to-back segments with nothing between them, so every
       question rendered glued: "guessing —what’s", "silhouette.what does".
 

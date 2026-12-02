@@ -7,7 +7,7 @@
    passes lint-determinism.js and is headless-testable with a fake clock + a fake runOnce (exactly like
    loop.js / permissions.js / cron-store.js). The ambient half — the real setInterval timer, Date.now,
    crypto.randomUUID, the cron.jobs.json load/persist, the boot-resume reconcile — lives ONLY in
-   sidecar/index.js (the lint-exempt composition root). See docs/CRON_INTEGRATION_PLAN.md §3.1, §3.3, §4b.
+   sidecar/index.js (the lint-exempt composition root). See docs/archive/2026-07/CRON_INTEGRATION_PLAN.md §3.1, §3.3, §4b.
 
    The whole subsystem is OPT-IN: index.js arms the timer only when SKYNET_CRON_ENABLED is set, so when it is
    off no driver is ever constructed, nothing fires, and the browser path is byte-identical.
@@ -117,6 +117,18 @@
     : function (line) { return !line || typeof line !== 'object' || (!line.stopped && !line.partial); };
 
   const SILENT_MARKER = '[SILENT]';
+  /* A CALL THE FIRE WAS NOT ALLOWED (2026-11-30, a community report: a green "succeeded" while nothing was published). A tool call a
+     gate refused or withheld is only a tool error handed back to the model, so the run goes on, ends 'done' and its fire settles ok.
+     notAllowed(result) reads the stamp such a call's agent.tool_result carries: the Commander's No, nobody there to approve it or an
+     approval that timed out (denied); the station's policy (capdenied, user-control-denied, code-nested-denied; withheld: a tool this
+     run was not granted; untrusted-content-lockout: the taint lock; direct-domain-*: the lead's onlyHost scope); their own hook
+     (hook-blocked). NOT these: a call that ran and failed, or was wrong in itself (error, unknown-tool); the Task Brief's hold (not run
+     YET, a routine step); a card withdrawn because the run stopped (cancelled: that fire settles stopped); a host guard that is no
+     question of permission (recovery-replay-blocked, held-uncertain, tool-budget, workspace-busy, loop-break, output-only, a refused
+     read, a skip). The stamps are sidecar/skillreview.js HELD_OR_REFUSED's; test/routine-refused.test.js fails on one nobody sorted. */
+  const NOT_ALLOWED = /^(?:denied|capdenied|user-control-denied|code-nested-denied|withheld|hook-blocked|untrusted-content-lockout|direct-domain-local|direct-domain-target-only)$/;
+  const notAllowed = r => !!(r && r.isError && NOT_ALLOWED.test(String(r.summary == null ? '' : r.summary)));
+  const MAX_REFUSED_TOOLS = 6;   // the distinct tool names a fire's record keeps (the count is of every such call)
   const iso = cron._internals.iso;   // ms(arg) -> ISO; deterministic (the lint bans only the zero-arg new Date)
   // B4 redacted-egress: the SAME structural redaction the channel tee applies, so both autonomous lanes
   // (routed messages + scheduled cron) ship one shape to the floor — tool_call name-only, tool_result
@@ -421,19 +433,37 @@
     /* noteLeaseEvent — a run event reached the lease (the entry sink, a hop's tee, the host's Run Now seams). Renews exactly as
        renewLease, then, on the CURRENT lease for this run only, tracks the calls in flight: agent.tool_call adds its callId
        (at most MAX_OPEN_CALLS), agent.tool_result removes it, and the lead run's own agent.run.end clears them (a worker's end,
-       forwarded under its own runId, clears nothing). The sweep reads lease.openCalls. Never throws into the run's emit path. */
+       forwarded under its own runId, clears nothing). The sweep reads lease.openCalls. Never throws into the run's emit path.
+       THE CALLS THE FIRE WAS NOT ALLOWED are counted here too (notAllowed, above), because this is the one seam every event of a fire
+       passes, the scheduled sink's and Run Now's alike: only the LEAD run's own calls (a delegated worker's and a work line hop's
+       events ride this stream under their own runId, and are their own run's facts), each refused result once, with the name its
+       agent.tool_call gave (a result carries none). finishFire hands lease.refused to the record and to cron.result. */
     function noteLeaseEvent(jobId, runId, name, payload) {
       try {
         renewLease(jobId, runId);
         const lease = leases.get(jobId);
         if (!lease || lease.runId !== runId) return;
         const p = payload || {};
+        const lead = !p.runId || String(p.runId) === String(runId);
         if (name === 'agent.tool_call' && p.callId != null) {
           if (!lease.openCalls) lease.openCalls = new Set();
           if (lease.openCalls.size < MAX_OPEN_CALLS) lease.openCalls.add(String(p.callId));
+          if (lead) {
+            if (!lease.callNames) lease.callNames = new Map();
+            if (lease.callNames.size < MAX_OPEN_CALLS) lease.callNames.set(String(p.callId), String(p.name || '').slice(0, 80));
+          }
         } else if (name === 'agent.tool_result' && p.callId != null) {
           if (lease.openCalls) lease.openCalls.delete(String(p.callId));
-        } else if (name === 'agent.run.end' && (!p.runId || String(p.runId) === String(runId))) {
+          if (lead) {
+            const tool = (lease.callNames && lease.callNames.get(String(p.callId))) || '';
+            if (lease.callNames) lease.callNames.delete(String(p.callId));
+            if (notAllowed(p)) {
+              if (!lease.refused) lease.refused = { count: 0, tools: [] };
+              lease.refused.count++;
+              if (tool && lease.refused.tools.indexOf(tool) < 0 && lease.refused.tools.length < MAX_REFUSED_TOOLS) lease.refused.tools.push(tool);
+            }
+          }
+        } else if (name === 'agent.run.end' && lead) {
           if (lease.openCalls) lease.openCalls.clear();
         }
       } catch (e) { failNote('cron.lease-event', e); }
@@ -511,6 +541,7 @@
             outcome: settled.outcome || undefined, failureCode: settled.failureCode || undefined,   // the run's outcome code (additive)
             error: errMsg || undefined, transient: transient, output: ok ? reply : undefined, usd: state.usd || 0,
             line: state.line || null,   // the work line's stop facts (stopped / unapproved / partial), null on a clean or no line
+            refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
             monitorHash: ok ? state.monitorHash : undefined,
             idempotencyScope: lease.scope || undefined   // kept on the record while this occurrence still has retries (GHSA-2hpj #9)
@@ -551,6 +582,10 @@
       if (RunOutcome && RunOutcome.isOutcome(settled.outcome)) resultPayload.runOutcome = settled.outcome;
       if (settled.failureCode) resultPayload.failureCode = String(settled.failureCode);
       if (pausedAfter > 0) resultPayload.pausedAfter = pausedAfter;
+      // (additive, 2026-11-30) the calls this fire's lead run was NOT ALLOWED ride beside its outcome, as its record keeps them
+      // (markRun lastRefused): how many, and which tools. Absent on a fire with none, so its payload is what it always was. The HUD
+      // words an 'ok' that carries them as "finished, but N actions were not allowed", never a plain "routine completed".
+      if (owned && lease.refused && lease.refused.count > 0) { resultPayload.refused = lease.refused.count; resultPayload.refusedTools = lease.refused.tools.slice(); }
       if ((!owned || committed) && !alreadyReported) try { emit('cron.result', resultPayload); } catch (_) {}
       if (owned && committed) noteSettled(runId);
       const continueAfterCommit = !(owned && committed && afterFinalizationCommitted && afterFinalizationCommitted(cronStore.getJob(getJobs(), jobId)) === false);
@@ -1250,5 +1285,5 @@
     return { errMsg: errMsg, outcome: ended.outcome, failureCode: ended.failureCode, crate: crate };
   }
 
-  return { makeCronDriver: makeCronDriver, fireOutcome: fireOutcome, holdForCompletion: holdForCompletion, SILENT_MARKER: SILENT_MARKER, clipScriptError: clipScriptError, SCRIPT_ERROR_TAIL: SCRIPT_ERROR_TAIL };
+  return { makeCronDriver: makeCronDriver, fireOutcome: fireOutcome, holdForCompletion: holdForCompletion, notAllowed: notAllowed, MAX_REFUSED_TOOLS: MAX_REFUSED_TOOLS, SILENT_MARKER: SILENT_MARKER, clipScriptError: clipScriptError, SCRIPT_ERROR_TAIL: SCRIPT_ERROR_TAIL };
 });

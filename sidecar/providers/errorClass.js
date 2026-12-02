@@ -356,6 +356,21 @@
   function isSupplyUnavailable(code, low) {
     return String(code || '').toLowerCase() === 'supply_unavailable' || SUPPLY_UNAVAILABLE_RE.test(low);
   }
+  /* #182: TOO MANY STARNET CALLS OPEN AT ONCE ON THIS ACCOUNT (the relay's 429 `too_many_inflight`, starnet-cloud src/app.js
+     admit(): "Too many StarNet calls in progress for this account (at most N at once). Retrying shortly will work."). It is
+     StarNet's own per-account limit, not a provider's: a funded account read "the model provider is busy". It stays a
+     rate_limit (retryable, the same ladder, fallback and outcome code every consumer already handles); only its words change
+     (inflightText). The second form is this module's own sentence, so a page re-reading the run's words finds it too. */
+  const INFLIGHT_RE = /\btoo_many_inflight\b|too many starnet calls (?:in progress|are running)/;
+  function isTooManyInflight(code, low) {
+    return String(code || '').toLowerCase() === 'too_many_inflight' || INFLIGHT_RE.test(low);
+  }
+  // the limit the relay named ("at most N at once"), or nothing: a number it did not say is never made up
+  function inflightText(low) {
+    const m = /at most (\d{1,4}) at once/.exec(low);
+    return 'Too many StarNet calls are running on your account at once' + (m ? ' (limit ' + Number(m[1]) + ')' : '')
+      + ' — they free up as current calls finish; try again in a moment.';
+  }
   const TOOL_GEN_FAILED_RE = /tool_use_failed|failed to call a function|tool call validation failed/;
   function classify400(low, code, ctx) {
     const c = String(code || '').toLowerCase();
@@ -597,7 +612,7 @@
       if (/context_length|context_window|max.*token/.test(c)) return 'context_overflow';
       if (/usage_limit_reached|quota_exhausted|plan_limit/.test(c)) return 'quota_exhausted';
       if (/insufficient_quota|insufficient_credit|billing|payment/.test(c)) return 'billing';
-      if (/rate_limit/.test(c)) return 'rate_limit';
+      if (/rate_limit/.test(c) || c === 'too_many_inflight') return 'rate_limit';
       // Gemini's canonical status for BOTH a per-minute limit and a spent daily allowance: the message decides
       // which. (Its prose — 'Resource has been exhausted (e.g. check quota).' — used to fall to the bare /quota/
       // billing pattern below and fail a mid-stream rate limit as an empty wallet.)
@@ -651,6 +666,9 @@
     } else if (reason === 'call_timeout') {
       text = 'StarNet stopped this call at its time limit for one call; what the model wrote until then is kept and was billed. '
         + 'It was not sent again, because that would bill the same work twice: ask for the rest as a smaller step. [' + message + ']';
+    } else if (reason === 'rate_limit' && isTooManyInflight(code, low)) {
+      // #182: StarNet's own per-account limit, said as such (the relay's words ride after, in brackets)
+      text = inflightText(low) + ' [' + message + ']';
     } else if (reason === 'model_not_found' && IMAGE_INPUT_REFUSED_RE.test(low)) {
       // the provider's words stay first (the UI routes on the adapter label + status); the fix rides after them
       text += IMAGE_INPUT_FIX;

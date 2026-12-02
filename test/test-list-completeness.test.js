@@ -33,7 +33,7 @@ const UNGATED = {
     'as frontend/app/kepler-showcase.js) or the test needs fixing; then gate it on test/fast.list. Tracked as ' +
     'qa/bugs/48b6ecac-kepler-relay-preset-the-fabrication-room-is-walk.md.',
   'dev/industrial-textures/projection-effects-pixels.test.cjs':
-    'A QA raster generator, not a regression step: every run rewrites docs/station-remaster/projection-effects/' +
+    'A QA raster generator, not a regression step: every run rewrites art/station-remaster/projection-effects/' +
     'state-pixels.png and pixel-checks.json in the working tree, and its canvas fallback is a path on one machine.'
 };
 

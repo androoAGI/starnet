@@ -1,6 +1,6 @@
 'use strict';
 // Mechanical atlas cropping and connected opaque matte removal only.
-// All artwork is authored by imagegen from docs/station-remaster/bridge-reference.png.
+// All artwork is authored by imagegen from art/station-remaster/bridge-reference.png.
 const fs=require('fs'),path=require('path'),sharp=require('sharp');
 const root=path.resolve(__dirname,'../..');
 const src=process.argv[2];

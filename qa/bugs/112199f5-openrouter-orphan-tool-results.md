@@ -28,7 +28,7 @@ Replay an orphan result, missing result or duplicate result through the OpenRout
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider.openrouter.test.js; source fix 14f34372a
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider.openrouter.test.js; source fix 14f34372a
 
 ## Verdict
 

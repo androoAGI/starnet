@@ -35,4 +35,4 @@ Reconciled 2026-10-27 (reliability wave 1, quick win 37): the recommendation abo
 
 test/managed-image.e2e.test.js compares the $0.025 post-margin debit with cost events, terminal total, durable run history and ledger; repeats after restart. Actual local cloud gateway code with synthetic upstream also passes. test/loop.media-cost.test.js checks budget, cancellation and fatal-boundary settlement without double counting; test/spend.test.js separates subscription estimates from paid media.
 
-Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.
+Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.
