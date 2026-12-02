@@ -380,13 +380,29 @@ jobs:
           if ($env:EXPECTED_SHA256) { $cli += "--expect-installer-sha256=$env:EXPECTED_SHA256" }
           if ($env:BUILD_RUN_ID) { $cli += "--build-run-id=$env:BUILD_RUN_ID" }
           node @cli
-          if ($LASTEXITCODE -ne 0) { throw "Installed journey verdict is not PASS (exit $LASTEXITCODE: 1 = FAIL, 3 = INVALID)" }
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { throw ('Installed journey verdict is not PASS. Driver exit code {0} (1 = FAIL, 3 = INVALID).' -f $code) }
 
       - name: Show the receipt and leave the runner clean (always)
         if: always()
         shell: pwsh
         run: |
           if (Test-Path journey-evidence/installed-journey-receipt.json) { Get-Content journey-evidence/installed-journey-receipt.json }
+          else {
+            # the driver never wrote a receipt (it did not start, or died before it could): say so in the artifact,
+            # so a failed run is never an empty one (run 46944993923 died on this step's own syntax and left nothing)
+            New-Item -ItemType Directory -Force journey-evidence | Out-Null
+            $none = [ordered]@{
+              schema  = 'starnet.installed-journey-no-receipt.v1'
+              verdict = 'INVALID'
+              note    = 'The driver wrote no receipt: it did not start or it stopped before it could write one. Nothing was observed on the installed app. See the job log.'
+              journey = $env:JOURNEY
+              tag     = $env:TAG
+              runId   = $env:GITHUB_RUN_ID
+            }
+            $none | ConvertTo-Json | Out-File journey-evidence/no-receipt.json -Encoding utf8
+            Get-Content journey-evidence/no-receipt.json
+          }
           # cleanup only: the driver's own verdict never uses this
           if (Get-Process skynet-desktop -ErrorAction SilentlyContinue) { taskkill /IM skynet-desktop.exe /T /F | Out-Null }
 
@@ -394,7 +410,9 @@ jobs:
         if: always()
         with:
           name: installed-journey-${{ inputs.journey }}-${{ inputs.tag }}
-          if-no-files-found: error
+          # warn, not error: the step above always leaves a receipt or a no-receipt marker, and a missing file
+          # must never add a second red step that hides the one that really failed
+          if-no-files-found: warn
           path: |
             journey-evidence/*.json
             journey-evidence/*.png

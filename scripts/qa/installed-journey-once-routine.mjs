@@ -634,5 +634,28 @@ async function installedApp({ a, CDP, evalJS, receipt, act, outDir, obs }) {
   };
 }
 
+/** main() rejected outside its own receipt path (a module that would not load, an evidence folder that could not be made):
+ *  leave a receipt anyway when --out names a folder, so an aborted run still says in the artifact that nothing was observed.
+ *  Never over a receipt main() already wrote. */
+export function writeAbortReceipt(argv, error) {
+  const a = parseArgs(argv);
+  if (!a.out || a.out === true) return null;
+  const file = path.join(path.resolve(String(a.out)), 'installed-journey-receipt.json');
+  if (fs.existsSync(file)) return null;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    schema: RECEIPT_SCHEMA, journey: JOURNEY, bug: BUG, generatedAt: new Date().toISOString(),
+    evidenceClass: a.mode === 'installed' ? 'installed' : 'dry-run-dev-station',
+    verdict: 'INVALID', failed: ['driver-abort'], expected: EXPECTED,
+    note: 'The driver stopped before the journey began. Nothing was observed on the app.',
+    error: String(error && error.stack || error), actions: [], observed: {}, checks: {}, limits: LIMITS.slice(),
+  }, null, 2) + '\n');
+  return file;
+}
+
 const INVOKED_DIRECTLY = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-if (INVOKED_DIRECTLY) main().catch((e) => { console.error(e && e.stack || e); process.exit(3); });
+if (INVOKED_DIRECTLY) main().catch((e) => {
+  console.error(e && e.stack || e);
+  try { const f = writeAbortReceipt(process.argv.slice(2), e); if (f) console.error('[journey] abort receipt -> ' + f); } catch (w) { console.error('[journey] no abort receipt could be written: ' + (w && w.message || w)); }
+  process.exit(3);
+});

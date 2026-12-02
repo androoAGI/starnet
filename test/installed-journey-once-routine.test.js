@@ -182,9 +182,66 @@ const { spawnSync } = require('child_process');
     A.ok(!/TOKEN/.test(drive), 'no token reaches the step that runs the installed app');
     A.ok(!/taskkill|Stop-Process/.test(drive), 'no force-kill inside the journey step');
     const upload = jobText.slice(jobText.lastIndexOf('upload-artifact@v4'));
-    A.ok(/if: always\(\)/.test(jobText.slice(jobText.lastIndexOf('- uses: actions/upload-artifact@v4'))) && /if-no-files-found: error/.test(upload), 'the receipt is uploaded whatever the verdict');
+    A.ok(/if: always\(\)/.test(jobText.slice(jobText.lastIndexOf('- uses: actions/upload-artifact@v4'))), 'the evidence is uploaded whatever the verdict');
+    // a failed run is never an empty one: the always-step writes a marker when the driver left no receipt, and a missing
+    // file can only warn, so the upload never adds a second red step that hides the one that failed (run 46944993923)
+    const show = jobText.split('Show the receipt and leave the runner clean')[1].split('- uses:')[0];
+    A.ok(/if: always\(\)/.test(show) && /no-receipt\.json/.test(show) && /starnet\.installed-journey-no-receipt\.v1/.test(show), 'with no receipt, the always-step writes a no-receipt marker');
+    A.ok(/if-no-files-found: warn/.test(upload) && !/if-no-files-found: error/.test(upload), 'a missing evidence file warns, it does not fail a second step');
     const prove = yml.split(/^  prove:$/m)[1].split(/^  installed-journey:$/m)[0];
     A.ok(!/journey/i.test(prove.replace(/#.*$/gm, '')), 'the clean-install proof job itself does not depend on the journey');
+  }
+
+  // ---- every pwsh block of the workflow parses (run 46944993923 died on the journey step's own syntax before the
+  //      driver started: "(exit $LASTEXITCODE: 1 = FAIL ...)" in a double-quoted string is a scoped-variable reference)
+  {
+    const W = await import('../scripts/qa/check-workflow-pwsh.mjs');
+    const root = path.resolve(__dirname, '..');
+    const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 't0-clean-install-proof.yml'), 'utf8');
+    const blocks = W.extractPwshBlocks(yml);
+    const journey = blocks.filter((b) => b.job === 'installed-journey');
+    A.eq(journey.map((b) => b.step), [
+      'Acquire the release installer and its source commit',
+      'Acquire and verify the private candidate installer',
+      'Drive the journey through the installed UI (fails unless the verdict is PASS)',
+      'Show the receipt and leave the runner clean (always)',
+    ], 'the four pwsh steps of the journey job are found');
+    A.ok(blocks.filter((b) => b.job === 'prove').length >= 10, 'the clean-install proof job\'s pwsh steps are found too');
+    A.ok(journey.every((b) => !/^\s/.test(b.text.split('\n')[0]) && b.text.trim().length > 0), 'blocks are dedented script text');
+    A.ok(!/\$\{\{/.test(blocks.map((b) => b.text).join('\n')), 'runner expressions are replaced before parsing');
+    // the journey's run blocks take every runner value through env: no ${{ }} is pasted into script text
+    const rawJob = yml.split(/^  installed-journey:$/m)[1];
+    const runBodies = rawJob.split(/^\s+run: \|$/m).slice(1).map((s) => s.split(/^\s+- /m)[0]);
+    A.ok(runBodies.length === 4 && runBodies.every((b) => !/\$\{\{/.test(b)), 'no runner expression inside a journey script');
+    const engine = W.findPowerShell();
+    if (!engine) console.log('note: no PowerShell on this machine; the workflow pwsh parse was NOT run here');
+    else {
+      const res = W.parseBlocks(blocks, engine);
+      for (const b of res.blocks) A.eq(b.errors.map((e) => e.message), [], 'pwsh parses [' + b.job + '] ' + b.step + ' (' + engine.exe + ' ' + engine.version + ')');
+      // the check can fail: the exact line the hosted run died on, and a line that is fine
+      const probe = W.parseBlocks([
+        { job: 'x', step: 'the pushed line', line: 1, text: 'if ($LASTEXITCODE -ne 0) { throw "Installed journey verdict is not PASS (exit $LASTEXITCODE: 1 = FAIL, 3 = INVALID)" }' },
+        { job: 'x', step: 'a sound line', line: 1, text: "$code = $LASTEXITCODE\nif ($code -ne 0) { throw ('exit {0}' -f $code) }" },
+      ], engine).blocks;
+      A.ok(probe[0].errors.length === 1 && /Variable reference is not valid/.test(probe[0].errors[0].message), 'the parser check rejects the line run 46944993923 died on');
+      A.eq(probe[1].errors, [], 'and accepts a sound one');
+    }
+  }
+
+  // ---- an abort outside the journey still leaves a receipt, and never over a real one
+  {
+    const os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-journey-abort-'));
+    try {
+      A.eq(M.writeAbortReceipt(['--mode=installed'], new Error('x')), null, 'no --out, no abort receipt');
+      const file = M.writeAbortReceipt(['--mode=installed', '--out=' + path.join(dir, 'ev')], new Error('could not load a module'));
+      const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+      A.eq([doc.schema, doc.verdict, doc.evidenceClass, doc.failed], [M.RECEIPT_SCHEMA, 'INVALID', 'installed', ['driver-abort']], 'an abort receipt is INVALID and says what it is');
+      A.ok(/could not load a module/.test(doc.error) && /Nothing was observed/.test(doc.note), 'it carries the error and says nothing was observed');
+      fs.writeFileSync(file, '{"verdict":"FAIL"}');
+      A.eq(M.writeAbortReceipt(['--mode=installed', '--out=' + path.join(dir, 'ev')], new Error('later')), null, 'a receipt already written is never replaced');
+      A.eq(JSON.parse(fs.readFileSync(file, 'utf8')).verdict, 'FAIL', 'and it is left as it was');
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
   A.report();
