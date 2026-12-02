@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "9efe7cd11d2f1d838eb5bc8fdb838b0e3343e74e",
-    "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
+    "sourceCommit": "e71a3cfcee77225b975084ac6e951bd6f58ec80b",
+    "pathSetSha256": "6bb69fc17e4115ff3699dfb5268ce8e6b3abd942f4412fcb89b07207f77d27a6",
     "files": [
       {
         "path": "INSTALL.md",
@@ -263,8 +263,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 980191,
-        "sha256": "83f1386b665c411d4b92b5987a037ba08332b26b1bebd9f8c8545f8ae8614586"
+        "bytes": 982426,
+        "sha256": "39cb2ce892e832f15bd3c259901407b3c1bdcd95d2367f5811736fecd309f2a0"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -295,6 +295,11 @@
         "path": "frontend/app/codexsignin.js",
         "bytes": 18792,
         "sha256": "7b09130dac0965a1daa28770e1e5889c52e7f45986daa25b2d2da22bf5e8ba14"
+      },
+      {
+        "path": "frontend/app/comms-visual.js",
+        "bytes": 22499,
+        "sha256": "986f0d6e7f9f3a71ee810d600a902825ce41e17f086d8d7c2f1a77ff511cb431"
       },
       {
         "path": "frontend/app/communitymaps.js",
@@ -1583,8 +1588,8 @@
       },
       {
         "path": "frontend/css/comms.css",
-        "bytes": 60151,
-        "sha256": "21bcd64a4986c82629d7b37875b099d6b6736b4dee09a186530774453ddee677"
+        "bytes": 62510,
+        "sha256": "b873550c668fbf2ed292c0b32c97ecb102d8cc21d64da29413f47857c4914b63"
       },
       {
         "path": "frontend/css/crew-glass.css",
@@ -1843,8 +1848,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102933,
-        "sha256": "605efa8f2e65ac5918d7f9d4f06718a98258b81fe72e462ea0aa26294c199470"
+        "bytes": 102977,
+        "sha256": "b0ca8411cbcbac168c9f3f351460de81ba51b9db9ebd5df804349f3d452244e8"
       },
       {
         "path": "frontend/js/arcade.js",
