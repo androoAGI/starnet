@@ -12,7 +12,10 @@ origin: customer
 report: support-2026-09-01-once-routine-reported-missing
 affected: Windows 11 v0.10.12; version corrected by reporter in follow-up on 2026-09-01
 family: durability-and-visibility
-installer: unverified
+installer: verified
+installerVersion: 0.15.5
+installerSha256: 833ae627c2b3f016821fa8b19a8071c8ea0103b6b4e475af00a735dc1d568705
+installerEvidence: GitHub Actions run https://github.com/androoAGI/starnet/actions/runs/46955440560 (2026-12-02), artifact installed-journey-once-routine-v0.15.5, receipt installed-journey-receipt.json, schema starnet.installed-journey-receipt.v1, verdict PASS, 13 of 13 checks; driver scripts/qa/installed-journey-once-routine.mjs at 2d3a07d74 on branch agent/op10-installed-proof (not on trunk). Artifact: the public release installer StarNet_0.15.5_x64-setup.exe, 462,567,000 bytes, Authenticode Valid, installed silently on a fresh GitHub-hosted Windows Server 2025 x64 VM; the running app reported build a41235372f181bff86aad05246fcbd324ccdc6df. Behavior on it: an ONCE routine was made in the INBOX card of the installed UI; the station saved it and its reply to the save was dropped on the wire; the card said save not confirmed, check AUTOMATION before retrying, and kept the draft; AUTOMATION listed the routine once, so nothing was retried; after the window was closed, the processes were ended and the app cold-started, the AUTOMATION list, GET /api/cron and cron.jobs.json each held exactly one routine with the requested settings. Limits: synthetic two-agent station, no account, no real provider; the routine was never fired; the click on the INBOX prop was replaced by the handler it calls; the reply loss was injected; the save whose reply arrives was not driven; Windows Server 2025, not the reporter's Windows 11; the reporter's disappearance on v0.10.12 was never reproduced. Covers the public v0.15.5 Windows x64 installer only: it does not verify the 1.0 candidate and does not show the reporter recovered.
 recovery: unconfirmed
 ---
 
@@ -114,12 +117,42 @@ Current receipts and remaining acceptance: [0.11.2 follow-through](../../docs/re
 
 ## Installer header review, 2026-12-02
 
-Header unchanged: `installer: unverified`. Reviewed for Operation 1.0 by the register lane.
+Reviewed for Operation 1.0 by the register lane. The September receipts named here do not advance the header. It was advanced later the same day on a new receipt: see the next section.
 
 The installed run described above is on the reported platform and the reported path: a Just once routine made through the installed Windows UI, kept across a canary update, fired once. Its receipts are tracked: `qa/evidence/0.11.2-merge-audit/closeout/installed-before-history.json` (canary fbaab109f), `qa/evidence/0.11.2-merge-audit/closeout/installed-after-history.json` (canary afd1da77f) and `qa/evidence/0.11.2-merge-audit/closeout/once-completed-ui.json`.
 
 Those receipts record the SHA-256 of the installed executable (f48a7bb2c69a61cd9bbc6a8b94aa7a2b1a1e4d2de991c41acbff1f76a3765fb5 before the update, e95cee9e45b0e5e474c505ac9d74dcdd85c1b864a39244956c5fdbe87163ffcc after), not of the installer. `docs/releases/0.11.2/FOLLOWTHROUGH.md` says the installers stayed in an untracked folder of the audit worktree; that worktree is no longer on this machine. `installer: verified` needs the installer's exact SHA-256, and no tracked receipt gives one for either canary, so the header cannot be advanced without inferring it.
 
-What would change it: a receipt that names the installer hash of a build that ran this path. The Operation 1.0 installed journey for this record (lane op10-installed-proof) is built to write one; it has not run on any installer yet.
+What was missing: a receipt that names the installer hash of a build that ran this path. The Operation 1.0 installed journey for this record (lane op10-installed-proof) wrote one on 2026-12-02, on the public v0.15.5 installer.
 
 This review covers the 0.11.2 canaries of September 2026 only. It does not verify the 1.0 candidate.
+
+## Installed receipt on public v0.15.5, 2026-12-02
+
+Header changed to `installer: verified` on one receipt, downloaded and read by the register lane itself. `recovery: unconfirmed` is unchanged.
+
+Receipt: GitHub Actions run https://github.com/androoAGI/starnet/actions/runs/46955440560 (workflow t0-clean-install-proof, job installed-journey, concluded success on 2026-12-02), artifact `installed-journey-once-routine-v0.15.5` (GitHub digest sha256:097f2be21822dae55aeec5f1da76f09f9194410562018bd89f925211f74fe85d), file `installed-journey-receipt.json` (SHA-256 a71f58dfc4579937d7819336ce32a526ac5f28e422f2c8cad55638505ff76c52 as downloaded), schema starnet.installed-journey-receipt.v1, verdict PASS, 13 of 13 checks. The driver is `scripts/qa/installed-journey-once-routine.mjs` at 2d3a07d74f72666457122786b612a5e68004452b on branch agent/op10-installed-proof, which is built on the v0.15.5 tag and is not on trunk. The receipt is an Actions artifact that GitHub lists as expiring on 2027-03-02; it is not tracked in this repository.
+
+What ties the run to the artifact:
+
+- Installer StarNet_0.15.5_x64-setup.exe, 462,567,000 bytes, SHA-256 833ae627c2b3f016821fa8b19a8071c8ea0103b6b4e475af00a735dc1d568705, Authenticode status Valid. GitHub reports the same digest and size for that asset of release v0.15.5 on androoAGI/starnet-releases (read on 2026-12-02).
+- The running installed app reported source a41235372f181bff86aad05246fcbd324ccdc6df, version 0.15.5, not dirty: the commit the v0.15.5 tag points at. Installed executable SHA-256 b611e9b0c6061305edf366a73673931a501a1ac0a493c1b23c263916b49fe4ff.
+- This record's fix commit 2b976f5f3 is an ancestor of v0.15.5 (first tag containing it: v0.11.0). Ancestry alone does not advance the header; the run does.
+
+What was observed on it, on a fresh GitHub-hosted Windows Server 2025 Datacenter 10.0.26100 x64 VM with no earlier StarNet and a new user profile:
+
+1. In the INBOX card of the installed UI: ADD A SCHEDULE, ONCE, a task typed, tomorrow 9:00 AM picked, SAVE SCHEDULE pressed.
+2. The station answered 200 and saved the job. That reply was dropped on the wire, so the page saw a failed request. The card said "save not confirmed — check AUTOMATION before retrying", kept the draft and left the form open. Screenshot 03-after-lost-acknowledgement.png in the artifact shows the sentence.
+3. AUTOMATION, opened from the card, listed the routine once. Nothing was retried.
+4. The window was closed. The app stayed resident because scheduling was armed, so its processes were ended by pid and the installed executable was started again (shell pid 6516 to 5744, station pid 8524 to 9676).
+5. After that cold start: one row in the AUTOMATION list, one job in GET /api/cron and one job in cron.jobs.json (file SHA-256 6b2d53ff59508796596228df205a2e9d96b501bb3fcc9be5a53e00690ab31ff1), each with the requested task, ONCE at 2026-12-03T09:00:00Z, the picked agent, its line, enabled.
+
+Limits, from the receipt and from reading it:
+
+- The station was synthetic (a two-agent fixture save posted from inside the page), no account was signed in and the provider key was an invalid placeholder. No model call was made and the routine was never fired.
+- The click on the INBOX prop was replaced by the handler that click calls. After the reopen, AUTOMATION was opened by the call its dock key makes.
+- The lost reply was injected with the debugger. The save whose reply arrives normally was not driven in this run.
+- The machine ran Windows Server 2025, not the reporter's Windows 11.
+- The reporter's disappearance on v0.10.12 was never reproduced and its cause is still not known. The pass shows the current path holds on this build.
+
+This covers the public v0.15.5 Windows x64 installer only. It does not verify the 1.0 candidate, any Mac build or the reporter's recovery.

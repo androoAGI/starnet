@@ -8,7 +8,7 @@ One tracked file per bug under `qa/bugs/`; this is only the index. File a new bu
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **186** · source fixed: **138** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
+User/owner reports: **186** · source fixed: **138** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **6*
 | [Delegated specialist lacks connected MCP tools](bugs/acd9ecb4-delegated-specialist-lacks-connected-mcp-tools.md) | delegated-capabilities | fixed | verified | unconfirmed |
 | [Delegated workers cut to 3 tools and 45s by brief wording](bugs/dd379d02-delegated-workers-cut-short-by-brief-wording.md) | prose-classifier-authority | fixed | unverified | unconfirmed |
 | [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | unattended-capabilities | fixed | unverified | unconfirmed |
-| [Customer reports an ONCE routine absent from Active Routines](bugs/c2a6c3c8-once-routine-reported-missing.md) | durability-and-visibility | fixed | unverified | unconfirmed |
+| [Customer reports an ONCE routine absent from Active Routines](bugs/c2a6c3c8-once-routine-reported-missing.md) | durability-and-visibility | fixed | verified | unconfirmed |
 | [Persisted E-STOP cannot be resumed from the desktop control](bugs/8f911536-persisted-e-stop-cannot-be-resumed-from-the-desk.md) | emergency-stop | fixed | unverified | unconfirmed |
 | [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | truthful-ack | fixed | unverified | unconfirmed |
 | [Repeated promises without tool actions can end with done and no blocker explanation](bugs/b6f04205-repeated-promises-without-tool-actions-can-end-w.md) | premature-stops | fixed | unverified | unconfirmed |
