@@ -138,15 +138,16 @@ for listening, Kokoro for speaking, both on your CPU.</p>
 available. A vendor path gave smoother turns but tied the feature to one provider, capped the
 persona behind that vendor's guardrails, and made the station behave differently depending on
 which provider you happened to connect. The built-in engine is a little slower per turn and
-wins everything else: no key, no account, and identical on every station. Your recorded audio stays on
-the machine while the built-in engine can transcribe it. It leaves only when that engine can&rsquo;t: if you
-hold a Groq, OpenAI or OpenRouter key (asked first) or a Mistral, Together or Gemini key, audio is sent to
-that provider for transcription. That covers the mic on a station with no local voice engine and no system
-dictation, and Telegram or Discord voice notes and audio from the paired voice device when the local engine
-is missing or can&rsquo;t read a clip. There is no switch for it; without one of those keys, audio is not sent.
-The first session may download the open model weights once. After that,
+wins everything else: no key, no account, identical on every station, and your recorded audio
+never leaves the machine. The first session may download the open model weights once. After that,
 listening is offline; speaking is offline while Kokoro is available and otherwise may use the keyless
 Microsoft Edge Read Aloud fallback for answer text.</p>
+<p>Other voice input works differently. The push-to-talk mic, voice notes from Telegram or Discord, and
+audio from the paired voice device are transcribed on your machine when the local engine can do it. When
+it can&rsquo;t &mdash; the mic on a station with no local voice engine and no system dictation, or a voice
+note or device clip the local engine is missing for or can&rsquo;t read &mdash; the audio is sent to a
+transcription provider you hold a key for: Groq, OpenAI or OpenRouter are tried first, then Mistral,
+Together or Gemini. There is no switch for this; without one of those keys, that audio is not sent.</p>
 
 <h2 id="comms">COMMS</h2>
 <p>The COMMS window is command: talk to any agent, stream its work live, approve consequential

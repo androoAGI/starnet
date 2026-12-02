@@ -104,8 +104,9 @@ same release. To check which Mac you have: Apple menu &rarr; <b>About This Mac</
 means Apple Silicon; "Processor … Intel" means Intel. Both Mac builds need macOS 11 (Big Sur) or later
 with Safari 16.4 or later.</p>
 <p>On macOS 11.0 to 12.2, or an old WebKitGTK on Linux, StarNet shows a banner saying the web engine
-is too old. <b>CONTINUE ANYWAY</b> keeps the station working. It is offered when the parts the station
-needs loaded, and the choice is remembered until the next StarNet version when every part loaded.</p>
+is too old. If the parts the station needs loaded, <b>CONTINUE ANYWAY</b> keeps it working. When every
+part loaded, that choice is remembered until the next StarNet version; when one did not, the banner says how
+many loaded and shows again at each launch.</p>
 
 <h2 id="updates">Updates</h2>
 <p>The built-in updater (System &rarr; Updates) supports Windows and both Mac architectures and
@@ -199,9 +200,7 @@ caches them in your user profile — the panel shows that download's progress in
 pretending to listen. Once cached, local listening needs no network. Speaking stays local while Kokoro
 is available; otherwise StarNet may use the keyless Microsoft Edge Read Aloud fallback for answer text.
 If the panel refuses before opening your microphone, neither the local packages nor a supported offline
-operating-system dictation fallback is available, and you hold no transcription key (Groq, OpenAI, OpenRouter,
-Mistral, Together or Gemini) it could send the audio to instead. See
-<a href="agents.html#live-voice-talking-to-the-station">when audio leaves the machine</a>.</p>
+operating-system dictation fallback is available.</p>
 
 <h2 id="still-stuck">Still stuck?</h2>
 <p>Open an issue on <a href="https://github.com/androoAGI/starnet/issues" target="_blank" rel="noopener">GitHub</a> or email
