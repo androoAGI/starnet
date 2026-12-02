@@ -62,6 +62,18 @@ const doc = (updatedAt) => ({ schema: 'starnet.save', version: 3, updatedAt, age
   A.ok(h.lastPushOkAt > 0, 'success stamps lastPushOkAt');
   A.eq(h.degraded, false, 'success proves the workspace accepts writes');
 
+  // ---- 3b. GH #207: a save the station took only by packing it (it came in over the 16 MiB cap) says so in health, until a save lands without that help ----
+  A.eq(h.stationPacked, null, 'an ordinary landed save needed no packing');
+  responses.push({ status: 200, body: { ok: true, updatedAt: 31, revision: 31, stationPacked: { rows: 21600, sessions: 180, bytes: 264898 } } });
+  CloudSave.push(doc(31));
+  A.eq(await CloudSave.flush({ force: true }), true, 'the packed save landed');
+  h = CloudSave.health();
+  A.ok(h.stationPacked && h.stationPacked.rows === 21600, 'health names that the station had to pack it (the sweep reads this as save pressure)');
+  responses.push({ status: 200, body: { ok: true, updatedAt: 32, revision: 32 } });
+  CloudSave.push(doc(32));
+  A.eq(await CloudSave.flush({ force: true }), true);
+  A.eq(CloudSave.health().stationPacked, null, 'a save that lands without the station packing it clears it');
+
   // ---- 4. a non-JSON 200 cannot prove durable persistence ----
   responses.push({ status: 200, body: undefined });
   global.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new Error('no body')) });

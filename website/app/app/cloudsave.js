@@ -54,6 +54,11 @@ const CloudSave = (() => {
   // body { ok:false, degraded:true }. That refusal gets its OWN persistent state (the save-dot renders it and
   // stationui explains it); it is NOT a transient network failure and must never stamp health OK.
   let degraded = false;
+  // GH #207: the station took this page's last save only by packing rows its own transcript holds (the save came in over the 16 MiB
+  // cap: sidecar/save-pack.js). { rows, at } until a save of this page lands without that help; the idle seal sweep reads it and
+  // proves the page's own rows even while runs are live, so the next saves are small again (app.js sealSweepTick)
+  let stationPacked = null;
+  const notePacked = b => { stationPacked = (b && b.stationPacked && typeof b.stationPacked === 'object') ? { rows: Number(b.stationPacked.rows) || 0, at: now() } : null; };
   // EL-11 FIX 2/3: the persisted quarantine/recovery marker the sidecar returned on the last pull (GET /api/save
   // carries `recovery`). The boot path reads it via recoveryNotice() and acks it after showing the honest notice.
   let lastRecovery = null;
@@ -366,6 +371,7 @@ const CloudSave = (() => {
       // THE STATION MERGED IT (sidecar/save-merge.js): this window's changes are in the station file; the base moves to this
       // save (the next merge sends only what changed after it). `revision` stays: this window's view is still built on it.
       if (r && r.ok !== false && body && body.ok === true && body.merged === true) {
+        notePacked(body);
         base = doc; settled();
         landedSeq = Math.max(landedSeq, docSeq);
         inherited = null;
@@ -428,6 +434,7 @@ const CloudSave = (() => {
             conflict = body; return false;
           }
           if (body.ok && Number.isInteger(body.revision)) {
+            notePacked(body);
             revision = body.revision;
             base = doc; settled();   // the station holds exactly this save now: the base of any later merge
             landedSeq = Math.max(landedSeq, docSeq);
@@ -1104,6 +1111,7 @@ const CloudSave = (() => {
     // another window saved past this one: this window's saves are merged into the station file, and its view does not show
     // the other window's changes until it is reloaded (the save light says so)
     s.merging = merging;
+    s.stationPacked = stationPacked;   // GH #207: the last save landed only because the station packed it (see notePacked)
     return s;
   }
 

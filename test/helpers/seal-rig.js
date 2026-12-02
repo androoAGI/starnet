@@ -74,7 +74,8 @@ function transport(r) {
 
 /* THE PAGE. o: { tree|root, tp (a transport), init (a saved slice for Workstreams.init, optional), persisted (an array: each App.persist pushes the JSON of
    Workstreams.serialize(), as App.persist hands it to Save.write), activeWs, onPersist (called with that JSON), beforePersist (called just before
-   it is built), fakeTimers (the page's timers never fire by themselves: page.fire() runs the pending ones) } */
+   it is built), fakeTimers (the page's timers never fire by themselves: page.fire() runs the pending ones), health (() -> CloudSave.health()'s
+   answer, for the sweep's save pressure; absent: null) } */
 function page(o) {
   const T = o.tree || tree(o.root), { W, HR, TM, Fit } = T;
   if (o.init) W.init(clone(o.init));
@@ -108,6 +109,7 @@ function page(o) {
   const passAt = app.indexOf('  const HYDRATE_PER_TICK'), passEnd = app.indexOf('  let unsubscribeStationSave', passAt);
   const pass = vm.createContext({ Workstreams: W, Chat: { hydrateHistory: (ws, op) => ctx.api.hydrateHistory(ws, op), sealRows: b => ctx.api.sealRows ? ctx.api.sealRows(b) : Promise.resolve({ asked: 0, sealed: 0 }) },
     Channels: { anyBusy: () => busy.size > 0 }, renderRail() { renders.n++; }, persist: persistFn,
+    CloudSave: { health: () => (typeof o.health === 'function' ? o.health() : null) },   // o.health: the save light's health (GH #207 save pressure)
     PollGate: { every(fn, op) { const loop = { fn, op, stopped: false, stop() { loop.stopped = true; } }; polls.push(loop); return loop; } }, Date, Map, Promise, setInterval, clearInterval });
   if (passAt > 0 && passEnd > passAt) vm.runInContext(app.slice(passAt, passEnd) + '\nthis.arm = armHistoryHydration; this.tick = hydrateTick; this.sweep = typeof sealSweepTick === "function" ? sealSweepTick : null; this.armSweep = typeof armSealSweep === "function" ? armSealSweep : null;', pass);
   const open = id => { const ws = W.get(id); ctx.activeWs = ws; return ws; };
