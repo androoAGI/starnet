@@ -28,7 +28,7 @@
 
    The LAST line of a run is the summary: `<label>: OK — N step(s) green` only when every step ran and passed.
    scripts/release-preflight.mjs and release-ritual.mjs read that line, never the exit code. */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -49,7 +49,7 @@ const MAX_FAIL_LINES = 500;
 
 /* The variables a step may inherit. Everything else in the parent environment is dropped.
    - Spawning on Windows needs PATH/PATHEXT/COMSPEC/SYSTEMROOT/WINDIR (node, cmd.exe, taskkill, git, npm.cmd).
-   - TEMP/TMP/TMPDIR keep os.tmpdir() where the machine wants scratch files.
+   - TEMP/TMP/TMPDIR pass here, then runAttempt points them into the step's own profile (withStepTemp below).
    - USERPROFILE/HOMEDRIVE/HOMEPATH/HOME (Windows only — on POSIX HOME is the hermetic profile) keep git's global
      config reachable, which is where a developer box keeps the commit identity git-using tests rely on.
    - PROGRAMFILES and friends let browser discovery find a machine-wide Chrome; the CI knobs a workflow sets on
@@ -205,12 +205,27 @@ function captureFailLines(stream, sink, failLines) {
   return () => { if (rest) take(rest); rest = ''; };
 }
 
+/* STEP TEMP (2026-12-02, organize plan): a step's TEMP/TMP/TMPDIR point into its own profile folder, which is
+   deleted when the step ends, so a test that forgets to remove its mkdtemp folders can no longer fill the machine's
+   temp folder (19 GB of test leftovers were found there on 2026-11-26). Same-named variables in any letter case are
+   replaced, so a Windows child sees exactly one of each. */
+export function withStepTemp(env, dir) {
+  const out = {};
+  for (const [key, value] of Object.entries(env || {})) if (!/^(TEMP|TMP|TMPDIR)$/i.test(key)) out[key] = value;
+  out.TEMP = dir;
+  out.TMP = dir;
+  out.TMPDIR = dir;
+  return out;
+}
+
 /* One attempt at one step: a fresh hermetic profile, a bounded lifetime, and the whole process tree killed if the
    bound is hit. opts.capture tees the step's output (to opts.stdout/opts.stderr, our own by default) and keeps its
    FAIL lines (only flaky steps need that).
    Resolves { status, signal, timedOut, ms, failLines }; never rejects. */
 function runAttempt(step, opts) {
   const profile = mkdtempSync(join(tmpdir(), 'starnet-gate-profile-'));
+  const stepTemp = join(profile, 'tmp');
+  mkdirSync(stepTemp);
   const started = Date.now();
   const capture = !!opts.capture;
   const failLines = [];
@@ -219,7 +234,7 @@ function runAttempt(step, opts) {
     const child = spawn(process.execPath, (opts.nodeArgs || []).concat([step]), {
       stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       cwd: opts.cwd || ROOT,
-      env: buildStepEnv(opts.parentEnv || process.env, profile),
+      env: withStepTemp(buildStepEnv(opts.parentEnv || process.env, profile), stepTemp),
       // POSIX: the step leads its own process group, so a timeout can kill the sidecars it spawned too.
       detached: process.platform !== 'win32'
     });
