@@ -112,10 +112,12 @@ const CommsVisual = (() => {
      (inherited custom properties). Class names are the vocabulary the [PICTURES] note teaches the model. */
   const KIT = ':host{display:block;contain:layout paint;overflow:hidden;position:relative;'
     + '--line:rgba(var(--ph-rgb),.13);--mute:color-mix(in srgb,var(--text,currentColor) 60%,transparent);'
-    + 'color:var(--text,inherit);font:inherit;line-height:1.35;white-space:normal;border-radius:10px}'
+    + 'color:var(--text,inherit);font:inherit;line-height:1.35;white-space:normal;border-radius:10px;'
+    /* COMMS breaks reply text anywhere (overflow-wrap:anywhere) and that inherits: a picture breaks only between words */
+    + 'overflow-wrap:normal;word-break:normal}'
     /* the panel is the inner body, not :host: COMMS' own rules on the host span outrank :host and zeroed its padding */
     + '.md-vis-body{background:linear-gradient(rgba(var(--ph-rgb),.035),rgba(var(--ph-rgb),.015)),rgba(0,0,0,.34);'
-    + 'border:1px solid rgba(var(--ph-rgb),.2);border-radius:10px;padding:14px 16px 15px}'
+    + 'border:1px solid rgba(var(--ph-rgb),.2);border-radius:10px;padding:14px 16px 15px;overflow-x:auto}'
     + '*{box-sizing:border-box}'
     + 'h1,h2,h3,h4,h5,h6{margin:0 0 10px;font-weight:400;font-size:.875em;letter-spacing:1.6px;text-transform:uppercase;color:var(--mute)}'
     + '.md-vis-body>:is(h1,h2,h3,h4,h5,h6):not(:first-child){margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}'
@@ -164,6 +166,7 @@ const CommsVisual = (() => {
     + '.grid>.card{margin:-1px 0 0 -1px;padding:12px 16px 13px;border:0;border-radius:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}'
     + '.grid>.card.gold{box-shadow:inset 0 2px 0 var(--gold)}'
     + 'table{border-collapse:collapse;width:100%;margin:0 0 4px}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--line)}'
+    + 'th,td{hyphens:manual;vertical-align:top}th{white-space:nowrap}td>.tag{display:block}td>.tag::after{content:none}'
     + 'tr:last-child>td{border-bottom:0}th{font-weight:400;font-size:.875em;letter-spacing:1.2px;text-transform:uppercase;color:var(--mute)}'
     + 'tr.gold>td{color:var(--gold)}tr.dim>td{color:var(--mute)}'
     /* THE DASHBOARD PARTS (Andrew 12-01 picked the dashboard style). A meter is a thin rule anywhere (a table cell, a line);

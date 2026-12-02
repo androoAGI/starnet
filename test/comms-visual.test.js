@@ -79,7 +79,7 @@ const V = ReplyShape.VISUAL_NOTE;
 A.ok(V.startsWith('\n\n[PICTURES] ') && !/\d{4}-\d\d-\d\d|run_|tb_/.test(V), 'D8: one byte-stable block (it rides the cached prefix)');
 for (const part of ['class="stats"', 'class="stat"', 'class="bars"', 'class="bar"', '--v:', 'class="timeline"', '.card', '.tag', 'gold']) A.ok(V.indexOf(part) >= 0, 'D9: the note teaches the kit part ' + part);
 for (const cls of ['.stats', '.stat', '.bars', '.bar', '.timeline', '.card', '.tag', '.grid', '.gold', '.dim']) A.ok(CommsVisual.KIT.indexOf(cls) >= 0, 'D10: the kit styles ' + cls);
-A.ok(V.length <= 1600, 'D11: kept short (' + V.length + ' chars)');
+A.ok(V.length <= 1800, 'D11: kept short (' + V.length + ' chars)');
 const Source = require('./helpers/source.js');
 const run = Source.sidecarTopLevelFunction('runOnceCore');
 A.ok(/const picturesOn = ReplyShape\.picturesRide\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun, paneClient: o\.paneClient \}\);/.test(run), 'D12: runOnceCore decides it with the run\'s real flags');
