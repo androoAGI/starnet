@@ -56,6 +56,32 @@ provider tool smoke and the existing installed-provider soak for its supported s
 alone proves the full customer journey. Attach behavior receipts to `installerEvidence`.
 Only an actual reporter retest advances `recovery` to confirmed.
 
+### Installed journey: the ONCE routine (c2a6c3c8)
+
+`scripts/qa/installed-journey-once-routine.mjs` is that acceptance for one report, as a driver. It
+creates an ONCE routine from the INBOX card, drops the station's reply to the save after the station
+has saved it, follows only the recovery on screen, closes and reopens the app, then counts the
+routines in the AUTOMATION list, in `GET /api/cron` and in `cron.jobs.json`. Expected: exactly one,
+with the requested settings. The verdict is PASS, FAIL, or INVALID when the input could not be
+delivered.
+
+- Installed run: dispatch `t0-clean-install-proof` with `journey=once-routine` and a release `tag`
+  (or `build_run_id` + `installer_sha256` for a private candidate). It runs on its own fresh hosted
+  Windows VM and uploads `installed-journey-once-routine-<tag>` with the receipt
+  (`starnet.installed-journey-receipt.v1`: source SHA reported by the running build, installer name,
+  SHA-256 and signature, OS, fixture, every action, expected and observed, every simulated
+  dependency). `--mode=installed` refuses to run anywhere else: the app is single-instance and its
+  installer stops a running StarNet.
+- Dry run of the driver: `node scripts/qa/installed-journey-once-routine.mjs --mode=dev-station`
+  boots its own seeded dev sidecar on an isolated profile. Its receipt says
+  `evidenceClass: dry-run-dev-station`; it proves the driver, never an installer.
+  `--control=lose-store` deletes the store while the app is closed and must end FAIL.
+- A kept receipt belongs in `qa/evidence/once-routine-c2a6c3c8/<version>-windows-x64/`, named from
+  the bug record's `installerEvidence`.
+
+A pass proves the receipt process and the current path on that build. The report's original
+disappearance was never reproduced, so a pass does not name its cause.
+
 ## Feedback loop
 
 File every customer/owner escape in `qa/bugs` with its original report, affected build,
