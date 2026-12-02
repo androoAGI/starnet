@@ -740,19 +740,32 @@
     const bandDesk = H <= 7 && W >= 20 && recipe.must ? vs(recipe.must.v).slice(0, 1) : [];
     const AISLE = 2, RUN_M = 5, longRoom = (W >= 26 || (H <= 7 && W >= 16)) && W >= 2 * H;
     const fitsN = (v, n) => n * v.w + (n - 1) * AISLE <= W - 2 * RUN_M;
-    for (const v of bandDesk.concat(vs(recipe.hero), lesser)) {
+    // (outside the standard family, the shapes his demo adds: the rules below that make a room denser apply only to these)
+    const shaped = W >= 20 || H >= 13 || W <= 10 || H <= 7, tallRun = H >= 18 && H >= 2 * W - 4, deep = shaped && H >= 13 && !longRoom && !tallRun && !recipe.single;
+    // 2. a band's workstations stand in pairs, two hard together, then the aisle
+    const paired = v => ({ id: v.id, w: 2 * v.w, h: v.h, p: v.p.concat(v.p.map(([t, x, y, r]) => [t, x + v.w, y, r])) });
+    const bandUnits = bandDesk.map(v => 2 * (2 * v.w) + AISLE <= W - 2 * RUN_M ? paired(v) : v);
+    // (9. a narrow tall column stacks single desks down its middle, each with its chair, cut from its own centre group: a seven-wide
+    // pod in a ten-wide column leaves no aisle and the column's doorways cross it, his concept code lab stacks one desk a row)
+    const narrowRun = tallRun && W >= 8 && W <= 12;
+    const soloOf = v => { for (const [t, x, y, r] of v.p) { if (!/chair|stool/.test(t)) continue; const d = v.p.find(([u, ux, uy]) => uy === y - 1 && !/chair|stool/.test(u) && S.spec(u) && ux <= x && ux + S.spec(u).w - 1 >= x); if (d && S.spec(d[0]).w >= 2) return { id: v.id, w: S.spec(d[0]).w, h: 2, p: [d.slice(0, 1).concat([0, 0], d.slice(3)), [t, x - d[1], 1].concat(r == null ? [] : [r])] }; } return null; };
+    const solos = narrowRun ? vs(recipe.hero).map(soloOf).filter(Boolean).slice(0, 1) : [];
+    for (const v of solos.concat(bandUnits, vs(recipe.hero), narrowRun ? [] : lesser)) {
+      if (W <= 7 && H >= 13) break;   // (10. a gallery's middle is its walkway)
       if (v.w > W - 2) continue;
       // (a band's workstation set may seat its crew on the front row: the band has no front units to keep it for)
-      const y0 = Math.max(top, R.y1 + northLane), span = R.y2 - (bandDesk.indexOf(v) >= 0 ? 0 : 1) - y0 + 1;
+      const y0 = Math.max(top, R.y1 + northLane), span = R.y2 - (bandUnits.indexOf(v) >= 0 ? 0 : 1) - y0 + 1;
       if (v.h > span) continue;
       // (high in the room, a tile under the back wall's pieces: the floor guide round it fits above the front units, and the
       // front of the room keeps its rows for them)
       const gTop = R.y1 + depth, gRows = R.y2 - 3 - gTop + 1;
       // (two and not three: the pair stands either side of the middle, the first of them here)
       const twoUp = longRoom && !recipe.single && fitsN(v, 2) && !fitsN(v, 3);
-      const ax = twoUp ? R.x1 + ((W - (2 * v.w + AISLE)) >> 1) : R.x1 + ((W - v.w) >> 1), ay = Math.max(y0, Math.min(gTop + 1 + Math.max(0, (gRows - v.h - 2) >> 1), y0 + Math.max(0, (span - v.h) >> 1)));
+      // (1. a deep room whose floor holds two rows of the group stands the first high, the second below it)
+      const hiY = Math.max(y0, gTop + 1), twoRows = deep && 2 * v.h + 1 <= R.y2 - 4 - hiY + 1;
+      const ax = twoUp ? R.x1 + ((W - (2 * v.w + AISLE)) >> 1) : R.x1 + ((W - v.w) >> 1), ay = twoRows || narrowRun ? hiY : Math.max(y0, Math.min(gTop + 1 + Math.max(0, (gRows - v.h - 2) >> 1), y0 + Math.max(0, (span - v.h) >> 1)));
       const tries = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [-3, 0], [3, 0], [-4, 0], [4, 0], [-2, 1], [2, 1], [-2, -1], [2, -1], [-5, 0], [5, 0], [-5, 1], [5, 1]];
-      for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v, twoUp }; groups.push(v.id); break; }
+      for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v, twoUp, twoRows }; groups.push(v.id); break; }
       if (hero) break;
     }
     /* A LONG ROOM REPEATS ITS CENTRE (2026-12-02, Andrew's demo station: 39 x 4 bands, 29 x 10 halls, 10 x 28 columns). One centre
@@ -761,7 +774,7 @@
        and never into the rows and columns its corner and side units take. The run is then the room's centre: the floor guide rings
        it and the doorways' walks stop at its edge. */
     if (hero && !recipe.single) {
-      const v = hero.v, mv = mirrored(v), runs = [hero];
+      const v = hero.v, mv = mirrored(v), runs = [hero], runM = bandUnits.indexOf(v) >= 0 ? 2 : RUN_M;
       const okAt = (u, x, y) => { const ps = pieces(u, x, y); return ps.length && ps.every(p => !solidPiece(p) || standsAt(p.sp, p.x, p.y)) && (() => {
         for (let yy = y - 1; yy <= y + u.h; yy++) for (let xx = x - 1; xx <= x + u.w; xx++) { if (xx >= x && xx < x + u.w && yy >= y && yy < y + u.h) continue; const o = occ.get(tileKey(xx, yy)); if (inRoomR(xx, yy) && o && o !== 'flat') return false; }
         return true; })(); };
@@ -769,20 +782,29 @@
       // (each side steps past its own doorway walk: a front door on one side of a band otherwise ended the whole run)
       // (the second of a pair, the mirror of the first across the room's middle)
       if (hero.twoUp) { const rx = R.x1 + R.x2 - (hero.x + v.w - 1); if (rx >= hero.x + v.w + 1 && okAt(mv, rx, hero.y)) { placeSet(mv, rx, hero.y); runs.push({ x: rx, y: hero.y, w: v.w, h: v.h }); groups.push(v.id); } }
-      else if (longRoom) for (let k = 1, outL = hero.w + AISLE, outR = hero.w + AISLE; ; k++) {
-        let dl = -1, dr = -1;
-        for (let d = 0; d <= 4 && dl < 0; d++) { const lx = hero.x - outL - d; if (lx >= R.x1 + RUN_M && okAt(mv, lx, hero.y)) dl = d; }
-        for (let d = 0; d <= 4 && dr < 0; d++) { const rx = hero.x + outR + d; if (rx + v.w - 1 <= R.x2 - RUN_M && okAt(v, rx, hero.y)) dr = d; }
-        if (dl < 0 || dr < 0) break;
-        const lx = hero.x - outL - dl, rx = hero.x + outR + dr;
-        placeSet(mv, lx, hero.y); placeSet(v, rx, hero.y); runs.push({ x: lx, y: hero.y, w: v.w, h: v.h }, { x: rx, y: hero.y, w: v.w, h: v.h }); groups.push(v.id, v.id);
-        outL += dl + v.w + AISLE; outR += dr + v.w + AISLE;
+      // (11. the run mirrors across the room's middle: each unit's twin is its mirror, so a doorway walk on one side leaves both
+      // spots bare, and a centre a doorway pushed off the middle stands its own twin first, or stands alone, 2026-12-02)
+      else if (longRoom) {
+        const tw = x => R.x1 + R.x2 - (x + v.w - 1), tx = tw(hero.x);
+        let L = hero.x, go = true;
+        if (tx >= hero.x + v.w + 1 || tx + v.w + 1 <= hero.x) {
+          if (okAt(mv, tx, hero.y)) { placeSet(mv, tx, hero.y); runs.push({ x: tx, y: hero.y, w: v.w, h: v.h }); groups.push(v.id); L = Math.min(hero.x, tx); } else go = false;
+        }
+        while (go) {
+          let lx = null;
+          for (let d = 0; d <= 4 && lx === null; d++) { const x = L - v.w - AISLE - d; if (x < R.x1 + runM) break; if (okAt(mv, x, hero.y) && okAt(v, tw(x), hero.y)) lx = x; }
+          if (lx === null) break;
+          placeSet(mv, lx, hero.y); placeSet(v, tw(lx), hero.y); runs.push({ x: lx, y: hero.y, w: v.w, h: v.h }, { x: tw(lx), y: hero.y, w: v.w, h: v.h }); groups.push(v.id, v.id);
+          L = lx;
+        }
       }
+      // (1. the second row of a deep room, a tile of aisle under the first)
+      else if (hero.twoRows) { const dy = hero.y + v.h + 1; if (dy + v.h - 1 <= R.y2 - 4 && okAt(v, hero.x, dy)) { placeSet(v, hero.x, dy); runs.push({ x: hero.x, y: dy, w: v.w, h: v.h }); groups.push(v.id); } }
       // (a tall room's run goes on down it: its centre stands high under the back wall, and this view mirrors left and right only)
       else if (H >= 18 && H >= 2 * W - 4) for (let k = 1, next = hero.y + v.h + AISLE; ; k++) {
-        let dy = -1;
-        for (let d = 0; d <= 3 && dy < 0; d++) if (next + d + v.h - 1 <= R.y2 - 5 && okAt(v, hero.x, next + d)) dy = next + d;
-        if (dy < 0) break;
+        let dy = null;   // (null, not -1: a room above the station origin has rows below zero)
+        for (let d = 0; d <= 3 && dy === null; d++) if (next + d + v.h - 1 <= R.y2 - 5 && okAt(v, hero.x, next + d)) dy = next + d;
+        if (dy === null) break;
         placeSet(v, hero.x, dy); runs.push({ x: hero.x, y: dy, w: v.w, h: v.h }); groups.push(v.id);
         next = dy + v.h + AISLE;
       }
@@ -989,6 +1011,13 @@
     turn = turnWas;
     if (atCorner) cornerTop = Math.min(cornerTop, atCorner.ay);
     layGuide(false);
+    // (3. a shaped room's front row between its corners takes a mirrored pair of the room's own working units, as his concept
+    // rooms stand sample benches and editor desks there, 2026-12-02. Never across the front wall's open middle.)
+    if (shaped && W >= 14 && H >= 9 && cornerTop <= R.y2) {
+      const pool = vs(recipe.must && recipe.must.v).map(v => Object.assign({}, v, { repeat: true })).concat(slotPool('corner'), slotPool('side')).filter((v, i, a) => a.indexOf(v) === i && !v.wall);
+      const frontIn = v => { const out = []; for (const dy of [0, -1, 1, -2, -3]) { const ay = cornerTop + dy; if (ay + v.h - 1 > R.y2 || ay < top) continue; const q = R.x1 + ((W >> 2) - (v.w >> 1)), xs = []; for (let ax = R.x1 + 2; ax + v.w - 1 <= midX - 1; ax++) xs.push(ax); xs.sort((m, n) => Math.abs(m - q) - Math.abs(n - q)); for (const ax of xs) out.push([ax, ay]); } return out; };   // (nearest a quarter of the way across first)
+      for (let k = 0; k < 2 && fillSlot(pool, frontIn, true); k++);
+    }
     /* THE SIDE COLUMNS (2026-11-27). In every reference room the side walls are lined from the back corner down: a unit right
        under the corner, the next hard against it, and so on, then a short clear stretch of wall (where a hallway can still come
        in), then the front unit. A style with a column stands it here; one without keeps the single side unit. */
@@ -1043,13 +1072,17 @@
       // front corner units: his demo's 10 x 28 and 6 x 16 rooms, 2026-12-02)
       // (past a row the centre run takes, it steps on down: a tall room's column stands above and below its centre groups)
       // (at most two more, three tiles of open wall before each: lined wall to wall, a 10 x 35 column read as a fence, 2026-12-02)
-      if (atSide && H >= 18) for (let rep = 0, more = 0, last = y, ids = (col.back || []).concat(col.mid || []); rep < 40 && more < 2 && y < cornerTop - 4; rep++) {
+      // (4. a shaped room runs it on down from 13 tall, one tile between, each next unit the next in turn: his concept code lab and
+      // newsroom line their walls with racks, shelves, a coffee bar and beanbags in rhythm, 2026-12-02)
+      const gapY = shaped ? 1 : 3, cap = shaped ? 8 : 2;
+      if (atSide && (H >= 18 || (shaped && H >= 13))) for (let rep = 0, more = 0, last = y, turnC = 0, ids = (col.back || []).concat(col.mid || []); rep < 40 && more < cap && y < cornerTop - 4; rep++) {
         let stoodOne = false;
-        for (const id of ids) {
-          const v = V[id]; if (!v || y + v.h - 1 > cornerTop - 4) continue;
+        for (let q = 0; q < ids.length; q++) {
+          const id = ids[(turnC + q) % ids.length], v = V[id]; if (!v || y + v.h - 1 > cornerTop - 4) continue;
+          if (!v.repeat && groups.filter(g => g === id).length >= 2) continue;   // (a group stands at most twice: the rhythm turns to the next unit)
           if (!canPair(v, R.x1, y, true)) continue;
-          if (y < last + 3) continue;
-          placeSet(v, R.x1, y); placeSet(mirrored(v), twinX(R.x1, v.w), y); groups.push(id); y += v.h; last = y; more++; stoodOne = true; break;
+          if (y < last + gapY) continue;
+          placeSet(v, R.x1, y); placeSet(mirrored(v), twinX(R.x1, v.w), y); groups.push(id); y += v.h; last = y; more++; turnC += q + 1; stoodOne = true; break;
         }
         if (!stoodOne) y++;
       }
@@ -1057,6 +1090,23 @@
     } else atSide = fillSlot(slotPool('side'), side, true, true);
     if (W >= 16) fillSlot(slotPool('flank'), flank, true);
     if (atSide && !col && H >= 13) fillSlot(slotPool('side'), sideLow, true);
+    /* 5. THE REST OF THE BACK WALL (2026-12-02, his concept rooms: furnished corner to corner, a doorway in its middle or not). In a
+       shaped room what is left of the back row takes the style's own wall pieces, the tallest first, in mirrored pairs from the
+       corners in, hard together. A wall with no doorway keeps its middle three tiles open, where a hallway can still come in. */
+    if (shaped && recipe.back) {
+      const wallList = [...new Set([].concat(dress.backCorner || [], dress.wall || [], dress.sides || []))].map(t => [t, S.spec(t)]).filter(([t, sp]) => sp && !sp.flat && sp.mount !== 'wall' && sp.w <= 3 && sp.h <= 3 && !/plant|monstera|palm|fern|bonsai|cactus/.test(t)).sort((a, b) => b[1].h - a[1].h);
+      const keepMid = x => !northDoors.length && x >= midX - 1 && x <= midX + 1;
+      const fitsBack = (sp, x) => { for (let i = 0; i < sp.w; i++) if (keepMid(x + i)) return false; return clearsNorthDoor(x, sp.w) && standsAt(sp, x, R.y1); };
+      for (let x = R.x1, n = 0; wallList.length && x <= midX - 1; ) {
+        let stood = false;
+        for (let k = 0; k < wallList.length && !stood; k++) {
+          const [t, sp] = wallList[(n + k) % wallList.length], mx = R.x1 + R.x2 - x - sp.w + 1;
+          if (mx <= x + sp.w - 1 || !fitsBack(sp, x) || !fitsBack(sp, mx)) continue;
+          if (add(t, x, R.y1, 0)) { add((PAIRS[t] && S.spec(PAIRS[t]) ? PAIRS[t] : twinOf(S, t)) || t, mx, R.y1, 0); x += sp.w; n += k + 1; stood = true; }
+        }
+        if (!stood) x++;
+      }
+    }
     // a side wall nothing took: one piece of the room's own storage against it, the same both sides
     if (!atSide) {
       const one = (dress.sides || []).map(t => { const sp = S.spec(t); return sp ? { id: null, w: sp.w, h: sp.h, p: [[t, 0, 0]] } : null; }).filter(Boolean);
