@@ -4,14 +4,22 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**31** open (open+claimed) of 462 total — 0 P0 · 0 P1 · 31 P2
+**57** open (open+claimed) of 508 total — 0 P0 · 8 P1 · 49 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **124** · source fixed: **104** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **118**.
+User/owner reports: **170** · source fixed: **124** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **164**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
+| [Mac setup resets to the start screen while WAKE OVERSEER tests the wire](bugs/7f43bdba-mac-wake-wire-test-resets-to-start-screen.md) | setup-wire-test | open | unverified | unconfirmed |
+| [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | managed-credit-refusal | open | unverified | unconfirmed |
+| [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | work-and-spend-truth | open | unverified | unconfirmed |
+| [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | boot-integrity | open | unverified | unconfirmed |
+| [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | save-lifecycle | open | unverified | unconfirmed |
+| [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | save-lifecycle | open | unverified | unconfirmed |
+| [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | unattended-capabilities | claimed | unverified | unconfirmed |
+| [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | truthful-ack | claimed | unverified | unconfirmed |
 | [Checkpoint maintenance bypass and orphan Git pack processes](bugs/8bdf73bb-checkpoint-maintenance-bypass-and-orphan-git-pac.md) | checkpoint-maintenance | fixed | unverified | unconfirmed |
 | [Delegated specialist lacks connected MCP tools](bugs/acd9ecb4-delegated-specialist-lacks-connected-mcp-tools.md) | delegated-capabilities | fixed | verified | unconfirmed |
 | [Delegated workers cut to 3 tools and 45s by brief wording](bugs/dd379d02-delegated-workers-cut-short-by-brief-wording.md) | prose-classifier-authority | fixed | unverified | unconfirmed |
@@ -24,6 +32,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | [Connector times out waiting for a buffered SSE reply](bugs/11341152-connector-buffered-sse-times-out.md) | protocol-lifecycle | fixed | unverified | unconfirmed |
 | [Telegram-bound lead reports crew delegation unavailable](bugs/98454b83-telegram-lead-delegation-unavailable.md) | channel-delegation-parity | fixed | unverified | unconfirmed |
 | [Erase Everything resurrects an acknowledged legacy station on restart](bugs/5451970e-erase-everything-resurrects-an-acknowledged-lega.md) | erase-recovery-authority | fixed | unverified | unconfirmed |
+| [An existing station opens on "Your first task" / GET ACQUAINTED and its chats cannot be reached](bugs/9486a13e-first-task-panel-blocks-existing-chats.md) | onboarding-gate | fixed | unverified | unconfirmed |
 | [Google account connection asks customers for developer credentials](bugs/e5d4b743-google-account-connection-asks-customers-for-dev.md) | google-sign-in | fixed | unverified | unconfirmed |
 | [Mac paid onboarding becomes unreachable after reload and relink](bugs/eaaa3ec8-mac-onboarding-unreachable-after-link.md) | recovery-truth | fixed | unverified | unconfirmed |
 | [Older Mac WebKit cannot initialize Chat and widget polling](bugs/5308fc67-older-mac-webkit-cannot-initialize-chat-and-widg.md) | boot-integrity | fixed | unverified | unconfirmed |
@@ -32,6 +41,8 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
 | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Casual replies continue after the local output ceiling](bugs/2e6344fc-casual-replies-continue-after-the-local-output-c.md) | response-latency | fixed | unverified | unconfirmed |
+| [A ChatGPT sign-in reads SIGNED IN UNVERIFIED, is stored twice, and removing the copy removes both](bugs/93927e95-chatgpt-signin-unverified-and-duplicated.md) | signin-account-state | fixed | unverified | unconfirmed |
+| [A device sign-in finishes in the browser but the app still shows disconnected after a restart](bugs/f613f902-device-signin-done-in-browser-app-disconnected.md) | signin-account-state | fixed | unverified | unconfirmed |
 | [Live Doctor overrides selected model reasoning with none](bugs/2a9cb952-doctor-forces-unsupported-reasoning.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Follow station default retains managed model pin and blocks BYOK delegation](bugs/0e3d3914-follow-station-default-retains-managed-model-pin.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Funded working station still displays a zero-credit warning](bugs/72af29f4-funded-station-false-zero-warning.md) | recovery-truth | fixed | unverified | unconfirmed |
@@ -52,11 +63,13 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | [Tier picker reports available managed models missing](bugs/ddea3c5d-tiers-ignore-managed-catalog.md) | catalog-truth | fixed | unverified | unconfirmed |
 | [Unavailable spend history blocks work without usable recovery](bugs/d688ea20-unavailable-spend-history-blocks-work-without-us.md) | spend-history-blocking | fixed | unverified | persists |
 | [Desktop bundle drops required calibration texture and disables graphical refresh](bugs/4a108286-desktop-bundle-drops-required-calibration-textur.md) | packaged-runtime-asset-closure | fixed | unverified | unconfirmed |
+| [A 0.13.5 station saved under an MSIX package folder is invisible to a normal Windows install](bugs/a256b7b0-msix-virtualized-station-invisible-to-native.md) | workspace-discovery | fixed | unverified | unconfirmed |
 | [File approval hides the proposed edit and patch payload](bugs/48c51661-file-approval-omits-mutation.md) | informed-approval | fixed | unverified | unconfirmed |
 | [Shell approvals and history hide full command arguments](bugs/082ee8e5-shell-approvals-and-history-hide-full-command-ar.md) | shell-consent-history-visibility | fixed | unverified | unconfirmed |
 | [Add agents silently fails when group backend is unavailable](bugs/0245a284-add-agents-silently-fails-when-group-backend-is.md) | group-chat-picker | fixed | unverified | unconfirmed |
 | [Agent session focus commands can unexpectedly retarget the composer](bugs/774641dc-agent-session-focus-commands-can-unexpectedly-re.md) | session-focus | fixed | unverified | unconfirmed |
 | [Feedback cards do not identify the run being rated](bugs/c7fa86fc-feedback-run-reference-ambiguous.md) | feedback-attribution | fixed | unverified | unconfirmed |
+| [After the 0.15.0 upgrade every session says "Conversation history could not be restored" and holds each send](bugs/9db4d73e-history-could-not-be-restored-after-0150-upgrade.md) | history-restore | fixed | unverified | unconfirmed |
 | [Interactive replies in scheduled conversations cannot be rated](bugs/09f0e9fa-interactive-replies-in-scheduled-conversations-c.md) | work-rating-origin | fixed | unverified | unconfirmed |
 | [Preference corrections are discarded or leave contradictory memories active](bugs/f97e73fb-preference-corrections-are-discarded-or-leave-co.md) | memory-corrections | fixed | unverified | unconfirmed |
 | [Projects overview remains loading after a valid nonempty response](bugs/25120f27-projects-overview-remains-loading-after-a-valid.md) | projects-rendering | fixed | unverified | unconfirmed |
@@ -81,34 +94,64 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | [Website station preview fails when hosting beacon is blocked](bugs/b3b8d28f-website-station-preview-fails-when-hosting-beaco.md) | deployment-integrity | fixed | not-applicable | unconfirmed |
 | [Mac boot guard reports shared specialty catalog load failure](bugs/2f156837-mac-boot-guard-reports-shared-specialty-catalog.md) | boot-integrity | wontfix | unverified | unconfirmed |
 | [Customer requests accounting for credits consumed during Mac boot trouble](bugs/abd75bb4-credit-usage-during-mac-boot-failure.md) | account-usage-correlation | open | unverified | unconfirmed |
+| [Delegation to an existing agent fails with a generic worker startup error](bugs/9c1a413b-delegation-fails-with-generic-startup-error.md) | run-lifecycle | open | unverified | unconfirmed |
 | [Customer cannot explain idle behavior and unexpectedly high usage](bugs/acb47320-idle-usage-customer-unexplained.md) | work-and-spend-truth | open | unverified | unconfirmed |
+| [On Intel Macs the agent browser exits before automation attaches, or times out headless](bugs/3a36036e-intel-mac-agent-browser-exits-or-times-out.md) | browser-launch | open | unverified | unconfirmed |
 | [Repeated project verification reportedly consumes overnight budget](bugs/f8d479d9-repeated-project-verification-reportedly-consume.md) | autonomous-completion-and-cost | open | unverified | unconfirmed |
+| [A scheduled or parallel run cannot use the signed-in browser](bugs/c563324c-scheduled-run-cannot-use-signed-in-browser.md) | unattended-capabilities | open | unverified | unconfirmed |
+| [A connector sign-in is lost after relaunching the app (Higgsfield, Windows)](bugs/a91987a1-connector-sign-in-lost-after-relaunch-windows.md) | connector-signin | open | unverified | unconfirmed |
+| [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | run-lifecycle | open | unverified | unconfirmed |
 | [Zoho Mail bootstrap tool reportedly requires undiscoverable account](bugs/54564ff9-zoho-mail-bootstrap-tool-reportedly-requires-und.md) | connector-schema-projection | open | unverified | unconfirmed |
 | [Google Drive authorization is hard blocked for a fresh personal account](bugs/f2ac6356-google-drive-authorization-is-hard-blocked-for-a.md) | google-drive-oauth-block | open | unverified | unconfirmed |
+| [The model-choice button in setup does nothing](bugs/980299de-setup-model-choice-button-does-nothing.md) | genesis-provider-credential-selection | open | unverified | unconfirmed |
 | [Customer reports unusable visibility without build or platform details](bugs/6bb9d2a1-visibility-failure-without-diagnostics.md) | uncorrelated-visibility | open | unverified | unconfirmed |
+| [Agents print code as text instead of calling tools after the first turns; /clear restores tool calls](bugs/3245d6cf-agents-print-code-instead-of-calling-tools.md) | tool-history | open | unverified | unconfirmed |
 | [Connector sign-in is lost after credential-store recovery](bugs/e7b2ffcd-connector-sign-in-is-lost-after-credential-store.md) | connector-credential-persistence | open | unverified | persists |
+| [A custom OpenAI-compatible endpoint (Hermes Agent) logs an invalid API key for StarNet's provider check](bugs/484242ca-custom-endpoint-rejects-key-at-provider-check.md) | B1-credential-sources | open | unverified | unconfirmed |
+| [A custom provider answers 503 on two Windows PCs while the same setup works on a Mac](bugs/b6c5a99c-custom-provider-503-on-windows-works-on-mac.md) | execution-configuration | open | unverified | unconfirmed |
 | [Funded account runs fail again after a credit-limit workaround](bugs/a5060cc3-funded-account-runs-fail-again-after-a-credit-li.md) | funded-account-run-refusal | open | unverified | persists |
 | [Managed Sonnet request still returns an uncorrelated HTTP 400](bugs/fd9c4b4d-managed-sonnet-400-unresolved.md) | production-request-truth | open | unverified | persists |
 | [Ollama run times out with no chat POST observed by reporter](bugs/5274c7b7-ollama-chat-request-not-observed.md) | local-provider-transport | open | unverified | unconfirmed |
 | [Reported macOS web fetch TLS decode and socket failures](bugs/1d3ac09a-reported-macos-web-fetch-tls-decode-and-socket-f.md) | outbound-transport | open | unverified | unconfirmed |
+| [Apple Silicon v0.15.0: a staged app copy fails signature verification and the DMG will not mount read-only](bugs/dcb97f44-apple-silicon-staged-app-signature-fails.md) | release-dmg-trust | open | unverified | unconfirmed |
+| [Bitdefender interrupts the official Windows installer and a retry fails writing the executable](bugs/b7cc6b3c-bitdefender-blocks-official-windows-installer.md) | packaged-backend-integrity | open | unverified | unconfirmed |
 | [Intel Mac DMG signature fails on a hash-matched download](bugs/776f2cee-intel-mac-dmg-signature-fails-on-a-hash-matched.md) | release-dmg-trust | open | unverified | unconfirmed |
 | [Mac installer reports application unsupported on the computer](bugs/ff3fb4cb-mac-unsupported-installation-uncorrelated.md) | mac-install-compatibility | open | unverified | unconfirmed |
 | [Windows 0.13.2 startup fails loading a packaged backend module](bugs/85f602c4-windows-0132-packaged-backend-startup.md) | packaged-backend-integrity | open | unverified | unconfirmed |
 | [Windows startup fails after antivirus quarantines shell.js](bugs/794844b9-windows-startup-fails-after-antivirus-quarantine.md) | packaged-backend-integrity | open | unverified | unconfirmed |
 | [Execution history shows a shortened shell command instead of the full redacted command](bugs/9f908b02-execution-history-shows-a-shortened-shell-comman.md) | shell-consent-history-visibility | open | unverified | unconfirmed |
+| [An ordinary shell command is refused on a Mac as if its text were a Windows path](bugs/81d1172a-mac-shell-command-refused-as-windows-path.md) | shell-native-command-proof | open | unverified | unconfirmed |
+| [shell_exec refuses an installed Python on Windows as a program that may open a window](bugs/aec67e36-windows-shell-exec-refuses-installed-python.md) | shell-native-command-proof | open | unverified | unconfirmed |
+| [COMMS /branch is blocked: "Conversation history could not be restored" on a build with the upgrade fix](bugs/de844ec1-comms-branch-blocked-by-history-unavailable.md) | history-restore | open | unverified | unconfirmed |
+| [Importing a Mac station export on Windows fails with "invalid JSON"](bugs/f5c5b798-mac-export-import-on-windows-says-invalid-json.md) | station-backup | open | unverified | unconfirmed |
 | [Saved station opening is blocked despite a reachable engine](bugs/4c0efd8c-saved-station-opening-is-blocked-despite-a-reach.md) | saved-station-load | open | unverified | unconfirmed |
+| [The browser station freezes for 20 s or more on load with a long conversation, and the link light flaps to LINK DOWN](bugs/0312da16-browser-station-freezes-on-load-long-chat.md) | response-latency | open | unverified | unconfirmed |
+| [A placed Console still reads NEEDS PROP for Task Delegation ("No computer in this agent's workspace")](bugs/8d056f9d-placed-console-still-reads-needs-prop.md) | capability-projection | open | unverified | unconfirmed |
 | [Delegated researcher reportedly lost its web tools](bugs/5fb93ff0-delegated-researcher-reportedly-lost-web-tools.md) | prose-classifier-authority | claimed | unverified | unconfirmed |
+| [Unattended work pauses at "2M weighted tokens" while the plan shows 12% used, with no way to change the limit](bugs/9491ace6-unattended-work-pauses-at-2m-weighted-tokens.md) | work-and-spend-truth | claimed | unverified | unconfirmed |
+| [The browser tool cannot clear or replace text already in an input](bugs/3613e582-browser-tool-cannot-replace-prefilled-input.md) | browser-input | fixed | unverified | unconfirmed |
+| [A delegated hand-off does not deliver the files the next agent needs](bugs/38d62089-delegated-handoff-does-not-deliver-files.md) | crew-handoff | fixed | unverified | unconfirmed |
 | [Deliverable naming instruction conflicts with explicit stop limits](bugs/5a35bcfe-deliverable-note-overrides-stop.md) | task-scope | fixed | unverified | unconfirmed |
 | [Paused routines falsely keep an idle desktop armed](bugs/ce430c35-paused-routines-falsely-keep-an-idle-desktop-arm.md) | lifecycle-truth | fixed | verified | unconfirmed |
+| [A routine that reads from a deleted routine cannot be edited, and its replacement is refused](bugs/7515706e-routine-stale-upstream-cannot-be-cleared.md) | routine-dependencies | fixed | unverified | unconfirmed |
+| [A scheduled watch cannot read station tasks, status, routines or sessions that the same agent reads in chat](bugs/31e025f5-scheduled-watch-cannot-read-station-data.md) | unattended-capabilities | fixed | unverified | unconfirmed |
+| [Windows keyboard typing by the computer-control tool fails with "SendInput failed"](bugs/1ffb8d63-windows-native-typing-sendinput-failed.md) | computer-movement | fixed | unverified | unconfirmed |
+| [A connector's SIGN IN shows nothing when the vendor refuses app registration (Fiverr)](bugs/6954f55f-connector-sign-in-silent-on-refused-registration.md) | connector-signin | fixed | unverified | unconfirmed |
 | [Dense service cards squeeze technical prose into tiny columns](bugs/734b469e-dense-service-cards-squeeze-technical-prose-into.md) | record-readability | fixed | unverified | unconfirmed |
+| [Writing a workflow file through the GitHub connector returns 403, and three refusals mark GitHub unreachable](bugs/3d2299b2-github-workflow-write-403-marks-unreachable.md) | connector-permission-truth | fixed | unverified | unconfirmed |
+| [A live reply shows on only one device when a phone and the PC have the same conversation open](bugs/59c79314-live-reply-shows-on-one-paired-device-only.md) | remote-live-sync | fixed | unverified | unconfirmed |
 | [Station button redesign escaped the bottom navigation](bugs/d28ba8f4-station-button-redesign-escaped-the-bottom-navig.md) | dock-style-scope | fixed | unverified | unconfirmed |
 | [Onboarding sign-in codes have dark text on dark backgrounds](bugs/c9929ae3-onboarding-sign-in-codes-have-dark-text-on-dark.md) | onboarding-code-contrast | fixed | unverified | unconfirmed |
+| [Setup resets at Wake with a "ByteString" error when the pasted key holds a typographic character](bugs/8fd78290-wake-bytestring-error-on-typographic-key.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
+| [Anthropic key check answers HTTP 404 when ANTHROPIC_BASE_URL is set the SDK way (no /v1)](bugs/78f366cb-anthropic-base-url-without-v1-answers-404.md) | B1-credential-sources | fixed | unverified | unconfirmed |
 | [Ollama task runs finish without reported filesystem tool calls](bugs/678ac951-ollama-task-runs-finish-without-reported-filesys.md) | local-provider-tool-projection | fixed | unverified | unconfirmed |
 | [OpenAI image model is routed through a chat completion path](bugs/6c6c34e1-openai-image-model-selected-for-comms.md) | image-versus-chat-routing | fixed | unverified | unconfirmed |
 | [Provider card status alignment and dated identity artwork](bugs/4a151231-provider-card-status-alignment-and-dated-identit.md) | provider-settings-presentation | fixed | unverified | unconfirmed |
 | [Run metadata invalidates reusable prompt cache and unused fallback authentication delays primary requests](bugs/c9201c15-run-metadata-invalidates-reusable-prompt-cache-a.md) | response-latency | fixed | unverified | unconfirmed |
 | [Secondary console layouts lose provider text and dropdown affordances at enlarged scale](bugs/6c91f5d9-secondary-console-layouts-lose-provider-text-and.md) | secondary-console-polish | fixed | unverified | unconfirmed |
+| [A one-word request to a small local Ollama model sends about 31K tokens and spills to the CPU](bugs/0da38671-small-ollama-model-gets-31k-token-request.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Mac receipt test fails when Python is missing](bugs/046bd4a1-mac-receipt-test-fails-when-python-is-missing.md) | test-portability | fixed | not-applicable | unconfirmed |
+| [Windows: the open-folder control opens the default folder when the file path has spaces](bugs/93838692-windows-reveal-opens-wrong-folder-for-spaces.md) | desktop-reveal | fixed | unverified | unconfirmed |
 | [Browser upload resolves wrong project file and claims success without selection proof](bugs/d9a3499f-browser-upload-resolves-wrong-project-file-and-c.md) | browser-upload-selection-truth | fixed | unverified | unconfirmed |
 | [Tool descriptions name another platform's OS and shell](bugs/421f90e6-tool-descriptions-name-another-platform.md) | platform-description-truth | fixed | unverified | unconfirmed |
 | [Agent work rating fails with a generic not saved message](bugs/1fc69e6a-agent-work-rating-fails-with-a-generic-not-saved.md) | work-rating | fixed | unverified | unconfirmed |
@@ -118,12 +161,15 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | [Earned XP appears frozen or misses ratings from another window](bugs/6ad254f9-earned-xp-appears-frozen-or-misses-ratings-from.md) | work-rating | fixed | unverified | unconfirmed |
 | [Failed session repeats FAILED badge and leaves X steady](bugs/d07d3a35-failed-session-repeats-failed-badge-and-leaves-x.md) | session-status-presentation | fixed | unverified | unconfirmed |
 | [Files dropped onto chat do not attach in the desktop app](bugs/b48aa05d-files-dropped-onto-chat-do-not-attach-in-the-des.md) | message-attachments | fixed | unverified | unconfirmed |
+| [The documented offline backup cannot capture a packaged Windows station whose connector store is encrypted](bugs/820b4058-offline-backup-cannot-capture-encrypted-store.md) | station-backup | fixed | unverified | unconfirmed |
 | [Session recommendations ignore user goals and actual work](bugs/a55c0020-session-recommendations-ignore-user-goals-and-ac.md) | session-starters | fixed | unverified | unconfirmed |
 | [Agent look-back flicker and waypoint stutter](bugs/e356ce13-agent-look-back-flicker-and-waypoint-stutter.md) | movement-continuity | fixed | unverified | unconfirmed |
 | [Centered room lighting leaves sides dark and creates hotspots](bugs/741832d8-centered-room-lighting-leaves-sides-dark-and-cre.md) | room-lighting | fixed | unverified | unconfirmed |
 | [Chat numbered lists have excessive vertical spacing](bugs/a9862eb0-chat-numbered-lists-have-excessive-vertical-spac.md) | chat-markdown-spacing | fixed | unverified | unconfirmed |
+| [The COMMS transcript snaps away from where the reader left it when a run ends](bugs/0f544d0b-comms-transcript-snaps-when-a-run-ends.md) | frontend-state-ordering | fixed | unverified | unconfirmed |
 | [CRT curve displaces agent hover and click targets away from center](bugs/26433ecb-crt-curve-displaces-agent-hover-and-click-target.md) | world-pointer | fixed | unverified | unconfirmed |
 | [Custom phosphor theme desaturates approved room lighting](bugs/850fdcfa-custom-phosphor-theme-desaturates-approved-room.md) | room-lighting | fixed | unverified | unconfirmed |
+| [Linux v0.14.2: the station view shows RENDER FAULT and never draws (TypeError in bakeHullExtrusion)](bugs/b1cf5cd6-linux-station-render-fault-in-hull-bake.md) | render-fault | fixed | unverified | unconfirmed |
 | [Prop details crowd out the build catalog at larger UI scales](bugs/e1d9f470-prop-details-crowd-out-the-build-catalog-at-larg.md) | prop-catalog-layout | fixed | unverified | unconfirmed |
 | [Quest log tiny text and undifferentiated card grid](bugs/74be01cc-quest-log-tiny-text-and-undifferentiated-card-gr.md) | quest-journal | fixed | unverified | unconfirmed |
 | [Raised room corners excluded from interior lighting](bugs/52397fc0-raised-room-corners-excluded-from-interior-light.md) | room-lighting | fixed | unverified | unconfirmed |
@@ -146,6 +192,14 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P0 | fixed | safecell | [The Permissions panel's normalizeGrants regex drops every path: and mcp: standing grant — the ledger prints "No standing approvals yet" while the backend holds](bugs/7274ff21-the-permissions-panel-s-normalizegrants-regex-dr.md) | sweep/safecell | 6afeb9ee |
 | P0 | fixed | sessions | [An attachment-bearing user turn is dropped from the durable transcript and the PREVIOUS turn is written in its place — the string-only scan at index.js:11299 fa](bugs/e7dcb889-an-attachment-bearing-user-turn-is-dropped-from.md) | sweep/sessions | 6afeb9ee |
 | P0 | fixed | skills | [skill.view's hydrate-then-bump stores the RENDERED SKILL.md as the skill's body, so every view→persist cycle re-appends '## Setup' and '## Support Files' — unbo](bugs/c70f8965-skill-view-s-hydrate-then-bump-stores-the-render.md) | sweep/skills | 598ab4a4 |
+| P1 | open | onboarding | [Mac setup resets to the start screen while WAKE OVERSEER tests the wire](bugs/7f43bdba-mac-wake-wire-test-resets-to-start-screen.md) | op10-register | — |
+| P1 | open | providers | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | op10-register | — |
+| P1 | open | providers | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | op10-register | — |
+| P1 | open | release | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | agent/uplink-watchdog-1128 | — |
+| P1 | open | sessions | [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | op10-register | — |
+| P1 | open | sessions | [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | op10-register | — |
+| P1 | claimed | autonomy | [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | agent/sched-line-1130 | — |
+| P1 | claimed | autonomy | [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | agent/routine-refused-1130 | — |
 | P1 | fixed | autonomy | [A routine run killed between fire and settlement leaves the routine reporting the previous run's ok and absent from its own history](bugs/0de13603-a-routine-run-killed-between-fire-and-settlement.md) | sweep/autonomy | 124feb5b0 |
 | P1 | fixed | autonomy | [Agent loop pause leaves cancelled iteration running and lease held](bugs/c66e8c39-agent-loop-pause-leaves-cancelled-iteration-runn.md) | agent/seam-audit-0912-b | b5c5cba75 |
 | P1 | fixed | autonomy | [Ambiguous permission and routine acknowledgements report unproven changes](bugs/95d13aaf-ambiguous-permission-and-routine-acknowledgement.md) | agent/systemic-bugs-0919 | 8eb87b0d3 |
@@ -205,6 +259,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P1 | fixed | onboarding | [An armed night shift traps a fresh install in Recovery Mode after one station-less session](bugs/d2a917eb-an-armed-night-shift-traps-a-fresh-install-in-re.md) | agent/station-lifecycle-record-1031 | 7c30dd9e3 |
 | P1 | fixed | onboarding | [Erase Everything resurrects an acknowledged legacy station on restart](bugs/5451970e-erase-everything-resurrects-an-acknowledged-lega.md) | agent/runtime-triage-1011 | 553cfa55d45afca1b588cb0b82219d6bb5673cab |
 | P1 | fixed | onboarding | [Failed remote save adoption falls through to first-run onboarding](bugs/25de9a74-failed-remote-save-adoption-falls-through-to-fir.md) | reliability-audit-0919 | d9b6fba04 |
+| P1 | fixed | onboarding | [An existing station opens on "Your first task" / GET ACQUAINTED and its chats cannot be reached](bugs/9486a13e-first-task-panel-blocks-existing-chats.md) | op10-register | c1aa78c1a |
 | P1 | fixed | onboarding | [Google account connection asks customers for developer credentials](bugs/e5d4b743-google-account-connection-asks-customers-for-dev.md) | agent/google-account-signin | cb8385c56 |
 | P1 | fixed | onboarding | [Mac paid onboarding becomes unreachable after reload and relink](bugs/eaaa3ec8-mac-onboarding-unreachable-after-link.md) | reliability-followup | c364e991d8d9c0c4d446c9978b8d31c33fcbe09d |
 | P1 | fixed | onboarding | [Older Mac WebKit cannot initialize Chat and widget polling](bugs/5308fc67-older-mac-webkit-cannot-initialize-chat-and-widg.md) | mac-boot-compat-0918 | 14c6a69a8 |
@@ -218,11 +273,13 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P1 | fixed | providers | [An unpriced run is booked and shown as a proven zero-dollar metered run](bugs/237b40d3-an-unpriced-run-is-booked-and-shown-as-a-proven.md) | sweep/providers | 3c53fa524 |
 | P1 | fixed | providers | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | reliability-followup | 5b5f50a1d |
 | P1 | fixed | providers | [Casual replies continue after the local output ceiling](bugs/2e6344fc-casual-replies-continue-after-the-local-output-c.md) | agent/response-audit-0915-7c2a | fc4c9e0f415251870778da1405086c421aff0670 |
+| P1 | fixed | providers | [A ChatGPT sign-in reads SIGNED IN UNVERIFIED, is stored twice, and removing the copy removes both](bugs/93927e95-chatgpt-signin-unverified-and-duplicated.md) | op10-register | dcec77886 |
 | P1 | fixed | providers | [Claude continuation reminders can become rejected assistant prefill](bugs/d81c4e15-claude-continuation-reminders-can-become-rejecte.md) | agent/release-0112-audit-0910 | 9441660d0 |
 | P1 | fixed | providers | [Compaction calls lose booked usage and bypass per-attempt spending limits](bugs/a9ebad1a-compaction-calls-lose-booked-usage-and-bypass-pe.md) | spend-governor-1103 | 24a944920237b59148f3dc090d56c9b8b6d4c4ec |
 | P1 | fixed | providers | [Compatible API hides partial run failures and limits](bugs/ecd235e6-compatible-api-hides-partial-run-failures-and-li.md) | hermes-stress-0910 | f952835ab7e078d0f9dae490cbb52e7b9c8cc29f |
 | P1 | fixed | providers | [Compatible API retries dispatch duplicate agent runs](bugs/8d0e29aa-compatible-api-retries-dispatch-duplicate-agent.md) | hermes-stress-0910 | 4d5ee74c170330c977c766f6be200ffb4313f95c |
 | P1 | fixed | providers | [CUSTOM routine refused with a saved base URL](bugs/c543a9c1-custom-routine-refused-with-a-saved-base-url.md) | agent/credential-store-1031 | 775f12cda |
+| P1 | fixed | providers | [A device sign-in finishes in the browser but the app still shows disconnected after a restart](bugs/f613f902-device-signin-done-in-browser-app-disconnected.md) | agent/wave3-0155 | fc2306ba7 |
 | P1 | fixed | providers | [Live Doctor overrides selected model reasoning with none](bugs/2a9cb952-doctor-forces-unsupported-reasoning.md) | report-0110-0908 | 72a8a3043c263cd53ed353daed2042e256c8e236 |
 | P1 | fixed | providers | [Effective limits omit eligible saved fallback payers](bugs/05c52f08-effective-limits-omit-eligible-saved-fallback-pa.md) | spend-governor-1103 | f796a11ef21a65bfdc13b5dac6356559c021dd4c |
 | P1 | fixed | providers | [A provider key set in the environment, and a token inside an endpoint URL, reach transcripts unredacted](bugs/46874bf8-env-keys-and-endpoint-tokens-reach-transcripts.md) | agent/credential-store-1031 | 60ac93a75 |
@@ -264,6 +321,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P1 | fixed | release | [Dismissed frame name suppresses unrelated visual changes](bugs/8993bb79-dismissed-frame-name-suppresses-unrelated-visual.md) | cleanup-0112-0910 | 0a3a605a9c41ecf944760782a4938ec442d02e6c |
 | P1 | fixed | release | [Filtered journey run can replace the full release journey receipt](bugs/3d9dce85-filtered-journey-run-can-replace-the-full-releas.md) | agent/release-ui-audit-0906 | 042394b7d |
 | P1 | fixed | release | [migrate_workspace_data writes the .migrated marker unconditionally and drops copy_missing_dir's Err with no log — a partial legacy migration is permanent and lo](bugs/f42a5f46-migrate-workspace-data-writes-the-migrated-marke.md) | sweep/release | 5f8aa7ce |
+| P1 | fixed | release | [A 0.13.5 station saved under an MSIX package folder is invisible to a normal Windows install](bugs/a256b7b0-msix-virtualized-station-invisible-to-native.md) | agent/wave3-0155 | ae43384b4 |
 | P1 | fixed | release | [Reconciler mistakes related repairs for reported bug resolution](bugs/7528f593-related-fix-prose-promotes-customer-report.md) | reliability-audit | ef5585145 |
 | P1 | fixed | release | [release-cut.mjs stages latest.json with no cryptographic signature check, and no downstream gate does one either — t1 checks .sig mtime, t5 text-compares it, ve](bugs/26af4a9a-release-cut-mjs-stages-latest-json-with-no-crypt.md) | sweep/release | b315063b |
 | P1 | fixed | release | [Release preflight mistakes installed smoke for completed soak](bugs/0ea3abca-release-preflight-mistakes-installed-smoke-for-c.md) | agent/release-0112-finalprep-0911 | b9c5539556fc2d36e0992290c4dd8efb08720b82 |
@@ -307,6 +365,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P1 | fixed | sessions | [Feedback cards do not identify the run being rated](bugs/c7fa86fc-feedback-run-reference-ambiguous.md) | report-0110-0908 | 72a8a3043c263cd53ed353daed2042e256c8e236 |
 | P1 | fixed | sessions | [Group file links choose the wrong author or saved version](bugs/4e58ef35-group-artifact-message-version.md) | thread-ux-review-1011 | 09e6afba0179fe4aa6930fa5fe5b68a433d4934d |
 | P1 | fixed | sessions | [Adding a participant to a direct conversation discards its existing attachments](bugs/408a0794-group-conversion-loses-attachments.md) | agent/adversarial-audit-0910 | 64ed8711b |
+| P1 | fixed | sessions | [After the 0.15.0 upgrade every session says "Conversation history could not be restored" and holds each send](bugs/9db4d73e-history-could-not-be-restored-after-0150-upgrade.md) | op10-register | 83308317b |
 | P1 | fixed | sessions | [Interactive replies in scheduled conversations cannot be rated](bugs/09f0e9fa-interactive-replies-in-scheduled-conversations-c.md) | release-0120-prep-0915 | da0658486 |
 | P1 | fixed | sessions | [Line accounting enrollment can be erased by existing owner writes](bugs/e8f1cac1-line-accounting-enrollment-can-be-erased-by-exis.md) | line-hold-next-1103 | a6e6ee342dc09d0eb38ff8043fcbc368aeb47200 |
 | P1 | fixed | sessions | [Malformed save acknowledgements claim durability and malformed reads claim an empty station](bugs/28dbd392-malformed-save-acknowledgements-claim-durability.md) | reliability-audit-0919 | d9b6fba04 |
@@ -371,20 +430,31 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P1 | wontfix | onboarding | [Mac boot guard reports shared specialty catalog load failure](bugs/2f156837-mac-boot-guard-reports-shared-specialty-catalog.md) | release-0112-finalprep-0911 | — |
 | P2 | open | autonomy | [A Full Access routine whose prompt says to use channel.send delivers its words twice: the agent's caption, then the station's own reply](bugs/d2eeeaf7-a-full-access-routine-whose-prompt-says-to-use-c.md) | channel-delivery-ledger | — |
 | P2 | open | autonomy | [Customer requests accounting for credits consumed during Mac boot trouble](bugs/abd75bb4-credit-usage-during-mac-boot-failure.md) | release-0120-prep-0915 | — |
+| P2 | open | autonomy | [Delegation to an existing agent fails with a generic worker startup error](bugs/9c1a413b-delegation-fails-with-generic-startup-error.md) | op10-register | — |
 | P2 | open | autonomy | [Customer cannot explain idle behavior and unexpectedly high usage](bugs/acb47320-idle-usage-customer-unexplained.md) | reliability-followup | — |
+| P2 | open | autonomy | [On Intel Macs the agent browser exits before automation attaches, or times out headless](bugs/3a36036e-intel-mac-agent-browser-exits-or-times-out.md) | op10-register | — |
 | P2 | open | autonomy | [Repeated project verification reportedly consumes overnight budget](bugs/f8d479d9-repeated-project-verification-reportedly-consume.md) | agent/reliability-audit-0919 | — |
+| P2 | open | autonomy | [A scheduled or parallel run cannot use the signed-in browser](bugs/c563324c-scheduled-run-cannot-use-signed-in-browser.md) | op10-register | — |
+| P2 | open | channels | [A connector sign-in is lost after relaunching the app (Higgsfield, Windows)](bugs/a91987a1-connector-sign-in-lost-after-relaunch-windows.md) | op10-register | — |
+| P2 | open | channels | [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | op10-register | — |
 | P2 | open | channels | [Zoho Mail bootstrap tool reportedly requires undiscoverable account](bugs/54564ff9-zoho-mail-bootstrap-tool-reportedly-requires-und.md) | agent/reliability-audit-0919 | — |
 | P2 | open | onboarding | [A first task that fails at the provider consumes the hand-off with no retry](bugs/159d44fc-a-first-task-that-fails-at-the-provider-consumes.md) | sweep/onboarding | — |
 | P2 | open | onboarding | [Google Drive authorization is hard blocked for a fresh personal account](bugs/f2ac6356-google-drive-authorization-is-hard-blocked-for-a.md) | release-0135-prep | — |
+| P2 | open | onboarding | [The model-choice button in setup does nothing](bugs/980299de-setup-model-choice-button-does-nothing.md) | op10-register | — |
 | P2 | open | onboarding | [Customer reports unusable visibility without build or platform details](bugs/6bb9d2a1-visibility-failure-without-diagnostics.md) | release-0120-prep-0915 | — |
+| P2 | open | providers | [Agents print code as text instead of calling tools after the first turns; /clear restores tool calls](bugs/3245d6cf-agents-print-code-instead-of-calling-tools.md) | op10-register | — |
 | P2 | open | providers | [An OpenRouter stream that ends with finish_reason error is recorded as an empty run, and the provider's stated reason is dropped](bugs/64dbe836-an-openrouter-stream-that-ends-with-finish-reaso.md) | release-0142-copy | — |
 | P2 | open | providers | [Connector sign-in is lost after credential-store recovery](bugs/e7b2ffcd-connector-sign-in-is-lost-after-credential-store.md) | release-0135-prep | — |
+| P2 | open | providers | [A custom OpenAI-compatible endpoint (Hermes Agent) logs an invalid API key for StarNet's provider check](bugs/484242ca-custom-endpoint-rejects-key-at-provider-check.md) | op10-register | — |
+| P2 | open | providers | [A custom provider answers 503 on two Windows PCs while the same setup works on a Mac](bugs/b6c5a99c-custom-provider-503-on-windows-works-on-mac.md) | op10-register | — |
 | P2 | open | providers | [Funded account runs fail again after a credit-limit workaround](bugs/a5060cc3-funded-account-runs-fail-again-after-a-credit-li.md) | release-0135-prep | — |
 | P2 | open | providers | [Managed Sonnet request still returns an uncorrelated HTTP 400](bugs/fd9c4b4d-managed-sonnet-400-unresolved.md) | reliability-followup | — |
 | P2 | open | providers | [Model catalog lookups resolve a bare model id against another provider's catalog](bugs/f6744691-model-catalog-lookups-resolve-a-bare-model-id-ag.md) | sweep/providers | — |
 | P2 | open | providers | [Ollama run times out with no chat POST observed by reporter](bugs/5274c7b7-ollama-chat-request-not-observed.md) | release-0120-prep-0915 | — |
 | P2 | open | providers | [Reported macOS web fetch TLS decode and socket failures](bugs/1d3ac09a-reported-macos-web-fetch-tls-decode-and-socket-f.md) | release-0135-prep | — |
 | P2 | open | release | [All 30 superseded StarNet releases (v0.6.4 to v0.13.3) remain publicly downloadable from the releases repo](bugs/1a69136d-all-30-superseded-starnet-releases-v0-6-4-to-v0.md) | sweep/release | — |
+| P2 | open | release | [Apple Silicon v0.15.0: a staged app copy fails signature verification and the DMG will not mount read-only](bugs/dcb97f44-apple-silicon-staged-app-signature-fails.md) | op10-register | — |
+| P2 | open | release | [Bitdefender interrupts the official Windows installer and a retry fails writing the executable](bugs/b7cc6b3c-bitdefender-blocks-official-windows-installer.md) | op10-register | — |
 | P2 | open | release | [cli-app-launch e2e keeps running for minutes after a failed assertion instead of exiting](bugs/1619dab8-cli-app-launch-e2e-keeps-running-for-minutes-aft.md) | gate-seams | — |
 | P2 | open | release | [Intel Mac DMG signature fails on a hash-matched download](bugs/776f2cee-intel-mac-dmg-signature-fails-on-a-hash-matched.md) | installed-integrity-and-engine-floor-1103 | — |
 | P2 | open | release | [Mac installer reports application unsupported on the computer](bugs/ff3fb4cb-mac-unsupported-installation-uncorrelated.md) | release-0120-prep-0915 | — |
@@ -395,17 +465,26 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | open | safecell | [A process a shell command detaches (Start-Process) survives E-STOP and sidecar exit and nothing reports it](bugs/1ac8819d-a-process-a-shell-command-detaches-start-process.md) | sweep/safecell | — |
 | P2 | open | safecell | [Execution history shows a shortened shell command instead of the full redacted command](bugs/9f908b02-execution-history-shows-a-shortened-shell-comman.md) | release-0135-prep | — |
 | P2 | open | safecell | [First file write in a fresh station can time out while the checkpoint runs inside its 10s budget](bugs/e47efecf-first-file-write-in-a-fresh-station-can-time-out.md) | agent/ollama-fixes | — |
+| P2 | open | safecell | [An ordinary shell command is refused on a Mac as if its text were a Windows path](bugs/81d1172a-mac-shell-command-refused-as-windows-path.md) | op10-register | — |
+| P2 | open | safecell | [shell_exec refuses an installed Python on Windows as a program that may open a window](bugs/aec67e36-windows-shell-exec-refuses-installed-python.md) | op10-register | — |
+| P2 | open | sessions | [COMMS /branch is blocked: "Conversation history could not be restored" on a build with the upgrade fix](bugs/de844ec1-comms-branch-blocked-by-history-unavailable.md) | op10-register | — |
+| P2 | open | sessions | [Importing a Mac station export on Windows fails with "invalid JSON"](bugs/f5c5b798-mac-export-import-on-windows-says-invalid-json.md) | op10-register | — |
 | P2 | open | sessions | [Saved station opening is blocked despite a reachable engine](bugs/4c0efd8c-saved-station-opening-is-blocked-despite-a-reach.md) | release-0135-prep | — |
 | P2 | open | voice | [/api/tts asks only the first credentialed keyed provider: a station holding OpenRouter and Gemini keys drops to Edge's different voice when OpenRouter fails](bugs/243de8bd-api-tts-asks-only-the-first-credentialed-keyed-p.md) | sweep/voice | — |
 | P2 | open | voice | [Paired-device speech ends the rest of a reply on one failed later sentence, with no retry](bugs/19429523-paired-device-speech-ends-the-rest-of-a-reply-on.md) | sweep/voice | — |
+| P2 | open | world | [The browser station freezes for 20 s or more on load with a long conversation, and the link light flaps to LINK DOWN](bugs/0312da16-browser-station-freezes-on-load-long-chat.md) | op10-register | — |
 | P2 | open | world | [Kepler Relay preset: the fabrication room is walkable but not reachable from command](bugs/48b6ecac-kepler-relay-preset-the-fabrication-room-is-walk.md) | gate-seams | — |
+| P2 | open | world | [A placed Console still reads NEEDS PROP for Task Delegation ("No computer in this agent's workspace")](bugs/8d056f9d-placed-console-still-reads-needs-prop.md) | op10-register | — |
 | P2 | claimed | autonomy | [Delegated researcher reportedly lost its web tools](bugs/5fb93ff0-delegated-researcher-reportedly-lost-web-tools.md) | domain-task-advisory | — |
+| P2 | claimed | providers | [Unattended work pauses at "2M weighted tokens" while the plan shows 12% used, with no way to change the limit](bugs/9491ace6-unattended-work-pauses-at-2m-weighted-tokens.md) | agent/unattended-rail-1130 | — |
 | P2 | fixed | autonomy | [A clock that jumped ahead and was corrected back strands recurring routines for the length of the jump](bugs/7ae7e435-a-clock-that-jumped-ahead-and-was-corrected-back.md) | sweep/autonomy | 6102a1612 |
 | P2 | fixed | autonomy | [A cron advance anchored inside a fall-back repeated hour fires that day's ambiguous time a second time](bugs/10ecf010-a-cron-advance-anchored-inside-a-fall-back-repea.md) | sweep/autonomy | 822503be5 |
 | P2 | fixed | autonomy | [A force-killed holder's cron.lock with a recycled PID mutes the scheduler for up to 8 minutes](bugs/1186e4e7-a-force-killed-holder-s-cron-lock-with-a-recycle.md) | sweep/autonomy | 283face2e |
 | P2 | fixed | autonomy | [A one-shot routine whose time already passed is stored and fires on the next tick](bugs/94e4036f-a-one-shot-routine-whose-time-already-passed-is.md) | sweep/autonomy | 17e0d3965 |
+| P2 | fixed | autonomy | [The browser tool cannot clear or replace text already in an input](bugs/3613e582-browser-tool-cannot-replace-prefilled-input.md) | agent/wave3-0155 | 28f2346e7 |
 | P2 | fixed | autonomy | [Cancelled edit starts a replacement language server](bugs/37059128-cancelled-edit-starts-a-replacement-language-ser.md) | reliability-audit | 547dd03d7 |
 | P2 | fixed | autonomy | [Commander-reported plan step shown as StarNet recorded](bugs/024e4e15-commander-reported-plan-step-shown-as-starnet-re.md) | sweep/autonomy | e0b979995 |
+| P2 | fixed | autonomy | [A delegated hand-off does not deliver the files the next agent needs](bugs/38d62089-delegated-handoff-does-not-deliver-files.md) | agent/talk-wins-1130 | 41ad12ba3 |
 | P2 | fixed | autonomy | [Deliverable naming instruction conflicts with explicit stop limits](bugs/5a35bcfe-deliverable-note-overrides-stop.md) | report-0110-0908 | 72a8a3043c263cd53ed353daed2042e256c8e236 |
 | P2 | fixed | autonomy | [Line failure sentences lose the configured agent name](bugs/5b5da1f6-line-failure-sentences-lose-the-configured-agent.md) | agent/batch3-runtime-fixtures-1103 | fb33da958e1b8998a661e793d8a5f0a0aa44129a |
 | P2 | fixed | autonomy | [Loop pause and resume discard refused control responses](bugs/32fd08b2-loop-pause-and-resume-discard-refused-control-re.md) | agent/seam-audit-0912-b | b5c5cba75 |
@@ -414,19 +493,25 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | autonomy | [Paused routines falsely keep an idle desktop armed](bugs/ce430c35-paused-routines-falsely-keep-an-idle-desktop-arm.md) | release-0112-finalprep-0911 | b87bdf26099327e91eae85f9c5b1933ea5dbbe56 |
 | P2 | fixed | autonomy | [routine.create's default `arm:true` bypasses the documented single resume seam and clears the durable cron E-STOP — the workshop auto-arm path at index.js:8214](bugs/300b34ab-routine-create-s-default-arm.md) | sweep/autonomy | 6afeb9ee |
 | P2 | fixed | autonomy | [Routine schedule preview races newer input and stalls after failures](bugs/eba7e8aa-routine-schedule-preview-races-newer-input-and-s.md) | agent/system-polish-0920 | 4a2028759 |
+| P2 | fixed | autonomy | [A routine that reads from a deleted routine cannot be edited, and its replacement is refused](bugs/7515706e-routine-stale-upstream-cannot-be-cleared.md) | agent/wave3-0155 | 122f415ee |
+| P2 | fixed | autonomy | [A scheduled watch cannot read station tasks, status, routines or sessions that the same agent reads in chat](bugs/31e025f5-scheduled-watch-cannot-read-station-data.md) | agent/wave3-0155 | b4348831e |
 | P2 | fixed | autonomy | [The every-other-week routine refusal never fires because its regex carries backspace bytes](bugs/46602571-the-every-other-week-routine-refusal-never-fires.md) | sweep/providers | 163c2d772 |
 | P2 | fixed | autonomy | [The night-shift panel shows a next-job clock that a spent leash or a held gate will not honor](bugs/72fef60f-the-night-shift-panel-shows-a-next-job-clock-tha.md) | sweep/autonomy | c6ebbb0ce |
 | P2 | fixed | autonomy | [Unique line names block multi-inbox and repeated template builds](bugs/58136a6a-unique-line-names-block-multi-inbox-and-repeated.md) | agent/session-handoff-1011 | 07b522235232032e2b85a4cf201937fc85ebf1f0 |
+| P2 | fixed | autonomy | [Windows keyboard typing by the computer-control tool fails with "SendInput failed"](bugs/1ffb8d63-windows-native-typing-sendinput-failed.md) | op10-register | 2af334106 |
 | P2 | fixed | channels | [A steered Telegram reply arrives with the raw '[steering] <note>' echo and both the pre- and post-steer answers glued into one message](bugs/e903a199-a-steered-telegram-reply-arrives-with-the-raw-st.md) | sweep/channels | faccfbbdd |
 | P2 | fixed | channels | [Answering one prompt clears other parallel approvals](bugs/47c3a845-answering-one-clarification-clears-other-paralle.md) | agent/ux-triage-1011 | ced84e2f04e4a94a77f04cac97f7f469d4f4c336 |
 | P2 | fixed | channels | [channel.send tells the chat a missing or refused file 'is saved in the workspace on the station'](bugs/c0beb187-channel-send-tells-the-chat-a-missing-or-refused.md) | sweep/channels | 00bc7ba60 |
 | P2 | fixed | channels | [Channel status and model commands report stale or absent target configuration](bugs/accba7ff-channel-status-and-model-commands-report-stale-o.md) | agent/channel-hub-factory-1103 | 308de39fe7a0939c54b6571ddab4e97c95fa7cb4 |
 | P2 | fixed | channels | [Channel /tools hides the Full Power objects a paired owner's DM run gets on Discord, Slack, Matrix, Signal and the dev route](bugs/12864fae-channel-tools-hides-the-full-power-objects-a-pai.md) | authority-census-1030 | 0e47b8f52 |
 | P2 | fixed | channels | [COMMS report lists lose plus and tab-separated markers](bugs/3ad3e2b8-comms-report-lists-lose-plus-and-tab-separated-m.md) | agent/release-0112-audit-0910 | cb6c30b4d |
+| P2 | fixed | channels | [A connector's SIGN IN shows nothing when the vendor refuses app registration (Fiverr)](bugs/6954f55f-connector-sign-in-silent-on-refused-registration.md) | agent/wave3-0155 | c919bd282 |
 | P2 | fixed | channels | [Dense service cards squeeze technical prose into tiny columns](bugs/734b469e-dense-service-cards-squeeze-technical-prose-into.md) | agent/ui-density-audit | 221775a85 |
 | P2 | fixed | channels | [Desktop slash aliases and client-only commands typed on Telegram (/routines, /reset, /version, /q) fall through to a paid model run](bugs/6cd531b1-desktop-slash-aliases-and-client-only-commands-t.md) | sweep/channels | d3eda4f3b |
 | P2 | fixed | channels | [E-STOP silences the channel reply path via the supersede flag, so a deliberately stopped run is indistinguishable from a crashed bot on the phone](bugs/600f4982-e-stop-silences-the-channel-reply-path-via-the-s.md) | sweep/channels | 96fe108d |
 | P2 | fixed | channels | [Every channel run without a configured system prompt reaches the provider with the persona replaced by the literal text '() => p'](bugs/446602ab-every-channel-run-without-a-configured-system-pr.md) | sweep/channels | 9e15c999e |
+| P2 | fixed | channels | [Writing a workflow file through the GitHub connector returns 403, and three refusals mark GitHub unreachable](bugs/3d2299b2-github-workflow-write-403-marks-unreachable.md) | agent/wave3-0155 | 7ff77fa24 |
+| P2 | fixed | channels | [A live reply shows on only one device when a phone and the PC have the same conversation open](bugs/59c79314-live-reply-shows-on-one-paired-device-only.md) | agent/wave3-0155 | 9688f251e |
 | P2 | fixed | channels | [/routine add typed on Telegram creates a station-only routine: its results never come back to the chat that created it](bugs/3b958e41-routine-add-typed-on-telegram-creates-a-station.md) | sweep/channels | 61aadf2ab |
 | P2 | fixed | channels | [Station button redesign escaped the bottom navigation](bugs/d28ba8f4-station-button-redesign-escaped-the-bottom-navig.md) | agent/comms-controls-0906 | e4e4512b198279e35cdd9f2cc2be9d786b02e87f |
 | P2 | fixed | channels | [/usage on an unsettled ledger answers '…See SETTINGS › SPENDING LIMITS..' with a doubled period, on Telegram and in COMMS](bugs/67ba42c6-usage-on-an-unsettled-ledger-answers-see-setting.md) | sweep/channels | cc57c42b6 |
@@ -443,12 +528,14 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | onboarding | [Intake interview asks scene-register questions and glues each lead-in to its question](bugs/77350944-intake-interview-asks-scene-register-questions-a.md) | sweep/onboarding | 8130d66ee |
 | P2 | fixed | onboarding | [Onboarding sign-in codes have dark text on dark backgrounds](bugs/c9929ae3-onboarding-sign-in-codes-have-dark-text-on-dark.md) | agent/onboarding-test-0919 | 51dcb517d2ed6935bca7ed924d8ca6c095a17913 |
 | P2 | fixed | onboarding | [Text typed at an awakening read gate or mid-question is silently discarded](bugs/bc709e71-text-typed-at-an-awakening-read-gate-or-mid-ques.md) | sweep/onboarding | 773e82859 |
+| P2 | fixed | onboarding | [Setup resets at Wake with a "ByteString" error when the pasted key holds a typographic character](bugs/8fd78290-wake-bytestring-error-on-typographic-key.md) | agent/wave3-0155 | 135d5ffbd |
 | P2 | fixed | onboarding | [WAKE key-check failure claims a previous key on a fresh install and shows raw outage jargon](bugs/5d19823c-wake-key-check-failure-claims-a-previous-key-on.md) | sweep/onboarding | 2ad0d1c9a |
 | P2 | fixed | providers | [A run cancelled mid-stream is recorded as a known zero-dollar run instead of spend unknown](bugs/80de2a75-a-run-cancelled-mid-stream-is-recorded-as-a-know.md) | sweep/autonomy | bd501893e |
 | P2 | fixed | providers | [A run's ledger row cannot be matched to the provider's charge because no generation id is kept](bugs/6e32cb6c-a-run-s-ledger-row-cannot-be-matched-to-the-prov.md) | sweep/providers | 50147a05376c7c317b18741f3c2765bc3577a5ba |
 | P2 | fixed | providers | [A sign-in token-endpoint 429 tells a subscription user their account is out of credit](bugs/7631293b-a-sign-in-token-endpoint-429-tells-a-subscriptio.md) | sweep/providers | 8650b980a |
 | P2 | fixed | providers | [An OpenRouter in-band error loses its status and the upstream's words, so an in-band 401 is retried for about 100 seconds](bugs/cf675264-an-openrouter-in-band-error-loses-its-status-and.md) | sweep/providers | c486a4f0a |
 | P2 | fixed | providers | [An OpenRouter key credit limit or an upstream region refusal reads as a rejected API key](bugs/7d396570-an-openrouter-key-credit-limit-or-an-upstream-re.md) | sweep/providers | 613beeac9 |
+| P2 | fixed | providers | [Anthropic key check answers HTTP 404 when ANTHROPIC_BASE_URL is set the SDK way (no /v1)](bugs/78f366cb-anthropic-base-url-without-v1-answers-404.md) | op10-register | bea0c0f2b |
 | P2 | fixed | providers | [Background provider updates erase settings save receipts](bugs/dbca103d-background-provider-updates-erase-settings-save.md) | spend-governor-1103 | 67d74dffe |
 | P2 | fixed | providers | [BYOK image recovery omits the supported OpenRouter key option](bugs/3a2837bd-byok-image-recovery-only-offers-paid-link.md) | audit-0112-0910 | d503f00c5 |
 | P2 | fixed | providers | [ChatGPT plan-allowance copy hardcodes a weekly reset and never shows the provider's reset time](bugs/06331054-chatgpt-plan-allowance-copy-hardcodes-a-weekly-r.md) | sweep/providers | 0c22f4fb0 |
@@ -464,6 +551,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | providers | [Retry status labels a refused or unresolvable provider connection as a timeout](bugs/8873fd77-retry-status-labels-a-refused-or-unresolvable-pr.md) | sweep/onboarding | d37ae7493 |
 | P2 | fixed | providers | [Run metadata invalidates reusable prompt cache and unused fallback authentication delays primary requests](bugs/c9201c15-run-metadata-invalidates-reusable-prompt-cache-a.md) | latency-audit-0913 | 9b2ce2d35804623e97fa0a081cc11ffddd33d534 |
 | P2 | fixed | providers | [Secondary console layouts lose provider text and dropdown affordances at enlarged scale](bugs/6c91f5d9-secondary-console-layouts-lose-provider-text-and.md) | agent/interface-finish-0913 | 0054a3d7a |
+| P2 | fixed | providers | [A one-word request to a small local Ollama model sends about 31K tokens and spills to the CPU](bugs/0da38671-small-ollama-model-gets-31k-token-request.md) | agent/wave3-0155 | ef3dc3c53 |
 | P2 | fixed | providers | [The browser per-minute rate-limit veto lost rpm and tpm to collapsed backspace bytes](bugs/a1ce5839-the-browser-per-minute-rate-limit-veto-lost-rpm.md) | sweep/providers | 163c2d772 |
 | P2 | fixed | providers | [The index.js summarize closure captures the pre-failover provider/model — after a credential rotation or provider fallback, two failed summaries flip compaction](bugs/cb8dc6c3-the-index-js-summarize-closure-captures-the-pre.md) | sweep/providers | fdbb12a2 |
 | P2 | fixed | providers | [The ledger's `unmetered` flag is a stamped verdict with zero readers — every ledger USD aggregate (/api/budget, day/global caps) counts subscription dollars tha](bugs/4007eb1f-the-ledger-s-unmetered-flag-is-a-stamped-verdict.md) | sweep/providers | fdbb12a2 |
@@ -489,6 +577,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | release | [T5 stamps publicDistributionReady on an updater .sig that signs different bytes, because T5.2 only text-compares it to latest.json](bugs/6c707133-t5-stamps-publicdistributionready-on-an-updater.md) | sweep/release | d2960405c |
 | P2 | fixed | release | [The glossary shows the Windows data path with a BEL byte instead of a backslash](bugs/9515a903-the-glossary-shows-the-windows-data-path-with-a.md) | sweep/providers | 163c2d772 |
 | P2 | fixed | release | [Update canary uses obsolete saves and snapshots the startup WebView](bugs/050da842-update-canary-uses-obsolete-saves-and-snapshots.md) | agent/release-0112-audit-0910 | bed625bdd |
+| P2 | fixed | release | [Windows: the open-folder control opens the default folder when the file path has spaces](bugs/93838692-windows-reveal-opens-wrong-folder-for-spaces.md) | agent/wave3-0155 | f4eac56db |
 | P2 | fixed | safecell | [A mid-run "Full access" click writes a per-agent '*' wildcard with no readout and no revoke anywhere, and the same wildcard is read by that agent's UNATTENDED r](bugs/13646d93-a-mid-run-full-access-click-writes-a-per-agent-w.md) | sweep/safecell | 226cec3c |
 | P2 | fixed | safecell | [A session answer on a folder-trust card is told it was applied while the folder access is denied](bugs/b09282dd-a-session-answer-on-a-folder-trust-card-is-told.md) | sweep/safecell | f4827da6e |
 | P2 | fixed | safecell | [Browser upload resolves wrong project file and claims success without selection proof](bugs/d9a3499f-browser-upload-resolves-wrong-project-file-and-c.md) | ux-triage-1011 | 61117661631fb4e2be6450d100354f8a4cb05c72 |
@@ -520,6 +609,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | sessions | [Kept style masks a later real rejection after unkeep](bugs/db8f361d-kept-style-masks-a-later-real-rejection-after-un.md) | agent/provider-triage-1011 | 2ce225f88 |
 | P2 | fixed | sessions | [Late deliverable preview replaces the current file selection](bugs/b1da69a1-late-deliverable-preview-replaces-the-current-fi.md) | agent/system-polish-0920 | 4a2028759 |
 | P2 | fixed | sessions | [Line intake receipts are missing from existing admission owners](bugs/d6a753b4-line-intake-receipts-are-missing-from-existing-a.md) | line-intake-next-1103 | 11e714352 |
+| P2 | fixed | sessions | [The documented offline backup cannot capture a packaged Windows station whose connector store is encrypted](bugs/820b4058-offline-backup-cannot-capture-encrypted-store.md) | op10-register | c0becdd99 |
 | P2 | fixed | sessions | [Outbox run review can display another run answer](bugs/ecb3df69-outbox-run-review-can-display-another-run-answer.md) | agent/seam-audit-0912-b | b5c5cba75 |
 | P2 | fixed | sessions | [Phone conversation and previews expose internal worker repair dialogue](bugs/958a8796-phone-dispatch-repair-history.md) | thread-ux-review-1011 | 18c1ec59f094775ada818175d927e9c4ffc845d8 |
 | P2 | fixed | sessions | [Reloading the newer window boots the stale window's cached station and calls it this window's work](bugs/27bae3d6-reloading-the-newer-window-boots-the-stale-windo.md) | sweep/sessions | 923f03a98 |
@@ -562,6 +652,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | world | [Battle pass shows last-known points and streak as live while the sidecar is offline](bugs/092cd3a4-battle-pass-shows-last-known-points-and-streak-a.md) | sweep/battlepass | c1b4a6f59 |
 | P2 | fixed | world | [Centered room lighting leaves sides dark and creates hotspots](bugs/741832d8-centered-room-lighting-leaves-sides-dark-and-cre.md) | agent/room-lighting-strip | 5f40c3e60 |
 | P2 | fixed | world | [Chat numbered lists have excessive vertical spacing](bugs/a9862eb0-chat-numbered-lists-have-excessive-vertical-spac.md) | agent/chat-spacing-0922 | 6fa1477db |
+| P2 | fixed | world | [The COMMS transcript snaps away from where the reader left it when a run ends](bugs/0f544d0b-comms-transcript-snaps-when-a-run-ends.md) | op10-register | 5309ef46a |
 | P2 | fixed | world | [Crew keeps working while awaiting approval](bugs/3c77e050-crew-keeps-working-while-awaiting-approval.md) | doorway-occlusion-0910 | 35d255dbd |
 | P2 | fixed | world | [CRT curve displaces agent hover and click targets away from center](bugs/26433ecb-crt-curve-displaces-agent-hover-and-click-target.md) | agent/curve-pointer-0912 | f8b60bef0 |
 | P2 | fixed | world | [Custom phosphor theme desaturates approved room lighting](bugs/850fdcfa-custom-phosphor-theme-desaturates-approved-room.md) | agent/room-lighting-strip | ba3e66447 |
@@ -572,6 +663,7 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 | P2 | fixed | world | [Finished sorter starters leave valid jobs without an OUTBOX](bugs/e5d8daf5-finished-sorter-starters-leave-valid-jobs-withou.md) | conveyor-caps-1012 | 9ac0faeec |
 | P2 | fixed | world | [Glass panel height resets after closing and reopening](bugs/12203375-glass-panel-height-resets-on-reopen.md) | audit-0112-0910 | 871561348 |
 | P2 | fixed | world | [Joined branch product crates ship before the barrier releases](bugs/4ba4989f-joined-branch-product-crates-ship-before-the-bar.md) | conveyor-caps-1012 | f88c461fb |
+| P2 | fixed | world | [Linux v0.14.2: the station view shows RENDER FAULT and never draws (TypeError in bakeHullExtrusion)](bugs/b1cf5cd6-linux-station-render-fault-in-hull-bake.md) | op10-register | fd2f2c0c4 |
 | P2 | fixed | world | [Local model silence loses its specific recovery guidance](bugs/814b4035-local-model-silence-loses-its-specific-recovery.md) | agent/batch3-runtime-fixtures-1103 | fb33da958e1b8998a661e793d8a5f0a0aa44129a |
 | P2 | fixed | world | [Local settings save failure still permits saved confirmation](bugs/476c4f01-local-settings-save-failure-still-permits-saved.md) | agent/seam-audit-0912-b | b5c5cba75 |
 | P2 | fixed | world | [`open()` has no `if (chanES) return` guard, so a re-entry (DATA › IMPORT → reentry → enterGame → resumeBridge) inside an SSE retry backoff leaves two live Event](bugs/d459160f-open.md) | sweep/world | f4d03511 |
@@ -606,14 +698,14 @@ User/owner reports: **124** · source fixed: **104** · installer verified: **6*
 
 | Surface | Open |
 | --- | --- |
-| channels | 1 |
-| autonomy | 5 |
-| providers | 7 |
-| safecell | 3 |
-| sessions | 1 |
+| channels | 3 |
+| autonomy | 10 |
+| providers | 13 |
+| safecell | 5 |
+| sessions | 5 |
 | skills | 0 |
-| onboarding | 3 |
-| world | 1 |
+| onboarding | 5 |
+| world | 3 |
 | voice | 2 |
-| release | 8 |
+| release | 11 |
 
