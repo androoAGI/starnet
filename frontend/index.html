@@ -17,6 +17,8 @@
      superset of what Google served. Preloaded so the face is in flight before first paint. -->
 <link rel="preload" href="assets/fonts/vt323.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/sprites/approved_android/rot_south.png" as="image" fetchpriority="high">
+<!-- the boot veil's mark: a CSS mask image is a CORS-mode fetch, so the preload says crossorigin to be the same request -->
+<link rel="preload" href="assets/brand/starnet-wordmark.svg" as="image" type="image/svg+xml" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/comms.css">
@@ -81,9 +83,12 @@
      returning Commander never flashes the CREATE console on the way to their station (the old bug: #screen-connect
      carried the static .active). Truthful telemetry: it asserts nothing about state — just "connecting". -->
 <section id="screen-boot" class="screen active" aria-label="StarNet booting" aria-hidden="true">
+  <!-- The real mark (starnet-wordmark.svg, the master logo's own traced forms) masked in the theme ink, a hairline
+       activity sweep (asserts motion, never a percentage), and the one status line app.js bootVeilLine() rewrites. -->
   <div class="boot-veil">
-    <div class="boot-mark">◆ STARNET</div>
-    <div class="boot-line">establishing local uplink<span class="boot-dots"></span></div>
+    <div class="boot-mark" role="img" aria-label="STARNET"></div>
+    <div class="boot-bar"></div>
+    <div class="boot-line">establishing local uplink</div>
   </div>
 </section>
 

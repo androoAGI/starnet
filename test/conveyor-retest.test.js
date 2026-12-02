@@ -90,7 +90,7 @@ A.ok(/function start\(\) \{[\s\S]{0,420}lineStatsSoon\(\);/.test(world), 'the fl
   A.ok(/autoscroll\(\); sayCovered\(\); return;/.test(sc) && /autoscroll\(\);\s*sayCovered\(\);\s*\}$/.test(sc.trimEnd()), '…on a repeat click and on a fresh card');
   A.ok(!/Dialogue\.close\(\)/.test(sc) && !/finishPick/.test(sc), '…and it never closes or answers that question itself');
   A.ok(!/the sample is riding|sample delivered|the sample rode/.test(sc), 'no "sample" left around RUN ONE REAL JOB');
-  A.ok(/'⌛ the job is riding the line…'/.test(sc) && /'✔ job delivered — ' \+ who \+ ' finished the last step'/.test(sc), 'the card says job, and who finished the last step');
+  A.ok(/'◇ the job is riding the line…'/.test(sc) && /'✔ job delivered — ' \+ who \+ ' finished the last step'/.test(sc), 'the card says job, and who finished the last step');
   A.ok(/App\.agents\(\) \|\| \[\]\)\.find\(a => a && a\.id === whoId\)/.test(sc), '…by NAME (the seeded hero\'s id is literally "agent")');
   A.ok(/'③ RUNNING — THE JOB IS RIDING THE LINE…'/.test(build) && /'✓ DELIVERED — SEND ANOTHER'/.test(build), 'the FINISH card says job too (SEND ANOTHER, org P17), and ✓ DELIVERED like WORKFLOWS so it stays one line (org D4)');
   A.ok(build.includes(".replace('SEND ANOTHER', '<span class=\"fl-again\">SEND ANOTHER</span>')") && /\.refit-finline \.fl-step \.fl-again \{[^}]*color: var\(--ph\)/.test(read('frontend/css/refit.css')), 'SEND ANOTHER keeps a key\'s amber beside the green ✓ DELIVERED (org D8 polish)');

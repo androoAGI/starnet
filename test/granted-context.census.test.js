@@ -157,6 +157,7 @@ const GATES = {
   'taskBriefContext': /if \(isTask && o\.taskKey && !o\.toolsOptional && !grantedRun\) \{/,
   'taskIntentNote': /if \(isTask && o\.taskKey && !o\.toolsOptional && !grantedRun\) \{/,
   'taskContextBlock': [/\} else if \(isTask && !grantedRun\) \{[\s\S]{0,400}taskContextBlock = commanderEvidenceContext\(system \|\| ''\);/, /getTaskContext: \(\) => \{\n\s*if \(grantedRun\) return '';/],
+  'handedFilesBlock': /const handedFilesBlock = grantedRun \? '' : \(\(\) => \{ const t = HandoffDelivery\.note\(handedDelivery\);/,
   'delegatedBlock': /const delegatedBlock = \(!grantedRun && typeof o\.delegatedContext === 'string' && o\.delegatedContext\.trim\(\)\) \? /,
   'recall.text': /if \(!internal && !grantedRun\) try \{\s*\/\/[^\n]*\n\s*const stored = notebookStore\.get\('notebook:' \+ agentId\);/,
   'convo': /if \(!o\.recovery && !o\.groupTools && !internal && !grantedRun && o\.resumeSeed !== false && streamId/,

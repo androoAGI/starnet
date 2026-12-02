@@ -1230,7 +1230,8 @@
         const target = m.agent;
         // Persist the rebind. Only confirm the switch if the write actually succeeded (truthful telemetry).
         let saved = false;
-        try { if (typeof store.saveChatRecord === 'function') { store.saveChatRecord(chatId, Object.assign({ agentId: String(target.agentId), channel: channel }, intakeReceiptFor ? { intakeBinding: null } : null)); saved = true; } } catch (_) { saved = false; }
+        // talkedTo: the owner's explicit choice, which a work line's INBOX never overrides (see AN EXPLICIT /talk IS ADDRESSED WORK)
+        try { if (typeof store.saveChatRecord === 'function') { store.saveChatRecord(chatId, Object.assign({ agentId: String(target.agentId), talkedTo: String(target.agentId), channel: channel }, intakeReceiptFor ? { intakeBinding: null } : null)); saved = true; } } catch (_) { saved = false; }
         if (!saved) { await deliver(chatId, '⚠ Could not persist the switch to "' + (target.name || target.agentId) + '" — this chat is still talking to the previous agent.', '', 'command'); return; }
         const nm = target.name && target.name !== target.agentId ? (target.name + ' (' + target.agentId + ')') : target.agentId;
         await deliver(chatId, 'Now talking to ' + nm + ' — model: ' + (target.model || 'not set') + '.', '', 'command');
@@ -1717,8 +1718,8 @@
 
       // Phase B routing: the placed floor (a posted RoutingPlan) decides WHICH agent runs. resolveAgent
       // returns the bay-bound agentId, or null -> fall through to today's resolution so real work NEVER stalls.
-      // Resolution order: floor plan > this chat's explicit /talk binding > the connect-time configured agentId >
-      // the per-chat tg_<chatId> fallback (an unbound chat still just works).
+      // Resolution order: an explicit /talk (talkedTo, below) > floor plan > this chat's saved binding > the connect-time
+      // configured agentId > the per-chat tg_<chatId> fallback (an unbound chat still just works).
       const tag = getTag ? getTag(msg.text) : undefined;
       /* resolveAgent may answer a bare agentId (every pre-dock seam) or { agentId, dockId } (router.resolveDock —
          multi-bay agents, 2026-09-22): the DOCK the floor routed the work to is the one whose brief, room and line
@@ -1731,6 +1732,21 @@
           await holdRouting(chatId, boundAgentId || undefined, intake, e, answers);
           return;
         }
+      }
+      /* AN EXPLICIT /talk IS ADDRESSED WORK (GitHub #197, 2026-12-01, Andrew's yes): the 07-05 ruling sends addressed work to its
+         addressee, but the floor only knew addressees that own a dock, so a chat the owner pointed at an off-floor agent (a lead
+         running its crew from COMMS) fell through to the line's INBOX and every "approve job-X" became a NEW job. /talk now saves
+         `talkedTo`; while it still names this chat's bound agent (any other rebind turns it off) and that agent is still on the
+         roster, the floor's answer for another agent is set aside. A binding the hub saved by itself carries no mark, so a chat that
+         never typed /talk keeps riding the line's INBOX exactly as before. An addressee WITH a dock is unchanged: the floor already
+         answers its entry dock. */
+      const talkedTo = (boundRec && boundAgentId && String(boundRec.talkedTo || '') === boundAgentId && (() => {
+        try { const r = rosterFn ? rosterFn() : null; return !Array.isArray(r) || r.some(a => a && String(a.agentId) === boundAgentId); }
+        catch (_) { return false; }
+      })()) ? boundAgentId : null;
+      if (talkedTo && routedRaw) {
+        const to = typeof routedRaw === 'object' ? routedRaw.agentId : routedRaw;
+        if (String(to || '') !== talkedTo) routedRaw = null;
       }
       const routed = (routedRaw && typeof routedRaw === 'object') ? routedRaw.agentId : routedRaw;
       const routedDock = (routedRaw && typeof routedRaw === 'object' && routedRaw.dockId != null && AID_RE.test(String(routedRaw.dockId))) ? String(routedRaw.dockId) : null;

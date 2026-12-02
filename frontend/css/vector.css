@@ -961,7 +961,7 @@ html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-vis
   background:
     linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
     linear-gradient(90deg, rgba(var(--ph-rgb), .1), rgba(var(--ph-rgb), .02) 70%, transparent) !important;
-  outline: 1px dashed var(--vx-line); outline-offset: -3px;
+  outline: 1px solid var(--vx-line); outline-offset: -3px;
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) b { color: var(--vx-node) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .8) !important; }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) small { color: color-mix(in srgb, var(--ph) 75%, transparent) !important; text-shadow: none !important; }
@@ -1910,6 +1910,22 @@ html body.vx:not(.hud-mode) #screen-game :is(.crew-resizer, .col-resizer) {
     linear-gradient(90deg, rgba(var(--ph-rgb), 0) 0, rgba(var(--ph-rgb), .4) 30%, color-mix(in srgb, var(--vx-core) 45%, #fff) 50%, rgba(var(--ph-rgb), .4) 70%, rgba(var(--ph-rgb), 0)) center / 4px 100% no-repeat,
     linear-gradient(90deg, #050608, #2a3038 18%, #0b0e11 50%, #2a3038 82%, #050608) center / 9px 100% no-repeat;
   filter: drop-shadow(0 0 4px rgba(var(--ph-rgb), .35)) brightness(calc(1 - var(--vx-dim, 0) * .7));
+}
+/* the CREW / SESSIONS seam's grip (Andrew 11-30: "meant for the older version of starnet, and it doesnt really fit"): the
+   2px phosphor bar of app.css sat 4px BELOW the seam, on the SESSIONS | PROJECTS seat's chrome rim. It is now a short run of
+   the same conduit the column seams are made of (dark tube, lit core, specular line, chrome rim), lying across the gap
+   between the last crew card and the seat. Still invisible until hovered or dragged; only the drawing changed */
+html body.vx:not(.hud-mode) #screen-game .row-resizer::after {
+  top: -4px; width: 64px; height: 5px; margin-left: -32px; border-radius: 999px;
+  background:
+    linear-gradient(180deg, transparent 1px, rgba(255, 255, 255, .45) 1.5px, transparent 2.5px),
+    linear-gradient(90deg, rgba(var(--ph-rgb), 0) 0, rgba(var(--ph-rgb), .8) 20%, color-mix(in srgb, var(--vx-core) 55%, #fff) 50%, rgba(var(--ph-rgb), .8) 80%, rgba(var(--ph-rgb), 0)) center / 100% 2px no-repeat,
+    linear-gradient(180deg, #050608, #2a3038 22%, #0b0e11 55%, #2a3038 82%, #050608);
+  box-shadow: 0 0 0 1px #050608, 0 0 0 2px rgba(201, 208, 216, .55);
+}
+html body.vx:not(.hud-mode) #screen-game .row-resizer:hover::after,
+html body.vx.row-resizing:not(.hud-mode) #screen-game .row-resizer::after {
+  box-shadow: 0 0 0 1px #050608, 0 0 0 2px rgba(201, 208, 216, .55), 0 0 7px 1px rgba(var(--ph-rgb), .45);
 }
 /* the command line: the prompt mark sits on the text's line */
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline { align-items: center; min-height: 0; }
@@ -3290,7 +3306,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-boot .boot-veil {
   animation: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 8px), linear-gradient(180deg, #010203 0, #05070a 100%);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-boot .boot-mark { color: var(--vx-node); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-boot :is(.boot-mark, .boot-bar) { color: var(--vx-node); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-splash :is(#sp-stars, .sp-nebula) { clip-path: inset(10px round 16px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-splash #sp-stars { background: linear-gradient(180deg, #010203 0, #05070a 100%); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-splash :is(.sp-floor, .cc-bracket) { display: none; }
@@ -4586,6 +4602,137 @@ html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back { backgrou
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
 
 /* ============================================================
+   37 · THE PIECES THE SWEEP MISSED — 2026-11-17. Four pieces a script hangs on the page got past section 36's sweep (it never
+   read frontend/app/windows/, it needed the literal `document.body`, and it counted any rule that mentioned a name): the GitHub
+   sign-in code, the boot failure screen, the glossary bubble away from the dock, and the widget carried between the rails, with
+   the widget readings on the rails, which no rule named either. Section 36's recipe: one bay shell, keys are caps on a chrome
+   seat, fields are wells, a reading sits in the rails' LCD well. Paint and size only: words, states, controls and places stay
+   the modules' own.
+   ============================================================ */
+
+/* --- THE GITHUB SIGN-IN CODE (CONNECT › ABILITIES › GitHub › SIGN IN WITH GITHUB): the module paints its dialog inline (a brown
+   card, a gold hairline, a 100vmax shadow for its dim), so the shell's paints out-rank an inline style, as the save banners' do.
+   The dim stays: it rides last in the shadow list --- */
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code {
+  border: 0 !important; border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
+    linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
+  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7), 0 0 0 100vmax rgba(0, 0, 0, .6) !important;
+  color: var(--text) !important;
+}
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code strong { color: var(--vx-core); letter-spacing: 2.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
+/* the code to copy: a lit readout in a recessed well, in the station's own face (it was the browser's monospace) */
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code code {
+  padding: 1px 10px 2px; border-radius: 7px;
+  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+  color: var(--vx-core); font-family: inherit; letter-spacing: 3px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+/* COPY CODE stands alone beside it: a cap in its own chrome ring. OPEN GITHUB and CANCEL are caps on one seat */
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code [data-device-copy] {
+  min-height: 30px; margin-left: 8px; padding: 0 14px; border: 0; border-radius: 8px;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
+  color: var(--vx-core); font-size: 15px; letter-spacing: 1.8px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .mc-acts { gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow); }
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .mc-acts .bb {
+  flex: 1 1 auto; min-height: 34px; padding: 0 18px; border: 0; border-radius: 8px;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); font-size: 16px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .bb:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); }
+
+/* --- THE BOOT FAILURE SCREEN (bootguard.js, shown only when a module the station needs did not load): the card is a bay with its
+   head on the chrome lip, what failed is a tile lit in the warning colour, the report a recessed well, COPY DIAGNOSTICS and
+   RELOAD caps on one chrome seat, RELOAD the lit cap (it was the big key). The dim behind it is the module's own, set inline so
+   it survives app.css failing --- */
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-card {
+  padding: 0 22px 18px; border-color: transparent; border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px) border-box,
+    linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) border-box;
+  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-head {
+  box-sizing: border-box; width: calc(100% + 44px); margin: 0 -22px; padding: 14px 22px 16px; vertical-align: top;
+  border-radius: 15px 15px 0 0;
+  background: linear-gradient(180deg, #05070a 0, #0d1116 100%);
+  box-shadow: inset 0 -3px 0 var(--vx-veilc), inset 0 -1px 0 #2a3037, inset 0 -2px 0 #eef2f6, inset 0 -3px 0 #c4ccd5, inset 0 -4px 0 #000;
+  color: var(--vx-core); letter-spacing: 3px; text-shadow: 0 0 8px rgba(var(--ph-rgb), .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-lead { margin-top: 14px; }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-list {
+  padding: 10px 14px 10px 32px; border: 0; border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 40%),
+    linear-gradient(180deg, color-mix(in srgb, var(--warn) 24%, transparent), color-mix(in srgb, var(--warn) 8%, transparent)),
+    rgba(0, 3, 1, .5);
+  box-shadow: inset 3px 0 0 var(--warn), inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .66);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-pre {
+  padding: 9px 12px; border: 0; border-radius: 9px;
+  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+  color: rgba(var(--ph-rgb), .82); font-size: 15px;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions { gap: 4px; margin-top: 14px; padding: 4px; border-radius: 12px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow); }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions :is(.bgf-copy, .bgf-reload) {
+  flex: 1 1 auto; min-height: 38px; padding: 0 18px; border: 0; border-radius: 8px;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); font-size: 17px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-copy:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-copy:disabled { opacity: 1; color: rgba(var(--ph-rgb), .36); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-reload { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-reload:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-on-raw); }
+
+/* --- THE GLOSSARY BUBBLE AWAY FROM THE DOCK (hint.js: RECRUIT's "session", SETTINGS' DAILY LIMIT …): the readout card it already
+   is on the dock and the station's tooltip is (section 10); only its dock form was ever named --- */
+html body.vx:not(.hud-mode):not(.vx-b) > .hint-bubble:not(.dock-tip) {
+  border-radius: 0; border: 1px solid var(--vx-line); color: var(--vx-core);
+  background: linear-gradient(var(--vx-node), var(--vx-node)) 0 0 / 4px 4px no-repeat, var(--vx-black);
+  box-shadow: inset 0 0 0 2px #000, inset 0 0 0 3px var(--vx-hair), 0 0 10px rgba(var(--ph-rgb), .3), 0 6px 18px rgba(0, 0, 0, .7);
+  text-shadow: none;
+}
+
+/* --- THE WIDGETS: a reading on a rail sits in the same recessed LCD well as the rails' other readouts (the status block, the CTX
+   bay); the one carried between the rails is that well lifted out of the chrome, a phosphor ring round it while it is held. An
+   agent-fed reading keeps its gold edge; the remove key is the round chrome knob (still red on hover: it removes); the open
+   arrow a small cap --- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg,
+html body.vx:not(.hud-mode):not(.vx-b) > .wg-drag {
+  padding: 3px 12px; border-color: transparent; border-radius: 12px;
+  background:
+    radial-gradient(ellipse 120% 70% at 30% 0%, rgba(255, 255, 255, .08), transparent 60%) border-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--ph) 14%, #020504), color-mix(in srgb, var(--ph) 5%, #010302) 60%, color-mix(in srgb, var(--ph) 12%, #020504)) border-box;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(var(--ph-rgb), .45), inset 0 0 14px rgba(var(--ph-rgb), .18),
+    var(--vx-lip2), 0 0 0 2px #0a0c0f, 0 1px 0 2px rgba(255, 255, 255, .45);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg:hover {
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(var(--ph-rgb), .8), inset 0 0 16px rgba(var(--ph-rgb), .28),
+    var(--vx-lip2), 0 0 0 2px #0a0c0f, 0 1px 0 2px rgba(255, 255, 255, .45), 0 0 12px rgba(var(--ph-rgb), .35);
+}
+html body.vx:not(.hud-mode):not(.vx-b) > .wg-drag {
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(var(--ph-rgb), .45), inset 0 0 14px rgba(var(--ph-rgb), .18),
+    0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 0 0 4px rgba(var(--ph-rgb), .6), 0 12px 28px 4px rgba(0, 0, 0, .8);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg.wg-fed,
+html body.vx:not(.hud-mode):not(.vx-b) > .wg-drag.wg-fed { border-left-color: rgba(var(--gold-rgb, 255, 211, 74), .55); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg.wg-fed:hover { border-left-color: var(--gold); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-x {
+  top: -7px; right: -7px; width: 18px; height: 18px; padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--vx-knob); color: var(--vx-ink); font-size: 10px; line-height: 1; text-shadow: none;
+  box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-x:is(:hover, :focus-visible) { outline: 0; background: var(--vx-knob-hot); color: var(--bad); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-open {
+  min-width: 22px; height: 22px; padding: 0 5px; border: 0; border-radius: 6px;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-open:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+
+/* ============================================================
    39 · THE RETURN — Andrew 2026-11-22, on the RESUME screen: "starnet needs a UI update for this resume screen and anywhere
    else that hasnt been updated". Section 13 dressed the full screens on the first day of VECTOR and nothing after it came
    back: they kept the old CRT in VECTOR paint — an inverted title slab, a gold inset banner, dim paragraphs, bevelled keys
@@ -4690,3 +4837,92 @@ html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #scr
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) .btn-xl:is(:hover, :focus-visible):not(:disabled) {
   background: var(--vx-cap-on-raw); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink);
 }
+
+/* ============================================================
+   40 · THE FLUSH — Andrew 2026-11-30: "old UI keeps surfacing ... make the UI fully updated everywhere. No more missing spots."
+   A sweep of every window, tab, fold, menu, pop-up, full screen and HUD view asked the browser, for each painted piece, which
+   sheet wins its fill, edge and shadow. These are the pieces an older sheet still painted and no rule here named. Section 36's
+   recipe: a tile or bay shell, keys are caps on a chrome seat, fields are wells, a close key is the round knob. Paint and size
+   only: words, states, controls and places stay the modules' own.
+   ============================================================ */
+
+/* --- ADD PROJECT FOLDER (the PROJECTS rail, + key): it was the old CRT card: a gold rail on a brown wash, a black gradient
+   field, three 11px outlined keys. Now a tile on the playlist LCD: the path in a well, BROWSE / DISCOVER / ADD caps on one
+   seat with ADD the lit cap, cancel the round knob, what DISCOVER found a list of slots --- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add {
+  gap: 8px; margin: 4px 4px 8px; padding: 9px 9px 10px; border: 0; border-radius: 10px;
+  background: var(--vx-tile); box-shadow: var(--vx-tile-shadow);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-lbl {
+  opacity: 1; font-size: 15px; letter-spacing: 2.4px; color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input {
+  height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+  color: var(--vx-core); font-size: 16px; letter-spacing: .6px;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input:focus { box-shadow: var(--vx-well-shadow), 0 0 0 1px rgba(var(--ph-rgb), .55); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row {
+  gap: 4px; padding: 4px; border-radius: 11px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button {
+  flex: 1 1 auto; min-height: 30px; padding: 0 8px; border: 0; border-radius: 7px;
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  color: var(--vx-core); font-size: 15px; letter-spacing: 1.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-add-cancel {
+  flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+  color: var(--vx-ink); font-size: 14px; line-height: 1; text-shadow: none;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-add-cancel:is(:hover, :focus-visible) { outline: 0; background: var(--vx-knob-hot); color: var(--bad); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-discover-results {
+  gap: 3px; padding: 5px; border: 0; border-radius: 8px; background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-discover-pick {
+  padding: 6px 9px; border: 0; border-radius: 6px; background: var(--vx-slot); box-shadow: none; color: var(--text); font-size: 15px;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add button.proj-discover-pick:is(:hover, :focus-visible) { outline: 0; background: var(--vx-slot-hot); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-discover-pick :is(span, em) { font-size: 14px; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-hint { font-size: 15px; line-height: 1.3; color: var(--text); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-hint.err { color: var(--warn); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:disabled { opacity: .5; cursor: default; }
+
+/* --- TWO FOLDS THE BROWSER STILL MARKED (QUEST LOG › TROPHIES "Station setup done", and the first screen's advanced options):
+   section 32's fold mark, a drawn chevron that turns when the fold opens. No triangle painted by the browser --- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done > summary,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced > summary { list-style: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done > summary::-webkit-details-marker,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced > summary::-webkit-details-marker { display: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done > summary::before,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced > summary::before {
+  content: ''; display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 10px 3px 3px; vertical-align: middle;
+  border: 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .q-setup-done[open] > summary::before,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .ov-advanced[open] > summary::before { transform: rotate(45deg); }
+
+/* --- THE BATTLE PASS (QUEST LOG › PASS; Andrew 2026-11-30: "update everything that is a previous UI generation"): it typed its
+   chrome in ASCII (a boxed tier, [###...] bars, dashed rules, a flame of brackets). quests.css now draws each part; here the
+   tier badge and the tier tiles are wells, and a meter is a well with a lit fill. States keep their colours: gold = where you
+   are or what you can claim, the hue = done --- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp :is(.bp-tier, .bp-box, .bp-meter) { border-color: transparent; background: var(--vx-well); box-shadow: var(--vx-well-shadow); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp .bp-done .bp-box { box-shadow: var(--vx-well-shadow), 0 0 0 1px rgba(var(--ph-rgb), .55); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp :is(.bp-now, .bp-claimable) .bp-box { box-shadow: var(--vx-well-shadow), 0 0 0 1px var(--gold); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp .bp-meter > i { background: linear-gradient(90deg, var(--ph), var(--vx-core)); box-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .bp .bp-chal.done .bp-meter > i { background: var(--gold); box-shadow: 0 0 6px rgba(var(--gold-rgb), .6); }
+
+/* --- THE WORKFLOW PANEL'S TWO FOLDS (BUILD MODE: "Run by" on a step, "Optional limits · LINE BUDGET"): the same drawn chevron --- */
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary { list-style: none; }
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary::-webkit-details-marker { display: none; }
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary::before {
+  content: ''; display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 10px 3px 3px; vertical-align: middle;
+  border: 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced)[open] > summary::before { transform: rotate(45deg); }

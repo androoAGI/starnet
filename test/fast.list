@@ -546,6 +546,7 @@ test/run-journal.loop.test.js
 test/longhaul-retention.test.js
 test/autonomy-ledger.test.js
 test/artifacts.test.js
+test/artifacts-produced.test.js
 test/deliverable-store.test.js
 test/idempotency-ledger.test.js
 test/idempotency-continuation-scope.test.js
@@ -901,6 +902,7 @@ test/modelpicker.test.js
 test/model-provider-reconcile.test.js
 test/managed-model-93.test.js
 test/onboarding-openrouter-pick.test.js
+test/starnet-tier-picks.test.js
 test/modelpicker-credits-door.test.js
 test/batch-models.test.js
 test/model-catalog-truth.test.js
@@ -1308,6 +1310,7 @@ test/line-runner-owned-admission.test.js
 test/line-jobs.invariant.test.js
 test/line-job-cron-durability.test.js
 test/line-handoff-files.test.js
+test/handoff-delivery.test.js
 test/line-stops.invariant.test.js
 test/cross-surface-continuity.test.js
 test/channels.first-message-stream.test.js
@@ -1388,6 +1391,7 @@ test/widgetfeed.test.js
 test/terminal-resize.test.js
 test/glass-interactions.test.js
 test/vector-identity.test.js
+test/ui-old-look.test.js
 test/backdrop-preview.test.js
 test/backdrop-bake.test.js
 test/spacebg-void-strings.test.js
@@ -1476,6 +1480,7 @@ test/line-hold.matrix.test.js
 test/line-hold.persistence.test.js
 test/line-hold.resume.test.js
 test/line-hold.decision.test.js
+test/work-decide.test.js
 test/line-hold.authority.test.js
 test/line-hold.split.test.js
 test/line-hold.ui.test.js

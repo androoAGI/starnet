@@ -729,6 +729,10 @@
         // stored text was scrubbed above, before the park and before the clamp below cuts it (see resultScrubFor)
         const visible = full !== raw && typeof full === 'string' ? intrinsicReceipt(raw, full.length, fullBytes, parked, shaped ? out.fullContentElided : 0) : raw;
         const done = okResult(visible, shaped ? out.summary : undefined, shaped ? out.control : undefined, parked, shaped ? out.images : undefined, typeof full === 'string' ? full.length : null, fullBytes, shaped ? out.mutationReceipt : null, hostCap);
+        /* WHAT THE TOOL MADE (crew hand-off lane, 2026-11-30): a tool that saved a file outside fs.* / image_generate (a screenshot, a PDF,
+           a download, a voice clip, a render) names it as produced: [{ kind:'file'|'image', path:<absolute> }], so the run's artifact
+           ledger (artifacts.js) carries it and a hand-off delivers it. Host-named only: a tool's own return, never model text. */
+        if (shaped && Array.isArray(out.produced) && out.produced.length) done.produced = out.produced.slice(0, 16);
         /* A TOOL'S OWN FAILURE VERDICT (typed-outcomes, 2026-10-29). A run() that RETURNS { content, isError: true } — or ok: false,
            or status: 'error' — failed. Wrapping it as ok:true dropped the flag, so its refusal read as a success on every surface
            that keys on the result (the tool row, agent.tool_result, the run's toolsOk proof count, the loop guard, an editor's

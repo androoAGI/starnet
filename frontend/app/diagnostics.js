@@ -332,12 +332,12 @@
         pre.setAttribute('tabindex', '0');
         block.appendChild(pre);
         const bar = document.createElement('div'); bar.className = 'diag-block-bar';
-        const again = document.createElement('button'); again.type = 'button'; again.className = 'bb sm'; again.textContent = '📋 copy again';
+        const again = document.createElement('button'); again.type = 'button'; again.className = 'bb sm'; again.textContent = 'copy again';
         again.addEventListener('click', () => {
           const t = pre.textContent || '';
           copyToClipboard(t).then(ok => {
             again.textContent = ok ? '✓ copied' : 'select the text above to copy';
-            if (ok) setTimeout(() => { try { again.textContent = '📋 copy again'; } catch (_) {} }, 2000);
+            if (ok) setTimeout(() => { try { again.textContent = 'copy again'; } catch (_) {} }, 2000);
           });
         });
         bar.appendChild(again);

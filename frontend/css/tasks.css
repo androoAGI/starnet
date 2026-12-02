@@ -29,7 +29,7 @@
 .tasks-win .kb-more summary:hover { color: var(--ph-bright); }
 .tasks-win .kb-acts .kb-meta-keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
 .tasks-win .kb-acts .kb-meta-keys button { min-width: 0; padding: 7px 9px; }
-.tasks-win .kb-empty-col .empty-state { min-height: 0; padding: 20px 12px; margin: 0; border: 1px dashed rgba(var(--ph-rgb),.2); border-radius: 10px; background: rgba(0,0,0,.08); box-shadow: none; gap: 10px; }
+.tasks-win .kb-empty-col .empty-state { min-height: 0; padding: 20px 12px; margin: 0; border: 1px solid rgba(var(--ph-rgb),.2); border-radius: 10px; background: rgba(0,0,0,.08); box-shadow: none; gap: 10px; }
 .tasks-win .kb-empty-col .es-glyph { display: none; }
 .tasks-win .kb-empty-col .empty-state b { font-size: 15px; letter-spacing: .4px; }
 .tasks-win .kb-empty-col .empty-state > span { font-size: 14px; line-height: 1.4; }

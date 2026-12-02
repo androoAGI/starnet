@@ -68,6 +68,9 @@
     }
     return into;
   }
+  /* does this box paint a surface of its own: a fill (colour or image) or a shadow? Read off the style already in hand. */
+  const clearPaint = v => !v || v === 'none' || v === 'transparent' || /,\s*0\)$/.test(v);
+  const paintsBox = cs => !clearPaint(cs.backgroundImage) || !clearPaint(cs.backgroundColor) || !clearPaint(cs.boxShadow);
   /* read every candidate's size, THEN mark the ones under the floor (all reads before any write, so a batch costs one
      style recalculation however many elements it holds) */
   function measure(els, w, later) {
@@ -84,8 +87,11 @@
       if (!el.hasAttribute(CAPS) && cs.textTransform === 'uppercase' && Math.max(size, floor) <= floor + 0.5) {
         caps.push([el, KEYISH.test(el.tagName) || el.getAttribute('role') === 'button' || KEY_CLASS.test(String(el.className || '')) ? 'key' : 'label']);
       }
-      // a text its own box cuts with "…" fades instead: a line clamp that is in force, or a one-line ellipsis
-      if (!el.hasAttribute(CUT)) {
+      // a text its own box cuts with "…" fades instead: a line clamp that is in force, or a one-line ellipsis.
+      // NEVER a box that paints itself (a key, a tab, a chip, a lit row: a fill or a shadow): the fade is a mask over the
+      // WHOLE box, so it erased the right end of the paint with the text. Andrew 11-30, on the QUEST LOG tab bar: "clearly
+      // distorted" (each cap smeared out at its right end the moment its box overflowed by a fraction of a pixel).
+      if (!el.hasAttribute(CUT) && !paintsBox(cs)) {
         // (Chrome now computes a clamped -webkit-box as flow-root, so the clamp itself, on a clipping box, is the test)
         const lines = parseInt(cs.webkitLineClamp, 10);
         if (lines > 0 && /hidden|clip/.test(cs.overflowY)) cut.push([el, 'clamp', lines]);
