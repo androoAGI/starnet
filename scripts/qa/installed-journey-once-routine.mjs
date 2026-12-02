@@ -103,7 +103,7 @@ function settingsOf(job) {
 }
 export { settingsOf };
 
-/** The verdict. obs = { injection, screen, expectedRunAt, restarted, readback:{ ui, api, disk }, identity } */
+/** The verdict. obs = { injection, screen, expectedRunAt, restarted, readback:{ ui, api, disk }, identity, driverError } */
 export function judge(obs, input = INPUT) {
   const checks = {};
   const add = (name, pass, detail) => { checks[name] = { pass: !!pass, detail: detail || '' }; };
@@ -142,13 +142,62 @@ export function judge(obs, input = INPUT) {
   add('settings.as-requested', wants.length === 0, wants.length ? 'differs: ' + wants.join(' | ') : 'task, ONCE, run time, agent, line and enabled all match on disk and in the api');
 
   if (obs.identity && obs.identity.required) {
-    add('identity.installer-hash', obs.identity.installerHashOk === true, obs.identity.installerHashDetail || '');
-    add('identity.installer-signature', obs.identity.signatureOk === true, obs.identity.signatureDetail || '');
-    add('identity.running-build', obs.identity.buildOk === true, obs.identity.buildDetail || '');
+    const id = obs.identity;
+    add('identity.installer-hash', id.installerHashOk === true, id.installerHashDetail || '');
+    // A signature or a build identity that could not be READ says nothing about the build: the run is INVALID with the
+    // read named. Only a signature that WAS read and is not Valid (NotSigned, HashMismatch, ...) fails the build
+    // (run 46947247717: the read returned nothing and was counted as a failed signature).
+    add('input.installer-signature-read', id.signatureRead === true, id.signatureRead === true ? 'the Authenticode signature was read' : 'the Authenticode signature could not be read: ' + (id.signatureDetail || 'no detail'));
+    if (id.signatureRead === true) add('identity.installer-signature', id.signatureOk === true, id.signatureDetail || '');
+    add('input.running-build-read', id.buildRead === true, id.buildRead === true ? 'the running build reported its source' : 'the running build did not report its source: ' + (id.buildDetail || 'no detail'));
+    if (id.buildRead === true) add('identity.running-build', id.buildOk === true, id.buildDetail || '');
+    for (const k of ['input.installer-signature-read', 'input.running-build-read']) if (!checks[k].pass) invalid.push(k);
   }
+  // the driver stopped part-way: whatever was read so far, the journey did not finish, so nothing is concluded
+  add('input.driver-completed', !obs.driverError, obs.driverError ? 'the driver stopped: ' + String(obs.driverError).split('\n')[0].slice(0, 300) : 'the driver ran every step');
+  if (obs.driverError) invalid.push('input.driver-completed');
   const failed = Object.keys(checks).filter((k) => !checks[k].pass);
   const verdict = invalid.length ? 'INVALID' : failed.length ? 'FAIL' : 'PASS';
   return { verdict, failed, checks, counts: { ui: uiRows.length, api: apiJobs.length, disk: diskJobs.length }, settings: { disk: d, api: a, uiRow: uiRows[0] || null } };
+}
+
+/* HELPER POWERSHELL. Run 46947247717: the workflow step is PowerShell 7, and a Windows PowerShell started by node inside
+   it inherits that step's PSModulePath. Windows PowerShell takes a module from the first folder on that path that has
+   one, so Get-AuthenticodeSignature resolved to a Microsoft.PowerShell.Security it could not load, wrote an error and the
+   script went on with an empty value: exit 0, status "". So every helper here (1) starts without PSModulePath, letting
+   that PowerShell build its own default, (2) stops on the first error, and (3) is checked by exit code AND by output. */
+export function powerShellEnv(env, extra) {
+  const out = {};
+  for (const [k, v] of Object.entries(env || {})) if (k.toLowerCase() !== 'psmodulepath') out[k] = v;
+  return Object.assign(out, extra || {});
+}
+export function runPowerShell(script, extra, { exe = 'powershell.exe', env = process.env, timeout = 600000 } = {}) {
+  const r = spawnSync(exe, ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference='Stop'; " + script], { env: powerShellEnv(env, extra), encoding: 'utf8', timeout, windowsHide: true });
+  if (r.status !== 0) throw new Error('PowerShell helper failed (' + exe + ', exit ' + r.status + '): ' + (String(r.stderr || '').trim().replace(/\s+/g, ' ').slice(0, 400) || (r.error && r.error.message) || 'no error text'));
+  return String(r.stdout || '').trim();
+}
+// the module is imported from this PowerShell's own home by full path, so no module path decides which copy answers
+export const SIGNATURE_PS = "$ErrorActionPreference='Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath $env:P_FILE; if($null -eq $s){throw 'Get-AuthenticodeSignature returned nothing'}; $c=$s.SignerCertificate; $signer=''; $thumb=''; if($c){$signer=[string]$c.Subject; $thumb=[string]$c.Thumbprint}; @{status=[string]$s.Status;statusMessage=[string]$s.StatusMessage;signer=$signer;thumbprint=$thumb;engine=$PSVersionTable.PSVersion.ToString();module=[string](Get-Module Microsoft.PowerShell.Security).Path}|ConvertTo-Json -Compress";
+/** Read a file's Authenticode signature. { read:true, exe, status, statusMessage, signer, thumbprint, engine, module, attempts }
+ *  when a PowerShell answered with a status; { read:false, attempts:[{ exe, exit, error }] } when none could. Windows
+ *  PowerShell first, then PowerShell 7 when it is installed: two independent readers, so one broken host is not the end. */
+export function readAuthenticode(file, { engines = ['powershell.exe', 'pwsh'], env = process.env, spawn = spawnSync } = {}) {
+  const attempts = [];
+  for (const exe of engines) {
+    const r = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', SIGNATURE_PS], { env: powerShellEnv(env, { P_FILE: file }), encoding: 'utf8', timeout: 180000, windowsHide: true });
+    const out = String(r.stdout || '').trim().replace(/^\uFEFF/, '');
+    let doc = null; try { doc = JSON.parse(out); } catch { /* not json */ }
+    if (r.status === 0 && doc && typeof doc.status === 'string' && doc.status) return Object.assign({ read: true, exe }, doc, { attempts });
+    attempts.push({ exe, exit: r.status == null ? null : r.status, error: (String(r.stderr || '').trim().replace(/\s+/g, ' ').slice(0, 400) || (r.error && r.error.message) || (out ? 'unexpected output: ' + out.slice(0, 200) : 'no output')) });
+  }
+  return { read: false, attempts };
+}
+
+/** A process exit code a helper printed. Read as text: an empty or odd answer is an error, never a 0. */
+export function parseExitCode(text, what = 'the process') {
+  const t = String(text == null ? '' : text).trim();
+  if (!/^-?\d+$/.test(t)) throw new Error('the exit code of ' + what + ' could not be read (the helper answered "' + t.slice(0, 80) + '")');
+  return Number(t);
 }
 
 export function parseArgs(argv) {
@@ -397,13 +446,14 @@ async function main() {
   } finally {
     try { if (app) await app.finish(cdp); } catch (e) { receipt.cleanupError = String(e && e.message || e); }
   }
+  obs.driverError = receipt.error || null;
   const verdict = judge(obs, INPUT);
   receipt.generatedAt = new Date().toISOString();
   receipt.observed = Object.assign({}, receipt.observed, { injection: obs.injection, screen: obs.screen || null, recovery: obs.recovery || null, beforeClose: obs.beforeClose || null, close: obs.close || null,
     counts: verdict.counts, settings: verdict.settings, readback: { ui: obs.readback.ui || null, api: obs.readback.api ? Object.assign({}, obs.readback.api, { jobs: (obs.readback.api.jobs || []).map(settingsOf) }) : null,
       disk: obs.readback.disk ? { file: obs.readback.disk.file, readable: obs.readback.disk.readable, error: obs.readback.disk.error || null, sha256: obs.readback.disk.sha256 || null, envelopeVersion: obs.readback.disk.version == null ? null : obs.readback.disk.version, jobs: (obs.readback.disk.jobs || []).map(settingsOf) } : null } });
   receipt.checks = verdict.checks; receipt.failed = verdict.failed;
-  receipt.verdict = receipt.error && verdict.verdict === 'PASS' ? 'INVALID' : verdict.verdict;
+  receipt.verdict = verdict.verdict;
   const file = path.join(outDir, 'installed-journey-receipt.json');
   fs.writeFileSync(file, JSON.stringify(receipt, null, 2) + '\n');
   console.log('[journey] receipt -> ' + file);
@@ -499,20 +549,28 @@ async function installedApp({ a, CDP, evalJS, receipt, act, outDir, obs }) {
   if (!fs.existsSync(installer)) throw new Error('installer not found: ' + installer);
   const cdpPort = Number(a['cdp-port'] || 9333);
   const appDataDir = path.join(process.env.APPDATA || '', APP_IDENTIFIER);
-  const ps = (script, extra) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: Object.assign({}, process.env, extra || {}), encoding: 'utf8', timeout: 600000 }).trim();
+  // Everything this driver starts (its helpers, the lifecycle drivers' PowerShell, the installed app) inherits this
+  // process's environment. The step's PowerShell 7 module path is not what a user's app starts with, and it breaks
+  // Windows PowerShell's own modules, so it is dropped here once; the value that was inherited is kept in the receipt.
+  const inheritedModulePath = Object.entries(process.env).filter(([k]) => k.toLowerCase() === 'psmodulepath').map(([, v]) => v).join(';') || null;
+  for (const k of Object.keys(process.env)) if (k.toLowerCase() === 'psmodulepath') delete process.env[k];
+  const ps = (script, extra) => runPowerShell(script, extra);
 
   /* the installer: identity first, then the silent install */
   const expectSha = String(a['expect-installer-sha256'] || '').toLowerCase();
-  const sig = JSON.parse(ps("$s=Get-AuthenticodeSignature -LiteralPath $env:P_FILE; @{status=[string]$s.Status;signer=[string]$s.SignerCertificate.Subject;thumbprint=[string]$s.SignerCertificate.Thumbprint}|ConvertTo-Json -Compress", { P_FILE: installer }));
+  const sig = readAuthenticode(installer);
   const inst = receipt.installer = { name: path.basename(installer), sha256: sha256File(installer), bytes: fs.statSync(installer).size, authenticode: sig, expectedSha256: expectSha || null,
     source: a['installer-source'] || null, tag: a.tag || null, buildRunId: a['build-run-id'] || null };
   obs.identity.installerHashOk = expectSha ? inst.sha256 === expectSha : true;
   obs.identity.installerHashDetail = expectSha ? (inst.sha256 === expectSha ? 'the installer is the expected ' + expectSha : 'installer sha256 ' + inst.sha256 + ' is not the expected ' + expectSha) : 'no expected hash was given; the installer hashed to ' + inst.sha256;
-  obs.identity.signatureOk = sig.status === 'Valid';
-  obs.identity.signatureDetail = 'Authenticode signature is ' + sig.status + (sig.signer ? ' (' + sig.signer + ')' : '');
-  act('record the installer', 'file hash + Get-AuthenticodeSignature', { name: inst.name, sha256: inst.sha256, bytes: inst.bytes, authenticode: sig.status });
+  obs.identity.signatureRead = sig.read === true;
+  obs.identity.signatureOk = sig.read === true && sig.status === 'Valid';
+  obs.identity.signatureDetail = sig.read === true
+    ? 'Authenticode signature is ' + sig.status + (sig.signer ? ' (' + sig.signer + ')' : '') + ', read by ' + sig.exe + ' ' + sig.engine
+    : sig.attempts.map((t) => t.exe + ' (exit ' + t.exit + '): ' + t.error).join(' || ');
+  act('record the installer', 'file hash + Get-AuthenticodeSignature (module imported from the reader\'s own home, no inherited module path)', { name: inst.name, sha256: inst.sha256, bytes: inst.bytes, authenticode: sig.read === true ? sig.status : 'NOT READ', readBy: sig.read === true ? sig.exe + ' ' + sig.engine : null });
   const preExisting = fs.existsSync(appDataDir);
-  const code = Number(ps("$p=Start-Process -FilePath $env:P_FILE -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait; $p.ExitCode", { P_FILE: installer }));
+  const code = parseExitCode(ps("$p=Start-Process -FilePath $env:P_FILE -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait; [string]$p.ExitCode", { P_FILE: installer }), 'the installer');
   if (code !== 0) throw new Error('the installer exited ' + code);
   await sleep(5000);   // NSIS /S may return before a post-install launch settles
   let exe = path.join(process.env.LOCALAPPDATA || '', 'StarNet', L.SHELL_EXE);
@@ -524,7 +582,8 @@ async function installedApp({ a, CDP, evalJS, receipt, act, outDir, obs }) {
   const autoLaunched = procs();
   if (autoLaunched.shell.length || autoLaunched.sidecar.length) drivers.kill([...autoLaunched.shell, ...autoLaunched.sidecar].map((p) => p.pid));   // started without the debugging port
   receipt.installer.install = { silent: true, exitCode: code, installDir, exe, exeSha256: sha256File(exe), exeVersion: drivers.exeVersion(exe), profileExistedBeforeInstall: preExisting, endedPostInstallLaunch: autoLaunched.shell.map((p) => p.pid) };
-  receipt.fixture = { machine: 'a fresh GitHub-hosted Windows VM: no earlier StarNet, a new user profile', appData: appDataDir, cdpPort };
+  receipt.fixture = { machine: 'a fresh GitHub-hosted Windows VM: no earlier StarNet, a new user profile', appData: appDataDir, cdpPort,
+    environment: { psModulePathInherited: inheritedModulePath, note: 'PSModulePath was removed from the driver\'s environment before anything was started, so the helpers and the installed app do not run on the workflow step\'s PowerShell 7 module path.' } };
   act('install silently (/S, default per-user path)', 'Start-Process -Wait', receipt.installer.install);
 
   process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=' + cdpPort;
@@ -561,12 +620,14 @@ async function installedApp({ a, CDP, evalJS, receipt, act, outDir, obs }) {
     storeFile: () => path.join(appDataDir, 'workspaces', STORE_FILE),
     async start() {
       live = await launch({ crew: 0 });
-      const info = await evalJS(live.cdp, "__TAURI__.core.invoke('starnet_build_info')");
+      let info = null, infoError = null;
+      try { info = await evalJS(live.cdp, "__TAURI__.core.invoke('starnet_build_info')"); } catch (e) { infoError = String(e && e.message || e); }
       const expectSource = String(a['expect-source-sha'] || '').toLowerCase();
       receipt.build = { kind: 'installed desktop build', sourceSha: info && info.sha || null, sourceShaFrom: 'starnet_build_info, reported by the running installed binary', version: info && info.version || null, dirty: info ? info.dirty : null, expectedSourceSha: expectSource || null, pageUrl: live.cdp.pageUrl };
       const shaOk = !expectSource || (info && String(info.sha || '').toLowerCase() === expectSource);
+      obs.identity.buildRead = !!(info && info.sha);
       obs.identity.buildOk = !!(info && info.sha && !info.dirty && shaOk);
-      obs.identity.buildDetail = 'the running build reports ' + (info && info.sha) + (info && info.dirty ? ' (dirty)' : '') + (expectSource ? (shaOk ? ', the expected source' : ', expected ' + expectSource) : ', no expected source was given');
+      obs.identity.buildDetail = infoError ? 'starnet_build_info failed: ' + infoError : 'the running build reports ' + (info && info.sha) + (info && info.dirty ? ' (dirty)' : '') + (expectSource ? (shaOk ? ', the expected source' : ', expected ' + expectSource) : ', no expected source was given');
       act('first launch of the installed app (WebView2 debugging port ' + cdpPort + ')', 'the installed exe, started as a user would', { pid: live.pid, build: info, where: await evalJS(live.cdp, WHERE_AM_I) });
       /* a synthetic station: no account, no real provider. The route scripts/qa/public-upgrade-continuity.mjs uses. */
       await evalJS(live.cdp, "Harness.setKey('invalid-op10-fixture-' + crypto.randomUUID(),'openrouter')");

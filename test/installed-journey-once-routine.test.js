@@ -9,6 +9,12 @@
      - INVALID, never PASS or FAIL, when the input was not delivered: the reply was not dropped, the station had not
        saved before the loss, or the app was not restarted
      - an installed run also fails on a wrong installer hash, an invalid installer signature or a wrong / dirty running build
+     - a signature or a build identity that could not be READ is INVALID with the read named, never a FAIL of the build
+       (run 46947247717: Windows PowerShell could not load its Security module under the step's PowerShell 7 module
+       path, the read came back empty with exit 0 and was counted as a failed signature); a driver that stopped
+       part-way is INVALID too
+     - the signature read does not depend on the module path it inherits, stops on an error, and falls back to a
+       second PowerShell; an empty answer is never a status, and an empty installer exit code is never a 0
      - the recovery rule follows the screen: retry only when the screen said to check AUTOMATION and the routine is
        not listed there
      - the workflow wiring: the journey job is opt-in, runs the driver in installed mode on its own VM, keeps tokens
@@ -122,12 +128,125 @@ const { spawnSync } = require('child_process');
 
   // ---- installed identity
   {
-    const id = { required: true, installerHashOk: true, installerHashDetail: 'ok', signatureOk: true, signatureDetail: 'ok', buildOk: true, buildDetail: 'ok' };
+    const id = { required: true, installerHashOk: true, installerHashDetail: 'ok', signatureRead: true, signatureOk: true, signatureDetail: 'ok', buildRead: true, buildOk: true, buildDetail: 'ok' };
     A.eq(M.judge(good({ identity: id })).verdict, 'PASS', 'installed run with matching installer and build passes');
     A.eq(M.judge(good({ identity: Object.assign({}, id, { installerHashOk: false }) })).failed, ['identity.installer-hash'], 'a wrong installer hash fails');
     A.eq(M.judge(good({ identity: Object.assign({}, id, { buildOk: false }) })).failed, ['identity.running-build'], 'a wrong or dirty running build fails');
     A.eq(M.judge(good({ identity: Object.assign({}, id, { signatureOk: false }) })).failed, ['identity.installer-signature'], 'an installer whose signature is not valid fails');
     A.ok(!('identity.installer-hash' in M.judge(good()).checks), 'a dry run carries no installer identity checks');
+
+    // READ versus RESULT. Not read = nothing is known about the installer: INVALID, the read named, no signature verdict.
+    const unread = M.judge(good({ identity: Object.assign({}, id, { signatureRead: false, signatureOk: false, signatureDetail: 'powershell.exe (exit 1): the module could not be loaded' }) }));
+    A.eq(unread.verdict, 'INVALID', 'a signature that could not be read is INVALID, not a FAIL of the build');
+    A.eq(unread.failed, ['input.installer-signature-read'], 'and the read is the check that says so');
+    A.ok(!('identity.installer-signature' in unread.checks), 'no signature verdict is given for a signature nobody read');
+    A.ok(/could not be read: powershell\.exe \(exit 1\): the module could not be loaded/.test(unread.checks['input.installer-signature-read'].detail), 'the reason is in the receipt');
+    // the receipt of run 46947247717, as the old driver saw it: a "status" of nothing. It must never read as a result.
+    const run2 = M.judge(good({ identity: Object.assign({}, id, { signatureRead: undefined, signatureOk: false, signatureDetail: 'Authenticode signature is ' }) }));
+    A.eq([run2.verdict, run2.failed], ['INVALID', ['input.installer-signature-read']], 'an identity with no read recorded is INVALID');
+    // read, and genuinely bad: that IS the build failing
+    for (const status of ['NotSigned', 'HashMismatch', 'NotTrusted', 'UnknownError']) {
+      const bad = M.judge(good({ identity: Object.assign({}, id, { signatureRead: true, signatureOk: false, signatureDetail: 'Authenticode signature is ' + status }) }));
+      A.eq([bad.verdict, bad.failed], ['FAIL', ['identity.installer-signature']], 'a signature read as ' + status + ' is a FAIL');
+    }
+    const noBuild = M.judge(good({ identity: Object.assign({}, id, { buildRead: false, buildOk: false, buildDetail: 'starnet_build_info failed: no such command' }) }));
+    A.eq([noBuild.verdict, noBuild.failed], ['INVALID', ['input.running-build-read']], 'a running build that did not report its source is INVALID');
+    A.ok(!('identity.running-build' in noBuild.checks), 'and gets no build verdict');
+    // everything else passed and only the read failed: still not a PASS
+    A.ok(unread.checks['count.disk'].pass && unread.checks['settings.as-requested'].pass && unread.verdict !== 'PASS', 'a passed journey with an unread signature is not a PASS');
+  }
+
+  // ---- a driver that stopped part-way concludes nothing
+  {
+    const stopped = M.judge(good({ driverError: 'Error: the reopened app did not reach the station floor\n    at reachFloor' }));
+    A.eq([stopped.verdict, stopped.failed], ['INVALID', ['input.driver-completed']], 'a stopped driver is INVALID even when what it read so far looks right');
+    A.ok(/the driver stopped: Error: the reopened app did not reach the station floor$/.test(stopped.checks['input.driver-completed'].detail), 'the first line of the error is the reason');
+    A.ok(M.judge(good()).checks['input.driver-completed'].pass, 'a driver that ran every step says so');
+    const stoppedEmpty = M.judge(good({ driverError: 'Error: x', readback: { ui: { present: true, rows: [] }, api: { jobs: [] }, disk: { readable: true, jobs: [] } } }));
+    A.eq(stoppedEmpty.verdict, 'INVALID', 'missing reads after a stop are not a FAIL of the build');
+  }
+
+  // ---- the signature read itself (fakes: no PowerShell needed)
+  {
+    const valid = JSON.stringify({ status: 'Valid', statusMessage: 'Signature verified.', signer: 'CN=X', thumbprint: 'AB', engine: '5.1', module: 'C:\\Windows\\x.psd1' });
+    const calls = [];
+    const fake = (answers) => (exe, args, opts) => { calls.push({ exe, args, env: opts.env }); return answers[exe]; };
+    // the environment handed to the reader never carries a module path, in any casing, and names the file
+    const r1 = M.readAuthenticode('C:\\x\\setup.exe', { env: { PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', psmodulepath: 'x', PATH: 'p' }, spawn: fake({ 'powershell.exe': { status: 0, stdout: valid, stderr: '' } }) });
+    A.eq([r1.read, r1.exe, r1.status, r1.signer, r1.attempts], [true, 'powershell.exe', 'Valid', 'CN=X', []], 'a status from the first reader is the read');
+    A.eq(Object.keys(calls[0].env).sort(), ['PATH', 'P_FILE'], 'the reader starts without any PSModulePath');
+    A.eq(calls[0].env.P_FILE, 'C:\\x\\setup.exe', 'and is told the file through its environment, never the command line');
+    A.ok(/^\$ErrorActionPreference='Stop'; Import-Module \(Join-Path \$PSHOME /.test(calls[0].args[calls[0].args.length - 1]), 'the script stops on error and imports the module from the reader\'s own home');
+    // exactly what run 46947247717 returned: exit 0, every field empty. Not a read; the next reader is asked.
+    calls.length = 0;
+    const r2 = M.readAuthenticode('f', { env: {}, spawn: fake({ 'powershell.exe': { status: 0, stdout: '{"status":"","thumbprint":"","signer":""}', stderr: "Get-AuthenticodeSignature : The 'Get-AuthenticodeSignature' command was found in the module 'Microsoft.PowerShell.Security', but the module could not be loaded." }, pwsh: { status: 0, stdout: valid, stderr: '' } }) });
+    A.eq([r2.read, r2.exe, r2.status], [true, 'pwsh', 'Valid'], 'an empty status is not a read; the second reader answers');
+    A.eq(calls.map((c) => c.exe), ['powershell.exe', 'pwsh'], 'readers are asked in order');
+    A.ok(r2.attempts.length === 1 && r2.attempts[0].exe === 'powershell.exe' && /could not be loaded/.test(r2.attempts[0].error), 'the failed attempt and its error are kept');
+    const r3 = M.readAuthenticode('f', { env: {}, spawn: fake({ 'powershell.exe': { status: 1, stdout: '', stderr: 'Import-Module : boom' }, pwsh: { status: null, stdout: '', stderr: '', error: new Error('spawn pwsh ENOENT') } }) });
+    A.eq(r3.read, false, 'no reader answered: not read');
+    A.eq(r3.attempts.map((t) => [t.exe, t.exit]), [['powershell.exe', 1], ['pwsh', null]], 'both attempts are reported');
+    A.ok(/boom/.test(r3.attempts[0].error) && /ENOENT/.test(r3.attempts[1].error), 'with their errors');
+    const r4 = M.readAuthenticode('f', { env: {}, spawn: fake({ 'powershell.exe': { status: 0, stdout: 'not json', stderr: '' }, pwsh: { status: 0, stdout: JSON.stringify({ status: 'NotSigned', signer: '', thumbprint: '' }), stderr: '' } }) });
+    A.eq([r4.read, r4.status], [true, 'NotSigned'], 'NotSigned is a read (and then a FAIL), not an unreadable signature');
+    A.eq(M.powerShellEnv({ PSMODULEPATH: 'a', PsModulePath: 'b', Keep: '1' }, { P_FILE: 'f' }), { Keep: '1', P_FILE: 'f' }, 'powerShellEnv drops the module path in any casing');
+    // a reader that printed a status but exited non-zero did not finish cleanly: not a read
+    const r5 = M.readAuthenticode('f', { env: {}, engines: ['powershell.exe'], spawn: fake({ 'powershell.exe': { status: 1, stdout: valid, stderr: 'something went wrong after' } }) });
+    A.eq([r5.read, r5.attempts.length, r5.attempts[0].exit], [false, 1, 1], 'a status from a reader that exited non-zero is not a read');
+    // an exit code is text until it is proven a number
+    A.eq([M.parseExitCode('0'), M.parseExitCode(' 1223\r\n'), M.parseExitCode('-1')], [0, 1223, -1], 'exit codes parse');
+    for (const bad of ['', '   ', 'True', '0x1', null, undefined]) A.throws(() => M.parseExitCode(bad, 'the installer'), 'an exit code of ' + JSON.stringify(bad) + ' is an error, never 0');
+  }
+
+  // ---- the same read, for real, where Windows PowerShell exists (never on a hosted Linux gate)
+  if (process.platform === 'win32') {
+    const os = require('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-sig-read-'));
+    try {
+      // a module folder that comes FIRST on the path and that Windows PowerShell cannot load, as PowerShell 7's own is not
+      const mods = path.join(dir, 'ps7', 'Modules'), mod = path.join(mods, 'Microsoft.PowerShell.Security');
+      fs.mkdirSync(mod, { recursive: true });
+      fs.writeFileSync(path.join(mod, 'Microsoft.PowerShell.Security.psd1'), ['@{', 'GUID="a94c8c7e-9810-47c0-b8af-65089c13a35a"', 'ModuleVersion="7.0.0.0"', 'CompatiblePSEditions = @("Core")', 'PowerShellVersion="7.0"',
+        'FunctionsToExport = @()', 'CmdletsToExport="Get-Acl", "Get-AuthenticodeSignature", "ConvertTo-SecureString"', 'AliasesToExport = @()', 'NestedModules="Microsoft.PowerShell.Security.dll"', '}'].join('\r\n'), 'ascii');
+      const poisoned = Object.assign({}, process.env);
+      for (const k of Object.keys(poisoned)) if (k.toLowerCase() === 'psmodulepath') delete poisoned[k];
+      poisoned.PSModulePath = [mods, 'C:\\Program Files\\WindowsPowerShell\\Modules', 'C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\Modules'].join(';');
+      // existence check: the poison is real. The read the driver used in run 46947247717 returns that run's empty answer.
+      const old = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$s=Get-AuthenticodeSignature -LiteralPath $env:P_FILE; @{status=[string]$s.Status;signer=[string]$s.SignerCertificate.Subject;thumbprint=[string]$s.SignerCertificate.Thumbprint}|ConvertTo-Json -Compress"], { env: Object.assign({}, poisoned, { P_FILE: process.execPath }), encoding: 'utf8' });
+      A.eq([old.status, JSON.parse(String(old.stdout).trim()).status], [0, ''], 'under a first-on-path Security module it cannot load, the old read exits 0 with an empty status (the run-2 receipt)');
+      A.ok(/found in the module\s+'Microsoft\.PowerShell\.Security', but the module could not be loaded/.test(String(old.stderr).replace(/\s+/g, ' ')), 'with the error the hosted log shows');
+      const now = M.readAuthenticode(process.execPath, { env: poisoned, engines: ['powershell.exe'] });
+      A.ok(now.read === true && typeof now.status === 'string' && now.status.length > 0, 'the driver\'s read answers with a status under the same module path (' + now.status + ')');
+      A.ok(/system32.windowspowershell.v1\.0.modules.microsoft\.powershell\.security/i.test(String(now.module)), 'and it used Windows PowerShell\'s own copy of the module');
+      const plain = path.join(dir, 'plain.txt'); fs.writeFileSync(plain, 'not a signed file');
+      const none = M.readAuthenticode(plain, { env: poisoned, engines: ['powershell.exe'] });
+      A.ok(none.read === true && none.status !== 'Valid' && none.status.length > 0, 'a file with no valid signature is READ as such (' + none.status + '), not unreadable');
+      const gone = M.readAuthenticode(path.join(dir, 'missing.exe'), { env: poisoned, engines: ['powershell.exe'] });
+      A.ok(gone.read === false && gone.attempts.length === 1 && gone.attempts[0].exit !== 0, 'a read that errors is reported as not read, with the reader\'s exit code');
+      // a helper that fails must throw, and an empty answer must never become a number
+      let threw = null; try { M.runPowerShell('Get-NoSuchCommandAtAll', {}, { env: poisoned }); } catch (e) { threw = e; }
+      A.ok(threw && /PowerShell helper failed/.test(threw.message), 'a helper whose command fails throws instead of returning nothing');
+      A.eq(M.runPowerShell("[string](1+1)", {}, { env: poisoned }), '2', 'and a helper that works returns its text');
+      // the run-2 shape: an error in the middle, a later statement that still prints. The helper must stop at the error.
+      let mid = null; try { M.runPowerShell("Get-NoSuchCommandAtAll; 'printed after the error'", {}, { env: poisoned }); } catch (e) { mid = e; }
+      A.ok(mid && /PowerShell helper failed/.test(mid.message), 'a helper stops at the first error instead of going on and printing');
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+
+  // ---- every PowerShell script the driver itself sends parses
+  {
+    const W = await import('../scripts/qa/check-workflow-pwsh.mjs');
+    const src = fs.readFileSync(path.resolve(__dirname, '..', 'scripts', 'qa', 'installed-journey-once-routine.mjs'), 'utf8');
+    const sent = [...src.matchAll(/\bps\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse('"' + m[1] + '"'));
+    A.eq(sent.length, 2, 'the driver sends two helper scripts through ps() (the silent install, the exe search)');
+    A.ok(!/Number\(ps\(/.test(src) && /parseExitCode\(ps\(/.test(src), 'the installer exit code goes through parseExitCode (an empty answer would otherwise read as 0)');
+    A.ok(!/execFileSync\('powershell/.test(src), 'no PowerShell is started outside the checked helpers');
+    const engine = W.findPowerShell();
+    if (!engine) console.log('note: no PowerShell on this machine; the driver\'s helper scripts were NOT parsed here');
+    else {
+      const res = W.parseBlocks([M.SIGNATURE_PS, ...sent.map((t) => "$ErrorActionPreference='Stop'; " + t)].map((text, i) => ({ job: 'driver', step: 'helper ' + i, line: 0, text })), engine);
+      for (const b of res.blocks) A.eq(b.errors.map((e) => e.message), [], 'parses: ' + b.text.slice(0, 60));
+    }
   }
 
   // ---- the screen's offer and the recovery rule
