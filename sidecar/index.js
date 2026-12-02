@@ -35151,8 +35151,8 @@ async function captureChatCorrection(o) {
     const words = String((o && o.input && o.input.content) || '').trim();
     if (!words || !o.streamId || !CorrectionCue.correctionIn(words) || TrustedLearning.quotedMaterial(words)) return null;
     // the work being corrected: this agent's newest finished run in this session before this one
-    const prev = runStore.list(String(o.agentId || 'agent'), { streamId: String(o.streamId), limit: 4 }).find(r => r && r.runId !== o.runId);
-    if (!prev || prev.reason !== 'done' || prev.clarifying || prev.internal || prev.ownerDirective !== true || prev.delegatedBy || prev.stepTest || prev.taintedBy) return null;
+    const prev = runStore.list(String(o.agentId || 'agent'), { streamId: String(o.streamId), limit: 4 }).filter(r => runView('feedback', r)).find(r => r && r.runId !== o.runId);
+    if (!prev || !RunOutcome.ofRow(prev).ok || prev.clarifying || prev.internal || prev.ownerDirective !== true || prev.delegatedBy || prev.stepTest || prev.taintedBy) return null;
     const endedAt = Number(prev.endedAt) || Number(prev.ts) || 0;
     const startedAt = Number(o.startedAt) || 0;
     if (!endedAt || !startedAt || endedAt > startedAt || startedAt - endedAt > CHAT_CORRECTION_WINDOW_MS) return null;
@@ -35160,9 +35160,9 @@ async function captureChatCorrection(o) {
     try { saved = saveStore.load('agent') || null; } catch (e) { failNote('feedback.chat-correction.save', e); }
     const epoch = Math.max(1, Math.floor(Number(saved && saved.agent && saved.agent.createdAt) || 1));
     const rating = growthRatings.get(prev.runId, epoch);
-    const out = await recordFeedbackMemory({ agentId: String(o.agentId || 'agent'), runId: prev.runId, verdict: rating ? rating.verdict : 'correction', words, directive: prev.deliveryPrompt || prev.title || '' });
-    console.log('[memory] chat correction run=' + o.runId + ' of=' + prev.runId + ' rated=' + (rating ? rating.verdict : 'no') + ' stored=' + !!(out && out.stored) + (out && out.reason ? ' reason=' + out.reason : ''));
-    return out;
+    const fb = await recordFeedbackMemory({ agentId: String(o.agentId || 'agent'), runId: prev.runId, verdict: rating ? rating.verdict : 'correction', words, directive: prev.deliveryPrompt || prev.title || '' });
+    console.log('[memory] chat correction run=' + o.runId + ' of=' + prev.runId + ' rated=' + (rating ? rating.verdict : 'no') + ' stored=' + !!(fb && fb.stored) + (fb && fb.reason ? ' reason=' + fb.reason : ''));
+    return fb;
   } catch (e) { failNote('feedback.chat-correction', e); return null; }
 }
 

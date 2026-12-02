@@ -22,7 +22,7 @@ const A = require('./_assert.js');
 const { sidecarSourceFiles } = require('./helpers/source.js');
 
 const IDX = 'sidecar/index.js';
-// key -> the seventeen tagged sites. `anchor` is exact source text containing the runStore call; it must hold the tag itself, unless
+// key -> the eighteen tagged sites. `anchor` is exact source text containing the runStore call; it must hold the tag itself, unless
 // `follow` is given: then the tag must appear in `follow` within 1500 characters after the anchor.
 const TAGGED = [
   { key: 'nightfocus', anchor: "runTitles = (runStore.list(null, { limit: 60 }) || []).filter(r => r && !contextpack.isInternalStream(r.streamId) && runView('nightfocus', r))" },
@@ -38,6 +38,8 @@ const TAGGED = [
   { key: 'briefing', anchor: "runs = (runStore.list(null, { limit: 500, since: Math.max(0, since - 1) }) || []).filter(r => runView('briefing', r))" },
   { key: 'rating', anchor: "const allRows = runStore.all().filter(r => runView('rating', r));" },
   { key: 'feedback', anchor: "const lead = rating ? runView('feedback', runStore.all().find(row => row && row.runId === runId)) : null;" },
+  // a typed correction (chat-corrections lane): the corrected run's request becomes the feedback record's quoted work
+  { key: 'feedback', anchor: "runStore.list(String(o.agentId || 'agent'), { streamId: String(o.streamId), limit: 4 }).filter(r => runView('feedback', r))" },
   { key: 'keepStyle', anchor: "const lead = runView('keepStyle', runStore.all().find(r => r && r.runId === runId));" },
   { key: 'runs', anchor: "const allRows = runStore.all().filter(r => runView('runs', r));" },
   { key: 'runs', anchor: "const page = runStore.list(agent === '*' ? null : agent, { limit: limit + 1, since, through: snapshotAt, beforeRunId });", follow: "page.slice(0, limit).filter(r => runView('runs', r))" },

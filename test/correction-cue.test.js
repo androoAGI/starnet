@@ -96,7 +96,8 @@ for (const t of NOT_SAVED) A.ok(!CC.correctionIn(t), 'not a correction: ' + JSON
   A.ok(/o\.input && o\.input\.content/.test(fn), 'the words are the host-captured owner input, never the transcript');
   A.ok(/runStore\.list\(String\(o\.agentId \|\| 'agent'\), \{ streamId: String\(o\.streamId\)/.test(fn), 'the corrected work is THIS agent\'s run in THIS session');
   A.ok(/r\.runId !== o\.runId/.test(fn), 'never the correcting run itself');
-  for (const guard of ["prev.reason !== 'done'", 'prev.clarifying', 'prev.internal', 'prev.ownerDirective !== true', 'prev.delegatedBy', 'prev.stepTest', 'prev.taintedBy'])
+  A.ok(/\.filter\(r => runView\('feedback', r\)\)/.test(fn), 'a deleted session\'s run is never read: its words never reach the taste block');
+  for (const guard of ['!RunOutcome.ofRow(prev).ok', 'prev.clarifying', 'prev.internal', 'prev.ownerDirective !== true', 'prev.delegatedBy', 'prev.stepTest', 'prev.taintedBy'])
     A.ok(fn.indexOf(guard) >= 0, 'the corrected work must be a finished owner task: ' + guard);
   A.ok(/startedAt - endedAt > CHAT_CORRECTION_WINDOW_MS/.test(fn) && /endedAt > startedAt/.test(fn), 'only work that ended before this turn, within the window');
   A.ok(/recordFeedbackMemory\(\{[^}]*verdict: rating \? rating\.verdict : 'correction'/.test(fn), 'the ONE feedback write path; a rated run keeps its rating, an unrated one is CORRECTED');
