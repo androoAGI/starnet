@@ -33,13 +33,17 @@ async function provider() {
     const send = delta => res.write('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n');
     const call = (name, args) => send({ tool_calls: [{ index: 0, id: name + Date.now(), type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
     const lastUser = messages.map(m => m.role).lastIndexOf('user');
-    const user = String((messages[lastUser] || {}).content || '');
+    // a message's content can arrive as parts (the cached-prefix marks), and a turn opens with its <run_context> block
+    // before the ask itself: match the ask anywhere in the turn, never at its start (the review run fell through to the
+    // lead's dispatch branch and dispatched the whole crew again on every report)
+    const textOf = c => Array.isArray(c) ? c.map(p => (p && typeof p.text === 'string') ? p.text : '').join('') : String(c || '');
+    const user = textOf((messages[lastUser] || {}).content);
     const used = messages.slice(lastUser + 1).filter(m => m.role === 'assistant').flatMap(m => m.tool_calls || []).map(t => t.function && t.function.name);
-    const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
+    const system = messages.filter(m => m.role === 'system').map(m => textOf(m.content)).join('\n');
     const crew = Array.from(system.matchAll(/^  - ([A-Za-z0-9_-]+) \(/mg)).map(m => m[1]);
     const task = TASKS.find(t => user.includes(t.prompt));
     if (!parsed.tools || !parsed.tools.length) send({ content: 'Launch prep' });   // titles + other no-tool asks
-    else if (user.startsWith('Review the background work')) {
+    else if (user.includes('Review the background work you delegated')) {
       await sleep(600);
       // ONE report for the hand-off (version B): the outcome, then one line per worker by name, then who is still working
       let brief = { workers: [], stillWorking: [] };
