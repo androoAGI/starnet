@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "458dcd567bb274cf4015a3733755d9983783b4d8",
-    "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
+    "sourceCommit": "a2f6a3b8ea1cee52c7cc484e225d12c9d0e7353d",
+    "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
         "path": "INSTALL.md",
@@ -33,8 +33,8 @@
       },
       {
         "path": "README.md",
-        "bytes": 10974,
-        "sha256": "3dfe665ce920052a6375fafade135c22dec1f770e84146ac85b8e59f791a9b2a"
+        "bytes": 10971,
+        "sha256": "6ec77cfa200c4bcebc2ae05ab8f7a59ba2655b979fc9cab16f8f86268e0bd365"
       },
       {
         "path": "RELEASE_NOTES.md",
@@ -57,86 +57,6 @@
         "sha256": "1f981a7fe9210642e22318fbf2632213a0ab51433c958ca31063bc6d429b8d41"
       },
       {
-        "path": "frontend/agent-demo/approved-sheet-effects.js",
-        "bytes": 10178,
-        "sha256": "85f2264d5e9d09a898d70bfecf07102da014b976e4f294229d59511b4bb0fafb"
-      },
-      {
-        "path": "frontend/agent-demo/authored-machine-config.js",
-        "bytes": 2206,
-        "sha256": "4de79510c4070ab9cc017855e07cb969043fec93348cf33fcddab6db3cffd281"
-      },
-      {
-        "path": "frontend/agent-demo/authored-prop-content.js",
-        "bytes": 12206,
-        "sha256": "12ad2b34e4aa25f17be4522aacc06009223baf89295116b00f1dce590dbe1c70"
-      },
-      {
-        "path": "frontend/agent-demo/authored-prop-motion.js",
-        "bytes": 10670,
-        "sha256": "bc0205d216b2a99202fc6ff8999783dd637259a8af5876ae1ea2953b332a0130"
-      },
-      {
-        "path": "frontend/agent-demo/authored-service-content.js",
-        "bytes": 13157,
-        "sha256": "d802d94301a6b93b7bfbad1a9b924c05f5058613941e10a21aef481438da3c3e"
-      },
-      {
-        "path": "frontend/agent-demo/authored-surface-mounts.js",
-        "bytes": 7602,
-        "sha256": "d2bffa57ca297d34c957e26409be43785912ef192483c2f3d8481b3bebc5ef6f"
-      },
-      {
-        "path": "frontend/agent-demo/demo.js",
-        "bytes": 14223,
-        "sha256": "c9025b4c0e43b4489145f7b602bd140a0988d0fb8f34a2d010542647ecd65df2"
-      },
-      {
-        "path": "frontend/agent-demo/industrialtextures.js",
-        "bytes": 23168,
-        "sha256": "bf244d1b9434a505e13ff0cb7c3d390e4f768fe95cf3b4b6d7e9d466ae3d7928"
-      },
-      {
-        "path": "frontend/agent-demo/projection-prop-effects.js",
-        "bytes": 41547,
-        "sha256": "1e3129b3f9f7d562a01eb72376f932b2e4a35faf07684f0220463909ec318003"
-      },
-      {
-        "path": "frontend/agent-demo/proportion-review.js",
-        "bytes": 4500,
-        "sha256": "27d85b0558d1ddd73747041023dd48176f1bd852368ca621240c99a33576b1be"
-      },
-      {
-        "path": "frontend/agent-demo/propremaster.js",
-        "bytes": 29916,
-        "sha256": "c6b8f423e293c63c9c28303397d8a48da49c5422888db17fc66c81c6aadf334b"
-      },
-      {
-        "path": "frontend/agent-demo/propsprites.js",
-        "bytes": 798281,
-        "sha256": "b7157ec6e61eaa8b528bf72c788da1e5df70543c84ab372315b718ca2646313c"
-      },
-      {
-        "path": "frontend/agent-demo/review-world.js",
-        "bytes": 743627,
-        "sha256": "a67481bc1245410d6ce43e7543757049b03468e74f8e82478ad5de688a529155"
-      },
-      {
-        "path": "frontend/agent-demo/sprites.js",
-        "bytes": 43911,
-        "sha256": "927a53fd1a7cda03b10593279325df74c5e2d2e027515f603ff4636bdbfa012b"
-      },
-      {
-        "path": "frontend/agent-demo/stationbake.js",
-        "bytes": 356760,
-        "sha256": "68fe00144be0bd5a1ec2a9db99dc8e1b51569ad2bbb3bff7484fd4244e0f9358"
-      },
-      {
-        "path": "frontend/agent-demo/worldsurface.js",
-        "bytes": 35615,
-        "sha256": "f463a5f3869e4264dff4c636d06c7c76d7ea04a8ee960cc5c08645087685f7ec"
-      },
-      {
         "path": "frontend/agent-motion-review.html",
         "bytes": 4800,
         "sha256": "9cd3d6651f6ffebc046afb46db1025891f16c4f1b3890bfe97d100cb16b5fc9b"
@@ -145,16 +65,6 @@
         "path": "frontend/agent-motion-review.js",
         "bytes": 8514,
         "sha256": "6853cf0d75a2afc0bb78d91d4426d224c8b8997cd7bbe91bd5e6cd52673eff61"
-      },
-      {
-        "path": "frontend/agent-proportion-review.html",
-        "bytes": 4278,
-        "sha256": "2c84ed00bf088a981a41f976d9bba3f23e2a644fd01f3c6854ce0961163b0c80"
-      },
-      {
-        "path": "frontend/agent-station-demo.html",
-        "bytes": 87647,
-        "sha256": "fe34fa6e5177dfedd201be7ac57865990af384151e2f215f2639c4b6141bcefe"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -238,8 +148,8 @@
       },
       {
         "path": "frontend/app/authored-surface-calibration.js",
-        "bytes": 10655,
-        "sha256": "bd2d67f4c5b8f43672cab92978000d755578388f5c4445f9c72298a6fbb61c67"
+        "bytes": 10647,
+        "sha256": "486227e16dc614edba88fe2239e7079f9267f63d61c634c703d574ca21101e6d"
       },
       {
         "path": "frontend/app/authored-surface-mounts.js",
@@ -488,8 +398,8 @@
       },
       {
         "path": "frontend/app/dossier.js",
-        "bytes": 23372,
-        "sha256": "b5429becd8e7960bfe24ec97bcf2e0ca046cae7b510e5ff96acb82588410ff79"
+        "bytes": 23404,
+        "sha256": "33ae83b3fdebfc366ac560432306e1e700ef9c570da0d517e87d881127193097"
       },
       {
         "path": "frontend/app/dossierstore.js",
@@ -818,8 +728,8 @@
       },
       {
         "path": "frontend/app/pitchstore.js",
-        "bytes": 31948,
-        "sha256": "f18cd89bfda94004abf1d9867fd62a6501de9dadf908d0505f0c3e53186f1ea6"
+        "bytes": 31964,
+        "sha256": "647462a3559c8f01350952787fdad41f806c454c87d1697b434fb4f7c5324a60"
       },
       {
         "path": "frontend/app/places.js",
@@ -1258,8 +1168,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1048684,
-        "sha256": "9a7e0a48f68d154a83301d768e91068f069cf82d13774018cfb309b46555281c"
+        "bytes": 1048700,
+        "sha256": "d789e79d667e6a9111804b004f374807228edd3e9e4618c5779e47132c2fd952"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1438,8 +1348,8 @@
       },
       {
         "path": "frontend/app/wakemind.js",
-        "bytes": 33351,
-        "sha256": "bc6e70757a2521b90a5bbbbe579f109eeebd8d4026bf7f71d72a70fe712e8c05"
+        "bytes": 33383,
+        "sha256": "e71bc8796c54a80d6b4955e5e6efb4b2ab642d110695d4f354a0e23b37f3c08c"
       },
       {
         "path": "frontend/app/warroom.js",
@@ -1993,13 +1903,13 @@
       },
       {
         "path": "frontend/prop-motion-calibration.html",
-        "bytes": 4020,
-        "sha256": "ec0386fd0cd19dcdad24627acd1b4ba9fac8bb66f3c03cd288316a0f928f8665"
+        "bytes": 4019,
+        "sha256": "71679b48dda8956c68bc076d7da3753ba1806de3f77a33b0f6698f193b5082ec"
       },
       {
         "path": "frontend/prop-parallel-review.html",
-        "bytes": 5388,
-        "sha256": "e324ce131a0ca0eedee4c798502f6845c3cfc9e7f83c8b4b3541d25e15d65ba3"
+        "bytes": 5387,
+        "sha256": "abe92d1ee2131f8ac10e774d6dfc9bc5697b5a6fe67a07ec61e1d270c667a8bd"
       },
       {
         "path": "frontend/prop-room-review.html",
@@ -2008,8 +1918,8 @@
       },
       {
         "path": "frontend/prop-scale-review.html",
-        "bytes": 5647,
-        "sha256": "7c2970bdbc3e5be537a6afc9efb1c27a5f767c4343aeb8e4506e7cc864bde7a4"
+        "bytes": 5646,
+        "sha256": "4dd596d64466a51e5e9cb6e63ff08472b994ca11e3933fc117f4c4ac55dfdaa6"
       },
       {
         "path": "frontend/prop-sharpness-audit.html",
