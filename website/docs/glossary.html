@@ -124,7 +124,7 @@
   <dt>SPLITTER</dt><dd>Fans work across its lanes. Click it and pick in the Workflow panel: COPY TO EACH (every lane gets the same job; a JOINER combines the results), SPLIT THE JOB (each lane gets only its own part; a JOINER puts them back together), or TAKE TURNS (each job goes down one lane; a MERGER passes it on).</dd>
   <dt>JOINER</dt><dd>A barrier that waits for every branch (10 minutes for a late one, adjustable), then sends one merged crate on.</dd>
   <dt>MERGER</dt><dd>A lane funnel: several belts in, one belt out, every crate rides straight through. Combines lanes, never jobs. Nothing to configure.</dd>
-  <dt>LOOP</dt><dd>The one tile that makes a cycle legal: a DONE lane and a BACK lane, up to 5 passes by default (20 max), optionally until a reviewer says APPROVED.</dd>
+  <dt>LOOP</dt><dd>The one tile that makes a cycle legal: a DONE lane and a BACK lane, up to 5 passes by default (20 max), optionally until a reviewer says APPROVED. A BLOCKED or missing verdict holds the job at its gate, with no further spend, until you press APPROVE, SEND BACK or STOP.</dd>
   <dt>LANE</dt><dd>One belt leaving a signpost&rsquo;s tile. A filter or splitter needs at least two; a joiner needs at least two coming in.</dd>
   <dt>LINES / BLUEPRINT <span class="app">CONVEYOR LINES tool, key 9</span></dt><dd>Twenty ready-made layouts &mdash; FRONT DESK, RESEARCH LINE, REVISION LOOP, SORTING OFFICE, PARALLEL CREW, THE GAUNTLET and more &mdash; dropped in one click.</dd>
   <dt>ROUTING PLAN</dt><dd>What your belts compile into: the exact plan the server executes. The box you watch and the run that happens are the same plan.</dd>
@@ -173,7 +173,7 @@
   <dt>OWNER PAIRING</dt><dd>Every channel: a one-time 10-minute code you send the bot as <code>/pair</code>, so the first stranger to message it doesn&rsquo;t own it.</dd>
   <dt>CONNECTOR / MCP</dt><dd>A way to plug in an outside service (Gmail, a calendar, a docs tool) or to let another harness drive your station. Granted explicitly, never assumed.</dd>
   <dt>SERVICE KEYS <span class="app">CONNECTED &rsaquo; API KEYS</span></dt><dd>Keys for the services your agents call &mdash; kept locally, separate from your model provider key.</dd>
-  <dt>LIVE VOICE</dt><dd>Hands-free talking to the station on a speech engine built into the app. No key, no account, your voice never leaves the machine.</dd>
+  <dt>LIVE VOICE</dt><dd>Hands-free talking to the station on a speech engine built into the app. No key, no account. Audio is transcribed on your machine, and goes to a transcription provider you hold a key for only when the local engine can&rsquo;t read it.</dd>
 </dl>
 <nav class="doc-pager" aria-label="More in Troubleshooting &amp; help"><a class="pg prev" href="shortcuts.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Keyboard shortcuts</span></a><a class="pg next" href="index.html#help"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Troubleshooting &amp; help</span></a></nav>
   </main>

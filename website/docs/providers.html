@@ -113,7 +113,7 @@ from the site can lag while the next Windows and macOS builds pass signing and n
 app and check its connection status before continuing.</p>
 
 <h2 id="model-choice-and-account-plans">Model choice and account plans</h2>
-<p>Change an individual agent&rsquo;s model in <b>CREW &rsaquo; AGENTS</b>, in its dossier.
+<p>Change an individual agent&rsquo;s model in <b>CREW &rsaquo; AGENTS &rsaquo; CONFIG</b>.
 Reasoning effort, when supported by that model, is a separate control; <b>MAX</b> is an effort
 setting, not a subscription plan. A model&rsquo;s tier badge is an editorial rating, not an account entitlement.</p>
 <p>The model picker&rsquo;s <b>STARNET SUBSCRIPTION</b> link opens the pricing page in your browser. In the
@@ -135,6 +135,7 @@ StarNet exposes it to agent runs as an environment variable and tells the agent 
 
 <h2 id="cost-honesty">Cost honesty</h2>
 <p>SETTINGS &rsaquo; SPENDING LIMITS shows what you have spent. Runs on StarNet credits and runs on your own provider key are billed separately. If a run stopped before StarNet recorded what it cost, it is listed there as <b>INTERRUPTED</b>. If StarNet also didn't record which account paid for it, the row says <b>BILLING SOURCE UNKNOWN</b>. StarNet never guesses the amount: enter the verified charge and press <b>SETTLE</b>. If you set a spending limit yourself, paid runs are refused until those runs are settled.</p>
+<p>Dollar limits don&rsquo;t hold a subscription sign-in (a ChatGPT, Grok or Kimi plan, or a Claude subscription), which books $0 per call. Those runs stop at the <b>SIGN-IN TOKEN CEILING</b> in <b>SETTINGS &rsaquo; APP &amp; BACKUP &rsaquo; Runtime limits</b> (2,000,000 tokens by default, shared by a run and the workers it starts; 0 = no ceiling). A model StarNet has no price for stops at the <b>UNPRICED MODEL TOKEN CEILING</b> in the same place. Background passes on a sign-in (reflection, skill review, quests) stop at a separate 24-hour token ceiling. Unattended work on a sign-in (routines, night shift, goal loops, away builds) is held while the plan&rsquo;s usage window is 90% or more used, or after about 2 million tokens of unattended work in 24 hours; anything you start yourself is never held. <b>SETTINGS &rsaquo; AUTONOMY</b> says when a hold lifts.</p>
 
 <nav class="doc-pager" aria-label="More in Start here"><a class="pg prev" href="getting-started.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Install &amp; first task</span></a><a class="pg next" href="index.html#start"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Start here</span></a></nav>
   </main>

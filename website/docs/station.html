@@ -90,7 +90,16 @@
 <p>Props aren't decoration. A <b>signal dish</b> grants web access, a <b>cabinet</b> grants
 files, a <b>workbench</b> grants a terminal — and so on across the catalog. Gear is
 <b>room-scoped</b>: place a thing once and every agent in that room draws on it; on a one-room station that's everyone. An agent without a room draws on the whole station. Removing a prop revokes the capability on the very next run —
-the floor is the permission surface, no config files.</p>
+the floor is where tools are granted, no config files.</p>
+<p>Gear is one of three settings that decide what an agent may do. Each agent also has an <b>approval
+mode</b> (ask before risky actions, or <b>Full Access</b>) and a <b>reach</b>, both in
+<b>CREW &rsaquo; AGENTS &rsaquo; CONFIG</b>. Gear grants the tools, reach decides which files and machine
+they work on, and the approval mode decides whether risky steps ask first. The reaches are
+<b>STATION GEAR</b> (placed gear and approved project folders), <b>TRUSTED PROJECT</b> (the agent&rsquo;s
+workspace and approved project folders; new agents start here), <b>THIS COMPUTER</b>, <b>SAFE CELL</b>
+(the workspace only, in a container) and <b>REMOTE SSH</b> (the workspace on a remote host). Turning Full
+Access on for a TRUSTED PROJECT agent moves it to THIS COMPUTER after one confirmation; pick TRUSTED PROJECT
+again afterwards to keep it fenced.</p>
 
 <h2 id="bays-are-concurrency">Bays are concurrency</h2>
 <p>Each bay you place hosts another agent running its own genuinely separate, bounded runs at

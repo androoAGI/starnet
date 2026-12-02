@@ -103,11 +103,16 @@ nothing needs to be overridden: delete it and download the Intel build (<code>x6
 same release. To check which Mac you have: Apple menu &rarr; <b>About This Mac</b>. "Chip Apple M…"
 means Apple Silicon; "Processor … Intel" means Intel. Both Mac builds need macOS 11 (Big Sur) or later
 with Safari 16.4 or later.</p>
+<p>On macOS 11.0 to 12.2, or an old WebKitGTK on Linux, StarNet shows a banner saying the web engine
+is too old. <b>CONTINUE ANYWAY</b> keeps the station working. It is offered when the parts the station
+needs loaded, and the choice is remembered until the next StarNet version when every part loaded.</p>
 
 <h2 id="updates">Updates</h2>
 <p>The built-in updater (System &rarr; Updates) supports Windows and both Mac architectures and
-verifies every update against a key baked into the app. This is independent of Authenticode,
-Developer ID signing, and notarization. The build contract is not installed-update evidence;
+verifies every update against a key baked into the app. Since 0.15.2 an update must also carry
+StarNet&rsquo;s own code signature before it installs: the Windows publisher signature, or the Apple
+Developer ID signature on a Mac. A download that fails is refused in the Update Center and nothing is
+installed. Linux keeps the updater key check only. The build contract is not installed-update evidence;
 report a failed update and use the matching current release installer when necessary.</p>
 
 <h2 id="the-station-browser-will-not-load-pages">The station browser will not load pages</h2>
@@ -194,7 +199,9 @@ caches them in your user profile — the panel shows that download's progress in
 pretending to listen. Once cached, local listening needs no network. Speaking stays local while Kokoro
 is available; otherwise StarNet may use the keyless Microsoft Edge Read Aloud fallback for answer text.
 If the panel refuses before opening your microphone, neither the local packages nor a supported offline
-operating-system dictation fallback is available.</p>
+operating-system dictation fallback is available, and you hold no transcription key (Groq, OpenAI, OpenRouter,
+Mistral, Together or Gemini) it could send the audio to instead. See
+<a href="agents.html#live-voice-talking-to-the-station">when audio leaves the machine</a>.</p>
 
 <h2 id="still-stuck">Still stuck?</h2>
 <p>Open an issue on <a href="https://github.com/androoAGI/starnet/issues" target="_blank" rel="noopener">GitHub</a> or email
