@@ -219,7 +219,8 @@ function v8Error(kind, file, line) {
     A.ok(/const started = init\(\);\s*\n\s*if \(typeof BootGuard !== 'undefined' && BootGuard && BootGuard\.watchStartup\) BootGuard\.watchStartup\(started\);/.test(APP), 'its startup goes to BootGuard.watchStartup');
     const body = APP.slice(APP.indexOf('  async function init() {'), APP.indexOf('  /* STARTUP IS WATCHED (gh#203). init() was called bare'));
     const steps = (body.match(/bootStep\('([a-z-]+)'/g) || []).map(s => s.slice(10, -1));
-    A.eq(steps, ['keys', 'interface', 'journal', 'save', 'readiness', 'station', 'models', 'station', 'resume', 'first-run'], 'every awaited step of init() names itself, in order');
+    A.eq(steps, ['engine', 'keys', 'interface', 'journal', 'save', 'readiness', 'station', 'models', 'station', 'resume', 'first-run'], 'every awaited step of init() names itself, in order');
+    A.ok(body.indexOf("bootStep('engine'") < body.indexOf('await window.__STARNET_ENGINE_READY__') && body.indexOf('await window.__STARNET_ENGINE_READY__') < body.indexOf("bootStep('keys'"), 'the desktop engine wait is a named step of its own, before the provider connections');
     A.ok(body.indexOf("bootStep('keys'") < body.indexOf('await Harness.init()') && body.indexOf("bootStep('save'") < body.indexOf('await CloudSave.reconcile(') && body.indexOf("bootStep('readiness'") < body.indexOf('await savedCanResume('), 'each step is named before its wait');
   }
 

@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "458dcd567bb274cf4015a3733755d9983783b4d8",
+    "sourceCommit": "c7749b03eb7ba183513574b5968b9f6017825e74",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 539091,
-        "sha256": "972ce3fc397931c96cc6d9f026f977e6f8eb8fc86687dab93aa2495ad29b02ea"
+        "bytes": 539518,
+        "sha256": "bb272646d033579999ae3172fc21cdee3c60ce633935616a012550f64278ebbd"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",

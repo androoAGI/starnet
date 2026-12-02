@@ -6718,6 +6718,12 @@ const App = (() => {
   }
   async function init() {
     pageRecoveredByHost = takeRecoveryMarker();   // #181: read (and strip) the host's recovery mark before anything else
+    // LAUNCH OVERLAP (11-30): the desktop window opens while its engine still boots; the scripts load meanwhile.
+    // Nothing below asks the station anything before it answers promptly (a cold engine takes ~22 s, under STALL_MS).
+    if (typeof window !== 'undefined' && window.__STARNET_ENGINE_READY__) {
+      bootStep('engine', 'waiting for the local engine to start');
+      await window.__STARNET_ENGINE_READY__;
+    }
     bootStep('keys', 'reading your provider connections');
     if (Harness.init) await Harness.init();   // desktop: load the keychain "configured?" flag first
     bootStep('interface', 'setting up the station’s windows');
