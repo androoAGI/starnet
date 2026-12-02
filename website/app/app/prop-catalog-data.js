@@ -5,7 +5,7 @@ const PropCatalogData = {
   "catalogTypes": 455,
   "supportedViews": 629,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "bc980539ba9090c56c750cddf67ddbebaf4c6b29a96598b36104201bea5086b4",
+  "sourceSha256": "7642d2c72f5f6d0bb301d55dccbd49c524ef5bbe9a6820a8fc260e2aafdad193",
   "categories": [
     {
       "id": "workstation",
@@ -8074,10 +8074,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -27.2,
-        "width": 24,
-        "height": 39.2
+        "x": 0.37,
+        "y": -26.0077,
+        "width": 23.27,
+        "height": 38.0077
       },
       "placement": "floor",
       "requiredMount": null,
@@ -9408,10 +9408,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -47,
-        "width": 24,
-        "height": 59
+        "x": 4.27,
+        "y": -26.0058,
+        "width": 15.46,
+        "height": 38.0058
       },
       "placement": "floor",
       "requiredMount": null,
@@ -9843,10 +9843,10 @@ const PropCatalogData = {
         "h": 2
       },
       "bounds": {
-        "x": 0,
-        "y": -59.3,
-        "width": 12,
-        "height": 83.3
+        "x": 2.4,
+        "y": -25.98,
+        "width": 7.2,
+        "height": 49.98
       },
       "placement": "floor",
       "requiredMount": null,
@@ -10046,10 +10046,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -28,
-        "width": 12,
-        "height": 40
+        "x": 0.3,
+        "y": -26,
+        "width": 11.4,
+        "height": 38
       },
       "placement": "floor",
       "requiredMount": null,
@@ -10481,10 +10481,10 @@ const PropCatalogData = {
         "h": 2
       },
       "bounds": {
-        "x": 0,
-        "y": -26.1,
-        "width": 36,
-        "height": 50.1
+        "x": 0.04,
+        "y": -26.0026,
+        "width": 35.93,
+        "height": 50.0026
       },
       "placement": "floor",
       "requiredMount": null,
@@ -11612,10 +11612,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -27.3,
-        "width": 36,
-        "height": 39.3
+        "x": 0.59,
+        "y": -26.0009,
+        "width": 34.81,
+        "height": 38.0009
       },
       "placement": "floor",
       "requiredMount": null,
@@ -12337,10 +12337,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -30.4,
-        "width": 24,
-        "height": 42.4
+        "x": 1.24,
+        "y": -26.001,
+        "width": 21.51,
+        "height": 38.001
       },
       "placement": "floor",
       "requiredMount": null,
@@ -12569,10 +12569,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -33.9,
-        "width": 24,
-        "height": 45.9
+        "x": 2.06,
+        "y": -26.0014,
+        "width": 19.87,
+        "height": 38.0014
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13497,10 +13497,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -33,
-        "width": 24,
-        "height": 45
+        "x": 1.87,
+        "y": -26.0063,
+        "width": 20.27,
+        "height": 38.0063
       },
       "placement": "floor",
       "requiredMount": null,
@@ -13526,10 +13526,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -43.3,
-        "width": 12,
-        "height": 55.3
+        "x": 1.88,
+        "y": -26.0187,
+        "width": 8.25,
+        "height": 38.0187
       },
       "placement": "decal",
       "requiredMount": null,
@@ -13555,10 +13555,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -43.3,
-        "width": 12,
-        "height": 55.3
+        "x": 1.88,
+        "y": -26.0187,
+        "width": 8.25,
+        "height": 38.0187
       },
       "placement": "decal",
       "requiredMount": null,
@@ -13584,10 +13584,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -43.3,
-        "width": 12,
-        "height": 55.3
+        "x": 1.88,
+        "y": -26.0187,
+        "width": 8.25,
+        "height": 38.0187
       },
       "placement": "decal",
       "requiredMount": null,
@@ -13613,10 +13613,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -43.3,
-        "width": 12,
-        "height": 55.3
+        "x": 1.88,
+        "y": -26.0187,
+        "width": 8.25,
+        "height": 38.0187
       },
       "placement": "decal",
       "requiredMount": null,
@@ -13642,10 +13642,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -29.7,
-        "width": 36,
-        "height": 41.7
+        "x": 1.59,
+        "y": -26.0049,
+        "width": 32.81,
+        "height": 38.0049
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14106,10 +14106,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -26.7,
-        "width": 24,
-        "height": 38.7
+        "x": 0.21,
+        "y": -26.0066,
+        "width": 23.57,
+        "height": 38.0066
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14164,10 +14164,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -49.2,
-        "width": 36,
-        "height": 61.2
+        "x": 6.83,
+        "y": -25.995,
+        "width": 22.35,
+        "height": 37.995
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14193,10 +14193,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -34.1,
-        "width": 24,
-        "height": 46.1
+        "x": 2.11,
+        "y": -25.9941,
+        "width": 19.78,
+        "height": 37.9941
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14744,10 +14744,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -28,
-        "width": 12,
-        "height": 40
+        "x": 0.3,
+        "y": -26,
+        "width": 11.4,
+        "height": 38
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14773,10 +14773,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -28.1,
-        "width": 12,
-        "height": 40.1
+        "x": 0.32,
+        "y": -25.9947,
+        "width": 11.37,
+        "height": 37.9947
       },
       "placement": "floor",
       "requiredMount": null,
@@ -14802,10 +14802,10 @@ const PropCatalogData = {
         "h": 2
       },
       "bounds": {
-        "x": 6,
-        "y": -42.2,
-        "width": 36,
-        "height": 66.2
+        "x": 10.41,
+        "y": -25.9994,
+        "width": 27.19,
+        "height": 49.9994
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15092,10 +15092,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -28.6,
-        "width": 24,
-        "height": 40.6
+        "x": 0.77,
+        "y": -25.9948,
+        "width": 22.46,
+        "height": 37.9948
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15121,10 +15121,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 6,
-        "y": -31.1,
-        "width": 36,
-        "height": 43.1
+        "x": 8.13,
+        "y": -25.9998,
+        "width": 31.74,
+        "height": 37.9998
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15353,10 +15353,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -30.7,
-        "width": 12,
-        "height": 42.7
+        "x": 0.66,
+        "y": -26.003,
+        "width": 10.68,
+        "height": 38.003
       },
       "placement": "floor",
       "requiredMount": null,
@@ -15411,10 +15411,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -33,
-        "width": 12,
-        "height": 45
+        "x": 0.93,
+        "y": -25.9875,
+        "width": 10.13,
+        "height": 37.9875
       },
       "placement": "floor",
       "requiredMount": null,
@@ -16194,10 +16194,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -35.5,
-        "width": 24,
-        "height": 47.5
+        "x": 2.4,
+        "y": -26,
+        "width": 19.2,
+        "height": 38
       },
       "placement": "floor",
       "requiredMount": null,
@@ -16745,10 +16745,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -54.9,
-        "width": 24,
-        "height": 66.9
+        "x": 5.19,
+        "y": -25.9936,
+        "width": 13.63,
+        "height": 37.9936
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17238,10 +17238,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -35.6,
-        "width": 24,
-        "height": 47.6
+        "x": 2.42,
+        "y": -26.0007,
+        "width": 19.16,
+        "height": 38.0007
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17557,10 +17557,10 @@ const PropCatalogData = {
         "h": 2
       },
       "bounds": {
-        "x": 0,
-        "y": -37.3,
-        "width": 24,
-        "height": 61.3
+        "x": 2.21,
+        "y": -26.0106,
+        "width": 19.58,
+        "height": 50.0106
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17847,10 +17847,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -41.8,
-        "width": 36,
-        "height": 53.8
+        "x": 5.29,
+        "y": -26.0037,
+        "width": 25.43,
+        "height": 38.0037
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17876,10 +17876,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -27.1,
-        "width": 24,
-        "height": 39.1
+        "x": 0.34,
+        "y": -25.9922,
+        "width": 23.32,
+        "height": 37.9922
       },
       "placement": "floor",
       "requiredMount": null,
@@ -17905,10 +17905,10 @@ const PropCatalogData = {
         "h": 1
       },
       "bounds": {
-        "x": 0,
-        "y": -28.8,
-        "width": 24,
-        "height": 40.8
+        "x": 0.82,
+        "y": -25.995,
+        "width": 22.35,
+        "height": 37.995
       },
       "placement": "floor",
       "requiredMount": null,
