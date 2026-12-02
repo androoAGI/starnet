@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c7749b03eb7ba183513574b5968b9f6017825e74",
+    "sourceCommit": "78de4db436483568e62187bd69c3903904840bc1",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -1138,8 +1138,8 @@
       },
       {
         "path": "frontend/app/runoutcome.js",
-        "bytes": 27603,
-        "sha256": "65edd5bc5818906b325fe49445d6de971311e4d2ef248fb2106e5a53edef0c85"
+        "bytes": 29419,
+        "sha256": "f1066db2e29dc47f712d0fde1431b0db1e2055f8e6b57c966f871b958d4321f4"
       },
       {
         "path": "frontend/app/save.js",
@@ -1488,8 +1488,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 92790,
-        "sha256": "ac7fa7ba97058697bf676d187f4ec849bd748c2c01982052edb7acaa93f58c42"
+        "bytes": 93878,
+        "sha256": "6d40ca175f280300f37378662abd5f77806da316ecf848ba5ffede51d8bc6590"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -1558,8 +1558,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 991926,
-        "sha256": "697bcb0115cd4a944e442b76fc7c791e5b80910be744993edce13833fa0b8e52"
+        "bytes": 992669,
+        "sha256": "8454b274b8cb703f4fac30d617162da4dec035318b73fa529c18f58eeade177a"
       },
       {
         "path": "frontend/app/worldlab.js",
