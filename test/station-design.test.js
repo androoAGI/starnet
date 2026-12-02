@@ -452,4 +452,32 @@ for (const c of T.catalog) {
   A.ok(groves.n * 6 <= groves.rooms, 'the grove stands in under one room in six (' + groves.n + ' of ' + groves.rooms + ')');
 }
 
+// THE SPACE ROOMS (Andrew 12-02, "give me a few more space station feeling rooms rather than these more home style", then "Build
+// all six"): a room named for one reaches its style and its painted layout, stands its own centre piece and seats its crew at the
+// painted console, and none of them carries the home-style pieces (a potted plant, a crate) into a corner.
+{
+  const SPACE = [['REACTOR CORE', 'workshop', 'fusion_core', 'reactor_console'], ['LIFE SUPPORT', 'workshop', 'o2_scrubber', 'o2_console'],
+    ['AIRLOCK', 'storage', 'decon_arch', null], ['CARGO HOLD', 'storage', 'cargo_loader', null],
+    ['HELM', 'comms', 'holo_table', 'helm_console'], ['CRYO BAY', 'lab', 'cryo_pod', 'vitals_console']];
+  for (const [name, style] of SPACE) A.eq(RS.resolveRoom(name), style, name + ' is a ' + style + ' room');
+  A.eq(RS.resolveRoom('ENGINEERING'), 'workshop', 'engineering keeps its workshop');
+  A.ok(SD.variantOf('workshop', 0, 'ENGINEERING').hero.indexOf('reactor_hero') < 0, 'an engineering room keeps the plain workshop');
+  const rooms = SPACE.map(([name, style]) => ({ name, style }));
+  const st = fresh(), pl = SB.planBuild(st.serialize(), { layout: { pattern: 'diamond', rooms }, replace: true }, env);
+  A.ok(pl.ok, 'the six space rooms plan (' + (pl.error || '') + ')');
+  const applied = pl.ok ? SB.apply(st, pl.plan, env) : { ok: false };
+  A.ok(applied.ok, 'the six space rooms build (' + (applied.error || '') + ')');
+  const built = st;
+  for (const [name, , centre, seat] of SPACE) {
+    const r = room(built, name); if (!r) { A.ok(false, name + ' was built'); continue; }
+    const ts = built.props().filter(p => built.roomAt(p.x, p.y) === r.id).map(p => p.t);
+    A.ok(ts.indexOf(centre) >= 0, name + ' stands its ' + centre + ' (' + ts.join(' ') + ')');
+    if (seat) A.ok(ts.indexOf(seat) >= 0, name + ' seats its crew at the ' + seat);
+    A.ok(!ts.some(t => /plant|crate|boxes/.test(t)), name + ' has no plant or crate in it (' + ts.filter(t => /plant|crate|boxes/.test(t)).join(' ') + ')');
+  }
+  for (const id of ['reactor_console', 'o2_console', 'telemetry_console', 'vitals_console', 'engineer_console', 'helm_console', 'copilot_console']) {
+    const sp = Sprites.spec(id); A.ok(sp && sp.seat && sp.tier === 'functional', id + ' is a crew seat');
+  }
+}
+
 A.report('station-design');

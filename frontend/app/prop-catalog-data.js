@@ -18739,8 +18739,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "REACTOR CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 3,
         "h": 1
@@ -19580,8 +19580,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "O2 TREND CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 2,
         "h": 1
@@ -19638,8 +19638,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "TELEMETRY CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 2,
         "h": 1
@@ -20189,8 +20189,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "VITALS CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 2,
         "h": 1
@@ -20682,8 +20682,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "HELM CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 3,
         "h": 1
@@ -20711,8 +20711,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "CO-PILOT CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 3,
         "h": 1
@@ -20798,8 +20798,8 @@ const PropCatalogData = {
       "face": "s",
       "r": 0,
       "label": "ENGINEER CONSOLE",
-      "category": "screens",
-      "tier": "cosmetic",
+      "category": "workstation",
+      "tier": "functional",
       "footprint": {
         "w": 3,
         "h": 1
