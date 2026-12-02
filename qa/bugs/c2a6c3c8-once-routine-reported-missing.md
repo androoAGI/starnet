@@ -111,3 +111,15 @@ recovery remain unverified; no closure inferred from this passing local path.
 A Just once routine created through the installed UI survived a canary update, remained visible, fired once and showed completed in Automation. Job 1037758e-f7f3-4a77-9287-2add0002b2fb completed run 9a03ff10-6d92-4cb9-be86-ca44b58d6e5f, delivered ONCE_0112_OK, repeat.completed=1, enabled=false, nextRunAt=null. It remained completed after the next install. This proves the current path on the test station; the affected customer's missing job ID/save and recovery remain required.
 
 Current receipts and remaining acceptance: [0.11.2 follow-through](../../docs/releases/0.11.2/FOLLOWTHROUGH.md). Status remains open pending the affected configuration.
+
+## Installer header review, 2026-12-02
+
+Header unchanged: `installer: unverified`. Reviewed for Operation 1.0 by the register lane.
+
+The installed run described above is on the reported platform and the reported path: a Just once routine made through the installed Windows UI, kept across a canary update, fired once. Its receipts are tracked: `qa/evidence/0.11.2-merge-audit/closeout/installed-before-history.json` (canary fbaab109f), `qa/evidence/0.11.2-merge-audit/closeout/installed-after-history.json` (canary afd1da77f) and `qa/evidence/0.11.2-merge-audit/closeout/once-completed-ui.json`.
+
+Those receipts record the SHA-256 of the installed executable (f48a7bb2c69a61cd9bbc6a8b94aa7a2b1a1e4d2de991c41acbff1f76a3765fb5 before the update, e95cee9e45b0e5e474c505ac9d74dcdd85c1b864a39244956c5fdbe87163ffcc after), not of the installer. `docs/releases/0.11.2/FOLLOWTHROUGH.md` says the installers stayed in an untracked folder of the audit worktree; that worktree is no longer on this machine. `installer: verified` needs the installer's exact SHA-256, and no tracked receipt gives one for either canary, so the header cannot be advanced without inferring it.
+
+What would change it: a receipt that names the installer hash of a build that ran this path. The Operation 1.0 installed journey for this record (lane op10-installed-proof) is built to write one; it has not run on any installer yet.
+
+This review covers the 0.11.2 canaries of September 2026 only. It does not verify the 1.0 candidate.

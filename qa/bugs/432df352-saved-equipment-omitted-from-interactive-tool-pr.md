@@ -67,3 +67,21 @@ Current receipts and remaining acceptance: [0.11.2 follow-through](../../docs/re
 ## September 11 packaged-sidecar check
 
 The installed Windows 7f6c7b005 executable hash was verified. Its bundled Node and installed sidecar completed the ten-run tool-projection campaign in an isolated profile: both reported Qwen model IDs, saved cabinet fallback, explicit revocation, Trusted Project/ASK grants, actual fs_write results, Last run IDs and restart correlation passed. The upstream was a protocol simulator, so this does not assert actual Qwen inference or customer recovery. Logs: release preparation worktree `.dogfood/customer-execution/bundled-tool-projection.log`.
+
+## Installer header review, 2026-12-02
+
+Header unchanged: `installer: unverified`. Reviewed for Operation 1.0 by the register lane.
+
+Two installed runs are described above.
+
+1. September 10: real file tasks through the installed Windows UI on the 0.11.2 canaries (`docs/releases/0.11.2/FOLLOWTHROUGH.md`; receipt `qa/evidence/0.11.2-merge-audit/closeout/installed-task-fbaab.json`). The tracked receipts for those builds record the installed executable's SHA-256, not the installer's, and the installers were kept in an untracked folder of a worktree that is gone.
+2. September 11: the ten-run tool-projection campaign on the installed sidecar, under the bundled Node, of the 7f6c7b005 canary. An installer hash for that canary IS tracked: `qa/evidence/0.11.2-finalprep-0911/artifacts.json` records `StarNet Canary_0.11.2_x64-setup.exe`, 129,819,734 bytes, SHA-256 e8348e57cc053a905756e2d7ae4f4f3c5e050ad4d9960d0e8a9550200306ccc2, installed executable 38169014434029a13182baffa5c4b585caab5e646cc97ee6c58b47ea2a88ab44.
+
+Why the second run does not advance the header:
+
+- The campaign's own log (`bundled-tool-projection.log`) was kept in an untracked folder of the release preparation worktree, which is gone. This record says the installed executable hash "was verified" without giving the value. No tracked receipt ties the campaign to the installer that `artifacts.json` hashes, so citing that hash would be an inference.
+- The campaign drove the installed sidecar directly against a protocol simulator. The app's own page, which sends the equipment placement in the reported interactive path, was not part of it, and neither reported model ran.
+
+What would change it: the reported steps (saved equipment, the ASK profile, one file written, Last run kept across a restart) driven through the installed UI of a build whose installer hash is recorded with the run.
+
+This review covers the 0.11.2 canaries of September 2026 only. It does not verify the 1.0 candidate.
