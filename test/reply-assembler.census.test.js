@@ -60,7 +60,8 @@ const LIVE_STREAMS = [
   { rel: 'sidecar/openai-compat.js', at: /else if \(name === 'agent\.token'\) \{ const dlt = p\.delta/, why: '/v1 chat completions: each delta is one streamed chunk to an outside client, and the envelope must equal what the stream delivered' },
   { rel: 'sidecar/openai-compat.js', at: /if \(name === 'agent\.token'\) \{ const dlt = p\.delta \|\| ''; return dlt \? \{ event: 'message\.delta'/, why: '/v1/runs: one run event mapped to one typed message.delta, nothing kept' },
   { rel: 'sidecar/acp/core.js', at: /if \(name === 'agent\.token'\) \{$/, why: 'ACP: each delta is a message chunk to the editor, and the turn\'s answer is what those chunks said' },
-  { rel: 'sidecar/remote/host.js', at: /if \(name === 'agent\.token'\) \{ buf \+= \(p\.delta \|\| ''\); if \(!timer\)/, why: 'the phone relay: a coalesced live frame of the text so far, for an app that draws its own run view' }
+  // (#205) the phone relay's coalescer moved out of host.js into run-frames.js, the ONE maker of a phone's run frames for a phone's own run and a desk run it watches
+  { rel: 'sidecar/remote/run-frames.js', at: /if \(name === 'agent\.token'\) \{ buf \+= \(p\.delta \|\| ''\); if \(!timer\)/, why: 'the phone relay: a coalesced live frame of the text so far, for an app that draws its own run view' }
 ];
 // a reader that keeps no reply at all
 const KEEPS_NO_REPLY = [
@@ -84,7 +85,7 @@ for (const d of DECLARED) {
   A.ok(sites.filter(s => declaredBy(s).includes(d)).length === 1, 'exactly one line answers to ' + d.rel + ' (' + d.why + ')');
   A.ok(String(d.why || '').length > 10, d.rel + ' says why it is exempt');
 }
-A.eq(Array.from(new Set(LIVE_STREAMS.map(d => d.rel))), ['sidecar/group-sessions.js', 'sidecar/openai-compat.js', 'sidecar/acp/core.js', 'sidecar/remote/host.js'], 'the live-stream surfaces are the plan\'s four, and no more');
+A.eq(Array.from(new Set(LIVE_STREAMS.map(d => d.rel))), ['sidecar/group-sessions.js', 'sidecar/openai-compat.js', 'sidecar/acp/core.js', 'sidecar/remote/run-frames.js'], 'the live-stream surfaces are the plan\'s four, and no more');
 
 // a fold that never names the event: the provider-stream readers (ev.type 'text': one model call, no run, no steering) are the rest
 const FOLDS_DELTA = /\+=[^;]*\.delta\b/;

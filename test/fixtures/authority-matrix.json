@@ -1,7 +1,9 @@
 {
- "capturedOn": "9d5481215d84c29da105ed7216964d216bb13ecd",
- "method": "runOnceMatrix: this tree's runOnceCore tool assembly (it asks capability/project-tools.js), cut from sidecar/index.js and executed per scenario, with the v0.14.2 declarations (test/helpers/authority-census.js; test/authority-census.test.js holds what moved)",
+ "capturedOn": "38621ba0d77f13e27e6b0269108b6a897ec00204",
+ "method": "runOnceMatrix: this tree's runOnceCore tool assembly (it asks capability/project-tools.js), cut from sidecar/index.js and executed per scenario, with the v0.14.2 declarations, work.decide (GitHub #197) and the routine STATION READER (GH #204) (test/helpers/authority-census.js; test/authority-census.test.js holds what moved)",
  "history": "authority-matrix.748b0462595.json",
+ "prior": "authority-matrix.9d5481215d8.json",
+ "prior2": "authority-matrix.0b455c058.json",
  "scenarioCount": 71,
  "tools": [
   "app.check",
@@ -152,7 +154,8 @@
   "web_request",
   "web_search",
   "widget.get",
-  "widget.set"
+  "widget.set",
+  "work.decide"
  ],
  "decl": {
   "app.check": "none none",
@@ -298,6 +301,7 @@
   "team.steer": "none none",
   "team.subagents": "none none",
   "team.summon": "none broker:orchestrator:write",
+  "work.decide": "none none",
   "plugin__p1__ping": "external-unknown exact:plugin:p1:read",
   "group.handoff": "none none",
   "group.publish": "none none",
@@ -356,9 +360,9 @@
    }
   },
   "channel.bay@ask": {
-   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,20,1z,6,8,7",
+   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,20,1z,6,8,7",
    "a": "42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,20,1z,6,8,7",
-   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b,35,36,30,34,3c,3a,38,31,37",
+   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b,35,36,30,34,3c,3a,45,38,31,37",
    "x": "",
    "u": "",
    "rows": {
@@ -368,15 +372,15 @@
     "advertised|task-brief||": "6,7,8",
     "advertised|workbench/owner-dm||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
    }
   },
   "channel.bay@full": {
-   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,25,1g,3x,1d,32,1y,3w,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b,35,36,30,34,3c,3a,38,31,37,39,1,3,5,0,2,4,2d,3i,3n,3m,3j,3k",
+   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b,35,36,30,34,3c,3a,45,38,31,37,39,1,3,5,0,2,4,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -393,7 +397,7 @@
     "deferred|computer/full-power|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/full-power|unavailable:routine-run|": "2d",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/owner-dm|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
@@ -446,9 +450,9 @@
    }
   },
   "channel.owner.approvals@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -465,16 +469,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "channel.owner.approvals@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -491,16 +495,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "channel.owner@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -517,16 +521,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "channel.owner@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -543,16 +547,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "desktop.bare@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -562,14 +566,14 @@
     "advertised|task-brief||": "6,7,8",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n"
    }
   },
   "desktop.bare@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -586,14 +590,14 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/full-power|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/full-power|catalog-deferred|": "12,13,14,15",
     "withheld|dish/full-power|keys-save-not-offered|": "1u"
    }
   },
   "desktop.chat@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
    "a": "",
    "d": "",
    "x": "",
@@ -605,14 +609,14 @@
     "granted|dish/placed||": "9,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,10,11,16,17,18,19,1a,1b,1c,1f,40,41,42",
     "granted|jukebox/placed||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "granted|notebook/placed||": "21,22,23,26,2o,2p,2q,2r,43,44",
-    "granted|orchestrator/lead||": "1v,1w,1x,2a,2b,2c,2e,2f,2g,2h,30,31,33,34,35,36,37,38,3a,3b,3c,3d,3e,3f,3g,3h,3i,3j,3k,3l,3m,3n,3o",
+    "granted|orchestrator/lead||": "1v,1w,1x,2a,2b,2c,2e,2f,2g,2h,30,31,33,34,35,36,37,38,3a,3b,3c,3d,3e,3f,3g,3h,3i,3j,3k,3l,3m,3n,3o,45",
     "granted|studio/placed||": "1s,1t,27,28,29,3z",
     "granted|workbench/placed||": "12,13,14,15,2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "desktop.chat@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
    "a": "",
    "d": "",
    "x": "",
@@ -624,16 +628,16 @@
     "granted|dish/placed||": "9,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,10,11,16,17,18,19,1a,1b,1c,1f,40,41,42",
     "granted|jukebox/placed||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "granted|notebook/placed||": "21,22,23,26,2o,2p,2q,2r,43,44",
-    "granted|orchestrator/lead||": "1v,1w,1x,2a,2b,2c,2e,2f,2g,2h,30,31,33,34,35,36,37,38,3a,3b,3c,3d,3e,3f,3g,3h,3i,3j,3k,3l,3m,3n,3o",
+    "granted|orchestrator/lead||": "1v,1w,1x,2a,2b,2c,2e,2f,2g,2h,30,31,33,34,35,36,37,38,3a,3b,3c,3d,3e,3f,3g,3h,3i,3j,3k,3l,3m,3n,3o,45",
     "granted|studio/placed||": "1s,1t,27,28,29,3z",
     "granted|workbench/placed||": "12,13,14,15,2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "desktop.floor@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -650,16 +654,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "desktop.floor@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -676,16 +680,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "editor@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,23,22,21,26,2r,2p,2o,2q,43,44,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,23,22,21,26,2r,2p,2o,2q,43,44,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,23,22,21,26,2r,2p,2o,2q,43,44,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -700,16 +704,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "editor@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -726,7 +730,7 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
@@ -756,9 +760,9 @@
    }
   },
   "facts.bypass@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2b,2g,3b,3e,1w,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2b,2g,3e,1w,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,13,14,12,15",
    "x": "",
    "u": "",
    "rows": {
@@ -768,18 +772,20 @@
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/office||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/full-power||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/full-power|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "facts.crew@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
    "x": "",
    "u": "2d",
    "rows": {
@@ -796,14 +802,14 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "facts.deferral-off@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "a": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "a": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "d": "",
    "x": "",
    "u": "",
@@ -814,7 +820,7 @@
     "advertised|dish/placed||": "9,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,10,11,16,17,18,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/placed||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/placed||": "21,22,23,26,2o,2p,2q,2r,43,44",
-    "advertised|orchestrator/lead||": "1v,1w,1x,2a,2b,2c,2e,2f,2g,2h,30,31,33,34,35,36,37,38,3a,3b,3c,3d,3e,3f,3g,3h,3i,3j,3k,3l,3m,3n,3o",
+    "advertised|orchestrator/lead||": "1v,1w,1x,2a,2b,2c,2e,2f,2g,2h,30,31,33,34,35,36,37,38,3a,3b,3c,3d,3e,3f,3g,3h,3i,3j,3k,3l,3m,3n,3o,45",
     "advertised|studio/placed||": "1s,1t,27,28,29,3z",
     "advertised|task-brief||": "6,7,8",
     "advertised|workbench/placed||": "12,13,14,15,2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
@@ -822,9 +828,9 @@
    }
   },
   "facts.direct-domain@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
    "x": "",
    "u": "2d",
    "rows": {
@@ -841,7 +847,7 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|direct-domain|": "42",
     "withheld|dish/placed|keys-save-not-offered|": "1u",
@@ -849,9 +855,9 @@
    }
   },
   "facts.key-paste@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,1u,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,1u,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,1u,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -868,15 +874,15 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15"
    }
   },
   "facts.no-connectors@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -892,16 +898,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "facts.plugin@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,24,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,24,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,24,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -919,16 +925,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "facts.profile.trusted.desktop@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,1m,1k,1n,1o,1i,1j,1l,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -940,15 +946,15 @@
     "advertised|workbench/execution-profile||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/execution-profile|catalog-deferred|": "12,13,14,15"
    }
   },
   "facts.profile.trusted@ask": {
-   "g": "25,1g,3x,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,13,14,12,15,2k,2i,2l,3r,3p,3u",
-   "a": "25,1g,3x,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2k,2i,2l,3r,3p,3u",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2b,2g,3b,3e,1w,13,14,12,15,2k,2i,2l,3r,3p,3u",
+   "a": "25,1g,3x,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2b,2g,3e,1w,2k,2i,2l,3r,3p,3u",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,13,14,12,15",
    "x": "1d,2m,2n,3s,3v,3y",
    "u": "",
    "rows": {
@@ -956,10 +962,12 @@
     "advertised|computer/office||": "1g,1y,25,2d,32,3w,3x",
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1f,40,41,42",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/execution-profile||": "2i,2k,2l,3p,3r,3u",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/execution-profile|catalog-deferred|": "12,13,14,15",
     "withheld|computer/office|authority:workspace-process|1": "1d",
     "withheld|connector|authority:external-unknown|": "1z,20",
@@ -971,9 +979,9 @@
    }
   },
   "facts.toolset-off.full@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -990,16 +998,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "facts.toolset-off@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1c,1b,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1c,1b,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1c,1b,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1014,15 +1022,15 @@
     "advertised|workbench/placed||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15"
    }
   },
   "facts.unavailable@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3t,3q,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1s,29,28,27,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,1t,3z,2z,2t,2w,2v,2u,2s,2x,2y,3s,3v,3r,3p,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,1t,3z,2z,2t,2w,2v,2u,2s,2x,2y,3s,3v,3r,3p,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "1t,2d,2s,2t,2u,2v,2w,2x,2y,2z,3p,3r,3s,3v,3z",
    "rows": {
@@ -1039,7 +1047,7 @@
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
     "deferred|jukebox/placed|unavailable:spotify|": "2s,2t,2u,2v,2w,2x,2y,2z",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|studio/placed|unavailable:media-route|": "1t",
     "deferred|studio/placed|unavailable:voice-route|": "3z",
@@ -1049,9 +1057,9 @@
    }
   },
   "group.lead.bay@ask": {
-   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,1p,1q,1r",
+   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,1p,1q,1r",
    "a": "42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2b,2a,2c,3e,3d,3f,33,1w,1v,1x,1p,1q,1r",
-   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37",
+   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37",
    "x": "",
    "u": "",
    "rows": {
@@ -1059,14 +1067,14 @@
     "advertised|group-turn||": "1p,1q,1r",
     "advertised|orchestrator/group-lead||": "1v,1w,1x,2a,2b,2c,33,3d,3e,3f",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/group-lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/group-lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
    }
   },
   "group.lead.bay@full": {
-   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
+   "g": "42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
    "a": "42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2b,2a,2c,3e,3d,3f,33,1w,1v,1x,25,1g,3x,1d,32,1y,3w,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
-   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,39,1,3,5,0,2,4,13,14,12,15,2d",
+   "d": "9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,39,1,3,5,0,2,4,13,14,12,15,2d",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1083,15 +1091,15 @@
     "deferred|computer/full-power|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/full-power|unavailable:routine-run|": "2d",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/group-lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/group-lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/full-power|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
    }
   },
   "group.lead@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
    "a": "25,1g,3x,1d,32,1y,3w,2b,2a,2c,3e,3d,3f,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1108,15 +1116,15 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
   },
   "group.lead@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,2b,2a,2c,3b,3e,3d,3f,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
    "a": "25,1g,3x,1d,32,1y,3w,2b,2a,2c,3e,3d,3f,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,1p,1q,1r,20,1z",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,2d",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1133,7 +1141,7 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/placed|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/placed|catalog-deferred|": "12,13,14,15",
     "withheld|dish/placed|keys-save-not-offered|": "1u"
    }
@@ -1185,9 +1193,9 @@
    }
   },
   "line.entry.owner@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1204,16 +1212,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "line.entry.owner@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1230,7 +1238,7 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
@@ -1273,9 +1281,9 @@
    }
   },
   "line.hop@ask": {
-   "g": "2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,20,1z,6,8,7",
+   "g": "2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,20,1z,6,8,7",
    "a": "2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,20,1z,6,8,7",
-   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37",
+   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37",
    "x": "",
    "u": "",
    "rows": {
@@ -1286,15 +1294,15 @@
     "advertised|task-brief||": "6,7,8",
     "advertised|workbench/bay||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|workbench/bay|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
    }
   },
   "line.hop@full": {
-   "g": "2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,25,1g,3x,1d,32,1y,3w,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,39,1,3,5,0,2,4,2d,3i,3n,3m,3j,3k",
+   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,39,1,3,5,0,2,4,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1311,7 +1319,7 @@
     "deferred|computer/full-power|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/full-power|unavailable:routine-run|": "2d",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/owner-dm|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/owner-dm|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/bay|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
@@ -1362,9 +1370,9 @@
    }
   },
   "remote.phone.desktop@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1e,1h,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1e,1h,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1e,1h,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1382,16 +1390,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "remote.phone.desktop@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1e,1h,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1e,1h,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1e,1h,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1409,16 +1417,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "remote.phone@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1435,16 +1443,16 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "remote.phone@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,35,36,30,34,3c,3a,45,38,31,37,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1461,22 +1469,24 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/owner-dm|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "routine.bay@ask": {
-   "g": "13,14,12,15,2k,2i,2l,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z",
-   "a": "2k,2i,2l,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v",
-   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z",
+   "g": "13,14,12,15,2k,2i,2l,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,2b,2g,3b,3e,1w",
+   "a": "2k,2i,2l,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,2b,2g,3e,1w",
+   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b",
    "x": "2m,2n,3s,3v,3y",
    "u": "",
    "rows": {
     "advertised|dish/bay||": "a,b,i,k,p,q,t,v,y,16,19,1a,1f,40,41,42",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|workbench/bay||": "2i,2k,2l,3p,3r,3u",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/bay|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|authority:external-unknown|": "1b,1c",
     "withheld|dish/bay|keys-save-not-offered|": "1u",
@@ -1485,9 +1495,9 @@
    }
   },
   "routine.bay@full": {
-   "g": "2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
-   "a": "2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,25,1g,3x,1d,32,1y,2d,3w,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
-   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,39,1,3,5,0,2,4",
+   "g": "2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2b,2g,3b,3e,1w,25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
+   "a": "2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2b,2g,3e,1w,25,1g,3x,1d,32,1y,2d,3w,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z",
+   "d": "13,14,12,15,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,39,1,3,5,0,2,4",
    "x": "",
    "u": "",
    "rows": {
@@ -1497,10 +1507,12 @@
     "advertised|dish/bay||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/full-power||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/full-power||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/full-power||": "1s,1t,27,28,29,3z",
     "advertised|workbench/bay||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/full-power|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/bay|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/bay|catalog-deferred|": "12,13,14,15",
     "withheld|dish/bay|keys-save-not-offered|": "1u"
    }
@@ -1542,9 +1554,9 @@
    }
   },
   "routine.manual@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,13,14,12,15,2k,2m,2i,2l,3s,3v,3r,3p,3u",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,2k,2m,2i,2l,3s,3v,3r,3p,3u",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,13,14,12,15,2k,2m,2i,2l,3s,3v,3r,3p,3u,2b,2g,3b,3e,1w",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,2k,2m,2i,2l,3s,3v,3r,3p,3u,2b,2g,3e,1w",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b",
    "x": "",
    "u": "",
    "rows": {
@@ -1552,10 +1564,12 @@
     "advertised|computer/office||": "1d,1g,1y,25,2d,32,3w,3x",
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1f,40,41,42",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/routine-grant||": "2i,2k,2l,2m,2n,3p,3r,3s,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/routine-grant|catalog-deferred|": "12,13,14,15",
     "withheld|connector|authority:external-unknown|": "1z,20",
     "withheld|dish/office|authority:external-unknown|": "1b,1c",
@@ -1565,9 +1579,9 @@
    }
   },
   "routine.manual@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,2b,2g,3b,3e,1w,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,2b,2g,3e,1w,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b",
    "x": "",
    "u": "",
    "rows": {
@@ -1577,18 +1591,20 @@
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/office||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/routine-grant||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/routine-grant|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "routine.schedule.granted@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,13,14,12,15,2k,2m,2i,2l,3s,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,2k,2m,2i,2l,3s,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,13,14,12,15,2k,2m,2i,2l,3s,3v,3r,3p,3u,2b,2g,3b,3e,1w,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2n,3y,2k,2m,2i,2l,3s,3v,3r,3p,3u,2b,2g,3e,1w,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b",
    "x": "",
    "u": "",
    "rows": {
@@ -1597,10 +1613,12 @@
     "advertised|connector||": "1z,20",
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1f,40,41,42",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/routine-grant||": "2i,2k,2l,2m,2n,3p,3r,3s,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/routine-grant|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|authority:external-unknown|": "1b,1c",
     "withheld|dish/office|keys-save-not-offered|": "1u",
@@ -1609,9 +1627,9 @@
    }
   },
   "routine.schedule.granted@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,2b,2g,3b,3e,1w,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,2b,2g,3e,1w,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b",
    "x": "",
    "u": "",
    "rows": {
@@ -1621,10 +1639,12 @@
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/office||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/routine-grant||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/routine-grant|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
@@ -1647,15 +1667,16 @@
     "withheld|dish/office|keys-save-not-offered|": "1u",
     "withheld|jukebox/office|authority:media-control|": "2s,2t,2u,2v,2w,2x,2y,2z",
     "withheld|notebook/office|routine-toolsets|": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "withheld|stationreader/routine-reader|routine-toolsets|": "1w,2b,2g,3b,3e",
     "withheld|studio/office|routine-toolsets|": "1s,1t,27,28,29,3z",
     "withheld|workbench/routine-grant|authority:external-unknown|": "2j,3q,3t",
     "withheld|workbench/routine-grant|routine-toolsets|": "12,13,14,15,2i,2k,2l,2m,2n,3p,3r,3s,3u,3v,3y"
    }
   },
   "routine.schedule.toolsets@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,2b,2g,3b,3e,1w,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,2b,2g,3e,1w,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,3b",
    "x": "",
    "u": "",
    "rows": {
@@ -1665,18 +1686,20 @@
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/office||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/routine-grant||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/routine-grant|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "routine.schedule@ask": {
-   "g": "25,1g,3x,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27",
-   "a": "25,1g,3x,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z",
+   "g": "25,1g,3x,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2b,2g,3b,3e,1w",
+   "a": "25,1g,3x,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2b,2g,3e,1w",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b",
    "x": "1d",
    "u": "",
    "rows": {
@@ -1684,9 +1707,11 @@
     "advertised|computer/office||": "1g,1y,25,2d,32,3w,3x",
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1f,40,41,42",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "withheld|computer/office|authority:workspace-process|1": "1d",
     "withheld|connector|authority:external-unknown|": "1z,20",
     "withheld|dish/office|authority:external-unknown|": "1b,1c",
@@ -1695,9 +1720,9 @@
    }
   },
   "routine.schedule@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2b,2g,3b,3e,1w,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2b,2g,3e,1w,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,13,14,12,15",
    "x": "",
    "u": "",
    "rows": {
@@ -1707,18 +1732,20 @@
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/office||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r,43,44",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|workbench/full-power||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/full-power|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
   },
   "routine.widget@ask": {
-   "g": "25,1g,3x,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27",
-   "a": "25,1g,3x,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z",
+   "g": "25,1g,3x,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2b,2g,3b,3e,1w",
+   "a": "25,1g,3x,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2b,2g,3e,1w",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b",
    "x": "1d",
    "u": "",
    "rows": {
@@ -1726,10 +1753,12 @@
     "advertised|computer/office||": "1g,1y,25,2d,32,3w,3x",
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1f,40,41,42",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|widget-scope||": "43,44",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "withheld|computer/office|authority:workspace-process|1": "1d",
     "withheld|connector|authority:external-unknown|": "1z,20",
     "withheld|dish/office|authority:external-unknown|": "1b,1c",
@@ -1738,9 +1767,9 @@
    }
   },
   "routine.widget@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
-   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2b,2g,3b,3e,1w,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
+   "a": "25,1g,3x,1d,32,1y,2d,3w,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,1m,1k,1n,1o,1i,1j,1l,23,22,21,26,2r,2p,2o,2q,43,44,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,2b,2g,3e,1w,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,20,1z",
+   "d": "39,1,3,5,0,2,4,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,3b,13,14,12,15",
    "x": "",
    "u": "",
    "rows": {
@@ -1750,11 +1779,13 @@
     "advertised|dish/office||": "a,b,i,k,p,q,t,v,y,16,19,1a,1b,1c,1f,40,41,42",
     "advertised|jukebox/office||": "2s,2t,2u,2v,2w,2x,2y,2z",
     "advertised|notebook/office||": "21,22,23,26,2o,2p,2q,2r",
+    "advertised|stationreader/routine-reader||": "1w,2b,2g,3e",
     "advertised|studio/office||": "1s,1t,27,28,29,3z",
     "advertised|widget-scope||": "43,44",
     "advertised|workbench/full-power||": "2i,2j,2k,2l,2m,2n,3p,3q,3r,3s,3t,3u,3v,3y",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|dish/office|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
+    "deferred|stationreader/routine-reader|catalog-deferred|": "3b",
     "deferred|workbench/full-power|catalog-deferred|": "12,13,14,15",
     "withheld|dish/office|keys-save-not-offered|": "1u"
    }
@@ -1804,9 +1835,9 @@
    }
   },
   "widget.update@ask": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,20,1z,43,44,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,20,1z,43,44,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,20,1z,43,44,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1817,14 +1848,14 @@
     "advertised|widget-scope||": "43,44",
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n"
    }
   },
   "widget.update@full": {
-   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,38,31,37,1w,1v,1x,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
+   "g": "25,1g,3x,1d,32,1y,39,2d,3w,1,3,5,0,2,4,3i,3l,3o,3n,3m,3j,3k,2b,2a,2c,2g,2e,2h,2f,3b,3e,3d,3f,3g,3h,33,35,36,30,34,3c,3a,45,38,31,37,1w,1v,1x,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,42,40,41,1f,p,y,k,1a,i,9,d,u,s,n,g,c,19,o,q,b,16,t,e,w,a,j,l,18,v,r,m,h,11,10,x,f,17,z,1c,1b,2n,3y,13,14,12,15,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
    "a": "25,1g,3x,1d,32,1y,3w,3l,3o,2b,2a,2c,2g,2e,2h,2f,3e,3d,3f,3g,3h,33,1w,1v,1x,23,22,21,26,2r,2p,2o,2q,43,44,1m,1k,1n,1o,1i,1j,1l,42,40,41,1f,p,y,k,1a,i,19,q,b,16,t,a,v,1c,1b,2n,3y,2k,2j,2m,2i,2l,3s,3t,3q,3v,3r,3p,3u,1t,1s,3z,29,28,27,2z,2t,2w,2v,2u,2s,2x,2y,20,1z,6,8,7",
-   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,38,31,37,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,2d,3i,3n,3m,3j,3k",
+   "d": "39,1,3,5,0,2,4,3b,35,36,30,34,3c,3a,45,38,31,37,9,d,u,s,n,g,c,o,e,w,j,l,18,r,m,h,11,10,x,f,17,z,13,14,12,15,2d,3i,3n,3m,3j,3k",
    "x": "",
    "u": "2d",
    "rows": {
@@ -1842,7 +1873,7 @@
     "deferred|computer/office|catalog-deferred|": "0,1,2,3,4,5,39",
     "deferred|computer/office|unavailable:routine-run|": "2d",
     "deferred|dish/full-power|catalog-deferred|": "9,c,d,e,f,g,h,j,l,m,n,o,r,s,u,w,x,z,10,11,17,18",
-    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c",
+    "deferred|orchestrator/lead|catalog-deferred|": "30,31,34,35,36,37,38,3a,3b,3c,45",
     "deferred|orchestrator/lead|crewless-lead|": "3i,3j,3k,3m,3n",
     "deferred|workbench/full-power|catalog-deferred|": "12,13,14,15",
     "withheld|dish/full-power|keys-save-not-offered|": "1u"

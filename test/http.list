@@ -20,8 +20,10 @@ test/connector-security.e2e.test.js
 test/connector-oauth-refresh-race.e2e.test.js
 test/provider-oauth-refresh-logout-race.e2e.test.js
 test/github-device.http.test.js
+test/e2e.github-workflow-403.test.js
 test/workspace-owner.e2e.test.js
 test/workspace-lineage.http.test.js
+test/workspace-msix-recovery.http.test.js
 test/stationless-boot-census.http.test.js
 test/station-marker-matrix.http.test.js
 test/erase-then-restart.http.test.js
@@ -29,6 +31,7 @@ test/start-fresh-generation.http.test.js
 test/update-preparation.http.test.js
 test/codex-status.e2e.test.js
 test/oauth-status.e2e.test.js
+test/device-signin-hold.e2e.test.js
 test/roster-envelope.http.test.js
 test/roster-raise.http.test.js
 test/roster-cas.http.test.js
@@ -44,6 +47,7 @@ test/taskbrief.held-answer.e2e.test.js
 test/batch-hint.e2e.test.js
 test/delegation-hint.e2e.test.js
 test/brief-readonly-shell.e2e.test.js
+test/brief-implicit-proceed.e2e.test.js
 test/classify-declared-offer.e2e.test.js
 test/toolsets-preview-equals-run.e2e.test.js
 test/output-recovery.e2e.test.js
@@ -51,6 +55,9 @@ test/context-allowance.e2e.test.js
 test/project-root.e2e.test.js
 test/project-parked-output.e2e.test.js
 test/e2e.worker-project-files.test.js
+test/crew-handoff.e2e.test.js
+test/work-decide.e2e.test.js
+test/work-decide.channel-dm.e2e.test.js
 test/live-doctor.e2e.test.js
 test/report-0110.e2e.test.js
 test/consent-full-request.e2e.test.js
@@ -113,12 +120,14 @@ test/google-per-service-release.e2e.test.js
 test/google-relay-guard.e2e.test.js
 test/google-early-access.e2e.test.js
 test/e2e.mcp-connector.test.js
+test/connector-dcr-refused.e2e.test.js
 test/e2e.mcp-session-expiry.test.js
 test/e2e.idempotency.test.js
 test/e2e.acceptance-nudge.test.js
 test/e2e.connector-readback.test.js
 test/recipe-drift.http.test.js
 test/cron.api.test.js
+test/routine-deps.http.test.js
 test/cron.run-now.e2e.test.js
 test/desktop-endpoint-handover.e2e.test.js
 test/routine-keys.e2e.test.js
@@ -133,11 +142,13 @@ test/run-registry-coverage.http.test.js
 test/run-lifecycle.invariants.http.test.js
 test/cancel-spend-unknown.http.test.js
 test/cron.station-default.e2e.test.js
+test/solo-routine.http.test.js
 test/run-wire.parity.e2e.test.js
 test/cron.degraded.e2e.test.js
 test/cron.interrupted-settlement.http.test.js
 test/cron-lock-recycled-pid.http.test.js
 test/routine-manage.e2e.test.js
+test/station-reader-routine.e2e.test.js
 test/comms-send.e2e.test.js
 test/acp.e2e.test.js
 test/autonomy-ledger.e2e.test.js
@@ -192,6 +203,8 @@ test/browser-upload-chooser.e2e.test.js
 test/browser-upload.run.e2e.test.js
 test/browser-screencast-restart.e2e.test.js
 test/browser-mac-keys.e2e.test.js
+test/browser-type-clear.e2e.test.js
+test/browser-press-keys.e2e.test.js
 test/browser-minimized-window.e2e.test.js
 test/browser.stepin.e2e.test.js
 test/start-fresh-browser.e2e.test.js
@@ -248,6 +261,7 @@ test/station-template-example.e2e.test.js
 test/route-honesty.e2e.test.js
 test/route-contract.test.js
 test/effective-toolsets.e2e.test.js
+test/toolsets-room-words.e2e.test.js
 test/discovery-documents.http.test.js
 test/workflow-takeover.http.test.js
 test/task-conversation.http.test.js
@@ -266,6 +280,7 @@ test/managed-endpoint.e2e.test.js
 test/tool-projection.e2e.test.js
 test/ollama-system.e2e.test.js
 test/ollama-wait.e2e.test.js
+test/ollama-small-fit.e2e.test.js
 test/request-idempotency.e2e.test.js
 test/output-only-repair.e2e.test.js
 test/saved-provider-fallback.e2e.test.js
@@ -296,6 +311,7 @@ test/cli.e2e.test.js
 test/observer.e2e.test.js
 test/cli-agent-routes.e2e.test.js
 test/cli-connect-routes.e2e.test.js
+test/cli-connect-start-screen.e2e.test.js
 test/cli-usage-routes.e2e.test.js
 test/usage-receipts.e2e.test.js
 test/cli-station.e2e.test.js
@@ -320,6 +336,7 @@ test/starnet-run-id-header.e2e.test.js
 test/model-tiers.http.test.js
 test/remote.e2e.test.js
 test/remote.relay.e2e.test.js
+test/remote-desk-live.e2e.test.js
 test/subscription-stacking.e2e.test.js
 test/subscription-stacking-oauth.e2e.test.js
 test/signin-account-states.e2e.test.js
@@ -333,6 +350,7 @@ test/crew-call.http.test.js
 test/legacy-spend-provenance.http.test.js
 test/ledger-damaged-line.http.test.js
 test/ledger-aux-receipt.http.test.js
+test/spend-measured-floor.http.test.js
 
 test/connector-recovery-reconnect.http.test.js
 
@@ -406,6 +424,7 @@ test/forgotten-everywhere.e2e.test.js
 test/auto-steer.e2e.test.js
 test/budget-desk.http.test.js
 test/routine-drive.http.test.js
+test/routine-refused.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js
 test/channel-owner-seal.http.test.js
@@ -421,4 +440,6 @@ test/granted-drop-notice.http.test.js
 test/granted-line-skill.http.test.js
 test/browser-signin-survives.e2e.test.js
 test/browser-signin-survives.run.e2e.test.js
+test/browser-signedout-fallback.e2e.test.js
+test/browser-signedout-fallback.run.e2e.test.js
 test/reply-shape.e2e.test.js

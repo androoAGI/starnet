@@ -26,8 +26,10 @@
      U. ON, 92 UNRELATED ASKS (browser, files, shell, station building, apps, routines, connectors, channels, crew,
         media). Each is answered byte for byte as it was before this rule, on every shelf. Against the switch off, on
         the lead's shelves: its first result is the same and it reveals the same tools, plus at most a tail tool whose
-        own name or text matched (the off search had it in the tool list). The two exceptions are pinned (LANE_MOVED);
-        both are the lane's, there with and without this rule: a shelf six tools larger weighs a word a little differently.
+        own name or text matched (the off search had it in the tool list). The one exception is pinned (LANE_MOVED);
+        it is the lane's, there with and without this rule: a shelf six tools larger weighs a word a little differently.
+        (A second, app.read under the floor for "read" on the crew shelf, went when work.decide joined the shelf, #197.)
+        The golden was re-recorded for #197: one more deferred lead tool counts in each lead shelf and the no-match text.
      F. THE FLOOR, THE LISTED TOOLS AND THE CAP never cut a tool the query names; a word must be a whole word (or its
         plural); a tool that is not on this run's shelf is never returned; a malformed fact is ignored.
      H. THE HOST. The projection hands the words only for the tail tools it holds, and runOnce hands tool_search exactly
@@ -144,10 +146,12 @@ const UNRELATED = [
    without the words). The shelf is six tools larger with the tail on it, so a word is weighed a little differently:
      top:  the same seven tools in another order. resolve_control's text says "create_timeline", so "create" is half as
            rare on the shelf and app.create drops below the builder the ask is for.
-     lost: app.read was the last hit above the relevance floor for "read"; it is just under it now. */
+     lost: (none since GitHub #197) app.read was the last hit above the relevance floor for "read" and fell just under it
+           on the crew shelf; with work.decide on the lead shelves (one more deferred tool, no "read" in its words) "read"
+           weighs a little more again and app.read is found with the switch on too. */
 const LANE_MOVED = {
   top: { 'station builder - create assembly lines and workflows': { shelves: ['lead', 'crew'], off: 'app.create', on: 'station.plan' } },
-  lost: { 'read network responses': { shelves: ['crew'], tools: ['app.read'] } }
+  lost: {}
 };
 // each word earns its place: the ask misses its tool without the word and is answered with it (the lead's fresh floor)
 const NEEDED = [

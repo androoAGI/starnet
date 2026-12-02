@@ -325,6 +325,9 @@
       { capId: 'orchestrator', tool: 'station.make_prop', scope: 'write', requiresConsent: true, network: true, deferred: true },
       { capId: 'orchestrator', tool: 'station.test_line', scope: 'write', requiresConsent: true, network: true, deferred: true },
       { capId: 'orchestrator', tool: 'station.start_line', scope: 'write', requiresConsent: true, network: false, deferred: true },
+      /* THE OWNER'S WORD ON A HELD WORK JOB (GitHub #197, tools/builtin/work-decide.js): deferred (tool_search "held work job"); the decision
+         itself is the owner's message, so no card — the tool refuses any run the owner did not start and is taint-locked. */
+      { capId: 'orchestrator', tool: 'work.decide', scope: 'write', requiresConsent: false, network: false, deferred: true },
       /* STATION CONTROL (2026-10-02): the Commander's settings, read and changed from chat — the crew's model/approval/reach/
          personality/name/skin, sessions, the look, spending, autonomy, memory, connectors, skills, apps, projects. Deferred
          (found by tool_search "settings"): a settings change is something the Commander asks for, not a headline every run
@@ -347,6 +350,19 @@
       { capId: 'orchestrator', tool: 'station.map', scope: 'read', requiresConsent: false, network: false, deferred: true },
       { capId: 'orchestrator', tool: 'station.plan', scope: 'read', requiresConsent: false, network: false, deferred: true },
       { capId: 'orchestrator', tool: 'station.build', scope: 'write', requiresConsent: true, network: false, deferred: true }
+    ],
+    /* STATION READER (GH #204, Andrew's ruling 2026-11-30): the orchestrator's five station READS, conferred on a routine-
+       triggered run (sidecar/station-reader.js readerConferred), which is never a lead and so never holds the orchestrator.
+       A scheduled watch reads the task board, the station status, the routines, the sessions and the loops; it delegates,
+       creates, changes and peeks at nothing. Same capId as the orchestrator, so the TASK DELEGATION switch turns it off.
+       Never placed and never in the full-power sweep. session.peek and station.settings stay out on purpose (another
+       session's words plus web_fetch is an exfiltration path). Rows copy the orchestrator's (station.status deferred). */
+    stationreader: [
+      { capId: 'orchestrator', tool: 'routine.list', scope: 'read', requiresConsent: false, network: false },
+      { capId: 'orchestrator', tool: 'session.list', scope: 'read', requiresConsent: false, network: false },
+      { capId: 'orchestrator', tool: 'station.status', scope: 'read', requiresConsent: false, network: false, deferred: true },
+      { capId: 'orchestrator', tool: 'task.list', scope: 'read', requiresConsent: false, network: false },
+      { capId: 'orchestrator', tool: 'loop.list', scope: 'read', requiresConsent: false, network: false }
     ],
     // STUDIO (media skills): text->image generation + image vision analysis, both on the SAME BYOK OpenRouter
     // key the agent already uses (no new provider). image_generate WRITES a file into the agent's workspace, so

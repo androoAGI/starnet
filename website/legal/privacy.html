@@ -31,7 +31,7 @@
 <div class="docs-shell" style="grid-template-columns:1fr; max-width:860px;">
   <main class="docs-main">
 <h1>StarNet Privacy</h1>
-<p><em>Google connector disclosure reviewed: 2026-09-06, against the 0.11.0 candidate. Other sections last reviewed: 2026-07-25.</em></p>
+<p><em>Google connector disclosure reviewed: 2026-09-06, against the 0.11.0 candidate. Limited Use statement added: 2026-11-30. Other sections last reviewed: 2026-07-25.</em></p>
 <p>StarNet is a <strong>local-first desktop app</strong>. It runs a small server (the "sidecar") on your own
 machine (<code>localhost</code>) and does the agent work there. Out of the box there is <strong>no StarNet
 account and nothing of yours on a StarNet server</strong> — the app talks only to the providers you
@@ -152,6 +152,13 @@ requests also pass through StarNet's credits gateway. Local execution of the Goo
 not mean that Google-derived content remains exclusively on your device. The provider you choose
 has its own data-handling terms. Saved conversations, downloaded artifacts and agent memories may
 retain content from this work.</p>
+<p id="google-limited-use" style="scroll-margin-top:5rem;"><strong>Limited Use.</strong> StarNet's use and transfer to any other app of information received from
+Google APIs will adhere to the
+<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>,
+including the Limited Use requirements. Google data is used only to carry out the task you asked an
+agent to do. StarNet does not sell it, does not use it for advertising, and does not use it to develop,
+improve or train AI models. It is sent to the model provider you selected only to produce that task's
+result. No person at StarNet reads it unless you send it to us yourself, for example in a support request.</p>
 <p><strong>Credentials and disconnecting.</strong> Google sign-in credentials and connector configuration
 are stored in plaintext JSON under your local StarNet workspace, including recovery copies; these
 connector credentials are not stored in the OS keychain. Removing a connected service verifies removal
@@ -252,11 +259,6 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 <tr>
-<td>Google sign-in token for Gemini (GEMINI OAUTH)</td>
-<td><code>gemini-oauth/tokens.json</code></td>
-<td><strong>Plaintext</strong> JSON on disk</td>
-</tr>
-<tr>
 <td>Channel message history (Discord/Telegram chats the bot saw)</td>
 <td><code>channels/*.history.json</code></td>
 <td><strong>Plaintext</strong> JSON on disk</td>
@@ -288,7 +290,7 @@ tests), the OS keychain isn't reachable, so those bot tokens <strong>fall back t
 (<code>channels/secrets.json</code>). This is called out plainly in the code rather than hidden.</p>
 <p>These integration secrets are <strong>plaintext even on desktop</strong> today: the <strong>Spotify</strong> OAuth token
 (<code>.secrets/spotify.json</code>) and the <strong>ChatGPT/Codex</strong>, <strong>Grok</strong>, and <strong>Kimi</strong> sign-in tokens
-(<code>codex/tokens.json</code>, <code>grok/tokens.json</code>, <code>kimi/tokens.json</code>, and <code>gemini-oauth/tokens.json</code>), plus
+(<code>codex/tokens.json</code>, <code>grok/tokens.json</code>, and <code>kimi/tokens.json</code>), plus
 <strong>Google and other connector OAuth credentials</strong> (<code>connectors/state.json</code> and its recovery copy). If that matters to you,
 keep those integrations off. (Transcripts are run through a redaction step at write-time to avoid
 capturing secret-shaped tokens in your chat history, but the transcript file itself is plaintext.)</p>

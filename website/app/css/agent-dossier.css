@@ -100,7 +100,7 @@
 .agent-dossier .gx-tro .nm { font-size: 13px; line-height: 1.3; margin: 0; opacity: 1; }
 .agent-dossier .gx-tro .sub { font-size: 12px; line-height: 1.5; opacity: 1; margin-top: 10px; }
 .agent-dossier .gx-tro.off .gl { opacity: .7; }
-.agent-dossier .gx-tro.ag-next-trophy { border-style: dashed; border-color: rgba(var(--ph-rgb),.45); }
+.agent-dossier .gx-tro.ag-next-trophy { border-style: solid; border-color: rgba(var(--ph-rgb),.45); }
 .agent-dossier .ag-growth-section-title { font-size: 20px; color: var(--ph-bright); margin: 24px 0 14px; }
 .agent-dossier .gx-2 { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
 .agent-dossier .gx-2 > div { margin: 0; min-width: 0; }

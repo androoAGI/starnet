@@ -217,9 +217,9 @@ A.ok(/#crew-search-close \{[^}]*border-radius: 50%/.test(css), 'the crew finder 
 const rawCss = read('frontend/css/vector.css');
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
 const cut = (title) => { const at = rawCss.indexOf(title); return at < 0 ? -1 : rawCss.lastIndexOf('/*', at); };
-const baseAt = cut('23 · THE BLACK CHASSIS'), bAt = cut('24 · VARIATION B'), pAt = cut('25 · THE PERFECTED VECTOR'), fAt = cut('26 · THE FIT'), hAt = cut('27 · THE HEADS'), nAt = cut('28 · THE PANELS'), iAt = cut('29 · THE INSIDES'), cAt = cut('30 · THE CARDS'), lAt = cut('31 · THE REST'), xAt = cut('32 · THE FORMAT'), tAt = cut('33 · THE FIRST TEST'), sAt = cut('34 · THE SECOND TEST'), crewAt = cut('35 · THE CREW LENS'), popAt = cut('36 · THE PIECES THAT POP UP'), retAt = cut('39 · THE RETURN');
-A.ok(baseAt > 0 && bAt > baseAt && pAt > bAt && fAt > pAt && hAt > fAt && nAt > hAt && iAt > nAt && cAt > iAt && lAt > cAt && xAt > lAt && tAt > xAt && sAt > tAt && crewAt > sAt && popAt > crewAt,
-  'vector.css carries the black chassis, variation B, the perfected VECTOR, the fit pass, the heads, the panels, the insides, the cards, the rest, the format and the first test’s fixes as sections 23 to 33 in that order');
+const baseAt = cut('23 · THE BLACK CHASSIS'), bAt = cut('24 · VARIATION B'), pAt = cut('25 · THE PERFECTED VECTOR'), fAt = cut('26 · THE FIT'), hAt = cut('27 · THE HEADS'), nAt = cut('28 · THE PANELS'), iAt = cut('29 · THE INSIDES'), cAt = cut('30 · THE CARDS'), lAt = cut('31 · THE REST'), xAt = cut('32 · THE FORMAT'), tAt = cut('33 · THE FIRST TEST'), sAt = cut('34 · THE SECOND TEST'), crewAt = cut('35 · THE CREW LENS'), popAt = cut('36 · THE PIECES THAT POP UP'), missAt = cut('37 · THE PIECES THE SWEEP MISSED'), retAt = cut('39 · THE RETURN'), flushAt = cut('40 · THE FLUSH');
+A.ok(baseAt > 0 && bAt > baseAt && pAt > bAt && fAt > pAt && hAt > fAt && nAt > hAt && iAt > nAt && cAt > iAt && lAt > cAt && xAt > lAt && tAt > xAt && sAt > tAt && crewAt > sAt && popAt > crewAt && missAt > popAt && retAt > missAt && flushAt > retAt,
+  'vector.css carries the black chassis, variation B, the perfected VECTOR, the fit pass, the heads, the panels, the insides, the cards, the rest, the format, the two tests’ fixes, the crew lens and the pieces that pop up or were missed as sections 23 to 37 in that order, then the return (39) and the flush (40)');
 const cssA = strip(rawCss.slice(0, baseAt));
 const cssBase = strip(rawCss.slice(baseAt, bAt));
 const cssB = strip(rawCss.slice(bAt, pAt));
@@ -234,8 +234,10 @@ const cssX = strip(rawCss.slice(xAt, tAt));
 const cssT = strip(rawCss.slice(tAt, sAt));
 const cssS = strip(rawCss.slice(sAt, crewAt));
 const cssK = strip(rawCss.slice(crewAt, popAt));
-const cssPop = strip(rawCss.slice(popAt, retAt > popAt ? retAt : undefined));
-const cssRet = retAt > popAt ? strip(rawCss.slice(retAt)) : '';
+const cssPop = strip(rawCss.slice(popAt, missAt));
+const cssMiss = strip(rawCss.slice(missAt, retAt));
+const cssRet = strip(rawCss.slice(retAt, flushAt));
+const cssFlush = strip(rawCss.slice(flushAt));
 // an at-rule's own prelude (@container ... {) is not a selector: drop it, and its closing brace leaves an empty chunk
 const selsOf = (t) => t.replace(/@[a-z-]+[^{};]*\{/g, '').split('}').map(r => r.slice(0, Math.max(0, r.indexOf('{')))).filter(x => x.trim()).flatMap(x => x.split(/,\n/)).map(x => x.trim());
 // a selector list can also run on ONE line, so the line-start check alone is not enough: every root in a section must carry its gate
@@ -920,8 +922,8 @@ A.ok(/flex-wrap: wrap;/.test(trackRule) && !/overflow|scrollbar/.test(trackRule)
   'the tier track wraps in a narrow window and never scrolls sideways: no tier sits off the edge behind a scrollbar');
 A.ok(questCss.includes('.quests-win .bp-node { flex: 1 1 80px;') && questCss.includes('.quests-win .bp-node :is(.bp-here, .bp-node-frame, .bp-need, .bp-got, .bp-claim) { white-space: nowrap; }'),
   'the tiers share the line in equal parts (never under 80px) and a tier’s one-line labels stay one line');
-A.ok(suiJs.includes("'<ol class=\"bp-track\">' + nodes + '</ol>'") && suiJs.includes("const box = '.------.\\n| T ' + pad(t.tier) + ' |\\n\\'------\\'';"),
-  'and the pass keeps its drawn track: the same boxes and links, only laid out so all of them show');
+A.ok(suiJs.includes("'<ol class=\"bp-track\">' + nodes + '</ol>'") && suiJs.includes("<span class=\"bp-box\" aria-hidden=\"true\">T ' + pad(t.tier) + '</span>'"),
+  'and the pass keeps its track: the same tiers and links, each tier a drawn tile (no box typed in characters), laid out so all of them show');
 const sysFn = suiJs.slice(suiJs.indexOf('function systemsHtml()'), suiJs.indexOf('function refreshSystems()'));
 A.ok(sysFn.includes("'<details class=\"q-systems q-progress-section\" id=\"q-systems\"' + (openNow ? ' open' : '') + '><summary><span>Station systems</span><span class=\"q-section-note\">'")
   && sysFn.includes("+ s.online + ' OF ' + s.total + ' ONLINE</span></summary><div class=\"q-section-body\">'"),
@@ -945,7 +947,7 @@ A.eq([...new Set(cssX.match(/(?<![a-z-])content:[^;]*;/g) || [])].sort().join(' 
 A.eq([...new Set(cssX.match(/(?<![a-z-])position:[^;]*;/g) || [])].join(' '), 'position: static;', 'nothing is lifted out of the flow');
 A.ok(!/font-family|z-index|animation|transition|(?<![a-z-])float:/.test(cssX), 'the format changes no face and adds no motion or stacking');
 A.ok(!/\.cmsg|#chat-log|#chat-panel|\.dg-line|presence|\.nudge|\.consent/.test(cssX), 'the format names nothing inside the conversation');
-A.ok(!/\.q-pass|\.bp-|battle/.test(cssX), 'the battle pass keeps its drawn reward track');
+A.ok(!/\.q-pass|\.bp-|battle/.test(cssX), 'the format leaves the battle pass to its own rules (quests.css draws it, section 40 gives it the device’s materials)');
 A.ok(!/[;{\s]filter:\s/.test(cssX) && !/#stage-wrap/.test(cssX) && !/\[class/.test(cssX), 'the format declares no filter, styles nothing under #stage-wrap and adds no [class] selector');
 A.ok(!/@/.test(cssX), 'the format has no at-rule');
 A.ok(!/url\(/.test(cssX) && !/repeating-/.test(cssX) && !/background-size/.test(cssX), 'a screen stays plain: the format draws no crest, trace, scan line or grid');
@@ -1227,30 +1229,125 @@ A.ok(/\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop
 // the pieces the sources still write, under the names the look styles
 const srcPop = { 'frontend/app/voice-live.js': "'live-voice-panel'", 'frontend/app/cratecard.js': "'lw-card'", 'frontend/app/quitguard.js': 'class="quit-guard-card"', 'frontend/app/tutorial.js': "'tut-brief", 'frontend/app/chat.js': "'comms-lightbox'", 'frontend/app/dialogue.js': "'fnv-floating'", 'frontend/app/stationui.js': "'save-preserved-notice'", 'frontend/app/harness.js': "bar.id = 'token-withheld-bar'" };
 A.eq(Object.keys(srcPop).filter(f => !read(f).includes(srcPop[f])).join(' | '), '', 'each piece is still written by its module under the name the look styles');
-// THE FAMILY, CLOSED: whatever a script hangs on <body> is either named by the look or listed here with its reason. A new floating
+// THE FAMILY, CLOSED: whatever a script hangs on <body> is either reached by the look or listed here with its reason. A new floating
 // piece fails this until someone decides which it is (that is how local live voice shipped unconverted: nothing asked).
+// WIDENED 2026-11-17: four pieces got past the first sweep (the GitHub sign-in code, the boot failure screen, the glossary bubble away
+// from the dock, the widget drag ghost). It read only frontend/app and frontend/js, not frontend/app/windows/; it needed the literal
+// `document.body` (bootguard, hint, quitguard, titlebar and tooltip hang theirs through `doc.body`); it read a name only from
+// `x.id =` / `x.className =` in the 60 lines above (crtlab names its panel 138 lines up, the drag ghost takes its name from
+// classList.add); it SKIPPED an element it could not name; and any rule that mentioned a name counted, though `.hint-bubble.dock-tip`
+// never reaches the bubble away from the dock and a rule inside a window never reaches a dialog on <body>. Now it walks every folder,
+// finds <body> behind any document name, reads className / id / classList.add / setAttribute back to the element's own declaration,
+// REPORTS an element it cannot name, and counts a piece as dressed only when a rule of the default look reaches it as it hangs.
 const NOT_A_PANEL = {
-  'kepler-review': 'dev tool', 'kepler-fit-audit': 'dev tool', 'projection-audit': 'dev tool', 'world-perf': 'dev tool', 'skin-study-preview': 'dev tool', 'world-lab': 'dev tool',
+  'kepler-review': 'dev tool', 'kepler-fit-audit': 'dev tool', 'projection-audit': 'dev tool', 'world-perf': 'dev tool', 'skin-study-preview': 'dev tool', 'world-lab': 'dev tool', 'crt-lab': 'dev tool', 'runtime-audit': 'dev tool',
   'tut-spot': 'the tutorial’s scrim: a dim, not a surface', 'tut-ring': 'the tutorial’s highlight ring around a real control',
+  'quit-guard-backdrop': 'the close guard’s scrim: a dim behind its card (.quit-guard-card is the panel)',
   'arrival-controls': 'the arrival film’s skip link: bare by design', 'arrival-identity': 'the arrival film’s title: bare by design',
+  // elements with no name to read, listed by file and variable
+  'app/tutorial.js scaleProbe': 'an invisible probe that measures the TEXT SIZE scale', 'app/voice-live.js remoteAudio': 'the agent’s voice: a hidden <audio> element',
+  'js/util.js ta': 'the copy fallback’s textarea: off-screen, removed at once', 'js/util.js anchor': 'a download link: clicked, removed at once',
 };
-const vxAll = strip(rawCss);
-const namedByLook = (tok) => new RegExp('[.#]' + tok.replace(/-/g, '\\-') + '(?![\\w-])').test(vxAll);
+// selectors, cut into compounds at their top-level combinators; :is() / :where() expand to one compound per alternative, and a
+// :not() or :has() group asks for no name of the element itself
+const compoundsOf = (sel) => { const out = []; let depth = 0, cur = ''; for (const c of sel) { if (c === '(') depth++; else if (c === ')') depth--; if (!depth && /[\s>+~]/.test(c)) { if (cur) out.push(cur); cur = ''; } else cur += c; } if (cur) out.push(cur); return out; };
+const altsOf = (comp) => {
+  const m = /:(is|where|not|has)\(/.exec(comp); if (!m) return [comp];
+  let depth = 0, j = m.index + m[0].length - 1;
+  for (; j < comp.length; j++) { if (comp[j] === '(') depth++; else if (comp[j] === ')' && --depth === 0) break; }
+  const head = comp.slice(0, m.index), inner = comp.slice(m.index + m[0].length, j), tail = comp.slice(j + 1);
+  return m[1] === 'not' || m[1] === 'has' ? altsOf(head + tail) : splitTop(inner).flatMap(alt => altsOf(head + alt.trim() + tail));
+};
+const namesIn = (comp) => (comp.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+/g, '').match(/[.#][\w-]+/g) || []).map(t => t.slice(1));
+// a piece hung on <body> is reached by a rule whose first compound past <body> names it and asks for nothing it does not carry.
+// Only the default look counts: a rule that needs variation B, or any other mode class on <body>, is not the look the piece opens in
+const reachIn = (sels) => {
+  const past = [];
+  for (const sel of sels) {
+    const cs = compoundsOf(sel), b = cs.findIndex(c => /^body\.vx\b/.test(c));
+    if (b < 0 || !cs[b + 1] || altsOf(cs[b]).some(g => namesIn(g).join() !== 'vx')) continue;
+    past.push(...altsOf(cs[b + 1]).map(namesIn).filter(n => n.length));
+  }
+  return (toks) => past.some(n => n.every(t => toks.includes(t)));
+};
+A.ok(reachIn(['html body.vx:not(.hud-mode):not(.vx-b) :is(#a, #b) .k'])(['b']) && reachIn(['html body.vx:not(.hud-mode) > .p:not(.q)'])(['p', 'r']),
+  'the reach rule: a rule reaches a piece when it names it right after <body> (an :is() alternative counts, a :not() asks for nothing)');
+A.ok(!reachIn(['html body.vx:not(.hud-mode) > .hint-bubble.dock-tip'])(['hint-bubble']), 'a rule that also asks for a class the piece does not carry does not reach it (the dock’s bubble is not every bubble)');
+A.ok(!reachIn(['html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term .mc-form'])(['mc-form']) && !reachIn(['html body.vx:not(.hud-mode).vx-b > .p', 'html body.vx:not(.hud-mode):where(.vx-b) > .p'])(['p']),
+  'nor does a rule for a part inside a window, or one only variation B applies');
+const reached = reachIn(selectorLists.flatMap(l => splitTop(l).map(s => s.trim()).filter(Boolean)));
+const scriptsIn = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? scriptsIn(d + '/' + e.name) : e.name.endsWith('.js') ? [d + '/' + e.name] : []);
 const hung = [];
-for (const dir of ['frontend/app', 'frontend/js']) for (const f of fs.readdirSync(path.join(ROOT, dir)).filter(x => x.endsWith('.js'))) {
-  const lines = read(dir + '/' + f).split('\n');
+for (const f of [...scriptsIn('frontend/app'), ...scriptsIn('frontend/js')]) {
+  const lines = read(f).split('\n'), file = f.replace(/^frontend\//, '');
+  // the names a script gives one element, from its own declaration (its nearest assignment above the append) down to the append
+  const namesOf = (v, upto) => {
+    const n = v.replace(/[.$]/g, '\\$&'), out = [];
+    let from = upto; while (from > 0 && !new RegExp('(^|[^\\w$.])' + n + '\\s*=(?!=)').test(lines[from])) from--;
+    const text = lines.slice(from, upto + 1).join('\n');
+    for (const x of text.matchAll(new RegExp('\\b' + n + '\\.(?:id|className)\\s*=\\s*[\'"`]([\\w -]+)', 'g'))) out.push(...x[1].split(/\s+/));
+    for (const x of text.matchAll(new RegExp('\\b' + n + '\\.setAttribute\\(\\s*[\'"](?:id|class)[\'"]\\s*,\\s*[\'"]([\\w -]+)', 'g'))) out.push(...x[1].split(/\s+/));
+    for (const x of text.matchAll(new RegExp('\\b' + n + '\\.classList\\.add\\(([^)]*)\\)', 'g'))) out.push(...[...x[1].matchAll(/['"`]([\w-]+)['"`]/g)].map(y => y[1]));
+    return [...new Set(out.filter(Boolean))];
+  };
   lines.forEach((l, i) => {
-    const m = /document\.body\.(?:appendChild|append|prepend|insertBefore)\(\s*([\w$]+)/.exec(l); if (!m) return;
-    const back = lines.slice(Math.max(0, i - 60), i + 1).join('\n');
-    const id = (new RegExp(m[1] + "\\.id\\s*=\\s*['\"]([\\w-]+)").exec(back) || [])[1] || '';
-    const cls = ((new RegExp(m[1] + "\\.className\\s*=\\s*['\"]([\\w -]+)").exec(back) || [])[1] || '').split(/\s+/).filter(Boolean);
-    const toks = [id, ...cls].filter(Boolean);
-    if (toks.length) hung.push({ at: f + ':' + (i + 1), toks });
+    for (const m of l.matchAll(/(?:\b(?:document|doc)|\.document)\.body\.(?:appendChild|append|prepend|insertBefore)\(\s*([\w$]+(?:\.[\w$]+)*)/g)) {
+      const v = m[1], own = namesOf(v, i);
+      // a member (els.bar) is named where its last part was made (const bar = …; bar.id = …)
+      hung.push({ at: file + ':' + (i + 1), site: file + ' ' + v, toks: own.length || !v.includes('.') ? own : namesOf(v.split('.').pop(), i) });
+    }
   });
 }
-A.ok(hung.length >= 20, 'the sweep still finds the pieces scripts hang on the page (' + hung.length + ')');
-A.eq(hung.filter(h => !h.toks.some(t => namedByLook(t) || NOT_A_PANEL[t])).map(h => h.at + ' ' + h.toks.join('.')).join(' | '), '',
-  'every piece a script hangs on <body> is named by the look, or listed in NOT_A_PANEL with its reason');
+const FOUR = { 'app/windows/connectors.js notice': 'github-device-code', 'app/bootguard.js wrap': 'bootguard-fatal', 'app/hint.js bubble': 'hint-bubble', 'app/widgets.js ghost': 'wg-drag' };
+A.eq(Object.keys(FOUR).filter(s => !hung.some(h => h.site === s && h.toks.includes(FOUR[s]))).join(' | '), '',
+  'the sweep sees the four pieces the first one missed, under the names their modules give them');
+A.ok(hung.length >= 35, 'and every other piece the scripts hang on the page (' + hung.length + ')');
+A.eq(hung.filter(h => h.toks.length ? !h.toks.some(t => NOT_A_PANEL[t]) && !reached(h.toks) : !NOT_A_PANEL[h.site]).map(h => h.at + ' ' + (h.toks.join('.') || '(no name: ' + h.site.split(' ')[1] + ')')).join(' | '), '',
+  'every piece a script hangs on <body> is reached by the look as it hangs there, or listed in NOT_A_PANEL with its reason; an element the sweep cannot name is reported, never skipped');
+A.eq(Object.keys(NOT_A_PANEL).filter(k => !hung.some(h => h.site === k || h.toks.includes(k))).join(' | '), '', 'and NOT_A_PANEL holds nothing stale: each entry is a piece the sweep still finds');
+// ---- section 37 · THE PIECES THE SWEEP MISSED (2026-11-17): the four pieces the widened sweep found, in section 36's recipe ----
+const selsMiss = selsOf(cssMiss);
+// #bootguard-startup: the startup card (GitHub #203) is built from the boot failure card's parts and wears its look
+const MISSED = ['.github-device-code', '#bootguard-fatal', '#bootguard-startup', '> .hint-bubble:not(.dock-tip)', '> .wg-drag', '#screen-game :is(#topbar, #bottombar) .widget-rail .wg'];
+A.ok(selsMiss.length >= 30, 'the missed pieces are their own section (' + selsMiss.length + ' selectors)');
+A.eq(selsMiss.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
+A.eq(selsMiss.filter(x => !MISSED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
+  'and each is about one of the four pieces or the widget readings on the rails, by its exact name: .wg never reaches .wg-add or the library');
+A.eq(stray(cssMiss, ':not(.vx-b)').join(' | '), '', 'none slips its scope inside a one-line list');
+A.ok(!/\[class/.test(cssMiss) && !/@/.test(cssMiss) && !/[;{\s]filter:\s/.test(cssMiss) && !/#stage-wrap/.test(cssMiss), 'it has no [class] selector, no at-rule and no filter, and styles nothing under #stage-wrap');
+A.ok(!/animation|transition|display:|visibility|content: '[^']|position:|transform|opacity: (?!1;)|z-index|pointer-events/.test(cssMiss),
+  'it adds no motion, writes no word and sets no display; each module keeps its own placement, dim, drag lift and fade: a piece the module hides stays hidden');
+A.eq((cssMiss.match(/font-family:[^;]*;/g) || []).join(' | '), 'font-family: inherit;', 'the one typeface it touches is the sign-in code’s, the browser’s own monospace until now: it takes the station’s face');
+A.ok(/\.github-device-code code \{[^}]*font-family: inherit;/.test(cssMiss), 'and that is the code to copy');
+A.eq((cssMiss.match(/!important/g) || []).length, 4, 'only the sign-in dialog needs !important: four paints');
+A.ok(/\.github-device-code \{[^}]*border: 0 !important;[^}]*#161b21 100%\) !important;[^}]*0 0 0 100vmax rgba\(0, 0, 0, \.6\) !important;[^}]*color: var\(--text\) !important;/.test(cssMiss),
+  'the sign-in dialog paints its card inline, so the look out-ranks an inline style there (border, fill, ring, ink) and only there; its dim still rides last in the ring');
+A.ok(/notice\.style\.cssText = '[^']*background:#17140e;[^']*border:1px solid var\(--gold[^']*box-shadow:0 0 0 100vmax #0009/.test(read('frontend/app/windows/connectors.js')),
+  'and the module still paints that card, hairline and dim inline: the reason for the four (drop them when the inline paint goes)');
+A.ok(/\.github-device-code code \{[^}]*var\(--vx-well\)/.test(cssMiss) && /\.github-device-code \[data-device-copy\] \{[^}]*var\(--vx-cap\)/.test(cssMiss) && /\.github-device-code \.mc-acts \{[^}]*var\(--vx-seat\)/.test(cssMiss) && /\.github-device-code \.mc-acts \.bb \{[^}]*var\(--vx-cap\)/.test(cssMiss),
+  'the code to copy sits in a well, COPY CODE is a cap, OPEN GITHUB and CANCEL are caps on one seat');
+A.ok(/#bootguard-fatal \.bgf-card \{[^}]*0 0 0 2px #c4ccd5/.test(cssMiss) && /#bootguard-fatal \.bgf-head \{[^}]*inset 0 -3px 0 #c4ccd5/.test(cssMiss) && /#bootguard-fatal \.bgf-list \{[^}]*inset 3px 0 0 var\(--warn\)/.test(cssMiss)
+  && /#bootguard-fatal \.bgf-pre \{[^}]*var\(--vx-well\)/.test(cssMiss) && /#bootguard-fatal \.bgf-actions \{[^}]*var\(--vx-seat\)/.test(cssMiss) && /#bootguard-fatal \.bgf-actions \.bgf-reload \{ background: var\(--vx-cap-on\);/.test(cssMiss),
+  'the boot failure card is a bay with its head on the chrome lip, what failed a tile lit in the warning colour, the report a well, its keys caps on a seat, RELOAD the lit cap');
+const normM = (s) => s.replace(/\s+/g, ' ').trim();
+const dockTipM = /html body\.vx:not\(\.hud-mode\) > \.hint-bubble\.dock-tip \{([^}]*)\}/.exec(cssA), offDockM = /> \.hint-bubble:not\(\.dock-tip\) \{([^}]*)\}/.exec(cssMiss);
+A.ok(!!dockTipM && !!offDockM && normM(offDockM[1]) === normM(dockTipM[1]) + ' text-shadow: none;',
+  'the glossary bubble away from the dock is the readout card it is on the dock, word for word (the dock form’s glow is taken off in interface.css; this one takes it off itself)');
+const propM = (body, prop) => normM((body.match(new RegExp('(?:^|;)\\s*' + prop + ':([^;]*);')) || [])[1] || '');
+const statusWellM = /#screen-game #topbar :is\(\.tb-stats\),[^{]*\{([^}]*)\}/.exec(cssA), wgWellM = /\.widget-rail \.wg,\s*html body\.vx:not\(\.hud-mode\):not\(\.vx-b\) > \.wg-drag \{([^}]*)\}/.exec(cssMiss);
+A.ok(!!statusWellM && !!wgWellM && propM(wgWellM[1], 'box-shadow') === propM(statusWellM[1], 'box-shadow') && propM(wgWellM[1], 'background').replace(/ border-box/g, '') === propM(statusWellM[1], 'background'),
+  'a widget reading on a rail, and the one carried between them, sits in the rails’ own LCD well: the status block’s fill and cut, word for word');
+A.ok(/> \.wg-drag \{[^}]*0 0 0 4px rgba\(var\(--ph-rgb\), \.6\)/.test(cssMiss) && /\.widget-rail \.wg\.wg-fed,\s*html body[^{]*> \.wg-drag\.wg-fed \{ border-left-color: rgba\(var\(--gold-rgb/.test(cssMiss),
+  'the carried one is lifted out of the chrome with a ring round it while it is held, and an agent-fed reading keeps its gold edge on the rail and in the hand');
+A.ok(/\.widget-rail \.wg \.wg-x \{[^}]*var\(--vx-knob\)/.test(cssMiss) && /\.widget-rail \.wg \.wg-x:is\(:hover, :focus-visible\) \{[^}]*color: var\(--bad\);/.test(cssMiss),
+  'the remove key is the round chrome knob, and it still turns red on hover: it removes');
+const srcMiss = {
+  'frontend/app/windows/connectors.js': ["notice.className = 'ext-editor mc-form github-device-code'", 'data-device-copy', '<div class="mc-acts">'],
+  'frontend/app/bootguard.js': ["wrap.id = 'bootguard-fatal'", "card.className = 'bgf-card'", "head.className = 'bgf-head'", "list.className = 'bgf-list'", "pre.className = 'bgf-pre'", "acts.className = 'bgf-actions'", "'btn bgf-copy'", "'btn-xl bgf-reload'"],
+  'frontend/app/hint.js': ["bubble.className = 'hint-bubble'", "classList.toggle('dock-tip'"],
+  'frontend/app/widgets.js': ["ghost.classList.add('wg-drag')", 'document.body.appendChild(ghost)', "el.className = 'wg'", '<button class="wg-x"', '<button class="wg-open">'],
+};
+A.eq(Object.keys(srcMiss).flatMap(f => srcMiss[f].filter(s => !read(f).includes(s)).map(s => f + ': ' + s)).join(' | '), '', 'each piece is still written by its module under the names the look styles');
 // ---- section 39 · THE RETURN (Andrew 2026-11-22, on RESUME: "starnet needs a UI update for this resume screen and anywhere else that
 // hasnt been updated"). Section 13 dressed the full screens on the first day and nothing came back to them: RESUME and the four
 // gates a returning Commander can land on take the device's materials here ----
@@ -1281,4 +1378,41 @@ A.ok(/var\(--vx-cap\)/.test(lastRet(':is(.btn, .btn-sm) {')) && /var\(--vx-cap-o
 const idxRet = read('frontend/index.html'), appRet = read('frontend/app/app.js');
 A.ok(!/<h2>▮ (SAVE FROM A NEWER STARNET|YOUR SAVE WAS DAMAGED|STATION DATA UNREACHABLE|PRIOR STATION DATA FOUND)/.test(idxRet), 'the gate titles carry no block glyph');
 A.ok(/title\.textContent = 'RESUME ' \+ nm/.test(appRet) && /banner\.innerHTML = 'RESUMING <b>'/.test(appRet), 'the RESUME title and banner carry no block glyph');
+// ---- section 40 · THE FLUSH (Andrew 2026-11-30: "old UI keeps surfacing ... no more missing spots"). A sweep asked the browser,
+// for every painted piece on every window, tab, fold, menu, pop-up, full screen and HUD view, which sheet wins its fill, edge and
+// shadow. The pieces an older sheet still painted take the device's materials here ----
+const selsFlush = selsOf(cssFlush);
+const FLUSHED = ['#screen-game #left .proj-add', '.refit-overlay .wf-panel', '#screen-game #terms .term:not(.pw) .bp', '#screen-game #terms .term:not(.pw) .q-setup-done', '#screen-connect .ov-advanced'];
+A.ok(selsFlush.length >= 20, 'the flush is its own section (' + selsFlush.length + ' selectors)');
+A.eq(selsFlush.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
+A.eq(selsFlush.filter(x => !FLUSHED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
+  'and each is about one of the flushed pieces, by its exact name');
+A.eq(stray(cssFlush, ':not(.vx-b)').join(' | '), '', 'none slips its scope inside a one-line list');
+A.ok(!/\[class/.test(cssFlush) && !/@/.test(cssFlush) && !/[;{\s]filter:\s/.test(cssFlush) && !/#stage-wrap/.test(cssFlush) && !/!important/.test(cssFlush), 'no [class] selector, no at-rule, no filter, no !important, nothing under #stage-wrap');
+A.ok(!/animation|transition|font-family|position:|z-index|visibility|content: '[^']/.test(cssFlush), 'it adds no motion, changes no face, moves nothing and writes no word');
+const lastFlush = (frag) => (cssFlush.match(new RegExp('[^{}]*' + frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^{]*\\{[^}]*\\}', 'g')) || []).pop() || '';
+A.ok(/var\(--vx-tile\)/.test(lastFlush('.proj-add {')) && /border: 0/.test(lastFlush('.proj-add {')), 'ADD PROJECT FOLDER is a tile on the playlist LCD, not the gold-railed card');
+A.ok(/var\(--vx-well\)/.test(lastFlush('.proj-add input {')) && /font-size: 16px/.test(lastFlush('.proj-add input {')), 'its path sits in a well in readable type, not the black gradient field');
+A.ok(/var\(--vx-seat\)/.test(lastFlush('.proj-add-row {')) && /var\(--vx-cap\)/.test(lastFlush('.proj-add-row > button {')) && /min-height: 30px/.test(lastFlush('.proj-add-row > button {')),
+  'BROWSE, DISCOVER and ADD are caps on one chrome seat');
+A.ok(/var\(--vx-cap-on\)/.test(lastFlush('button.proj-add-go:is(:hover, :focus-visible):not(:disabled) {')), 'ADD is the lit cap, at rest and under the pointer');
+A.ok(/var\(--vx-knob\)/.test(lastFlush('button.proj-add-cancel {')) && /color: var\(--bad\)/.test(lastFlush('button.proj-add-cancel:is(:hover, :focus-visible) {')), 'cancel is the round knob, red under the pointer');
+A.ok(/color: var\(--warn\)/.test(lastFlush('.proj-add-hint.err {')) && /opacity: \.5/.test(lastFlush('.proj-add-row > button:disabled {')), 'a refused path still reads in the warning colour, and a key that is busy still dims: the states survive the restyle');
+A.ok(/\.ov-advanced > summary \{ list-style: none; \}/.test(cssFlush) && /\.ov-advanced > summary::-webkit-details-marker \{ display: none; \}/.test(cssFlush)
+  && /\.ov-advanced > summary::before \{[^}]*border-right: 1\.5px solid currentColor;[^}]*rotate\(-45deg\)/.test(cssFlush) && /\.ov-advanced\[open\] > summary::before \{ transform: rotate\(45deg\); \}/.test(cssFlush)
+  && /\.q-setup-done > summary,/.test(cssFlush) && /\.q-setup-done\[open\] > summary::before,/.test(cssFlush),
+  'the two folds the browser still marked carry the drawn chevron that turns when the fold opens');
+const appFlush = read('frontend/app/app.js'), suiFlush = read('frontend/app/stationui.js');
+A.ok(appFlush.includes("li.className = 'proj-add'") && appFlush.includes('<div class="proj-add-row">') && appFlush.includes('<button class="proj-add-go">ADD</button>') && appFlush.includes('class="proj-add-cancel"') && appFlush.includes("hint.classList.toggle('err', !!isErr)")
+  && suiFlush.includes('<details class="q-setup-done"><summary>') && read('frontend/index.html').includes('<details class="ov-advanced"'),
+  'each piece is still written by its module under the names the look styles');
+// the battle pass in the device's materials (section 40): the tier badge, the tier tiles and the meters are wells
+A.ok(/\.bp :is\(\.bp-tier, \.bp-box, \.bp-meter\) \{[^}]*var\(--vx-well\)[^}]*var\(--vx-well-shadow\)/.test(cssFlush), 'the pass’s tier badge, tier tiles and meters are wells');
+A.ok(/\.bp :is\(\.bp-now, \.bp-claimable\) \.bp-box \{[^}]*0 0 0 1px var\(--gold\)/.test(cssFlush) && /\.bp \.bp-done \.bp-box \{[^}]*rgba\(var\(--ph-rgb\), \.55\)/.test(cssFlush),
+  'a tier keeps its state on the tile: gold where you are or what you can claim, the hue when done');
+A.ok(/\.bp \.bp-meter > i \{[^}]*linear-gradient\(90deg, var\(--ph\), var\(--vx-core\)\)/.test(cssFlush) && /\.bp \.bp-chal\.done \.bp-meter > i \{[^}]*var\(--gold\)/.test(cssFlush),
+  'a meter is a lit fill in its well, gold once the challenge is done');
+A.ok(cssFlush.includes('.refit-overlay .wf-panel :is(.wf-more, .refit-workflow-advanced) > summary { list-style: none; }') && cssFlush.includes('.wf-panel :is(.wf-more, .refit-workflow-advanced)[open] > summary::before { transform: rotate(45deg); }')
+  && read('frontend/app/workflowpanel.js').includes('<details class="wf-sec refit-workflow-advanced"><summary>') && read('frontend/app/workflowpanel.js').includes('<details class="wf-more"'),
+  'the workflow panel’s two folds carry the drawn chevron too, under the names its module writes');
 A.report('vector-identity');

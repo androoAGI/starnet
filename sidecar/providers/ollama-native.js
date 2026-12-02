@@ -140,7 +140,9 @@
   // An image is a fixed handful of tokens to a vision model, but megabytes of base64 on the wire: counted as text it
   // would size every screenshot turn to the ceiling. Images are counted apart, at a flat allowance each.
   const IMAGE_TOKENS = 1024;
-  function estimateTokens(body) {
+  // `charsPerToken` (optional) counts the same characters at another ratio: the pre-dispatch fit check (fitVerdict) counts at
+  // the MEASURED ratio so it refuses only a request that cannot fit even when counted generously. Sizing keeps CHARS_PER_TOKEN.
+  function estimateTokens(body, charsPerToken) {
     const b = body || {};
     let images = 0;
     const text = toNativeMessages(b.messages).map(m => {
@@ -148,7 +150,8 @@
       images += m.images.length;
       const copy = Object.assign({}, m); delete copy.images; return copy;
     });
-    return Math.ceil((jsonChars(text) + jsonChars(b.tools)) / CHARS_PER_TOKEN) + images * IMAGE_TOKENS;
+    const per = Number(charsPerToken) > 0 ? Number(charsPerToken) : CHARS_PER_TOKEN;
+    return Math.ceil((jsonChars(text) + jsonChars(b.tools)) / per) + images * IMAGE_TOKENS;
   }
 
   // Smallest ladder step holding `need`, never below `floor` (the largest window this model already ran at in this
@@ -225,7 +228,89 @@
       facts.supportsTools = j.capabilities.indexOf('tools') >= 0;
       if (j.capabilities.indexOf('thinking') >= 0) facts.supportsReasoning = true;
     }
+    // SMALL-MODEL FIT (0.15.5 fix plan 2.9). Two more facts Ollama states outright, each set only when present (a server
+    // that states neither gives exactly the facts above): the weight count, and a window the user set on the model itself.
+    const params = parameterCountOf(j);
+    if (params > 0) facts.parameterCount = params;
+    const configured = configuredCtxOf(j.parameters);
+    if (configured > 0) facts.configuredCtx = configured;
     return facts;
+  }
+  // model_info['general.parameter_count'] (an exact count), else details.parameter_size ("4.0B", "270M", "1.5T"); 0 = unstated.
+  function parameterCountOf(j) {
+    const exact = Number(j.model_info && j.model_info['general.parameter_count']);
+    if (exact > 0 && isFinite(exact)) return exact;
+    const m = /^\s*([\d.]+)\s*([KMBT])\s*$/i.exec(String((j.details && j.details.parameter_size) || ''));
+    if (!m) return 0;
+    const n = Math.round(Number(m[1]) * { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[m[2].toUpperCase()]);
+    return n > 0 && isFinite(n) ? n : 0;
+  }
+  // /api/show `parameters` is the model's Modelfile PARAMETER lines, one per line ("num_ctx    8192"): a window the user
+  // (or the model's publisher) set on the model. 0 = none set.
+  function configuredCtxOf(parameters) {
+    const m = /^\s*num_ctx\s+(\d+)\s*$/m.exec(String(parameters || ''));
+    const n = m ? Math.floor(Number(m[1])) : 0;
+    return n > 0 ? n : 0;
+  }
+
+  /* SMALL LOCAL MODELS GET A LEAN REQUEST (0.15.5 fix plan 2.9; reported on Windows, Qwen 3.5 4B, 8 GB VRAM: ~31K tokens for
+     a one-word request, the ladder asked num_ctx 65536 and the model spilled to the CPU). The gate is a FACT, never a model
+     name: Ollama's /api/show says the model has fewer than LEAN_MAX_PARAMS weights, or this process has seen /api/ps list it
+     spilling off the GPU. A model whose size is unstated and that never spilled is not lean: its request is the one it was. */
+  const LEAN_MAX_PARAMS = 9e9;   // "about 8B": qwen3:8b states 8.2B, llama3.1:8b 8.0B; gemma2:9b (9.2B) is not lean
+  // The measured ratio (the captured StarNet task body, qwen3's tokenizer): the fit check counts at it, so a request is
+  // refused only when it cannot fit even counted generously. Sizing keeps CHARS_PER_TOKEN.
+  const MEASURED_CHARS_PER_TOKEN = 4.7;
+  // what the fit check leaves for the reply: a window the prompt fills to its last token answers nothing
+  const MIN_REPLY_TOKENS = 1024;
+  /* fitOf(facts, ctx) -> what a run on this model is sized by. Pure.
+       facts  /api/show facts (showFacts) or null
+       ctx    { spilled (this process saw /api/ps list the model off the GPU), hostCtx (OLLAMA_CONTEXT_LENGTH where it is
+                knowable), pinned (SKYNET_OLLAMA_NUM_CTX), ceiling (StarNet's own: SKYNET_OLLAMA_MAX_CTX or 64K) }
+     -> { lean, why: 'small' | 'spill' | '', parameterCount, userCtx, userSource: 'modelfile' | 'host' | '', window }
+     userCtx is the window the USER set (the model's own num_ctx, else the server's OLLAMA_CONTEXT_LENGTH): it is a
+     ceiling StarNet never asks past. `window` is the most this run can be given: the pin, else min(model max, StarNet's
+     ceiling, the user's window). */
+  function fitOf(facts, ctx) {
+    const f = facts || {}, c = ctx || {};
+    const params = Number(f.parameterCount) > 0 ? Number(f.parameterCount) : 0;
+    const why = (params > 0 && params < LEAN_MAX_PARAMS) ? 'small' : (c.spilled === true ? 'spill' : '');
+    const configured = Math.floor(Number(f.configuredCtx) || 0);
+    const host = Math.floor(Number(c.hostCtx) || 0);
+    const userCtx = configured > 0 ? configured : (host > 0 ? host : 0);
+    const userSource = configured > 0 ? 'modelfile' : (host > 0 ? 'host' : '');
+    const pinned = Math.floor(Number(c.pinned) || 0);
+    const ceiling = effectiveCeiling(Math.floor(Number(c.ceiling) || 0) || DEFAULT_MAX_CTX, userCtx);
+    const modelMax = Math.floor(Number(f.contextLength) || 0);
+    const window = pinned > 0 ? pinned : (modelMax > 0 ? Math.min(modelMax, ceiling) : ceiling);
+    return { lean: !!why, why, parameterCount: params, userCtx, userSource, window };
+  }
+  // StarNet's ceiling under the user's own window: never asks past what the user set (a larger user window does not raise it)
+  function effectiveCeiling(ceiling, userCtx) {
+    const c = Math.floor(Number(ceiling) || 0) || DEFAULT_MAX_CTX;
+    const u = Math.floor(Number(userCtx) || 0);
+    return u > 0 ? Math.min(c, u) : c;
+  }
+  /* fitVerdict(body, window) -> null when the request can be sent, else { promptTokens, window }: the prompt, counted at the
+     measured ratio, leaves under MIN_REPLY_TOKENS of the window. Pure. */
+  function fitVerdict(body, window) {
+    const w = Math.floor(Number(window) || 0);
+    if (!(w > 0)) return null;
+    const promptTokens = estimateTokens(body, MEASURED_CHARS_PER_TOKEN);
+    return promptTokens + MIN_REPLY_TOKENS > w ? { promptTokens, window: w } : null;
+  }
+  /* The refusal a request that cannot fit gets BEFORE it is sent, instead of a slow CPU spill or Ollama's own refusal deep in
+     a run: the window and where it came from, the request size, and the two fixes. */
+  function fitRefusal(model, verdict, fit) {
+    const id = String(model || 'this model');
+    const f = fit || {};
+    const k = n => '~' + Math.round(n / 1000) + 'K';
+    const source = f.userSource === 'modelfile' ? ' (the num_ctx set on the model itself in Ollama)'
+      : f.userSource === 'host' ? ' (the OLLAMA_CONTEXT_LENGTH set for Ollama on this computer)' : '';
+    return id + '\'s context window is ' + verdict.window + ' tokens' + source + ', and this request is about ' + k(verdict.promptTokens)
+      + ' tokens before any reply' + (f.lean ? ', even with StarNet\'s lean request for small local models' : '') + ', so it was not sent. '
+      + 'Two ways to fix it: raise the model\'s context (in Ollama: /set parameter num_ctx 16384 then /save, a Modelfile PARAMETER num_ctx line, '
+      + 'or OLLAMA_CONTEXT_LENGTH), or pick a bigger GPU or a model with a larger window from the model picker in COMMS.';
   }
 
   /* STATUS WHEN A LOCAL MODEL SENT NO RESPONSE. Ollama can withhold headers until its first token.
@@ -290,5 +375,5 @@
   }
 
   return { CTX_LADDER, DEFAULT_MAX_CTX, placementNote, placementFacts, spillsToCpu, loadedWindow, psRow, nativeRoot, leadingSystemMessages, toNativeMessages, toNativeRequest, estimateTokens, pickNumCtx,
-    exceedFrom, makeChunkTranslator, showFacts };
+    exceedFrom, makeChunkTranslator, showFacts, LEAN_MAX_PARAMS, MEASURED_CHARS_PER_TOKEN, fitOf, effectiveCeiling, fitVerdict, fitRefusal };
 });

@@ -213,11 +213,6 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 <tr>
-<td>Google sign-in token for Gemini (GEMINI OAUTH)</td>
-<td><code>gemini-oauth/tokens.json</code></td>
-<td><strong>Plaintext</strong> JSON on disk</td>
-</tr>
-<tr>
 <td>Channel message history (Discord/Telegram chats the bot saw)</td>
 <td><code>channels/*.history.json</code></td>
 <td><strong>Plaintext</strong> JSON on disk</td>
@@ -249,7 +244,7 @@ tests), the OS keychain isn't reachable, so those bot tokens <strong>fall back t
 (<code>channels/secrets.json</code>). This is called out plainly in the code rather than hidden.</p>
 <p>These integration secrets are <strong>plaintext even on desktop</strong> today: the <strong>Spotify</strong> OAuth token
 (<code>.secrets/spotify.json</code>) and the <strong>ChatGPT/Codex</strong>, <strong>Grok</strong>, and <strong>Kimi</strong> sign-in tokens
-(<code>codex/tokens.json</code>, <code>grok/tokens.json</code>, <code>kimi/tokens.json</code>, and <code>gemini-oauth/tokens.json</code>). If that matters to you,
+(<code>codex/tokens.json</code>, <code>grok/tokens.json</code>, and <code>kimi/tokens.json</code>). If that matters to you,
 keep those integrations off. (Transcripts are run through a redaction step at write-time to avoid
 capturing secret-shaped tokens in your chat history, but the transcript file itself is plaintext.)</p>
 <p>Because this data sits in plaintext files under your user profile, anyone with access to your

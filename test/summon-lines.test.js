@@ -56,7 +56,8 @@ const makeChildEmit = Function('FORWARD', A.fnBody(orch, 'function makeChildEmit
   A.eq(runTeeView('crew.tool_step', step.payload), null, 'the SSE tee never broadcasts it (no worker step reaches a broadcast lead\'s floor as a quest signal, R2/R7)');
   // the server reply buffers / phone / ACP / v1 sinks all branch on agent.tool_call by name: none names crew.tool_step
   // (reply-assembler.js is the reply buffer of the hub, the two drivers and the host's sinks: it does the branching for them)
-  for (const f of ['sidecar/reply-assembler.js', 'sidecar/openai-compat.js', 'sidecar/acp/core.js', 'sidecar/remote/host.js']) {
+  // (#205) the phone sink's frames are made in sidecar/remote/run-frames.js, for a phone's own run and a desk run it watches
+  for (const f of ['sidecar/reply-assembler.js', 'sidecar/openai-compat.js', 'sidecar/acp/core.js', 'sidecar/remote/run-frames.js']) {
     const src = rd(f);
     A.ok(/agent\.tool_call/.test(src) && !/crew\.tool_step/.test(src), f + ': resets/attributes on agent.tool_call only, so a forwarded worker step can never wipe or join the lead\'s reply (R4/R6/R17/R28)');
   }

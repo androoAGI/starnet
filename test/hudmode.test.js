@@ -150,6 +150,146 @@ const T0 = 1_800_000_000_000;
   H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0 + 8000);
   v = H.view(f, who, T0 + 8000);
   A.eq([v.live.length, v.summary.text], [0, 'STATION IDLE'], 'a confirmed run the snapshot drops is not kept alive by a stale event');
+  // a delegated worker's approval is filed under its LEAD's run and names the worker's own run (2026-11-28: two crew held
+  // on a file write read "Working" in the HUD while COMMS said "2 need you")
+  {
+    const g = H.createFeed();
+    H.applySnapshot(g, { runs: [
+      { runId: 'lead1', agentId: 'agent', startedAt: T0 - 20_000, source: 'interactive' },
+      { runId: 'wrun1', agentId: 'researcher', startedAt: T0 - 9000, source: 'subagent' }
+    ], prompts: [{ runId: 'lead1', workerRunId: 'wrun1', agentId: 'researcher', promptId: 'p1' }], queues: [] }, T0);
+    const crew = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+    const items = H.workItems({ feed: g, workers: [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, canInterrupt: true, prompt: 'Write the launch email', startedAt: T0 - 9000 }], agents: crew, now: T0 });
+    const held = items.find(x => x.workerId === 'w1');
+    A.eq([held.state, held.status], ['ask', 'Needs your OK'], 'a worker held on an approval reads NEEDS YOUR OK on its ACTIVITY card, never "Working"');
+    A.eq(H.feedSummary(items, g, true).tone, 'ask', '…and the HUD\'s headline says something needs you');
+    const tile = H.widgetTiles(items, 'agent', crew).tiles.find(x => x.agentId === 'researcher');
+    A.eq([tile && tile.state, tile && tile.step], ['ask', 'Needs your OK'], '…and its agent cam row is the gold one');
+    const free = H.createFeed();
+    H.applySnapshot(free, { runs: [{ runId: 'wrun1', agentId: 'researcher', startedAt: T0 - 9000, source: 'subagent' }], prompts: [], queues: [] }, T0);
+    A.eq(H.workItems({ feed: free, workers: [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, prompt: 'x', startedAt: T0 - 9000 }], now: T0 })[0].status, 'Working',
+      'with no prompt pending the same worker is working (the gold is never a guess)');
+  }
+  // 2026-11-28: a held ask says WHAT it wants and WHEN the harness denies it unanswered (the snapshot's deadlineAt: the waiter's
+  // own timer), and one the harness let run out says so on that work's card, where it used to go back to "Working"
+  {
+    const crew = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+    const words = row => ({ p1: 'change launch-email.md', q1: 'Which tone should the email take?', p9: 'change tagline.md' })[row.promptId] || '';
+    const g = H.createFeed();
+    H.applySnapshot(g, { ts: T0, runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 5000, source: 'interactive' }],
+      prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 120_000 }], queues: [] }, T0, words);
+    const card = t => H.workItems({ feed: g, agents: crew, now: t }).find(x => x.runId === 'r1');
+    A.eq([card(T0 + 1000).state, card(T0 + 1000).status], ['ask', 'Needs your OK'], 'the asking card still reads NEEDS YOUR OK');
+    A.eq(card(T0 + 1000).asked, { text: 'Wants to change launch-email.md. Denied in 1:59 if you don’t answer.', tone: 'ask' },
+      'it says what the ask wants, in the station\'s phrase, and the harness\'s own time left on it');
+    A.eq(card(T0 + 61_000).asked.text, 'Wants to change launch-email.md. Denied in 0:59 if you don’t answer.', 'the time left counts down between polls');
+    A.eq(card(T0 + 200_000).asked.text, 'Wants to change launch-email.md. Denied in 0:00 if you don’t answer.', 'never a negative clock while the expiry is on its way');
+    // the station's clock, never the page's: a page an hour ahead still counts the station's 10 minutes
+    const skew = H.createFeed();
+    H.applySnapshot(skew, { ts: T0 - 3_600_000, runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 3_605_000 }],
+      prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 - 3_600_000 + 600_000 }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: skew, agents: crew, now: T0 })[0].asked.text, 'Wants to change launch-email.md. Denied in 10:00 if you don’t answer.',
+      'the time left is deadlineAt − the snapshot\'s ts: a page clock that disagrees with the station\'s never moves it');
+    const old = H.createFeed();
+    H.applySnapshot(old, { runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 5000 }], prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write' }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: old, agents: crew, now: T0 })[0].asked.text, 'Wants to change launch-email.md.', 'an older station that lists no deadline gets no countdown (never a guessed default)');
+    const blind = H.createFeed();
+    H.applySnapshot(blind, { ts: T0, runs: [{ runId: 'r1', agentId: 'agent', startedAt: T0 - 5000 }], prompts: [{ runId: 'r1', agentId: 'agent', promptId: 'zz', deadlineAt: T0 + 30_000 }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: blind, agents: crew, now: T0 })[0].asked.text, 'Wants your OK. Denied in 0:30 if you don’t answer.', 'an ask this page cannot name still says it wants your OK, and when it closes');
+    // a question is a question
+    const q = H.createFeed();
+    H.applySnapshot(q, { ts: T0, runs: [{ runId: 'r2', agentId: 'agent', startedAt: T0 - 5000 }], prompts: [{ runId: 'r2', agentId: 'agent', promptId: 'q1', tool: 'brief.ask', deadlineAt: T0 + 90_000 }], queues: [] }, T0, words);
+    const qi = H.workItems({ feed: q, agents: crew, now: T0 })[0];
+    A.eq([qi.status, qi.asked.text], ['Asks you a question', 'Asks you: Which tone should the email take? If you don’t answer in 1:30, it ends its turn and leaves the question in the conversation.'],
+      'an in-turn question reads as one, with what the harness does if nobody answers (taskbrief-tools.js: the durable end-run question, never "it goes on")');
+    A.ok(/no live answer \(walked away, disconnected, or the store refused a stale write\): fall through to\s*\/\/ the durable end-run question below/.test(read('sidecar/taskbrief-tools.js'))
+      && /control: \{\s*final: true, reason: 'done', text: 'TASK_QUESTION: '/.test(read('sidecar/taskbrief-tools.js')),
+      '…which is what the brief tool does with an unanswered in-turn question: the turn ends on it');
+    // a foreground worker's ask is filed under its lead: the lead's card names who asks
+    const fg = H.createFeed();
+    H.applySnapshot(fg, { ts: T0, runs: [{ runId: 'lead1', agentId: 'agent', startedAt: T0 - 20_000 }], prompts: [{ runId: 'lead1', agentId: 'researcher', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 60_000 }], queues: [] }, T0, words);
+    A.eq(H.workItems({ feed: fg, agents: crew, now: T0 })[0].asked.text, 'ORION wants to change launch-email.md. Denied in 1:00 if you don’t answer.', 'another agent\'s ask on a card is named');
+    // it runs out: the card says so at once, and keeps saying it
+    // the Commander answers (here, or on the phone, Telegram, voice): the card stops asking at once and keeps no note
+    const askRow = { runId: 'r1', agentId: 'agent', promptId: 'p1', tool: 'fs.write', deadlineAt: T0 + 120_000 };
+    const runRow = { runId: 'r1', agentId: 'agent', startedAt: T0 - 5000, source: 'interactive' };
+    const ans = H.createFeed();
+    H.applySnapshot(ans, { ts: T0, runs: [runRow], prompts: [askRow], queues: [] }, T0, words, T0 - 50);
+    A.ok(H.onAskSettled(ans, { promptId: 'p1', decision: 'once' }, T0 + 2000), 'an answer settles the ask');
+    const answered = () => H.workItems({ feed: ans, agents: crew, now: T0 + 6000 })[0];
+    A.eq([answered().state, answered().status, answered().asked], ['live', 'Working', null],
+      'an answered ask stops asking at once (it read "Denied in 1:58 if you don’t answer" until the next poll) and leaves nothing behind: the Commander gave it');
+    H.applySnapshot(ans, { ts: T0 + 1500, runs: [runRow], prompts: [askRow], queues: [] }, T0 + 2100, words, T0 + 1500);
+    A.eq([answered().status, answered().asked], ['Working', null], 'a poll that left before the answer still lists it: it does not put the ask back');
+    H.applySnapshot(ans, { ts: T0 + 5000, runs: [runRow], prompts: [askRow], queues: [] }, T0 + 5100, words, T0 + 5000);
+    A.eq([answered().status, answered().asked && answered().asked.text], ['Needs your OK', 'Wants to change launch-email.md. Denied in 1:54 if you don’t answer.'],
+      '…one asked for after the answer that still lists it is the harness still waiting (the answer never reached it): it shows again');
+    A.ok(!H.onAskSettled(g, { promptId: 'nope', decision: 'deny', expired: true }, T0 + 2000), 'an expiry for an ask this HUD never listed is not its to word');
+    A.ok(H.onAskSettled(g, { promptId: 'p1', decision: 'deny', expired: true }, T0 + 121_000), 'the harness\'s expiry is taken');
+    const after = card(T0 + 121_000);
+    A.eq([after.state, after.status, after.asked], ['live', 'Working', { text: 'No answer in time — denied: change launch-email.md.', tone: 'expired' }],
+      'the card stops asking at once (not at the next poll) and says the ask was denied for want of an answer');
+    H.applySnapshot(g, { ts: T0 + 124_000, runs: [], prompts: [], queues: [] }, T0 + 124_000, words);
+    const done = H.workItems({ feed: g, agents: crew, now: T0 + 130_000, finished: [{ runId: 'r1', agentId: 'agent', reason: 'done', endedAt: T0 + 125_000, title: 'Draft the launch email' }] }).find(x => x.runId === 'r1');
+    A.eq([done.state, done.status, done.asked && done.asked.text], ['done', 'Completed', 'No answer in time — denied: change launch-email.md.'],
+      'a run that then completes still says what was never done: "Completed" alone hid it');
+    H.onAskSettled(q, { promptId: 'q1', decision: 'deny', expired: true }, T0 + 91_000);
+    A.eq(H.workItems({ feed: q, agents: crew, now: T0 + 91_000 })[0].asked.text, 'No answer in time — it ended its turn and left the question in the conversation.', 'a question nobody answered says where it went');
+    // a background worker's ask: the worker's card holds it; its lead's finished card does not repeat it
+    const bg = H.createFeed();
+    H.applySnapshot(bg, { ts: T0, runs: [{ runId: 'wrun1', agentId: 'researcher', startedAt: T0 - 9000, source: 'subagent' }],
+      prompts: [{ runId: 'lead1', workerRunId: 'wrun1', agentId: 'researcher', promptId: 'p9', tool: 'fs.write', deadlineAt: T0 + 600_000, background: true }], queues: [] }, T0, words);
+    const wk = [{ id: 'w1', runId: 'wrun1', agentId: 'researcher', status: 'running', working: true, canInterrupt: true, prompt: 'Write the tagline', startedAt: T0 - 9000 }];
+    const lead = [{ runId: 'lead1', agentId: 'agent', reason: 'done', endedAt: T0 - 1000, title: 'Plan the launch' }];
+    let list = H.workItems({ feed: bg, workers: wk, finished: lead, agents: crew, now: T0 });
+    A.eq(list.find(x => x.workerId === 'w1').asked.text, 'Wants to change tagline.md. Denied in 10:00 if you don’t answer.', 'the worker\'s own card says what it wants');
+    A.eq(list.find(x => x.runId === 'lead1' && x.kind === 'done').asked, null, 'its lead\'s finished card does not repeat an ask that is its worker\'s');
+    H.onAskSettled(bg, { promptId: 'p9', decision: 'deny', expired: true }, T0 + 600_000);
+    list = H.workItems({ feed: bg, workers: wk, finished: lead, agents: crew, now: T0 + 600_000 });
+    A.eq([list.find(x => x.workerId === 'w1').status, list.find(x => x.workerId === 'w1').asked.text], ['Working', 'No answer in time — denied: change tagline.md.'], 'the expiry is the worker\'s card\'s');
+    A.eq(list.find(x => x.runId === 'lead1' && x.kind === 'done').asked, null, '…and only the worker\'s');
+    // a glance: the card keys' closing aside is not what the ask is; a long phrase is cut at a word
+    A.eq(H.askGlance('open a browser window so YOU can log in to linkedin.com (you type your password in that window — the agent never sees it)'),
+      'open a browser window so YOU can log in to linkedin.com', 'the closing aside about the card\'s keys is cut');
+    const long = H.askGlance('send a message to ' + 'everyone on the launch list '.repeat(8));
+    A.ok(long.length <= 141 && /…$/.test(long) && !/ …$/.test(long), 'a long phrase is cut at a word, with an ellipsis');
+    // the page side: the station's phrase from the prompt this page holds (Chat.consentPhrase), a question's own words
+    global.Channels = { allPending: () => [{ wsId: 'w', p: { promptId: 'p1', tool: 'fs.write', argsSummary: '{"path":"launch-email.md"}' } },
+      { wsId: 'w', p: { promptId: 'q1', tool: 'brief.ask', argsSummary: '{"question":"Which tone?"}' } }] };
+    global.Chat = { consentPhrase: p => 'change ' + (p.argsSummary ? JSON.parse(p.argsSummary).path : 'a file') };
+    try {
+      A.eq(H.askWords({ promptId: 'p1', tool: 'fs.write' }), 'change launch-email.md', 'an ask this page holds is worded by the station\'s own phrase');
+      A.eq(H.askWords({ promptId: 'q1', tool: 'brief.ask' }), 'Which tone?', 'a question is its own words');
+      A.eq(H.askWords({ promptId: 'gone', tool: 'fs.write' }), 'change a file', 'an ask this page never received is named from its tool alone');
+    } finally { delete global.Channels; delete global.Chat; }
+    const js = read('frontend/app/hudmode.js'), css = read('frontend/css/hudmode.css');
+    A.ok(js.includes('const sent = now();') && js.includes("if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed);")
+      && js.includes("U.bus.on('permission.response', p => { if (onAskSettled(S.feed, p, now()) && S.active) render(); });"),
+      'the poll names each ask (and says when it was asked for), and the bus brings each answer and expiry');
+    A.ok(js.includes('summary.append(agent, status, task, asked);') && js.includes("setText(card.asked, it.asked ? it.asked.text : '');") && js.includes("if (it.state === 'ask') return 'It is waiting on your answer in the conversation.';"),
+      'the ask line sits on the card\'s face (seen without opening it), and an asking card never reads "waiting for the agent"');
+    A.ok(/html\.hud-mode body #hud-activity \.hud-asked:empty \{ display: none; \}/.test(css)
+      && /#hud-activity \.hud-asked \{\s*grid-column: 1 \/ -1; font-size: 15px;[^}]*color: var\(--gold, #e9c46a\);/.test(css)
+      && /#hud-activity \.hud-asked\[data-tone="expired"\] \{ color: color-mix\(in srgb, var\(--bad, #ff4a3d\) 75%, var\(--text\)\); \}/.test(css),
+      'the ask line wears the card\'s gold; one that ran out, the fault words');
+    A.ok(/html\.hud-mode body #hud-activity \.ph-controls\[hidden\],\s*html\.hud-mode body #hud-activity \.ph-controls > \[hidden\] \{ display: none !important; \}/.test(css),
+      'a key the card holds back is gone whatever the look\'s display (seen 11-28: a finished card offered STOP WORK under the silver device\'s .ph-controls { display: flex })');
+    A.ok(/#hud-activity \.ph-card > summary \{\s*display: grid; grid-template-columns: auto minmax\(0, 1fr\);/.test(css)
+      && /#hud-activity \.ph-status \{\s*justify-self: end; min-width: 0; text-align: right;\s*font-size: 15px;[^}]*white-space: normal;/.test(css)
+      && js.includes("setText(card.status, it.status + (it.time ? '\\u00a0·\\u00a0' + String(it.time).replace(/ /g, '\\u00a0') : ''));"),
+      'a long status wraps beside the name, never over it, and keeps its time whole (seen 11-28: "NOVA" ran into "Interrupted when the station stopped · 14m ago")');
+    // ACTIVITY: an ask whose timer is running comes before questions whose turns already ended (seen 11-28: two questions from
+    // 20m ago sat above "Denied in 0:34 if you don't answer"); then live work, then the rest
+    const mix = H.createFeed();
+    H.applySnapshot(mix, { ts: T0, runs: [{ runId: 'r5', agentId: 'agent', startedAt: T0 - 10_000 }, { runId: 'r6', agentId: 'researcher', startedAt: T0 - 30_000 }],
+      prompts: [{ runId: 'r5', agentId: 'agent', promptId: 'p5', tool: 'fs.write', deadlineAt: T0 + 50_000 }], queues: [] }, T0, () => 'change brief.md');
+    const order = H.workItems({ feed: mix, agents: crew, now: T0, finished: [
+      { runId: 'old1', agentId: 'agent', reason: 'clarifying', streamId: 'wsQ', startedAt: T0 - 1_210_000, endedAt: T0 - 1_200_000, title: 'ask me a choice question' },
+      { runId: 'old2', agentId: 'agent', reason: 'done', endedAt: T0 - 60_000, title: 'Draft the brief' }],
+      briefs: [{ status: 'clarifying', streamId: 'wsQ', questions: [{ askedAt: T0 - 1_205_000 }] }] });
+    A.eq(order.map(x => [x.runId, x.state, x.running]), [['r5', 'ask', true], ['old1', 'ask', false], ['r6', 'live', true], ['old2', 'done', false]],
+      'the live ask first, then the question whose turn ended, then live work, then finished work');
+  }
   // an event-only run survives a short grace (snapshot older than its run.start), then must be confirmed
   H.onRunStart(f, { agentId: 'agent', runId: 'fresh', trigger: 'directive', model: 'm' }, T0 + 9000);
   H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0 + 10_000);
@@ -213,10 +353,10 @@ const T0 = 1_800_000_000_000;
     { runId: 'self0', agentId: 'agent', reason: 'done', title: 'Assistant reply (context only)', internal: true, endedAt: T0 - 10_000 },
     { runId: 'wrun0', agentId: 'coder', reason: 'cancelled', title: 'dup of the worker', endedAt: T0 - 60_000 },
     { runId: 'live1', agentId: 'agent', reason: 'done', title: 'stale row of a live run', endedAt: T0 - 1 },
-    { runId: 'ask1', agentId: 'agent', reason: 'done', clarifying: true, deliveryText: 'Which account?', title: 'Pay the bill', endedAt: T0 - 30_000 },
+    { runId: 'ask1', agentId: 'agent', reason: 'done', clarifying: true, deliveryText: 'Which account?', title: 'Pay the bill', streamId: 'ws3', startedAt: T0 - 40_000, endedAt: T0 - 30_000 },
     { runId: 'test1', agentId: 'agent', reason: 'done', stepTest: true, endedAt: T0 - 5 }
   ];
-  const items = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
+  const items = H.workItems({ feed: f, workers, finished, agents, streams, now: T0, briefs: [{ status: 'clarifying', streamId: 'ws3', questions: [{ askedAt: T0 - 35_000 }] }] });
   A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1'],
     'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out; every run once');
   const [cron, ask, live, worker, stopped, old] = items;
@@ -235,6 +375,11 @@ const T0 = 1_800_000_000_000;
   A.eq(H.workItems({ feed: lone, now: T0 }).map(x => [x.name, x.task]), [['GHOST', 'Message from Telegram']], 'no conversation on this page: the run says where it came from, under the agent\'s id');
   // the summary line
   A.eq(H.feedSummary(items, f, true), { text: '2 NEED YOU · 2 WORKING', tone: 'ask' }, 'summary counts what needs you and what is working');
+  // the same station with no record holding that question open (answered since, or a read that failed): it is history
+  const unread = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
+  A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done']],
+    'with no record holding its question open, a run that ended asking sorts with finished work under its plain lamp');
+  A.eq(H.feedSummary(unread, f, true), { text: '1 NEEDS YOU · 2 WORKING', tone: 'ask' }, '…and is never counted as needing you');
   A.eq(H.feedSummary([], H.createFeed(), null), { text: '…', tone: 'dim' }, 'before the first answer: nothing claimed');
   A.eq(H.feedSummary([], f, false), { text: 'NO LINK', tone: 'bad' }, 'a failing history poll is said');
   const quiet = H.createFeed(); H.applySnapshot(quiet, { runs: [], prompts: [], queues: [] }, T0);
@@ -242,9 +387,123 @@ const T0 = 1_800_000_000_000;
   A.eq(H.oneLine('a  b\n c', 40), 'a b c', 'one line');
 }
 
+// ---- an ended question needs you only while the station's record holds it open (seen 11-29: "5 NEED YOU" over two
+// questions their conversations had already answered) ----
+{
+  const agents = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+  const HR = 3_600_000;
+  const q = (runId, streamId, endAt) => ({ runId, agentId: 'agent', reason: 'clarifying', clarifying: true, streamId, startedAt: endAt - 10_000, endedAt: endAt, title: 'ask me a choice question' });
+  const finished = [
+    q('q1', 'ws1', T0 - 3 * HR),   // asked, and answered in its conversation since
+    q('q2', 'ws1', T0 - HR),       // the question that conversation holds open now: asked while q2 ran
+    q('q3', 'ws2', T0 - 2 * HR),   // its conversation's record holds no question open
+    q('q4', '', T0 - 1_800_000)    // no conversation to hold one
+  ];
+  const workers = [{ id: 'w9', runId: 'wq', agentId: 'researcher', status: 'error', reason: 'clarifying', prompt: 'Find the venue', streamId: 'wsW', startedAt: T0 - 3_000_000, completedAt: T0 - 2_400_000 }];
+  const open = [{ status: 'clarifying', streamId: 'ws1', questions: [{ askedAt: T0 - 3 * HR - 5000, answer: 'the blue one' }, { askedAt: T0 - HR - 5000 }] }];
+  const seen = list => list.map(x => [x.key, x.state, x.status]);
+  global.RunOutcome = require('../frontend/app/runoutcome.js');
+  try {
+    const items = H.workItems({ feed: H.createFeed(), workers, finished, briefs: open, agents, now: T0 });
+    A.eq(seen(items), [['done:q2', 'ask', 'Asked you a question'], ['worker:w9', 'ask', 'Asked you a question'], ['done:q4', 'asked', 'Asked you a question'],
+      ['done:q3', 'asked', 'Asked you a question'], ['done:q1', 'asked', 'Asked you a question']],
+      'only the question the record holds open waits on you, beside a worker that asked (NEEDS YOU keeps that one until dismissed); the rest asked you and are history, newest first among finished work');
+    A.eq(H.feedSummary(items, H.createFeed(), true), { text: '2 NEED YOU', tone: 'ask' }, 'the headline counts the open question and the worker, not five');
+    const unread = H.workItems({ feed: H.createFeed(), workers, finished, agents, now: T0 });
+    A.eq(seen(unread).map(x => x.slice(0, 2)), [['worker:w9', 'ask'], ['done:q4', 'asked'], ['done:q2', 'asked'], ['done:q3', 'asked'], ['done:q1', 'asked']],
+      'a record this page could not read claims no run\'s question open');
+    A.eq(H.feedSummary(unread, H.createFeed(), true), { text: '1 NEEDS YOU', tone: 'ask' }, '…and only the worker is said to need you');
+    const answered = [{ status: 'ready', streamId: 'ws1', questions: [{ askedAt: T0 - 3 * HR - 5000, answer: 'the blue one' }, { askedAt: T0 - HR - 5000, answer: 'Friday' }] }];
+    A.eq(H.workItems({ feed: H.createFeed(), finished, briefs: answered, agents, now: T0 }).find(x => x.key === 'done:q2').state, 'asked', 'answered: history');
+    const later = [{ status: 'clarifying', streamId: 'ws1', questions: [{ askedAt: T0 - 60_000 }] }];
+    A.eq(H.workItems({ feed: H.createFeed(), finished, briefs: later, agents, now: T0 }).filter(x => x.state === 'ask').length, 0,
+      'a question a later turn asked is that turn\'s, never an older card\'s');
+  } finally { delete global.RunOutcome; }
+  const js = read('frontend/app/hudmode.js'), css = read('frontend/css/hudmode.css');
+  A.ok(/#hud-activity \.ph-card:is\(\[data-state="ask"\], \[data-state="asked"\]\) \.ph-status \{ color: var\(--gold, #e9c46a\); \}/.test(css)
+    && /#hud-activity \.ph-card\[data-state="asked"\] \.ph-agent::before \{\s*background: radial-gradient\([^;]*var\(--gold, #e9c46a\) 48%[^;]*;\s*\}/.test(css)
+    && !/\[data-state="asked"\] \{/.test(css),
+    'an answered question keeps the question\'s gold word and lamp (a question never wears a stop\'s look), unlit, without the gold edge of work that waits on you');
+  A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);")
+    && js.includes('S.briefs = b; S.histOk = true;') && js.includes('briefs: S.briefs, agents: roster()')
+    && js.includes("U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });"),
+    'the history poll reads the record beside it (a failed read claims none and fails nothing), and a new turn reads it again soon');
+}
+
+// ---- 11-29: an open question stays on the HUD until it is answered ----
+/* The deck showed at most ten finished cards from the last 12 hours, capped BEFORE ranking, out of the 40 newest runs it reads:
+   an open question older than the ten newest finishes fell off and the header read ALL QUIET while the station's record held
+   it open (seen 11-29: the 11th-newest finish asked). The record decides: an open question is never aged out or capped away
+   with finished work, and one whose run this page did not read is drawn from the record itself. */
+{
+  const HR = 3_600_000;
+  const agents = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+  const streams = ['wsQ', 'wsB', 'wsFree', 'wsBusy'].map(id => ({ id, history: [] }));
+  const done = (runId, endAt) => ({ runId, agentId: 'agent', reason: 'done', streamId: 'wsBusy', startedAt: endAt - 5000, endedAt: endAt, title: 'routine work ' + runId });
+  const busy = Array.from({ length: 11 }, (_, k) => done('d' + k, T0 - (k + 1) * 60_000));   // eleven newer finishes
+  const asked = { runId: 'qOld', agentId: 'agent', reason: 'clarifying', clarifying: true, streamId: 'wsQ', startedAt: T0 - 2 * HR - 10_000, endedAt: T0 - 2 * HR, title: 'pick the launch venue' };
+  const briefQ = { id: 'tb_q', status: 'clarifying', streamId: 'wsQ', agentId: 'agent', originalDirective: 'pick the launch venue',
+    questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - 2 * HR - 5000 }] };
+  const keys = list => list.map(x => [x.key, x.state]);
+  global.RunOutcome = require('../frontend/app/runoutcome.js');
+  try {
+    const items = H.workItems({ feed: H.createFeed(), finished: busy.concat(asked), briefs: [briefQ], agents, streams, now: T0 });
+    A.eq(keys(items)[0], ['done:qOld', 'ask'], 'a question the record holds open stays, first, past the ten newest finishes');
+    A.eq(items.filter(x => x.state === 'done').length, 10, 'and the ten newest finishes keep their ten places');
+    A.eq(H.feedSummary(items, H.createFeed(), true), { text: '1 NEEDS YOU', tone: 'ask' }, 'the header counts it: never ALL QUIET over an open question');
+    A.ok(!H.workItems({ feed: H.createFeed(), finished: busy.concat(asked), agents, streams, now: T0 }).some(x => x.key === 'done:qOld'),
+      'with no record read, the cap stands as before: nothing claims the old question open');
+
+    const days = Object.assign({}, asked, { startedAt: T0 - 72 * HR - 10_000, endedAt: T0 - 72 * HR });
+    const daysBrief = Object.assign({}, briefQ, { questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - 72 * HR - 5000 }] });
+    A.eq(H.workItems({ feed: H.createFeed(), finished: [days], briefs: [daysBrief], agents, streams, now: T0 }).map(x => [x.key, x.state, x.time]),
+      [['done:qOld', 'ask', '3d ago']], 'an open question older than the 12-hour window stays too, its age in days');
+
+    // its run is not among the runs the page read: the record itself is the card
+    const fromRecord = H.workItems({ feed: H.createFeed(), finished: busy, briefs: [briefQ], agents, streams, now: T0 });
+    const card = fromRecord.find(x => x.key === 'brief:tb_q');
+    A.eq(card && [card.state, card.status, card.name, card.task, card.result, card.time, card.streamId, card.running, card.canSteer, card.canStop],
+      ['ask', 'Asked you a question', 'NOVA', 'pick the launch venue', 'Which venue?\n- Hall\n- Roof', '2h ago', 'wsQ', false, false, false],
+      'a question whose run the page did not read is drawn from the record: who asked, about what, the question and its options, since when, and its conversation');
+    A.eq(fromRecord[0].key, 'brief:tb_q', 'it leads the deck like any open question');
+    A.eq(H.feedSummary(fromRecord, H.createFeed(), true).text, '1 NEEDS YOU', 'and the header counts it');
+    const free = { id: 'tb_f', status: 'clarifying', streamId: 'wsFree', agentId: 'researcher', originalDirective: 'plan the offsite',
+      questions: [{ text: 'What dates work?', options: [], mode: 'conversation', askedAt: T0 - 3 * HR }] };
+    const fc = H.workItems({ feed: H.createFeed(), briefs: [free], agents, streams, now: T0 }).find(x => x.key === 'brief:tb_f');
+    A.eq(fc && [fc.name, fc.result, fc.time], ['ORION', 'What dates work?', '3h ago'], 'an open-ended question reads as the question alone');
+    const batch = { id: 'tb_b', status: 'clarifying', streamId: 'wsB', agentId: 'agent', originalDirective: 'ship it', questions: [
+      { text: 'First?', options: ['a', 'b'], askedAt: T0 - HR, answer: 'a' }, { text: 'Second?', options: ['c', 'd'], askedAt: T0 - HR }, { text: 'Third?', options: ['e', 'f'], askedAt: T0 - HR }] };
+    const bc = H.workItems({ feed: H.createFeed(), briefs: [batch], agents, streams, now: T0 }).find(x => x.key === 'brief:tb_b');
+    A.eq(bc && bc.result, 'Second?\n- c\n- d', 'a batch shows the first question still open: the one the conversation asks next');
+
+    // never a second card, never a claim the record does not make
+    A.eq(keys(H.workItems({ feed: H.createFeed(), finished: [asked], briefs: [briefQ], agents, streams, now: T0 })), [['done:qOld', 'ask']],
+      'a run card that already holds the question open is the only card for it');
+    const resumed = { runId: 'qNew', agentId: 'agent', reason: 'clarifying', clarifying: true, streamId: 'wsQ', startedAt: T0 - 600_000, endedAt: T0 - 590_000, title: 'pick the launch venue' };
+    A.eq(keys(H.workItems({ feed: H.createFeed(), finished: [resumed], briefs: [briefQ], agents, streams, now: T0 })), [['brief:tb_q', 'ask'], ['done:qNew', 'asked']],
+      'a later turn that only posed the old question again is history; the question itself stays open from the record');
+    const f = H.createFeed();
+    H.applySnapshot(f, { ts: T0, runs: [{ runId: 'rLive', agentId: 'agent', startedAt: T0 - 30_000, streamId: 'wsQ' }],
+      prompts: [{ promptId: 'p1', runId: 'rLive', agentId: 'agent', tool: 'brief.ask', streamId: 'wsQ', deadlineAt: T0 + 60_000 }], queues: [] }, T0);
+    const nowAsking = Object.assign({}, briefQ, { questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - 20_000 }] });
+    A.eq(keys(H.workItems({ feed: f, briefs: [nowAsking], agents, streams, now: T0 })), [['run:rLive', 'ask']],
+      'a question its run is asking right now is that run\'s card, never a second one from the record');
+    const worker = { id: 'w1', runId: 'wr1', agentId: 'researcher', status: 'running', working: true, prompt: 'scout venues', parentStreamId: 'wsQ', startedAt: T0 - 60_000 };
+    A.ok(H.workItems({ feed: H.createFeed(), workers: [worker], briefs: [briefQ], agents, streams, now: T0 }).some(x => x.key === 'brief:tb_q' && x.state === 'ask'),
+      'a delegated worker still working in that conversation does not hide its open question');
+    const cards = briefs => H.workItems({ feed: H.createFeed(), briefs, agents, streams, now: T0 }).filter(x => x.key.startsWith('brief:')).length;
+    A.eq(cards([Object.assign({}, briefQ, { status: 'ready' })]), 0, 'an answered brief is no card');
+    A.eq(cards([Object.assign({}, briefQ, { status: 'cancelled' })]), 0, 'nor a cancelled one');
+    A.eq(cards([Object.assign({}, briefQ, { questions: [{ text: 'Which venue?', options: ['Hall', 'Roof'], askedAt: T0 - HR, answer: 'Hall' }] })]), 0, 'nor one whose questions are all answered');
+    A.eq(cards([Object.assign({}, briefQ, { streamId: 'ws-deleted' })]), 0, 'nor one in a conversation this page does not hold: OPEN CONVERSATION could not land on it');
+    A.eq(cards([Object.assign({}, briefQ, { streamId: '' })]), 0, 'nor one with no conversation');
+    A.eq(cards(null), 0, 'a record this page could not read draws nothing');
+  } finally { delete global.RunOutcome; }
+}
+
 // ---- WIDGET: one tile per agent at work, the clock ----
 {
-  const it = (agentId, state, sortAt, status) => ({ agentId, name: agentId.toUpperCase(), color: '', state, sortAt, status });
+  const it = (agentId, state, sortAt, status) => ({ agentId, name: agentId.toUpperCase(), color: '', state, sortAt, status, running: state === 'live' || state === 'ask' });
   const agents = [{ id: 'agent', name: 'Nova', color: '#4af' }, { id: 'researcher', name: 'Orion' }];
   let p = H.widgetTiles([it('agent', 'live', T0 - 5000, 'Working'), it('agent', 'live', T0 - 9000, 'Using WEB.SEARCH'), it('researcher', 'ask', T0 - 1000, 'Needs your OK'), it('coder', 'done', T0, 'Completed')], 'agent', agents);
   A.eq(p.tiles.map(x => [x.agentId, x.state, x.startedAt, x.step, x.working]), [['researcher', 'ask', T0 - 1000, 'Needs your OK', true], ['agent', 'live', T0 - 9000, 'Using WEB.SEARCH', true]],
@@ -253,6 +512,18 @@ const T0 = 1_800_000_000_000;
   A.eq([p.tiles.length, p.more], [3, 2], 'at most three tiles, the rest counted');
   p = H.widgetTiles([it('agent', 'done', T0 - 60_000, 'Completed')].map(x => Object.assign(x, { time: '1m ago' })), 'agent', agents);
   A.eq(p.tiles.map(x => [x.name, x.working, x.state, x.step]), [['NOVA', false, 'idle', 'Completed · 1m ago']], 'nothing under way: the agent on the line, idle, with its last finish');
+  // a question whose turn already ended is not work under way (seen 11-28: NOVA's question from 20m ago held the agent cam as a
+  // running tile, its clock counting since it ended, over NOVA's live approval with its timer running)
+  const ended = Object.assign(it('agent', 'ask', T0 - 1_200_000, 'Asked you a question'), { running: false, time: '20m ago' });
+  p = H.widgetTiles([ended, it('agent', 'ask', T0 - 10_000, 'Needs your OK')], 'agent', agents);
+  A.eq(p.tiles.map(x => [x.agentId, x.state, x.startedAt, x.step, x.working]), [['agent', 'ask', T0 - 10_000, 'Needs your OK', true]],
+    'the live ask holds the agent cam, never a question whose turn already ended');
+  p = H.widgetTiles([ended], 'agent', agents);
+  A.eq(p.tiles.map(x => [x.working, x.state, x.step]), [[false, 'idle', 'Asked you a question · 20m ago']], 'a question that ended is the idle agent\'s last word, never a running clock');
+  const older = Object.assign(it('agent', 'ask', T0 - 8 * 3_600_000, 'Asked you a question'), { running: false, time: '8h ago' });
+  const lately = Object.assign(it('agent', 'done', T0 - 3_600_000, 'Completed'), { time: '1h ago' });
+  A.eq(H.widgetTiles([older, ended, lately], 'agent', agents).tiles[0].step, 'Asked you a question · 20m ago', 'the idle agent\'s LAST finish is its newest end…');
+  A.eq(H.widgetTiles([older, lately], 'agent', agents).tiles[0].step, 'Completed · 1h ago', '…never the oldest question the deck puts first');
   A.eq(H.widgetTiles([], 'nobody', []).tiles, [], 'no roster, no tile');
   A.eq([H.fmtClock(42_000), H.fmtClock(725_000), H.fmtClock(3_723_000), H.fmtClock(-1)], ['0:42', '12:05', '1:02:03', ''], 'run clock');
 }
@@ -262,6 +533,8 @@ A.eq(H.toolLabel('web_search'), 'WEB.SEARCH', 'tool label');
 A.eq(H.toolLabel(''), '', 'no tool, no label');
 A.eq([H.fmtElapsed(59_000), H.fmtElapsed(61_000), H.fmtElapsed(3_723_000)], ['59s', '1m 01s', '1h 02m'], 'elapsed clock');
 A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just now', '5m ago', '2h ago'], 'ago words');
+// an open question stays until it is answered, so an age can run to days: "3d ago", never "504h ago" (11-29)
+A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_000)], ['47h ago', '2d ago', '21d ago'], 'two days and more read in days');
 {
   const mem = new Map();
   const store = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
@@ -281,12 +554,12 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
   A.ok(html.indexOf('<link rel="stylesheet" href="css/hudmode.css">') > html.indexOf('css/comms-layout.css'), 'hudmode.css loads after comms-layout.css');
   A.ok(html.indexOf('<script src="app/hudmode.js"></script>') > html.indexOf('<script src="app/chatresize.js"></script>'), 'hudmode.js loads after chatresize.js');
   const css = read('frontend/css/hudmode.css');
-  const hide = /html body\.hud-mode #screen-game\.active > :is\(([^)]*)\) \{ display: none !important; \}/.exec(css);
+  const hide = /html\.hud-mode body #screen-game\.active > :is\(([^)]*)\) \{ display: none !important; \}/.exec(css);
   A.ok(!!hide, 'HUD hides an explicit list of station regions');
   const hidden = hide ? hide[1].split(',').map(s => s.trim()) : [];
   for (const id of ['#topbar', '#left', '#stage-wrap', '#bottombar']) A.ok(hidden.includes(id), 'HUD hides ' + id);
   A.ok(!hidden.includes('#terms') && !hidden.includes('#chat-panel'), 'station windows (#terms) and COMMS stay reachable in the HUD');
-  A.ok(/html body\.hud-mode\.sn-chrome #sn-titlebar \{ display: none !important; \}/.test(css), 'the MAXIMIZE titlebar is not offered on a corner panel');
+  A.ok(/html\.hud-mode body\.sn-chrome #sn-titlebar \{ display: none !important; \}/.test(css), 'the MAXIMIZE titlebar is not offered on a corner panel');
   const glass = read('frontend/app/glass-demo.js');
   A.ok(/const shown = r => \(r && r\.width > 0 && r\.height > 0 \? r : null\);/.test(glass) && /shown\(rect\(document\.querySelector\('#bottombar'\)\)\)/.test(glass),
     'docked sheets ignore a hidden bar instead of seating at a negative top');
@@ -298,12 +571,40 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
   A.ok(has(js, "'/api/subagents/steer'", "'/api/subagents/interrupt'", "'/api/run/steer'", "'/api/cancel'"),
     'every card can be steered and stopped through the routes the station already has');
   A.ok(has(js, 'App.openWorkstream(mine[0].id)', 'Workstreams.get(sid)'), 'OPEN CONVERSATION goes to the conversation that owns the work, else the agent\'s own (never rebinds the blank thread on screen)');
-  A.ok(has(js, "S.view = 'widget';", "classList.toggle('hud-view-widget', small)", "setView('activity')"), 'the HUD opens SMALL on the widget, and a click opens ACTIVITY');
+  A.ok(has(js, "S.view = 'widget';", "c.toggle('hud-view-widget', small)", "setView('activity')"), 'the HUD opens SMALL on the widget, and a click opens ACTIVITY');
+  {
+    // Andrew 11-28 ("the starnet HUD is a bit outdated and doesnt fit with the new style"): the HUD's classes live on <html>,
+    // so every look sheet that leaves a body.hud-mode alone (VECTOR, pipglass, glass-comms) dresses the HUD as it dresses
+    // the station — the HUD's COMMS IS the station's COMMS
+    A.ok(js.includes('const hudClass = () => doc.documentElement.classList;') && js.includes("hudClass().add('hud-mode');")
+      && js.includes("hudClass().remove('hud-mode', 'hud-folded', 'hud-view-activity', 'hud-view-widget', 'hud-asking');")
+      && !/document\.body\.classList\.(add|toggle|remove)\('hud-/.test(js), 'the HUD classes go on <html> and come off it whole on exit, never on <body>');
+    A.ok(!/body\.hud-mode/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'hudmode.css never keys on a body.hud-mode (it would never match)');
+    A.ok(/document\.documentElement\.classList\.contains\('hud-view-activity'\)\) return;/.test(read('frontend/app/chat.js')) && !/document\.body\.classList\.contains\('hud-view-activity'\)/.test(read('frontend/app/chat.js')),
+      'COMMS leaves the head to ACTIVITY while the HUD shows it (it reads the class where the HUD keeps it)');
+    // a 400px HUD sits inside every phone width: phone.css must never reach it
+    const phone = read('frontend/css/phone.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const gated = phone.match(/[^{}]*:not\(\.hud-mode\)[^{}]*\{/g) || [];
+    A.ok(gated.length > 40, 'phone.css still opens its rules on the HUD gate');
+    const sels = gated.flatMap(g => g.replace(/\{$/, '').split(/,(?![^(]*\))/)).map(s => s.trim()).filter(s => s.includes(':not(.hud-mode)'));
+    A.ok(sels.length > 40 && sels.every(s => /^html:where\(:not\(\.hud-mode\)\) body[^ ]*:not\(\.hud-mode\)/.test(s)),
+      'every phone rule opens on html:where(:not(.hud-mode)) and keeps its body:not(.hud-mode) (same weight against vector.css)');
+    const nav = has(js, "const nav = el('div', 'hud-nav'); nav.id = 'hud-nav';", "el('button', 'btn', 'AGENT CAM')", "el('button', 'btn', 'ACTIVITY')", "el('button', 'btn', 'CHAT')",
+      'nav.append(small, actKey, chatKey);', 'panel.insertBefore(nav, h3.nextSibling);',
+      "small.addEventListener('click', () => setView('widget'));", "actKey.addEventListener('click', () => setView('activity'));", "chatKey.addEventListener('click', () => setView('chat'));");
+    A.ok(nav && !js.includes("'hud-view'"), 'one key bar under the head names the HUD\'s three places, each key going to its own place (no key that flips between two)');
+    A.ok(has(js, "key.classList.toggle('on', here);", "key.setAttribute('aria-pressed', String(here));", "S.els.actKey.classList.toggle('hud-asks', items.some(x => x.state === 'ask'));"),
+      'the lit key is where you are, and ACTIVITY\'s key says in gold that something waits on you');
+    A.ok(has(js, "const ctl = el('span', 'ph-actions hud-ctl');", 'ctl.append(pin, exitBtn);'), 'the head keeps the window\'s own keys only: PIN and STATION');
+  }
   A.ok(has(js, 'World.lockBody(id, fr.zoom, { seatAt: fr.seatAt })', 'if (small) worldStart(true); else { worldStop();', 'World.setFrameCap(capped ? WIDGET_FRAME_MS : 0)') && !js.includes('SPRITES.drawBody'),
     'the widget is the REAL station (the world renderer, its camera following the agent), never a staged scene; the world runs only while the widget shows it');
   A.ok(css.includes('#screen-game.active > #stage-wrap {') && css.includes('#stage-wrap .cam-hud { display: none !important; }'), 'the widget shows the world alone: no camera frame, no station controls');
-  A.ok(css.includes('body:not(.hud-mode) #chat-panel .hud-ctl { display: none !important; }'), 'back in the full station the COMMS header shows none of the HUD controls');
-  A.ok(css.includes('grid-template-rows: minmax(120px, 1fr) auto;') && !/#stage-wrap \{[^}]*width: 300px/.test(css), 'the widget picture fills its window (no fixed 300x190 box)');
+  A.ok(css.includes('html:not(.hud-mode) #chat-panel :is(.hud-ctl, .hud-nav) { display: none !important; }'), 'back in the full station the COMMS panel shows none of the HUD controls');
+  A.ok(css.includes('html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; }')
+    && /const bar = box\('bottombar'\), stage = box\('stage-wrap'\);\s*if \(!bar \|\| !stage\) return;/.test(read('frontend/app/stationui.js')),
+    'a toast sits inside the HUD window (the rack seats on the bottom bar, which the HUD hides; a 356px card ran off a 254px agent cam)');
+  A.ok(css.includes('grid-template-rows: minmax(120px, 1fr) auto !important;') && !/#stage-wrap \{[^}]*width: 300px/.test(css), 'the widget picture fills its window (no fixed 300x190 box)');
   A.ok(js.includes("root.addEventListener('resize', onWindowResize);") && js.includes('S.widgetUser = { w, h }') && js.includes('S.widgetUser = prefs.widget || null;') && js.includes('|| S.widgetUser) return;'),
     'a size the Commander drags the widget to is kept (no auto-fit fights it) and remembered');
   A.ok(js.includes('if (e && e.isTrusted === false) return;'), 'the HUD\'s own synthetic resize (after a view change) is never mistaken for the Commander sizing the widget');
@@ -321,25 +622,80 @@ A.eq([H.fmtAgo(10_000), H.fmtAgo(5 * 60_000), H.fmtAgo(2 * 3_600_000)], ['just n
   A.ok(!css.includes('#chat-panel > h3 { display: none') && !css.includes('#chat-input {'), 'COMMS keeps its designed header and composer inside the HUD');
   A.ok(!/background: var\(--ph\)\s*;/.test(css) && !css.includes('0 0 0 2px var(--ph-dim)'), 'no retired CRT chrome: no solid phosphor bar, no phosphor ring');
   {
-    // Andrew 09-30: the HUD wears the NEWEST glass — the Workflow panel / Build Library sheet, keys and cards
-    const glass = css.slice(css.indexOf('THE NEW GLASS'));
-    A.ok(glass.length > 1000 && has(glass,
-      'html body.hud-mode #chat-panel {\n  border: 1px solid var(--hud-edge); border-radius: 12px;',
-      'backdrop-filter: blur(18px)',
-      "html body.hud-mode #chat-panel::before, html body.hud-mode #chat-panel::after { display: none; }",
-      'background: none; border: 0; border-bottom: 1px solid var(--hud-edge)'),
-      'the HUD is one 12px frosted sheet with a plain header over a hairline — no striped strip, no CRT corner brackets');
-    A.ok(/\.hud-ctl \.btn \{[^}]*min-height: 34px;[^}]*border-radius: 8px;/.test(glass) && /\.ph-controls \.btn \{[^}]*min-height: 36px;[^}]*border-radius: 8px;/.test(glass),
-      'the HUD keys are the Build Library glass key (8px, 34-36px tall), not the old 3px chip');
-    A.ok(/#hud-activity \.ph-card \{[^}]*border-radius: 10px;/.test(glass) && glass.includes('.ph-agent::before') && glass.includes('var(--hud-lamp)'),
-      'each piece of work is a 10px glass card with a housed status lamp');
-    A.ok(!/font(-size)?: 1[0-3]px/.test(glass), 'nothing in the new glass reads under 14px');
-    A.ok(glass.includes(':is(#chat-status, #chat-elapsed) { display: none !important; }'), 'the HUD header never squeezes its keys out of the window');
+    // Andrew 11-28: the HUD wears the station's own look. COMMS is VECTOR's already (the classes on <html>); the HUD's own
+    // surfaces are dressed in VECTOR's recipes, VECTOR only, paint only
+    const at = css.indexOf('/* ==== THE SILVER DEVICE');
+    const dev = at > 0 ? css.slice(at) : '';
+    const rules = dev.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+\{[^{}]*\}/g) || [];
+    A.ok(rules.length > 50, 'the HUD\'s own surfaces are dressed in one section');
+    const selectors = rules.flatMap(r => r.slice(0, r.indexOf('{')).split(/,(?![^(]*\))/)).map(s => s.trim());
+    A.ok(selectors.every(s => s.startsWith('html.hud-mode') && s.includes(' body.vx:not(.vx-b) #screen-game ')),
+      'every rule of it is the HUD\'s and VECTOR\'s (body.vx:not(.vx-b)), so no other skin and no station surface is touched');
+    A.ok(!css.includes('THE NEW GLASS') && !css.includes('--hud-edge') && !css.includes('backdrop-filter'), 'the retired frosted sheet is gone: the HUD has no look of its own to fall out of date');
+    A.ok(/> \.hud-nav \{[^}]*background: var\(--vx-seat\); box-shadow: var\(--vx-seat-shadow\);/.test(dev)
+      && /> \.hud-nav > \.btn \{[^}]*background: var\(--vx-cap\); box-shadow: var\(--vx-cap-shadow\);/.test(dev)
+      && /> \.hud-nav > \.btn\.on \{[^}]*background: var\(--vx-cap-on\); box-shadow: var\(--vx-cap-on-shadow\);/.test(dev),
+      'the key bar is the rail head\'s seat and glossy caps, the place you are on pressed and lit');
+    A.ok(/\.hud-ctl > \.btn \{[^}]*height: 28px;[^}]*border-radius: 9px;[^}]*linear-gradient\(180deg, #f4f7fa 0/.test(dev) && dev.includes('.hud-ctl > .btn[aria-pressed="true"] {'),
+      'PIN and STATION are the dock key\'s chrome dome seated in the head\'s bay; PINNED is pressed and lit');
+    A.ok(/> #hud-activity \{[^}]*background: var\(--vx-lcd\); box-shadow: var\(--vx-lcd-shadow\);/.test(dev) && /#hud-activity \.ph-card \{[^}]*background: var\(--vx-pane\); box-shadow: var\(--vx-pane-shadow\);/.test(dev)
+      && /\.ph-controls textarea \{[^}]*background: var\(--vx-well\);/.test(dev),
+      'ACTIVITY is the transcript\'s own screen with a pane per piece of work, its field a well');
+    A.ok(/#hud-widget \{[^}]*background: var\(--vx-lcd\); box-shadow: var\(--vx-lcd-shadow\);/.test(dev), 'the agent cam\'s rows are a playlist screen under the picture');
+    A.ok(has(dev, 'html.hud-mode.hud-asking body.vx:not(.vx-b) #screen-game #chat-panel > h3::before {', '.hud-nav > .btn.hud-asks:not(.on) {', '#hud-activity .ph-card[data-state="ask"] {',
+      '#hud-widget .hud-wrow[data-state="ask"] { box-shadow: inset 3px 0 0 var(--gold, #e9c46a); }', '.hud-sum[data-tone="ask"] {'),
+      'whatever waits on the Commander is gold everywhere the HUD shows it: the head lamp, the readout, ACTIVITY\'s key, the card, the row');
+    A.ok(dev.includes('#hud-widget .hud-wrow.on:not(:only-child):not([data-state="ask"]) {') && dev.includes('#hud-widget .hud-wrow[data-state="ask"].on:not(:only-child) {'),
+      'a watched row that needs you keeps its gold (VECTOR section 19 keeps an asking track off the lit band)');
+    A.ok(dev.includes('#chat-panel > h3 #comms-title > .comms-session { flex: 1 1 auto; }') && dev.includes('h3::after { width: calc(8ch + 63px); }'),
+      'the head readout takes the room the keys leave, and ACTIVITY\'s name key is sized to its word as COMMS\'s is');
+    A.ok(!/font(-size)?: 1[0-3]px/.test(dev), 'nothing the HUD dresses reads under 14px');
+    A.ok(css.includes(':is(#chat-status, #chat-elapsed) { display: none !important; }'), 'the HUD header never squeezes its keys out of the window');
     A.ok(js.includes("el('button', 'btn', 'AGENT CAM')") && !js.includes("'btn', 'SMALL')"), 'the key that shrinks the HUD says where it goes: AGENT CAM (Andrew 09-30: not SMALL)');
+    // a round trip through the HUD (a window folded to a 400px panel and back) brings the crew rail back at the width the
+    // Commander chose, never the narrow one the panel forced (seen 11-28: 307px came back at 232)
+    const lr = read('frontend/app/leftrail.js');
+    const onResize = /window\.addEventListener\('resize', \(\) => \{\n([\s\S]*?)\n  \}\);/.exec(lr);
+    A.ok(!!onResize, 'the crew rail re-clamps on resize');
+    if (onResize) {
+      const run = (saved, cur) => {
+        const got = [];
+        new Function('localStorage', 'getComputedStyle', 'game', 'WKEY', 'applyW', onResize[1])(
+          { getItem: k => (k === 'starnet.crewrail.w' ? saved : null) }, () => ({ getPropertyValue: () => cur }), {}, 'starnet.crewrail.w', w => got.push(w));
+        return got;
+      };
+      A.eq(run('307', '232px'), [307], 'the rail comes back at the Commander\'s saved width once the window widens again');
+      A.eq(run(null, '280px'), [280], 'a rail nobody sized re-clamps where it is');
+    }
   }
   const side = readSidecarSource();
   A.ok(has(side, "source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }", 'if (r.internal) row.internal = true;') && has(js, 'r.internal || workerRuns.has'),
     'live self-talk is marked by the sidecar and never shown as the Commander\'s work');
+}
+
+// ---- 11-29: a question asked by the marker grammar reads as words in the card, never as the machine line ----
+/* brief_ask ends its run on the line 'TASK_QUESTION: <question> || <options, or [free text]>' (sidecar/taskbrief-tools.js) and
+   the HUD's expanded card printed it raw. COMMS turns that line into a question card; the HUD draws no such card, so the card
+   reads it the way a group reply does (Fork.readable): the question as a line of prose, its options as a short list under it. */
+{
+  const ROW = 'TASK_QUESTION: Commander, what should the conveyor deliver first? || Validate business opportunities | Build approved prototypes | Fulfill digital-service orders';
+  const WORDS = 'Commander, what should the conveyor deliver first?\n- Validate business opportunities\n- Build approved prototypes\n- Fulfill digital-service orders';
+  const agents = [{ id: 'agent', name: 'Nova' }, { id: 'researcher', name: 'Orion' }];
+  const had = Object.prototype.hasOwnProperty.call(global, 'Fork'), prev = global.Fork;
+  global.Fork = require('../frontend/app/fork.js');
+  try {
+    const st = [{ id: 'wsM', runIds: ['rM'], history: [{ role: 'user', content: 'set up the conveyor' }, { role: 'assistant', sourceRunId: 'rM', content: ROW }] }];
+    A.eq(H.replyOfRun('rM', 'wsM', st), WORDS, 'the question reads as a line of prose and its options as a short list, never "TASK_QUESTION: … || a | b"');
+    const freeText = [{ id: 'wsF', history: [{ role: 'assistant', sourceRunId: 'rF', content: 'One thing first.\nTASK_QUESTION: When is the launch? || [free text]' }] }];
+    A.eq(H.replyOfRun('rF', 'wsF', freeText), 'One thing first.\nWhen is the launch?', 'an open question is the question alone: "[free text]" is the marker\'s grammar, never an option');
+    const prose = [{ id: 'wsP', history: [{ role: 'assistant', sourceRunId: 'rP', content: 'Done. The FORK: in the road was the old bridge.' }] }];
+    A.eq(H.replyOfRun('rP', 'wsP', prose), 'Done. The FORK: in the road was the old bridge.', 'a reply without a marker stays exactly as it was');
+    const items = H.workItems({ feed: H.createFeed(), agents, now: T0,
+      finished: [{ runId: 'rD', agentId: 'agent', reason: 'clarifying', clarifying: true, startedAt: T0 - 90_000, endedAt: T0 - 60_000, deliveryText: ROW }],
+      workers: [{ id: 'wk1', runId: 'rW', agentId: 'researcher', status: 'done', prompt: 'Find the venue', result: 'Two fit.\nFORK: which matters more? || price | distance', completedAt: T0 - 120_000 }] });
+    A.eq(items.find(x => x.key === 'done:rD').result, WORDS, 'a delivered reply that asked reads the same way');
+    A.eq(items.find(x => x.key === 'worker:wk1').result, 'Two fit.\nwhich matters more?\n- price\n- distance', 'and so does a worker\'s result');
+  } finally { if (had) global.Fork = prev; else delete global.Fork; }
 }
 
 // ---- desktop wiring ----

@@ -290,7 +290,7 @@ body.glass-demo #left :is(#workstreams .ws-row,#projects .proj-sess-full) > .ws-
 }
 @keyframes gd-session-scan { 0%,100% { transform: translateY(1px); opacity: .6; } 50% { transform: translateY(5px); opacity: 1; } }
 /* Connecting: a small center point, distinct from the confirmed-work scan. */
-body.glass-demo #left :is(#workstreams .ws-row,#projects .proj-sess-full) > .ws-dot.connecting { border-style: dashed; }
+body.glass-demo #left :is(#workstreams .ws-row,#projects .proj-sess-full) > .ws-dot.connecting { border-style: solid; }
 body.glass-demo #left :is(#workstreams .ws-row,#projects .proj-sess-full) > .ws-dot.connecting::before { inset: 4px; background: currentColor; }
 /* Reply: two message strokes. Approval: a red exclamation with a slow light pulse. */
 body.glass-demo #left :is(#workstreams .ws-row,#projects .proj-sess-full) > .ws-dot.reply { color: var(--gold); }

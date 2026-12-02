@@ -22,7 +22,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'harne
 // lift it the way test/custom-provider-model-id.test.js does.
 const kc = /function keyCheckFailure\(status, j, text, code\) \{[\s\S]*?\n  \}/.exec(src);
 A.ok(!!kc, 'harness.js has keyCheckFailure');
-const fns = [kc ? kc[0] : ''].concat(['function keyCheckLine(', 'async function validateAndSetKey('].map(h => {
+const fns = [kc ? kc[0] : ''].concat(['function keyCharProblem(', 'function keyCheckLine(', 'async function validateAndSetKey('].map(h => {
   const body = A.fnBody(src, h);
   A.ok(body && body.length < 4000, 'harness.js has ' + h.replace(/\($/, ''));
   return body || '';

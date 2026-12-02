@@ -726,6 +726,103 @@
     if (shift && moves && /^Move/.test(cmd)) cmd += 'AndModifySelection';
     return [cmd];
   }
+  /* REAL KEY PRESSES (plan 2.3b, 2026-11-30). browser.press used to send a keyDown/keyUp pair carrying only `key`:
+     no keyCode, no text, no modifiers. Blink runs its default key actions from the virtual key code and the
+     character, so Enter never submitted a form or broke a textarea line, Tab never moved focus, Backspace deleted
+     nothing, and "Control+A" was a key named "Control+A" — every one answered "pressed" and did nothing. This turns
+     the agent's key name into the events a real keyboard sends (US layout, what Puppeteer and Playwright model):
+     each held modifier goes down first, the key carries key/code/windowsVirtualKeyCode and, when it types, its
+     text; then everything comes up in reverse. Pure: the platform is passed in. */
+  const PRESS_MODIFIERS = {
+    alt: { name: 'Alt', bit: 1, code: 'AltLeft', vk: 18 }, option: { name: 'Alt', bit: 1, code: 'AltLeft', vk: 18 },
+    control: { name: 'Control', bit: 2, code: 'ControlLeft', vk: 17 }, ctrl: { name: 'Control', bit: 2, code: 'ControlLeft', vk: 17 },
+    meta: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 }, cmd: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 },
+    command: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 }, win: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 },
+    shift: { name: 'Shift', bit: 8, code: 'ShiftLeft', vk: 16 }
+  };
+  // Control on Windows/Linux, Cmd on a Mac: the "select all / copy / undo" modifier wherever the browser runs
+  const PRESS_PLATFORM_MOD = { controlormeta: 1, cmdorctrl: 1, commandorcontrol: 1, mod: 1 };
+  const PRESS_NAMED = {};
+  [['Enter', 'Enter', 13, '\r'], ['Tab', 'Tab', 9], ['Backspace', 'Backspace', 8], ['Escape', 'Escape', 27], ['Delete', 'Delete', 46],
+    ['Insert', 'Insert', 45], ['Home', 'Home', 36], ['End', 'End', 35], ['PageUp', 'PageUp', 33], ['PageDown', 'PageDown', 34],
+    ['ArrowLeft', 'ArrowLeft', 37], ['ArrowUp', 'ArrowUp', 38], ['ArrowRight', 'ArrowRight', 39], ['ArrowDown', 'ArrowDown', 40],
+    [' ', 'Space', 32, ' '], ['CapsLock', 'CapsLock', 20], ['ContextMenu', 'ContextMenu', 93]]
+    .forEach(([key, code, vk, text]) => { PRESS_NAMED[key.toLowerCase()] = { key, code, vk, text: text || '' }; });
+  for (let i = 1; i <= 12; i++) PRESS_NAMED['f' + i] = { key: 'F' + i, code: 'F' + i, vk: 111 + i, text: '' };
+  Object.entries({ esc: 'escape', return: 'enter', del: 'delete', up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright',
+    space: ' ', spacebar: ' ', pgup: 'pageup', pgdn: 'pagedown', ins: 'insert' }).forEach(([a, k]) => { PRESS_NAMED[a] = PRESS_NAMED[k]; });
+  // US-layout printable keys: [unshifted, shifted, code, windowsVirtualKeyCode]
+  const PRESS_PRINTABLE = {};
+  [['1', '!', 'Digit1', 49], ['2', '@', 'Digit2', 50], ['3', '#', 'Digit3', 51], ['4', '$', 'Digit4', 52], ['5', '%', 'Digit5', 53],
+    ['6', '^', 'Digit6', 54], ['7', '&', 'Digit7', 55], ['8', '*', 'Digit8', 56], ['9', '(', 'Digit9', 57], ['0', ')', 'Digit0', 48],
+    ['-', '_', 'Minus', 189], ['=', '+', 'Equal', 187], ['[', '{', 'BracketLeft', 219], [']', '}', 'BracketRight', 221],
+    [String.fromCharCode(92), '|', 'Backslash', 220], [';', ':', 'Semicolon', 186], ["'", '"', 'Quote', 222], [',', '<', 'Comma', 188],
+    ['.', '>', 'Period', 190], ['/', '?', 'Slash', 191], ['`', '~', 'Backquote', 192]]
+    .forEach(([lo, hi, code, vk]) => { PRESS_PRINTABLE[lo] = { lo, hi, code, vk, shifted: false }; PRESS_PRINTABLE[hi] = { lo, hi, code, vk, shifted: true }; });
+  for (let i = 0; i < 26; i++) {
+    const lo = String.fromCharCode(97 + i), hi = lo.toUpperCase(), row = { lo, hi, code: 'Key' + hi, vk: 65 + i };
+    PRESS_PRINTABLE[lo] = Object.assign({ shifted: false }, row); PRESS_PRINTABLE[hi] = Object.assign({ shifted: true }, row);
+  }
+  /* "Enter", "Shift+Tab", "Control+A", "ctrl+shift+z", "Meta+ArrowLeft", "ControlOrMeta+a", "a", "@", "é".
+     -> { ok: true, label, modifiers, downs: [CDP params...], ups: [...] } or { ok: false, reason }. */
+  function pressPlan(spec, platform) {
+    platform = String(platform || process.platform);
+    const raw = String(spec == null ? '' : spec);
+    if (!raw.length) return { ok: false, reason: 'no key was named' };
+    // "+" and "Control++" name the plus key itself
+    let parts = raw === '+' ? ['+'] : /.\+\+$/.test(raw) ? raw.slice(0, -2).split('+').concat(['+']) : raw.split('+');
+    parts = parts.map(p => p.trim() || p);   // "Control + A" reads as Control+A; a lone " " stays the space key
+    if (parts.some(p => p === '')) return { ok: false, reason: '"' + raw + '" is not a key or a chord of keys' };
+    const mods = [];
+    let bits = 0;
+    for (const p of parts.slice(0, -1)) {
+      let m = PRESS_MODIFIERS[p.toLowerCase()];
+      if (!m && PRESS_PLATFORM_MOD[p.toLowerCase()]) m = platform === 'darwin' ? PRESS_MODIFIERS.meta : PRESS_MODIFIERS.control;
+      if (!m) return { ok: false, reason: '"' + p + '" in "' + raw + '" is not a modifier (use Control, Shift, Alt or Meta)' };
+      if (bits & m.bit) continue;
+      bits |= m.bit; mods.push(m);
+    }
+    const last = parts[parts.length - 1], lower = last.toLowerCase();
+    let k;
+    const named = last.length > 1 ? PRESS_NAMED[lower] : (last === ' ' ? PRESS_NAMED[' '] : null);
+    const lone = last.length > 1 ? (PRESS_MODIFIERS[lower] || (PRESS_PLATFORM_MOD[lower] ? (platform === 'darwin' ? PRESS_MODIFIERS.meta : PRESS_MODIFIERS.control) : null)) : null;
+    if (named) k = { key: named.key, code: named.code, vk: named.vk, text: named.text };
+    else if (lone) {
+      // a modifier pressed alone ("Shift"): it goes down and up on its own
+      if (!(bits & lone.bit)) { bits |= lone.bit; mods.push(lone); }
+      k = null;
+    } else if (Array.from(last).length === 1) {
+      const row = PRESS_PRINTABLE[last];
+      if (row) {
+        // with a modifier a letter is named by the key it sits on ("Control+A" is Ctrl + the A key); Shift picks its case
+        const shift = !!(bits & 8) || (mods.length === 0 && row.shifted);
+        const ch = mods.length === 0 || !/^[a-z]$/i.test(last) ? last : (shift ? row.hi : row.lo);
+        k = { key: ch, code: row.code, vk: row.vk, text: ch };
+      } else k = { key: last, code: '', vk: 0, text: last };   // a character off the US layout (é, ß, 😀): typed as itself
+    } else return { ok: false, reason: '"' + last + '" is not a key name (for example Enter, Tab, Escape, Backspace, ArrowDown, F5, a, or a chord such as Control+A)' };
+    // any modifier but Shift turns a typing key into a shortcut: no character is typed (what a real keyboard does)
+    if (k && (bits & ~8)) k.text = '';
+    const downs = [], ups = [];
+    let held = 0;
+    for (const m of mods) {
+      held |= m.bit;
+      downs.push({ type: 'rawKeyDown', key: m.name, code: m.code, windowsVirtualKeyCode: m.vk, nativeVirtualKeyCode: m.vk, modifiers: held, location: 1 });
+    }
+    if (k) {
+      const ev = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: bits };
+      const commands = macEditingCommands({ type: 'key', action: 'down', key: k.key, modifiers: bits }, platform);
+      const down = Object.assign({ type: k.text ? 'keyDown' : 'rawKeyDown' }, k.text ? { text: k.text, unmodifiedText: k.text } : {}, ev);
+      if (commands) down.commands = commands;
+      downs.push(down);
+      ups.push(Object.assign({ type: 'keyUp' }, ev));
+    }
+    for (let i = mods.length - 1; i >= 0; i--) {
+      held &= ~mods[i].bit;
+      ups.push({ type: 'keyUp', key: mods[i].name, code: mods[i].code, windowsVirtualKeyCode: mods[i].vk, nativeVirtualKeyCode: mods[i].vk, modifiers: held, location: 1 });
+    }
+    const label = mods.map(m => m.name).concat(k ? [k.key === ' ' ? 'Space' : k.key] : []).join('+');
+    return { ok: true, label, modifiers: bits, downs, ups };
+  }
   /* WHO HOLDS THIS PROFILE (macOS / Linux). A running Chromium marks its user-data-dir with a SingletonLock symlink
      whose target is "<hostname>-<pid>". A second Chromium started on that profile while the owner is still alive hands
      its command line to the owner and exits ("exited before CDP ownership"). Returns the owner's pid when it is THIS
@@ -834,6 +931,8 @@
      (no leading dot, __Host- among them) stays host-only, which Chromium reads from the domain's shape. */
   const SEED_COOKIES_MS = 15000;
   const STARTUP_TAB_MS = 8000;
+  // what a run browsing on the signed-out fallback is told (makeBrowserSession profileDeps, SIGNED-OUT FALLBACK)
+  const SIGNED_OUT_NOTE = 'Signed out: the station\'s signed-in browser was busy with another run, so this ran in a fresh signed-out browser (no cookies, no saved sign-ins).';
   function cookieParams(list) {
     const out = [];
     for (const c of (Array.isArray(list) ? list : [])) {
@@ -2161,10 +2260,115 @@
       }
       return 'clicked';
     }
-    async function type(node, text) {
+    /* CLEAR + READ-BACK (2026-11-30: a customer on Windows 0.15.4, and GH #189's TikTok caption editor). type() inserts
+       at the caret its focusing click left, so 'new' into a field holding 'old' became 'oldnew' and the call still said
+       "typed" — the agent could neither replace a prefilled field nor see that it had not. `clear` selects the focused
+       field's whole content (select() for an input/textarea, a range over a contenteditable's editing host) so the
+       insert REPLACES it; an empty replacement deletes the selection with one Backspace. Every type then reads the
+       settled field back. Deep focus is followed through open shadow roots and same-origin frames; a cross-origin
+       frame is asked through its own adopted session. A disabled field takes no focus, so the click point names it. */
+    function fieldExpr(mode, pt) {
+      return `(() => {
+        const field = (el) => {
+          if (!el || el.nodeType !== 1) return null;
+          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el;
+          if (!el.isContentEditable) return null;
+          let h = el; while (h.parentElement && h.parentElement.isContentEditable) h = h.parentElement;
+          return h;
+        };
+        let el = document.activeElement, cross = false;
+        for (let i = 0; i < 12 && el; i++) {
+          if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
+          if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') break;
+          let d = null; try { d = el.contentDocument; } catch (e) { d = null; }
+          if (!d) { cross = true; el = null; break; }
+          el = d.activeElement;
+        }
+        let f = field(el);
+        const focused = !!f, pt = ${JSON.stringify(pt || null)};
+        if (!f && pt && !cross) {
+          let doc = document, x = pt.x, y = pt.y, hit = null;
+          for (let i = 0; i < 12; i++) {
+            hit = doc.elementFromPoint(x, y);
+            for (let j = 0; j < 8 && hit && hit.shadowRoot; j++) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; }
+            if (!hit || (hit.tagName !== 'IFRAME' && hit.tagName !== 'FRAME')) break;
+            let d = null; try { d = hit.contentDocument; } catch (e) { d = null; }
+            if (!d) break;
+            const r = hit.getBoundingClientRect(); x -= r.left + hit.clientLeft; y -= r.top + hit.clientTop; doc = d;
+          }
+          f = field(hit) || (hit && hit.closest ? hit.closest('input,textarea') : null);
+        }
+        const out = { starnetField: 1, hasFocus: document.hasFocus(), cross, focused };
+        if (!f) return out;
+        const plain = f.tagName === 'INPUT' || f.tagName === 'TEXTAREA';
+        out.kind = plain ? f.tagName.toLowerCase() : 'editable';
+        out.disabled = plain && f.matches(':disabled');
+        out.readonly = plain && !!f.readOnly;
+        if (${JSON.stringify(mode)} === 'select' && focused && !out.disabled && !out.readonly) {
+          if (plain) f.select();
+          else {
+            const root = f.getRootNode(), sel = (root.getSelection && root.getSelection()) || f.ownerDocument.getSelection();
+            const r = f.ownerDocument.createRange(); r.selectNodeContents(f); sel.removeAllRanges(); sel.addRange(r);
+          }
+        }
+        const cps = Array.from(String(plain ? f.value : (f.innerText || '')));
+        out.length = cps.length;
+        if (plain && f.type === 'password') out.password = true;
+        else out.preview = cps.slice(0, 200).join('');
+        return out;
+      })()`;
+    }
+    // quiet (the read-back): any failure is "nothing to report"; otherwise a closed tab still fails the action
+    async function probeField(c, mode, pt, quiet) {
+      const ask = async (sid) => {
+        try {
+          const r = await c.send('Runtime.evaluate', { expression: fieldExpr(mode, sid === undefined ? pt : null), returnByValue: true }, sid, 5000);
+          const v = r && !r.exceptionDetails && r.result && r.result.value;
+          return v && v.starnetField === 1 ? v : null;
+        } catch (e) {
+          if (!quiet && e && (e.code === 'REF_TAB_CLOSED' || e.code === 'TARGET_DETACHED')) throw e;
+          return null;
+        }
+      };
+      const top = await ask(undefined);
+      // out-of-process frames belong to the ORIGINAL tab only (see collectNodes)
+      if (!top || !top.cross || (activeSession && activeSession !== openerSession)) return top;
+      for (const [sid] of frameSessions) {
+        const f = await ask(sid);
+        if (f && f.focused && f.hasFocus) return f;
+      }
+      return top;
+    }
+    function fieldLine(f, verb) {
+      if (!f || !f.kind) return '';
+      const what = (f.kind === 'editable' ? 'the editor ' : 'the field ') + verb + ' ' + f.length + ' character' + (f.length === 1 ? '' : 's');
+      if (f.password) return what + ' (a password field: its value is not shown)';
+      return what + (f.length > 200 ? ', the first 200 of them: ' : ': ')
+        + fenceExternal(JSON.stringify(f.preview), 'field value read back from the controlled browser');
+    }
+    async function type(node, text, opts) {
+      const clear = !!(opts && opts.clear);
       const c = await pinTab();
       await clickOn(c, node);   // the focusing click rides the SAME pin: one tab for the whole action
       const chars = Array.from(String(text || ''));
+      let said = 'typed';
+      if (clear) {
+        const f = await probeField(c, 'select', center(node));
+        if (f && f.kind && (f.disabled || f.readonly)) {
+          return 'not typed: the field is ' + (f.disabled ? 'disabled' : 'read-only') + ', so nothing was cleared or typed\n' + fieldLine(f, 'still holds');
+        }
+        if (!f || !f.kind || !f.focused) {
+          return 'not typed: clicking that ref did not put the cursor in a text field, so nothing was cleared or typed. '
+            + 'Take a fresh browser.snapshot and target the input itself.';
+        }
+        if (!chars.length) {
+          for (const step of ['rawKeyDown', 'keyUp']) {
+            await c.send('Input.dispatchKeyEvent', { type: step, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+            if (step === 'rawKeyDown') await inputPause(25, 70);
+          }
+        }
+        said = chars.length ? 'typed (replacing what the field held)' : 'typed: cleared the field';
+      }
       const paced = Math.min(chars.length, 40);
       let at = 0;
       try {
@@ -2180,17 +2384,121 @@
         throw e;
       }
       await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return 'typed';
+      const line = fieldLine(await probeField(c, 'read', null, true), 'now holds');
+      return line ? said + '\n' + line : said;
+    }
+    /* What a key press did, as the page shows it (plan 2.3b). The answer names only what was SEEN: the document
+       (a new page = a new timeOrigin), its address, whether the DOM changed, and where focus sits (followed through
+       open shadow roots and same-origin frames; `path` is a structural position used only to tell "same element"
+       from "another one", and is never shown). Page-authored words in the focus description are fenced. */
+    const PRESS_PROBE = `(() => {
+      const s = globalThis[${JSON.stringify(settleMarker)}];
+      let el = document.activeElement;
+      for (let i = 0; i < 12 && el; i++) {
+        if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
+        if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') break;
+        let d = null; try { d = el.contentDocument; } catch (e) { d = null; }
+        if (!d || !d.activeElement) break;
+        el = d.activeElement;
+      }
+      let focus = null, path = '';
+      if (el && el.nodeType === 1 && el !== document.body && el !== document.documentElement) {
+        const parts = [];
+        for (let n = el, i = 0; n && n.nodeType === 1 && i < 40; i++) {
+          const p = n.parentNode;
+          parts.push(n.tagName + ':' + (p && p.children ? Array.prototype.indexOf.call(p.children, n) : 0));
+          n = p && p.nodeType === 11 ? p.host : p;
+        }
+        path = parts.join('<');
+        const clip = (t) => String(t || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
+        const label = clip(el.getAttribute('aria-label')) || clip(el.labels && el.labels[0] && el.labels[0].innerText)
+          || clip(el.getAttribute('placeholder')) || clip(el.getAttribute('name')) || clip(el.id)
+          || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ? '' : clip(el.innerText));
+        focus = { element: el.tagName.toLowerCase() + (el.getAttribute('type') ? '[type=' + clip(el.getAttribute('type')) + ']' : '')
+          + (el.getAttribute('role') ? '[role=' + clip(el.getAttribute('role')) + ']' : ''), label };
+      }
+      return { starnetPress: 1, href: String(location.href), t: performance.timeOrigin, n: s ? s.n : -1, focus, path };
+    })()`;
+    async function pressProbe(c) {
+      try {
+        const r = await c.send('Runtime.evaluate', { expression: PRESS_PROBE, returnByValue: true }, undefined, 5000);
+        const v = r && !r.exceptionDetails && r.result && r.result.value;
+        return v && v.starnetPress === 1 ? v : null;
+      } catch (e) {
+        if (e && (e.code === 'REF_TAB_CLOSED' || e.code === 'TARGET_DETACHED')) throw e;
+        return null;
+      }
     }
     async function press(key) {
+      const plan = pressPlan(key == null || key === '' ? 'Enter' : key, deps.platform);
+      if (!plan.ok) return 'not pressed: ' + plan.reason + '. Nothing was sent to the page.';
       const c = await pinTab();
-      key = String(key || 'Enter');
-      await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key });
+      const tabsBefore = new Set(pageSessions.keys());
+      const dialogBefore = dialog;
+      const before = await pressProbe(c);
+      const fieldBefore = before ? await probeField(c, 'read', null, true) : null;
+      /* A key handler that opens alert()/confirm() holds Chrome's acknowledgement of that key event until the dialog
+         is answered, so awaiting it would hang the call until the CDP timeout. Each event therefore races the
+         dialog: once one opens, the rest of the key-ups are still sent (queued behind the dialog, so no key stays
+         held) and the answer names the dialog. */
+      const dialogOpened = () => !!dialog && dialog !== dialogBefore;
+      const dialogLine = () => 'pressed ' + plan.label + '\nThe page opened a JavaScript ' + dialog.type
+        + ' dialog in answer to the key; it waits for an answer (browser.dialog accept or dismiss) and the page cannot be read until then.';
+      const sendRacing = async (ev) => {
+        let done = false, failed = null;
+        c.send('Input.dispatchKeyEvent', ev).then(() => { done = true; }, e => { done = true; failed = e; });
+        while (!done) { if (dialogOpened()) return false; await sleep(30); }
+        if (failed) throw failed;
+        return true;
+      };
+      const flushUps = () => { for (const ev of plan.ups) c.send('Input.dispatchKeyEvent', ev).catch(e => failNote('browser.press.key-up-behind-dialog', e)); };
+      for (const ev of plan.downs) if (!(await sendRacing(ev))) { flushUps(); return dialogLine(); }
       await inputPause(25, 70);
-      await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key });
+      for (let i = 0; i < plan.ups.length; i++) {
+        if (!(await sendRacing(plan.ups[i]))) {
+          for (const ev of plan.ups.slice(i + 1)) c.send('Input.dispatchKeyEvent', ev).catch(e => failNote('browser.press.key-up-behind-dialog', e));
+          return dialogLine();
+        }
+      }
+      const lines = ['pressed ' + plan.label];
+      if (dialogOpened()) return dialogLine();
       // Enter/Escape routinely submit or dismiss, so a keypress gets a navigation-sized budget.
       await waitForSettle(c, { budgetMs: settleNavBudgetMs });
-      return 'pressed ' + key;
+      if (dialogOpened()) return dialogLine();
+      const sessions = tabSessions();
+      const opened = sessions.findIndex((sid, i) => i > 0 && !tabsBefore.has(sid));
+      if (opened > 0) {
+        const here = Math.max(0, sessions.indexOf(activeSession || openerSession));
+        lines.push('This key opened a NEW tab (index ' + opened + '). You are still on tab ' + here + '; use browser.tab_select ' + opened + ' to read it.');
+      }
+      const after = await pressProbe(c);
+      // a page (or a bare CDP endpoint) that cannot be read: the answer claims nothing beyond the key itself
+      if (!before || !after) return lines.join('\n');
+      const seen = [];
+      const newDoc = after.t !== before.t;
+      if (newDoc) seen.push('a new page loaded' + (after.href !== before.href ? ' at another address' : ' (same address)'));
+      else if (after.href !== before.href) seen.push('the address changed without a new page loading');
+      // the settle marker's mutation count: markup only (a field's typed value is not markup; it is read back below)
+      else seen.push(before.n < 0 ? 'the address did not change' : after.n !== before.n ? 'the page markup changed' : 'the page markup did not change');
+      if (!newDoc) {
+        if (!after.focus) seen.push(before.focus ? 'focus left the element it was on (nothing is focused now)' : 'nothing is focused');
+        else seen.push(!before.focus ? 'focus moved onto an element' : after.path === before.path ? 'focus stayed on the same element' : 'focus moved to another element');
+      } else if (after.focus) seen.push('an element of the new page has focus');
+      lines.push('Seen after the key: ' + seen.join('; ') + '.');
+      const shown = {};
+      if (newDoc || after.href !== before.href) shown.address = after.href;
+      if (after.focus) shown.focus = after.focus;
+      if (Object.keys(shown).length) lines.push(fenceExternal(JSON.stringify(shown), 'page address and focused element read back from the controlled browser'));
+      if (!newDoc) {
+        const f = await probeField(c, 'read', null, true);
+        if (f && f.kind && f.focused) {
+          // "now holds" only when the SAME field's text changed; a field focus moved onto simply "holds"
+          const sameField = !!before.focus && after.path === before.path && !!fieldBefore && !!fieldBefore.kind && fieldBefore.focused;
+          const sameText = sameField && fieldBefore.length === f.length && fieldBefore.preview === f.preview;
+          lines.push(fieldLine(f, !sameField ? 'holds' : sameText ? 'still holds' : 'now holds'));
+        }
+      }
+      return lines.join('\n');
     }
     /* Hover is not a nicety: menus, tooltips and disclosure widgets render their real targets only on
        mouseover, so without it whole navigations are unreachable from a snapshot. */
@@ -3050,7 +3358,8 @@
     // ONE durable station browser profile (cookies survive run end and sidecar restarts). acquire/release is
     // an in-process single-owner lease supplied by the host — Chrome cannot share a user-data-dir between
     // processes, and one-sidecar-per-save-dir is a hard invariant, so an in-process lease is sufficient.
-    // Ordinary tools wait for this profile; contention must never change account/session identity.
+    // Ordinary tools wait for this profile; contention never changes account identity silently: past the wait a run's
+    // own browser goes SIGNED OUT (no identity at all, said in its results) or, where the host does not allow that, refuses.
     let leaseHeld = false;
     /* ATTACH state. Sticky for the life of the session: once a run has driven the Commander's own browser
        it must not be able to quietly drop back to "ordinary headless" and re-open the eval door — the
@@ -3067,22 +3376,44 @@
       try { leaseHeld = pp.acquire() === true; } catch (_) { leaseHeld = false; }
       return leaseHeld;
     }
+    /* SIGNED-OUT FALLBACK (Andrew's ruling, 2026-11-30: a scheduled or parallel run used to wait ~8 s for the signed-in
+       profile, then refuse). A run whose signed-in profile is held by ANOTHER RUN past the wait now browses in a fresh
+       SIGNED-OUT browser on its own temporary profile: no cookies copied, no saved sign-in, nothing it does there kept
+       (cleanupProfile removes the folder when the run's browser closes). It is never silent: every navigate and the
+       first result after the switch carry SIGNED_OUT_NOTE. The host opts in (deps.signedOutFallback: index.js's per-run
+       browsers only, never the station's shared window), and only where the run has its OWN removable folder that is
+       not the durable profile. Sticky for the session: a run that went signed out stays signed out (no identity swaps
+       mid-run in either direction); only a human-consented browser.login, which still waits and refuses, can take the
+       durable profile afterwards. */
+    let signedOut = false;
+    const signedOutDrivers = new WeakSet();   // the drivers started signed out (the note's truth is per browser)
+    const signedOutTold = new WeakSet();      // ...and the ones whose first result already carried the note
+    function signedOutAllowed() {
+      const pp = deps.persistentProfile;
+      return deps.signedOutFallback === true && !!pp && !attachedToUserBrowser && deps.cleanupProfile === true
+        && typeof deps.profileDir === 'string' && !!deps.profileDir && deps.profileDir !== pp.dir;
+    }
     function profileDeps() {
+      // a session that went signed out stays there; seedCookies:null so nothing can copy a sign-in into it
+      if (signedOut && !leaseHeld && signedOutAllowed()) return { profileDir: deps.profileDir, cleanupProfile: true, profileIsPersistent: false, seedCookies: null, signedOut: true };
       // cleanupProfile:false is load-bearing — the durable profile must never ride the ephemeral rm on close.
       if (acquirePersistent()) return { profileDir: deps.persistentProfile.dir, cleanupProfile: false, profileIsPersistent: true };
       // The STATION's shared browser (browser-view.js) holds the profile while it is open, which can be for a long time.
       // A run that loses to IT browses on its own temporary profile with a COPY of the saved sign-ins (seedCookies: what
       // it signs in to there is not kept, and its handoff says `remembered: false` truthfully) rather than erroring or
-      // closing the browser the Commander is using. Against another RUN the old rule stands: wait, then refuse — two runs
-      // never silently swap account identity.
+      // closing the browser the Commander is using. Against another RUN: wait, then go signed out where the host allows it
+      // (above), else refuse — two runs never silently swap account identity.
       if (deps.persistentProfile && !attachedToUserBrowser && typeof deps.persistentProfile.fallback === 'function' && deps.persistentProfile.fallback()) {
         return typeof deps.persistentProfile.seedCookies === 'function' ? { profileIsPersistent: false, seedCookies: deps.persistentProfile.seedCookies } : { profileIsPersistent: false };
       }
       if (deps.persistentProfile && !attachedToUserBrowser) throw new Error('the station browser profile is in use by another agent run — retry after it finishes; saved logins were not replaced');
       return { profileIsPersistent: false };
     }
-    async function waitForProfile(signal) {
+    // opts.signedOut: the caller (an ordinary browser tool) accepts the signed-out fallback; browser.login never passes it
+    async function waitForProfile(signal, opts) {
       if (!deps.persistentProfile || attachedToUserBrowser || leaseHeld) return;
+      const mayGoSignedOut = !!(opts && opts.signedOut === true) && signedOutAllowed();
+      if (signedOut && mayGoSignedOut) return;
       const limit = deps.profileWaitMs == null ? 8000 : Math.max(0, Math.min(8000, deps.profileWaitMs));
       let reported = false;
       try {
@@ -3091,6 +3422,7 @@
         if (acquirePersistent()) return;
         if (typeof deps.persistentProfile.fallback === 'function' && deps.persistentProfile.fallback()) return;   // profileDeps goes temporary
         if (!reported && typeof deps.onProfileWait === 'function') { deps.onProfileWait(true); reported = true; }
+        if (elapsed >= limit && mayGoSignedOut) { signedOut = true; return; }   // profileDeps goes signed out
         if (elapsed >= limit) throw new Error('the station browser profile is in use by another agent run — retry after it finishes; saved logins were not replaced');
         await new Promise((resolve, reject) => {
           const done = () => { if (signal) signal.removeEventListener('abort', cancel); resolve(); };
@@ -3163,7 +3495,9 @@
         // Callers with an explicit mode must use ensureDriverMode(), which awaits that teardown.
         throw new Error('browser mode switch requires awaited teardown');
       }
-      driver = makeDriver(Object.assign({}, deps, profileDeps(), { headed }, reviveNext ? { reclaimProfile: true, reclaimPid: revivePid } : {}));
+      const pd = profileDeps();
+      driver = makeDriver(Object.assign({}, deps, pd, { headed }, reviveNext ? { reclaimProfile: true, reclaimPid: revivePid } : {}));
+      if (pd.signedOut && driver) signedOutDrivers.add(driver);
       reviveNext = false; revivePid = null;
       driverHeaded = headed;
       return driver;
@@ -3194,7 +3528,9 @@
         driver = null; driverHeaded = null;
       }
       version++; navEpoch++;   // any element refs belong to the torn-down browser - even if the new one fails to start
-      driver = makeDriver(Object.assign({}, deps, profileDeps(), overrides));
+      const pd = profileDeps();
+      driver = makeDriver(Object.assign({}, deps, pd, overrides));
+      if (pd.signedOut && driver) signedOutDrivers.add(driver);
       driverHeaded = !!overrides.headed;
       return driver;
     }
@@ -3498,7 +3834,7 @@
       return (out && typeof out === 'object') ? Object.assign({}, out, { recovered: true }) : String(out) + note;
     }
     async function click(ref, opts) { const d = ensureDriver(); return actOnRef(ref, n => d.click(n, opts)); }
-    async function type(ref, text) { const d = ensureDriver(); return actOnRef(ref, n => d.type(n, text)); }
+    async function type(ref, text, opts) { const d = ensureDriver(); return actOnRef(ref, n => d.type(n, text, opts)); }
     async function press(key) { const d = ensureDriver(); requireReadTab('browser.press'); return d.press(key); }
     // A driver that predates one of these (an injected fake) says so plainly instead of throwing a
     // TypeError the agent cannot interpret.
@@ -3958,13 +4294,21 @@
     // the driver's held-profile fallback note ('' when it runs on the profile it was given)
     function profileNote() {
       const d = driver || null;
+      if (d && signedOutDrivers.has(d)) return SIGNED_OUT_NOTE;
       return (d && typeof d.profileFallback === 'function' && d.profileFallback()) || '';
+    }
+    // the signed-out note ONCE per signed-out browser, for the first tool result after the switch ('' otherwise)
+    function signedOutNote() {
+      const d = driver || null;
+      if (!d || !signedOutDrivers.has(d) || signedOutTold.has(d)) return '';
+      signedOutTold.add(d);
+      return SIGNED_OUT_NOTE;
     }
     function attachedPort() {
       const d = driver || null;
       return d && typeof d.attachedPort === 'function' ? d.attachedPort() : null;
     }
-    return { waitForProfile, reset, navigate, snapshot, click, type, press, hover, drag, select: selectOption, viewport, forward, upload, clearUpload, uploadDocAlive, clearStagedInputs, uploadStage, tabs, selectTab, closeTab, inspect, evalPublic, evalAllowed, wait, find, pdf, intercept, emulate, attach, detach, attachedToUser: () => attachedToUserBrowser, testInput, testEval, testState, testSnapshot, scroll, back, getText, challengeStatus, consoleLog, networkLog, dialog, vision, screenshot, login, handoffSurface, freeze, thaw, frozen, handTo, hasDriver, savedCookies, close, visible, headlessFallback, profileNote, attachedPort, lastResponse, _internals: { refs, version: () => version, navEpoch: () => navEpoch, localMode: () => localMode, localOrigin: () => localOrigin, leaseHeld: () => leaseHeld } };
+    return { waitForProfile, reset, navigate, snapshot, click, type, press, hover, drag, select: selectOption, viewport, forward, upload, clearUpload, uploadDocAlive, clearStagedInputs, uploadStage, tabs, selectTab, closeTab, inspect, evalPublic, evalAllowed, wait, find, pdf, intercept, emulate, attach, detach, attachedToUser: () => attachedToUserBrowser, testInput, testEval, testState, testSnapshot, scroll, back, getText, challengeStatus, consoleLog, networkLog, dialog, vision, screenshot, login, handoffSurface, freeze, thaw, frozen, handTo, hasDriver, savedCookies, close, visible, headlessFallback, profileNote, signedOutNote, attachedPort, lastResponse, _internals: { refs, version: () => version, navEpoch: () => navEpoch, localMode: () => localMode, localOrigin: () => localOrigin, leaseHeld: () => leaseHeld, signedOut: () => signedOut } };
   }
 
   function makeBrowserTools(deps) {
@@ -4114,7 +4458,7 @@
         if (ctx.room) d.room = ctx.room;
         ctx.emit('deliverable', d);
       }
-      return { rel, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
+      return { rel, abs, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
     }
     // Same jail, same content-addressing, same deliverable event as saveShot — but kind:'file' (a PDF
     // is a document the user opens, not pixels the chat inlines) and its own pdf/ shelf.
@@ -4133,7 +4477,7 @@
         if (ctx.room) d.room = ctx.room;
         ctx.emit('deliverable', d);
       }
-      return { rel, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
+      return { rel, abs, shown: placeShelf(ctx, rel), bytes: buffer.length, viewer: '/api/file?agent=' + encodeURIComponent(aid) + '&path=' + encodeURIComponent(rel) };
     }
     const navProps = { url: { type: 'string' } };
     if (allowVisible) navProps.visible = { type: 'boolean' };
@@ -4284,13 +4628,20 @@
       exec('browser.click', 'Click a visible element by ref from the latest browser.snapshot. If the click downloads a file, the result waits for Chromium and verifies the saved file under downloads/; pass that exact path to fs.read (Word .docx files are extracted automatically).', { type: 'object', required: ['ref'], properties: { ref: { type: 'string' } } },
         async (a, ctx) => {
           const runPaths = runPathsOf(ctx);
-          const content = await session.click(a.ref, runPaths ? { place: abs => runPaths.place(abs) } : undefined);
+          // the host-verified absolute path of a completed download (downloadClickReceipt names it through place): the run's
+          // artifact ledger carries it, so a hand-off delivers the downloaded file (crew hand-off lane, 2026-11-30)
+          const placed = [];
+          const content = await session.click(a.ref, runPaths ? { place: abs => { placed.push(String(abs)); return runPaths.place(abs); } } : undefined);
           // the new-tab note names browser.tab_select / browser.tabs, which are deferred: the hint must make them callable
           if (/opened a NEW tab/.test(content)) return { content, summary: 'clicked, opened a new tab', control: { revealTools: ['browser.tab_select', 'browser.tabs'] } };
-          return { content, summary: /Download completed/.test(content) ? 'download completed' : 'clicked' };
+          const done = /Download completed/.test(content);
+          return { content, summary: done ? 'download completed' : 'clicked', produced: done && placed.length ? [{ kind: 'file', path: placed[0] }] : undefined };
         }),
-      exec('browser.type', 'Click/focus an element by ref from the latest browser.snapshot, then type text into it.', { type: 'object', required: ['ref', 'text'], properties: { ref: { type: 'string' }, text: { type: 'string' } } },
-        async a => ({ content: await session.type(a.ref, a.text), summary: 'typed' })),
+      exec('browser.type', 'Click/focus an element by ref from the latest browser.snapshot, then type text into it; clear:true empties the field first.', { type: 'object', required: ['ref', 'text'], properties: { ref: { type: 'string' }, text: { type: 'string' }, clear: { type: 'boolean' } } },
+        async a => {
+          const content = await session.type(a.ref, a.text, a.clear === true ? { clear: true } : undefined);
+          return { content, summary: /^not typed/.test(content) ? 'not typed' : 'typed' };
+        }),
       exec('browser.scroll', 'Scroll the page by x/y CSS pixels.', { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
         async a => ({ content: await session.scroll(a.x || 0, a.y || 0), summary: 'scrolled' }), false),
       exec('browser.hover', 'Move the pointer over an element by ref from the latest browser.snapshot. Menus, tooltips and disclosure widgets only render their real targets on hover — take a fresh snapshot afterwards to see what appeared.', { type: 'object', required: ['ref'], properties: { ref: { type: 'string' } } },
@@ -4451,7 +4802,10 @@
       exec('browser.back', 'Go back in browser history.', { type: 'object', properties: {} },
         async () => ({ content: 'Browser went back to ' + await session.back(), summary: 'back' }), false),
       exec('browser.press', 'Press a keyboard key in the browser.', { type: 'object', required: ['key'], properties: { key: { type: 'string' } } },
-        async a => ({ content: await session.press(a.key), summary: 'pressed' })),
+        async a => {
+          const content = await session.press(a.key);
+          return { content, summary: /^not pressed/.test(String(content)) ? 'not pressed' : 'pressed' };
+        }),
       read('browser.console', 'Read recent browser console warnings/errors/logs.', { type: 'object', properties: { limit: { type: 'number' } } },
         async a => {
           const rows = await session.consoleLog(a.limit || 40);
@@ -4589,7 +4943,8 @@
             // screenshot, not page content, and burying it inside would tell the model to distrust our own note.
             // The analyzed frame rides back WITH its description: the description is a second model's reading
             // of the pixels, and the run's own model should be able to check it against them.
-            return { content: fenceExternal(r.answer || '(vision model returned no text)', 'vision description of the page on screen') + saved, summary: 'vision', images: (r.image ? [{ mime: 'image/png', data: String(r.image) }] : null) };
+            return { content: fenceExternal(r.answer || '(vision model returned no text)', 'vision description of the page on screen') + saved, summary: 'vision', images: (r.image ? [{ mime: 'image/png', data: String(r.image) }] : null),
+              produced: shot ? [{ kind: 'image', path: shot.abs, bytes: shot.bytes }] : undefined };
           }
           const reason = (r && r.reason) || 'vision model is not configured';
           return { content: 'browser.vision unavailable: ' + reason + ' (captured ' + ((r && r.bytes) || 0) + ' bytes but did not analyze them).' + saved, summary: 'vision unavailable' };
@@ -4606,6 +4961,7 @@
           return {
             content: 'Screenshot saved to ' + shot.shown + ' (' + (shot.bytes / 1024).toFixed(0) + ' KB).\nView: ' + shot.viewer,
             summary: 'shot → ' + shot.rel,
+            produced: [{ kind: 'image', path: shot.abs, bytes: shot.bytes }],   // the run's artifact ledger carries it (a hand-off delivers it)
             // THE PIXELS THEMSELVES. Until this rode along, "screenshot" meant the model got a FILE PATH and
             // never saw the screen — it could prove a page to the Commander and remained blind to it itself.
             // The loop fences and attaches these (see loop.js SCREENSHOTS AS PIXELS); a text-only model simply
@@ -4627,7 +4983,8 @@
             const bytes = Math.round(String(data).length * 3 / 4);
             return { content: 'Rendered ' + bytes + ' bytes of PDF but this run has no workspace to save into, so it was discarded.', summary: 'not saved' };
           }
-          return { content: 'PDF saved to ' + doc.shown + ' (' + (doc.bytes / 1024).toFixed(0) + ' KB).\nView: ' + doc.viewer, summary: 'pdf → ' + doc.rel };
+          return { content: 'PDF saved to ' + doc.shown + ' (' + (doc.bytes / 1024).toFixed(0) + ' KB).\nView: ' + doc.viewer, summary: 'pdf → ' + doc.rel,
+            produced: [{ kind: 'file', path: doc.abs, bytes: doc.bytes }] };
         }),
       exec('browser.intercept', 'Block heavy resource types (image, media, font, stylesheet) in the station browser to make text research faster and cheaper — pages load without downloading what you were never going to read. Pass kinds:[] to turn blocking off. Blocked requests appear in browser.network as ERR_BLOCKED_BY_CLIENT, so nothing is hidden. Blocking "stylesheet" can change layout and hide elements — use it only for pure text scraping. Refused while attached to the Commander\'s own Chrome.', { type: 'object', required: ['kinds'], properties: { kinds: { type: 'array', items: { type: 'string', enum: ['image', 'media', 'font', 'stylesheet'] } } } },
         async a => {
@@ -4702,8 +5059,15 @@
       if (/^browser\.(test_|attach$|detach$|login$|need_human$)/.test(tool.name)) continue;
       const run = tool.run;
       tool.run = async (args, ctx) => {
-        if (typeof session.waitForProfile === 'function') await session.waitForProfile(ctx && ctx.signal);
-        return run(args, ctx);
+        // { signedOut: true }: past the wait, a run-private browser goes signed out rather than refusing (SIGNED-OUT FALLBACK)
+        if (typeof session.waitForProfile === 'function') await session.waitForProfile(ctx && ctx.signal, { signedOut: true });
+        const out = await run(args, ctx);
+        // never silent: the first result from a signed-out browser says so (navigate repeats it every time via profileNote)
+        const note = typeof session.signedOutNote === 'function' ? session.signedOutNote() : '';
+        if (!note) return out;
+        if (typeof out === 'string') return out.indexOf(note) >= 0 ? out : out + '\n' + note;
+        if (out && typeof out === 'object' && typeof out.content === 'string' && out.content.indexOf(note) < 0) out.content += '\n' + note;
+        return out;
       };
     }
     /* STEP-IN FROZEN RULE. While the Commander holds this browser (a browser.need_human handoff is live) the agent
@@ -4722,5 +5086,5 @@
     return { tools, session, releaseUploads, register(reg) { tools.forEach(t => reg.register(t)); return reg; }, _internals: { assertSafeUrl, assertLoopbackUrl, assertResolvedSafe, isPrivateV4, isPrivateV6, makeBrowserSession, makeCdpDriver, makeDownloadLedger, downloadClickReceipt, findChrome, resolveChrome, headlessRequested, SYNTHETIC_INPUT_BOOTSTRAP, CHROME_CANDIDATES } };
   }
 
-  return { makeBrowserTools, _internals: { CdpClient, assertSafeUrl, assertLoopbackUrl, assertResolvedSafe, resolveVerified, proxyGuards, isPrivateV4, isPrivateV6, makeBrowserSession, makeCdpDriver, makeDownloadLedger, downloadClickReceipt, findChrome, resolveChrome, setExtraChrome, needsNoSandbox, profileOwnerPid, macEditingCommands, headlessRequested, SYNTHETIC_INPUT_BOOTSTRAP, SETTLE_BOOTSTRAP, SETTLE_PROBE, SETTLE_QUIET_POLLS, describeResponse, pickRefusal, explainRefusal, jsLiteral, normalizeBrowserLocale, detectBrowserVersion, makeLaunchIdentity, browserVersionFrom, cleanBrandRows, makeCdpIdentity, CHROME_CANDIDATES } };
+  return { makeBrowserTools, _internals: { CdpClient, assertSafeUrl, assertLoopbackUrl, assertResolvedSafe, resolveVerified, proxyGuards, isPrivateV4, isPrivateV6, makeBrowserSession, makeCdpDriver, makeDownloadLedger, downloadClickReceipt, findChrome, resolveChrome, setExtraChrome, needsNoSandbox, profileOwnerPid, macEditingCommands, pressPlan, headlessRequested, SYNTHETIC_INPUT_BOOTSTRAP, SETTLE_BOOTSTRAP, SETTLE_PROBE, SETTLE_QUIET_POLLS, describeResponse, pickRefusal, explainRefusal, jsLiteral, normalizeBrowserLocale, detectBrowserVersion, makeLaunchIdentity, browserVersionFrom, cleanBrandRows, makeCdpIdentity, CHROME_CANDIDATES } };
 });

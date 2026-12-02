@@ -10,8 +10,10 @@
    - runOnceMatrix(root, scenario): executes <root>'s OWN runOnceCore assembly source — sliced out of sidecar/index.js
      between fixed anchors and run in a vm with the scenario's host facts — and returns what it granted, advertised,
      deferred and withheld. Run against the base tree (748b0462595) it produced the history capture,
-     test/fixtures/authority-matrix.748b0462595.json. Run against the v0.14.2 merge-back it produced the snapshot,
-     test/fixtures/authority-matrix.json, and against this tree it measures the runOnce that now calls
+     test/fixtures/authority-matrix.748b0462595.json. Run against the v0.14.2 merge-back it produced the prior capture,
+     test/fixtures/authority-matrix.9d5481215d8.json; run against the #197 tip (work.decide) it produced PRIOR2,
+     test/fixtures/authority-matrix.0b455c058.json; run against the 0.15.5 intake merge (the routine station reader,
+     GH #204) it produced the snapshot, test/fixtures/authority-matrix.json; and against this tree it measures the runOnce that now calls
      capability/project-tools.js. In the history only the lists and the room are base-executed: cellsFromRunOnce explains
      them per tool with THIS lane's rowsOf (the base has no row classifier), so its rows are lane-derived over
      base-executed inputs (authority-census.test.js says what pins them, and how the history holds the snapshot).
@@ -68,6 +70,9 @@ const FACTORIES = [
   ['makeVerifyTool', r => req(r, 'sidecar/tools/builtin/verify.js').makeVerifyTool({ spawn: noop, fs, pathMod: path, root: 'census-root' })],
   ['makeComputerTools', r => req(r, 'sidecar/tools/builtin/computer.js').makeComputerTools({ allowPhysicalInput: false })],
   ['makeOrchestrationTools', r => req(r, 'sidecar/tools/builtin/orchestration.js').makeOrchestrationTools({ runOnce: noop, roster: () => ({}) })],
+  // GitHub #197 (recorded move 2): a tree from before it has no work-decide.js, and registers nothing here
+  ['makeWorkDecideTools', r => fs.existsSync(path.join(r, 'sidecar/tools/builtin/work-decide.js'))
+    ? req(r, 'sidecar/tools/builtin/work-decide.js').makeWorkDecideTools({ listJobs: () => [], getJob: () => null, resume: noop }) : { register: noop }],
   ['makeStationTools', r => req(r, 'sidecar/tools/builtin/station.js').makeStationTools({ station: {}, now: clock.now })],
   ['makeStationControlTools', r => req(r, 'sidecar/tools/builtin/station-control.js').makeStationControlTools({ station: {}, route: noop, surface: 'interactive' })],
   ['makeRoutineTools', r => req(r, 'sidecar/tools/builtin/routines.js').makeRoutineTools({ roster: () => ({}) })],

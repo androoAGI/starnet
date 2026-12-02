@@ -650,6 +650,15 @@
      step): never the Commander's balance (that stays the relay's 402), whatever words or status carried it. */
   const SUPPLY_RE = /\bsupply_unavailable\b|starnet'?s model supply is (?:temporarily )?out/;
   const SUPPLY_MSG = "StarNet's model supply is temporarily out; your credits are untouched. Try again in a few minutes.";
+  /* #182: TOO MANY STARNET CALLS OPEN AT ONCE ON THIS ACCOUNT (the relay's 429 too_many_inflight, or the station's own sentence
+     for it; errorClass.js INFLIGHT_RE — keep the two in step). StarNet's per-account limit, never "the model provider is busy":
+     still a retryable rate_limit, said in its own words, with the limit only when the words name it. */
+  const INFLIGHT_RE = /\btoo_many_inflight\b|too many starnet calls (?:in progress|are running)/;
+  function inflightMsg(low) {
+    const m = /at most (\d{1,4}) at once|\(limit (\d{1,4})\)/.exec(low);
+    return 'Too many StarNet calls are running on your account at once' + (m ? ' (limit ' + Number(m[1] || m[2]) + ')' : '')
+      + ' — they free up as current calls finish; try again in a moment.';
+  }
   // the relay's per-call time limit (a final stream error, code call_timeout), or the station's own sentence for it
   const CALL_TIMEOUT_RE = /\bcall_timeout\b|stopped this call at its time limit for one call/;
   // the StarNet credit relay's per-call price ceiling (sidecar/providers/errorClass.js — keep the two in step)
@@ -769,6 +778,7 @@
     // the StarNet relay's own typed verdicts, ahead of the status and the "credits" / "time" words inside them
     if (SUPPLY_RE.test(low)) return 'provider_server_error';
     if (CALL_TIMEOUT_RE.test(low)) return 'call_timeout';
+    if (INFLIGHT_RE.test(low)) return 'rate_limit';
     // MUST precede isTransportLoss: that predicate also matches `fetch failed`, and whichever runs first owns the
     // verdict. Upstream is the more specific (and provable) reading, so it wins.
     if (isUpstreamFetchFailure(low)) return 'provider_unreachable';
@@ -1004,6 +1014,10 @@
     }
     if (/^claude_cli_/.test(kind)) return { userMessage: k.msg, kind, retryable: k.retryable, action: k.action, provider: 'claude-cli', raw };
     // #158: "wait a few seconds" is only true of a few seconds: a longer stated wait is said as its own length
+    // #182: StarNet's own per-account limit on calls open at once, said as StarNet's (a provider's rate limit keeps its words)
+    if (kind === 'rate_limit' && INFLIGHT_RE.test(raw.toLowerCase())) {
+      return { userMessage: inflightMsg(raw.toLowerCase()), kind: kind, retryable: k.retryable, action: k.action, provider: 'starnet', raw: raw };
+    }
     if (kind === 'rate_limit') {
       const wait = statedWaitSeconds(raw);
       if (wait != null && wait >= 60) return { userMessage: 'The model provider is limiting requests and asks to wait ' + waitInWords(wait) + ' before trying again.', kind: kind, retryable: k.retryable, action: k.action, raw: raw };

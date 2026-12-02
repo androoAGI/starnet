@@ -77,9 +77,10 @@ function makeSlashActions(deps) {
     const status = oc === 'stopped' ? 'stopped' : j.lastStatus;
     const ended = oc && oc !== 'stopped' && oc !== 'failed' ? RunOutcome.line({ outcome: oc, failureCode: j.lastFailureCode || '' }) : '';
     // lane T6: the verdict is RunOutcome.fireLook's, the one the card, the agent's routines tool and the phone's row read: a fire the unattended hold
-    // refused, and one whose work line stopped mid-way (lastStatus stays 'ok' by the line law), are said so — never "last ok"
+    // refused, and one whose work line stopped mid-way (lastStatus stays 'ok' by the line law), are said so — never "last ok". A problem says
+    // its own word (fl.word): 'line stopped', or 'not all allowed' for a fire that finished but was not allowed some of its actions
     const fl = RunOutcome.fireLook(j);
-    const flagged = fl.tone === 'held' ? '; last held (' + fl.why.slice(0, 80) + ')' : fl.tone === 'problem' ? '; last line stopped (' + fl.why.slice(0, 80) + ')' : '';
+    const flagged = fl.tone === 'held' ? '; last held (' + fl.why.slice(0, 80) + ')' : fl.tone === 'problem' ? '; last ' + fl.word + ' (' + fl.why.slice(0, 80) + ')' : '';
     const last = flagged ? flagged : status === 'stopped' ? '; last run stopped before it finished'
       : ended ? (oc === 'asked' ? '; last run ' + ended : '; last run did not finish (' + ended + ')')
       : status ? ('; last ' + status + (j.lastError ? ' (' + String(j.lastError).slice(0, 60) + ')' : '')) : '';

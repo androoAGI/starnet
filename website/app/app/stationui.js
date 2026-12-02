@@ -3106,7 +3106,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
     return '<div class="cf-card" id="ag-approval-card">' +
-      '<div class="cf-head"><span class="cf-file">✋ approval prompts</span></div>' +
+      '<div class="cf-head"><span class="cf-file">approval prompts</span></div>' +
       '<div class="cf-desc">' + (remote
         ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
         : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
@@ -3375,7 +3375,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         const ok = access.config.setApproval(a && a.id, id);
         if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
-        notify(id === 'full' ? '⚡ ' + ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : '✋ ' + ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
@@ -5680,9 +5680,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshCodexConnectionStatus() {
     if (codexConnectionChecking || typeof fetch !== 'function') return;
     codexConnectionChecking = true;
-    fetch('/api/auth/codex/status', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : { connected: false })
+    AuthStatusRead.get('/api/auth/codex/status')
       .then(j => {
+        // a FAILED read (no answer, an error status, not a status) is unknown, never "disconnected": the row keeps its
+        // last-known state and asks again with backoff (FIX_PLAN_0155 §1.6)
+        if (!j) { AuthStatusRead.retryLater('settings:codex', refreshCodexConnectionStatus); return; }
+        AuthStatusRead.ok('settings:codex');
         // carry the WHOLE truth shape: `connected` alone can't distinguish "never signed in" from the
         // consumed-refresh-token death (`expired` + `reason`) — the row must render those differently.
         const next = { connected: !!(j && j.connected), expired: !!(j && j.expired), reason: (j && j.reason) || '' };
@@ -5718,9 +5721,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshOAuthStatus(pid) {
     if (oauthChecking[pid] || typeof fetch !== 'function') return;
     oauthChecking[pid] = true;
-    fetch('/api/auth/' + pid + '/status', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : { connected: false })
+    AuthStatusRead.get('/api/auth/' + pid + '/status')
       .then(j => {
+        // a failed read is unknown, never "disconnected": keep the last-known state, ask again with backoff (§1.6)
+        if (!j) { AuthStatusRead.retryLater('settings:' + pid, () => refreshOAuthStatus(pid)); return; }
+        AuthStatusRead.ok('settings:' + pid);
         // carry the WHOLE truth shape (connected + expired + reason), exactly like codex — a lone bool can't
         // distinguish "never signed in" from the dead-refresh-token death the row must render differently.
         const next = { connected: !!(j && j.connected), expired: !!(j && j.expired), reason: (j && j.reason) || '', region: (j && j.region) || '' };
@@ -7414,7 +7419,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       creditsUnlinkErrorMarkup() +
       '<p class="set-about">Link this station to your <b>StarNet account</b> to run agents on managed credits — no provider key needed. You will confirm a short code in your browser.</p>' +
       (note ? '<div class="set-row" style="color:var(--gold,#e8c15a)">' + esc(note) + '</div>' : '') +
-      '<div class="mc-acts"><button class="bb sm" id="credits-link">🔗 LINK STATION</button></div>' +
+      '<div class="mc-acts"><button class="bb sm" id="credits-link">LINK STATION</button></div>' +
       '<div class="mc-hint">Linking opens your browser to confirm — StarNet never handles your payment details.</div>' +
       '<div id="credits-link-state"></div>';
     const btn = host.querySelector('#credits-link');
@@ -7647,6 +7652,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // click (COUNT AS, every row) at the figure the row names; the booking says which. Never a figure nobody chose.
     const unsettledEl = body.querySelector('#budget-unsettled');
     const BOUND_WORDS = { limit: 'ITS LIMIT', recorded: 'AS RECORDED', assumed: 'ASSUMED' };
+    // THE MEASURED FLOOR (server `floor`, spend floor 11-30): the priced model calls an interrupted run FINISHED before it
+    // stopped, so its charge is AT LEAST that. Never its bound, never settled until the Commander books it; a call with no
+    // known price is left out and named, never priced here. An older server sends none and nothing is said.
+    const measuredOf = r => (r && r.floor && r.floor.source === 'measured' && typeof r.floor.usd === 'number' && Number.isFinite(r.floor.usd) && r.floor.usd >= 0) ? r.floor : null;
+    const callCount = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
+    const unpricedModels = f => (Array.isArray(f.unpricedModels) && f.unpricedModels.length ? ' (' + f.unpricedModels.join(', ') + ')' : '');
+    const measuredTip = f => (f.calls > 0
+      ? ' StarNet measured at least ' + fmtUsd(f.usd) + ' from the ' + callCount(f.calls, 'model call') + ' it finished before it stopped' +
+        (f.unpricedCalls > 0 ? '; that figure leaves out ' + callCount(f.unpricedCalls, 'call') + ' with no known price' + unpricedModels(f) : '') +
+        '. The call it was in when it stopped is not in it, so the real charge can be higher.'
+      : f.unpricedCalls > 0 ? ' Its ' + callCount(f.unpricedCalls, 'finished call') + ' had no known price' + unpricedModels(f) + ', so StarNet could not measure what ' + (f.unpricedCalls === 1 ? 'it' : 'they') + ' cost.' : '') +
+      (f.planCalls > 0 ? ' ' + callCount(f.planCalls, 'call') + ' ran on a sign-in plan or a local model, which charges nothing per call.' : '');
     const exactAt = (managed, byok) => managed ? 'the STORE’s RECENT ACTIVITY has the exact charge' : byok ? 'your provider dashboard has the exact charge' : 'verify the exact charge in the original billing records';
     const countAsTip = (c, managed, byok) => (c.source === 'recorded'
       ? 'book it at the ' + fmtUsd(c.usd) + ' the damaged line still records — the line was torn after that figure, so '
@@ -7695,8 +7712,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const damaged = r.kind === 'damaged';
         // what it counts at until it is settled (the server's bound; an older server sends none, and says nothing of it)
         const bound = (r.bound && typeof r.bound.usd === 'number' && Number.isFinite(r.bound.usd) && r.bound.usd > 0) ? r.bound : null;
-        const countedTip = bound ? ' Suggested settlement: ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'estimate') + '). This is not a measured charge and does not waive a spending limit you chose.'
-          : ' A spending limit you chose refuses paid calls until this charge is settled.';
+        // its measured floor, when its finished calls were priced: the one-click COUNT AS offers it first (below)
+        const measured = damaged ? null : measuredOf(r);
+        const offerMeasured = !!(measured && measured.calls > 0 && measured.usd > 0);
+        const countedTip = (offerMeasured ? ''
+          : bound ? ' Suggested settlement: ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'estimate') + '). This is not a measured charge and does not waive a spending limit you chose.'
+          : ' A spending limit you chose refuses paid calls until this charge is settled.') + (measured ? measuredTip(measured) : '') +
+          (offerMeasured ? (bound ? ' Until it is settled your limits count it at ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'estimate') + ').' : ' A spending limit you chose refuses paid calls until this charge is settled.') : '');
         if (damaged) row.setAttribute('data-tip', 'One line of your spend record could not be read (an older crash can leave a torn line), so what it recorded is unknown' +
           (r.model ? ' (it names ' + r.model + ')' : '') + '. Match it to StarNet Recent Activity or your provider billing records, then enter only its verified charge: StarNet books it once, keeps the damaged line untouched, and ' +
           (bound ? 'the charge is settled.' : 'your spending limits can be checked again.') + countedTip);
@@ -7716,6 +7738,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!managed && !byok && !damaged) what.appendChild(document.createTextNode(' · BILLING SOURCE UNKNOWN'));
         if (bound) what.appendChild(document.createTextNode(' · ESTIMATE ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'ITS BOUND') + ')'));
         else if (r.countAs) what.appendChild(document.createTextNode(' · CHARGE UNKNOWN'));
+        if (offerMeasured) what.appendChild(document.createTextNode(' · AT LEAST ' + fmtUsd(measured.usd) + ' MEASURED' +
+          (measured.unpricedCalls > 0 ? ' (LEAVES OUT ' + callCount(measured.unpricedCalls, 'UNPRICED CALL').toUpperCase() + ')' : '')));
+        else if (measured && measured.unpricedCalls > 0) what.appendChild(document.createTextNode(' · NO PRICE KNOWN FOR ITS ' + callCount(measured.unpricedCalls, 'CALL').toUpperCase()));
         const usd = document.createElement('input');
         usd.className = 'key-input bg-cap bg-un-usd';
         usd.type = 'number'; usd.min = '0'; usd.step = '0.01'; usd.placeholder = '$ charged';
@@ -7728,12 +7753,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         let capBtn = null;
         // ONE CLICK FOR EVERY ITEM: the server's countAs (its bound, or the assumption for a run with none), posted as mode 'bound'
         // so the server books its own figure; an older server's row offers its recorded limit only (mode 'limit')
+        // A MEASURED FLOOR comes first (mode 'measured': the server books its own measured figure, never one sent from here).
         const countAs = (r.countAs && typeof r.countAs.usd === 'number' && Number.isFinite(r.countAs.usd) && r.countAs.usd > 0) ? r.countAs : null;
-        const oneClick = countAs || ((typeof r.runCapUsd === 'number' && Number.isFinite(r.runCapUsd) && r.runCapUsd > 0) ? { usd: r.runCapUsd, source: 'limit' } : null);
+        const oneClick = offerMeasured ? measured : countAs || ((typeof r.runCapUsd === 'number' && Number.isFinite(r.runCapUsd) && r.runCapUsd > 0) ? { usd: r.runCapUsd, source: 'limit' } : null);
         if (oneClick) {
           capBtn = document.createElement('button');
           capBtn.className = 'bb xs'; capBtn.textContent = 'COUNT AS ' + fmtUsd(oneClick.usd);
-          capBtn.setAttribute('data-tip', countAsTip(oneClick, managed, byok));
+          capBtn.setAttribute('data-tip', offerMeasured
+            ? 'book it at the ' + fmtUsd(measured.usd) + ' StarNet measured from the calls it finished — the charge is at least that' +
+              (measured.unpricedCalls > 0 ? ' (' + callCount(measured.unpricedCalls, 'call') + ' with no known price is left out)' : '') +
+              ', and the call it stopped in is not in it, so ' + exactAt(managed, byok)
+            : countAsTip(oneClick, managed, byok));
           btns.push(capBtn);
         }
         btn.addEventListener('click', () => {
@@ -7742,7 +7772,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (!Number.isFinite(n) || n < 0) { setMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
           settleRun(r, { usd: n }, btns);
         });
-        if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: countAs ? 'bound' : 'limit' }, btns));
+        if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: offerMeasured ? 'measured' : countAs ? 'bound' : 'limit' }, btns));
         row.appendChild(what); row.appendChild(usd); row.appendChild(btn);
         if (capBtn) row.appendChild(capBtn);
         unsettledEl.appendChild(row);
@@ -8303,9 +8333,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       importBtn.addEventListener('click', () => fileIn.click());
       fileIn.addEventListener('change', () => {
         const f = fileIn.files && fileIn.files[0]; if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          let env; try { env = JSON.parse(String(reader.result || '')); } catch (_) { setMsg('that is not a valid StarNet backup file'); sfx('bad'); fileIn.value = ''; return; }
+        // Backup.readImport names a zip, a macOS "._" file, an empty or cut-off copy, an unreadable pick and a recovery
+        // bundle before parsing; only a plain parse failure keeps this door's own words
+        Backup.readImport(f).then(read => {
+          if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
+          const env = read.doc;
           setMsg('importing…');
           Harness.api.post('/api/config/import', { envelope: env })
             .then(async ({ ok, j }) => {
@@ -8340,8 +8372,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               }
               sfx('level');
             }).catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
-        };
-        reader.readAsText(f);
+        }).catch(e => { setMsg('the file could not be read' + (e && e.message ? ' (' + e.message + ')' : '')); sfx('bad'); fileIn.value = ''; });
       });
     }
   }
@@ -11497,9 +11528,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      Andrew: "it should feel like a Fortnite battle pass, except the goals are based off the user's actual goals."
      BattlePass.build (pure, battlepass.js) projects the sidecar's OWN Commander progression — level = tier, achievement
      points = pass pts, achievement timestamps = the streak + this week's challenges — so every number here is one the
-     journey ledger already proves. Rewards are cosmetic and applied on the spot (a rank title, an ASCII frame every
-     five tiers); CLAIM is a per-viewer acknowledgement with a sting, never a gate. Drawn in plain ASCII so VT323 owns
-     every glyph. */
+     journey ledger already proves. Rewards are cosmetic and applied on the spot (a rank title, a frame every
+     five tiers: the weight and colour of the pass's rules); CLAIM is a per-viewer acknowledgement with a sting, never a
+     gate. Every box, meter, lamp and rule is an element the sheet draws: no chrome is typed in characters. */
   const BP_KEY = 'starnet.battlepass.v1';
   function bpClaimed() { try { const r = JSON.parse(localStorage.getItem(BP_KEY) || 'null'); return r && Number(r.claimedTier) || 0; } catch (_) { return 0; } }
   function bpSetClaimed(t) { try { localStorage.setItem(BP_KEY, JSON.stringify({ claimedTier: t })); } catch (_) {} }
@@ -11514,11 +11545,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return BattlePass.build({ progression: j.progression, goal: g ? { id: g.id, text: g.text, done: pr.done, total: pr.total } : null,
       goalRegistered: registered, goalSaved: !!(g && g.successCondition), metric, claimedTier: bpClaimed(), now: Date.now() });
   }
-  function bpRule(frame, label) {
-    const run = frame.run.repeat(240);
-    return '<div class="bp-rule" aria-hidden="true"><span>' + esc(frame.corner) + esc(frame.run.repeat(2)) + '</span>'
-      + (label ? '<span class="bp-rule-label"> ' + esc(label) + ' </span>' : '')
-      + '<span class="bp-rule-run">' + esc(run) + '</span><span>' + esc(frame.corner) + '</span></div>';
+  function bpRule(label) {
+    return '<div class="bp-rule" aria-hidden="true">' + (label ? '<span class="bp-rule-label">' + esc(label) + '</span>' : '') + '<i class="bp-rule-line"></i></div>';
+  }
+  function bpMeter(pct, cls) {
+    const w = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    return '<span class="bp-meter ' + cls + '" aria-hidden="true"><i style="width:' + w + '%"></i></span>';
   }
   function passHtml() {
     const m = bpModel();
@@ -11528,54 +11560,50 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the sidecar went quiet: these are the last VERIFIED numbers, not live ones — say so (sweep 10-20; the PROGRESS view
     // and the topbar's "Lv N · saved" already do). CLAIM still works: it only marks tiers the ledger already proved.
     let stale = false; try { const st = JourneyStore.state && JourneyStore.state(); stale = !!(st && st.stale); } catch (_) {}
-    const staleHtml = stale ? '<div class="sub warn bp-stale">[ OFFLINE ] showing your last verified pass — points and streak refresh when the station reconnects.</div>' : '';
-    // the flame: lit while the streak is alive, an ember when it is at risk, cold ash at zero.
-    const flame = s.current > 0
-      ? (s.atRisk ? '   .   \n  ( )  \n (   ) \n  \'-\'  ' : '   (   \n  ) )  \n ( ( ( \n  \'-\'  ')
-      : '       \n       \n   .   \n  \'-\'  ';
+    const staleHtml = stale ? '<div class="sub warn bp-stale">OFFLINE · showing your last verified pass — points and streak refresh when the station reconnects.</div>' : '';
+    // the streak lamp: lit while the streak is alive, the warning tone when it is at risk, dark at zero (the sheet reads .lit / .risk).
     const weekRow = s.week.map(d => '<span class="bp-day' + (d.active ? ' on' : '') + (d.today ? ' today' : '') + (d.future ? ' future' : '') + '">'
-      + '<i>' + d.label + '</i>' + (d.active ? '[#]' : d.future ? ' · ' : '[ ]') + '</span>').join('');
+      + '<i>' + d.label + '</i><b class="bp-cell"></b></span>').join('');
     const streakLine = s.current > 0
       ? (s.atRisk ? 'earn points today to keep it alive' : 'today counted — come back tomorrow')
       : (m.empty ? 'a day counts when you earn pass points' : 'earn points today to start a new streak');
     const nodes = m.track.map((t, i) => {
-      const box = '.------.\n| T ' + pad(t.tier) + ' |\n\'------\'';
       const need = Math.max(0, (t.tier - 1) * m.perTier - m.points);
-      const foot = t.claimable ? '<button class="bp-claim" data-tier="' + t.tier + '">[ CLAIM ]</button>'
-        : t.state === 'now' ? '<span class="bp-here">^ YOU ARE HERE</span>'
+      const foot = t.claimable ? '<button class="consent-btn bp-claim" data-tier="' + t.tier + '">CLAIM</button>'
+        : t.state === 'now' ? '<span class="bp-here">YOU ARE HERE</span>'
         : t.state === 'done' ? '<span class="bp-got">CLAIMED</span>'
         : '<span class="bp-need">' + need + ' PTS</span>';
-      const link = i < m.track.length - 1 ? '<span class="bp-link bp-link-' + (t.state === 'ahead' ? 'ahead' : t.state === 'now' ? 'now' : 'done') + '" aria-hidden="true">' + (t.state === 'done' ? '==' : t.state === 'now' ? '>>' : '--') + '</span>' : '';
-      return '<li class="bp-node bp-' + t.state + (t.claimable ? ' bp-claimable' : '') + '" aria-label="Tier ' + t.tier + ', ' + esc(t.title) + ', ' + (t.claimable ? 'earned, ready to claim' : t.state === 'now' ? 'your current tier' : t.state === 'done' ? 'claimed' : need + ' points away') + '"><pre class="bp-box" aria-hidden="true">' + box + '</pre>'
+      const link = i < m.track.length - 1 ? '<span class="bp-link bp-link-' + (t.state === 'ahead' ? 'ahead' : t.state === 'now' ? 'now' : 'done') + '" aria-hidden="true"></span>' : '';
+      return '<li class="bp-node bp-' + t.state + (t.claimable ? ' bp-claimable' : '') + '" aria-label="Tier ' + t.tier + ', ' + esc(t.title) + ', ' + (t.claimable ? 'earned, ready to claim' : t.state === 'now' ? 'your current tier' : t.state === 'done' ? 'claimed' : need + ' points away') + '"><span class="bp-box" aria-hidden="true">T ' + pad(t.tier) + '</span>'
         + '<span class="bp-node-title">' + esc(t.title) + '</span>'
-        + (t.frame ? '<span class="bp-node-frame">+ FRAME: ' + esc(t.frame) + '</span>' : '')
+        + (t.frame ? '<span class="bp-node-frame">FRAME · ' + esc(t.frame) + '</span>' : '')
         + foot + '</li>' + link;
     }).join('');
     const claimAll = m.claimable.length
       ? '<div class="bp-claimbar"><span>' + m.claimable.length + ' tier' + (m.claimable.length === 1 ? '' : 's') + ' earned and waiting</span><button class="consent-btn bp-claim-all" data-tier="' + m.tier + '">CLAIM ALL</button></div>' : '';
     const chal = m.challenges.map(c => '<li class="bp-chal' + (c.done ? ' done' : '') + '">'
-      + '<span class="bp-check" aria-hidden="true">' + (c.done ? '[x]' : '[ ]') + '</span>'
+      + '<span class="bp-check" aria-hidden="true"></span>'
       + '<span class="bp-chal-main"><span class="bp-chal-title">' + esc(c.title) + '</span>'
-      + '<span class="bp-chal-meter"><span class="bp-mini">' + esc(BattlePass.bar(c.have / c.need * 100, Math.min(12, c.need * 4))) + '</span> ' + c.have + '/' + c.need
+      + '<span class="bp-chal-meter">' + bpMeter(c.have / c.need * 100, 'bp-mini') + ' ' + c.have + '/' + c.need
       + ' <span class="bp-pts">' + esc(c.pts) + '</span></span></span>'
       + (c.done ? '<span class="bp-done-tag">DONE</span>' : '<button class="consent-btn bp-go" data-view="' + esc(c.go.view) + '"' + (c.go.category ? ' data-category="' + esc(c.go.category) + '"' : '') + '>GO</button>') + '</li>').join('');
     return '<section class="bp bp-frame-' + esc(f.name.toLowerCase().replace(/\s+/g, '-')) + '" aria-label="Battle pass">'
-      + bpRule(f, 'SEASON ' + m.season.no + ' · ' + m.season.name + ' · ' + m.season.daysLeft + 'D LEFT') + staleHtml
+      + bpRule('SEASON ' + m.season.no + ' · ' + m.season.name + ' · ' + m.season.daysLeft + 'D LEFT') + staleHtml
       + '<div class="bp-hero">'
-      + '<pre class="bp-tier" aria-hidden="true"> .--------.\n |  TIER  |\n |   ' + pad(m.tier) + '   |\n \'--------\'</pre>'
+      + '<div class="bp-tier" aria-hidden="true"><span>TIER</span><b>' + pad(m.tier) + '</b></div>'
       + '<div class="bp-hero-main"><span class="bp-eyebrow">RANK</span><b class="bp-rank">' + esc(m.rank) + '</b>'
-      + '<div class="bp-xp"><span class="bp-bar bp-bar-l" aria-hidden="true">' + esc(BattlePass.bar(m.pct, 24)) + '</span><span class="bp-bar bp-bar-s" aria-hidden="true">' + esc(BattlePass.bar(m.pct, 10)) + '</span> <b>' + m.into + '</b>/' + m.perTier + ' PTS</div>'
+      + '<div class="bp-xp">' + bpMeter(m.pct, 'bp-bar') + '<span><b>' + m.into + '</b>/' + m.perTier + ' PTS</span></div>'
       + '<div class="sub">' + m.toNext + ' pts to TIER ' + (m.tier + 1) + ' · ' + esc(m.nextRank) + ' &nbsp;·&nbsp; season +' + m.season.pts + ' pts</div></div>'
-      + '<div class="bp-streak' + (s.current > 0 ? ' lit' : '') + (s.atRisk ? ' risk' : '') + '"><pre class="bp-flame" aria-hidden="true">' + flame + '</pre>'
+      + '<div class="bp-streak' + (s.current > 0 ? ' lit' : '') + (s.atRisk ? ' risk' : '') + '"><span class="bp-flame" aria-hidden="true"></span>'
       + '<div><b class="bp-streak-n">' + s.current + '</b> DAY STREAK<div class="sub">' + esc(streakLine) + '</div><div class="sub dim">BEST ' + s.best + '</div></div>'
       + '<div class="bp-week" aria-label="Last seven days">' + weekRow + '</div></div>'
       + '</div>'
-      + bpRule(f, 'TIER TRACK') + claimAll
+      + bpRule('TIER TRACK') + claimAll
       + '<ol class="bp-track">' + nodes + '</ol>'
-      + bpRule(f, 'WEEKLY CHALLENGES') + '<div class="sub bp-reset">resets in ' + esc(m.week.resetsIn.toLowerCase()) + '</div>'
+      + bpRule('WEEKLY CHALLENGES') + '<div class="sub bp-reset">resets in ' + esc(m.week.resetsIn.toLowerCase()) + '</div>'
       + '<ul class="bp-chals">' + chal + '</ul>'
       + '<p class="sub dim bp-law">Points come only from real progress on your goals: +10 for each goal quest you confirm, planned step you finish, or metric checkpoint you pass, and +100 when you confirm a goal is achieved. Station, profile, and build quests earn no points. Tiers give titles and frames only. Every tool works at every tier.</p>'
-      + bpRule(f, '')
+      + bpRule('')
       + '</section>';
   }
 
@@ -12190,7 +12218,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // (→ the quest stays open, a declineNote the agent sees next run). Truthful: only a real pending attest shows.
       const pend = (q.kind === 'ledger' && q.status !== 'done' && q.attest) ? q.attest : null;
       const attestHtml = pend
-        ? '<div class="sub q-attest-line">⏳ awaiting your confirmation'
+        ? '<div class="sub q-attest-line">◇ awaiting your confirmation'
             + (pend.evidence ? ' — &ldquo;' + esc(String(pend.evidence).slice(0, 140)) + '&rdquo;' : '') + '</div>'
           + '<div class="consent-btns q-mt">'
           + '<button class="consent-btn q-attest-yes" data-qid="' + esc(q.id) + '">Confirm &#10003;</button>'

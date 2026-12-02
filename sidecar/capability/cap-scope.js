@@ -8,7 +8,8 @@
 
    capScope(station, agentId, dockId) -> null | { scoped:false } |
      { scoped:true, roomName, via:'desk'|'bay', bays:<bays it crews>, placedTypes:[sorted floor types in that room],
-       gearElsewhere:{ type:[{ id, name, label }] } (never a room any of its bays draws on) }
+       gearElsewhere:{ type:[{ id, name, label }] } (never a room any of its bays draws on),
+       workstation: null | { type, label } (the computer prop bound to it: its seat + compute, #192) }
    consistentScope(station, agentId, { dockId, grantedTypes }) -> the scope ONLY when the saved floor reproduces THIS
      run's exact floor grants (the truth guard: a stale or different floor names no room), else null.
    scopeForRun({ loadStation, agentId, runStation, extraObjects, interactive, floorless, hasBay }) -> runOnce's one call:
@@ -26,6 +27,8 @@ const { checkedStation } = require('./saved-placement.js');
 const NOT_GEAR = { computer: 1, connector: 1, plugin: 1 };
 // the floor's own name for each gear prop (PropSprites CATALOG labels, test-pinned): the note names the prop that really
 // stands in a room, never its power's canonical one (an UPLINK is not a DISH)
+// ...and each WORKSTATION's (a computer prop = the agent's seat + compute; PropSprites CATALOG labels)
+const WORKSTATION_LABEL = { desk: 'DESK', desk2: 'DESK ×2', console: 'CONSOLE', consoleL: 'CONSOLE L', pixelrig: 'PIXEL RIG', bench: 'BENCH' };
 const GEAR_LABEL = { comms_dish: 'DISH', comms_uplink: 'UPLINK', comms_beacon: 'BEACON', war_intelcab: 'INTEL CAB', safe: 'SAFE', vault: 'VAULT', rack: 'RACK',
   shelf: 'SHELF', gigs_servercart: 'SERVER CART', bridge_relaystack: 'RELAY STACK', core: 'CORE', workbench: 'WORKBENCH', studio: 'STUDIO', jukebox: 'JUKEBOX' };
 
@@ -68,7 +71,9 @@ function capScope(station, agentId, dockId) {
     const list = gearElsewhere[t] || (gearElsewhere[t] = []);
     if (!list.some(x => x.id === r)) list.push({ id: r, name: nm, label: GEAR_LABEL[p.t] });
   }
-  return { scoped: true, roomName: nameOf(roomId), via, bays: bays.length, placedTypes: floorTypes(station.bayObjects(agentId, dockId)), gearElsewhere };
+  // the WORKSTATION this agent owns (#192: "is a CONSOLE the computer?"): its type and the floor's label, or null (desk-less)
+  const workstation = desk ? { type: String(desk.t), label: WORKSTATION_LABEL[desk.t] || '' } : null;
+  return { scoped: true, roomName: nameOf(roomId), via, bays: bays.length, placedTypes: floorTypes(station.bayObjects(agentId, dockId)), gearElsewhere, workstation };
 }
 
 function consistentScope(station, agentId, o) {
@@ -109,4 +114,4 @@ function makeSavedFloor(read) {
   };
 }
 
-module.exports = { capScope, consistentScope, scopeForRun, makeSavedFloor, floorTypes, GEAR_LABEL };
+module.exports = { capScope, consistentScope, scopeForRun, makeSavedFloor, floorTypes, GEAR_LABEL, WORKSTATION_LABEL };

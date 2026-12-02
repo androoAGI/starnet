@@ -67,16 +67,33 @@ window.OverseerSetup = (() => {
     render('ov-reasoning-presets', presets.map(p => ({label:p.label, value:api.forPreset(p.id,selected,item), active:active?.id === p.id})));
     render('ov-reasoning-exact', options.map(value => ({label:api.label(value), value, active:selected === value})));
   }
+  /* A WEBKIT WITHOUT showModal (Safari before 15.4: macOS 11 and older) threw on the Model button, so the picker never opened (an
+     "inert model-choice button" report). bootguard names such an engine in its banner; the picker still opens there. With
+     showModal nothing changes. Without it: show() (non-modal) when the engine has it; with no <dialog> support at all, the open
+     attribute, and the element gets an `open` that reads it, the property every key handler here and in app.js checks. Either way
+     the fallback class lifts it over the setup screen (overseer-setup.css), where showModal's top layer would have put it. */
+  function showDialog(dialog) {
+    if (typeof dialog.showModal === 'function') { dialog.showModal(); return; }
+    dialog.classList.add('ov-dialog-fallback');
+    if (typeof dialog.show === 'function') { dialog.show(); return; }
+    if (!('open' in dialog)) Object.defineProperty(dialog, 'open', { configurable: true, get() { return this.hasAttribute('open'); } });
+    dialog.setAttribute('open', '');
+  }
+  function closeDialog(dialog) {
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+    dialog.classList.remove('ov-dialog-fallback');
+  }
   function openModel() {
     modelBefore = el('in-model').value;
-    el('ov-model-dialog').showModal();
+    showDialog(el('ov-model-dialog'));
     el('in-model').focus(); el('in-model').select();
   }
   function finishModel(cancel) {
     const dialog = el('ov-model-dialog');
     if (!dialog.open) return false;
     if (cancel) el('in-model').value = modelBefore;
-    dialog.close(); hooks.closeModel?.(); hooks.refreshModel?.();
+    closeDialog(dialog); hooks.closeModel?.(); hooks.refreshModel?.();
     el('ov-model-open').focus();
     return true;
   }

@@ -43,6 +43,12 @@ function makeConsentWait(deps) {
      The finisher carries it (finish.abortDecision) for the host's own teardown. Absent = a plain 'deny', as before. */
   const abortDecision = typeof deps.abortDecision === 'string' && deps.abortDecision ? deps.abortDecision : 'deny';
   const onTimeout = typeof deps.onTimeout === 'function' ? deps.onTimeout : null;
+  /* WHEN IT CLOSES (2026-11-28). The finisher carries its deny deadline on the station's clock (finish.deadlineAt) while the
+     prompt waits: armed at timeoutMs, moved once by the ack's extension. GET /api/state/snapshot lists it, so a surface
+     that shows the ask (the HUD) counts down to THIS timer, never to a default it would have to assume. The clock is the
+     caller's (index.js, the composition root, injects the station's): with none, no deadline is listed and no surface
+     counts down. */
+  const nowFn = typeof deps.now === 'function' ? deps.now : null;
 
   // ask() returns a Promise<decision string>; the registered finisher carries .extend() for the ack route.
   function ask() {
@@ -70,6 +76,7 @@ function makeConsentWait(deps) {
         extended = true;
         if (timer) clearT(timer);
         timer = setT(onTimer, extendMs);
+        if (nowFn) finish.deadlineAt = nowFn() + extendMs;
         return true;
       };
       finish.abortDecision = abortDecision;
@@ -77,6 +84,7 @@ function makeConsentWait(deps) {
       if (signal.aborted) return finish(abortDecision);   // never shown: nothing to retract
       signal.addEventListener('abort', onAbort, { once: true });
       timer = setT(onTimer, timeoutMs);
+      if (nowFn) finish.deadlineAt = nowFn() + timeoutMs;
       emitPrompt(promptId);
     });
   }

@@ -27,7 +27,7 @@ const SteeringMessage = require('../../frontend/app/steering-message.js');
 
 const { note } = require('../failopen.js');
 const { withVoiceStyle } = require('./voice-style.js');
-const { TaskIntent } = require('../../frontend/app/fork.js');   // the held-call stamp a phone step reads as "not run yet"
+const { makeRunFrames } = require('./run-frames.js');   // the run.* frames a phone reads (the held-call stamp, the coalescer, the typed end)
 // TYPED OUTCOMES: a finished run's state on the phone is its recorded outcome, read through the ONE resolver every surface shares
 const RunOutcome = require('../../frontend/app/runoutcome.js');
 // TURN IDENTITY: the one turnId grammar, the phone host's mint ('ph' + runId) and the client time conversion
@@ -35,8 +35,6 @@ const TurnKinds = require('../../frontend/app/turnkinds.js');
 const TurnMerge = require('../../frontend/app/turnmerge.js');
 const TurnWindow = require('../turn-window.js');
 const TurnView = require('../turn-view.js');   // the display view's forgotten side channel rides to the identity block (commit 11)
-
-const TEXT_FLUSH_MS = 250;
 
 function makeRemoteHost(d) {
   const now = d.now;
@@ -90,8 +88,10 @@ function makeRemoteHost(d) {
   function deskSessions() {
     let list = [];
     try { list = (d.deskSessions && d.deskSessions()) || []; } catch (e) { note('remote.host.deskSessions', e); list = []; }
-    return Array.isArray(list) ? list.filter(w => w && typeof w.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(w.id) && !w.archived && w.conversationMode !== 'group' && w.worker !== true) : [];
+    return Array.isArray(list) ? list.filter(listedSession) : [];
   }
+  // a desk session a phone lists: a well-formed id, not archived, not a group chat, not a delegated worker's own thread
+  function listedSession(w) { return !!w && typeof w.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(w.id) && !w.archived && w.conversationMode !== 'group' && w.worker !== true; }
   // a delegated worker's own thread is the asking conversation's record, never a phone thread of its own
   function workerStreams() {
     try { return new Set(((d.workerThreadIds && d.workerThreadIds()) || []).map(String)); }
@@ -202,6 +202,21 @@ function makeRemoteHost(d) {
     return out.slice(0, o.limit).map(r => Object.assign({}, r, { title: redactText(r.title), preview: redactText(r.preview) }));
   }
 
+  /* WHICH CONVERSATIONS A PHONE SEES, as one yes/no (#205: a desk run streams to the phones only inside one of these). The
+     thread list's own rule above: never the global stream or a background lane (cron, night shift, workshop), never a
+     delegated worker's thread, and a desk session only while the list would show it (not archived, not a group chat, not
+     a worker). A save that cannot be read says no (a phone is never shown more on an error). */
+  function seesStream(streamId) {
+    const id = String(streamId == null ? '' : streamId);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || id === 'global' || /^(cron|nightshift|workshop)-/.test(id)) return false;
+    if (workerStreams().has(id)) return false;
+    let raw;
+    try { raw = d.deskSessions ? d.deskSessions() : []; } catch (e) { note('remote.host.seesStream', e); return false; }
+    if (!Array.isArray(raw)) return false;
+    const w = raw.find(x => x && x.id === id);
+    return !w || listedSession(w);
+  }
+
   /* A PAGE OF A CONVERSATION: the newest `limit` turns before the newest `before` ones, within a byte budget so it
      always fits one sealed frame through the relay. A phone that asks for pages ({ page: true }) is also told how
      many older turns remain, and pulls them with SHOW EARLIER, so a long conversation is never cut off. */
@@ -267,35 +282,10 @@ function makeRemoteHost(d) {
     remoteRuns.set(runId, rec);
     noteRecent({ runId, agentId: o.agentId, streamId, title: clip(o.text.replace(/\s+/g, ' ').trim(), 80), startedAt: rec.startedAt, endedAt: null, live: true });
 
-    // the reply, coalesced: a phone on cellular gets a few frames a second, not one per token
-    let buf = '', timer = null, errMsg = null, errCode = '', reason = null, usd = 0, end = null;   // end: the lead's own agent.run.end, as stamped
-    /* The reply only GROWS, so a frame carries only what is new (and where it starts): resending the whole reply four
-       times a second made a long answer cost its full size every quarter second on the station's uplink. Every eighth
-       frame (two seconds) is the whole text again, so a phone that missed a piece is put right at once. */
-    let sent = 0, flushes = 0;
-    const flush = () => {
-      timer = null;
-      const full = clip(buf, 20000);
-      flushes += 1;
-      if (sent > 0 && full.length >= sent && flushes % 8) { if (full.length > sent) broadcast({ type: 'run.delta', runId, at: sent, add: full.slice(sent) }); }
-      else broadcast({ type: 'run.text', runId, text: full });
-      sent = full.length;
-    };
-    const emit = (name, payload) => {
-      const p = payload || {};
-      // a delegated worker's lifecycle rides the lead's emit (orchestration forwards it): a worker that errored and
-      // was recovered from must not turn THIS run's phone result red — the same runId filter harness.js applies.
-      if ((name === 'agent.run.error' || name === 'agent.run.end') && p.runId && p.runId !== runId) return;
-      if (name === 'agent.token') { buf += (p.delta || ''); if (!timer) timer = setTimeout(flush, TEXT_FLUSH_MS); }
-      else if (name === 'agent.tool_call') { buf = ''; sent = 0; broadcast({ type: 'run.tool', runId, callId: String(p.callId || ''), name: clip(p.name, 80), summary: clip(p.argsSummary, 400) }); }
-      else if (name === 'agent.tool_result') {
-        // a call the Task Brief held did NOT run: never a ✕ failed step on the phone (fork.js TaskIntent.GATE_HELD)
-        const held = TaskIntent.isGateHeld(p);
-        broadcast(Object.assign({ type: 'run.step', runId, callId: String(p.callId || ''), ok: held ? null : (!!p.ok && !p.isError), ms: Number(p.ms) || 0 }, held ? { held: true } : {}));
-      }
-      else if (name === 'agent.run.error') { errMsg = clip(p.message || 'run error', 400); errCode = String(p.failureCode || ''); }
-      else if (name === 'agent.run.end') { reason = p.reason || null; end = p; if (typeof p.usd === 'number' && isFinite(p.usd)) usd = Math.max(usd, p.usd); }
-    };
+    // the reply, coalesced: a phone on cellular gets a few frames a second, not one per token (run-frames.js: the ONE coalescer,
+    // shared with the desk runs a phone now watches too, #205)
+    const frames = makeRunFrames({ runId, broadcast });
+    const emit = frames.emit;
     const prompt = (call, tool) => d.askConsent({ agentId: o.agentId, runId, signal: ac.signal, call, tool, surface: 'remote', onPrompt: () => {} });
 
     broadcast({ type: 'run.started', runId, agentId: o.agentId, streamId, turnId });
@@ -319,19 +309,17 @@ function makeRemoteHost(d) {
       // setting cannot be read, the phone asks (never more power on an error).
       connectorAuthority: { withholdHostPower: phoneAsksFirst(o.deviceId) },
       taskKey: 'remote:' + (o.deviceId || 'phone'), taskSource: 'remote'
-    })).catch((e) => { errMsg = errMsg || clip((e && e.message) || e, 400); })
+    })).catch((e) => { frames.fail((e && e.message) || e); })
       .finally(() => {
-        if (timer) { clearTimeout(timer); flush(); }
+        frames.settle();
         remoteRuns.delete(runId);
+        const { errMsg, end } = frames.state;
         // TYPED OUTCOMES: ok only when the run SUCCEEDED (a provider-cut 'done', a spending or step limit is not ok), and the ended
         // reason reads its outcome (RunOutcome.reasonOf: 'cut_short'); a run that never reported its end is an error, never 'done'
         noteRecent({ runId, endedAt: now(), live: false, ok: !errMsg && !!end && RunOutcome.ofEnd(end, null).ok });
-        // (additive, review r7) the run's ONE outcome rides beside its reason (the lead's own end and error, RunOutcome.ofEnd; a run aborted
-        // before its end was stopped): the phone push (index.js remoteNotify) said "finished" for any end that raised no error event
-        const oc = end ? RunOutcome.ofEnd(end, errMsg ? { failureCode: errCode } : null)
-          : (ac.signal.aborted && !errMsg ? { outcome: 'stopped', failureCode: '' } : RunOutcome.ofEnd(null, errMsg ? { failureCode: errCode } : null));
-        broadcast(Object.assign({ type: 'run.ended', runId, agentId: o.agentId, streamId, reason: reason ? RunOutcome.reasonOf(end) : (ac.signal.aborted ? 'stopped' : 'error'), usd, error: errMsg, outcome: oc.outcome, tone: RunOutcome.look(oc).tone },
-          oc.failureCode ? { failureCode: oc.failureCode } : null));
+        // (additive, review r7) the run's ONE outcome rides beside its reason (run-frames.js endFrame): the phone push (index.js
+        // remoteNotify) said "finished" for any end that raised no error event
+        broadcast(frames.endFrame({ agentId: o.agentId, streamId, aborted: ac.signal.aborted }));
       });
     return { runId, streamId };
   }
@@ -508,7 +496,7 @@ function makeRemoteHost(d) {
 
   function liveRemoteRuns() { return Array.from(remoteRuns, ([runId, r]) => ({ runId, agentId: r.agentId, startedAt: r.startedAt, source: 'remote' })); }
 
-  return { status, threads, thread, send, stop, stopDevice, files, fetchFile, routines, setRoutine, view, portrait, sprite, activity, liveRemoteRuns, recentRuns, _remoteRuns: remoteRuns };
+  return { status, threads, thread, seesStream, send, stop, stopDevice, files, fetchFile, routines, setRoutine, view, portrait, sprite, activity, liveRemoteRuns, recentRuns, _remoteRuns: remoteRuns };
 }
 
 module.exports = { makeRemoteHost };

@@ -140,6 +140,33 @@ const REDIRECT = 'http://127.0.0.1:8787/api/connectors/oauth/callback';
   A.eq(r.tokenEndpointAuthMethod, 'client_secret_post', 'DCR retains the requested method when the server omits it from the response');
 }
 
+// ---- C3. a vendor that answers DCR with a WEB PAGE (Fiverr, 11-30: 403 + an HTML bot check) refused the APP. The
+//      error names whose host refused and the status, never the page itself, and carries the stable code dcr_refused. ----
+{
+  const PAGE = '<!DOCTYPE html><html><head><title>Access denied | px-captcha</title></head><body><script src="https://captcha.px-cdn.net/x.js"></script>Press &amp; hold to confirm you are a human</body></html>';
+  const refusal = async (resp) => {
+    const f = fakeFetch([['/register', resp]]);
+    try { await O.registerClient({ fetchImpl: f, registrationEndpoint: 'https://auth.fiverr.example/oauth/register?x=1', redirectUri: REDIRECT }); }
+    catch (e) { return e; }
+    return null;
+  };
+  const html = await refusal({ status: 403, headers: { 'content-type': 'text/html; charset=utf-8' }, text: PAGE });
+  A.ok(!!html, 'an HTML 403 from registration is a failure');
+  A.eq(html && html.code, 'dcr_refused', 'an HTML registration refusal carries the stable code dcr_refused');
+  A.eq(html && html.message, 'auth.fiverr.example refused app registration (HTTP 403; it returned a web page, likely a bot check).',
+    'the refusal names the registration host and the status in one plain sentence');
+  A.ok(html && !/captcha|human|DOCTYPE|<|px-cdn|oauth\/register|x=1/i.test(html.message), 'no page text, markup, path or query reaches the message');
+  // no content-type, but the body is plainly a page: still a page
+  const sniffed = await refusal({ status: 403, text: '  \n<html><body>blocked</body></html>' });
+  A.ok(sniffed && /^auth\.fiverr\.example refused app registration \(HTTP 403;/.test(sniffed.message) && !/blocked/.test(sniffed.message), 'a leading < marks a web page even without a content-type');
+  // a JSON refusal keeps its current shape (and its safe RFC 7591 error code), now with the stable code too
+  const jsonRefusal = await refusal({ status: 400, headers: { 'content-type': 'application/json' }, json: { error: 'invalid_redirect_uri', error_description: 'nope <b>x</b>' } });
+  A.eq(jsonRefusal && jsonRefusal.message, 'client registration failed: client registration HTTP 400 — invalid_redirect_uri', 'a non-HTML refusal keeps its message shape');
+  A.eq(jsonRefusal && jsonRefusal.code, 'dcr_refused', 'a non-HTML refusal is still a registration refusal');
+  const plain = await refusal({ status: 503, headers: { 'content-type': 'text/plain' }, text: 'upstream busy' });
+  A.eq(plain && plain.message, 'client registration failed: client registration HTTP 503', 'a plain-text refusal keeps its message shape and never echoes the body');
+}
+
 // ---- D. PKCE + authorize URL (deterministic verifier/challenge, resource indicator, S256) ----
 {
   const verifier = O.makeVerifier(Buffer.alloc(48, 7));     // fixed bytes → deterministic

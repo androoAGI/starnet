@@ -263,14 +263,14 @@
       return { mintedKey: 'upMinted', proposal: {
         id: 'taste_up_' + archetype, dim: 'style', kind: 'add',
         text: 'Commander consistently likes ' + archetype + ' work — lean into it.',
-        evidence: STREAK_N + ' consecutive 👍 on ' + archetype, source: 'study', sourceRunId: null, createdAt: now
+        evidence: STREAK_N + ' consecutive GREAT ratings on ' + archetype, source: 'study', sourceRunId: null, createdAt: now
       } };
     }
     if ((entry.down || 0) >= STREAK_N && !entry.downMinted) {
       return { mintedKey: 'downMinted', proposal: {
         id: 'taste_down_' + archetype, dim: 'style', kind: 'add',
         text: 'Commander has been unhappy with ' + archetype + ' work — take extra care there (verify before turning it in).',
-        evidence: STREAK_N + ' consecutive 👎 on ' + archetype, source: 'study', sourceRunId: null, createdAt: now
+        evidence: STREAK_N + ' consecutive MISS ratings on ' + archetype, source: 'study', sourceRunId: null, createdAt: now
       } };
     }
     return null;

@@ -60,7 +60,10 @@ function makeLoopTools(deps) {
       const loops = (state.loops || []).map(safeLoop);
       const body = { loops, halted: !!state.halted, armed: !!state.armed, inFlight: Number(state.inFlight) || 0 };
       if (body.halted) body.note = "LOOPS are stopped by the Commander's E-STOP; creating or resuming one does not lift it";
-      return { content: JSON.stringify(body), summary: loops.length + ' loop(s)' + (body.halted ? ' - E-STOPPED' : ''),
+      /* UNAVAILABLE IS NOT EMPTY (GH #204): the loops file the station could not read at boot (state.unreadable) is said, so a
+         scheduled watch never reports "no loops" over a store it never read. A readable store adds nothing. */
+      if (state.unreadable) body.listUnavailable = 'the loops file could not be read (' + clean(state.unreadable, 200) + '), so loops saved there are not listed: report this list as unknown, never as empty';
+      return { content: JSON.stringify(body), summary: loops.length + ' loop(s)' + (body.halted ? ' - E-STOPPED' : '') + (state.unreadable ? ' - store UNREADABLE' : ''),
         control: loops.some(l => l && l.id) ? { revealTools: LOOP_CONTROLS.slice() } : undefined };
     }
   };

@@ -182,7 +182,7 @@ const KeyCTA = (() => {
     if (gap && gap.kind === 'reconnect') return 'RECONNECT PROVIDER';
     if (gap && gap.kind === 'notready') return 'OPEN PROVIDER SETTINGS';
     if (gap && gap.kind === 'nomodel') return '◇ CHOOSE MODEL';
-    if (gap && gap.kind === 'unlinked') return '🔗 LINK STARNET';
+    if (gap && gap.kind === 'unlinked') return 'LINK STARNET';
     return '⚙ ADD ' + ((gap && gap.provider) || activeProvider()).toUpperCase() + ' KEY';
   }
   function bannerText(gap) {

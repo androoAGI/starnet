@@ -43,6 +43,7 @@ function el(tag, opts = {}, kids = []) {
 const view = {
   getComputedStyle(n) { reads++; if (writes) writesBeforeLastRead = writes; const s = n.style; return { fontSize: (s.size || 16) + 'px', textTransform: s.caps ? 'uppercase' : 'none',
     webkitLineClamp: s.clamp ? String(s.clamp) : 'none', textOverflow: s.ell ? 'ellipsis' : 'clip', overflowX: s.ox || 'visible', overflowY: s.oy || s.ox || 'visible',
+    backgroundImage: s.bgi || 'none', backgroundColor: s.bg || 'rgba(0, 0, 0, 0)', boxShadow: s.shadow || 'none',
     getPropertyValue: k => (k === '--sn-type-meta' ? (s.floor || 16) + 'px' : '') }; },
   MutationObserver: null
 };
@@ -98,6 +99,20 @@ A.eq(TF.pass(root, view), 0, 'a second pass over the same text marks nothing new
   TF.pass(el('DIV', { style: { size: 16 } }, [clamp, line, loose, plain]), view);
   A.eq([clamp, line, loose, plain].map(x => x.getAttribute(TF.CUT)), ['clamp', 'line', null, null], 'a clamp on a clipping box and a one-line ellipsis are marked to fade; nothing else is');
   A.eq(clamp.style['--sn-clamp'], '4', 'a clamp carries its own line count to the fade (--sn-clamp)');
+  // a box that PAINTS itself is never faded: the fade is a mask over the whole box, so it erased the right end of a key's cap
+  // with its label (Andrew 11-30, on the QUEST LOG tab bar: "clearly distorted and not proper")
+  const cap = el('BUTTON', { style: { size: 16, ell: true, ox: 'hidden', bgi: 'linear-gradient(180deg, rgb(58, 67, 77) 0px, rgb(26, 31, 37) 44%)' } }, ['NEXT STEPS']);
+  const filled = el('SPAN', { cls: 'chip', style: { size: 16, ell: true, ox: 'hidden', bg: 'rgba(255, 51, 54, 0.16)' } }, ['a chip with a fill']);
+  const ringed = el('DIV', { style: { size: 16, clamp: 3, ox: 'hidden', shadow: 'rgba(0, 0, 0, 0.6) 0px 0px 0px 1px inset' } }, ['a card that draws its own edge as a shadow']);
+  const veiled = el('P', { style: { size: 16, ell: true, ox: 'hidden', bg: 'rgba(12, 34, 56, 0)' } }, ['a fill at zero alpha paints nothing']);
+  TF.pass(el('DIV', { style: { size: 16 } }, [cap, filled, ringed, veiled]), view);
+  A.eq([cap, filled, ringed, veiled].map(x => x.getAttribute(TF.CUT)), [null, null, null, 'line'],
+    'a key, a filled chip and a box with a drawn edge keep their own paint whole (no fade mark); a box that paints nothing still fades');
+}
+{
+  const src = read('frontend/app/typefloor.js');
+  A.ok(/if \(!el\.hasAttribute\(CUT\) && !paintsBox\(cs\)\) \{/.test(src) && /const paintsBox = cs => !clearPaint\(cs\.backgroundImage\) \|\| !clearPaint\(cs\.backgroundColor\) \|\| !clearPaint\(cs\.boxShadow\);/.test(src),
+    'the rule reads the fill and the shadow off the style it already holds: no extra style read per element');
 }
 
 /* ---- 4. a window read again after a resize: its own narrow rules can shrink a text, or grow a lifted one ---- */
