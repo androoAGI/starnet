@@ -4,11 +4,11 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**57** open (open+claimed) of 508 total — 0 P0 · 8 P1 · 49 P2
+**55** open (open+claimed) of 508 total — 0 P0 · 6 P1 · 49 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **170** · source fixed: **124** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **164**.
+User/owner reports: **170** · source fixed: **126** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **164**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
@@ -18,13 +18,13 @@ User/owner reports: **170** · source fixed: **124** · installer verified: **6*
 | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | boot-integrity | open | unverified | unconfirmed |
 | [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | save-lifecycle | open | unverified | unconfirmed |
 | [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | save-lifecycle | open | unverified | unconfirmed |
-| [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | unattended-capabilities | claimed | unverified | unconfirmed |
-| [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | truthful-ack | claimed | unverified | unconfirmed |
 | [Checkpoint maintenance bypass and orphan Git pack processes](bugs/8bdf73bb-checkpoint-maintenance-bypass-and-orphan-git-pac.md) | checkpoint-maintenance | fixed | unverified | unconfirmed |
 | [Delegated specialist lacks connected MCP tools](bugs/acd9ecb4-delegated-specialist-lacks-connected-mcp-tools.md) | delegated-capabilities | fixed | verified | unconfirmed |
 | [Delegated workers cut to 3 tools and 45s by brief wording](bugs/dd379d02-delegated-workers-cut-short-by-brief-wording.md) | prose-classifier-authority | fixed | unverified | unconfirmed |
+| [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | unattended-capabilities | fixed | unverified | unconfirmed |
 | [Customer reports an ONCE routine absent from Active Routines](bugs/c2a6c3c8-once-routine-reported-missing.md) | durability-and-visibility | fixed | unverified | unconfirmed |
 | [Persisted E-STOP cannot be resumed from the desktop control](bugs/8f911536-persisted-e-stop-cannot-be-resumed-from-the-desk.md) | emergency-stop | fixed | unverified | unconfirmed |
+| [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | truthful-ack | fixed | unverified | unconfirmed |
 | [Repeated promises without tool actions can end with done and no blocker explanation](bugs/b6f04205-repeated-promises-without-tool-actions-can-end-w.md) | premature-stops | fixed | unverified | unconfirmed |
 | [Windows computer movement resolves to filesystem Move-Item](bugs/758185bc-windows-computer-movement-resolves-to-filesystem.md) | computer-movement | fixed | verified | unconfirmed |
 | [Chat replies cut off without confirmed completion](bugs/812c3bfb-chat-replies-cut-off-without-confirmed-completio.md) | chat-response-completion | fixed | unverified | unconfirmed |
@@ -198,8 +198,6 @@ User/owner reports: **170** · source fixed: **124** · installer verified: **6*
 | P1 | open | release | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | agent/uplink-watchdog-1128 | — |
 | P1 | open | sessions | [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | op10-register | — |
 | P1 | open | sessions | [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | op10-register | — |
-| P1 | claimed | autonomy | [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | agent/sched-line-1130 | — |
-| P1 | claimed | autonomy | [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | agent/routine-refused-1130 | — |
 | P1 | fixed | autonomy | [A routine run killed between fire and settlement leaves the routine reporting the previous run's ok and absent from its own history](bugs/0de13603-a-routine-run-killed-between-fire-and-settlement.md) | sweep/autonomy | 124feb5b0 |
 | P1 | fixed | autonomy | [Agent loop pause leaves cancelled iteration running and lease held](bugs/c66e8c39-agent-loop-pause-leaves-cancelled-iteration-runn.md) | agent/seam-audit-0912-b | b5c5cba75 |
 | P1 | fixed | autonomy | [Ambiguous permission and routine acknowledgements report unproven changes](bugs/95d13aaf-ambiguous-permission-and-routine-acknowledgement.md) | agent/systemic-bugs-0919 | 8eb87b0d3 |
@@ -220,10 +218,12 @@ User/owner reports: **170** · source fixed: **124** · installer verified: **6*
 | P1 | fixed | autonomy | [Failed scheduled routines rearm in UTC instead of host timezone](bugs/cdb44116-failed-scheduled-routines-rearm-in-utc-instead-o.md) | agent/cron-reliability-0921 | 0f881f44afde73e79de13f0117cf0dd9f2771ff9 |
 | P1 | fixed | autonomy | [Idle empty quest slate re-buys a paid planning call every hour](bugs/d986f0a1-idle-empty-quest-slate-re-buys-a-paid-planning-c.md) | sweep/autonomy | cba0e52f5 |
 | P1 | fixed | autonomy | [Late cancelled loop settlement strands the resumed iteration](bugs/24b375c9-late-cancelled-loop-settlement-strands-the-resum.md) | release-blockers-0907 | 035513a6d |
+| P1 | fixed | autonomy | [A routine the lead creates for a floor workflow runs one agent alone and never starts the workflow](bugs/a4abda91-lead-made-routine-never-starts-the-workflow.md) | agent/sched-line-1130 | a164fd8c1 |
 | P1 | fixed | autonomy | [Concurrent loop approval can retain an approved verdict after rejection reverts the files](bugs/bb24585f-loop-approve-reject-race.md) | agent/adversarial-audit-0910 | 64ed8711b |
 | P1 | fixed | autonomy | [Customer reports an ONCE routine absent from Active Routines](bugs/c2a6c3c8-once-routine-reported-missing.md) | reliability-followup | 2b976f5f3df07473b2df8963690421f83ce0a45f |
 | P1 | fixed | autonomy | [Persisted E-STOP cannot be resumed from the desktop control](bugs/8f911536-persisted-e-stop-cannot-be-resumed-from-the-desk.md) | estop-recovery-0907 | acdf5160c |
 | P1 | fixed | autonomy | [Persisted interest cache promotes activity without independent trusted evidence](bugs/31042fab-persisted-interest-cache-loses-evidence-provenance.md) | agent/memory-harness-audit-1011 | 6421e4c857a6f885d0c437e9e4d01168f92ba7db |
+| P1 | fixed | autonomy | [A routine fire whose actions were refused still reads as a green success](bugs/da3e61d9-refused-routine-fire-reads-green.md) | agent/routine-refused-1130 | fc290573d |
 | P1 | fixed | autonomy | [Repeat-work evidence attributes untrusted or duplicate task briefs to the owner](bugs/2b0d8101-repeat-work-attributes-untrusted-briefs-to-owner.md) | agent/memory-harness-audit-1011 | 6421e4c857a6f885d0c437e9e4d01168f92ba7db |
 | P1 | fixed | autonomy | [Repeated promises without tool actions can end with done and no blocker explanation](bugs/b6f04205-repeated-promises-without-tool-actions-can-end-w.md) | agent/recall-report-0916 | 46c929a88 |
 | P1 | fixed | autonomy | [Result contracts reject useful constraints and API JSON formats are ignored](bugs/bc59eefe-result-contracts-reject-useful-constraints-and-a.md) | hermes-stress-0910 | 61eeac2b40c9fd0e2e0a5d2b342f44de74119078 |
@@ -699,7 +699,7 @@ User/owner reports: **170** · source fixed: **124** · installer verified: **6*
 | Surface | Open |
 | --- | --- |
 | channels | 3 |
-| autonomy | 10 |
+| autonomy | 8 |
 | providers | 13 |
 | safecell | 5 |
 | sessions | 5 |
