@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a075c7b7409f155ef851e245da127078e12ad399",
+    "sourceCommit": "e8ebfeccc90eb8903e5528915c1f66315e0c66dc",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -363,8 +363,8 @@
       },
       {
         "path": "frontend/app/delegated.js",
-        "bytes": 57678,
-        "sha256": "c9401ccaaea4034ea9eb90d1ef63c177057ffd4a7074a40b5cac98fb7453b161"
+        "bytes": 58073,
+        "sha256": "9561e9f1402e88f0469cc4c85ba7635d247deb24d495d9661933eeea39d2701e"
       },
       {
         "path": "frontend/app/deliverables.js",
@@ -1553,8 +1553,8 @@
       },
       {
         "path": "frontend/css/beat-cards.css",
-        "bytes": 42354,
-        "sha256": "e5ad3e490cccda67b8588cd16f0fe9f17b5aa29d621b468851df0836f0441a46"
+        "bytes": 43058,
+        "sha256": "ccfa4c5f1a2fcdf5d808e40bd2df20c12c4389cb4dc750e45b02c18351aff795"
       },
       {
         "path": "frontend/css/cabinet-clean.css",
