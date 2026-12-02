@@ -25,6 +25,8 @@ const MAP = WM.CAP_PROP_MAP;
 const EXPECTED = {
   // a workstation = compute
   console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',
+  // the painted work rooms' desks, each a crew seat (Andrew 2026-12-01: they replace the black terminals there)
+  microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer',
   // a locked cabinet = files
   war_intelcab: 'cabinet', safe: 'cabinet', vault: 'cabinet', rack: 'cabinet', shelf: 'cabinet',
   // a comms dish = web

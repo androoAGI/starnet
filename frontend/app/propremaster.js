@@ -24,7 +24,9 @@ const PropRemaster = (() => {
   // full-resolution sources before they reached the final CRT pass.
   const ROOT = 'assets/industrial/'+(draftReview?'props-v2/':projectionReview?'projection-correction/':'approved-sheet/'), DENSITY = projectionReview ? 6 : 4, entries = new Map(), failures = [];
   let revision = 0, pixelBudget = 0;
-  const MAX_PIXELS = 12 * 1024 * 1024;
+  // (16 Mi px, 2026-11-30: the painted work rooms brought the catalog to 450 views, 14.3 Mi px decoded; at 12 Mi the last 57 drew
+  // their procedural stand-ins)
+  const MAX_PIXELS = 16 * 1024 * 1024;
   let measuredGeometry={};
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const rectOK = r => r && [r.x,r.y,r.width,r.height].every(finite) &&
@@ -214,7 +216,7 @@ const PropRemaster = (() => {
       // Keep the small fitted body in CPU memory, not the full source image. A
       // GPU reset must not change a known authored prop into the legacy drawing.
       // This shares the existing one-time picking readback and is bounded by
-      // MAX_PIXELS (at most 48 MiB, including the whole catalog's fitted bodies).
+      // MAX_PIXELS (at most 64 MiB, including the whole catalog's fitted bodies).
       entry.recoveryPixels=twinPixels||body.getContext('2d').getImageData(0,0,pw,ph);
       entry.foregroundPixels=foreground?foreground.getContext('2d').getImageData(0,0,pw,ph):null;
       entry.offPixels=screen?screen.off.getContext('2d').getImageData(0,0,pw,ph):null;

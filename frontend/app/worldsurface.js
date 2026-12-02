@@ -22,7 +22,7 @@ const WorldSurface = (() => {
   const CELL = 12;
   const MATERIALS = Object.freeze([
     'spine', 'alloy', 'plate', 'panel', 'tile', 'tread', 'soft', 'grate', 'hex',
-    'plank', 'turf', 'diamond', 'resin', 'ceramic', 'cargo', 'runner', 'treadway', 'meshway', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat'
+    'plank', 'turf', 'diamond', 'resin', 'ceramic', 'cargo', 'runner', 'treadway', 'meshway', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat', 'checker'
   ]);
   const WALLS = Object.freeze(['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'pipework', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation']);
   const materialSet = new Set(MATERIALS), wallSet = new Set(WALLS);
@@ -199,6 +199,17 @@ const WorldSurface = (() => {
         p(x - lx, y - ly, width, 1, color);
         if (i % 2 === 0) p(x + 1 - lx, y + 1 - ly, width - 1, 1, color);
       }
+      return true;
+    }
+    // CHECKER (2026-11-30, the galley painted for Andrew): glazed quarry squares, one a world tile, the paint's field
+    // alternating with its shade, a grout line and a gloss catch on each square (the seafoam lives in the remaster art)
+    if (mat === 'checker') {
+      const odd = mod(tx + ty, 2) === 1, n = hash(tx, ty, 251);
+      const face = odd ? pal.shade : pal.field;
+      p(0, 0, CELL, CELL, pal.recess);
+      p(1, 1, CELL - 1, CELL - 1, face);
+      p(2, 2, 5, 1, pal.edge);
+      if (n % 9 === 0) p(3 + n % 5, 8, 3, 1, odd ? pal.recess : pal.soft);
       return true;
     }
     if (mat === 'octile') {

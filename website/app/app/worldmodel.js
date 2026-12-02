@@ -204,6 +204,8 @@ const WorldModel = (() => {
      stays shut = cost-safe), which the REFIT validator surfaces as NO COMPUTE. */
   const CAP_PROP_MAP = {
     console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',  // a workstation = compute
+    // the painted work rooms' desks, each the crew's seat in its room (Andrew 2026-12-01: they replace the black terminals there)
+    microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer',
     war_intelcab: 'cabinet', safe: 'cabinet', vault: 'cabinet', rack: 'cabinet', shelf: 'cabinet',                            // a locked cabinet = files
     comms_dish: 'dish', comms_uplink: 'dish', comms_beacon: 'dish',                                                           // a comms dish = web
     gigs_servercart: 'notebook', bridge_relaystack: 'notebook', core: 'notebook',                                            // a server/databank = memory
@@ -332,8 +334,10 @@ const WorldModel = (() => {
     lunar: { label: 'LUNAR', pitch: [4, 2], suggest: 'sterile' },
     maggrid: { label: 'MAG GRID', pitch: [2, 2], suggest: 'corridor' },
     habitat: { label: 'HABITAT', pitch: [2, 2], suggest: 'corridor' },
+    // glazed two-tone quarry squares (a galley's floor, 2026-11-30)
+    checker: { label: 'CHECKER', pitch: [1, 1], suggest: 'bone' },
   };
-  const MAT_ORDER = ['spine', 'alloy', 'runner', 'treadway', 'meshway', 'plate', 'diamond', 'cargo', 'panel', 'tile', 'ceramic', 'resin', 'tread', 'soft', 'grate', 'hex', 'plank', 'turf', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat'];
+  const MAT_ORDER = ['spine', 'alloy', 'runner', 'treadway', 'meshway', 'plate', 'diamond', 'cargo', 'panel', 'tile', 'ceramic', 'resin', 'tread', 'soft', 'grate', 'hex', 'plank', 'turf', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat', 'checker'];
 
   /* the WALL material catalog — the deck's opposite number. Walls carry the same two axes as the
      floor (hue × recipe) and read from the same FLOOR_STYLES hue catalog, because a room should be
@@ -1771,8 +1775,8 @@ const WorldModel = (() => {
       }
       return { ok: true, host: host ? host.id : null };
     }
-    const canPlaceProp = (t, x, y, w, h, ignoreId) =>
-      checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t);
+    const canPlaceProp = (t, x, y, w, h, ignoreId, ignoreSet) =>
+      checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t, ignoreSet);
 
     function addProp(opts) {
       const t = String(opts.t || '').trim();
@@ -4034,8 +4038,21 @@ const WorldModel = (() => {
         const placed = probe.canPlaceRoom(room.rects, room.kind, rid);
         if (!placed.ok) return placed;
       }
+      /* A TABLE IS CHECKED WITHOUT WHAT STANDS ON IT (2026-11-24). Each prop is asked whether it could stand where it stands,
+         against everything else. A mug passes: its table is its host. The table did not: the mug on it is a prop on its tiles,
+         and a table has no host, so any layout holding a table with something on it was refused as OVERLAP. Laying a whole
+         station out again keeps the main room through here, so one lamp on a side table there refused the build: the room
+         "could not be kept as it stands". What rides a table is checked against that table in its own turn. */
       for (const p of candidate.props) {
-        const placed = probe.canPlaceProp(p.t,p.x,p.y,p.w,p.h,p.id);
+        let riders = null;
+        if (ruleOf(p.t).surface) {
+          riders = new Set();
+          for (const q of candidate.props) {
+            const rq = ruleOf(q.t);
+            if (q.id !== p.id && (rq.stack || rq.mount === 'surface') && q.x >= p.x && q.x + (q.w || 1) <= p.x + (p.w || 1) && q.y >= p.y && q.y + (q.h || 1) <= p.y + (p.h || 1)) riders.add(q.id);
+          }
+        }
+        const placed = probe.canPlaceProp(p.t,p.x,p.y,p.w,p.h,p.id,riders);
         if (!placed.ok) return placed;
       }
       const next = makeStation(candidate);
@@ -4909,7 +4926,7 @@ const WorldModel = (() => {
        the old invariant — the overseer always has a desk — honestly. Idempotent: no-op when the agent
        already owns any seat-type workstation. Falls back to the nearest valid spawn-room tile if the
        canonical spot is occupied; callers may still synthesize when even that fails (crowded floor). */
-    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1 };
+    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1 };
     // Is there anywhere to put the CHAIR? world.js seats a body on the tile row directly SOUTH of a
     // workstation (PropAnchor's 'south' approach), so a desk whose whole south row is wall or blocking
     // prop is a desk nobody can sit at. Pure geometry — the model still knows nothing about chairs.
