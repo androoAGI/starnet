@@ -27,4 +27,4 @@ The first full cleanup fast gate stopped at step 181/753 because its own capture
 
 ## Verdict
 
-Source repair and focused regressions verified. Final full-gate receipt is tracked in docs/AUDIT_0.11.1_FOR_0.11.2.md. No installed/customer recovery claim.
+Source repair and focused regressions verified. Final full-gate receipt is tracked in docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md. No installed/customer recovery claim.

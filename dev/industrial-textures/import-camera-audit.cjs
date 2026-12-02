@@ -1,7 +1,7 @@
 'use strict';
 // Non-destructive export of generated corrections; only transparent margins are cropped.
 const fs=require('node:fs'),sharp=require('sharp'),crypto=require('node:crypto');
-const root='frontend/assets/industrial/camera-audit',docs='docs/station-remaster/camera-audit';
+const root='frontend/assets/industrial/camera-audit',docs='art/station-remaster/camera-audit';
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const sourceRoot='C:/Users/andro/.codex/generated_images/01a09e45-c8db-79c2-b990-4349e09fba9c';
 const jobs=[['workbench','2131b83e-6dd5-429f-a8a7-52d741fb6a6f','v2'],['longtable','dc7a85fc-3af7-4974-870e-5425661ecb1f'],['bridge_tacticaltable','3f5548d0-5cb9-441a-8618-0944b6800b9a','v2'],['toolbox','2f24db72-bcab-4816-aa73-968a110eb2f0']];
@@ -24,7 +24,7 @@ for(const[id,key,version]of jobs){
  records.push(record);console.log(id,JSON.stringify(crop));
 }
 fs.writeFileSync(docs+'/integration.json',JSON.stringify({records},null,2)+'\n');
-const gp='docs/station-remaster/projection-correction/catalog-groups.json',groups=JSON.parse(fs.readFileSync(gp));
+const gp='art/station-remaster/projection-correction/catalog-groups.json',groups=JSON.parse(fs.readFileSync(gp));
 if(!groups.groups.some(g=>g.name==='camera-audit'))groups.groups.push({name:'camera-audit',file:docs+'/integration.json'});
 fs.writeFileSync(gp,JSON.stringify(groups,null,2)+'\n');
 })();

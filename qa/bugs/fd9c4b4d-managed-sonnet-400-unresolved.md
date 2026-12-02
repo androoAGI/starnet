@@ -29,7 +29,7 @@ Customer reproduction: select managed anthropic/claude-sonnet-5 on v0.10.13 and 
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider.openai-compatible.test.js
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/provider.openai-compatible.test.js
 
 ## Verdict
 
@@ -58,7 +58,7 @@ deployed gateway module also completed a real Sonnet request using an isolated i
 account; a deliberate invalid-model 400 carried matching response/body request IDs and no
 raw metadata. This repairs the missing production diagnostic capability; it does not prove
 the historical customer's 400 was caused by that gap. Record remains open for the affected
-request/retest. See `docs/RELEASE_FOLLOWTHROUGH_2026-09-06.md`.
+request/retest. See `docs/archive/2026-09/RELEASE_FOLLOWTHROUGH_2026-09-06.md`.
 
 Exact before/after customer reproduction is pending; see Repro and Verdict.
 

@@ -39,7 +39,7 @@ Source repair replaces closed transmission/shell graphs and leaves audio on nati
 
 ## Regression
 
-Before: the real browser stalled at time 0 after closing the speech graph. After: the same reproduction completed the second reply. test/voice.button.test.js exercises both shell and transmission replacement and rejected resume for suspended/interrupted devices without capturing native output. Focused suite 140 assertions, customer journeys 34/34, and full fast gate 762/762 passed on 0a250ae40. Receipt: qa/live-speech-device-0910.md.
+Before: the real browser stalled at time 0 after closing the speech graph. After: the same reproduction completed the second reply. test/voice.button.test.js exercises both shell and transmission replacement and rejected resume for suspended/interrupted devices without capturing native output. Focused suite 140 assertions, customer journeys 34/34, and full fast gate 762/762 passed on 0a250ae40. Receipt: qa/archive/live-speech-device-0910.md.
 
 Family coverage from the voice-reply-handles-and-speaker-lease lane: test/voice-reply-lifecycle.invariant.test.js (I3) includes a stalled output. A clip that starts and never ends is given up by the playback watchdog: the sentence is skipped with its event, the reply still ends exactly once, its heartbeat fires once and the hands-free mic re-opens once. That row passed before the lane too; it is there so no change to the reply lifecycle can let a stalled output hold a reply open. It does not exercise the device-graph repair, which test/voice.button.test.js still covers, and it says nothing about the reporter's machine: installer and recovery stay unverified and unconfirmed.
 

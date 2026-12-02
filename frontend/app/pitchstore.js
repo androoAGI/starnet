@@ -39,7 +39,7 @@ const PitchStore = (() => {
     return s;
   }
 
-  // V3 B10 (docs/ONBOARDING_V3_PLAN.md §3): the awakening's mirror beat ended with the Commander GRABBING
+  // V3 B10 (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §3): the awakening's mirror beat ended with the Commander GRABBING
   // one of the agent's offers as its first move. Arm it here so the tour-close floor presents THIS instead
   // of a generated guess — the one starter allowed below the readiness gate, because the Commander chose
   // it themselves (their grab IS the grounding).

@@ -2,7 +2,7 @@
 
 > **What this is:** the operating manual for StarNet's Self-Testing Station — the crew of
 > scripts + Claude sessions that finds breakage so **Andrew doesn't have to be the
-> bug-finder**. Charter: `docs/SELF_TEST_STATION_PLAN.md` (Parts 2/3/5 for the crew, the
+> bug-finder**. Charter: `docs/archive/2026-07/SELF_TEST_STATION_PLAN.md` (Parts 2/3/5 for the crew, the
 > findings spine, and the laws). Live dashboard: `qa/STATUS.md`. Known baseline:
 > `qa/KNOWN_ISSUES.md`. Every claim below was verified against trunk `feat/harness-backend`
 > @ `ef47f9d` on 2026-07-01.

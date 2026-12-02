@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 // Some receipts were written on Windows with \ separators. Split on either separator so every path resolves on Linux too.
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,...p.split(/[\\/]/))),json=p=>JSON.parse(read(p));
 const base='frontend/assets/industrial/approved-sheet/',candidate='frontend/assets/industrial/projection-correction/';
-const old=json(base+'manifest.json'),next=json(candidate+'manifest.json'),receipt=json('docs/station-remaster/projection-correction/exports.json');
+const old=json(base+'manifest.json'),next=json(candidate+'manifest.json'),receipt=json('art/station-remaster/projection-correction/exports.json');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 (async()=>{
  const changed=new Set(receipt.records.map(r=>r.id+':'+(r.view||'s')));

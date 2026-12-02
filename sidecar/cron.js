@@ -5,7 +5,7 @@
    is NO Date.now / Math.random / setTimeout / fs in this file, so it passes lint-determinism.js and
    is headless-testable exactly like loop.js / permissions.js. The ambient half (the setInterval
    timer, the real now-source, id minting, persistence) lives only in sidecar/index.js — see
-   docs/CRON_INTEGRATION_PLAN.md §3.1.
+   docs/archive/2026-07/CRON_INTEGRATION_PLAN.md §3.1.
 
    Scope (locked 2026-06-18): `interval`, `once`, and a deterministic 5-field cron subset:
    numeric fields with *, lists, ranges, and steps. It is intentionally not a full croniter port

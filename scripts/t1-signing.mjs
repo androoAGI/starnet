@@ -180,7 +180,7 @@ function acceptedOrBlocked(publicStatus, reason) {
     : { status: 'accepted-deferral', reason: reason + ' Accepted for invited beta only; public release remains blocked.' };
 }
 function checkPlan(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_T1_SIGNING_LOOP.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_T1_SIGNING_LOOP.md');
   const text = readText(file).toLowerCase();
   const required = ['authenticode', 'invited beta', 'public release', 'ov', 'ev', 'smartscreen', 'tauri_signing_private_key'];
   const missing = required.filter(term => text.indexOf(term) < 0);

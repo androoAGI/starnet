@@ -33,7 +33,7 @@ Audited source: 2aa8305c0. qa/evidence/adversarial-0910/restart-receipt.json rec
 
 Root cause: frontend/app/app.js:1456 serializes the entire local Workstreams and agent/station state. frontend/app/save.js:114 supplies Date.now() at write time, not the revision originally read. sidecar/savestore.js:209 only rejects incoming timestamps older than the stored timestamp. An old snapshot written later passes this guard and atomically replaces the new data at sidecar/savestore.js:210. There is no expected-base revision comparison.
 
-Novelty: docs/UPDATE_STATE_SAFETY_AUDIT_2026-07-06.md P1.1 identified roster replacement and explicitly cited savestore's timestamp check as the safe comparison. This finding demonstrates that the savestore protection itself is insufficient. It is also distinct from expired API tokens and the fixed rating-watermark guard.
+Novelty: docs/archive/2026-07/UPDATE_STATE_SAFETY_AUDIT_2026-07-06.md P1.1 identified roster replacement and explicitly cited savestore's timestamp check as the safe comparison. This finding demonstrates that the savestore protection itself is insufficient. It is also distinct from expired API tokens and the fixed rating-watermark guard.
 
 ## Verdict
 

@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const ROOT = path.resolve(__dirname, '../..');
 const DATA = 'dev/industrial-textures/coordinated-batch03-recipes.json';
 const ART = 'frontend/assets/industrial/batch03';
-const DOC = 'docs/station-remaster/batch03';
+const DOC = 'art/station-remaster/batch03';
 const OUT = 'frontend/assets/industrial/props-v3';
 const FACING = { s: 0, w: 1, n: 2, e: 3 };
 const ROOT_OWNED = 'pixelrig bench workbench rack rackV core comms_dish comms_uplink comms_beacon commswall bridge_relaystack war_intelcab fabricator vat tube research_corelens research_trendpillar etsy_packbot'.split(' ');
@@ -190,7 +190,7 @@ function buildPlan(root = ROOT) {
       if (!matches.length) { entry.views[facing] = { status:'missing-source', expectedImage:image, footprint:geometry.footprint, bounds:geometry.bounds, r:geometry.r }; continue; }
       const lane = matches[0], receipt = findReceipt(root, lane, key);
       if (!receipt) throw Error('Missing alpha/export receipt: ' + key);
-      const sourceCandidates = [receipt.data.source && (receipt.data.source.startsWith('docs/') ? receipt.data.source : `${DOC}/${lane}/${receipt.data.source}`), `${DOC}/${lane}/sources/${key}.png`, `${DOC}/${lane}/${key}-source.png`, `${DOC}/${lane}/${key}.source.png`].filter(Boolean);
+      const sourceCandidates = [receipt.data.source && (receipt.data.source.startsWith('art/') ? receipt.data.source : `${DOC}/${lane}/${receipt.data.source}`), `${DOC}/${lane}/sources/${key}.png`, `${DOC}/${lane}/${key}-source.png`, `${DOC}/${lane}/${key}.source.png`].filter(Boolean);
       const sourcePath = sourceCandidates.find(file => fs.existsSync(path.join(root, file)));
       if (!sourcePath) throw Error('Missing original source: ' + key);
       const source = pngInfo(root, sourcePath), exported = pngInfo(root, `${ART}/${lane}/${image}`);

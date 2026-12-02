@@ -5,7 +5,7 @@
  * Bumps the version in lockstep across every file the release train reads, scaffolds
  * fresh release notes, then commits + tags so a `v<version>` tag push can trigger the
  * train. It is the human-run first step of the release train (see
- * docs/RELEASE_TRAIN_BUILD_PLAN_2026-07-06.md, contract C1).
+ * docs/archive/2026-07/RELEASE_TRAIN_BUILD_PLAN_2026-07-06.md, contract C1).
  *
  * WHAT IT TOUCHES (and ONLY these — commit uses explicit pathspecs, never `git add -A`):
  *   1. package.json               — public project metadata version

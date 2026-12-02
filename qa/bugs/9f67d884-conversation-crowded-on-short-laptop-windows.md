@@ -36,7 +36,7 @@ Source layout improved and verified in the isolated seeded app. Original custome
 
 ## Regression
 
-The same production question component at 1280x720 and STANDARD measured 535px tall inside a 360px COMMS panel before this stylesheet, versus 353px inside 486px afterward. All twenty window-size/text-size/expanded-state combinations passed actual geometry checks. Expand/Restore preserved 420px COMMS, 250px crew, crew visibility and an unsent draft. The sample starting point submitted and became a receipt. See `scripts/check-small-screen.mjs`, `.dogfood/small-screen/results.json` and `docs/SMALL_SCREEN_PREVIEW.md`.
+The same production question component at 1280x720 and STANDARD measured 535px tall inside a 360px COMMS panel before this stylesheet, versus 353px inside 486px afterward. All twenty window-size/text-size/expanded-state combinations passed actual geometry checks. Expand/Restore preserved 420px COMMS, 250px crew, crew visibility and an unsent draft. The sample starting point submitted and became a receipt. See `scripts/check-small-screen.mjs`, `.dogfood/small-screen/results.json` and `docs/archive/2026-09/SMALL_SCREEN_PREVIEW.md`.
 
 ## Sibling coverage
 

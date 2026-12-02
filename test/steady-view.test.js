@@ -485,7 +485,7 @@ const lift = (header, ctx, name) => {
   A.ok(/const shut = \(\) => \{\s*retire\(\);\s*if \(input\.isConnected\) \{ input\.disabled = true;/.test(brief), 'shut retires the chips and closes the steer box in place');
   A.ok(/let steady = null;/.test(chat) && /let vanishNow = 0;/.test(chat), 'chat.js holds one resolver and one turn-start flag');
 
-  for (const page of ['frontend/index.html', 'frontend/agent-station-demo.html']) {
+  for (const page of ['frontend/index.html']) {
     const html = read(page);
     const sv = html.indexOf('<script src="app/steadyview.js"></script>'), cj = html.indexOf('<script src="app/chat.js"></script>');
     A.ok(sv > 0 && cj > sv, page + ' loads steadyview.js before chat.js');

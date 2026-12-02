@@ -193,7 +193,7 @@ function step(id, phase, title, status, reason, extra = {}) {
   return Object.assign({ id, phase, title, status, required: true, reason }, extra);
 }
 function checkPlan(loop) {
-  const file = join(ROOT, 'docs', 'STARNET_T0_CLEAN_INSTALL_PROOF.md');
+  const file = join(ROOT, 'docs', 'loop-specs', 'STARNET_T0_CLEAN_INSTALL_PROOF.md');
   const text = readText(file).toLowerCase();
   const required = ['clean-machine', 'installer hash', 'install success', 'first launch', 'not a dev-box'];
   const missing = required.filter(term => text.indexOf(term) < 0);

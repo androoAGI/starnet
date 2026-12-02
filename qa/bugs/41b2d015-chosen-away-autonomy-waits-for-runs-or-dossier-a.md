@@ -29,7 +29,7 @@ Live (station ORBIT, 2026-10-20): `While you’re away I’ll do up to 3 small j
 
 Source: `frontend/app/nightreport.js:286` readinessPlain; the bar is `frontend/app/autopilot.js:44` `const HOT_MIN = 4` and `frontend/app/autopilot.js:71` `const ACTIVITY_HOT_MIN = 4`, surfaced by `sidecar/index.js:8297`.
 
-This is a deliberate design: `docs/AUTONOMY_DRIVER_PLAN.md` §2 "Earn context, then act" (locked with Andrew). `docs/DECISIONS.md` also locks "full power from minute one, and no grind/unlock/usage walls". The two locked decisions conflict here, so this needs the owner's ruling (keep the hold as a safety floor with an override, or `wontfix`). The copy is truthful; the question is only whether the hold is allowed.
+This is a deliberate design: `docs/archive/2026-10/AUTONOMY_DRIVER_PLAN.md` §2 "Earn context, then act" (locked with Andrew). `docs/DECISIONS.md` also locks "full power from minute one, and no grind/unlock/usage walls". The two locked decisions conflict here, so this needs the owner's ruling (keep the hold as a safety floor with an override, or `wontfix`). The copy is truthful; the question is only whether the hold is allowed.
 
 ## Verdict
 

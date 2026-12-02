@@ -33,4 +33,4 @@ Original audit recommendation: Persist docked height per window key through the 
 
 Actual Settings height is 420 -> 512 -> 512 after reopen and reload. Maximize/reopen/reload/restore retains normal height, and a smaller viewport clamps safely. test/glass-interactions.test.js covers persisted normal/maximized state, panel isolation and invalid values.
 
-Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.
+Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.

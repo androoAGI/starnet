@@ -1,7 +1,7 @@
 /* sidecar/workshop-store.js — durable per-agent AWAY-WORKSHOP state (grant + backlog + discard denylist).
 
    The Away Workshop lets an agent BUILD a reviewable deliverable inside its own jailed workspace while the
-   Commander is away (see docs/AWAY_WORKSHOP_PLAN.md). Three pieces of per-agent state must survive a sidecar
+   Commander is away (see docs/archive/2026-07/AWAY_WORKSHOP_PLAN.md). Three pieces of per-agent state must survive a sidecar
    restart, so they live in one durable single-file store per agent — `<agentId>.workshop.json` under WORKSPACES:
 
      grant     — boolean: the Commander's recorded "Build things while I'm away" consent for THIS agent. A

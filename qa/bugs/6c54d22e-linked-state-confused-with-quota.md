@@ -28,7 +28,7 @@ Use a linked station with exhausted Codex/Grok allowance and classify the provid
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/genesis-starnet-link.test.js; source fix 756ebec88
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/genesis-starnet-link.test.js; source fix 756ebec88
 
 ## Verdict
 

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const {createCanvas,loadImage,Image}=require('@napi-rs/canvas');
 const Motion=require('../../frontend/app/authored-furniture-motion'),Configs=require('../../frontend/app/authored-furniture-config');
-const root=path.resolve(__dirname,'../..'),at=p=>path.join(root,p),out=at('docs/station-remaster/authored-furniture');
+const root=path.resolve(__dirname,'../..'),at=p=>path.join(root,p),out=at('art/station-remaster/authored-furniture');
 const hash=p=>crypto.createHash('sha256').update(p).digest('hex');
 const fit=(b,w,h)=>{const k=Math.min(b.width/w,b.height/h);return {x:b.x+(b.width-w*k)/2,y:b.y+b.height-h*k,width:w*k,height:h*k};};
 async function sprites(){
@@ -47,7 +47,7 @@ async function sprites(){
       neutralHash:hash(pi),reducedMotionHash:hash(ps),scope:'offline public-renderer fixture; no real activity claims'});
   }
   for(const [row,id]of ['benchpress','benchpress_r'].entries()){
-    const spec=JSON.parse(fs.readFileSync(at('docs/station-remaster/batch03/crew/'+id+'.export.json'))),im=await loadImage(at('frontend/assets/industrial/batch03/crew/'+id+'.png')),f=fit(spec.bounds,im.width,im.height);
+    const spec=JSON.parse(fs.readFileSync(at('art/station-remaster/batch03/crew/'+id+'.export.json'))),im=await loadImage(at('frontend/assets/industrial/batch03/crew/'+id+'.png')),f=fit(spec.bounds,im.width,im.height);
     g.save();g.translate(650,80+row*350);g.scale(4,4);for(let y=0;y<6;y++)for(let x=0;x<12;x++)g.drawImage(floor,x*12,y*12,12,12);
     g.drawImage(im,12+f.x,36+f.y,f.width,f.height);renderer.drawBody(g,{id:'bench-scale',skin:'station_minion',px:65,py:48,state:'idle',dir:'south'},0,{reducedMotion:true});g.restore();
     g.fillStyle='#c3bfae';g.font='16px sans-serif';g.fillText(id+' · static, matching original behavior',650,80+row*350+300);
@@ -56,7 +56,7 @@ async function sprites(){
   const chairs=['dinerchair','podchair','recliner','recliner_r','booth','booth-r1','booth-r3'];
   const seats=createCanvas(1440,650),sg=seats.getContext('2d'),anchors=[];sg.fillStyle='#10191a';sg.fillRect(0,0,1440,650);sg.fillStyle='#d3b775';sg.font='21px sans-serif';sg.fillText('NEW FURNITURE + CURRENT BODY ANCHORS · AUTHORED FOREGROUND · 4 PX / WORLD PX',20,34);
   for(const [i,id]of chairs.entries()){
-    const spec=JSON.parse(fs.readFileSync(at('docs/station-remaster/batch03/crew/'+id+'.export.json'))),im=await loadImage(at('frontend/assets/industrial/batch03/crew/'+id+'.png')),f=fit(spec.bounds,im.width,im.height);
+    const spec=JSON.parse(fs.readFileSync(at('art/station-remaster/batch03/crew/'+id+'.export.json'))),im=await loadImage(at('frontend/assets/industrial/batch03/crew/'+id+'.png')),f=fit(spec.bounds,im.width,im.height);
     const left=i%4*360+10,top=Math.floor(i/4)*300+60,propX=15,propY=24,regions=spec.authoredGeometry.regions;
     sg.save();sg.translate(left,top);sg.scale(4,4);for(let y=0;y<5;y++)for(let x=0;x<7;x++)sg.drawImage(floor,x*12,y*12,12,12);
     const world={...f,x:f.x+propX,y:f.y+propY};sg.drawImage(im,world.x,world.y,world.width,world.height);

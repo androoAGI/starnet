@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 let Canvas;try{Canvas=require('@napi-rs/canvas');}catch{Canvas=require('C:/Users/andro/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/@napi-rs/canvas');}
 const fx=require('../../frontend/app/projection-prop-effects.js'),manifest=require('../../frontend/assets/industrial/projection-correction/manifest.json');
 global.OffscreenCanvas=class{constructor(w,h){return Canvas.createCanvas(w,h);}};
-const dir='docs/station-remaster/projection-effects';
+const dir='art/station-remaster/projection-effects';
 const active={now:2100,work:true,occupied:true,scanning:true,live:true,bound:true,state:'online',fired:.75,bad:false,pins:3,trophies:2,crates:2,door:'open'};
 const inactive={now:2100,work:false,occupied:false,scanning:false,live:false,bound:false,state:'offline',fired:0,pins:0,trophies:0,crates:0,door:'closed'};
 (async()=>{

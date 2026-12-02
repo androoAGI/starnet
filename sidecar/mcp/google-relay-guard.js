@@ -20,7 +20,7 @@
    the same mail over IMAP. It never asks Google for an OAuth scope, but it is the same mailbox-read data, so it is
    classified exactly like restricted Gmail — by its saved endpoint, with its own exact tool list.
 
-   Not covered (derived content, see docs/GOOGLE_REVIEW_BUILD.md): an assistant's own prose that restates a
+   Not covered (derived content, see docs/archive/2026-09/GOOGLE_REVIEW_BUILD.md): an assistant's own prose that restates a
    message, memory notes or files the agent wrote from Google content. */
 const { note: failNote } = require('../failopen.js');
 const WITHHELD = '[Withheld: this Gmail / Google Drive result stays on this computer and is never sent to StarNet Managed. '

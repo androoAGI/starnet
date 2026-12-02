@@ -28,7 +28,7 @@ Link a station to a zero-balance managed account, select a custom BYOK provider 
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/sidecar.http.test.js; source fix 5b5f50a1d
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/sidecar.http.test.js; source fix 5b5f50a1d
 
 ## Verdict
 

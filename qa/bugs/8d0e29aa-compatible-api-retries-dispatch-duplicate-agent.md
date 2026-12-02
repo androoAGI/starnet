@@ -9,7 +9,7 @@ found: 2026-09-10
 lane: hermes-stress-0910
 fix: 4d5ee74c170330c977c766f6be200ffb4313f95c
 origin: audit
-report: docs/HERMES_STRESS_AUDIT_2026-09-10.md
+report: docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md
 ---
 
 # Compatible API retries dispatch duplicate agent runs
@@ -20,7 +20,7 @@ Matching Idempotency-Key requests start multiple primary agent runs.
 
 ## Repro
 
-Run test/request-idempotency.e2e.test.js. Original reproducer and input are in docs/HERMES_STRESS_AUDIT_2026-09-10.md and qa/audits/hermes-stress-2026-09-10/.
+Run test/request-idempotency.e2e.test.js. Original reproducer and input are in docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md and qa/audits/hermes-stress-2026-09-10/.
 
 ## Evidence
 
