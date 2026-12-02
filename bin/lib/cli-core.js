@@ -128,15 +128,26 @@ function parseArgs(argv, env, ctx) {
     if (i + 1 >= args.length) throw new Error(flag + ' needs a value');
     return args[i + 1];
   };
-  let i = 0;
+  // a word that IS one of starnet's own flags: `-p --json` is a forgotten prompt, never a $ run whose prompt is "--json";
+  // "-5 degrees?" is a prompt, never an unknown option (12-02 audit)
+  const isFlag = (s) => /^(-[hvpy]|--(help|version|prompt|agent|model|provider|cwd|timeout|port|host|token|workspace|name|json|session|yes|no-spawn|spawn))(=.*)?$/.test(String(s));
+  let i = 0, rest = false;
   while (i < args.length) {
     const a = args[i];
     let m;
+    // `--` ends the options: what follows is the prompt (or the command's words), whatever it starts with
+    if (!rest && a === '--') { rest = true; i++; continue; }
+    if (rest) {
+      if (out.cmd === 'run' && !out.prompt && !out.promptFromStdin) { out.prompt = args.slice(i).join(' '); break; }
+      if (STATION_COMMANDS.indexOf(out.cmd) >= 0) { out.args.push(a); i++; continue; }
+      throw new Error('unexpected argument ' + JSON.stringify(a));
+    }
     if (a === '-h' || a === '--help' || a === 'help') { out.help = true; i++; continue; }
     if (a === '-v' || a === '--version') { out.version = true; i++; continue; }
     if (a === '-p' || a === '--prompt') {
       out.cmd = out.cmd || 'run';
       const v = takeValue(a, i);
+      if (isFlag(v)) throw new Error(a + ' needs the prompt right after it (starnet -p "…" ' + v + ') — a prompt that starts with "-" goes after --: starnet run -- "-5 degrees?"');
       if (v === '-') out.promptFromStdin = true; else out.prompt = v;
       i += 2; continue;
     }
@@ -144,7 +155,7 @@ function parseArgs(argv, env, ctx) {
     if (!out.cmd && STATION_COMMANDS.indexOf(a) >= 0) { out.cmd = a; i++; continue; }
     if (!out.cmd && (a === 'run' || a === 'status' || a === 'doctor' || a === 'init')) {
       out.cmd = a; i++;
-      if (a === 'run' && i < args.length && args[i][0] !== '-') { out.prompt = args[i]; i++; }
+      if (a === 'run' && i < args.length && args[i] !== '-' && args[i] !== '--' && !isFlag(args[i]) && !/^--?[a-z]/i.test(args[i])) { out.prompt = args[i]; i++; }
       else if (a === 'run' && i < args.length && args[i] === '-') { out.promptFromStdin = true; i++; }
       continue;
     }
@@ -162,6 +173,8 @@ function parseArgs(argv, env, ctx) {
     if ((v = flagVal('timeout')) !== undefined) {
       const n = Number(v);
       if (!Number.isFinite(n) || n <= 0) throw new Error('--timeout must be a positive number of seconds');
+      // past 2^31-1 ms a timer fires AT ONCE (Node clamps it to 1 ms): a huge --timeout cancelled the run immediately
+      if (n * 1000 > 2147483647) throw new Error('--timeout can be at most 2147483 seconds (about 24 days)');
       out.timeoutSec = n; continue;
     }
     if ((v = flagVal('port')) !== undefined) {
@@ -193,7 +206,7 @@ function parseArgs(argv, env, ctx) {
   // env fallbacks (flags win)
   if (!out.port) {
     const ep = String(e.STARNET_PORT || e.SKYNET_PORT || '').trim();
-    if (/^\d+$/.test(ep)) out.port = Number(ep);
+    if (/^\d+$/.test(ep)) { out.port = Number(ep); out.portSource = 'env'; }
   }
   if (!out.host) out.host = String(e.STARNET_HOST || e.SKYNET_HOST || '127.0.0.1');
   if (!out.token) out.token = String(e.STARNET_TOKEN || e.STARNET_API_TOKEN || e.SKYNET_API_TOKEN || '');
@@ -246,6 +259,9 @@ function chooseStation(input) {
     if (!d.appExe) return { mode: 'refuse', reason: DESKTOP_NO_APP };
     return { mode: 'launch-app', exe: d.appExe };
   }
+  // `status`, `ls`, `approve`, `watch`… only read a running station (they never start one): say that, never "--no-spawn
+  // was given" to someone who gave no such flag (12-02 audit)
+  if (o.noSpawn && o.readsOnly) return { mode: 'refuse', reason: 'no StarNet station is running — `starnet ' + o.readsOnly + '` only reads a running one: start StarNet (run `starnet`, or open the app), then try again' };
   if (o.noSpawn) return { mode: 'refuse', reason: 'no station reachable and --no-spawn was given' };
   return { mode: 'spawn' };
 }
