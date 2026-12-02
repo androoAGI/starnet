@@ -124,6 +124,7 @@ const { makeSpotifyStore } = require('./spotify/store.js');               // Spo
 const spotifyPkce = require('./spotify/pkce.js');                          // pure PKCE helpers (verifier/challenge/urls)
 const { makeSaveStore } = require('./savestore.js');
 const SaveWire = require('./save-wire.js');   // POST /api/save's named refusals: a 413 that says too large, a write failure with its errno
+const SavePack = require('./save-pack.js');     // a save over the cap: the station packs the rows its transcript holds (GH #207)
 const SaveMerge = require('./save-merge.js');   // a window another window saved past: its saves are merged three-way, never refused
 const GrowthFold = require('./growth-fold.js');   // a save that trails the rating ledger is folded forward, never refused (when the read is complete)
 const XpEngine = require('../frontend/app/xp.js');   // the pure growth engine the page folds ratings with — the same one, server-side
@@ -33803,6 +33804,17 @@ async function handleSaveAdopt(req, res) {
       base: windowBase ? 'window' : 'station', added: r.added.length, extended: r.extended.length, copied: r.copied.length, backup, ...(kept ? { kept } : {}) });
   } catch (e) { json(200, { ok: false, error: (e && e.message) || 'merge failed' }); }
 }
+/* GH #207: a save that came in over the station file's cap, with every inline row the station's transcript holds named by reference
+   (sidecar/save-pack.js: the page's own packing rule, over the turns POST /api/transcript/rows answers). Bounded in time: what it
+   packed before the deadline is valid on its own, and a save still over the cap is refused by name, as before. */
+const SAVE_PACK_MS = 6000;
+function packOverCapSave(body) {
+  const t0 = Date.now();
+  const out = SavePack.packSave(body, { deadlineAt: t0 + SAVE_PACK_MS, readBatch: asks => transcriptStore.rowsByIdsBatch(asks).map((one, i) => ({
+    turns: transcriptProjection(asks[i].streamId, one.rows).turns, missing: one.missing, retracted: one.retracted, forgotten: one.forgotten })) });
+  console.log('[save] an over-cap save: the station packed ' + out.packedRows + ' row(s) of ' + out.streams + ' session(s) its transcript holds in ' + (Date.now() - t0) + ' ms' + (out.complete ? '' : ' (stopped early)'));
+  return out;
+}
 // POST /api/save { agent?, ...envelope } — write through the localStorage save to durable disk. The body IS the
 // save envelope (with its schema/version/updatedAt); `agent` selects the record (defaults to 'agent'). The
 // store refuses a write whose updatedAt regressed, so a stale tab can't clobber a newer save (returns stale:true).
@@ -33812,8 +33824,20 @@ async function handleSaveWrite(req, res) {
   // Keep an explicit 16 MiB ceiling (roughly 9,000 at that density) rather than resetting a
   // valid 30-90 day save at the former 8 MiB limit. History is never compacted or discarded here.
   // Over the cap: a NAMED 413 (save-wire.js SAVE_BODY_MAX = this literal), never 'bad json' (gh#121, starnet-releases#4).
-  let body; try { body = JSON.parse(await readBody(req, 16 << 20)) || {}; } catch (e) { return (e && e.tooLarge) ? json(413, SaveWire.tooLargeReply()) : json(400, { error: 'bad json' }); }
+  // GH #207: a body over the cap is still READ (up to SAVE_READ_MAX) and the station packs the rows its own transcript holds; it is
+  // taken only when the packed save fits the cap (the station file never grows past it). Still over: the named 413, as before.
+  let text; try { text = await readBody(req, SaveWire.SAVE_READ_MAX); } catch (e) { return (e && e.tooLarge) ? json(413, SaveWire.tooLargeReply()) : json(400, { error: 'bad json' }); }
+  let body; try { body = JSON.parse(text) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'a save envelope object is required' });
+  let stationPacked = null;
+  if (Buffer.byteLength(text, 'utf8') > SaveWire.SAVE_BODY_MAX) {
+    text = null;   // (the whole request string is not held while the packed copy is built)
+    const packed = packOverCapSave(body);
+    const bytes = Buffer.byteLength(JSON.stringify(packed.doc), 'utf8');
+    if (bytes > SaveWire.SAVE_BODY_MAX) return json(413, SaveWire.tooLargeReply({ rows: packed.packedRows, bytes }));
+    body = packed.doc; stationPacked = { rows: packed.packedRows, sessions: packed.streams, bytes };
+  }
+  text = null;
   // the record key is the agent's OWN id — body.agent is the agent OBJECT ({id,name,...}), not a selector
   // string, so derive from body.agent.id (an explicit body.agentId wins if a future caller sends one).
   const agentId = String(body.agentId || (body.agent && body.agent.id) || 'agent');
@@ -33832,7 +33856,7 @@ async function handleSaveWrite(req, res) {
         try { seedSaveMemos(agentId, out.wrote); } catch (e) { failNote('save.merge.seed-memos', e); }
         if (agentId === 'agent') observeDeletedSessions(out.wrote);
       }
-      return json(out.status, out.body);
+      return json(out.status, stationPacked && out.body && out.body.ok === true ? Object.assign({}, out.body, { stationPacked }) : out.body);
     } catch (e) { const failed = SaveWire.writeFailureReply(e); return json(failed.status, failed.body); }
   }
   // Once a rating is acknowledged, a stale tab without that ledger watermark may not replace the durable
@@ -33861,7 +33885,10 @@ async function handleSaveWrite(req, res) {
     // moment the save that deletes it lands (qa/bugs/3e926b6a). Never turns a landed save into an error reply.
     if (result && result.ok === true && agentId === 'agent') observeDeletedSessions(body);
     // growthFolded: the station applied that many ratings the save lacked (the page catches its own view up)
-    json(200, growthFolded != null ? Object.assign({}, result, { growthFolded, ratingSyncAt: latestRatingAt }) : result);
+    // stationPacked: the save came in over the cap and the station packed rows its transcript holds to take it (the page then proves
+    // its own rows: cloudsave seals them, so its next save is small again)
+    const reply = growthFolded != null ? Object.assign({}, result, { growthFolded, ratingSyncAt: latestRatingAt }) : result;
+    json(200, stationPacked && result && result.ok === true ? Object.assign({}, reply, { stationPacked }) : reply);
   } catch (e) {
     // a failed station-file write carries its errno: the page names the disk only for ENOSPC / EPERM / EACCES (save-wire.js)
     const failed = SaveWire.writeFailureReply(e);

@@ -13,11 +13,18 @@
 // Measured long-haul boundary: 5,000 three-turn workstreams serialize to ~8.47 MiB. An explicit 16 MiB ceiling (roughly
 // 9,000 at that density) instead of resetting a valid 30-90 day save at the former 8 MiB limit.
 const SAVE_BODY_MAX = 16 << 20;
+// What POST /api/save READS (GH #207): a save over SAVE_BODY_MAX is still read, up to this, so the station can pack the rows its own
+// transcript holds (sidecar/save-pack.js) and write it when the packed save fits SAVE_BODY_MAX. The station FILE stays bounded by
+// SAVE_BODY_MAX; only the request may be larger. Past this the body is not read (a 413, as before).
+const SAVE_READ_MAX = 64 << 20;
 
 // the 413 a save body over SAVE_BODY_MAX gets (the route answers it; the body is not read past the cap)
-function tooLargeReply() {
-  return { ok: false, tooLarge: true, limitBytes: SAVE_BODY_MAX,
+// (packed: the station first packed what its transcript holds, and the save was still too large: { rows, bytes } says how far it got)
+function tooLargeReply(packed) {
+  const out = { ok: false, tooLarge: true, limitBytes: SAVE_BODY_MAX,
     error: 'this station save is larger than the 16 MiB the station file takes, so it was not saved' };
+  if (packed && typeof packed === 'object') out.stationPacked = { rows: Number(packed.rows) || 0, bytes: Number(packed.bytes) || 0 };
+  return out;
 }
 
 // ENOSPC: the disk holding the station file is full. EPERM/EACCES: the folder (or the file) refused the write.
@@ -34,4 +41,4 @@ function writeFailureReply(e) {
   return { status: 500, body: Object.assign({ ok: false, error: message, code }, disk ? { cause: disk } : {}) };
 }
 
-module.exports = { SAVE_BODY_MAX, tooLargeReply, writeFailureReply, DISK_CODES };
+module.exports = { SAVE_BODY_MAX, SAVE_READ_MAX, tooLargeReply, writeFailureReply, DISK_CODES };
