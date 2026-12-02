@@ -415,6 +415,12 @@ for (const c of T.catalog) {
   const V = SD.VIGNETTES, named = r => (r.hero || []).concat(r.fill || [], r.spare || [], (r.must && r.must.v) || []);
   const recipes = Object.keys(SD.RECIPES).map(id => [id, SD.RECIPES[id]]).concat(...Object.keys(SD.VARIANTS).map(id => SD.VARIANTS[id].map((v, i) => [id + ' variant ' + (i + 1), v])));
   for (const [id, r] of recipes) for (const g of named(r)) A.ok(V[g], id + ': names a group that exists (' + g + ')');
+  // (Andrew 12-02, his cross station: "bookshelfs that are distorted looking", "desks ... make no sense to fit on the wall". A piece
+  // painted side-on draws sheared in a room seen from the front, and a drafting desk is a desk, not a thing that lines a wall.)
+  const SIDE_ON = ['oak_bookcase', 'spice_shelf', 'solvent_cabinets', 'veg_bins'], NOT_WALL = ['drafting_bay'];
+  for (const id of Object.keys(V)) for (const [t] of V[id].p) A.ok(SIDE_ON.indexOf(t) < 0, id + ': stands no side-on piece (' + t + ')');
+  for (const [id, r] of recipes) { const b = r.back || {}, names = [].concat(...(b.sides || []), b.centre || [], b.motif || [], b.over || []).map(n => String(n).replace(/^[?@]+/, ''));
+    for (const t of names) A.ok(SIDE_ON.indexOf(t) < 0 && NOT_WALL.indexOf(t) < 0, id + ': lines its back wall with no desk or side-on piece (' + t + ')'); }
   for (const id of Object.keys(V)) {
     A.eq(V[id].id, id, id + ': carries its own name');
     for (const [t, x, y] of V[id].p) { const sp = Sprites.spec(t); A.ok(sp, id + ': ' + t + ' is a real piece'); if (sp && !sp.flat) A.ok(x >= 0 && y >= 0 && x + sp.w <= V[id].w && y + sp.h <= V[id].h, id + ': ' + t + ' stands inside its group'); }

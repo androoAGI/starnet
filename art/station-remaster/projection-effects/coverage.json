@@ -18,7 +18,7 @@
       "sha256": "f0fc82eceb252214514cab0e0f8a7cae98e2034c06a9b9d99d6df4c2efadcac2",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10559",
+        "frontend/app/propsprites.js:10571",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -36,7 +36,7 @@
       "sha256": "08a63725cd07518d2a361d9e9685338c53d8a6301049a71d7e846dfd16efff52",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10575",
+        "frontend/app/propsprites.js:10587",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -54,7 +54,7 @@
       "sha256": "6a8ce03fab3f30500646a190490f4f13d8a60666f809d1489d757abcd57106f5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10582",
+        "frontend/app/propsprites.js:10594",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -72,7 +72,7 @@
       "sha256": "fcb4942d0b6f95d1efcab6c94232474381e458032d14edb29d89aebc088e065c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10592",
+        "frontend/app/propsprites.js:10604",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -90,7 +90,7 @@
       "sha256": "7a6750513a004087da2f9a73bf61598c6222ecf031beb0c08a21f3b900d86a76",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10598",
+        "frontend/app/propsprites.js:10610",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -108,7 +108,7 @@
       "sha256": "0324da4693382cef5699f7cf406240e89f33e935aff15b60448c0f4fc07b99d8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10607",
+        "frontend/app/propsprites.js:10619",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -126,7 +126,7 @@
       "sha256": "a2d731f1a2d76ed98706d6d9097b0e2cad588fe0a0f712ed5a5fbe08d338c2bb",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10607",
+        "frontend/app/propsprites.js:10619",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -144,7 +144,7 @@
       "sha256": "b24d0e04f2e21a8631910ef8f3a8453c62a72720c4ca57e316352a633d93a08e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10607",
+        "frontend/app/propsprites.js:10619",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -162,7 +162,7 @@
       "sha256": "9fce4522d701e77c81a7feb8993c1b0901772958d2ffc05db1ec45792be17a8e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10632",
+        "frontend/app/propsprites.js:10644",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -180,7 +180,7 @@
       "sha256": "d3dbac6f8c95df5f3db87b8ba327c427a33d1953560315bfe4e40a2b0aaccfce",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10646",
+        "frontend/app/propsprites.js:10658",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -226,7 +226,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10661",
+        "frontend/app/propsprites.js:10673",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -249,7 +249,7 @@
       "sha256": "54ed31b46af45244c3421df9d0b948c2c392c935cda2c44af6462ce3c1010e1c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10669",
+        "frontend/app/propsprites.js:10681",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -267,7 +267,7 @@
       "sha256": "1f2ed30538c55eaaa1b76df0212c4588dacf26baf9c80f25f16fee2ce8103efe",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10676",
+        "frontend/app/propsprites.js:10688",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -285,7 +285,7 @@
       "sha256": "68fa45018c20c5a71a3ae8f3566ca7f52b2fe8ac4af913ed42f0e7608e4f304b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10681",
+        "frontend/app/propsprites.js:10693",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -303,7 +303,7 @@
       "sha256": "ab17bcf9ff336e27e299c2dda54b9c63e916a761328ceaa00b083c15c719d657",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1345",
+        "frontend/app/propsprites.js:1357",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -321,7 +321,7 @@
       "sha256": "8302a63ef00bc673e46c074dae162a48de9260ea323ee89fec943959053a8de1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1345",
+        "frontend/app/propsprites.js:1357",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -339,7 +339,7 @@
       "sha256": "aba5a15e71fff142c85a8350b1247593b1f0ce26a754d96ff5f15a071988de54",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1345",
+        "frontend/app/propsprites.js:1357",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -357,7 +357,7 @@
       "sha256": "6560272282713dd12238be0eb9924906a3f5f314c86802f8c7d2e0c528fad99f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1345",
+        "frontend/app/propsprites.js:1357",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -375,7 +375,7 @@
       "sha256": "604ba83c2a3291b537f511ff33e7c61eec1116b717a2f0cc3459efcaa72bf9c8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1443",
+        "frontend/app/propsprites.js:1455",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -393,7 +393,7 @@
       "sha256": "19891fd748e67a8ed889cdfde3cbca03c317178483a415a84daa7ba6af8f39e5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1443",
+        "frontend/app/propsprites.js:1455",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -411,7 +411,7 @@
       "sha256": "5912f0113b485d4c92e76edc428a652ba2be637c02674e3ee4a84167b9ff256e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1443",
+        "frontend/app/propsprites.js:1455",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -429,7 +429,7 @@
       "sha256": "75e098f51985cffc05a07d362626f5879e6d11faf3b8de626066293215058929",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1443",
+        "frontend/app/propsprites.js:1455",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -476,7 +476,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2414",
+        "frontend/app/propsprites.js:2426",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -556,7 +556,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:800",
+        "frontend/app/propsprites.js:812",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -608,7 +608,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1508",
+        "frontend/app/propsprites.js:1520",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -688,7 +688,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1266",
+        "frontend/app/propsprites.js:1278",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -767,7 +767,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7714",
+        "frontend/app/propsprites.js:7726",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -845,7 +845,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2878",
+        "frontend/app/propsprites.js:2890",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -896,7 +896,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3630",
+        "frontend/app/propsprites.js:3642",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -943,11 +943,13 @@
             158,
             130,
             229
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3458",
+        "frontend/app/propsprites.js:3470",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1052,7 +1054,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3501",
+        "frontend/app/propsprites.js:3513",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1157,7 +1159,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3422",
+        "frontend/app/propsprites.js:3434",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1262,7 +1264,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3543",
+        "frontend/app/propsprites.js:3555",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1340,7 +1342,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3587",
+        "frontend/app/propsprites.js:3599",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1418,7 +1420,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2959",
+        "frontend/app/propsprites.js:2971",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1510,7 +1512,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7684",
+        "frontend/app/propsprites.js:7696",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1562,7 +1564,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7415",
+        "frontend/app/propsprites.js:7427",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1641,7 +1643,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7565",
+        "frontend/app/propsprites.js:7577",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1688,11 +1690,13 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7630",
+        "frontend/app/propsprites.js:7642",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1744,7 +1748,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8544",
+        "frontend/app/propsprites.js:8556",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1767,7 +1771,7 @@
       "sha256": "dfd6210a38a37761b813147a0aa1cb9605fc224b240048ad19c97e8fde98b0d7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4092",
+        "frontend/app/propsprites.js:4104",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1785,7 +1789,7 @@
       "sha256": "c2a75370627461a72ce0c20427da75c85bd33a4710996c48180eb6b8362c5f9c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:3931",
+        "frontend/app/propsprites.js:3943",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1885,7 +1889,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1158",
+        "frontend/app/propsprites.js:1170",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1908,7 +1912,7 @@
       "sha256": "8dd277c093df622440d84c2a43073d0886f29210e297eb55a90828b21d42e2b7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4635",
+        "frontend/app/propsprites.js:4647",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -1950,7 +1954,9 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         },
         {
           "kind": "result",
@@ -1981,7 +1987,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:4608",
+        "frontend/app/propsprites.js:4620",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2088,7 +2094,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8123",
+        "frontend/app/propsprites.js:8135",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2247,7 +2253,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:6992",
+        "frontend/app/propsprites.js:7004",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2326,7 +2332,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3061",
+        "frontend/app/propsprites.js:3073",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2381,7 +2387,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9486",
+        "frontend/app/propsprites.js:9498",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2432,7 +2438,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3222",
+        "frontend/app/propsprites.js:3234",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2483,7 +2489,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3333",
+        "frontend/app/propsprites.js:3345",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2531,7 +2537,8 @@
             206,
             221
           ],
-          "idleOpacity": 0
+          "idleOpacity": 0,
+          "idleLight": 0
         },
         {
           "kind": "screen",
@@ -2559,7 +2566,8 @@
             206,
             221
           ],
-          "idleOpacity": 0
+          "idleOpacity": 0,
+          "idleLight": 0
         },
         {
           "kind": "screen",
@@ -2587,11 +2595,12 @@
             206,
             221
           ],
-          "idleOpacity": 0
+          "idleOpacity": 0,
+          "idleLight": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:11062",
+        "frontend/app/propsprites.js:11074",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2655,11 +2664,12 @@
             206,
             221
           ],
-          "idleOpacity": 0
+          "idleOpacity": 0,
+          "idleLight": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:11063",
+        "frontend/app/propsprites.js:11075",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2710,7 +2720,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:11064",
+        "frontend/app/propsprites.js:11076",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2733,7 +2743,7 @@
       "sha256": "911d1ba2e047c25ccbd52c112c337691c048fdbd868a629a592cff03c0f46651",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11065",
+        "frontend/app/propsprites.js:11077",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2780,7 +2790,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:696",
+        "frontend/app/propsprites.js:708",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2828,11 +2838,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:881",
+        "frontend/app/propsprites.js:893",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2940,7 +2951,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:959",
+        "frontend/app/propsprites.js:971",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -2999,7 +3010,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1028",
+        "frontend/app/propsprites.js:1040",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3022,7 +3033,7 @@
       "sha256": "6d3426755f8b2677f11f2dc9d0370a4e09c0f9bb9b7cbe2e70bb8107609e55cb",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1088",
+        "frontend/app/propsprites.js:1100",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3065,11 +3076,12 @@
             224,
             81
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:4032",
+        "frontend/app/propsprites.js:4044",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3117,7 +3129,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -3145,7 +3158,8 @@
             177,
             62
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -3173,11 +3187,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:4270",
+        "frontend/app/propsprites.js:4282",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3225,11 +3240,12 @@
             103,
             134
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:4354",
+        "frontend/app/propsprites.js:4366",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3252,7 +3268,7 @@
       "sha256": "6fe303ec73c92c37d0536e606c1beb5b58386e283f6b5ebff585f1dbb548add6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4452",
+        "frontend/app/propsprites.js:4464",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3299,7 +3315,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:6921",
+        "frontend/app/propsprites.js:6933",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3346,11 +3362,13 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7060",
+        "frontend/app/propsprites.js:7072",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3458,7 +3476,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7120",
+        "frontend/app/propsprites.js:7132",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3509,7 +3527,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8470",
+        "frontend/app/propsprites.js:8482",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3556,11 +3574,13 @@
             233,
             103,
             134
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8620",
+        "frontend/app/propsprites.js:8632",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3607,11 +3627,13 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2571",
+        "frontend/app/propsprites.js:2583",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3670,7 +3692,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2650",
+        "frontend/app/propsprites.js:2662",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3693,7 +3715,7 @@
       "sha256": "b333e5a51b9b501eaed5a0ebf8bce0bec111035e6aa5489aef3578583c781906",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:2726",
+        "frontend/app/propsprites.js:2738",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3735,11 +3757,13 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:4515",
+        "frontend/app/propsprites.js:4527",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3786,7 +3810,9 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         },
         {
           "kind": "result",
@@ -3817,7 +3843,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7203",
+        "frontend/app/propsprites.js:7215",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3869,7 +3895,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7260",
+        "frontend/app/propsprites.js:7272",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3920,7 +3946,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7324",
+        "frontend/app/propsprites.js:7336",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3943,7 +3969,7 @@
       "sha256": "6ad820ce2adeb21a10dd3dd6d5da83894b306f294b1ae9180600a2b4224485ea",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:7371",
+        "frontend/app/propsprites.js:7383",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -3989,7 +4015,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7788",
+        "frontend/app/propsprites.js:7800",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4048,7 +4074,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7839",
+        "frontend/app/propsprites.js:7851",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4099,7 +4125,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7910",
+        "frontend/app/propsprites.js:7922",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4173,11 +4199,13 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7985",
+        "frontend/app/propsprites.js:7997",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4336,7 +4364,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1211",
+        "frontend/app/propsprites.js:1223",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4359,7 +4387,7 @@
       "sha256": "ae75dd079239dda02ac680b40add65544e79e5de02147e207905fb805fb19495",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:2503",
+        "frontend/app/propsprites.js:2515",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4377,7 +4405,7 @@
       "sha256": "7782bddbfb84ac0878a98516698a13d231d554e6ee8330d00abacccdb7deacb3",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:3758",
+        "frontend/app/propsprites.js:3770",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4395,7 +4423,7 @@
       "sha256": "fb3e10ed65d6f5e5b0315349f8e43c39b31038240b09dfd3bfc782c452648320",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4199",
+        "frontend/app/propsprites.js:4211",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4413,7 +4441,7 @@
       "sha256": "3cecb553e23d27870d7db21936407bedd6c14986911b2be5aa40b8278f00649b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:8166",
+        "frontend/app/propsprites.js:8178",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4460,7 +4488,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8284",
+        "frontend/app/propsprites.js:8296",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4511,7 +4539,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8346",
+        "frontend/app/propsprites.js:8358",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4559,7 +4587,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -4587,7 +4616,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -4615,11 +4645,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2326",
+        "frontend/app/propsprites.js:2338",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4727,7 +4758,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:7494",
+        "frontend/app/propsprites.js:7506",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4775,7 +4806,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -4803,7 +4835,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -4831,11 +4864,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8065",
+        "frontend/app/propsprites.js:8077",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4886,7 +4920,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8226",
+        "frontend/app/propsprites.js:8238",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4937,7 +4971,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8702",
+        "frontend/app/propsprites.js:8714",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -4984,11 +5018,13 @@
             238,
             177,
             62
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8791",
+        "frontend/app/propsprites.js:8803",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5066,7 +5102,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8857",
+        "frontend/app/propsprites.js:8869",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5089,7 +5125,7 @@
       "sha256": "569055b8af4063a3f1c69a512919300d931a7459a91ca6072a887982dac08333",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:8926",
+        "frontend/app/propsprites.js:8938",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5136,7 +5172,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8998",
+        "frontend/app/propsprites.js:9010",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5184,11 +5220,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3802",
+        "frontend/app/propsprites.js:3814",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5239,7 +5276,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:3894",
+        "frontend/app/propsprites.js:3906",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5262,7 +5299,7 @@
       "sha256": "01c68e030bc796dc9575531e589f238d5ac1845717ab718bd32e55819d68f49c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4759",
+        "frontend/app/propsprites.js:4771",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5305,11 +5342,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:4911",
+        "frontend/app/propsprites.js:4923",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5332,7 +5370,7 @@
       "sha256": "c802cfc380ee9b173e0a1be75c17dd01471bd4cfed4071fab8369cae3ae0fd97",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4982",
+        "frontend/app/propsprites.js:4994",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5406,7 +5444,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:5149",
+        "frontend/app/propsprites.js:5161",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5485,7 +5523,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:5245",
+        "frontend/app/propsprites.js:5257",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5533,7 +5571,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "lamp",
@@ -5591,7 +5630,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:5323",
+        "frontend/app/propsprites.js:5335",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5614,7 +5653,7 @@
       "sha256": "f74a4246d439d09837daac1f23571cb65027a14987aae2bf4123a4a47c01d185",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5445",
+        "frontend/app/propsprites.js:5457",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5632,7 +5671,7 @@
       "sha256": "6fca3b889d28186dc4cc20bd7634628d3fa06cb4bfb1db226f5d68f8adab872d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9145",
+        "frontend/app/propsprites.js:9157",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5678,7 +5717,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9255",
+        "frontend/app/propsprites.js:9267",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5701,7 +5740,7 @@
       "sha256": "ee94e36598847f9ef394b0571f47bc8f1bfc9278dc242ea9d24bf925af38be8c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9340",
+        "frontend/app/propsprites.js:9352",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5747,7 +5786,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9432",
+        "frontend/app/propsprites.js:9444",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5803,7 +5842,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1588",
+        "frontend/app/propsprites.js:1600",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5826,7 +5865,7 @@
       "sha256": "cd139153fd94f1b9ecf64aabd7d90b492798d3e4d7df92ee78caa2f2398a8bdf",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1629",
+        "frontend/app/propsprites.js:1641",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5844,7 +5883,7 @@
       "sha256": "0d0acf0d0b733bf51df5f00aaf45148ee1a64a5d7e7c3742da99d7a0f2eb76ad",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5531",
+        "frontend/app/propsprites.js:5543",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5862,7 +5901,7 @@
       "sha256": "b8d1e86b67b547b92d9e5f9c8efa4496095ec89eee373468838317da4905a398",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5592",
+        "frontend/app/propsprites.js:5604",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5880,7 +5919,7 @@
       "sha256": "a01f54025662613c7d1e9adc0bb21d88a21700aa8e24288eb85d959a7cbcf6f8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5655",
+        "frontend/app/propsprites.js:5667",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5931,7 +5970,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:8413",
+        "frontend/app/propsprites.js:8425",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -5990,7 +6029,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9076",
+        "frontend/app/propsprites.js:9088",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6013,7 +6052,7 @@
       "sha256": "5d543cbbd15eb062099f71a914b1a0f5929473974c3b3e44d0a5ec6b589cca60",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9107",
+        "frontend/app/propsprites.js:9119",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6031,7 +6070,7 @@
       "sha256": "83b51f81da85db8ce4d0b35f2d0e1942734f087c77d1f85abe5cbc450b65e050",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:4877",
+        "frontend/app/propsprites.js:4889",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6049,7 +6088,7 @@
       "sha256": "865ff5517c06c037b6ead2e7a76ac9c990849a9738768b5acfacef261086e072",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5758",
+        "frontend/app/propsprites.js:5770",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6067,7 +6106,7 @@
       "sha256": "9d3914b87a9c4f416b428c09ce805ff1ac4c39cc16a29a998e91b99928f2d614",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5758",
+        "frontend/app/propsprites.js:5770",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6085,7 +6124,7 @@
       "sha256": "3e6c87bc7d18e82b013203664fd970fdc584101edfcaf29673af65f4c739c832",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5758",
+        "frontend/app/propsprites.js:5770",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6103,7 +6142,7 @@
       "sha256": "9ee819732cc08490975cc2335f1eb3379f5201d70589ca0b17d89dba0656bb6d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5758",
+        "frontend/app/propsprites.js:5770",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6121,7 +6160,7 @@
       "sha256": "521647f8007b07f0b3d8898ed4cadc371bb6a9a430a35f5261a529b65bc13616",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5961",
+        "frontend/app/propsprites.js:5973",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6139,7 +6178,7 @@
       "sha256": "3e57d6b5616290b256b8bd0f84eaffe5b3bd6dab13a15e3ccb939b4458738402",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6184",
+        "frontend/app/propsprites.js:6196",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6157,7 +6196,7 @@
       "sha256": "5f9f9f47e802e02ff697625dee3136f556793672113ea40c8c98a4ab1b9c559c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6184",
+        "frontend/app/propsprites.js:6196",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6175,7 +6214,7 @@
       "sha256": "50560a0302b315f5b20be73527289c8625140843996efeb54437cadc5c955a7d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6283",
+        "frontend/app/propsprites.js:6295",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6193,7 +6232,7 @@
       "sha256": "d654a7882d3576a721393d15156b6ec6c6f94e97ae72de9fce95d534a8476903",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6283",
+        "frontend/app/propsprites.js:6295",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6211,7 +6250,7 @@
       "sha256": "362375703cea48e3dfad67015b64767b39fbac4409e3756308ed269a1e8ce007",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6448",
+        "frontend/app/propsprites.js:6460",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6229,7 +6268,7 @@
       "sha256": "14c374b59da0f9dd71e6ee29611ea02e581c772d437ac0d92953c511b875fe85",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6448",
+        "frontend/app/propsprites.js:6460",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6247,7 +6286,7 @@
       "sha256": "ea691650d04e6f82593a82fc4c39fad0269b190e9bda46424b8020e0d377d625",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6853",
+        "frontend/app/propsprites.js:6865",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6265,7 +6304,7 @@
       "sha256": "357b75e172ae7e7fb8cf46c5e00bc276f2949c5c66aea010f9ad79c60a7d4cef",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6750",
+        "frontend/app/propsprites.js:6762",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6283,7 +6322,7 @@
       "sha256": "bb7afdb1978254c1bb059f83b3a5e5ed58f2affb87cc3b04e00563e5ee87aa92",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6750",
+        "frontend/app/propsprites.js:6762",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6301,7 +6340,7 @@
       "sha256": "3fc3d0d83a7203ca55b5f61abfc50cfecf03ce98d169997c5d28ecfe90fe5e71",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6750",
+        "frontend/app/propsprites.js:6762",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6319,7 +6358,7 @@
       "sha256": "aaed440b4f9e3eec27ab2a22315e57c517639dd67858be632631344157c97e11",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6516",
+        "frontend/app/propsprites.js:6528",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6337,7 +6376,7 @@
       "sha256": "83f592249092cb694cb0ec1abd000bc59e90df71f649f0172c37d34d55c9feb8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6516",
+        "frontend/app/propsprites.js:6528",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6355,7 +6394,7 @@
       "sha256": "78aa189e9907408bd7383110a8d4e2edf4a8874337baeb3ad0d6dfe34a218f5e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6516",
+        "frontend/app/propsprites.js:6528",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6373,7 +6412,7 @@
       "sha256": "9103e5f07187377da58478c180ced662a185f2c31a1e0ced5f63e36de6756abf",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6516",
+        "frontend/app/propsprites.js:6528",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6391,7 +6430,7 @@
       "sha256": "706927fb51caaf597e79fbd95d2ac872c118e7e08873b571ea00ed8ccc6590a3",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6637",
+        "frontend/app/propsprites.js:6649",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6409,7 +6448,7 @@
       "sha256": "0b15c34125f3cb6645828920eb133f6b5f3160870aba2b1c30c42fe9229ceb6f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6637",
+        "frontend/app/propsprites.js:6649",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6427,7 +6466,7 @@
       "sha256": "55696264d747b83de6248233388704f5465dd77aa268808a9a5bb5e87b3a4c69",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6637",
+        "frontend/app/propsprites.js:6649",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6445,7 +6484,7 @@
       "sha256": "97d288fe7d695a482dbce1fe8598a147ecb285fc5d548fc1a77f6c6a8d5609cd",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6637",
+        "frontend/app/propsprites.js:6649",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6463,7 +6502,7 @@
       "sha256": "2104dd6a98ecb975013c27cb2769d8ecf51c34d83515686f296b325f42bdb304",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5993",
+        "frontend/app/propsprites.js:6005",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6481,7 +6520,7 @@
       "sha256": "dfc0e872bfd9106d12ead90f28660e1dd71cc3020a3fb40e352573099fcdadea",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5993",
+        "frontend/app/propsprites.js:6005",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6499,7 +6538,7 @@
       "sha256": "eecab611ec1f48ede26e0acba7b47b55f982fdc756ad19bd8900dc15c6a34acb",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6033",
+        "frontend/app/propsprites.js:6045",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6517,7 +6556,7 @@
       "sha256": "f36d4e137d8f68318958a25c1beb45db28ceda5079abfb5976dc07d76fc1927f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:6033",
+        "frontend/app/propsprites.js:6045",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6589,7 +6628,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1670",
+        "frontend/app/propsprites.js:1682",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6637,7 +6676,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "screen",
@@ -6665,11 +6705,12 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1702",
+        "frontend/app/propsprites.js:1714",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6692,7 +6733,7 @@
       "sha256": "f949a26e4d9c8a4129656b401625e93369eb63c5ab88e95dc0aa1a460d8ae3fe",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1735",
+        "frontend/app/propsprites.js:1747",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6710,7 +6751,7 @@
       "sha256": "91e997a13856176ec829f99569b46bdbd45bbc4199c71922c4bb17f336f428c6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1769",
+        "frontend/app/propsprites.js:1781",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6728,7 +6769,7 @@
       "sha256": "4c82c40a0b12ec78455654e4b894345eb0ec64d4f8a7da6cba24e6ab1dd4b1c1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1801",
+        "frontend/app/propsprites.js:1813",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6746,7 +6787,7 @@
       "sha256": "ec8e6377e836116f7a9796a032ae98126568b7d9452ae0dfa7e5c347fa61547b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1842",
+        "frontend/app/propsprites.js:1854",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6792,7 +6833,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1875",
+        "frontend/app/propsprites.js:1887",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6863,7 +6904,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:1907",
+        "frontend/app/propsprites.js:1919",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6886,7 +6927,7 @@
       "sha256": "64f11bf3520ac9bf38f9ed8ac880de3cbd1a29a840c39f58b2c1c868b8f4b342",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1943",
+        "frontend/app/propsprites.js:1955",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6904,7 +6945,7 @@
       "sha256": "3c6a11b106d73cb925173f09a7959f373a51b5f2ebf8bfe2afe4d015794e9c4d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:1987",
+        "frontend/app/propsprites.js:1999",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6922,7 +6963,7 @@
       "sha256": "cc9bfb852adf47e8af6192de7b61f9c91ef731ec22aaac1d6708bc56fab40b2c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9561",
+        "frontend/app/propsprites.js:9573",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6940,7 +6981,7 @@
       "sha256": "4bd337b6527a80c7620aee89d2ba85f1655d4c3f13d8816b3f6607bbf6a56bdf",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9586",
+        "frontend/app/propsprites.js:9598",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -6990,7 +7031,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9605",
+        "frontend/app/propsprites.js:9617",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7041,7 +7082,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9630",
+        "frontend/app/propsprites.js:9642",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7064,7 +7105,7 @@
       "sha256": "e384c75cce8ce56139256a8f1ccd4f36b69599efa6879bfc00a6c180be0c622d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9651",
+        "frontend/app/propsprites.js:9663",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7082,7 +7123,7 @@
       "sha256": "e69a5da955ddfc32793411f3532f71d70a6fda6487efb3eacc63e54a170e29fc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9672",
+        "frontend/app/propsprites.js:9684",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7129,7 +7170,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9691",
+        "frontend/app/propsprites.js:9703",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7152,7 +7193,7 @@
       "sha256": "b58b1ec847aa770718dcc3fe387fd7764a343a3ef30398fbe67335fd9e510421",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9715",
+        "frontend/app/propsprites.js:9727",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7203,7 +7244,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10524",
+        "frontend/app/propsprites.js:10536",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7318,7 +7359,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:2023",
+        "frontend/app/propsprites.js:2035",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7341,7 +7382,7 @@
       "sha256": "e05a20907b7bf17b357a65c6d77ee74202608a852b41dfd8cbd3f119e7d890be",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:2162",
+        "frontend/app/propsprites.js:2174",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7359,7 +7400,7 @@
       "sha256": "3503eaa38f6b606bf82b15dedc3c894f6d1abc3b25a70e36514d46dba2949aa7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9754",
+        "frontend/app/propsprites.js:9766",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7377,7 +7418,7 @@
       "sha256": "d1413f0f35659effcc7d56c36a491732996b18c62653c2ac3cec2be279a65f2d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:9867",
+        "frontend/app/propsprites.js:9879",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7420,7 +7461,8 @@
             206,
             221
           ],
-          "idleOpacity": 0.88
+          "idleOpacity": 0,
+          "idleLight": 0.88
         },
         {
           "kind": "scan",
@@ -7447,11 +7489,13 @@
             78,
             206,
             221
-          ]
+          ],
+          "idleLight": 0.88,
+          "idleOpacity": 0
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10441",
+        "frontend/app/propsprites.js:10453",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7502,7 +7546,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9915",
+        "frontend/app/propsprites.js:9927",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7571,7 +7615,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:9968",
+        "frontend/app/propsprites.js:9980",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7594,7 +7638,7 @@
       "sha256": "7c5d3c5df92c09015b4be5e0ca40f983ab3364305cdc085e0444bd52fd9ef290",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10066",
+        "frontend/app/propsprites.js:10078",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7612,7 +7656,7 @@
       "sha256": "8056a91ccaf95812463c7bd1144fe28de6e962ae31262c7167f490a40ba04d33",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10128",
+        "frontend/app/propsprites.js:10140",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7658,7 +7702,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10130",
+        "frontend/app/propsprites.js:10142",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7709,7 +7753,7 @@
         }
       ],
       "evidence": [
-        "frontend/app/propsprites.js:10185",
+        "frontend/app/propsprites.js:10197",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7732,7 +7776,7 @@
       "sha256": "1e1de681322449c53cabf53a9f4203faae8370772e30ec55a634bc5ebe231e84",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10300",
+        "frontend/app/propsprites.js:10312",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7750,7 +7794,7 @@
       "sha256": "6fbcb30b5647c8337722cad4599c3f2fe647c727839f1e168e44f0a94f1020dc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10409",
+        "frontend/app/propsprites.js:10421",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7768,7 +7812,7 @@
       "sha256": "253310ae004a8a5d942cbdad8a98ec42d7ee788a5401dc9233c1d068275995e1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10187",
+        "frontend/app/propsprites.js:10199",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7786,7 +7830,7 @@
       "sha256": "c7a97d2106af6e1d2880d78fbaf46cb7ae76101a4f960caa95f9cc7b75cf0159",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10239",
+        "frontend/app/propsprites.js:10251",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7804,7 +7848,7 @@
       "sha256": "46e9d93e54e34178502a6dd81c55c51a1437542b51be690734ae409bcb3be28d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10241",
+        "frontend/app/propsprites.js:10253",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7822,7 +7866,7 @@
       "sha256": "ff8e5e79a32b921091e57bb1e26ef6ba2c0e0ed0c5e00e5c971fd837966a0c1e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10298",
+        "frontend/app/propsprites.js:10310",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7840,7 +7884,7 @@
       "sha256": "0f7e7d44ff021cb05b59f9079ffdc0b2fb0adc150c3e93a8c739101b5fcf24d1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5068",
+        "frontend/app/propsprites.js:5080",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7858,7 +7902,7 @@
       "sha256": "fd08e3155b6958eddf2279ec6d2abcf5903f69ec7237a805e742019c7c7f73f5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:5142",
+        "frontend/app/propsprites.js:5154",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7876,7 +7920,7 @@
       "sha256": "c8c335511311f76cf7cb6076fd80c5c5ad47d9aae2043bc29b96e379746f1b2d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10709",
+        "frontend/app/propsprites.js:10721",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7894,7 +7938,7 @@
       "sha256": "28c5ecc55b2e8137037dfb3cae6044d57d31f64a344000f930d8fffe9de1778d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10710",
+        "frontend/app/propsprites.js:10722",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7912,7 +7956,7 @@
       "sha256": "038e5ce4a3a41589b56017d7fd622f52a9dfc4323168222c19227bd4996c18b9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10711",
+        "frontend/app/propsprites.js:10723",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7930,7 +7974,7 @@
       "sha256": "f901abc8178dd1007bb4b7fa8101bc8bcc57301ae95fc1134e9e747c28b93780",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10712",
+        "frontend/app/propsprites.js:10724",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7948,7 +7992,7 @@
       "sha256": "9f1541ef40f277164558c876a9d525676bfee417f3a0a9dc2333b26721ee2748",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10713",
+        "frontend/app/propsprites.js:10725",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7966,7 +8010,7 @@
       "sha256": "40b10a566ab3f268255a3c93c60ceadf074f0d541a5465b641924f34ce0a897d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10714",
+        "frontend/app/propsprites.js:10726",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -7984,7 +8028,7 @@
       "sha256": "fd6967b5ecd0d057dc4157953e4914442cd5017a2ff026bd632e6248d18d9078",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10715",
+        "frontend/app/propsprites.js:10727",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8002,7 +8046,7 @@
       "sha256": "7218340e56944e6c97f8c7f32cdc782211ce7202d184bbe5461b25b322d2877e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10716",
+        "frontend/app/propsprites.js:10728",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8020,7 +8064,7 @@
       "sha256": "7f44c7388ecb707ade6ac8ec48e8560a7c5239bcad77ba9a371c2d29cafa54b5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10717",
+        "frontend/app/propsprites.js:10729",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8038,7 +8082,7 @@
       "sha256": "f59da55e62b6f1aa6a3d711d77677f70e768131663f4b13c8414273b69eebaf5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10718",
+        "frontend/app/propsprites.js:10730",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8056,7 +8100,7 @@
       "sha256": "a95a17e5ed3fa979622ae9a66d7b24be822a3941c8b19095a0c5e4bf1f0b216c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10719",
+        "frontend/app/propsprites.js:10731",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8074,7 +8118,7 @@
       "sha256": "71fb215e45397b74cbde22a48e32ae7981c1e15905ec265c0dcc80bff0a903d6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10720",
+        "frontend/app/propsprites.js:10732",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8092,7 +8136,7 @@
       "sha256": "49036ce1eac0fb148903aeeacd565f0de8d19e8dd8a4db8f8b372ee2ad303e1a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10721",
+        "frontend/app/propsprites.js:10733",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8110,7 +8154,7 @@
       "sha256": "a3cadff53b81becac41a74358bc38333f78f0ce3d475fdfc7e061993128cb1b5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10722",
+        "frontend/app/propsprites.js:10734",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8128,7 +8172,7 @@
       "sha256": "a69a0bd8cbb873c4f1a1aed6607c6c08108eb061b11068eecc06047075fc51ac",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10723",
+        "frontend/app/propsprites.js:10735",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8146,7 +8190,7 @@
       "sha256": "bdae463bf6ce9cc68c8ddee3c729e6bbe506f4aa4aaf45506ee5e5116c70ae7a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10724",
+        "frontend/app/propsprites.js:10736",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8164,7 +8208,7 @@
       "sha256": "87548a67f060e6f6a4412bfdf7c23587b0811ade1dea40e5834a1b9d7c0f4621",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10725",
+        "frontend/app/propsprites.js:10737",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8182,7 +8226,7 @@
       "sha256": "a2c22816f842bc6e429b88a66faba51d8804614ff83e79e009b5d56e727e3743",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10726",
+        "frontend/app/propsprites.js:10738",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8200,7 +8244,7 @@
       "sha256": "b567363e74dc4dcae82ed15d53db059dc03e683f312c422974a48a5883a4b850",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10727",
+        "frontend/app/propsprites.js:10739",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8218,7 +8262,7 @@
       "sha256": "cfbc7e9c376796ab52d9773db0e5361374e4bcc26668005719751966f23f4ad3",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10728",
+        "frontend/app/propsprites.js:10740",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8236,7 +8280,7 @@
       "sha256": "a48ce94f764be7aa293d14fcf0303413d21ff451d63735d55c2ae72eacfd7256",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10729",
+        "frontend/app/propsprites.js:10741",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8254,7 +8298,7 @@
       "sha256": "7d1ea3acb4e27abed475ce112e858f45e489b4136893a3a6058df1c3b33c62af",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10730",
+        "frontend/app/propsprites.js:10742",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8272,7 +8316,7 @@
       "sha256": "032539752ff90f6f39d07c8cabc517fa77f1479ab41f99ea2f4f3d003f5d8490",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10731",
+        "frontend/app/propsprites.js:10743",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8290,7 +8334,7 @@
       "sha256": "7175e8058c00c5ef752fa0c3e5476cf16bf82121ef660d23031090bc7b3f064a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10732",
+        "frontend/app/propsprites.js:10744",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8308,7 +8352,7 @@
       "sha256": "91523fb860e6e4f684a3cfe23c6dfe84bb2ab6b86dea3b255d8b8299e9e69810",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10733",
+        "frontend/app/propsprites.js:10745",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8326,7 +8370,7 @@
       "sha256": "07a3d14815eb78d6b69fa8e7e6a95d27d2065667e77a50d5dfa89136e0d716ad",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10734",
+        "frontend/app/propsprites.js:10746",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8344,7 +8388,7 @@
       "sha256": "3b78b03fc0096bd25429554c48869271f99db56cbef4d5693ee58e0c727d0b45",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10763",
+        "frontend/app/propsprites.js:10775",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8362,7 +8406,7 @@
       "sha256": "9a9eb94b11bb9b0fc33a5a4efc3a88cec933412ab79b9bd31fe87ff6b465a53d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10764",
+        "frontend/app/propsprites.js:10776",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8380,7 +8424,7 @@
       "sha256": "347e631cc302420bc9e3d126c9e609b67d1ddf46579b12e32935b386706a6c00",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10765",
+        "frontend/app/propsprites.js:10777",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8398,7 +8442,7 @@
       "sha256": "fd7b865f2265bd281fa1162021ae008d9291da9a316aeb4ca9bc830d179ef2a8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10766",
+        "frontend/app/propsprites.js:10778",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8416,7 +8460,7 @@
       "sha256": "15571d7537c7ce107078afb8c16379d9e74a24c6a193f1e46f3a55822703e8f1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10767",
+        "frontend/app/propsprites.js:10779",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8434,7 +8478,7 @@
       "sha256": "e2f51ce537b72beb0f9d45978885dd3fd95142fda345656beeafc8ab93a6a970",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10768",
+        "frontend/app/propsprites.js:10780",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8452,7 +8496,7 @@
       "sha256": "51a9eb5a68964ef236eba14e5b1b7b3fb63f10bbc642bffd15d18c28769a861f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10769",
+        "frontend/app/propsprites.js:10781",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8470,7 +8514,7 @@
       "sha256": "1b36f75c80cd7c00739b48892fa623275c5f6541a66aed4988f61708ad340703",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10770",
+        "frontend/app/propsprites.js:10782",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8488,7 +8532,7 @@
       "sha256": "696a9ddd94041a931825d7487ef5a046a150c08222eadede97df1562602e0c37",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10771",
+        "frontend/app/propsprites.js:10783",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8506,7 +8550,7 @@
       "sha256": "077af9c157db58f05e47cd5b0973aa66915e5af258ac96c9d6425921b8617351",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10772",
+        "frontend/app/propsprites.js:10784",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8524,7 +8568,7 @@
       "sha256": "d5cbdff00827a5754ed47d67beaa00bb02e175d9e586148b83a9709df5079466",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10774",
+        "frontend/app/propsprites.js:10786",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8542,7 +8586,7 @@
       "sha256": "55e02462402819b988658548fb4efa88684001bf40fdf02c51e349e453e6ca38",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10775",
+        "frontend/app/propsprites.js:10787",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8560,7 +8604,7 @@
       "sha256": "8b35c6db22d20e9adea2b232035c47cda0c2b460d2fbbddcbb6d830428519e59",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10776",
+        "frontend/app/propsprites.js:10788",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8578,7 +8622,7 @@
       "sha256": "39392ecff1d71528567b2adb29781f25cd8e64b1c82140e3c166f5e3a4239a33",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10777",
+        "frontend/app/propsprites.js:10789",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8596,7 +8640,7 @@
       "sha256": "246dc5c44867a3423b9b7cffede603518f752d2d8f2d3ec7d3a1934197eb6d4a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10778",
+        "frontend/app/propsprites.js:10790",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8614,7 +8658,7 @@
       "sha256": "195f23f0cabd0cb3afe2d3ea1cc0aa7a0de9e7936af0f83b3a22c74c86536144",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10779",
+        "frontend/app/propsprites.js:10791",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8632,7 +8676,7 @@
       "sha256": "eb528af870e7fad2f37be7d7685bf111a789456b849930581d014adcd31e6f85",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10780",
+        "frontend/app/propsprites.js:10792",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8650,7 +8694,7 @@
       "sha256": "66ba9f4e58fb651e019a986a4df25dd107912562d4c8422861565f3e826d20eb",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10781",
+        "frontend/app/propsprites.js:10793",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8668,7 +8712,7 @@
       "sha256": "ca7a9230d7fa9f41c70d9d7ce061182ac70921aadd78c3597a4b2893adbf7649",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10783",
+        "frontend/app/propsprites.js:10795",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8686,7 +8730,7 @@
       "sha256": "268ee4a79079e11ca0d8b7f3414027a8335d2c94ce7c38bbd03fcae65ee5bd8b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10784",
+        "frontend/app/propsprites.js:10796",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8704,7 +8748,7 @@
       "sha256": "7bdab24da2a4ce4493663602d01ffe1712b602e28f3b667162c508fa8be39f28",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10785",
+        "frontend/app/propsprites.js:10797",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8722,7 +8766,7 @@
       "sha256": "fb546ca938ea4100e32094be6f8c539c74e0ca0b4a8a19cd020948d9f19213c8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10786",
+        "frontend/app/propsprites.js:10798",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8740,7 +8784,7 @@
       "sha256": "10d479fdb1d46cae1e1dbf945371ff191c68ff6a808ffeafd359fb4ded1e5128",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10787",
+        "frontend/app/propsprites.js:10799",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8758,7 +8802,7 @@
       "sha256": "f034e2093e5e0eaa96b32d19ab1e3bf60eff890263de78cc29910fedec8ca158",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10788",
+        "frontend/app/propsprites.js:10800",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8776,7 +8820,7 @@
       "sha256": "d0a28dbb79a4560659bf0ae2658d99e8d7731f3db09d50aeab7034ba4b5284f7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10790",
+        "frontend/app/propsprites.js:10802",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8794,7 +8838,7 @@
       "sha256": "27e27f14c53f00efa6c6db9baf1804dccc91854f7f3b0a526d1e211b153bc465",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10791",
+        "frontend/app/propsprites.js:10803",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8812,7 +8856,7 @@
       "sha256": "0beb1edf0861179d373f87667b06246593e1d849a7f20cd4c5bef10745c36bee",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10792",
+        "frontend/app/propsprites.js:10804",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8830,7 +8874,7 @@
       "sha256": "8767f2e4c5152648f550ae64ec0bbe08ddf5222f851854059c6ecb6393cd0173",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10793",
+        "frontend/app/propsprites.js:10805",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8848,7 +8892,7 @@
       "sha256": "45112bbfb340dc02b00f3fe036709486734e63e86731e26b10663e98ddb2d180",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10794",
+        "frontend/app/propsprites.js:10806",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8866,7 +8910,7 @@
       "sha256": "0e740c4a6e5550510acfc8645a33929a7ec67fa9711fb7e3ae73c784413ca702",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10795",
+        "frontend/app/propsprites.js:10807",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8884,7 +8928,7 @@
       "sha256": "78d5e491ac95c330621091412dfb773a07e759ecc4c293aa6584bd55a48223ef",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10796",
+        "frontend/app/propsprites.js:10808",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8902,7 +8946,7 @@
       "sha256": "36d719ea205e0364716c554b2651ec29131838d5a27aef67a4214820ae4dac26",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10797",
+        "frontend/app/propsprites.js:10809",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8920,7 +8964,7 @@
       "sha256": "43ae892721ca4b285cb3b475acaa1e3235ddbe9fdec273146de60310772a9746",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10798",
+        "frontend/app/propsprites.js:10810",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8938,7 +8982,7 @@
       "sha256": "b5667cb692466275d11cad84fc97adde224a361d1bf66696e7e13240e8b13880",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10799",
+        "frontend/app/propsprites.js:10811",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8956,7 +9000,7 @@
       "sha256": "4c665c6813225334c0c2427960a1862558b47871154a1da704cabbadd49a4071",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10800",
+        "frontend/app/propsprites.js:10812",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8974,7 +9018,7 @@
       "sha256": "95019ed956ab37d35d5d43ffdc735d78a5389ed4e0c8f1f73317a36f852575db",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10801",
+        "frontend/app/propsprites.js:10813",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -8992,7 +9036,7 @@
       "sha256": "fd932d9e46905302030bdad2707c1d1c2b61787f7c136467fee0fd4665f1c44b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10802",
+        "frontend/app/propsprites.js:10814",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9010,7 +9054,7 @@
       "sha256": "1f9a1ec332851d712a2ed215d32ac0433633b84248a4cc44d3e10b40f7d4379b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10803",
+        "frontend/app/propsprites.js:10815",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9028,7 +9072,7 @@
       "sha256": "9254cdd31d7ec5c7e49db68551de823b570c75c81385aa19ae04e1c759231771",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10804",
+        "frontend/app/propsprites.js:10816",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9046,7 +9090,7 @@
       "sha256": "10c48f038a6fdc4519bd81317d201635ddfbf7d16c7e519e85c0c154e6f4effd",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10805",
+        "frontend/app/propsprites.js:10817",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9064,7 +9108,7 @@
       "sha256": "ce588e900812aae1e338ad2bbdacf816480ecfd9cbd92c06aeb392333ff8ce90",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10806",
+        "frontend/app/propsprites.js:10818",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9082,7 +9126,7 @@
       "sha256": "713cba5018d0aa896762eb2e96dc47bea68d1e2ed16f5a65cd150dcb3debe523",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10807",
+        "frontend/app/propsprites.js:10819",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9100,7 +9144,7 @@
       "sha256": "cf85b3e2f340964f674510b91e902342d374777c8afe4caf05b8e636e2c54c3f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10809",
+        "frontend/app/propsprites.js:10821",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9118,7 +9162,7 @@
       "sha256": "2650723c4ab61f6e88aaef0a3b0a6b7269bbe29723a597aba938de823035ef77",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10810",
+        "frontend/app/propsprites.js:10822",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9136,7 +9180,7 @@
       "sha256": "0275991bc14888315441114efa08a2f44c4e33af7fdaceb2907d85bc33cfcc76",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10811",
+        "frontend/app/propsprites.js:10823",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9154,7 +9198,7 @@
       "sha256": "ee751223975b6e2a89c7fac8a19f19035869cfa9a1ec3f37260da02b4670c2a2",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10812",
+        "frontend/app/propsprites.js:10824",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9172,7 +9216,7 @@
       "sha256": "d131618eccb9bbeba901058258a461325ed4a19317d97db89d18c7f21da76365",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10813",
+        "frontend/app/propsprites.js:10825",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9190,7 +9234,7 @@
       "sha256": "db85025ebf4e57fd9c95afb7db1d7959f2674b6fdd7915ad21319e4b2feca298",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10814",
+        "frontend/app/propsprites.js:10826",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9208,7 +9252,7 @@
       "sha256": "9e0fe88f704950fff7f7801acb98dbda7317d256c88ff73d9c2baba27494c7c5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10815",
+        "frontend/app/propsprites.js:10827",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9226,7 +9270,7 @@
       "sha256": "bd2e14513a51291d483b2b643ed64bf88fc249d73f3651c9a866b575c8caa565",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10816",
+        "frontend/app/propsprites.js:10828",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9244,7 +9288,7 @@
       "sha256": "3c43416647ba0cf25effd4480bc7dcebbb1e36ba1197231b2aa0b672c1bbc296",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10817",
+        "frontend/app/propsprites.js:10829",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9262,7 +9306,7 @@
       "sha256": "ea7dd049a05b935c7d060a05eebe61bfe881c37b32c7bf2c52b17898ffcfdd38",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10818",
+        "frontend/app/propsprites.js:10830",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9280,7 +9324,7 @@
       "sha256": "2f0c78f6cc70f807e0e98eacbb04298e7a9abe49bcfeaf8787c0c5e685fcf778",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10819",
+        "frontend/app/propsprites.js:10831",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9298,7 +9342,7 @@
       "sha256": "882a6de66291b47b5c9b48735d7221d79f0361702f8ca15873c6796a8827fd4b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10820",
+        "frontend/app/propsprites.js:10832",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9316,7 +9360,7 @@
       "sha256": "8b6585b16adc4914334741c219538f648158aa45cbf852060d6ba292b4fc9ccc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10821",
+        "frontend/app/propsprites.js:10833",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9334,7 +9378,7 @@
       "sha256": "ee36a129b83c8cfc89e8413eb550d0760a99a5a9c1358d7eadd2719e9efe5539",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10822",
+        "frontend/app/propsprites.js:10834",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9352,7 +9396,7 @@
       "sha256": "48fe1e680077eecd683bfae4d71bb6e5adbf6a78d3ff68c61e778e8110bd4f2d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10823",
+        "frontend/app/propsprites.js:10835",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9370,7 +9414,7 @@
       "sha256": "ee095f318511f084dd4eecf2956b25ae862a476e4ee6106734a12350f584fe65",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10824",
+        "frontend/app/propsprites.js:10836",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9388,7 +9432,7 @@
       "sha256": "c9b012efa03cddb19d80bdc44f8cf55f497875ba79b85a3ef004f94ef5c61143",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10825",
+        "frontend/app/propsprites.js:10837",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9406,7 +9450,7 @@
       "sha256": "532ee2ff0a25ab67beaca22001f80e220ed046942da355ee7d9984a5280ff791",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10826",
+        "frontend/app/propsprites.js:10838",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9424,7 +9468,7 @@
       "sha256": "fd12f88f5de82151929f0e9b81beb3f3d03aa1ed896b14e1a61d771d0b3b7f02",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10827",
+        "frontend/app/propsprites.js:10839",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9442,7 +9486,7 @@
       "sha256": "583744ed32c04cf98aadd5543c3aece0ae76a39eab5fe39d5b69dd6bb78113c1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10828",
+        "frontend/app/propsprites.js:10840",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9460,7 +9504,7 @@
       "sha256": "5b969d57d38539c6dc1806901df0de0d61de11cb0b0d17002d76e2e2a094d349",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10829",
+        "frontend/app/propsprites.js:10841",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9478,7 +9522,7 @@
       "sha256": "74ed53201dab57e18bd5756c3ec584a563857650ee8d501bd36eec545d2efed2",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10830",
+        "frontend/app/propsprites.js:10842",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9496,7 +9540,7 @@
       "sha256": "fe0856f71a11d96c4cd739710a58b6f38aa3b8e34f24546a074d271044b5579b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10831",
+        "frontend/app/propsprites.js:10843",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9514,7 +9558,7 @@
       "sha256": "a9cc6d793041c99da67bf488e8f287250ed68bd173637d9af540c2ac1609e803",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10832",
+        "frontend/app/propsprites.js:10844",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9532,7 +9576,7 @@
       "sha256": "4f746c2c323cd4f1b04e1c745343515f1e860aefd8609ac1b12bbc2a5de13426",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10833",
+        "frontend/app/propsprites.js:10845",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9550,7 +9594,7 @@
       "sha256": "7c2265af4427af5604fd1aa980e4ed115b9888c03eb64afa47bf967fedb4d67d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10834",
+        "frontend/app/propsprites.js:10846",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9568,7 +9612,7 @@
       "sha256": "3f7a9f601e1b968b095d7bc537e2e5c8a1826b6707ff27fb40ef6e2e820b4a87",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10835",
+        "frontend/app/propsprites.js:10847",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9586,7 +9630,7 @@
       "sha256": "cc58c752013e1c1bd26bf22d8367c53d2ba34959c1dab024adb6702ce109ca1d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10836",
+        "frontend/app/propsprites.js:10848",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9604,7 +9648,7 @@
       "sha256": "c1fde847ed3c16992a18ed9fbb83fe0f0aa753e3510de80d811b02fad393a6ed",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10837",
+        "frontend/app/propsprites.js:10849",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9622,7 +9666,7 @@
       "sha256": "eb096b6d1b8b10ca26adfd7d487c596c59e77f0f515ef730021ee905fcf1c3b6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10838",
+        "frontend/app/propsprites.js:10850",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9640,7 +9684,7 @@
       "sha256": "e35ed6cce8742986b92d618f3a25b76ace6414afb9574193b3f3fc82e0c929c4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10839",
+        "frontend/app/propsprites.js:10851",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9658,7 +9702,7 @@
       "sha256": "d4f835d0ac811f5997b06a279d172fb5536e9d2ffa84a491f5b90a470262e1af",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10840",
+        "frontend/app/propsprites.js:10852",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9676,7 +9720,7 @@
       "sha256": "336a5fa66ea21a8264b2253b243ed51f92bf0bc97a4758aa0a4ce7271368839d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10841",
+        "frontend/app/propsprites.js:10853",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9694,7 +9738,7 @@
       "sha256": "9833ed160c521b7cd4e0e0865677e008af54656d1f7e2cc9023c56515f2be8be",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10842",
+        "frontend/app/propsprites.js:10854",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9712,7 +9756,7 @@
       "sha256": "febdb45e456f122ad6339c02a52a1e8bb78f122b646272ad025566237a5218dd",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10843",
+        "frontend/app/propsprites.js:10855",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9730,7 +9774,7 @@
       "sha256": "c3ee69b5dc5c19be69e450c0ab9db0805052c9da58f4753bd618b8db7e0b8ba5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10844",
+        "frontend/app/propsprites.js:10856",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9748,7 +9792,7 @@
       "sha256": "abcaca2413479d4a17a4c2b13e58b9e296d8220ee51071e79ea8cf5308e463bb",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10845",
+        "frontend/app/propsprites.js:10857",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9766,7 +9810,7 @@
       "sha256": "db819f2565082afa0af11c0d77d902dc835b70f5d95b7c3e09e7d66314a8e9b4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10846",
+        "frontend/app/propsprites.js:10858",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9784,7 +9828,7 @@
       "sha256": "102dd415dbc2602f393e1fba95e87fd4d1c3f2c2c22345be00b039bb920336a9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10847",
+        "frontend/app/propsprites.js:10859",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9802,7 +9846,7 @@
       "sha256": "d1a15f2376454a4a1cfcaec1ed6676cb1e97284d3f08a303c128f8df1b7588e5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10848",
+        "frontend/app/propsprites.js:10860",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9820,7 +9864,7 @@
       "sha256": "d8361803f7cdedb122e2d9a570fd930ce99e737174372aa01ae5efb541440ada",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10849",
+        "frontend/app/propsprites.js:10861",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9838,7 +9882,7 @@
       "sha256": "d5391f026d022445a85c645c189768f24d9b391b282caba17b61fb27498ee2bc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10850",
+        "frontend/app/propsprites.js:10862",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9856,7 +9900,7 @@
       "sha256": "6aa7435f187967c0cf0cf8cafbb33618c616d586e073237e7797275a3996fc08",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10851",
+        "frontend/app/propsprites.js:10863",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9874,7 +9918,7 @@
       "sha256": "767c8bd835df6f8b446c03ac26b9fe26bc1de78acf97ebf3dc7d1d363ba26781",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10852",
+        "frontend/app/propsprites.js:10864",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9892,7 +9936,7 @@
       "sha256": "3166d02becd32e7ec4026821d8dd008d84fdaae077d874c527c634203a382fc5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10853",
+        "frontend/app/propsprites.js:10865",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9910,7 +9954,7 @@
       "sha256": "454a345c1b97723ac2397b43955b2aef71ab0e061d42e022a7280ba3efc9ffb7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10854",
+        "frontend/app/propsprites.js:10866",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9928,7 +9972,7 @@
       "sha256": "6e72cb344bb630fe545387f58ee7c77b5e118dd6193b3563f0120303f808accf",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10855",
+        "frontend/app/propsprites.js:10867",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9946,7 +9990,7 @@
       "sha256": "ac50c4f0d71e92421ebae903c2fb7dc36224bd16cb5b9a57bd87ad09d7bbbe4e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10856",
+        "frontend/app/propsprites.js:10868",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9964,7 +10008,7 @@
       "sha256": "18ee3ae4eb2d51bd38ac0bc0b3de0d329afcaefcfd1a88cf0b741816ed5798d7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10857",
+        "frontend/app/propsprites.js:10869",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -9982,7 +10026,7 @@
       "sha256": "0adc79388d9744865d4e950da1a94fb1a7e023aac315cf3337cde63b2e53962a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10858",
+        "frontend/app/propsprites.js:10870",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10000,7 +10044,7 @@
       "sha256": "43bb9315f8fdc2a01bf0786db00b97b520c1bb214199ae5a0b568322335f55d9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10859",
+        "frontend/app/propsprites.js:10871",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10018,7 +10062,7 @@
       "sha256": "9b0a16c1c980cfebb767ad075e51b0ebbb4df2fe51db4cc4de8a40e87bee8e33",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10860",
+        "frontend/app/propsprites.js:10872",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10036,7 +10080,7 @@
       "sha256": "c775676a6ebb3a1a10f3cf4583cc0df2b4b37d72b62f44c2234ac5c517e36dd5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10861",
+        "frontend/app/propsprites.js:10873",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10054,7 +10098,7 @@
       "sha256": "55c045cdf7fb6d08d7db992bf799dc8153b0ffc648e1d35559070295648fc7fe",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10862",
+        "frontend/app/propsprites.js:10874",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10072,7 +10116,7 @@
       "sha256": "c49749205f3e35937c5e0cd974d954d0049ff88a2db390920ebb089e772edede",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10863",
+        "frontend/app/propsprites.js:10875",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10090,7 +10134,7 @@
       "sha256": "6d2a499dda33d3c0ce24d2965469864809f800437ce8ef684de18a36cbb37cf7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10864",
+        "frontend/app/propsprites.js:10876",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10108,7 +10152,7 @@
       "sha256": "dc5eb86fcf9f7b27886c65d8133ca5339bf025100c44a10f522156a7e0cdd6a6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10865",
+        "frontend/app/propsprites.js:10877",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10126,7 +10170,7 @@
       "sha256": "d360f05df05271358e90768a48cf9e7aed6f1b89f7123663f44f9666f98441fe",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10866",
+        "frontend/app/propsprites.js:10878",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10144,7 +10188,7 @@
       "sha256": "613267eee1c3024e30fe80f032e335526212dbb58136204903e9957fae9dbcb4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10867",
+        "frontend/app/propsprites.js:10879",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10162,7 +10206,7 @@
       "sha256": "e52ede4463efe245cd1aa2cda4cf73c969c937f41c52f23d68673452a7f0bfb9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10868",
+        "frontend/app/propsprites.js:10880",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10180,7 +10224,7 @@
       "sha256": "6f953ad16fdb98cb1616713253bde81274e5785a05447b41097ccd664774aa3b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10869",
+        "frontend/app/propsprites.js:10881",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10198,7 +10242,7 @@
       "sha256": "72c61384d8bac3d2695f18991cd34594b26251e4518687531fdc88ee00daace4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10870",
+        "frontend/app/propsprites.js:10882",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10216,7 +10260,7 @@
       "sha256": "d1c63173537cbfc699264ef98aec2efc46e218ca5ba628b217fa1cf22e4cdac7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10871",
+        "frontend/app/propsprites.js:10883",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10234,7 +10278,7 @@
       "sha256": "7de3b4350d4e03152d4f04d6ac392f09bc7e180cbf5a59b585dc9ab5b128b828",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10872",
+        "frontend/app/propsprites.js:10884",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10252,7 +10296,7 @@
       "sha256": "56908b91909283ccdef663830dfb25c2391af38be5ca058b5dbf07712eab6039",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10874",
+        "frontend/app/propsprites.js:10886",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10270,7 +10314,7 @@
       "sha256": "c4f4891f8a4b51ebc5685efd96a3de9b7035268297ac072fe1b60caf85ad8c55",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10876",
+        "frontend/app/propsprites.js:10888",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10288,7 +10332,7 @@
       "sha256": "1a3e2f1369be994429da4f91cc3068f47d0037bfc374602ec5e04c1801c37bee",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10877",
+        "frontend/app/propsprites.js:10889",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10306,7 +10350,7 @@
       "sha256": "9e7b909789c96fe0bb2377ec77df432151bb8c157a82d6ed311904a7242b5155",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10878",
+        "frontend/app/propsprites.js:10890",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10324,7 +10368,7 @@
       "sha256": "18905aa7b8d2eb73df79275f5cf44b9646801c240d0ac253addd9a1b60647412",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10879",
+        "frontend/app/propsprites.js:10891",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10342,7 +10386,7 @@
       "sha256": "cb214d7ea8965efef4720da11fc34e3ead1bbafa3a07dde669452986630da88c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10880",
+        "frontend/app/propsprites.js:10892",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10360,7 +10404,7 @@
       "sha256": "9fa63841fead52ea403aeb3a5060b23697c386cec4be42af953b9b26cb1a6da7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10881",
+        "frontend/app/propsprites.js:10893",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10378,7 +10422,7 @@
       "sha256": "f2403c96917da30080b837d18dc4ac78a32c091f4390233a77c7e29a094bd1b9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10883",
+        "frontend/app/propsprites.js:10895",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10396,7 +10440,7 @@
       "sha256": "c823a3f074ad39280a40afaced2244a16bc58159d83bdc701784743cc626c4ba",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10885",
+        "frontend/app/propsprites.js:10897",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10414,7 +10458,7 @@
       "sha256": "be5989334f3c827bf7271f1b27fc052ffc5d6b38a9c6bfb5162344fd146df655",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10886",
+        "frontend/app/propsprites.js:10898",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10432,7 +10476,7 @@
       "sha256": "374891a7bf404c8f383e729cf04cc7477f4e3d6ba1b1d08db6b9a44c578c6a92",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10888",
+        "frontend/app/propsprites.js:10900",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10450,7 +10494,7 @@
       "sha256": "92fedcc040e6c4f7f01deba80b0a3206db8abda8de0c148f11f1d2901c051f3a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10889",
+        "frontend/app/propsprites.js:10901",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10468,7 +10512,7 @@
       "sha256": "918d052e2c21d4e07cfb93e2b546f8cd35306c1ffc7e0bdae9f2531e558a6e12",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10890",
+        "frontend/app/propsprites.js:10902",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10486,7 +10530,7 @@
       "sha256": "6711bff7d9fd2b5b084ebe8cd7e25c1216b8c04b010c3e86a372a3e4e74dda51",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10892",
+        "frontend/app/propsprites.js:10904",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10504,7 +10548,7 @@
       "sha256": "4b7812cb5ac02857764f717362ca4b04bbe9a82187ed09c9a97afe42c41583fa",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10893",
+        "frontend/app/propsprites.js:10905",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10522,7 +10566,7 @@
       "sha256": "100849c688a455e28ed8ce9e4c209f1af54b426cfb080caf96d7832bc3629c34",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10894",
+        "frontend/app/propsprites.js:10906",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10540,7 +10584,7 @@
       "sha256": "485daca61d59a4bb182b6e635e6a74ed8f7c10ba38c4130d89b82a60ad4c2968",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10895",
+        "frontend/app/propsprites.js:10907",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10558,7 +10602,7 @@
       "sha256": "371e73a56f1572c2046598d90c53700f218d3d9fa2fc13a8df70684f027fef7d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10896",
+        "frontend/app/propsprites.js:10908",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10576,7 +10620,7 @@
       "sha256": "0347dfc254b7483c0ab30ac0f7b94646fcf92ee272ca0d2000e14dcb7e265bb4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10897",
+        "frontend/app/propsprites.js:10909",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10594,7 +10638,7 @@
       "sha256": "a0f4e498b981d67f75206aeff6b65915182f9d2ebce0ae15c4fe55e2e07ead99",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10898",
+        "frontend/app/propsprites.js:10910",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10612,7 +10656,7 @@
       "sha256": "dfc18a8828a18df36e0ae4df2bb9523ac6896bfe74eff8d015278987d1885498",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10899",
+        "frontend/app/propsprites.js:10911",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10630,7 +10674,7 @@
       "sha256": "7bf181fb5f53d50d12421719eea74bd5c63aa1e9ec906ecb2d7b633c572829f5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10900",
+        "frontend/app/propsprites.js:10912",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10648,7 +10692,7 @@
       "sha256": "e6de4a6e09d406b5bb99d2a81dd6c05e3d71c95304ca4b234b5edf23cc07e55d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10901",
+        "frontend/app/propsprites.js:10913",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10666,7 +10710,7 @@
       "sha256": "fbc8edb07247526b432c08ad3b24723d37ca8c4f4f1f01835c98b5536e5f1e3a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10902",
+        "frontend/app/propsprites.js:10914",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10684,7 +10728,7 @@
       "sha256": "fc1c917da418c399bddc94faadc94bb72a47f372620b00dff5598a879a81ea08",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10903",
+        "frontend/app/propsprites.js:10915",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10702,7 +10746,7 @@
       "sha256": "5f043fbda6b671844017da44ec7d8e2cd9d1dfef3c88cb1506f8a052aa408358",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10904",
+        "frontend/app/propsprites.js:10916",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10720,7 +10764,7 @@
       "sha256": "9b0da80f928415f674fe1a418dc030019d09dca280a8dc96eceb449935746a7a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10905",
+        "frontend/app/propsprites.js:10917",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10738,7 +10782,7 @@
       "sha256": "051c5e44ec2d3fdbac8c3331c25906cf09d62dbd90a5a993200504e0a1096610",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10906",
+        "frontend/app/propsprites.js:10918",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10756,7 +10800,7 @@
       "sha256": "fc5df697db9344f07f85f7ac906e617f39c735333fd3535339409b27c876756e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10907",
+        "frontend/app/propsprites.js:10919",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10774,7 +10818,7 @@
       "sha256": "72b160a0b527caf4fb380954ccd410e52a4995965283ef722c592ccc2c614b38",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10908",
+        "frontend/app/propsprites.js:10920",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10792,7 +10836,7 @@
       "sha256": "06951ee5f7fa4b12c48ef6c544f6be3a72c0b51dffda8cbaf6c240fd255e39ec",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10909",
+        "frontend/app/propsprites.js:10921",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10810,7 +10854,7 @@
       "sha256": "c561dbbdf65ba82e79edca56ef250bc8d59a2ed89c89c830a64a939607e21fa1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10910",
+        "frontend/app/propsprites.js:10922",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10828,7 +10872,7 @@
       "sha256": "1b723a37bbc192e8ab3d684bd1a123da0efc05ab8e77bb8d8d966a1732e877fd",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10911",
+        "frontend/app/propsprites.js:10923",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10846,7 +10890,7 @@
       "sha256": "02eff5841fcb99b642500f0d9d058cfda5d7a50780a19cd1f1c853ba29e3bd8c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10912",
+        "frontend/app/propsprites.js:10924",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10864,7 +10908,7 @@
       "sha256": "c7239bd5edaf5053ff5f70c3e550987ba90c7ebf6f821adc491a2451b170a1f8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10913",
+        "frontend/app/propsprites.js:10925",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10882,7 +10926,7 @@
       "sha256": "982cc6e76f4518d08431216de8ea1c1b8c7b625dfd867f7b38459a5b7f0f50c3",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10914",
+        "frontend/app/propsprites.js:10926",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10900,7 +10944,7 @@
       "sha256": "de9f2fa94d2ad8e5427d7fbc9c757b02787accbfabe2a0d3e7472b8c0b5b2d38",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10915",
+        "frontend/app/propsprites.js:10927",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10918,7 +10962,7 @@
       "sha256": "824f58d35b89b4d8fc16c60b89c3ea0b3675c21087fec4dfc23977de96e654ea",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10916",
+        "frontend/app/propsprites.js:10928",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10936,7 +10980,7 @@
       "sha256": "d5800d91e67f9305c97034efef82cdd96e61aae24c713ef379aff62815af858d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10918",
+        "frontend/app/propsprites.js:10930",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10954,7 +10998,7 @@
       "sha256": "a28233293b61650b1194b0992cdacc79dce16894ed8388102e31898b2d27cc7c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10919",
+        "frontend/app/propsprites.js:10931",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10972,7 +11016,7 @@
       "sha256": "0a8344905cc2d2af8ded2e6e5ce2b474172fb11af6354cd7e857d3b4776ebd68",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10920",
+        "frontend/app/propsprites.js:10932",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -10990,7 +11034,7 @@
       "sha256": "6f9bb17fc55ea63dc1bc85e052e7b6bb47bba803af8869f9233a3fee16890db4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10921",
+        "frontend/app/propsprites.js:10933",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11008,7 +11052,7 @@
       "sha256": "44839add50237eb0112b54cf1000673e5a9df268ce94daaae484182e8bed6497",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10922",
+        "frontend/app/propsprites.js:10934",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11026,7 +11070,7 @@
       "sha256": "4000a0b159c7cd6711eb6b15251538bea82ff5e00b92e2cdab77764cd8ca462d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10923",
+        "frontend/app/propsprites.js:10935",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11044,7 +11088,7 @@
       "sha256": "efd808c8b40f4fe786cc63160451793620f1c68d0f70ae1f93ec702292163666",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10924",
+        "frontend/app/propsprites.js:10936",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11062,7 +11106,7 @@
       "sha256": "2c0c550b2dd7580bb66305fe5234a016c05cb0457549f344e9b3d2b02dcc907d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10925",
+        "frontend/app/propsprites.js:10937",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11080,7 +11124,7 @@
       "sha256": "be0cf7238504c50f66c92ce353a464f067387d18a82c33a803e249d9d6c11e15",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10926",
+        "frontend/app/propsprites.js:10938",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11098,7 +11142,7 @@
       "sha256": "4adcde13e03bccb1044c64b551dd5dbbe69a2a14d6d6e205e9c6957514859687",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10927",
+        "frontend/app/propsprites.js:10939",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11116,7 +11160,7 @@
       "sha256": "946d59a8b6edff06cbb9ba4bfa585b7ec9c794aabffb0b387931d5da01f39a4d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10928",
+        "frontend/app/propsprites.js:10940",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11134,7 +11178,7 @@
       "sha256": "80a758a2ed17031ea79c435b78bea0222a116f3d5556396d5a089cf5bb1f655a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10929",
+        "frontend/app/propsprites.js:10941",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11152,7 +11196,7 @@
       "sha256": "a887cab52fa125ed61beb72f5acf1bf7b5b8ea8fbdad68186c47edf7d334bcbd",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10930",
+        "frontend/app/propsprites.js:10942",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11170,7 +11214,7 @@
       "sha256": "aa0ac672a72f34872eb64bac78c67344d170ce914913b0ecb43f383edda008b4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10931",
+        "frontend/app/propsprites.js:10943",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11188,7 +11232,7 @@
       "sha256": "5dbac1b0bf9a8405d92f000cece45e401e26b7df0ca03644c045450c066db6f7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10932",
+        "frontend/app/propsprites.js:10944",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11206,7 +11250,7 @@
       "sha256": "8515804a866d54dd9e74714ae265fcefb9e0be5738d7037b01fc2a20df03cb34",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10933",
+        "frontend/app/propsprites.js:10945",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11224,7 +11268,7 @@
       "sha256": "425eeb68de0949732f1cb8969961689357abc40a12f0003dd65f68cbc73b78d8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10934",
+        "frontend/app/propsprites.js:10946",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11242,7 +11286,7 @@
       "sha256": "bb9b2635dba062fc8e8c433cd9faae2b211cb977b6afe0651e9990a6b67401b6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10935",
+        "frontend/app/propsprites.js:10947",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11260,7 +11304,7 @@
       "sha256": "8bbf3a0db6fb7b9991e73d8768760a1ca7df654b551b9eccf21fa99223cfe733",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10936",
+        "frontend/app/propsprites.js:10948",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11278,7 +11322,7 @@
       "sha256": "3f4956c655bc049a94ecfa8de24df551773b5ea70fa57fff836a3cd125c5ede0",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10937",
+        "frontend/app/propsprites.js:10949",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11296,7 +11340,7 @@
       "sha256": "4745be9f7fa9785c6d7485c73561ba2d9f84ffea6711eed113c55c40beefbf7f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10938",
+        "frontend/app/propsprites.js:10950",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11314,7 +11358,7 @@
       "sha256": "5da39487e57bd2ee713a8eb47437bdd8927ff22deda9ea0fe6318d0c270a1b5a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10939",
+        "frontend/app/propsprites.js:10951",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11332,7 +11376,7 @@
       "sha256": "c093c2944848ce19519fa21ecb84f1fcfce0f959a10a527577e6f3db652dd964",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10940",
+        "frontend/app/propsprites.js:10952",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11350,7 +11394,7 @@
       "sha256": "a344de17acee6be8499a13ad95fba169bd0e9530032d3df78c663610d87ab553",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10941",
+        "frontend/app/propsprites.js:10953",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11368,7 +11412,7 @@
       "sha256": "cd00594dcfd96f3e18aae4c0565f6529253a7e4c4000bbb9b097b819f5f16adf",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10942",
+        "frontend/app/propsprites.js:10954",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11386,7 +11430,7 @@
       "sha256": "d8a9161a775e47f97866a49bc6b310e04c1d338cd29db87238cbb174e233a737",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10943",
+        "frontend/app/propsprites.js:10955",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11404,7 +11448,7 @@
       "sha256": "3a0a4bcf609c12a0d2a7e5911238a436944a130623e736dd145f5e0e9ce88b98",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10944",
+        "frontend/app/propsprites.js:10956",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11422,7 +11466,7 @@
       "sha256": "9c6c6de00a066875a85c257be89d7f62a814d8a41545c67a5ca0a40ce4f33687",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10945",
+        "frontend/app/propsprites.js:10957",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11440,7 +11484,7 @@
       "sha256": "ce9b3e1e32c11064aa36e02862de539b3b78c9c9e32780dcaaa46badf666da91",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10946",
+        "frontend/app/propsprites.js:10958",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11458,7 +11502,7 @@
       "sha256": "83788be38a136058d84f58725e5606b87f310c7d594c1dad16c8c04d77bedada",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10947",
+        "frontend/app/propsprites.js:10959",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11476,7 +11520,7 @@
       "sha256": "d80a42b2c4ded509e53dc025a068e289eef427cb854a1e1a03635ed3d7cb5145",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10948",
+        "frontend/app/propsprites.js:10960",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11494,7 +11538,7 @@
       "sha256": "12c7c71b990698109edbc45d309996e90ceb19255106cb57ed3a2aaddaccaa92",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10949",
+        "frontend/app/propsprites.js:10961",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11512,7 +11556,7 @@
       "sha256": "69f6e5aa461c7389c4687cdddb92065b6f97c93c70fee6ed637ce3ef8787a0b5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10950",
+        "frontend/app/propsprites.js:10962",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11530,7 +11574,7 @@
       "sha256": "9d753f2a5d2edc1b803413acb03d07863898fa54fd565e5a26dc7f5fec7d9564",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10951",
+        "frontend/app/propsprites.js:10963",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11548,7 +11592,7 @@
       "sha256": "2714ad0fb7933a1ecaf6dd4b605ab8803d300af7108fe8cf4abe3ee0f4e3f9a1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10952",
+        "frontend/app/propsprites.js:10964",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11566,7 +11610,7 @@
       "sha256": "e91c7fbf0e24d43884346346fb671ff27405044f5a84ef4391c744d9d9fbae1c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10953",
+        "frontend/app/propsprites.js:10965",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11584,7 +11628,7 @@
       "sha256": "f491cb05d9983e2eabe7b57b4abb520150154cbb5d5b4c7d6ba17572444819b7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10954",
+        "frontend/app/propsprites.js:10966",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11602,7 +11646,7 @@
       "sha256": "91e84512f44725fdabbd737f7f5dd6b617a1e407c7e63786d822e13c7d9ed4a1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10955",
+        "frontend/app/propsprites.js:10967",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11620,7 +11664,7 @@
       "sha256": "2ee47aee1e54d25ffd92d5b754b4b88e238a77ebaa51eb6a3edae82179a7fc92",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10956",
+        "frontend/app/propsprites.js:10968",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11638,7 +11682,7 @@
       "sha256": "312e1d2a7a1bfe661706fe776b49e9800b3a78ef06f75e41838244365d025bb5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10957",
+        "frontend/app/propsprites.js:10969",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11656,7 +11700,7 @@
       "sha256": "4a537234d58421b23a8b8a9dcd6b37537662244659c22ca7994499f192689442",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10958",
+        "frontend/app/propsprites.js:10970",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11674,7 +11718,7 @@
       "sha256": "d65cd50c758bbb82638823e97bbe2a5dda398e158c3fd21bad98c3de87b8fb33",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10959",
+        "frontend/app/propsprites.js:10971",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11692,7 +11736,7 @@
       "sha256": "6a19999c2a168949bdb7fd3c44272cac25e8202120ed1983113a58d8171f9cc4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10960",
+        "frontend/app/propsprites.js:10972",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11710,7 +11754,7 @@
       "sha256": "62ebfcc6e7eee5fbcc25e22c330f70ec870a1310892e86d575d81bc3f6ece33a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10961",
+        "frontend/app/propsprites.js:10973",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11728,7 +11772,7 @@
       "sha256": "7a84f4470de2ef2424c17583fd0a4a0abd35a64b5df5016aaadb0eb57716e7c2",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10962",
+        "frontend/app/propsprites.js:10974",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11746,7 +11790,7 @@
       "sha256": "fceb6e9eecddb6eff57b941bcc9ca750122a214e4b3102cdb7b76569a5a05538",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10963",
+        "frontend/app/propsprites.js:10975",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11764,7 +11808,7 @@
       "sha256": "85324e5dd6042ad9cdd6f903cdc0c8719c71e1b0ae79518b6abc4b49554989b1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10964",
+        "frontend/app/propsprites.js:10976",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11782,7 +11826,7 @@
       "sha256": "04a64e4788d4bff1ad6b93940e301d7bf3f0e6ae861391dad3e5199ee1efbe50",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10965",
+        "frontend/app/propsprites.js:10977",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11800,7 +11844,7 @@
       "sha256": "1f82238ef0486aed7dad99edc271a23badf8ca2212dee3fd7f6ea52debb42c5e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10966",
+        "frontend/app/propsprites.js:10978",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11818,7 +11862,7 @@
       "sha256": "11b51c98079c76e76de8520350aa09fe65afe35c31a7cbc0ba9fb533c968d34f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10967",
+        "frontend/app/propsprites.js:10979",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11836,7 +11880,7 @@
       "sha256": "af650972f6c179d9d59fdd48fae49859b9d71dcd4977d9815bdfc0d41fbb91c6",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10968",
+        "frontend/app/propsprites.js:10980",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11854,7 +11898,7 @@
       "sha256": "78fbfb63a41bcf7b9ce42aa745f478da868df263ae18a9cc4dc35ae7265cc3b8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10969",
+        "frontend/app/propsprites.js:10981",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11872,7 +11916,7 @@
       "sha256": "06be1d1b0cf92bd4f0480487c58129b0ccfaae32fb918c6957293bc46e5e04af",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10970",
+        "frontend/app/propsprites.js:10982",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11890,7 +11934,7 @@
       "sha256": "2f62093d0aee73f5424c38f2c2c76e443ef4ee13031a0f74b71c8bcd38d82565",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10971",
+        "frontend/app/propsprites.js:10983",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11908,7 +11952,7 @@
       "sha256": "5ce004be036a9d0c7a45f6d474eba86f6539cbd5aa91b3629b70881b70f096d5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10972",
+        "frontend/app/propsprites.js:10984",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11926,7 +11970,7 @@
       "sha256": "b44ad1b714463f21925bd7158bce1a1555a6d563004665996b429617d1bb5388",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10973",
+        "frontend/app/propsprites.js:10985",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11944,7 +11988,7 @@
       "sha256": "789a77aa9fab187cd500f757bf8afa95d7f1f1c13f41d69b75c1652d5ce792b3",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10974",
+        "frontend/app/propsprites.js:10986",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11962,7 +12006,7 @@
       "sha256": "b02a7222c1ad52b365e54fde4e6ae9f1228f4d7e10c697a435b57d62e77ec046",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10975",
+        "frontend/app/propsprites.js:10987",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11980,7 +12024,7 @@
       "sha256": "380557303d31bca193ec6762411482c668fdd87167b07cf769fd0356c0b088f4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10976",
+        "frontend/app/propsprites.js:10988",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -11998,7 +12042,7 @@
       "sha256": "c2a763a5b234e1721e14356b8cdad90e31619a6e694f8c7b42c61fb39f86a153",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10977",
+        "frontend/app/propsprites.js:10989",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12016,7 +12060,7 @@
       "sha256": "0603ee97d286538180c8ba4aa358f9ebd23b7be111992a6959581897647c98b7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10978",
+        "frontend/app/propsprites.js:10990",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12034,7 +12078,7 @@
       "sha256": "a387ad2a3ce04883653016b03c0256cfb517f18fc4a7ffe3d6866330dbeae534",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10979",
+        "frontend/app/propsprites.js:10991",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12052,7 +12096,7 @@
       "sha256": "161759d268f8d5552d675117472884a72634cdf06033f76c8868a03698134560",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10980",
+        "frontend/app/propsprites.js:10992",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12070,7 +12114,7 @@
       "sha256": "0f9eed05294da88016751f8e6c6767a5157eddfcf74081b81418fbbf5eb7948d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10981",
+        "frontend/app/propsprites.js:10993",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12088,7 +12132,7 @@
       "sha256": "4add0c3ef2f42d2942d3d1526e3c4aeb035a6b79d1387267cfdc50af75a53120",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10982",
+        "frontend/app/propsprites.js:10994",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12106,7 +12150,7 @@
       "sha256": "d0f7645915bc3cdd96a9386f1bdb1a53893d0362ca46ed6a96ecba799f73a407",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10983",
+        "frontend/app/propsprites.js:10995",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12124,7 +12168,7 @@
       "sha256": "14531b92b1cda58356a676e2721543cc30fb5a46ecf9f3c6bcb964f5bb7eb62a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10984",
+        "frontend/app/propsprites.js:10996",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12142,7 +12186,7 @@
       "sha256": "ab07c6fd5ce5fcc70fd9da068cc1324ecb48b34ebda4aa1cbcf768fd1d09b9e7",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10985",
+        "frontend/app/propsprites.js:10997",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12160,7 +12204,7 @@
       "sha256": "a61ae7a8213e83a59e9ed2a79eb46ce003244e531009f18d2db8aa6052355020",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10986",
+        "frontend/app/propsprites.js:10998",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12178,7 +12222,7 @@
       "sha256": "00b0d3e7c0739d49bb95c999d984bbb1bfd016278de1de8ccaf2ab557a76adc1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10987",
+        "frontend/app/propsprites.js:10999",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12196,7 +12240,7 @@
       "sha256": "69bfe462511578fecbc4fa27125dbce4608541d0714d3d08add2ca2797d96484",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10988",
+        "frontend/app/propsprites.js:11000",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12214,7 +12258,7 @@
       "sha256": "c8d16eb5bd7ae4e17cee32be157223d19dd22645fbc6a50ca3d34653b3021bbc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10989",
+        "frontend/app/propsprites.js:11001",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12232,7 +12276,7 @@
       "sha256": "2078a495fc111c8033c3880d1dcd826879707d6f8dde5a772bd7338773bea027",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10990",
+        "frontend/app/propsprites.js:11002",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12250,7 +12294,7 @@
       "sha256": "1e0c4e429a5e9f1a2da9ec64a568109d6fe1a5b46b961c064d7c82f1ac4a1c92",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10991",
+        "frontend/app/propsprites.js:11003",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12268,7 +12312,7 @@
       "sha256": "d83fc7524e34acc8c82618b38cedbd58a9cd20e260c330ecc12e061b54e700dc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10992",
+        "frontend/app/propsprites.js:11004",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12286,7 +12330,7 @@
       "sha256": "f28f71dda78f60eb67f23b70f82faee1eef1f112c9730ed94b9b7b70d8df4303",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10993",
+        "frontend/app/propsprites.js:11005",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12304,7 +12348,7 @@
       "sha256": "277c171e47934a2f00b8dc57d50add91023f572250edf9b1fd37d177a9f6022a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10994",
+        "frontend/app/propsprites.js:11006",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12322,7 +12366,7 @@
       "sha256": "5886c4c60763a30df651ccf78db565516777309d8d28150920d0c4d7241ec6b9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10995",
+        "frontend/app/propsprites.js:11007",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12340,7 +12384,7 @@
       "sha256": "21834548e2dc0ca3c2555f049a3c2a8403053f7eff78c344b55c3ab00dcf88b0",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10996",
+        "frontend/app/propsprites.js:11008",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12358,7 +12402,7 @@
       "sha256": "60381bf05051110d39e4abf603b38f000fa9aca9e0e546e9ae29f061aae96659",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10997",
+        "frontend/app/propsprites.js:11009",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12376,7 +12420,7 @@
       "sha256": "9b35484fa104a28f441ec000b064656c34d66b062356f0980664729229b0c2e9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10998",
+        "frontend/app/propsprites.js:11010",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12394,7 +12438,7 @@
       "sha256": "4fcee2313e83f4a267dc80352f1faee254d24f9fc0b440e30b102a80a1c4575b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:10999",
+        "frontend/app/propsprites.js:11011",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12412,7 +12456,7 @@
       "sha256": "d8f751ba8d1d75492bc507c572133c20d05d9f967a0f1848cd906b5df94ffe95",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11000",
+        "frontend/app/propsprites.js:11012",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12430,7 +12474,7 @@
       "sha256": "78f14a02c65545c54c93c1f0e00ad31ca94fdfe36622e48ab204ad35c54282a1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11001",
+        "frontend/app/propsprites.js:11013",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12448,7 +12492,7 @@
       "sha256": "780aed1b89e9d28c01dff508e195909c2220724c04873aad038197c738152d14",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11002",
+        "frontend/app/propsprites.js:11014",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12466,7 +12510,7 @@
       "sha256": "0fd44e105e787efec6ab91de38be92aad3952eb04b6d1e73915948e8a6f10ee9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11003",
+        "frontend/app/propsprites.js:11015",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12484,7 +12528,7 @@
       "sha256": "4cbe30dc3d9b1db7abfd480881ed828609ed55a16b1a4d828243bae3f1ff59dd",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11004",
+        "frontend/app/propsprites.js:11016",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12502,7 +12546,7 @@
       "sha256": "dfb8048b96ace0311f512ef4f44b92195b804b38230545e8e8eabded32c39360",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11005",
+        "frontend/app/propsprites.js:11017",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12520,7 +12564,7 @@
       "sha256": "42e22ab95dedd15f0ccf6f83a4973a89c0c2f2933b12cec2eec836d437a07ab5",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11006",
+        "frontend/app/propsprites.js:11018",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12538,7 +12582,7 @@
       "sha256": "ea55a2aa49648caa98a7663105b0b57b0dc74b841853532f48d173bb972758b1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11007",
+        "frontend/app/propsprites.js:11019",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12556,7 +12600,7 @@
       "sha256": "a5f14ce6a68cb6bba1cccfe1ccb820c4f8f4589a4c5b7c1b49e90d8a71eabc48",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11008",
+        "frontend/app/propsprites.js:11020",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12574,7 +12618,7 @@
       "sha256": "04418ceca975ae89bcceb2fc086bc7c87f61d03769fe3722e2608fc0bd3c8d4e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11009",
+        "frontend/app/propsprites.js:11021",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12592,7 +12636,7 @@
       "sha256": "1399e6b7550cf35b05d52549af33f3c9843a15fa1e814366d4728d1a4e1c152d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11010",
+        "frontend/app/propsprites.js:11022",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12610,7 +12654,7 @@
       "sha256": "998bfb801b923b643b52592cbcb4ba8efe49389f692d3ecb1651f5a43c368d86",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11011",
+        "frontend/app/propsprites.js:11023",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12628,7 +12672,7 @@
       "sha256": "1057da5079b4e6a052fb9ac30fd71303d7a47d443d5e07ad7b9fe2d2fd017fe1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11012",
+        "frontend/app/propsprites.js:11024",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12646,7 +12690,7 @@
       "sha256": "22fa45030f52553f20e692a75432798b8528f86c4bed8cec461037f310c6fd84",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11013",
+        "frontend/app/propsprites.js:11025",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12664,7 +12708,7 @@
       "sha256": "c16687d29b427743a5364ffab31cedd81a3f549b56c991583e761d9f9150f413",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11015",
+        "frontend/app/propsprites.js:11027",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12682,7 +12726,7 @@
       "sha256": "2fe4204b02517ffc134f5ae56f3ef30870a2d163fd54a51ef2f07c6a848c196c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11016",
+        "frontend/app/propsprites.js:11028",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12700,7 +12744,7 @@
       "sha256": "1677fb7f4cf06e2ee407104e4f1e687d698b7a2660efc6d0554c1129822f42ca",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11017",
+        "frontend/app/propsprites.js:11029",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12718,7 +12762,7 @@
       "sha256": "73ede4b7793ef123d48733795bdc2e85b54c0e3ed95ea455e1760461f4265e43",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11018",
+        "frontend/app/propsprites.js:11030",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12736,7 +12780,7 @@
       "sha256": "355b5639f580c84c1467934e4d8fce34aca7d280f902f887d05b497ab353e7e9",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11019",
+        "frontend/app/propsprites.js:11031",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12754,7 +12798,7 @@
       "sha256": "d0805af905a63ab01a47f8bc75d778e979be126bc5625e4abb06a78b3e2401e0",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11020",
+        "frontend/app/propsprites.js:11032",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12772,7 +12816,7 @@
       "sha256": "0936bce0cf2471d82165e4aab130341dde68123a14ce423eb91d05e9af40ca3d",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11021",
+        "frontend/app/propsprites.js:11033",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12790,7 +12834,7 @@
       "sha256": "22537f23ae3cc2553a5b212296264b62c1ce6ac70970b676454b28a4cbce2591",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11022",
+        "frontend/app/propsprites.js:11034",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12808,7 +12852,7 @@
       "sha256": "ecc7f601863c3912dc344aec2a433bde4c08e0a51c14c63a1207713cba284c92",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11023",
+        "frontend/app/propsprites.js:11035",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12826,7 +12870,7 @@
       "sha256": "4eae86eb5c6098942d521c4b5151659f46a89dceaf0683e4b0e3b66e1fef4004",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11024",
+        "frontend/app/propsprites.js:11036",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12844,7 +12888,7 @@
       "sha256": "8d373656a6a25944304c19172061ed30bb21a2dcbb37736766b68b5453c7b25a",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11025",
+        "frontend/app/propsprites.js:11037",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12862,7 +12906,7 @@
       "sha256": "c2d093efbbdfd37b9adf30b54f0e73c9bc5db8abd4781b028862ea764c8dd51f",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11026",
+        "frontend/app/propsprites.js:11038",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12880,7 +12924,7 @@
       "sha256": "988bbff3bdec234a5af8fc73a112e4db93f21743c39515a4efa0ddd92de671cc",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11027",
+        "frontend/app/propsprites.js:11039",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12898,7 +12942,7 @@
       "sha256": "b1a8f3dd1a736be4d007b0d1ded00792b74bbbcad816dda033f5786cbb717452",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11028",
+        "frontend/app/propsprites.js:11040",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12916,7 +12960,7 @@
       "sha256": "37bd0da705b56c70d56da6c58b01b54250fec0400533787a8464c3a5bf454022",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11029",
+        "frontend/app/propsprites.js:11041",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12934,7 +12978,7 @@
       "sha256": "97dcbafcb01edd4c6607f5e99deb594cda9423c47e351666fc16e8cc2a57267c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11030",
+        "frontend/app/propsprites.js:11042",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12952,7 +12996,7 @@
       "sha256": "6bc01d7c116c70405c07f9a77f8638f77805175d74dc6ec9ee0f9ee8af653197",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11031",
+        "frontend/app/propsprites.js:11043",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12970,7 +13014,7 @@
       "sha256": "956e9958f18dbff765c4d8873b8d67d012cb344a09627e28ea5fe0fdae99ef7e",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11032",
+        "frontend/app/propsprites.js:11044",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -12988,7 +13032,7 @@
       "sha256": "888ccb29d3f5dbfbb45830d97cb95aab2e85e3bb909d8ad41cebd49fd5cf68db",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11033",
+        "frontend/app/propsprites.js:11045",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13006,7 +13050,7 @@
       "sha256": "9651b7df70aba8d353bffd96e714039e329c7157970caa9014c4885462e065c1",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11034",
+        "frontend/app/propsprites.js:11046",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13024,7 +13068,7 @@
       "sha256": "a8430a5bcacf9f8e04863f338a0cac0b38e899bb12b0455f7c7a9ed8280bf6d0",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11035",
+        "frontend/app/propsprites.js:11047",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13042,7 +13086,7 @@
       "sha256": "544e7bf20f53e7aed8ae871fc6b01f8776e15ee680b192f7069f49b456ac0a6b",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11036",
+        "frontend/app/propsprites.js:11048",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13060,7 +13104,7 @@
       "sha256": "3dc791405530e3e97554e6d77ad1f721c2ac9f42971c4fda51bd163b3616d4a4",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11037",
+        "frontend/app/propsprites.js:11049",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13078,7 +13122,7 @@
       "sha256": "992b00978c64202d66906a44dcffc29d3ec5e5ee352365e3899d653e34dfab53",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11038",
+        "frontend/app/propsprites.js:11050",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13096,7 +13140,7 @@
       "sha256": "980cabb1555f765ae767100b1fa8ee707dfaa243828ae9d13125ce9d5d4d7154",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11039",
+        "frontend/app/propsprites.js:11051",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13114,7 +13158,7 @@
       "sha256": "71a609a29da7767106e07623b2953dc3fc8526d5f6f55b189f7200b861571d4c",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11040",
+        "frontend/app/propsprites.js:11052",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13132,7 +13176,7 @@
       "sha256": "cf164509bef98618f924f2b924805331a0d6f384b8271cebf36cb960a48d4bf8",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11041",
+        "frontend/app/propsprites.js:11053",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],
@@ -13150,7 +13194,7 @@
       "sha256": "dc4c522a3e842aac7a0bc16f510a9ec802e07bdcf76a01f57272c34f4a348032",
       "regions": [],
       "evidence": [
-        "frontend/app/propsprites.js:11042",
+        "frontend/app/propsprites.js:11054",
         "frontend/app/propsprites.js:11296",
         "frontend/app/propremaster.js:285"
       ],

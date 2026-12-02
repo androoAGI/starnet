@@ -124,8 +124,9 @@
     q_col_mid: { w: 1, h: 2, p: [['crew_cot', 0, 0]] },
     lg_col_back: { w: 2, h: 2, p: [['guitar', 0, 0], ['record_shelf', 0, 1]] },
     lg_col_mid: { w: 2, h: 1, p: [['record_shelf', 0, 0]] },
-    lib_col_back: { w: 1, h: 2, p: [['oak_bookcase', 0, 0]] },
-    lib_col_mid: { w: 1, h: 2, p: [['oak_bookcase', 0, 0]] },
+    // (front-facing shelves only on a side wall: the oak bookcase was painted side-on and drew sheared, Andrew 12-02)
+    lib_col_back: { w: 1, h: 2, p: [['archive_shelf', 0, 0], ['card_catalog_tall', 0, 1]] },
+    lib_col_mid: { w: 1, h: 2, p: [['binder_shelf', 0, 0]] },
     cafe_col_back: { w: 3, h: 3, p: [['booth', 0, 0], ['loungetable', 0, 1], ['mug', 1, 1], ['booth', 0, 2, 2]] },
     cafe_col_mid: { w: 1, h: 2, p: [['tallplant', 0, 0], ['quarters_minifridge', 0, 1]] },
     work_col_back: { w: 2, h: 2, p: [['industrial_locker', 0, 0], ['monitor_stand', 0, 1]] },
@@ -163,7 +164,7 @@
     chem_core: { w: 6, h: 1, p: [['chem_island', 0, 0]] },
     analyst_ws: { pair: true, w: 6, h: 2, p: [['analyst_desk', 0, 0], ['desk', 3, 0]] },
     analyst_corner: { pair: true, w: 3, h: 2, p: [['analyst_desk', 0, 0]] },
-    solvent_col: { w: 1, h: 4, p: [['reagent_cart', 0, 0], ['solvent_cabinets', 0, 1]] },
+    solvent_col: { w: 1, h: 2, p: [['reagent_cart', 0, 0], ['reagent_cabinet', 0, 1]] },
     data_core_hero: { w: 8, h: 3, p: [['telemetry_console_w', 0, 0], ['data_core', 2, 0], ['telemetry_console_e', 6, 0]] },
     admin_ws: { pair: true, w: 5, h: 2, p: [['admin_desk', 0, 0], ['consoleL', 2, 0]] },
     admin_corner: { pair: true, w: 2, h: 2, p: [['admin_desk', 0, 0]] },
@@ -191,8 +192,9 @@
     // (round 17's galley and code lab, the two of six Andrew picked, 2026-11-30)
     range_core: { w: 8, h: 2, p: [['range_island', 0, 0]] },
     pass_corner: { pair: true, w: 5, h: 1, p: [['serving_pass', 0, 0], ['tray_rack', 4, 0]] },
-    spice_col: { w: 1, h: 4, p: [['spice_shelf', 0, 0]] },
-    veg_col: { w: 1, h: 2, p: [['veg_bins', 0, 0]] },
+    // (the spice shelf and veg bins were painted side-on and drew sheared: front-facing pieces stand in, Andrew 12-02)
+    spice_col: { w: 1, h: 2, p: [['tray_rack', 0, 0], ['quarters_minifridge', 0, 1]] },
+    veg_col: { w: 1, h: 2, p: [['tallplant', 0, 0], ['tray_rack', 0, 1]] },
     dev_pod: { w: 7, h: 4, p: [['standing_desk', 0, 0], ['divider_shelf', 3, 0], ['standing_desk', 4, 0], ['dev_desk', 0, 2], ['dev_desk', 4, 2], ['mesh_chair', 1, 3], ['mesh_chair', 5, 3]] },
     hw_ws: { pair: true, w: 5, h: 2, p: [['hwtest_desk', 0, 0], ['desk', 2, 0]] },
     hw_corner: { pair: true, w: 2, h: 2, p: [['hwtest_desk', 0, 0]] },
@@ -299,7 +301,7 @@
       { hero: ['cafe_round', 'cafe_four'], fill: ['booth_pair', 'cafe_round', 'plant_bed'] },
       { back: { centre: ['quarters_vending'], motif: ['coffee', 'plant', 'quarters_minifridge'], tight: true }, hero: ['card_table', 'cafe_round'], fill: ['booth_pair', 'coffee_point', 'glass_bench', 'plant_bed'] }],
     // (his painted design studio, newsroom and trading floor, 2026-11-30)
-    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], deck: { style: 'walnut', mat: 'plank' }, back: { sides: [['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'roll_stand'], ['plan_pigeonhole', '@pinboard_drawings', 'drafting_bay', 'paper_cutter']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['tech_desk', 'desk'], v: ['tech_corner', 'desk_nook'] }, fill: ['coffee_corner'],
+    desks: [{ words: ['design', 'studio', 'drafting', 'architecture', 'architect', 'creative', 'blueprint', 'blueprints'], deck: { style: 'walnut', mat: 'plank' }, back: { sides: [['plan_pigeonhole', '@pinboard_drawings', 'flat_file', 'roll_stand'], ['plan_pigeonhole', '@pinboard_drawings', 'flat_file', 'paper_cutter']], tight: true }, hero: ['layout_core', 'desk_row'], must: { needs: ['tech_desk', 'desk'], v: ['tech_corner', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['tech_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['maquette_col', 'desk_col_back'], mid: ['pigment_col', 'work_col_mid'] } } },
       // (his pick of round 17: the code lab, four dev desks round a shelf, architecture and build boards on the back wall)
       { words: ['code', 'coding', 'coder', 'coders', 'dev', 'devs', 'developer', 'developers', 'software', 'programming', 'programmers', 'hacker', 'hackers', 'devops'], deck: { style: 'teal', mat: 'tile' }, back: { sides: [['?dev_locker', '@arch_whiteboard', 'test_bench'], ['?dev_locker', '@build_board', 'build_bench']], tight: true }, hero: ['dev_pod', 'desk_pool'], must: { needs: ['hwtest_desk', 'desk'], v: ['hw_corner', 'desk_nook'] }, fill: ['coffee_corner'],
@@ -537,7 +539,7 @@
   [['pump_bench', 'valve_bench'], ['spanner_rack', 'valve_board'], ['stock_rack', 'sheet_rack'], ['inspect_bench', 'finish_bench'], ['duty_console_w', 'duty_console_e'],
     ['server_cab_w', 'server_cab_e'], ['telemetry_console_w', 'telemetry_console_e'], ['tech_desk', 'proof_desk'], ['mineral_bench', 'wetprep_bench'],
     ['crystal_cabinet', 'sample_fridge'], ['pharmacy_cabinet', 'linen_cabinet'], ['dressing_counter', 'tray_counter'], ['archive_desk', 'sorting_desk'],
-    ['situation_monitor', 'traffic_monitor'], ['reagent_cart', 'eyewash'], ['solvent_cabinets', 'chem_fridge'], ['spice_shelf', 'hydro_herb_rack'], ['server_closet', 'snack_bar'], ['dev_beanbag', 'olive_lounge_chair'], ['arch_whiteboard', 'build_board'], ['test_bench', 'build_bench']].forEach(([a, b]) => { PAIRS[a] = b; PAIRS[b] = a; });
+    ['situation_monitor', 'traffic_monitor'], ['reagent_cart', 'eyewash'], ['server_closet', 'snack_bar'], ['dev_beanbag', 'olive_lounge_chair'], ['arch_whiteboard', 'build_board'], ['test_bench', 'build_bench']].forEach(([a, b]) => { PAIRS[a] = b; PAIRS[b] = a; });
   /* COMPOSE a room. c: { R, S, doors, occ, belts, reserve, add, blocks, twinOf, recipe, seed }. add/blocks are the dresser's own, so
      every placing rule (a desk's seat row, a doorway's lane, what stands on what) holds exactly as it does for any other piece. */
   function compose(c) {
