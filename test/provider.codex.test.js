@@ -115,7 +115,7 @@ async function collect(provider, req) { const out = []; for await (const e of pr
     A.eq(captured.body.input[0], { role: 'user', content: [{ type: 'input_text', text: 'hi' }] }, 'user turn -> input_text part');
     A.eq(captured.body.tools[0], { type: 'function', name: 'fetch', description: 'd', strict: false, parameters: { type: 'object' } }, 'chat tool -> Responses function tool');
     A.eq(captured.body.tool_choice, 'auto', 'tool_choice auto when tools present');
-    A.eq(captured.body.reasoning, { effort: 'low', summary: 'auto' }, 'default reasoning effort is low');
+    A.eq(captured.body.reasoning, { effort: 'medium', summary: 'auto' }, 'default reasoning effort is medium (the Codex CLI\'s own; low before 2026-11-30)');
     A.eq(captured.body.include, ['reasoning.encrypted_content'], 'reasoning carry-over requested when thinking is on');
   }
 
@@ -390,7 +390,7 @@ async function collect(provider, req) { const out = []; for await (const e of pr
     const at = src.indexOf('async function runQuestRefreshCycle(');
     const quest = src.slice(at, src.indexOf('\n}\n', at));
     A.ok(at > 0 && /const auxModel = resolveAuxModel\(\);/.test(quest), 'quest refresh reads the aux model once');
-    const providerAt = quest.indexOf('provider = selectProvider'), pickAt = quest.search(/if \(usingCodex && !auxModel\) model = await codexLiveDefaultModel\(\(\) => provider\.listModels\(\), CODEX_DEFAULT_MODEL, \d+\);/);
+    const providerAt = quest.indexOf('provider = selectProvider'), pickAt = quest.search(/if \(usingCodex && !auxModel && !wireModel\) model = await codexLiveDefaultModel\(\(\) => provider\.listModels\(\), CODEX_DEFAULT_MODEL, \d+\);/);   // 2026-11-22: the Overseer's own Codex pin is a choice too (wireModel; the env level never counts as one)
     A.ok(providerAt > 0 && pickAt > providerAt && pickAt < quest.indexOf('const req = {'), 'a Codex quest refresh with no aux model asks its own provider\'s live list before the request');
   }
 

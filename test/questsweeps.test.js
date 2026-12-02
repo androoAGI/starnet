@@ -111,5 +111,33 @@ const fresh = () => makeQuestStore({ fs: memFs(), path, workspaces: '/ws', write
     A.eq(artifactQuestKeys(junk, 'hero'), [], 'artifactQuestKeys: junk never selected');
   }
 
+  // quest plan Phase 3 (2026-11-23): the key's path was the planner's guess — a file the run wrote under that NAME answers it
+  {
+    const { deliverableFor } = require('../sidecar/questsweeps.js');
+    const files = (...ps) => ps.map(p => ({ kind: 'file', path: p }));
+    A.eq(deliverableFor('plans/channel-plan.md', files('docs/Channel_Plan.md')), 'docs/Channel_Plan.md', 'deliverableFor: the same name, any folder, case or separator');
+    /* THE SAME NAME, NEVER A SIMILAR ONE (release hunt 2026-11-27): a file whose name only CONTAINS the key's words is a
+       different file. It used to complete the quest, so the log claimed a deliverable the harness never saw. */
+    A.eq(deliverableFor('out/pricing-sheet.xlsx', files('C:/w/pricing sheet v2.xlsx')), '', 'deliverableFor: extra words in the real name make it a different file');
+    A.eq(deliverableFor('q4-revenue-report.md', files('q3-revenue-report.md')), '', 'deliverableFor: last quarter\'s report never completes this quarter\'s');
+    A.eq(deliverableFor('pricing-page.md', files('pricing-page-competitor-notes.md')), '', 'deliverableFor: notes about the page are not the page');
+    A.eq(deliverableFor('q4-revenue-report.md', files('q3-revenue-report.md', 'reports/Q4_Revenue_Report.md')), 'reports/Q4_Revenue_Report.md', 'deliverableFor: of two files the run wrote, the same-named one answers, not the similar one listed first');
+    A.eq(deliverableFor('report.md', files('clients/acme/report.md')), 'clients/acme/report.md', 'deliverableFor: the same name in a deeper folder is the deliverable');
+    A.eq(deliverableFor('launch-email.md', files('drafts/launch-email.md')), 'drafts/launch-email.md', 'deliverableFor: the same name in another folder is the deliverable');
+    A.eq(deliverableFor('launch-email', files('drafts/Launch Email.md')), 'drafts/Launch Email.md', 'deliverableFor: a key that names no file type takes the same name of any type');
+    A.eq(deliverableFor('report.md', files('report.v2.md')), '', 'deliverableFor: a versioned name is a different file');
+    // letters and digits of every script are the name: "план-2026.md" and "отчёт-2026.md" must not both reduce to "2026"
+    A.eq(deliverableFor('план-2026.md', files('отчёт-2026.md')), '', 'deliverableFor: two different non-Latin names never match on their digits');
+    A.eq(deliverableFor('План 2026.md', files('docs/план_2026.md')), 'docs/план_2026.md', 'deliverableFor: the same non-Latin name matches across case and separator');
+    A.eq(deliverableFor('報告.md', files('out/報告.md')), 'out/報告.md', 'deliverableFor: a name with no Latin letters at all still matches itself');
+    A.eq(deliverableFor('plan.md', files('business-plan.md')), '', 'deliverableFor: one short word never claims a bigger name');
+    A.eq(deliverableFor('plan.md', files('notes/Plan.md')), 'notes/Plan.md', 'deliverableFor: a whole-stem match does');
+    A.eq(deliverableFor('out/launch-checklist.md', files('launch-checklist.txt')), '', 'deliverableFor: a different file type is not the deliverable');
+    A.eq(deliverableFor('out/launch-checklist.md', [{ kind: 'url', target: 'launch-checklist.md' }]), '', 'deliverableFor: only files count');
+    A.eq(deliverableFor('', files('a.md')), '', 'deliverableFor: an empty key matches nothing');
+    A.eq(deliverableFor('---.md', files('a.md', '___.md')), '', 'deliverableFor: a key with no letters or digits matches nothing');
+    A.ok(/deliverableFor\(_aq\.key, execution\.artifactList\(\)\)/.test(readSidecarSource()), 'the run-end sweep checks the run\'s own written files when the exact path is missing');
+  }
+
   A.report('questsweeps.test');
 })();

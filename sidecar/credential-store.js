@@ -108,6 +108,9 @@
                                       let go of without keeping the key (S3, below). Without it, a pure 64-bit FNV-1a
      store.key(provider, explicitKey)                          the key a run goes out on        (providerRuntimeKey)
      store.baseUrl(provider, explicit, runKey, callerKey, inRequest)  the endpoint for that key (providerRuntimeBaseUrl)
+     store.endpointOf(provider, explicit, runKey, callerKey, inRequest) -> { url, source, env }   that endpoint, the layer it
+                                                               came from (endpointSource's words) and, for 'environment',
+                                                               the variable read: what a failed check names (#190)
      store.resolve(provider, ctx) -> { key, keyPool, baseUrl, source, endpointSource, rank, complete, missing }   a run's whole
                                                                credential at once; ctx { explicitKey, explicitBaseUrl,
                                                                explicitPool, inRequest, channel }, none = the station's own
@@ -486,6 +489,12 @@
     /* ---- endpoints ---- */
     function baseUrl(provider, explicitBaseUrl, runKey, callerKey, inRequest) {
       return endpoint(normalize(provider), explicitBaseUrl, runKey, callerKey, inRequest).url;
+    }
+    // the same endpoint with where it came from, for a check that must NAME what it asked (#190): the layer, and for the
+    // environment's the variable that was read. A readout: the URL is the one baseUrl() returns, masked by the caller.
+    function endpointOf(provider, explicitBaseUrl, runKey, callerKey, inRequest) {
+      const id = normalize(provider), end = endpoint(id, explicitBaseUrl, runKey, callerKey, inRequest), profile = profileOf(id);
+      return { url: end.url, source: end.source, env: end.source === 'environment' ? String(envName(profile && profile.baseUrlEnv) || '') : '' };
     }
     // the endpoint and the layer it came from: 'explicit' | 'keychain' | 'page' | 'environment' | 'linked' | 'default' | 'none'
     function endpoint(id, explicitBaseUrl, runKey, callerKey, inRequest) {
@@ -1274,7 +1283,7 @@
     }
 
     return {
-      key, operatorKey, keyPool, pageRidesWith, baseUrl, resolve,
+      key, operatorKey, keyPool, pageRidesWith, baseUrl, endpointOf, resolve,
       keepsEndpoint, endpointNotHandedOver, keptEndpoints, loadKeptEndpoints, saveKeptEndpoints,
       push, putPage, presence, stationHeld, endpointIsForeign, alias, keychainValues, holds, fromStation, inFlight,
       secretValues, urlSecretParts, maskedUrl, admitRun, admittedFromStation, accepted, credentialAccepted, readinessAlternates, syncReadiness,

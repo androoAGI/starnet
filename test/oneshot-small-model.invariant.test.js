@@ -8,7 +8,8 @@
         older haiku, never another vendor's mini) — and the ledger rows and usage receipts name it.
      2. a small-model failure (an error, a refusal, malformed output) is retried ONCE on the run's own model, and both
         calls are recorded (ledger rows per model, receipts per call).
-     3. REFLECTION stays on the run model unless its own switch (STARNET_AUX_SMALL_REFLECTION=1) is on.
+     3. REFLECTION rides the small model by default too (model-quality audit 2026-11-30); its own switch
+        STARNET_AUX_SMALL_REFLECTION=0 keeps it on the run model.
      4. the claude-cli `haiku` alias is priced as the model it resolves to (claude-haiku-5-5 for CLI 2.1.319: its baked
         catalog maps haiku -> claude-haiku-5-5; the claude-api skill agrees), and a reply's usage names the model the CLI
         says served it.
@@ -175,7 +176,7 @@ async function cliAlias() {
 (async () => {
   await cliAlias();
 
-  // ---- 1 + 3. the passes ride the family's small model; reflection stays on the run model -------------------------------
+  // ---- 1 + 3. the passes ride the family's small model; reflection does too by default -------------------------------------
   {
     const mock = await startMock();
     const fixture = SidecarFixture.create({ prefix: 'sk-oneshot-a-', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base }, COMMON) });
@@ -197,7 +198,7 @@ async function cliAlias() {
         A.ok(ms.length >= 1 && ms.every(m => m === SMALL_MODEL), k + ' rode the family small model ' + SMALL_MODEL + ' (got ' + ms.join(', ') + ')');
       }
       const rm = models(calls, 'reflection');
-      A.ok(rm.length >= 1 && rm.every(m => m === RUN_MODEL), 'reflection stayed on the run model with its switch off (got ' + rm.join(', ') + ')');
+      A.ok(rm.length >= 1 && rm.every(m => m === SMALL_MODEL), 'reflection rode the small model with its switch unset (got ' + rm.join(', ') + ')');
       const tm = models(calls, 'title');
       A.ok(tm.length === 1 && tm[0] === SMALL_MODEL, 'the session-title run rode the small model, once (got ' + tm.join(', ') + ')');
       A.ok(textOf(tEv).indexOf('Staging Rollback Rebuild') >= 0, 'the title reply reached the page');
@@ -233,11 +234,11 @@ async function cliAlias() {
     } finally { await fixture.dispose(); try { mock.server.close(); } catch (_) {} }
   }
 
-  // ---- 2 + 3. a failed small call retries ONCE on the run model, both recorded; the reflection switch moves reflection --
+  // ---- 2 + 3. a failed small call retries ONCE on the run model, both recorded; the reflection switch's off keeps it ---------
   {
     const mock = await startMock();
     mock.state.failSmall = true;
-    const fixture = SidecarFixture.create({ prefix: 'sk-oneshot-b-', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base, STARNET_AUX_SMALL_REFLECTION: '1' }, COMMON) });
+    const fixture = SidecarFixture.create({ prefix: 'sk-oneshot-b-', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base, STARNET_AUX_SMALL_REFLECTION: '0' }, COMMON) });
     await fixture.start();
     try {
       await sleep(600);
@@ -250,7 +251,7 @@ async function cliAlias() {
       const calls = mock.state.calls;
       if (process.env.ONESHOTDEBUG) calls.forEach((c, i) => console.error('  B#' + i + ' ' + c.kind + ' ' + c.model + (c.failed ? ' FAILED:' + c.failed : '')));
       const rm = models(calls, 'reflection');
-      A.ok(rm.length >= 1 && rm.every(m => m === SMALL_MODEL), 'with STARNET_AUX_SMALL_REFLECTION=1 reflection rides the small model (got ' + rm.join(', ') + ')');
+      A.ok(rm.length >= 1 && rm.every(m => m === RUN_MODEL), 'with STARNET_AUX_SMALL_REFLECTION=0 reflection stays on the run model (got ' + rm.join(', ') + ')');
       // each failing pass: its small attempts each answered by exactly one run-model retry
       for (const [k, why] of [['study', 'error'], ['threadmine', 'refusal'], ['scout', 'malformed'], ['title', 'malformed']]) {
         const ms = models(calls, k);

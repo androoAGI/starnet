@@ -47,7 +47,8 @@ function stopSentence(reason, extra) {
       const cap = Number(x.subscriptionCapTokens) > 0 ? Number(x.subscriptionCapTokens).toLocaleString('en-US') + '-token' : 'token';
       // a sign-in plan (ChatGPT, Grok, Kimi, a Claude subscription) books $0 per call: its run is bounded in TOKENS (loop.js
       // maxSubscriptionTokens), not by the $ limits. Name the real knob, its row and its variable.
-      return 'it used the ' + cap + ' per-run ceiling StarNet puts on a sign-in plan (' + x.subscriptionModel + ') — ' + (x.unattended ? 'run it again' : 'say "continue" to keep going') + ', or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling) or with STARNET_MAX_SUBSCRIPTION_TOKENS';
+      // budgetProjected: it stopped BEFORE a call that would pass the ceiling (loop.js nextSubscriptionTokens), never "used" it
+      return (x.budgetProjected === true ? 'it stopped before its next call would pass the ' : 'it used the ') + cap + ' per-run ceiling StarNet puts on a sign-in plan (' + x.subscriptionModel + ') — ' + (x.unattended ? 'run it again' : 'say "continue" to keep going') + ', or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling) or with STARNET_MAX_SUBSCRIPTION_TOKENS';
     }
     return 'it hit a spending limit (SETTINGS › SPENDING LIMITS)';
   }

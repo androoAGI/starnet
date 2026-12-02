@@ -117,7 +117,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 /* SYSTEM register — command/client output (/help, /whoami, unknown-command, …). Dim, no lit chip, never a
    card: the station's own words, clearly NOT the agent's speech. A quiet "SYSTEM" tag on the first of a run;
    consecutive system lines group under it. Theme tokens only. */
-.cmsg.system { font-size: 13.5px; padding-left: 11px; border-left: 1px dashed var(--ph-faint); }
+.cmsg.system { font-size: 13.5px; padding-left: 11px; border-left: 1px solid var(--ph-faint); }
 .cmsg.system .who {
   display: block; margin: 6px 0 2px;   /* the tag heads its run of lines: inline it ran into the text ("SYSTEMYour queued…") */
   font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase;
@@ -128,7 +128,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 
 /* COLLAPSIBLE SYSTEM CARD — /history, /help: a dim header button that expands a body of rows (chat.js
    systemCard). Keeps verbose command output from flooding the transcript. */
-.cmsg.system.syscard { border-left: 1px dashed var(--ph-faint); padding-left: 0; }
+.cmsg.system.syscard { border-left: 1px solid var(--ph-faint); padding-left: 0; }
 .syscard-head {
   display: inline-flex; align-items: baseline; gap: 6px; width: 100%;
   font: inherit; font-size: 13px; text-align: left; cursor: pointer;
@@ -763,7 +763,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   display: flex; align-items: center; justify-content: center;
   padding: 20px; text-align: center; font-size: 22px;
   color: var(--ph-bright); background: var(--panel2);
-  border: 2px dashed var(--ph); border-radius: 5px;
+  border: 2px solid var(--ph); border-radius: 5px;
   box-shadow: inset 0 0 24px var(--ph-glow2);
 }
 #chat-panel > .chat-drop-hint[hidden] { display: none; }
@@ -924,7 +924,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .md-file::before { content: '▤ '; color: var(--ph-dim); text-decoration: none; display: inline-block; margin-right: 2px; }
 .md-file:hover { color: var(--ph-bright); text-decoration-color: var(--ph-bright); }
 .md-img { display: block; margin: 6px 0; }
-.md-img .md-img-alt { display: inline-block; padding: 3px 8px; font-size: 13px; color: var(--ph-dim); border: 1px dashed rgba(var(--ph-rgb), .3); border-radius: 6px; }
+.md-img .md-img-alt { display: inline-block; padding: 3px 8px; font-size: 13px; color: var(--ph-dim); border: 1px solid rgba(var(--ph-rgb), .3); border-radius: 6px; }
 .md-img.md-img-missing .md-img-alt { color: var(--warn, var(--gold)); }
 .md-img a.md-thumb { display: inline-block; line-height: 0; max-width: 100%; border: 1px solid rgba(var(--ph-rgb), .3); border-radius: 8px; overflow: hidden; cursor: zoom-in; }
 .md-img a.md-thumb img { display: block; max-width: min(100%, 420px); max-height: 300px; object-fit: contain; background: rgba(0, 0, 0, .2); }

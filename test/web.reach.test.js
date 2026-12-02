@@ -78,11 +78,12 @@ function stubFetch(routes) {
     A.ok(!out.ok && out.reason === 'http 403', 'a 403 even in the real browser is reported as such');
   }
 
+  // (fixture rows mention the query: an engine whose rows do not is passed over for the next one, and answers only when no engine does better — search.quality.test)
   // ---- D. search: bing is primary (live-probed: DDG's html endpoint CAPTCHAs even a real Chrome);
   //         a dry primary falls through to the duckduckgo JS app ----
   {
     const { r, calls } = reader((url) => /bing/.test(url)
-      ? { status: 200, results: [{ title: 'Hit', url: 'https://x.example/a', snippet: 's' }] }
+      ? { status: 200, results: [{ title: 'Some query hit', url: 'https://x.example/a', snippet: 's' }] }
       : { status: 200, results: [] });
     const out = await r.search('some query');
     A.eq(out.engine, 'bing', 'bing answers first');
@@ -90,7 +91,7 @@ function stubFetch(routes) {
     A.eq(calls.navigations.length, 1, 'and no second engine was burned');
     A.ok(/\+/.test(calls.navigations[0]) && !/%20/.test(calls.navigations[0]), 'the engine query uses +-encoding');
     const { r: r2, calls: c2 } = reader((url) => /duckduckgo/.test(url)
-      ? { status: 200, results: [{ title: 'B', url: 'https://y.example/b', snippet: '' }] }
+      ? { status: 200, results: [{ title: 'Another query B', url: 'https://y.example/b', snippet: '' }] }
       : { status: 200, results: [] });
     const out2 = await r2.search('another query');
     A.eq(out2.engine, 'duckduckgo', 'a dry bing falls through to the duckduckgo app');
@@ -161,7 +162,7 @@ function stubFetch(routes) {
   // ---- J. search: throttled scrape chain falls through to the reader BEFORE the paid fallback ----
   {
     const { r } = reader((url) => /duckduckgo/.test(url)
-      ? { status: 200, results: [{ title: 'Browser Hit', url: 'https://z.example/hit', snippet: 'via chrome' }] }
+      ? { status: 200, results: [{ title: 'Browser Hit', url: 'https://z.example/hit', snippet: 'some query, via chrome' }] }
       : { status: 200, results: [] });
     const w = makeWebTools({
       fetchImpl: stubFetch([

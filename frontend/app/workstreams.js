@@ -313,6 +313,9 @@
       // existed defaults to its lastActiveAt so an upgrade never floods the rail with false unreads.
       lastReadAt: opts.lastReadAt != null ? opts.lastReadAt : (opts.lastActiveAt || t)
     };
+    // THE QUEST THIS SESSION WAS OPENED FOR (the quest log's hand-off, stationui.js questOpenSession): a stored id, never a
+    // title match. Present only on a quest's own session, so every other record is saved exactly as before.
+    if (opts.questId) w.questId = clamp(opts.questId, 80);
     if (packed) setPacked(w, opts.history.slice());   // the saved history, verbatim: w.history above holds only its inline rows
     return w;
   }
@@ -425,7 +428,7 @@
     opts = opts || {};
     // create() always mints a 'todo' record, so make()'s lane-inference would read it as a task — pass an
     // EXPLICIT kind so a freshly-created stream is 'chat' UNLESS the caller is a board directive (kind:'task').
-    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot });   // summon binds a stream to its NEW agent
+    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
     if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat

@@ -48,6 +48,7 @@
   const FETCH_MAX_CHARS   = 6000;   // web_fetch truncation
   const net = require('node:net');
   const responseProvenance = require('../response-provenance.js');
+  const SearchQuality = require('./searchquality.js');   // a duckduckgo.com/y.js ad bounce is never a result (11-20)
   /* RAW-BODY CEILING, applied BEFORE anything parses the response.
      htmlToText is a chain of lazy `[\s\S]*?` replaces — quadratic in the input — and the clamp to
      FETCH_MAX_CHARS ran AFTER it. Measured on a page of repeated "<script>": 64KB -> 55ms, 256KB -> 880ms,
@@ -425,7 +426,7 @@
     while ((m = re.exec(html)) && out.length < 12) {
       const url = unwrapDDG(m[1]);
       const title = stripTags(m[2]);
-      if (!url || !title) continue;
+      if (!url || !title || SearchQuality.isSearchAd(url)) continue;
       // snippet lives just after the title link in a .result__snippet element
       const tail = html.slice(m.index, m.index + 2500);
       const sm = tail.match(/class="result__snippet"[^>]*>([\s\S]{0,1200}?)<\/a>/i) ||
@@ -443,7 +444,7 @@
     while ((m = re.exec(html)) && out.length < 12) {
       const url = unwrapDDG(m[1]);
       const title = stripTags(m[2]);
-      if (!url || !title) continue;
+      if (!url || !title || SearchQuality.isSearchAd(url)) continue;
       const tail = html.slice(m.index, m.index + 2500);
       const sm = tail.match(/class="result-snippet"[^>]*>([\s\S]{0,1200}?)<\/td>/i);
       out.push({ title, url, snippet: sm ? clamp(stripTags(sm[1]), SNIPPET_MAX_CHARS) : '' });
@@ -562,6 +563,8 @@
       });
     }
     const LATE = { late: true };
+    // said to the agent, outside the results fence, when the answering engine's rows did not clear the on-topic bar
+    const LOOSE_NOTE = 'these results may be only loosely related to the query. If they miss, reword it and search again';
     const serviceKeys = {
       resolve: (name, sfc) => (typeof deps.resolveServiceKey === 'function'
         ? deps.resolveServiceKey(name, sfc)
@@ -658,6 +661,9 @@
       // down, still starting, or too slow — only when the rung was actually reached (an engine that answered first
       // makes the browser irrelevant to this search).
       let browserNote = '';
+      // looseNote: the browser rung answered from an engine whose rows did not clear the on-topic bar (webreader's
+      // loose:true). The rows are returned all the same, never dropped for topic, and the agent is told what they are.
+      let looseNote = '';
       const laterRung = !!or;
       if (reader) {
         const down = readerDown();
@@ -673,6 +679,10 @@
             throw new Error(browserNote);
           }
           if (r && r.launchFailed) { browserNote = String(r.reason || 'web search\'s background browser could not start'); throw new Error(browserNote); }
+          /* An engine below the on-topic bar still answers (release hunt 2026-11-27). The reader used to hand back only
+             the rows that repeated the query's words, often none, and this rung then threw "off-topic", which the tool
+             reported as engine throttling: the agent waited on a typo'd or non-English query instead of rewording it. */
+          if (r && r.loose && r.results && r.results.length) looseNote = LOOSE_NOTE;
           return (r && r.results) || [];
         }]);
       }
@@ -688,7 +698,7 @@
         if (source !== 'browser') httpTried++;
         try {
           const results = await fn();
-          if (results && results.length) return { results: results.slice(0, (opts && opts.limit) || 8), source, browserNote };
+          if (results && results.length) return { results: results.slice(0, (opts && opts.limit) || 8), source, browserNote, looseNote };
           errors.push(source + ': 0 results');
         } catch (e) {
           if (parent && parent.aborted) throw e;
@@ -876,8 +886,8 @@
       schema: { type: 'object', required: ['query'], properties: { query: { type: 'string' } } },
       run: async (args, ctx) => {
         // visible tool activity is the loop's frozen agent.tool_call / agent.tool_result events
-        let results, source, browserNote = '';
-        try { ({ results, source, browserNote } = await webSearch(args.query, { signal: ctx && ctx.signal })); }
+        let results, source, browserNote = '', looseNote = '';
+        try { ({ results, source, browserNote, looseNote } = await webSearch(args.query, { signal: ctx && ctx.signal })); }
         catch (e) {
           // An exhausted keyless chain is the engines' weather, not a harness fault — answer it as
           // information (see softFetchAnswer's rationale above). webSearch itself still throws, so
@@ -912,7 +922,9 @@
           : 'No results.';
         // the station's own note, outside the fence: why this search did not use the station browser
         const note = browserNote ? 'Note: ' + browserNote + ', so this search used ' + source + '.\n' : '';
-        return { content: note + content, summary: results.length + ' result(s) via ' + source + (browserNote ? ' · ' + browserNote : '') };
+        // one honest line when the rows came from an engine below the on-topic bar: a miss is reworded, not trusted or waited out
+        const loose = looseNote && results.length ? 'Note: ' + looseNote + '.\n' : '';
+        return { content: note + loose + content, summary: results.length + ' result(s) via ' + source + (browserNote ? ' · ' + browserNote : '') };
       }
     };
 

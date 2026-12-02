@@ -725,6 +725,48 @@
       try { const got = await deps.handoffFiles(aid, artifacts, { projectRoot: workerRoot(aid, runId, handed) }); return Array.isArray(got) ? got.filter(f => f && f.abs) : []; }
       catch (e) { failNote('dispatch.handoff-files', e); return []; }
     }
+    /* THE HAND-ON (crew hand-off lane, 2026-11-30; GitHub #185, #189 B7). A worker dispatched in a LATER call than the one whose
+       worker saved a file was told the path and refused it ("path is inside another agent workspace"): only workers of ONE sequential
+       dispatch were handed each other's files. Each worker is now handed (a) the files its lead lists in `files` and (b) every
+       absolute path inside the station's agent workspaces that its prompt or context names. Each is proved with the LEAD's own read
+       guard (deps.handOnFiles: a lead hands on only what it may read itself) before anything starts; the worker's run then copies
+       them into its own workspace (handoff-delivery.js). A listed file that cannot be handed refuses THAT worker with why — it never
+       starts without its input (#189: "verify receipt and readability before starting the dependent task"); a path merely named in
+       the brief that cannot be handed is said on the row (handNote), never silently dropped. */
+    function namedWorkspacePaths(text) {
+      const root = String(deps.workspacesRoot || '');
+      if (!root) return [];
+      const s = String(text == null ? '' : text), win = /^[A-Za-z]:/.test(root);
+      const hay = win ? s.toLowerCase() : s, needle = win ? root.toLowerCase() : root;
+      const out = [];
+      for (let i = hay.indexOf(needle); i >= 0 && out.length < 32; i = hay.indexOf(needle, i + needle.length)) {
+        const m = /^[^\s"'`<>|*?\r\n]+/.exec(s.slice(i));
+        const p = m ? m[0].replace(/[.,;:!)\]}]+$/, '') : '';
+        if (p.length > needle.length + 1 && out.indexOf(p) < 0) out.push(p);
+      }
+      return out;
+    }
+    async function proveHandOn(jobs) {
+      if (typeof deps.handOnFiles !== 'function') return;
+      for (const job of jobs) {
+        if (!job || job.error) continue;
+        const listed = Array.isArray(job.files) ? job.files : [];
+        const named = namedWorkspacePaths(String(job.prompt || '') + '\n' + String(job.context || '')).filter(p => listed.indexOf(p) < 0);
+        if (!listed.length && !named.length) continue;
+        let a = { ok: [], refused: [] }, b = { ok: [], refused: [] };
+        try {
+          if (listed.length) a = await deps.handOnFiles(listed);
+          if (named.length) b = await deps.handOnFiles(named);
+        } catch (e) { failNote('dispatch.hand-on', e); a = { ok: [], refused: listed.map(p => ({ path: p, why: 'the station could not check it' })) }; }
+        if (a.refused && a.refused.length) {
+          job.error = 'NOT STARTED — this worker\'s files could not be handed to it: ' + a.refused.map(r => r.path + ' (' + r.why + ')').join('; ')
+            + '. Fix the path (use the exact artifacts[].local a worker row lists) and dispatch it again.';
+          continue;
+        }
+        job.handed = Array.from(new Set([].concat(a.ok || [], b.ok || []))).slice(0, 64);
+        if (b.refused && b.refused.length) job.handNote = 'named in the brief but NOT handed: ' + b.refused.map(r => r.path + ' (' + r.why + ')').join('; ');
+      }
+    }
     /* THE FAILED LINES (ops-1115 T5, bounded by T5s). One line per earlier worker that failed, was refused or was stopped: no text of
        its own and no read grant. A stopped worker is named STOPPED (a stop is never a failure); every other unusable row FAILED. A
        worker that saved files is not described as having handed on nothing: its line names them as UNFINISHED output, by the names
@@ -1101,7 +1143,7 @@
          chat" while dispatching. This is the description the model reads when it picks; it now says where a worker works and
          names the one call that seats crew in this chat (station.control group.add, deferred). Tightened elsewhere to pay
          for it (payload.budget: lead-with-crew tool bytes), nothing dropped. */
-      description: 'Delegate subtasks to your specialist crew, each worker in its own thread (never in this chat). Each runs its OWN real agent loop (web, files, memory) and returns its result for you to synthesize. To bring crew INTO this chat to work with the Commander, use station.control group.add instead (tool_search "group add"). Address workers by the agentId listed under YOUR TEAM. background:true starts watchable workers while you keep working. SESSIONS: a worker\'s `session` (the session\'s NAME, as the Commander says it) runs and files that subtask in that session; without it, its work is filed on this conversation\'s card. A name not on this station is REFUSED, not guessed, and that worker does not run. FILES: in a conversation scoped to a trusted project, a worker\'s RELATIVE paths (fs_write, image_generate, voice_generate) land in that project folder, where fs_read finds them by the same path; otherwise each worker saves into its OWN private workspace. After the dispatch you may fs_read EXACTLY the files a worker\'s row lists (artifacts[].abs); never guess another path. That list proves what each worker saved; the Commander sees those files as cards. ORDER: workers run one after another, each handed the earlier ones\' results and files; list a worker that needs another\'s output AFTER it; parallel:true only for independent subtasks. COMMANDS: in ASK mode a delegated worker cannot run shell commands (shell_exec / verify_run are withheld unless that worker has Full Access, WORKBENCH or not); run them here yourself, or have the worker return the exact commands. BUILDER: builder:true lends that worker your station.map/plan/build for this job; builds follow your approval setting.',
+      description: 'Delegate subtasks to your specialist crew, each worker in its own thread (never in this chat). Each runs its OWN real agent loop (web, files, memory) and returns its result for you to synthesize. To bring crew INTO this chat to work with the Commander, use station.control group.add instead (tool_search "group add"). Address workers by the agentId listed under YOUR TEAM. background:true starts watchable workers while you keep working. SESSIONS: a worker\'s `session` (the session\'s NAME, as the Commander says it) runs and files that subtask in that session; without it, its work is filed on this conversation\'s card. A name not on this station is REFUSED, not guessed, and that worker does not run. FILES: in a conversation scoped to a trusted project, a worker\'s RELATIVE paths (fs_write, image_generate, voice_generate) land in that project folder, where fs_read finds them by the same path; otherwise each worker saves into its OWN private workspace. Each file a worker saved is DELIVERED to you as artifacts[].local (yours, readable next turn); never guess a path. To hand one on, list it in that worker\'s files. That list proves what each worker saved; the Commander sees those files as cards. ORDER: workers run one after another, each handed the earlier ones\' results and files; list a worker that needs another\'s output AFTER it; parallel:true only for independent subtasks. COMMANDS: in ASK mode a delegated worker cannot run shell commands (shell_exec / verify_run are withheld unless that worker has Full Access, WORKBENCH or not); run them here yourself, or have the worker return the exact commands. BUILDER: builder:true lends that worker your station.map/plan/build for this job; builds follow your approval setting.',
       schema: {
         type: 'object', required: ['workers'], properties: {
           workers: {
@@ -1117,7 +1159,10 @@
                 // THE LENT BUILDER: this worker gets station.map / plan / build for this job (BUILDER_KIT above)
                 builder: { type: 'boolean' },
                 bounded: boundedParam(true),   // the one way to bound a worker (boundOf above)
-                onlyHost: onlyHostParam()      // the one way to scope a worker to a host (hostScopeOf above)
+                onlyHost: onlyHostParam(),     // the one way to scope a worker to a host (hostScopeOf above)
+                // THE HAND-ON (crew hand-off lane, GitHub #185/#189): exact files this worker needs, copied into its workspace before it starts
+                // (its words ride the tool description: "list it in its files" — the tool-schema byte budget, payload.budget)
+                files: { type: 'array', items: { type: 'string' } }
               }
             }
           },
@@ -1168,8 +1213,10 @@
           if (builder && !canLendBuilder(ctx)) return { agentId: aid, error: 'builder:true needs the station builder in YOUR run, and it is not granted here: dispatch this worker without builder, or do the floor change yourself' };
           const scope = hostScopeOf(w);
           if (scope.error) return { agentId: aid, error: scope.error };
-          return { agentId: aid, prompt: String((w && w.prompt) || ''), context: handoffContext(w && w.context), ident: crew.get(aid), session: session, resultSchema: contract.schema, builder, bounded: !!(w && w.bounded === true), onlyHost: scope.host };
+          return { agentId: aid, prompt: String((w && w.prompt) || ''), context: handoffContext(w && w.context), ident: crew.get(aid), session: session, resultSchema: contract.schema, builder, bounded: !!(w && w.bounded === true), onlyHost: scope.host,
+            files: Array.isArray(w && w.files) ? w.files.map(x => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, 64) : [] };
         });
+        await proveHandOn(jobs);
         markBatchQuality(jobs);
         // WHERE before WHO does the work: an unresolvable session marks its job failed here, so that worker is
         // never started in the wrong place (see resolveSessions). One bridge round-trip for the whole dispatch.
@@ -1221,6 +1268,8 @@
               } else await deliverToSession(job, row);
             }
             if (job.threadNote) row.sessionNote = job.threadNote;
+            if (job.handed && job.handed.length) row.handedIn = job.handed.slice();
+            if (job.handNote) row.handNote = job.handNote;
             return row;
           };
           const allottedWallMs = (typeof o2.wallMs === 'number' && isFinite(o2.wallMs) && o2.wallMs > 0) ? o2.wallMs : 0;
@@ -1268,7 +1317,8 @@
               ...projectOptions(job.sessionContext || ctx), ...conn, ...watched.options,
               // THE HAND-OFF: what the earlier workers read, this one inherits; the files they saved, it may read
               ...(handoff && handoff.taint ? { initialTaint: conn.initialTaint || handoff.taint } : {}),
-              ...(handoff && handoff.reads && handoff.reads.length ? { handoffReads: handoff.reads.slice() } : {}),
+              ...((handoff && handoff.reads && handoff.reads.length) || (job.handed && job.handed.length)
+                ? { handoffReads: Array.from(new Set([].concat(job.handed || [], (handoff && handoff.reads) || []))).slice(0, 64) } : {}),
               key: wire.key, provider: wire.provider, baseUrl: wire.baseUrl, wireSource: wire.wireSource,
               // Class Loadouts S1: the WORKER runs at its OWN class-applied reasoning effort (roster record), not the
               // lead's — a dispatched specialist honors its loadout. Falls back to the lead's effort when unset.
@@ -1400,7 +1450,18 @@
               if (a) a.abs = f.abs;
             }
             if (files.length && typeof deps.grantReads === 'function') {
-              try { deps.grantReads(files.map(f => f.abs)); } catch (e) { failNote('dispatch.grant-reads', e); }
+              // the lead's own copy of each file (handoff-delivery.js): readable next turn, uploadable, sendable — named on the row
+              try {
+                const got = await deps.grantReads(files.map(f => f.abs));
+                for (const d of ((got && got.delivered) || [])) {
+                  const a = row.artifacts.find(x => x && x.abs === d.source);
+                  if (a) a.local = d.local;
+                }
+                for (const sk of ((got && got.skipped) || [])) {
+                  const a = row.artifacts.find(x => x && x.abs === sk.source);
+                  if (a) a.notDelivered = sk.why;
+                }
+              } catch (e) { failNote('dispatch.grant-reads', e); }
             }
           }
           return finish(row, true);

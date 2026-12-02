@@ -149,7 +149,8 @@ function runSubscription(maxSubscriptionTokens, perTurn, maxIters) {
     A.eq(r.code, 200, 'POST maxSubscriptionTokens 1,000,000 → 200');
     A.eq(nextRunLimits(ctx).maxSubscriptionTokens, 1000000, 'the next run gets the new sign-in ceiling — no restart');
     const sub = await runSubscription(nextRunLimits(ctx).maxSubscriptionTokens, 400000, 10);
-    A.eq([sub.reason, sub.turns, sub.subscriptionCapTokens], ['budget', 3, 1000000], 'it stops at 1,000,000 (3 × 400k)');
+    // two 400k calls, then the third would pass 1,000,000: stopped before it (support 11-23: it used to go out, 1,200,000)
+    A.eq([sub.reason, sub.turns, sub.subscriptionCapTokens, sub.subscriptionTokens, sub.budgetProjected], ['budget', 3, 1000000, 800000, true], 'it stops before the 3rd 400k call would pass 1,000,000');
     await post(ctx, { maxSubscriptionTokens: 0 });
     A.eq((await runSubscription(nextRunLimits(ctx).maxSubscriptionTokens, 400000, 4)).reason, 'max_iters', 'and 0 lifts it for the next run');
 

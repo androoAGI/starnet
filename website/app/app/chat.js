@@ -47,7 +47,16 @@ const Chat = (() => {
   const stopSource = new Map();   // wsId -> 'esc' | 'you': HOW the Commander stopped it (the card names it); consumed with `interrupted`
                                    // whether work resumes automatically or stops for explicit review.
   const recoveryClaims = new Set();       // source run ids already being recovered by this page
-  const recoveryNotices = new Set();      // review-required run ids already explained on this page
+  const recoveryNotices = new Set();      // review-required run ids already explained on this page, and the interrupted continuations the Commander LEFT on it
+  /* THE CONTINUE / LEAVE IT OFFER STAYS UNTIL IT IS ANSWERED (audit 11-28). Drawing it used to add the run to
+     recoveryNotices, so the two choices were gone for the rest of the page's life the first time anything took them off
+     the screen: a switch to another conversation (load() empties COMMS), a Continue whose preparation failed, or the
+     repaint that follows a conversation's history read (reconcileServerHistory: a read that took a few seconds landed
+     after the offer was drawn and took it away, on every open and every reload). Nothing marks the run at draw now, and
+     the offer is drawn after that read. This holds the choice row that is on screen (run id -> row), for one purpose: a
+     second recovery pass over the same open conversation does not repeat the question. A row that has left the page is
+     drawn again; only an answer settles it (Leave it: recoveryNotices + localStorage; Continue: recoveryClaims). */
+  const recoveryOffers = new Map();
   let reconnectTimer = 0;          // the single reconnect health-probe poll (armed only while interruptedStreams is non-empty)
   const queued = new Map();        // TYPE-AHEAD: wsId -> [text | { text, atts },…] follow-ups typed while the stream was busy; auto-sent in order as it frees (a message queued with photos keeps them: qText/qAtts)
   const crewJoining = new Set();   // wsIds whose crew are joining after a run: nothing in their queue goes until they have
@@ -129,6 +138,8 @@ const Chat = (() => {
   const el = id => document.getElementById(id);
   let stick = true;   // STICKY-BOTTOM: auto-scroll only fires when the Commander is already at/near the bottom,
                       // so scrolling UP to re-read history mid-stream isn't yanked back down by every token.
+  let steady = null;  // STEADY VIEW (app/steadyview.js): a change that would SHRINK the transcript where the reader can see it waits
+  let vanishNow = 0;  // >0 while a new turn retires the last run's beats: they go in that turn's task, with no collapse animation
   let historyPinSeq = 0, historyPinPending = 0;   // a load owns one final post-layout pin; a real user gesture cancels it
   let revealKey = '';   // selector of the last explicit reveal (revealHistory); a fresh load or the reader's own gesture forgets it
   let userScrollHeld = false;
@@ -157,7 +168,30 @@ const Chat = (() => {
   function logHold(ev) { if (!isPress(ev)) userScrollHeld = true; }
   function endLogHold() { if (!userScrollHeld) return; userScrollHeld = false; userScrollAt = Date.now(); }   // a release ends a hold begun on the log, never stamps one begun elsewhere
   function nearBottom() { return !log || (log.scrollHeight - log.scrollTop - log.clientHeight < 40); }
-  function autoscroll() { if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true); }   // content landed while unstuck → "new messages"
+  function autoscroll() {
+    // STEADY VIEW: a row that landed under held room takes it, so the transcript keeps its height. That happens at the next
+    // frame, once the row's caller has finished dressing it (row() follows before its caller adds classes and content), and a
+    // follower is put back on the newest line right behind it, in that frame (refollow).
+    if (steady) steady.absorbSoon(refollow);
+    if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
+  }
+  // the held room a new row took sat above it: on a short COMMS (a phone) the browser's scroll anchoring can move the view up for
+  // it, one frame before the scroll handler pins it back. Only a follower is moved; a reader scrolled up stays where they are.
+  // The row is often still easing in (the rating ask's margins run a .26 s transition) and, on a phone, the browser no longer
+  // follows that growth (probe 11-28: it ended 3-10 px short), so a follower is kept on the newest line until it settles: frame
+  // by frame, for 400 ms at most, and never against the reader's own hand.
+  function refollow() {
+    if (!(stick && log)) return;
+    log.scrollTop = log.scrollHeight;
+    if (typeof requestAnimationFrame !== 'function') return;
+    const until = Date.now() + 400;
+    const step = () => {
+      if (!stick || !log || userScrollHeld || Date.now() - userScrollAt < 1200 || Date.now() > until) return;
+      if (log.scrollHeight - log.scrollTop - log.clientHeight > 0.5) log.scrollTop = log.scrollHeight;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   /* A QUESTION OR APPROVAL CARD follows the bottom like any row — unless that cuts its TOP off (who asks and what): then it
      shows from its top and the follow waits until it is answered (2026-10-13 review). One card is held at a time: a second
      one waits its turn (no jump, no focus) and is shown from its top once the first is answered. A live card carries
@@ -292,16 +326,6 @@ const Chat = (() => {
   function hideNewPill() {
     const p = el('comms-newpill'); if (p) { p.classList.remove('show'); p.classList.remove('hasnew'); }
     if (log) log.classList.remove('pill-clear');
-  }
-
-  /* THE TRANSCRIPT NEVER ENDS ABOVE ITS READER (2026-11-15, "the chat scrolls up a slight bit"). At a run's end the
-     brief card folds to its headline, the live card shrinks to "■ RUN COMPLETE", its rails fold away and a nudge
-     vanishes: the log got 90-120px SHORTER under a reader at the bottom and every line on screen dropped. The floor that
-     holds the view lives in tailfloor.js (TailFloor, the one resolver, shared with the group chat); COMMS tells it when
-     the Commander is reading (a gesture the scroll handler may not have read yet) and when the view follows the end. */
-  function watchTail() {
-    if (!log || typeof TailFloor !== 'object' || !TailFloor) return;
-    TailFloor.watch(log, { reading: () => userScrollHeld || Date.now() - userScrollAt < 1200, following: () => stick });
   }
 
   /* COMMS PROCESSING TIMER — a live wall-clock readout in the header (▸ thinking · 3s) that counts how long
@@ -612,17 +636,18 @@ const Chat = (() => {
   // resolve the live card into a compact one-line summary that STAYS in the transcript. opts: { error, raw, stopped, outcome, endReason,
   // cutShort, verificationRequired, stoppedBy, steps, cost } (presenceLook). Truthful: steps/cost only appear when a real number is supplied.
   function resolvePresence(ws, opts) {
-    foldBriefCards();   // the run is over → any "my read" contract for it can no longer steer; retire + fold it (before the early-out, so the registry can't hold a stale card)
-    if (!isActiveWs(ws)) { clearPresence(); return; }
+    const spent = spendBriefCards();   // the run is over → its "my read" can no longer steer: shut now, folded with the run (below)
+    if (!isActiveWs(ws)) { foldBriefCards(spent); clearPresence(); return; }
     opts = opts || {};
     const started = (typeof Channels !== 'undefined') ? Channels.startedAtOf(ws.id) : 0;
     const dur = started ? fmtElapsed(Channels.elapsedOf(ws.id, Date.now())) : '';   // machine time only — approval pauses excluded
     const card = log && log.querySelector('#comms-presence');
-    if (!card) return;
+    if (!card) { steadyShrink(spent.map(c => c.node), () => foldBriefCards(spent)); return; }
     const presenceRunId = (typeof Channels !== 'undefined') ? Channels.runIdOf(ws.id) : '';
     if (presenceRunId) card.dataset.runId = presenceRunId;
     // the honest machine time rides the card, so the later telemetry hydration can never swap in wall-clock time
     if (started) card.dataset.ms = String(Math.max(0, Math.round(Channels.elapsedOf(ws.id, Date.now()) || 0)));
+    const liveRoom = steady ? steady.room(card) : 0;   // STEADY VIEW: the room the live card takes, kept until this run compacts (below)
     card.classList.remove('cp-live');
     presenceCurTool = null;
     // review r8: an end that was no stop says how it ended ('■ RUN STOPPED' is a stop's alone); review 9: its OUTCOME decides, before any detail
@@ -644,23 +669,56 @@ const Chat = (() => {
     const sum = document.createElement('span'); sum.className = 'cp-sum';
     sum.textContent = label + (bits.length ? ' · ' + bits.join(' · ') : '');
     card.appendChild(sum);
-    if (rails.length) {
-      const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸';
-      card.appendChild(chev);
-      const fold = document.createElement('div'); fold.className = 'run-fold'; fold.hidden = true;
-      rails.forEach(r => fold.appendChild(r));
-      card.parentNode.insertBefore(fold, card.nextSibling);
-      bindPresenceFold(card, fold);
-      // A FAILED run keeps its fold CLOSED like any other (2026-07-31). The old rule auto-expanded
-      // every chip "for honesty" — but the failure's evidence is already IN the transcript (the ⚠ error
-      // row, its raw .err-detail line, the diagnostics chip), and dumping the whole rail open painted a
-      // wall of machinery that read as fifty failures when one thing failed. One click still shows it all.
-    } else {
-      card.setAttribute('role', 'note');
-    }
-    settleSummaryUnderReply(card);
+    if (!rails.length) card.setAttribute('role', 'note');
+    if (steady) steady.keep(card, liveRoom);   // the footer goes on taking the live card's room until the run compacts
+    /* STEADY VIEW (app/steadyview.js; Andrew 11-28: "it snaps back scrolling slightly above where I want every time"). The rest of the
+       run's end makes the transcript SHORTER: the rails fold, the footer settles under the reply and the rows the rails split merge, the
+       spent "my read" folds, and the room held for the footer and the closed caret goes. Under a reader at the bottom that slid every row
+       above the change down, 64-102 px a run at Andrew's settings. It lands at once only where the reader cannot see it; otherwise it waits,
+       the transcript exactly as the run left it, until their own scrolling takes it out of view or the next turn starts (settleForTurn).
+       A redraw (load) draws the run compact anyway. */
+    const compact = () => {
+      if (steady) steady.release();
+      if (rails.length && card.parentNode) {
+        const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸';
+        card.appendChild(chev);
+        const fold = document.createElement('div'); fold.className = 'run-fold'; fold.hidden = true;
+        rails.forEach(r => fold.appendChild(r));
+        card.parentNode.insertBefore(fold, card.nextSibling);
+        bindPresenceFold(card, fold);
+        // A FAILED run keeps its fold CLOSED like any other (2026-07-31). The old rule auto-expanded
+        // every chip "for honesty" — but the failure's evidence is already IN the transcript (the ⚠ error
+        // row, its raw .err-detail line, the diagnostics chip), and dumping the whole rail open painted a
+        // wall of machinery that read as fifty failures when one thing failed. One click still shows it all.
+      }
+      foldBriefCards(spent);
+      settleSummaryUnderReply(card);
+    };
+    steadyShrink(runStretch(card).concat(rails, spent.map(c => c.node)), compact);
     autoscroll();
   }
+  // STEADY VIEW helpers. The run's stretch: every row from the Commander's turn that started it to the next one (its rails, prose,
+  // footer, cards)
+  function runStretch(card) {
+    const turn = n => !!(n.classList && n.classList.contains('user') && !n.classList.contains('steer-echo'));
+    const out = [card];
+    for (let n = card.previousElementSibling; n && !turn(n); n = n.previousElementSibling) out.push(n);
+    for (let n = card.nextElementSibling; n && !turn(n); n = n.nextElementSibling) out.push(n);
+    return out;
+  }
+  function steadyShrink(nodes, apply) {
+    if (steady) return steady.shrink(nodes, apply);
+    apply(); return 'now';
+  }
+  /* A NEW TURN STARTS (send): what waited from the last run compacts now, and that run's rating row goes — in this task, before the
+     Commander's new message lands, so the turn's own rows absorb what they shrink. The rating used to go when the sidecar confirmed the
+     run (~100 ms later, its own frame): every row above it dropped ~21 px right after the send. */
+  function settleForTurn(ws) {
+    if (steady) steady.flush();
+    vanishNow++;
+    try { if (ws) retirePriorRatings(ws.id); } finally { vanishNow--; }
+  }
+  function steadyOnScroll() { if (steady) steady.check(); }   // the reader's scrolling can take a waiting change out of view: it lands there
   /* THE SUMMARY IS THE REPLY'S FOOTER. The live card re-pins itself to the bottom on each elapsed tick, so where it
      resolved depended on timing: a quick run left "■ RUN COMPLETE" wedged between the Commander's question and the
      answer, a slow one left it under the answer. It now always settles directly under this run's last prose row
@@ -743,6 +801,12 @@ const Chat = (() => {
     if (calls.length) ask(0);
   }
 
+  /* WHO PAYS FOR A RETRY (audit 11-28). The Continue / Leave it line said "Each retry is billed by your model provider"
+     on every route, a local Ollama and a sign-in plan included. A bill is named only on a route KNOWN to bill per call,
+     by the station's own payer rule (sidecar/billing-class.js) read off the page's provider registry: a sign-in plan or a
+     local model is unmetered, and Claude Code's payer is known only once a call reports it. The route is the one this
+     conversation's next request goes out on (Harness.getProv, set when its agent is focused). Every other line, and a
+     route the page cannot name, says what a retry does and claims no charge. */
   async function recoverSafeRun(ws, announce) {
     if (!ws || !ws.id || Channels.isBusy(ws.id) || typeof Harness === 'undefined'
       || !Harness.runRecoveries || !Harness.prepareAutomaticRecovery) return 'deferred';
@@ -760,24 +824,50 @@ const Chat = (() => {
     /* INTERRUPTED AGAIN WHILE RECOVERING (support 11-20, "charged for failed runs"): the station retries a run on its own
        once. A continuation that was cut off too is offered, never sent — each retry re-sends the whole conversation on
        the Commander's provider key, and a crash that repeats used to loop paid retries until the day limit stopped it. */
-    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId));
-    if (again) {
-      if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId)) {
-        recoveryNotices.add(again.runId);
-        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. Each retry is billed by your model provider. Continue it once more?', true);
-        choices([
+    /* "Leave it" is kept in this browser (audit 11-22): the journal stays resumable, so a page-memory answer came back as
+       the same question on every reload and launch. A run left once is not offered again here; typing still continues it. */
+    let left = [];
+    try { left = JSON.parse((typeof localStorage !== 'undefined' && localStorage && localStorage.getItem('starnet.recoveryLeft.v1')) || '[]'); } catch (_) { left = []; }
+    if (!Array.isArray(left)) left = [];
+    const again = !safe && owned.find(r => r.canAskToContinue && !recoveryClaims.has(r.runId) && !left.includes(r.runId));
+    // newest first (owned is sorted so): a newer run that needs review is never hidden behind an older run's offer
+    const newerReview = again && owned.find(r => r.operationalState === 'needs_review' && (+r.startedAt || 0) > (+again.startedAt || 0));
+    if (again && !newerReview) {
+      // the open's history read repaints COMMS when it lands: the offer is drawn after it, never under it (see recoveryOffers)
+      const reading = announce && typeof historyLoads !== 'undefined' && historyLoads.get(ws);
+      if (reading && reading.promise) { await Promise.resolve(reading.promise).catch(() => {}); if (Channels.isBusy(ws.id)) return 'deferred'; }
+      const shown = recoveryOffers.get(again.runId);   // its choices, while they are on screen
+      if (announce && isActiveWs(ws) && !recoveryNotices.has(again.runId) && !(shown && shown.isConnected)) {
+        // who pays for a retry: see WHO PAYS above (a bill is named only on a route known to bill per call)
+        const reg = typeof SK !== 'undefined' && SK && SK.providers && SK.providers.registry;
+        const route = (reg && reg.getProviderProfile && Harness.getProv) ? reg.getProviderProfile(Harness.getProv()) : null;
+        const billed = !!route && !route.unmetered && route.adapter !== 'claude-cli';
+        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. ' + (billed ? 'Each retry is billed by your model provider.' : 'Each retry sends the whole conversation to your model again.') + ' Continue it once more?', true);
+        const offer = () => recoveryOffers.set(again.runId, choices([
           { label: 'Continue', value: 'continue' },
           { label: 'Leave it', value: 'leave', quiet: true }
         ], async picked => {
+          recoveryOffers.delete(again.runId);
+          if (picked && picked.value === 'leave') {
+            recoveryNotices.add(again.runId);   // the answer, not the drawing, is what this page remembers
+            try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem('starnet.recoveryLeft.v1', JSON.stringify(left.concat(again.runId).slice(-50))); } catch (_) { /* this page still remembers it */ }
+            return;
+          }
           if (!picked || picked.value !== 'continue' || !isActiveWs(ws) || Channels.isBusy(ws.id) || recoveryClaims.has(again.runId)) return;
           recoveryClaims.add(again.runId);
           let recovery;
           try { recovery = await Harness.prepareAutomaticRecovery(again, { commanderAsked: true }); }
-          catch (_) { recoveryClaims.delete(again.runId); toolLine('the continuation could not be prepared. Nothing was sent; use Try again.', true); return; }
+          catch (_) {
+            // nothing was sent, nothing was decided: both choices go back under the line that says so
+            recoveryClaims.delete(again.runId);
+            if (isActiveWs(ws)) { toolLine('the continuation could not be prepared. Nothing was sent; choose Continue to try again.', true); offer(); }
+            return;
+          }
           if (!isActiveWs(ws) || Channels.isBusy(ws.id)) { recoveryClaims.delete(again.runId); return; }
           toolLine('continuing from the last durable step.');
           await send(String(again.userTitle || 'Continue the interrupted task.'), { retry: true, recoveryResume: true, recovery });
-        });
+        }));
+        offer();
       }
       return 'asked';
     }
@@ -881,6 +971,9 @@ const Chat = (() => {
   // transitionend can't leave a ghost (fallback timer), and a double-call is a no-op.
   function vanish(node, onGone) {
     if (!node) { if (onGone) onGone(); return; }
+    // a new turn is starting (settleForTurn): the card goes in THIS task, so the turn's own rows absorb its height — a
+    // collapse animated over the next frames would slide everything above it down under a reader at the bottom
+    if (vanishNow) { if (node.parentNode) node.remove(); if (!node.__vanishing) { node.__vanishing = true; if (onGone) onGone(); } return; }
     if (node.__vanishing) return;
     node.__vanishing = true;
     node.style.maxHeight = node.scrollHeight + 'px';                 // pin current height so the collapse can animate from it
@@ -1319,6 +1412,9 @@ const Chat = (() => {
     beatSlot = beatCards ? beatCards.slot : null;
     log = el('chat-log'); input = el('chat-input'); statusEl = el('chat-status');
     watchSysRuns(log);
+    // STEADY VIEW (app/steadyview.js): one resolver per COMMS log. A new session starts clean, so what still waited lands first.
+    if (steady) steady.flush();
+    steady = (typeof SteadyView !== 'undefined' && SteadyView.create && log && log.getBoundingClientRect) ? SteadyView.create(log) : null;
     if (typeof window !== 'undefined' && !window.__chatStarterTimer && typeof StarterStore !== 'undefined') {
       StarterStore.init();
       window.__chatStarterTimer = setInterval(() => { try { refreshStarters(); } catch (_) {} }, 15000);
@@ -1331,7 +1427,6 @@ const Chat = (() => {
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
     clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
     if (log) {
-      watchTail();   // a collapse at the end never drops the reader's view (THE TRANSCRIPT NEVER ENDS ABOVE ITS READER)
       log.addEventListener('scroll', () => {
         if (historyPinPending) return;   // row()-driven replay scroll events cannot cancel the load's final pin
         /* ONLY THE COMMANDER UNSTICKS (2026-10-10). A scroll event also fires when the BROWSER moves the log — a reply
@@ -1348,6 +1443,7 @@ const Chat = (() => {
         if (near && stick && !userScrollHeld && Date.now() - userScrollAt >= 1200 && log.scrollHeight - log.scrollTop - log.clientHeight > 1) log.scrollTop = log.scrollHeight;
         if (stick) hideNewPill(); else showNewPill(false);
       });   // at the bottom → retire the pill; scrolled up → a persistent "↓ latest" affordance
+      log.addEventListener('scroll', steadyOnScroll, { passive: true });   // STEADY VIEW: a waiting change lands once the reader's own scrolling takes it out of view
       // A real attempt to inspect history wins even during the two-frame settle window.
       ['wheel', 'touchstart', 'pointerdown'].forEach(type => log.addEventListener(type, cancelHistoryPin, { passive: true }));
       ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(type => log.addEventListener(type, forgetReveal, { passive: true }));   // …and their own reading (keys too: PageUp/arrows) wins over an earlier reveal
@@ -2374,7 +2470,7 @@ const Chat = (() => {
   function paintTitle() {
     const t = el('comms-title'); if (!t) return;
     if (typeof ProjectHome !== 'undefined' && ProjectHome.owns && ProjectHome.owns()) return;   // the project home names the panel while shown
-    if (document.body && document.body.classList.contains('hud-view-activity')) return;          // the HUD's ▮ ACTIVITY view owns it
+    if (document.documentElement && document.documentElement.classList.contains('hud-view-activity')) return;   // the HUD's ACTIVITY view owns it (the HUD's classes live on <html>)
     const ws = activeWs || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const name = ws ? sessionTitleText(ws) : '';
     const painted = name ? (t.dataset.session === name && !!t.querySelector('.comms-session')) : t.textContent === 'COMMS';
@@ -2401,6 +2497,7 @@ const Chat = (() => {
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
     noteContinuity(activeWs, 'session-selected');
     heldCard = null; heldQueue.length = 0;
+    if (typeof steady !== 'undefined' && steady) steady.drop();   // STEADY VIEW: the transcript is drawn again, and history draws every finished run compact
     if (activeWs && activeWs.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
       hideNewPill();
       loadGroupConversation(activeWs);
@@ -5618,7 +5715,7 @@ const Chat = (() => {
     };
     run.onclick = () => {
       run.disabled = true; later.disabled = true;
-      run.textContent = '⌛ the job is riding the line…';   // honest: the POST is genuinely open until the line delivers
+      run.textContent = '◇ the job is riding the line…';   // honest: the POST is genuinely open until the line delivers
       note.textContent = '';
       Harness.api.post('/api/routing/sample', job ? Object.assign({}, job.text ? { text: job.text } : {}, job.line ? { line: job.line } : {}) : {}).then(res => {
         if (!res.ok) return fail(String((res.j && res.j.error) || ('the station refused (http ' + res.status + ')')), !!(res.j && res.j.stopped === true));   // the server's reason, VERBATIM
@@ -6020,8 +6117,8 @@ const Chat = (() => {
           chips.appendChild(cp);
           const core = tauriCore();   // desktop shell only — a real Explorer/Finder reveal exists there
           if (core && core.invoke) {
-            const rv = document.createElement('button'); rv.className = 'consent-btn'; rv.textContent = '📂 open folder';
-            rv.onclick = () => { Promise.resolve(core.invoke('starnet_reveal_path', { path: destPath })).catch(err => { if (/declined at the host/i.test(String(err || ''))) return; rv.textContent = 'could not open'; setTimeout(() => { rv.textContent = '📂 open folder'; }, 1600); }); };
+            const rv = document.createElement('button'); rv.className = 'consent-btn'; rv.textContent = 'open folder';
+            rv.onclick = () => { Promise.resolve(core.invoke('starnet_reveal_path', { path: destPath })).catch(err => { if (/declined at the host/i.test(String(err || ''))) return; rv.textContent = 'could not open'; setTimeout(() => { rv.textContent = 'open folder'; }, 1600); }); };
             chips.appendChild(rv);
           }
           // UNDO KEEP (EL-11 #8) — reverse the copy-out: delete exactly the files Implement wrote to destPath and
@@ -6612,9 +6709,16 @@ const Chat = (() => {
      same click-to-expand vocabulary as the resolved run line above it. Nothing is deleted — one click and the
      whole read is back, so the transcript stays a complete record. */
   let briefCards = [];
-  function foldBriefCards() {
+  // the run ended: its cards leave the registry (so it can never hold a stale one) and what can no longer act shuts AT ONCE,
+  // in place — the chips stop looking tappable, the steer box closes, the card keeps its height so nothing on screen moves
+  function spendBriefCards() {
     const cards = briefCards; briefCards = [];
-    for (const close of cards) { try { close(); } catch (_) { /* a detached card must never break run teardown */ } }
+    for (const c of cards) { try { c.shut(); } catch (_) { /* a detached card must never break run teardown */ } }
+    return cards;
+  }
+  // ...then each folds to its headline: resolvePresence lands the fold with the run's compaction (STEADY VIEW)
+  function foldBriefCards(cards) {
+    for (const c of (cards || spendBriefCards())) { try { c.close(); } catch (_) { /* a detached card must never break run teardown */ } }
   }
   /* ⛔ LIVE VOICE RENDERS NO CLICKABLE PROMPTS (Andrew, 2026-07-30: "it should not give the same clickable
      popups, it should just directly ask the user — live mode is different from regular session mode").
@@ -6729,7 +6833,13 @@ const Chat = (() => {
       cap.addEventListener('click', toggle);
       cap.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
     };
-    briefCards.push(closeCard);
+    // the run ended (spendBriefCards): the read stops offering what it can no longer do, at its own height — the fold
+    // (closeCard) follows when it cannot move what the reader is looking at
+    const shut = () => {
+      retire();
+      if (input.isConnected) { input.disabled = true; input.value = ''; input.placeholder = 'this read is closed — say it in chat instead'; }
+    };
+    briefCards.push({ node: r.d, shut: shut, close: closeCard });
     autoscroll();
   }
 
@@ -8942,7 +9052,9 @@ const Chat = (() => {
         if (typeof Fork !== 'undefined' && Fork.stripMarkers) { raw = Fork.stripMarkers(raw); flushProse(); }
         else if (typeof TaskIntent !== 'undefined' && TaskIntent.strip) { raw = TaskIntent.strip(raw); flushProse(); }
       },
-      done() { closeSeg(); },
+      // the run's last paragraph closes: its caret goes (a run that is over is not typing), and STEADY VIEW holds the line it
+      // took at the transcript's end until the run compacts (`steady` is undeclared in the sandboxes that lift this function)
+      done() { if (typeof steady !== 'undefined' && steady && seg) steady.closing(seg.d, closeSeg); else closeSeg(); },
       // m = the plain-language headline to LEAD with; rawDetail (optional) = the original technical text, kept
       // accessible as a dim sub-line + a title tooltip so debugging info isn't lost, just de-emphasized.
       error(m, rawDetail) {
@@ -9105,6 +9217,8 @@ const Chat = (() => {
   function enqueue(text, atts, afterRun) {
     if (!activeWs) return;
     const id = activeWs.id;
+    // a prepared hand-off (prefill's handedAsk) waits for its OWN run, as a /queue entry does: handed to the run working now, it would never be bound to its quest
+    if (!afterRun && activeWs.handedAsk && String(text || '').indexOf(activeWs.handedAsk.ask) >= 0) afterRun = true;
     const arr = queued.get(id) || []; arr.push(afterRun ? { text: text || '', atts: (atts || []).slice(), afterRun: true } : atts && atts.length ? { text: text || '', atts: atts.slice() } : text); queued.set(id, arr);
     renderQueued();
     steerQueued(id);
@@ -9993,7 +10107,8 @@ const Chat = (() => {
     // books $0 per call. The one copy of this stop: the background recap below reuses it.
     if (subscription && subscription.model) {
       const n = Number(subscription.capTokens) > 0 ? Number(subscription.capTokens).toLocaleString('en-US') + '-token' : 'token';
-      return 'used the ' + n + ' per-run ceiling StarNet puts on a sign-in plan (' + subscription.model + ') — say "continue" to keep going, or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling)';
+      // projected (agent.run.end budgetProjected): it stopped BEFORE a call that would pass the ceiling, never "used" it
+      return (projected === true ? 'stopped before its next call would pass the ' : 'used the ') + n + ' per-run ceiling StarNet puts on a sign-in plan (' + subscription.model + ') — say "continue" to keep going, or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling)';
     }
     // only show the $ figure when it renders honestly at cent precision (a sub-cent test cap would read "$0.00")
     const cap = (typeof capUsd === 'number' && isFinite(capUsd) && capUsd >= 0.01) ? '$' + capUsd.toFixed(2).replace(/\.00$/, '') + ' ' : '';
@@ -10844,7 +10959,10 @@ const Chat = (() => {
     const raw = String(args || '').trim().toLowerCase();
     const was = a.approvalMode === 'full' ? 'run without prompts' : 'ask first';
     const want = raw ? /^(1|true|yes|on|full|yolo)$/i.test(raw) : a.approvalMode !== 'full';
+    const reachWas = String(a.executionProfile || '');
     if (applyAgentPatch({ approvalMode: want ? 'full' : 'ask' })) {
+      // Full Power turned on takes the whole computer with it (app.js liftFenceForFullPower): the line says the reach moved
+      const lifted = want && reachWas !== 'this-computer' && String((activeAgent() || a).executionProfile || '') === 'this-computer';
       // State the TRANSITION, not just the resulting state. A bare /yolo TOGGLES, so the old wording
       // ("Approval mode: full access…") read like a status report when it had in fact just switched the
       // approval gate off — the one setting where mistaking a change for a readout actually matters.
@@ -10852,7 +10970,7 @@ const Chat = (() => {
       localLine(was === now
         ? ('Approval mode unchanged: ' + now + '.')
         : ('Approval mode: ' + was + ' → ' + now + '. ' + (want
-          ? 'The agent will NOT pause for approval prompts — /yolo off to restore them.'
+          ? 'The agent will NOT pause for approval prompts — /yolo off to restore them.' + (lifted ? ' Its reach is now THIS COMPUTER (the whole computer); to keep it to your project folders, pick TRUSTED PROJECT in its dossier.' : '')
           : 'The agent will pause before gated actions.')));
     } else localLine('Could not change approval mode.');
   }
@@ -11574,6 +11692,7 @@ const Chat = (() => {
     // provenance SPINE: WHICH recipe launched this run (null for everything else). Rides RUN_META (so rateWork can
     // attribute the verdict to the recipe) and the /api/run body (so the durable run row carries it).
     const recipeId = (opts && opts.recipeId != null && String(opts.recipeId).trim()) ? String(opts.recipeId).slice(0, 60) : null;
+    let questId = (opts && opts.questId != null && String(opts.questId).trim()) ? String(opts.questId).slice(0, 80) : null;   // quest plan Phase 4: a handed quest
     // GOAL LOOP: is THIS turn a loop-driven continuation (kickGoal) rather than a real user message? A real user
     // message mid-loop PREEMPTS the loop; a continuation is judged and may fire the next one. Captured here so the
     // teardown routes correctly even if the active loop is paused/cleared mid-run.
@@ -11596,6 +11715,9 @@ const Chat = (() => {
     const routedTaskReply = pending && typeof TaskIntent !== 'undefined' && TaskIntent.routeReply ? TaskIntent.routeReply(text) : null;
     const taskAction = (opts && opts.taskAction) || (routedTaskReply && routedTaskReply.action) || '';
     if (Channels.isBusy(ws.id)) return;   // one run per stream — but OTHER streams may be running concurrently
+    // a hand-off PREPARED while COMMS was busy (prefill's handedAsk), sent now from ITS session and still holding the prepared ask: this run is the quest's
+    if (!questId && !retry && !goalContinuation && ws.handedAsk && String(text == null ? '' : text).indexOf(ws.handedAsk.ask) >= 0) questId = ws.handedAsk.questId;
+    if (questId && ws.handedAsk) ws.handedAsk = null;   // taken (or the quest was handed over directly): no later message of this session inherits it
     const starterId = !retry && !goalContinuation && typeof StarterStore !== 'undefined' ? StarterStore.claimDraft(ws.id, text) : null;
     if (typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(ws.id)) Workstreams.setConnectorHandoff(ws.id, null);
     warmChat();   // D1 WARMTH: sending to the focused stream is real engagement — keep the chat-stare alive
@@ -11612,6 +11734,7 @@ const Chat = (() => {
     let wiPlaced = false;   // set below iff a crate actually rode — every wi* beat downstream gates on it
     stepOfferAside('turn');   // the Commander's own turn: an offer panel over COMMS steps aside so the exchange shows
     stick = true;   // sending a message means you want to watch the exchange — re-follow the bottom
+    if (typeof settleForTurn === 'function') settleForTurn(ws);   // STEADY VIEW: the last run's waiting compaction + its rating row go now, under this turn's rows
     // TIMESTAMP TRUTH (P0): stamp the turn with its REAL wall-clock time at push, and render the same instant on
     // screen — so a later replay/switch shows this turn's actual time, never the reload clock.
     // a goal-loop continuation shows as ONE station line (goalStepLine); its history turn — what the model receives — is unchanged
@@ -11835,6 +11958,7 @@ const Chat = (() => {
         goalContinuation: (goalContinuation && !recoveryResume) || undefined,   // the goal loop's own step: the station files it as one (kind goal-step), never as the Commander's wording
         connectorContinuationOf: opts && opts.connectorContinuationOf,
         recipeId: recipeId || undefined,   // provenance spine: the launching recipe rides to the durable run row (undefined for non-recipe runs)
+        questId: questId || undefined,     // quest plan Phase 4: the run is bound to the quest the Commander handed over
         projectRoot: runRoot || undefined,   // project-anchored session: the sidecar injects the folder context ONLY if the root is still a standing blessed grant (truthful)
         placed: (typeof World !== 'undefined' && World.heroCaps) ? World.heroCaps(ws.agentId || 'agent') : [],   // THE MOAT: this run's TOOL reach = the agent's REAL placed props (dish→web · cabinet→files · workbench→terminal · …); compute is the freebie
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)
@@ -12381,9 +12505,16 @@ const Chat = (() => {
   function echoUser(text) { addUser(text); }
   // scaffold the COMMS input with a starter the Commander finishes typing (the awakening's open CONTEXT
   // question uses this so a chip seeds "what i'm building: …" instead of committing a half-empty answer).
-  function prefill(t) {
+  /* A PREPARED HAND-OFF KEEPS ITS QUEST (release audit 2026-11-28). HAND TO with COMMS busy only prepares the ask, and it used
+     to be plain text: sent later, its run was not bound to the quest, so the quest never showed the work or got its report.
+     prefill(text, { questId }) notes on THAT session which quest the prepared text belongs to (handedAsk: on the live
+     session record, never saved — the historyRef idiom). send() binds the run that starts from that session with that text
+     still in it; an unrelated later message, or the same words from another session, binds nothing. Typed while the session
+     is still busy, it waits for its own run (enqueue). */
+  function prefill(t, opts) {
     if (!input) return;
     const add = String(t == null ? '' : t);
+    if (opts && opts.questId != null && activeWs && add.trim()) Object.defineProperty(activeWs, 'handedAsk', { value: { questId: String(opts.questId).slice(0, 80), ask: add.trim() }, writable: true, configurable: true, enumerable: false });
     const cur = input.value;
     // APPEND, never replace: tapping a 2nd facet chip must not wipe what the 1st started (or what the Commander
     // already typed). Separate with "; " unless the line already ends on a separator or is empty.

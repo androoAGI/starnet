@@ -19,7 +19,7 @@
   margin: 0 10px; padding: 0 2px;
   overflow-x: auto; overflow-y: hidden;
   scrollbar-width: thin; scrollbar-color: var(--ph-dim) transparent;
-  border: 1px dashed transparent; border-radius: 4px;   /* invisible until a drag arms it */
+  border: 1px solid transparent; border-radius: 4px;   /* invisible until a drag arms it */
   transition: border-color var(--t-fast, 120ms) var(--ease-soft, ease),
               background-color var(--t-fast, 120ms) var(--ease-soft, ease);
 }

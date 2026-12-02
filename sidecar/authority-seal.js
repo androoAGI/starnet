@@ -748,6 +748,10 @@ function makeAuthoritySeal(opts) {
   return {
     get keyed() { return !!key; },
     get held() { return held; },
+    // no key over a workspace the app sealed: what this StarNet saves, it saves unsealed, and the app's next keyed boot does
+    // not use what such a save adds (reconcile). A one-time change that adds power waits for that boot (index.js
+    // restoreFullAccessReach).
+    get unkeyedOverSealed() { return !key && sealedWorkspace; },
     sealParts: sealParts, openParts: openParts, refused: refused,
     // inform(text): a notice that is news, not a warning (final review B4: a retired grant); the page shows it once
     inform: (text) => { notice({ kind: 'info', text: String(text) }); },

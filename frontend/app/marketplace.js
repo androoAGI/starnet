@@ -1954,7 +1954,7 @@ const Marketplace = (() => {
     if (!cands.length && !drafts.length) return scoutColdStateHTML();
     // a rail deeper than one row SCROLLS sideways instead of wrapping — see the .mkt-rail-deep note in the CSS.
     const deep = (cands.length + drafts.length) > 3 ? ' mkt-rail-deep' : '';
-    return '<div class="mkt-sect-h mkt-suggest-sect">✨ SUGGESTED — from what you keep asking</div><div class="mkt-rec-rail' + deep + '">' +
+    return '<div class="mkt-sect-h mkt-suggest-sect">◈ SUGGESTED — from what you keep asking</div><div class="mkt-rec-rail' + deep + '">' +
       cands.map(suggestCardHTML).join('') + drafts.map(scoutRecipeCardHTML).join('') + '</div>';
   }
   /* ---------- the SUGGESTED shelf's honest COLD STATE ----------
@@ -1989,7 +1989,7 @@ const Marketplace = (() => {
     } else {
       return '';   // 'full' (or an unknown binding) can't co-occur with an empty shelf — stay silent, stay honest
     }
-    return '<div class="mkt-sect-h mkt-suggest-sect">✨ SUGGESTED — from what you keep asking</div>' +
+    return '<div class="mkt-sect-h mkt-suggest-sect">◈ SUGGESTED — from what you keep asking</div>' +
       '<div class="mkt-empty mkt-scout-cold">' + esc(line) + '</div>';
   }
   function scoutRecipeDrafts() {
@@ -2070,13 +2070,13 @@ const Marketplace = (() => {
     const rows = discoveryFindings();
     if (!rows.length) return '';
     const deep = rows.length > 3 ? ' mkt-rail-deep' : '';
-    return '<div class="mkt-sect-h mkt-suggest-sect">🔭 FOUND ON YOUR PROJECTS — in the code’s own words</div><div class="mkt-rec-rail' + deep + '">' +
+    return '<div class="mkt-sect-h mkt-suggest-sect">◈ FOUND ON YOUR PROJECTS — in the code’s own words</div><div class="mkt-rec-rail' + deep + '">' +
       rows.map(discoveryCardHTML).join('') + '</div>';
   }
   function discoveryCardHTML(f) {
     const base = (String(f.displayPath || f.root || '').split(/[\\/]+/).filter(Boolean).pop()) || '';
     return '<div class="mkt-rec mkt-prospect mkt-disc" data-disc="' + esc(f.id) + '">' +
-      '<div class="mkt-rec-top"><span class="mkt-prospect-glyph" aria-hidden="true">' + (f.kind === 'wip' ? '🔧' : '🔭') + '</span>' +
+      '<div class="mkt-rec-top"><span class="mkt-prospect-glyph" aria-hidden="true">' + (f.kind === 'wip' ? '◆' : '◇') + '</span>' +
         '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(f.title) + '</div>' +
           '<div class="mkt-rec-tag">' + esc(base) + '</div></div></div>' +
       '<div class="mkt-rec-why"><span class="mkt-rec-why-k">FOUND</span> ' + esc(f.quote) + '</div>' +
@@ -2102,7 +2102,7 @@ const Marketplace = (() => {
   }
   function suggestCardHTML(c) {
     return '<div class="mkt-rec mkt-suggest" data-key="' + esc(c.key) + '">' +
-      '<div class="mkt-rec-top"><span class="mkt-suggest-spark" aria-hidden="true">✨</span>' +
+      '<div class="mkt-rec-top"><span class="mkt-suggest-spark" aria-hidden="true">◈</span>' +
         '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(c.template) + '</div>' +
           '<div class="mkt-rec-tag">you’ve asked this ' + c.count + ' times</div></div></div>' +
       '<div class="mkt-suggest-acts"><button class="bb sm mkt-suggest-review" data-key="' + esc(c.key) + '">▸ REVIEW &amp; SAVE</button>' +

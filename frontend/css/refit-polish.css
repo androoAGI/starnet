@@ -91,7 +91,7 @@
 .refit-overlay :is(.refit-linetile,.refit-machinetile) { border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); box-shadow: none; }
 .refit-overlay :is(.refit-linetile,.refit-machinetile):hover { border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
 .refit-overlay :is(.refit-linetile,.refit-machinetile).active { border-color: var(--ph); background: rgba(var(--ph-rgb),.12); box-shadow: none; }
-.refit-overlay .refit-linetile.nofit { border-style: dashed; }
+.refit-overlay .refit-linetile.nofit { border-style: solid; border-color: rgba(var(--ph-rgb), .14); }
 .refit-overlay .refit-goalcell .refit-linetile { border-color: color-mix(in srgb, var(--gold) 70%, transparent); }
 .refit-overlay .refit-lineprefs { border: 1px solid var(--refit-edge); border-radius: 8px; background: rgba(0,0,0,.18); box-shadow: inset 0 1px 3px rgba(0,0,0,.15); }
 .refit-overlay .refit-ownline { border-color: var(--ph); background: rgba(var(--ph-rgb),.14); color: var(--ph-bright); letter-spacing: .6px; border-radius: 8px; }

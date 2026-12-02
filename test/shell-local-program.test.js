@@ -2,7 +2,10 @@
    On Windows a head spelled `x.exe` or `.\x.exe` is read from its own PE header: a console program is judged again under
    its bare spelling, a GUI one is refused, and anything unproven stays refused. An in-memory file system and path.win32
    keep the Windows rows real on every platform; the last block reads real programs where they exist.
-   Set-ExecutionPolicy passes only in the plain -Scope Process shape. */
+   Set-ExecutionPolicy passes only in the plain -Scope Process shape.
+   2026-11-22, THE ONE RESOLVER: a program is judged at its own place in the line. The rows that pinned "after another command, in a
+   group or inside a wrapper nothing is proven" now pin what is: the same console program runs there, the same GUI program is
+   refused there as the GUI program it is, and each thing a chain still cannot prove keeps its refusing row. */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('node:fs');
@@ -89,7 +92,8 @@ const memory = memFs({
   'C:\\proj\\tools\\zed.exe': CONSOLE,
   'C:\\proj\\tools\\plain': CONSOLE,
   'C:\\proj\\tools\\zed.exe.zzz': Buffer.from('x'),
-  'C:\\proj\\tools\\folder.exe': CONSOLE
+  'C:\\proj\\tools\\folder.exe': CONSOLE,
+  'C:\\proj\\guisub\\git.exe': GUI
 }, { 'c:\\store\\alias.exe': 'EACCES', 'c:\\afile\\git.exe': 'ENOTDIR' }, ['c:\\proj\\tools\\folder.exe']);
 const env = { PATH: 'C:\\nowhere;C:\\bin' };
 const at = { cwd, exactCwd: true, fs: memory, pathMod: path.win32, isWin: true, dialect: 'cmd', env };
@@ -111,22 +115,24 @@ A.eq(risk('tools\\venv\\Scripts\\python.exe plain.py'), null, 'a console interpr
 
 // ---- the first command typed directly: each limit alone, with no wrapper to refuse it earlier ----
 A.ok(UNPROVEN.test(risk('.\\tools\\plain') || ''), 'a console program not spelled .exe is unproven, though its header reads as console');
-A.ok(UNPROVEN.test(risk('.\\tools\\pe32') || ''), 'a name that could resolve to the pe32.exe beside it is unproven');
+A.eq(risk('.\\tools\\pe32'), null, 'a path with no extension is the .exe cmd would find for it, and that console program runs');
 A.ok(UNPROVEN.test(risk('git.exe status `x', { dialect: 'powershell' }) || ''), 'a backtick in a typed command hides what runs');
 A.ok(UNPROVEN.test(risk('git.exe status (x)', { dialect: 'powershell' }) || ''), 'a PowerShell (...) argument in a typed command hides what runs');
 A.eq(risk('git.exe show (x)', { dialect: 'cmd' }), null, 'a bracket means nothing to cmd');
 const chain = n => ['git.exe status'].concat(Array(n - 1).fill('echo a')).join(' & ');
-A.eq(risk(chain(8)), null, 'eight commands are within what the parse reads');
-A.ok(UNPROVEN.test(risk(chain(9)) || ''), 'past eight commands in all, siblings too, the first one is not proven');
+A.eq(risk(chain(24)), null, 'twenty-four commands are within what the parse reads');
+A.ok(UNPROVEN.test(risk(chain(25)) || ''), 'past twenty-four commands in all, siblings too, the first one is not proven');
 A.ok(UNPROVEN.test(risk('git.exe log | findstr x') || ''), 'a second bare external now needs the same proof as findstr.exe');
 A.eq(risk('git.exe log | echo received'), null, 'a typed console command may still feed a builtin pipe');
 A.ok(UNPROVEN.test(risk('powershell.exe -c "git status `x"') || ''), 'a first head that re-reads its text: a backtick hides what runs');
 A.ok(UNPROVEN.test(risk('powershell.exe -c "git status $(x)"') || ''), 'a first head that re-reads its text: $( hides what runs');
-// A deliberate cost: the same proof reads inside quotes. Bare spelling no longer bypasses it.
-A.ok(UNPROVEN.test(risk('git.exe commit -m "fix `foo` bug"') || ''), 'a backtick is refused inside quotes too');
-A.ok(UNPROVEN.test(risk('git commit -m "fix `foo` bug"') || ''), 'the bare spelling receives the same backtick restriction');
+// To cmd running an ordinary program a backtick is a character (it was refused here as a deliberate cost: a commit message that
+// quotes code could not be written). It still hides a command wherever something re-reads the text: the two rows above.
+A.eq(risk('git.exe commit -m "fix `foo` bug"'), null, 'a backtick in a quoted argument is data to cmd');
+A.eq(risk('git commit -m "fix `foo` bug"'), null, 'and under the bare spelling');
 A.eq(risk('git commit -m "fix foo bug"'), null, 'ordinary quoted commit data still runs with proven console context');
-A.ok(/shell\.exec.*known working directory.*inside a shell wrapper/.test(risk('cmd /c git.exe status') || ''), 'the refusal names known-cwd shell.exec and says a wrapper is no way round');
+A.ok(/shell\.exec.*known working directory/.test(risk('git.exe status', { exactCwd: false }) || ''), 'the refusal names known-cwd shell.exec');
+A.eq(risk('cmd /c git.exe status'), null, 'a console program behind cmd /c is the same console program');
 
 // ---- GUI programs are refused ----
 A.ok(GUI_RE.test(risk('tools\\app\\game.exe') || ''), 'a GUI PE is refused as a GUI runtime');
@@ -137,7 +143,6 @@ A.ok(GUI_RE.test(risk('shadow.exe') || ''), 'a GUI copy in the working folder is
 
 // ---- unproven stays refused, and each row fails on its own field ----
 for (const [c, why] of [
-  ['missing.exe', 'no such program'],
   ['tools\\missing.exe', 'no such file'],
   ['"C:\\Program Files\\gone\\x.exe" --v', 'a quoted path with spaces is judged, not passed by its spelling'],
   ['tools\\empty.exe', 'a zero-byte file'],
@@ -153,6 +158,8 @@ for (const [c, why] of [
   ['%TOOLS%\\git.exe', 'a path that needs expanding'],
   ['tools/venv/Scripts/python.exe --version', 'cmd reads / as a switch']
 ]) A.ok(UNPROVEN.test(risk(c) || ''), 'unproven: ' + why);
+A.eq(risk('missing.exe'), null, 'a first command no folder holds runs nothing: cmd reports it, as it does for any unknown name');
+A.ok(UNPROVEN.test(risk('echo a & missing.exe') || ''), 'after another command it could have been made by that command, so it is unproven');
 
 // ---- a network path is never read ----
 for (const c of ['//192.0.2.1/share/x.exe', '\\\\192.0.2.1\\share\\x.exe', '"\\\\192.0.2.1\\share\\a b\\x.exe"', '//./pipe/x.exe']) {
@@ -164,41 +171,49 @@ A.ok(UNPROVEN.test(risk('git.exe status', { cwd: '\\\\192.0.2.1\\share' }) || ''
 A.ok(!memory.touched.some(f => /192\.0\.2\.1|pipe/.test(f)), 'no network or pipe path ever reached the file system');
 
 // ---- the file read must be the file run ----
+// A later command is judged where it stands: after `cd guisub` the working folder is guisub, and cmd looks there first.
+for (const c of ['cd guisub & git.exe status', 'cd guisub && git status', 'pushd guisub & git.exe status', 'cmd /c "cd guisub & git.exe status"',
+  'cd guisub & cd . & git.exe status', 'if exist guisub cd guisub & git.exe status']) {
+  A.ok(/GUI.native|shadows the real program/.test(risk(c) || ''), 'the GUI program the folder moved to holds is the one judged, and refused: ' + c);
+}
 for (const c of [
-  'cd sub & git.exe status',
   'cd sub && .\\git.exe status',
-  'pushd sub & git.exe status',
   'copy /y gui.exe git.exe & git.exe status',
+  'copy /y gui.exe sub\\git.exe & cd sub & git status',
+  'echo x > git.cmd & git status',
   'set "PATH=sub;%PATH%"& git.exe status',
-  'git status & git.exe status',
-  'cmd /c "cd sub & git.exe status"'
-]) A.ok(UNPROVEN.test(risk(c) || ''), 'a program after anything else in a chain is unproven: ' + c);
-// No wrapper vouches for a local program: what cmd /c and powershell -c run next cannot be proven from here.
-A.ok(UNPROVEN.test(risk('cmd /c git.exe status') || ''), 'a wrapper does not vouch for the program');
-A.ok(UNPROVEN.test(risk('powershell -Command "git.exe status"') || ''), 'nor does a PowerShell wrapper');
+  'set PATH=sub& git status',
+  'path sub & git.exe status',
+  'cd %X% & git.exe status',
+  'cd /d %TEMP% & git status',
+  'pushd "%X%" & git.exe status',
+  'tar -xf payload.tar & tools\\venv\\Scripts\\python.exe plain.py',
+  'git.exe pull & tools\\venv\\Scripts\\python.exe plain.py'
+]) A.ok(UNPROVEN.test(risk(c) || ''), 'what a chain cannot prove stays unproven: ' + c);
+// ...and the same commands, where nothing stands between the program read and the program run
+for (const c of ['cd sub & git.exe status', 'pushd sub & git.exe status', 'git status & git.exe status', 'cmd /c "cd sub & git.exe status"',
+  'pushd guisub & popd & git.exe status', 'git.exe status && git.exe log', 'set X=1& git.exe status']) {
+  A.eq(risk(c), null, 'a console program after another command is the same console program: ' + c);
+}
+A.ok(UNPROVEN.test(risk('git.exe pull & git.exe status') || ''), 'after a command that brings files in, a caller that cannot pin cmd\'s search refuses even a PATH program');
+A.eq(risk('git.exe pull & git.exe status', { canPinSearch: true }), null, 'and one that can (shell.exec) runs it, with the working folder out of the search');
+// A wrapper is read as the commands it runs: the console program inside it is judged as itself, and so is the GUI one.
+A.ok(GUI_RE.test(risk('cmd /c paint.exe') || ''), 'a GUI program behind cmd /c is refused as the GUI program it is');
+A.eq(risk('powershell -Command "git.exe status"'), null, 'a console program behind powershell -Command runs');
+A.ok(GUI_RE.test(risk('powershell -Command "paint.exe"') || ''), 'and a GUI one there is refused as one');
 A.ok(UNPROVEN.test(risk('git.exe status', { exactCwd: false }) || ''), 'text typed into a live shell has no known folder');
 A.ok(UNPROVEN.test(risk('alias.exe', { env: { PATH: 'C:\\store;C:\\later' } }) || ''), 'an alias first on PATH (EACCES) is not skipped so a later copy can vouch');
 A.ok(UNPROVEN.test(risk('git.exe status', { env: { PATH: '"C:\\a;b";C:\\bin' } }) || ''), 'a quoted PATH entry cannot be split safely');
 
-// ---- no wrapper vouches for a command inside it ----
-A.ok(UNPROVEN.test(risk('pwsh -c "git.exe status"') || ''), 'pwsh -c does not vouch');
-A.ok(UNPROVEN.test(risk('cmd /d /s /c git.exe status') || ''), 'nor does cmd with its plain flags');
-A.ok(UNPROVEN.test(risk('powershell -NoProfile -ExecutionPolicy Bypass -Command "git.exe status"') || ''), 'nor does powershell with its plain flags');
+// ---- a wrapper is no way round: what it hides, moves or rewrites is still refused ----
+A.eq(risk('pwsh -c "git.exe status"'), null, 'pwsh -c runs the console program it names');
+A.eq(risk('cmd /d /s /c git.exe status'), null, 'so does cmd with its plain flags');
+A.eq(risk('powershell -NoProfile -ExecutionPolicy Bypass -Command "git.exe status"'), null, 'and powershell with its plain flags');
 for (const c of [
-  'echo git.exe status & git.exe status',
-  'cmd /d & git.exe status',
-  'cmd < s.bat git.exe & git.exe status',
-  'powershell -ExecutionPolicy Bypass -File a.ps1 git.exe & git.exe status',
   'pwsh -WorkingDirectory sub -c .\\git.exe status',
-  'cmd /c git.exe status & git.exe status',
-  // each of these names the later command in full: a nested head is never proven
-  'powershell -File a.ps1 git.exe status & git.exe status',
-  'cmd < s.bat git.exe status & git.exe status',
-  'call git.exe status',
-  'cmd /k git.exe status',
+  // a shell given its own working directory starts its command somewhere this line does not stand
   'pwsh -WorkingDirectory sub -c git.exe status',
   'pwsh -wd sub -c git.exe status',
-  'powershell -ExecutionPolicy Nonsense -c git.exe status',
   // mentioned inside a wrapper, but it runs outside it
   'powershell -ep Bypass -c "Copy-Item other.exe git.exe -Force" & git.exe',
   'powershell -NoProfile -ep Bypass -Command "Copy-Item other.exe git.exe -Force" & git.exe',
@@ -210,13 +225,10 @@ for (const c of [
   'powershell -c "git.exe status (Copy-Item other.exe git.exe -Force)"',
   'powershell -c "git.exe status `$(Stop-Computer)"',
   // an earlier head that wraps nothing, a verb that is no wrapper, and each hiding form
-  'cmd /c "" & git.exe status',
-  'bash -c git.exe status',
   'alt\\cmd /c git.exe status',
   'x/cmd /c git.exe status',
   'foo\\powershell -c git.exe status',
   'powershell -c "git.exe status `x"',
-  'git.exe status $(x)',
   'powershell -c "git.exe status (x)"',
   'git.exe status ^& x',
   'git.exe status ^| x',
@@ -235,19 +247,34 @@ for (const c of [
   'powershell -c git.exe "; Set-ExecutionPolicy Unrestricted -Scope CurrentUser"',
   'cmd /c "git.exe" "& copy /y other.exe git.exe & git.exe" x',
   'cmd /c "git.exe" "& paint.exe" x',
-  'powershell -c "git.exe status; x"',
-  'powershell -c "git.exe log | findstr x"',
   'cmd /c "git.exe status | findstr x"',
   // refused as nested heads, whichever reader sees the .exe
   'alt\\cmd.ex^e /c git.exe status'
-]) A.ok(UNPROVEN.test(risk(c) || ''), 'never proven inside a wrapper or a chain: ' + c);
-A.ok(UNPROVEN.test(risk('cmd /c "git.exe status 2>&1"') || ''), 'a wrapper does not vouch even for one command with a redirect');
+]) A.ok(UNPROVEN.test(risk(c) || ''), 'never proven: ' + c);
+for (const c of [
+  'echo git.exe status & git.exe status',
+  'cmd /d & git.exe status',
+  'cmd < s.bat git.exe & git.exe status',
+  'powershell -ExecutionPolicy Bypass -File a.ps1 git.exe & git.exe status',
+  'cmd /c git.exe status & git.exe status',
+  'powershell -File a.ps1 git.exe status & git.exe status',
+  'cmd < s.bat git.exe status & git.exe status',
+  'call git.exe status',
+  'cmd /k git.exe status',
+  'powershell -ExecutionPolicy Nonsense -c git.exe status',
+  'cmd /c "" & git.exe status',
+  'bash -c git.exe status',
+  'git.exe status $(x)',
+  'powershell -c "git.exe status; x"',
+  'powershell -c "git.exe log | findstr x"',
+  'cmd /c "git.exe status 2>&1"'
+]) A.eq(risk(c), null, 'the console program is judged where it stands, and runs: ' + c);
 A.eq(risk('git.exe status 2>&1'), null, 'typed directly, a stream redirect is fine');
 A.eq(risk('git.exe commit -m "a; b & c"'), null, 'with no wrapper to re-read it, quoted ; and & are data');
 A.eq(risk('git.exe status 2>&1 > out.txt'), null, 'a plain redirect is fine');
 A.eq(risk('git.exe show HEAD^'), null, 'a caret that escapes nothing is data');
 A.eq(risk('C:\\bin\\git.exe status'), null, 'a path spelling is fine when it is the program proven');
-A.ok(UNPROVEN.test(risk('powershell -ep Bypass -c "git.exe status"') || ''), 'the short -ep does not earn it either');
+A.eq(risk('powershell -ep Bypass -c "git.exe status"'), null, 'the short -ep is read, and the console program behind it runs');
 
 // ---- cmd reads its own switches wherever they sit (GitHub #167/#163, review round 7) ----
 // Read off the real cmd.exe with harmless echo bodies: the tail is scanned for the first "/" followed by c, k or r (any case),
@@ -266,9 +293,10 @@ const wrapFs = memFs({
     'cmd /d/c paint.exe', 'cmd /cpaint.exe', 'cmd /c"paint.exe"', 'cmd /r paint.exe', 'cmd /R paint.exe', 'cmd /rpaint.exe', 'cmd /^c paint.exe',
     'cmd ^/c paint.exe', 'cmd /q/s/c paint.exe', 'cmd /a/c paint.exe', 'cmd /u/c paint.exe', 'cmd /e:on/c paint.exe', 'cmd /e:off /v:on/c paint.exe',
     'cmd /f:off/c paint.exe', 'cmd /t:07/c paint.exe', 'cmd /x/y/c paint.exe', 'cmd /d/k paint.exe', 'CMD /D/K paint.exe', 'CMD.EXE /D/C paint.exe',
-    '"C:\\bin\\cmd.exe" /d/c paint.exe', 'cmd /d/c paint', 'cmd /d/c probe', 'cmd /d/c "paint.exe"', 'cmd /d/s/c "paint.exe"', 'cmd /d/c git.exe status',
+    '"C:\\bin\\cmd.exe" /d/c paint.exe', 'cmd /d/c paint', 'cmd /d/c probe', 'cmd /d/c "paint.exe"', 'cmd /d/s/c "paint.exe"',
     'call cmd /d/c paint.exe', 'cmd /c cmd /d/c paint.exe', 'cmd /d/c cmd /r paint.exe', 'powershell -c "cmd /d/c paint.exe"'
-  ]) A.ok(UNPROVEN.test(wrapped(c) || ''), 'the nested program is judged, however the switch is spelled: ' + c);
+  ]) A.ok(GUI_RE.test(wrapped(c) || ''), 'the nested GUI program is refused as one, however the switch is spelled: ' + c);
+  for (const c of ['cmd /d/c git.exe status', 'cmd /cgit.exe status', 'cmd /r git.exe status', 'cmd /q/s/c "git.exe status"']) A.eq(wrapped(c), null, 'and the nested console program runs, however the switch is spelled: ' + c);
   for (const c of ['cmd %SW% paint.exe', 'cmd /%CD:~0,0%c paint.exe', 'cmd /d %SW%', 'cmd %SW%', 'cmd /d:%X%/c paint.exe']) {
     A.ok(UNPROVEN.test(wrapped(c) || ''), 'a switch built by expansion cannot be placed, so it is refused: ' + c);
   }
@@ -308,7 +336,7 @@ A.eq(wrapFs.openCount(), 0, 'every file read for the switch rows was closed');
     'for /f %i in (\'echo a ^& probe.exe\') do echo %i', 'for /f "tokens=*" %i in (\'dir /b ^| probe.exe\') do echo %i',
     'forfiles /c "probe.exe"', 'forfiles /c probe.exe', 'forfiles /c "cmd /c probe.exe"', 'forfiles /m * /c "cmd /d/c probe.exe @file"',
     'forfiles /c:"probe.exe"', 'forfiles /C "paint"', 'forfiles.exe /p . /s /m *.exe /c "cmd /c paint.exe @path"',
-    'echo a & if 1==1 git.exe status', 'echo a & for %i in (1) do git.exe status', 'cmd /c "if 1==1 git.exe status"', '(if 1==1 git.exe status)',
+    'echo a & if 1==1 probe.exe', 'echo a & for %i in (1) do probe.exe', 'cmd /c "if 1==1 probe.exe"', '(if 1==1 probe.exe)',
     'if 1==1 git.exe status & probe.exe'
   ]) A.ok(UNPROVEN.test(bodies(c) || '') || GUI_RE.test(bodies(c) || ''), 'the program in the body is judged, and refused: ' + c);
   for (const c of [
@@ -330,6 +358,7 @@ A.eq(wrapFs.openCount(), 0, 'every file read for the switch rows was closed');
     'if 1==1 echo hi', 'if exist . echo hi', 'if not exist nosuch echo hi', 'if "a"=="a" (echo hi) else (echo no)', 'if 1==1 echo hi & echo there',
     'if 1==2 (echo a) else (echo b)', 'if /i "%OS%"=="Windows_NT" echo hi', 'if %ERRORLEVEL% neq 0 exit /b 1',
     'if 1==1 git.exe status', 'if exist . git.exe status', 'if 1==2 (echo a) else git.exe status', 'if 1==1 @git.exe status', 'if 1==1 if 2==2 git.exe status',
+    'echo a & if 1==1 git.exe status', 'echo a & for %i in (1) do git.exe status', 'cmd /c "if 1==1 git.exe status"', '(if 1==1 git.exe status)',
     'for %i in (1) do echo %i', 'for %i in (1 2) do @echo %i', 'for /l %i in (1,1,3) do echo %i', 'for /f "tokens=*" %i in (\'dir /b\') do echo %i',
     'for /f "usebackq tokens=*" %i in (`dir /b`) do echo %i', 'for /f %i in (\'git.exe status\') do echo %i', 'for %i in (1)do echo %i', 'for %i in (1) do git.exe status',
     'for %i in (1) do (echo %i)', 'for /r %i in (*.txt) do echo %i', 'for /d %i in (*) do @echo %i', 'if /?', 'for /?',
@@ -338,8 +367,8 @@ A.eq(wrapFs.openCount(), 0, 'every file read for the switch rows was closed');
   // a block spread over lines is one statement, not a head per line: its closing parenthesis and else were heads of their own
   A.eq(bodies('if 1==1 (\n echo a\n) else (\n echo b\n)'), null, 'a multi-line if / else block of builtins runs');
   A.eq(bodies('for %i in (1) do (\n echo a\n echo b\n)'), null, 'a multi-line for block of builtins runs');
-  A.ok(UNPROVEN.test(bodies('if 1==1 (\n echo a\n) else (\n probe.exe\n)') || ''), 'and the program in its else branch is still judged');
-  A.ok(UNPROVEN.test(bodies('for %i in (1) do (\n echo a\n probe.exe\n)') || ''), 'and so is the one in a multi-line for block');
+  A.ok(GUI_RE.test(bodies('if 1==1 (\n echo a\n) else (\n probe.exe\n)') || ''), 'and the program in its else branch is still judged');
+  A.ok(GUI_RE.test(bodies('for %i in (1) do (\n echo a\n probe.exe\n)') || ''), 'and so is the one in a multi-line for block');
 }
 A.eq(wrapFs.openCount(), 0, 'every file read for the body rows was closed');
 
@@ -475,13 +504,14 @@ A.eq(risk('tools\\zed.exe'), null, 'a file past the default PATHEXT is no shadow
 A.ok(UNPROVEN.test(risk('tools\\zed.exe', { env: { PATH: env.PATH, PATHEXT: '.ZZZ' } }) || ''), 'the machine\'s own PATHEXT is the one read');
 A.eq(risk('git.exe status', { env: { PATH: 'C:\\afile;C:\\bin' } }), null, 'a PATH entry that is a file (ENOTDIR) is just absent');
 A.eq(risk('tools/venv/Scripts/python.exe --version', { dialect: 'powershell' }), null, 'PowerShell reads / as a path');
-A.ok(UNPROVEN.test(risk('powershell -c "tools/venv/Scripts/python.exe --version"') || ''), 'a nested program is refused whatever its dialect');
+A.eq(risk('powershell -c "tools/venv/Scripts/python.exe --version"'), null, 'a nested program is read in its own dialect');
+A.ok(GUI_RE.test(risk('powershell -c "tools/app/game.exe"') || ''), 'and a nested GUI program is refused in it');
 A.ok(UNPROVEN.test(risk("'C:\\Program Files\\gone\\x.exe' --v", { dialect: 'powershell' }) || ''), 'a single-quoted path with spaces is judged too');
 
 // ---- nesting stays cheap, and too deep is refused rather than unread ----
 const deep = memFs({ 'C:\\bin\\git.exe': CONSOLE, 'C:\\bin\\cmd.exe': CONSOLE, 'C:\\bin\\paint.exe': GUI });
 A.ok(risk('cmd.exe /c cmd.exe /c paint.exe', { fs: deep }), 'a GUI program under console wrappers is refused');
-A.ok(UNPROVEN.test(risk('cmd.exe /c '.repeat(6) + 'git.exe status', { fs: deep }) || ''), 'console wrappers do not vouch for a console program');
+A.eq(risk('cmd.exe /c '.repeat(6) + 'git.exe status', { fs: deep }), null, 'a console program under six console wrappers is still the console program');
 A.eq(risk('git.exe status', { fs: deep }), null, 'the same program typed directly runs');
 A.ok(GUI_RE.test(risk('paint.exe', { fs: deep }) || ''), 'a GUI program typed directly is named as one');
 const statsSix = deep.touched.length;
@@ -494,7 +524,7 @@ A.ok(deep.touched.length - before < 2000, 'forty wrappers stay cheap: ' + (deep.
 // ---- every caller says whether it knows the folder: only the ones that do ----
 const source = f => fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'tools', 'builtin', f), 'utf8');
 const shellSource = source('shell.js');
-A.ok(/commandSafetyRisk\(cmd, \{ cwd: hostCwd, exactCwd: true,/.test(shellSource), 'shell.exec knows its folder');
+A.ok(/commandSafety\(cmd, \{ cwd: hostCwd, exactCwd: true,/.test(shellSource), 'shell.exec knows its folder');
 A.ok(/commandSafetyRisk\(input, \{ cwd: jailRoot, fs: fs,/.test(shellSource), 'shell.bg.write types into a live shell and claims nothing');
 A.ok(/commandSafetyRisk\(cmd, \{ cwd: hostCwd, exactCwd: true,/.test(source('verify.js')), 'verify.run knows its folder');
 const terminalSource = source('terminal.js');
@@ -570,7 +600,7 @@ if (process.platform === 'win32') {
   if (fs.existsSync(charmap)) A.ok(GUI_RE.test(inputIsolationRisk('"' + charmap + '"', real) || ''), 'the real charmap.exe is a GUI program');
   // the real System32 GUI programs behind every spelling of cmd's switch: the decision only, nothing here starts them
   for (const c of ['cmd /d/c winver', 'cmd /r winver', 'cmd /cwinver', 'cmd /c"winver.exe"', 'cmd /d/c charmap', 'cmd /rcharmap.exe', 'cmd /q/s/c winver']) {
-    A.ok(UNPROVEN.test(inputIsolationRisk(c, real) || ''), 'the real GUI program behind cmd is refused, however the switch is spelled: ' + c);
+    A.ok(GUI_RE.test(inputIsolationRisk(c, real) || ''), 'the real GUI program behind cmd is refused as one, however the switch is spelled: ' + c);
   }
   A.eq(inputIsolationRisk('cmd /d/c echo ok', real), null, 'control: the real cmd with a builtin body still runs');
   // and behind if, for and forfiles: a real GUI program as the body is refused as one (typed first) or as unproven (grouped, nested)

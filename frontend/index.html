@@ -17,6 +17,8 @@
      superset of what Google served. Preloaded so the face is in flight before first paint. -->
 <link rel="preload" href="assets/fonts/vt323.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/sprites/approved_android/rot_south.png" as="image" fetchpriority="high">
+<!-- the boot veil's mark: a CSS mask image is a CORS-mode fetch, so the preload says crossorigin to be the same request -->
+<link rel="preload" href="assets/brand/starnet-wordmark.svg" as="image" type="image/svg+xml" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/comms.css">
@@ -68,6 +70,7 @@
 
 <link rel="stylesheet" href="css/titlebar.css"><!-- custom window chrome (Windows desktop shell): themed titlebar + MIN/MAX/CLOSE; inert unless body.sn-chrome (titlebar.js) -->
 <link rel="stylesheet" href="css/litefx.css"><!-- LITE EFFECTS: no backdrop blur, no transcript glow; inert unless body.sn-lite-glass (app/litefx.js: a weak machine or reduced transparency) -->
+<link rel="stylesheet" href="css/phone.css"><!-- PHONE: the station in one hand — upright one column (≤600px wide), on its side two (≤500px tall), CREW as a drawer; places only, a desk-sized window never matches it -->
 <link rel="stylesheet" href="css/vector.css"><!-- VECTOR: StarNet's identity (2026-11-08) — vector-phosphor screens in a dark-chrome chassis; repaints existing surfaces only, loaded last on purpose -->
 
 </head>
@@ -80,9 +83,12 @@
      returning Commander never flashes the CREATE console on the way to their station (the old bug: #screen-connect
      carried the static .active). Truthful telemetry: it asserts nothing about state — just "connecting". -->
 <section id="screen-boot" class="screen active" aria-label="StarNet booting" aria-hidden="true">
+  <!-- The real mark (starnet-wordmark.svg, the master logo's own traced forms) masked in the theme ink, a hairline
+       activity sweep (asserts motion, never a percentage), and the one status line app.js bootVeilLine() rewrites. -->
   <div class="boot-veil">
-    <div class="boot-mark">◆ STARNET</div>
-    <div class="boot-line">establishing local uplink<span class="boot-dots"></span></div>
+    <div class="boot-mark" role="img" aria-label="STARNET"></div>
+    <div class="boot-bar"></div>
+    <div class="boot-line">establishing local uplink</div>
   </div>
 </section>
 
@@ -415,7 +421,7 @@
     <header class="cc-console-head ov-head">
       <div class="cc-titlebar"><span class="cc-tb-tag">STARNET</span><span class="cc-tb-rule"></span><span class="cc-tb-mode">UPDATE REQUIRED</span><span class="cc-tb-rec">● HOLD</span></div>
       <div class="cc-title-row ov-title-row">
-        <h2>▮ SAVE FROM A NEWER STARNET</h2>
+        <h2>SAVE FROM A NEWER STARNET</h2>
         <span id="future-sub" class="ov-sub"></span>
       </div>
       <div class="ov-recovery" role="alert">
@@ -449,7 +455,7 @@
     <header class="cc-console-head ov-head">
       <div class="cc-titlebar"><span class="cc-tb-tag">STARNET</span><span class="cc-tb-rule"></span><span class="cc-tb-mode">SAVE DAMAGED</span><span class="cc-tb-rec">● HOLD</span></div>
       <div class="cc-title-row ov-title-row">
-        <h2>▮ YOUR SAVE WAS DAMAGED</h2>
+        <h2>YOUR SAVE WAS DAMAGED</h2>
         <span class="ov-sub"></span>
       </div>
       <div class="ov-recovery" role="alert">
@@ -483,7 +489,7 @@
     <header class="cc-console-head ov-head">
       <div class="cc-titlebar"><span class="cc-tb-tag">STARNET</span><span class="cc-tb-rule"></span><span class="cc-tb-mode">RECONNECTING</span><span class="cc-tb-rec">● HOLD</span></div>
       <div class="cc-title-row ov-title-row">
-        <h2>▮ STATION DATA UNREACHABLE</h2>
+        <h2>STATION DATA UNREACHABLE</h2>
         <span id="unreachable-sub" class="ov-sub"></span>
       </div>
       <div class="ov-recovery" role="alert">
@@ -521,7 +527,7 @@
     <header class="cc-console-head ov-head">
       <div class="cc-titlebar"><span class="cc-tb-tag">STARNET</span><span class="cc-tb-rule"></span><span class="cc-tb-mode">RECOVERY MODE</span><span class="cc-tb-rec">● READ ONLY</span></div>
       <div class="cc-title-row ov-title-row">
-        <h2>▮ PRIOR STATION DATA FOUND</h2>
+        <h2>PRIOR STATION DATA FOUND</h2>
         <span class="ov-sub">new-station onboarding is paused</span>
       </div>
       <div class="ov-recovery" role="alert">
@@ -964,10 +970,10 @@
 <script src="app/crewdefaults.js"></script><!-- LEANER CREW DEFAULTS (W3.3 + W3.4): the one switch and its crew effort rule + summon tier pick (the sidecar requires the same module) -->
 <script src="app/modeldock.js"></script>
 <script src="app/modelpicker.js"></script>
-<script src="app/tailfloor.js"></script><!-- THE TRANSCRIPT NEVER DROPS UNDER ITS READER: the one tail floor for COMMS and the group chat; MUST load before group-chat.js and chat.js -->
 <script src="app/group-chat.js"></script>
 <script src="app/agentportraits.js"></script>
 <script src="app/steering-message.js"></script>
+<script src="app/steadyview.js"></script><!-- STEADY VIEW: a change that shrinks COMMS where the reader can see it waits until it can't move what they're reading; MUST load before chat.js -->
 <script src="app/chat.js"></script>
 <script src="app/voice-stream.js"></script>
 <script src="app/speech-split.js"></script><!-- THE sentence splitter (mirror of sidecar/speech-split.js): voice.js and chat.js cut speech by it -->

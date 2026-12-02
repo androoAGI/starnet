@@ -515,7 +515,7 @@
       const projectRow = t.needsProject
         ? '<label class="mc-lbl">Which project? <span style="color:var(--bad)">*</span>' +
           '<div class="lp-dir"><input id="lp-dir" class="key-input" placeholder="the folder this loop works in" value="' + esc(pickedDir) + '" autocomplete="off">' +
-          '<button class="bb xs" id="lp-pick" type="button">📁 PICK</button></div></label>'
+          '<button class="bb xs" id="lp-pick" type="button">PICK</button></div></label>'
         : '';
       /* THE CHECK COMMAND IS NO LONGER A QUESTION when we can answer it ourselves. Typing a shell command is
          the most technical thing this form ever asked for, and /api/loops/detect already reads the project's

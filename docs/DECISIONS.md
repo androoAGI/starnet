@@ -95,6 +95,21 @@ many of these — they win on any wording conflict.
     ask-first agent on TRUSTED PROJECT are untouched. **Also that day:** a run that outside content started
     keeps the `.env`/`.git` floor under Full Power (0.15.4 had opened it to that run too), and an open spend
     item older than the day no longer pauses unattended work under the PER DAY limit alone.
+  - **Amended 2026-11-25 (Andrew, at the 0.15.5 waiver walk) — TURNING FULL ACCESS ON TAKES THE WHOLE COMPUTER
+    WITH IT.** This is the rule 0.15.5 ships, and it changes how the 2026-11-08 entry above reads. Built on
+    2026-11-23 from "full power is full power" (11-19) and "Yes, migrate them" (11-20) after a user's report
+    ("they keep asking for permission"), merged on his "Yes, merge both" (11-24), and kept by his answer of
+    11-25 on how to tell updating users ("Release-notes line"). Turning Full Access ON for an agent, by any of
+    the four ways (a card's FULL ACCESS, `/yolo`, the dossier, the StarNet window), moves a **TRUSTED PROJECT**
+    reach to **THIS COMPUTER**, under the same desk confirmation, which says so (`sidecar/index.js`
+    fullAccessReach). The fence of 11-08 is still a choice: TRUSTED PROJECT picked in the dossier AFTERWARDS
+    keeps a Full Access agent to its project folders, exactly as the 11-08 entry describes. Station Gear, Safe
+    Cell and Remote SSH are never moved, and turning Full Access off moves no reach. Two edges, both his
+    "Reproduce, fix if real" of 11-25: **the run that asked follows the move** (a card answered FULL ACCESS
+    lifts the fence for the rest of that run's file access too; its terminal and tool list keep what the run
+    started with), and **a group or a non-owner channel sender never gets the owner's reach** (a run started
+    from a group, by anyone in it, the owner included, reads the agent's workspace and the trusted project
+    folders only, whatever the agent's reach; the owner's DM and paired phone keep it).
 - **Truthful telemetry is THE core law.** The app must never assert state the harness can't
   prove. Object = capability: a prop in the world is a real grant, not decoration. Tool
   surface must never exceed wired reality.
@@ -415,3 +430,18 @@ Release note and final report wording, per Q35. Written 2026-11-05; test/forgott
   4. **session.list titles** are metadata and are not hidden by the quote rule.
 - **Declined proposals (Q5).** The reject list stays on disk and in host dedup. From the first non-adopted delete the reflection pass receives every declined text as dedupOnly: it suppresses a repeat but never reaches a prompt and is never a replacement target. Entries stay plain strings.
 - **Dossier and posture (Q26).** A push without full provenance is admitted only while no delete has been made. After the first delete the block is composed from complete beliefs only: an unsourced learned belief leaves every prompt, including the page's own, but stays in the COMMANDER panel and returns when the Commander confirms or edits it. A cleared block reads as the missing-snapshot path (the night shift degrades to the EARN tier) until the page's complete re-push, which follows the delete at once.
+
+## Quests are the Commander's real to-do list (Andrew, 2026-11-23; quest plan Phases 1-6)
+- **The vision.** The quest log is the Commander's real to-do list toward their life goal, presented as an RPG: provable completion, no fake points.
+- **One goal.** The goal the Commander states in their own words (the interview's goal beat, or SAVE MY GOAL in the log) IS the north star (`source: 'goal'`). A guessed star never overrides it; quests planned from a guess are shown, labelled as a guess, until the Commander confirms or rewrites it.
+- **Outcomes, not plans about plans.** A suggested quest names a real-world result (attest by default: "I DID IT" plus a line of what happened). Scorecards, roadmaps, audits and other planning artifacts are refused unless the goal itself is a planning goal. `fact` proofs are gone from new quests.
+- **The Commander stays in command.** "HAND TO <agent>" starts a run bound to the quest; the run's own reply becomes the attest evidence, and the Commander still confirms it. There is no unattended night shift on quests.
+- **No explains itself.** Dismissing a quest carries its reason (wrong direction / too big / already done); NOT NOW is a deferral, never a dismissal. The next refresh is told what was turned down and why, and words that recur across wrong-direction titles are refused.
+- **Commander level = confirmed real outcomes only (#8).** Points come only from Commander-confirmed quest outcomes on an active goal, the Commander's own milestone and metric marks, and reached goals (`sidecar/journey-store.js` `recordQuest`/`award`). A mechanical contract (artifact, run, prop) completes its quest but earns no Commander points. Never add points for runs, spend, tool counts or setup.
+- **The log's shape.** NEXT STEPS leads with the goal path; station setup and the questions about you are their own lists beside it, never mixed in. TROPHIES holds finished goal steps with their proof, and finished setup keeps its own fold there. Reorganized, nothing deleted.
+
+## No sign-in that puts a user's account at risk (Andrew, 2026-11-29)
+- **The rule.** "i dont want to do anything that endangers my users accounts". StarNet does not ship a provider route that rides a consumer subscription sign-in unless that provider's own terms allow it from a third-party app. Read the provider's terms before building one; another harness doing it is not a precedent.
+- **Gemini.** The GEMINI (GOOGLE) sign-in built on 2026-11-22 (provider `gemini-oauth`: the Gemini CLI's public client on Google's Code Assist backend) is pulled from 0.15.5 on his "Pull it first". Google's terms name that use as grounds for suspending the account, and Google has refused personal accounts there since 2026-06-18. It never shipped in a public version. This replaces his 2026-11-25 answer ("Add a warning line").
+- **What pulled means.** It is not a provider, the station serves none of its routes, and no door offers it (SETTINGS, the first-run screen, the model picker, the terminal). `test/gemini-oauth-pulled.test.js` holds that. Its modules are still in the tree and reached by nothing; removing them is cleanup. The same answer covers driving Google's Antigravity CLI headless.
+- **The supported route.** A Gemini API key under GEMINI.

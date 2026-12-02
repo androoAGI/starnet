@@ -155,7 +155,7 @@
  "platforms": {
   "win32": {
    "recordedAt": "57c741da7",
-   "scorer": "7eb0002485545a0661c2bf795030662b0da721eed4fd6762a33212a23c29a083",
+   "scorer": "427aa6f7889d3da17e2279a87d2aec7a939303c34a304e81ea6d520e06fd341b",
    "shelves": {
     "catalogue": {
      "hidden": 43,
@@ -315,9 +315,9 @@
      ]
     },
     "lead": {
-     "hidden": 62,
+     "hidden": 63,
      "listed": 80,
-     "sha256": "11b2b18a0caf1054e86ed7bf097a57aa317ce9bcf1236a4047a38ff36800961e",
+     "sha256": "c685090c81a302b79c722ad2efe0540b63bb49cf5da7992bba28d0a09a879e28",
      "results": [
       " | browser.screenshot | 0848894e3819",
       "browser.upload |  | cba1e570fa6b",
@@ -461,7 +461,7 @@
       "app.check browser.detach browser.inspect browser.reset browser.test_navigate shell.bg.wait shell.bg.write team.interrupt | fs.read resolve_control shell.bg.status shell.exec | 5a7ff35d7f45",
       " | resolve_timeline_file | 7347cbd6d4ed",
       "app.create | loop.create routine.create session.create task.create | 6011a1c61e5f",
-      " |  | 58172438baf6",
+      " |  | f734ff082e9a",
       " | code.run verify.run | c5d3e9ac3c03",
       "station.control |  | 8bfe1bb50960",
       " | fs.search | 954fab2834f6",
@@ -472,9 +472,9 @@
      ]
     },
     "lead.live": {
-     "hidden": 49,
+     "hidden": 50,
      "listed": 93,
-     "sha256": "4b8c0c5a5654840d6d217bb0be64cedc720fe54a9fb0d17fd5ebeba38313a25f",
+     "sha256": "6081cdc365e4bcb7d4a62971d6b42318dd2e1c73090e34fbae7c028d5e7d5982",
      "results": [
       " | browser.screenshot | 0848894e3819",
       "browser.upload |  | cba1e570fa6b",
@@ -618,7 +618,7 @@
       "app.check browser.detach browser.inspect browser.reset browser.test_navigate team.interrupt team.steer | fs.read resolve_control shell.bg.status shell.bg.wait | fe76f10abd09",
       " | resolve_timeline_file | 7347cbd6d4ed",
       "app.create | loop.create routine.create session.create task.create | 6011a1c61e5f",
-      " |  | 7451b102b916",
+      " |  | 97c9d4f83033",
       " | code.run verify.run | c5d3e9ac3c03",
       "station.control |  | 8bfe1bb50960",
       " | fs.search | 954fab2834f6",
@@ -629,9 +629,9 @@
      ]
     },
     "crew": {
-     "hidden": 57,
+     "hidden": 58,
      "listed": 85,
-     "sha256": "ff0d0f3a3c71da97c159416342b0c0e502fd5809b0aafdbe9db2ab1a6b0cafbc",
+     "sha256": "0ca5bb477756ce73360d48cf8d3ef9a01ea5367cc339dfbbb6a3378f30c874a0",
      "results": [
       " | browser.screenshot | 0848894e3819",
       "browser.upload |  | cba1e570fa6b",
@@ -775,7 +775,7 @@
       "app.check browser.detach browser.inspect browser.reset browser.test_navigate shell.bg.wait shell.bg.write terminal.interrupt | fs.read resolve_control shell.bg.status shell.exec | d454e249f46e",
       " | resolve_timeline_file | 7347cbd6d4ed",
       "app.create | loop.create routine.create session.create task.create | 6011a1c61e5f",
-      " |  | 8733f8417757",
+      " |  | 7b5f50c0fc00",
       " | code.run verify.run | c5d3e9ac3c03",
       "station.control |  | 8bfe1bb50960",
       " | fs.search | 954fab2834f6",
@@ -943,9 +943,9 @@
      ]
     },
     "lead.held": {
-     "hidden": 68,
+     "hidden": 69,
      "listed": 74,
-     "sha256": "9d1a28ce034ef2f306e68301fc9d7625e59e6b06f549a5709b00c72ffb6cf22f",
+     "sha256": "20327126a00c59d33dd6f6b4443c32c4e46e48ad64a88de08a272d9e0ba5c87c",
      "results": [
       " | browser.screenshot | 0848894e3819",
       "browser.upload |  | cba1e570fa6b",
@@ -1089,7 +1089,7 @@
       "app.check browser.detach browser.inspect browser.reset browser.test_navigate resolve_control shell.bg.wait shell.bg.write | fs.read shell.bg.status shell.exec team.configure | 4dff80403e00",
       "resolve_timeline_file |  | ee1383c990e2",
       "app.create | loop.create routine.create session.create task.create | 6011a1c61e5f",
-      " |  | 64947d9c9578",
+      " |  | 857590491754",
       " | code.run verify.run | c5d3e9ac3c03",
       "station.control |  | 8bfe1bb50960",
       " | fs.search | 954fab2834f6",

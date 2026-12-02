@@ -74,6 +74,8 @@ test/unknown-spend-state.test.js
 test/spend-strict-unknown.test.js
 test/soft-rail-unknown-history.test.js
 test/run-spend-pool.test.js
+test/signin-ceiling-family.test.js
+test/signin-ceiling-first-call.test.js
 test/unpriced-ceiling-setting.test.js
 test/billing-class.parity.test.js
 test/fallback-chain.test.js
@@ -173,6 +175,8 @@ test/local-voice-cache-root.test.js
 test/media-service.test.js
 test/voice-cache-key-version.test.js
 test/stt-openrouter-key-only.test.js
+test/stt-refusal-keeps-reason.test.js
+test/stt-gemini-outcome.test.js
 test/tts-page-key-provider.test.js
 test/speech-outcome.table.test.js
 test/speech-ladder.conformance.test.js
@@ -185,6 +189,8 @@ test/edgetts-clock-skew.test.js
 test/desktop-voice-bundle.test.js
 test/transcript.compaction.e2e.test.js
 test/provider.anthropic.test.js
+test/anthropic-sdk-base-url.test.js
+test/anthropic-root-base-url.test.js
 test/provider-wire-json.test.js
 test/provider.anthropic.thinking-binding.test.js
 test/provider.claude-cli.test.js
@@ -198,10 +204,15 @@ test/claude-cli-cache-keepers.test.js
 test/claude-cli-replay-ledger.test.js
 test/claude-cli-lifecycle.test.js
 test/provider-accounts.test.js
+test/signin-accounts.invariant.test.js
+test/signin-error-names-account.test.js
 test/claude-cli-login.test.js
+test/claude-cli-auth-share.test.js
 test/claude-cli-signin-engine.test.js
 test/prices.live.test.js
 test/provider.gemini.test.js
+test/provider.gemini-oauth.test.js
+test/gemini-oauth-pulled.test.js
 test/provider.toolschema.test.js
 test/provider.prices.test.js
 test/prices.all-providers.test.js
@@ -220,6 +231,7 @@ test/provider.oauth-device.test.js
 test/codex-auth-state.test.js
 test/provider.codex.test.js
 test/provider.codex.pairing.test.js
+test/provider.codex-reasoning-replay.test.js
 test/credpool.test.js
 test/credrotate.test.js
 test/sanitize.test.js
@@ -229,6 +241,7 @@ test/credits.test.js
 test/managed-credit-held.test.js
 test/credits-link.test.js
 test/credits-store-recovery.test.js
+test/credits-topup-shows.test.js
 test/friendlyerror.test.js
 test/friendlyerror-codes.test.js
 test/stop-reason.test.js
@@ -306,6 +319,8 @@ test/keepawake.test.js
 test/grace.test.js
 test/shell-session.test.js
 test/shell-remote-ssh.test.js
+test/shell-posix-escapes.test.js
+test/shell-floor-cd-walkout.test.js
 test/shell-bg.test.js
 test/shell-bg-io.test.js
 test/shell-visible-window.test.js
@@ -315,6 +330,9 @@ test/shell-machine-state.test.js
 test/shell-local-program.test.js
 test/shell-wrapper-quoting.test.js
 test/shell-command-resolution.test.js
+test/shell-ordinary-corpus.test.js
+test/shell-posix-one-line.test.js
+test/shell-posix-cd-options.test.js
 test/procledger.test.js
 test/inputguard.test.js
 test/timeout.test.js
@@ -391,6 +409,7 @@ test/questinject.test.js
 test/quests-tool.test.js
 test/questsweeps.test.js
 test/questrefresh.test.js
+test/questrefresh-direction.test.js
 test/threads-store.test.js
 test/threadmine.test.js
 test/declinedindex.test.js
@@ -521,11 +540,14 @@ test/run-journal.test.js
 test/run-recovery-continuation.test.js
 test/run-recovery-ui.test.js
 test/recovery-ask-again.test.js
+test/recovery-offer-stays.test.js
 test/cli-payer.test.js
+test/cli-payer-accounts.test.js
 test/run-journal.loop.test.js
 test/longhaul-retention.test.js
 test/autonomy-ledger.test.js
 test/artifacts.test.js
+test/artifacts-produced.test.js
 test/deliverable-store.test.js
 test/idempotency-ledger.test.js
 test/idempotency-continuation-scope.test.js
@@ -645,6 +667,7 @@ test/web.fence.test.js
 test/web.fetch-jina.test.js
 test/web.calm.test.js
 test/web.reach.test.js
+test/search.quality.test.js
 test/web.pinned-dispatcher.test.js
 test/safe-egress.real-socket.test.js
 test/web.body-ceiling.test.js
@@ -687,6 +710,7 @@ test/authority-census.test.js
 test/dormant-followups.test.js
 test/tool-search-switch.test.js
 test/taskbrief.held-again.test.js
+test/taskbrief.implicit-proceed.test.js
 test/held-ledger-187.test.js
 test/prefix-lanes.test.js
 test/register-impact.test.js
@@ -742,6 +766,7 @@ test/goalloop.test.js
 test/interview.test.js
 test/intake-plain-questions.test.js
 test/onboarding.test.js
+test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
 test/onboard-fresh-launcher.test.js
 test/codex-configured.test.js
@@ -879,6 +904,7 @@ test/modelpicker.test.js
 test/model-provider-reconcile.test.js
 test/managed-model-93.test.js
 test/onboarding-openrouter-pick.test.js
+test/starnet-tier-picks.test.js
 test/modelpicker-credits-door.test.js
 test/batch-models.test.js
 test/model-catalog-truth.test.js
@@ -936,6 +962,7 @@ test/declutter-recovery.test.js
 test/notifications-useful.test.js
 test/bell-settles.test.js
 test/quest-log-window.test.js
+test/quest-handoff.test.js
 test/window-render.ratchet.test.js
 test/world-idle-renderer.test.js
 test/personas-fun-five.test.js
@@ -1047,6 +1074,7 @@ test/channels.test.js
 test/comms-presence.test.js
 test/comms-header-no-run-state.test.js
 test/comms-convo.test.js
+test/steady-view.test.js
 test/comms-flow.test.js
 test/comms-system-register.test.js
 test/comms-system-run-end.test.js
@@ -1099,6 +1127,7 @@ test/stationbake.readback.test.js
 test/stationbake.plate-parity.test.mjs
 test/stationbake.offcanvas.test.mjs
 test/canvas-loss-recovery.test.js
+test/probe-png-strip.test.js
 test/render-pacing.test.js
 test/litefx.test.js
 test/webview-recovery-draft.test.js
@@ -1283,6 +1312,7 @@ test/line-runner-owned-admission.test.js
 test/line-jobs.invariant.test.js
 test/line-job-cron-durability.test.js
 test/line-handoff-files.test.js
+test/handoff-delivery.test.js
 test/line-stops.invariant.test.js
 test/cross-surface-continuity.test.js
 test/channels.first-message-stream.test.js
@@ -1349,6 +1379,8 @@ test/mobile-control-reachability.test.js
 test/mobile-topbar-glass-cascade.test.js
 test/station-tooltip.test.js
 test/hint-input-mode.test.js
+test/phone-layout.test.js
+test/comms-width-fit.test.js
 test/hints-setting.test.js
 test/toast-live-region.test.js
 test/toast-seat.test.js
@@ -1361,6 +1393,7 @@ test/widgetfeed.test.js
 test/terminal-resize.test.js
 test/glass-interactions.test.js
 test/vector-identity.test.js
+test/ui-old-look.test.js
 test/backdrop-preview.test.js
 test/backdrop-bake.test.js
 test/spacebg-void-strings.test.js
@@ -1379,6 +1412,7 @@ test/updater-key-passphrase.test.js
 test/release-preflight.test.js
 test/release-gate-text-encoding.test.js
 test/release-ritual.test.js
+test/upgrade-gate.test.js
 test/release-notes-security-wording.test.js
 test/release-notes-dossier-tabs.test.js
 test/release-installer-selection.test.mjs
@@ -1448,6 +1482,7 @@ test/line-hold.matrix.test.js
 test/line-hold.persistence.test.js
 test/line-hold.resume.test.js
 test/line-hold.decision.test.js
+test/work-decide.test.js
 test/line-hold.authority.test.js
 test/line-hold.split.test.js
 test/line-hold.ui.test.js
@@ -1457,6 +1492,7 @@ test/line-hold.approve-shown.test.js
 test/line-hold.routine-policy.test.js
 test/line-hold.refusals.test.js
 test/line-hold.stuck.test.js
+test/line-jobs.stage-ledger.test.js
 test/line-continuation.test.js
 test/line-continuation.transitions.test.js
 test/line-entry.test.js
@@ -1537,6 +1573,8 @@ test/save-merge.test.js
 test/roster-push-base.test.js
 test/declined-raise-keeps-others.test.js
 test/reach-restore.page.test.js
+test/reach-restore-rollback.test.js
+test/fullpower-reach.page.test.js
 test/desk-proof.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js
@@ -1567,6 +1605,7 @@ test/projection-prop-effects.test.js
 test/projection-load-geometry.test.js
 dev/industrial-textures/prop-catalog-review.test.cjs
 test/projection-depth-rendering.test.js
+test/prop-art-reduced.test.js
 test/station-templates.test.js
 test/build-share.test.js
 test/community-maps.test.js
@@ -1890,7 +1929,6 @@ test/history-edit.invariant.test.js
 test/cross-run-replay.test.js
 test/batched-ageing.test.js
 test/batched-ageing.invariant.test.js
-test/tail-floor.test.js
 test/batched-ageing.signin.invariant.test.js
 test/native-defer.invariant.test.js
 test/batch-hint.test.js

@@ -47,6 +47,8 @@
 
   // TYPED OUTCOMES: how the turn's run ended, read through the ONE resolver every surface shares (frontend/app/runoutcome.js)
   const RunOutcome = (typeof require === 'function') ? require('../../frontend/app/runoutcome.js') : ((typeof globalThis !== 'undefined' && globalThis.RunOutcome) || null);
+  // why a run stopped, in the one sentence every surface shares (the token-ceiling stops: endNote); absent outside node
+  const StopReason = (typeof require === 'function') ? require('../stop-reason.js') : null;
   const JSONRPC = '2.0';
   const PROTOCOL_VERSION = 1;          // ACP protocol revision this agent implements
   const AGENT_NAME = 'starnet';
@@ -246,9 +248,14 @@
 
   /* A terminal reason the user must be TOLD about, because the transcript alone looks like a normal stop.
      Returned as a plain sentence appended as a final agent message chunk. */
-  function endNote(reason, atBalance, projected, settled) {
+  function endNote(reason, atBalance, projected, settled, end) {
     const r = str(reason);
     const so = settled || null;
+    // A TOKEN CEILING IS NO $ CAP (2026-11-25): a run stopped at the unpriced-model ceiling or the sign-in plan ceiling says
+    // which on its end (agent.run.end unpricedModel / subscriptionModel), and "hit a spend cap, raise it under SPENDING
+    // LIMITS" sent the editor's user to a lever that changes nothing. The ONE sentence the channels and the routine lines
+    // already share (stop-reason.js stopSentence) names the ceiling's own Runtime limits row.
+    if (r === 'budget' && end && (end.unpricedModel || end.subscriptionModel) && StopReason) return '\n\n(stopped: ' + StopReason.stopSentence('budget', end) + '.)';
     // projected (agent.run.end budgetProjected): the run family's calls still in flight already took what was left, so
     // the run stopped BEFORE its cap — never say it hit one it did not reach (bug d3a76db3 review)
     if (r === 'budget' && projected === true) return atBalance === true
@@ -573,7 +580,7 @@
       // the bridge resolved, but nothing proved how the lead's run ended and no error of its own named why: no_terminal_outcome
       const noEnd = !proven && !!out && reason === 'error' && !leadErr && !out.failureCode ? RunOutcome && RunOutcome.NO_TERMINAL : '';
       const settled = RunOutcome ? RunOutcome.ofEnd(endFacts, leadErr || (reason === 'error' ? { failureCode: (out && out.failureCode) || noEnd || '' } : null)) : null;
-      const note = endNote(reason, stopAtBalance, stopProjected, settled);
+      const note = endNote(reason, stopAtBalance, stopProjected, settled, proven);
       if (note) messageChunk(sessionId, note);
       if (answer.trim()) s.messages.push({ role: 'assistant', content: answer });
       if (s.messages.length > MAX_TURNS_KEPT) s.messages = s.messages.slice(-MAX_TURNS_KEPT);

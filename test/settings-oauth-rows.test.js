@@ -45,7 +45,19 @@ A.ok(/id="'\s*\+\s*esc\(pid\)\s*\+\s*'-inline-code"/.test(ui) && /id="'\s*\+\s*e
 
 // ---- ONE shared engine, no bespoke poll loops in the UI ----
 A.ok(/OAuthSignIn\.for\(pid\)/.test(ui), 'RE-SIGN-IN / DISCONNECT drive the shared OAuthSignIn engine');
-A.ok(/act\.match\(\/\^\(grok\|kimi\)-\(resign\|logout\)\$\//.test(ui), 'the grok/kimi row actions are handled by ONE parameterized handler, not a block per provider');
+{
+  // ONE parameterized handler, and it must answer EVERY non-codex sign-in row: a pinned literal (grok|kimi) once left
+  // GEMINI OAUTH's RE-SIGN-IN / DISCONNECT buttons wired to nothing.
+  const m = /const oauthAct = act && act\.match\((\/[^\n]*?\/)\);/.exec(ui);
+  A.ok(!!m, 'the sign-in row actions are handled by ONE parameterized handler, not a block per provider');
+  const re = m ? new Function('return ' + m[1])() : /$^/;
+  const extra = (/const OAUTH_EXTRA\s*=\s*\[([^\]]*)\]/.exec(ui) || ['', ''])[1].split(',').map(x => x.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+  A.ok(extra.length >= 2, 'OAUTH_EXTRA lists the non-codex sign-ins');
+  for (const pid of extra) for (const verb of ['resign', 'logout']) {
+    const hit = re.exec(pid + '-' + verb);
+    A.ok(!!hit && hit[1] === pid && hit[2] === verb, 'the row handler answers ' + pid + '-' + verb);
+  }
+}
 A.ok(!/\/api\/auth\/grok\/poll/.test(ui) && !/\/api\/auth\/kimi\/poll/.test(ui), 'stationui.js never grows its own grok/kimi poll loop (the engine owns it)');
 
 // ---- modeldock lists grok + kimi, enabled via status, discovered via /models, ranked right after codex ----

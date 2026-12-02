@@ -1761,6 +1761,12 @@
     let unpricedModel = '';
     let subscriptionTokens = 0;      // subscription turns' tokens, cache re-reads at 1/10 (feeds maxSubscriptionTokens)
     let subscriptionModel = '';
+    // what the last sign-in attempt read and counted, and the longest answer one gave: the measure of the next call
+    let subscriptionCacheShare = 0, subscriptionLastCount = 0, subscriptionLongestOut = 0, subscriptionLastAttempt = false;
+    /* THE FAMILY'S SIGN-IN CEILING (support 11-23): o.signinPool is the host's view of the run family's pool
+       (run-spend-pool.js signinAdmit), bound to this run: admit(used, next) before a sign-in call, booked(used) after
+       one, settle(used) at the end. Absent = this run's own ceiling alone (every direct caller). */
+    const signinPool = (o.signinPool && typeof o.signinPool.admit === 'function') ? o.signinPool : null;
     /* USAGE ANCHOR (Step 2 wave 2, audit F1). The provider's prompt_tokens for the last successful request, paired
        with the local ruler's reading of that SAME request. The fold decision adds what the ruler says grew since
        (tool results appended after the reading) — see promptAnchor. null = no reading: the full local ruler decides. */
@@ -2085,10 +2091,59 @@
     }
     // a sign-in attempt's tokens toward maxSubscriptionTokens: fresh input + output in full, a cache re-read at 1/10
     function noteSubscription(modelId, u, c, cls) {
-      if (!u || !c || (cls === undefined ? attemptClass(u) : cls) !== 'subscription') return;
+      if (!u || !c) return;
+      subscriptionLastAttempt = (cls === undefined ? attemptClass(u) : cls) === 'subscription';
+      if (!subscriptionLastAttempt) return;
       const cached = Math.min(c.cachedTokens || 0, c.tokensIn || 0);
-      subscriptionTokens += (c.tokensIn || 0) - cached + cached / 10 + (c.tokensOut || 0);
+      const counted = (c.tokensIn || 0) - cached + cached / 10 + (c.tokensOut || 0);
+      subscriptionTokens += counted;
       if (!subscriptionModel) subscriptionModel = modelId || '(unknown)';
+      subscriptionLastCount = counted;
+      subscriptionCacheShare = (c.tokensIn || 0) > 0 ? cached / c.tokensIn : 0;
+      if ((c.tokensOut || 0) > subscriptionLongestOut) subscriptionLongestOut = c.tokensOut || 0;
+      if (signinPool && typeof signinPool.booked === 'function') { try { signinPool.booked(subscriptionTokens); } catch (e) { failNote('loop.signinPool.booked', e); } }
+    }
+    /* is the call about to go out on a sign-in plan? The route's payer as the host named it before any call; a route whose
+       payer is known only per call (claude-cli: a subscription login or an API key, perCallRoute) and a caller with no
+       classifier go by what this run's last attempt was. */
+    function signinRoute() {
+      const cls = billingClassOf && typeof billingClassOf.cls === 'string' && billingClassOf.cls ? billingClassOf.cls : '';
+      if (cls === 'subscription') return true;
+      if (cls && !(billingClassOf && billingClassOf.perCall)) return false;
+      return subscriptionLastAttempt;
+    }
+    function signinMeasure(prompt, floor) {
+      const share = Math.min(1, Math.max(0, subscriptionCacheShare));
+      const measured = prompt * (1 - share) + prompt * share / 10 + subscriptionLongestOut;
+      return Math.max(1, Math.ceil(Math.max(measured, floor || 0)));
+    }
+    /* WHAT THE NEXT SIGN-IN CALL WILL COUNT, before it goes out (support 11-23: a 200,000-token ceiling stopped a run at
+       220,000, checked only between calls). 0 when the call is not on a sign-in plan (signinRoute). The measure: the
+       prompt this boundary sends (the local ruler, the run-start estimate as its floor), its cached share as the last
+       sign-in call read it at 1/10, plus the longest answer a sign-in call in this run gave; never less than what the
+       last sign-in call counted (a steady loop sends a prompt at least that long). It cannot know the answer's length,
+       or a cache the provider dropped. */
+    function nextSubscriptionTokens() {
+      if (!signinRoute()) return 0;
+      let prompt = 0;
+      try { prompt = Math.max(rulerTokens(messages), approxTokens); } catch (e) { failNote('loop.signin.measure', e); }
+      return signinMeasure(prompt, subscriptionLastCount);
+    }
+    // a compaction attempt sends its OWN request (a slice of the history and the summary instruction, no tools of the
+    // run's): measured from that request, never from the run's whole prompt, and with no floor from the last main call
+    function compactionSubscriptionTokens(attempt) {
+      if (!signinRoute()) return 0;
+      let prompt = 0;
+      try {
+        const req = attempt.request;
+        prompt = Math.max(0, Number(context.estimateMessages(req.messages)) || 0);
+        if (req.tools && req.tools.length && typeof context.estimateTokens === 'function') prompt += Math.max(0, Number(context.estimateTokens(JSON.stringify(req.tools))) || 0);
+      } catch (e) { failNote('loop.signin.compactionMeasure', e); }
+      return signinMeasure(prompt, 0);
+    }
+    // the sign-in stop: which model, the count the ceiling read, the ceiling, and PROJECTED when it was not reached yet
+    function signinStop(tokens, cap, projected) {
+      return end('budget', { budgetScope: 'run', subscriptionModel: subscriptionModel || model, subscriptionTokens: Math.round(tokens), subscriptionCapTokens: cap, budgetProjected: projected === true });
     }
     // ONE booking per model ATTEMPT. Every exit of the stream loop calls this — fatal, cancel, and the top of each
     // retry/compress/fallback re-entry (which used to reset `usage = null` and lose it). The provider bills a
@@ -2127,6 +2182,7 @@
     }
     function end(reason, extra) {
       if (callAbort) { callAbort.release(); callAbort = null; }
+      if (signinPool && typeof signinPool.settle === 'function') { try { signinPool.settle(subscriptionTokens); } catch (e) { failNote('loop.signinPool.settle', e); } }
       // A provider that keeps a live process for this run (claude-cli's persistent child) lets it go as the run ends,
       // instead of idling it out. Every adapter the run could have used: the primary, the current one, each fallback.
       for (const p of new Set([o.provider, provider].concat(fallbacks.map(f => f && f.provider)))) {
@@ -2199,7 +2255,10 @@
       }
       if (endPayload.subscriptionModel) {
         out.subscriptionModel = endPayload.subscriptionModel; out.subscriptionTokens = endPayload.subscriptionTokens; out.subscriptionCapTokens = endPayload.subscriptionCapTokens;
-        out.budgetNote = 'stopped: ' + endPayload.subscriptionTokens.toLocaleString('en-US') + ' subscription tokens on ' + endPayload.subscriptionModel + ' (cache re-reads count 1/10) reached the ' + endPayload.subscriptionCapTokens.toLocaleString('en-US') + '-token per-run ceiling (SETTINGS > APP & BACKUP > Runtime limits > SIGN-IN TOKEN CEILING, or STARNET_MAX_SUBSCRIPTION_TOKENS)';
+        // projected: stopped BEFORE a call that would pass the ceiling (never "reached" one it did not reach); the count is the
+        // run's and every worker's it started, which share the ceiling (run-spend-pool.js signinAdmit)
+        out.budgetNote = 'stopped: ' + endPayload.subscriptionTokens.toLocaleString('en-US') + ' subscription tokens on ' + endPayload.subscriptionModel + ' (cache re-reads count 1/10; a run and the workers it starts share one ceiling) '
+          + (endPayload.budgetProjected ? 'and the next call would pass the ' : 'reached the ') + endPayload.subscriptionCapTokens.toLocaleString('en-US') + '-token per-run ceiling (SETTINGS > APP & BACKUP > Runtime limits > SIGN-IN TOKEN CEILING, or STARNET_MAX_SUBSCRIPTION_TOKENS)';
       }
       if (reason === 'cancelled' && abortedWait) out.cancelledWhile = Object.assign({}, abortedWait);   // #99: what the cancel interrupted
       if (compactionUsageMissing) out.usageMissing = true;   // observed compaction spend is a floor, even when the main run later succeeds
@@ -2540,8 +2599,9 @@
       const beforeAttempt = async attempt => {
         if (compactionSpendStop) return false;
         const callBound = () => compactionCallUsd(attempt);
-        let stop = stopForSpend(callBound);
-        if (stop && stop.hold) stop = await forSpend(stop, callBound);
+        const signinNext = () => compactionSubscriptionTokens(attempt);
+        let stop = stopForSpend(callBound, signinNext);
+        if (stop && stop.hold) stop = await forSpend(stop, callBound, signinNext);
         if (stop) { compactionSpendStop = stop; return false; }
         return !signal.aborted;
       };
@@ -2697,15 +2757,29 @@
     emit('agent.run.start', { agentId, runId, trigger, model });
     // Reconcile each attempt before enforcing the same spending limits again. Retries and
     // post-compaction calls are paid work too, even when the turn counter does not advance.
-    function stopForSpend(callBound = nextCallUsd) {
+    function stopForSpend(callBound = nextCallUsd, signinNext = nextSubscriptionTokens) {
       if (spentUsd >= maxCostUsd) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd });   // per-RUN hard ceiling
       // per-RUN token ceiling for turns nothing could price (the $ ceiling above is blind to them — see maxUnpricedTokens)
       if (unpricedTokens >= maxUnpricedTokens) {
         return end('budget', { budgetScope: 'run', unpricedModel: unpricedModel || model, unpricedTokens, unpricedCapTokens: maxUnpricedTokens });
       }
       // per-RUN token ceiling for subscription turns ($0 each, so the $ ceiling above never fires — see maxSubscriptionTokens)
-      if (subscriptionTokens >= maxSubscriptionTokens) {
-        return end('budget', { budgetScope: 'run', subscriptionModel: subscriptionModel || model, subscriptionTokens: Math.round(subscriptionTokens), subscriptionCapTokens: maxSubscriptionTokens });
+      if (subscriptionTokens >= maxSubscriptionTokens) return signinStop(subscriptionTokens, maxSubscriptionTokens, false);
+      // ...and BEFORE a sign-in call that would pass it: this run's own ceiling, then the family's (the run and every
+      // worker it started share the ceiling of the run that started them: run-spend-pool.js signinAdmit)
+      // signinNext null: the turn's first check, before a fold may shrink the prompt; the attempt's check measures what is sent
+      const nextTokens = (signinNext && (maxSubscriptionTokens < Infinity || signinPool)) ? signinNext() : 0;
+      // THE FIRST CALL IS NEVER REFUSED ON A MEASURE (0.15.5 hunt: a thread estimated above a lowered ceiling was refused at
+      // 0 tokens on every message; v0.15.4 sent it). While this run has counted nothing, its own measure stops it only
+      // when its family's pool would not let the call out either (signinAdmit: the family counted or reserved something)
+      const over = nextTokens > 0 && subscriptionTokens + nextTokens > maxSubscriptionTokens;
+      if (over && subscriptionTokens > 0) return signinStop(subscriptionTokens, maxSubscriptionTokens, true);
+      if (nextTokens > 0 && signinPool) {
+        let t = null;
+        try { t = signinPool.admit(subscriptionTokens, nextTokens); } catch (e) { failNote('loop.signinPool.admit', e); }
+        if (t && over) return signinStop(subscriptionTokens, maxSubscriptionTokens, true);   // a worker's first call in a family that has used tokens
+        if (t && t.hold) return t;   // a family member's sign-in call is in flight: forSpend() waits for it, then asks again
+        if (t && typeof t.cap === 'number') return signinStop(t.tokens, t.cap, t.projected === true);
       }
       // CROSS-RUN BUDGET: day/global pool over the ledger. check() emits any threshold crossing itself and
       // returns a block descriptor when a soft cap is reached (no resume headroom left) -> stop as 'budget'.
@@ -2752,7 +2826,7 @@
        ({ hold: Promise }) while the calls its family has in flight, each reserved at the most it can cost, leave no room
        for it under the shared cap (or one of them has no price at all). It waits until a call in flight settles on
        what it really cost, and the check runs again. A hold never outlasts a stop: it ends the moment the signal aborts. */
-    async function forSpend(s, callBound = nextCallUsd) {
+    async function forSpend(s, callBound = nextCallUsd, signinNext = nextSubscriptionTokens) {
       while (s && s.hold) {
         await new Promise(resolve => {
           if (signal.aborted) return resolve();
@@ -2762,7 +2836,7 @@
           Promise.resolve(s.hold).then(done, done);
         });
         if (signal.aborted) return end('cancelled');
-        s = stopForSpend(callBound);
+        s = stopForSpend(callBound, signinNext);
       }
       return s;
     }
@@ -2789,8 +2863,8 @@
         // fall through: the grace turn runs below. Tools stay ON THE WIRE (see GRACE TURN NEVER DISPATCHES after
         // the stream) — but any call it emits is dropped, never executed, and the run ends max_iters.
       }
-      let spendStop = stopForSpend();
-      if (spendStop && spendStop.hold) spendStop = await forSpend(spendStop);
+      let spendStop = stopForSpend(nextCallUsd, null);
+      if (spendStop && spendStop.hold) spendStop = await forSpend(spendStop, nextCallUsd, null);
       if (spendStop) return spendStop;
       const credentialStop = stopForCredential();   // S3: this turn's key was removed or replaced on the station
       if (credentialStop) return credentialStop;
@@ -3308,6 +3382,9 @@
       spentCachedTokens += Math.min(final.cachedTokens || 0, final.tokensIn || 0);
       noteUnpriced(model, final);
       noteSubscription(model, usage, final);
+      // the call is over whatever it booked (a call with no usage, a metered fallback): its family reservation ends here,
+      // before any tool runs, so a worker this turn starts never waits on it
+      if (signinPool && typeof signinPool.booked === 'function') { try { signinPool.booked(subscriptionTokens); } catch (e) { failNote('loop.signinPool.booked', e); } }
       noteReading(usage);   // the usage anchor for the next fold decision (real count + the ruler on this same request)
       const costPayload = {
         agentId, runId, usd: final.usd || 0, tokensIn: final.tokensIn || 0, tokensOut: final.tokensOut || 0,

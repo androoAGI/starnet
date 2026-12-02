@@ -86,6 +86,27 @@ const PropRemaster = (() => {
     return USER_KEY.test(key)&&v&&v.mode==='approved'&&v.effects===false&&!v.contact&&!v.foreground&&!v.nativeLayers&&!v.nativeMask&&!v.screenPower&&!v.activity&&
       validate({...v,image:'runtime.png'})&&im&&im.width===v.sourceWidth&&im.height===v.sourceHeight;
   }
+  /* THE CATALOG LOADS WITHOUT A GPU ROUND TRIP PER PROP (2026-11-23, a user: "every time I go on it it doesn't respond for
+     like 10 seconds"). prepare() keeps each fitted body's pixels in CPU memory, and read them back from the body's own
+     canvas: a synchronous round trip to the GPU for each of the 184 views, 16 ms apiece while the station is drawing its
+     first frames. That one line was 2.9 s of the main thread on every open of a 13-agent station. On the first load the
+     same picture is painted a second time on CPU-backed canvases (the same crop, fit, density and exposure) and read
+     there, which costs under a millisecond; the body the frames draw is painted exactly as before and is never read.
+     Anything this cannot do answers null and the body is read back as before: a CPU context that is refused, a view cut
+     by a native mask, a source whose crop was measured at load. A REPAIR after graphics loss always reads the body back:
+     there the read is the proof that the new body holds pixels, and a blank one must fail and retry. */
+  function cpuTwin(im,crop,box,frame,exposure,pw,ph){
+    try{
+      const make=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(w));c.height=Math.max(1,Math.ceil(h));const g=c.getContext('2d',{willReadFrequently:true});return g?{c,g}:null;};
+      const src=make(crop.width,crop.height),twin=src&&make(pw,ph);if(!twin)return null;
+      src.g.imageSmoothingEnabled=false;src.g.drawImage(im,crop.x,crop.y,crop.width,crop.height,0,0,crop.width,crop.height);
+      const g=twin.g;g.scale(DENSITY,DENSITY);g.translate(-frame.x,-frame.y);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+      g.filter='brightness('+exposure+')';g.drawImage(src.c,box.x,box.y,box.width,box.height);
+      const pixels=g.getImageData(0,0,pw,ph);
+      src.c.width=1;src.c.height=1;twin.c.width=1;twin.c.height=1;
+      return pixels&&pixels.width===pw&&pixels.height===ph?pixels:null;
+    }catch(_){return null;}
+  }
   async function prepare(key,v,preloaded,replacing=null,generation=0) {
     try {
       let machineLayers=null;
@@ -172,7 +193,8 @@ const PropRemaster = (() => {
       // Concurrent image decodes may finish between the initial budget check
       // and mask decode, so enforce the shared bound again at the commit point.
       if(pixelBudget-(replacing?.cost||0)+cost>MAX_PIXELS)throw Error('decoded prop budget exceeded');
-      const screen=!projectionHandled&&(v.mode==='screen'||v.screenPower)?authoredScreen(body,v.screenRegions,box,frame):null;
+      const twinPixels=!replacing&&measuredOK&&v.mode!=='native'?cpuTwin(im,crop,box,frame,v.exposure||1,pw,ph):null;   // first load only (cpuTwin)
+      const screen=!projectionHandled&&(v.mode==='screen'||v.screenPower)?authoredScreen(body,v.screenRegions,box,frame,twinPixels):null;
       const approved= !projectionHandled&&v.mode==='approved'&&v.effects!==false&&typeof ApprovedSheetEffects!=='undefined'&&ApprovedSheetEffects.ids.includes(id)
         ?ApprovedSheetEffects.prepare(id,im,{sourceWidth:v.sourceWidth,sourceHeight:v.sourceHeight,crop}):null;
       const indicators=!projectionHandled&&v.activity?authoredIndicators(body):null;
@@ -195,7 +217,7 @@ const PropRemaster = (() => {
       // GPU reset must not change a known authored prop into the legacy drawing.
       // This shares the existing one-time picking readback and is bounded by
       // MAX_PIXELS (at most 64 MiB, including the whole catalog's fitted bodies).
-      entry.recoveryPixels=body.getContext('2d').getImageData(0,0,pw,ph);
+      entry.recoveryPixels=twinPixels||body.getContext('2d').getImageData(0,0,pw,ph);
       entry.foregroundPixels=foreground?foreground.getContext('2d').getImageData(0,0,pw,ph):null;
       entry.offPixels=screen?screen.off.getContext('2d').getImageData(0,0,pw,ph):null;
       const pickPixels=entry.recoveryPixels.data;
@@ -289,8 +311,8 @@ const PropRemaster = (() => {
   }
   // Complete new display art: no original sprite is drawn beneath or over it.
   // Power follows physical occupancy; motion modifies only authored cyan phosphor.
-  function authoredScreen(body,regions,box,frame){
-    const w=body.width,h=body.height,src=body.getContext('2d').getImageData(0,0,w,h),off=canvas(w,h),g=off.getContext('2d');
+  function authoredScreen(body,regions,box,frame,pixels){
+    const w=body.width,h=body.height,src=pixels||body.getContext('2d').getImageData(0,0,w,h),off=canvas(w,h),g=off.getContext('2d');
     let glass=null;
     if(regions&&regions.length){
       const cv=canvas(w,h),cg=cv.getContext('2d');cg.fillStyle='#fff';

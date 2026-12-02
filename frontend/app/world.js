@@ -759,15 +759,23 @@ const World = (() => {
      they cover this exact floor); the rebake that start() runs takes it only for THIS station at THIS edit revision, and
      the offer dies with that first frame either way. */
   let handedBake = null;
+  /* THE FLOOR IS BAKED ONCE ON OPEN (2026-11-23, a user: "every time I go on it it doesn't respond for like 10 seconds").
+     init() re-bakes when the texture pack lands, for a floor painted before its art arrived. On a warm open the pack has
+     landed before the first bake, and its callback still ran right after it: a 13-agent station baked twice in one task,
+     1.9 s then 1.6 s, the second painting the same pixels as the first (base, light and interior hashes equal). A bake
+     records whether the pack was on when it painted; the callback re-bakes only a floor that was painted without it.
+     A floor BUILD MODE handed back is not this function's bake, so it counts as painted without. */
+  let bakedWithArt = false;
   function rebake() {
     if (buildHoldsFloor()) { bakeDirty = true; return; }
     if (geoDirty || !geo) rederive();
     if (!geo) return;
     const handed = handedBake; handedBake = null;
-    cache = handed && handed.station === station && handed.seq === station.getSeq() && handed.bake.W === geo.W && handed.bake.H === geo.H &&
-      handed.bake.origin && geo.origin && handed.bake.origin.tx === geo.origin.tx && handed.bake.origin.ty === geo.origin.ty
-      ? handed.bake : StationBake.bake(geo);
+    const taken = !!(handed && handed.station === station && handed.seq === station.getSeq() && handed.bake.W === geo.W && handed.bake.H === geo.H &&
+      handed.bake.origin && geo.origin && handed.bake.origin.tx === geo.origin.tx && handed.bake.origin.ty === geo.origin.ty);
+    cache = taken ? handed.bake : StationBake.bake(geo);
     bakedAnchorKey = fixtureAnchorKey(geo);
+    bakedWithArt = !taken && typeof IndustrialTextures !== 'undefined' && IndustrialTextures.enabled();
     for (const d of cache.doorOccluders || []) {
       if (d.image.addEventListener) d.image.addEventListener('contextlost', () => { bakeDirty = true; });
     }
@@ -861,6 +869,45 @@ const World = (() => {
   let sentinelCv = null, sentinelCtx = null;
   let probeAtlas = null, probeAtlasCtx = null, probeBatch = null;
   let probeEpoch = 0, pendingProbe = null, completedProbeBatch = null, probeAsyncFailed = false, timedOutProbe = null;
+  /* PNG STRIP DECODE (2026-11-22, Andrew: "Starnet feels quite slow … not snappy and smooth"). The async probe's strip
+     came back through createImageBitmap(blob) and a draw into the readback canvas, and that draw + getImageData waited on
+     the GPU: ~20 ms on the main thread, four times a second, on his real station (a visible hitch at 60 draws/s). The
+     strip is a 1-row PNG of N pixels, so its alpha is read from the encoded bytes instead: walk the chunks, inflate IDAT
+     (DecompressionStream 'deflate' = zlib), undo the one row's filter (the row above a first row is all zero: Up = None,
+     Paeth = Sub, Average = half the left byte). Nothing touches a canvas. Anything unexpected (no DecompressionStream,
+     not 8-bit RGBA/RGB, interlaced, another size, a bad stream) answers null and the caller keeps the bitmap path. */
+  async function pngAlphaStrip(blob, n) {
+    try {
+      const Inflate = typeof DecompressionStream === 'function' ? DecompressionStream : null;   // Safari 16.4+: older engines keep the bitmap path
+      if (!Inflate || typeof Response !== 'function' || !blob || typeof blob.arrayBuffer !== 'function') return null;
+      const b = new Uint8Array(await blob.arrayBuffer());
+      const u32 = o => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+      if (b.length < 33 || b[0] !== 137 || b[1] !== 80 || b[2] !== 78 || b[3] !== 71) return null;
+      let o = 8, w = 0, h = 0, depth = 0, type = -1, interlace = 0;
+      const idat = [];
+      while (o + 8 <= b.length) {
+        const len = u32(o), d = o + 8, t = String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]);
+        if (d + len > b.length) return null;
+        if (t === 'IHDR') { w = u32(d); h = u32(d + 4); depth = b[d + 8]; type = b[d + 9]; interlace = b[d + 12]; }
+        else if (t === 'IDAT') idat.push(b.slice(d, d + len));
+        else if (t === 'IEND') break;
+        o = d + len + 4;
+      }
+      const ch = type === 6 ? 4 : type === 2 ? 3 : 0;
+      if (w !== n || h !== 1 || depth !== 8 || !ch || interlace || !idat.length) return null;
+      const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new Inflate('deflate'))).arrayBuffer());
+      const f = raw[0];
+      if (raw.length < 1 + w * ch || f > 4) return null;
+      const px = new Uint8Array(w * ch);
+      for (let i = 0; i < px.length; i++) {
+        const v = raw[1 + i], left = i >= ch ? px[i - ch] : 0;
+        px[i] = f === 1 || f === 4 ? (v + left) & 255 : f === 3 ? (v + (left >> 1)) & 255 : v;
+      }
+      const alpha = new Uint8Array(w);
+      for (let i = 0; i < w; i++) alpha[i] = ch === 4 ? px[i * 4 + 3] : 255;
+      return alpha;
+    } catch (_) { return null; }
+  }
   function resetLossProbe() {
     sentinelCv = sentinelCtx = probeAtlas = probeAtlasCtx = probeBatch = null;
     probeEpoch++; pendingProbe = completedProbeBatch = null;
@@ -894,27 +941,35 @@ const World = (() => {
       if(probeAtlas.width!==requests.length||probeAtlas.height!==1){probeAtlas.width=requests.length;probeAtlas.height=1;}
       probeAtlasCtx.clearRect(0,0,requests.length,1);
       for(let i=0;i<requests.length;i++){const [c,x,y]=requests[i];probeAtlasCtx.drawImage(c,x,y,1,1,i,0,1,1);}
+      const batchOf = alphaAt => {
+        const batch=new Map();
+        requests.forEach(([c,x,y],i)=>{if(!batch.has(c))batch.set(c,new Map());batch.get(c).set(x+','+y,alphaAt(i));});
+        return batch;
+      };
       const read = image => {
         if(!sentinelCtx){sentinelCv=document.createElement('canvas');sentinelCtx=sentinelCv.getContext('2d',{willReadFrequently:true});}
         if(sentinelCv.width!==requests.length||sentinelCv.height!==1){sentinelCv.width=requests.length;sentinelCv.height=1;}
         sentinelCtx.globalCompositeOperation='copy';sentinelCtx.drawImage(image,0,0);
-        const rgba=sentinelCtx.getImageData(0,0,requests.length,1).data,batch=new Map();
-        requests.forEach(([c,x,y],i)=>{if(!batch.has(c))batch.set(c,new Map());batch.get(c).set(x+','+y,rgba[i*4+3]);});
-        return batch;
+        const rgba=sentinelCtx.getImageData(0,0,requests.length,1).data;
+        return batchOf(i=>rgba[i*4+3]);
       };
       if(!probeAsyncFailed && probeAtlas.toBlob && typeof createImageBitmap==='function'){
         const job={started:now,epoch:probeEpoch};pendingProbe=job;
         // Encoding the tiny alpha strip requests an asynchronous readback. The
         // animation callback never waits for queued GPU work to complete.
         probeAtlas.toBlob(async blob=>{
-          let bitmap;
+          let bitmap,decoded=false;
           try {
             if(!blob)throw Error('probe snapshot unavailable');
-            bitmap=await createImageBitmap(blob);
-            if(pendingProbe===job&&job.epoch===probeEpoch)completedProbeBatch=read(bitmap);
+            // PNG STRIP DECODE (pngAlphaStrip): the strip's alpha straight from the encoded bytes. Only when that cannot
+            // be read does the blob go back through a bitmap and the readback canvas, as before
+            const alpha=await pngAlphaStrip(blob,requests.length);
+            if(alpha){decoded=true;if(pendingProbe===job&&job.epoch===probeEpoch)completedProbeBatch=batchOf(i=>alpha[i]);}
+            else{bitmap=await createImageBitmap(blob);if(pendingProbe===job&&job.epoch===probeEpoch)completedProbeBatch=read(bitmap);}
           }catch(_){/* timeout uses the synchronous backstop if graphics remain unavailable */}
           finally{
-            if(bitmap){bitmap.close();if(timedOutProbe===job){timedOutProbe=null;probeAsyncFailed=false;}}
+            if(bitmap)bitmap.close();
+            if((bitmap||decoded)&&timedOutProbe===job){timedOutProbe=null;probeAsyncFailed=false;}
             if(pendingProbe===job&&completedProbeBatch)pendingProbe=null;
           }
         });
@@ -1527,7 +1582,8 @@ const World = (() => {
         // Keep the shipped v0.11.2 PHOSPHOR treatment for these PNG props too.
         // Asset readiness must not reduce static, film, scanlines or curvature.
         refreshWorkstationSeats();
-        bakeDirty = true; redrawNow();
+        if (!bakedWithArt) bakeDirty = true;   // a floor baked after the pack landed already shows it (rebake)
+        redrawNow();
       }
     });
     window.addEventListener('resize', resize);
@@ -1694,6 +1750,58 @@ const World = (() => {
       if (inf && onIntakeFeed) onIntakeFeed(inf.id);
     });
     cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
+
+    /* TOUCH (a phone, 2026-11-26): the stage's pan and zoom answered only a mouse, so a finger drag did nothing and a
+       pinch zoomed the whole PAGE, every panel with it. One finger pans as the mouse drag above does; two fingers zoom
+       as the wheel does, about the point between them. A tap is still the browser's tap: it arrives as the mouse
+       events above, so every body and prop click is the same click. touch-action:none gives the stage its own
+       gestures (no page zoom, no pull-to-refresh across the station view); pointer capture keeps a finger that slides
+       off the glass. Per canvas, like every listener here: a rebuilt stage starts with no fingers down. */
+    cv.style.touchAction = 'none';
+    const fingers = new Map();
+    let pinch = null, swipe = null;
+    const pairOf = () => { const [a, b] = fingers.values(); return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    const takeCamera = () => { camLerp = null; camLock = null; camUserAt = performance.now(); };
+    cv.addEventListener('pointerdown', ev => {
+      if (ev.pointerType !== 'touch') return;
+      try { cv.setPointerCapture(ev.pointerId); } catch (_) {}
+      fingers.set(ev.pointerId, toCanvas(ev));
+      takeCamera();
+      if (fingers.size === 2) { swipe = null; pinch = pairOf(); }
+      else if (fingers.size === 1) { const c = fingers.get(ev.pointerId); swipe = { sx: c.x, sy: c.y, acc: 0, moved: false }; }
+    });
+    cv.addEventListener('pointermove', ev => {
+      if (ev.pointerType !== 'touch' || !fingers.has(ev.pointerId)) return;
+      const c = toCanvas(ev);
+      fingers.set(ev.pointerId, c);
+      if (pinch && fingers.size >= 2) {
+        const now = pairOf();
+        const was = uncurvePoint(pinch) || pinch, at = uncurvePoint(now) || now;
+        const wx = (was.x - panX) / scale, wy = (was.y - panY) / scale;
+        scale = clampz(scale * now.d / Math.max(1, pinch.d), MINZ, MAXZ);
+        panX = at.x - wx * scale; panY = at.y - wy * scale;
+        pinch = now; takeCamera(); cameraMoved();
+        return;
+      }
+      if (!swipe) return;
+      // CLICK vs PAN, as the mouse: a finger wobbles more than a mouse, so the pan starts past ~8px of travel
+      if (!swipe.moved) {
+        swipe.acc += Math.hypot(c.x - swipe.sx, c.y - swipe.sy);
+        if (swipe.acc <= 8) { swipe.sx = c.x; swipe.sy = c.y; return; }
+        swipe.moved = true;
+      }
+      panX += c.x - swipe.sx; panY += c.y - swipe.sy; swipe.sx = c.x; swipe.sy = c.y;
+      takeCamera(); cameraMoved();
+    });
+    const lift = ev => {
+      if (ev.pointerType !== 'touch' || !fingers.delete(ev.pointerId)) return;
+      if (fingers.size < 2) pinch = null;
+      // the finger left after a pinch keeps panning from where it is
+      if (fingers.size === 1) { const c = fingers.values().next().value; swipe = { sx: c.x, sy: c.y, acc: 0, moved: true }; }
+      else if (!fingers.size) swipe = null;
+    };
+    cv.addEventListener('pointerup', lift);
+    cv.addEventListener('pointercancel', lift);
   }
 
   function resize() {
@@ -1958,6 +2066,8 @@ const World = (() => {
         : pace > PACE_VISIBLE_MS + 0.5 ? 'budget' : 'visible',
       still: stillNow, stillWhy: stillWhy || null, stillDueMs: stillDue < Infinity ? Math.max(0, Math.round(stillDue - now)) : null,
       stillFrames, stillWhyCounts: Object.assign({}, stillWhyN),   // cumulative: a bench window's still share and what kept it moving
+      stillLife, lifeFrames,   // CREW LIFE: crewmates wandering on the last still frame · cumulative still frames drawn with crew life moving
+      loopFrames,              // LINE LOOPS: cumulative still frames drawn with the ghost projection riding or live rollers in frame
       // cumulative: the due changes a still floor waited on, how many drew later than a vsync (+1 ms), and how late (THE STILL
       // BOOKING), and the callbacks frame()'s pace check sent back undrawn (skippedFrames: a rAF per draw above ~1 is spin)
       dueDraws, dueLate, dueLatMaxMs: +dueLatMax.toFixed(1), dueLatAvgMs: dueDraws ? +(dueLatSum / dueDraws).toFixed(1) : null, skippedFrames,
@@ -1974,7 +2084,9 @@ const World = (() => {
          camera — pan or zoom moved since the last frame, a scripted move or a focus ease is running, the hand hold
          input  — a hand on the window within INPUT_HOLD_MS (hover tags, nameplates, the gaze that follows the cursor),
                   the hero's mic listening
-         body   — an on-screen body moved, turned, or changed pose, drawn frame, goal or state; is walking, holds a walk
+         body   — (the hero, or a crewmate on harness work or following your cursor: a crewmate's own wandering and chatter
+                  is CREW LIFE, 2026-11-23, drawn at the still pace — see crewLife)
+                  an on-screen body moved, turned, or changed pose, drawn frame, goal or state; is walking, holds a walk
                   target, pivots or dissolves a pose; is working, speaking or talking; wears a wake ripple, level-up or
                   working glow; or its drawn geometry moves on the clock (SPRITES.drawBody's _renderLive: the idle bob, the
                   speech accent while it shows). Also a decision the very next tick acts on: a social or gather plan still
@@ -1983,19 +2095,23 @@ const World = (() => {
                   canvas overlay that follows a body (its speech bubble, the hovered body's nameplate) while that body moves
                   or its drawn head-top does — on screen or off, the overlay is clamped to the canvas edge (a bubble over a
                   body that holds still is static while it is up: its vanishing is a due change, below)
-         crate  — a real or ghost crate riding or sinking, a queue jam bobbing, a hand-off or SEND TO crate in flight
-         prop   — an on-screen prop with live content (a worked or lit prop: run output, a progress strip, heat; a filter
-                  scanning; the OUTBOX flare; a lit bay; an arcade/TV/jukebox in use — a body resting on a couch is not);
-                  a drawn prop whose art moves on its own clock (PropSprites.clockNext: every native draw, an occupied
-                  screen's sweep, fish, wax, steam, plasma, a ripple, a wall screen's scan line); a harness pulse decaying
-                  (a tool-fire surge, a connector packet, a workbench flash: PropSprites.pulsing)
+         crate  — a real crate riding or sinking, a queue jam bobbing, a hand-off or SEND TO crate in flight (the GHOST
+                  projection's crate looping a half-built line is GHOST LIFE, 2026-11-23: drawn at the still pace)
+         prop   — an on-screen prop with live HARNESS content (a lit workstation: run output, a progress strip, heat; a
+                  filter scanning; the OUTBOX flare; a lit bay), and the art clock of a drawn prop carrying such a signal
+                  (PropSprites.clockNext); a harness pulse decaying (a tool-fire surge, a connector packet, a workbench
+                  flash: PropSprites.pulsing). NOT a prop's own art loop with no harness signal behind it — fish, wax,
+                  steam, plasma, a wall screen's scan line, the arcade/TV/heavy bag a crewmate uses: that is AMBIENT PROP
+                  ART (propsprites.js, 2026-11-22), drawn at its true phase on every still frame
          sky    — a meteor or the bolide crossing, the belt's ember shower or fireball, a city's cars driving (review 10-21:
                   separate objects crossing the screen, never drift), the sky still baking (SpaceBG)
          fx     — a canvas overlay animating: desk and dock flashes, the pin flourish, the FIRST SHIP pulse, a SHIPPED
                   pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening, arrival, kindling
                   and flood, the dawn veil easing, a truth flare, the CRT roll bar sweeping
-         belt   — an ENERGIZED belt tile in frame (its rollers march; a cold line's rollers are parked)
-       AMBIENT — never motion, redrawn whole at the still pace: the sky's slow layers (star drift and twinkle, the gas
+         (belt  — an ENERGIZED belt tile in frame, its rollers marching with no crate on them, was motion until 2026-11-23:
+                  it is a LINE LOOP now, drawn at the still pace like the ghost projection; a real crate on it is crate)
+       AMBIENT — never motion, redrawn whole at the still pace: a prop's own art loop (AMBIENT PROP ART, PropSprites.ambientNext:
+         wall screens, the TV, a lava lamp, incubators, steam, coffee machines, a crewmate's arcade), the sky's slow layers (star drift and twinkle, the gas
          breathing, ocean swell, a city's clouds and beacons), light flicker (fixture and prop light modulation,
          and the dust motes drifting in the light pools, under a device px per still frame), and alpha-only glow pulses
          (the await tag and its caret, LINK DOWN, bay lamps, routing nags, a prop's lamp/heat/band/hologram/indicator
@@ -2021,10 +2137,6 @@ const World = (() => {
     'glanceCd', 'lookCd', 'noticeCd', 'chatTrackCd', 'neighborGlanceCd', 'mimicCd', 'exploreCd', 'quirkCd', 'offbeatCd', 'ackCd',
     'revisitCd', 'pauseCd', 'beltWatchCd', 'yieldCd', 'summonGlanceCd', 'roundsCd', 'napCd', 'lookBackCd', 'deskVisitCd',
     'cursorGazeCd', 'barJoinCd', 'nextFidget']);
-  // a body resting on these leaves the prop's art as it was: a couch, a stool or chair, the bench press (static art), a
-  // beanbag, a bunk (the sleeper's quilt breath is the prop's own clock: PropSprites.clockNext). NOT the heavy bag ('bag'):
-  // a body boxing it is active punching, and the bag swings
-  const REST_USE = Object.freeze({ couch: 1, seat: 1, bench: 1, beanbag: 1, bed: 1 });
   // the hero's maybeGlance, by goal (see heroGlanceAt): the idle TAIL re-rolls its glance on every tick until one fires; a
   // BRANCH goal rolls once and re-arms glanceCd either way; NONE never glances
   const GLANCE_TAIL = Object.freeze({ inspect: 1, tend: 1, gaze: 1, rounds: 1 });
@@ -2032,13 +2144,14 @@ const World = (() => {
   const GLANCE_NONE = Object.freeze({ sleep: 1, firstwake: 1, mimic: 1, chase: 1 });
   let stillMark = '', stillCamS = NaN, stillCamX = NaN, stillCamY = NaN, stillDueAcc = Infinity;
   let stillFrames = 0;                         // drawn frames judged still (renderPace readout: a bench window's still share)
+  let stillLife = 0, lifeFrames = 0;           // CREW LIFE: life bodies moving on the last still frame · still frames drawn with crew life moving
+  let stillLoop = false, loopFrames = 0;       // LINE LOOPS: the ghost rode or live rollers were in frame on the last judged frame · still frames drawn so
   const stillWhyN = {};                        // drawn frames judged moving, by stillWhy (a dozen fixed keys: no growth)
   let liveBeltOf = null, liveBeltFor = null, liveBeltBox = null;   // the energized tiles' bounding box (tile units), re-measured on a new layout or plan
   // frameBody's first act: this frame judges itself, and its draw passes may add due changes (noteDue) from here on
   function stillBegin() { stillNow = false; stillKick = false; stillMark = ''; stillDueAcc = Infinity; }
   function stillMove(why) { if (!stillMark) stillMark = why; }                     // an in-draw motion source (the prop pass, the queue jam, the roll bar)
   function noteDue(t, now) { if (t > now && t < stillDueAcc) stillDueAcc = t; }
-  function restingOn(p) { const u = propUse(p); return !u || !!REST_USE[u.kind]; }
   function bodyOnScreen(b) {
     if (!cv) return true;
     const m = STILL_BODY_PAD * scale, x = bodyPosX(b) * scale + panX, y = bodyPosY(b) * scale + panY;
@@ -2116,6 +2229,25 @@ const World = (() => {
     if (b === agent) { const g = heroGlanceAt(b, now); if (g <= now) return 'body'; noteDue(g, now); }
     return '';
   }
+  /* CREW LIFE (Andrew, 2026-11-23, "Yes, try 30/s", asked: "drawing the idle crew's wandering and chatting at 30/s, with
+     camera moves, your character and real work staying at 60 or more"). His 26-body floor never went still: some crewmate
+     was always strolling, turning or mid-huddle, so the 10-21 tier drew the whole station at 60 for crew nobody was steering.
+     A CREW body (never the hero) whose motion is its own inner life is now drawn at the still pace: wandering, a turn, a
+     blink, a social walk or huddle and its chatter, an assembly. Its walk covers the same ground per second (the sim reads
+     the real clock); only the redraw rate halves. Still motion at the normal pace, whatever the crew does:
+       · a crewmate on harness work: working or its run live (workUntil), waiting on your approval (pendingApprovals, the
+         await goals), or its wake ripple / level-up surge;
+       · a crewmate following YOUR cursor (chase, mimic) or under your hover (its nameplate tracks it);
+       · the hero, the camera, input, voice, crates, props with harness signal, the sky, fx and belts, all as before.
+     A life body's own due changes (its decision clocks, blink and frame edges) are not booked: at 30/s each one lands within
+     a still tick. renderPace: stillLife (life bodies moving on the last still frame), lifeFrames (still frames drawn with
+     crew life moving). */
+  function crewLife(b, now) {
+    if (b === agent || b.working || (b.workUntil && now < b.workUntil)) return false;
+    if ((b.pendingApprovals && b.pendingApprovals.size) || b.goal === 'awaiting' || b.goal === 'awaitwalk') return false;
+    if ((b.wakeAt && now - b.wakeAt < 1500) || (b.levelUpAt && now - b.levelUpAt < 1200)) return false;
+    return !(b.chase || b.mimic || (overlaysOn && b === hoverAgent));
+  }
   // an energized belt in frame: its rollers march. No plan = every tile draws live (Conveyor's legacy default)
   function liveBeltsInFrame() {
     const belts = geo && geo.belts;
@@ -2138,7 +2270,9 @@ const World = (() => {
       if (c.t0) return 'crate';
       noteDue(c.born + HANDOFF_GRACE_MS, now);
     }
-    if (ghost && ghost.nextChange && geo && geo.belts) { const g = ghost.nextChange(now); if (g <= now) return 'crate'; noteDue(g, now); }   // ticked only where belts are (drawScene)
+    // LINE LOOPS (2026-11-23, with CREW LIFE): the projection's crate looping a half-built line is a WOULD-demo, never work
+    // (ghostline.js: real telemetry owns the belt). While it rides it is drawn at the still pace; its next spawn is due.
+    if (ghost && ghost.nextChange && geo && geo.belts) { const g = ghost.nextChange(now); if (g <= now) stillLoop = true; else noteDue(g, now); }   // ticked only where belts are (drawScene)
     if (typeof PropSprites !== 'undefined') {
       if (PropSprites.pulsing && PropSprites.pulsing(now)) return 'prop';   // a tool-fire surge / connector packet / workbench flash decaying
       if (PropSprites.clockNext) { const c = PropSprites.clockNext(); if (c <= now) return 'prop'; noteDue(c, now); }   // this frame's drawn props
@@ -2171,9 +2305,18 @@ const World = (() => {
     }
     // every body every frame, even once a source has decided: a baseline left stale reads as motion later (never as stillness)
     if (agent) { const w = bodyStillWhy(agent, now); if (!why) why = w; }
-    for (let i = 0; i < crew.length; i++) { const w = bodyStillWhy(crew[i], now); if (!why) why = w; }
+    let life = 0; stillLoop = false;
+    for (let i = 0; i < crew.length; i++) {
+      const b = crew[i], due0 = stillDueAcc, w = bodyStillWhy(b, now);
+      // CREW LIFE: a crewmate's own wandering and chatting is drawn at the still pace, and its edges ride that pace too
+      if (w && crewLife(b, now)) { life++; stillDueAcc = due0; continue; }
+      if (!why) why = w;
+    }
+    stillLife = why ? 0 : life;
     if (!why) why = fxStillWhy(now);
-    if (!why && liveBeltsInFrame()) why = 'belt';
+    // LINE LOOPS: an energized line's rollers march whether or not anything rides them — the glow says "a complete route
+    // runs here", the march is its loop. Drawn at the still pace; a REAL crate on the belt is crate motion above.
+    if (!why && liveBeltsInFrame()) stillLoop = true;
     // the cinecam's next cut (a hold ending, a still subject's 3 s grace, the hands-off takeover), an encounter or assembly beat
     if (camLock && camLock.source === 'cine') noteDue(cineHoldUntil, now);
     noteDue(cineWalkAt + 3000, now); noteDue(camUserAt + cineIdleMs, now);
@@ -2193,7 +2336,7 @@ const World = (() => {
     if (!linkStaleDim && lastSseEventAt) noteDue(lastSseEventAt + LINK_STALE_MS, now);   // the link goes stale: LINK DOWN, telemetry dims
     stillWhy = why; stillNow = !why; stillDue = stillDueAcc;
     dueWatch = stillNow ? stillDue : Infinity;   // the draw that lands this change records how late it came
-    if (stillNow) stillFrames++; else stillWhyN[why] = (stillWhyN[why] || 0) + 1;
+    if (stillNow) { stillFrames++; if (stillLife) lifeFrames++; if (stillLoop) loopFrames++; } else stillWhyN[why] = (stillWhyN[why] || 0) + 1;
     // the next frame was booked before this one ran, from the PREVIOUS verdict (frame() books first, so a throw cannot kill the
     // loop). Moving, or the change already due: a pending still wait must not stand (next vsync, normal pace). Still: book again
     // from THIS verdict, so the one callback left alive lands the earliest drawing vsync (stillBookAt), not a bare rAF that
@@ -7381,7 +7524,8 @@ const World = (() => {
           }
           continue;
         }
-        const work = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p) || leisureProps.has(p.id);
+        const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p);
+        const work = harnessWork || leisureProps.has(p.id);
         // G0.2/G0.3 live desk truth: a LIT assigned workstation carries its agent's real activity heat
         // (token/tool-driven, heatFor) + a task-progress fraction ONLY when a real one was published
         // (deskProgFor — a live harness run has none and renders none).
@@ -7390,9 +7534,11 @@ const World = (() => {
           occupied: workstationOccupied(p), still: reduceMotion()
         });
         if (p.t === 'filter') live = Object.assign({}, live, { scanning: scanningTiles.has(p.x + ':' + p.y), still: reduceMotion() });
-        // STILL: live content on screen — run output, a progress strip, heat, a scan, a flare, a cabinet in use — is motion
-        // (a body resting on a couch leaves the couch as drawn)
-        if (!stillMark && ((work && !(leisureProps.has(p.id) && restingOn(p))) || (live && (live.heat > 0 || live.prog != null || live.scanning)))
+        // STILL: live HARNESS content on screen — run output, a progress strip, heat, a scan, a flare, a lit bay — is motion.
+        // A crewmate's leisure use (the arcade, the TV, the heavy bag, a couch) is not: its art loop is AMBIENT PROP ART
+        // (propsprites.js), drawn at its true phase on every still frame, and the body using it is judged as a body
+        // (Andrew 2026-11-22: an idle station must not redraw at the full pace because a crewmate plays the arcade)
+        if (!stillMark && (harnessWork || (live && (live.heat > 0 || live.prog != null || live.scanning)))
           && propOnScreen(p)) stillMove('prop');
         // A stool/chair sorts just BEHIND its sitter; a couch sorts just IN FRONT so the tall sofa back
         // occludes the sitter's lower body. Beds/beanbags never set `seated` and never enter this branch.
@@ -7434,6 +7580,9 @@ const World = (() => {
         // OCCUPIED BED: the base pass holds the quilt back so the sleeper can be drawn between the
         // frame and the covers (drawOver, below). Same copy-on-write idiom as the nameplate above.
         if (sleeper) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { sleeper: true });
+        // a prop lit only by a crewmate's leisure use: PropSprites reports its art loop as AMBIENT, never motion (copy-on-write:
+        // the station's own prop record is never written)
+        if (work && !harnessWork) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { leisureUse: true });
         items.push({ y: sy, draw: () => { if (propOnScreen(dp)) drawLitProp(dp, work, live); } });
         if (PropSprites.lightOf) {
           const lt = PropSprites.lightOf(dp, work, reduceMotion(), live);
@@ -11860,7 +12009,7 @@ const World = (() => {
       if (dead === 'error' && errWords && typeof Friendly !== 'undefined' && Friendly.friendlyError) {
         try { const v = Friendly.friendlyError(new Error(errWords), null, { code: errCode }); error = v ? { kind: v.kind, msg: v.userMessage } : null; } catch (_) { error = null; }
       }
-      const diag = slaglog.record(dead, { cacheFrac: lastCacheFrac, turns: p && p.turns, usd: p && p.usd, error, agentId: p && p.agentId, atBalance: !!(p && p.budgetCapIsBalance === true), projected: !!(p && p.budgetProjected === true) });
+      const diag = slaglog.record(dead, { cacheFrac: lastCacheFrac, turns: p && p.turns, usd: p && p.usd, error, agentId: p && p.agentId, atBalance: !!(p && p.budgetCapIsBalance === true), projected: !!(p && p.budgetProjected === true), ceiling: (p && p.unpricedModel) ? 'unpriced' : (p && p.subscriptionModel) ? 'signin' : '' });
       // an 'error' run has ALREADY announced itself (⚠ error row, its own toast, the RUN FAULT tick,
       // the desk strobe) — a simultaneous SLAG toast made ONE failure read as two (2026-07-31). The
       // post-mortem record + slag crate below still happen for every dead reason; only the duplicate
@@ -12007,7 +12156,7 @@ const World = (() => {
       const usd = +p.usd, cap = +p.cap;
       const scopeWord = p.scope === 'run' ? 'this run' : (p.scope === 'day' ? 'today' : 'the global pool');
       const money = v => U.usd(v);
-      if (usd >= cap) hudNote('⛔ budget cap hit for ' + scopeWord + ' — ' + money(usd) + ' of ' + money(cap), 'warn', { kind: 'alert', key: 'budget:' + p.scope, go: { term: 'settings', section: 'budget' } });
+      if (usd >= cap) hudNote('■ budget cap hit for ' + scopeWord + ' — ' + money(usd) + ' of ' + money(cap), 'warn', { kind: 'alert', key: 'budget:' + p.scope, go: { term: 'settings', section: 'budget' } });
       else hudNote('⚠ budget warning for ' + scopeWord + ' — ' + money(usd) + ' of ' + money(cap) + ' (' + Math.round(usd / cap * 100) + '%)', 'warn', { kind: 'alert', key: 'budget:' + p.scope, go: { term: 'settings', section: 'budget' } });
     });
     // LOW CREDITS MADE VISIBLE (2026-07-25): the balance the user BOUGHT is running out. Distinct from
@@ -12017,7 +12166,7 @@ const World = (() => {
     U.bus.on('credits.low', p => {
       if (!p || !isFinite(+p.balanceUsd)) return;
       const bal = U.usd(+p.balanceUsd);
-      if (p.exhausted) hudNote('⛔ out of credits — ' + bal + ' left; managed runs will refuse until you add more', 'warn', { kind: 'alert', key: 'credits', go: { term: 'settings', section: 'providers' } });
+      if (p.exhausted) hudNote('■ out of credits — ' + bal + ' left; managed runs will refuse until you add more', 'warn', { kind: 'alert', key: 'credits', go: { term: 'settings', section: 'providers' } });
       else hudNote('⚠ credits running low — ' + bal + ' left, under the ' + U.usd(+p.thresholdUsd) + ' a run can reserve', 'warn', { kind: 'alert', key: 'credits', go: { term: 'settings', section: 'providers' } });
     });
     // G0.4 CAPDENIED MADE VISIBLE: the run genuinely STOPPED at the capability gate (loop.js emits this
@@ -12026,7 +12175,7 @@ const World = (() => {
     U.bus.on('capdenied', p => {
       flashDesk(p && p.agentId, '#ff4a3d');
       const need = (p && p.need) || 'capability';
-      hudNote('⛔ run blocked — ' + (need === 'compute' ? 'no computer in its room' : ('missing ' + need)), 'warn', { kind: 'alert' });
+      hudNote('■ run blocked — ' + (need === 'compute' ? 'no computer in its room' : ('missing ' + need)), 'warn', { kind: 'alert' });
     });
     // G0.8 RUN-ERROR DISTRESS: the run died mid-flight (model call / dispatcher / loop guard). The chat
     // panel already prints the message; now the FLOOR reacts too — the red desk strobe + one short flat

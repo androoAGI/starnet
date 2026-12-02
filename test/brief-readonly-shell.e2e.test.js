@@ -379,7 +379,12 @@ async function arm(model, name) {
   {
     const r = on.SCEN_FENCE, c = SCENARIOS.SCEN_FENCE.plan[0][0];
     A.ok(/refused: parent-directory \(\.\.\) paths are not allowed/.test(String(r.last(c))), 'on fence: a look that leaves the workspace is refused by the shell\'s floor: ' + String(r.last(c)).slice(0, 200));
-    A.eq(r.last(c), off.SCEN_FENCE.last(c), 'on fence: the same refusal, word for word, as with the switch off');
+    // The refusal ends with the rule that fired and where the path landed (shell.js ruleTag, 2026-11-22). That place is inside
+    // each station's own scratch workspace, so the two stations agree on every word up to it and on the rule itself.
+    const said = v => String(v).split(' [rule: ');
+    A.eq(said(r.last(c))[0], said(off.SCEN_FENCE.last(c))[0], 'on fence: the same refusal, word for word, as with the switch off');
+    A.ok(/^floor\/parent-directory; `[^`]+` resolves to .+, outside .+\]$/.test(said(r.last(c))[1] || ''), 'on fence: and it names its rule and where the path landed: ' + said(r.last(c))[1]);
+    A.eq((said(r.last(c))[1] || '').split(';')[0], (said(off.SCEN_FENCE.last(c))[1] || '').split(';')[0], 'on fence: the same rule on both stations');
     A.eq(r.cardShape, off.SCEN_FENCE.cardShape, 'on fence: the same card as off');
   }
   /* ---- ON 8. ...the outside-content lock: a run that started with outside bytes asks its exact-call card. ---- */

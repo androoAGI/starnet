@@ -54,7 +54,8 @@
   'use strict';
 
   /* THE CREDENTIAL FLOOR (2026-10-10 security pass). The THIS COMPUTER profile gives every run — scheduled and
-     chat-driven ones included — read access to any non-hardline path with no card, and fs.read never asks. So a
+     chat-driven ones included, except one a group or a non-owner channel sender started (the host withholds the
+     profile's reach there, 2026-11-25) — read access to any non-hardline path with no card, and fs.read never asks. So a
      prompt-injected routine could read the user's SSH keys, cloud CLI logins, other AI CLIs' tokens, release
      signing keys or browser profiles and fetch them out. These well-known credential stores are part of the
      floor: no project grant or Full Access reaches them; only host-wide Full Power (unrestrictedHost, which
@@ -290,8 +291,14 @@
           // A station-owned directory (codex/, channels/, connectors/, plugins/ …) is never an agent's own
           // workspace, even for an agent whose id collides with it — those fall through to the deny below.
           if (/^[A-Za-z0-9_-]{1,40}$/.test(agentId) && !isReservedWorkspaceId(agentId)) {
-            const ownReal = await realpathOrSelf(P.join(workspaceRoot, agentId));
-            if (pathInside(real, ownReal)) return { base: ownReal, abs: norm };
+            /* A CALLER WITH NO WORKSPACE FOLDER YET (crew hand-off lane, 2026-11-30): a lead or worker that never saved a file of its
+               own has no <workspaces>/<agentId> folder, and realpathing it threw "possibly a dangling symlink" BEFORE the hand-off
+               grant below was asked, so every file handed to a fresh agent was unreadable (GitHub #185/#189). A folder that is
+               not there holds nothing of the caller's: skip only the own-workspace answer, never the grant or the deny after it. */
+            let ownReal = '';
+            try { ownReal = await fsp.realpath(P.join(workspaceRoot, agentId)); }
+            catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) throw new Error('cannot resolve filesystem path (possibly a dangling symlink): ' + P.join(workspaceRoot, agentId) + ': ' + ((e && e.message) || e)); }
+            if (ownReal && pathInside(real, ownReal)) return { base: ownReal, abs: norm };
           }
           /* THE HAND-OFF EXCEPTION (2026-10-13): a READ of one EXACT file the host handed this run (a dispatched
              worker reading what the worker before it saved; a lead reading its workers' saved files). Exact real path
@@ -309,7 +316,19 @@
               if (gReal && pathInside(real, gReal) && pathInside(gReal, real)) return { base: P.dirname(real), abs: norm, handoff: true };
             }
           }
-          throw new Error('path is inside another agent workspace and cannot be shared by a project grant: ' + norm);
+          /* A COPY WAS DELIVERED (crew hand-off lane, sidecar/handoff-delivery.js): a file handed to this agent earlier sits in its own
+             handoff/<sender>/ folder. A later turn that names the sender's ORIGINAL path is told where its copy is — never silently
+             redirected: the sender may have changed the file since, and the copy is what was handed. */
+          let copyHint = '';
+          try {
+            const callerId = String(o.agentId == null ? '' : o.agentId);
+            const parts = P.relative(workspaceReal, real).split(P.sep);
+            if (/^[A-Za-z0-9_-]{1,40}$/.test(callerId) && parts.length > 1 && /^[A-Za-z0-9_-]{1,40}$/.test(parts[0])) {
+              const copy = P.join(workspaceReal, callerId, 'handoff', parts[0], ...parts.slice(1));
+              if ((await fsp.stat(copy)).isFile()) copyHint = ' — you hold the copy that was handed to you at ' + copy + ': use that path';
+            }
+          } catch (_) { copyHint = ''; }
+          throw new Error('path is inside another agent workspace and cannot be shared by a project grant: ' + norm + copyHint);
         }
       }
 

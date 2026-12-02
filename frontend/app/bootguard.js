@@ -32,6 +32,14 @@
         a station that mostly works is never taken away by the banner). Once per page load the counts, those paths,
         kinds and lines go to the desktop shell (starnet_boot_report), which writes one "page-boot:" line to
         startup.log for support and the installed acceptance.
+     6. CONTINUE ANYWAY IS REMEMBERED. An engine below the floor that ran every module gets the banner with CONTINUE
+        ANYWAY; pressed, the choice is kept in localStorage (the floor APIs the engine lacked, and the StarNet version) and
+        the banner is not shown again until either changes. It is read at DOMContentLoaded, after every other script has
+        run, never before; a banner for a module that did not load is never skipped.
+        "EVERY PART LOADED" IS THE ACCOUNTING OF (5), not the critical set (audit 11-28): the banner said every part loaded,
+        and kept the choice, on a boot where a station script threw while loading or showed no load event (boot check
+        DEGRADED). Such a boot now gets the banner every time, whatever was chosen before; it says how many of the page's
+        scripts are confirmed to have loaded, and CONTINUE ANYWAY carries on for that launch only: nothing is kept.
 
    Exposes `window.BootGuard`: state(), verdict(), summaryLine(), report(), check(), render(). Node-requirable for
    tests. */
@@ -47,7 +55,7 @@
   const state = {
     uncaught: 0, rejections: 0, scriptFailures: 0,
     errors: [], rejected: [], scripts: [], where: [],
-    missing: [], checked: false, fired: false, startedAt: Date.now(),
+    missing: [], checked: false, fired: false, loadedAll: false, startedAt: Date.now(),
     // shared/ catalog retry ledger — see header (4). attempts counts retries scheduled since page load;
     // pending is the retry currently in flight (verify() defers the banner while one is); recovered marks a
     // retry that loaded, after which the page reloads once so every dependent module binds the real catalog.
@@ -389,6 +397,62 @@
     return L.join('\n');
   }
 
+  /* CARRY ON, REMEMBERED (2026-11-27). CONTINUE ANYWAY only took the overlay away, so an engine below the floor that runs
+     every module (macOS 11.0 to 12.2, an older WebKitGTK: engines 0.15.4 ran with no banner at all) got the full-window
+     banner on every launch and every reload. The choice is now kept: the floor APIs this engine lacked and the StarNet
+     version it was pressed on. While both hold, the banner is not shown again. The missing set is compared at once. The
+     version is the station's to say (the page carries none), so it is asked after the fact, only on an engine below the
+     floor (GET /api/version through Harness.api, which exists because every module loaded): another version drops the
+     choice and shows the banner; a station that does not answer changes nothing. Storage that cannot be read or written
+     leaves the banner exactly as it was: shown each time. */
+  const CONTINUE_KEY = 'starnet.bootguard.continue';   // localStorage: { v: StarNet version ('' until known), missing: 'api,api' }
+  function readContinue() {
+    try {
+      const raw = root.localStorage && root.localStorage.getItem(CONTINUE_KEY);
+      const rec = raw ? JSON.parse(raw) : null;
+      if (!rec || typeof rec !== 'object' || typeof rec.missing !== 'string' || !rec.missing) return null;
+      return { v: typeof rec.v === 'string' ? rec.v : '', missing: rec.missing };
+    } catch (_) { return null; }
+  }
+  function writeContinue(rec) {
+    try {
+      if (!root.localStorage) return false;
+      if (rec) root.localStorage.setItem(CONTINUE_KEY, JSON.stringify(rec)); else root.localStorage.removeItem(CONTINUE_KEY);
+      return true;
+    } catch (_) { return false; }
+  }
+  // the running StarNet's version, asked of the station once per page load; '' when it cannot be known
+  let versionAsked = null;
+  function runningVersion() {
+    if (versionAsked) return versionAsked;
+    versionAsked = new Promise(function (resolve) {
+      try {
+        if (typeof Harness === 'undefined' || !Harness || !Harness.api || typeof Harness.api.get !== 'function') { resolve(''); return; }
+        Harness.api.get('/api/version', { timeoutMs: 10000 }).then(function (j) { resolve(String((j && (j.app || j.harness)) || '').slice(0, 80)); }, function () { resolve(''); });
+      } catch (_) { resolve(''); }
+    });
+    return versionAsked;
+  }
+  function rememberContinue(missing) {
+    const key = missing.join(',');
+    if (!key || !writeContinue({ v: '', missing: key })) return;   // at once: a reload before the station answers must not bring it back
+    runningVersion().then(function (v) {
+      const now = readContinue();
+      if (v && now && now.missing === key && !now.v) writeContinue({ v: v, missing: key });
+    });
+  }
+  // true when the Commander already chose to carry on with this engine; its version is checked after the fact (above)
+  function continuedBefore() {
+    const rec = readContinue();
+    if (!rec || rec.missing !== floorMissing().join(',')) return false;
+    runningVersion().then(function (v) {
+      if (!v) return;
+      if (!rec.v) { writeContinue({ v: v, missing: rec.missing }); return; }
+      if (rec.v !== v) { writeContinue(null); render(); }
+    });
+    return true;
+  }
+
   function copyText(text) {
     try { if (typeof Diag !== 'undefined' && Diag && Diag.copyText) return Promise.resolve(Diag.copyText(text)); } catch (_) {}
     try {
@@ -441,7 +505,20 @@
     const reloadBtn = doc.createElement('button'); reloadBtn.type = 'button'; reloadBtn.className = 'btn-xl bgf-reload'; reloadBtn.textContent = '⟳ RELOAD';
     reloadBtn.onclick = () => { try { root.location.reload(); } catch (_) {} };
     acts.appendChild(copyBtn); if (!old) acts.appendChild(reloadBtn);   // RELOAD cannot update a web engine
-    card.appendChild(head); card.appendChild(lead); card.appendChild(list); card.appendChild(pre); card.appendChild(acts);
+    if (old && state.loadedAll) {
+      // loadedAll is the critical set plus no failed load: a script that threw while loading, or one with no load event,
+      // leaves it true (the station mostly works, so the way past stays). Only the accounting says EVERY script ran (header 6)
+      const notRun = notRunNow(), a = state.accounting;
+      lead.textContent += !notRun.length
+        ? ' every part of StarNet loaded, so you can carry on: most of it works, but some windows (like setup’s model picker) may not until you update.'
+        : ' ' + (a && a.listed ? 'only ' + a.ran + ' of ' + a.total + ' parts of StarNet are confirmed to have loaded' : notRun.length + ' part(s) of StarNet did not load')
+          + ', so some of it may be missing. you can carry on, but some things may not work, and this screen will show again next time.';
+      const goBtn = doc.createElement('button'); goBtn.type = 'button'; goBtn.className = 'btn bgf-continue'; goBtn.textContent = '▸ CONTINUE ANYWAY';
+      goBtn.onclick = () => { try { wrap.remove(); } catch (_) {} if (!notRun.length) rememberContinue(below); };
+      acts.appendChild(goBtn);
+    }
+    // the reasons box only when there is a reason: an old engine that ran every module has none, and showed an empty gold frame
+    card.appendChild(head); card.appendChild(lead); if (why.length) card.appendChild(list); card.appendChild(pre); card.appendChild(acts);
     wrap.appendChild(card);
     doc.body.appendChild(wrap);
     return wrap;
@@ -486,9 +563,16 @@
       // id'"): a WebKit without the floor's APIs can load every script and then fail at the first one it lacks. Setup's
       // model picker is a <dialog>: without showModal it never opens, and an engine that has no <dialog> at all draws
       // its contents inline, where "Use this model ID" does nothing. The banner names the real cause instead.
-      if (check() && !belowFloor()) { sendReport(); return; }
+      const loaded = check();
+      if (loaded && !belowFloor()) { sendReport(); return; }
+      // every module ran on an engine below the floor: most of StarNet works (it did in 0.15.4), so the banner says why and
+      // lets the Commander carry on instead of blocking a station that runs (audit 11-22)
+      state.loadedAll = !!loaded;
       // a shared/ retry is still in flight: hold the banner until it loads (→ reload) or gives up (→ render).
       if (state.retry.pending && !state.retry.exhausted) { state.retry.deferred = true; return; }
+      // the Commander already pressed CONTINUE ANYWAY for this engine on this StarNet, and every station script ran again:
+      // no banner. A boot where one did not run is said each time, and leaves the kept choice as it is (header 6)
+      if (state.loadedAll && !notRunNow().length && continuedBefore()) { sendReport(); return; }
       render();
       sendReport();
     } catch (_) {}
@@ -508,6 +592,6 @@
     installed, verdict, summaryLine, report, check, render, verify,
     PROBES: PROBES.map(p => ({ name: p[0], file: p[1] })),
     FLOOR, FLOOR_PROBES: FLOOR_PROBES.map(p => p[0]),
-    _internals: { belowFloor, floorMissing, account, onError, onLoad, onRejection, shortPath, isStationScript, isSharedScript, reasonText, errorKind, PROBES, RETRY_WAITS, RELOAD_MAX, SENT_NOT_RUN }
+    _internals: { belowFloor, floorMissing, account, onError, onLoad, onRejection, shortPath, isStationScript, isSharedScript, reasonText, errorKind, PROBES, RETRY_WAITS, RELOAD_MAX, SENT_NOT_RUN, CONTINUE_KEY }
   };
 });

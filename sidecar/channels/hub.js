@@ -76,6 +76,8 @@
   const RunOutcome = (typeof require === 'function') ? require('../../frontend/app/runoutcome.js') : null;
   // THE ONE HOP EXECUTOR (line-job-runner): a work line's later stages run through sidecar/routing/line-runner.js, never a copy here
   const LineRunner = (typeof require === 'function') ? require('../routing/line-runner.js') : null;
+  // (GitHub #191) a stage whose record could not be saved before it ran: the line runner's one sentence
+  const STAGE_UNSAVED = (LineRunner && LineRunner.STAGE_UNSAVED) || 'the station could not save this stage before it ran, so nothing was bought for it';
   // the intake's crate rides to the OUTBOX only when the work line delivered the whole job (review 4.3: the routine's rule too)
   const lineDelivered = (typeof require === 'function') ? require('../routing/line-fire.js').lineDelivered : function (l) { return !l || typeof l !== 'object' || (!l.stopped && !l.partial); };
   const NO_END_NOTE = '\n\n(the run ended without reporting how it finished — this reply may be incomplete.)';
@@ -1228,7 +1230,8 @@
         const target = m.agent;
         // Persist the rebind. Only confirm the switch if the write actually succeeded (truthful telemetry).
         let saved = false;
-        try { if (typeof store.saveChatRecord === 'function') { store.saveChatRecord(chatId, Object.assign({ agentId: String(target.agentId), channel: channel }, intakeReceiptFor ? { intakeBinding: null } : null)); saved = true; } } catch (_) { saved = false; }
+        // talkedTo: the owner's explicit choice, which a work line's INBOX never overrides (see AN EXPLICIT /talk IS ADDRESSED WORK)
+        try { if (typeof store.saveChatRecord === 'function') { store.saveChatRecord(chatId, Object.assign({ agentId: String(target.agentId), talkedTo: String(target.agentId), channel: channel }, intakeReceiptFor ? { intakeBinding: null } : null)); saved = true; } } catch (_) { saved = false; }
         if (!saved) { await deliver(chatId, '⚠ Could not persist the switch to "' + (target.name || target.agentId) + '" — this chat is still talking to the previous agent.', '', 'command'); return; }
         const nm = target.name && target.name !== target.agentId ? (target.name + ' (' + target.agentId + ')') : target.agentId;
         await deliver(chatId, 'Now talking to ' + nm + ' — model: ' + (target.model || 'not set') + '.', '', 'command');
@@ -1715,8 +1718,8 @@
 
       // Phase B routing: the placed floor (a posted RoutingPlan) decides WHICH agent runs. resolveAgent
       // returns the bay-bound agentId, or null -> fall through to today's resolution so real work NEVER stalls.
-      // Resolution order: floor plan > this chat's explicit /talk binding > the connect-time configured agentId >
-      // the per-chat tg_<chatId> fallback (an unbound chat still just works).
+      // Resolution order: an explicit /talk (talkedTo, below) > floor plan > this chat's saved binding > the connect-time
+      // configured agentId > the per-chat tg_<chatId> fallback (an unbound chat still just works).
       const tag = getTag ? getTag(msg.text) : undefined;
       /* resolveAgent may answer a bare agentId (every pre-dock seam) or { agentId, dockId } (router.resolveDock —
          multi-bay agents, 2026-09-22): the DOCK the floor routed the work to is the one whose brief, room and line
@@ -1729,6 +1732,21 @@
           await holdRouting(chatId, boundAgentId || undefined, intake, e, answers);
           return;
         }
+      }
+      /* AN EXPLICIT /talk IS ADDRESSED WORK (GitHub #197, 2026-12-01, Andrew's yes): the 07-05 ruling sends addressed work to its
+         addressee, but the floor only knew addressees that own a dock, so a chat the owner pointed at an off-floor agent (a lead
+         running its crew from COMMS) fell through to the line's INBOX and every "approve job-X" became a NEW job. /talk now saves
+         `talkedTo`; while it still names this chat's bound agent (any other rebind turns it off) and that agent is still on the
+         roster, the floor's answer for another agent is set aside. A binding the hub saved by itself carries no mark, so a chat that
+         never typed /talk keeps riding the line's INBOX exactly as before. An addressee WITH a dock is unchanged: the floor already
+         answers its entry dock. */
+      const talkedTo = (boundRec && boundAgentId && String(boundRec.talkedTo || '') === boundAgentId && (() => {
+        try { const r = rosterFn ? rosterFn() : null; return !Array.isArray(r) || r.some(a => a && String(a.agentId) === boundAgentId); }
+        catch (_) { return false; }
+      })()) ? boundAgentId : null;
+      if (talkedTo && routedRaw) {
+        const to = typeof routedRaw === 'object' ? routedRaw.agentId : routedRaw;
+        if (String(to || '') !== talkedTo) routedRaw = null;
       }
       const routed = (routedRaw && typeof routedRaw === 'object') ? routedRaw.agentId : routedRaw;
       const routedDock = (routedRaw && typeof routedRaw === 'object' && routedRaw.dockId != null && AID_RE.test(String(routedRaw.dockId))) ? String(routedRaw.dockId) : null;
@@ -1841,7 +1859,7 @@
       const approvalsOn = wantApprovals || (ownerTrusted && !ownerBound && buttonsOk && !!askConsent && !!resolveConsent);
       const provider = String(sec.provider || 'openrouter').trim().toLowerCase() || 'openrouter';
       const usingCodex = provider === 'codex' || provider === 'openai-codex';
-      const reasoningEffort = sec.reasoningEffort || sec.reasoning_effort || (usingCodex ? 'low' : 'medium');
+      const reasoningEffort = sec.reasoningEffort || sec.reasoning_effort || 'medium';
 
       // B4 — persist the chat→agent binding (+ this hub's channel) so the autonomous notifier can find which chat to
       // ping for a given agent when a cron run produces work. Best-effort: a store hiccup must never block the reply.
@@ -2252,7 +2270,15 @@
         }
         if (!markAttempt({ runId: runId, replay: !!priorAttempt && attempt === 0 })) { withdrawn = true; throw ledgerHeld(); }
         entryRan = null;
-        try {
+        /* THE ENTRY STAGE IS WRITTEN DOWN FIRST (GitHub #191): this run, its agent and its bay go on the job's saved record before the
+           run starts (line-runner.js began), so a job that is out names the stage working on it. A record that cannot be saved runs
+           nothing: the message ends with that reason, exactly as a later stage's does. */
+        let stageSaved = true;
+        if (lineJob && lineRunner && typeof lineRunner.began === 'function') {
+          try { lineRunner.began(lineJob, { runId: runId, agentId: agentId, dockId: dockId || null, entry: true }); }
+          catch (e) { failNote('channels.hub.stageBegin', e); stageSaved = false; state.errMsg = STAGE_UNSAVED; }
+        }
+        if (stageSaved) try {
           entryRan = await runOnce({
             key: usingCodex ? '' : sec.key, model: sec.model, provider, baseUrl: sec.baseUrl || sec.base_url || '', reasoningEffort, system, messages, agentId, isTask, wireSource: sec.wireSource || undefined,
             emit: sink, signal: ac.signal, runId, lineId, trigger: 'event',
@@ -2287,6 +2313,7 @@
             broadcast: true,   // P1: mirror this routed run's lifecycle to the station floor over SSE — it has no browser-local stream
             // LINE WATCH (additive): the run row records the line + bay it worked AT (the per-line stats and bay lamps)
             lineId: lineId || undefined, dockId: dockId || undefined,
+            lineJobId: lineJob ? lineJob.id : undefined,   // (GitHub #191) the run's recovery journal names the job it is a stage of
             // A channel task is real work the agent should learn from, exactly like a COMMS task. Admission is
             // already owner-gated upstream (adapter.js ownerOk: a non-owner DM never reaches this host, a group
             // must be whitelisted), and each record is stamped with its origin (channel:<name>) so the Commander

@@ -120,15 +120,16 @@ const loopPart = (async () => {
   for (const id of SIGN_IN_PLANS) {
     const p = toolProvider(CODEX_USAGE);
     const { r, end } = await drive(p, { billingClassOf: classifierOf(id) });
-    A.eq([r.reason, p.calls(), end.subscriptionCapTokens, r.subscriptionTokens], ['budget', 3, 100000, 120000],
-      id + ': a sign-in attempt that reports no subscription flag counts — the run stops at the 100,000-token seatbelt after 3 calls (was max_iters after 8)');
+    // 40,000 a call: two calls (80,000), never the third that passes 100,000 (support 11-23: was 3 calls, 120,000; before the seatbelt, max_iters after 8)
+    A.eq([r.reason, p.calls(), end.subscriptionCapTokens, r.subscriptionTokens, end.budgetProjected], ['budget', 2, 100000, 80000, true],
+      id + ': a sign-in attempt that reports no subscription flag counts — the run stops before the call that would pass the 100,000-token seatbelt');
     A.eq(r.billingClasses, ['subscription'], id + ': the run reports what its attempts were');
     A.ok(/SIGN-IN TOKEN CEILING/.test(r.budgetNote || '') && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(r.budgetNote || ''), id + ': the loop\'s own stop note names the knob: ' + r.budgetNote);
   }
   {
     const p = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0, subscription: true }));
     const { r } = await drive(p, { billingClassOf: classifierOf('claude-cli') });
-    A.eq([r.reason, p.calls(), r.billingClasses], ['budget', 3, ['subscription']], 'claude-cli: a subscription login counts, as before');
+    A.eq([r.reason, p.calls(), r.billingClasses], ['budget', 2, ['subscription']], 'claude-cli: a subscription login counts; a route whose payer is known per call is measured once its last attempt was a sign-in, and stopped before the call that would pass the seatbelt (support 11-23: was 3 calls)');
     const k = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 }));
     const key = await drive(k, { billingClassOf: classifierOf('claude-cli') });
     A.eq([key.r.reason, k.calls(), key.r.billingClasses], ['max_iters', 8, ['metered']], 'claude-cli: an API-key login is metered and never meets the seatbelt');
@@ -143,8 +144,8 @@ const loopPart = (async () => {
     const primary = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.001 }), { failFirst: true });
     const plan = toolProvider(CODEX_USAGE);
     const { r } = await drive(primary, { billingClassOf: classifierOf('openrouter'), fallbacks: [{ provider: plan, providerId: 'codex', model: 'gpt-5.5', billingClassOf: classifierOf('codex') }] }, { maxSubscriptionTokens: 60000 });
-    A.eq([r.reason, primary.calls(), plan.calls(), r.billingClasses], ['budget', 1, 2, ['metered', 'subscription']],
-      'a key run that falls back onto a ChatGPT plan: its own failed attempt never counts, the plan\'s two calls reach the 60,000 seatbelt');
+    A.eq([r.reason, primary.calls(), plan.calls(), r.billingClasses], ['budget', 1, 1, ['metered', 'subscription']],
+      'a key run that falls back onto a ChatGPT plan: its own failed attempt never counts, the plan\'s 40,000-token call leaves no room for a second under the 60,000 seatbelt (support 11-23: was 2 calls, 80,000)');
     const plan2 = toolProvider(CODEX_USAGE, { failFirst: true });
     const key2 = toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.001 }));
     const back = await drive(plan2, { billingClassOf: classifierOf('codex'), fallbacks: [{ provider: key2, providerId: 'openrouter', model: 'o/m', billingClassOf: classifierOf('openrouter') }] }, { maxSubscriptionTokens: 60000 });
@@ -181,12 +182,14 @@ const goldenPart = loopPart.then(async () => {
     'const providerFallbacks = [];\n' + fbAdmit.replace(/continue;$/, 'return null;') + '\n' + fbPush + '\nreturn providerFallbacks[0];');
   // the governor the host binds (index.js: budget, auxTokenGate, billing.classOf), over a budget that counts its checks
   const governed = (b, gate) => { const budget = { n: 0, check() { this.n++; return null; } }; return { budget, governor: BillingClass.makeGovernor({ budget, auxTokenGate: gate || (() => ({ blocked: false })), classOfProvider: id => b.classOf(id) }) }; };
-  const runBudgetOf = new Function('governor', 'activeProviderId', 'agentId', 'runId', 'emit', 'runReceiptMeta', 'spendPool', 'spendAttended',
+  // cliAccount: the Claude Code sign-in the run's next call is on (cli-payer.js; '' = the CLI's default one). The run and its
+  // run-end passes name it to the governor; no other route reads it
+  const runBudgetOf = new Function('governor', 'activeProviderId', 'agentId', 'runId', 'emit', 'runReceiptMeta', 'spendPool', 'spendAttended', 'cliAccount',
     through("  const runBudget = { check: (spentThisRun, nextCallUsd) => governor.admit('run',", '}) };') + '\nreturn runBudget;');
-  const crossOf = id => { const g = governed(plain); runBudgetOf(g.governor, id, 'a', 'r', null, () => ({}), { admit: () => null, withdraw() {} }, () => false).check(0, 0); return g.budget.n === 1; };
+  const crossOf = id => { const g = governed(plain); runBudgetOf(g.governor, id, 'a', 'r', null, () => ({}), { admit: () => null, withdraw() {} }, () => false, '').check(0, 0); return g.budget.n === 1; };
   const bookOf = new Function('name', 'providerUnmetered', 'spendPool', 'runId', 'payload', line("      if (name === 'agent.cost' && !providerUnmetered) spendPool.booked(runId, Number(payload.usd) || 0);") + '\nreturn spendPool.n;');
-  const auxStopOf = new Function('result', '_auxCandidates', 'governor', 'activeProviderId', 'agentId', line("  const _auxStop = (result && result.reason === 'budget')") + '\nreturn _auxStop;');
-  const auxOf = id => { const g = governed(plain); auxStopOf({ reason: 'done' }, ['reflection'], g.governor, id, 'a'); return g.budget.n === 1; };
+  const auxStopOf = new Function('result', '_auxCandidates', 'governor', 'activeProviderId', 'agentId', 'cliAccount', line("  const _auxStop = (result && result.reason === 'budget')") + '\nreturn _auxStop;');
+  const auxOf = id => { const g = governed(plain); auxStopOf({ reason: 'done' }, ['reflection'], g.governor, id, 'a', ''); return g.budget.n === 1; };
   const fbFlipOf = new Function('next', 'providerUnmetered', 'runUnmetered', 'runRoutes', through("          if (typeof next.unmetered === 'boolean') providerUnmetered = next.unmetered;", 'runRoutes.push(next.billingClassOf);') + '\nreturn runUnmetered;');
   const finalizerOf = new Function('billing', 'BillingClass', 'runRoutes', 'result', 'finalUsd', 'mediaUsd', 'mediaUnpriced', 'mediaRunFlags', 'runEntry',
     line('    const thrownCalled = !result && !!runEntry && runEntry.called;') + '\n' +
@@ -301,7 +304,7 @@ const goldenPart = loopPart.then(async () => {
     }
   }
   A.eq(diffs, [], 'every billing decision equals the base golden or its listed deliberate change');
-  A.eq(changed.length, 3 * 3 + 2, 'exactly the listed rows changed: ' + changed.join(', '));
+  A.eq(changed.length, SIGN_IN_PLANS.length * 3 + 2, 'exactly the listed rows changed: ' + changed.join(', '));
 });
 
 // ---- 4. LEDGER: a row that names its payer ----

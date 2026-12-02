@@ -14,6 +14,7 @@ const harness = fs.readFileSync(path.join(root, 'frontend', 'app', 'harness.js')
 const { readSidecarIndex } = require('./helpers/source.js');
 const index = readSidecarIndex();
 const src = A.fnBody(chat, 'async function recoverSafeRun');
+const registry = require('../frontend/app/provider-registry.js');
 
 A.ok(/commanderAsked: true/.test(harness) && /prepareAutomaticRecovery\(row, opts\)/.test(harness), 'the client sends the Commander\'s yes only when the caller passes it');
 A.ok(/automatic && runRecoveryWasContinuation\(current\) && body\.commanderAsked !== true/.test(index), 'the continue route refuses an automatic retry of an interrupted continuation without the yes');
@@ -23,14 +24,17 @@ function make(rows, over) {
   const o = over || {};
   const lines = [], sent = [], prepared = [], offered = [];
   const claims = new Set(), notices = new Set();
-  const fn = new Function('fetch', 'Harness', 'Channels', 'isActiveWs', 'recoveryClaims', 'recoveryNotices', 'toolLine', 'offerRecoveryReview', 'send', 'choices',
+  // the page around it: the choice row on screen (recoveryOffers; choices() returns the row it drew) and the route the
+  // conversation runs on (an API key route here, the one the billing sentence is for)
+  const fn = new Function('fetch', 'Harness', 'Channels', 'isActiveWs', 'recoveryClaims', 'recoveryNotices', 'toolLine', 'offerRecoveryReview', 'send', 'choices', 'recoveryOffers', 'SK',
     src + '\nreturn recoverSafeRun;')(
     async () => ({ ok: true, json: async () => ({ briefs: [] }) }),
-    { runRecoveries: async () => rows, prepareAutomaticRecovery: async (row, opts) => { prepared.push({ row, opts }); if (o.prepareFails) throw new Error('no'); return { continuationToken: 'tok' }; } },
+    { runRecoveries: async () => rows, getProv: () => 'openrouter', prepareAutomaticRecovery: async (row, opts) => { prepared.push({ row, opts }); if (o.prepareFails) throw new Error('no'); return { continuationToken: 'tok' }; } },
     { isBusy: () => false }, () => true, claims, notices,
-    line => lines.push(line), () => { throw new Error('unexpected review path'); },
+    line => lines.push(line), o.onReview || (() => { throw new Error('unexpected review path'); }),
     async (text, options) => { sent.push({ text, options }); },
-    (items, onPick) => offered.push({ items, onPick })
+    (items, onPick) => { const row = { isConnected: true }; offered.push({ items, onPick, row }); return row; },
+    new Map(), { providers: { registry } }
   );
   return { fn, lines, sent, prepared, offered, claims, notices };
 }
@@ -86,6 +90,34 @@ const first = { runId: 'first-two', streamId: ws.id, agentId: ws.agentId, starte
   t = make([again]);
   out = await t.fn(ws, false);
   A.eq([out, t.lines.length, t.offered.length, t.sent.length], ['asked', 0, 0, 0], 'a quiet pass neither asks nor sends');
+
+  // 8. Leave it is kept in this browser (audit 11-22): a reload or relaunch does not ask the same question again
+  const store = {};
+  const fakeLs = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  Object.defineProperty(globalThis, 'localStorage', { value: fakeLs, configurable: true, writable: true });
+  t = make([again]);
+  await t.fn(ws, true);
+  await t.offered[0].onPick({ value: 'leave' });
+  A.ok(JSON.parse(store['starnet.recoveryLeft.v1'] || '[]').includes(again.runId), 'Leave it is remembered by run id');
+  t = make([again]);   // a new page (reload): fresh page memory, same browser
+  out = await t.fn(ws, true);
+  A.eq([out, t.lines.length, t.offered.length, t.sent.length], ['none', 0, 0, 0], 'a reload does not ask about a run left once');
+  const againTwo = Object.assign({}, again, { runId: 'again-two', startedAt: 5 });
+  t = make([againTwo, again]);
+  out = await t.fn(ws, true);
+  A.eq([out, t.offered.length], ['asked', 1], 'another interrupted run is still asked about');
+
+  // 9. a newer run that needs review is never hidden behind an older run's continue offer
+  const reviewRow = { runId: 'review-new', streamId: ws.id, agentId: ws.agentId, startedAt: 9, operationalState: 'needs_review', uncertain: [{ name: 'email_send' }] };
+  const reviewed = [];
+  t = make([againTwo, reviewRow], { onReview: row => reviewed.push(row.runId) });
+  out = await t.fn(ws, true);
+  A.eq([out, reviewed, t.offered.length], ['review', ['review-new'], 0], 'the newer review is offered first');
+  const reviewOld = Object.assign({}, reviewRow, { runId: 'review-old', startedAt: 1 });
+  t = make([againTwo, reviewOld], { onReview: row => reviewed.push(row.runId) });
+  out = await t.fn(ws, true);
+  A.eq([out, t.offered.length], ['asked', 1], 'an older review waits behind a newer continue offer, as before');
+  delete globalThis.localStorage;
 
   A.report('recovery-ask-again');
 })().catch(e => { console.error(e); process.exitCode = 1; });

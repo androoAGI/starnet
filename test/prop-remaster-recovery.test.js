@@ -9,7 +9,8 @@ const copy=value=>JSON.parse(JSON.stringify(value));
 const view=(image='sample.png')=>({image,sourceWidth:8,sourceHeight:8,footprint:{w:1,h:1},bounds:{x:0,y:0,width:12,height:12},mode:'static'});
 function solid(colour=rgb,width=8,height=8){const c=Canvas.createCanvas(width,height),g=c.getContext('2d');g.fillStyle='rgba('+colour.slice(0,3).join(',')+',1)';g.fillRect(0,0,width,height);return c;}
 async function fixture(count=1,options={}){
-  const canvases=[],pending=[],state={now:1000,failLoads:0,hold:false,blankFresh:false,failDefaultContext:false,failCpuAfter:null,cpuRequests:0,requests:0,active:0,maxActive:0};
+  const canvases=[],pending=[],state={now:1000,failLoads:0,hold:false,blankFresh:false,failDefaultContext:false,failCpuAfter:null,cpuRequests:0,cpuReads:0,defaultReads:0,requests:0,active:0,maxActive:0};
+  if(options.refuseCpu)state.failCpuAfter=0;
   const projection=options.projection?require('../frontend/app/projection-prop-effects.js'):null;
   const ids=projection?['console','connector_portal']:Array.from({length:count},(_,i)=>'sample_'+i),props={},geometry={};
   for(const id of ids){const binding=projection?.classify(id)?.binding,spec={...view(id+'.png'),...(options.mode?{mode:options.mode}:{}),...(binding?{sourceWidth:binding.width,sourceHeight:binding.height}:{})};props[id]={views:{s:spec}};geometry[id+':s']={image:spec.image,width:spec.sourceWidth,height:spec.sourceHeight,crop:{x:0,y:0,width:spec.sourceWidth,height:spec.sourceHeight}};}
@@ -27,9 +28,12 @@ async function fixture(count=1,options={}){
     c.emit=name=>{for(const fn of [...(listeners.get(name)||[])])fn({preventDefault(){}});};
     c.hasLossListener=()=>!!listeners.get('contextlost')?.length;
     if(state.blankFresh){const g=c.getContext('2d');g.drawImage=()=>{};g.putImageData=()=>{};}
-    const native=c.getContext.bind(c);let acquired=false;c.getContext=(kind,attrs)=>{
-      if(!acquired){if(attrs?.willReadFrequently){state.cpuRequests++;if(state.failCpuAfter!=null&&state.cpuRequests>state.failCpuAfter)return null;}else if(state.failDefaultContext)return null;}
-      acquired=true;return native(kind,attrs);
+    const native=c.getContext.bind(c);let acquired=false,cpu=false,counted=null;c.getContext=(kind,attrs)=>{
+      if(!acquired){if(attrs?.willReadFrequently){state.cpuRequests++;if(state.failCpuAfter!=null&&state.cpuRequests>state.failCpuAfter)return null;}else if(state.failDefaultContext)return null;cpu=!!attrs?.willReadFrequently;}
+      acquired=true;const ctx=native(kind,attrs);
+      // every pixel read, by the kind of canvas it was read from: a default canvas is the GPU's in a browser, and a read is a round trip to it
+      if(ctx&&counted!==ctx){counted=ctx;const read=ctx.getImageData.bind(ctx);ctx.getImageData=(...a)=>{state[cpu?'cpuReads':'defaultReads']++;return read(...a);};}
+      return ctx;
     };
     canvases.push(c);return c;
   }};
@@ -40,6 +44,7 @@ async function fixture(count=1,options={}){
     performance:{now:()=>state.now},Date,setTimeout,clearTimeout,queueMicrotask,document,
     IndustrialTextures:{isRemaster:()=>true},...(projection?{ProjectionPropEffects:projection}:{}),fetch:async url=>({ok:true,json:async()=>url.endsWith('runtime-geometry.json')?{version:1,views:geometry}:{version:1,props}})};
   vm.runInNewContext(source,scope);const api=scope.module.exports;await api.ready;
+  if(options.refuseCpu)state.failCpuAfter=null;
   assert.equal(api.status().failures.length,0,'fixture artwork loaded');
   const output=Canvas.createCanvas(144,144),g=output.getContext('2d');g.scale(6,6);let nativeCalls=0;
   const draw=(id=ids[0],live={},point=[6,6])=>{g.clearRect(0,0,24,24);const authored=api.draw(g,id,'s',0,0,12,12,live,()=>{nativeCalls++;});return{authored,pixel:Array.from(g.getImageData(Math.floor(point[0]*6),Math.floor(point[1]*6),1,1).data)};};
@@ -136,12 +141,32 @@ for(const mode of ['service','content','machine'])test(mode+' recovery remains d
   assert.equal(f.nativeCalls,0,'composition failure cannot reveal procedural legacy art');
   f.state.failDefaultContext=false;await f.drain();sameArt(f);assert.equal(f.api.status().lost,0);
 });
+test('the first load reads no pixels back from a drawn body, and a repair still does',async()=>{
+  // THE CATALOG LOADS WITHOUT A GPU ROUND TRIP PER PROP (propremaster.js cpuTwin)
+  const f=await fixture(3);recoveryAPI(f);
+  assert.equal(f.state.defaultReads,0,'loading three views read nothing back from a canvas the frames draw');
+  assert.equal(f.state.cpuReads,3,'each view was read once, from its CPU twin');
+  for(const id of f.ids){sameArt(f,id);assert.equal(f.api.hitTest(id,'s',6,6,12,12),true,'the pixels read from the twin answer pointer picking');}
+  // the retained pixels are the picture: they repaint the body the moment its canvas is lost
+  f.state.hold=true;f.lose(f.latestBody());sameArt(f,f.ids[2]);
+  const before=f.state.defaultReads;await f.drain();
+  assert.ok(f.state.defaultReads>before,'the repair read its new body back: there the read proves the body holds pixels');
+  assert.equal(f.api.status().lost,0);for(const id of f.ids)sameArt(f,id);
+});
+test('a refused CPU canvas on the first load falls back to reading the body',async()=>{
+  const f=await fixture(2,{refuseCpu:true});
+  assert.equal(f.state.cpuReads,0,'no CPU canvas was available');
+  assert.ok(f.state.defaultReads>=2,'each body was read back instead, as before');
+  for(const id of f.ids){sameArt(f,id);assert.equal(f.api.hitTest(id,'s',6,6,12,12),true);}
+});
 for(const mode of ['service','content','machine'])test(mode+' keeps its body and bounds retries when CPU composition is unavailable',async()=>{
   const f=await fixture(1,{mode});recoveryAPI(f);sameArt(f);
-  f.state.hold=true;f.lose(f.latestBody());f.state.failDefaultContext=true;f.state.failCpuAfter=1;
+  // the first load read its pixels on CPU canvases of its own (propremaster.js cpuTwin): the counts below start after them
+  const loaded=f.state.cpuRequests;assert.equal(loaded,2,'the first load painted its CPU twin (a source and a body), once');
+  f.state.hold=true;f.lose(f.latestBody());f.state.failDefaultContext=true;f.state.failCpuAfter=loaded+1;
   // The first CPU allocation restores the body; the second (composition) fails.
   assert.doesNotThrow(()=>sameArt(f),'failed composition must still display the retained authored body');
-  const attempts=f.state.cpuRequests;assert.equal(attempts,2,'the injected failure reached composition after restoring the body');
+  const attempts=f.state.cpuRequests;assert.equal(attempts,loaded+2,'the injected failure reached composition after restoring the body');
   for(let frame=0;frame<5;frame++)sameArt(f);
   assert.equal(f.state.cpuRequests,attempts,'failed composition allocation is not retried every frame');
   f.state.now+=3100;sameArt(f);assert.equal(f.state.cpuRequests,attempts+1,'one composition retry is allowed after backoff');

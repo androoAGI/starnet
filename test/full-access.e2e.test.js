@@ -129,7 +129,11 @@ async function driveShell(fixture, decision) {
     const rosterFile = path.join(fixture.workspace, 'agent.roster.json');
     const disk = JSON.parse(fs.readFileSync(rosterFile, 'utf8'));
     A.eq(((disk.agents || []).find(a => a.agentId === 'david') || {}).approvalMode, 'full', 'the permission-card answer durably writes DAVID approvalMode:full');
-    A.eq(((disk.agents || []).find(a => a.agentId === 'david') || {}).executionProfile, 'trusted-project', 'approval escalation does not rewrite the execution profile');
+    // FULL ACCESS TAKES THE WHOLE COMPUTER WITH IT (2026-11-23, sidecar fullAccessReach): until then this line pinned the
+    // opposite ("approval escalation does not rewrite the execution profile"), which is what left an agent given Full Access
+    // from a card fenced to its project folders and still asking. TRUSTED PROJECT is the only reach that moves; a reach the
+    // Commander chose stays (test/fullpower-reach.http.test.js: STATION GEAR), and the push below still narrows it freely.
+    A.eq(((disk.agents || []).find(a => a.agentId === 'david') || {}).executionProfile, 'this-computer', 'a card\'s FULL ACCESS moves DAVID\'s TRUSTED PROJECT reach to THIS COMPUTER');
 
     const later = await driveShell(fixture);
     A.eq(later.filter(e => e.name === 'permission.prompt').length, 0, 'a later shell task emits ZERO permission prompts');

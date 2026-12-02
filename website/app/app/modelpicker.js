@@ -183,7 +183,7 @@ const ModelPicker = (() => {
       door = document.createElement('button');
       door.type = 'button';
       door.className = 'mp-none bb sm';
-      door.textContent = '🔑 add a provider key';
+      door.textContent = 'add a provider key';
       door.title = 'No models are available yet — connect a provider key to fill this list';
       door.addEventListener('click', (ev) => { try { ev.preventDefault(); ev.stopPropagation(); } catch (_) {} openKeyEntry(); });
       host.appendChild(door);

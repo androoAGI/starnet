@@ -11,8 +11,11 @@ export function coerceTimeoutMs(value, fallback = DEFAULT_TIMEOUT_MS) {
 // teardown headroom so they retain the child's final failure receipt.
 export function npmGateTimeoutMs(script, override) {
   // the suites outgrew 20 min (fast ~45, http ~60 by 0.13): the wrapper timeouts in package.json are 50 / 60 min, and the outer
-  // cap leaves each a minute to report — the Guardian's http step was always killed mid-list, so it could never go green
-  return coerceTimeoutMs(override || (script === 'test:http' ? 3660000 : script === 'test:fast' ? 3060000 : 900000));
+  // cap leaves each a minute to report — the Guardian's http step was always killed mid-list, so it could never go green.
+  // 2026-11-22: the http list grew from 269 to 413 steps (~77 min of step time) while its run deadline stayed at 57 min, so
+  // every Guardian cycle since 10-26 ended OUT OF TIME with exit 124 and read RED whatever the product did. The wrapper is
+  // now 120 min (run deadline 117) and this cap follows it.
+  return coerceTimeoutMs(override || (script === 'test:http' ? 7260000 : script === 'test:fast' ? 4560000 : 900000));
 }
 
 export function normalizeCommand(cmd) {

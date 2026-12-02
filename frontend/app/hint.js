@@ -9,7 +9,8 @@
 
    Behavior:
    • mouse/pen → the glossary one-liner shows on hover (pointerenter) / keyboard focus.
-   • touch     → shows on tap; a tap elsewhere dismisses it.
+   • touch     → shows on tap; a tap elsewhere dismisses it. A tap on a key that opens a menu shows nothing (the menu
+                 is the answer, and the bubble would cover it).
    • decided per EVENT, not per device: a touchscreen laptop driven by a mouse gets hover, its finger gets taps.
    • the bubble is appended to <body>, so it inherits the themed phosphor tokens (var(--ph)/var(--gold)
      resolve to the ACTIVE theme, never the :root amber — per the frontend theming law) and clamps to
@@ -139,6 +140,11 @@
     return node.closest('[data-hint]');
   }
 
+  // a disclosure trigger (the dock keys): its tap or click opens a menu over the spot a bubble would take.
+  function opensMenu(el) {
+    return !!(el && el.getAttribute && (el.getAttribute('aria-haspopup') != null || el.getAttribute('aria-expanded') != null));
+  }
+
   // keyboard focus only: a click or a tap focuses a button too, and that must not (re)show a bubble.
   function keyboardFocus(el) {
     try { if (el && typeof el.matches === 'function') return el.matches(':focus-visible'); } catch (_) {}
@@ -177,9 +183,11 @@
     // any scroll invalidates the anchored position — cheapest correct answer is to dismiss.
     window.addEventListener('scroll', () => { if (currentAnchor) hide(); }, true);
     // touch: a tap toggles; a tap anywhere else dismisses. Any other click away clears a leftover bubble.
+    // A tap on a control that opens a menu shows nothing: the menu it opens is the answer, and the bubble would sit
+    // on it (a phone, 2026-11-26: the WORK key's bubble covered QUESTS in the menu that tap had just opened).
     doc.addEventListener('click', (e) => {
       const a = hintAncestor(e.target);
-      if (lastPointer === 'touch') { if (a && a !== currentAnchor) show(a); else hide(); }
+      if (lastPointer === 'touch') { if (a && a !== currentAnchor && !opensMenu(a)) show(a); else hide(); }
       else if (a !== currentAnchor) hide();
     }, true);
   }
@@ -197,5 +205,5 @@
     else wireDelegation();
   }
 
-  return { attach, show, hide, _internals: { place, copyFor, hintAncestor, keyboardFocus } };
+  return { attach, show, hide, _internals: { place, copyFor, hintAncestor, keyboardFocus, opensMenu } };
 });

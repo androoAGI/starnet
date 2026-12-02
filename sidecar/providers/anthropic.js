@@ -143,6 +143,90 @@
   function cleanBaseUrl(value) {
     return String(value || DEFAULT_BASE).trim().replace(/\/+$/, '');
   }
+  /* #190 A BASE URL WRITTEN THE SDK WAY. This adapter adds /messages and /models to a base that already ends in the API
+     version (https://api.anthropic.com/v1). Anthropic's SDKs and Claude Code read ANTHROPIC_BASE_URL as the ROOT and add
+     /v1/... themselves (https://api.anthropic.com, https://gateway.example/anthropic), and that variable reaches a station
+     started from a Claude Code session: every request then answered HTTP 404 and no key could be saved. Both forms work:
+       ends in a version (/v1)   used as written, nothing else is ever asked
+       a bare host               the SDK form first (base + /v1), the base as written if that path is not there
+       any other path            as written first (a gateway saved in this adapter's form), base + /v1 if that is not there
+     The form that ANSWERED OK is kept for the process (rootFound), so a healthy endpoint pays nothing.
+     UNTIL A FORM HAS ANSWERED, AN ANSWER THAT IS NOT THE API'S ASKS THE OTHER FORM ONCE (0.15.5 hunt), not only a 404. A
+     bare host that serves the API at its ROOT (the one bare-host form v0.15.4 worked with) may answer the unknown /v1 path
+     with 401, 403, 405, a 5xx or a 200 page: asking the root only after a 404 failed every run and the key check there, a
+     401/403 as a rejected key. So dial() tells THE API ITSELF ANSWERED from SOMETHING IN FRONT OF IT ANSWERED:
+       a 2xx carrying JSON or an event stream (apiAnswered)       the API: used, and its form kept
+       a refusal in Anthropic's own error envelope, not a 404     the API: its answer is the verdict at once, the other
+         (apiRefused: a refused key, a rate limit, an overload)   form is never asked, and nothing is kept
+       anything else (a 404, a gateway's own refusal, a page)     not the API: the other form is asked, once
+     A 404 never says the API answered: the real API answers a wrong path AND an unknown model with a 404 not_found_error.
+     When neither form answers as the API, the FIRST answer stands and both URLs are named.
+     FOR THE MODEL LIST, A 2xx IS THE API'S ONLY WHEN IT CARRIES A MODEL LIST (listAnswered, 0.15.5 audit). A gateway that
+     serves the API at its root can answer /v1/models with a 2xx JSON of its own (a health object): taken as the API, that
+     kept /v1 as the root, so the key check found no models and every run went to a path that is not there. */
+  const VERSIONED_BASE = /\/v\d+[a-z0-9]*$/i;
+  const BARE_HOST = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+$/i;
+  const rootFound = new Map();   // base as configured -> the root that answered
+  function rootCandidates(base) {
+    if (VERSIONED_BASE.test(base) || /[?#]/.test(base)) return [base];
+    return BARE_HOST.test(base) ? [base + '/v1', base] : [base, base + '/v1'];
+  }
+  // an answer from the API itself: a 2xx carrying JSON or an event stream. A 2xx that names another type (the page a
+  // gateway serves for any path) is not one; a 2xx that names no type is taken as one.
+  function apiAnswered(res) {
+    if (!res || !res.ok) return false;
+    const type = (res.headers && typeof res.headers.get === 'function') ? String(res.headers.get('content-type') || '') : '';
+    return !type || /json|event-stream/i.test(type);
+  }
+  // a model list: an object carrying a `data` array, what the key check reads. The body is read from a COPY, so the
+  // answer the caller will read is never consumed (both readers of /models read all of it themselves). An answer that
+  // cannot be copied keeps the header's word; the caller's Stop is rethrown, as in apiRefused.
+  async function listAnswered(res, signal) {
+    if (typeof res.clone !== 'function') return true;
+    let j = null;
+    try { j = await res.clone().json(); }
+    catch (e) { if (isAbort(e, signal)) throw e; return false; }   // not JSON, or a body that never arrived whole
+    return !!(j && typeof j === 'object' && Array.isArray(j.data));
+  }
+  /* THE API'S OWN REFUSAL: a non-2xx that is not a 404 and whose body is Anthropic's error envelope, { type: 'error',
+     error: { type } } with one of the types its API documents. The body is read from a COPY, so the answer the caller
+     will read is never consumed, and the read is bounded: in bytes (an envelope is a few hundred) and in time between
+     chunks (the idle watchdog); the caller's Stop ends the response's own stream, and is rethrown. A body that cannot
+     be copied, read or parsed, or that is longer than the bound, is not the API's. */
+  const API_ERROR_TYPES = ['authentication_error', 'permission_error', 'invalid_request_error', 'rate_limit_error', 'overloaded_error',
+    'api_error', 'request_too_large', 'billing_error', 'timeout_error'];
+  const API_ERROR_PEEK_BYTES = 16 * 1024, API_ERROR_PEEK_IDLE_MS = 5000;
+  async function apiRefused(res, signal, url) {
+    if (!res || res.ok || Number(res.status) === 404 || typeof res.clone !== 'function') return false;
+    let text = '';
+    try {
+      const copy = res.clone();
+      if (copy.body && typeof copy.body.getReader === 'function') {
+        const raw = copy.body.getReader();
+        const reader = timeouts.idleGuardedReader(raw, { url, idleMs: API_ERROR_PEEK_IDLE_MS });
+        const decoder = new TextDecoder();
+        for (let bytes = 0; ;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          bytes += (chunk.value && chunk.value.byteLength) || 0;
+          if (bytes > API_ERROR_PEEK_BYTES) {
+            // too long to be the envelope. The copy is one branch of a tee: its cancel settles only once the caller has
+            // read or dropped the answer itself, so it is started and never awaited.
+            Promise.resolve(raw.cancel()).catch(e => failNote('providers.anthropic.root.copy_cancel', e));
+            return false;
+          }
+          text += decoder.decode(chunk.value, { stream: true });
+        }
+        text += decoder.decode();
+      } else if (typeof copy.text === 'function') text = await copy.text();
+    } catch (e) {
+      if (isAbort(e, signal)) throw e;   // the caller's Stop (or its connect ceiling) is not an answer
+      return false;                      // a copy that cannot be made or read tells nothing: not the API's
+    }
+    let j = null;
+    try { j = JSON.parse(text); } catch (_) { return false; }   // a page, or a refusal in another shape
+    return !!(j && typeof j === 'object' && j.type === 'error' && j.error && API_ERROR_TYPES.indexOf(j.error.type) >= 0);
+  }
   function headerBag(key, accept, betas) {
     const h = {
       'anthropic-version': ANTHROPIC_VERSION,
@@ -437,6 +521,32 @@
     if (!doFetch) throw new Error('anthropic provider requires fetch (Node 18+) or opts.fetch');
     const key = opts.key || '';
     const baseUrl = cleanBaseUrl(opts.baseUrl);
+    // #190: every request goes out through dial(), which finds the API root under this base (rootCandidates)
+    const roots = rootCandidates(baseUrl);
+    const askedOf = new WeakMap();   // an answer -> the URL(s) asked to get it, in order: the key check names them
+    const drop = r => { if (r && r.body && typeof r.body.cancel === 'function') Promise.resolve(r.body.cancel()).catch(e => failNote('providers.anthropic.root.drop', e)); };
+    async function dial(suffix, init) {
+      const settled = rootFound.get(baseUrl);
+      const first = (settled || roots[0]) + suffix;
+      const res = await doFetch(first, init);
+      askedOf.set(res, [first]);
+      if (settled || roots.length < 2) return res;
+      const signal = init && init.signal;
+      const list = suffix === '/models';   // its 2xx is the API's only when it carries a model list
+      if (apiAnswered(res) && (!list || await listAnswered(res, signal))) { rootFound.set(baseUrl, roots[0]); return res; }
+      // the API itself refused here (a refused key, a rate limit): that is the answer, and the other form is never asked
+      if (await apiRefused(res, signal, first)) return res;
+      const second = roots[1] + suffix;
+      const other = await doFetch(second, init);
+      // the first form did not answer as the API: the other form is the root only if IT does
+      if (apiAnswered(other) && (!list || await listAnswered(other, signal))) { askedOf.set(other, [first, second]); rootFound.set(baseUrl, roots[1]); drop(res); return other; }
+      // ...and when the API is there and refuses, its refusal is the verdict (only a 2xx settles a root)
+      if (await apiRefused(other, signal, second)) { askedOf.set(other, [first, second]); drop(res); return other; }
+      // neither did: the first answer stands, and the check names both URLs it asked
+      drop(other); askedOf.set(res, [first, second]);
+      if (res.ok) rootFound.set(baseUrl, roots[0]);   // a 2xx is kept, as it always was
+      return res;
+    }
     // an explicit caller default only: an unknown window is 0, so a run's setup waits briefly for the real one
     const defaultContext = Number(opts.defaultContext || 0) || 0;
     // The composition root already resolves this (registry profile `defaultReasoningEffort: 'medium'` for
@@ -1043,7 +1153,7 @@
         // the streaming body (a connect expiry rejects as a `timeout`, a user-cancel as AbortError).
         const guard = timeouts.connectGuard(signal);
         try {
-          res = await doFetch(baseUrl + '/messages', {
+          res = await dial('/messages', {
             method: 'POST',
             headers: headerBag(key, null, betasFor(body)),
             body: wireJson(body),
@@ -1110,7 +1220,7 @@
       let res = null;
       try {
         if (own) { catalogStatus = 0; catalogError = null; }
-        res = await doFetch(baseUrl + '/models', { headers: headerBag(key, 'application/json') });
+        res = await dial('/models', { headers: headerBag(key, 'application/json') });
         if (!res.ok) { if (own) catalogStatus = Number(res.status) || 0; return []; }
         const j = await res.json();
         const raw = Array.isArray(j.data) ? j.data : (Array.isArray(j.models) ? j.models : []);
@@ -1177,9 +1287,13 @@
       return 'none';
     }
 
-    function verifyCredential(o) {
-      return provider.verifyResponse(doFetch, baseUrl + '/models', { headers: headerBag(key, 'application/json'), signal: o && o.signal },
+    // `asked` on the result: the URL(s) this check asked, so a refusal can say where it went (#190)
+    async function verifyCredential(o) {
+      let mine = [(rootFound.get(baseUrl) || roots[0]) + '/models'];   // what a request that never got an answer was sent to
+      const viaRoot = async (url, init) => { const res = await dial('/models', init); mine = askedOf.get(res) || mine; return res; };
+      const result = await provider.verifyResponse(viaRoot, baseUrl + '/models', { headers: headerBag(key, 'application/json'), signal: o && o.signal },
         j => (Array.isArray(j.data) ? j.data : []).map(normalizeModel).filter(Boolean), !!key, classifyApiError);
+      return Object.assign(result, { asked: mine });
     }
     /* WHERE A READ CAN LAND AFTER A HISTORY EDIT (W2.1, history-edit.js readFloor): every request this adapter caches
        carries explicit breakpoints (buildBody: the static prefix, the sliding tail, and with cache TTL 'mixed' the end of
@@ -1199,5 +1313,5 @@
     return { stream, listModels, verifyCredential, warmCatalog, catalogHttpStatus, catalogFetchError, contextLimit, outputLimit, priceOf, supportsTools, reasoningEfforts, bindsThinking, effortAsSent, cacheAnchors, nativeDefer, deferredToolsKey, prefixFold };
   }
 
-  return { makeAnthropicProvider, _internals: { messagesToAnthropic, toAnthropicTools, normalizeUsage, normalizeModel, cleanBaseUrl, headerBag, firstUnbound, deferRefused } };
+  return { makeAnthropicProvider, _internals: { messagesToAnthropic, toAnthropicTools, normalizeUsage, normalizeModel, cleanBaseUrl, rootCandidates, rootFound, headerBag, firstUnbound, deferRefused } };
 });

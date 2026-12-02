@@ -38,6 +38,7 @@ function fakeEl(tag) {
   el.appendChild = c => { el.children.push(c); return c; };
   el.setAttribute = (k, v) => { el.attrs[k] = v; };
   el.getAttribute = k => el.attrs[k];
+  el.remove = () => { el.removed = true; };
   return el;
 }
 function textOf(el) { return (el.textContent || '') + el.children.map(textOf).join('\n'); }
@@ -147,6 +148,7 @@ function textOf(el) { return (el.textContent || '') + el.children.map(textOf).jo
       const r = e.g.report(), b = e.banner(), txt = b ? textOf(b) : '';
       A.ok(e.tooOld() && r.includes('no ' + f.path) && r.includes('needs Safari ' + table.safari + '+'), 'F3: an engine without ' + f.path + ' is below the floor, and the report names it: ' + (r.split('\n').find(l => /web engine/.test(l)) || 'no web engine line'));
       A.ok(/NEEDS A NEWER macOS/.test(txt) && txt.includes('Safari ' + table.safari) && txt.includes('macOS 11 Big Sur') && txt.includes('macOS 12.3 Monterey') && !/RELOAD/.test(txt), 'F4: and the banner says which macOS and Safari, without RELOAD (' + f.path + ')');
+      A.ok(!/CONTINUE ANYWAY/.test(txt), 'F4: a module that did not run below the floor offers no way past (' + f.path + ')');
     }
     // below the floor with EVERY module loaded (support 11-14: setup's model dialog could not work and "Use this model ID"
     // did nothing): the banner still names the real cause; at the floor with every module loaded there is none
@@ -155,6 +157,11 @@ function textOf(el) { return (el.textContent || '') + el.children.map(textOf).jo
       e.ready();
       const b = e.banner(), txt = b ? textOf(b) : '';
       A.ok(/NEEDS A NEWER macOS/.test(txt) && !/RELOAD/.test(txt), 'F4: every module loaded but no ' + f.path + ': the newer-macOS banner still shows');
+      // …and, since the station runs, the Commander may carry on past it (audit 11-22: 0.15.4 ran these engines)
+      const flat = []; (function walk(n) { flat.push(n); (n.children || []).forEach(walk); })(b || { children: [] });
+      const go = flat.find(n => /bgf-continue/.test(n.className || ''));
+      A.ok(go && /CONTINUE ANYWAY/.test(go.textContent) && /carry on/.test(txt), 'F4: every module loaded below the floor offers CONTINUE ANYWAY (' + f.path + ')');
+      if (go) { go.onclick(); A.ok(b.removed === true, 'F4: CONTINUE ANYWAY takes the banner away (' + f.path + ')'); }
     }
     const clean = engine({ mac: true });
     clean.ready();

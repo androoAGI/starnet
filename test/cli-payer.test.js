@@ -75,6 +75,32 @@ const admitRun = (g, providerId) => g.admit('run', { providerId, agentId: 'a', r
   payer.noteCall(false);
   A.eq(payer.classFor('metered', CLI), 'metered', 'a call billed per call makes the next admission metered without waiting');
 
+  // 5b. A RUN LONGER THAN THE ANSWER (integration audit 11-24). The run asks once, at its start; the governor is asked before
+  //     every call. Past the answer's age the same plan run was held by the dollar limits. A call that billed nothing per
+  //     call keeps a subscription answer fresh; it never turns an unknown, stale-and-replaced or keyed answer into one.
+  {
+    let now2 = 0, asked2 = 0;
+    const long = makeCliPayer({ probe: async () => { asked2++; return PLAN; }, now: () => now2, ttlMs: 1000 });
+    long.noteCall(true);
+    A.eq(long.classFor('metered', CLI), 'metered', 'a call report alone, before the CLI was ever asked, is not a sign-in');
+    await long.refresh();
+    now2 = 900; long.noteCall(true);   // the run's first call ends inside the answer's age
+    now2 = 1700;
+    A.eq(long.classFor('metered', CLI), 'subscription', 'a plan call renewed the answer: the next call of the same run is still not held by dollars');
+    A.eq(admitRun(governorWith(long), 'claude-cli'), null, 'the governor admits it');
+    now2 = 9000;   // one call that itself outlasted the answer
+    A.eq(long.classFor('metered', CLI), 'metered', 'with no call report an old answer still reads as unknown');
+    long.noteCall(true);
+    A.eq(long.classFor('metered', CLI), 'subscription', 'the call that just ended on the plan renews it, however long it took');
+    A.eq(asked2, 1, 'renewing costs no extra sign-in check');
+    long.noteCall(false);
+    long.noteCall(true);
+    A.eq(long.classFor('metered', CLI), 'metered', 'after a call billed per call, a later plan report does not bring the exemption back; only the CLI\'s own answer does');
+    const keyed = makeCliPayer({ probe: async () => Object.assign({}, PLAN, { keyed: true }), now: () => now2, ttlMs: 1000 });
+    await keyed.refresh(); keyed.noteCall(true);
+    A.eq(keyed.classFor('metered', CLI), 'metered', 'an answer that was not a subscription is never upgraded by a call report');
+  }
+
   // 6. a probe that throws is an unknown answer
   const broken = makeCliPayer({ probe: async () => { throw new Error('no cli'); }, now: () => 0 });
   A.eq(await broken.refresh(), false, 'a failed check resolves, never throws');
@@ -102,10 +128,14 @@ const admitRun = (g, providerId) => g.admit('run', { providerId, agentId: 'a', r
 
   // 8. the wiring
   const index = readSidecarIndex();
-  A.ok(/classOfProvider: id => cliPayer\.classFor\(billing\.classOf\(id\), getProviderProfile\(id\)\)/.test(index), 'the one governor asks the payer check');
-  const refreshAt = index.indexOf('await cliPayer.refresh()'), budgetAt = index.indexOf('const runBudget = ');
+  // (release audit 11-28: every answer is one sign-in's own; test/cli-payer-accounts.test.js holds the per-account rule)
+  A.ok(/classOfProvider: \(id, o\) => cliPayer\.classFor\(billing\.classOf\(id\), getProviderProfile\(id\), cliCallAccounts\(id, o\)\)/.test(index), 'the one governor asks the payer check');
+  const refreshAt = index.indexOf('await cliPayer.refresh(cliAccount)'), budgetAt = index.indexOf('const runBudget = ');
   A.ok(refreshAt > 0 && budgetAt > refreshAt, 'a run asks who the CLI bills before its first admission');
-  A.ok(/cliPayer\.noteCall\(false\)/.test(index), 'a run that billed per call drops the answer');
+  A.ok(/cliPayer\.noteCall\(false, cliAccount\)/.test(index), 'a run that billed per call drops the answer');
+  A.ok(/if \(usage && cls === 'subscription'\) cliPayer\.noteCall\(true, cliAccount\)/.test(index), 'each plan call of a run keeps the answer fresh for the next one');
+  const questAdmit = index.indexOf("governor.admit('quest-refresh', { providerId, agentId: 'station', trigger:"), questAsk = index.lastIndexOf('await payerKnown(providerId);', questAdmit);
+  A.ok(questAdmit > 0 && questAsk > 0 && questAdmit - questAsk < 400, 'the quest refresh asks who the CLI bills right before its own admission');
 
   A.report('cli-payer');
 })().catch(e => { console.error(e); process.exitCode = 1; });

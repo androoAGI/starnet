@@ -4,7 +4,7 @@
 
    makeComputerTools({ driver?, platform? }) -> { useTool, register(reg), _internals }
      platform (default process.platform) names the desktop in the description (runtimeinfo.js hostFacts)
-     driver.perform(action) -> Promise
+     driver.perform(action, { signal }) -> Promise   (signal: the run's abort signal; the Windows driver stops a typing call on it)
      driver.capture()       -> Promise<{ width, height, ... } | string>
 */
 'use strict';
@@ -19,6 +19,7 @@
   const RuntimeInfo = require('../../runtimeinfo.js');   // hostFacts: the desktop the description may name
 
   const ACTIONS = ['screenshot', 'move', 'click', 'double_click', 'drag', 'scroll', 'type', 'key', 'hotkey', 'wait'];
+  const ACTION_TIMEOUT_MS = 15000;   // one computer.use call: the focus probe, the action, the capture after it
   // Keyboard input lands in whatever window has FOCUS — these are the actions the focus-truth guard covers.
   const KEYBOARD_ACTIONS = ['type', 'key', 'hotkey'];
   // The harness's own window (desktop shell exe or a browser tab titled STARNET). Typing into it is never the
@@ -221,7 +222,12 @@
       impact: 'physical-input',
       scope: 'execute',
       requiresConsent: true,
-      timeoutMs: 15000,
+      /* Every action gets 15 s. A TYPE call gets the Windows driver's own budget for its text on top (win32desktop.js
+         typeTimeoutMs: about 16 ms a character, measured). With one 15 s for everything, a text of 1,000 characters
+         (15.6 s of pauses alone) got "timed out" from this tool while the driver went on typing behind that answer
+         (release hunt 2026-11-27). On top, not instead: the driver's limit fires first, so the agent reads the driver's
+         own error (part of the text may already be in the app), and this one only backstops it. */
+      timeoutMs: args => ACTION_TIMEOUT_MS + (args && String(args.action || '').trim() === 'type' ? win32.typeTimeoutMs(args.text) : 0),
       description: 'PHYSICAL mouse/keyboard/screen control on ' + facts.desktop + '. Available under host-minted Full Power or to a locally paired Telegram owner; restricted runs remain synthetic-only.',
       schema: {
         type: 'object',
@@ -248,7 +254,8 @@
         // The paired Telegram owner is at the controls; foreground observations must not silently narrow which
         // window they can use. The screenshot action remains available for visual verification after any input.
         const fgNote = '';
-        const result = await driver.perform(action);
+        // the run's signal goes with the action: a long typing call stops when the run is stopped or this tool times out
+        const result = await driver.perform(action, { signal: ctx && ctx.signal });
         let proof = '';
         let images = null;
         if (action.capture_after || action.action === 'screenshot') {

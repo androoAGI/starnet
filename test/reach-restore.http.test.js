@@ -16,13 +16,16 @@
      - the page's saved copy (TRUSTED PROJECT) does not put the fence back: the station keeps THIS COMPUTER and says so;
      - the fence stays a choice: TRUSTED PROJECT picked for FORGE in the dossier (confirmed at the desk, like every such
        reach change) is obeyed and fences it;
-     - it happens once: after a restart the chosen fence is still there.
+     - it happens once: after a restart the chosen fence is still there, and after a session of 0.15.4 on the same data folder
+       too (0.15.4 saves the roster without the record; a second copy in a file of its own keeps the restore done).
    An agent's reach is read from the sealed roster file and proved by what its runs may do (GET /api/runtime/agent lists the
    approval, not the reach). */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { station, cleanup } = require('./helpers/desk-station.js');
+const { station, cleanup, KEYHEX } = require('./helpers/desk-station.js');
+const Seal = require('../sidecar/authority-seal.js');
+const { makeConnectorVault } = require('../sidecar/connector-vault.js');
 const { seedActiveStation } = require('./helpers/station.js');
 const { probeModel, told, made, resultOf, watchedRun, runNow, cardWords } = require('./helpers/probe-rig.js');
 
@@ -122,6 +125,12 @@ const roster0150 = rows => ({ version: 1, updatedAt: Date.now() - 86400000, agen
     const late = await push(CREW);
     A.ok(late.status === 200 && disk('forge').executionProfile === 'this-computer', 'a late push of the old copy does not move FORGE off THIS COMPUTER: ' + JSON.stringify(late.body));
     // the Commander picks TRUSTED PROJECT for FORGE in the dossier: the picker names the agent (raiseProfile) and the desk confirms
+    // the desk asks it as what it is, keeping FORGE to its project folders, never "widen … Allow" (audit 11-22)
+    const asked = await push(CREW, { raiseProfile: ['forge'] });
+    const ask = (asked.body && asked.body.deskConfirm) || {};
+    note('the fence-back question: ' + JSON.stringify([ask.title, ask.verb, ask.summary]));
+    A.ok(asked.status === 403 && /keep an agent to its project folders/.test(String(ask.title)) && ask.verb === 'Keep to projects'
+      && /"Forge"|FORGE|Forge/i.test(String(ask.summary)) && !/widen/i.test(String(ask.title) + String(ask.summary)), 'putting the fence back is asked as keeping FORGE to its project folders, not as a grant');
     const chosen = await st.viaDesk('POST', '/api/roster', { updatedAt: ++stamp, agents: CREW.map(rowOf), raiseProfile: ['forge'] });
     note('TRUSTED PROJECT picked for FORGE at the desk: ' + chosen.status + ' ' + JSON.stringify(chosen.body));
     A.ok(chosen.status === 200 && !(chosen.body && (chosen.body.profilesRestored || chosen.body.profileClamped)), 'TRUSTED PROJECT picked for FORGE in the dossier and confirmed at the desk is accepted as it comes');
@@ -140,6 +149,36 @@ const roster0150 = rows => ({ version: 1, updatedAt: Date.now() - 86400000, agen
     const held = await watchedRun(st, { agentId: 'forge', key: 'FORGE_AGAIN', decision: 'deny' });
     A.eq(held.prompts.length, 1, 'after the restart the chosen fence still holds: FORGE raises the folder card for a file outside its workspace');
     A.eq(stored().reachRestored, 1, 'the sealed roster still carries the record');
+
+    // ---- 7. once, across a session of 0.15.4 too (a rollback or a reinstall on the same data folder) ----
+    // 0.15.4 does not know the record and saves the roster without it, so the next boot of this build ran the restore again
+    // and moved the fenced FORGE back to THIS COMPUTER (the 0.15.5 regression hunt, 2026-11-27). The record has a second
+    // copy in a file 0.15.4 never writes; test/reach-restore-rollback.test.js runs every case of it on the lifted code.
+    const secondCopy = path.join(ws, 'agent.roster.reach.json');
+    A.eq(fs.existsSync(secondCopy) && JSON.parse(fs.readFileSync(secondCopy, 'utf8')), { version: 1, reachRestored: 1 }, 'the record has a second copy, in a file of its own');
+    await st.stop(); st = null;
+    {
+      // what 0.15.4's keyed sidecar does with the roster: open it under the same seal, save { version, updatedAt, agents }
+      const key = makeConnectorVault({ fs, path, keyHex: KEYHEX }).deriveKey(Seal.LABEL);
+      const markerFile = path.join(ws, Seal.MARKER_NAME);
+      const older = Seal.makeAuthoritySeal({ key, now: () => Date.now(), marker: { read: () => JSON.parse(fs.readFileSync(markerFile, 'utf8')), write: v => fs.writeFileSync(markerFile, JSON.stringify(v, null, 2) + '\n') } });
+      older.boot([]);
+      const opened = older.open('agent.roster.json', stored());
+      A.ok(opened.ok, '0.15.4 opens the roster this build sealed (same key): ' + (opened.why || 'ok'));
+      fs.writeFileSync(path.join(ws, 'agent.roster.json'), JSON.stringify(older.seal('agent.roster.json', { version: 1, updatedAt: Date.now(), agents: opened.value.agents })));
+    }
+    A.eq([stored().reachRestored, !!stored().__seal, disk('forge').executionProfile], [undefined, true, 'trusted-project'], '0.15.4 saved the roster sealed and without the record, FORGE still fenced by choice');
+    st = await station(ws, Object.assign({ STARNET_AUTHORITY_SEALED: '1', SKYNET_AUTHORITY_SEALED: '1' }, env), 'desktop');
+    note('after a session of 0.15.4: forge=' + JSON.stringify([disk('forge').approvalMode, disk('forge').executionProfile]) + ' roster.reachRestored=' + stored().reachRestored + ' restored again=' + /reaches the whole computer again/.test(st.child.out()));
+    A.ok(!/reaches the whole computer again/.test(st.child.out()), 'back on this build the restore does not run again');
+    A.ok(!/changed outside StarNet/.test(st.child.out()), 'and the roster 0.15.4 sealed is read as it is');
+    A.eq([disk('forge').approvalMode, disk('forge').executionProfile], ['full', 'trusted-project'], 'FORGE is still Full Access on TRUSTED PROJECT');
+    const kept = await watchedRun(st, { agentId: 'forge', key: 'FORGE_AGAIN', decision: 'deny' });
+    A.eq(kept.prompts.length, 1, 'and its chosen fence still holds: one folder card for a file outside its workspace');
+    stamp = Date.now();
+    const next = await push(CREW);   // the page's ordinary boot push, FORGE on TRUSTED PROJECT as the Commander left it
+    A.ok(next.status === 200 && !(next.body && (next.body.profilesRestored || next.body.profileClamped)), 'the page\'s push is accepted and names nothing to take: ' + JSON.stringify(next.body));
+    A.eq([stored().reachRestored, disk('forge').executionProfile], [1, 'trusted-project'], 'that save puts the roster\'s own record back');
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2500) : ''));
   } finally {

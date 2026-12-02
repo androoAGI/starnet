@@ -35,12 +35,16 @@ test/roster-cas.http.test.js
 test/full-access.e2e.test.js
 test/reach-fence.e2e.test.js
 test/reach-restore.http.test.js
+test/fullpower-reach.http.test.js
+test/fullaccess-midrun-reach.http.test.js
+test/group-guest-reach.http.test.js
 test/ask-brief-before-approval.e2e.test.js
 test/brief-same-response.e2e.test.js
 test/taskbrief.held-answer.e2e.test.js
 test/batch-hint.e2e.test.js
 test/delegation-hint.e2e.test.js
 test/brief-readonly-shell.e2e.test.js
+test/brief-implicit-proceed.e2e.test.js
 test/classify-declared-offer.e2e.test.js
 test/toolsets-preview-equals-run.e2e.test.js
 test/output-recovery.e2e.test.js
@@ -48,6 +52,9 @@ test/context-allowance.e2e.test.js
 test/project-root.e2e.test.js
 test/project-parked-output.e2e.test.js
 test/e2e.worker-project-files.test.js
+test/crew-handoff.e2e.test.js
+test/work-decide.e2e.test.js
+test/work-decide.channel-dm.e2e.test.js
 test/live-doctor.e2e.test.js
 test/report-0110.e2e.test.js
 test/consent-full-request.e2e.test.js
@@ -67,7 +74,10 @@ test/learning-cooldown.e2e.test.js
 test/learning-cooldown.race.e2e.test.js
 test/skillreview-useful.e2e.test.js
 test/run-cap-bounds-spawn.e2e.test.js
+test/signin-ceiling-family.e2e.test.js
 test/questrefresh.e2e.test.js
+test/questrefresh-station-wire.e2e.test.js
+test/questrefresh-direction.e2e.test.js
 test/e2e.run.test.js
 test/domain-task.metamorphic.e2e.test.js
 test/image-task.e2e.test.js
@@ -234,6 +244,7 @@ test/line-entry.invocation.http.test.js
 test/line-hold.restart.http.test.js
 test/line-hold.e2e.http.test.js
 test/line-hold.wiring.http.test.js
+test/workflow-faults.soak.http.test.js
 test/routing.saved-station-grants.e2e.test.js
 test/routing.saved-floor-authority.e2e.test.js
 test/routing.held-floor-away.e2e.test.js
@@ -269,6 +280,7 @@ test/prompt-cache-prefix.e2e.test.js
 test/learned-tail.e2e.test.js
 test/aux-token-ceiling.e2e.test.js
 test/cli-payer.e2e.test.js
+test/cli-payer-accounts.e2e.test.js
 test/effort-truth.e2e.test.js
 test/claude-cli-effort.e2e.test.js
 test/e2e.overseer.test.js
@@ -301,6 +313,7 @@ test/claude-cli-compact-tools.e2e.test.js
 test/prompt-on-demand.e2e.test.js
 test/byok-linked-credit.e2e.test.js
 test/managed-run-cap.e2e.test.js
+test/managed-no-output-free.e2e.test.js
 test/managed-credit-refusal.e2e.test.js
 test/workflow-project.e2e.test.js
 test/workflow-project-multibay.e2e.test.js
@@ -313,6 +326,7 @@ test/remote.e2e.test.js
 test/remote.relay.e2e.test.js
 test/subscription-stacking.e2e.test.js
 test/subscription-stacking-oauth.e2e.test.js
+test/signin-account-states.e2e.test.js
 test/signin-seatbelt.e2e.test.js
 test/governor.every-call.test.js
 test/apps.http.test.js

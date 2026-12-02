@@ -58,7 +58,7 @@ const renderVm = require('vm');
 let returnBrief = { goal: null, completedGoal: null };
 const returnCtx = renderVm.createContext({ GoalStore: { briefing: () => returnBrief },
   esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), qrRel: () => 'recently' });
-renderVm.runInContext(station.slice(station.indexOf('  function questBriefingHtml()'), station.indexOf('  function questTrackHtml(')), returnCtx);
+renderVm.runInContext(station.slice(station.indexOf('  function statedGoal()'), station.indexOf('  function questTrackHtml(')), returnCtx);
 A.ok(returnCtx.questBriefingHtml().includes('EXPLORE WITH MY CREW'), 'an undefined ambition has a usable exploration entry');
 returnBrief.completedGoal = { text: 'My finished project', outcomeEvidence: '<script>unsafe</script>' };
 const chapter = returnCtx.questBriefingHtml();
@@ -99,10 +99,19 @@ A.ok(/the station had nothing it could honestly ground/.test(station), 'a reject
 /* ---- 3. a quest starts in its own session ---- */
 const stationFns = station.slice(station.indexOf('function questGoDest'), station.indexOf('function buildQuests'));
 A.ok(/return 'session'/.test(station) && !/GO ▸ task board/.test(station), 'work/ledger quests route to their OWN session — the TASK BOARD misroute is dead');
-A.ok(/function questOpenSession/.test(station) && /\.find\(s => s && !s\.archived && s\.title === title\)/.test(station), 'START QUEST is idempotent by title (a second click returns to the same conversation)');
+// release audit 2026-11-28: a title alone picked another agent's (or another quest's) session; executed in test/quest-handoff.test.js
+A.ok(/function questOpenSession/.test(station) && /\.find\(s => s && !s\.archived && String\(s\.agentId \|\| 'agent'\) === boundAgent\s*\n\s*&& \(s\.questId \? s\.questId === qid : \(!handed && s\.title === title\)\)\)/.test(station),
+  'START QUEST is idempotent (a second click returns to the same conversation): the session of THAT quest and THAT agent by its stored quest id; a title alone only for an ask that is prepared, never sent, and belongs to no other quest');
 A.ok(/Chat\.prefill\(/.test(station.slice(station.indexOf('function questOpenSession'), station.indexOf('function questSessionTitle') + 4000)), 'a quest the Commander performs, a revisit, or a busy COMMS keeps the PREFILL path');
 { const qos = station.slice(station.indexOf('function questOpenSession'), station.indexOf('function questOpenSession') + 3000);
-  A.ok(/const startsWork = !existing && q\.executionMode === 'agent' && Chat\.send && !\(Chat\.isBusy && Chat\.isBusy\(\)\)/.test(qos), 'START QUEST sends only for an AGENT quest, only into its brand-new session, only when COMMS is free'); }
+  A.ok(/const startsWork = \(!existing \|\| handed\) && q\.executionMode === 'agent' && Chat\.send && !\(Chat\.isBusy && Chat\.isBusy\(\)\)/.test(qos), 'START QUEST sends only for an AGENT quest, only into its brand-new session (or a ledger quest handed again), only when COMMS is free');
+  // quest plan Phase 4: a handed ledger quest's run carries its id (the sidecar binds and settles it), and the HAND button
+  // is disabled while the server says a run holds it — so a re-hand in the same session can never double-send
+  A.ok(/Chat\.send\(ask, handed \? \{ questId: q\.id \} : undefined\)/.test(qos), 'a handed quest\'s run carries the quest id');
+  A.ok(/HAND TO ' \+ questAgentName\(q\)/.test(station) && /const handBusy = handTo && \(q\.runId \|\| q\.attest\);/.test(station) && /\(handBusy \? ' disabled' : ''\)/.test(station),
+    'the hand-off names the agent and is disabled while a run holds the quest OR its report waits for the Commander (found live 11-23)');
+  A.ok(/q\.attest \? 'Your agent reported back: confirm it or say not yet'/.test(station) && !/it settles the quest when it ends/.test(station),
+    'the HAND TO tip never says the run settles the quest: its report waits for the Commander'); }
 A.ok(/q\.agentId && String\(q\.agentId\)/.test(station), 'a ledger quest binds its OWN agent; agent-less kinds fall to the hero');
 A.ok(/q\.id === 'st:crew'/.test(stationFns) && /return 'recruit'/.test(stationFns), 'the recruit quest routes to Recruitment Bay, never Refit');
 A.ok(/App\.openSummonBay/.test(station.slice(station.indexOf("body.querySelectorAll('.q-go')"), station.indexOf("body.querySelectorAll('.q-attest-yes')"))), 'the recruit destination opens the real Recruitment Bay surface');
@@ -234,7 +243,9 @@ ctx.buildQuests(body);
 A.eq(body.dataset.questView, 'pass', 'the battle pass leads on first open (Andrew 2026-10-19)');
 A.ok(rendered.includes('id="q-view-pass"') && rendered.includes('class="bp"'), 'the PASS view renders the pass');
 buttons['[data-quest-view]'][1].click();
-A.eq(body.dataset.questView, 'available', 'NOW is one tab over');
+A.eq(body.dataset.questView, 'available', 'NEXT STEPS is one tab over');
+A.ok(/data-quest-view="available"[^>]*>NEXT STEPS</.test(rendered) && /data-quest-view="completed"[^>]*>TROPHIES</.test(rendered), 'Phase 6: the log reads NEXT STEPS and TROPHIES');
+A.ok(!/data-category="all"/.test(rendered), 'Phase 6: no mixed "All quests" list: the goal path is never buried under setup');
 detailNodes[0].open = false;
 ctx.buildQuests(body);
 A.eq(detailNodes[0].open, false, 'a result the user collapsed stays closed after a data repaint');
@@ -257,9 +268,11 @@ buttons['[data-quest-view]'][2].keydown({ key: 'ArrowRight', preventDefault() {}
 A.eq(body.dataset.questView, 'progress', 'arrow keys move to the next tab');
 A.eq(focused, 'progress', 'keyboard selection moves focus with the tab');
 buttons['[data-quest-view]'][1].click();
-A.eq(body.dataset.questSelected, 'st:crew', 'journal initially selects the first available quest');
+A.eq(body.dataset.questSelected, 'st:crew', 'with no goal steps open, the journal opens on the first list that has something (station setup)');
 A.eq((rendered.match(/class="gx-tro q-card /g) || []).length, 1, 'journal renders exactly one open briefing, not nine competing cards');
-buttons['.q-mission'][1].click();
+A.eq(buttons['.q-mission'].length, 1, 'Phase 6: setup and about-you quests are separate lists, never mixed');
+buttons['.q-filter'].find(b => b.dataset.category === 'commander').click();
+buttons['.q-mission'][0].click();
 A.eq(body.dataset.questSelected, 'ds:stack', 'selecting a mission replaces the briefing');
 A.eq(focused, 'ds:stack', 'keyboard focus returns to the selected mission');
 A.ok(rendered.includes('Your &lt;tools&gt;') && !rendered.includes('Your <tools>'), 'quest titles stay escaped in the list and briefing');
@@ -271,12 +284,26 @@ buttons['.q-filter'].find(b => b.dataset.category === 'station').click();
 A.eq(body.dataset.questSelected, 'st:crew', 'category changes choose a quest in that category');
 A.eq(buttons['.q-mission'].length, 1, 'category filters exclude unrelated quests');
 buttons['.q-filter'].find(b => b.dataset.category === 'missions').click();
-A.ok(rendered.includes('No quests in this category'), 'an empty category has an explicit recovery state');
-buttons['.q-filter'].find(b => b.dataset.category === 'all').click();
+A.ok(rendered.includes('No goal steps open') && rendered.includes('GOALS'), 'an empty goal path says where its steps come from');
+buttons['.q-filter'].find(b => b.dataset.category === 'station').click();
 questRows[0].status = 'done';
 ctx.buildQuests(body);
-A.eq(body.dataset.questSelected, 'ds:stack', 'completion advances selection to a remaining open quest');
-A.ok(rendered.includes('id="q-view-completed"'), 'completed quests remain accessible in history');
+A.ok(rendered.includes('Nothing open in this list'), 'a finished list says so instead of jumping elsewhere under the user');
+A.ok(rendered.includes('id="q-view-completed"'), 'completed quests remain accessible in TROPHIES');
+buttons['[data-quest-view]'][4].click();
+A.ok(/q-setup-done[^]*Station setup done \(1\)[^]*Recruit a specialist/.test(rendered), 'Phase 6: finished setup keeps its own TROPHIES fold, moved not dropped');
+A.ok(rendered.includes('No trophies yet'), 'no goal step done yet reads honestly');
+// release audit 2026-11-28: a finished ABOUT YOU quest is not station setup. It was filed under "Station setup done";
+// it keeps its own fold, named as the open list names it.
+questRows[1].status = 'done';
+ctx.buildQuests(body);
+{ const fold = label => { const at = rendered.indexOf('<summary>' + label); return at < 0 ? '' : rendered.slice(at, rendered.indexOf('</details>', at)); };
+  A.ok(/^<summary>Station setup done \(1\)<\/summary>/.test(fold('Station setup done')) && fold('Station setup done').includes('Recruit a specialist') && !fold('Station setup done').includes('Your &lt;tools&gt;'),
+    'the setup fold holds finished station setup only, and counts only that');
+  A.ok(/^<summary>About you done \(1\)<\/summary>/.test(fold('About you done')) && fold('About you done').includes('Your &lt;tools&gt;') && !fold('About you done').includes('Recruit a specialist'),
+    'a finished About you quest sits in its own fold, moved not dropped'); }
+buttons['[data-quest-view]'][1].click();
+delete body.dataset.questCategory;
 questRows = [];
 ctx.buildQuests(body);
 A.ok(rendered.includes('All caught up'), 'zero open quests has an honest empty state');
@@ -322,4 +349,55 @@ A.ok(progressMarkup.includes('Linked to another goal'), 'missing goal records do
 A.ok(progressMarkup.includes('Linked to your current focus: Learn &lt;piano&gt;'), 'metric editor explains the same focus used by metric creation');
 journeySnapshot = { metrics: [] };
 A.ok(ctx.journeyHtml().includes('No focused goal. This metric will be tracked independently'), 'no-focus editor explains that the new metric will be independent');
+// ONE GOAL on the screen (quest plan Phase 2/6, found live): a STATED goal leads NEXT STEPS even before it has a step
+// plan, says honestly that only a planned goal moves the Commander level, prefills the plan form, and stays editable.
+{
+  const briefSrc = station.slice(station.indexOf('  function statedGoal()'), station.indexOf('    const latest = brief.latest'));
+  const sctx = vm.createContext({ esc: s => String(s).replace(/</g, '&lt;'),
+    QuestRefreshStore: { status: () => ({ northStar: { text: 'Grow the <channel>', source: 'goal', status: 'adopted' } }) },
+    GoalStore: { briefing: () => ({ goal: null, completedGoal: null }) } });
+  vm.runInContext(briefSrc + '\n}', sctx);
+  const card = sctx.questBriefingHtml();
+  A.ok(/YOUR GOAL/.test(card) && card.includes('Grow the &lt;channel') && !/Start with something that matters/.test(card), 'a stated goal leads NEXT STEPS instead of "start with something that matters"');
+  A.ok(/count toward your Commander level/.test(card) && /PLAN IT IN STEPS/.test(card), 'the card says only a planned goal moves the level, and offers the plan');
+  sctx.QuestRefreshStore = { status: () => ({ northStar: { text: 'a guess', source: 'model', status: 'proposed' } }) };
+  A.ok(/Start with something that matters/.test(sctx.questBriefingHtml()), 'a GUESSED star is never presented as the Commander goal');
+  A.ok(/!goals\.length && statedGoal\(\) \? ' value="' \+ esc\(statedGoal\(\)\.text\)/.test(station), 'the Start a goal form is prefilled with the stated goal');
+  A.ok(/q-ns-change">CHANGE MY GOAL<\/button><\/div>' \+ goalBoxHtml\(ns\.text, false, true\)/.test(station), 'an adopted north star stays editable: CHANGE MY GOAL opens the own-words box');
+}
+
+// A BOX THE COMMANDER OPENED SURVIVES A BACKGROUND REPAINT (integration audit 11-24). The own-words goal box and a quest's
+// "why not?" strip are emitted hidden and opened by a click; the quest stores poke the log whenever a refresh settles or
+// a handed run reports, and that repaint folded the box shut under the Commander's typing (reproduced live: the box hidden
+// again, focus gone). The window's own carry-over now re-opens a box the builder names (data-reveal) and a click opened
+// (data-reveal-open). A box the builder itself drew open carries nothing. The two functions are run on a stand-in body.
+{
+  const at = station.indexOf('const captureForms = () => {'), end = station.indexOf('/* REENTRANCY:', at);
+  A.ok(at > 0 && end > at, 'fixture: the window\'s carry-over functions are found');
+  const mk = (key, hidden, opened) => ({ hidden, attrs: Object.assign({ 'data-reveal': key }, opened ? { 'data-reveal-open': '1' } : {}),
+    getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }, setAttribute(n, v) { this.attrs[n] = String(v); } });
+  const run = new Function('body', 'document', 'ctrlPath', 'ctrlFind', station.slice(at, end) + '\nreturn { captureForms, restoreForms };');
+  // the goal box was opened by a click; q1's strip is closed; q2's was opened by a click; the "first goal" box is open because it was BUILT open
+  let els = [mk('quest-goal', false, true), mk('quest-why:q1', true, false), mk('quest-why:q2', false, true), mk('first-goal', false, false)];
+  const pick = sel => sel === '[data-reveal][data-reveal-open]' ? els.filter(e => 'data-reveal-open' in e.attrs) : sel === '[data-reveal]' ? els : [];
+  const body = { querySelectorAll: pick };
+  const fns = run(body, { activeElement: null }, () => [], () => null);
+  const keep = fns.captureForms();
+  A.eq(keep.reveal, ['quest-goal', 'quest-why:q2'], 'only the boxes a click opened are remembered, never one the builder drew open');
+  A.eq(keep.length, 0, 'fixture: no form field is in play, so only the open boxes carry this repaint');
+  els = [mk('quest-goal', true, false), mk('quest-why:q1', true, false), mk('quest-why:q3', true, false), mk('first-goal', true, false)];   // the rebuilt body: all hidden, q2 gone
+  fns.restoreForms(keep);
+  A.eq(els.map(e => e.hidden), [false, true, true, true], 'the rebuilt goal box is open again; a closed box, a box whose quest is gone, and a box the new build folded stay as built');
+  A.eq(els[0].attrs['data-reveal-open'], '1', 'and it is still marked as opened, so the next repaint carries it too');
+  A.ok(/if \(keep && \(keep\.length \|\| keep\.reveal\.length\)\) restoreForms\(keep\);/.test(station), 'a repaint with an open box but no field still restores it');
+  A.ok(/'<div class="q-ns-own" data-reveal="quest-goal"'/.test(station), 'the own-words goal box is named');
+  A.ok(/class="q-why-not" data-qid="' \+ esc\(q\.id\) \+ '" data-reveal="quest-why:' \+ esc\(q\.id\) \+ '" hidden>/.test(station), 'each quest\'s why-not strip is named by its quest');
+  A.ok(/if \(ownBox\.hidden\) ownBox\.removeAttribute\('data-reveal-open'\); else ownBox\.setAttribute\('data-reveal-open', '1'\);/.test(station), 'CHANGE MY GOAL marks the box it opens and unmarks the one it closes');
+  A.ok(/ownBox\.hidden = false; ownBox\.setAttribute\('data-reveal-open', '1'\);/.test(station), '"Not quite" marks the box it opens');
+  A.ok(/if \(whyStrip\.hidden\) whyStrip\.removeAttribute\('data-reveal-open'\); else whyStrip\.setAttribute\('data-reveal-open', '1'\);/.test(station), 'a quest\'s ✕ marks the strip it opens');
+  // what closes a box on purpose must not be undone by the repaint that follows it
+  A.ok(/savedBox\.removeAttribute\('data-reveal-open'\);[\s\S]{0,160}await QuestRefreshStore\.setGoal\(text\)/.test(station), 'a saved goal folds its box before the save\'s own repaint');
+  A.ok(/openBox\.removeAttribute\('data-reveal-open'\);[\s\S]{0,160}await QuestRefreshStore\.verdict\(decision\)/.test(station), 'a verdict on the guess folds the box with it');
+  A.ok(/whyStrip\.removeAttribute\('data-reveal-open'\);   \/\/ answered/.test(station), 'an answered why-not strip folds');
+}
 A.report('quest-log-window.test');

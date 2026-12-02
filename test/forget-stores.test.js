@@ -310,7 +310,7 @@ const noise = (tag, e) => { throw new Error(tag + ': ' + (e && e.message)); };
 
       const stamp = (quotes, at) => ({ quotes, quotesAt: [at] });
       let state = QuestRefresh.fresh();
-      state = QuestRefresh.setNorthStar(state, { text: 'Own the outbound stack', groundedIn: 'the Commander\'s active goal arc', source: 'goal' }, { now: 4000 });
+      state = QuestRefresh.setNorthStar(state, { text: 'Own the outbound stack', groundedIn: 'the Commander\'s active goal arc', source: 'model' }, { now: 4000 });   // an ADOPTED inferred star: a stated (source goal) one never takes a guess beside it (quest plan Phase 2)
       state = QuestRefresh.proposeNorthStar(state, Object.assign({ text: 'Study quokka habitats', groundedIn: 'inferred from recent activity', source: 'model' }, stamp(['sGone'], 4400)), { now: 4450 });
       state = QuestRefresh.stageQuests(state, [Object.assign({ title: 'Survey quokkas', desc: 'd', reward: 'r', contract: { type: 'attest', key: 'confirm' }, steps: [], groundedIn: 'g' }, stamp(['sGone'], 4400)),
         { title: 'Unstamped staged quest', desc: 'd', reward: 'r', contract: { type: 'attest', key: 'confirm' }, steps: [], groundedIn: 'g' }]);
@@ -322,7 +322,7 @@ const noise = (tag, e) => { throw new Error(tag + ': ' + (e && e.message)); };
       let saves = 0;
       hold.northStar = { get: () => state, set: s => { state = s; }, persist: () => { saves++; } };
       A.eq(await forget('north-star'), 4, 'the proposed star, both staged quests (one stamped, one pre-source) and the note that quoted the session go');
-      A.eq([state.northStar && state.northStar.text, state.proposedNorthStar, state.pendingQuests.length], ['Own the outbound stack', null, 0], 'the Commander\'s own goal-arc star stays; nothing inferred from the deleted session is pending');
+      A.eq([state.northStar && state.northStar.text, state.proposedNorthStar, state.pendingQuests.length], ['Own the outbound stack', null, 0], 'the adopted star (it quotes no deleted session) stays; nothing inferred from the deleted session is pending');
       A.eq(state.ledger.map(e => e.reason).sort(), ['cadence', 'platypus quest'], 'notes that quoted another session or nothing stay');
       A.eq(saves, 2, 'persisted twice');
       A.eq(await forget('north-star'), 0, 'idempotent');

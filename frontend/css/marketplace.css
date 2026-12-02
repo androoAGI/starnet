@@ -183,7 +183,7 @@
 .mkt-chip.pick.sel { color: var(--ink); background: var(--accent, var(--ph)); border-color: var(--accent, var(--ph)); text-shadow: none; }
 .mkt-chip.pick:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-chips-loading { opacity: .7; }
-.mkt-lbl-hint { color: var(--ph-dim); font-size: 10px; letter-spacing: .5px; opacity: .8; text-transform: none; }
+.mkt-lbl-hint { color: var(--ph-dim); font-size: 14px; letter-spacing: .5px; opacity: .8; text-transform: none; }
 
 /* ---- the DOSSIER (right pane: the focused class detail + the action) ---- */
 .mkt-dossier { position: relative; border-left: 1px solid var(--ph-dim); overflow-y: auto;
@@ -295,7 +295,7 @@
    text (0) → rule (1, ::after) → diamond (2, ::before). */
 .mkt-sect-h { display: flex; align-items: center; gap: 12px; position: relative; color: var(--ph);
   background: none; padding: 0; width: auto; max-width: none; text-shadow: 0 0 9px var(--ph-glow2);
-  font-size: 11.5px; letter-spacing: 3px; margin: 20px 0 10px; }
+  font-size: 14px; letter-spacing: 3px; margin: 20px 0 10px; }
 .mkt-sect-h::after { content: ""; order: 1; flex: 1 1 auto; height: 1px; position: static;
   width: auto; max-width: none; margin: 0; transform: none; pointer-events: none;
   background: linear-gradient(90deg, var(--ph-dim), var(--ph-faint) 88%); }
@@ -339,7 +339,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   background: var(--panel2); border: 1px solid var(--ph-dim); border-radius: 2px; padding: 16px 18px; }
 .mkt-save-h { color: var(--ink); background: var(--ph); align-self: flex-start; padding: 3px 12px; letter-spacing: 2px; font-size: 14px; border-radius: 2px; text-shadow: none; }
 .mkt-save-row { display: flex; gap: 10px; }
-.mkt-lbl { display: flex; flex-direction: column; gap: 4px; color: var(--ph); font-size: 12px; letter-spacing: 1px; }
+.mkt-lbl { display: flex; flex-direction: column; gap: 4px; color: var(--ph); font-size: 15px; letter-spacing: 1px; }
 .mkt-lbl.mkt-grow { flex: 1 1 auto; }
 .mkt-in { font-family: inherit; font-size: 15px; color: var(--ph-bright);
   background: linear-gradient(180deg, #000, color-mix(in srgb, var(--ph) 3%, var(--panel2)));
@@ -354,20 +354,20 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-launch-form textarea.mkt-in { resize: vertical; min-height: 2.6em; line-height: 1.45; font-size: 14px; }
 .mkt-recipe-form textarea.mkt-r-task { resize: vertical; min-height: 4.2em; line-height: 1.5; font-size: 14px; }
 .mkt-req { color: var(--bad); }   /* --bad IS the emphasis; no synthesized bold (VT323 single-weight) */
-.mkt-opt { color: var(--ph-dim); font-size: 10px; letter-spacing: .5px; }
+.mkt-opt { color: var(--ph-dim); font-size: 14px; letter-spacing: .5px; }
 .mkt-in.mkt-bad { border-color: var(--bad); box-shadow: 0 0 8px rgba(255,92,77,.4); }
 /* TASK BRIEF v2 — launch-time intake: the recipe's material decisions as one-tap chip rows. The recommended
    chip carries the gold suggested treatment (--gold-rgb, never a literal amber); "agent decides" stays plain. */
 .mkt-intake { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 4px; }
 .mkt-intake-opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.mkt-intake-opt { font: inherit; font-size: 13px; letter-spacing: .4px; cursor: pointer; color: var(--ph);
+.mkt-intake-opt { font: inherit; font-size: 15px; letter-spacing: .4px; cursor: pointer; color: var(--ph);
   background: transparent; border: 1px solid var(--ph-dim); border-radius: 4px; padding: 4px 10px;
   transition: color .1s, border-color .1s, background-color .1s, box-shadow .1s; }
 .mkt-intake-opt:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt-intake-opt.sel { color: var(--ink); background: var(--ph); border-color: var(--ph); text-shadow: none; }
 .mkt-intake-opt.rec:not(.sel) { color: var(--gold); border-color: var(--gold); }
 .mkt-intake-opt.rec.sel { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 9px rgba(var(--gold-rgb), .35); }
-.mkt-intake-skip { font-size: 11.5px; border-style: dashed; color: var(--ph-dim); }
+.mkt-intake-skip { font-size: 15px; border-style: solid; color: var(--ph-dim); }
 /* ---- TYPED FILL-INS: the launch form's per-kind controls (chips / path+BROWSE / connector select) ----
    Same phosphor vocabulary as the intake chips above — a fill-in and a decision should not look like two
    different products. The chip row carries the invalid state for a choice param (its real input is hidden). */
@@ -455,7 +455,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
    Sized above the tagline (11.5px) so the eye lands on the evidence, which is the point of these shelves. */
 .mkt-foryou-why { color: var(--ph-dim); font-size: 12.5px; letter-spacing: .3px; line-height: 1.45; }
 /* the slim learning disclosure above the personalized shelf (until acknowledged); the full console stays below. */
-.mkt-consent-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11.5px; line-height: 1.5;
+.mkt-consent-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; line-height: 1.5;
   color: var(--ph); background: rgba(0,0,0,.18); border-left: 3px solid var(--ph-dim); border-radius: 3px;
   padding: 7px 10px; margin: 4px 0 2px; }
 .mkt-consent-strip b { color: var(--ph-bright); }
@@ -508,26 +508,26 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-fam-head { display: flex; align-items: center; gap: 10px; width: 100%; font-family: inherit; text-align: left; cursor: pointer;
   background: transparent; border: 0; color: var(--ph-bright); padding: 10px 12px; }
 .mkt-fam-head:hover { background: var(--ph-faint); }
-.mkt-fam-ico { color: var(--ph); font-size: 13px; flex: 0 0 auto; filter: drop-shadow(0 0 6px var(--ph-glow)); }
-.mkt-fam-ttl { color: var(--ph-bright); font-size: 12px; letter-spacing: 2px; flex: 0 0 auto; }
-.mkt-fam-meter { font-size: 11px; letter-spacing: 1px; padding: 1px 8px; border-radius: 999px; flex: 0 0 auto; border: 1px solid var(--ph-dim); color: var(--ph); }
+.mkt-fam-ico { color: var(--ph); font-size: 15px; flex: 0 0 auto; filter: drop-shadow(0 0 6px var(--ph-glow)); }
+.mkt-fam-ttl { color: var(--ph-bright); font-size: 15px; letter-spacing: 2px; flex: 0 0 auto; }
+.mkt-fam-meter { font-size: 14px; letter-spacing: 1px; padding: 1px 8px; border-radius: 999px; flex: 0 0 auto; border: 1px solid var(--ph-dim); color: var(--ph); }
 .mkt-fam-meter.known { color: var(--ink); background: var(--gold); border-color: var(--gold); text-shadow: none; }
 .mkt-fam-meter.cal { color: var(--ph-dim); border-color: var(--ph-faint); }
-.mkt-fam-note { color: var(--ph-dim); font-size: 11.5px; letter-spacing: .3px; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mkt-fam-caret { color: var(--ph); font-size: 12px; flex: 0 0 auto; }
+.mkt-fam-note { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mkt-fam-caret { color: var(--ph); font-size: 14px; flex: 0 0 auto; }
 .mkt-fam-body { padding: 2px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-.mkt-fam-consent { font-size: 12px; line-height: 1.5; color: var(--text, var(--ph)); opacity: .92;
+.mkt-fam-consent { font-size: 14px; line-height: 1.5; color: var(--text, var(--ph)); opacity: .92;
   background: rgba(0,0,0,.25); border: 1px solid var(--ph-faint); border-radius: var(--r-sm, 3px); padding: 9px 11px; }
 .mkt-fam-consent b { color: var(--gold); }
 .mkt-fam-consent .bb.sm { margin-left: 4px; vertical-align: baseline; }
 .mkt-fam-bars { display: flex; flex-direction: column; gap: 6px; }
 .mkt-fam-bar { display: flex; align-items: center; gap: 9px; }
-.mkt-fam-k { color: var(--ph-dim); font-size: 10px; letter-spacing: 1px; width: 96px; flex: 0 0 auto; }
+.mkt-fam-k { color: var(--ph-dim); font-size: 14px; letter-spacing: 1px; width: 96px; flex: 0 0 auto; }
 .mkt-fam-trk { flex: 1 1 auto; height: 8px; border-radius: 999px; overflow: hidden; background: var(--ph-faint); border: 1px solid var(--ph-dim); }
 .mkt-fam-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--ph), var(--ph-bright)); box-shadow: 0 0 8px var(--ph-glow); transition: width .35s ease; }
-.mkt-fam-v { color: var(--ph); font-size: 11px; width: 34px; text-align: right; flex: 0 0 auto; }
+.mkt-fam-v { color: var(--ph); font-size: 14px; width: 34px; text-align: right; flex: 0 0 auto; }
 .mkt-fam-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mkt-fam-priv { color: var(--ph-dim); font-size: 11px; letter-spacing: .3px; flex: 1 1 auto; }
+.mkt-fam-priv { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; flex: 1 1 auto; }
 
 /* ---- "RECOMMENDED FOR YOU" / "SUGGESTED" shelves (affinity-ranked, pinned above the catalog) ----
    gold TEXT dividers in the settings language (earned/personalized rank), never inverted plates. */
@@ -602,23 +602,23 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-scoutlog-head { display: flex; align-items: center; gap: 9px; width: 100%; font-family: inherit; text-align: left;
   background: transparent; border: 0; color: var(--ph); padding: 9px 12px; cursor: pointer; }
 .mkt-scoutlog-head:hover { background: var(--ph-faint); }
-.mkt-scoutlog-caret { color: var(--ph); font-size: 12px; flex: 0 0 auto; }
-.mkt-scoutlog-ttl { color: var(--ph-bright); font-size: 11.5px; letter-spacing: 2px; flex: 0 0 auto; }
-.mkt-scoutlog-sum { color: var(--ph-dim); font-size: 11px; letter-spacing: .3px; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mkt-scoutlog-caret { color: var(--ph); font-size: 14px; flex: 0 0 auto; }
+.mkt-scoutlog-ttl { color: var(--ph-bright); font-size: 15px; letter-spacing: 2px; flex: 0 0 auto; }
+.mkt-scoutlog-sum { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mkt-scoutlog-body { padding: 2px 10px 10px; display: flex; flex-direction: column; gap: 7px; max-height: 260px; overflow-y: auto; }
 .mkt-slog-row { display: flex; align-items: flex-start; gap: 9px; padding: 6px 4px; border-top: 1px solid var(--ph-faint); }
 .mkt-slog-row:first-child { border-top: 0; }
-.mkt-slog-out { flex: 0 0 auto; font-size: 9.5px; letter-spacing: 1px; padding: 2px 6px; border-radius: 3px; border: 1px solid var(--ph-dim); color: var(--ph); margin-top: 1px; min-width: 62px; text-align: center; }
+.mkt-slog-out { flex: 0 0 auto; font-size: 14px; letter-spacing: 1px; padding: 2px 6px; border-radius: 3px; border: 1px solid var(--ph-dim); color: var(--ph); margin-top: 1px; min-width: 62px; text-align: center; }
 .mkt-slog-out.ok { color: var(--ink); background: var(--gold); border-color: var(--gold); text-shadow: none; }
 .mkt-slog-out.no { color: var(--ph-bright); border-color: var(--ph); }
 .mkt-slog-out.mut { color: var(--ph-dim); border-color: var(--ph-faint); }
 .mkt-slog-out.err { color: #ff9a7a; border-color: rgba(255,120,80,.5); }
 .mkt-slog-main { min-width: 0; flex: 1 1 auto; }
 .mkt-slog-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.mkt-slog-kind { color: var(--ph-dim); font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; }
-.mkt-slog-ttl { color: var(--ph-bright); font-size: 12px; letter-spacing: .3px; }
-.mkt-slog-time { color: var(--ph-dim); font-size: 10.5px; margin-left: auto; flex: 0 0 auto; }
-.mkt-slog-reason { color: var(--text, var(--ph)); opacity: .8; font-size: 11px; line-height: 1.4; margin-top: 2px; }
+.mkt-slog-kind { color: var(--ph-dim); font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
+.mkt-slog-ttl { color: var(--ph-bright); font-size: 15px; letter-spacing: .3px; }
+.mkt-slog-time { color: var(--ph-dim); font-size: 14px; margin-left: auto; flex: 0 0 auto; }
+.mkt-slog-reason { color: var(--text, var(--ph)); opacity: .8; font-size: 14px; line-height: 1.4; margin-top: 2px; }
 
 /* ---- R6: the "FOR YOU" discovery row (dossier-interest + goal-text ranked; honest category-spread fallback) ----
    Phosphor-headed (not gold) so it reads as distinct from the affinity SUGGESTED/RECOMMENDED shelves. Each card's
@@ -836,7 +836,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-roster, .mkt-recruit .mkt-dossier { border: 1px solid var(--ph-faint); border-radius: 7px;
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .06); background: rgba(0,0,0,.15); overscroll-behavior: contain; }
 .mkt-recruit .mkt-roster { padding: 0 7px 24px; }
-.mkt-recruit .mkt-sect-h { font-size: 12px; letter-spacing: 2px; margin: 18px 5px 8px; }
+.mkt-recruit .mkt-sect-h { font-size: 14px; letter-spacing: 2px; margin: 18px 5px 8px; }
 .mkt-recruit .mkt-grid.mkt-rows { grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .mkt-recruit .mkt-rows .mkt-card { grid-template-columns: 50px minmax(0, 1fr) auto; gap: 12px;
   min-height: 76px; padding: 10px 12px; border: 1px solid transparent; border-left: 2px solid var(--ph-faint);
@@ -1099,7 +1099,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 /* The expanded recipe area is a small editor, with one purpose visible at a time. */
 .mkt-recipe-detail-tabs { display: flex; gap: 4px; padding: 4px; margin-top: 14px;
   border: 1px solid var(--ph-faint); border-radius: 7px; background: rgba(0,0,0,.16); }
-.mkt-recipe-detail-tabs button { flex: 1; font: inherit; font-size: 13px; padding: 9px 6px;
+.mkt-recipe-detail-tabs button { flex: 1; font: inherit; font-size: 14px; padding: 9px 6px;
   color: var(--ph-dim); background: transparent; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
 .mkt-recipe-detail-tabs button[aria-selected="true"] { color: var(--ph-bright); border-color: var(--ui-edge);
   background: var(--ui-face); box-shadow: inset 0 1px 0 var(--ui-highlight); }
@@ -1108,12 +1108,12 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipe-detail-panel[hidden] { display: none; }
 .mkt-detail-note { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: var(--ph-dim); }
 .mkt-recipe-detail-panel .mkt-intake { margin: 18px 0; gap: 10px; }
-.mkt-recipe-detail-panel .mkt-lbl-hint { display: block; margin-top: 5px; font-size: 12px; }
+.mkt-recipe-detail-panel .mkt-lbl-hint { display: block; margin-top: 5px; font-size: 14px; }
 .mkt-recipe-detail-panel .mkt-sop-steps { padding-left: 22px; margin: 8px 0; }
 .mkt-recipe-detail-panel .mkt-sop-steps li { padding: 7px 0 7px 5px; font-size: 14px; line-height: 1.5; }
 .mkt-recipe-detail-panel .mkt-sop-steps li::marker { color: var(--ph-dim); }
 .mkt-recipe-instructions { border-top: 1px solid var(--ph-faint); padding-top: 12px; }
-.mkt-recipe-instructions pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px;
+.mkt-recipe-instructions pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14px;
   line-height: 1.65; color: var(--text); padding: 12px; background: rgba(0,0,0,.15); border-radius: 6px; }
 .mkt-reuse-actions, .mkt-reuse-actions .mkt-cta-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .mkt-reuse-actions { flex-direction: column; align-items: flex-start; }
