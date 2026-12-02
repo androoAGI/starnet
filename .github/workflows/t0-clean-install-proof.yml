@@ -6,6 +6,15 @@
 #
 # WHY CI: the operator machine runs Windows 11 Home (no Windows Sandbox / Hyper-V), and a
 # dev box can never earn T0 by definition. Each GitHub-hosted runner is a one-shot clean VM.
+#
+# INSTALLED JOURNEY (Operation 1.0, optional input `journey`): a second job on its OWN fresh VM installs the
+# same exact installer and drives one customer journey through the installed UI
+# (scripts/qa/installed-journey-once-routine.mjs: create an ONCE routine from the INBOX, lose the save's
+# acknowledgement, follow the recovery on screen, close and reopen, count the routines in the list, the api and
+# cron.jobs.json). Output: artifact `installed-journey-<journey>-<tag>` holding installed-journey-receipt.json
+# (schema starnet.installed-journey-receipt.v1), screenshots, the routine store and startup.log. The job fails
+# unless the receipt's verdict is PASS. It takes the same two installer sources as the proof above: a release
+# tag, or a private desktop-build run with its expected SHA-256.
 name: t0-clean-install-proof
 
 on:
@@ -19,7 +28,7 @@ on:
         required: false
         default: ""
       installer_sha256:
-        description: "Required expected installer SHA-256 when build_run_id is supplied"
+        description: "Required expected installer SHA-256 when build_run_id is supplied; optional cross-check for a release-tag journey"
         required: false
         default: ""
       candidate_manifest:
@@ -34,6 +43,10 @@ on:
         description: "Verify CRT static settings and persistence in the installed candidate"
         required: false
         default: "false"
+      journey:
+        description: "Optional installed customer journey to drive on its own fresh VM: once-routine. Blank = none."
+        required: false
+        default: ""
 
 jobs:
   prove:
@@ -278,3 +291,111 @@ jobs:
           name: candidate-shell-lifecycle
           if-no-files-found: warn
           path: candidate-evidence/
+
+  # Operation 1.0: one customer journey through the INSTALLED UI, on a VM nothing else has touched. The driver
+  # installs the installer itself (so the receipt carries its name, SHA-256, signature and exit code), starts the
+  # installed app with the WebView2 debugging port, and writes the receipt whatever the verdict.
+  installed-journey:
+    if: inputs.journey != ''
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      REPO: androoAGI/starnet-releases
+      TAG: ${{ inputs.tag }}
+      JOURNEY: ${{ inputs.journey }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the release tag's commit is the source a published installer must report
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Acquire the release installer and its source commit
+        if: inputs.build_run_id == ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:JOURNEY -ne 'once-routine') { throw "Unknown journey '$env:JOURNEY'" }
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'An explicit version tag is required' }
+          $dir = Join-Path $env:RUNNER_TEMP 'starnet-journey-installer'
+          gh release download $env:TAG --repo $env:REPO --pattern '*-setup.exe' --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Installer download failed' }
+          $files = @(Get-ChildItem -LiteralPath $dir -Filter '*-setup.exe')
+          if ($files.Count -ne 1) { throw 'Expected exactly one installer on the release' }
+          $source = git rev-list -n 1 "refs/tags/$env:TAG"
+          if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[a-f0-9]{40}$') { throw 'The release tag does not resolve to a source commit' }
+          "INSTALLER=$($files[0].FullName)" >> $env:GITHUB_ENV
+          "EXPECT_SOURCE=$source" >> $env:GITHUB_ENV
+          "INSTALLER_SOURCE=release $env:TAG on $env:REPO" >> $env:GITHUB_ENV
+
+      - name: Acquire and verify the private candidate installer
+        if: inputs.build_run_id != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          EXPECTED_SHA256: ${{ inputs.installer_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:JOURNEY -ne 'once-routine') { throw "Unknown journey '$env:JOURNEY'" }
+          if ($env:BUILD_RUN_ID -notmatch '^\d+$') { throw 'Invalid build run ID' }
+          if ($env:EXPECTED_SHA256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Expected SHA-256 is required' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.path -ne '.github/workflows/desktop-build.yml' -or $run.status -ne 'completed') { throw 'Not a completed desktop-build run' }
+          $dir = Join-Path $env:RUNNER_TEMP 'starnet-journey-installer'
+          gh run download $env:BUILD_RUN_ID --repo $env:GITHUB_REPOSITORY --name starnet-win-x64 --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate artifact download failed' }
+          $files = @(Get-ChildItem -LiteralPath $dir -Recurse -Filter '*-setup.exe')
+          if ($files.Count -ne 1) { throw 'Expected exactly one candidate installer' }
+          $hash = (Get-FileHash $files[0].FullName -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:EXPECTED_SHA256.ToLower()) { throw 'Installer hash mismatch' }
+          "INSTALLER=$($files[0].FullName)" >> $env:GITHUB_ENV
+          "EXPECT_SOURCE=$($run.head_sha)" >> $env:GITHUB_ENV
+          "INSTALLER_SOURCE=desktop-build run $env:BUILD_RUN_ID" >> $env:GITHUB_ENV
+
+      # No token in this step: the installed app, its sidecar and anything they start inherit its environment.
+      - name: Drive the journey through the installed UI (fails unless the verdict is PASS)
+        shell: pwsh
+        env:
+          EXPECTED_SHA256: ${{ inputs.installer_sha256 }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          $cli = @(
+            'scripts/qa/installed-journey-once-routine.mjs',
+            '--mode=installed',
+            "--installer=$env:INSTALLER",
+            "--installer-source=$env:INSTALLER_SOURCE",
+            "--tag=$env:TAG",
+            "--expect-source-sha=$env:EXPECT_SOURCE",
+            '--out=journey-evidence'
+          )
+          if ($env:EXPECTED_SHA256) { $cli += "--expect-installer-sha256=$env:EXPECTED_SHA256" }
+          if ($env:BUILD_RUN_ID) { $cli += "--build-run-id=$env:BUILD_RUN_ID" }
+          node @cli
+          if ($LASTEXITCODE -ne 0) { throw "Installed journey verdict is not PASS (exit $LASTEXITCODE: 1 = FAIL, 3 = INVALID)" }
+
+      - name: Show the receipt and leave the runner clean (always)
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path journey-evidence/installed-journey-receipt.json) { Get-Content journey-evidence/installed-journey-receipt.json }
+          # cleanup only: the driver's own verdict never uses this
+          if (Get-Process skynet-desktop -ErrorAction SilentlyContinue) { taskkill /IM skynet-desktop.exe /T /F | Out-Null }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-journey-${{ inputs.journey }}-${{ inputs.tag }}
+          if-no-files-found: error
+          path: |
+            journey-evidence/*.json
+            journey-evidence/*.png
+            journey-evidence/startup.log
