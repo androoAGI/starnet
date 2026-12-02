@@ -11052,6 +11052,70 @@ const PropSprites = (() => {
   F.range_island = additionBody(18);
   F.serving_pass = additionBody(18);
   F.tray_rack = additionBody(18);
+  F.fusion_core = additionBody(18);
+  F.breaker_cabinet = additionBody(18);
+  F.coolant_valves = additionBody(18);
+  F.shield_rack = additionBody(18);
+  F.capacitor_bank = additionBody(18);
+  F.coolant_pump = additionBody(18);
+  F.dosimeter_rack = additionBody(18);
+  F.core_monitor = additionBody(18);
+  F.observation_slit = additionBody(18);
+  F.reactor_console = additionBody(18);
+  F.coolant_header = additionBody(18);
+  F.freight_gate = additionBody(18);
+  F.manifest_terminal = additionBody(18);
+  F.small_viewport = additionBody(18);
+  F.cargo_loader = additionBody(18);
+  F.container_stack = additionBody(18);
+  F.netted_cases = additionBody(18);
+  F.lashing_cabinet = additionBody(18);
+  F.grav_jack = additionBody(18);
+  F.scan_station = additionBody(18);
+  F.trunk_pallet = additionBody(18);
+  F.case_pallet = additionBody(18);
+  F.o2_scrubber = additionBody(18);
+  F.water_tanks = additionBody(18);
+  F.co2_rack = additionBody(18);
+  F.filter_locker = additionBody(18);
+  F.pressure_regulator = additionBody(18);
+  F.vent_cassette = additionBody(18);
+  F.atmo_analyzer = additionBody(18);
+  F.o2_console = additionBody(18);
+  F.supply_blower = additionBody(18);
+  F.telemetry_console = additionBody(18);
+  F.return_blower = additionBody(18);
+  F.airlock_hatch = additionBody(18);
+  F.o2_rack = additionBody(18);
+  F.cycle_panel = additionBody(18);
+  F.eva_suit_stand = additionBody(18);
+  F.helmet_locker = additionBody(18);
+  F.tether_reel = additionBody(18);
+  F.suit_bench = additionBody(18);
+  F.pressure_manifold = additionBody(18);
+  F.decon_arch = additionBody(18);
+  F.cryo_pod = additionBody(18);
+  F.scanner_cart = additionBody(18);
+  F.revival_gurney = additionBody(18);
+  F.cryo_mainframe = additionBody(18);
+  F.cryo_manifold = additionBody(18);
+  F.vitals_console = additionBody(18);
+  F.cryo_pod_frost = additionBody(18);
+  F.cryo_pod_clear = additionBody(18);
+  F.readout_pedestal = additionBody(18);
+  F.nav_relay = additionBody(18);
+  F.pilot_station = additionBody(18);
+  F.inertial_gyro = additionBody(18);
+  F.flight_recorder = additionBody(18);
+  F.antenna_amp = additionBody(18);
+  F.helm_viewport = additionBody(18);
+  F.holo_table = additionBody(18);
+  F.helm_console = additionBody(18);
+  F.copilot_console = additionBody(18);
+  F.radar_cabinet = additionBody(18);
+  F.transceiver_rack = additionBody(18);
+  F.engineer_console = additionBody(18);
+  F.attitude_panel = additionBody(18);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11665,6 +11729,70 @@ const PropSprites = (() => {
     { id: "range_island", label: "RANGE ISLAND", cat: "decor", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
     { id: "serving_pass", label: "SERVING PASS", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
     { id: "tray_rack", label: "TRAY RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "fusion_core", label: "FUSION CORE", cat: "decor", tier: "cosmetic", w: 4, h: 3, animated: false, blocks: true },
+    { id: "breaker_cabinet", label: "BREAKER CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "coolant_valves", label: "COOLANT VALVES", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "shield_rack", label: "SHIELDED CONTROL RACK", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "capacitor_bank", label: "CAPACITOR BANK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "coolant_pump", label: "COOLANT PUMP", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "dosimeter_rack", label: "DOSIMETER RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "core_monitor", label: "CORE MONITOR", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "observation_slit", label: "OBSERVATION SLIT", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "reactor_console", label: "REACTOR CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "coolant_header", label: "COOLANT HEADER", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "freight_gate", label: "FREIGHT GATE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "manifest_terminal", label: "MANIFEST TERMINAL", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "small_viewport", label: "SMALL VIEWPORT", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "cargo_loader", label: "CARGO LOADER", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "container_stack", label: "CONTAINER STACK", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "netted_cases", label: "NETTED CASES", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "lashing_cabinet", label: "LASHING CABINET", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "grav_jack", label: "GRAV JACK", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "scan_station", label: "SCAN STATION", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "trunk_pallet", label: "TRUNK PALLET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "case_pallet", label: "CASE PALLET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "o2_scrubber", label: "O2 SCRUBBER", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "water_tanks", label: "WATER TANKS", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "co2_rack", label: "CO2 ADSORBER", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "filter_locker", label: "FILTER LOCKER", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pressure_regulator", label: "PRESSURE REGULATOR", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "vent_cassette", label: "VENT CASSETTE", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "atmo_analyzer", label: "ATMOSPHERE ANALYZER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "o2_console", label: "O2 TREND CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "supply_blower", label: "SUPPLY BLOWER", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "telemetry_console", label: "TELEMETRY CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "return_blower", label: "RETURN BLOWER", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "airlock_hatch", label: "AIRLOCK HATCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "o2_rack", label: "O2 CYLINDER RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "cycle_panel", label: "CYCLE PANEL", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "eva_suit_stand", label: "EVA SUIT STAND", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "helmet_locker", label: "HELMET LOCKER", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tether_reel", label: "TETHER REEL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "suit_bench", label: "SUIT DIAG BENCH", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "pressure_manifold", label: "PRESSURE MANIFOLD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "decon_arch", label: "DECON ARCH", cat: "decor", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "cryo_pod", label: "CRYO POD", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "scanner_cart", label: "SCANNER CART", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "revival_gurney", label: "REVIVAL GURNEY", cat: "lab", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "cryo_mainframe", label: "CRYO MAINFRAME", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "cryo_manifold", label: "CRYO MANIFOLD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "vitals_console", label: "VITALS CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "cryo_pod_frost", label: "CRYO POD", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "cryo_pod_clear", label: "CRYO POD", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "readout_pedestal", label: "READOUT PEDESTAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "nav_relay", label: "NAV RELAY", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "pilot_station", label: "PILOT STATION", cat: "screens", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "inertial_gyro", label: "INERTIAL GYRO", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "flight_recorder", label: "FLIGHT RECORDER", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "antenna_amp", label: "ANTENNA AMPLIFIER", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "helm_viewport", label: "FORWARD VIEWPORT", cat: "screens", tier: "cosmetic", w: 8, h: 1, animated: false, blocks: false, flat: true },
+    { id: "holo_table", label: "HOLO NAV TABLE", cat: "screens", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "helm_console", label: "HELM CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "copilot_console", label: "CO-PILOT CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "radar_cabinet", label: "RADAR CABINET", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "transceiver_rack", label: "TRANSCEIVER RACK", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "engineer_console", label: "ENGINEER CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "attitude_panel", label: "ATTITUDE PANEL", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
