@@ -4,11 +4,11 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**55** open (open+claimed) of 508 total — 0 P0 · 6 P1 · 49 P2
+**59** open (open+claimed) of 524 total — 0 P0 · 6 P1 · 53 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **170** · source fixed: **126** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **164**.
+User/owner reports: **186** · source fixed: **138** · installer verified: **6** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
@@ -76,6 +76,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | [Quiet routine runs fill browser storage, and deleted routine sessions come back after a restart](bugs/45c13fa3-quiet-routine-runs-fill-browser-storage.md) | session-records | fixed | unverified | unconfirmed |
 | [Reopened conversations send before history is restored and hide late messages](bugs/2426399e-reopened-conversations-send-before-history-is-re.md) | session-continuity | fixed | unverified | unconfirmed |
 | [Saved file links disappear when conversation history is restored](bugs/253e5a8e-saved-file-links-disappear-when-conversation-his.md) | deliverable-history-replay | fixed | unverified | unconfirmed |
+| [Saves silently stop when the browser's local storage is full, and the in-app update is then blocked](bugs/82d6b6d7-saves-stop-when-local-storage-is-full.md) | save-lifecycle | fixed | unverified | unconfirmed |
 | [Sent group attachments appear only in the shared shelf](bugs/de0bb232-sent-group-attachments-appear-only-in-the-shared.md) | message-attachments | fixed | unverified | unconfirmed |
 | [Approved skill is withheld from autonomous workers](bugs/f702f2f6-approved-skill-is-withheld-from-autonomous-worke.md) | skill-approval-worker | fixed | unverified | persists |
 | [Campaign cards missing from browser element discovery](bugs/305a9e3d-campaign-cards-missing-from-browser-element-disc.md) | browser-card-discovery | fixed | unverified | unconfirmed |
@@ -102,10 +103,12 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | [A connector sign-in is lost after relaunching the app (Higgsfield, Windows)](bugs/a91987a1-connector-sign-in-lost-after-relaunch-windows.md) | connector-signin | open | unverified | unconfirmed |
 | [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | run-lifecycle | open | unverified | unconfirmed |
 | [Zoho Mail bootstrap tool reportedly requires undiscoverable account](bugs/54564ff9-zoho-mail-bootstrap-tool-reportedly-requires-und.md) | connector-schema-projection | open | unverified | unconfirmed |
+| [An API key will not wake the Overseer and the reporter is given no reason](bugs/79a2d84f-api-key-will-not-wake-overseer-no-reason.md) | genesis-provider-credential-selection | open | unverified | unconfirmed |
 | [Google Drive authorization is hard blocked for a fresh personal account](bugs/f2ac6356-google-drive-authorization-is-hard-blocked-for-a.md) | google-drive-oauth-block | open | unverified | unconfirmed |
 | [The model-choice button in setup does nothing](bugs/980299de-setup-model-choice-button-does-nothing.md) | genesis-provider-credential-selection | open | unverified | unconfirmed |
 | [Customer reports unusable visibility without build or platform details](bugs/6bb9d2a1-visibility-failure-without-diagnostics.md) | uncorrelated-visibility | open | unverified | unconfirmed |
 | [Agents print code as text instead of calling tools after the first turns; /clear restores tool calls](bugs/3245d6cf-agents-print-code-instead-of-calling-tools.md) | tool-history | open | unverified | unconfirmed |
+| [On the ChatGPT-plan route image_generate returns text and no image](bugs/4ef0d2a2-chatgpt-plan-image-generate-returns-no-image.md) | image-route | open | unverified | unconfirmed |
 | [Connector sign-in is lost after credential-store recovery](bugs/e7b2ffcd-connector-sign-in-is-lost-after-credential-store.md) | connector-credential-persistence | open | unverified | persists |
 | [A custom OpenAI-compatible endpoint (Hermes Agent) logs an invalid API key for StarNet's provider check](bugs/484242ca-custom-endpoint-rejects-key-at-provider-check.md) | B1-credential-sources | open | unverified | unconfirmed |
 | [A custom provider answers 503 on two Windows PCs while the same setup works on a Mac](bugs/b6c5a99c-custom-provider-503-on-windows-works-on-mac.md) | execution-configuration | open | unverified | unconfirmed |
@@ -127,14 +130,18 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | [Saved station opening is blocked despite a reachable engine](bugs/4c0efd8c-saved-station-opening-is-blocked-despite-a-reach.md) | saved-station-load | open | unverified | unconfirmed |
 | [The browser station freezes for 20 s or more on load with a long conversation, and the link light flaps to LINK DOWN](bugs/0312da16-browser-station-freezes-on-load-long-chat.md) | response-latency | open | unverified | unconfirmed |
 | [A placed Console still reads NEEDS PROP for Task Delegation ("No computer in this agent's workspace")](bugs/8d056f9d-placed-console-still-reads-needs-prop.md) | capability-projection | open | unverified | unconfirmed |
+| [Opening the Quests tab makes the whole app lag for 10 to 20 seconds per click](bugs/64bc6c91-quests-tab-makes-the-app-lag.md) | response-latency | open | unverified | unconfirmed |
+| [After the 0.13.3 update the station map lost its floors and items and moves slowly](bugs/067390f5-station-map-broken-and-slow-after-0133-update.md) | station-design-persistence | open | unverified | unconfirmed |
 | [Delegated researcher reportedly lost its web tools](bugs/5fb93ff0-delegated-researcher-reportedly-lost-web-tools.md) | prose-classifier-authority | claimed | unverified | unconfirmed |
 | [Unattended work pauses at "2M weighted tokens" while the plan shows 12% used, with no way to change the limit](bugs/9491ace6-unattended-work-pauses-at-2m-weighted-tokens.md) | work-and-spend-truth | claimed | unverified | unconfirmed |
 | [The browser tool cannot clear or replace text already in an input](bugs/3613e582-browser-tool-cannot-replace-prefilled-input.md) | browser-input | fixed | unverified | unconfirmed |
 | [A delegated hand-off does not deliver the files the next agent needs](bugs/38d62089-delegated-handoff-does-not-deliver-files.md) | crew-handoff | fixed | unverified | unconfirmed |
 | [Deliverable naming instruction conflicts with explicit stop limits](bugs/5a35bcfe-deliverable-note-overrides-stop.md) | task-scope | fixed | unverified | unconfirmed |
+| [Asking the lead to change a summoned agent's instructions writes a notebook entry instead](bugs/ce4a516b-lead-edit-of-crew-instructions-goes-to-notebook.md) | crew-configuration | fixed | unverified | unconfirmed |
 | [Paused routines falsely keep an idle desktop armed](bugs/ce430c35-paused-routines-falsely-keep-an-idle-desktop-arm.md) | lifecycle-truth | fixed | verified | unconfirmed |
 | [A routine that reads from a deleted routine cannot be edited, and its replacement is refused](bugs/7515706e-routine-stale-upstream-cannot-be-cleared.md) | routine-dependencies | fixed | unverified | unconfirmed |
 | [A scheduled watch cannot read station tasks, status, routines or sessions that the same agent reads in chat](bugs/31e025f5-scheduled-watch-cannot-read-station-data.md) | unattended-capabilities | fixed | unverified | unconfirmed |
+| [A line stage reports a file saved in the project folder, but it is in a private workspace nobody else can read](bugs/5e794dcc-stage-says-saved-to-project-file-is-private.md) | crew-handoff | fixed | unverified | unconfirmed |
 | [Windows keyboard typing by the computer-control tool fails with "SendInput failed"](bugs/1ffb8d63-windows-native-typing-sendinput-failed.md) | computer-movement | fixed | unverified | unconfirmed |
 | [A connector's SIGN IN shows nothing when the vendor refuses app registration (Fiverr)](bugs/6954f55f-connector-sign-in-silent-on-refused-registration.md) | connector-signin | fixed | unverified | unconfirmed |
 | [Dense service cards squeeze technical prose into tiny columns](bugs/734b469e-dense-service-cards-squeeze-technical-prose-into.md) | record-readability | fixed | unverified | unconfirmed |
@@ -142,6 +149,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | [A live reply shows on only one device when a phone and the PC have the same conversation open](bugs/59c79314-live-reply-shows-on-one-paired-device-only.md) | remote-live-sync | fixed | unverified | unconfirmed |
 | [Station button redesign escaped the bottom navigation](bugs/d28ba8f4-station-button-redesign-escaped-the-bottom-navig.md) | dock-style-scope | fixed | unverified | unconfirmed |
 | [Onboarding sign-in codes have dark text on dark backgrounds](bugs/c9929ae3-onboarding-sign-in-codes-have-dark-text-on-dark.md) | onboarding-code-contrast | fixed | unverified | unconfirmed |
+| [RECRUITMENT BAY only offers to re-spec the existing agent, so no new crew member can be recruited](bugs/ad729bef-recruitment-bay-only-offers-respec.md) | crew-recruitment | fixed | unverified | unconfirmed |
 | [Setup resets at Wake with a "ByteString" error when the pasted key holds a typographic character](bugs/8fd78290-wake-bytestring-error-on-typographic-key.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
 | [Anthropic key check answers HTTP 404 when ANTHROPIC_BASE_URL is set the SDK way (no /v1)](bugs/78f366cb-anthropic-base-url-without-v1-answers-404.md) | B1-credential-sources | fixed | unverified | unconfirmed |
 | [Ollama task runs finish without reported filesystem tool calls](bugs/678ac951-ollama-task-runs-finish-without-reported-filesys.md) | local-provider-tool-projection | fixed | unverified | unconfirmed |
@@ -153,22 +161,29 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | [Mac receipt test fails when Python is missing](bugs/046bd4a1-mac-receipt-test-fails-when-python-is-missing.md) | test-portability | fixed | not-applicable | unconfirmed |
 | [Windows: the open-folder control opens the default folder when the file path has spaces](bugs/93838692-windows-reveal-opens-wrong-folder-for-spaces.md) | desktop-reveal | fixed | unverified | unconfirmed |
 | [Browser upload resolves wrong project file and claims success without selection proof](bugs/d9a3499f-browser-upload-resolves-wrong-project-file-and-c.md) | browser-upload-selection-truth | fixed | unverified | unconfirmed |
+| [A process-only Set-ExecutionPolicy is refused as a machine-state change](bugs/e13763eb-process-scope-execution-policy-refused.md) | shell-native-command-proof | fixed | unverified | unconfirmed |
 | [Tool descriptions name another platform's OS and shell](bugs/421f90e6-tool-descriptions-name-another-platform.md) | platform-description-truth | fixed | unverified | unconfirmed |
+| [A console program inside a trusted project is refused as a GUI program because it is spelled .exe](bugs/71769532-trusted-project-console-exe-refused-as-gui.md) | shell-native-command-proof | fixed | unverified | unconfirmed |
 | [Agent work rating fails with a generic not saved message](bugs/1fc69e6a-agent-work-rating-fails-with-a-generic-not-saved.md) | work-rating | fixed | unverified | unconfirmed |
 | [COMMS starters suggest arbitrary tasks and lose session context](bugs/e84d1dfd-comms-starters-suggest-arbitrary-tasks-and-lose.md) | session-starters | fixed | unverified | unconfirmed |
 | [Context extraction card uses a flat surface outside the current theme](bugs/b87dbc17-context-extraction-card-uses-a-flat-surface-outs.md) | context-presentation | fixed | unverified | unconfirmed |
 | [Conversation crowded on short laptop windows](bugs/9f67d884-conversation-crowded-on-short-laptop-windows.md) | responsive-comms | fixed | unverified | unconfirmed |
+| [Denying an approval ends the run as "failed", the same as a real error](bugs/2c5604c3-denied-approval-ends-run-as-failed.md) | run-lifecycle | fixed | unverified | unconfirmed |
 | [Earned XP appears frozen or misses ratings from another window](bugs/6ad254f9-earned-xp-appears-frozen-or-misses-ratings-from.md) | work-rating | fixed | unverified | unconfirmed |
+| [Failed or stopped runs still propose memories, mixed in with normal ones](bugs/f02d27ac-failed-or-stopped-runs-still-propose-memories.md) | learning-eligibility | fixed | unverified | unconfirmed |
 | [Failed session repeats FAILED badge and leaves X steady](bugs/d07d3a35-failed-session-repeats-failed-badge-and-leaves-x.md) | session-status-presentation | fixed | unverified | unconfirmed |
 | [Files dropped onto chat do not attach in the desktop app](bugs/b48aa05d-files-dropped-onto-chat-do-not-attach-in-the-des.md) | message-attachments | fixed | unverified | unconfirmed |
 | [The documented offline backup cannot capture a packaged Windows station whose connector store is encrypted](bugs/820b4058-offline-backup-cannot-capture-encrypted-store.md) | station-backup | fixed | unverified | unconfirmed |
 | [Session recommendations ignore user goals and actual work](bugs/a55c0020-session-recommendations-ignore-user-goals-and-ac.md) | session-starters | fixed | unverified | unconfirmed |
+| [An imported skill's text support files reach the agent as base64, and edits corrupt or strand them](bugs/a2e38783-imported-skill-support-files-reach-agent-base64.md) | skill-file-bytes | fixed | unverified | unconfirmed |
+| [Ability switches look per-agent but apply to every agent on the station](bugs/a2dcee02-ability-switches-look-per-agent-are-station-wide.md) | catalog-truth | fixed | unverified | unconfirmed |
 | [Agent look-back flicker and waypoint stutter](bugs/e356ce13-agent-look-back-flicker-and-waypoint-stutter.md) | movement-continuity | fixed | unverified | unconfirmed |
 | [Centered room lighting leaves sides dark and creates hotspots](bugs/741832d8-centered-room-lighting-leaves-sides-dark-and-cre.md) | room-lighting | fixed | unverified | unconfirmed |
 | [Chat numbered lists have excessive vertical spacing](bugs/a9862eb0-chat-numbered-lists-have-excessive-vertical-spac.md) | chat-markdown-spacing | fixed | unverified | unconfirmed |
 | [The COMMS transcript snaps away from where the reader left it when a run ends](bugs/0f544d0b-comms-transcript-snaps-when-a-run-ends.md) | frontend-state-ordering | fixed | unverified | unconfirmed |
 | [CRT curve displaces agent hover and click targets away from center](bugs/26433ecb-crt-curve-displaces-agent-hover-and-click-target.md) | world-pointer | fixed | unverified | unconfirmed |
 | [Custom phosphor theme desaturates approved room lighting](bugs/850fdcfa-custom-phosphor-theme-desaturates-approved-room.md) | room-lighting | fixed | unverified | unconfirmed |
+| [Dossier details are cut at about 290 characters, and taglines at about 40, with no warning](bugs/27ad3b7b-dossier-details-cut-at-290-chars-unannounced.md) | visible-text-caps | fixed | unverified | unconfirmed |
 | [Linux v0.14.2: the station view shows RENDER FAULT and never draws (TypeError in bakeHullExtrusion)](bugs/b1cf5cd6-linux-station-render-fault-in-hull-bake.md) | render-fault | fixed | unverified | unconfirmed |
 | [Prop details crowd out the build catalog at larger UI scales](bugs/e1d9f470-prop-details-crowd-out-the-build-catalog-at-larg.md) | prop-catalog-layout | fixed | unverified | unconfirmed |
 | [Quest log tiny text and undifferentiated card grid](bugs/74be01cc-quest-log-tiny-text-and-undifferentiated-card-gr.md) | quest-journal | fixed | unverified | unconfirmed |
@@ -181,6 +196,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | [Room lighting loses colour and flickers across the floor](bugs/3365f5ba-room-lighting-loses-colour-and-flickers-across-t.md) | room-lighting | fixed | unverified | unconfirmed |
 | [Standard text size leaves everyday controls and labels hard to read](bugs/96921b22-standard-text-size-leaves-everyday-controls-and.md) | standard-readability | fixed | unverified | unconfirmed |
 | [Website preview applies retired rendering effects and implies live work](bugs/d0904df1-website-preview-applies-retired-rendering-effect.md) | website-preview | fixed | not-applicable | unconfirmed |
+| [A new widget's refresh asks for widget.set, which the run does not have, and loops until stopped](bugs/7e6a768e-widget-refresh-run-lacks-widget-set-and-loops.md) | widget-feed | fixed | unverified | unconfirmed |
 | [Product Line Workbench access differs from a direct interactive run](bugs/4a19c050-product-line-workbench-standing-grant-scope.md) | unattended-workbench-policy | wontfix | unverified | unconfirmed |
 
 | Sev | Status | Surface | Bug | Lane | Fix |
@@ -383,6 +399,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P1 | fixed | sessions | [Reopened conversations send before history is restored and hide late messages](bugs/2426399e-reopened-conversations-send-before-history-is-re.md) | session-reliability-0919 | 8b8bf9531 |
 | P1 | fixed | sessions | [Retry duplicates the user message after restart](bugs/b30c1c8e-retry-duplicates-the-user-message-after-restart.md) | overnight-retry-history-0907 | 1611844713cfb4d88061ace1f786040436c59605 |
 | P1 | fixed | sessions | [Saved file links disappear when conversation history is restored](bugs/253e5a8e-saved-file-links-disappear-when-conversation-his.md) | agent/release-0120-prep-0915 | 8d4f3f5ca |
+| P1 | fixed | sessions | [Saves silently stop when the browser's local storage is full, and the in-app update is then blocked](bugs/82d6b6d7-saves-stop-when-local-storage-is-full.md) | op10-register | e94a205e3 |
 | P1 | fixed | sessions | [Sent group attachments appear only in the shared shelf](bugs/de0bb232-sent-group-attachments-appear-only-in-the-shared.md) | release-0110 | fe5be77a9 |
 | P1 | fixed | sessions | [Shared channel stream readers open the wrong workflow job](bugs/59cafc37-shared-channel-stream-readers-open-the-wrong-wor.md) | line-intake-next-1103 | 6c125cf2c290ee7e4478908cf5bd1344a4fc875d |
 | P1 | fixed | sessions | [An older client can erase newer conversations by saving its stale snapshot with a fresh timestamp](bugs/7546cccd-stale-client-save-overwrite.md) | agent/adversarial-audit-0910 | 64ed8711b |
@@ -439,11 +456,13 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | open | channels | [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | op10-register | — |
 | P2 | open | channels | [Zoho Mail bootstrap tool reportedly requires undiscoverable account](bugs/54564ff9-zoho-mail-bootstrap-tool-reportedly-requires-und.md) | agent/reliability-audit-0919 | — |
 | P2 | open | onboarding | [A first task that fails at the provider consumes the hand-off with no retry](bugs/159d44fc-a-first-task-that-fails-at-the-provider-consumes.md) | sweep/onboarding | — |
+| P2 | open | onboarding | [An API key will not wake the Overseer and the reporter is given no reason](bugs/79a2d84f-api-key-will-not-wake-overseer-no-reason.md) | op10-register | — |
 | P2 | open | onboarding | [Google Drive authorization is hard blocked for a fresh personal account](bugs/f2ac6356-google-drive-authorization-is-hard-blocked-for-a.md) | release-0135-prep | — |
 | P2 | open | onboarding | [The model-choice button in setup does nothing](bugs/980299de-setup-model-choice-button-does-nothing.md) | op10-register | — |
 | P2 | open | onboarding | [Customer reports unusable visibility without build or platform details](bugs/6bb9d2a1-visibility-failure-without-diagnostics.md) | release-0120-prep-0915 | — |
 | P2 | open | providers | [Agents print code as text instead of calling tools after the first turns; /clear restores tool calls](bugs/3245d6cf-agents-print-code-instead-of-calling-tools.md) | op10-register | — |
 | P2 | open | providers | [An OpenRouter stream that ends with finish_reason error is recorded as an empty run, and the provider's stated reason is dropped](bugs/64dbe836-an-openrouter-stream-that-ends-with-finish-reaso.md) | release-0142-copy | — |
+| P2 | open | providers | [On the ChatGPT-plan route image_generate returns text and no image](bugs/4ef0d2a2-chatgpt-plan-image-generate-returns-no-image.md) | op10-register | — |
 | P2 | open | providers | [Connector sign-in is lost after credential-store recovery](bugs/e7b2ffcd-connector-sign-in-is-lost-after-credential-store.md) | release-0135-prep | — |
 | P2 | open | providers | [A custom OpenAI-compatible endpoint (Hermes Agent) logs an invalid API key for StarNet's provider check](bugs/484242ca-custom-endpoint-rejects-key-at-provider-check.md) | op10-register | — |
 | P2 | open | providers | [A custom provider answers 503 on two Windows PCs while the same setup works on a Mac](bugs/b6c5a99c-custom-provider-503-on-windows-works-on-mac.md) | op10-register | — |
@@ -475,6 +494,8 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | open | world | [The browser station freezes for 20 s or more on load with a long conversation, and the link light flaps to LINK DOWN](bugs/0312da16-browser-station-freezes-on-load-long-chat.md) | op10-register | — |
 | P2 | open | world | [Kepler Relay preset: the fabrication room is walkable but not reachable from command](bugs/48b6ecac-kepler-relay-preset-the-fabrication-room-is-walk.md) | gate-seams | — |
 | P2 | open | world | [A placed Console still reads NEEDS PROP for Task Delegation ("No computer in this agent's workspace")](bugs/8d056f9d-placed-console-still-reads-needs-prop.md) | op10-register | — |
+| P2 | open | world | [Opening the Quests tab makes the whole app lag for 10 to 20 seconds per click](bugs/64bc6c91-quests-tab-makes-the-app-lag.md) | op10-register | — |
+| P2 | open | world | [After the 0.13.3 update the station map lost its floors and items and moves slowly](bugs/067390f5-station-map-broken-and-slow-after-0133-update.md) | op10-register | — |
 | P2 | claimed | autonomy | [Delegated researcher reportedly lost its web tools](bugs/5fb93ff0-delegated-researcher-reportedly-lost-web-tools.md) | domain-task-advisory | — |
 | P2 | claimed | providers | [Unattended work pauses at "2M weighted tokens" while the plan shows 12% used, with no way to change the limit](bugs/9491ace6-unattended-work-pauses-at-2m-weighted-tokens.md) | agent/unattended-rail-1130 | — |
 | P2 | fixed | autonomy | [A clock that jumped ahead and was corrected back strands recurring routines for the length of the jump](bugs/7ae7e435-a-clock-that-jumped-ahead-and-was-corrected-back.md) | sweep/autonomy | 6102a1612 |
@@ -486,6 +507,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | autonomy | [Commander-reported plan step shown as StarNet recorded](bugs/024e4e15-commander-reported-plan-step-shown-as-starnet-re.md) | sweep/autonomy | e0b979995 |
 | P2 | fixed | autonomy | [A delegated hand-off does not deliver the files the next agent needs](bugs/38d62089-delegated-handoff-does-not-deliver-files.md) | agent/talk-wins-1130 | 41ad12ba3 |
 | P2 | fixed | autonomy | [Deliverable naming instruction conflicts with explicit stop limits](bugs/5a35bcfe-deliverable-note-overrides-stop.md) | report-0110-0908 | 72a8a3043c263cd53ed353daed2042e256c8e236 |
+| P2 | fixed | autonomy | [Asking the lead to change a summoned agent's instructions writes a notebook entry instead](bugs/ce4a516b-lead-edit-of-crew-instructions-goes-to-notebook.md) | op10-register | bf987bdf4 |
 | P2 | fixed | autonomy | [Line failure sentences lose the configured agent name](bugs/5b5da1f6-line-failure-sentences-lose-the-configured-agent.md) | agent/batch3-runtime-fixtures-1103 | fb33da958e1b8998a661e793d8a5f0a0aa44129a |
 | P2 | fixed | autonomy | [Loop pause and resume discard refused control responses](bugs/32fd08b2-loop-pause-and-resume-discard-refused-control-re.md) | agent/seam-audit-0912-b | b5c5cba75 |
 | P2 | fixed | autonomy | [Loop polling erases the rejection explanation being typed](bugs/2b5b18a3-loop-polling-erases-the-rejection-explanation-be.md) | agent/seam-audit-0912-b | b5c5cba75 |
@@ -495,6 +517,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | autonomy | [Routine schedule preview races newer input and stalls after failures](bugs/eba7e8aa-routine-schedule-preview-races-newer-input-and-s.md) | agent/system-polish-0920 | 4a2028759 |
 | P2 | fixed | autonomy | [A routine that reads from a deleted routine cannot be edited, and its replacement is refused](bugs/7515706e-routine-stale-upstream-cannot-be-cleared.md) | agent/wave3-0155 | 122f415ee |
 | P2 | fixed | autonomy | [A scheduled watch cannot read station tasks, status, routines or sessions that the same agent reads in chat](bugs/31e025f5-scheduled-watch-cannot-read-station-data.md) | agent/wave3-0155 | b4348831e |
+| P2 | fixed | autonomy | [A line stage reports a file saved in the project folder, but it is in a private workspace nobody else can read](bugs/5e794dcc-stage-says-saved-to-project-file-is-private.md) | op10-register | 07d595a54 |
 | P2 | fixed | autonomy | [The every-other-week routine refusal never fires because its regex carries backspace bytes](bugs/46602571-the-every-other-week-routine-refusal-never-fires.md) | sweep/providers | 163c2d772 |
 | P2 | fixed | autonomy | [The night-shift panel shows a next-job clock that a spent leash or a held gate will not honor](bugs/72fef60f-the-night-shift-panel-shows-a-next-job-clock-tha.md) | sweep/autonomy | c6ebbb0ce |
 | P2 | fixed | autonomy | [Unique line names block multi-inbox and repeated template builds](bugs/58136a6a-unique-line-names-block-multi-inbox-and-repeated.md) | agent/session-handoff-1011 | 07b522235232032e2b85a4cf201937fc85ebf1f0 |
@@ -527,6 +550,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | onboarding | [FOR YOU shelf disappears after declining every recipe](bugs/fa296d45-for-you-shelf-disappears-after-declining-every-r.md) | sweep/onboarding | ce7698b0d |
 | P2 | fixed | onboarding | [Intake interview asks scene-register questions and glues each lead-in to its question](bugs/77350944-intake-interview-asks-scene-register-questions-a.md) | sweep/onboarding | 8130d66ee |
 | P2 | fixed | onboarding | [Onboarding sign-in codes have dark text on dark backgrounds](bugs/c9929ae3-onboarding-sign-in-codes-have-dark-text-on-dark.md) | agent/onboarding-test-0919 | 51dcb517d2ed6935bca7ed924d8ca6c095a17913 |
+| P2 | fixed | onboarding | [RECRUITMENT BAY only offers to re-spec the existing agent, so no new crew member can be recruited](bugs/ad729bef-recruitment-bay-only-offers-respec.md) | op10-register | 7b9ce9b06 |
 | P2 | fixed | onboarding | [Text typed at an awakening read gate or mid-question is silently discarded](bugs/bc709e71-text-typed-at-an-awakening-read-gate-or-mid-ques.md) | sweep/onboarding | 773e82859 |
 | P2 | fixed | onboarding | [Setup resets at Wake with a "ByteString" error when the pasted key holds a typographic character](bugs/8fd78290-wake-bytestring-error-on-typographic-key.md) | agent/wave3-0155 | 135d5ffbd |
 | P2 | fixed | onboarding | [WAKE key-check failure claims a previous key on a fresh install and shows raw outage jargon](bugs/5d19823c-wake-key-check-failure-claims-a-previous-key-on.md) | sweep/onboarding | 2ad0d1c9a |
@@ -583,9 +607,11 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | safecell | [Browser upload resolves wrong project file and claims success without selection proof](bugs/d9a3499f-browser-upload-resolves-wrong-project-file-and-c.md) | ux-triage-1011 | 61117661631fb4e2be6450d100354f8a4cb05c72 |
 | P2 | fixed | safecell | [A named-file search also returns nested files with the same name](bugs/abc6edf6-named-file-search-returns-nested-namesakes.md) | agent/runtime-triage-1011 | 15c01f97bc930032f7a4e17c79d7481fa1be4ac8 |
 | P2 | fixed | safecell | [NTFS stream paths (.env::$DATA, .git::$INDEX_ALLOCATION) write through the protected-file floor](bugs/b59efd21-ntfs-stream-paths-env-data-git-index-allocation.md) | sweep/safecell | 876643da3 |
+| P2 | fixed | safecell | [A process-only Set-ExecutionPolicy is refused as a machine-state change](bugs/e13763eb-process-scope-execution-policy-refused.md) | op10-register | 13ca95bf4 |
 | P2 | fixed | safecell | [Terminal read and status approval cards say the agent wants to run a command](bugs/843b3f70-terminal-read-and-status-approval-cards-say-the.md) | authority-census-1030 | 90cea89f8 |
 | P2 | fixed | safecell | [The TOOLSETS run preview omits a bound plugin terminal's tools that the COMMS run is offered](bugs/0708409a-the-toolsets-run-preview-omits-a-bound-plugin-te.md) | authority-census-1030 | a6163be13 |
 | P2 | fixed | safecell | [Tool descriptions name another platform's OS and shell](bugs/421f90e6-tool-descriptions-name-another-platform.md) | agent/safe-egress-module-1103 | 448c99d2a |
+| P2 | fixed | safecell | [A console program inside a trusted project is refused as a GUI program because it is spelled .exe](bugs/71769532-trusted-project-console-exe-refused-as-gui.md) | op10-register | 13ca95bf4 |
 | P2 | fixed | safecell | [Windows child tools lose required runtime environment and launch directory](bugs/08802e9f-windows-child-tools-lose-required-runtime-enviro.md) | agent/session-handoff-1011 | fc3c9132a |
 | P2 | fixed | sessions | [A project forgotten under its open home polls a 404 forever while saying reconnecting](bugs/82537ce6-a-project-forgotten-under-its-open-home-polls-a.md) | sweep/sessions | 121374d64 |
 | P2 | fixed | sessions | [A task whose run was stopped reads FINISHED - RESULT READY on the board](bugs/47e83241-a-task-whose-run-was-stopped-reads-finished-resu.md) | sweep/sessions | 898cdd327 |
@@ -599,9 +625,11 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | sessions | [Opening old worker work snaps back to the newest chat message](bugs/0afeeb03-delegated-history-navigation.md) | thread-ux-review-1011 | 09e6afba0179fe4aa6930fa5fe5b68a433d4934d |
 | P2 | fixed | sessions | [Agent filters hide conversations containing delegated work](bugs/f89911d0-delegated-participant-discovery.md) | thread-ux-review-1011 | 09e6afba0179fe4aa6930fa5fe5b68a433d4934d |
 | P2 | fixed | sessions | [A delayed assignment splits one handoff into redundant lead reports](bugs/2da05ff7-delegated-report-batching.md) | thread-ux-review-1011 | 09e6afba0179fe4aa6930fa5fe5b68a433d4934d |
+| P2 | fixed | sessions | [Denying an approval ends the run as "failed", the same as a real error](bugs/2c5604c3-denied-approval-ends-run-as-failed.md) | op10-register | b57a2d09e |
 | P2 | fixed | sessions | [Earned XP appears frozen or misses ratings from another window](bugs/6ad254f9-earned-xp-appears-frozen-or-misses-ratings-from.md) | agent/xp-status-0914 | 05a399cf0 |
 | P2 | fixed | sessions | [Escape from a terminal field loses the dialog keyboard boundary](bugs/8b2ef7e7-escape-from-a-terminal-field-loses-the-dialog-ke.md) | agent/glass-demo-0909 | e6ecdd986 |
 | P2 | fixed | sessions | [Every crash mid-write leaves a uniquely named full-copy tmp file that nothing ever sweeps](bugs/75558694-every-crash-mid-write-leaves-a-uniquely-named-fu.md) | sweep/sessions | 9d4f5ff13 b1b0be499 cb6ff28fa d05241c24 95d71f8c5 |
+| P2 | fixed | sessions | [Failed or stopped runs still propose memories, mixed in with normal ones](bugs/f02d27ac-failed-or-stopped-runs-still-propose-memories.md) | op10-register | 14ee60dd4 |
 | P2 | fixed | sessions | [Failed session repeats FAILED badge and leaves X steady](bugs/d07d3a35-failed-session-repeats-failed-badge-and-leaves-x.md) | agent/session-failed-marker-0910 | 407ac8433 |
 | P2 | fixed | sessions | [Files dropped onto chat do not attach in the desktop app](bugs/b48aa05d-files-dropped-onto-chat-do-not-attach-in-the-des.md) | agent/chat-drop-0917 | 68a4cfabe |
 | P2 | fixed | sessions | [History cache accepts an explicitly refused proof](bugs/d4b3a5af-history-cache-accepts-an-explicitly-refused-proo.md) | agent/line-intake-next-1103 | c22cfbf7e |
@@ -628,6 +656,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | skills | [A legacy skill record's unscanned summary still rides the prompt index](bugs/56c6f962-a-legacy-skill-record-s-unscanned-summary-still.md) | sweep/skills | 161e234f0 |
 | P2 | fixed | skills | [A model can remove the Commander's pin on a skill directly, without a staged proposal](bugs/97743dff-a-model-can-remove-the-commander-s-pin-on-a-skil.md) | sweep/skills | 562b2b8da |
 | P2 | fixed | skills | [Design references assert requested image properties as observed](bugs/436ab17d-design-references-assert-requested-image-propert.md) | agent/provider-triage-1011 | 2e9c7ffb4 |
+| P2 | fixed | skills | [An imported skill's text support files reach the agent as base64, and edits corrupt or strand them](bugs/a2e38783-imported-skill-support-files-reach-agent-base64.md) | op10-register | 0661095d8 |
 | P2 | fixed | skills | [Rolling back an installed skill overrides its pin without an explicit force](bugs/29043870-rolling-back-an-installed-skill-overrides-its-pi.md) | sweep/skills | bd449b81b |
 | P2 | fixed | skills | [Skill hydrate has no file-count or byte limit, so 10k files on disk reach the provider in one request](bugs/4ab22e0e-skill-hydrate-has-no-file-count-or-byte-limit-so.md) | sweep/skills | bd449b81b |
 | P2 | fixed | voice | [A keyed voice provider slower than the desk's 30s synth ceiling is paid twice for one sentence, which then plays after a minute of silence](bugs/df610df1-a-keyed-voice-provider-slower-than-the-desk-s-30.md) | sweep/voice | 22c36eed6 |
@@ -642,6 +671,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | world | [A hand-off the station's own fault stopped is blamed on E-STOP](bugs/de6f8dc7-a-hand-off-the-station-s-own-fault-stopped-is-bl.md) | conveyor-final-runtime | 20134a0af |
 | P2 | fixed | world | [A hand-off whose dispatch throws is dropped with only a console line](bugs/32df5ca7-a-hand-off-whose-dispatch-throws-is-dropped-with.md) | conveyor-final-runtime | 9ccd2ba42 |
 | P2 | fixed | world | [A refused hand-off card says not sent on three times](bugs/eb912c5a-a-refused-hand-off-card-says-not-sent-on-three-t.md) | conveyor-final-runtime | a49b5b96e |
+| P2 | fixed | world | [Ability switches look per-agent but apply to every agent on the station](bugs/a2dcee02-ability-switches-look-per-agent-are-station-wide.md) | op10-register | 8a76b85c5 |
 | P2 | fixed | world | [After WAKE the create screen's skin preview keeps a 60fps animation loop running behind the station all session](bugs/45468331-after-wake-the-create-screen-s-skin-preview-keep.md) | sweep/world | 589f871c0 |
 | P2 | fixed | world | [Agent look-back flicker and waypoint stutter](bugs/e356ce13-agent-look-back-flicker-and-waypoint-stutter.md) | skin-motion-0910 | 75a814c18 |
 | P2 | fixed | world | [At phone width the glass topbar keeps the level lamp and clips UPLINK / LINK DOWN off-screen](bugs/13dd465a-at-phone-width-the-glass-topbar-keeps-the-level.md) | sweep/world | 3a89e04f4 |
@@ -658,6 +688,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | world | [Custom phosphor theme desaturates approved room lighting](bugs/850fdcfa-custom-phosphor-theme-desaturates-approved-room.md) | agent/room-lighting-strip | ba3e66447 |
 | P2 | fixed | world | [DELETE announces success on a failed request and leaves the row — same missing `resp.ok` check in ROUTINES, LOOPS and CONNECTORS](bugs/aa9cd1cd-delete-announces-success-on-a-failed-request-and.md) | sweep/world | 8e68bf5c |
 | P2 | fixed | world | [Deleted rooms leave floating furniture](bugs/72da34d7-deleted-rooms-leave-floating-furniture.md) | doorway-occlusion-0910 | 35d255dbd |
+| P2 | fixed | world | [Dossier details are cut at about 290 characters, and taglines at about 40, with no warning](bugs/27ad3b7b-dossier-details-cut-at-290-chars-unannounced.md) | op10-register | 570791eb7 |
 | P2 | fixed | world | [Dossier personality EMOJI / BLUNT toggles render as the browser's white checkbox](bugs/ac0122d5-dossier-personality-emoji-blunt-toggles-render-a.md) | sweep/world | ee35dabc6 |
 | P2 | fixed | world | [Fifth quest tab (PASS) overflows a narrow quest window on a wide screen](bugs/4e057f0f-fifth-quest-tab-pass-overflows-a-narrow-quest-wi.md) | sweep/battlepass | c1b4a6f59 |
 | P2 | fixed | world | [Finished sorter starters leave valid jobs without an OUTBOX](bugs/e5d8daf5-finished-sorter-starters-leave-valid-jobs-withou.md) | conveyor-caps-1012 | 9ac0faeec |
@@ -691,6 +722,7 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | P2 | fixed | world | [station.test_line claims an unconfirmed onward hand-off for a job that landed in a non-sending OUTBOX](bugs/3ee2d13a-test-line-unconfirmed-hand-off-from-a-non-sendin.md) | conveyor-final-runtime | 28cc8a595 |
 | P2 | fixed | world | [Turtle rear walk faces forward and wizard staff flickers](bugs/20a0796e-turtle-rear-walk-faces-forward-and-wizard-staff.md) | skin-motion-0910 | 734063b21 |
 | P2 | fixed | world | [Website preview applies retired rendering effects and implies live work](bugs/d0904df1-website-preview-applies-retired-rendering-effect.md) | agent/website-demo-0921 | 8be5cf230 |
+| P2 | fixed | world | [A new widget's refresh asks for widget.set, which the run does not have, and loops until stopped](bugs/7e6a768e-widget-refresh-run-lacks-widget-set-and-loops.md) | op10-register | 5a738e145 |
 | P2 | fixed | world | [Workflow style undo can be overwritten by a delayed keep](bugs/1ee46ab1-workflow-style-undo-can-be-overwritten-by-a-dela.md) | agent/ux-triage-1011 | bf756e00e85172c01c9fc336bd9da69c8183864c |
 | P2 | wontfix | autonomy | [Product Line Workbench access differs from a direct interactive run](bugs/4a19c050-product-line-workbench-standing-grant-scope.md) | release-0120-prep-0915 | — |
 
@@ -700,12 +732,12 @@ User/owner reports: **170** · source fixed: **126** · installer verified: **6*
 | --- | --- |
 | channels | 3 |
 | autonomy | 8 |
-| providers | 13 |
+| providers | 14 |
 | safecell | 5 |
 | sessions | 5 |
 | skills | 0 |
-| onboarding | 5 |
-| world | 3 |
+| onboarding | 6 |
+| world | 5 |
 | voice | 2 |
 | release | 11 |
 

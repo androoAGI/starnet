@@ -40,4 +40,6 @@ Open, no code change. The intake procedure: verify the hash against the official
 
 ## Sibling coverage
 
+## Earlier report
 
+An earlier public report, https://github.com/androoAGI/starnet-releases/issues/3 (2026-10-13), says only that an antivirus called the download a trojan. It names no vendor, build or artifact. It is kept on this record as the same symptom (an antivirus flags the installer), not as evidence about Bitdefender or about any one artifact.

@@ -116,7 +116,7 @@ Two installed runs are described above, both on Windows and both on the reported
 Why they do not advance the header:
 
 - Both idle receipts record the SHA-256 of the installed executable (f48a7bb2c69a61cd9bbc6a8b94aa7a2b1a1e4d2de991c41acbff1f76a3765fb5 and fdb0bd84933684088e84533809e07197a94abdb64b6b588a5b4073923c5e5984), not of the installer. The installers were kept in untracked folders of worktrees that are gone.
-- For bd65c7737 no tracked receipt carries an installer hash: `docs/RELEASE_FOLLOWTHROUGH_2026-09-06.md` names the build by commit only. Record 0ff9dfc6 carries a hash for that build in its own header (added by commit 5fac13d17); a register header is not a receipt, and this lane found no document it was copied from.
+- For bd65c7737 no tracked receipt carries an installer hash: `docs/archive/2026-09/RELEASE_FOLLOWTHROUGH_2026-09-06.md` names the build by commit only. Record 0ff9dfc6 carries a hash for that build in its own header (added by commit 5fac13d17); a register header is not a receipt, and this lane found no document it was copied from.
 
 `installer: verified` needs the installer's exact SHA-256 from a receipt, so the header stays.
 
