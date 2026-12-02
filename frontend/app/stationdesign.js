@@ -676,12 +676,17 @@
         // (a piece marked '?' gives way first when the side is short of its doorway: the code lab keeps its boards and benches
         // and loses its lockers, 2026-11-30)
         let room = 0; while (room < half && clearsNorthDoor(right ? R.x2 - room : R.x1, room + 1)) room++;
-        const wide = n => { const sp = S.spec(n.replace(/^[?@]+/, '')); return sp && n.indexOf('@') < 0 ? sp.w : 0; };
+        const wide = n => { if (n === '|') return 1; const sp = S.spec(n.replace(/^[?@]+/, '')); return sp && n.indexOf('@') < 0 ? sp.w : 0; };
         list = list.slice();
         while (list.reduce((a, n) => a + wide(n), 0) > room && list.some(n => n[0] === '?')) list.splice(list.findIndex(n => n[0] === '?'), 1);
-        list = list.map(n => n.replace(/^\?/, ''));
+        // (a wall wider than the standard room takes each side's run again toward the middle, a tile of wall between, while a whole
+        // run still fits: his demo's 29- and 39-wide rooms, 2026-12-02. The optional pieces stay out of the repeats.)
+        const runW = list.reduce((a, n) => a + wide(n), 0), plain = list.filter(n => n[0] !== '?');
+        const plainW = plain.reduce((a, n) => a + wide(n), 0);
+        if (W >= 24 && plainW >= 5) for (let rep = 1, at = runW; rep < 6 && at + 1 + plain.reduce((a, n) => a + wide(n.replace(/^\?/, '')), 0) <= room; rep++) { list = list.concat(['|'], plain); at += 1 + plain.reduce((a, n) => a + wide(n.replace(/^\?/, '')), 0); }
         for (const name of list) {
-          const hang = name[0] === '@', t = hang ? name.slice(1) : name, sp = S.spec(t);
+          if (name === '|') { x = right ? x - 1 : x + 1; used += 1; continue; }
+          const nm = name.replace(/^\?/, ''), hang = nm[0] === '@', t = hang ? nm.slice(1) : nm, sp = S.spec(t);
           if (!sp) continue;
           const px = right ? x - sp.w + 1 : x;
           if (hang) { hung.push({ t, px, w: sp.w, right }); continue; }
@@ -721,23 +726,70 @@
       return n > 0;
     };
     const vs = names => (names || []).map(n => V[n]).filter(Boolean);
+    const pieces = (v, ax, ay) => v.p.map(([t, x, y]) => { const sp = S.spec(t); return sp ? { x: ax + x, y: ay + y, sp } : null; }).filter(Boolean);
+    const solidPiece = p => p.sp.blocks !== false && !p.sp.stack && p.sp.mount !== 'surface' && !p.sp.flat;
     let hero = null;
     const groups = [];   // every group that stood, in order, by its VIGNETTES id: what a test (and a render sheet) reads to see variety
     const top = R.y1 + depth + 1, northLane = northDoors.length ? 3 : 0;
+    const inRoomR = (x, y) => x >= R.x1 && x <= R.x2 && y >= R.y1 && y <= R.y2;
     // A small room with a doorway in its front wall has three clear rows, and both of a lounge's sofas need four: it stood a
     // television wall and nothing else. So when neither hero fits, the room's own floor groups are tried, the largest first.
     const lesser = vs(recipe.fill).filter((v, i, all) => !v.wall && all.indexOf(v) === i && vs(recipe.hero).indexOf(v) < 0).sort((a, b) => b.w * b.h - a.w * a.h);
-    for (const v of vs(recipe.hero).concat(lesser)) {
+    // (a thin work room, a band no centre group fits, stands its painted workstations in a row as its centre: his demo's desk
+    // strips, 2026-12-02. The run below repeats it down the band.)
+    const bandDesk = H <= 7 && W >= 20 && recipe.must ? vs(recipe.must.v).slice(0, 1) : [];
+    const AISLE = 2, RUN_M = 5, longRoom = (W >= 26 || (H <= 7 && W >= 16)) && W >= 2 * H;
+    const fitsN = (v, n) => n * v.w + (n - 1) * AISLE <= W - 2 * RUN_M;
+    for (const v of bandDesk.concat(vs(recipe.hero), lesser)) {
       if (v.w > W - 2) continue;
-      const y0 = Math.max(top, R.y1 + northLane), span = R.y2 - 1 - y0 + 1;
+      // (a band's workstation set may seat its crew on the front row: the band has no front units to keep it for)
+      const y0 = Math.max(top, R.y1 + northLane), span = R.y2 - (bandDesk.indexOf(v) >= 0 ? 0 : 1) - y0 + 1;
       if (v.h > span) continue;
       // (high in the room, a tile under the back wall's pieces: the floor guide round it fits above the front units, and the
       // front of the room keeps its rows for them)
       const gTop = R.y1 + depth, gRows = R.y2 - 3 - gTop + 1;
-      const ax = R.x1 + ((W - v.w) >> 1), ay = Math.max(y0, Math.min(gTop + 1 + Math.max(0, (gRows - v.h - 2) >> 1), y0 + Math.max(0, (span - v.h) >> 1)));
+      // (two and not three: the pair stands either side of the middle, the first of them here)
+      const twoUp = longRoom && !recipe.single && fitsN(v, 2) && !fitsN(v, 3);
+      const ax = twoUp ? R.x1 + ((W - (2 * v.w + AISLE)) >> 1) : R.x1 + ((W - v.w) >> 1), ay = Math.max(y0, Math.min(gTop + 1 + Math.max(0, (gRows - v.h - 2) >> 1), y0 + Math.max(0, (span - v.h) >> 1)));
       const tries = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [-3, 0], [3, 0], [-4, 0], [4, 0], [-2, 1], [2, 1], [-2, -1], [2, -1], [-5, 0], [5, 0], [-5, 1], [5, 1]];
-      for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v }; groups.push(v.id); break; }
+      for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v, twoUp }; groups.push(v.id); break; }
       if (hero) break;
+    }
+    /* A LONG ROOM REPEATS ITS CENTRE (2026-12-02, Andrew's demo station: 39 x 4 bands, 29 x 10 halls, 10 x 28 columns). One centre
+       group in a room twice the standard length is an island in a bare hall. Where the room runs on past the group, the same group
+       stands again along the long axis, two tiles of aisle between, in mirrored pairs (or not at all) so the room stays balanced,
+       and never into the rows and columns its corner and side units take. The run is then the room's centre: the floor guide rings
+       it and the doorways' walks stop at its edge. */
+    if (hero && !recipe.single) {
+      const v = hero.v, mv = mirrored(v), runs = [hero];
+      const okAt = (u, x, y) => { const ps = pieces(u, x, y); return ps.length && ps.every(p => !solidPiece(p) || standsAt(p.sp, p.x, p.y)) && (() => {
+        for (let yy = y - 1; yy <= y + u.h; yy++) for (let xx = x - 1; xx <= x + u.w; xx++) { if (xx >= x && xx < x + u.w && yy >= y && yy < y + u.h) continue; const o = occ.get(tileKey(xx, yy)); if (inRoomR(xx, yy) && o && o !== 'flat') return false; }
+        return true; })(); };
+      // (each next pair a little further out when a doorway's walk crosses its spot: the run steps past the walk, it does not end at it)
+      // (each side steps past its own doorway walk: a front door on one side of a band otherwise ended the whole run)
+      // (the second of a pair, the mirror of the first across the room's middle)
+      if (hero.twoUp) { const rx = R.x1 + R.x2 - (hero.x + v.w - 1); if (rx >= hero.x + v.w + 1 && okAt(mv, rx, hero.y)) { placeSet(mv, rx, hero.y); runs.push({ x: rx, y: hero.y, w: v.w, h: v.h }); groups.push(v.id); } }
+      else if (longRoom) for (let k = 1, outL = hero.w + AISLE, outR = hero.w + AISLE; ; k++) {
+        let dl = -1, dr = -1;
+        for (let d = 0; d <= 4 && dl < 0; d++) { const lx = hero.x - outL - d; if (lx >= R.x1 + RUN_M && okAt(mv, lx, hero.y)) dl = d; }
+        for (let d = 0; d <= 4 && dr < 0; d++) { const rx = hero.x + outR + d; if (rx + v.w - 1 <= R.x2 - RUN_M && okAt(v, rx, hero.y)) dr = d; }
+        if (dl < 0 || dr < 0) break;
+        const lx = hero.x - outL - dl, rx = hero.x + outR + dr;
+        placeSet(mv, lx, hero.y); placeSet(v, rx, hero.y); runs.push({ x: lx, y: hero.y, w: v.w, h: v.h }, { x: rx, y: hero.y, w: v.w, h: v.h }); groups.push(v.id, v.id);
+        outL += dl + v.w + AISLE; outR += dr + v.w + AISLE;
+      }
+      // (a tall room's run goes on down it: its centre stands high under the back wall, and this view mirrors left and right only)
+      else if (H >= 18 && H >= 2 * W - 4) for (let k = 1, next = hero.y + v.h + AISLE; ; k++) {
+        let dy = -1;
+        for (let d = 0; d <= 3 && dy < 0; d++) if (next + d + v.h - 1 <= R.y2 - 5 && okAt(v, hero.x, next + d)) dy = next + d;
+        if (dy < 0) break;
+        placeSet(v, hero.x, dy); runs.push({ x: hero.x, y: dy, w: v.w, h: v.h }); groups.push(v.id);
+        next = dy + v.h + AISLE;
+      }
+      if (runs.length > 1) {
+        const x1 = Math.min(...runs.map(q => q.x)), y1 = Math.min(...runs.map(q => q.y)), x2 = Math.max(...runs.map(q => q.x + q.w)), y2 = Math.max(...runs.map(q => q.y + q.h));
+        hero = { x: x1, y: y1, w: x2 - x1, h: y2 - y1, v, run: runs.length };
+      }
     }
     layLanes(hero);
     /* THE FLOOR GUIDE (2026-11-27). All four of his reference rooms paint a thin amber line round the main group, cornered off,
@@ -761,8 +813,6 @@
        that touch (a bench, its table and its stool), with clear deck all round it, and the same group on both sides. A slot
        nothing fits stays empty: bare deck in a mirrored room reads as floor, a stray piece reads as a mess. */
     const twinX = (ax, w) => R.x1 + R.x2 - (ax + w - 1);
-    const pieces = (v, ax, ay) => v.p.map(([t, x, y]) => { const sp = S.spec(t); return sp ? { x: ax + x, y: ay + y, sp } : null; }).filter(Boolean);
-    const solidPiece = p => p.sp.blocks !== false && !p.sp.stack && p.sp.mount !== 'surface' && !p.sp.flat;
     // a group stands here only whole, on its own floor, with clear deck all round it (inside the room): what makes it a unit
     const canSet = (v, ax, ay, along) => {
       if (ax < R.x1 || ay < (along ? R.y1 + 1 : top) || ax + v.w - 1 > R.x2 || ay + v.h - 1 > R.y2) return false;
@@ -824,6 +874,8 @@
         for (let k = 0; k < order.length && !done; k++) {
           const v = order[k];
           if (!v || v.wall || (spent(v) && !(got && got.v.id === v.id))) continue;
+          // (a unit wider than half the room has no side of its own: the other side's would stand over it, 2026-12-02)
+          if (2 * v.w > W) continue;
           for (const [ax, ay] of spots(v)) {
             const u = right ? mirrored(v) : v, x = right ? twinX(ax, v.w) : ax;
             if (!canSet(u, x, ay) || !keepsWallRun(tilesOf(u, x, ay, new Set()))) continue;
@@ -986,6 +1038,20 @@
         }
         groups.push(id); y += v.h;
         if (!atSide) atSide = { v, ax: R.x1, ay: y - v.h };
+      }
+      // (a tall room lines its side walls on down with the same units, back then mid in turn, while a pair still fits above the
+      // front corner units: his demo's 10 x 28 and 6 x 16 rooms, 2026-12-02)
+      // (past a row the centre run takes, it steps on down: a tall room's column stands above and below its centre groups)
+      // (at most two more, three tiles of open wall before each: lined wall to wall, a 10 x 35 column read as a fence, 2026-12-02)
+      if (atSide && H >= 18) for (let rep = 0, more = 0, last = y, ids = (col.back || []).concat(col.mid || []); rep < 40 && more < 2 && y < cornerTop - 4; rep++) {
+        let stoodOne = false;
+        for (const id of ids) {
+          const v = V[id]; if (!v || y + v.h - 1 > cornerTop - 4) continue;
+          if (!canPair(v, R.x1, y, true)) continue;
+          if (y < last + 3) continue;
+          placeSet(v, R.x1, y); placeSet(mirrored(v), twinX(R.x1, v.w), y); groups.push(id); y += v.h; last = y; more++; stoodOne = true; break;
+        }
+        if (!stoodOne) y++;
       }
       if (atSide) colEnd = y;
     } else atSide = fillSlot(slotPool('side'), side, true, true);
