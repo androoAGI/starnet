@@ -1,6 +1,7 @@
 /* sidecar/oneshot-model.js — ONE resolver for "which model does a one-shot background pass run on" (W3.5, cost audit
    2026-11-08; Andrew's call 11-08: yes, on by default for study, thread mining, scout and titles; reflection last, behind
-   its own switch, default off).
+   its own switch, which the host turns on by default since the model-quality audit 2026-11-30: STARNET_AUX_SMALL_REFLECTION=0
+   is its off).
 
    A one-shot pass is a short, strict-format extraction that nobody reads as prose: the post-run study, thread mining and
    scout cycle, and the session title. Each ran on the run's own model, so on a Claude Sonnet run every pass paid Sonnet
