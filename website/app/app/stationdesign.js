@@ -252,6 +252,40 @@
     tree_court: { w: 8, h: 5, p: [['hydro_bed', 0, 0], ['hydro_bed', 5, 0], ['tree_planter', 3, 1], ['grow_tower', 2, 1], ['grow_tower', 5, 1], ['industrial_bench', 2, 4], ['tallplant', 0, 3], ['tallplant', 7, 3]] },
     fountain_court: { w: 8, h: 5, p: [['industrial_bench', 0, 0], ['industrial_bench', 5, 0], ['monstera', 3, 0], ['monstera', 4, 0], ['fountain', 3, 1], ['grow_tower', 2, 1], ['grow_tower', 5, 1], ['industrial_bench', 2, 4], ['tallplant', 0, 3], ['tallplant', 7, 3]] },
   };
+  // (the space rooms painted for him: reactor, life support, airlock, helm, cargo hold, cryo bay, 2026-12-02)
+  Object.assign(V, {
+    reactor_core: { w: 4, h: 3, p: [['fusion_core', 0, 0]] },
+    reactor_hero: { w: 8, h: 3, p: [['coolant_pump', 0, 1], ['fusion_core', 2, 0], ['coolant_pump', 6, 1]] },
+    reactor_corner: { pair: true, w: 4, h: 1, p: [['reactor_console', 0, 0], ['dosimeter_rack', 3, 0]] },
+    reactor_side: { w: 2, h: 2, p: [['capacitor_bank', 0, 0], ['coolant_pump', 0, 1]] },
+    reactor_pump: { w: 2, h: 1, p: [['coolant_pump', 0, 0]] },
+    reactor_corner2: { pair: true, w: 2, h: 1, p: [['core_monitor', 0, 0]] },
+    ls_corner2: { pair: true, w: 2, h: 1, p: [['telemetry_console', 0, 0]] },
+    helm_corner2: { pair: true, w: 2, h: 1, p: [['flight_recorder', 0, 0]] },
+    cryo_corner2: { pair: true, w: 1, h: 2, p: [['revival_gurney', 0, 0]] },
+    ls_plant: { w: 6, h: 2, p: [['return_blower', 0, 1], ['o2_scrubber', 2, 0], ['supply_blower', 4, 1]] },
+    scrubber_core: { w: 2, h: 2, p: [['o2_scrubber', 0, 0]] },
+    ls_corner: { pair: true, w: 3, h: 1, p: [['o2_console', 0, 0], ['atmo_analyzer', 2, 0]] },
+    ls_col: { w: 1, h: 2, p: [['filter_locker', 0, 0], ['atmo_analyzer', 0, 1]] },
+    ls_col_mid: { w: 2, h: 2, p: [['pressure_regulator', 0, 0], ['filter_locker', 0, 1]] },
+    decon_core: { w: 4, h: 2, p: [['decon_arch', 0, 0]] },
+    eva_corner: { pair: true, w: 3, h: 1, p: [['suit_bench', 0, 0], ['tether_reel', 2, 0]] },
+    suit_col: { w: 2, h: 2, p: [['eva_suit_stand', 0, 0], ['helmet_locker', 0, 1]] },
+    suit_col_mid: { w: 2, h: 1, p: [['eva_suit_stand', 0, 0]] },
+    holo_hero: { w: 5, h: 2, p: [['readout_pedestal', 0, 0], ['holo_table', 1, 0], ['readout_pedestal', 4, 0]] },
+    holo_nav: { w: 3, h: 2, p: [['holo_table', 0, 0]] },
+    helm_corner: { pair: true, w: 5, h: 1, p: [['engineer_console', 0, 0], ['flight_recorder', 3, 0]] },
+    helm_col: { w: 1, h: 2, p: [['radar_cabinet', 0, 0], ['transceiver_rack', 0, 1]] },
+    helm_col_mid: { w: 2, h: 1, p: [['inertial_gyro', 0, 0]] },
+    cargo_hero: { w: 5, h: 2, p: [['cargo_loader', 0, 0], ['container_stack', 3, 0]] },
+    cargo_stack: { w: 2, h: 2, p: [['container_stack', 0, 0]] },
+    cargo_corner: { pair: true, w: 3, h: 1, p: [['scan_station', 0, 0], ['grav_jack', 2, 0]] },
+    cargo_col: { w: 2, h: 3, p: [['netted_cases', 0, 0], ['case_pallet', 0, 1], ['trunk_pallet', 0, 2]] },
+    cryo_bank: { w: 7, h: 4, p: [['cryo_pod', 0, 0], ['cryo_pod_frost', 2, 0], ['cryo_pod_clear', 4, 0], ['cryo_pod', 6, 0], ['cryo_pod_frost', 0, 3], ['cryo_pod_clear', 2, 3], ['cryo_pod', 4, 3], ['cryo_pod_frost', 6, 3]] },
+    cryo_row: { w: 7, h: 1, p: [['cryo_pod', 0, 0], ['cryo_pod_frost', 2, 0], ['cryo_pod_clear', 4, 0], ['cryo_pod', 6, 0]] },
+    cryo_corner: { pair: true, w: 3, h: 1, p: [['vitals_console', 0, 0], ['scanner_cart', 2, 0]] },
+    cryo_col: { w: 1, h: 2, p: [['revival_gurney', 0, 0]] },
+  });
   for (const id of Object.keys(V)) V[id].id = id;
 
   /* RECIPES, by RoomStyles.ROOMS id. back: a centre piece and a motif walked out from it, mirrored; fill: true repeats the
@@ -271,7 +305,7 @@
     // (a lab as his reference lab: the crew's two consoles stand on the back wall either side of the analyser, a specimen tube outside
     // each, the holo table in the middle; the front corners hold the microscope benches, not the consoles)
     lab: { words: ['research', 'science', 'laboratory'], back: { centre: ['assay_console'], over: ['waveform_panel'], tight: true }, hero: ['starmap_core', 'holo_core', 'orrery_core'], must: { needs: ['microscope_desk', 'desk'], v: ['micro_corner', 'micro_desk', 'lab_desk'] }, fill: ['microscope_station', 'med_bay', 'sample_station', 'specimen_store', 'specimen_row', 'cold_store', 'culture_table'], accent: 'teal', density: 0.28 },
-    workshop: { words: ['engineering', 'engine', 'reactor', 'maintenance'], back: { sides: [['pressure_tower', '@engine_display', 'regulator_console', 'regulator_console', 'turbine_housing'], ['spares_shelf', 'power_cabinet', 'waveform_analyzer', 'cooling_manifold']], tight: true }, guideIn: 1, hero: ['schematic_core', 'eng_core', 'robot_cell'], must: { needs: ['crt_testbench', 'bench'], v: ['crt_corner', 'crt_bench_ws', 'eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
+    workshop: { words: ['engineering', 'engine', 'maintenance'], back: { sides: [['pressure_tower', '@engine_display', 'regulator_console', 'regulator_console', 'turbine_housing'], ['spares_shelf', 'power_cabinet', 'waveform_analyzer', 'cooling_manifold']], tight: true }, guideIn: 1, hero: ['schematic_core', 'eng_core', 'robot_cell'], must: { needs: ['crt_testbench', 'bench'], v: ['crt_corner', 'crt_bench_ws', 'eng_bench', 'bench_nook'] }, fill: ['machine_row', 'power_bay', 'forge', 'parts_row', 'parts_wall', 'supply_cart', 'thread_store', 'packing_line', 'salvage_heap'], accent: 'rust', density: 0.3 },
     comms: { back: { centre: ['transmitter_console', 'transmitter_console'], over: ['wave_scope', 'wave_scope'], under: ['tape_logger'], tight: true }, hero: ['plot_table', 'war_table', 'tactical', 'ops_row', 'console_nook'], must: { needs: ['df_desk', 'consoleL'], v: ['df_corner', 'df_console', 'ops_row', 'console_nook'] }, fill: ['intel_island', 'watch_post', 'signal_rack', 'coffee_point', 'briefing_stand', 'mail_bay'], accent: 'cobalt', density: 0.28 },
     storage: { back: { motif: ['slim_locker', 'case_rack', 'parts_cabinet'], fill: true, toCorner: true, tight: true }, hero: ['packing_station', 'pallet_row'], fill: ['pallet_row', 'cylinder_store', 'locker_block', 'power_bay', 'supply_cart', 'sorting_line', 'packing_line'], accent: 'rust', density: 0.34 },
     // the main room, dressed round what already works there: a bridge with nothing but its desk is the first thing anyone sees
@@ -314,20 +348,42 @@
       { hero: ['huddle'], fill: ['huddle', 'reading_pair', 'break_bench'] }],
     // (the second lab is his reference medical room: beds under the windows, the orrery in the middle with a bed either side of it,
     // monitor consoles against the side walls, 2026-11-30)
-    lab: [{ words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['nurse_desk', 'desk'], v: ['nurse_corner', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
+    lab: [
+      // (his painted cryo bay: two rows of long-sleep pods round the mainframe, gurneys and scanner carts down the sides, 2026-12-02)
+      { words: ['cryo', 'cryogenic', 'cryogenics', 'stasis', 'hibernation', 'hypersleep', 'cryosleep'], deck: { style: 'hull', mat: 'maggrid' }, walls: { mat: 'service' }, back: { centre: ['cryo_mainframe'], sides: [['cryo_manifold', '@small_viewport'], ['cryo_manifold', '@small_viewport']], tight: true }, hero: ['cryo_bank', 'cryo_row'], must: { needs: ['vitals_console', 'nurse_desk', 'desk'], v: ['cryo_corner'] }, fill: [], corners: [], dressAs: { corner: 'scanner_cart', sides: [], pocket: [], wall: [], tops: [], pair: [] },
+        slots: { corner: ['cryo_corner', 'cryo_corner2'], side: [], flank: [], column: { back: ['cryo_col'], mid: [] } } },
+      { words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['nurse_desk', 'desk'], v: ['nurse_corner', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
       slots: { corner: ['nurse_corner', 'lab_desk_corner'], side: ['med_bay'], flank: [], column: { back: ['ward_col', 'med_col_back'], mid: ['lab_col_mid'] } } },
       // (his painted chemistry lab: fume hoods either side of the extraction console, the long island in the middle, 2026-11-30)
       { words: ['chemistry', 'chem', 'chemical', 'chemicals', 'chemlab', 'reagent', 'reagents'], back: { centre: ['fume_hood', 'extraction_console', 'fume_hood'], over: ['waveform_panel'], sides: [['reagent_cabinet'], ['reagent_cabinet']], tight: true }, hero: ['chem_core', 'orrery_core'], must: { needs: ['analyst_desk', 'desk'], v: ['analyst_corner', 'lab_desk'] }, fill: ['sample_station'],
         slots: { corner: ['analyst_corner', 'lab_desk_corner'], side: [], flank: [], column: { back: ['solvent_col', 'lab_col_back'], mid: ['lab_col_mid'] } } }],
     // (the second workshop is his reference fabrication room: the robot cell in the middle, presses and power either side)
-    workshop: [{ words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['inspect_bench', 'bench'], v: ['fab_corner', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
+    workshop: [
+      // (his painted reactor core: the fusion core in its striped ring, breakers and shielded racks along the wall, 2026-12-02)
+      { words: ['reactor', 'fusion', 'power', 'powerplant'], deck: { style: 'hull', mat: 'tread' }, walls: { mat: 'pipework' }, back: { centre: ['core_monitor'], over: ['observation_slit'], sides: [['breaker_cabinet', '@coolant_valves', 'shield_rack', 'capacitor_bank'], ['breaker_cabinet', '@coolant_valves', 'shield_rack', 'capacitor_bank']], tight: true }, guideIn: 1, hero: ['reactor_hero', 'reactor_core'], must: { needs: ['reactor_console', 'crt_testbench', 'bench'], v: ['reactor_corner'] }, fill: [], corners: [], dressAs: { corner: 'dosimeter_rack', sides: [], pocket: [], wall: [], tops: [], pair: [] },
+        slots: { corner: ['reactor_corner', 'reactor_corner2'], side: [], flank: [], column: { back: ['reactor_side'], mid: ['reactor_pump'] } } },
+      // (his painted life support plant: the scrubber stack between its blowers, tanks and adsorbers under the ports, 2026-12-02)
+      { words: ['life', 'lifesupport', 'oxygen', 'atmosphere', 'atmospherics', 'scrubber', 'scrubbers', 'recycling', 'environmental'], deck: { style: 'hull', mat: 'plate' }, walls: { mat: 'pipework' }, back: { sides: [['water_tanks', '@small_viewport', 'co2_rack', 'vent_cassette'], ['water_tanks', '@small_viewport', 'co2_rack', 'vent_cassette']], tight: true }, guideIn: 1, hero: ['ls_plant', 'scrubber_core'], must: { needs: ['o2_console', 'telemetry_console', 'crt_testbench', 'bench'], v: ['ls_corner'] }, fill: [], corners: [], dressAs: { corner: 'filter_locker', sides: [], pocket: [], wall: [], tops: [], pair: [] },
+        slots: { corner: ['ls_corner', 'ls_corner2'], side: [], flank: [], column: { back: ['ls_col'], mid: ['ls_col_mid'] } } },
+      { words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['inspect_bench', 'bench'], v: ['fab_corner', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
       { hero: ['bench_nook', 'fab_bay'], fill: ['robot_cell', 'supply_cart', 'parts_wall', 'packing_line', 'machine_row', 'parts_row'] }],
     // (his painted server room and operations command, 2026-11-30)
-    comms: [{ words: ['server', 'servers', 'data', 'datacenter', 'datacentre', 'mainframe', 'compute', 'database', 'backup', 'backups'], back: { centre: ['coolant_manifold'], fixed: true, sides: [['cooling_tower', 'service_bench', 'patch_rack'], ['cooling_tower', 'service_bench', 'patch_rack']], tight: true }, hero: ['data_core_hero', 'ops_row'], must: { needs: ['admin_desk', 'consoleL'], v: ['admin_corner', 'console_nook'] }, fill: ['signal_rack'],
+    comms: [
+      // (his painted helm: two flight consoles under the long forward viewport, the holo plot in the middle, 2026-12-02)
+      { words: ['helm', 'navigation', 'nav', 'pilot', 'pilots', 'piloting', 'flight', 'cockpit', 'astrogation', 'navigator'], deck: { style: 'hull', mat: 'flightdeck' }, walls: { mat: 'bulkhead' }, back: { centre: ['helm_console', 'copilot_console'], over: ['helm_viewport'], sides: [['transceiver_rack', 'radar_cabinet', '@attitude_panel', 'antenna_amp', 'inertial_gyro'], ['transceiver_rack', 'radar_cabinet', '@attitude_panel', 'antenna_amp', 'inertial_gyro']], tight: true }, hero: ['holo_hero', 'holo_nav'], must: { needs: ['helm_console', 'copilot_console', 'engineer_console', 'consoleL', 'df_desk'], v: ['helm_corner'] }, fill: [], corners: [], dressAs: { corner: 'radar_cabinet', sides: [], pocket: [], wall: [], tops: [], pair: [] },
+        slots: { corner: ['helm_corner', 'helm_corner2'], side: [], flank: [], column: { back: ['helm_col'], mid: ['helm_col_mid'] } } },
+      { words: ['server', 'servers', 'data', 'datacenter', 'datacentre', 'mainframe', 'compute', 'database', 'backup', 'backups'], back: { centre: ['coolant_manifold'], fixed: true, sides: [['cooling_tower', 'service_bench', 'patch_rack'], ['cooling_tower', 'service_bench', 'patch_rack']], tight: true }, hero: ['data_core_hero', 'ops_row'], must: { needs: ['admin_desk', 'consoleL'], v: ['admin_corner', 'console_nook'] }, fill: ['signal_rack'],
       slots: { corner: ['admin_corner', 'console_nook'], side: [], flank: [], column: { back: ['rack_col', 'cm_col_back'], mid: ['rack_col_mid', 'cm_col_mid'] } } },
       { words: ['command', 'ops', 'operations', 'control', 'mission', 'watch', 'situation'], back: { centre: ['watch_console', 'watch_console'], over: ['situation_monitor', 'traffic_monitor'], sides: [['armoured_cabinet', '@beacon_strip'], ['armoured_cabinet', '@beacon_strip']], tight: true }, hero: ['tactical_core', 'tactical', 'war_table'], must: { needs: ['supervisor_desk', 'consoleL'], v: ['super_corner', 'df_console', 'console_nook'] }, fill: ['watch_post', 'briefing_stand'],
       slots: { corner: ['super_corner', 'df_corner', 'console_nook'], side: [], flank: [], column: { back: ['duty_col', 'cm_col_back'], mid: ['cm_col_mid'] } } }],
-    storage: [{ hero: ['supply_cart', 'pallet_row'], fill: ['pallet_row', 'locker_block', 'sorting_line', 'mail_bay'] },
+    storage: [
+      // (his painted cargo hold: the loader and a container stack in the lane, the freight gate between manifest terminals, 2026-12-02)
+      { words: ['cargo', 'freight', 'hold', 'loading', 'logistics', 'shipping', 'warehouse', 'quartermaster'], deck: { style: 'hull', mat: 'treadway' }, walls: { mat: 'utility' }, back: { centre: ['freight_gate'], sides: [['lashing_cabinet', '@small_viewport', 'netted_cases', '@manifest_terminal', 'case_pallet'], ['lashing_cabinet', '@small_viewport', 'netted_cases', '@manifest_terminal', 'case_pallet']], tight: true }, guideIn: 1, hero: ['cargo_hero', 'cargo_stack'], fill: [], corners: [], dressAs: { corner: 'lashing_cabinet', sides: [], pocket: [], wall: [], tops: [], pair: [] },
+        slots: { corner: ['cargo_corner'], side: [], flank: [], column: { back: ['cargo_col'], mid: [] } } },
+      // (his painted airlock and EVA bay: the hatch between oxygen racks, suits down both walls, the decon arch in the middle, 2026-12-02)
+      { words: ['airlock', 'airlocks', 'eva', 'spacewalk', 'suit', 'suits', 'egress'], deck: { style: 'hull', mat: 'plate' }, walls: { mat: 'bulkhead' }, back: { centre: ['airlock_hatch'], sides: [['o2_rack', '@cycle_panel', 'pressure_manifold', 'o2_rack'], ['o2_rack', '@cycle_panel', 'pressure_manifold', 'o2_rack']], tight: true }, guideIn: 1, hero: ['decon_core'], fill: [], corners: [], dressAs: { corner: 'helmet_locker', sides: [], pocket: [], wall: [], tops: [], pair: [] },
+        slots: { corner: ['eva_corner'], side: [], flank: [], column: { back: ['suit_col'], mid: ['suit_col_mid'] } } },
+      { hero: ['supply_cart', 'pallet_row'], fill: ['pallet_row', 'locker_block', 'sorting_line', 'mail_bay'] },
       { back: { motif: ['rackV', 'industrial_locker'], fill: true, tight: true }, fill: ['supply_cart', 'parts_row', 'sorting_line', 'packing_line'] }],
     gym: [{ hero: ['spar_ring', 'lift_mat', 'weights_pair'], fill: ['cardio_row', 'weights_pair', 'bag_row', 'cooldown', 'coffee_point'] },
       { hero: ['weights_pair', 'lift_mat'], fill: ['squat_bay', 'bag_row', 'cooldown', 'coffee_point', 'locker_bench', 'spar_ring'] }],
@@ -418,7 +474,8 @@
   for (const id of Object.keys(RECIPES)) if (!RECIPES[id].spare) RECIPES[id].spare = SPARES[FAMILY[id]] || SPARES.work;
   for (const id of Object.keys(RECIPES)) RECIPES[id].dress = dressOf(id);
   // (a variant painted with its own back-corner pieces: the medical bay's pharmacy and linen cabinets)
-  for (const id of Object.keys(VARIANTS)) for (const v of VARIANTS[id]) if (v.backCorner) v.dress = Object.assign({}, dressOf(id), { backCorner: v.backCorner });
+  // (and a variant painted with none of its family's dressing: the space rooms take their own corner piece, no plant, 2026-12-02)
+  for (const id of Object.keys(VARIANTS)) for (const v of VARIANTS[id]) if (v.backCorner || v.dressAs) v.dress = Object.assign({}, dressOf(id), v.backCorner ? { backCorner: v.backCorner } : null, v.dressAs);
   // (the floor guide is a working room's mark: a lounge, a garden or an arcade with a safety line round its sofa reads as a depot.
   // A mess hall and a garden are the exceptions: their target paintings ring the tables and the citrus court with a faded
   // ochre line, 2026-11-28)

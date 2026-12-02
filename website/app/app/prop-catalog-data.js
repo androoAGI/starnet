@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 455,
-  "supportedViews": 629,
+  "catalogTypes": 519,
+  "supportedViews": 720,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "7642d2c72f5f6d0bb301d55dccbd49c524ef5bbe9a6820a8fc260e2aafdad193",
+  "sourceSha256": "abdbeacf01060f1839f77bd031074ea1e6daeae849bc5d4412766f6915d7e0cd",
   "categories": [
     {
       "id": "workstation",
@@ -18295,6 +18295,2645 @@ const PropCatalogData = {
       "nativeMirror": false,
       "nativeTurn": false,
       "image": "tray_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "fusion_core:s",
+      "id": "fusion_core",
+      "face": "s",
+      "r": 0,
+      "label": "FUSION CORE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 3
+      },
+      "bounds": {
+        "x": -2,
+        "y": -5.9,
+        "width": 52,
+        "height": 41.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "fusion_core.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "breaker_cabinet:s",
+      "id": "breaker_cabinet",
+      "face": "s",
+      "r": 0,
+      "label": "BREAKER CABINET",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8,
+        "width": 24,
+        "height": 20
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "breaker_cabinet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_valves:s",
+      "id": "coolant_valves",
+      "face": "s",
+      "r": 0,
+      "label": "COOLANT VALVES",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -5.5,
+        "width": 24,
+        "height": 17.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "coolant_valves.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_valves:w",
+      "id": "coolant_valves",
+      "face": "w",
+      "r": 1,
+      "label": "COOLANT VALVES",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -5.5,
+        "width": 24,
+        "height": 17.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "coolant_valves.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_valves:n",
+      "id": "coolant_valves",
+      "face": "n",
+      "r": 2,
+      "label": "COOLANT VALVES",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -5.5,
+        "width": 24,
+        "height": 17.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "coolant_valves.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_valves:e",
+      "id": "coolant_valves",
+      "face": "e",
+      "r": 3,
+      "label": "COOLANT VALVES",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -5.5,
+        "width": 24,
+        "height": 17.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "coolant_valves.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "shield_rack:s",
+      "id": "shield_rack",
+      "face": "s",
+      "r": 0,
+      "label": "SHIELDED CONTROL RACK",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.3,
+        "width": 24,
+        "height": 20.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "shield_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "capacitor_bank:s",
+      "id": "capacitor_bank",
+      "face": "s",
+      "r": 0,
+      "label": "CAPACITOR BANK",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -7.8,
+        "width": 24,
+        "height": 19.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "capacitor_bank.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_pump:s",
+      "id": "coolant_pump",
+      "face": "s",
+      "r": 0,
+      "label": "COOLANT PUMP",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -7.5,
+        "width": 24,
+        "height": 19.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "coolant_pump.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "dosimeter_rack:s",
+      "id": "dosimeter_rack",
+      "face": "s",
+      "r": 0,
+      "label": "DOSIMETER RACK",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": 0.3,
+        "width": 14,
+        "height": 11.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "dosimeter_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "core_monitor:s",
+      "id": "core_monitor",
+      "face": "s",
+      "r": 0,
+      "label": "CORE MONITOR",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -3.5,
+        "width": 24,
+        "height": 15.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "core_monitor.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "observation_slit:s",
+      "id": "observation_slit",
+      "face": "s",
+      "r": 0,
+      "label": "OBSERVATION SLIT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -1.8,
+        "width": 48,
+        "height": 13.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "observation_slit.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "observation_slit:w",
+      "id": "observation_slit",
+      "face": "w",
+      "r": 1,
+      "label": "OBSERVATION SLIT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 4
+      },
+      "bounds": {
+        "x": 0,
+        "y": -1.8,
+        "width": 48,
+        "height": 13.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "observation_slit.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "observation_slit:n",
+      "id": "observation_slit",
+      "face": "n",
+      "r": 2,
+      "label": "OBSERVATION SLIT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -1.8,
+        "width": 48,
+        "height": 13.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "observation_slit.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "observation_slit:e",
+      "id": "observation_slit",
+      "face": "e",
+      "r": 3,
+      "label": "OBSERVATION SLIT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 4
+      },
+      "bounds": {
+        "x": 0,
+        "y": -1.8,
+        "width": 48,
+        "height": 13.8
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "observation_slit.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "reactor_console:s",
+      "id": "reactor_console",
+      "face": "s",
+      "r": 0,
+      "label": "REACTOR CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -8.5,
+        "width": 36,
+        "height": 20.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "reactor_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_header:s",
+      "id": "coolant_header",
+      "face": "s",
+      "r": 0,
+      "label": "COOLANT HEADER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -4.1,
+        "width": 48,
+        "height": 16.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "coolant_header.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_header:w",
+      "id": "coolant_header",
+      "face": "w",
+      "r": 1,
+      "label": "COOLANT HEADER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 4
+      },
+      "bounds": {
+        "x": 0,
+        "y": -4.1,
+        "width": 48,
+        "height": 16.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "coolant_header.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_header:n",
+      "id": "coolant_header",
+      "face": "n",
+      "r": 2,
+      "label": "COOLANT HEADER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -4.1,
+        "width": 48,
+        "height": 16.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "coolant_header.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "coolant_header:e",
+      "id": "coolant_header",
+      "face": "e",
+      "r": 3,
+      "label": "COOLANT HEADER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 4
+      },
+      "bounds": {
+        "x": 0,
+        "y": -4.1,
+        "width": 48,
+        "height": 16.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "coolant_header.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "freight_gate:s",
+      "id": "freight_gate",
+      "face": "s",
+      "r": 0,
+      "label": "FREIGHT GATE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -13.7,
+        "width": 38,
+        "height": 25.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "freight_gate.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "manifest_terminal:s",
+      "id": "manifest_terminal",
+      "face": "s",
+      "r": 0,
+      "label": "MANIFEST TERMINAL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": -6.1,
+        "width": 20,
+        "height": 18.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "manifest_terminal.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "manifest_terminal:w",
+      "id": "manifest_terminal",
+      "face": "w",
+      "r": 1,
+      "label": "MANIFEST TERMINAL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 2,
+        "y": -6.1,
+        "width": 20,
+        "height": 18.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "manifest_terminal.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "manifest_terminal:n",
+      "id": "manifest_terminal",
+      "face": "n",
+      "r": 2,
+      "label": "MANIFEST TERMINAL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": -6.1,
+        "width": 20,
+        "height": 18.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "manifest_terminal.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "manifest_terminal:e",
+      "id": "manifest_terminal",
+      "face": "e",
+      "r": 3,
+      "label": "MANIFEST TERMINAL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 2,
+        "y": -6.1,
+        "width": 20,
+        "height": 18.1
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "manifest_terminal.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "small_viewport:s",
+      "id": "small_viewport",
+      "face": "s",
+      "r": 0,
+      "label": "SMALL VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": 1.1,
+        "width": 24,
+        "height": 10.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "small_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "small_viewport:w",
+      "id": "small_viewport",
+      "face": "w",
+      "r": 1,
+      "label": "SMALL VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": 1.1,
+        "width": 24,
+        "height": 10.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "small_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "small_viewport:n",
+      "id": "small_viewport",
+      "face": "n",
+      "r": 2,
+      "label": "SMALL VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": 1.1,
+        "width": 24,
+        "height": 10.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "small_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "small_viewport:e",
+      "id": "small_viewport",
+      "face": "e",
+      "r": 3,
+      "label": "SMALL VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": 1.1,
+        "width": 24,
+        "height": 10.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "small_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cargo_loader:s",
+      "id": "cargo_loader",
+      "face": "s",
+      "r": 0,
+      "label": "CARGO LOADER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "bounds": {
+        "x": 2,
+        "y": -5.3,
+        "width": 32,
+        "height": 29.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cargo_loader.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "container_stack:s",
+      "id": "container_stack",
+      "face": "s",
+      "r": 0,
+      "label": "CONTAINER STACK",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "bounds": {
+        "x": -1,
+        "y": -3.6,
+        "width": 26,
+        "height": 27.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "container_stack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "netted_cases:s",
+      "id": "netted_cases",
+      "face": "s",
+      "r": 0,
+      "label": "NETTED CASES",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.8,
+        "width": 24,
+        "height": 18.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "netted_cases.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "lashing_cabinet:s",
+      "id": "lashing_cabinet",
+      "face": "s",
+      "r": 0,
+      "label": "LASHING CABINET",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -15.7,
+        "width": 12,
+        "height": 27.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "lashing_cabinet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "grav_jack:s",
+      "id": "grav_jack",
+      "face": "s",
+      "r": 0,
+      "label": "GRAV JACK",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0.5,
+        "y": -11.5,
+        "width": 11,
+        "height": 23.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "grav_jack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "scan_station:s",
+      "id": "scan_station",
+      "face": "s",
+      "r": 0,
+      "label": "SCAN STATION",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -10.5,
+        "width": 26,
+        "height": 22.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "scan_station.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "trunk_pallet:s",
+      "id": "trunk_pallet",
+      "face": "s",
+      "r": 0,
+      "label": "TRUNK PALLET",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -2.9,
+        "width": 26,
+        "height": 14.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "trunk_pallet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "case_pallet:s",
+      "id": "case_pallet",
+      "face": "s",
+      "r": 0,
+      "label": "CASE PALLET",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -0.1,
+        "width": 26,
+        "height": 12.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "case_pallet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "o2_scrubber:s",
+      "id": "o2_scrubber",
+      "face": "s",
+      "r": 0,
+      "label": "O2 SCRUBBER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -12.7,
+        "width": 24,
+        "height": 36.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "o2_scrubber.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "water_tanks:s",
+      "id": "water_tanks",
+      "face": "s",
+      "r": 0,
+      "label": "WATER TANKS",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -13.8,
+        "width": 24,
+        "height": 25.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "water_tanks.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "co2_rack:s",
+      "id": "co2_rack",
+      "face": "s",
+      "r": 0,
+      "label": "CO2 ADSORBER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.6,
+        "width": 24,
+        "height": 18.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "co2_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "filter_locker:s",
+      "id": "filter_locker",
+      "face": "s",
+      "r": 0,
+      "label": "FILTER LOCKER",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -12.5,
+        "width": 14,
+        "height": 24.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "filter_locker.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pressure_regulator:s",
+      "id": "pressure_regulator",
+      "face": "s",
+      "r": 0,
+      "label": "PRESSURE REGULATOR",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -9.7,
+        "width": 22,
+        "height": 21.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "pressure_regulator.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "vent_cassette:s",
+      "id": "vent_cassette",
+      "face": "s",
+      "r": 0,
+      "label": "VENT CASSETTE",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -3.2,
+        "width": 24,
+        "height": 15.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "vent_cassette.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "atmo_analyzer:s",
+      "id": "atmo_analyzer",
+      "face": "s",
+      "r": 0,
+      "label": "ATMOSPHERE ANALYZER",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1.5,
+        "y": -7.3,
+        "width": 15,
+        "height": 19.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "atmo_analyzer.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "o2_console:s",
+      "id": "o2_console",
+      "face": "s",
+      "r": 0,
+      "label": "O2 TREND CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -8.3,
+        "width": 26,
+        "height": 20.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "o2_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "supply_blower:s",
+      "id": "supply_blower",
+      "face": "s",
+      "r": 0,
+      "label": "SUPPLY BLOWER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -11.3,
+        "width": 24,
+        "height": 23.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "supply_blower.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "telemetry_console:s",
+      "id": "telemetry_console",
+      "face": "s",
+      "r": 0,
+      "label": "TELEMETRY CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -8.3,
+        "width": 28,
+        "height": 20.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "telemetry_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "return_blower:s",
+      "id": "return_blower",
+      "face": "s",
+      "r": 0,
+      "label": "RETURN BLOWER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -7.4,
+        "width": 24,
+        "height": 19.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "return_blower.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "airlock_hatch:s",
+      "id": "airlock_hatch",
+      "face": "s",
+      "r": 0,
+      "label": "AIRLOCK HATCH",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -23.6,
+        "width": 34,
+        "height": 35.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "airlock_hatch.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "o2_rack:s",
+      "id": "o2_rack",
+      "face": "s",
+      "r": 0,
+      "label": "O2 CYLINDER RACK",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -12.9,
+        "width": 24,
+        "height": 24.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "o2_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cycle_panel:s",
+      "id": "cycle_panel",
+      "face": "s",
+      "r": 0,
+      "label": "CYCLE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.5,
+        "width": 24,
+        "height": 18.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cycle_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cycle_panel:w",
+      "id": "cycle_panel",
+      "face": "w",
+      "r": 1,
+      "label": "CYCLE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.5,
+        "width": 24,
+        "height": 18.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "cycle_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cycle_panel:n",
+      "id": "cycle_panel",
+      "face": "n",
+      "r": 2,
+      "label": "CYCLE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.5,
+        "width": 24,
+        "height": 18.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "cycle_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cycle_panel:e",
+      "id": "cycle_panel",
+      "face": "e",
+      "r": 3,
+      "label": "CYCLE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.5,
+        "width": 24,
+        "height": 18.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "cycle_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "eva_suit_stand:s",
+      "id": "eva_suit_stand",
+      "face": "s",
+      "r": 0,
+      "label": "EVA SUIT STAND",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -17.6,
+        "width": 22,
+        "height": 29.6
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "eva_suit_stand.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "helmet_locker:s",
+      "id": "helmet_locker",
+      "face": "s",
+      "r": 0,
+      "label": "HELMET LOCKER",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -7.5,
+        "width": 16,
+        "height": 19.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "helmet_locker.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "tether_reel:s",
+      "id": "tether_reel",
+      "face": "s",
+      "r": 0,
+      "label": "TETHER REEL",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -5.5,
+        "width": 16,
+        "height": 17.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "tether_reel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "suit_bench:s",
+      "id": "suit_bench",
+      "face": "s",
+      "r": 0,
+      "label": "SUIT DIAG BENCH",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -8,
+        "width": 26,
+        "height": 20
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "suit_bench.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pressure_manifold:s",
+      "id": "pressure_manifold",
+      "face": "s",
+      "r": 0,
+      "label": "PRESSURE MANIFOLD",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -7.2,
+        "width": 24,
+        "height": 19.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "pressure_manifold.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "decon_arch:s",
+      "id": "decon_arch",
+      "face": "s",
+      "r": 0,
+      "label": "DECON ARCH",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 4,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -7.3,
+        "width": 48,
+        "height": 31.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "decon_arch.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cryo_pod:s",
+      "id": "cryo_pod",
+      "face": "s",
+      "r": 0,
+      "label": "CRYO POD",
+      "category": "lab",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -19.1,
+        "width": 16,
+        "height": 31.1
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cryo_pod.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "scanner_cart:s",
+      "id": "scanner_cart",
+      "face": "s",
+      "r": 0,
+      "label": "SCANNER CART",
+      "category": "lab",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -0.5,
+        "y": -13.2,
+        "width": 13,
+        "height": 25.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "scanner_cart.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "revival_gurney:s",
+      "id": "revival_gurney",
+      "face": "s",
+      "r": 0,
+      "label": "REVIVAL GURNEY",
+      "category": "lab",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": -2,
+        "y": 0.3,
+        "width": 16,
+        "height": 23.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "revival_gurney.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cryo_mainframe:s",
+      "id": "cryo_mainframe",
+      "face": "s",
+      "r": 0,
+      "label": "CRYO MAINFRAME",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -17.4,
+        "width": 34,
+        "height": 29.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cryo_mainframe.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cryo_manifold:s",
+      "id": "cryo_manifold",
+      "face": "s",
+      "r": 0,
+      "label": "CRYO MANIFOLD",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -4.5,
+        "width": 26,
+        "height": 16.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cryo_manifold.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "vitals_console:s",
+      "id": "vitals_console",
+      "face": "s",
+      "r": 0,
+      "label": "VITALS CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -7.8,
+        "width": 28,
+        "height": 19.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "vitals_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cryo_pod_frost:s",
+      "id": "cryo_pod_frost",
+      "face": "s",
+      "r": 0,
+      "label": "CRYO POD",
+      "category": "lab",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -19.5,
+        "width": 16,
+        "height": 31.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cryo_pod_frost.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "cryo_pod_clear:s",
+      "id": "cryo_pod_clear",
+      "face": "s",
+      "r": 0,
+      "label": "CRYO POD",
+      "category": "lab",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -2,
+        "y": -19.7,
+        "width": 16,
+        "height": 31.7
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "cryo_pod_clear.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "readout_pedestal:s",
+      "id": "readout_pedestal",
+      "face": "s",
+      "r": 0,
+      "label": "READOUT PEDESTAL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -10.9,
+        "width": 14,
+        "height": 22.9
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "readout_pedestal.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "nav_relay:s",
+      "id": "nav_relay",
+      "face": "s",
+      "r": 0,
+      "label": "NAV RELAY",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -1,
+        "width": 26,
+        "height": 13
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "nav_relay.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "nav_relay:w",
+      "id": "nav_relay",
+      "face": "w",
+      "r": 1,
+      "label": "NAV RELAY",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": -1,
+        "y": -1,
+        "width": 26,
+        "height": 13
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "nav_relay.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "nav_relay:n",
+      "id": "nav_relay",
+      "face": "n",
+      "r": 2,
+      "label": "NAV RELAY",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -1,
+        "width": 26,
+        "height": 13
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "nav_relay.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "nav_relay:e",
+      "id": "nav_relay",
+      "face": "e",
+      "r": 3,
+      "label": "NAV RELAY",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": -1,
+        "y": -1,
+        "width": 26,
+        "height": 13
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "nav_relay.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "pilot_station:s",
+      "id": "pilot_station",
+      "face": "s",
+      "r": 0,
+      "label": "PILOT STATION",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -4.4,
+        "width": 24,
+        "height": 28.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "pilot_station.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "inertial_gyro:s",
+      "id": "inertial_gyro",
+      "face": "s",
+      "r": 0,
+      "label": "INERTIAL GYRO",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -12.2,
+        "width": 22,
+        "height": 24.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "inertial_gyro.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "flight_recorder:s",
+      "id": "flight_recorder",
+      "face": "s",
+      "r": 0,
+      "label": "FLIGHT RECORDER",
+      "category": "storage",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 2,
+        "y": -9.5,
+        "width": 20,
+        "height": 21.5
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "flight_recorder.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "antenna_amp:s",
+      "id": "antenna_amp",
+      "face": "s",
+      "r": 0,
+      "label": "ANTENNA AMPLIFIER",
+      "category": "decor",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.2,
+        "width": 24,
+        "height": 18.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "antenna_amp.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "helm_viewport:s",
+      "id": "helm_viewport",
+      "face": "s",
+      "r": 0,
+      "label": "FORWARD VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 8,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0.1,
+        "width": 96,
+        "height": 11.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "helm_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "helm_viewport:w",
+      "id": "helm_viewport",
+      "face": "w",
+      "r": 1,
+      "label": "FORWARD VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 8
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0.1,
+        "width": 96,
+        "height": 11.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "helm_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "helm_viewport:n",
+      "id": "helm_viewport",
+      "face": "n",
+      "r": 2,
+      "label": "FORWARD VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 8,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0.1,
+        "width": 96,
+        "height": 11.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "helm_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "helm_viewport:e",
+      "id": "helm_viewport",
+      "face": "e",
+      "r": 3,
+      "label": "FORWARD VIEWPORT",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 8
+      },
+      "bounds": {
+        "x": 0,
+        "y": 0.1,
+        "width": 96,
+        "height": 11.9
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "helm_viewport.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "holo_table:s",
+      "id": "holo_table",
+      "face": "s",
+      "r": 0,
+      "label": "HOLO NAV TABLE",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -6.3,
+        "width": 36,
+        "height": 30.3
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "holo_table.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "helm_console:s",
+      "id": "helm_console",
+      "face": "s",
+      "r": 0,
+      "label": "HELM CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -17.4,
+        "width": 34,
+        "height": 29.4
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "helm_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "copilot_console:s",
+      "id": "copilot_console",
+      "face": "s",
+      "r": 0,
+      "label": "CO-PILOT CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -17.2,
+        "width": 34,
+        "height": 29.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "copilot_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "radar_cabinet:s",
+      "id": "radar_cabinet",
+      "face": "s",
+      "r": 0,
+      "label": "RADAR CABINET",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -16,
+        "width": 14,
+        "height": 28
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "radar_cabinet.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "transceiver_rack:s",
+      "id": "transceiver_rack",
+      "face": "s",
+      "r": 0,
+      "label": "TRANSCEIVER RACK",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "bounds": {
+        "x": -1,
+        "y": -13.8,
+        "width": 14,
+        "height": 25.8
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "transceiver_rack.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "engineer_console:s",
+      "id": "engineer_console",
+      "face": "s",
+      "r": 0,
+      "label": "ENGINEER CONSOLE",
+      "category": "workstation",
+      "tier": "functional",
+      "footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "bounds": {
+        "x": 1,
+        "y": -11.2,
+        "width": 34,
+        "height": 23.2
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "engineer_console.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "attitude_panel:s",
+      "id": "attitude_panel",
+      "face": "s",
+      "r": 0,
+      "label": "ATTITUDE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": "attitude_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "attitude_panel:w",
+      "id": "attitude_panel",
+      "face": "w",
+      "r": 1,
+      "label": "ATTITUDE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "attitude_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "attitude_panel:n",
+      "id": "attitude_panel",
+      "face": "n",
+      "r": 2,
+      "label": "ATTITUDE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "attitude_panel.png",
+      "surface": false,
+      "animated": false
+    },
+    {
+      "key": "attitude_panel:e",
+      "id": "attitude_panel",
+      "face": "e",
+      "r": 3,
+      "label": "ATTITUDE PANEL",
+      "category": "screens",
+      "tier": "cosmetic",
+      "footprint": {
+        "w": 1,
+        "h": 2
+      },
+      "bounds": {
+        "x": 0,
+        "y": -2.5,
+        "width": 24,
+        "height": 14.5
+      },
+      "placement": "decal",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": true,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": true,
+      "image": "attitude_panel.png",
       "surface": false,
       "animated": false
     }

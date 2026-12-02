@@ -1038,7 +1038,7 @@
      Rooms do not move or resize: the refusal says to remove one and build it again where it should be. */
   const EDIT_KEYS = ['remove', 'refurnish', 'clear', 'add', 'seat', 'move', 'staff', 'refit', 'rearrange', 'retheme'];
   const EDIT_HOW = 'An edit is one of: { remove: a room or [rooms] }, { remove: { room, pieces } }, { remove: { line } }, { refurnish: { room, style, name } }, { clear: a room }, { add: { room, pieces } }, { seat: { agent, room } }, { move: { room, beside, side } }, { staff: { line, steps } }, { retheme: a palette }. Rooms do not resize: remove one and build it again the size it should be.';
-  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk)$/, KEEP_T = /^(airlock)$/;
+  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk|reactor_console|o2_console|telemetry_console|vitals_console|engineer_console|helm_console|copilot_console)$/, KEEP_T = /^(airlock)$/;
   // the zones a room or hallway opens onto
   function zoneNeighbours(st, id) {
     const g = st.projectGeometry(), ox = g.origin.tx, oy = g.origin.ty, out = new Set();
@@ -3284,8 +3284,10 @@
       const existing = st.props().filter(p => st.roomAt(p.x, p.y) === roomId);
       const made = SD.compose({ R, S, doors, occ, belts, reserve, add, blocks, placed, existing, twinOf, recipe: opts && opts.accent ? Object.assign({}, recipe, { accent: opts.accent }) : recipe, seed: SD.hash(rm.name) });
       // (the same piece in both corners of a wall, mirrored: a plant front left and a terrarium front right read as chance, 2026-11-28)
-      (rec.corners || []).forEach((_, i) => {
-        const t = rec.corners[i & 2] || _, s = S.spec(t), c = [[R.x1, R.y1, 1, 1], [R.x2, R.y1, -1, 1], [R.x1, R.y2, 1, -1], [R.x2, R.y2, -1, -1]][i]; if (!s || !c) return;
+      // (a variant painted without them names its own: the space rooms stand no potted plant or crate in a corner, 2026-12-02)
+      const cornerList = recipe.corners || rec.corners || [];
+      cornerList.forEach((_, i) => {
+        const t = cornerList[i & 2] || _, s = S.spec(t), c = [[R.x1, R.y1, 1, 1], [R.x2, R.y1, -1, 1], [R.x1, R.y2, 1, -1], [R.x2, R.y2, -1, -1]][i]; if (!s || !c) return;
         add(t, c[2] > 0 ? c[0] : c[0] - s.w + 1, c[3] > 0 ? c[1] : c[1] - s.h + 1, 0);
       });
       pruneUnreachable(st, placed);
