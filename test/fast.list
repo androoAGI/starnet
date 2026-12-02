@@ -1378,6 +1378,7 @@ test/control-floor-theming.test.js
 test/crew-rail-fit.test.js
 test/agent-threads-rail.test.js
 test/delegated-threads.test.js
+test/delegated-portraits.test.js
 test/overseer-batch.test.js
 test/needs-you.test.js
 test/needs-you-rail-fit.test.js
