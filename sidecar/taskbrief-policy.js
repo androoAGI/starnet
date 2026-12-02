@@ -206,6 +206,19 @@ function looksOnly(brief, tool, call) {
   try { return ReadOnlyShell.readOnlyCall(call && call.args) === true; } catch (_) { return false; /* fail closed: held */ }
 }
 
+/* A CLEAR TASK STARTS WITHOUT A SETTLE (model-quality audit 2026-11-30; STARNET_BRIEF_IMPLICIT_PROCEED, off by default).
+   Measured live on the Claude sign-in: a model that went straight to its first write had it held, settled the brief, and
+   made the write again, a whole extra full-context request on every task, for a brief nobody had a question about. This
+   is the one rule for "the request itself is the brief": the brief is open ('ready'), no question was ever asked on it,
+   and the request has words to settle on. The host asks it only for a call canMutate holds, only with the switch on, and
+   never for a call whose batch also asks (brief_ask), so a model that chose to ask still pauses before any write. A brief
+   that was asked a question, or answered, or closed, is never settled for the model. */
+function clearToStart(brief) {
+  if (!brief || brief.status !== 'ready') return false;
+  if (Array.isArray(brief.questions) && brief.questions.length) return false;
+  return clean(brief.currentInput || brief.originalDirective, 500).length >= 4;
+}
+
 /* THE SETTLE RUNS FIRST (cost audit W1.2, 2026-11-08). canMutate reads the brief at the moment each call runs, and a
    sequential batch ran in the order the model happened to list it. So [fs_write, brief_proceed] in ONE response held the
    write, settled the brief, and cost the run a whole extra full-context request to make the same write again, while
@@ -226,4 +239,4 @@ function settleFirst(calls, nameOf) {
   return first.every((c, i) => calls[i] === c) ? calls : first.concat(rest);
 }
 
-module.exports = { DIMENSIONS, routeReply, validateQuestion, validateQuestions, askCallsOf, validateProceed, canMutate, looksOnly, settleFirst, clean, matchOption, tasteFiller, trimAssumptions, maxOptionsFor: TaskIntent.maxOptionsFor };
+module.exports = { DIMENSIONS, routeReply, validateQuestion, validateQuestions, askCallsOf, validateProceed, canMutate, looksOnly, clearToStart, settleFirst, clean, matchOption, tasteFiller, trimAssumptions, maxOptionsFor: TaskIntent.maxOptionsFor };

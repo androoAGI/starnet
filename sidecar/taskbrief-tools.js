@@ -244,4 +244,17 @@ function registerTaskBriefTools(registry, store, state, deps) {
   return ['brief.ask', 'brief.proceed', 'brief.update'];
 }
 
-module.exports = { registerTaskBriefTools, noteHeldCall };
+/* implicitProceed(store, state, now) — settle a clear brief on the request's own words (Policy.clearToStart; the host
+   calls it only with STARNET_BRIEF_IMPLICIT_PROCEED on, see index.js briefSettleFor). The objective is the request; the
+   settle has no assumptions to show, so no read card is drawn for it (taskbrief.settled stays the model's brief_proceed).
+   Resolves the saved brief, or null when the brief is not clear or the store refuses. */
+async function implicitProceed(store, state, now) {
+  const b = state && state.brief;
+  if (!Policy.clearToStart(b)) return null;
+  const saved = await store.proceed(b.id, { objective: b.currentInput || b.originalDirective, assumptions: [] }, now);
+  if (!saved) return null;
+  state.brief = saved;
+  return saved;
+}
+
+module.exports = { registerTaskBriefTools, noteHeldCall, implicitProceed };
