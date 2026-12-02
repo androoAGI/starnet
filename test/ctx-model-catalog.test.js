@@ -52,7 +52,7 @@ const region =
   stateRegion +
   fnRegion('priceOf', '  function priceOf(id) {') +
   fnRegion('contextLimitOf', '  function contextLimitOf(id) {') +
-  fnRegion('listModels', '  async function listModels(provider) {');
+  fnRegion('listModels', '  async function listModels(provider, opts) {');
 
 /* ---------- run it for real, with the ambient browser bits stubbed ---------- */
 

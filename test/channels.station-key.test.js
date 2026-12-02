@@ -770,12 +770,12 @@ function station(opts) {
     // runOnceCore also READS the mark twice for the in-flight watch (credential-store lane S3): a key its caller sent in this
     // request, the primary's or a fallback's, is the caller's own and never stopped mid-run.
     const SRC = require('./helpers/source.js').readSidecarSource();
-    const F4_FNS = ['handleRun', 'runOnceCore', 'applyVoiceTurnRoute', 'voiceCatalogEntry', 'listModelsForProvider', 'verifyProviderPair', 'turnWindowLimitOf'];
-    // All seven owners are multiline top-level functions. This extractor avoids the
+    const F4_FNS = ['handleRun', 'runOnceCore', 'applyVoiceTurnRoute', 'voiceCatalogEntry', 'listModelsForProvider', 'verifyProviderPair', 'turnWindowLimitOf', 'handleProviderModels'];
+    // All eight owners are multiline top-level functions. This extractor avoids the
     // documented regex-literal overrun in runOnceCore's generic brace scanner.
     const censusBody = sidecarTopLevelFunction;
     const tokens = text => (text.match(/keyInRequest/g) || []).length;
-    A.eq([tokens(SRC)].concat(F4_FNS.map(f => tokens(censusBody(f)))), [23, 2, 6, 10, 3, 1, 0, 1],
+    A.eq([tokens(SRC)].concat(F4_FNS.map(f => tokens(censusBody(f)))), [24, 2, 6, 10, 3, 1, 0, 1, 1],
       'keyInRequest lives in exactly these callers, across every sidecar file (handleRun sets it; the others carry/read it, including the cached-only window endpoint lookup)');
     // ...and only these pass providerRuntimeBaseUrl its 5th argument (inRequest). A literal `false` there says the opposite
     // (no key came in a request: routineDriveFor reads where a routine's model resolves now, final review #2), so it is not one.
@@ -790,7 +790,8 @@ function station(opts) {
       }
       return n;
     };
-    A.eq([fifthArgCalls(SRC)].concat(F4_FNS.map(f => fifthArgCalls(censusBody(f)))), [8, 1, 2, 2, 0, 1, 1, 1],
+    // handleProviderModels (GH #208) calls no resolver itself: it hands its mark to listModelsForProvider, which does (0)
+    A.eq([fifthArgCalls(SRC)].concat(F4_FNS.map(f => fifthArgCalls(censusBody(f)))), [8, 1, 2, 2, 0, 1, 1, 1, 0],
       'only these callers tell the resolver a key came in this request: handleRun; runOnceCore; voice; catalogs; shared verifier; cached-only turn window');
     // each one's provenance is the request's own: the body key (handleRun, probe, validate), else the mark handleRun set
     const voice = sidecarTopLevelFunction('applyVoiceTurnRoute');
@@ -808,6 +809,10 @@ function station(opts) {
       && /providerCheckRoute\(req, res, false\)/.test(sidecarFunctionSource('handleProviderProbe'))
       && /providerCheckRoute\(req, res, true\)/.test(sidecarFunctionSource('handleProviderValidate')),
       'the shared probe/validate verifier marks only the cleaned key its own request carried');
+    // GH #208: the setup screen's keyed catalog list (POST /api/models/<id>) marks only the cleaned key its own body carried
+    A.ok(/key = cleanProviderKey\(body\.key\);/.test(sidecarFunctionSource('handleProviderModels'))
+      && /listModelsForProvider\(id, \{ baseUrl, key, keyInRequest: !!key \}\)/.test(sidecarFunctionSource('handleProviderModels')),
+      'the keyed catalog list marks only the cleaned key its own body carried');
     A.eq((SRC.match(/keyInRequest: true/g) || []).length, 1, 'only the worker hand-off writes a literal true mark (handleRun and probe derive theirs from the body key)');
     A.ok(/ provider: runProvider, baseUrl, keyInRequest: !!\(bodyCredential && String\(\(body && body\.key\) \|\| ''\)\.trim\(\)\), reasoningEffort,/.test(run), 'handleRun hands runOnce keyInRequest only for a key in its body');
     A.ok(/const baseUrl = providerRuntimeBaseUrl\(providerId, callerCredential \? \(o\.baseUrl \|\| o\.base_url \|\| ''\) : '', runKey, callerCredential \? key : '', callerCredential && o\.keyInRequest === true\);/.test(sidecarTopLevelFunction('runOnceCore')),

@@ -333,7 +333,7 @@ module.exports = (async () => {
     const stateEnd = ['  /* CONTEXT OCCUPANCY IS PER CONVERSATION', '  // Per-agent context-window occupancy'].map(a => source.indexOf(a)).find(i => i >= 0);
     A.ok(stateStart >= 0 && stateEnd > stateStart, 'the harness catalog state region can be isolated');
     const region = fnRegion('normalizeProviderId', '  function normalizeProviderId(provider) {') + source.slice(stateStart, stateEnd) +
-      fnRegion('listModels', '  async function listModels(provider) {');
+      fnRegion('listModels', '  async function listModels(provider, opts) {');
     let direct = false;
     const sandbox = {
       SK: { providers: { registry: require('../sidecar/providers/registry.js') } },
