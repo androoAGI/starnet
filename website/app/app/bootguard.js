@@ -40,9 +40,13 @@
         and kept the choice, on a boot where a station script threw while loading or showed no load event (boot check
         DEGRADED). Such a boot now gets the banner every time, whatever was chosen before; it says how many of the page's
         scripts are confirmed to have loaded, and CONTINUE ANYWAY carries on for that launch only: nothing is kept.
+     7. STARTUP IS WATCHED (gh#203, section 4). app.js names each step of its startup (step) and hands the startup here
+        (watchStartup): one that throws, or a step that outlives every wait startup allows, gets the startup card (the
+        banner's chrome, COPY DIAGNOSTICS + RELOAD) naming the step or the error's type, file and line, and the desktop
+        shell logs how startup ended (starnet_start_report → one "page-start:" line in startup.log).
 
-   Exposes `window.BootGuard`: state(), verdict(), summaryLine(), report(), check(), render(). Node-requirable for
-   tests. */
+   Exposes `window.BootGuard`: state(), verdict(), summaryLine(), report(), check(), render(), step(), watchStartup(),
+   startup(). Node-requirable for tests. */
 'use strict';
 (function (root, factory) {
   const api = factory(root);
@@ -390,6 +394,7 @@
     if (state.retry.attempts) L.push('shared retry:   ' + state.retry.attempts + ' attempt(s) for ' + state.retry.src + (state.retry.recovered ? ' — recovered (reloaded ' + state.retry.reloads + '×)' : state.retry.exhausted ? ' — script load retries exhausted' : ' — in progress'));
     const below = floorMissing();
     if (below.length) L.push('web engine:     TOO OLD — no ' + below.join(', ') + ' (needs Safari ' + FLOOR.safari + '+ WebKit on macOS)');
+    if (start.armed) L.push('startup:        ' + startupLine());
     L.push('page errors:    ' + summaryLine());
     state.errors.forEach(x => L.push('  error:        ' + x));
     state.rejected.forEach(x => L.push('  rejection:    ' + x));
@@ -465,6 +470,7 @@
     const doc = root.document;
     if (!doc || !doc.body || state.fired) return null;
     state.fired = true;
+    dropCard();   // a module that did not load is the cause: the startup card (section 4) never stands beside this banner
     const why = [];
     state.missing.forEach(m => why.push(m.name + ' — ' + m.file));
     state.scripts.forEach(s => { if (!state.missing.some(m => m.file === s)) why.push('script did not load — ' + s); });
@@ -540,6 +546,7 @@
   function sendReport() {
     if (state.reported) return;
     state.reported = true;
+    refreshCard();   // the boot check has run: a startup card drawn before it shows its verdict now (section 4)
     try {
       const t = root.__TAURI__, core = t && t.core;
       if (!core || typeof core.invoke !== 'function') return;
@@ -584,12 +591,189 @@
     else verify();
   }
 
+  /* ---- 4. STARTUP IS WATCHED (gh#203) ----
+     Every module can load and the station can still never start. app.js's init() runs a chain of awaited steps (the provider
+     connections, the saved station, the provider's readiness) and was called bare: a step that threw, or waited on something
+     that never answered, left the boot screen on "establishing local uplink" for good. Nothing said so on screen (a rejection
+     is counted, never shown) and startup.log held only the page-boot line, which says whether every module loaded, not
+     whether the station started.
+     app.js now names each step as it begins (step) and hands its startup here (watchStartup):
+       · a startup that throws shows the startup card at once: the step it was on, the error's type name and the station file
+         and line it came from;
+       · a step still running after STALL_MS, longer than every wait startup allows (the save pull 2.5 s, its adopt 15 s, the
+         readiness wait 20 s), shows the card naming that step, and takes it away again if the step finishes after all;
+       · the desktop shell hears how startup ended, at most START_REPORTS times a page load (starnet_start_report, one
+         "page-start:" line each in startup.log, src-tauri/src/start_report.rs): passed (the screen it reached, how long),
+         stuck or failed, with the step's id, the error's type name, station path and line. Never a message: they carry data.
+     The card is the fatal banner's (same chrome, COPY DIAGNOSTICS + RELOAD) and never stands beside it: a module that did not
+     load is the cause the fatal banner already names. */
+  const STALL_MS = 45000;
+  const START_REPORTS = 6;
+  const STEP_ID = /^[a-z][a-z0-9-]{0,23}$/;
+  // stuckSince: the `since` of the step that ran past STALL_MS (STUCK is a fact of that step, whether or not a card shows)
+  const start = { armed: false, settled: false, began: 0, settledAt: 0, step: '', text: '', since: 0, stalls: 0, stuckSince: 0,
+    timer: 0, card: null, cardKind: '', cardPre: null, failure: null, screen: '', sent: 0 };
+  function secondsOf(ms) { return (Math.max(0, ms) / 1000).toFixed(1) + ' s'; }
+  function step(id, text) {
+    if (start.settled) return;
+    start.step = STEP_ID.test(String(id || '')) ? String(id) : 'step';
+    start.text = String(text || '').slice(0, 160);
+    start.since = Date.now();
+    if (!start.began) start.began = start.since;
+    if (start.cardKind === 'stuck') dropCard();   // the step that was stuck has moved on
+    armStall();
+  }
+  function armStall() {
+    if (!start.armed || start.settled || typeof root.setTimeout !== 'function') return;
+    try { if (start.timer) root.clearTimeout(start.timer); } catch (_) {}
+    const at = start.since, id = start.step;
+    start.timer = root.setTimeout(function () {
+      start.timer = 0;
+      if (start.settled || start.step !== id || start.since !== at) return;
+      start.stalls++;
+      start.stuckSince = at;
+      showCard('stuck');
+      sendStart({ outcome: 'stuck', step: id, ms: Date.now() - at });
+    }, STALL_MS);
+  }
+  // the error's type name ('TypeError' …), or 'Error' for anything else thrown — a bare identifier, never its message
+  function thrownKind(err) {
+    try { const n = err && typeof err.name === 'string' ? err.name : ''; return /^[A-Z][A-Za-z]{0,40}Error$/.test(n) ? n : 'Error'; } catch (_) { return 'Error'; }
+  }
+  // the first station file and line in the error's stack (V8 "at f (…/app/app.js:12:3)", WebKit "f@…/app/app.js:12:3")
+  function thrownAt(err) {
+    try {
+      const lines = String((err && err.stack) || '').split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        // the station path starts the frame's path (after its host, "(", "@" or a space): never the tail of another folder
+        const m = /(?:^|[\/(@\s])((?:app|js|shared)\/[A-Za-z0-9_.\/-]{1,150}\.js):(\d{1,8})(?::\d+)?\)?$/.exec(lines[i].trim());
+        if (m && !/(^|\/)\.\.?(\/|$)|\/\//.test(m[1])) return { file: m[1], line: parseInt(m[2], 10) || 0 };
+      }
+    } catch (_) {}
+    return null;
+  }
+  function activeScreen() {
+    try {
+      const doc = root.document, el = doc && typeof doc.querySelector === 'function' ? doc.querySelector('.screen.active') : null;
+      const id = String((el && el.id) || '');
+      return /^screen-[a-z0-9-]{1,40}$/.test(id) ? id : '';
+    } catch (_) { return ''; }
+  }
+  function failureText() {
+    const f = start.failure;
+    if (!f) return 'an error';
+    return f.kind + (f.at ? ' at ' + f.at.file + (f.at.line ? ':' + f.at.line : '') : '');
+  }
+  function startupLine() {
+    const label = '"' + start.step + '"' + (start.text ? ' (' + start.text + ')' : '');
+    if (start.failure) return 'FAILED — ' + failureText() + ' during step ' + label;
+    if (start.settled) return 'reached ' + (start.screen || 'its first screen') + ' after ' + secondsOf((start.settledAt || Date.now()) - start.began) + (start.stalls ? ' (' + start.stalls + ' step' + (start.stalls === 1 ? ' was' : 's were') + ' stuck first)' : '');
+    const on = Date.now() - start.since;
+    return (start.stuckSince && start.stuckSince === start.since ? 'STUCK' : 'running') + ' — step ' + label + ' for ' + secondsOf(on);
+  }
+  function sendStart(r) {
+    if (start.sent >= START_REPORTS) return;
+    start.sent++;
+    try {
+      const t = root.__TAURI__, core = t && t.core;
+      if (!core || typeof core.invoke !== 'function') return;
+      const p = core.invoke('starnet_start_report', { report: r });
+      if (p && typeof p.then === 'function') p.then(null, function () {});
+    } catch (_) {}
+  }
+  function dropCard() {
+    const c = start.card;
+    start.card = null; start.cardKind = ''; start.cardPre = null;
+    try { if (c && c.parentNode && c.parentNode.removeChild) c.parentNode.removeChild(c); else if (c && c.remove) c.remove(); } catch (_) {}
+  }
+  // the card's diagnostics are the report as it stood when the card was drawn; a startup can fail before the boot check
+  // runs (DOMContentLoaded), so they are drawn again once it has, and never keep saying "not run yet" after it ran
+  function refreshCard() {
+    try { if (start.cardPre) start.cardPre.textContent = report(); } catch (_) {}
+  }
+  function showCard(kind) {
+    const doc = root.document;
+    if (!doc || !doc.body || state.fired) return null;
+    dropCard();
+    const wrap = doc.createElement('div');
+    wrap.id = 'bootguard-startup'; wrap.className = 'bgf'; wrap.setAttribute('role', 'alert');
+    wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:900;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.88);font-family:VT323,monospace;';
+    const card = doc.createElement('div'); card.className = 'bgf-card';
+    const head = doc.createElement('div'); head.className = 'bgf-head';
+    const lead = doc.createElement('div'); lead.className = 'bgf-lead';
+    const what = start.text || ('step "' + start.step + '"');
+    if (kind === 'failed') {
+      head.textContent = '▮ STATION FAILED TO START';
+      lead.textContent = 'the app window loaded, but starting the station stopped at an error while ' + what + ': ' + failureText() + '. ' +
+        'your saved station has not been changed by this screen.';
+    } else {
+      head.textContent = '▮ STATION STARTUP IS STUCK';
+      lead.textContent = 'the app window loaded, but one step of starting the station has not finished after ' + Math.round(STALL_MS / 1000) + ' s: ' + what + '. ' +
+        'starting the station normally takes seconds. your saved station has not been changed by this screen, and this card goes away on its own if the step finishes.';
+    }
+    const pre = doc.createElement('pre'); pre.className = 'bgf-pre'; pre.textContent = report();
+    const acts = doc.createElement('div'); acts.className = 'bgf-actions';
+    const copyBtn = doc.createElement('button'); copyBtn.type = 'button'; copyBtn.className = 'btn bgf-copy'; copyBtn.textContent = '⧉ COPY DIAGNOSTICS';
+    copyBtn.onclick = () => {
+      copyBtn.disabled = true; copyBtn.textContent = '⧉ COPYING…';
+      const mine = report();
+      let extra = Promise.resolve('');
+      try { if (typeof Diag !== 'undefined' && Diag && Diag.fetchText) extra = Promise.resolve(Diag.fetchText()).catch(() => ''); } catch (_) {}
+      extra.then(t => copyText(mine + (t ? '\n\n' + t : ''))).then(ok => {
+        copyBtn.disabled = false;
+        copyBtn.textContent = ok ? '✓ DIAGNOSTICS COPIED' : '⧉ COPY FAILED — SELECT THE TEXT ABOVE';
+      }, () => { copyBtn.disabled = false; copyBtn.textContent = '⧉ COPY FAILED — SELECT THE TEXT ABOVE'; });
+    };
+    const reloadBtn = doc.createElement('button'); reloadBtn.type = 'button'; reloadBtn.className = 'btn-xl bgf-reload'; reloadBtn.textContent = '⟳ RELOAD';
+    reloadBtn.onclick = () => { try { root.location.reload(); } catch (_) {} };
+    acts.appendChild(copyBtn); acts.appendChild(reloadBtn);
+    card.appendChild(head); card.appendChild(lead); card.appendChild(pre); card.appendChild(acts);
+    wrap.appendChild(card);
+    doc.body.appendChild(wrap);
+    start.card = wrap; start.cardKind = kind; start.cardPre = pre;
+    return wrap;
+  }
+  function settle(err) {
+    if (start.settled) return;
+    start.settled = true;
+    start.settledAt = Date.now();
+    try { if (start.timer) root.clearTimeout(start.timer); } catch (_) {}
+    start.timer = 0;
+    const ms = start.settledAt - start.began;
+    if (err !== null) {
+      start.failure = { kind: thrownKind(err), at: thrownAt(err) };
+      showCard('failed');
+      const at = start.failure.at;
+      sendStart(Object.assign({ outcome: 'failed', step: start.step, ms, kind: start.failure.kind }, at ? { file: at.file, line: at.line } : {}));
+      return;
+    }
+    if (start.cardKind === 'stuck') dropCard();
+    start.screen = activeScreen();
+    sendStart(Object.assign({ outcome: 'passed', step: start.step, ms, stalls: start.stalls }, start.screen ? { screen: start.screen } : {}));
+  }
+  // app.js hands its startup here once (a second call changes nothing): settles passed, or failed with what was thrown
+  function watchStartup(p) {
+    if (start.armed || !p || typeof p.then !== 'function') return false;
+    start.armed = true;
+    if (!start.began) start.began = Date.now();
+    if (!start.since) { start.since = start.began; start.step = 'start'; }
+    armStall();
+    p.then(function () { settle(null); }, function (e) { settle(e === null || e === undefined ? new Error('startup failed') : e); });
+    return true;
+  }
+  function startupState() {
+    return { armed: start.armed, settled: start.settled, step: start.step, stalls: start.stalls, card: start.cardKind,
+      failure: start.failure ? { kind: start.failure.kind, at: start.failure.at ? Object.assign({}, start.failure.at) : null } : null,
+      screen: start.screen, reports: start.sent };
+  }
+
   const installed = install();
   arm();
 
   return {
     state: () => state,
     installed, verdict, summaryLine, report, check, render, verify,
+    step, watchStartup, startup: startupState, STALL_MS,
     PROBES: PROBES.map(p => ({ name: p[0], file: p[1] })),
     FLOOR, FLOOR_PROBES: FLOOR_PROBES.map(p => p[0]),
     _internals: { belowFloor, floorMissing, account, onError, onLoad, onRejection, shortPath, isStationScript, isSharedScript, reasonText, errorKind, PROBES, RETRY_WAITS, RELOAD_MAX, SENT_NOT_RUN, CONTINUE_KEY }

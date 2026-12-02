@@ -246,12 +246,23 @@
     try { return await withDeadline(opts, async signal => {
       const res = await fetchImpl(opts.registrationEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal });
       if (!res || res.status < 200 || res.status >= 300) {
-        let d = '';
+        let d = '', text = '';
+        try { text = String(await res.text()); } catch (e) { if (failNote) failNote('connector.oauth.dcr-body', e); }   // no body: the status alone is said
         try {
-          const j = JSON.parse(await res.text());
+          const j = JSON.parse(text);
           if (j && typeof j.error === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(j.error)) d = j.error;
         } catch (_) {}
-        throw new Error('client registration HTTP ' + (res && res.status) + (d ? ' — ' + d : ''));
+        // A vendor that answers registration with a WEB PAGE (a bot check / WAF interstitial: Fiverr, 11-30)
+        // refused the app, not the user. Say whose host refused, never the page itself (it is untrusted HTML).
+        let ctype = '';
+        try { ctype = String((res && res.headers && res.headers.get && res.headers.get('content-type')) || ''); } catch (e) { if (failNote) failNote('connector.oauth.dcr-ctype', e); }
+        const webPage = /\btext\/html\b|\bapplication\/xhtml/i.test(ctype) || /^\s*</.test(text);
+        const err = webPage
+          ? new Error(registrationHost(opts.registrationEndpoint) + ' refused app registration (HTTP ' + (res && res.status) + '; it returned a web page, likely a bot check).')
+          : new Error('client registration HTTP ' + (res && res.status) + (d ? ' — ' + d : ''));
+        err.code = 'dcr_refused';   // stable for the UI; the message stays the only words a user reads
+        err.sanitized = webPage;    // already a whole sentence: the outer catch must not prefix it
+        throw err;
       }
       let j; try { j = await res.json(); } catch (e) { throw new Error('client registration returned non-JSON'); }
       if (!j.client_id) throw new Error('client registration response had no client_id');
@@ -261,7 +272,15 @@
       if (responseMethod !== 'none' && !clientSecret) throw new Error('client registration response had no client_secret for ' + responseMethod);
       return { clientId: String(j.client_id), clientSecret, tokenEndpointAuthMethod: responseMethod, raw: j };
     }, 'client registration'); }
-    catch (e) { throw new Error('client registration failed: ' + ((e && e.message) || e)); }
+    catch (e) {
+      const wrapped = new Error(e && e.sanitized ? e.message : 'client registration failed: ' + ((e && e.message) || e));
+      if (e && e.code === 'dcr_refused') wrapped.code = 'dcr_refused';
+      throw wrapped;
+    }
+  }
+  // the registration endpoint's host only (no path, query or credentials) for a user-facing refusal line
+  function registrationHost(raw) {
+    try { return new URL(String(raw)).hostname || 'the service'; } catch (_) { return 'the service'; }
   }
 
   function buildAuthorizeUrl(o) {

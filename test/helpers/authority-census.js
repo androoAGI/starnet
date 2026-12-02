@@ -10,8 +10,10 @@
    - runOnceMatrix(root, scenario): executes <root>'s OWN runOnceCore assembly source — sliced out of sidecar/index.js
      between fixed anchors and run in a vm with the scenario's host facts — and returns what it granted, advertised,
      deferred and withheld. Run against the base tree (748b0462595) it produced the history capture,
-     test/fixtures/authority-matrix.748b0462595.json. Run against the v0.14.2 merge-back it produced the snapshot,
-     test/fixtures/authority-matrix.json, and against this tree it measures the runOnce that now calls
+     test/fixtures/authority-matrix.748b0462595.json. Run against the v0.14.2 merge-back it produced the prior capture,
+     test/fixtures/authority-matrix.9d5481215d8.json; run against the #197 tip (work.decide) it produced PRIOR2,
+     test/fixtures/authority-matrix.0b455c058.json; run against the 0.15.5 intake merge (the routine station reader,
+     GH #204) it produced the snapshot, test/fixtures/authority-matrix.json; and against this tree it measures the runOnce that now calls
      capability/project-tools.js. In the history only the lists and the room are base-executed: cellsFromRunOnce explains
      them per tool with THIS lane's rowsOf (the base has no row classifier), so its rows are lane-derived over
      base-executed inputs (authority-census.test.js says what pins them, and how the history holds the snapshot).

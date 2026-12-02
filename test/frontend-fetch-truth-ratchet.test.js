@@ -46,9 +46,10 @@ const FAMILIES = {
     everywhere: true,
     fix: 'a refused read is unknown with its reason (Harness.api.why), never a synthesized {ok:false}/{}/[]',
     baseline: {
-      // the provider status reads (codex / grok·kimi status, /api/providers): provider-readiness-truth replaces them with
-      // its cached readiness row, so they stay as audited rows here and the count can only fall
-      'app/stationui.js': 3
+      // the provider status read (/api/providers): provider-readiness-truth replaces it with its cached readiness row, so it
+      // stays an audited row here and the count can only fall. The codex / grok·kimi sign-in status reads reached 0 (§1.6:
+      // AuthStatusRead in codexsignin.js keeps the last-known state on a refused read)
+      'app/stationui.js': 1
       // app.js (autopilot writeFile, project REMOVE) and marketplace.js (harness detect, scan, pick folder) reached 0
     }
   },
@@ -59,13 +60,13 @@ const FAMILIES = {
     // frozen at the truthful-ack lane (157 raw /api fetches and 10 local helpers outside harness.js at its base): streams
     // (NDJSON/SSE), audio and blobs cannot use a JSON client, and the rest migrate as their controls are touched
     baseline: {
-      'app/app.js': 25, 'app/apps.js': 2, 'app/autonomystore.js': 1, 'app/autopilotstore.js': 2, 'app/autosessions.js': 4,
+      'app/app.js': 23, 'app/apps.js': 2, 'app/autonomystore.js': 1, 'app/autopilotstore.js': 2, 'app/autosessions.js': 4,
       'app/briefing.js': 3, 'app/build.js': 2, 'app/chat.js': 27, 'app/cloudsave.js': 1,
       'app/delegated.js': 1, 'app/deliverables.js': 1, 'app/diagnostics.js': 3, 'app/firstvalue.js': 2,
       'app/goalstore.js': 1, 'app/group-chat.js': 4, 'app/hudmode.js': 1, 'app/journeystore.js': 1, 'app/marketplace.js': 5,
       'app/onboarding.js': 1, 'app/outputbrowser.js': 1, 'app/overseer.js': 1, 'app/pluginhost.js': 2,
       'app/questledgerstore.js': 3, 'app/questrefreshstore.js': 3, 'app/remoteview.js': 3, 'app/returnstore.js': 3,
-      'app/stationcommands.js': 4, 'app/stationui.js': 5, 'app/studystore.js': 2, 'app/tutorial.js': 1, 'app/updates.js': 2,
+      'app/stationcommands.js': 4, 'app/stationui.js': 3, 'app/studystore.js': 2, 'app/tutorial.js': 1, 'app/updates.js': 2,
       'app/voice-live.js': 9, 'app/voice-stream.js': 3, 'app/voice.js': 7, 'app/widgets.js': 3,
       'app/windows/loops.js': 1,      // the NEEDS YOU watcher's GET /api/loops: r.ok in scope, an errored read never clears the badge
       'app/windows/messaging.js': 1,  // GET /api/channels/status with r.ok in scope

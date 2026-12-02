@@ -10,7 +10,8 @@
        titled with what you said, without stealing focus. A session you deleted stays deleted (adopt refuses it).
      · While a phone run is live its session shows busy through the SAME per-session channel state chat.js and
        autosessions.js drive. When it ends the busy state clears, and if that session is the one on screen it is
-       reloaded, which merges the station's transcript into it (chat.js reconcileServerHistory). Otherwise the
+       refreshed in place (chat.js refreshFromStation, #205: the reader and the draft stay put), which merges the
+       station's transcript into it (chat.js reconcileServerHistory). Otherwise the
        merge happens when you open it, exactly as for every other session.
      · It looks again whenever the floor feed reports a run starting or ending, and once after boot. The boot pass
        also reads /api/runs for 'remote_' streams, so phone conversations held while the desk was closed (or across
@@ -69,8 +70,16 @@ const RemoteSessions = (() => {
     if (hasCh() && Channels.isBusy(id) && (busyMine.has(id) || !(Channels.runIdOf && Channels.runIdOf(id)))) Channels.end(id);
     busyMine.delete(id);
     if (Number(run.endedAt) > (Number(ws.lastActiveAt) || 0)) ws.lastActiveAt = Number(run.endedAt);
-    // on screen: reload it so the station's transcript is merged in now; elsewhere the normal open does it
-    if (hasChat() && Workstreams.activeId && Workstreams.activeId() === id && !(hasCh() && Channels.isBusy(id))) { try { Chat.load(ws); } catch (_) {} }
+    // on screen: the station's transcript is merged in now; elsewhere the normal open does it. #205: as a QUIET refresh
+    // (Chat.refreshFromStation: debounced, only while the conversation is idle, the reader and the draft stay put), never a
+    // reload that pinned the view to the bottom under someone reading (it waits out a run of the page's own itself); an older
+    // chat.js without it reloads as before, and only while idle
+    if (hasChat() && Workstreams.activeId && Workstreams.activeId() === id) {
+      try {
+        if (typeof Chat.refreshFromStation === 'function') Chat.refreshFromStation(ws);
+        else if (!(hasCh() && Channels.isBusy(id))) Chat.load(ws);
+      } catch (_) {}
+    }
     return true;
   }
 

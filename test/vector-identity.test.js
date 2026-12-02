@@ -1307,7 +1307,8 @@ A.eq(hung.filter(h => h.toks.length ? !h.toks.some(t => NOT_A_PANEL[t]) && !reac
 A.eq(Object.keys(NOT_A_PANEL).filter(k => !hung.some(h => h.site === k || h.toks.includes(k))).join(' | '), '', 'and NOT_A_PANEL holds nothing stale: each entry is a piece the sweep still finds');
 // ---- section 37 · THE PIECES THE SWEEP MISSED (2026-11-17): the four pieces the widened sweep found, in section 36's recipe ----
 const selsMiss = selsOf(cssMiss);
-const MISSED = ['.github-device-code', '#bootguard-fatal', '> .hint-bubble:not(.dock-tip)', '> .wg-drag', '#screen-game :is(#topbar, #bottombar) .widget-rail .wg'];
+// #bootguard-startup: the startup card (GitHub #203) is built from the boot failure card's parts and wears its look
+const MISSED = ['.github-device-code', '#bootguard-fatal', '#bootguard-startup', '> .hint-bubble:not(.dock-tip)', '> .wg-drag', '#screen-game :is(#topbar, #bottombar) .widget-rail .wg'];
 A.ok(selsMiss.length >= 30, 'the missed pieces are their own section (' + selsMiss.length + ' selectors)');
 A.eq(selsMiss.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsMiss.filter(x => !MISSED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',

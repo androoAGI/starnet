@@ -53,6 +53,38 @@ const KimiRegion = (() => {
   };
 })();
 
+/* AuthStatusRead — ONE read of a sign-in's /api/auth/<pid>/status for every surface that paints it (the brain screen,
+   Settings → PROVIDERS). A read that FAILED — the station did not answer, answered an error status, or answered
+   something that is not a status — is UNKNOWN, never "disconnected" (FIX_PLAN_0155 §1.6: a failed read used to paint a
+   working ChatGPT sign-in as disconnected and never asked again). get() resolves the station's answer or null; on null
+   the caller keeps its last-known state and calls retryLater(key, again), which asks again with backoff (2 s doubling
+   to a 60 s ceiling, one pending retry per key); ok(key) resets the backoff once an answer lands. DOM-free. */
+const AuthStatusRead = (() => {
+  const STEPS_MS = [2000, 4000, 8000, 16000, 30000, 60000];
+  const fails = {}, timers = {};
+  async function get(url) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r || !r.ok) return null;
+      const j = await r.json();
+      return (j && typeof j === 'object' && typeof j.connected === 'boolean') ? j : null;
+    } catch (_) { return null; }
+  }
+  function delayFor(n) { return STEPS_MS[Math.min(Math.max(1, n), STEPS_MS.length) - 1]; }
+  function retryLater(key, again) {
+    fails[key] = (fails[key] || 0) + 1;
+    if (timers[key]) return delayFor(fails[key]);
+    const ms = delayFor(fails[key]);
+    timers[key] = setTimeout(() => { timers[key] = null; again(); }, ms);
+    return ms;
+  }
+  function ok(key) {
+    fails[key] = 0;
+    if (timers[key]) { clearTimeout(timers[key]); timers[key] = null; }
+  }
+  return { get, retryLater, ok, delayFor };
+})();
+
 // The internal engine factory — one closure (its own flow/timer) per provider, so two providers can be
 // mid-sign-in independently. `paths` holds the three device-flow endpoints for this provider, plus an optional
 // `region()` (kimi): the deployment this sign-in goes to, sent as the start body so the sidecar signs in THERE.
@@ -275,5 +307,5 @@ function makeClaudeCliSignIn() {
 }
 const ClaudeCliSignIn = makeClaudeCliSignIn();
 
-if (typeof module !== 'undefined' && module.exports) { module.exports = CodexSignIn; module.exports.OAuthSignIn = OAuthSignIn; module.exports.ClaudeCliSignIn = ClaudeCliSignIn; module.exports.makeClaudeCliSignIn = makeClaudeCliSignIn; module.exports.OAuthAccounts = OAuthAccounts; module.exports.KimiRegion = KimiRegion; }
-if (typeof window !== 'undefined') { window.CodexSignIn = CodexSignIn; window.OAuthSignIn = OAuthSignIn; window.ClaudeCliSignIn = ClaudeCliSignIn; window.OAuthAccounts = OAuthAccounts; window.KimiRegion = KimiRegion; }
+if (typeof module !== 'undefined' && module.exports) { module.exports = CodexSignIn; module.exports.OAuthSignIn = OAuthSignIn; module.exports.ClaudeCliSignIn = ClaudeCliSignIn; module.exports.makeClaudeCliSignIn = makeClaudeCliSignIn; module.exports.OAuthAccounts = OAuthAccounts; module.exports.KimiRegion = KimiRegion; module.exports.AuthStatusRead = AuthStatusRead; }
+if (typeof window !== 'undefined') { window.CodexSignIn = CodexSignIn; window.OAuthSignIn = OAuthSignIn; window.ClaudeCliSignIn = ClaudeCliSignIn; window.OAuthAccounts = OAuthAccounts; window.KimiRegion = KimiRegion; window.AuthStatusRead = AuthStatusRead; }

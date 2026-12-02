@@ -264,6 +264,9 @@
         nativeOllamaBorrowed: wire !== profile && wire.nativeOllama === true,
         numCtx: resolveMaxOutputTokens(wire, 'numCtx'),
         maxCtx: resolveMaxOutputTokens(wire, 'maxCtx'),
+        // ...and the window the user gave Ollama itself, as far as StarNet's own environment knows it (Ollama's own variable;
+        // the adapter applies it only to a server on this computer and never asks past it)
+        hostCtx: wire.nativeOllama === true ? resolveMaxOutputTokens({ hostCtxEnv: 'OLLAMA_CONTEXT_LENGTH' }, 'hostCtx') : 0,
         waitNoteMs: resolveMaxOutputTokens(wire, 'waitNoteMs'),   // native Ollama: when an unanswered request names its placement (#99)
         /* LOCAL RUNTIME PROFILE: a CUSTOM card on its own /v1 wire (not one that borrowed Ollama's native wire). The adapter
            applies these only when the endpoint's host is on this computer or this network (endpoint-facts scope); a public

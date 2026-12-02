@@ -55,7 +55,8 @@ const { makePathTrust } = require('../sidecar/pathtrust.js');
   const fencedStation = ProjectTools.projectStation({ id: 'forge' }, { surface: 'autonomous' }, { lead: false },
     { connectorIds: [], unrestrictedHost: false, fullPower: true, executionProfile: Profiles.resolve('trusted-project', { approvalMode: 'full' }) }).station;
   const placedTypes = new Set(((fencedStation.rooms[fencedStation.agents.forge.room] || {}).objects || []).map(ob => ob.objectType));
-  const missing = Object.keys(CAP_REGISTRY).filter(t => t !== 'builder' && t !== 'orchestrator' && !placedTypes.has(t));
+  // (conferrals, not families: the builder is lent, the orchestrator is the lead's, the station reader a routine run's, GH #204)
+  const missing = Object.keys(CAP_REGISTRY).filter(t => t !== 'builder' && t !== 'orchestrator' && t !== 'stationreader' && !placedTypes.has(t));
   A.eq(missing, [], 'a fenced Full Power run is projected every capability family');
   const thisComputer = effectiveToolsets({ agentId: 'ultron', agent: { approvalMode: 'full', executionProfile: 'this-computer' }, placed: [] });
   A.eq(thisComputer.authority.filesystemLabel, 'Whole local computer', 'THIS COMPUTER + Full Access readout is unchanged');

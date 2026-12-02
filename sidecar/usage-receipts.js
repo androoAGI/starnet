@@ -8,6 +8,9 @@
        uncachedIn, cacheRead, cacheWrite, out, reasoning,      the call's own usage, through cost.resolveUsage
        cacheWrite5m?, cacheWrite1h?,                           the write's split by cache tier, only when the provider
                                                                reported one that adds up (W1.13: Anthropic, Claude Code)
+       usd? | unpriced?: true,                                 what the call cost as the run's booking prices it (THE CALL'S
+                                                               PRICE below), or that its tokens have no known price; neither
+                                                               on a call with no usage or no tokens
        usageMissing?: true,                                    no usage ever arrived: the counts are UNKNOWN, never 0
        end: 'done' | 'stopped' | 'error', status?,             how the call ended (an HTTP status, never error text)
        origin?, ref?, start?,                                  W3.1: who started the run this call belongs to, when it was
@@ -63,7 +66,7 @@
    Pure apart from the injected fs/clock (lint-determinism). */
 'use strict';
 
-const { resolveUsage } = require('./cost.js');
+const { resolveUsage, makeCostEngine } = require('./cost.js');
 const { appendJsonlDurable, rotateIfLarge, tailLines } = require('./logbound.js');
 const { note: failNote } = require('./failopen.js');
 
@@ -95,6 +98,13 @@ function makeUsageReceipts(opts) {
   const readings = (o.readings && typeof o.readings.get === 'function') ? o.readings : null;
   const scopeOf = typeof o.scope === 'function' ? o.scope : null;
   const onRecord = typeof o.onRecord === 'function' ? o.onRecord : null;
+  // true / false / null (unknown: priced as usual) — whether a provider's spend is metered (THE CALL'S PRICE)
+  const meteredOf = typeof o.metered === 'function' ? o.metered : null;
+  function meteredRoute(pid) {
+    if (!meteredOf) return null;
+    try { const m = meteredOf(pid); return m === true || m === false ? m : null; }
+    catch (e) { note('usage-receipts.metered', e); return null; }
+  }
   const file = o.file || '';
   const deps = file ? { fs: o.fs || require('fs'), path: o.path || require('path') } : null;
   const memory = [];
@@ -134,6 +144,27 @@ function makeUsageReceipts(opts) {
     return out;
   }
 
+  /* THE CALL'S PRICE (spend floor, 2026-11-30). A run whose process died never books its spend: its receipt stays open and
+     nobody could say what its finished calls cost. So each receipt carries the dollars its call cost the way the run's own
+     booking prices it (cost.js reconcile, with the adapter's own priceOf, on the model the request asked for, as loop.js
+     does): the provider's reported cost, else the catalog price. -> { usd } when priced; { unpriced: true } when the call
+     used tokens nobody can price (a model the catalog has no price for); {} for a call that used none. A call on a route
+     whose spend is not metered (a sign-in plan, a local model: opts.metered(provider) === false, the same billing rule the
+     measured floor counts by) carries no price field at all: it has no charge per call, so it is neither a figure nor
+     "unpriced". Never a guessed figure. A pricing fault leaves the call unpriced and the call goes on. */
+  function priceOfCall(meta, usage, model) {
+    let r = null;
+    try { r = makeCostEngine({ priceOf: meta.priceOf || undefined }).reconcile(usage, model); }
+    catch (e) { note('usage-receipts.price', e); return unpricedIfUsed(usage); }
+    if (!r || r.unpriced) return unpricedIfUsed(usage);
+    if (r.costSource === 'unpriced') return {};   // no tokens, no reported cost: nothing to price
+    return isNum(r.usd) && r.usd >= 0 ? { usd: r.usd } : unpricedIfUsed(usage);
+  }
+  function unpricedIfUsed(usage) {
+    const used = (Number(usage && usage.prompt_tokens) || 0) + (Number(usage && usage.completion_tokens) || 0);
+    return used > 0 ? { unpriced: true } : {};
+  }
+
   // model: the model as it ran — the one the provider said served the call (a usage event's `model`: claude-cli names what
   // an alias such as `haiku` resolved to), else the one the request asked for (W3.5)
   function receipt(meta, req, startedAt, usage, end, status, served, who, cli) {
@@ -144,6 +175,7 @@ function makeUsageReceipts(opts) {
     const c = resolveUsage(usage);
     if (c) Object.assign(rec, c);
     else rec.usageMissing = true;
+    if (c && meteredRoute(meta.pid) !== false) Object.assign(rec, priceOfCall(meta, usage, asked || served));
     rec.end = end;
     if (end === 'error' && Number.isInteger(status)) rec.status = status;
     const w = windowSeen(meta.pid, meta.acct, startedAt);
@@ -184,7 +216,8 @@ function makeUsageReceipts(opts) {
 
   function wrap(provider, meta) {
     if (!provider || typeof provider.stream !== 'function' || provider[RECEIPTED]) return provider;
-    const m = { pid: String((meta && meta.provider) || ''), acct: acctKey(meta && meta.account) };
+    const m = { pid: String((meta && meta.provider) || ''), acct: acctKey(meta && meta.account),
+      priceOf: typeof provider.priceOf === 'function' ? provider.priceOf : null };   // unbound, exactly as the run's cost engine calls it
     const inner = provider.stream;
     const out = Object.assign({}, provider, {
       stream(req) {

@@ -37,6 +37,11 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
       assert.equal(c.signInAvailable, true, c.id + ' can sign in');
       assert.equal(c.earlyAccess, true, c.id + ' is flagged early access');
       assert.match(c.blurb, /^Early access — Google has not finished verifying StarNet yet\. When Google says the app isn’t verified, choose Advanced, then Go to StarNet\. /, c.id + ' says so on the card, with the way through');
+      // Advanced is not always offered: Google hard-blocks some consents (Docs on Windows, Sheets on a personal account,
+      // 11-30). The card names that truthfully, and the connection that works instead on this (encrypted-storage) build.
+      assert.match(c.blurb, /Go to StarNet\. If Google says the app is blocked, there is no way through yet — use Selected Google files instead\. \S/,
+        c.id + ' names the blocked-app fallback: ' + c.blurb);
+      assert.equal(c.blurb.split('Early access —').length, 2, c.id + ' carries the early-access lines once');
     }
     const files = all.find(c => c.id === 'google-files');
     assert.ok(files && !files.earlyAccess && !/^Early access/.test(files.blurb), 'Selected Google files is a verified surface, not early access');

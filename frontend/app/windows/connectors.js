@@ -756,25 +756,37 @@
       jukebox: 'M6 12V3l7-1.5V10.5M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'
     };
     const tsIcon = id => '<svg viewBox="0 0 16 16" focusable="false"><path d="' + (TS_ICON[id] || 'M4 4h8v8H4z') + '"/></svg>';
+    // TASK DELEGATION is no prop's grant (it comes from the lead run, #192): it never reads NEEDS PROP
     function tsAvailability(t) {
       if (t.available) return 'AVAILABLE';
       if (t.switchEffective && !t.enabled) return 'DISABLED';
-      if (t.switchEffective && !t.placed && !t.profileGranted) return 'NEEDS PROP';
+      if (t.switchEffective && !t.placed && !t.profileGranted && t.object !== 'orchestrator') return 'NEEDS PROP';
       return 'UNAVAILABLE';
+    }
+    // where this agent's gear must stand, as GET /api/toolsets proved it (room + workstation), or null
+    let tsScope = null;
+    /* A DIAGNOSIS WITHOUT A CURE. This span named the exact missing prop and offered nothing to click, so the one row that
+       knows what is wrong was the one row you could not act on. The button hands off to the same BUILD MODE deep-link the
+       SKILLS library's PLACE uses (arms the palette on the prop), which is the honest path: the prop still lands where the
+       Commander puts it. #192: it also names the ROOM the gear must stand in and the workstation the agent already owns (a
+       CONSOLE is its seat and compute, nothing more), when the sidecar could prove them; never PLACE ONE for orchestration. */
+    function tsInertHint(t, scope) {
+      const gear = esc(t.object || 'prop');
+      const where = scope && scope.roomName
+        ? (scope.workstation && scope.workstation.label
+          ? esc(scope.workstation.label) + ' = this agent’s workstation (compute); other abilities come from gear in ' + esc(scope.roomName)
+          : 'this agent’s abilities come from gear in ' + esc(scope.roomName) + ', the room its bay is in') + ' — no ' + gear + ' there yet'
+        : 'no ' + gear + ' in this agent’s workspace — choose one matching prop for this ability';
+      const place = t.object && t.object !== 'orchestrator';
+      return '<span class="ts-inert">' + where +
+          (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
+        '</span>';
     }
     function tsRowHTML(t, ri) {
       const off = !t.available;
       const availability = tsAvailability(t);
       const inert = availability === 'NEEDS PROP';
-      // A DIAGNOSIS WITHOUT A CURE. This span named the exact missing prop and offered nothing to click,
-      // so the one row that knows what is wrong was the one row you could not act on. The button hands
-      // off to the same BUILD MODE deep-link the SKILLS library's PLACE uses (arms the palette on the prop),
-      // which is the honest path: the prop still lands where the Commander puts it.
-      const hint = inert
-        ? '<span class="ts-inert">no ' + esc(t.object || 'prop') + ' in this agent’s workspace — choose one matching prop for this ability' +
-            (t.object ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
-          '</span>'
-        : '';
+      const hint = inert ? tsInertHint(t, tsScope) : '';
       // the sidecar names an unrestricted grant 'Full Access'; on screen that is the FULL POWER posture (ONE ACCESS words)
       const source = t.grantSource === 'Full Access' ? 'FULL POWER' : t.grantSource;
       // ONE plain tag line under the name (old-UI review 10-26 #5): availability · where the grant comes from · whether risky
@@ -854,6 +866,7 @@
         const a = j.authority;
         tsAccessLine(a);
         const list = (j && j.toolsets) || [];
+        tsScope = j.scope || null;
         list.forEach(t => { if (t && t.id) tsLabels[t.id] = t.label || t.id; });   // the toast names the ability, not its id
         tsListEl.innerHTML = '<div class="ability-readout" aria-label="Selected agent toolset availability">' +
           '<div><b>' + list.filter(t => t.available).length + '</b><span>AVAILABLE</span></div>' +
@@ -1004,8 +1017,11 @@
                 cached: ['var(--gold)', '◐ idle · starts on use'],
                 down: ['var(--ph-dim)', '○ disabled'], error: ['var(--bad)', '✕ error'] })[state] || ['var(--ph-dim)', '○ ' + esc(state || 'unknown')];
     }
-    function row(c, ri) {
+    // msg: this row's own sign-in line ({ text, ok }, from rowMsgs) — said where the SIGN IN was pressed, never only in
+    // the pane's bottom line, which sits below the fold (Fiverr 11-30: a refused sign-in "had no visible result").
+    function row(c, ri, msg) {
       const b = c.releaseDeferred ? ['var(--gold)', '○ deferred'] : badge(c.state);
+      const said = msg && msg.text ? '<div class="msg mc-row-msg' + (msg.ok ? ' ok' : '') + '" role="status" aria-live="polite">' + esc(msg.text) + '</div>' : '';
       const tools = (c.tools && c.tools.length) ? '<div class="mc-tools">' + c.tools.map(t => '<code>' + esc(t) + '</code>').join('') + '</div>' : '';
       const detail = (c.state === 'error' && c.detail) ? '<div class="mc-detail">' + esc(c.detail) + '</div>' : '';
       const next = c.releaseDeferred ? (c.credentialSaved ? 'Saved connection retained.' : 'Unavailable in this release.') : !c.enabled ? 'Turn on the switch above to let agents use this service.'
@@ -1028,7 +1044,7 @@
           '<b>' + esc(c.label || c.id) + '</b>' +
           '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
         (c.account && c.account.email ? '<div class="mc-summary">Account at last sign-in: ' + esc(c.account.email) + '</div>' : '') +
-        (next ? '<div class="mc-summary">' + esc(next) + '</div>' : '') +
+        (next ? '<div class="mc-summary">' + esc(next) + '</div>' : '') + said +
         '<details class="mc-inspect"><summary>' + (detail ? 'Error &amp; connection details' : 'Connection details') + (c.tools && c.tools.length ? ' · ' + c.tools.length + ' tools' : '') + '</summary>' +
           '<div class="mc-hint">Service ID: <code>' + esc(c.id) + '</code></div>' +
           '<div class="mc-url dim">' + where + timeout + '</div>' +
@@ -1053,6 +1069,45 @@
         '</div></div>';
     }
     let lastList = [];
+    // A row's SIGN IN progress and outcome live with that row: kept across list repaints until its next SIGN IN or
+    // RELOAD (or its removal). ccSignIn writes through rowSay(id) exactly as it writes any message line.
+    const rowMsgs = new Map();   // connector id -> { text, ok }
+    function rowSay(id) {
+      const cur = () => rowMsgs.get(id) || { text: '', ok: false };
+      const paint = () => {
+        const m = cur();
+        if (!m.text) rowMsgs.delete(id); else rowMsgs.set(id, m);
+        const rowEl = listEl.querySelector('.mc-row[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+        if (!rowEl) return;   // repainted later from rowMsgs by refresh()
+        let line = rowEl.querySelector(':scope > .mc-row-msg');
+        if (!m.text) { if (line) line.remove(); return; }
+        if (!line) {
+          line = document.createElement('div'); line.className = 'msg mc-row-msg';
+          line.setAttribute('role', 'status'); line.setAttribute('aria-live', 'polite');
+          rowEl.insertBefore(line, rowEl.querySelector(':scope > .mc-inspect'));
+        }
+        line.classList.toggle('ok', !!m.ok); line.textContent = m.text;
+      };
+      const set = (patch) => { rowMsgs.set(id, Object.assign({}, cur(), patch)); paint(); };
+      return {
+        get textContent() { return cur().text; },
+        set textContent(v) { set({ text: String(v == null ? '' : v) }); },
+        classList: {
+          add: c => { if (c === 'ok') set({ ok: true }); },
+          remove: c => { if (c === 'ok') set({ ok: false }); },
+          contains: c => c === 'ok' && !!cur().ok
+        },
+        before: node => msgEl.before(node)   // the Google disclosure keeps its place above the pane's message line
+      };
+    }
+    // ⏼ SIGN IN on a row: one click = at most one auth flow. ccSignIn marks the id pending before its first await, so a
+    // second click while that flow runs starts nothing and leaves the row's line as it is.
+    function startRowSignIn(id) {
+      if (ccPending.has(id)) { sfx('bad'); return false; }
+      rowMsgs.delete(id);
+      ccSignIn(id, rowSay(id));
+      return true;
+    }
     async function refresh() {
       try {
         const j = await Harness.api.get('/api/connectors');
@@ -1098,7 +1153,7 @@
         notices.innerHTML += storageNoticeHtml(storage);
         if (list.length) {
           const expanded = new Set(Array.from(listEl.querySelectorAll('.mc-inspect[open]')).map(el => el.closest('.mc-row').dataset.id));
-          listEl.innerHTML = list.map(row).join('');
+          listEl.innerHTML = list.map((c, i) => row(c, i, rowMsgs.get(c.id))).join('');
           listEl.querySelectorAll('.mc-inspect').forEach(el => { el.open = expanded.has(el.closest('.mc-row').dataset.id); });
         }
         else {
@@ -1150,7 +1205,7 @@
           notify('Connector "' + id + '" was NOT removed', 'warn');
           msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
         } else {
-          notify('Connector "' + id + '" removed'); sfx('click'); if (editing === id) resetForm(); ccRefresh();
+          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); if (editing === id) resetForm(); ccRefresh();
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       if (btn && btn.isConnected) btn.disabled = false;
@@ -1178,13 +1233,14 @@
       if (act === 'edit') { const c = lastList.find(x => x.id === id); if (c) startEdit(c); return; }
       // ⏼ RE-SIGN-IN: a fresh OAuth consent for an installed connector — the callback upserts new tokens and
       // reconnects, so this works for revoked/expired grants where RELOAD just re-errors. ccSignIn owns the
-      // pending/poll state; its progress lands in THIS pane's message line (msgEl), not the catalog's.
-      if (act === 'resign') { sfx('click'); ccSignIn(id, msgEl); return; }
+      // pending/poll state; its progress and outcome land on THIS ROW (rowSay), not the pane's off-screen bottom line.
+      if (act === 'resign') { if (startRowSignIn(id)) sfx('click'); return; }
       if (act === 'remove' && btn.dataset.wired === '1') return; // ArmConfirm owns both clicks.
       if (act === 'remove') { await removeConnector(id, btn); return; } // defensive fallback for stripped builds.
       btn.disabled = true;
       try {
         if (act === 'reload') {
+          if (!ccPending.has(id)) rowMsgs.delete(id);   // a fresh look at the row retires its last sign-in line
           msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + id + '…';
           const r = await Harness.api.post('/api/connectors/refresh', { id }, CONNECT_WAIT);
           const j = r.j || {};
@@ -1555,6 +1611,15 @@
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
     }
+    // A sign-in that never came back. On an early-access Google card the likely cause is a consent Google hard-blocks
+    // ("This app is blocked", no Advanced): say there is no way through yet and name Selected Google files, but only when
+    // that card can sign in on this build (the sidecar's signInAvailable verdict).
+    function ccTimeoutText(e, files) {
+      const line = 'Sign-in timed out. Sign in again, then return to your task.';
+      if (!e || !e.earlyAccess) return line;
+      return line + ' If Google said the app is blocked, there is no way through yet' +
+        (files && files.name && files.signInAvailable !== false ? ' — use ' + files.name + ' instead.' : '.');
+    }
     // OAuth sign-in: start the flow, open the provider's consent (browser tab on desktop, popup in a browser),
     // then poll until the connector connects — but only if the consent window actually opened.
     async function ccSignIn(id, msgOut, labelOverride, googleDisclosed = false) {
@@ -1643,7 +1708,7 @@
           if (c && c.state === 'up') { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); sfx('click'); notify('Connector "' + label + '" connected', 'good'); out.classList.add('ok'); out.textContent = '✓ ' + label + ' signed in — ' + (c.toolCount || 0) + ' tool(s)'; ccRefresh(); refresh(); try { if (win && !win.closed) win.close(); } catch (_) {} return; }
           if (c && c.state === 'error' && (!c.oauth || c.oauthAuthorized)) { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); sfx('bad'); out.textContent = '✕ ' + label + ' — ' + (c.detail || 'connection failed'); ccRefresh(); refresh(); return; }
         } catch (_) {}
-        if (tries > 150) { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); out.classList.remove('ok'); out.textContent = 'Sign-in timed out. Sign in again, then return to your task.'; }   // ~5-minute cap
+        if (tries > 150) { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); out.classList.remove('ok'); out.textContent = ccTimeoutText(e, ccEntry('google-files')); }   // ~5-minute cap
       }, 2000);
       ccTimers.set(id, timer);
       if (H.scopeOf) H.scopeOf(body).own('cc-signin-' + id, () => { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); });   // close stops the wait at once
@@ -1654,7 +1719,7 @@
       notice.setAttribute('aria-label', 'Sign in with GitHub');
       notice.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:24px;background:#17140e;color:var(--ph,#ddbd83);border:1px solid var(--gold,#ac853e);z-index:10000;box-shadow:0 0 0 100vmax #0009';
       notice.innerHTML = '<strong>CONNECT GITHUB</strong><p>1. Copy this code: <code style="font-size:20px;user-select:all">' + esc(device.userCode) + '</code> <button class="bb sm" data-device-copy>COPY CODE</button></p>' +
-        '<p>2. Open GitHub, enter the code, and approve StarNet’s repository and organization access.</p>' +
+        '<p>2. Open GitHub, enter the code, and approve StarNet’s repository, organization and workflow access.</p>' +
         '<p>3. Return here. StarNet will check and save your connection on this device.</p>' +
         '<div class="mc-acts"><button class="bb sm" data-device-open>OPEN GITHUB</button><button class="bb sm" data-device-cancel>CANCEL</button></div><p data-device-status role="status"></p>';
       document.body.appendChild(notice); notice.showModal();

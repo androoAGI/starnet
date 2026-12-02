@@ -26,6 +26,10 @@ const QUIESCE_MS = 12000;
 function makeLineageRoutes(deps) {
   const { fs, path, platform, arch, homedir, workspaceRoot, candidateRoots, lineage, inspection, recovery, stationView, requestFresh,
     desktopShell, readBody, now, restart, quiesce, buildVersion, log } = deps;
+  // MSIX-virtualized roots (fix plan 0.15.5 §1.5): every one found (redaction, and START FRESH's evidence read), and the ones
+  // this boot's picker lists (lineage evidence: only while no station is here). Both explicit-only, never automatic.
+  const msixRoots = Array.isArray(deps.msixRoots) ? deps.msixRoots : [];
+  const listedMsixRoots = Array.isArray(deps.listedMsixRoots) ? deps.listedMsixRoots : [];
   const quiesceMs = Number(deps.quiesceMs) > 0 ? Number(deps.quiesceMs) : QUIESCE_MS;
 
   async function quiesceStation() {
@@ -56,7 +60,7 @@ function makeLineageRoutes(deps) {
   function serveWorkspaceRecoveryReport(req, res) {
     const report = recovery.recoveryReport({
       fs, path, platform, arch, home: homedir(), workspaceRoot,
-      candidateRoots,
+      candidateRoots, explicitOnlyRoots: msixRoots,
       inspection, publicLineage: publicWorkspaceLineage(), now
     });
     res.writeHead(200, {
@@ -74,7 +78,7 @@ function makeLineageRoutes(deps) {
       await quiesceStation();
       const result = recovery.requestRecovery({
         fs, path, platform, home: homedir(), workspaceRoot,
-        candidateRoots,
+        candidateRoots, explicitOnlyRoots: listedMsixRoots,
         inspection, candidateId: String(body.candidateId || ''), now
       });
       json(202, Object.assign({}, result, { desktopWillRestart: desktopShell }));
@@ -97,7 +101,7 @@ function makeLineageRoutes(deps) {
       await quiesceStation();
       const result = requestFresh({
         fs, path, platform, workspaceRoot,
-        candidateRoots, now, buildVersion
+        candidateRoots, msixRoots, now, buildVersion
       });
       if (!result.ok) return json(409, { ok: false, error: result.error });
       log('[lineage] START FRESH requested: the next boot sets this generation aside; acknowledged ' + result.acknowledgedRoots.length + ' external root(s)');

@@ -41,9 +41,11 @@ test/diagnostics-build.test.js
 test/diagnostics-dead-engine.test.js
 test/diagnostics-copy-gesture.test.js
 test/bootguard.test.js
+test/startup-watch.test.js
 test/mac-boot-compat.test.js
 test/webkit-floor-syntax.test.js
 test/engine-floor.test.js
+test/model-pick-fallback.test.js
 test/webkit-floor-boot.test.js
 test/live-doctor.test.js
 test/live-doctor-ui.test.js
@@ -72,6 +74,7 @@ test/budget-caps.test.js
 test/budget-stop-door.test.js
 test/unknown-spend-state.test.js
 test/spend-strict-unknown.test.js
+test/spend-measured-floor.test.js
 test/soft-rail-unknown-history.test.js
 test/run-spend-pool.test.js
 test/signin-ceiling-family.test.js
@@ -88,6 +91,7 @@ test/workspace-lease.test.js
 test/workspace-owner.test.js
 test/workspace-safety.test.js
 test/workspace-recovery.test.js
+test/workspace-msix-recovery.test.js
 test/workspace-recovery-fresh-start.test.js
 test/workspace-lineage.test.js
 test/station-record.test.js
@@ -166,6 +170,7 @@ test/provider.ollama-native.test.js
 test/provider.ollama-system.test.js
 test/ollama-wait-truth.test.js
 test/ollama-loaded-timeout.test.js
+test/ollama-small-fit.test.js
 test/provider.host-notes.test.js
 test/provider.host-fences.test.js
 test/realtime-voice.test.js
@@ -251,6 +256,8 @@ test/outcome-family.census.test.js
 test/outcome-unpark.test.js
 test/help-copy-matches-screen.test.js
 test/codexsignin.test.js
+test/device-login-poller.test.js
+test/auth-status-hold.test.js
 test/oauthsignin.test.js
 test/hooks.test.js
 test/shellhooks.test.js
@@ -607,6 +614,7 @@ test/transcript-view.test.js
 test/transcript-view.bounds.test.js
 test/history-upgrade-178.test.js
 test/history-unvouched-words.test.js
+test/branch-stream-stamp.test.js
 test/transcript-cursor-read.test.js
 test/owner-proof-disk.test.js
 test/owner-evidence.collision.test.js
@@ -835,6 +843,7 @@ test/seedstore.test.js
 test/autonomy.test.js
 test/autonomystore.test.js
 test/backup-autonomy.test.js
+test/backup-import-sniff.test.js
 test/autonomy-confirmation.http.test.js
 test/autonomy-ui.test.js
 test/autojobs.test.js
@@ -916,6 +925,7 @@ test/grok-reasoning-truth.test.js
 test/reasoning-dials.test.js
 test/dock-effort-wording.test.js
 test/provider-connections-ui.test.js
+test/harness-key-status.test.js
 test/newhero-reset.test.js
 test/harness-internal.test.js
 test/stale-token-recovery.test.js
@@ -1040,6 +1050,7 @@ test/taint-refusal-copy.test.js
 test/taint-entry-origin.test.js
 test/sendto-entry-verdicts.test.js
 test/routine-tools.test.js
+test/routine-deps-edit.test.js
 test/routine-toolsets.test.js
 test/routine-grant-rebind.test.js
 test/comms-tools.test.js
@@ -1442,7 +1453,9 @@ test/lint-emits.js
 test/lint-determinism.js
 test/station-bridge.test.js
 test/station-commands.test.js
+test/start-feed.test.js
 test/station-tools.test.js
+test/station-reader.test.js
 test/station-control.test.js
 test/station-show.test.js
 test/station-control-gaps.test.js
@@ -1519,6 +1532,7 @@ test/workview.test.js
 test/direct-work-launch.test.js
 test/first-value.test.js
 test/effective-toolsets.test.js
+test/toolsets-room-words.test.js
 test/reach-fence.test.js
 test/discovery-documents.test.js
 test/value-loop-replay.test.mjs
@@ -1540,6 +1554,8 @@ test/desk-merge-redaction.test.js
 test/session-reliability.e2e.test.js
 test/harness-placement.test.js
 test/github-device.test.js
+test/mcp.github-403-truth.test.js
+test/github-workflow-scope.test.js
 test/onboarding-refresh.test.js
 test/first-minutes-labels.test.js
 test/tutorial-platform-guide.test.js
@@ -1807,6 +1823,8 @@ test/thread-ux-regressions.test.js
 
 test/thread-flow-navigation.test.js
 test/remote-dispatch-history.test.js
+test/remote-desk-mirror.test.js
+test/desk-foreign-refresh.test.js
 test/group-add.test.js
 test/group-kickoff.test.js
 
@@ -1939,3 +1957,4 @@ test/loop.tool-args-local-endpoint.test.js
 test/granted-context.approval-line.test.js
 test/browser-signin-survives.test.js
 test/group-idbar-no-face.test.js
+test/browser-press-plan.test.js

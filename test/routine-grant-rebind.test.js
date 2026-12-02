@@ -32,6 +32,14 @@ A.eq(cronStore.grantsRevokedByAgentEdit(null, { prompt: 'x' }), [], 'a missing j
   A.eq(cronStore.grantsRevokedByEdit(g, { name: 'renamed', schedule: 'every 2h', deliver: 'origin' }), [], 'a rename, a new schedule or delivery keeps the grant');
   A.eq(cronStore.grantsRevokedByEdit(g, { model: ' test/model ', provider: 'OpenRouter' }), [], 'the same model and provider, written differently, keep the grant');
   A.eq(cronStore.grantsRevokedByAgentEdit(g, { script: 'payload.js' }), ['workbench', 'connectors'], 'the agent-edit name covers the same fields');
+  // routine-deps (2026-11-30): only a NEW upstream is new text for the grant; letting one go (a deleted routine's stale id) or reordering is not
+  const two = Object.assign({}, g, { contextFrom: ['up1', 'up3'] });
+  A.eq(cronStore.grantsRevokedByEdit(two, { contextFrom: ['up3'] }), [], 'removing an upstream keeps the grant');
+  A.eq(cronStore.grantsRevokedByEdit(two, { contextFrom: [] }), [], 'removing every upstream keeps the grant');
+  A.eq(cronStore.grantsRevokedByEdit(two, { contextFrom: null }), [], 'clearing the list keeps the grant');
+  A.eq(cronStore.grantsRevokedByEdit(two, { contextFrom: ['up3', 'up1'] }), [], 'reordering keeps the grant');
+  A.eq(cronStore.grantsRevokedByEdit(two, { contextFrom: ['up3', 'up4'] }), ['workbench', 'connectors'], 'swapping one upstream for a new one revokes every grant');
+  A.eq(cronStore.grantsRevokedByEdit(Object.assign({}, g, { contextFrom: null }), { contextFrom: ['up1'] }), ['workbench', 'connectors'], 'a first upstream revokes every grant');
 }
 
 // ---- 1c. review2 #3: the script digest is the station's to write, never a patch's ----

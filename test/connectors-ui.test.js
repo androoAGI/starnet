@@ -365,5 +365,67 @@ function fakeStack(tools) {
   const toolsRow = renderService({id:'docs',state:'up',enabled:true,tools:['read_docs','search_docs'],toolCount:2,url:'https://example.test'},0);
   A.ok(toolsRow.includes('2 tools') && /<details[\s\S]*read_docs[\s\S]*search_docs[\s\S]*<\/details>/.test(toolsRow), 'tools remain fully inspectable without an always-expanded tool wall');
   A.ok(/\.mc-row\s*\{[^}]*flex-direction:\s*column/.test(css), 'shared record cards stack instead of inheriting the legacy horizontal header');
+
+  /* ---------- 6. A ROW'S SIGN IN ANSWERS ON THAT ROW (Fiverr 11-30) ----------
+     The row's ⏼ SIGN IN wrote its outcome into #mc-msg at the very bottom of the pane, below the fold: a vendor refusing
+     app registration "had no visible result". The real ccSignIn now writes through the row's own line, kept across
+     repaints until that row's next SIGN IN or RELOAD, and a second click while a flow is pending starts no second one. */
+  {
+    const REFUSAL = 'auth.fiverr.example refused app registration (HTTP 403; it returned a web page, likely a bot check). The connector\'s public tools still work.';
+    const fiverrRow = { id: 'fiverr', label: 'Fiverr', oauth: true, enabled: true, state: 'up', toolCount: 3, url: 'https://mcp.fiverr.example/mcp' };
+    const quiet = renderService(fiverrRow, 0);
+    A.ok(!/mc-row-msg/.test(quiet), 'a row with nothing to say draws no line');
+    const said = renderService(fiverrRow, 0, { text: '✕ <b>' + REFUSAL, ok: false });
+    A.ok(said.includes('<div class="msg mc-row-msg" role="status" aria-live="polite">✕ &lt;b>auth.fiverr.example refused app registration (HTTP 403;'),
+      'the row draws its line, escaped, in the pane\'s message voice');
+    A.ok(said.indexOf('mc-row-msg') < said.indexOf('<details class="mc-inspect">'), 'the line sits in the row\'s glance, not folded into its details');
+    A.ok(/class="msg mc-row-msg ok"/.test(renderService(fiverrRow, 0, { text: '✓ Fiverr signed in — 3 tool(s)', ok: true })), 'a success line wears the pane\'s ok colour');
+    A.ok(/\.mc-row\[data-service\] > \.mc-row-msg \{[^}]*grid-column: 1 \/ -1/.test(css), 'the row line spans the row');
+    A.ok(/listEl\.innerHTML = list\.map\(\(c, i\) => row\(c, i, rowMsgs\.get\(c\.id\)\)\)/.test(station), 'every list repaint redraws each row\'s kept line');
+    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) sfx\('click'\); return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
+      'the row SIGN IN goes through the guarded row starter, never the bottom line');
+    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
+
+    // the REAL rowSay + startRowSignIn + ccSignIn, with the network and the DOM stubbed
+    const rig = (answer) => {
+      const posts = [];
+      const ctx = {
+        window: {}, document: {}, body: {}, H: {}, AbortController, Date, Math, Object, String, Map, Set, setInterval, clearInterval,
+        listEl: { querySelector: () => null }, msgEl: { before() {} }, ccListEl: { querySelector: () => null },
+        ccPending: new Set(), ccAttempts: new Map(), ccPendingWin: new Map(), ccTimers: new Map(),
+        ccEntry: id => ({ id, name: id === 'fiverr' ? 'Fiverr' : 'Other' }),
+        ccResetSignBtn() {}, sfx() {}, notify() {}, ccRefresh() {}, refresh() {}, stopCcPoll() {},
+        openSignIn: async () => ({ opened: false, where: 'browser' }),
+        esc: s => String(s),
+        Harness: { api: { post: (p, b) => { posts.push(p + ' ' + b.id); return answer(); }, why: r => String(r.j.error).trim().replace(/\.\s*$/, '') } }
+      };
+      vm.runInNewContext('const rowMsgs = new Map();\n' + A.fnBody(station, 'function rowSay(') + '\n' + A.fnBody(station, 'function startRowSignIn(') + '\n' +
+        A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
+      return Object.assign(ctx.rig, { posts, ctx });
+    };
+    const tick = () => new Promise(r => setImmediate(r));
+
+    const pending = rig(() => new Promise(() => {}));   // the start request never answers: the flow stays pending
+    A.eq(pending.startRowSignIn('fiverr'), true, 'the first click starts a sign-in');
+    A.eq(pending.startRowSignIn('fiverr'), false, 'a second click while it is pending is refused');
+    A.eq(pending.posts, ['/api/connectors/oauth/start fiverr'], 'one click = at most one auth flow: a double-click posts one start');
+    A.eq(pending.rowMsgs.get('fiverr').text, 'starting sign-in for Fiverr…', 'the pending flow says so on its row');
+    pending.startRowSignIn('other');
+    A.eq(pending.posts.length, 2, 'another row is not blocked by this row\'s pending flow');
+
+    const refused = rig(async () => ({ ok: false, status: 502, j: { error: REFUSAL, code: 'dcr_refused' } }));
+    refused.startRowSignIn('fiverr');
+    await tick(); await tick();
+    const kept = refused.rowMsgs.get('fiverr');
+    A.eq(kept && kept.text, '✕ ' + REFUSAL.replace(/\.$/, ''), 'the refusal lands on the failing row, in the sidecar\'s own words');
+    A.ok(kept && !kept.ok, 'a refusal is not painted as a success');
+    A.ok(!refused.rowMsgs.has('other'), 'no other row gains a line');
+    A.ok(!refused.ctx.ccPending.has('fiverr'), 'the refused flow is finished, so a retry is possible');
+    A.ok(renderService(fiverrRow, 0, kept).includes('refused app registration (HTTP 403;'), 'a repaint draws the kept refusal on that row');
+    let nextAnswer = () => new Promise(() => {});
+    refused.ctx.Harness.api.post = (p, b) => { refused.posts.push(p + ' ' + b.id); return nextAnswer(); };
+    A.eq(refused.startRowSignIn('fiverr'), true, 'SIGN IN again starts a new flow');
+    A.eq(refused.rowMsgs.get('fiverr').text, 'starting sign-in for Fiverr…', 'the next sign-in attempt replaces the kept refusal');
+  }
   A.report('connectors-ui');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });
