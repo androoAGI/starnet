@@ -1260,8 +1260,8 @@ for (const c of T.catalog) {
     const lay = SB.planBuild(st.serialize(), { layout: { pattern: 'diamond', rooms: styles.map(style => ({ style })).concat([{ name: 'Conveyor Hall', style: 'works', lines: [{ line: 'build_test' }] }]) } }, E);
     A.ok(lay.ok && SB.apply(st, lay.plan, E).ok, 'fixture: a diamond of nine with a line (' + (lay.error || '') + ')');
     const room = n => st.rooms().find(x => x.name === n), inRoom = (n, p) => room(n) && st.roomAt(p.x, p.y) === room(n).id;
-    const labDesk = st.props().find(p => p.t === 'desk' && inRoom('LAB', p)); A.ok(!!labDesk && st.assignPropAgent(labDesk.id, 'rex').ok, 'fixture: REX sits in the LAB');
-    const rexOld = st.props().filter(p => p.agentId === 'rex' && !inRoom('LAB', p) && /^(desk|desk2)$/.test(p.t));
+    const labDesk = st.props().find(p => st.capForProp(p.t) === 'computer' && inRoom('LAB', p)); A.ok(!!labDesk && st.assignPropAgent(labDesk.id, 'rex').ok, 'fixture: REX sits in the LAB');
+    const rexOld = st.props().filter(p => p.agentId === 'rex' && !inRoom('LAB', p) && st.capForProp(p.t) === 'computer');
     for (const p of rexOld) st.removeProp(p.id);   // the LAB desk is his only one
     const homeLine = () => JSON.stringify(st.props().filter(p => /^(intake|bay|outbox)$/.test(p.t)).map(p => [p.t, p.x, p.y]).sort());
     const halls = () => st.rooms().filter(x => x.kind === 'corridor').length, snapOf = () => snap(st);
@@ -1282,7 +1282,7 @@ for (const c of T.catalog) {
       A.ok(r.ok && /^Remove CONVEYOR HALL \(36 × 20\) and LAB \(18 × 11\), with the 2 hallways that joined them\./.test(r.plan.summary) && /A workflow line goes too: BUILD \+ TEST\./.test(r.plan.summary) && /REX gets a new desk in /.test(r.plan.summary), 'the card names the line and the agent re-seated: ' + (r.error || r.plan.summary));
       if (r.ok) {
         A.ok(SB.apply(st, r.plan, E).ok && !room('LAB') && !room('CONVEYOR HALL'), 'both go');
-        const rex = st.props().filter(p => p.agentId === 'rex' && /^(desk|desk2)$/.test(p.t));
+        const rex = st.props().filter(p => p.agentId === 'rex' && st.capForProp(p.t) === 'computer');
         A.ok(rex.length === 1 && st.roomAt(rex[0].x, rex[0].y), 'REX owns exactly one desk, on a room that stands');
         A.ok(!st.props().some(p => /^(intake|bay|outbox)$/.test(p.t)), 'the hall\'s line went with it');
         A.ok(st.undo().ok); A.eq(snapOf(), before, 'one undo brings both rooms, the line and REX\'s desk back exactly');
@@ -1825,7 +1825,7 @@ for (const c of T.catalog) {
         const mk = SB.planEdit(st.serialize(), { refit: [Object.assign({ op: 'hall' }, hall), Object.assign({ op: 'room', name: 'Den', kind: 'hab', w, h }, at(h)), { op: 'style', room: 'Den', style }] }, E);
         if (!mk.ok) { A.ok(false, tag + ': dresses (' + mk.error + ')'); continue; }
         SB.apply(st, mk.plan, E);
-        const id = st.rooms().find(r => r.name === 'DEN').id, desks = st.props().filter(p => st.roomAt(p.x, p.y) === id && /^(desk2?|console|consoleL|pixelrig|bench)$/.test(p.t));
+        const id = st.rooms().find(r => r.name === 'DEN').id, desks = st.props().filter(p => st.roomAt(p.x, p.y) === id && st.capForProp(p.t) === 'computer');
         A.ok(desks.length > 0, tag + ': has a place to work');
         const det = SB.mapOf(st.serialize(), E, { room: 'Den' });
         A.ok(det.ok && !det.map.issues.length, tag + ': nothing to fix: ' + JSON.stringify(det.ok && det.map.issues));

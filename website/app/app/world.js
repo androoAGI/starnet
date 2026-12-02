@@ -3770,6 +3770,15 @@ const World = (() => {
   // in its own pass UNDER every body and prop, because a decal y-sorted with the bodies buries whoever
   // walks across its northern rows (a 4×3 rug sorts at its SOUTH edge, so an agent standing on its top
   // row sorted first and the rug painted straight over the agent — "agents can't walk on the rug").
+  /* HUNG HIGH ON THE BACK WALL (2026-11-28, Andrew of the target cafe and lounge: "its the back walls ... that look so perfect"):
+     a window is FLAT, so it takes no deck and the low counters and cabinets of the back row stand in front of it, and it is
+     drawn this many tiles up the wall face, above their tops, as the windows in his target rooms hang. A sconce hangs beside a
+     window at its middle, and its light comes from where it hangs. */
+  const WALL_HUNG = { viewport: 1.75, wall_sconce: 2.15, gym_rack: 1.75, pegboard: 1.9, wall_schematic: 1.9, schedule_board: 1.75, briefing_screen: 1.75, wave_scope: 1.75, scoreboard: 1.9,
+    // the wall pieces of the work rooms painted for him (round 15, 2026-11-30)
+    // (one hung over a tall machine hangs above its top: drawn in the floor pass, anything standing in front covers it)
+    waveform_panel: 2.5, surgical_light: 2.6, engine_display: 2.6, gauge_strip: 2.4, socket_board: 2.6,
+    pinboard_drawings: 1.75, story_board: 1.6, beacon_strip: 1.2, situation_monitor: 1.75, traffic_monitor: 1.75, chart_screens: 1.6, exchange_board: 1.4, arch_whiteboard: 1.25, build_board: 1.25, plate_shelf: 1.9 };
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);
@@ -7506,7 +7515,15 @@ const World = (() => {
         // FLOOR DECALS never enter the y-sort: they are paint on the deck, so they go in the floor pass
         // and everything else — props, crates, bodies — is drawn ON them. Decals carry no seat/mount/live
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
-        if (isFlatProp(p.t)) { decals.push(p); continue; }
+        if (isFlatProp(p.t)) {
+          decals.push(p);
+          // (a flat piece that gives light, a wall sconce or a deck light, lights the room from where it is drawn)
+          if (PropSprites.EMIT && PropSprites.EMIT[p.t] && PropSprites.lightOf) {
+            const hung = Object.assign({}, p, { y: p.y - (WALL_HUNG[p.t] || 0) }), lt = PropSprites.lightOf(hung, false, reduceMotion(), null);
+            if (lt) propLights.push(Object.assign({}, lt, { originX: (p.x + (p.w || 1) / 2) * T, originY: (hung.y + (p.h || 1) / 2) * T }));
+          }
+          continue;
+        }
         const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p);
         const work = harnessWork || leisureProps.has(p.id);
         // G0.2/G0.3 live desk truth: a LIT assigned workstation carries its agent's real activity heat
@@ -7649,7 +7666,7 @@ const World = (() => {
     // lets a body walk across a rug: the rug is already down when the sorted items paint over it.
     if (decals.length && typeof PropSprites !== 'undefined') {
       PropSprites.setCtx(ctx); PropSprites.setNow(now);
-      for (const p of decals) if (propOnScreen(p)) PropSprites.draw(p, false);
+      for (const p of decals) if (propOnScreen(p)) PropSprites.draw(WALL_HUNG[p.t] ? Object.assign({}, p, { y: p.y - WALL_HUNG[p.t] }) : p, false);
     }
     /* THE SHADOW PASS — every standing prop's cast shadow, on the deck (over the rugs), before any item
        paints. One pass rather than per-item so a shadow can never land on a neighbour's body: the props

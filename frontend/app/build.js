@@ -572,7 +572,7 @@ const Build = (() => {
   const CAT_LABEL = () => (typeof PropSprites !== 'undefined' && PropSprites.CAT_LABEL) || {};
   // the agent-assignable workstation types — the 'computer' props the agent walks to + sits at (matches
   // world.js isWorkstationProp / deskPropFor seating + the CATALOG seat:true set). These open the picker on place/click.
-  const WORKSTATION_TYPES = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1 };
+  const WORKSTATION_TYPES = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1 };
   const catalog = () => (typeof PropSprites !== 'undefined') ? PropSprites.CATALOG : [];
   // the ordered list of category ids that belong to a tier (first-appearance order in the catalog)
   function catsForTier(tier) {

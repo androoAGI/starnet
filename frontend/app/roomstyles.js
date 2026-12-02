@@ -125,13 +125,13 @@
         { w: 9, h: 5, pieces: [['rug_large', 2, 0], ['beanbag', 3, 1], ['beanbag', 5, 1], ['couch', 2, 4], ['sidetable', 1, 4], ['lavalamp', 1, 4], ['sidetable', 7, 4], ['plasmaglobe', 7, 4], ['recliner_r', 0, 2]] },
         { w: 6, h: 4, pieces: [['rug_small', 1, 0], ['couch', 0, 3], ['sidetable', 5, 3], ['lavalamp', 5, 3]] }],
       corners: ['tallplant', 'monstera', 'plant', 'terrarium'], sides: ['beanbag', 'guitar', 'coffee', 'radio'] },
-    games: { name: 'an arcade', about: 'arcade cabinets, pinballs, a jukebox, a pool table, a vending machine, speakers', kind: 'hab', deck: { style: 'violet', mat: 'hex' }, walls: { mat: 'acoustic' },
+    games: { name: 'an arcade', about: 'arcade cabinets, pinballs, a jukebox, a pool table, a vending machine, speakers', kind: 'hab', deck: { style: 'hull', mat: 'resin' }, walls: { mat: 'wainscot' },
       feature: { left: ['arcade', 'arcade2', 'arcade', 'arcade2'], right: ['pinball', 'pinball', 'gachapon', 'jukebox'] },
       centre: [
         { w: 8, h: 5, pieces: [['rug_large', 1, 0], ['quarters_pooltable', 1, 1], ['stool', 7, 1], ['stool', 7, 3], ['stool', 0, 4]] },
         { w: 5, h: 3, pieces: [['quarters_pooltable', 0, 0], ['stool', 4, 2]] }],
       corners: ['speaker', 'speaker', 'plant', 'plant'], sides: ['quarters_vending', 'booth', 'holopet', 'stool'] },
-    library: { name: 'a library', about: 'walls of bookshelves, a reading nook with recliners, a study table, a telescope', kind: 'quarters', deck: { style: 'oak', mat: 'parquet' }, walls: { mat: 'panelled' },
+    library: { name: 'a library', about: 'walls of bookshelves, a reading nook with recliners, a study table, a telescope', kind: 'quarters', deck: { style: 'oak', mat: 'plank' }, walls: { mat: 'panelled' },
       feature: { left: ['bookshelf', 'bookshelf', 'bookshelf'], right: ['bookshelf', 'bookshelf', 'bookshelf'] },
       centre: [
         { w: 12, h: 3, pieces: [['rug', 0, 0], ['recliner_r', 0, 1], ['sidetable', 1, 1], ['desklamp', 1, 1], ['recliner', 3, 1], ['industrial_roundtable', 8, 1], ['dinerchair', 7, 1, 3], ['dinerchair', 10, 1, 1], ['bookstack', 9, 0]] },
@@ -162,7 +162,7 @@
         { w: 12, h: 3, pieces: [['desk', 0, 0], ['desk', 4, 0], ['desk', 8, 0]] },
         { w: 7, h: 3, pieces: [['desk', 0, 0], ['desk', 4, 0]] }],
       corners: ['tallplant', 'plant', 'plant', 'monstera'], sides: ['rack', 'coffee', 'plant', 'bookstack'] },
-    meeting: { name: 'a meeting room', about: 'a long table with chairs, a big screen, coffee', kind: 'hab', deck: { style: 'indigo', mat: 'panel' }, walls: { mat: 'panelled' },
+    meeting: { name: 'a meeting room', about: 'a long table with chairs, a big screen, coffee', kind: 'hab', deck: { style: 'hull', mat: 'panel' }, walls: { mat: 'panelled' },
       feature: { left: ['plant'], centre: ['bigscreen'], right: ['plant'] },
       centre: [
         { w: 9, h: 4, pieces: [['chair', 1, 0], ['chair', 4, 0], ['chair', 7, 0], ['longtable', 0, 1], ['longtable', 3, 1], ['longtable', 6, 1], ['chair', 1, 2, 2], ['chair', 4, 2, 2], ['chair', 7, 2, 2]] },
@@ -227,6 +227,9 @@
     engine: 'workshop', reactor: 'workshop', machine: 'workshop', machinery: 'workshop', fabrication: 'workshop', fab: 'workshop', repair: 'workshop', maintenance: 'workshop', robotics: 'workshop', hardware: 'workshop',
     archive: 'library', archives: 'library', records: 'library', museum: 'library', gallery: 'library', chapel: 'library', quiet: 'library',
     coworking: 'desks', work: 'desks', desk: 'desks', cubicle: 'desks', cubicles: 'desks', bullpen: 'desks', hq: 'desks', headquarters: 'desks', admin: 'desks',
+    // the work rooms painted for him on 2026-11-30, each a layout of its style that a room named for it takes (stationdesign VARIANTS words)
+    trading: 'desks', stocks: 'desks', stock: 'desks', exchange: 'desks', brokers: 'desks', broker: 'desks', newsroom: 'desks', press: 'desks', writing: 'desks', news: 'desks', writers: 'desks',
+    'design studio': 'desks', 'trading floor': 'desks', 'code lab': 'desks', 'dev lab': 'desks', 'software lab': 'desks', 'coding lab': 'desks', galley: 'cafe', code: 'desks', coding: 'desks', software: 'desks', programming: 'desks', dev: 'desks', developers: 'desks', design: 'desks', drafting: 'desks', architecture: 'desks', chem: 'lab', chemical: 'lab', fabricator: 'workshop',
     observation: 'lounge', playroom: 'games', play: 'games', party: 'games', mancave: 'games', 'man cave': 'games', esports: 'games', casino: 'games' };
   // a whole-room style by its id or a word for it ("arcade", "conveyor hall") — null when nothing matches
   function resolveRoom(raw) {

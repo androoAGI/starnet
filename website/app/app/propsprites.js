@@ -10696,6 +10696,364 @@ const PropSprites = (() => {
     for(let xx=x+3;xx<x+w;xx+=6){px(xx,y+3,2,6,r.top);px(xx+1,y+4,1,4,r.lit);}
   };
 
+  /* ============ STATION ADDITIONS (2026-11-24) ============
+     Thirty-six props that exist as PAINTED art first (assets/industrial/projection-correction, packaged by
+     dev/industrial-textures/extract-approved-additions.cjs from station-additions.json). A native here is only the stand-in
+     while that art decodes, and under ?textures=classic: a plain cabinet, deck plate or desk object of the right size in
+     the industrial ramps. Nobody is meant to look at one for longer than a frame. */
+  const additionBody = rise => (x, y, w, h) => {
+    const r = EQUIPMENT, b = INSTRUMENT, floor = y + h, top = floor - rise;
+    shadow2(x + 1, floor - 1, w - 2);
+    chamf(x, top, w, rise, r.ink, 2); chamf(x + 1, top + 1, w - 2, rise - 2, r.face, 1);
+    topFace(x + 1, top + 1, w - 2, Math.max(3, Math.min(6, rise >> 2)), r); px(x + 1, floor - 2, w - 2, 2, b.ao);
+    px(x + 2, top + 8, w - 4, 1, r.dk); px(x + 2, top + 9, w - 4, 1, r.lit);
+    captiveBolt(x + 2, floor - 5, r); captiveBolt(x + w - 4, floor - 5, r);
+  };
+  const additionPlate = (x, y, w, h) => {
+    const r = INSTRUMENT; px(x + 1, y + 1, w - 2, h - 2, r.ink); px(x + 2, y + 2, w - 4, h - 4, r.face);
+    px(x + 2, y + 2, w - 4, 1, r.top); px(x + 2, y + h - 3, w - 4, 1, r.ao);
+    captiveBolt(x + 2, y + 2, r); captiveBolt(x + w - 4, y + h - 4, r);
+  };
+  const additionDesk = (x, y, w, h) => {
+    const r = INSTRUMENT; px(x + 2, y + 4, 8, 8, r.ink); px(x + 3, y + 5, 6, 6, r.face);
+    px(x + 3, y + 5, 6, 1, r.top); px(x + 3, y + 10, 6, 1, r.ao); px(x + 4, y + 7, 4, 2, r.dk); captiveBolt(x + 4, y + 7, r);
+  };
+  F.hydro_bed = additionBody(22);
+  F.fountain = additionBody(28);
+  F.treadmill = additionBody(38);
+  F.dumbbell_rack = additionBody(18);
+  F.galley = additionBody(22);
+  F.cot = additionBody(35);
+  F.viewport = additionBody(21);
+  F.tree_planter = additionBody(40);
+  F.grow_tower = additionBody(31);
+  F.squat_rack = additionBody(34);
+  F.exercise_bike = additionBody(26);
+  F.shower_pod = additionBody(36);
+  F.medbed = additionBody(30);
+  F.microscope_bench = additionBody(20);
+  F.lathe = additionBody(19);
+  F.robot_arm = additionBody(34);
+  F.generator = additionBody(28);
+  F.orrery = additionBody(32);
+  F.decal_wrench = additionPlate;
+  F.decal_gear = additionPlate;
+  F.decal_medcross = additionPlate;
+  F.decal_power = additionPlate;
+  F.decal_arrow = additionPlate;
+  F.floor_grate = additionPlate;
+  F.floor_grille = additionPlate;
+  F.floor_hatch = additionPlate;
+  /* FLOOR GUIDE (2026-11-27, Andrew: "really study why my generations and references I sent look so perfect"). Every one of his
+     four reference rooms marks its centre with a thin worn amber line on the deck, cornered off, round the room's main group: it
+     is what makes open floor read as a planned zone and not as floor nobody furnished. Pure deck paint, drawn here in code at
+     whatever size it is laid (the composer sizes it round each room's centre group), half a tile in from its footprint edge so
+     the line runs down the middle of its border tiles. No painted image: one line art at every size. */
+  F.floor_guide = (x, y, w, h) => {
+    // a 1px painted line half a tile in from the footprint, its corners cut at 45 degrees in single-pixel steps
+    const i = TILE / 2, c = Math.round(Math.min(TILE - 1, Math.max(4, Math.min(w, h) / 4)));
+    const x0 = Math.round(x + i), y0 = Math.round(y + i), x1 = Math.round(x + w - i) - 1, y1 = Math.round(y + h - i) - 1;
+    if (x1 - x0 < 2 * c + 2 || y1 - y0 < 2 * c + 2) return nativeIs(Infinity);
+    ctx.save();
+    const line = (col) => {
+      const r = (rx, ry, rw, rh) => px(rx, ry, rw, rh, col);
+      r(x0 + c, y0, x1 - x0 - 2 * c + 1, 1); r(x0 + c, y1, x1 - x0 - 2 * c + 1, 1);
+      r(x0, y0 + c, 1, y1 - y0 - 2 * c + 1); r(x1, y0 + c, 1, y1 - y0 - 2 * c + 1);
+      for (let t = 1; t < c; t++) {
+        r(x0 + c - t, y0 + t, 1, 1); r(x1 - c + t, y0 + t, 1, 1);
+        r(x0 + c - t, y1 - t, 1, 1); r(x1 - c + t, y1 - t, 1, 1);
+      }
+    };
+    ctx.globalAlpha = 0.85; line('#a9823a');
+    // worn: a few stretches where the paint has thinned, the same ones every frame (keyed on where the line lies)
+    ctx.globalAlpha = 0.7;
+    const len = Math.max(1, x1 - x0 - 2 * c - 6);
+    for (let k = 0; k < 3; k++) { const sx = x0 + c + Math.round(((((x * 7 + y * 13 + k * 29) % 97) + 97) % 97) / 97 * len); px(sx, k & 1 ? y1 : y0, 2 + k, 1, '#5a4420'); }
+    ctx.restore();
+    nativeIs(Infinity);
+  };
+  F.tool_chest = additionBody(17);
+  F.cable_reel = additionBody(28);
+  F.specimen_shelf = additionBody(26);
+  F.parts_shelf = additionBody(28);
+  F.monitor_stand = additionBody(21);
+  F.control_pedestal = additionBody(17);
+  F.gas_cylinders = additionBody(16);
+  F.microscope = additionDesk;
+  F.vial_rack = additionDesk;
+  F.desk_monitor = additionDesk;
+  /* back-wall cabinets (2026-11-28): copied from the target cafe and lounge, low enough to stand under a hung window */
+  F.coffee_counter = additionBody(14);
+  F.serve_counter = additionBody(14);
+  F.media_cabinet = additionBody(14);
+  F.aquarium_cabinet = additionBody(14);
+  F.plant_bookcase = additionBody(30);
+  F.locker_pair = additionBody(30);
+  F.drawer_counter = additionBody(12);
+  F.wall_sconce = additionPlate;
+  /* from his reference rooms (2026-11-28): a research desk, a wall console, a parts bench, a drafting table, and the square vent and amber deck light set in their floors */
+  F.research_desk = additionBody(20);
+  F.wall_console = additionBody(28);
+  F.parts_bench = additionBody(18);
+  F.drafting_table = additionBody(24);
+  F.floor_vent_sq = additionPlate;
+  F.deck_light = additionPlate;
+  /* from the target cafe, lounge, quarters, gym and workshop (2026-11-28): the pieces those paintings furnish with that the catalogue lacked */
+  F.mess_table = additionBody(22);
+  F.reading_chair = additionBody(18);
+  F.record_shelf = additionBody(16);
+  F.bedside_drawer = additionBody(14);
+  F.washstand = additionBody(14);
+  F.slim_locker = additionBody(28);
+  F.study_desk = additionBody(20);
+  F.crew_cot = additionBody(30);
+  F.towel_cubby = additionBody(24);
+  F.water_cooler = additionBody(24);
+  F.plate_tree = additionBody(20);
+  F.gym_rack = additionPlate;
+  F.rest_bench = additionBody(14);
+  F.fab_bench = additionBody(16);
+  F.electronics_bench = additionBody(22);
+  F.tool_cart = additionBody(18);
+  F.pegboard = additionPlate;
+  F.wall_schematic = additionPlate;
+  /* from the target cozy, library, games, garden, desks, meeting, comms and storage rooms (2026-11-28): every piece those paintings furnish with that the catalogue lacked */
+  F.wood_stove = additionBody(14);
+  F.reading_shelf = additionBody(22);
+  F.blanket_chest = additionBody(7);
+  F.book_cubby = additionBody(7);
+  F.wingback_chair = additionBody(13);
+  F.wingback_chair_rust = additionBody(13);
+  F.tea_table = additionBody(26);
+  F.floral_rug = additionPlate;
+  F.writing_bureau = additionBody(14);
+  F.card_catalogue = additionBody(22);
+  F.archive_shelf = additionBody(7);
+  F.library_ladder = additionBody(7);
+  F.oak_bookcase = additionBody(7);
+  F.study_table = additionBody(30);
+  F.spindle_chair = additionBody(7);
+  F.green_rug = additionPlate;
+  F.cue_rack = additionBody(7);
+  F.drinks_counter = additionBody(14);
+  F.bar_stool = additionBody(6);
+  F.billiard_table = additionBody(30);
+  F.card_table = additionBody(14);
+  F.card_chair = additionBody(7);
+  F.scoreboard = additionPlate;
+  F.herb_rack = additionBody(14);
+  F.lettuce_trough = additionBody(29);
+  F.pump_cabinet = additionBody(29);
+  F.grow_bed = additionBody(14);
+  F.brassica_bed = additionBody(14);
+  F.citrus_planter = additionBody(22);
+  F.garden_bench = additionBody(14);
+  F.potting_bench = additionBody(22);
+  F.watering_can = additionBody(5);
+  F.filing_tower = additionBody(7);
+  F.flat_file = additionBody(29);
+  F.filing_low = additionBody(22);
+  F.schedule_board = additionPlate;
+  F.binder_shelf = additionBody(7);
+  F.supply_cupboard = additionBody(7);
+  F.crew_desk = additionBody(22);
+  F.swivel_chair = additionBody(7);
+  F.coffee_credenza = additionBody(29);
+  F.walnut_credenza = additionBody(22);
+  F.display_cabinet = additionBody(7);
+  F.briefing_screen = additionPlate;
+  F.av_credenza = additionBody(30);
+  F.boardroom_table = additionBody(22);
+  F.conference_chair = additionBody(7);
+  F.lectern = additionBody(12);
+  F.patch_panel = additionBody(7);
+  F.receiver_cabinet = additionBody(7);
+  F.tape_logger = additionBody(29);
+  F.tube_amp = additionBody(7);
+  F.transmitter_console = additionBody(22);
+  F.wave_scope = additionPlate;
+  F.plotting_table = additionBody(30);
+  F.handset_pedestal = additionBody(7);
+  F.df_desk = additionBody(29);
+  F.parts_cabinet = additionBody(14);
+  F.case_rack = additionBody(22);
+  F.pick_shelf = additionBody(7);
+  F.packing_bench = additionBody(30);
+  F.pallet_jack = additionBody(14);
+  F.freight_pallet = additionBody(14);
+  F.dispatch_counter = additionBody(29);
+  /* the conference chair's mirror, for the east side of a boardroom table (the same painted art, flipped, 2026-11-28) */
+  F.conference_chair_west = additionBody(7);
+  /* from the target arcade and meeting room (2026-11-29): the painted arcade machines and the rugs under their tables */
+  F.arcade_rocket = additionBody(20);
+  F.arcade_racer = additionBody(20);
+  F.pinball_planet = additionBody(18);
+  F.grand_jukebox = additionBody(18);
+  F.billiard_rug = additionPlate;
+  F.boardroom_rug = additionPlate;
+  /* from the target library (2026-11-30): the brass arc floor lamp that lights the reading corners warm */
+  F.brass_floorlamp = additionBody(22);
+  /* from the target garden (2026-11-30): the benches either side of the citrus tree, turned side-on */
+  F.garden_bench_w = additionBody(14);
+  F.garden_bench_e = additionBody(14);
+  /* from his reference engineering and fabrication rooms (2026-11-30): the CRT monitor bank, the weld jig bench, the hard equipment case */
+  F.monitor_bank = additionBody(16);
+  F.weld_bench = additionBody(14);
+  F.equipment_case = additionBody(10);
+  /* from the work rooms painted for him (round 15, 2026-11-30): research and medical */
+  F.crystal_cabinet = additionBody(18);
+  F.mineral_bench = additionBody(12);
+  F.assay_console = additionBody(18);
+  F.waveform_panel = additionBody(18);
+  F.wetprep_bench = additionBody(12);
+  F.sample_fridge = additionBody(18);
+  F.grow_rack_cart = additionBody(18);
+  F.belljar_cart = additionBody(18);
+  F.starmap_table = additionBody(18);
+  F.microscope_desk = additionBody(18);
+  F.pharmacy_cabinet = additionBody(18);
+  F.dressing_counter = additionBody(12);
+  F.vitals_tower = additionBody(18);
+  F.sterilizer_cabinet = additionBody(18);
+  F.surgical_light = additionBody(18);
+  F.blood_analyzer = additionBody(18);
+  F.oxygen_stand = additionBody(18);
+  F.tray_counter = additionBody(12);
+  F.linen_cabinet = additionBody(18);
+  F.ward_bed = additionBody(18);
+  F.vitals_cart = additionBody(18);
+  F.iv_stand = additionBody(18);
+  F.diag_scanner = additionBody(18);
+  F.nurse_desk = additionBody(18);
+  F.cross_roundel = additionPlate;
+  /* from the work rooms painted for him (round 15, 2026-11-30): engineering and fabrication, server and chemlab, studio and newsroom, command and trading */
+  F.pressure_tower = additionBody(18);
+  F.regulator_console = additionBody(18);
+  F.engine_display = additionBody(18);
+  F.turbine_housing = additionBody(18);
+  F.gauge_strip = additionBody(18);
+  F.cooling_manifold = additionBody(18);
+  F.waveform_analyzer = additionBody(18);
+  F.power_cabinet = additionBody(18);
+  F.spares_shelf = additionBody(18);
+  F.pump_bench = additionBody(18);
+  F.spanner_rack = additionBody(18);
+  F.valve_bench = additionBody(18);
+  F.valve_board = additionBody(18);
+  F.schematic_table = additionBody(18);
+  F.crt_testbench = additionBody(18);
+  F.tool_locker_pair = additionBody(18);
+  F.bit_chest = additionBody(18);
+  F.hydraulic_press = additionBody(18);
+  F.die_rack = additionBody(18);
+  F.cnc_mill = additionBody(18);
+  F.tool_carousel = additionBody(18);
+  F.socket_board = additionBody(18);
+  F.cylinder_stand = additionBody(18);
+  F.stock_rack = additionBody(18);
+  F.sheet_rack = additionBody(18);
+  F.weld_robot = additionBody(18);
+  F.jig_table = additionBody(18);
+  F.operator_terminal = additionBody(18);
+  F.inspect_bench = additionBody(18);
+  F.finish_bench = additionBody(18);
+  F.cooling_tower = additionBody(18);
+  F.service_bench = additionBody(12);
+  F.patch_rack = additionBody(18);
+  F.coolant_manifold = additionBody(18);
+  F.server_cab_w = additionBody(18);
+  F.server_cab_e = additionBody(18);
+  F.data_core = additionBody(18);
+  F.telemetry_console_w = additionBody(18);
+  F.telemetry_console_e = additionBody(18);
+  F.admin_desk = additionBody(18);
+  F.cable_tray = additionPlate;
+  F.reagent_cabinet = additionBody(18);
+  F.mortar_bench = additionBody(12);
+  F.fume_hood = additionBody(18);
+  F.extraction_console = additionBody(18);
+  F.glassware_bench = additionBody(12);
+  F.solvent_cabinets = additionBody(18);
+  F.reagent_cart = additionBody(18);
+  F.eyewash = additionBody(18);
+  F.chem_fridge = additionBody(18);
+  F.chem_island = additionBody(18);
+  F.analyst_desk = additionBody(18);
+  F.plan_pigeonhole = additionBody(18);
+  F.drafting_bay = additionBody(18);
+  F.roll_stand = additionBody(18);
+  F.paper_cutter = additionBody(18);
+  F.pinboard_drawings = additionBody(18);
+  F.drafting_stool = additionBody(18);
+  F.maquette_shelf = additionBody(18);
+  F.plan_file_low = additionBody(18);
+  F.pigment_drawers = additionBody(18);
+  F.roll_cubby = additionBody(18);
+  F.layout_table = additionBody(18);
+  F.tech_desk = additionBody(18);
+  F.proof_desk = additionBody(18);
+  F.card_catalog_tall = additionBody(18);
+  F.archive_desk = additionBody(18);
+  F.teletype_bench = additionBody(18);
+  F.sorting_desk = additionBody(18);
+  F.story_board = additionBody(18);
+  F.archive_stack = additionBody(18);
+  F.document_case = additionBody(18);
+  F.writer_desk = additionBody(18);
+  F.typing_chair = additionBody(18);
+  F.news_proof_desk = additionBody(18);
+  F.armoured_cabinet = additionBody(18);
+  F.beacon_strip = additionBody(18);
+  F.situation_monitor = additionBody(18);
+  F.traffic_monitor = additionBody(18);
+  F.watch_console = additionBody(12);
+  F.duty_console_w = additionBody(18);
+  F.duty_console_e = additionBody(18);
+  F.operator_chair = additionBody(18);
+  F.tactical_table = additionBody(18);
+  F.supervisor_desk = additionBody(18);
+  F.quote_rack = additionBody(18);
+  F.chart_screens = additionBody(18);
+  F.clerk_console = additionBody(12);
+  F.exchange_board = additionBody(18);
+  F.tape_printer = additionBody(18);
+  F.opening_bell = additionBody(18);
+  F.trade_filing = additionBody(18);
+  F.trade_coffee = additionBody(18);
+  F.broker_desk = additionBody(18);
+  F.broker_chair = additionBody(18);
+  F.senior_desk = additionBody(18);
+  /* from his two picks of round 17 (2026-11-30): the code lab and the galley */
+  F.dev_locker = additionBody(18);
+  F.arch_whiteboard = additionBody(18);
+  F.test_bench = additionBody(18);
+  F.build_board = additionBody(18);
+  F.build_bench = additionBody(18);
+  F.server_closet = additionBody(18);
+  F.dev_beanbag = additionBody(18);
+  F.snack_bar = additionBody(18);
+  F.olive_lounge_chair = additionBody(18);
+  F.standing_desk = additionBody(18);
+  F.dev_desk = additionBody(18);
+  F.mesh_chair = additionBody(18);
+  F.divider_shelf = additionBody(18);
+  F.hwtest_desk = additionBody(18);
+  F.prep_counter = additionBody(18);
+  F.bread_oven = additionBody(18);
+  F.coldstore_door = additionBody(18);
+  F.rinse_sink = additionBody(18);
+  F.dishwasher = additionBody(18);
+  F.plate_shelf = additionBody(18);
+  F.finish_counter = additionBody(18);
+  F.crockery_cupboard = additionBody(18);
+  F.spice_shelf = additionBody(18);
+  F.hydro_herb_rack = additionBody(18);
+  F.veg_bins = additionBody(18);
+  F.range_island = additionBody(18);
+  F.serving_pass = additionBody(18);
+  F.tray_rack = additionBody(18);
+  /* END ADDITIONS F */
+
   /* ============ CATALOG — every placeable prop ============
      id        — F key (the draw fn) AND the model's prop.t
      label     — palette button text
@@ -11000,6 +11358,314 @@ const PropSprites = (() => {
        planCouchSit + world.js SIDE_SEAT, which supply a real cushion anchor and a real occlusion order. */
     { id: "recliner", label: "RECLINER ‹ LEFT", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true, use: { kind: 'couch', sit: false, approach: 'west' } },
     { id: "recliner_r", label: "RECLINER RIGHT ›", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true, use: { kind: 'couch', sit: false, approach: 'east' } },
+    /* STATION ADDITIONS (2026-11-24): what a dense room is furnished with. All decoration: none grants an agent anything. */
+    { id: "hydro_bed", label: "GROW BED", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "fountain", label: "FOUNTAIN", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "treadmill", label: "TREADMILL", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "dumbbell_rack", label: "DUMBBELL RACK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "galley", label: "GALLEY", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "cot", label: "CREW COT", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "viewport", label: "VIEWPORT", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "tree_planter", label: "TREE PLANTER", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "grow_tower", label: "GROW TOWER", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "squat_rack", label: "SQUAT RACK", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "exercise_bike", label: "EXERCISE BIKE", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "shower_pod", label: "SHOWER POD", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "medbed", label: "MED BED", cat: "lab", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "microscope_bench", label: "MICROSCOPE BENCH", cat: "lab", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "lathe", label: "LATHE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "robot_arm", label: "ROBOT ARM", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "generator", label: "GENERATOR", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "orrery", label: "ORRERY", cat: "lab", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "decal_wrench", label: "WRENCH STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_gear", label: "GEAR STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_medcross", label: "MED STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_power", label: "POWER STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "decal_arrow", label: "ARROW STENCIL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "floor_grate", label: "FLOOR GRATE", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: false, flat: true },
+    { id: "floor_grille", label: "DRAIN GRILLE", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "floor_hatch", label: "FLOOR HATCH", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: false, flat: true },
+    { id: "tool_chest", label: "TOOL CHEST", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "cable_reel", label: "CABLE REEL", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "specimen_shelf", label: "SPECIMEN SHELF", cat: "lab", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "parts_shelf", label: "PARTS SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "monitor_stand", label: "MONITOR STAND", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "control_pedestal", label: "CONTROL PEDESTAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "gas_cylinders", label: "GAS CYLINDERS", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "microscope", label: "MICROSCOPE", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
+    { id: "vial_rack", label: "VIAL RACK", cat: "lab", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
+    { id: "desk_monitor", label: "DESK MONITOR", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, stack: true },
+    /* BACK-WALL CABINETS (2026-11-28): low counters and cases that stand against the back wall under the hung windows. Decoration only. */
+    { id: "coffee_counter", label: "COFFEE COUNTER", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "serve_counter", label: "SERVING COUNTER", cat: "lounge", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "media_cabinet", label: "RECORD CABINET", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "aquarium_cabinet", label: "AQUARIUM CABINET", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "plant_bookcase", label: "PLANT BOOKCASE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "locker_pair", label: "LOCKER PAIR", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "drawer_counter", label: "DRAWER COUNTER", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "wall_sconce", label: "WALL SCONCE", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* from his reference rooms (2026-11-28): a research desk, a wall console, a parts bench, a drafting table, and the square vent and amber deck light set in their floors */
+    { id: "research_desk", label: "RESEARCH DESK", cat: "lab", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "wall_console", label: "WALL CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "parts_bench", label: "PARTS BENCH", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "drafting_table", label: "DRAFTING TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "floor_vent_sq", label: "SQUARE VENT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "deck_light", label: "DECK LIGHT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* from the target cafe, lounge, quarters, gym and workshop (2026-11-28): the pieces those paintings furnish with that the catalogue lacked */
+    { id: "mess_table", label: "MESS TABLE", cat: "lounge", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "reading_chair", label: "READING CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "record_shelf", label: "RECORD SHELF", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "bedside_drawer", label: "BEDSIDE DRAWER", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "washstand", label: "WASHSTAND", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "slim_locker", label: "SLIM LOCKER", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "study_desk", label: "STUDY DESK", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "crew_cot", label: "CREW BERTH", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "towel_cubby", label: "TOWEL CUBBY", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "water_cooler", label: "WATER COOLER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "plate_tree", label: "PLATE TREE", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "gym_rack", label: "GYM WALL RACK", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "rest_bench", label: "REST BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "fab_bench", label: "FAB BENCH", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "electronics_bench", label: "ELECTRONICS BENCH", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "tool_cart", label: "TOOL CART", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pegboard", label: "PEGBOARD", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "wall_schematic", label: "WALL SCHEMATIC", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    /* from the target cozy, library, games, garden, desks, meeting, comms and storage rooms (2026-11-28): every piece those paintings furnish with that the catalogue lacked */
+    { id: "wood_stove", label: "WOOD STOVE", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "reading_shelf", label: "READING SHELF", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "blanket_chest", label: "BLANKET CHEST", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "book_cubby", label: "BOOK CUBBY", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "wingback_chair", label: "WINGBACK CHAIR", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "wingback_chair_rust", label: "WINGBACK CHAIR RUST", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "tea_table", label: "TEA TABLE", cat: "lounge", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "floral_rug", label: "FLORAL RUG", cat: "lounge", tier: "cosmetic", w: 8, h: 5, animated: false, blocks: false, flat: true },
+    { id: "writing_bureau", label: "WRITING BUREAU", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "card_catalogue", label: "CARD CATALOGUE", cat: "lounge", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "archive_shelf", label: "ARCHIVE SHELF", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "library_ladder", label: "LIBRARY LADDER", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "oak_bookcase", label: "OAK BOOKCASE", cat: "lounge", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "study_table", label: "STUDY TABLE", cat: "lounge", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
+    { id: "spindle_chair", label: "SPINDLE CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "green_rug", label: "GREEN RUG", cat: "lounge", tier: "cosmetic", w: 10, h: 5, animated: false, blocks: false, flat: true },
+    { id: "cue_rack", label: "CUE RACK", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "drinks_counter", label: "DRINKS COUNTER", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "bar_stool", label: "BAR STOOL", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "billiard_table", label: "BILLIARD TABLE", cat: "lounge", tier: "cosmetic", w: 7, h: 3, animated: false, blocks: true },
+    { id: "card_table", label: "CARD TABLE", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "card_chair", label: "CARD CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "scoreboard", label: "SCOREBOARD", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "herb_rack", label: "HERB RACK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "lettuce_trough", label: "LETTUCE TROUGH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "pump_cabinet", label: "PUMP CABINET", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "grow_bed", label: "GROW BED", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "brassica_bed", label: "BRASSICA BED", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "citrus_planter", label: "CITRUS PLANTER", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "garden_bench", label: "GARDEN BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "potting_bench", label: "POTTING BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "watering_can", label: "WATERING CAN", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "filing_tower", label: "FILING TOWER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "flat_file", label: "FLAT FILE", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "filing_low", label: "FILING LOW", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "schedule_board", label: "SCHEDULE BOARD", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "binder_shelf", label: "BINDER SHELF", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "supply_cupboard", label: "SUPPLY CUPBOARD", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "crew_desk", label: "CREW DESK", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "swivel_chair", label: "SWIVEL CHAIR", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "coffee_credenza", label: "COFFEE CREDENZA", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "walnut_credenza", label: "WALNUT CREDENZA", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "display_cabinet", label: "DISPLAY CABINET", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "briefing_screen", label: "BRIEFING SCREEN", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
+    { id: "av_credenza", label: "AV CREDENZA", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
+    { id: "boardroom_table", label: "BOARDROOM TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 5, animated: false, blocks: true, laid: true },
+    { id: "conference_chair", label: "CONFERENCE CHAIR", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "lectern", label: "LECTERN", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "patch_panel", label: "PATCH PANEL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "receiver_cabinet", label: "RECEIVER CABINET", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tape_logger", label: "TAPE LOGGER", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "tube_amp", label: "TUBE AMP", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "transmitter_console", label: "TRANSMITTER CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "wave_scope", label: "WAVE SCOPE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "plotting_table", label: "PLOTTING TABLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "handset_pedestal", label: "HANDSET PEDESTAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "df_desk", label: "DF DESK", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "parts_cabinet", label: "PARTS CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "case_rack", label: "CASE RACK", cat: "storage", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "pick_shelf", label: "PICK SHELF", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "packing_bench", label: "PACKING BENCH", cat: "storage", tier: "cosmetic", w: 6, h: 2, animated: false, blocks: true },
+    { id: "pallet_jack", label: "PALLET JACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "freight_pallet", label: "FREIGHT PALLET", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "dispatch_counter", label: "DISPATCH COUNTER", cat: "storage", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    /* the conference chair's mirror, for the east side of a boardroom table (the same painted art, flipped, 2026-11-28) */
+    { id: "conference_chair_west", label: "CONFERENCE CHAIR W", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    /* from the target arcade and meeting room (2026-11-29): the painted arcade machines and the rugs under their tables */
+    { id: "arcade_rocket", label: "ROCKET ARCADE", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "arcade_racer", label: "RACING ARCADE", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pinball_planet", label: "PLANET PINBALL", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "grand_jukebox", label: "GRAND JUKEBOX", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "billiard_rug", label: "BILLIARD RUG", cat: "lounge", tier: "cosmetic", w: 9, h: 5, animated: false, blocks: false, flat: true },
+    { id: "boardroom_rug", label: "BOARDROOM RUG", cat: "decor", tier: "cosmetic", w: 7, h: 7, animated: false, blocks: false, flat: true },
+    /* from the target library (2026-11-30): the brass arc floor lamp that lights the reading corners warm */
+    { id: "brass_floorlamp", label: "BRASS FLOOR LAMP", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false },
+    /* from the target garden (2026-11-30): the benches either side of the citrus tree, turned side-on */
+    { id: "garden_bench_w", label: "GARDEN BENCH (WEST)", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "garden_bench_e", label: "GARDEN BENCH (EAST)", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    /* from his reference engineering and fabrication rooms (2026-11-30): the CRT monitor bank, the weld jig bench, the hard equipment case */
+    { id: "monitor_bank", label: "MONITOR BANK", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "weld_bench", label: "WELD BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "equipment_case", label: "EQUIPMENT CASE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    /* from the work rooms painted for him (round 15, 2026-11-30): research and medical */
+    { id: "crystal_cabinet", label: "CRYSTAL CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "mineral_bench", label: "MINERAL BENCH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "assay_console", label: "ASSAY CONSOLE", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "waveform_panel", label: "WAVEFORM PANEL", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "wetprep_bench", label: "WETPREP BENCH", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "sample_fridge", label: "SAMPLE FRIDGE", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "grow_rack_cart", label: "GROW RACK CART", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "belljar_cart", label: "BELLJAR CART", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "starmap_table", label: "STARMAP TABLE", cat: "decor", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "microscope_desk", label: "MICROSCOPE DESK", cat: "workstation", tier: "functional", seat: true, w: 3, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "pharmacy_cabinet", label: "PHARMACY CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "dressing_counter", label: "DRESSING COUNTER", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "vitals_tower", label: "VITALS TOWER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "sterilizer_cabinet", label: "STERILIZER CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "surgical_light", label: "SURGICAL LIGHT", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "blood_analyzer", label: "BLOOD ANALYZER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "oxygen_stand", label: "OXYGEN STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tray_counter", label: "TRAY COUNTER", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "linen_cabinet", label: "LINEN CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "ward_bed", label: "WARD BED", cat: "decor", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "vitals_cart", label: "VITALS CART", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "iv_stand", label: "IV STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "diag_scanner", label: "DIAG SCANNER", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "nurse_desk", label: "NURSE DESK", cat: "workstation", tier: "functional", seat: true, w: 3, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "cross_roundel", label: "CROSS ROUNDEL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    /* from the work rooms painted for him (round 15, 2026-11-30): engineering and fabrication, server and chemlab, studio and newsroom, command and trading */
+    { id: "pressure_tower", label: "PRESSURE TOWER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "regulator_console", label: "REGULATOR CONSOLE", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "engine_display", label: "ENGINE DISPLAY", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "turbine_housing", label: "TURBINE HOUSING", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "gauge_strip", label: "GAUGE STRIP", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "cooling_manifold", label: "COOLING MANIFOLD", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "waveform_analyzer", label: "WAVEFORM ANALYZER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "power_cabinet", label: "POWER CABINET", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "spares_shelf", label: "SPARES SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "pump_bench", label: "PUMP BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "spanner_rack", label: "SPANNER RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "valve_bench", label: "VALVE BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "valve_board", label: "VALVE BOARD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "schematic_table", label: "SCHEMATIC TABLE", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "crt_testbench", label: "CRT TESTBENCH", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "tool_locker_pair", label: "TOOL LOCKER PAIR", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "bit_chest", label: "BIT CHEST", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "hydraulic_press", label: "HYDRAULIC PRESS", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "die_rack", label: "DIE RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "cnc_mill", label: "CNC MILL", cat: "decor", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "tool_carousel", label: "TOOL CAROUSEL", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "socket_board", label: "SOCKET BOARD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "cylinder_stand", label: "CYLINDER STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "stock_rack", label: "STOCK RACK", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "sheet_rack", label: "SHEET RACK", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "weld_robot", label: "WELD ROBOT", cat: "decor", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "jig_table", label: "JIG TABLE", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "operator_terminal", label: "OPERATOR TERMINAL", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "inspect_bench", label: "INSPECT BENCH", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "finish_bench", label: "FINISH BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "cooling_tower", label: "COOLING TOWER", cat: "screens", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "service_bench", label: "SERVICE BENCH", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "patch_rack", label: "PATCH RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "coolant_manifold", label: "COOLANT MANIFOLD", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "server_cab_w", label: "SERVER CAB W", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "server_cab_e", label: "SERVER CAB E", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "data_core", label: "DATA CORE", cat: "screens", tier: "cosmetic", w: 4, h: 2, animated: false, blocks: true },
+    { id: "telemetry_console_w", label: "TELEMETRY CONSOLE W", cat: "screens", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "telemetry_console_e", label: "TELEMETRY CONSOLE E", cat: "screens", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "admin_desk", label: "ADMIN DESK", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "cable_tray", label: "CABLE TRAY", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "reagent_cabinet", label: "REAGENT CABINET", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "mortar_bench", label: "MORTAR BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "fume_hood", label: "FUME HOOD", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "extraction_console", label: "EXTRACTION CONSOLE", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "glassware_bench", label: "GLASSWARE BENCH", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "solvent_cabinets", label: "SOLVENT CABINETS", cat: "storage", tier: "cosmetic", w: 1, h: 3, animated: false, blocks: true },
+    { id: "reagent_cart", label: "REAGENT CART", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "eyewash", label: "EYEWASH", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "chem_fridge", label: "CHEM FRIDGE", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "chem_island", label: "CHEM ISLAND", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
+    { id: "analyst_desk", label: "ANALYST DESK", cat: "workstation", tier: "functional", seat: true, w: 3, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "plan_pigeonhole", label: "PLAN PIGEONHOLE", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "drafting_bay", label: "DRAFTING BAY", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "roll_stand", label: "ROLL STAND", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "paper_cutter", label: "PAPER CUTTER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "pinboard_drawings", label: "PINBOARD DRAWINGS", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "drafting_stool", label: "DRAFTING STOOL", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "maquette_shelf", label: "MAQUETTE SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "plan_file_low", label: "PLAN FILE LOW", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "pigment_drawers", label: "PIGMENT DRAWERS", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "roll_cubby", label: "ROLL CUBBY", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "layout_table", label: "LAYOUT TABLE", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
+    { id: "tech_desk", label: "TECH DESK", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "proof_desk", label: "PROOF DESK", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "card_catalog_tall", label: "CARD CATALOG TALL", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "archive_desk", label: "ARCHIVE DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "teletype_bench", label: "TELETYPE BENCH", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: true },
+    { id: "sorting_desk", label: "SORTING DESK", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "story_board", label: "STORY BOARD", cat: "decor", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
+    { id: "archive_stack", label: "ARCHIVE STACK", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "document_case", label: "DOCUMENT CASE", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "writer_desk", label: "WRITER DESK", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "typing_chair", label: "TYPING CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "news_proof_desk", label: "NEWS PROOF DESK", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "armoured_cabinet", label: "ARMOURED CABINET", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "beacon_strip", label: "BEACON STRIP", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: false, flat: true },
+    { id: "situation_monitor", label: "SITUATION MONITOR", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "traffic_monitor", label: "TRAFFIC MONITOR", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: false, flat: true },
+    { id: "watch_console", label: "WATCH CONSOLE", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "duty_console_w", label: "DUTY CONSOLE W", cat: "screens", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "duty_console_e", label: "DUTY CONSOLE E", cat: "screens", tier: "cosmetic", w: 3, h: 2, animated: false, blocks: true },
+    { id: "operator_chair", label: "OPERATOR CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "tactical_table", label: "TACTICAL TABLE", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "supervisor_desk", label: "SUPERVISOR DESK", cat: "workstation", tier: "functional", seat: true, w: 3, h: 2, animated: false, blocks: true, desc: D_WS },
+    { id: "quote_rack", label: "QUOTE RACK", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "chart_screens", label: "CHART SCREENS", cat: "screens", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: false, flat: true },
+    { id: "clerk_console", label: "CLERK CONSOLE", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "exchange_board", label: "EXCHANGE BOARD", cat: "screens", tier: "cosmetic", w: 6, h: 1, animated: false, blocks: false, flat: true },
+    { id: "tape_printer", label: "TAPE PRINTER", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "opening_bell", label: "OPENING BELL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "trade_filing", label: "TRADE FILING", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "trade_coffee", label: "TRADE COFFEE", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "broker_desk", label: "BROKER DESK", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "broker_chair", label: "BROKER CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "senior_desk", label: "SENIOR DESK", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    /* from his two picks of round 17 (2026-11-30): the code lab and the galley */
+    { id: "dev_locker", label: "DEV LOCKER", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "arch_whiteboard", label: "ARCH WHITEBOARD", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: false, flat: true },
+    { id: "test_bench", label: "TEST BENCH", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "build_board", label: "BUILD BOARD", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: false, flat: true },
+    { id: "build_bench", label: "BUILD BENCH", cat: "screens", tier: "cosmetic", w: 5, h: 1, animated: false, blocks: true },
+    { id: "server_closet", label: "SERVER CLOSET", cat: "screens", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "dev_beanbag", label: "DEV BEANBAG", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "snack_bar", label: "SNACK BAR", cat: "decor", tier: "cosmetic", w: 2, h: 3, animated: false, blocks: true },
+    { id: "olive_lounge_chair", label: "OLIVE LOUNGE CHAIR", cat: "lounge", tier: "cosmetic", w: 2, h: 2, animated: false, blocks: true },
+    { id: "standing_desk", label: "STANDING DESK", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "dev_desk", label: "DEV DESK", cat: "screens", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "mesh_chair", label: "MESH CHAIR", cat: "lounge", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "divider_shelf", label: "DIVIDER SHELF", cat: "storage", tier: "cosmetic", w: 1, h: 3, animated: false, blocks: true },
+    { id: "hwtest_desk", label: "HWTEST DESK", cat: "workstation", tier: "functional", seat: true, w: 2, h: 1, animated: false, blocks: true, desc: D_WS },
+    { id: "prep_counter", label: "PREP COUNTER", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "bread_oven", label: "BREAD OVEN", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "coldstore_door", label: "COLDSTORE DOOR", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "rinse_sink", label: "RINSE SINK", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "dishwasher", label: "DISHWASHER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    { id: "plate_shelf", label: "PLATE SHELF", cat: "storage", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: false, flat: true },
+    { id: "finish_counter", label: "FINISH COUNTER", cat: "decor", tier: "cosmetic", w: 3, h: 1, animated: false, blocks: true },
+    { id: "crockery_cupboard", label: "CROCKERY CUPBOARD", cat: "screens", tier: "cosmetic", w: 2, h: 1, animated: false, blocks: true },
+    { id: "spice_shelf", label: "SPICE SHELF", cat: "storage", tier: "cosmetic", w: 1, h: 4, animated: false, blocks: true },
+    { id: "hydro_herb_rack", label: "HYDRO HERB RACK", cat: "storage", tier: "cosmetic", w: 1, h: 3, animated: false, blocks: true },
+    { id: "veg_bins", label: "VEG BINS", cat: "storage", tier: "cosmetic", w: 1, h: 2, animated: false, blocks: true },
+    { id: "range_island", label: "RANGE ISLAND", cat: "decor", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
+    { id: "serving_pass", label: "SERVING PASS", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
+    { id: "tray_rack", label: "TRAY RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
   // The wider industrial art occupies three real tiles; picking, placement and
@@ -11013,6 +11679,12 @@ const PropSprites = (() => {
     IndustrialTextures.ready.then(fitIndustrialDesks);
   }
   for (const c of CATALOG) BY_ID[c.id] = c;
+  /* DECK MARKINGS (2026-11-27): painted lines the station builder lays at the size of what they surround (the amber floor guide
+     round a room's main group). Not catalogue pieces: no picker tile, no painted art of one size, never placed by hand. */
+  const DECK_MARKS = [
+    { id: "floor_guide", label: "FLOOR GUIDE", cat: "decor", tier: "cosmetic", w: 8, h: 6, animated: false, blocks: false, flat: true, desc: "A thin amber line painted on the deck round a room's main group. Walkable; furniture stands inside it." },
+  ];
+  for (const c of DECK_MARKS) BY_ID[c.id] = c;
   const CATS = CATALOG.reduce((o, c) => { (o[c.cat] = o[c.cat] || []).push(c); return o; }, {});
 
   /* STARTER — the shelf of essentials pinned above the ⚙ SYSTEMS drawers (build.js renders it).
@@ -11757,6 +12429,8 @@ const PropSprites = (() => {
     console: { c: SCR_RGB, r: 26, a: 0.16, m: 'screen', work: 1, y: 0.25 }, consoleL: { c: SCR_RGB, r: 32, a: 0.18, m: 'screen', work: 1, y: 0.25 },
     pixelrig: { c: [255, 120, 200], r: 26, a: 0.16, m: 'screen', work: 1, y: 0.25 }, bench: { c: SCR_RGB, r: 34, a: 0.16, m: 'screen', work: 1, y: 0.25 },
     workbench: { c: [255, 200, 120], r: 22, a: 0.10, m: 'screen', work: 1, y: 0.3 },
+    // the painted work-room desks: a crew seat, so their screens glow only while their agent really works (2026-12-01)
+    microscope_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, crt_testbench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, df_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, tech_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, hwtest_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, news_proof_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, senior_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, nurse_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, analyst_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, inspect_bench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, admin_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, supervisor_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 },
     core: { c: [186, 110, 255], r: 32, a: 0.22, m: 'pulse', y: 0.35 }, comms_beacon: { c: [255, 200, 120], r: 30, a: 0.16, m: 'pulse', y: 0.2 },
     comms_dish: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 }, comms_uplink: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 },
     studio: { c: [255, 106, 213], r: 30, a: 0.16, m: 'pulse', y: 0.4 }, connector_portal: { c: [120, 220, 255], r: 22, a: 0.12, m: 'pulse', y: 0.35 },
@@ -11793,7 +12467,8 @@ const PropSprites = (() => {
     gigs_thumbwall: { c: [255, 150, 200], r: 20, a: 0.08, m: 'screen', y: 0.35 }, pub_mailpod: { c: AMBER_RGB, r: 16, a: 0.06, m: 'steady', y: 0.4 },
     treasury_token_furnace: { c: [255, 130, 50], r: 26, a: 0.16, m: 'fire', y: 0.45 }, goldcrate: { c: [255, 214, 120], r: 14, a: 0.06, m: 'steady', y: 0.4 },
     gigs_servercart: { c: [120, 255, 180], r: 14, a: 0.08, m: 'screen', y: 0.4 }, bridge_relaystack: { c: [120, 200, 255], r: 20, a: 0.10, m: 'screen', y: 0.3 },
-    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
+    airlock: { c: [255, 90, 70], r: 18, a: 0.10, m: 'pulse', y: 0.5 }, wall_sconce: { c: WARM_RGB, r: 30, a: 0.20, m: 'steady', y: 0.5 }, brass_floorlamp: { c: [255, 200, 130], r: 36, a: 0.26, m: 'steady', y: 0.2 },
+    deck_light: { c: AMBER_RGB, r: 16, a: 0.16, m: 'steady', y: 0.5 }, steamvent: { c: [255, 170, 120], r: 12, a: 0.05, m: 'fire', y: 0.5 },
   };
   /* the light a placed prop emits THIS frame, or null. `work` is the same lit flag `draw` receives. The
      modulation is deterministic on `now` + the prop's position, so two identical screens never flicker in
