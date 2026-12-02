@@ -251,7 +251,7 @@ test('COMMS prose resolves files where the speaking run wrote them (review comms
     {role:'assistant',content:'[again](site/index.html)',agentId:'nova',ts:3,projectRoot:'C:/proj'}]};
   const row=()=>({d:{classList:{add(){}},appendChild(){}},body:{textContent:'x',addEventListener(){}}});
   const base={activeWs:ws,renderingHistory:false,row,renderProse:(el,text,opts)=>renders.push(opts&&opts.files),workspaceFileRefs:(...a)=>a,
-    addUser(){},toolLine(){},trimMarkerLine(){},offerTryAgain(){},offerRetry(){},isBusy:()=>false,endToolRail(){},autoscroll(){},
+    addUser(){},toolLine(){},trimMarkerLine(){},offerTryAgain(){},offerRetry(){},isBusy:()=>false,endToolRail(){},autoscroll(){},flushHistoryScroll(){},
     document:{hidden:true,createElement:()=>({remove(){}})}};
   const refs=part(chat,'  function turnFileRefs(', '  function hydrateFileRefs(');
   const c=ctx(refs+part(chat,'  function replayableDeliverables(', '  // A delivered/recovered answer'),base);
@@ -278,7 +278,7 @@ test('a reply keeps the folder its own run used after the session joins a projec
     {role:'assistant',content:'[f](out/x.png)',ts:90,agentId:'mira',projectRoot:null}]};
   const row=()=>({d:{classList:{add(){}},appendChild(){}},body:{textContent:'x',addEventListener(){}}});
   const base={activeWs:ws,renderingHistory:false,row,renderProse:(el,text,opts)=>renders.push(opts&&opts.files),workspaceFileRefs:(...a)=>a,
-    addUser(){},toolLine(){},trimMarkerLine(){},offerTryAgain(){},offerRetry(){},isBusy:()=>false,endToolRail(){},autoscroll(){},
+    addUser(){},toolLine(){},trimMarkerLine(){},offerTryAgain(){},offerRetry(){},isBusy:()=>false,endToolRail(){},autoscroll(){},flushHistoryScroll(){},
     document:{hidden:true,createElement:()=>({remove(){}})}};
   const refs=part(chat,'  function turnFileRefs(', '  function hydrateFileRefs(');
   const c=ctx(refs+part(chat,'  function replayableDeliverables(', '  // A delivered/recovered answer'),base);

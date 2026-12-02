@@ -171,7 +171,7 @@ A.ok(/steerRow\(text, true\)/.test(A.fnBody(source, 'function steerNote(text)'))
     row: (cls, o) => { const r = { cls, o, d: { cls: [], classList: { add: (...c) => r.d.cls.push(...c) } }, body: {} }; made.push(r); return r; },
     toolLine: (t, e) => toolLines.push(t), sysLine: (t, e) => sysLines.push(t), trimMarkerLine: () => {}, goalStepOf: () => null, goalStepLine: () => {}, addUser: () => {},
     turnFileRefs: () => [], renderProse: (b, t) => { b.text = t; }, replayableDeliverables: () => [], replayDeliverableRow: () => {},
-    offerTryAgain: () => {}, offerRetry: () => {}, isBusy: () => false
+    offerTryAgain: () => {}, offerRetry: () => {}, isBusy: () => false, flushHistoryScroll: () => {}
   });
   require('vm').runInContext(sr + ';\n' + rh + ';\nrenderHistory([{ role: "user", content: "go" }, { role: "system", sys: true, steerEcho: true, content: "[steering] use the blue folder", sourceRunId: "r9", ts: 4 }, { role: "assistant", sys: true, content: "■ a station line" }, { role: "assistant", sys: true, steerEcho: true, content: "[steering] an earlier draft row", sourceRunId: "r8", ts: 5 }, { role: "assistant", content: "Looking.\\n[steering] skip the tests\\nDone.", ts: 6 }]);', ctx);
   const echoRows = made.filter(r => r.d.cls.includes('steer-echo'));
