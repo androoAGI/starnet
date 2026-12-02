@@ -147,7 +147,7 @@ function parseArgs(argv, env, ctx) {
     if (a === '-p' || a === '--prompt') {
       out.cmd = out.cmd || 'run';
       const v = takeValue(a, i);
-      if (isFlag(v)) throw new Error(a + ' needs the prompt right after it (starnet -p "…" ' + v + ') — a prompt that starts with "-" goes after --: starnet run -- "-5 degrees?"');
+      if (isFlag(v) || v === '--') throw new Error(a + ' needs the prompt right after it (starnet -p "…" ' + v + ') — a prompt that starts with "-" goes after --: starnet run -- "-5 degrees?"');
       if (v === '-') out.promptFromStdin = true; else out.prompt = v;
       i += 2; continue;
     }

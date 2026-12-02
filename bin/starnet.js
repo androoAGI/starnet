@@ -423,14 +423,17 @@ function bootstrapWorkspace(ws, opts, env) {
    Ctrl+C reaches it as a key, never as the process's SIGINT: with no listener the prompt only closed, the answer never came,
    no cancel was sent and the run hung (or exited 0 with no receipt). It resolves INTERRUPT now, and the caller cancels.
    Ctrl+D (end of input) is no answer: null, a deny. */
-const INTERRUPT = Symbol('interrupt');
-function askTty(question) {
+const INTERRUPT = Symbol('interrupt'), CLOSED = Symbol('closed');
+/* The run can also close the prompt itself (opts.onOpen hands it the closer): the run ended or was cancelled (--timeout),
+   or the station already settled this ask (its own timeout, the app's desk) — then nobody is asked about a dead ask. */
+function askTty(question, onOpen) {
   return new Promise(resolve => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
     let done = false;
-    const end = (v) => { if (done) return; done = true; rl.close(); resolve(v); };
+    const end = (v) => { if (done) return; done = true; if (onOpen) onOpen(null); rl.close(); resolve(v); };
     rl.on('SIGINT', () => { process.stderr.write('\n'); end(INTERRUPT); });
     rl.on('close', () => end(null));
+    if (onOpen) onOpen(() => { process.stderr.write('\n'); end(CLOSED); });
     rl.question(question, a => end(String(a || '').trim()));
   });
 }
@@ -441,7 +444,8 @@ async function answerConsent(client, runId, p, opts) {
   if (tool === 'brief.ask') {
     let q = summary; try { const j = JSON.parse(summary); q = String(j.question || summary) + (Array.isArray(j.options) && j.options.length ? '\n    options: ' + j.options.join(' | ') : ''); } catch (_) {}
     if (process.stdin.isTTY && !opts.json) {
-      const a = await askTty('? the agent asks: ' + q + '\n  answer: ');
+      const a = await askTty('? the agent asks: ' + q + '\n  answer: ', opts.onOpen);
+      if (a === CLOSED) return 'closed';
       if (a === INTERRUPT && opts.onInterrupt) opts.onInterrupt();
       if (typeof a === 'string' && a) { await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a }); return 'answered'; }
     } else log('? the agent asked a question headlessly (no terminal to answer): ' + q.split('\n')[0]);
@@ -452,7 +456,8 @@ async function answerConsent(client, runId, p, opts) {
   let decision = 'deny';
   if (opts.yes) decision = 'once';
   else if (process.stdin.isTTY && !opts.json) {
-    const raw = await askTty('? allow ' + label + ' [y/N] ');
+    const raw = await askTty('? allow ' + label + ' [y/N] ', opts.onOpen);
+    if (raw === CLOSED) return 'closed';
     if (raw === INTERRUPT && opts.onInterrupt) opts.onInterrupt();
     const a = typeof raw === 'string' ? raw.toLowerCase() : '';
     decision = (a === 'y' || a === 'yes') ? 'once' : 'deny';
@@ -547,6 +552,7 @@ async function runCommand(opts, station) {
   async function cancel(why) {
     if (cancelSent) return;
     cancelSent = true; tracker.markCancel(why);
+    closePrompt();   // --timeout (or any cancel) closes a prompt still open: the run is stopping, nobody is left asked about it
     if (tracker.state.runId) await client.request('POST', '/api/cancel', { runId: tracker.state.runId }).catch(() => {});
     graceTimer = setTimeout(() => { if (abortSocket) abortSocket(); }, CANCEL_GRACE_MS);
     if (graceTimer.unref) graceTimer.unref();
@@ -559,21 +565,36 @@ async function runCommand(opts, station) {
      "y⏎" as the answer to both, so one keypress allowed two different tools. Once the run is cancelled, an ask still in
      line is denied without a prompt. */
   const pendingConsent = [];
-  let consentLine = Promise.resolve();
-  const consentOpts = Object.assign({}, opts, { onInterrupt: () => onSigint() });
+  let consentLine = Promise.resolve(), streamDone = false, closeOpen = null, openId = '';
+  const settled = new Set();   // asks the station already settled (its timeout, the app's desk): never prompted again
+  const over = () => streamDone || cancelSent || tracker.state.sawEnd;
+  const consentOpts = Object.assign({}, opts, {
+    // Ctrl+C at a prompt is the Ctrl+C that stops the run — once: the next one ends the terminal, as it does without a prompt
+    onInterrupt: () => { if (over()) return; process.removeListener('SIGINT', onSigint); onSigint(); },
+    onOpen: (close) => { closeOpen = close; }
+  });
+  const closePrompt = () => { if (closeOpen) { const c = closeOpen; closeOpen = null; c(); } };
   const handlers = {
     sawEnd: () => tracker.state.sawEnd,
     cancelled: () => cancelSent,
     bindAbort: (fn) => { abortSocket = fn; },
     onEvent: (ev) => {
+      if (ev.name === 'permission.response' && ev.payload && ev.payload.promptId) {
+        const id = String(ev.payload.promptId);
+        settled.add(id);
+        if (id === openId && closeOpen) { log('· the station settled that ask itself (' + (ev.payload.expired ? 'no answer in time' : ev.payload.decision || 'answered') + ')'); closePrompt(); }
+      }
       for (const a of tracker.feed(ev)) {
         if (a.kind === 'text') { if (!opts.json) process.stdout.write(a.delta); }
         else if (a.kind === 'tool' || a.kind === 'note') log(a.line);
         else if (a.kind === 'consent') {
-          const runId = tracker.state.runId, p = a.ev;
-          consentLine = consentLine.then(() => cancelSent
-            ? client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision: 'deny' })
-            : answerConsent(client, runId, p, consentOpts)).catch(e => log('! consent reply failed: ' + (e && e.message)));
+          const runId = tracker.state.runId, p = a.ev, id = String(p.promptId || '');
+          consentLine = consentLine.then(() => {
+            if (settled.has(id) || streamDone) return null;   // settled while it waited its turn, or its run is over
+            if (over()) return client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision: 'deny' });   // the run is over: no prompt
+            openId = id;
+            return answerConsent(client, runId, p, consentOpts);
+          }).catch(e => log('! consent reply failed: ' + (e && e.message)));
           pendingConsent.push(consentLine);
         }
       }
@@ -584,6 +605,8 @@ async function runCommand(opts, station) {
     const r = await streamRun(client, body, handlers).catch(e => { throw notConfigured(e, sel, station); });
     dropped = !!r.dropped;
   } finally {
+    streamDone = true;
+    closePrompt();   // the run ended with a prompt still open: it closes, and what still waited in line is never prompted
     process.removeListener('SIGINT', onSigint);
     if (graceTimer) clearTimeout(graceTimer);
     if (timeoutTimer) clearTimeout(timeoutTimer);

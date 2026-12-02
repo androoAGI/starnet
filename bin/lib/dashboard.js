@@ -1952,7 +1952,7 @@ function runDashboard(station, opts) {
     lastTypedAt = t;
     const settled = !!q && askSeen.id === q.promptId && t - askSeen.at >= ASK_SETTLE_MS && !typing;
     const answerable = !ui.input && (!q || settled);
-    if (!ui.input && q && !settled && (/^[ynva]$/i.test(ch) || (q.question && /^[1-6]$/.test(ch)))) flash((q.question ? 'a question just came in' : 'an ask just came in') + ' — your key was typed, not taken as the answer: empty the line, then ' + (q.question ? 'pick a number' : 'press y / n'), 'am', 5000);
+    if (!ui.input && q && !settled && (/^[ynva]$/i.test(ch) || (q.question && /^[1-6]$/.test(ch)))) flash((typing ? 'mid-word' : q.question ? 'a question just came in' : 'an ask just came in') + ' — your key was typed, not taken as the answer: empty the line, then ' + (q.question ? 'pick a number' : 'press y / n'), 'am', 5000);
     if (answerable && /^[ynva]$/i.test(ch) && answerKey(ch.toLowerCase())) return;
     if (answerable && q && q.question && /^[1-6]$/.test(ch) && q.question.options[Number(ch) - 1]) { answerQuestion(q.question.options[Number(ch) - 1]); return; }
     if (ui.input.length < 4000) ui.input += ch;
