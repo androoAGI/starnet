@@ -62,7 +62,7 @@
   const RECOVERY_STATUSES = new Set(['recoverable', 'needs_review', 'resolved', 'recovering', 'continued', 'forensic']);
   // how an interrupted run's spend was settled (ledger.js ATTESTED_AS): one vocabulary, or a one-click settlement would never
   // restamp its row and the history scan would re-append it from the ledger every time
-  const SETTLED_AS = new Set(['entered', 'limit', 'recorded', 'assumed']);
+  const SETTLED_AS = new Set(['entered', 'limit', 'recorded', 'assumed', 'measured']);
   const ERROR_MAX = 240;
   const DEFAULT_LIMIT = 200;        // a sane cap so list() never returns an unbounded history
   const TITLE_MAX = 120;

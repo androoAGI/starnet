@@ -12,6 +12,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot_report;
+mod start_report;
 mod credentials;
 mod desktop_assets;
 mod erase_all;
@@ -4041,6 +4042,44 @@ fn harness_store_key(key: String, state: State<AppState>) -> Result<(), String> 
     Ok(())
 }
 
+/// wake-key-guard (macOS 0.15.3): a key with a character above U+00FF (a typographic ’ — “ a document or chat app swapped in)
+/// can never ride an HTTP header; the sidecar's undici threw "Cannot convert argument to a ByteString". Refused before the
+/// keychain is touched, naming the character and its 1-based position, in the words the page and the sidecar use
+/// (harness.js / engine-credential.js keyCharProblem). Never stripped or replaced: a changed character is a different key.
+fn key_char_refusal(key: &str) -> Option<String> {
+    key.chars().enumerate().find(|(_, c)| (*c as u32) > 0xFF).map(|(i, c)| {
+        format!(
+            "This key contains {c} (U+{:04X}) at position {} — re-copy it from your provider (a document or chat app may have changed a character).",
+            c as u32,
+            i + 1
+        )
+    })
+}
+
+#[cfg(test)]
+mod key_char_refusal_tests {
+    use super::key_char_refusal;
+
+    #[test]
+    fn a_character_no_header_can_carry_is_named_with_its_position() {
+        assert_eq!(
+            key_char_refusal("sk-ant-x\u{2014}y").as_deref(),
+            Some("This key contains \u{2014} (U+2014) at position 9 — re-copy it from your provider (a document or chat app may have changed a character).")
+        );
+        assert!(key_char_refusal("ab\u{1F600}c")
+            .unwrap()
+            .contains("(U+1F600) at position 3 "));
+        for ok in [
+            "sk-ant-api03-AbC_d-123",
+            "sk-or-v1-0123456789abcdef",
+            "caf\u{e9}\u{ff}",
+            "",
+        ] {
+            assert_eq!(key_char_refusal(ok), None, "{ok}");
+        }
+    }
+}
+
 /// Store/clear the key for one provider and optionally update its runtime base URL.
 /// The key never returns to the WebView; only configured booleans do.
 #[tauri::command]
@@ -4064,6 +4103,9 @@ fn harness_store_provider_key(
             "StarNet runs on this station's account link, not an API key, so nothing was stored"
                 .to_string(),
         );
+    }
+    if let Some(why) = key_trimmed.as_deref().and_then(key_char_refusal) {
+        return Err(why);
     }
     let mut rollback: Option<(keyring::Entry, Option<String>)> = None;
     if let Some(ref key_value) = key_trimmed {
@@ -4130,6 +4172,9 @@ fn harness_store_provider_key_pool(
     let mut cleaned: Vec<String> = Vec::new();
     for key in keys {
         let trimmed = key.trim().to_string();
+        if let Some(why) = key_char_refusal(&trimmed) {
+            return Err(format!("A spare key: {why}"));
+        }
         if !trimmed.is_empty() && !cleaned.contains(&trimmed) {
             cleaned.push(trimmed);
         }
@@ -4170,16 +4215,24 @@ fn harness_has_provider_key(provider: String) -> bool {
     read_key_for(normalize_provider(&provider)).is_some()
 }
 
+/// Each keychain provider's "configured?" flag and spare-key count — never a value. 26 keychain reads, so they run on a
+/// blocking worker, never the main thread (gh#203): as a synchronous command this ran ON the main thread, so a keychain
+/// that does not answer (locked, or waiting on an access prompt) held the window's event loop with it, and the page
+/// awaited it at startup. The page no longer waits for it either (harness.js readAlternateCounts).
 #[tauri::command]
-fn harness_provider_key_status() -> Vec<ProviderKeyStatus> {
-    KEYCHAIN_PROVIDERS
-        .iter()
-        .map(|provider| ProviderKeyStatus {
-            provider: provider.to_string(),
-            configured: read_key_for(provider).is_some(),
-            alternate_count: read_key_pool_for(provider).len(),
-        })
-        .collect()
+async fn harness_provider_key_status() -> Result<Vec<ProviderKeyStatus>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        KEYCHAIN_PROVIDERS
+            .iter()
+            .map(|provider| ProviderKeyStatus {
+                provider: provider.to_string(),
+                configured: read_key_for(provider).is_some(),
+                alternate_count: read_key_pool_for(provider).len(),
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| format!("the keychain read could not finish ({e})"))
 }
 
 /// Remove the BYOK key from the keychain and clear it on the running sidecar.
@@ -4529,11 +4582,14 @@ async fn starnet_reveal_path(
 
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let mut command = Command::new("explorer.exe");
         if is_dir {
             command.arg(&artifact);
         } else {
-            command.arg(format!("/select,{}", artifact.display()));
+            // Raw, not `.arg`: std would wrap a path with spaces as one quoted token
+            // (`"/select,C:\a b\x.md"`), which Explorer does not read as the /select switch.
+            command.raw_arg(explorer_select_arg(&artifact));
         }
         command
             .spawn()
@@ -4566,6 +4622,14 @@ async fn starnet_reveal_path(
         .map_err(|e| format!("Failed to reveal artifact: {e}"))?;
 
     Ok(())
+}
+
+/// Explorer's select switch for one file: `/select,"<path>"`, quoting only the path so a
+/// path with spaces still parses as the switch. Passed with `raw_arg`. A Windows path
+/// cannot contain `"`, so the quotes cannot be closed early by the path itself.
+#[cfg(any(windows, test))]
+fn explorer_select_arg(path: &Path) -> String {
+    format!("/select,\"{}\"", path.display())
 }
 
 /// THE DESK PROOF (GHSA-2hpj-9wm7-rvg5 #1). The sidecar refuses an AUTHORITY change (FULL BYPASS on, a FULL ACCESS or
@@ -4620,8 +4684,30 @@ fn desk_confirm_words_ok(id: &str, title: &str, summary: &str, verb: &str) -> Re
 
 #[cfg(test)]
 mod artifact_open_tests {
-    use super::{resolve_artifact_path, safe_native_artifact_extension, strip_verbatim};
+    use super::{
+        explorer_select_arg, resolve_artifact_path, safe_native_artifact_extension, strip_verbatim,
+    };
     use std::path::Path;
+
+    #[test]
+    fn explorer_select_arg_quotes_only_the_path() {
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\My Files\r.md")),
+            r#"/select,"C:\My Files\r.md""#
+        );
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\work\report.md")),
+            r#"/select,"C:\work\report.md""#
+        );
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\Users\Zoë\Dokumente\Bericht ü.md")),
+            r#"/select,"C:\Users\Zoë\Dokumente\Bericht ü.md""#
+        );
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\R&D\a & b.md")),
+            r#"/select,"C:\R&D\a & b.md""#
+        );
+    }
 
     fn temp_root() -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
@@ -5616,6 +5702,19 @@ fn starnet_boot_report(report: serde_json::Value, state: State<AppState>) {
     }
 }
 
+/// How the page's startup ended (gh#203: bootguard.js watching app.js's startup): passed, a step stuck past the page's
+/// bound, or a throw. start_report.rs sanitizes it (step and screen ids, durations, error type names, station paths and
+/// lines only) and this writes its one `page-start:` line to startup.log, within boot_report's per-process budget.
+/// `async`, off the main thread: a startup that is stuck may be stuck behind a main thread that is busy, and this line is
+/// how that becomes visible. Diagnostic only: it answers nothing and refuses nothing.
+#[tauri::command]
+async fn starnet_start_report(report: serde_json::Value, state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(line) = start_report::accept(&report, &boot_report::BUDGET) {
+        log_startup(&state.inner().startup_log, line);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn starnet_lifecycle_status(state: State<AppState>) -> LifecycleView {
     let preferences = lifecycle_preferences_snapshot(state.inner());
@@ -5767,6 +5866,7 @@ fn main() {
             starnet_lifecycle_status,
             starnet_sidecar_status,
             starnet_boot_report,
+            starnet_start_report,
             starnet_restart_sidecar,
             starnet_start_fresh,
             starnet_erase_everything,

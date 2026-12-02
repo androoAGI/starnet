@@ -79,7 +79,9 @@ const jwt = (who, acct) => 'h.' + b64({ exp: 4102444800, n: ++issued, 'https://a
 
 // ================= the station: index.js's own functions over real stores =================
 const LIFT = ['oauthLabel', 'oauthAccountEntry', 'saveAccountTokens', 'accountEmailOf', 'oauthPrimaryStatus', 'signinEntries', 'accountCheckMark',
-  'accountRows', 'refuseDuplicateAccount', 'handleOAuthAccounts', 'accountLive'];
+  'accountRows', 'refuseDuplicateAccount', 'handleOAuthAccounts', 'accountLive',
+  // §1.6: an account sign-in is driven by the station's own device poller; account-poll goes through it
+  'beginAccountLogin', 'codexDevicePoll', 'cancelledSignIn'];
 const LIFTED = LIFT.map(n => { const s = sidecarFunctionSource(n); A.ok(s.length > 40, 'fixture: ' + n + ' is lifted from the sidecar'); return s; });
 const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
 function liftPage(name) {
@@ -105,6 +107,8 @@ function station() {
     providerRuntimeBaseUrl: () => URL_, getProviderProfile: registry.getProviderProfile,
     loadResilient: f => readJson(f), saveResilient: (f, o) => { fs.writeFileSync(f, JSON.stringify(o)); return true; },
     credPool: { coolingUntil: () => 0 }, noteAccountAuth() {}, settleAccountChecks: async () => {}, redact: String,
+    // the real device poller; its timer never fires here, so each account-poll is the one ask (as the page's was)
+    deviceLogins: require('../sidecar/providers/device-login-poller.js').makeDeviceLoginPoller({ now: () => Date.now(), setTimer: () => 0, clearTimer() {} }),
     readBody: async req => req.body,
     // the issuer: a started sign-in completes as whatever identity the walk chose for it
     next: null,

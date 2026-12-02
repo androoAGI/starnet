@@ -303,7 +303,12 @@
         if (agentId && !validId(agentId)) throw new Error('agentId must be one of your station agents');
         const all = (listJobs() || []).map(pack).filter(Boolean);
         const jobs = agentId ? all.filter(j => j.agentId === agentId) : all;
-        const out = { content: JSON.stringify({ schedulerArmed: !!schedulerState(), schedulerHalted: !!schedulerHalted(), schedulerNote: armedNote() || undefined, jobs: jobs }), summary: jobs.length + ' routine(s)' };
+        /* UNAVAILABLE IS NOT EMPTY (GH #204): a routines file the station could not read in full (the store is DEGRADED) is said,
+           so a scheduled watch never reports "no routines" over a list it could not read. A healthy store adds nothing. */
+        const degraded = schedulerSnapshot().degraded === true;
+        const body = { schedulerArmed: !!schedulerState(), schedulerHalted: !!schedulerHalted(), schedulerNote: armedNote() || undefined, jobs: jobs };
+        if (degraded) body.listUnavailable = 'the routines file could not be read in full, so this list may be missing routines: report it as incomplete (unknown), never as the complete list';
+        const out = { content: JSON.stringify(body), summary: jobs.length + ' routine(s)' + (degraded ? ' - list INCOMPLETE (store needs recovery)' : '') };
         // routine.manage acts on any station routine, whether or not this filter listed it
         if (all.some(j => j && j.id)) out.control = { revealTools: ROUTINE_CONTROLS.slice() };
         return out;

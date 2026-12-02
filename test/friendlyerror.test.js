@@ -800,4 +800,38 @@ const wrongServerCase = (async () => {
   }
 }
 
+/* #182: StarNet's own per-account in-flight limit (the relay's 429 `too_many_inflight`) is said as StarNet's limit, on the
+   coded path (the station classed it rate_limit and rewrote its words), the node ladder and the browser ladder alike. */
+{
+  const vm = require('vm');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'frontend', 'app', 'friendlyerror.js'), 'utf8');
+  const sandbox = { console }; sandbox.globalThis = sandbox; vm.createContext(sandbox);
+  vm.runInContext(src + '\nthis.__F = Friendly;', sandbox, { filename: 'friendlyerror.js' });
+  const BROWSER = sandbox.__F.friendlyError;
+  const INF = 'Too many StarNet calls in progress for this account (at most 8 at once). Retrying shortly will work.';
+  const SAID = 'Too many StarNet calls are running on your account at once (limit 8) — they free up as current calls finish; try again in a moment.';
+  const station = SAID + ' [StarNet http 429 - ' + INF + ']';   // the run error's words (errorClass.js) beside failureCode rate_limit
+  for (const [label, v] of [
+    ['coded', friendlyError(station, null, { code: 'rate_limit' })],
+    ['coded, browser', BROWSER(station, null, { code: 'rate_limit' })],
+    ['node ladder', friendlyError(Object.assign(new Error('StarNet http 429 - ' + INF), { status: 429 }))],
+    ['browser ladder', BROWSER('StarNet http 429 - ' + INF, 429)],
+    ['browser, sidecar prefix', BROWSER('sidecar HTTP 429 — StarNet http 429 - ' + INF)]
+  ]) {
+    A.eq(v.userMessage, SAID, label + ': StarNet\'s own limit, with its N, never "the model provider is busy"');
+    A.eq([v.kind, v.retryable, v.action], ['rate_limit', true, null], label + ': still a retryable rate limit (Try again stays the door)');
+  }
+  A.eq(BROWSER('StarNet http 429 - Too many StarNet calls in progress for this account. Retrying shortly will work.', 429).userMessage,
+    'Too many StarNet calls are running on your account at once — they free up as current calls finish; try again in a moment.', 'no N said, none made up');
+  // unchanged
+  const busy = 'The model provider is busy (too many requests) — wait a few seconds and try again.';
+  A.eq([friendlyError(Object.assign(new Error('openrouter http 429 — slow down'), { status: 429 })).userMessage, BROWSER('openrouter http 429 — slow down', 429).userMessage],
+    [busy, busy], 'a plain 429 keeps its words on both ladders');
+  A.eq(friendlyError('openrouter http 429 — slow down', null, { code: 'rate_limit' }).userMessage, busy, 'and on the coded path');
+  A.eq([friendlyError(Object.assign(new Error('openai http 429 - insufficient_quota'), { status: 429 })).kind, BROWSER('openai http 429 - insufficient_quota', 429).kind],
+    ['billing', 'billing'], 'insufficient_quota 429 is still billing');
+  A.eq([friendlyError(Object.assign(new Error('codex http 429 — The usage limit has been reached'), { status: 429 })).kind, BROWSER('codex http 429 — The usage limit has been reached', 429).kind],
+    ['quota_exhausted', 'quota_exhausted'], 'usage_limit_reached 429 is still quota_exhausted');
+}
+
 wrongServerCase.then(() => A.report('friendlyerror.test'), e => { A.ok(false, 'the wrong-server case threw: ' + (e && e.stack)); A.report('friendlyerror.test'); });

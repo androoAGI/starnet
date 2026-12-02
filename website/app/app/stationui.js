@@ -5680,9 +5680,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshCodexConnectionStatus() {
     if (codexConnectionChecking || typeof fetch !== 'function') return;
     codexConnectionChecking = true;
-    fetch('/api/auth/codex/status', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : { connected: false })
+    AuthStatusRead.get('/api/auth/codex/status')
       .then(j => {
+        // a FAILED read (no answer, an error status, not a status) is unknown, never "disconnected": the row keeps its
+        // last-known state and asks again with backoff (FIX_PLAN_0155 §1.6)
+        if (!j) { AuthStatusRead.retryLater('settings:codex', refreshCodexConnectionStatus); return; }
+        AuthStatusRead.ok('settings:codex');
         // carry the WHOLE truth shape: `connected` alone can't distinguish "never signed in" from the
         // consumed-refresh-token death (`expired` + `reason`) — the row must render those differently.
         const next = { connected: !!(j && j.connected), expired: !!(j && j.expired), reason: (j && j.reason) || '' };
@@ -5718,9 +5721,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshOAuthStatus(pid) {
     if (oauthChecking[pid] || typeof fetch !== 'function') return;
     oauthChecking[pid] = true;
-    fetch('/api/auth/' + pid + '/status', { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : { connected: false })
+    AuthStatusRead.get('/api/auth/' + pid + '/status')
       .then(j => {
+        // a failed read is unknown, never "disconnected": keep the last-known state, ask again with backoff (§1.6)
+        if (!j) { AuthStatusRead.retryLater('settings:' + pid, () => refreshOAuthStatus(pid)); return; }
+        AuthStatusRead.ok('settings:' + pid);
         // carry the WHOLE truth shape (connected + expired + reason), exactly like codex — a lone bool can't
         // distinguish "never signed in" from the dead-refresh-token death the row must render differently.
         const next = { connected: !!(j && j.connected), expired: !!(j && j.expired), reason: (j && j.reason) || '', region: (j && j.region) || '' };
@@ -7647,6 +7652,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // click (COUNT AS, every row) at the figure the row names; the booking says which. Never a figure nobody chose.
     const unsettledEl = body.querySelector('#budget-unsettled');
     const BOUND_WORDS = { limit: 'ITS LIMIT', recorded: 'AS RECORDED', assumed: 'ASSUMED' };
+    // THE MEASURED FLOOR (server `floor`, spend floor 11-30): the priced model calls an interrupted run FINISHED before it
+    // stopped, so its charge is AT LEAST that. Never its bound, never settled until the Commander books it; a call with no
+    // known price is left out and named, never priced here. An older server sends none and nothing is said.
+    const measuredOf = r => (r && r.floor && r.floor.source === 'measured' && typeof r.floor.usd === 'number' && Number.isFinite(r.floor.usd) && r.floor.usd >= 0) ? r.floor : null;
+    const callCount = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
+    const unpricedModels = f => (Array.isArray(f.unpricedModels) && f.unpricedModels.length ? ' (' + f.unpricedModels.join(', ') + ')' : '');
+    const measuredTip = f => (f.calls > 0
+      ? ' StarNet measured at least ' + fmtUsd(f.usd) + ' from the ' + callCount(f.calls, 'model call') + ' it finished before it stopped' +
+        (f.unpricedCalls > 0 ? '; that figure leaves out ' + callCount(f.unpricedCalls, 'call') + ' with no known price' + unpricedModels(f) : '') +
+        '. The call it was in when it stopped is not in it, so the real charge can be higher.'
+      : f.unpricedCalls > 0 ? ' Its ' + callCount(f.unpricedCalls, 'finished call') + ' had no known price' + unpricedModels(f) + ', so StarNet could not measure what ' + (f.unpricedCalls === 1 ? 'it' : 'they') + ' cost.' : '') +
+      (f.planCalls > 0 ? ' ' + callCount(f.planCalls, 'call') + ' ran on a sign-in plan or a local model, which charges nothing per call.' : '');
     const exactAt = (managed, byok) => managed ? 'the STORE’s RECENT ACTIVITY has the exact charge' : byok ? 'your provider dashboard has the exact charge' : 'verify the exact charge in the original billing records';
     const countAsTip = (c, managed, byok) => (c.source === 'recorded'
       ? 'book it at the ' + fmtUsd(c.usd) + ' the damaged line still records — the line was torn after that figure, so '
@@ -7695,8 +7712,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const damaged = r.kind === 'damaged';
         // what it counts at until it is settled (the server's bound; an older server sends none, and says nothing of it)
         const bound = (r.bound && typeof r.bound.usd === 'number' && Number.isFinite(r.bound.usd) && r.bound.usd > 0) ? r.bound : null;
-        const countedTip = bound ? ' Suggested settlement: ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'estimate') + '). This is not a measured charge and does not waive a spending limit you chose.'
-          : ' A spending limit you chose refuses paid calls until this charge is settled.';
+        // its measured floor, when its finished calls were priced: the one-click COUNT AS offers it first (below)
+        const measured = damaged ? null : measuredOf(r);
+        const offerMeasured = !!(measured && measured.calls > 0 && measured.usd > 0);
+        const countedTip = (offerMeasured ? ''
+          : bound ? ' Suggested settlement: ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'estimate') + '). This is not a measured charge and does not waive a spending limit you chose.'
+          : ' A spending limit you chose refuses paid calls until this charge is settled.') + (measured ? measuredTip(measured) : '') +
+          (offerMeasured ? (bound ? ' Until it is settled your limits count it at ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'estimate') + ').' : ' A spending limit you chose refuses paid calls until this charge is settled.') : '');
         if (damaged) row.setAttribute('data-tip', 'One line of your spend record could not be read (an older crash can leave a torn line), so what it recorded is unknown' +
           (r.model ? ' (it names ' + r.model + ')' : '') + '. Match it to StarNet Recent Activity or your provider billing records, then enter only its verified charge: StarNet books it once, keeps the damaged line untouched, and ' +
           (bound ? 'the charge is settled.' : 'your spending limits can be checked again.') + countedTip);
@@ -7716,6 +7738,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!managed && !byok && !damaged) what.appendChild(document.createTextNode(' · BILLING SOURCE UNKNOWN'));
         if (bound) what.appendChild(document.createTextNode(' · ESTIMATE ' + fmtUsd(bound.usd) + ' (' + (BOUND_WORDS[bound.source] || 'ITS BOUND') + ')'));
         else if (r.countAs) what.appendChild(document.createTextNode(' · CHARGE UNKNOWN'));
+        if (offerMeasured) what.appendChild(document.createTextNode(' · AT LEAST ' + fmtUsd(measured.usd) + ' MEASURED' +
+          (measured.unpricedCalls > 0 ? ' (LEAVES OUT ' + callCount(measured.unpricedCalls, 'UNPRICED CALL').toUpperCase() + ')' : '')));
+        else if (measured && measured.unpricedCalls > 0) what.appendChild(document.createTextNode(' · NO PRICE KNOWN FOR ITS ' + callCount(measured.unpricedCalls, 'CALL').toUpperCase()));
         const usd = document.createElement('input');
         usd.className = 'key-input bg-cap bg-un-usd';
         usd.type = 'number'; usd.min = '0'; usd.step = '0.01'; usd.placeholder = '$ charged';
@@ -7728,12 +7753,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         let capBtn = null;
         // ONE CLICK FOR EVERY ITEM: the server's countAs (its bound, or the assumption for a run with none), posted as mode 'bound'
         // so the server books its own figure; an older server's row offers its recorded limit only (mode 'limit')
+        // A MEASURED FLOOR comes first (mode 'measured': the server books its own measured figure, never one sent from here).
         const countAs = (r.countAs && typeof r.countAs.usd === 'number' && Number.isFinite(r.countAs.usd) && r.countAs.usd > 0) ? r.countAs : null;
-        const oneClick = countAs || ((typeof r.runCapUsd === 'number' && Number.isFinite(r.runCapUsd) && r.runCapUsd > 0) ? { usd: r.runCapUsd, source: 'limit' } : null);
+        const oneClick = offerMeasured ? measured : countAs || ((typeof r.runCapUsd === 'number' && Number.isFinite(r.runCapUsd) && r.runCapUsd > 0) ? { usd: r.runCapUsd, source: 'limit' } : null);
         if (oneClick) {
           capBtn = document.createElement('button');
           capBtn.className = 'bb xs'; capBtn.textContent = 'COUNT AS ' + fmtUsd(oneClick.usd);
-          capBtn.setAttribute('data-tip', countAsTip(oneClick, managed, byok));
+          capBtn.setAttribute('data-tip', offerMeasured
+            ? 'book it at the ' + fmtUsd(measured.usd) + ' StarNet measured from the calls it finished — the charge is at least that' +
+              (measured.unpricedCalls > 0 ? ' (' + callCount(measured.unpricedCalls, 'call') + ' with no known price is left out)' : '') +
+              ', and the call it stopped in is not in it, so ' + exactAt(managed, byok)
+            : countAsTip(oneClick, managed, byok));
           btns.push(capBtn);
         }
         btn.addEventListener('click', () => {
@@ -7742,7 +7772,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (!Number.isFinite(n) || n < 0) { setMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
           settleRun(r, { usd: n }, btns);
         });
-        if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: countAs ? 'bound' : 'limit' }, btns));
+        if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: offerMeasured ? 'measured' : countAs ? 'bound' : 'limit' }, btns));
         row.appendChild(what); row.appendChild(usd); row.appendChild(btn);
         if (capBtn) row.appendChild(capBtn);
         unsettledEl.appendChild(row);
@@ -8303,9 +8333,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       importBtn.addEventListener('click', () => fileIn.click());
       fileIn.addEventListener('change', () => {
         const f = fileIn.files && fileIn.files[0]; if (!f) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          let env; try { env = JSON.parse(String(reader.result || '')); } catch (_) { setMsg('that is not a valid StarNet backup file'); sfx('bad'); fileIn.value = ''; return; }
+        // Backup.readImport names a zip, a macOS "._" file, an empty or cut-off copy, an unreadable pick and a recovery
+        // bundle before parsing; only a plain parse failure keeps this door's own words
+        Backup.readImport(f).then(read => {
+          if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
+          const env = read.doc;
           setMsg('importing…');
           Harness.api.post('/api/config/import', { envelope: env })
             .then(async ({ ok, j }) => {
@@ -8340,8 +8372,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               }
               sfx('level');
             }).catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
-        };
-        reader.readAsText(f);
+        }).catch(e => { setMsg('the file could not be read' + (e && e.message ? ' (' + e.message + ')' : '')); sfx('bad'); fileIn.value = ''; });
       });
     }
   }

@@ -34,6 +34,19 @@ function inspectWorkspaceLineage(deps) {
     const legacy = SR.read(recordDeps(d, root));
     if (legacy.station()) evidence.push(row('legacy-workspace', path.resolve(root), legacy));
   }
+  /* MSIX-virtualized roots (workspace-safety.js msixWorkspaceCandidates; fix plan 0.15.5 §1.5) are evidence ONLY while this
+     workspace holds no station: a native install that never founded one opens the Recovery gate and lists them for the
+     Commander's pick (never an automatic one), and a Commander whose station is here sees exactly what they saw before,
+     leftover package copies or not. START FRESH and a recovery acknowledge them like any legacy root, and a generation
+     ERASE EVERYTHING made is never stopped by a package copy the erase (by design) did not touch. */
+  if (!record.station() && record.autoImportBlock() !== 'erase-authority') {
+    for (const root of Array.isArray(d.msixRoots) ? d.msixRoots : []) {
+      if (!root || sameRoot(root, current, path, platform) || record.acknowledges(root)) continue;
+      if (evidence.some(other => sameRoot(other.root, root, path, platform))) continue;
+      const packaged = SR.read(recordDeps(d, root));
+      if (packaged.station()) evidence.push(row('msix-workspace', path.resolve(root), packaged));
+    }
+  }
   const snapshotsRoot = path.resolve(String(d.snapshotsRoot || path.join(path.dirname(current), 'update-snapshots')));
   try {
     const snapshots = fs.existsSync(snapshotsRoot)
@@ -64,7 +77,7 @@ function requestFresh(deps) {
   const now = typeof d.now === 'function' ? d.now : zeroClock;   // host injects the wall clock (determinism law)
   const current = path.resolve(String(d.workspaceRoot || ''));
   const acknowledgedRoots = inspectWorkspaceLineage(d).evidence
-    .filter(row => row.kind === 'legacy-workspace' || row.kind === 'update-snapshot')
+    .filter(row => row.kind === 'legacy-workspace' || row.kind === 'msix-workspace' || row.kind === 'update-snapshot')
     .map(row => row.root);
   try {
     const request = Recovery.writeFreshRequest({ fs, path, now, workspaceRoot: current, fromVersion: d.buildVersion, acknowledgedRoots,

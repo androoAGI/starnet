@@ -454,6 +454,35 @@ A.ok(NR.bindingPhrase('no-provider').indexOf(EC.UNATTENDED_REMEDY) >= 0, 'nightr
   }
 }
 
+/* ---------- wake-key-guard (macOS 0.15.3): a key no HTTP header can carry is refused by name, never stripped ----------
+   A typographic character (’ — “) pasted through a document or chat app reached the provider header, and undici threw
+   "Cannot convert argument to a ByteString…", shown raw. A character above U+00FF is refused, named with its 1-based
+   position; whitespace and zero-width characters are still cleaned first (#62), and Latin-1 stays accepted. */
+{
+  const C = require('../sidecar/engine-credential.js');
+  A.eq(typeof C.keyCharProblem, 'function', 'engine-credential exports keyCharProblem');
+  if (typeof C.keyCharProblem === 'function') {
+    const said = 'This key contains — (U+2014) at position 9 — re-copy it from your provider (a document or chat app may have changed a character).';
+    A.eq(C.keyCharProblem('sk-ant-x—y'), said, 'an em dash is named with its position');
+    A.eq(C.keyCharProblem('sk-or-v1-ab’cd'), 'This key contains ’ (U+2019) at position 12 — re-copy it from your provider (a document or chat app may have changed a character).', 'a smart quote too');
+    A.eq(C.keyCharProblem(' sk-ant-x​—y\n'), said, 'the position is counted in the cleaned key (whitespace and zero-width chars removed first)');
+    A.ok(/^This key contains 😀 \(U\+1F600\) at position 3 —/.test(C.keyCharProblem('ab😀c')), 'an astral character is ONE position, named whole');
+    for (const ok of ['sk-ant-api03-AbC_d-123', 'sk-or-v1-0123456789abcdef', 'AIzaSyD-x_y', 'gsk_abcDEF', 'xai-abc', 'key.with.dots/and+plus=', 'caféÿ', ''])
+      A.eq(C.keyCharProblem(ok), '', 'accepted: ' + JSON.stringify(ok));
+    const refused = C.normalizeInput({ key: 'sk-ant-x—y' });
+    A.eq([refused.ok, refused.error], [false, said], 'the station copy refuses it by name');
+    const pool = C.normalizeInput({ key: 'sk-good', keyPool: ['sk-sp”are'] });
+    A.ok(!pool.ok && /^A spare key: This key contains ” \(U\+201D\) at position 6/.test(String(pool.error)), 'a spare key too: ' + pool.error);
+    A.eq(C.normalizeInput({ key: 'sk-ant-api03-good' }).record, { key: 'sk-ant-api03-good' }, 'an ASCII key is stored as before');
+    // a key an OLDER build already saved is never dropped on load (its base URL with it): only a new save is refused
+    const old = C.makeEngineKeys({ load: () => ({ version: 1, providers: { custom: { key: 'sk-x—y', baseUrl: 'http://127.0.0.1:1234/v1', rev: 'r1' } } }), persist: () => true });
+    const kept = old.get('custom');
+    A.ok(!!kept && kept.key === 'sk-x—y' && kept.baseUrl === 'http://127.0.0.1:1234/v1', 'a stored record with such a key still loads, base URL included: ' + JSON.stringify(kept));
+    const resaved = old.put('custom', { key: 'sk-x—y', baseUrl: 'http://127.0.0.1:1234/v1' });
+    A.ok(!resaved.ok && resaved.invalid && /^This key contains — \(U\+2014\)/.test(String(resaved.error)), 'a new save of it is refused by name: ' + JSON.stringify(resaved));
+  }
+}
+
 /* ---------- pre-update backups never carry the copy ---------- */
 A.eq(recovery._internals.classifyPolicy('.secrets/provider-keys.json').action, 'skip', 'station-recovery skips .secrets/provider-keys.json');
 A.eq(recovery._internals.classifyPolicy('.secrets/provider-keys.json.bak').action, 'skip', '…and its .bak');

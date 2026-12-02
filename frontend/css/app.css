@@ -4638,6 +4638,8 @@ body.crew-rail-off #screen-game.active {
 .mc-inspect .mc-url { color: var(--text); }
 .mc-row[data-service] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
 .mc-row[data-service] > :is(.mc-top, .mc-summary) { grid-column: 1 / -1; }
+/* a row's own SIGN IN line: the pane's .msg voice (red refusal, gold .ok), full width under the row's glance */
+.mc-row[data-service] > .mc-row-msg { grid-column: 1 / -1; margin: 0; min-height: 0; overflow-wrap: anywhere; }
 .mc-row[data-service] > .mc-inspect { align-self: start; }
 .mc-row[data-service] > .mc-acts { align-self: start; justify-content: flex-end; max-width: 280px; }
 @media (max-width: 800px) {

@@ -351,6 +351,19 @@
       { capId: 'orchestrator', tool: 'station.plan', scope: 'read', requiresConsent: false, network: false, deferred: true },
       { capId: 'orchestrator', tool: 'station.build', scope: 'write', requiresConsent: true, network: false, deferred: true }
     ],
+    /* STATION READER (GH #204, Andrew's ruling 2026-11-30): the orchestrator's five station READS, conferred on a routine-
+       triggered run (sidecar/station-reader.js readerConferred), which is never a lead and so never holds the orchestrator.
+       A scheduled watch reads the task board, the station status, the routines, the sessions and the loops; it delegates,
+       creates, changes and peeks at nothing. Same capId as the orchestrator, so the TASK DELEGATION switch turns it off.
+       Never placed and never in the full-power sweep. session.peek and station.settings stay out on purpose (another
+       session's words plus web_fetch is an exfiltration path). Rows copy the orchestrator's (station.status deferred). */
+    stationreader: [
+      { capId: 'orchestrator', tool: 'routine.list', scope: 'read', requiresConsent: false, network: false },
+      { capId: 'orchestrator', tool: 'session.list', scope: 'read', requiresConsent: false, network: false },
+      { capId: 'orchestrator', tool: 'station.status', scope: 'read', requiresConsent: false, network: false, deferred: true },
+      { capId: 'orchestrator', tool: 'task.list', scope: 'read', requiresConsent: false, network: false },
+      { capId: 'orchestrator', tool: 'loop.list', scope: 'read', requiresConsent: false, network: false }
+    ],
     // STUDIO (media skills): text->image generation + image vision analysis, both on the SAME BYOK OpenRouter
     // key the agent already uses (no new provider). image_generate WRITES a file into the agent's workspace, so
     // it is consent-gated like fs.write; image_analyze only READS an image and returns text (consent-free).

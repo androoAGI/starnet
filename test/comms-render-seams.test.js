@@ -79,7 +79,8 @@ const { makeStationControlTools } = require('../sidecar/tools/builtin/station-co
     A.ok(tr && /const held = typeof TaskIntent !== 'undefined' && TaskIntent\.isGateHeld && TaskIntent\.isGateHeld\(t\);/.test(tr[0]) && /\(held \? ' held' : denied \? ' denied' : t\.isError \? ' err' : ''\)/.test(tr[0]) && /held \? 'not run yet' : denied \? 'denied' : t\.isError \? 'failed' : 'ok'/.test(tr[0]), 'a held call\'s telemetry line reads "not run yet", never "failed"');
   }
   // the PHONE live view (rc review 2026-10-14: it drew ✕ for a held call): the station sends held, and the phone app draws it
-  const host = read('sidecar/remote/host.js'), phone = read('relay/app/app.js');
+  // (#205) the phone's run frames are made in ONE place for a phone's own run and a desk run it watches: sidecar/remote/run-frames.js
+  const host = read('sidecar/remote/run-frames.js'), phone = read('relay/app/app.js');
   A.ok(/const held = TaskIntent\.isGateHeld\(p\);[\s\S]{0,200}ok: held \? null : \(!!p\.ok && !p\.isError\)[\s\S]{0,80}held \? \{ held: true \} : \{\}/.test(host), 'the phone step for a held call carries held and no outcome (an older phone shows it pending, never ✕)');
   A.ok(/if \(s\) \{ s\.ok = e\.held \? null : e\.ok; if \(e\.held\) s\.held = true; \}/.test(phone) && /if \(s\.held\) d\.appendChild\(el\('b', 'h', '▸'\)\);/.test(phone) && /s\.held \? ' · not run yet' : ''/.test(phone), 'the phone draws a held step as a dim ▸ "not run yet"');
   A.ok(/\.step b\.h \{ color: var\(--ph-dim\); \}/.test(read('relay/app/app.css')), 'in dim phosphor, not red');

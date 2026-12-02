@@ -34,7 +34,9 @@
             availability: { mediaRoute, voiceRoute, spotifyConnected, ptyRuntime },
             followups: { terminal, shellBg, routines, loops, tasks } (capability/followups.js: false = proven none),
             prefixTail (true = STARNET_PREFIX_TAIL is on: the specialist tail is held like a dormant follow-up),
-            recipeReader (true = STARNET_PREFIX_RECIPES is on: a run with no skill.view on its wire is offered recipe.read) } */
+            recipeReader (true = STARNET_PREFIX_RECIPES is on: a run with no skill.view on its wire is offered recipe.read),
+            leanLocal (true = the run's model is a small local one (providers/ollama-native.js fitOf): only the LEAN_KEEP
+             families ride the wire, every other granted tool is held behind tool.search) } */
 'use strict';
 
 const { composeOffice, stationWithObject, stationWithConnectors } = require('./office.js');
@@ -44,12 +46,28 @@ const { unavailableTools } = require('./effective-toolsets.js');
 const { withheldCommandTools } = require('./withheld.js');
 const { enforceSyntheticOnly, enforceRunAuthority, enforceEnabledToolsets, impactOfTool, isConnectorTool } = require('../inputpolicy.js');
 const { isRoutineTrigger } = require('../routine-identity.js');
+const { readerConferred } = require('../station-reader.js');
 const { dangerKey } = require('../permissions.js');
 const CrewDiet = require('../crew-diet.js');
 const Followups = require('./followups.js');
 const { NAME: RECIPE_READER } = require('../tools/builtin/recipe-read.js');
 const { planConnectorDeferral } = require('../tools/builtin/toolsearch.js');
 const { note: failNote } = require('../failopen.js');
+
+/* THE LEAN REQUEST FOR A SMALL LOCAL MODEL (0.15.5 fix plan 2.9, facts.leanLocal). A one-word task on a 4B model sent ~31K
+   tokens (the system prompt and ~65 KB of tool schemas), so the window ladder asked Ollama for 64K and an 8 GB card spilled
+   to the CPU. On a run the host decided is lean, only files, the shell, the web and tool.search ride the wire; every other
+   granted tool stays GRANTED, dispatchable, named in the [HARNESS] list of tools not loaded yet and found by tool_search,
+   exactly like every other deferral here. Host offers that a run exists to call keep their place: the Task Brief controls,
+   a group turn's tools, a widget's own update tools, recipe.read, and keys.save where it is offered. manual.read stays too
+   (one small schema): without it on the wire the prompt inlines the WHOLE operator manual (~25K characters) instead of its
+   index, which would cost the lean request far more than the schema. */
+const LEAN_KEEP_RE = /^(?:fs\.|shell\.|shell_|web_)/;
+const LEAN_KEEP_NAMES = Object.freeze({ 'tool.search': 1, 'manual.read': 1, 'keys.save': 1 });
+const LEAN_KEEP_INJECTED = Object.freeze({ 'task-brief': 1, 'group-turn': 1, 'widget-scope': 1, 'recipe-reader': 1 });
+function leanKeeps(name, injected) {
+  return LEAN_KEEP_NAMES[name] === 1 || LEAN_KEEP_RE.test(name) || LEAN_KEEP_INJECTED[injected && injected[name]] === 1;
+}
 
 /* DIRECT-DOMAIN WITHHOLDING — what a run its lead scoped to one host (onlyHost) may not even see: delegation and open
    web search, the two typo-cascade routes. One predicate for the deferred pool, the wire list, tool.search and dispatch. */
@@ -60,6 +78,9 @@ function directDomainWithheld(directDomain, name) {
 /* THE REACH FENCE (execution-profiles.js fencesHost): a TRUSTED PROJECT run on Full Power keeps every tool family Full
    Power projects; what it loses is host REACH (paths, the terminal floor, screen/input), which realDesktopAuthority, the
    run authority and the path guard decide. Physical-desktop tools stay off here through realDesktopAuthority. */
+// the objects FULL POWER never sweeps in: the builder is the lead's to lend, the station reader a routine run's alone
+const NEVER_SWEPT = Object.freeze({ builder: true, stationreader: true });
+
 function fullPowerOf(facts) {
   return facts.fullPower === true || facts.unrestrictedHost === true;
 }
@@ -104,12 +125,16 @@ function projectStation(agent, origin, role, facts) {
   if (ownerTrusted) add(stationWithObject(station, agentId, 'orchestrator'), 'owner-dm');
   // a group chat's LEAD may stand in a bay room (router.stationFor), which bypasses composeOffice: confer the kit directly
   if (role.lead && Array.isArray(origin.groupTools)) add(stationWithObject(station, agentId, 'orchestrator'), 'group-lead');
+  /* THE STATION READER (GH #204, a recorded authority move): a routine-triggered run reads the task board, the station
+     status, the routines, the sessions and the loops (registry.js stationreader), served from the saved station so no
+     page is needed. Never a lead's orchestration; off whenever TASK DELEGATION is off, on Full Access too. */
+  if (readerConferred(Object.assign({}, origin, { surface }), role, facts.disabledCaps)) add(stationWithObject(station, agentId, 'stationreader'), 'routine-reader');
   /* FULL POWER is capability authority: every execution object family and every configured connector. The
      LEAD-ONLY orchestration invariant holds (a delegated worker gets the whole computer but not team.dispatch), and
-     the BUILDER is never swept in: it is the lead's to lend. */
+     the BUILDER is never swept in: it is the lead's to lend. Nor is the STATION READER: it is a routine run's alone. */
   if (unrestricted) {
     for (const objectType of Object.keys(CAP_REGISTRY)) {
-      if (objectType !== 'builder' && (objectType !== 'orchestrator' || role.lead || ownerTrusted)) add(stationWithObject(station, agentId, objectType), 'full-power');
+      if (!NEVER_SWEPT[objectType] && (objectType !== 'orchestrator' || role.lead || ownerTrusted)) add(stationWithObject(station, agentId, objectType), 'full-power');
     }
     add(stationWithConnectors(station, agentId, connectorIds), 'full-power');
   }
@@ -264,6 +289,14 @@ function projectTools(agent, origin, role, facts) {
      record leaves the wire while the host PROVES nothing of its kind exists (facts.followups false). Still granted, named
      in [HARNESS], found by tool.search, and revealed by its starter's result; an unknown fact keeps it advertised. Decided
      after every other deferral, so a control already held for another reason keeps that reason. */
+  /* THE LEAN REQUEST (facts.leanLocal, LEAN_KEEP above): decided before the follow-ups and the tail, which then find nothing
+     more to hold. Only where a held name can be found again: a task run with tool search on and granted. */
+  let leanDeferred = [];
+  if (isTask && !deferralOff && facts.leanLocal === true && resolved.tools.indexOf('tool.search') >= 0) {
+    const held = new Set(resolved.deferred || []);
+    leanDeferred = resolved.tools.filter(n => !held.has(n) && !ddw(n) && !leanKeeps(n, injected));
+    if (leanDeferred.length) resolved.deferred = (resolved.deferred || []).concat(leanDeferred);
+  }
   let dormantFollowups = [];
   /* THE SPECIALIST TAIL (cost audit W3.9a, facts.prefixTail = STARNET_PREFIX_TAIL): the same hold, from the same module and
      over the same wire, for the Resolve, widget and skill.write tools. Off (the default), it holds nothing and this block
@@ -301,7 +334,7 @@ function projectTools(agent, origin, role, facts) {
   const advertised = isTask ? coreNames : [];
   const deferredWire = isTask ? Array.from(deferredNames) : [];
   const projection = { station, resolved, preAuthorityTools, widgetScope, keySaveOffered, crewless, deferralOff,
-    connectorDeferral, unavailable, dormantFollowups, specialistTail, tailWords, recipeReader, advertised, coreNames, deferredNames, deferredWire, pendingFacts, sources, injected };
+    connectorDeferral, unavailable, dormantFollowups, specialistTail, tailWords, recipeReader, leanDeferred, advertised, coreNames, deferredNames, deferredWire, pendingFacts, sources, injected };
   projection.rows = rowsOf(projection, { agentId, registry, authority: facts.authority, surface, enabledToolsets, directDomain: facts.directDomain, groupTurn: Array.isArray(origin.groupTools) });
   return projection;
 }

@@ -32,7 +32,7 @@ module.exports = (async () => {
   A.eq(factory.normalizeProviderId('fireworks-ai', ''), 'fireworks', 'Fireworks alias normalizes');
   A.eq(factory.normalizeProviderId('sonar', ''), 'perplexity', 'Perplexity alias normalizes');
   A.eq(factory.normalizeProviderId('', 'openrouter'), 'openrouter', 'fallback is honored');
-  A.eq(factory.defaultReasoningEffortForProvider('codex'), 'low', 'codex default reasoning');
+  A.eq(factory.defaultReasoningEffortForProvider('codex'), 'medium', 'codex default reasoning (the Codex CLI\'s own; low before 2026-11-30)');
   A.eq(factory.defaultReasoningEffortForProvider('ollama'), 'none', 'ollama default reasoning');
   A.eq(factory.providerRequiresKey('openai'), true, 'openai requires a key');
   A.eq(factory.providerRequiresKey('anthropic'), true, 'anthropic requires a key');

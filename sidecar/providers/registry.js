@@ -61,7 +61,7 @@
       authType: 'oauth_device_code',
       keyRequired: false,
       baseUrl: 'https://chatgpt.com/backend-api/codex',
-      defaultReasoningEffort: 'low',
+      defaultReasoningEffort: 'medium',   // the Codex CLI's own default (model-quality audit 2026-11-30; low before)
       unmetered: true,
       credentialPool: false,
       supportsTools: true,

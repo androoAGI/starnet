@@ -33,6 +33,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await fixture.stop(); await fixture.start();
     const restored = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     assert.equal(restored.oauth.byId.github.refreshToken, 'FIXTURE_REFRESH');
+    // a grant without 'workflow' (the shape every sign-in saved before StarNet asked for it) survives a restart as GitHub
+    // granted it and its connector comes back up: no forced re-sign-in, no rewrite of the stored scope
+    assert.equal(restored.oauth.byId.github.scope, 'repo,read:org');
     const live = await fixture.json('GET', '/api/connectors');
     assert.equal(live.body.connectors.find(c => c.id === 'github').state, 'up');
     // Replacing a working PAT must never destroy the last credential when the OAuth save fails.

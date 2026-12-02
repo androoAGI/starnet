@@ -985,9 +985,19 @@
     if (k === 'enabledToolsets' || k === 'skills' || k === 'contextFrom') return Array.isArray(v) ? JSON.stringify(v.map(String)) : '';
     return String(v == null ? '' : v);
   }
+  /* LETTING GO OF AN UPSTREAM IS NOT A NEW INSTRUCTION (routine-deps, 2026-11-30). contextFrom is a run field because
+     an upstream's output rides the prompt the grant's power acts on: a NEW upstream is new text the desk never saw, so it
+     drops the grants like any rewrite. Taking one away (a deleted routine's stale id, most often) or reordering them only
+     takes input away: the prompt, script, agent, model and tools are the ones the desk confirmed. So the contextFrom
+     test is "does the edit name an upstream the routine does not read now", never "is the list different". */
+  function addsUpstream(current, next) {
+    const held = Array.isArray(current) ? current.map(String) : [];
+    return (Array.isArray(next) ? next : []).some(r => held.indexOf(String(r)) < 0);
+  }
   function runChanged(current, patch) {
     if (!current || !patch) return false;
-    return RUN_FIELDS.some(k => Object.prototype.hasOwnProperty.call(patch, k) && runValue(k, patch[k]) !== runValue(k, current[k]));
+    return RUN_FIELDS.some(k => Object.prototype.hasOwnProperty.call(patch, k) &&
+      (k === 'contextFrom' ? addsUpstream(current[k], patch[k]) : runValue(k, patch[k]) !== runValue(k, current[k])));
   }
   function grantsRevokedByEdit(current, patch) {
     return runChanged(current, patch) ? normGrants(current.unattendedGrants) : [];

@@ -255,12 +255,13 @@ async function collect(p, req) { const out = []; for await (const e of p.stream(
     }
     const ok = await build(async () => ({ projectId: 'proj-7', tierId: 'standard-tier', tierName: 'Standard' }))({ access_token: 'AT', email: 'a@b' }, 'x');
     A.eq(ok.tokens, { access_token: 'AT', email: 'a@b', project_id: 'proj-7', tier: 'standard-tier', tier_name: 'Standard' }, 'an answered setup is stamped on the tokens before they are stored');
-    const pollAt = src.indexOf('async function handleOAuthPoll(');
+    // §1.6: the token grant runs in the station's device poller (beginOAuthPrimaryLogin / beginAccountLogin), not the page's poll
+    const pollAt = src.indexOf('function beginOAuthPrimaryLogin(');
     const poll = src.slice(pollAt, pollAt + 4000);
     A.ok(poll.indexOf('geminiCheckSignIn(signedIn') > 0 && poll.indexOf('geminiCheckSignIn(signedIn') < poll.indexOf('entry.tokens = signedIn'),
       'the primary sign-in hears the verdict BEFORE its tokens replace a working sign-in');
     A.ok(!/clearOAuthTokens\(id\); entry\.tokens = null/.test(poll), 'a refused re-sign-in never erases the sign-in that was there');
-    const acctAt = src.indexOf("if (verb === 'account-poll')");
+    const acctAt = src.indexOf('function beginAccountLogin(');
     const acct = src.slice(acctAt, acctAt + 4000);
     A.ok(acct.indexOf('geminiCheckSignIn(tokens') > 0 && acct.indexOf('geminiCheckSignIn(tokens') < acct.indexOf('providerAccounts.add(pid)'),
       'an added Google account hears the same verdict before its folder exists');

@@ -141,7 +141,7 @@ async function run() {
     A.eq(sends, ['codex-ok'], 'Codex Telegram config runs without an API key');
     A.eq(lastRun.provider, 'codex', 'provider=codex passed into runOnce');
     A.eq(lastRun.key, '', 'Codex run does not receive an API key placeholder');
-    A.eq(lastRun.reasoningEffort, 'low', 'Codex channel default reasoning effort is low');
+    A.eq(lastRun.reasoningEffort, 'medium', 'Codex channel default reasoning effort is medium (low before 2026-11-30)');
   }
 
   // ---- C. error / capdenied surfaced; assistant turn NOT persisted on error ----
