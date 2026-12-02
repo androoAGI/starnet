@@ -1220,11 +1220,11 @@ const Harness = (() => {
   // never hang a caller. Bound every catalog fetch with an AbortController timeout so listModels() always
   // settles — a timeout reads as "catalog unavailable" (empty list), exactly like an offline sidecar.
   const MODEL_CATALOG_TIMEOUT_MS = 6000;
-  async function fetchModelCatalog(url, field) {
+  async function fetchModelCatalog(url, field, init) {
     let ctl = null, t = null;
     try { ctl = new AbortController(); t = setTimeout(() => { try { ctl.abort(); } catch (_) {} }, MODEL_CATALOG_TIMEOUT_MS); } catch (_) {}
     try {
-      const r = await fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      const r = await fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined, ...(init || {}) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       if (j && j.error) throw new Error(j.error);
@@ -1237,14 +1237,21 @@ const Harness = (() => {
     } finally { if (t) clearTimeout(t); }
   }
 
-  /* public model catalog (no key required) — populates the connect dropdown */
-  async function listModels(provider) {
+  /* public model catalog (no key required) — populates the connect dropdown.
+     GH #208: a CUSTOM endpoint may require its key for /models too (Hermes Agent's API server does). opts.key = a key the
+     setup screen holds but has not saved yet: it rides a POST body to the station for this one list (never a URL, never
+     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before. */
+  async function listModels(provider, opts) {
     try {
       let list;
       const p = normalizeProviderId(provider || getProv());
       try {
+        const typed = p === 'custom' && opts && opts.key ? cleanKey(opts.key) : '';
         const q = (p === 'custom' && getBaseUrl(p)) ? ('?baseUrl=' + encodeURIComponent(getBaseUrl(p))) : '';
-        list = await fetchModelCatalog('/api/models/' + encodeURIComponent(p) + q, 'models');
+        list = typed
+          ? await fetchModelCatalog('/api/models/' + encodeURIComponent(p), 'models',
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseUrl: getBaseUrl(p) || '', key: typed }) })
+          : await fetchModelCatalog('/api/models/' + encodeURIComponent(p) + q, 'models');
       } catch (_) {
         if (p === 'openrouter') list = await fetchModelCatalog(OR + '/models', 'data');
         else list = [];

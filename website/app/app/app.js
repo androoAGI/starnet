@@ -2109,7 +2109,9 @@ const App = (() => {
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
     // read after it: the sidecar answers within its own 4s bound and never errors, so it cannot strand the catalog.
     const tiersAsked = p === 'starnet' ? loadGenesisTiers() : null;
-    const list = await Harness.listModels(p);
+    // GH #208: a CUSTOM endpoint can require its key for /models: the key typed beside the URL lists it before WAKE saves it
+    const typedKey = p === 'custom' && el('in-key') ? el('in-key').value : '';
+    const list = await Harness.listModels(p, typedKey ? { key: typedKey } : undefined);
     const tiers = tiersAsked ? await tiersAsked : null;
     if (p !== normalizeProviderId(pickedProvider)) return;
     // DEFAULT = the curated MODEL_PICKS[provider][0] — NOT the alphabetical regex hit the old code used (which
@@ -2128,6 +2130,11 @@ const App = (() => {
     if (p === 'ollama' && list.length && !list.some(m => m && m.id === defId)) {
       const usable = list.find(m => m && m.supportsTools !== false) || list[0];
       if (usable && usable.id) defId = usable.id;
+    }
+    // A CUSTOM endpoint's live catalog is likewise exactly what it serves (GH #208: Hermes Agent lists only hermes-agent).
+    if (p === 'custom' && list.length && !list.some(m => m && m.fallback !== true && m.id === defId)) {
+      const served = list.find(m => m && m.fallback !== true && m.supportsTools !== false) || list.find(m => m && m.fallback !== true);
+      if (served && served.id) defId = served.id;
     }
     if (list.length) {
       genesisModels = list; genesisOffline = false;
@@ -2587,6 +2594,8 @@ const App = (() => {
     if (keyInput) {
       keyInput.value = Harness.getKey ? Harness.getKey(pickedProvider) : '';
       keyInput.placeholder = providerKeyPlaceholder(pickedProvider, configured && !keyInput.value);
+      // GH #208: a CUSTOM key typed AFTER its URL re-lists the endpoint with that key (the URL's own change listed it without)
+      keyInput.onchange = () => { if (pickedProvider === 'custom' && Harness.getBaseUrl && Harness.getBaseUrl('custom')) loadModels('custom'); };
     }
     if (baseBlock) baseBlock.classList.toggle('hidden', !providerNeedsBaseUrl(pickedProvider));
     if (baseInput) {
