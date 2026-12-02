@@ -33,6 +33,7 @@
        lastOutcome, lastFailureCode,                                  // TYPED OUTCOMES: the last run's outcome code (markRun)
        lastFire,                                                      // the last FIRE's receipt { runId, outcome, failureCode, reason } (lastFireOf)
        fireReceipts,                                                  // the receipts of recent fires that did not succeed, newest last (firesOf / fireOf)
+       lastRefused,                                                   // the last fire's calls a gate refused or withheld { runId, count, tools } (markRun); absent = none
        fireClaim, lastFireAttemptAt, heartbeatAt,                      // G4.5 claim + NS-0 in-flight liveness heartbeat
        skills, script, workdir, contextFrom,                          // record-the-field, defer-the-consumer
        meta }                                                         // ADDITIVE provenance bag (e.g. {recipeId}); null when absent
@@ -62,6 +63,24 @@
   const iso = cron._internals.iso;            // ms(arg) -> ISO; deterministic (no zero-arg new Date)
   // a fire's work-line stop facts, bounded (routing/line-fire.js lineFacts — the one shape the routine paths record)
   const lineFactsOf = (typeof require === 'function') ? require('./routing/line-fire.js').lineFacts : function () { return null; };
+  /* THE CALLS A FIRE WAS NOT ALLOWED (2026-11-30). A tool call a gate refused or withheld is only a tool error handed back to the model:
+     the run goes on, ends done and its fire settles ok, so the routine read a green "ok" over work nobody did. The driver counts the
+     LEAD run's own such calls (cron-driver noteLeaseEvent) and markRun keeps them here, bounded and bound to their fire by its runId:
+     { runId, count, tools } — every refused call counted, at most MAX_REFUSED_TOOLS distinct tool names. null = none; markRun then
+     keeps NO key on the record, so a fire with nothing refused is the record it always was. lastStatus, the streak, the delivery and
+     the next fire are untouched by it: the run itself finished. The readers say it (RunOutcome.fireLook: no plain ok). */
+  const MAX_REFUSED_TOOLS = 6;
+  function refusedFactsOf(v, runId) {
+    if (!v || typeof v !== 'object') return null;
+    const count = Math.floor(Number(v.count));
+    if (!(count > 0)) return null;
+    const tools = [];
+    for (const t of (Array.isArray(v.tools) ? v.tools : [])) {
+      const name = String(t == null ? '' : t).trim().slice(0, 80);
+      if (name && tools.indexOf(name) < 0 && tools.length < MAX_REFUSED_TOOLS) tools.push(name);
+    }
+    return { runId: runId != null ? String(runId) : null, count: Math.min(count, 9999), tools: tools };
+  }
   const historyPublication = typeof require === 'function' ? require('./channels/history-publication.js') : null;
   function publicationError(message, cause) {
     return Object.assign(new Error(message), { code: 'CRON_PUBLICATION_UNPROVEN', ...(cause ? { cause } : {}) });
@@ -855,6 +874,10 @@
       if (ok && result.output != null) next.lastOutput = String(result.output).slice(0, 32000);
       // the WORK LINE's stop facts for this fire (routing/line-fire.js lineFacts): null = no line, or a clean one
       next.lastLine = lineFactsOf(result.line);
+      // the calls this fire's lead run was not allowed (refusedFactsOf): kept beside whatever status the fire settled with, and the key
+      // DELETED, not nulled, on a fire with none, so a record nothing was ever refused on is unchanged (as lastHold above)
+      const refused = refusedFactsOf(result.refused, next.lastRunId);
+      if (refused) next.lastRefused = refused; else delete next.lastRefused;
       if (ok && result.monitorHash != null) {
         next.monitorHash = String(result.monitorHash).slice(0, 200);
         next.monitorLastCheckedAt = iso(now);

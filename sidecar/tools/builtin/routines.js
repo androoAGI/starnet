@@ -275,6 +275,13 @@
     // stays node-testable; defaults keep it a no-op when the host doesn't wire the mint ledger.
     const ANTI_RETRY = 'this routine already exists — do not recreate it';
     const mintSummary = typeof deps.mintSummary === 'function' ? deps.mintSummary : function () { return ''; };
+    /* A ROUTINE RUNS ONE AGENT ALONE (capability/solo-routine.js createHint, injected so this tool stays node-testable and
+       names no floor fact itself): what a create's answer says on a station that has workflow lines. A host that wires
+       nothing, a station with no line, or a hint that throws: '' and the answer is the one it always was. */
+    const soloHint = function (agentId) {
+      if (typeof deps.soloHint !== 'function') return '';
+      try { const s = deps.soloHint(agentId); return typeof s === 'string' ? s : ''; } catch (_) { return ''; }
+    };
     const normalizeProvider = typeof deps.normalizeProvider === 'function' ? deps.normalizeProvider : function (p) {
       p = lower(p).trim();
       if (!p) return null;
@@ -321,8 +328,14 @@
          decision and lives nowhere better: what this is, the trigger words that route work HERE instead of
          to a shell, and the check-first rule. Dropped: the agentId auto-routing and `arm` default, both of
          which the schema below already states at the point of use, and the explanation that the server
-         rejects a duplicate name — it says so itself, at call time, more precisely than a remembered note. */
-      description: 'Create a StarNet ROUTINE: work an agent runs on a schedule (digests, research, monitoring, reports, drafts, reminders). Use it whenever the Commander wants anything recurring, scheduled or automated; never shell.exec, crontab or an OS scheduler. Results come back to this chat by default; do not ask where to send them. Write a self-contained prompt: task, sources, format, what to flag. Asked to automate something broadly? Create 2-5 routines your own tools can run now (web research, writing, checks; no connection needed), then list them. Call routine.list first; never duplicate.',
+         rejects a duplicate name — it says so itself, at call time, more precisely than a remembered note.
+         A ROUTINE RUNS ONE AGENT ALONE (2026-11-30, capability/solo-routine.js): "one agent runs alone" and the pointer
+         at station.start_line are what stop "put my workflow on a schedule" from becoming a routine that never walks
+         the line (cron-store `runsLine`) and can never delegate. Paid for in place, to the byte ("Use it
+         whenever the Commander wants" -> "Use for", "automate something broadly" -> "automate broadly", "do not ask
+         where to send them" -> "do not ask where"): 584 bytes before and after, because the claude-cli prompt file had 7
+         bytes of budget left (test/payload.budget.test.js). The rest is said at call time (soloHint). */
+      description: 'Create a StarNet ROUTINE: work one agent runs alone on a schedule (digests, research, monitoring, reports, drafts, reminders). Use for anything recurring, scheduled or automated; never shell.exec, crontab or an OS scheduler. For a workflow line use station.start_line. Results come back to this chat by default; do not ask where. Write a self-contained prompt: task, sources, format, what to flag. Asked to automate broadly? Create 2-5 routines your own tools can run now (web research, writing, checks; no connection needed), then list them. Call routine.list first; never duplicate.',
       schema: {
         type: 'object',
         required: ['prompt', 'schedule'],
@@ -424,7 +437,10 @@
           routingReason: route.reason,
           job: pack(job),
           // W6: the plain "you already maintain: …" reminder so the model tracks what exists across turns.
-          maintains: mintSummary(route.agentId) || undefined
+          maintains: mintSummary(route.agentId) || undefined,
+          // A ROUTINE RUNS ONE AGENT ALONE: only on a station that has workflow lines (host-counted), so the lead learns the
+          // difference at the one call where it matters and no other turn pays for it. '' -> the key is absent, as before.
+          runsAlone: soloHint(route.agentId) || undefined
         };
         return {
           content: JSON.stringify(body),

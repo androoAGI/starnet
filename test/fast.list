@@ -383,6 +383,7 @@ test/sidecar-fixture.test.js
 test/sidecar.security.test.js
 test/agent-color-escape.test.js
 test/tauri.hardening.test.js
+test/launch-overlap.test.js
 test/desktop-csp-inline-scan.test.js
 test/finish-line-doctrine.test.js
 test/manual.test.js
@@ -714,6 +715,7 @@ test/voice-tool.test.js
 test/media-project-placement.test.js
 test/conveyor-image-handoff.test.js
 test/delegated-command-gap.test.js
+test/solo-routine.test.js
 test/authority-census.test.js
 test/dormant-followups.test.js
 test/tool-search-switch.test.js
@@ -1007,6 +1009,7 @@ test/cron-session-hydration.test.js
 test/routine-receipts.test.js
 test/routine-receipts-unopened.test.js
 test/routine-fire-look.test.js
+test/routine-refused.test.js
 test/routine-spend-pause-words.test.js
 test/routine-quiet-records.test.js
 test/loopjob.test.js

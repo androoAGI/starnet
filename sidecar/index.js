@@ -157,6 +157,7 @@ const { makeCapCtx } = require('./capability/capGate.js');
 const ProjectTools = require('./capability/project-tools.js');   // ONE projection of a run's tools: granted / advertised / deferred / withheld, and why
 const ToolCatalog = require('./tools/catalog.js');   // the declared host tool catalogue a readout projects over (never dispatched)
 const { summarizeCapabilities } = require('./capability/capsummary.js');   // truthful "what you can/can't do" so the agent stops over-promising
+const SoloRoutine = require('./capability/solo-routine.js');   // a routine runs ONE agent alone: the one wording (capability note, tool.search, routine.create)
 const { scopeForRun, makeSavedFloor, consistentScope } = require('./capability/cap-scope.js');   // ...and WHICH room a room-scoped agent's missing gear must go in
 const { starnetManual, starnetManualIndex, starnetManualPointer, starnetManualTerminal, leanManualBlock, ON_DEMAND_RULE_SECTIONS } = require('./manual.js');   // truthful "how StarNet works" so the agent can guide a stuck Commander (interactive only); the index form keeps rules inline + a TOC served by manual.read
 const FinishLine = require('./finish-line.js');     // immutable "crawl to the finish line" task doctrine at the final prompt seam
@@ -16995,6 +16996,17 @@ function mintTriggerSecret() { const secret = LineTriggers.mintSecret(crypto.ran
    (createCronJobFromSpec + arm on create; LineTriggers.validateInput, the folder jail + baseline, triggerRunner.create),
    so the same refusals, the same tripwire on the job's words, the same records. A webhook's key is never handed to the
    model: the Commander takes a new one from the line's Workflow panel. */
+/* THE WORKFLOW LINES THIS STATION HAS, for routine.create's answer (capability/solo-routine.js createHint): the names of the
+   lines with two or more crewed steps, read off the compiled plan's own line records (pipeline.js `lines`: agents, name).
+   One crewed step is one agent's run either way, so it is not listed. (Not crewedDocksOnLine: that answers which docks a
+   START first reaches, one for a straight line.) A held floor, or no plan yet: none, and the answer says nothing it
+   cannot prove. */
+function workflowLineNames() {
+  let plan = null;
+  try { plan = admit.getPlan(); } catch (e) { if (!holdOf(e)) failNote('routine.solo-hint.plan', e); return []; }
+  const lines = plan && Array.isArray(plan.lines) ? plan.lines : [];
+  return lines.filter(l => l && l.lineId != null && Array.isArray(l.agents) && new Set(l.agents.filter(Boolean)).size >= 2).map(l => String(l.name || ''));
+}
 async function startLineFor(spec) {
   const s = spec || {}, lineId = String(s.lineId || ''), job = String(s.job || '').trim(), name = String(s.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   let plan = null;
@@ -26684,6 +26696,8 @@ async function runOnceCore(o) {
       return { when: when ? when + (job.schedule && job.schedule.kind === 'cron' ? ' (' + tz + ')' : '') : null, next };
     },
     listJobs: () => cronJobs,
+    // A ROUTINE RUNS ONE AGENT ALONE: on a station with workflow lines, the create's answer says so and names the line's own start
+    soloHint: (agentId) => SoloRoutine.createHint(String((agentRoster.get(agentId) || {}).name || agentId || ''), workflowLineNames()),
     wireOf: (job) => routineWireRow(job),   // the pair each routine's next run really uses (run-wire.js), as GET /api/cron shows it
     scheduler: () => schedulerState(),
     normalizeProvider: normalizeProviderId,
@@ -27144,6 +27158,11 @@ async function runOnceCore(o) {
   const ownerDirective = TrustedLearning.eligible(Object.assign({}, learningOrigin,
     { source: o.ownerDirective === true ? 'interactive-owner' : (o.channelSender === true && o.channelSenderOwner === true ? 'channel-owner' : '') }));
   const commanderWords = trustedLearningInput ? trustedLearningInput.content : '';
+  /* A ROUTINE RUNS ONE AGENT ALONE (capability/solo-routine.js): a routine's own run, never a line stage or a worker, that
+     holds none of the lead's delegation or line-start tools. Host facts only (the routine predicate is the one capCtx.cronJobId
+     is minted from, below). tool.search and the capability note read it, so the run says why and names the step that works. */
+  const soloRoutineRun = SoloRoutine.isSoloRoutineRun({ routine: surface === 'autonomous' && isRoutineTrigger(trigger) && !!String(o.cronJobId || ''),
+    runsLine: o.runsLine === true, lineHop: !!o.lineHop, delegatedBy: o.delegatedBy || '', tools: resolved.tools });
   const capCtx = makeCapCtx(resolved, Object.assign({
     emit, consent, summon, timeoutMs: CAPS.toolTimeoutMs, runId, streamId, signal: signal, ownerTrusted, commanderWords,
     // Host-minted routine identity for routine.notepad. Interactive/model-authored runs cannot name another
@@ -27153,6 +27172,8 @@ async function runOnceCore(o) {
     widgetScope,
     // tool.search explains what the lead's host scope keeps off this run (resolved.deferred already excludes it)
     policyWithheld: DomainTask.withheldNote(hostScope, (resolved.tools || []).filter(directDomainWithheld)),
+    // ...and what a routine's own run never holds (delegation, line starts): the cause and the step that works
+    soloRoutine: soloRoutineRun ? SoloRoutine.gap() : null,
     origin: memcore.originOf({ trigger: o.trigger, taskSource: o.taskSource }),   // stamped onto notebook.write records: WHICH surface formed this belief
     deliveryOrigin: o.deliveryOrigin || (streamId ? { streamId: streamId, sessionId: streamId, sessionTitle: o.sessionTitle || '' } : null),
     authorize: userControlAuthority.authorize,
@@ -27836,7 +27857,9 @@ async function runOnceCore(o) {
               + ' — placing station objects cannot grant it here'
             : 'its capability was not granted to this run';
       // a delegated worker's withheld command names its real cause and the route that works (issue #77, withheld.js)
-      const gap = o.delegatedBy && resolved.withheld && Object.prototype.hasOwnProperty.call(resolved.withheld, realName) ? resolved.withheld[realName] : null;
+      // ...and so does a routine's own run that calls delegation or a line start by name: the lead's, never a scheduled run's (solo-routine.js)
+      const gap = o.delegatedBy && resolved.withheld && Object.prototype.hasOwnProperty.call(resolved.withheld, realName) ? resolved.withheld[realName]
+        : (soloRoutineRun && SoloRoutine.LEAD_ONLY.indexOf(realName) >= 0) ? SoloRoutine.gap() : null;
       return {
         ok: false, isError: true, summary: 'withheld',
         content: 'WITHHELD: "' + realName + '" exists but is not available to you on this run, because ' + (gap ? gap.why : why) + '. '
@@ -28802,7 +28825,8 @@ async function runOnceCore(o) {
     // unavailable line above says it can't work. Connector tools deferred only for SIZE still work via tool_search.
     + summarizeCapabilities((resolved.unavailable && Object.keys(resolved.unavailable).length)
         ? Object.assign({}, resolved, { tools: resolved.tools.filter(n => !Object.prototype.hasOwnProperty.call(resolved.unavailable, n)) })
-        : resolved, { surface, ownerTrusted, unrestrictedHost: unrestrictedHostNow(), delegatedBy: o.delegatedBy || '', viewer: o.viewer || '', toolless: !isTask,
+        : resolved, { surface, ownerTrusted, unrestrictedHost: unrestrictedHostNow(), delegatedBy: o.delegatedBy || '', viewer: o.viewer || '', soloRoutine: soloRoutineRun, toolless: !isTask,
+          // soloRoutine: a routine's own run is one agent, alone (capability/solo-routine.js); the note says so and names the step that works
           // ROOM SCOPE facts: the TOOLSETS switches resolveTools applied and the routine's own toolset list enforceEnabledToolsets
           // applied (gear either one leaves out is no room fix), and the image route makeImageTools was built from (without one
           // a STUDIO only analyzes images)
