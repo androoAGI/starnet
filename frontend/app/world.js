@@ -12066,6 +12066,10 @@ const World = (() => {
       // is settled, and "✕ routine failed — error" named neither the pause nor its way out: it says both (COUNT AS, and where it is)
       else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ routine failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › SPENDING LIMITS; the routine stays on its schedule', 'warn', { kind: 'alert', go: ses });
       else if (p.outcome === 'failed') hudNote('✕ routine failed' + (failedWhy ? ' — ' + failedWhy : ''), 'warn', { kind: 'alert', go: ses });
+      // (2026-11-30) a fire that FINISHED but was not allowed some of its actions (cron.result's refused / refusedTools: the lead run's calls a
+      // gate refused or withheld, cron-driver finishFire) is no "routine completed": it says how many and which, in the words its ROUTINES row
+      // uses (RunOutcome.notAllowedSaid), as a warning that always shows; one bell entry per routine (key), not one per fire
+      else if (p.outcome === 'ok' && Number(p.refused) > 0 && typeof RunOutcome !== 'undefined' && typeof RunOutcome.notAllowedSaid === 'function') hudNote('⚠ routine finished, but ' + RunOutcome.notAllowedSaid(p.refused, p.refusedTools), 'warn', { kind: 'alert', go: ses, key: 'cron-not-allowed:' + String(p.jobId || '') });
       // its result is in the routine's own session (and HISTORY under AUTOMATE › ROUTINES), never in DELIVERABLES › TO REVIEW
       else if (p.outcome === 'ok') hudNote('◷ routine completed', 'good', { go: ses }, 'cronDigest');
     });

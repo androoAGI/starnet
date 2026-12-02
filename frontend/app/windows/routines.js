@@ -964,12 +964,19 @@
             /* THE FIRE'S OWN OUTCOME (review r7): the stream carries the ENTRY run only, so a press whose work line was stopped or held at
                stage two toasted green "routine ran". The fire settled its record before the stream closed (handleCronRun's finally): its
                receipt (lastFire, keyed to this run) speaks for the whole fire. */
+            /* FINISHED, BUT NOT ALLOWED AN ACTION (2026-11-30): a call a gate refused or withheld is only a tool error handed back to the model, so
+               the press's run ends done and this toasted a green "routine ran" beside a row saying "⚠ not all allowed". The same record read
+               says it: its lastRefused (keyed to this run) in the sentence the row and the HUD use (RunOutcome.notAllowedSaid). */
+            let notOk = '';
             if (oc.ok && RO && ownRunId) {
               try {
                 const cj = await Harness.api.get('/api/cron');
                 const rj = ((cj && cj.jobs) || []).find(x => x && x.id === id);
                 const f = rj && rj.lastFire && String(rj.lastFire.runId) === String(ownRunId) ? rj.lastFire : null;
                 if (f && RO.isOutcome(f.outcome)) oc = { outcome: f.outcome, failureCode: f.failureCode || '', ok: f.outcome === 'succeeded' };
+                const nf = rj && rj.lastRefused && String(rj.lastRefused.runId) === String(ownRunId) ? rj.lastRefused : null;
+                const said = nf && typeof RO.notAllowedSaid === 'function' ? RO.notAllowedSaid(nf.count, nf.tools) : '';
+                if (oc.ok && said) notOk = 'routine finished, but ' + said;
               } catch (_) { /* the entry run's own outcome stands */ }
             }
             // a STOP is its own outcome: neither the red ✕ of a failure nor the green "routine ran"
@@ -977,11 +984,13 @@
             const why = err || (oc.ok ? '' : (RO ? RO.line(oc) : 'the run did not finish'));
             ob.innerHTML = stoppedPress ? ('<span class="dim">■ ' + esc(why) + '</span>' + (reply ? '<div class="dim">' + esc(reply) + '</div>' : ''))
               // review r8: a question the ask's ▲, a fire that did not finish the warn ⚠ — only a failure the red ✕
-              : why ? ((oc.outcome === 'failed' || !oc.outcome ? '<span style="color:var(--bad)">✕ ' : oc.outcome === 'asked' ? '<span style="color:var(--gold)">▲ ' : '<span style="color:var(--warn)">⚠ ') + esc(why) + '</span>' + (!err && reply ? '<div class="dim">' + esc(reply) + '</div>' : '')) : esc(reply || '(no output)');
+              : why ? ((oc.outcome === 'failed' || !oc.outcome ? '<span style="color:var(--bad)">✕ ' : oc.outcome === 'asked' ? '<span style="color:var(--gold)">▲ ' : '<span style="color:var(--warn)">⚠ ') + esc(why) + '</span>' + (!err && reply ? '<div class="dim">' + esc(reply) + '</div>' : ''))
+              // a press that finished but was not allowed an action: the warn ⚠ and that sentence above its reply, never the bare reply
+              : notOk ? ('<span style="color:var(--warn)">⚠ ' + esc(notOk) + '</span>' + (reply ? '<div class="dim">' + esc(reply) + '</div>' : '')) : esc(reply || '(no output)');
             // review r8: the toast names the press's OUTCOME — a refusal the provider raised as an error (oc 'refused') is no "routine run
             // failed", and a question is said as one
             const failedPress = oc.outcome === 'failed' || (err && !oc.outcome);
-            notify(failedPress ? 'routine run failed' : stoppedPress ? 'routine stopped before it finished' : oc.outcome === 'asked' ? 'routine asked a question — ' + why : (why ? 'routine did not finish — ' + (RO && err ? RO.line(oc) : why) : 'routine ran'), stoppedPress ? '' : why ? 'warn' : 'good');
+            notify(failedPress ? 'routine run failed' : stoppedPress ? 'routine stopped before it finished' : oc.outcome === 'asked' ? 'routine asked a question — ' + why : (why ? 'routine did not finish — ' + (RO && err ? RO.line(oc) : why) : (notOk || 'routine ran')), stoppedPress ? '' : (why || notOk) ? 'warn' : 'good');
           }
         } catch (e) { ob.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'run failed') + '</span>'; sfx('bad'); }
         btn.disabled = false; btn.textContent = old; refresh();

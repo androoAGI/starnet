@@ -1009,6 +1009,7 @@ test/cron-session-hydration.test.js
 test/routine-receipts.test.js
 test/routine-receipts-unopened.test.js
 test/routine-fire-look.test.js
+test/routine-refused.test.js
 test/routine-spend-pause-words.test.js
 test/routine-quiet-records.test.js
 test/loopjob.test.js

@@ -293,8 +293,8 @@
      stopped job showed different verdicts. They read this instead. Pure: the record in, { tone, word, why, at } out.
        tone  never    no fire and no hold on the record          held     the unattended hold refused the newest fire (job.lastHold, T1)
              running  a lease holds the routine now              stopped  someone stopped the last fire
-             failed   the last fire ended in an error            problem  the entry run was ok but its work line stopped short
-             ok       a clean fire
+             failed   the last fire ended in an error            problem  the entry run was ok but its work line stopped short,
+             ok       a clean fire                                        or some of its actions were not allowed (refusedWhy)
      The words of the existing tones are what the readers printed before (the card's and /routine's RunOutcome.line words), so an older
      record (no lastLine, no lastHold) reads exactly as it did. */
   // the outcome a routine RECORD names (review 9.3): a stamped record's is its lastOutcome; a pre-lane record kept lastStatus 'error' beside the
@@ -329,6 +329,26 @@
     if (l.unapproved) return 'the work line went out unapproved — ' + str(l.unapproved);
     return '';
   }
+  /* A FIRE THAT FINISHED BUT WAS NOT ALLOWED SOME OF ITS ACTIONS (2026-11-30, a community report: a green "succeeded" while nothing was
+     published). A tool call a gate refused or withheld is only a tool error handed back to the model: the run goes on, ends done and its
+     fire settles ok. The record keeps how many of the lead run's calls came back that way and which tools (cron-store markRun
+     lastRefused { runId, count, tools }, counted by cron-driver noteLeaseEvent), and the fire is then no plain ok: tone 'problem', the
+     existing non-green look every reader of fireLook already draws.
+       notAllowedSaid(count, tools) -> "1 action was not allowed: fs_write" · "3 actions were not allowed: fs_write, shell_exec" · '' (none):
+                                       the one sentence the record's readers and the HUD's toast print
+       refusedWhy(job)              -> that sentence for the record's LAST fire ('' when it keeps none, or keeps another fire's) */
+  function notAllowedSaid(count, tools) {
+    const n = Math.floor(Number(count));
+    if (!(n > 0)) return '';
+    const names = (Array.isArray(tools) ? tools : []).map(t => str(t).trim()).filter(Boolean);
+    return n + (n === 1 ? ' action was' : ' actions were') + ' not allowed' + (names.length ? ': ' + names.join(', ') : '');
+  }
+  function refusedWhy(j) {
+    const r = j.lastRefused;
+    if (!r || typeof r !== 'object') return '';
+    if (r.runId != null && j.lastRunId != null && str(r.runId) !== str(j.lastRunId)) return '';
+    return notAllowedSaid(r.count, r.tools);
+  }
   function fireLook(job) {
     const j = job && typeof job === 'object' ? job : {};
     const ranAt = j.lastRunAt || null;
@@ -347,9 +367,11 @@
     }
     const why = lineStopWhy(j.lastLine);
     if (why) return mk('problem', 'line stopped', why, ranAt);
+    const refused = refusedWhy(j);
+    if (refused) return mk('problem', 'not all allowed', 'the run finished, but ' + refused, ranAt);
     return mk('ok', 'ok', '', ranAt);
   }
 
   return { OUTCOMES, BY_REASON, NO_TERMINAL, PROVIDER_CODES, LOOK, resolve, ofEnd, ofRow, ofLine, ofWord, ofWorker, reasonOf, stamp, sink, line, look, isProviderCode, providerAnswered, isOutcome: v => KNOWN.has(v),
-    LINE_STOPS, LINE_OUTCOMES, lineOutcomeOf, lineStatus, lineLook, isLineStop: v => LINE_STOP_SET.has(v), fireLook, recordOutcome };
+    LINE_STOPS, LINE_OUTCOMES, lineOutcomeOf, lineStatus, lineLook, isLineStop: v => LINE_STOP_SET.has(v), fireLook, recordOutcome, notAllowedSaid };
 });
