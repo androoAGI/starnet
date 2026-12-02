@@ -5,7 +5,7 @@
 # green. test/webkit-floor-syntax.test.js gates the syntax lexically; this job boots the page.
 #
 # WHAT. scripts/qa/webkit-floor-boot.mjs boots this ref's sidecar keyless and hermetic on a port the OS hands out,
-# opens / and /agent-station-demo.html in Playwright WebKit with every API newer than the floor
+# opens / (the station page) in Playwright WebKit with every API newer than the floor
 # (scripts/lib/engine-floor.json) deleted before any page script runs, and requires the boot guard's own accounting to
 # say every station script ran, with no page error while booting, no fatal banner and the engine not below the floor.
 # One retry on a fresh sidecar (a boot under CI load can flake). The receipt and screenshots are kept.

@@ -1,9 +1,9 @@
 'use strict';
 const fs=require('fs'),sharp=require('sharp'),crypto=require('crypto');
-const read=p=>JSON.parse(fs.readFileSync(p)),sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'),out='docs/station-remaster/batch03/coordinator/';
+const read=p=>JSON.parse(fs.readFileSync(p)),sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'),out='art/station-remaster/batch03/coordinator/';
 const rect=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
 const line={studio:3043,bigscreen:678,holotable:863,screens:941,ticker:4014,wartable:4336,bridge_tacscreen:6903,bridge_dispatch_pylon:7042,bridge_orderqueue:7102,war_pivotpanel:8447,war_threatcore:8597,rug:5513,rug_small:5574,rug_large:5637,arc_floorlight:9053,arc_ladder:9084,cablerun:1717,hazardpad:1751,steamvent:10501};
-const control=read('docs/station-remaster/batch03/control/anchors.json').records,habitat=read('docs/station-remaster/batch03/habitat/anchors.json');
+const control=read('art/station-remaster/batch03/control/anchors.json').records,habitat=read('art/station-remaster/batch03/habitat/anchors.json');
 const configs={
 studio:{mode:'pulse',keys:['preview'],colour:[255,106,213],trigger:'fired',kind:'media-result',behavior:'900ms result pulse on the media preview from real tool completion; red on failure.',extra:{failureColour:[255,92,92],durationMs:900},requirements:['Preserve image/voice capability grant and per-instance pulseProp result; no success loop on a timer.','Optional faint preview under f.work remains magenta; result pulse must override failure correctly.']},
 bigscreen:{mode:'screen',keys:['screen'],colour:[70,185,200],kind:'waveform',behavior:'Decorative low-gain phosphor waveform and refresh band while idle, increased brightness/amplitude with f.work.'},

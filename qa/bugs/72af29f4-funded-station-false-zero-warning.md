@@ -33,7 +33,7 @@ On the reported linked station compare current authoritative balance, selected e
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/credits-link.test.js
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/credits-link.test.js
 
 Release verification 2026-09-06 re-read the original support thread. The reporter explicitly identified Windows and described a zero-credit notification on every input while work continued and purchased credits were consumed. The thread contains no authoritative balance snapshot or later recovery receipt. Candidate bd65c7737 passes the full fast and HTTP gates, including the paid-link lifecycle regressions; this does not correlate the original account to one of the repaired mechanisms.
 

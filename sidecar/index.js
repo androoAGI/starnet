@@ -1427,7 +1427,7 @@ function reportDomainStoreIssue(tag) {
    old the history is. 16 MB of JSONL is far more than any display/query reads (run lists cap at ≤500,
    insights bucket the last 24 h), so this is behavior-neutral in practice; the one residual — a global
    ledger total can under-count only past ~2×LOG_MAX_BYTES of lifetime spend, which is far beyond any
-   default cap — is documented in docs/PERSISTENCE_HARDENING.md. Env-overridable. */
+   default cap — is documented in docs/archive/2026-06/PERSISTENCE_HARDENING.md. Env-overridable. */
 const LOG_MAX_BYTES = Math.max(1 << 20, num(ENV('LOG_MAX_BYTES'), 16 * 1024 * 1024));
 // onCut (optional): told when the bounded read left older lines out (logbound.js)
 function readBoundedJsonl(file, onCut) {
@@ -16152,7 +16152,7 @@ function handleRoutingSampleStatus(_req, res) {
 
 /* ---- POST /api/routing/sample — PROOF: feed ONE real, clearly-labeled work item through the armed line.
 
-   Guided-workflow Phase 4 (docs/CONVEYOR_GUIDED_WORKFLOW_PLAN.md): the button that answers "does my system
+   Guided-workflow Phase 4 (docs/archive/2026-08/CONVEYOR_GUIDED_WORKFLOW_PLAN.md): the button that answers "does my system
    work?". The sample is a REAL run on the REAL unaddressed dispatch path — the same hub mechanics as the DEV
    inject seam (handleDevInbound), but a first-class production route: router.resolveTarget picks the dock
    (filter/splitter engage), the run goes through runOnce (budget governor, ledger, real cost), and the shared

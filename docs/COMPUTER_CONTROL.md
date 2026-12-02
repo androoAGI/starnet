@@ -91,4 +91,4 @@ noninteractive fixture app survives driver cleanup, then stops that fixture itse
 `node dev/computer-eval/session-recovery.js <binary>` expires a real private
 session and checks refusal, useful recovery guidance, and a fresh next connection.
 The earlier Hermes comparison and measurements are in
-[the evaluation report](COMPUTER_CONTROL_EVALUATION_2026-09-19.md).
+[the evaluation report](archive/2026-09/COMPUTER_CONTROL_EVALUATION_2026-09-19.md).

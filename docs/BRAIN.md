@@ -2,6 +2,7 @@
 
 **The 5-minute orientation for any agent session (Claude, Codex, or human) opening this repo.**
 Last full reconciliation: **2026-08-03** (grounded against the Phase 0–8 cleanup candidate, not doc claims).
+Re-measured 2026-11-30 at v0.15.5: the line and file counts below, the shared-contract rule and the doc map.
 
 ## What this is
 
@@ -38,21 +39,21 @@ These rules apply to internal agent merges as well as pull requests.
 npm start  →  node sidecar/index.js  (ONE process, port 8787)
               ├─ sidecar/loop.js      runAgentLoop() — THE agentic loop (messages array,
               │                       tool accumulation/repair; stateless between runs)
-              ├─ sidecar/index.js     composition root (~14.8k lines) — routes + subsystem wiring
+              ├─ sidecar/index.js     composition root (~35.3k lines) — routes + subsystem wiring
               ├─ http-body.js / file-response.js / media-service.js
               │                       bounded request/file/media policy extracted from the root
               ├─ run-execution-state.js / domain-store.js
               │                       explicit per-run bookkeeping + normalized singleton persistence
               ├─ providers/           anthropic, openrouter, openai-compat, codex(OAuth), gemini
               ├─ capability/          station layout → tool allowlist (object=capability)
-              ├─ tools/ (14)          web/browser/computer/fs/shell/notebook/recall/skills/…
+              ├─ tools/builtin/ (53 files) web/browser/computer/fs/shell/notebook/recall/skills/…
               ├─ channels/            telegram, discord, SSE hub, keychain-split secrets
               ├─ mcp/                 MCP connector manager + curated catalog + OAuth 2.1
               ├─ cron*.js             schedules → scripts/real runs → bounded outputs/delivery/pipelines
               └─ *-store.js (10+)     atomic fsync-rename persistence per subsystem
 
-frontend/  (no build step; index.html loads ~80 app/*.js modules in order)
-              ├─ app/world.js (~5.6k) canvas station renderer — hero agent + crew[] bodies
+frontend/  (no build step; index.html loads ~280 scripts in order, ~274 of them app/*.js)
+              ├─ app/world.js (~13.2k) canvas station renderer — hero agent + crew[] bodies
               ├─ app/app.js           U.bus wiring, roster, run state (frontend OWNS roster)
               ├─ app/chat.js          COMMS window + streaming; recommendPass() = the ONE post-run beat
               ├─ app/recommend.js     THE RECOMMENDATION SPINE — pure one-voice arbiter over every
@@ -69,8 +70,9 @@ frontend/  (no build step; index.html loads ~80 app/*.js modules in order)
               ├─ app/queryspine.js    keyed GET dedupe, TTL, last-good state, subscriber polling
               └─ app/*                dossier, quests, recruiter, build mode, stores, voice…
 
-shared/    FROZEN contract — events.js (~60 event types) + schema.js validator.
-           OWNED files: additive changes only, by request to the owner lane.
+shared/    FROZEN contract — events.js (68 event types) + schema.js validator.
+           No owner lane: the merge ritual holds them additive-only (add events/fields, never
+           rename or remove), checked at merge time.
 
 src-tauri/ desktop shell (Tauri 2, NSIS/dmg, embedded node; credentials.rs owns keychain and
            legacy secret migration; updater feeds from GitHub Releases: androoAGI/starnet-releases)
@@ -103,16 +105,12 @@ Build-mode gestures and onward routing are locked in [DECISIONS.md](DECISIONS.md
 
 ## How to work here (non-negotiable)
 
-1. **Read the local operating protocol** (`CLAUDE.md` at the repo root of the internal
-   integration environment — untracked, maintainer tooling). You are one of many concurrent
-   agents; work in your own worktree, never feature-edit the integration tree. External
+1. **Maintainers:** the internal multi-agent doctrine (operating protocol and skills) is kept
+   outside this repository; it wins over anything conflicting in older docs. External
    contributors: a normal fork-and-pull-request workflow is all you need (see
    [CONTRIBUTING.md](../CONTRIBUTING.md)).
-2. **Invoke the operating-doctrine skills** (local `.claude/skills/`, untracked maintainer
-   tooling) — `starnet-task-doctrine` first, always; then the law skill for your area
-   (frontend/backend), `starnet-verify` before claiming done, `starnet-merge-ritual` to
-   integrate. They encode the locked judgment; they win over anything conflicting in older
-   docs.
+2. Many sessions work this repo at once: work on your own branch, never feature-edit the
+   integration branch directly.
 3. **Gate:** `npm run test:fast` green before merge. The current step lists live in
    `test/fast.list` and `test/http.list`; do not copy changing counts into this orientation.
    Sidecar/route changes also owe the complete `npm run test:http`. Live-app verification via
@@ -132,32 +130,20 @@ Build-mode gestures and onward routing are locked in [DECISIONS.md](DECISIONS.md
 | Open findings | `node scripts/qa/ledger.mjs --status` |
 | Who is working where | `git worktree list` plus the current owner assignments in NEXT.md; a parked tree is not an active claim |
 | Current priorities | The current campaign at the top of [NEXT.md](NEXT.md); re-verify old entries against source and customer evidence |
-| What the user saw break | `docs/GROUND_UP_AUDIT_2026-07-06.md` + the two UPDATE_*_AUDIT docs |
 
 **Doc-trust rule:** any doc older than ~a day is a hypothesis. This project merges many
 lanes per day; grep trunk before acting on any doc claim, including this file's.
 
 ## Doc map (what to read, what to ignore)
 
-**Living (keep current, safe to trust after grep-check):**
-this file + `DECISIONS.md` / `MISTAKES.md` / `NEXT.md` (plus the untracked local
-`CLAUDE.md` / `AGENTS.md` / `.claude/skills/*` maintainer tooling),
-`qa/{STATUS,KNOWN_ISSUES,QA_STATION}.md`, `docs/RELEASE_RUNBOOK.md`,
-`INSTALL.md`, `PRIVACY.md`, `TERMS.md`, `NOTICE.md`, `loops/*.md` (QA crew directives),
-`scripts/VISUAL_AUDITOR.md`, `CODE_MAP.md` (rebuilt 2026-07-06).
+[docs/README.md](README.md) maps the living docs at the `docs/` root, one line per question each
+answers. Also living: `qa/{STATUS,KNOWN_ISSUES,QA_STATION,CUSTOMER_JOURNEYS,BUGS}.md`, `INSTALL.md`,
+`PRIVACY.md`, `TERMS.md`, `NOTICE.md`, `loops/*.md` (QA crew directives), `scripts/VISUAL_AUDITOR.md`
+and `CODE_MAP.md`.
 
-**Recent audits still driving work (2026-07-04..06):** `docs/GROUND_UP_AUDIT_2026-07-06.md`,
-`docs/UPDATE_PIPELINE_AUDIT_2026-07-06.md`, `docs/UPDATE_STATE_SAFETY_AUDIT_2026-07-06.md`,
-`docs/ROADMAP_2026-07-04_BRUTAL.md` (the strategic 7/30/90 plan),
-`docs/POLISH_SPRINT_2026-07-06.md` (7 of 8 lanes already merged — see NEXT.md).
-
-**Historical — do NOT plan from these** (they describe finished or superseded work; kept
-for archaeology): `docs/archive/SKYNET_BUILD_PLAN.md`, `docs/archive/INCREMENTAL_ROADMAP.md`,
-`docs/archive/WIRING_AUDIT.md`, `docs/archive/BUILDER_AND_WORLD_FOUNDATION.md` (architecture
-ideas partially adopted; the code is the authority), `docs/STARNET_REF_REPLACEMENT_*` and `docs/STARNET_PHASE*` evidence
-templates, `docs/REF_HARNESS_*` parity docs, most `docs/*_PLAN.md` files (nearly every plan
-doc marked "SHIPPED/EXECUTED" in its header or superseded by the 2026-07-06 audits), and
-everything in `docs/archive/`.
+**Historical — do NOT plan from these:** everything in `docs/archive/` (finished plans, handoffs,
+audits and dated reports, filed by month under `docs/archive/YYYY-MM/`) and `qa/archive/`. The
+2026-07 ground-up and update audits that once drove work are there too.
 
 When in doubt: the newer date wins, the audit beats the plan, and trunk beats both.
 
@@ -177,5 +163,6 @@ and PRs on the public repo. Kept for the reasoning, not as current status.
    is the single highest-leverage trust purchase (days 8–30 in the roadmap).
 4. **18 unmerged `agent/*` branches** — undecided inventory; each is either value to land
    or noise to delete. Triage list in NEXT.md.
-5. **Doc sprawl** (~100 md files, most historical) — mitigated by this brain; keep it that
+5. **Doc sprawl** (~100 md files, most historical) — since 2026-11-30 the `docs/` root holds only the
+   living docs ([README.md](README.md) maps them) and the rest is in `docs/archive/`; keep it that
    way by updating NEXT.md instead of writing new plan docs.

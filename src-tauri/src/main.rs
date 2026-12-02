@@ -6113,7 +6113,7 @@ fn main() {
 
             // Purge stale WebView2 compiled/GPU caches when the packaged build changed, BEFORE the
             // webview window is created — otherwise V8 can run old bytecode against new data
-            // (see docs/UPDATE_STATE_SAFETY_AUDIT_2026-07-06.md P0.1). Fails soft; never blocks boot.
+            // (see docs/archive/2026-07/UPDATE_STATE_SAFETY_AUDIT_2026-07-06.md P0.1). Fails soft; never blocks boot.
             {
                 let handle = app.handle();
                 let identifier = handle.config().identifier.clone();

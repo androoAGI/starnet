@@ -28,7 +28,7 @@ Start with a non-managed provider, select a managed tier/model, then reconcile t
 
 ## Evidence
 
-docs/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/model-provider-reconcile.test.js; source fix 17b9e1341
+docs/archive/2026-09/EMAIL_BUG_FOLLOWUP_2026-09-04.md; test/model-provider-reconcile.test.js; source fix 17b9e1341
 
 ## Verdict
 

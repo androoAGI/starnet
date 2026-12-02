@@ -5,9 +5,9 @@ click. Nothing here says "ensure that" — if a step is judgment, it tells you t
 to look at and the exact decision.
 
 **Read these two first (they are the design this runbook executes):**
-- `docs/UPDATE_PIPELINE_AUDIT_2026-07-06.md` — why the pipeline is shaped this way (the P0/P1
+- `docs/archive/2026-07/UPDATE_PIPELINE_AUDIT_2026-07-06.md` — why the pipeline is shaped this way (the P0/P1
   weaknesses this train fixes).
-- `docs/RELEASE_TRAIN_BUILD_PLAN_2026-07-06.md` — the pinned contracts (C1–C5) each script and
+- `docs/archive/2026-07/RELEASE_TRAIN_BUILD_PLAN_2026-07-06.md` — the pinned contracts (C1–C5) each script and
   workflow was built to.
 
 **The one law of this pipeline:** nothing reaches a user until *you* click **Publish** on

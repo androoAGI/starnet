@@ -6,7 +6,7 @@
    only reachable through the developer review launcher (src-tauri/examples/google-review.rs), and it
    refuses to load unless that launcher set STARNET_GOOGLE_REVIEW=1. Product code has no environment or UI
    switch around the release deferral — this is the same module-injection seam the tests use
-   (test/fixtures/google-future-release.cjs). See docs/GOOGLE_REVIEW_BUILD.md. */
+   (test/fixtures/google-future-release.cjs). See docs/archive/2026-09/GOOGLE_REVIEW_BUILD.md. */
 if (process.env.STARNET_GOOGLE_REVIEW !== '1') {
   throw new Error('google-review-release.cjs is for the Google verification review launcher only');
 }

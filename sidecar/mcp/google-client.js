@@ -35,7 +35,7 @@ const FILES_URL = 'https://www.googleapis.com/drive/v3#selected-files';
    send-only Gmail never wait on the Gmail/Drive assessment. Keyed by the exact local-adapter endpoint
    (transport.google.js ENDPOINTS) — an old hosted-MCP URL or a manual alias matches no service and stays
    deferred whatever is released. Flip a service to true ONLY after Google approves its tier AND signed-
-   installer acceptance for that service has passed (docs/GOOGLE_VERIFICATION_PACKET.md). */
+   installer acceptance for that service has passed (docs/archive/2026-09/GOOGLE_VERIFICATION_PACKET.md). */
 const SERVICES = Object.freeze({
   gmail: { name: 'Gmail', tier: 'restricted', url: 'https://gmail.googleapis.com/gmail/v1/users/me' },
   'gmail-send': { name: 'Gmail (send only)', tier: 'sensitive', url: 'https://gmail.googleapis.com/gmail/v1/users/me#send-only' },

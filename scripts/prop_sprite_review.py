@@ -2,7 +2,7 @@
 """Generate mask-locked review sprites from existing furniture PNGs.
 
 This is intentionally review-only. It writes polished variants, templates, and
-a manifest under docs/prop-sprite-review without touching the runtime catalog.
+a manifest under art/prop-sprite-review without touching the runtime catalog.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIR = ROOT / "frontend" / "assets" / "furniture"
-DEFAULT_OUT = ROOT / "docs" / "prop-sprite-review"
+DEFAULT_OUT = ROOT / "art" / "prop-sprite-review"
 PIXELS_PER_TILE = 48
 
 SAMPLES = [

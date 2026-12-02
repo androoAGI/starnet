@@ -6,7 +6,7 @@
  * Replaces the stale single-platform scripts/starnet-release-manifest.mjs. The
  * old script only ever emitted windows-x86_64 and pointed at a dead
  * (updates.starnet.app) example URL, which is exactly the P0 the update-pipeline
- * audit (docs/UPDATE_PIPELINE_AUDIT_2026-07-06.md) flags: Mac/Linux users were
+ * audit (docs/archive/2026-07/UPDATE_PIPELINE_AUDIT_2026-07-06.md) flags: Mac/Linux users were
  * permanently stranded because nothing assembled their artifacts into the feed.
  *
  * This scans a --dist tree, maps each updater artifact to its Tauri platform

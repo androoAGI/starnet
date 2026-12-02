@@ -2,7 +2,7 @@
 
    Proves the index.js-owned scheduler pass is correct with every ambient dep FAKED (fake clock, fake runOnce,
    capturing emit, in-memory store) — no http server, no real timer, no wall-clock read. Asserts the load-bearing
-   safety properties from docs/CRON_INTEGRATION_PLAN.md §3.3/§4b:
+   safety properties from docs/archive/2026-07/CRON_INTEGRATION_PLAN.md §3.3/§4b:
      · a due job fires exactly once, surface:'autonomous' + trigger:'schedule' (the unattended-consent keystone)
      · nextRunAt is ADVANCED before the run is launched (at-most-once across a crash) — lastRunAt only on completion
      · cron.fire carries the launched run's runId; the war-room pulse (cron.tick) is silent on an idle/empty tick

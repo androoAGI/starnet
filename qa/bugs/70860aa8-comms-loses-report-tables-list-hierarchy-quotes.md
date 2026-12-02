@@ -9,7 +9,7 @@ found: 2026-09-10
 lane: hermes-stress-0910
 fix: 19e6aebded46145b75525616bdc384c976b6fe56
 origin: audit
-report: docs/HERMES_STRESS_AUDIT_2026-09-10.md
+report: docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md
 ---
 
 # COMMS loses report tables list hierarchy quotes and named links
@@ -20,7 +20,7 @@ COMMS shows raw table pipes, quote markers and named-link syntax and flattens li
 
 ## Repro
 
-Run test/chat-code-copy.test.js. Original reproducer and input are in docs/HERMES_STRESS_AUDIT_2026-09-10.md and qa/audits/hermes-stress-2026-09-10/.
+Run test/chat-code-copy.test.js. Original reproducer and input are in docs/archive/2026-09/HERMES_STRESS_AUDIT_2026-09-10.md and qa/audits/hermes-stress-2026-09-10/.
 
 ## Evidence
 

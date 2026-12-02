@@ -10958,7 +10958,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   /* ============== COMMANDER DOSSIER — the station-wide model of the USER (the glass box) ==============
-     Phase A of docs/COMMANDER_DOSSIER_PLAN.md. ONE dossier, shared by every agent, that folds into each
+     Phase A of docs/archive/2026-07/COMMANDER_DOSSIER_PLAN.md. ONE dossier, shared by every agent, that folds into each
      agent's system prompt (DossierStore.composeBlock) so a new agent knows the Commander on day one. This
      panel is the glass box: every belief the station holds about the Commander, grouped by dimension, with
      provenance — add / edit / pin / forget, all local-first. It reads + mutates DossierStore (which

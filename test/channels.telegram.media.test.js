@@ -1,6 +1,6 @@
 /* node test/channels.telegram.media.test.js — OUTBOUND media + bot-token redaction (2026-07-29).
 
-   P1 of docs/TELEGRAM_PARITY_PLAN.md and the biggest functional hole in the channel: the agent could RECEIVE a
+   P1 of docs/archive/2026-07/TELEGRAM_PARITY_PLAN.md and the biggest functional hole in the channel: the agent could RECEIVE a
    file and could not send one back. It would generate an image or write a report and then describe it in prose.
    The Bot API takes uploads as multipart/form-data ONLY and this transport was JSON-only, so the real lift is a
    small dependency-free multipart encoder — asserted here against exact bytes, because a framing bug in a

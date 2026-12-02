@@ -33,4 +33,4 @@ Original audit recommendation: Distinguish managed-link failures from BYOK missi
 
 test/image-task.test.js distinguishes BYOK missing media configuration (OpenRouter key or StarNet link) from broken managed configuration (relink). test/image.test.js checks the direct tool missing-route failure. Routing authority is unchanged.
 
-Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.
+Source repair verified in the isolated cleanup lane. Full candidate gates are recorded in the cleanup follow-up to docs/archive/2026-09/AUDIT_0.11.1_FOR_0.11.2.md. Installer verification and customer recovery are not claimed. Historical audit evidence above remains the before-fix record.

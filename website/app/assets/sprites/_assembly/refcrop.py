@@ -3,7 +3,7 @@
 # rot_south.png. Feeding Pixellab the art that is actually on screen today is what keeps a
 # rebuilt set recognisably the same character — it needs no Pixellab character id at all, so
 # it also works for the five skins whose current art came from a state-edit whose id nobody
-# wrote down (docs/SKIN_POLISH_PLAN.md resolves only 27 of 36).
+# wrote down (docs/archive/2026-07/SKIN_POLISH_PLAN.md resolves only 27 of 36).
 #
 # The crop is TIGHT + squared: a 92x92 master is mostly transparent padding, and inline base64
 # is truncated by MCP clients somewhere above a couple of KB. Cropping to content takes a ~1.3KB

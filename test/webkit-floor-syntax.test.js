@@ -30,7 +30,7 @@ const { pathToFileURL } = require('url');
 const { decomment } = require('./helpers/decomment.js');
 
 const ROOT = path.join(__dirname, '..');
-const ENTRIES = ['frontend/index.html', 'frontend/agent-station-demo.html'];
+const ENTRIES = ['frontend/index.html'];
 
 (async () => {
   const floor = await import(pathToFileURL(path.join(ROOT, 'scripts', 'lib', 'engine-floor.mjs')).href);
