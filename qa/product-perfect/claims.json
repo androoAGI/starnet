@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "43c847ffd917886bcccb5de34105feb7aa324d24",
+    "sourceCommit": "be2c1feb7a283972d86979bd57a9cb33ddb29db2",
     "pathSetSha256": "732ed3eef84d62540719a3eb7048724c55405a65d24ba086b97e09321c422f28",
     "files": [
       {
@@ -173,8 +173,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 535321,
-        "sha256": "a7d800379530a1c8753ea8c7ae61263ad4b6800637b333c39a01e2e6ffe7e995"
+        "bytes": 539091,
+        "sha256": "972ce3fc397931c96cc6d9f026f977e6f8eb8fc86687dab93aa2495ad29b02ea"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -303,8 +303,8 @@
       },
       {
         "path": "frontend/app/backup.js",
-        "bytes": 28406,
-        "sha256": "5659ad766acf19a9fb8685702765d62a0cfcf1b5cd3a386aa49bf223ac4c85fb"
+        "bytes": 34293,
+        "sha256": "ebbc0edf4e3fc770a0baa064ab910eec43efd0a81ffb79d016400530634d8203"
       },
       {
         "path": "frontend/app/battlepass.js",
@@ -318,8 +318,8 @@
       },
       {
         "path": "frontend/app/bootguard.js",
-        "bytes": 37604,
-        "sha256": "6c952f2354c0d7c72f0d52c7fafe3b2730520a31b10041bb6ce80086486e22ee"
+        "bytes": 49325,
+        "sha256": "70fa0e95f65a70391488ccea0d33bf0425eddca19b2acc7074f58e89aa7d737f"
       },
       {
         "path": "frontend/app/bottlestore.js",
@@ -353,8 +353,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 975065,
-        "sha256": "0a87ae433c77c863b1f97bcdc19e08ddfce463de86c0e71307bb6470a1cfe0d9"
+        "bytes": 980191,
+        "sha256": "83f1386b665c411d4b92b5987a037ba08332b26b1bebd9f8c8545f8ae8614586"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -383,8 +383,8 @@
       },
       {
         "path": "frontend/app/codexsignin.js",
-        "bytes": 17062,
-        "sha256": "903649b883a9dfb0b9d283cb258fba35cc8d0e3b99a7f883548c8bbb2e4f5a29"
+        "bytes": 18792,
+        "sha256": "7b09130dac0965a1daa28770e1e5889c52e7f45986daa25b2d2da22bf5e8ba14"
       },
       {
         "path": "frontend/app/communitymaps.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 122505,
-        "sha256": "885035ceecfca378a6a4241a3f92e08af99b58843a6f9b424284aefdd1584511"
+        "bytes": 123682,
+        "sha256": "3dd8a34943e0af07a23fa9127bb35a4e3016b50d6caa4c5493981744f35c9dcd"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -583,8 +583,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 170228,
-        "sha256": "913c012f7188601416535cb7f50211cc93b2280f203a45bdf070188918e0c482"
+        "bytes": 173195,
+        "sha256": "a5cac8159886b9fc61cd6081548ab9ded31efee2f001832bad6ec3c5bb27612e"
       },
       {
         "path": "frontend/app/hint.js",
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 8272,
-        "sha256": "09e7caa848e8796312f1d752a917775edada0f0acf891b526480631c82de7d3a"
+        "bytes": 9515,
+        "sha256": "00f1672f3bbd3b50d93c11284471d562e760846944aa6a826e7de9a98bfc0ef4"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -1103,8 +1103,8 @@
       },
       {
         "path": "frontend/app/remotesessions.js",
-        "bytes": 6820,
-        "sha256": "174ceb5d39b2a7aaae728f38c82defd63500c8739208c3d57e04477da6051903"
+        "bytes": 7356,
+        "sha256": "7f39ccd978d4acf35cb598d137516cb13e13a288d0b734c8a067411efdf6f998"
       },
       {
         "path": "frontend/app/remoteview.js",
@@ -1233,8 +1233,8 @@
       },
       {
         "path": "frontend/app/stationcommands.js",
-        "bytes": 114327,
-        "sha256": "dae59e8fbe5ff2104e67f0aff01bc885e6b884a638dc68d25ab1adba1ca6a4cd"
+        "bytes": 118355,
+        "sha256": "f7ee63443eac671a6a40bb8348e68d14bfe21c1c1c9163df9e85582be39bb72e"
       },
       {
         "path": "frontend/app/stationdesign.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1044742,
-        "sha256": "8a0080a8ee549272cc4bc62a85faf04ece59d0ef14c8832ca6afe54162fb01df"
+        "bytes": 1048684,
+        "sha256": "9a7e0a48f68d154a83301d768e91068f069cf82d13774018cfb309b46555281c"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1458,8 +1458,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 165622,
-        "sha256": "e5528a4d0872300e91571b499f67ea82c9323072f36a90d3c17b73c120d23f6b"
+        "bytes": 170128,
+        "sha256": "19c90e02e16515794277167edd5db01b7e20c93a38d6f71f960d28696cd3ff9a"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -1488,8 +1488,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 88966,
-        "sha256": "e65234bf99399cd7eb8333a48b78e5e408fbb75708f57415a7cddbe1b6a1426b"
+        "bytes": 92790,
+        "sha256": "ac7fa7ba97058697bf676d187f4ec849bd748c2c01982052edb7acaa93f58c42"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -1633,8 +1633,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 441755,
-        "sha256": "e312d72e4df98aa7f26c2b7f27b0d53370e5766d7b4bf12b4b31d86653e059a0"
+        "bytes": 441980,
+        "sha256": "2c4fb409bcd8e2c42c6c14f3dd3ed139d5eb0a78da696d3cfa8a9077fa0b3d4b"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1748,8 +1748,8 @@
       },
       {
         "path": "frontend/css/overseer-setup.css",
-        "bytes": 24706,
-        "sha256": "8376164d0ba1c2002e7040117ecf4e7cae5693b4f168a21c9d60decdafbeebf9"
+        "bytes": 25049,
+        "sha256": "88e97e58e4d03e4e54579982e59140cd382db8a649a85706e827a6fd86f60866"
       },
       {
         "path": "frontend/css/panelchrome.css",
@@ -1853,8 +1853,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 412229,
-        "sha256": "ebb93ea28b2cf9c3f5016e2e084bc2d0fd2beb536282af553fac5de15ee7dd04"
+        "bytes": 413312,
+        "sha256": "21d6b2cd683bd35dad73e8119624a5e98c815002ba4a86c6aaeb87362f3c0034"
       },
       {
         "path": "frontend/css/warroom.css",
