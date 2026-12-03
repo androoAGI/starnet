@@ -17,8 +17,9 @@ const ROOT = path.resolve(__dirname, '..');
 const FIXTURE = path.join(__dirname, 'fixtures', 'file-size-ratchet.json');
 const LIMIT = 4000;
 const SOURCE = /\.(js|mjs|cjs|css|rs|html|py)$/;
-// Mirrors and data, not authored source: the website's copy of frontend/, fixtures, vendored or minified bundles.
-const SKIP = /^(website\/app\/|test\/fixtures\/|docs\/|art\/|output\/|frontend\/vendor\/|frontend\/assets\/)|\.min\./;
+// Mirrors and data, not authored source: the website's copy of frontend/, fixtures, vendored or minified bundles,
+// generated data files (*-data.js, e.g. the prop catalog).
+const SKIP = /^(website\/app\/|test\/fixtures\/|docs\/|art\/|output\/|frontend\/vendor\/|frontend\/assets\/)|\.min\.|-data\.js$/;
 
 function countLines(file) {
   const buf = fs.readFileSync(file);
