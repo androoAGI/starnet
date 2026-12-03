@@ -103,11 +103,17 @@ nothing needs to be overridden: delete it and download the Intel build (<code>x6
 same release. To check which Mac you have: Apple menu &rarr; <b>About This Mac</b>. "Chip Apple M…"
 means Apple Silicon; "Processor … Intel" means Intel. Both Mac builds need macOS 11 (Big Sur) or later
 with Safari 16.4 or later.</p>
+<p>On macOS 11.0 to 12.2, or an old WebKitGTK on Linux, StarNet shows a banner saying the web engine
+is too old. If the parts the station needs loaded, <b>CONTINUE ANYWAY</b> keeps it working. When every
+part loaded, that choice is remembered until the next StarNet version; when one did not, the banner says how
+many loaded and shows again at each launch.</p>
 
 <h2 id="updates">Updates</h2>
 <p>The built-in updater (System &rarr; Updates) supports Windows and both Mac architectures and
-verifies every update against a key baked into the app. This is independent of Authenticode,
-Developer ID signing, and notarization. The build contract is not installed-update evidence;
+verifies every update against a key baked into the app. Since 0.15.2 an update must also carry
+StarNet&rsquo;s own code signature before it installs: the Windows publisher signature, or the Apple
+Developer ID signature on a Mac. A download that fails is refused in the Update Center and nothing is
+installed. Linux keeps the updater key check only. The build contract is not installed-update evidence;
 report a failed update and use the matching current release installer when necessary.</p>
 
 <h2 id="the-station-browser-will-not-load-pages">The station browser will not load pages</h2>
