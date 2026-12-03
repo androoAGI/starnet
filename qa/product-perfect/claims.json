@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "bb86e834ed7599e4a5c789d69f2b6b8ba9f8114f",
+    "sourceCommit": "4e4e6c263e32b1f5055cc673429356b38ca9887e",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -248,8 +248,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 757388,
-        "sha256": "8a7964d10cbf43eba02627bd33905329234ffa413b16e6f13b5885a9f146bf23"
+        "bytes": 757522,
+        "sha256": "f1d7e668f2f3855c0c4da1886ef9a0e731f6a86dee9fb8ef326287c6e9dfe37c"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -783,8 +783,8 @@
       },
       {
         "path": "frontend/app/projection-prop-effects.js",
-        "bytes": 130241,
-        "sha256": "1a1f7a7184a48b039aab34cfb0d310b5c4cbf1ca400420c249fffd0e14e00a2b"
+        "bytes": 148969,
+        "sha256": "032dfe654614b9ddde1981fa2e2eb8edc517ab095b6c11e38dade22d3ca1c4d5"
       },
       {
         "path": "frontend/app/projects.js",
@@ -798,8 +798,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-data.js",
-        "bytes": 392499,
-        "sha256": "c20b22ab39c1384dc5e9443176616052b310f6733b43e2f828d39afcfda4d6b0"
+        "bytes": 450259,
+        "sha256": "00b0b38a34c70cbc3392473fef0aa1b5fcd8cb833025fceae3708b090161451e"
       },
       {
         "path": "frontend/app/prop-catalog-fixture.js",
@@ -833,8 +833,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 875803,
-        "sha256": "5bd0027ac91beb037c0a405970d06c53e1ca9104dc3fed8277cd5ee7919d09b8"
+        "bytes": 878410,
+        "sha256": "93a2c741e056a1eceba058b5b2d7d25774ea4a0c112b59f58409ada899de8a8e"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1038,8 +1038,8 @@
       },
       {
         "path": "frontend/app/roomstyles.js",
-        "bytes": 25918,
-        "sha256": "ac7f54cfe9884aeb4a664ea4e08db2561d2b91964ef677f6a517d394e973a7a4"
+        "bytes": 26819,
+        "sha256": "91abebe801a1ee7ea5a2d49e2d33530d502e0d649c82a05911d572f16e60f3ce"
       },
       {
         "path": "frontend/app/routinenudgestore.js",
@@ -1138,8 +1138,8 @@
       },
       {
         "path": "frontend/app/stationbuilder.js",
-        "bytes": 436223,
-        "sha256": "be736beac9573a52382f745aa936bd66b877be8eaa99edb9547403b921a25988"
+        "bytes": 436445,
+        "sha256": "0f72eeb8e6a784f4109db18a3862b0b08f7071ef031d0ae3743a9c5c114669e6"
       },
       {
         "path": "frontend/app/stationcommands.js",
@@ -1148,8 +1148,8 @@
       },
       {
         "path": "frontend/app/stationdesign.js",
-        "bytes": 147937,
-        "sha256": "041cd21bf6aea171800a9b4b0bdf363085e800f2526a4fc47c64dbdca3c81b0c"
+        "bytes": 156505,
+        "sha256": "ba1afcf28e002b052d65ddcc599982a537a752986e676b0276ce2d14108560c2"
       },
       {
         "path": "frontend/app/stationquests.js",
@@ -1468,8 +1468,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 994427,
-        "sha256": "d2a4b373185a629148e07525ef4c1919fc74cf8cbf2bcec79753053195a5ad0d"
+        "bytes": 994652,
+        "sha256": "7023c7bbb0c7f725c3f924f0ad0bdcff278897f860d18153c0cf9db582fe407c"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1483,8 +1483,8 @@
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 369559,
-        "sha256": "6a614f8b55f90fc0f491575387ef47c252ff076aa20d6c37a4f457462cbc2a13"
+        "bytes": 369890,
+        "sha256": "108154e63caccf6a017db8900b6cd5fab8c37aa611a740dd4c8bd506da97b11a"
       },
       {
         "path": "frontend/app/worldrenderer.js",
