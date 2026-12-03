@@ -44,7 +44,7 @@ function boot(code = renderSource, failProse = false) {
     goalStepOf: () => null, goalStepLine: goal => events.push(['goal-step', goal]),   // no goal-loop turns in this fixture (comms-system-register.test owns those)
     row: () => ({ d: { classList: { add() {} } }, body: {} }), turnFileRefs: agentId => ({ agentId }),
     renderProse: (_body, text) => { if (failProse) throw new Error('render failed'); events.push(['reply', text]); },
-    isBusy: () => false, offerTryAgain: () => events.push(['retry']), offerRetry: () => events.push(['retry']) });
+    isBusy: () => false, offerTryAgain: () => events.push(['retry']), offerRetry: () => events.push(['retry']), flushHistoryScroll() {} });
   vm.runInContext(code, c); return { c, events };
 }
 const expected = [['user', 'request'], ['file', 'before.md', 'vex'], ['video', 'clip.mp4', 'vex'], ['reply', 'first reply'], ['audio', 'sound.wav', 'vex'], ['image', 'picture.png', 'vex'], ['reply', 'last reply'], ['file', 'after.md', 'vex']];
@@ -79,6 +79,34 @@ for (const [label, mutated] of [
   const { c } = boot(renderSource.replace('finally { renderingHistory = false; }', 'finally {}'), true);
   try { c.renderHistory(); } catch (_) {}
   A.eq(c.renderingHistory, true, 'exception fixture detects missing state cleanup');
+}
+// GH #194: a replay lays the log out ONCE. Every replayed row follows the bottom (row() calls autoscroll) and reading
+// scrollHeight lays out the whole log, so a follow per row froze a 122-row session's load for 14 s. The real autoscroll
+// runs here against a log that counts those reads.
+{
+  const GUARD = 'if (renderingHistory) { historyScrollOwed = true; return; }';
+  const scrollSource = ['function autoscroll()', 'function flushHistoryScroll()'].map(h => A.fnBody(src, h)).join('\n') + '\nlet historyScrollOwed = false;';
+  A.ok(scrollSource.includes(GUARD), 'autoscroll owes the follow while a replay draws');
+  const replay = (code, stick) => {
+    const { c } = boot(renderSource + '\n' + code);
+    let reads = 0, top = 0;
+    c.log = { get scrollHeight() { reads++; return 1000 + reads; }, get scrollTop() { return top; }, set scrollTop(v) { top = v; } };
+    c.stick = stick; c.steady = null; c.pill = 0; c.showNewPill = () => { c.pill++; }; c.refollow = () => {};
+    c.row = () => { c.autoscroll(); return { d: { classList: { add() {} } }, body: {} }; };
+    c.activeWs.history = Array.from({ length: 60 }, (_, i) => ({ role: 'assistant', content: 'reply ' + i, ts: 100 + i }));
+    c.activeWs.deliverables = [];
+    c.renderHistory();
+    return { c, reads: () => reads, top: () => top };
+  };
+  const r = replay(scrollSource, true);
+  A.eq(r.reads(), 1, 'a 60-row replay reads the log height once, after its last row');
+  A.eq(r.top(), 1001, 'and the follower lands on the newest row');
+  A.eq(r.c.renderingHistory, false, 'replay state is restored');
+  r.c.autoscroll();
+  A.eq([r.reads(), r.top()], [2, 1002], 'a live row after the replay follows at once, as before');
+  const unstuck = replay(scrollSource, false);
+  A.eq([unstuck.reads(), unstuck.c.pill], [0, 1], 'a reader scrolled up gets one "new messages" mark for the replay, and no layout read');
+  A.eq(replay(scrollSource.replace(GUARD, ''), true).reads(), 60, 'control: a follow per row reads the log height once per row');
 }
 // Opening remains bound to the rendered file even after the user changes conversations.
 {
