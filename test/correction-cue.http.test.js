@@ -71,14 +71,34 @@ async function logged(runId) {
     A.eq(recs.length, 1, 'one feedback record');
     A.eq(recs[0].body, 'CORRECTED: "you forgot the budget section" (on: Write the weekly status report for the board.)', 'in the Commander\'s words, on the work it corrects');
     A.eq([recs[0].kind, recs[0].scope], ['profile', 'global'], 'a global Preference');
+    // the save was silent (no button pressed): a passive receipt on the CORRECTING turn says what was kept, with the undo
+    const receipt = ((await api('/api/memory/proposals?agent=agent&run=' + c.runId)).body.proposals || []).find(p => p.origin === 'feedback');
+    A.eq(receipt && [receipt.id, receipt.content, receipt.saved, !!receipt.revised], [recs[0].id, recs[0].body, true, false], 'a "remembered" receipt on the correcting turn, undoable (review 12-03)');
 
-    // 2. a new brief in that session is not a correction: nothing written
+    // 1b. a follow-up correction folds into the ORIGINAL work, never "(on: you forgot the budget section)"
+    const c2 = await say('s1', 'and the date is wrong');
+    A.ok(new RegExp('of=' + w.runId + ' rated=no stored=true').test(await logged(c2.runId)), 'the follow-up is filed on the original work (review 12-03)');
+    recs = await feedbackRecs();
+    A.eq([recs.length, recs[0].body], [1, 'CORRECTED: "you forgot the budget section · and the date is wrong" (on: Write the weekly status report for the board.)'], 'one record, both corrections in it');
+    const update = ((await api('/api/memory/proposals?agent=agent&run=' + c2.runId)).body.proposals || []).find(p => p.origin === 'feedback');
+    A.eq(update && !!update.revised, true, 'an update of an existing record says "updated" and offers no ✕ (it would delete the first correction too)');
+
+    // 2. a new brief in that session is not a correction: nothing written; nor is a polite decline
     const nb = await say('s1', 'now summarize my inbox');
     A.ok(!(await logged(nb.runId)), 'a new brief is never read as a correction');
+    const decline = await say('s1', 'No, thanks.');
+    A.ok(!(await logged(decline.runId)), '"No, thanks." is never read as a correction (review 12-03)');
     A.eq((await feedbackRecs()).length, 1, 'still one record');
 
+    // 2b. the ✕ on the receipt undoes the save
+    A.ok((await api('/api/memory/turnin', {agentId: 'agent', verdict: 'veto', id: receipt.id, kind: receipt.kind, content: receipt.content})).body.ok, 'the receipt\'s ✕ (veto) is accepted');
+    A.eq((await feedbackRecs()).length, 0, 'the correction is gone');
+    await say('s1b', 'Write the weekly status report for the board.');
+    const again = await say('s1b', 'you forgot the budget section');
+    A.ok(/stored=true/.test(await logged(again.runId)), 'a new correction of new work is saved again');
+
     // 3. a correction in a session with no earlier work corrects nothing
-    const lone = await say('s2', "that's wrong");
+    const lone = await say('s2', "that's wrong, the totals are off");
     A.ok(/rated=/.test(await logged(lone.runId)) === false, 'no earlier work in this session: nothing to correct');
     A.eq((await feedbackRecs()).length, 1, 'still one record');
 
@@ -94,6 +114,14 @@ async function logged(runId) {
     A.ok(/rated=miss stored=true/.test(await logged(rc.runId)), 'the rated run took the words under its own verdict');
     const onRated = (await feedbackRecs()).find(x => x.sourceRunId === r.runId);
     A.eq(onRated && onRated.body, 'DISLIKED: "you missed the part about the broken radiator" (on: Draft an email to the landlord about the heating.)', 'DISLIKED with their words');
+
+    // 5b. a run rated 👍 and then corrected is CORRECTED, never "LIKED: you forgot …" (review 12-03)
+    const g = await say('s7', 'Design a logo for the bakery.');
+    A.ok((await api('/api/growth/ratings', {runId: g.runId, verdict: 'great', epoch: 1})).body.ok, 'rated nailed it');
+    const gc = await say('s7', 'you forgot the dark version');
+    A.ok(/rated=great stored=true/.test(await logged(gc.runId)), 'the correction lands on the praised run');
+    const onPraised = (await feedbackRecs()).find(x => x.sourceRunId === g.runId);
+    A.eq(onPraised && onPraised.body, 'CORRECTED: "you forgot the dark version" (on: Design a logo for the bakery.)', 'filed CORRECTED, never LIKED');
 
     // 6. survives a restart and reaches the next run
     await stop(); await boot();

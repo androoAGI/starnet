@@ -29927,8 +29927,8 @@ async function runOnceCore(o) {
     await captureTrustedLearning({ agentId, runId, projectRoot: o.projectRoot || '', input: trustedLearningInput, learningEvidence, outcome: _learn.kind });
   }
   // the same owner words as feedback on the session's last finished work (correction-cue.js capture); not behind the trusted-capture gate
-  if (trustedLearningInput && !internal && !signal.aborted) await CorrectionCue.capture({ agentId, runId, streamId: o.streamId || '', startedAt: runStartedAt, input: trustedLearningInput }, {
-    priorRuns: (a, s) => runStore.list(a, { streamId: s, limit: 4 }).filter(r => runView('feedback', r)), finished: r => RunOutcome.ofRow(r).ok, quoted: w => TrustedLearning.quotedMaterial(w), saved: () => saveStore.load('agent'), ratingOf: (id, ep) => growthRatings.get(id, ep), record: recordFeedbackMemory, failNote });
+  if (trustedLearningInput && !internal && !signal.aborted) await CorrectionCue.capture({ agentId, runId, streamId: o.streamId || '', startedAt: runStartedAt, input: trustedLearningInput, retry: !!(o.retryUserRunId || o.retryOf) }, {
+    priorRuns: (a, s) => runStore.list(a, { streamId: s, limit: 8 }).filter(r => runView('feedback', r)), finished: r => RunOutcome.ofRow(r).ok, quoted: w => TrustedLearning.quotedMaterial(w), cueOpened: w => LearningCooldown.cueIn(w), directiveOf: r => { const p = verdictReview.peek(r.runId); return FeedbackMemory.directiveFor([r.deliveryPrompt, (p && p.directive && p.directive.text) || '', r.title], p && p.messages); }, saved: () => saveStore.load('agent'), ratingOf: (id, ep) => growthRatings.get(id, ep), record: recordFeedbackMemory, receipt: (rid, item) => { recordRunReceipt(agentId, rid, item); chanEmit('memory.write', { agentId, runId: rid, id: item.id, kind: item.kind, scope: item.scope }); }, failNote });
   /* W1.4 ONE COOLDOWN RESOLVER: the four learning passes ask learningPassDue (learning-cooldown.js policy) whether their
      window lets them spend. Feedback always gets through: a preference or correction cue in the Commander's OWN latest
      words (commanderWords: host-minted from the owner's own surfaces only, so a routine's or a worker's brief that says
@@ -35107,7 +35107,7 @@ async function recordFeedbackMemory(o) {
     // CHANGES: this is their one write path) opens every learning window of the agent, whatever the save below keeps,
     // until each pass's next answered attempt from a run that ended after it (learning-cooldown.js); a running pass never
     // uses it. Below the reference read, which never throws (captureTasteRef answers null), so the save is all it precedes.
-    try { learningCooldown.open(agentId, 'feedback'); } catch (e) { failNote('learning.cooldown', e); }
+    if (o.windowOpened !== true) { try { learningCooldown.open(agentId, 'feedback'); } catch (e) { failNote('learning.cooldown', e); } }   // windowOpened: a typed correction's own run end already opened it (correction-cue.js capture): never twice
     let out = null;
     await notebookStore.update('notebook:' + agentId, (stored) => {
       const r = FeedbackMemory.apply(stored, { runId: o.runId, verdict: o.verdict, words: redact(String(o.words || '')), directive: redact(String(o.directive || '')), ref, kept: o.kept === true },
@@ -35123,7 +35123,7 @@ async function recordFeedbackMemory(o) {
     console.log('[memory] feedback ' + (out.created ? 'saved' : 'updated') + ' run=' + o.runId + ' agent=' + agentId + ' id=' + out.rec.id + ' verdict=' + o.verdict + (o.kept ? ' kept=style' : '')
       + (refNow ? ' ref=' + ((refNow.paths || []).length) + 'f/' + ((refNow.palette || []).length) + 'c/' + ((refNow.images || []).length) + 'i' : ''));
     // truthful: the response names the reference the record actually carries (null = none could be read from the run)
-    return { stored: true, id: out.rec.id, created: out.created, reference: refNow };
+    return { stored: true, id: out.rec.id, kind: out.rec.kind, content: out.rec.content, created: out.created, reference: refNow };
   } catch (e) {
     failNote('feedback.memory', e);
     return { stored: false, reason: 'could not save' };

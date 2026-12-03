@@ -39,7 +39,7 @@ const TAGGED = [
   { key: 'rating', anchor: "const allRows = runStore.all().filter(r => runView('rating', r));" },
   { key: 'feedback', anchor: "const lead = rating ? runView('feedback', runStore.all().find(row => row && row.runId === runId)) : null;" },
   // a typed correction (chat-corrections lane): the corrected run's request becomes the feedback record's quoted work
-  { key: 'feedback', anchor: "priorRuns: (a, s) => runStore.list(a, { streamId: s, limit: 4 }).filter(r => runView('feedback', r))" },
+  { key: 'feedback', anchor: "priorRuns: (a, s) => runStore.list(a, { streamId: s, limit: 8 }).filter(r => runView('feedback', r))" },
   { key: 'keepStyle', anchor: "const lead = runView('keepStyle', runStore.all().find(r => r && r.runId === runId));" },
   { key: 'runs', anchor: "const allRows = runStore.all().filter(r => runView('runs', r));" },
   { key: 'runs', anchor: "const page = runStore.list(agent === '*' ? null : agent, { limit: limit + 1, since, through: snapshotAt, beforeRunId });", follow: "page.slice(0, limit).filter(r => runView('runs', r))" },
