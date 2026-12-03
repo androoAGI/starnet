@@ -821,7 +821,7 @@
       }
     }
     applyReview(loops);
-    saveSeen(seen);
+    if (fresh.length) saveSeen(seen);
     // announce at most one line per sweep — N new candidates at once is one event to a human, not N.
     if (fresh.length && typeof StationUI !== 'undefined' && StationUI.h && StationUI.h.notify) {
       const f = fresh[0];
@@ -830,6 +830,10 @@
         : '∞ ' + fresh.length + ' loop results are waiting on your review', 'good', undefined, { kind: 'needs', key: 'loops-review', go: { term: 'loops' } });
     }
   }
-  // first sweep after boot settles, then a slow heartbeat — this is a notifier, not a live view.
-  setTimeout(() => { watch(); setInterval(watch, 25000); }, 6000);
+  // first sweep after boot settles, then a slow heartbeat — gated through PollGate so minimized windows don't poll.
+  setTimeout(() => {
+    watch();
+    if (typeof PollGate !== 'undefined' && PollGate.every) PollGate.every(watch, { ms: 25000, immediate: false });
+    else setInterval(watch, 25000);
+  }, 6000);
 })();

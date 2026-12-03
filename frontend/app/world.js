@@ -1838,16 +1838,20 @@ const World = (() => {
     frame(performance.now(), true);   // forced: a resize blanked the bitmap, so the pacer may not skip this one
   }
 
+  let occludedPaused = false;
   function start() {
+    occludedPaused = false;
     if (running) return;
     running = true; last = performance.now(); if (!floorLiveAt) floorLiveAt = last;
-    // a floor coming back to life (BUILD MODE exit) re-asks its line numbers NOW — a step test run while the editor held the
-    // floor otherwise waited up to a minute before the INBOX plate counted it (2026-09-28 retest)
     try { if (typeof LineWatch !== 'undefined' && typeof fetch !== 'undefined') lineStatsSoon(); } catch (_) {}
     frame(last);
-    handedBake = null;   // BUILD MODE's floor is taken by this first frame's rebake or not at all
+    handedBake = null;
   }
   function stop() { cancelArrival(); running = false; cancelScheduled(); }
+  function setStageOccluded(v) {
+    if (v) { if (running) { occludedPaused = true; stop(); } }
+    else if (occludedPaused) { occludedPaused = false; start(); }
+  }
   /* FRAME CAP (HUD widget, 2026-09-29): an opt-in ceiling on how often the floor is DRAWN. Frames in between are
      skipped whole; the simulation still reads the real clock, so bodies move at their true speed, just drawn fewer
      times a second. 0 = no caller cap (the station's own RENDER PACING below then decides). */
@@ -12209,30 +12213,26 @@ const World = (() => {
     });
     // CONNECTOR PORTALS — make the external on-ramp LIVE: poll each configured server's state so a placed
     // portal glows green/amber/red, and pulse it when ITS tools fire (an mcp__<connectorId>__* tool call).
-    const connIds = [];
+    const connIds = []; let _lastConnSig = null, _lastSpotConn = null;
     function pollConnectors() {
       if (typeof fetch === 'undefined' || typeof PropSprites === 'undefined') return;
       fetch(apiUrl('/api/connectors')).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
-        const list = (j && j.connectors) || []; connIds.length = 0;
+        const list = (j && j.connectors) || []; connIds.length = 0; let sig = '';
         for (const c of list) {
-          connIds.push(c.id);
-          PropSprites.setConnectorState(c.id, c.state === 'up' ? 'connected' : (c.state === 'error' ? 'error' : 'offline'), c.toolCount);
+          const st = c.state === 'up' ? 'connected' : (c.state === 'error' ? 'error' : 'offline');
+          connIds.push(c.id); sig += c.id + ':' + st + ':' + (c.toolCount || 0) + ';';
+          PropSprites.setConnectorState(c.id, st, c.toolCount);
         }
-        // T3: a SUCCESSFUL poll is authoritative — drop any tracked portal absent from it so a removed/unbound
-        // connector stops glowing green (a FAILED poll stays in .catch below and keeps the last-known state).
         if (PropSprites.reconcileConnectors) PropSprites.reconcileConnectors(connIds);
-        motionWake();   // STILL: a portal's new state is drawn on the next vsync
-      }).catch(() => {});   // E4/E6f: on failure keep the last-known portal states — never blank them from an error body
+        if (sig !== _lastConnSig) { _lastConnSig = sig; motionWake(); }
+      }).catch(() => {});
     }
-    // idle CPU piece 3 (2026-10-20): 5 s on screen, a 30 s floor while away, a catch-up on return (pauseBridge stops it)
     connPollFn = pollConnectors; pollConnectors(); connPollTimer = (typeof PollGate !== 'undefined' && PollGate.every) ? PollGate.every(pollConnectors, { ms: 5000, immediate: false }) : setInterval(pollConnectors, 5000);
-    // JUKEBOX dead-vs-live: poll Spotify's OAuth connected state so a placed jukebox reads DEAD (unplugged)
-    // until the user connects Spotify in TOOLSETS, then comes alive. Same keep-last-known-on-failure contract.
     function pollSpotify() {
       if (typeof fetch === 'undefined' || typeof PropSprites === 'undefined' || !PropSprites.setSpotifyConnected) return;
       fetch(apiUrl('/api/spotify/status')).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-        .then(j => { PropSprites.setSpotifyConnected(!!(j && j.connected)); motionWake(); })   // STILL: the jukebox wakes on the next vsync
-        .catch(() => {});   // keep last-known on a failed poll (mirrors the connector contract)
+        .then(j => { const on = !!(j && j.connected); PropSprites.setSpotifyConnected(on); if (on !== _lastSpotConn) { _lastSpotConn = on; motionWake(); } })
+        .catch(() => {});
     }
     spotifyPollFn = pollSpotify; pollSpotify(); spotifyPollTimer = (typeof PollGate !== 'undefined' && PollGate.every) ? PollGate.every(pollSpotify, { ms: 5000, immediate: false }) : setInterval(pollSpotify, 5000);
     // TRUTH (audit T1 finding 5): the per-prop capability SURGE must reflect the tool's REAL OUTCOME, not the
@@ -12703,7 +12703,7 @@ const World = (() => {
      camera (scale, pan, a lock, an ease, a scripted move) is here — frameReviewRoom's cut (the builder frames what it built
      from a timer) waited out a still interval until the final fixes; test/render-still.test.js walks the source and fails a
      new camera API left out. */
-  const WAKE_API = new Set(['init', 'frameReviewRoom', 'loadStation', 'spawn', 'spawnAgent', 'despawnAgent', 'setSkin', 'relabel', 'setActivityFor', 'dropRun',
+  const WAKE_API = new Set(['init', 'setStageOccluded', 'frameReviewRoom', 'loadStation', 'spawn', 'spawnAgent', 'despawnAgent', 'setSkin', 'relabel', 'setActivityFor', 'dropRun',
     'focusBody', 'lockBody', 'restoreCamera', 'setOverlays', 'setChatFocus', 'chatFocusPing', 'setActivity', 'wakeIn',
     'beginAwakening', 'playArrival', 'cancelArrival', 'setWakeProgress', 'igniteSpark', 'armKindle', 'kindleHold', 'camPushIn',
     'camCreep', 'camPunch', 'camPullBack', 'awakenTurn', 'truthPulse', 'beginFlood', 'collapseFlood', 'endAwakening',
@@ -12717,7 +12717,7 @@ const World = (() => {
     }
     return api;
   }
-  return wakeOnCall({ init, rebake, invalidatePropShadows, frameReviewRoom, renderStill, renderStillOfTiles, crewFrames, crt: CRT, renderPace, slagLog: () => (slaglog ? slaglog.recent() : []),
+  return wakeOnCall({ init, rebake, invalidatePropShadows, setStageOccluded, frameReviewRoom, renderStill, renderStillOfTiles, crewFrames, crt: CRT, renderPace, slagLog: () => (slaglog ? slaglog.recent() : []),
     // STILL WAKE: voice.js flips Voice.isSpeaking / isListening from audio and STT callbacks between frames (the hero's talk
     // track, the listening ring, a voice-held bubble) — it calls this on every flip so the change lands on the next vsync
     voiceChanged: () => { motionWake(); },
