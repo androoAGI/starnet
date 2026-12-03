@@ -40,12 +40,14 @@ export const STEP_TIMEOUT_MS = 120000;
 export const SLOW_STEP_TIMEOUT_MS = 600000;
 export const SLOW_LIST = 'test/slow.list';
 export const FLAKY_LIST = 'test/flaky.list';
-// After an interrupt the run waits this long for the killed step to report its exit before it exits anyway.
+export const SERIAL_LIST = 'test/serial.list';
+// After an interrupt the run waits this long for the killed step(s) to report exit before exiting anyway.
 const INTERRUPT_GRACE_MS = 10000;
-// A captured (flaky) step's pipes get this long to drain after the process exits; a grandchild holding them open
+// A captured/buffered step's pipes get this long to drain after the process exits; a grandchild holding them open
 // must not hold the gate.
 const DRAIN_GRACE_MS = 2000;
 const MAX_FAIL_LINES = 500;
+const MAX_BUFFERED_BYTES = 2 * 1024 * 1024;
 
 /* The variables a step may inherit. Everything else in the parent environment is dropped.
    - Spawning on Windows needs PATH/PATHEXT/COMSPEC/SYSTEMROOT/WINDIR (node, cmd.exe, taskkill, git, npm.cmd).
@@ -157,6 +159,14 @@ export function parseShard(text) {
   return { index, total };
 }
 
+export function parseConcurrency(text, name = '--concurrency') {
+  const raw = String(text == null ? '' : text).trim();
+  if (!/^\d+$/.test(raw)) throw new Error(name + ' must be a whole number >= 1 (got "' + text + '")');
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw new Error(name + ' must be a whole number >= 1 (got "' + text + '")');
+  return n;
+}
+
 export function shardSteps(steps, shard) {
   if (!shard) return steps.slice();
   const size = Math.ceil(steps.length / shard.total);
@@ -189,20 +199,43 @@ function killTree(child) {
   });
 }
 
-let activeChild = null;
+const activeChildren = new Set();
 
-/* Forwards a captured stream to our own and keeps its FAIL lines (bounded), line by line. */
-function captureFailLines(stream, sink, failLines) {
+/* Collects FAIL lines (bounded) from a step stream. When bufferState is provided, chunks are buffered (bounded
+   to MAX_BUFFERED_BYTES) for atomic flush on step completion so parallel workers never interleave stdout/stderr;
+   otherwise chunks tee straight to sink (legacy sequential flaky capture). */
+function captureFailLines(stream, sink, failLines, bufferState) {
   let rest = '';
   const take = line => { if (/^FAIL:/.test(line) && failLines.length < MAX_FAIL_LINES) failLines.push(line.replace(/\r$/, '')); };
   stream.on('data', chunk => {
-    try { sink.write(chunk); } catch (_) {}
+    if (bufferState) {
+      if (bufferState.bytes < MAX_BUFFERED_BYTES) {
+        const takeBytes = Math.min(chunk.length, MAX_BUFFERED_BYTES - bufferState.bytes);
+        bufferState.chunks.push(takeBytes === chunk.length ? chunk : chunk.subarray(0, takeBytes));
+        bufferState.bytes += takeBytes;
+        if (takeBytes < chunk.length) bufferState.truncated = true;
+      } else {
+        bufferState.truncated = true;
+      }
+    } else if (sink) {
+      try { sink.write(chunk); } catch (_) {}
+    }
     const lines = (rest + chunk.toString('utf8')).split('\n');
     rest = lines.pop();
     if (rest.length > 65536) rest = rest.slice(-65536);
     lines.forEach(take);
   });
   return () => { if (rest) take(rest); rest = ''; };
+}
+
+function flushBufferState(state, sink, streamName) {
+  if (!state || !sink) return;
+  for (const chunk of state.chunks) {
+    try { sink.write(chunk); } catch (_) {}
+  }
+  if (state.truncated) {
+    try { sink.write('\n[run-test-list: ' + streamName + ' output truncated at ' + MAX_BUFFERED_BYTES + ' bytes]\n'); } catch (_) {}
+  }
 }
 
 /* STEP TEMP (2026-12-02, organize plan): a step's TEMP/TMP/TMPDIR point into its own profile folder, which is
@@ -220,27 +253,34 @@ export function withStepTemp(env, dir) {
 
 /* One attempt at one step: a fresh hermetic profile, a bounded lifetime, and the whole process tree killed if the
    bound is hit. opts.capture tees the step's output (to opts.stdout/opts.stderr, our own by default) and keeps its
-   FAIL lines (only flaky steps need that).
-   Resolves { status, signal, timedOut, ms, failLines }; never rejects. */
+   FAIL lines; opts.buffer buffers stdout/stderr for atomic flush when the attempt finishes (used when concurrency > 1).
+   Resolves { status, signal, timedOut, ms, failLines, outBuf, errBuf }; never rejects. */
 function runAttempt(step, opts) {
   const profile = mkdtempSync(join(tmpdir(), 'starnet-gate-profile-'));
   const stepTemp = join(profile, 'tmp');
   mkdirSync(stepTemp);
   const started = Date.now();
   const capture = !!opts.capture;
+  const buffer = !!opts.buffer;
+  const piped = capture || buffer;
   const failLines = [];
+  const outBuf = buffer ? { chunks: [], bytes: 0, truncated: false } : null;
+  const errBuf = buffer ? { chunks: [], bytes: 0, truncated: false } : null;
   return new Promise(done => {
     let finished = false, timedOut = false, fallback = null, drain = null, exited = null;
     const child = spawn(process.execPath, (opts.nodeArgs || []).concat([step]), {
-      stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      stdio: piped ? [buffer ? 'ignore' : 'inherit', 'pipe', 'pipe'] : 'inherit',
       cwd: opts.cwd || ROOT,
       env: withStepTemp(buildStepEnv(opts.parentEnv || process.env, profile), stepTemp),
       // POSIX: the step leads its own process group, so a timeout can kill the sidecars it spawned too.
       detached: process.platform !== 'win32'
     });
-    activeChild = child;
-    const flushers = capture
-      ? [captureFailLines(child.stdout, opts.stdout || process.stdout, failLines), captureFailLines(child.stderr, opts.stderr || process.stderr, failLines)]
+    activeChildren.add(child);
+    const flushers = piped
+      ? [
+          captureFailLines(child.stdout, buffer ? null : (opts.stdout || process.stdout), failLines, outBuf),
+          captureFailLines(child.stderr, buffer ? null : (opts.stderr || process.stderr), failLines, errBuf)
+        ]
       : [];
     const finish = (status, signal) => {
       if (finished) return;
@@ -248,11 +288,11 @@ function runAttempt(step, opts) {
       clearTimeout(timer);
       if (fallback) clearTimeout(fallback);
       if (drain) clearTimeout(drain);
-      activeChild = null;
+      activeChildren.delete(child);
       flushers.forEach(flush => flush());
-      if (capture) { try { child.stdout.destroy(); } catch (_) {} try { child.stderr.destroy(); } catch (_) {} }
+      if (piped) { try { child.stdout.destroy(); } catch (_) {} try { child.stderr.destroy(); } catch (_) {} }
       try { rmSync(profile, { recursive: true, force: true }); } catch (_) {}
-      done({ status: timedOut ? 124 : status, signal: signal || null, timedOut, ms: Date.now() - started, failLines });
+      done({ status: timedOut ? 124 : status, signal: signal || null, timedOut, ms: Date.now() - started, failLines, outBuf, errBuf });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -269,12 +309,12 @@ function runAttempt(step, opts) {
       finish(127, null);
     });
     child.on('exit', (code, signal) => {
-      if (!capture) return finish(code, signal);
+      if (!piped) return finish(code, signal);
       exited = { code, signal };
       drain = setTimeout(() => finish(code, signal), DRAIN_GRACE_MS);
     });
-    // a captured step: its output is complete once its pipes close
-    if (capture) child.on('close', (code, signal) => finish(exited ? exited.code : code, exited ? exited.signal : signal));
+    // a piped step: its output is complete once its pipes close
+    if (piped) child.on('close', (code, signal) => finish(exited ? exited.code : code, exited ? exited.signal : signal));
   });
 }
 
@@ -304,13 +344,17 @@ export async function runList(options) {
   if (opts.shard) log(label + ': shard ' + opts.shard.index + '/' + opts.shard.total + ' — ' + steps.length + ' of ' + filtered.length + ' step(s)');
   const slow = new Set(readOptionalSteps(opts.slowList === undefined ? at(SLOW_LIST) : (opts.slowList && at(opts.slowList))));
   const flaky = parseFlakyEntries(readOptionalSteps(opts.flakyList === undefined ? at(FLAKY_LIST) : (opts.flakyList && at(opts.flakyList))));
+  const serial = new Set(readOptionalSteps(opts.serialList === undefined ? at(SERIAL_LIST) : (opts.serialList && at(opts.serialList))));
   for (const [step, cases] of flaky) if (!cases.length) log(label + ': flaky list entry ' + step + ' names no flaking case — it is NOT quarantined');
   const stepTimeout = Number(opts.stepTimeoutMs) > 0 ? Number(opts.stepTimeoutMs) : STEP_TIMEOUT_MS;
   const slowTimeout = Number(opts.slowTimeoutMs) > 0 ? Number(opts.slowTimeoutMs) : SLOW_STEP_TIMEOUT_MS;
   const deadlineMs = Number(opts.deadlineMs) > 0 ? Number(opts.deadlineMs) : 0;
+  const concurrency = opts.concurrency == null ? 1 : parseConcurrency(opts.concurrency, 'concurrency');
   const exit = typeof opts.exit === 'function' ? opts.exit : (code => process.exit(code));
+  const outSink = opts.stdout || process.stdout;
+  const errSink = opts.stderr || process.stderr;
 
-  const results = [];
+  const indexedResults = [];
   const failures = [];
   const flakyNotes = [];
   const runStarted = Date.now();
@@ -320,8 +364,8 @@ export async function runList(options) {
     if (interrupted) return;
     interrupted = signal;
     log(label + ': interrupted by ' + signal + ' — stopping the current step and the run');
-    if (activeChild) killTree(activeChild);
-    // the loop ends the run once the killed step reports its exit; this only fires if it never does
+    for (const child of activeChildren) killTree(child);
+    // the loop ends the run once all killed steps report their exit; this only fires if one never does
     hardExit = setTimeout(() => {
       log(label + ': INTERRUPTED by ' + signal + ' — the running step never reported its exit; not a green run');
       exit(130);
@@ -330,51 +374,110 @@ export async function runList(options) {
   };
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
-  try {
-    for (let index = 0; index < steps.length && !interrupted; index++) {
-      const step = steps[index];
-      const position = (index + 1) + '/' + steps.length;
-      const declared = slow.has(step) ? slowTimeout : stepTimeout;
-      const left = deadlineAt - Date.now();
-      if (left <= 0) { outOfTime = true; break; }
-      const timeoutMs = Math.min(declared, left);
-      const deadlineCut = timeoutMs < declared;
-      const cases = flaky.get(step);
-      const attemptOpts = { label, position, timeoutMs, deadlineCut, log, nodeArgs: opts.nodeArgs, parentEnv: opts.parentEnv, cwd: opts.cwd, capture: !!cases, stdout: opts.stdout, stderr: opts.stderr };
-      let r = Object.assign(await runAttempt(step, attemptOpts), { timeoutMs, deadlineCut });
-      if (interrupted) { log(label + ': step ' + position + ' interrupted — node ' + step); break; }
-      const attempts = [r];
-      if (r.status !== 0 && cases) {
-        const match = r.timedOut ? { retry: false, unmatched: 'it timed out (a quarantined case fails, it does not hang)' } : flakyCaseMatch(r.failLines, cases);
-        if (match.retry && Date.now() < deadlineAt) {
-          log(label + ': step ' + position + ' failed (' + describeFailure(r) + ') in its quarantined flaky case (test/flaky.list) — retrying once: node ' + step);
-          const retryLeft = deadlineAt - Date.now();
-          const retryTimeout = Math.min(declared, retryLeft);
-          r = Object.assign(await runAttempt(step, Object.assign({}, attemptOpts, { timeoutMs: retryTimeout, deadlineCut: retryTimeout < declared })),
-            { timeoutMs: retryTimeout, deadlineCut: retryTimeout < declared });
-          if (interrupted) { log(label + ': step ' + position + ' interrupted — node ' + step); break; }
-          attempts.push(r);
-          flakyNotes.push({ step, position, attempts });
-        } else {
-          log(label + ': step ' + position + ' is quarantined in test/flaky.list but failed outside its flaking case — not retried: ' +
-            (match.unmatched || 'the run deadline passed'));
-          flakyNotes.push({ step, position, attempts, notRetried: match.unmatched || 'the run deadline passed' });
+
+  const executeStep = async (index, buffered) => {
+    const step = steps[index];
+    const position = (index + 1) + '/' + steps.length;
+    const declared = slow.has(step) ? slowTimeout : stepTimeout;
+    const left = deadlineAt - Date.now();
+    if (left <= 0) { outOfTime = true; return; }
+    const timeoutMs = Math.min(declared, left);
+    const deadlineCut = timeoutMs < declared;
+    const cases = flaky.get(step);
+    const attemptOpts = {
+      label, position, timeoutMs, deadlineCut, log,
+      nodeArgs: opts.nodeArgs, parentEnv: opts.parentEnv, cwd: opts.cwd,
+      capture: !!cases && !buffered, buffer: buffered,
+      stdout: opts.stdout, stderr: opts.stderr
+    };
+    let r = Object.assign(await runAttempt(step, attemptOpts), { timeoutMs, deadlineCut });
+    if (interrupted) {
+      if (buffered) { flushBufferState(r.outBuf, outSink, 'stdout'); flushBufferState(r.errBuf, errSink, 'stderr'); }
+      log(label + ': step ' + position + ' interrupted — node ' + step);
+      return;
+    }
+    const attempts = [r];
+    if (r.status !== 0 && cases) {
+      const match = r.timedOut ? { retry: false, unmatched: 'it timed out (a quarantined case fails, it does not hang)' } : flakyCaseMatch(r.failLines, cases);
+      if (match.retry && Date.now() < deadlineAt) {
+        if (buffered) { flushBufferState(r.outBuf, outSink, 'stdout'); flushBufferState(r.errBuf, errSink, 'stderr'); }
+        log(label + ': step ' + position + ' failed (' + describeFailure(r) + ') in its quarantined flaky case (test/flaky.list) — retrying once: node ' + step);
+        const retryLeft = deadlineAt - Date.now();
+        const retryTimeout = Math.min(declared, retryLeft);
+        r = Object.assign(await runAttempt(step, Object.assign({}, attemptOpts, { timeoutMs: retryTimeout, deadlineCut: retryTimeout < declared })),
+          { timeoutMs: retryTimeout, deadlineCut: retryTimeout < declared });
+        if (interrupted) {
+          if (buffered) { flushBufferState(r.outBuf, outSink, 'stdout'); flushBufferState(r.errBuf, errSink, 'stderr'); }
+          log(label + ': step ' + position + ' interrupted — node ' + step);
+          return;
         }
+        attempts.push(r);
+        flakyNotes.push({ index, step, position, attempts });
+      } else {
+        if (buffered) { flushBufferState(r.outBuf, outSink, 'stdout'); flushBufferState(r.errBuf, errSink, 'stderr'); }
+        log(label + ': step ' + position + ' is quarantined in test/flaky.list but failed outside its flaking case — not retried: ' +
+          (match.unmatched || 'the run deadline passed'));
+        flakyNotes.push({ index, step, position, attempts, notRetried: match.unmatched || 'the run deadline passed' });
+        r = Object.assign({}, r, { outBuf: null, errBuf: null });
       }
-      const ms = attempts.reduce((sum, a) => sum + a.ms, 0);
-      const ok = r.status === 0;
-      const row = { step, position, ok, ms, status: r.status, signal: r.signal, timedOut: r.timedOut, timeoutMs: r.timeoutMs, deadlineCut: !!(r.timedOut && r.deadlineCut), attempts: attempts.length };
-      results.push(row);
-      if (row.deadlineCut) outOfTime = true;
-      if (!ok) failures.push(Object.assign({ index }, row, { why: describeFailure(r) }));
-      log(label + ': step ' + position + ' ' + (ok ? 'ok' : 'FAILED (' + describeFailure(r) + ')') + ' ' + seconds(ms) + ' — node ' + step);
-      if (typeof opts.onStepResult === 'function') opts.onStepResult(row);
-      if (outOfTime) break;
+    }
+    const ms = attempts.reduce((sum, a) => sum + a.ms, 0);
+    const ok = r.status === 0;
+    const row = { step, position, ok, ms, status: r.status, signal: r.signal, timedOut: r.timedOut, timeoutMs: r.timeoutMs, deadlineCut: !!(r.timedOut && r.deadlineCut), attempts: attempts.length };
+    indexedResults.push({ index, row });
+    if (row.deadlineCut) outOfTime = true;
+    if (!ok) failures.push(Object.assign({ index }, row, { why: describeFailure(r) }));
+    if (buffered) { flushBufferState(r.outBuf, outSink, 'stdout'); flushBufferState(r.errBuf, errSink, 'stderr'); }
+    log(label + ': step ' + position + ' ' + (ok ? 'ok' : 'FAILED (' + describeFailure(r) + ')') + ' ' + seconds(ms) + ' — node ' + step);
+    if (typeof opts.onStepResult === 'function') opts.onStepResult(row);
+  };
+
+  try {
+    const usePool = concurrency > 1 && steps.length > 1;
+    if (!usePool) {
+      for (let index = 0; index < steps.length && !interrupted && !outOfTime; index++) {
+        await executeStep(index, false);
+      }
+    } else {
+      const parallelSlow = [];
+      const parallelFast = [];
+      const serialIndices = [];
+      for (let index = 0; index < steps.length; index++) {
+        const step = steps[index];
+        // Flaky steps run in the serial phase automatically so CPU contention never trips timing-sensitive cases.
+        if (serial.has(step) || flaky.has(step)) serialIndices.push(index);
+        else if (slow.has(step)) parallelSlow.push(index);
+        else parallelFast.push(index);
+      }
+      const parallelQueue = parallelSlow.concat(parallelFast);
+      const workerCount = Math.min(concurrency, parallelQueue.length);
+      log(label + ': running ' + steps.length + ' step(s) with concurrency ' + Math.max(1, workerCount) +
+        ' (' + parallelQueue.length + ' parallel, ' + serialIndices.length + ' serial)');
+      if (workerCount > 0) {
+        let cursor = 0;
+        const worker = async () => {
+          while (!interrupted && !outOfTime) {
+            const pos = cursor++;
+            if (pos >= parallelQueue.length) break;
+            await executeStep(parallelQueue[pos], true);
+          }
+        };
+        await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      }
+      for (const index of serialIndices) {
+        if (interrupted || outOfTime) break;
+        await executeStep(index, false);
+      }
     }
   } finally {
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
   }
+
+  indexedResults.sort((a, b) => a.index - b.index);
+  const results = indexedResults.map(entry => entry.row);
+  failures.sort((a, b) => a.index - b.index);
+  flakyNotes.sort((a, b) => a.index - b.index);
 
   if (opts.timingsFile) {
     try { writeFileSync(at(opts.timingsFile), JSON.stringify({ label, list: opts.listFile, steps: results }, null, 2) + '\n'); }
@@ -426,7 +529,7 @@ export async function runList(options) {
 
 export function parseArgs(argv) {
   const args = Array.isArray(argv) ? argv.slice() : [];
-  const out = { listFile: null, filters: [], shard: null, timingsFile: null, deadlineMs: 0 };
+  const out = { listFile: null, filters: [], shard: null, timingsFile: null, deadlineMs: 0, concurrency: null };
   for (const arg of args) {
     if (arg.startsWith('--shard=')) out.shard = parseShard(arg.slice('--shard='.length));
     else if (arg.startsWith('--timings=')) out.timingsFile = arg.slice('--timings='.length);
@@ -435,6 +538,7 @@ export function parseArgs(argv) {
       if (!Number.isInteger(ms) || ms <= 0) throw new Error('--deadline must be a whole number of milliseconds (got "' + arg.slice('--deadline='.length) + '")');
       out.deadlineMs = ms;
     }
+    else if (arg.startsWith('--concurrency=')) out.concurrency = parseConcurrency(arg.slice('--concurrency='.length));
     else if (arg.startsWith('--')) throw new Error('unknown option ' + arg);
     else if (!out.listFile) out.listFile = arg;
     else out.filters.push(arg);
@@ -447,7 +551,7 @@ export async function main(argv) {
   try { parsed = parseArgs(Array.isArray(argv) ? argv : process.argv.slice(2)); }
   catch (error) { console.error(error.message); parsed = null; }
   if (!parsed || !parsed.listFile) {
-    console.error('usage: node scripts/run-test-list.mjs <list-file> [--shard=K/N] [--timings=<file.json>] [--deadline=<ms>] [substring filters...]');
+    console.error('usage: node scripts/run-test-list.mjs <list-file> [--shard=K/N] [--timings=<file.json>] [--deadline=<ms>] [--concurrency=<N>] [substring filters...]');
     return 1;
   }
   return runList(parsed);

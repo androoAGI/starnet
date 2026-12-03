@@ -18,7 +18,14 @@
      R8 interrupt  — a SIGINT during a step ends the run non-green (130, an INTERRUPTED last line release-preflight
                      rejects) and no later step starts — including when the step it lands on exits 0 by itself.
      R9 deadline   — past --deadline the current step is cut off, no later step starts, and the run still ends on a
-                     failure list and an OUT OF TIME last line (not the outer wrapper's kill with no summary). */
+                     failure list and an OUT OF TIME last line (not the outer wrapper's kill with no summary).
+     R10 parallel  — --concurrency=N runs independent steps simultaneously, buffers stdout/stderr so step blocks
+                     never interleave, reports failures and exit codes deterministically in declared order, and
+                     still ends on the exact green summary line release-preflight accepts.
+     R11 serial    — steps in test/serial.list (and quarantined steps in test/flaky.list) run one at a time after
+                     the parallel pool drains; slow.list parallel steps start at the front of the parallel queue.
+     R12 par-stop  — under --concurrency > 1, both --deadline and SIGINT kill EVERY active step's process tree
+                     (including grandchildren), start no later steps, and end non-green. */
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -55,7 +62,7 @@ function alive(pid) {
     const lines = [];
     // a quarantined fixture's output is captured; keep its planted FAIL lines out of this test's own log
     const quiet = { write() { return true; } };
-    const code = await runner.runList(Object.assign({ label: 'fixture', slowList: none, flakyList: none, log: l => lines.push(l), stdout: quiet, stderr: quiet }, opts));
+    const code = await runner.runList(Object.assign({ label: 'fixture', slowList: none, flakyList: none, serialList: none, log: l => lines.push(l), stdout: quiet, stderr: quiet }, opts));
     return { code, lines, text: lines.join('\n'), last: lines[lines.length - 1] || '' };
   };
   try {
@@ -242,6 +249,129 @@ function alive(pid) {
       const wrapper = Number((/--timeout=(\d+)/.exec(pkg[outer]) || [])[1]);
       const deadline = Number((/--deadline=(\d+)/.exec(pkg[inner]) || [])[1]);
       A.ok(deadline > 0 && wrapper - deadline >= 120000, 'R9: ' + inner + ' stops at least 2 min inside the ' + outer + ' wrapper, so its summary prints (' + deadline + ' vs ' + wrapper + ')');
+    }
+
+    // R10 parallel pool: true simultaneous execution (barrier proof, no flaky clock checks), atomic buffered output,
+    // deterministic declared-order failures/exit codes, and --concurrency argument validation.
+    A.eq(runner.parseArgs(['test/fast.list', '--concurrency=4']).concurrency, 4, 'R10: --concurrency parses');
+    A.throws(() => runner.parseArgs(['test/fast.list', '--concurrency=0']), 'R10: --concurrency=0 is rejected');
+    A.throws(() => runner.parseArgs(['test/fast.list', '--concurrency=-2']), 'R10: negative --concurrency is rejected');
+    A.throws(() => runner.parseArgs(['test/fast.list', '--concurrency=fast']), 'R10: non-numeric --concurrency is rejected');
+    {
+      const barrierA = path.join(dir, 'par-a.started');
+      const barrierB = path.join(dir, 'par-b.started');
+      const parA = step('par-a.js',
+        'const fs = require("fs"); fs.writeFileSync(' + lit(barrierA) + ', "1");\n' +
+        'const end = Date.now() + 10000;\n' +
+        'const poll = () => { if (fs.existsSync(' + lit(barrierB) + ')) { process.stdout.write("BLK_A_1\\n"); process.stdout.write("BLK_A_2\\n"); process.exit(0); }\n' +
+        '  if (Date.now() > end) { console.error("barrier timeout"); process.exit(9); } setTimeout(poll, 25); }; poll();');
+      const parB = step('par-b.js',
+        'const fs = require("fs"); fs.writeFileSync(' + lit(barrierB) + ', "1");\n' +
+        'const end = Date.now() + 10000;\n' +
+        'const poll = () => { if (fs.existsSync(' + lit(barrierA) + ')) { process.stdout.write("BLK_B_1\\n"); process.stdout.write("BLK_B_2\\n"); process.exit(0); }\n' +
+        '  if (Date.now() > end) { console.error("barrier timeout"); process.exit(9); } setTimeout(poll, 25); }; poll();');
+      let capturedOut = '';
+      const outCap = { write(chunk) { capturedOut += String(chunk); return true; } };
+      const r10 = await run({ listFile: list('r10.list', [parA, parB]), concurrency: 2, stdout: outCap });
+      A.eq(r10.code, 0, 'R10: parallel barrier steps both saw each other running simultaneously and passed');
+      A.ok(r10.text.includes('fixture: running 2 step(s) with concurrency 2 (2 parallel, 0 serial)'), 'R10: logs parallel/serial plan');
+      A.ok(capturedOut.includes('BLK_A_1\nBLK_A_2\n') && capturedOut.includes('BLK_B_1\nBLK_B_2\n'), 'R10: buffered output keeps each step\'s stdout atomic (never interleaved)');
+      A.ok(preflight.parseGateLog(asGate(r10.text)).ok, 'R10: green parallel run ends on the summary line release-preflight accepts');
+
+      const slowRed = step('par-slow-red.js', 'setTimeout(() => process.exit(5), 350);');
+      const fastRed = step('par-fast-red.js', 'process.exit(2);');
+      const r10f = await run({ listFile: list('r10f.list', [slowRed, fastRed, pass1]), concurrency: 3 });
+      A.eq(r10f.code, 5, 'R10: parallel failure exit code is still the FIRST failing step in declared order');
+      const idx1 = r10f.text.indexOf('FAILED at step 1/3:');
+      const idx2 = r10f.text.indexOf('FAILED at step 2/3:');
+      A.ok(idx1 >= 0 && idx2 > idx1, 'R10: parallel failures are listed in deterministic declared order');
+    }
+
+    // R11 serial list, flaky auto-serialization, and slow-first parallel scheduling
+    {
+      const trace = path.join(dir, 'r11.trace');
+      const lock = path.join(dir, 'r11.serial.lock');
+      const pFast = step('r11-fast.js', 'require("fs").appendFileSync(' + lit(trace) + ', "fast\\n");');
+      const pSlow = step('r11-slow.js', 'require("fs").appendFileSync(' + lit(trace) + ', "slow-start\\n"); setTimeout(() => require("fs").appendFileSync(' + lit(trace) + ', "slow-end\\n"), 250);');
+      const s1 = step('r11-ser1.js',
+        'const fs = require("fs"); if (fs.existsSync(' + lit(lock) + ')) process.exit(8);\n' +
+        'fs.writeFileSync(' + lit(lock) + ', "1"); fs.appendFileSync(' + lit(trace) + ', "ser1-start\\n");\n' +
+        'setTimeout(() => { fs.unlinkSync(' + lit(lock) + '); fs.appendFileSync(' + lit(trace) + ', "ser1-end\\n"); }, 120);');
+      const s2 = step('r11-ser2.js',
+        'const fs = require("fs"); if (fs.existsSync(' + lit(lock) + ')) process.exit(8);\n' +
+        'fs.writeFileSync(' + lit(lock) + ', "2"); fs.appendFileSync(' + lit(trace) + ', "ser2-start\\n");\n' +
+        'setTimeout(() => { fs.unlinkSync(' + lit(lock) + '); fs.appendFileSync(' + lit(trace) + ', "ser2-end\\n"); }, 120);');
+      const flkCount = path.join(dir, 'r11-flk.count');
+      const flk = step('r11-flk.js',
+        'const fs = require("fs"); const n = fs.existsSync(' + lit(flkCount) + ') ? Number(fs.readFileSync(' + lit(flkCount) + ', "utf8")) : 0;\n' +
+        'fs.writeFileSync(' + lit(flkCount) + ', String(n + 1)); fs.appendFileSync(' + lit(trace) + ', "flk-" + n + "\\n");\n' +
+        'if (n === 0) { console.log("FAIL: Q9: raced"); process.exit(1); }');
+      const r11 = await run({
+        listFile: list('r11.list', [s1, pFast, pSlow, flk, s2]),
+        slowList: list('r11.slow.list', [pSlow]),
+        serialList: list('r11.serial.list', [s1, s2]),
+        flakyList: list('r11.flaky.list', [flk + ' | Q9']),
+        concurrency: 2
+      });
+      A.eq(r11.code, 0, 'R11: parallel + serial + auto-serialized flaky run exits green');
+      A.ok(r11.text.includes('fixture: running 5 step(s) with concurrency 2 (2 parallel, 3 serial)'), 'R11: flaky step is counted in the serial phase automatically');
+      const ev = fs.readFileSync(trace, 'utf8').trim().split(/\r?\n/);
+      A.ok(ev.indexOf('slow-end') < ev.indexOf('ser1-start') && ev.indexOf('fast') < ev.indexOf('ser1-start'), 'R11: all parallel steps finish before any serial step starts');
+      A.ok(ev.indexOf('ser1-end') < ev.indexOf('flk-0') && ev.indexOf('flk-1') < ev.indexOf('ser2-start'), 'R11: serial and flaky steps execute strictly one at a time in declared order');
+    }
+
+    // R12 parallel deadline + parallel SIGINT kill ALL active child trees
+    {
+      const waitPid = async file => {
+        for (let i = 0; i < 80; i++) {
+          if (fs.existsSync(file)) { const n = Number(fs.readFileSync(file, 'utf8')); if (n > 0) return n; }
+          await new Promise(r => setTimeout(r, 50));
+        }
+        return 0;
+      };
+      const waitGone = async pid => {
+        for (let i = 0; i < 60; i++) { if (!alive(pid)) return true; await new Promise(r => setTimeout(r, 100)); }
+        return !alive(pid);
+      };
+      const makeHang = (name, pidFile) => step(name,
+        'const { spawn } = require("child_process");\n' +
+        'const g = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });\n' +
+        'require("fs").writeFileSync(' + lit(pidFile) + ', String(g.pid));\n' +
+        'setInterval(() => {}, 1000);');
+
+      // R12a: parallel --deadline cuts off both running workers and kills both grandchildren
+      const dp1 = path.join(dir, 'r12d-1.pid'), dp2 = path.join(dir, 'r12d-2.pid'), dNever = path.join(dir, 'r12d-never');
+      const dh1 = makeHang('r12d-1.js', dp1), dh2 = makeHang('r12d-2.js', dp2);
+      const dh3 = step('r12d-3.js', 'require("fs").writeFileSync(' + lit(dNever) + ', "x");');
+      const r12d = await run({ listFile: list('r12d.list', [dh1, dh2, dh3]), concurrency: 2, deadlineMs: 1500, stepTimeoutMs: 20000 });
+      A.eq(r12d.code, 124, 'R12a: parallel deadline exits 124');
+      A.ok(/OUT OF TIME/.test(r12d.last), 'R12a: parallel deadline ends with OUT OF TIME');
+      A.ok(!fs.existsSync(dNever), 'R12a: no queued step starts after parallel deadline');
+      const dg1 = Number(fs.existsSync(dp1) ? fs.readFileSync(dp1, 'utf8') : 0);
+      const dg2 = Number(fs.existsSync(dp2) ? fs.readFileSync(dp2, 'utf8') : 0);
+      const dGone1 = dg1 > 0 && await waitGone(dg1), dGone2 = dg2 > 0 && await waitGone(dg2);
+      A.ok(dGone1 && dGone2, 'R12a: both parallel workers\' grandchildren were killed at deadline');
+      if (dg1 > 0 && !dGone1) { try { process.kill(dg1); } catch (_) {} }
+      if (dg2 > 0 && !dGone2) { try { process.kill(dg2); } catch (_) {} }
+
+      // R12b: parallel SIGINT kills both running workers and both grandchildren
+      const ip1 = path.join(dir, 'r12i-1.pid'), ip2 = path.join(dir, 'r12i-2.pid'), iNever = path.join(dir, 'r12i-never');
+      const ih1 = makeHang('r12i-1.js', ip1), ih2 = makeHang('r12i-2.js', ip2);
+      const ih3 = step('r12i-3.js', 'require("fs").writeFileSync(' + lit(iNever) + ', "x");');
+      const hardExitsPar = [];
+      const runPromise = run({ listFile: list('r12i.list', [ih1, ih2, ih3]), concurrency: 2, stepTimeoutMs: 20000, exit: c => hardExitsPar.push(c) });
+      const ig1 = await waitPid(ip1), ig2 = await waitPid(ip2);
+      process.emit('SIGINT', 'SIGINT');
+      const r12i = await runPromise;
+      A.eq(r12i.code, 130, 'R12b: parallel SIGINT exits 130');
+      A.ok(/^fixture: INTERRUPTED by SIGINT/.test(r12i.last), 'R12b: parallel SIGINT ends with INTERRUPTED');
+      A.ok(!fs.existsSync(iNever), 'R12b: no queued step starts after parallel SIGINT');
+      const iGone1 = ig1 > 0 && await waitGone(ig1), iGone2 = ig2 > 0 && await waitGone(ig2);
+      A.ok(iGone1 && iGone2, 'R12b: both parallel workers\' grandchildren were killed on SIGINT');
+      if (ig1 > 0 && !iGone1) { try { process.kill(ig1); } catch (_) {} }
+      if (ig2 > 0 && !iGone2) { try { process.kill(ig2); } catch (_) {} }
+      A.eq(process.listenerCount('SIGINT'), 0, 'R12b: signal handlers cleaned up');
+      A.eq(hardExitsPar, [], 'R12b: killed parallel workers exited cleanly without hard-exit fallback');
     }
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
