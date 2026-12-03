@@ -63,4 +63,42 @@ function correctionIn(text) {
   return BACK_AT_WORK.some(rx => rx.test(t));
 }
 
-module.exports = { MAX_CHARS, correctionIn };
+/* A TYPED CORRECTION IS FEEDBACK (chat-corrections lane, Andrew 2026-11-30: "it's not just the thumbs, it's the feedback
+   text: hey u did this wrong, u forgot to do this"). Before this, plain criticism became taste only when it followed a
+   👍/👎 within the chat's 10-minute window; with no rating it reached later work only if the reflection model happened to
+   notice it. Now the Commander's own next message in the SAME session, when it reads as a correction of the work
+   (correctionIn above: it points back at the agent or its work, never a new brief that merely holds a correction word),
+   folds into the previous finished run's feedback record through the one feedback write path (d.record =
+   index.js recordFeedbackMemory: the personalization pause, the redaction, the learning-window open and the crew-wide
+   taste all come with it). A run that was rated keeps its verdict; an unrated one is filed as CORRECTED, never as a
+   rating it did not get (no XP moves). Owner-only: o.input is the host-captured trusted directive
+   (TrustedLearning.capture), so a routine, a worker's brief, a channel guest or quoted material never reaches here.
+   The host calls it from runOnceCore on every owner turn that was not stopped (not behind the task-only trusted-capture
+   gate: a bare "that's wrong" is often not classed as a task, and it still corrects the last one).
+   o: { agentId, runId, streamId, startedAt, input }
+   d: { priorRuns(agentId, streamId) -> this agent's newest runs in that session, already through runView('feedback'),
+        finished(row) -> RunOutcome.ofRow(row).ok, quoted(words), saved() -> the station save, ratingOf(runId, epoch),
+        record(args) -> recordFeedbackMemory, failNote(tag, e), log? }
+   -> d.record's answer, or null when nothing applies */
+const CHAT_CORRECTION_WINDOW_MS = 30 * 60 * 1000;   // a deliverable takes a while to review: the chat's rated window is 10 min
+async function capture(o, d) {
+  try {
+    const words = String((o && o.input && o.input.content) || '').trim();
+    if (!words || !o.streamId || !correctionIn(words) || d.quoted(words)) return null;
+    // the work being corrected: this agent's newest finished owner run in this session before this one
+    const prev = (d.priorRuns(String(o.agentId || 'agent'), String(o.streamId)) || []).find(r => r && r.runId !== o.runId);
+    if (!prev || !d.finished(prev) || prev.clarifying || prev.internal || prev.ownerDirective !== true || prev.delegatedBy || prev.stepTest || prev.taintedBy) return null;
+    const endedAt = Number(prev.endedAt) || Number(prev.ts) || 0;
+    const startedAt = Number(o.startedAt) || 0;
+    if (!endedAt || !startedAt || endedAt > startedAt || startedAt - endedAt > CHAT_CORRECTION_WINDOW_MS) return null;
+    let saved = null;
+    try { saved = d.saved() || null; } catch (e) { d.failNote('feedback.chat-correction.save', e); }
+    const epoch = Math.max(1, Math.floor(Number(saved && saved.agent && saved.agent.createdAt) || 1));
+    const rating = d.ratingOf(prev.runId, epoch);
+    const fb = await d.record({ agentId: String(o.agentId || 'agent'), runId: prev.runId, verdict: rating ? rating.verdict : 'correction', words, directive: prev.deliveryPrompt || prev.title || '' });
+    (d.log || console.log)('[memory] chat correction run=' + o.runId + ' of=' + prev.runId + ' rated=' + (rating ? rating.verdict : 'no') + ' stored=' + !!(fb && fb.stored) + (fb && fb.reason ? ' reason=' + fb.reason : ''));
+    return fb;
+  } catch (e) { d.failNote('feedback.chat-correction', e); return null; }
+}
+
+module.exports = { MAX_CHARS, CHAT_CORRECTION_WINDOW_MS, correctionIn, capture };

@@ -8,9 +8,10 @@
         work are saved; new briefs that merely hold a correction word, questions and long messages are not;
      3. feedbackmemory.apply files an unrated correction as CORRECTED (never as a rating), keeps a close / missed rating's
         verdict, gives way over praise, is replaced by a later real rating, and renders a CORRECTED taste line;
-     4. the host seam in sidecar/index.js: captureChatCorrection reads the owner's captured words only, finds this
-        agent's previous finished owner run in the SAME session within the window, writes through the ONE feedback
-        path (recordFeedbackMemory), and runs on every owner turn that was not stopped (not behind the task-only gate).
+     4. correction-cue.js capture (deps injected, driven here with fakes): it reads the owner's captured words only, finds
+        this agent's previous finished owner run in the SAME session within the window, writes through the ONE feedback
+        path; and its host seam in sidecar/index.js runs it on every owner turn that was not stopped (not behind the
+        task-only gate), handing it a runView-filtered reader and the typed outcome.
    The live proof (real sidecar, mock provider) is test/correction-cue.http.test.js. */
 'use strict';
 const A = require('./_assert.js');
@@ -19,7 +20,7 @@ const CC = require('../sidecar/correction-cue.js');
 const FM = require('../sidecar/feedbackmemory.js');
 const memcore = require('../sidecar/memcore.js');
 const { renderRecall } = require('../sidecar/context.js');
-const { sidecarFunctionSource, readSidecarIndex } = require('./helpers/source');
+const { readSidecarIndex } = require('./helpers/source');
 
 // 1. BROAD: correction words open the learning windows
 for (const t of ['hey u did this wrong', 'u forgot to do this', 'you forgot the footer', 'You missed a step', 'the date is missing',
@@ -88,25 +89,56 @@ for (const t of NOT_SAVED) A.ok(!CC.correctionIn(t), 'not a correction: ' + JSON
   A.eq(gone.content, 'CORRECTED: "you forgot the footer"', 'deleting the corrected session keeps their words, drops the quoted request');
 }
 
-// 4. the host seam
-{
-  const fn = sidecarFunctionSource('captureChatCorrection');
-  A.ok(/CorrectionCue\.correctionIn\(words\)/.test(fn), 'only the narrow structural rule decides a save');
-  A.ok(/TrustedLearning\.quotedMaterial\(words\)/.test(fn), 'quoted material is never saved as the Commander\'s correction');
-  A.ok(/o\.input && o\.input\.content/.test(fn), 'the words are the host-captured owner input, never the transcript');
-  A.ok(/runStore\.list\(String\(o\.agentId \|\| 'agent'\), \{ streamId: String\(o\.streamId\)/.test(fn), 'the corrected work is THIS agent\'s run in THIS session');
-  A.ok(/r\.runId !== o\.runId/.test(fn), 'never the correcting run itself');
-  A.ok(/\.filter\(r => runView\('feedback', r\)\)/.test(fn), 'a deleted session\'s run is never read: its words never reach the taste block');
-  for (const guard of ['!RunOutcome.ofRow(prev).ok', 'prev.clarifying', 'prev.internal', 'prev.ownerDirective !== true', 'prev.delegatedBy', 'prev.stepTest', 'prev.taintedBy'])
-    A.ok(fn.indexOf(guard) >= 0, 'the corrected work must be a finished owner task: ' + guard);
-  A.ok(/startedAt - endedAt > CHAT_CORRECTION_WINDOW_MS/.test(fn) && /endedAt > startedAt/.test(fn), 'only work that ended before this turn, within the window');
-  A.ok(/recordFeedbackMemory\(\{[^}]*verdict: rating \? rating\.verdict : 'correction'/.test(fn), 'the ONE feedback write path; a rated run keeps its rating, an unrated one is CORRECTED');
-  A.ok(/failNote\('feedback\.chat-correction', e\)/.test(fn), 'a failure never breaks the run');
-  const idx = readSidecarIndex();
-  A.ok(/const CHAT_CORRECTION_WINDOW_MS = 30 \* 60 \* 1000;/.test(idx), 'the window is 30 minutes');
-  A.ok(/if \(trustedLearningInput && !internal && !signal\.aborted\) \{\s*await captureChatCorrection\(\{ agentId, runId, streamId: o\.streamId \|\| '', startedAt: runStartedAt, input: trustedLearningInput \}\);/.test(idx),
-    'every owner turn that was not stopped is read: not behind the task-only trusted-capture gate');
-  A.eq((idx.match(/captureChatCorrection\(\{/g) || []).length, 1, 'one call site');
-}
+// 4. the capture (correction-cue.js capture, deps injected) and its host seam in sidecar/index.js
+(async () => {
+  const T0 = 1000000;
+  const prevRun = (over) => Object.assign({ runId: 'w1', reason: 'done', ownerDirective: true, endedAt: T0, deliveryPrompt: 'Write the weekly report.' }, over || {});
+  const harness = (over) => {
+    const seen = { record: [], notes: [], logs: [] };
+    const d = Object.assign({
+      priorRuns: () => [prevRun()], finished: () => true, quoted: () => false, saved: () => ({ agent: { createdAt: 7 } }),
+      ratingOf: () => null, record: async (a) => { seen.record.push(a); return { stored: true }; },
+      failNote: (tag) => seen.notes.push(tag), log: (l) => seen.logs.push(l)
+    }, over || {});
+    return { d, seen };
+  };
+  const turn = (content, over) => Object.assign({ agentId: 'agent', runId: 'c1', streamId: 's1', startedAt: T0 + 60000, input: { content } }, over || {});
 
-A.report('correction-cue.test');
+  let h = harness();
+  await CC.capture(turn('you forgot the budget section'), h.d);
+  A.eq(h.seen.record, [{ agentId: 'agent', runId: 'w1', verdict: 'correction', words: 'you forgot the budget section', directive: 'Write the weekly report.' }], 'an unrated correction is written on the PREVIOUS run as CORRECTED, through the one feedback path');
+  A.ok(/^\[memory\] chat correction run=c1 of=w1 rated=no stored=true$/.test(h.seen.logs[0] || ''), 'the host log says what happened: ' + h.seen.logs[0]);
+
+  h = harness({ ratingOf: (id, ep) => (id === 'w1' && ep === 7 ? { verdict: 'miss' } : null) });
+  await CC.capture(turn('you missed the radiator'), h.d);
+  A.eq(h.seen.record[0] && h.seen.record[0].verdict, 'miss', 'a rated run keeps its own verdict (the rating is read at the station\'s epoch)');
+
+  const nothing = async (label, content, over, turnOver) => { const x = harness(over); await CC.capture(turn(content, turnOver), x.d); A.eq(x.seen.record.length, 0, label); return x; };
+  await nothing('a new brief is never a correction', 'now summarize my inbox');
+  await nothing('quoted material is never the Commander\'s correction', 'you forgot the footer', { quoted: () => true });
+  await nothing('no session: nothing to correct', 'you forgot the footer', null, { streamId: '' });
+  await nothing('no earlier work in the session', "that's wrong", { priorRuns: () => [] });
+  await nothing('never the correcting run itself', "that's wrong", { priorRuns: () => [prevRun({ runId: 'c1' })] });
+  await nothing('a run whose typed outcome is not ok (cut short, failed) is no finished work', "that's wrong", { finished: () => false });
+  for (const [k, v] of [['clarifying', true], ['internal', true], ['ownerDirective', false], ['delegatedBy', 'lead'], ['stepTest', true], ['taintedBy', 'payload']])
+    await nothing('the corrected work must be a finished owner task: ' + k + '=' + v, "that's wrong", { priorRuns: () => [prevRun({ [k]: v })] });
+  await nothing('work that ended after this turn started is not "the last work"', "that's wrong", { priorRuns: () => [prevRun({ endedAt: T0 + 120000 })] });
+  await nothing('outside the 30-minute window', "that's wrong", { priorRuns: () => [prevRun({ endedAt: T0 + 60000 - CC.CHAT_CORRECTION_WINDOW_MS - 1 })] });
+  A.eq(CC.CHAT_CORRECTION_WINDOW_MS, 30 * 60 * 1000, 'the window is 30 minutes');
+  const boom = harness({ record: async () => { throw new Error('disk'); } });
+  A.eq(await CC.capture(turn('you forgot the footer'), boom.d), null, 'a failure never breaks the run');
+  A.eq(boom.seen.notes, ['feedback.chat-correction'], 'and is noted, never swallowed');
+  const badSave = harness({ saved: () => { throw new Error('locked'); } });
+  await CC.capture(turn('you forgot the footer'), badSave.d);
+  A.eq([badSave.seen.notes, badSave.seen.record.length], [['feedback.chat-correction.save'], 1], 'an unreadable save is noted and the correction still lands (epoch 1)');
+
+  // the host seam: the hook in runOnceCore, and the reader it hands over
+  const idx = readSidecarIndex();
+  A.ok(/if \(trustedLearningInput && !internal && !signal\.aborted\) await CorrectionCue\.capture\(\{ agentId, runId, streamId: o\.streamId \|\| '', startedAt: runStartedAt, input: trustedLearningInput \}, \{/.test(idx),
+    'every owner turn that was not stopped is read (the owner\'s captured words only): not behind the task-only trusted-capture gate');
+  A.ok(idx.indexOf("priorRuns: (a, s) => runStore.list(a, { streamId: s, limit: 4 }).filter(r => runView('feedback', r))") >= 0, 'THIS agent\'s runs in THIS session, through runView: a deleted session\'s words never reach the taste block');
+  A.ok(idx.indexOf('finished: r => RunOutcome.ofRow(r).ok') >= 0, '"finished" is the run\'s typed outcome, never the bare reason');
+  A.ok(/record: recordFeedbackMemory, failNote \}\);/.test(idx), 'the ONE feedback write path');
+  A.eq((idx.match(/CorrectionCue\.capture\(/g) || []).length, 1, 'one call site');
+  A.report('correction-cue.test');
+})().catch(e => { console.error(e); process.exit(1); });
