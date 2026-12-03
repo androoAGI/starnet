@@ -33812,7 +33812,7 @@ async function handleSaveWrite(req, res) {
   let text; try { text = await readBody(req, SaveWire.SAVE_READ_MAX); } catch (e) { return (e && e.tooLarge) ? json(413, SaveWire.tooLargeReply()) : json(400, { error: 'bad json' }); }
   let body; try { body = JSON.parse(text) || {}; } catch (_) { return json(400, { error: 'bad json' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'a save envelope object is required' });
-  const over = Buffer.byteLength(text) > SaveWire.SAVE_BODY_MAX ? (typeof SavePack === 'object' ? SavePack.overCapSave(body, { transcriptStore, transcriptProjection }) : { refused: SaveWire.tooLargeReply() }) : null; text = null;
+  const over = Buffer.byteLength(text) > SaveWire.SAVE_BODY_MAX ? (typeof SavePack === 'object' ? SavePack.overCapSave(body, { transcriptStore, transcriptProjection, now: Date.now }) : { refused: SaveWire.tooLargeReply() }) : null; text = null;
   if (over && over.refused) return json(413, over.refused); if (over) body = over.doc; const packed = r => over && r && r.ok === true ? Object.assign({}, r, { stationPacked: over.packed }) : r;
   // the record key is the agent's OWN id — body.agent is the agent OBJECT ({id,name,...}), not a selector
   // string, so derive from body.agent.id (an explicit body.agentId wins if a future caller sends one).

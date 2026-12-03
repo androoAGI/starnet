@@ -12,7 +12,7 @@
    it proved those rows itself, and expands back to the same rows on the next read. A row the transcript does not hold, or holds
    differently, is not packed: it stays inline, the save gets no lossier. Nothing here ever drops or rewrites a row.
 
-     packSave(doc, { readBatch, deadlineAt?, now? }) -> { doc, packedRows, streams, complete }
+     packSave(doc, { readBatch, deadlineAt?, now? }) -> { doc, packedRows, streams, complete }   (now: the host's clock, injected; no now = no deadline)
        doc        the save envelope (never mutated: changed sessions are copies, the rest are the same objects)
        readBatch  (asks: [{ streamId, rowIds }]) -> [{ turns, missing?, retracted?, forgotten? }] in the order asked, synchronous, may throw;
                   the host binds it to the transcript store's rows-by-id read and the display projection (the turns the rows route
@@ -46,8 +46,7 @@ function packSave(doc, deps) {
   const o = deps || {};
   const out = { doc, packedRows: 0, streams: 0, complete: true };
   if (!isObj(doc) || !Array.isArray(doc.workstreams) || typeof o.readBatch !== 'function') return out;
-  const now = typeof o.now === 'function' ? o.now : Date.now;
-  const late = () => Number.isFinite(o.deadlineAt) && now() > o.deadlineAt;
+  const late = () => typeof o.now === 'function' && Number.isFinite(o.deadlineAt) && o.now() > o.deadlineAt;
   const work = [];
   doc.workstreams.forEach((w, index) => { const ids = candidatesOf(w); if (ids.length) work.push({ index, w, ids }); });
   work.sort((a, b) => b.ids.length - a.ids.length);
@@ -105,19 +104,19 @@ function packSave(doc, deps) {
   return out;
 }
 
-/* overCapSave(body, { transcriptStore, transcriptProjection, budgetMs? }) — what POST /api/save does with a body over the station
+/* overCapSave(body, { transcriptStore, transcriptProjection, now, budgetMs? }) — what POST /api/save does with a body over the station
    file's cap (sidecar/index.js handleSaveWrite): packSave() bound to the station's transcript store and its display projection (the
    turns the rows route answers), bounded in time. What it packed before the deadline is valid on its own; a save still over the cap is
    refused by name, as before.
    -> { doc, packed: { rows, sessions, bytes } } when the packed save fits the cap, else { refused: the named 413 body, with how far it got } */
 const SAVE_PACK_MS = 6000;
-function overCapSave(body, { transcriptStore, transcriptProjection, budgetMs = SAVE_PACK_MS, log = console.log }) {
+function overCapSave(body, { transcriptStore, transcriptProjection, now, budgetMs = SAVE_PACK_MS, log = console.log }) {
   const SaveWire = require('./save-wire.js');
-  const t0 = Date.now();
-  const out = packSave(body, { deadlineAt: t0 + budgetMs, readBatch: asks => transcriptStore.rowsByIdsBatch(asks).map((one, i) => ({
+  const t0 = typeof now === 'function' ? now() : NaN;   // the host's clock (injected: lint-determinism); none = no deadline
+  const out = packSave(body, { now, deadlineAt: t0 + budgetMs, readBatch: asks => transcriptStore.rowsByIdsBatch(asks).map((one, i) => ({
     turns: transcriptProjection(asks[i].streamId, one.rows).turns, missing: one.missing, retracted: one.retracted, forgotten: one.forgotten })) });
   const bytes = Buffer.byteLength(JSON.stringify(out.doc), 'utf8');
-  log('[save] an over-cap save: the station packed ' + out.packedRows + ' row(s) of ' + out.streams + ' session(s) its transcript holds in ' + (Date.now() - t0) + ' ms'
+  log('[save] an over-cap save: the station packed ' + out.packedRows + ' row(s) of ' + out.streams + ' session(s) its transcript holds in ' + (Number.isFinite(t0) ? now() - t0 : '?') + ' ms'
     + (out.complete ? '' : ' (stopped early)') + ', ' + bytes + ' bytes: ' + (bytes > SaveWire.SAVE_BODY_MAX ? 'still over the cap, refused' : 'taken'));
   if (bytes > SaveWire.SAVE_BODY_MAX) return { refused: SaveWire.tooLargeReply({ rows: out.packedRows, bytes }) };
   return { doc: out.doc, packed: { rows: out.packedRows, sessions: out.streams, bytes } };
