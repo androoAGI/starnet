@@ -42,6 +42,17 @@ const StationRecord = require('../sidecar/station-record.js');
   throws(['-p', 'x', '--spawn', '--no-spawn'], /contradict/, '--spawn vs --no-spawn');
   throws(['status', 'extra'], /unexpected argument/, 'stray positional');
   A.ok(/Exit codes: 0 done/.test(core.USAGE), 'usage text documents the exit codes');
+  // 12-02 audit: a forgotten prompt is a usage error (never a paid run of "--json"); a prompt that starts with "-" goes;
+  // a timeout past node's timer limit is refused (it used to fire at once); STARNET_PORT is named as the env, not a flag
+  throws(['-p', '--json'], /needs the prompt right after it/, '-p followed by a flag is a forgotten prompt');
+  throws(['-p', '-y'], /needs the prompt right after it/, '-p followed by -y is a forgotten prompt');
+  A.eq(core.parseArgs(['run', '-5 degrees?'], {}).prompt, '-5 degrees?', 'run "-5 degrees?" is a prompt, never an unknown option');
+  A.eq(core.parseArgs(['run', '--', '--json', 'is', 'a word'], {}).prompt, '--json is a word', 'after --, the rest is the prompt');
+  A.eq(core.parseArgs(['run', '--json', 'hi'], {}).prompt, 'hi', 'run --json <prompt> still reads the flag first');
+  throws(['-p', 'x', '--timeout', '9999999'], /at most 2147483 seconds/, 'a timeout past the timer limit');
+  A.eq(core.parseArgs(['-p', 'x', '--timeout', '2147483'], {}).timeoutSec, 2147483, 'the timer limit itself is allowed');
+  A.eq(core.parseArgs(['status'], { STARNET_PORT: '4444' }).portSource, 'env', 'a port from STARNET_PORT is marked as the env\'s');
+  A.ok(!core.parseArgs(['status', '--port', '5'], { STARNET_PORT: '4444' }).portSource, 'a --port is the flag\'s');
 }
 
 // ---- chooseStation ------------------------------------------------------------------------------
@@ -60,6 +71,8 @@ const StationRecord = require('../sidecar/station-record.js');
   A.eq(ownedOverride.mode, 'spawn', '…unless the operator picked another workspace');
   A.eq(c({ candidates: [{ source: 'default', port: 8787, reachable: false }], desktop: { ownerAlive: false } }).mode, 'spawn', 'nothing reachable, no live owner → spawn');
   A.eq(c({ candidates: [{ source: 'default', port: 8787, reachable: false }], noSpawn: true }).mode, 'refuse', '--no-spawn refuses');
+  const reads = c({ candidates: [{ source: 'default', port: 8787, reachable: false }], noSpawn: true, readsOnly: 'ls' });
+  A.ok(reads.mode === 'refuse' && /`starnet ls` only reads a running one/.test(reads.reason) && !/--no-spawn/.test(reads.reason), 'a read-only command never says "--no-spawn was given" to someone who gave none: ' + reads.reason);
   A.eq(c({ candidates: [{ source: 'default', port: 8787, reachable: true }], forceSpawn: true }).mode, 'spawn', '--spawn boots even when a station answers');
   A.eq(c({ forceSpawn: true, noSpawn: true }).mode, 'refuse', '--spawn + --no-spawn refuses');
   /* The desktop app's station while the app is CLOSED: its keys, bot tokens and credits token live in the OS keychain,
