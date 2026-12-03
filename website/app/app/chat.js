@@ -1994,20 +1994,24 @@ const Chat = (() => {
     renderAttachStrip();
   }
 
-  // COMPOSER auto-grow: the message field is a <textarea>, so keep its rendered height matched to its
-  // content — one line at rest, growing with the message up to comms.css's max-height, then it scrolls.
-  // This is what lets the Commander SEE a whole long message being typed at any COMMS width (the old
-  // single-line <input> could only ever show a sliver). Called on every edit (typed, dictated, or
-  // programmatically filled) and after a send resets the box. Cheap: height:'auto' lets scrollHeight
-  // report the true wrapped content height before we pin it.
+  let _growRaf = 0, _growLen = 0, _growNl = 0, _growH = 0;
+  function _measureGrow() {
+    _growRaf = 0;
+    if (!input) return;
+    const val = input.value;
+    if (!val) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
+    let nl = 0; for (let i = 0; i < val.length; i++) if (val.charCodeAt(i) === 10) nl++;
+    if (val.length < _growLen || nl < _growNl || !_growH) input.style.height = 'auto';
+    const sh = input.scrollHeight;
+    if (sh > 0 && sh !== _growH) { input.style.height = sh + 'px'; _growH = sh; }
+    _growLen = val.length; _growNl = nl;
+  }
   function autoGrowInput() {
     if (!input) return;
-    input.style.height = 'auto';
-    // An EMPTY box rests at the CSS one-line min-height. We must NOT pin it to scrollHeight when empty:
-    // a long placeholder wraps to 2 lines on a narrow panel, and its wrapped height would puff the
-    // resting box up. Only a real value grows the box.
-    if (input.value) input.style.height = input.scrollHeight + 'px';
-    updateCharCount();   // the char counter rides every value change (typed, recalled, recipe-filled, send-reset)
+    updateCharCount();
+    if (!input.value) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
+    if (typeof requestAnimationFrame !== 'function') { _measureGrow(); return; }
+    if (!_growRaf) _growRaf = requestAnimationFrame(_measureGrow);
   }
   // COMPOSER CAP READOUT — the textarea maxlength is 100,000; a dim counter appears only as the message NEARS the
   // cap (so it never nags a normal message) and turns --warn at the very edge. Truthful: it reads the real length.
@@ -9039,27 +9043,22 @@ const Chat = (() => {
     // one resolver per reply: every paragraph of it came from the same run
     const files = turnFileRefs({ agentId: whoAgentId || undefined,
       projectRoot: runRoot !== undefined ? runRoot : whoAgentId ? undefined : ((activeWs && activeWs.projectRoot) || null) });
-    /* PER-FRAME RENDER COALESCING (2026-08-26 lag fix). Once a paragraph contains any markdown
-       marker or URL, renderProse re-parses and rebuilds the WHOLE accumulated paragraph — doing
-       that on every streamed token is O(n²) per answer and is a real "COMMS gets slower the
-       longer it streams" degradation. raw still accumulates per token (state stays truthful);
-       the DOM render + autoscroll fire at most once per animation frame. Everything that needs
-       the DOM current RIGHT NOW (closeSeg's empty-stub check, error, cleanTaskIntent, a hidden
-       tab where rAF never fires) goes through flushProse() synchronously. */
-    let renderQueued = false;
-    // a still-open paragraph renders its LIVE text (Fork.liveText: no choice marker — complete or still being typed — ever
-    // shows raw); a paragraph that is closing renders its final text (complete markers removed, every prose line kept).
+    // Per-frame render coalescing (throttled when hidden; synchronous flush on close/error).
+    let renderQueued = false, hiddenFlushTimer = 0;
     function shownProse(final) {
       if (typeof Fork === 'undefined') return raw;
       return final ? (Fork.stripMarkers ? Fork.stripMarkers(raw) : raw) : (Fork.liveText ? Fork.liveText(raw) : raw);
     }
-    let lastShown = null;   // the text the open paragraph last rendered (a close re-renders only when its final text differs)
-    // a still-open paragraph redraws only its open end (renderProseLive); the closing render frees that state
-    function flushProse(final) { renderQueued = false; if (seg) { lastShown = shownProse(final); renderProse(seg.body, lastShown, { files, live: !final }); } }
+    let lastShown = null;
+    function flushProse(final) { renderQueued = false; if (hiddenFlushTimer) { clearTimeout(hiddenFlushTimer); hiddenFlushTimer = 0; } if (seg) { lastShown = shownProse(final); renderProse(seg.body, lastShown, { files, live: !final }); } }
     function queueProse() {
       if (renderQueued) return;
-      if (typeof requestAnimationFrame !== 'function' || (typeof document !== 'undefined' && document.hidden)) { flushProse(); autoscroll(); return; }
+      if (typeof requestAnimationFrame !== 'function') { flushProse(); autoscroll(); return; }
       renderQueued = true;
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (!hiddenFlushTimer) hiddenFlushTimer = setTimeout(() => { hiddenFlushTimer = 0; if (!renderQueued || held) return; flushProse(); autoscroll(); }, 250);
+        return;
+      }
       requestAnimationFrame(() => { if (!renderQueued || held) return; flushProse(); autoscroll(); });
     }
     /* A POINTER DOWN ON THE LIVE REPLY HOLDS ITS RE-RENDER (QA 2026-10-02). Every frame rebuilt the paragraph, replacing the

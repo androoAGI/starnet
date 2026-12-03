@@ -531,7 +531,7 @@ input[type=file]::file-selector-button:hover { border-color: var(--ph); backgrou
    preserving dark exposure. Brightness presets still use StationBake.LIGHT. */
 .refit-canvas,
 #stage { display: block; width: 100%; height: 100%; image-rendering: pixelated; filter: saturate(1.14) contrast(1.08) brightness(0.94); }
-
+#stage.stage-gl-graded { filter: none; }
 /* KEYLESS-BRAIN CTA — the honest standing banner shown after an awakening that finished with no key.
    Sits low-center over the feed, above the cam HUD (z3) so it reads clearly; the world stays visible behind
    it. Only the banner itself takes pointer events. Rendered/hidden purely from Harness.hasStoredCredential. */
@@ -2399,7 +2399,7 @@ body.col-resizing #stage { pointer-events: none; }
    `auto` keeps each row's real last height, so the scrollbar doesn't jump. Only DURING the drag — the
    containment would clip a hover tip or glow reaching outside a row, and nothing hovers mid-drag; the
    two one-line glow rows are left out for the same reason. chatresize.js keeps a pinned COMMS pinned. */
-#chat-log > .cmsg { contain-intrinsic-size: auto 90px; }
+#chat-log > .cmsg { contain: layout style; contain-intrinsic-size: auto 90px; }
 body.col-resizing #chat-log > .cmsg:not(.broadcast):not(.trim-marker) { content-visibility: auto; }
 
 /* ---------- CREW / SESSIONS divider: drag the rail's own horizontal split (leftrail.js) ----------

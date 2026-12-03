@@ -18,12 +18,19 @@
 'use strict';
 const PropRemaster = (() => {
   // The corrected remaster is the default. Earlier art remains an explicit review choice.
-  let draftReview=false,projectionReview=false;
-  try{const query=new URLSearchParams(location.search);draftReview=query.get('propReview')==='skins';projectionReview=!draftReview&&query.get('textures')!=='classic'&&query.get('propSet')!=='approved';}catch(_){}
+  let draftReview=false,projectionReview=false,lazyProps=false;
+  try{
+    const query=new URLSearchParams(location.search);
+    draftReview=query.get('propReview')==='skins';
+    projectionReview=!draftReview&&query.get('textures')!=='classic'&&query.get('propSet')!=='approved';
+    const qIdle=query.get('idleRenderer');
+    const idleOn=qIdle!=null?(qIdle==='1'||qIdle==='on'):!(typeof localStorage!=='undefined'&&localStorage.getItem('starnet.idleRenderer')==='0');
+    lazyProps=idleOn&&typeof document!=='undefined'&&typeof document.getElementById==='function'&&!!document.getElementById('screen-game');
+  }catch(_){}
   // Match the camera's 6x close-zoom limit. A 4x staging canvas softened even
   // full-resolution sources before they reached the final CRT pass.
-  const ROOT = 'assets/industrial/'+(draftReview?'props-v2/':projectionReview?'projection-correction/':'approved-sheet/'), DENSITY = projectionReview ? 6 : 4, entries = new Map(), failures = [];
-  let revision = 0, pixelBudget = 0;
+  const ROOT = 'assets/industrial/'+(draftReview?'props-v2/':projectionReview?'projection-correction/':'approved-sheet/'), DENSITY = projectionReview ? 6 : 4, entries = new Map(), catalog = new Map(), failures = [], failedKeys = new Set();
+  let revision = 0, pixelBudget = 0, manifestLoaded = false;
   // (16 Mi px, 2026-11-30: the painted work rooms brought the catalog to 450 views, 14.3 Mi px decoded; at 12 Mi the last 57 drew
   // their procedural stand-ins)
   const MAX_PIXELS = 16 * 1024 * 1024;
@@ -231,7 +238,7 @@ const PropRemaster = (() => {
         watchPlane(key,entry,plane);
       pixelBudget+=cost-(replacing?.cost||0);entries.set(key,entry);revision++;
       return true;
-    }catch(e){const reason=String(e.message||e);if(!failures.some(f=>f.view===key&&f.reason===reason))failures.push({view:key,reason});}
+    }catch(e){failedKeys.add(key);const reason=String(e.message||e);if(!failures.some(f=>f.view===key&&f.reason===reason))failures.push({view:key,reason});}
     return false;
   }
   const repairQueue=new Set(),repairing=new Set(),repairWaiters=[];
@@ -391,10 +398,79 @@ const PropRemaster = (() => {
         p.data[i]=colour[0];p.data[i+1]=colour[1];p.data[i+2]=colour[2];p.data[i+3]=Math.min(100,hi-lo);}
       g.putImageData(p,0,0);return cv;});
   }
+  const demandQueue=new Set(),demandActive=new Set(),demandWaiters=[],pendingDemandKeys=new Set();
+  let demandNotice=false;
+  function stampDataset(){
+    if(typeof document!=='undefined'&&document.documentElement){
+      document.documentElement.dataset.propRasterViews=String(entries.size);
+      document.documentElement.dataset.propRasterFailures=String(failures.length);
+      document.documentElement.dataset.propRasterDensity=String(DENSITY);
+      document.documentElement.dataset.propRasterPixels=String(pixelBudget);
+    }
+  }
+  function pumpDemand(){
+    for(const key of demandQueue){
+      if(demandActive.size>=4)break;
+      if(demandActive.has(key))continue;
+      demandQueue.delete(key);
+      if(entries.has(key)||failedKeys.has(key))continue;
+      const spec=catalog.get(key);if(!spec)continue;
+      demandActive.add(key);
+      prepare(key,spec).then(ok=>{if(ok)demandNotice=true;}).finally(()=>{
+        demandActive.delete(key);pumpDemand();
+      });
+    }
+    if(demandActive.size||demandQueue.size)return;
+    if(demandNotice){
+      demandNotice=false;stampDataset();
+      try{if(typeof PropSprites!=='undefined'&&PropSprites.userArtChanged)PropSprites.userArtChanged();}catch(_){}
+      try{if(typeof window!=='undefined'&&typeof CustomEvent!=='undefined')window.dispatchEvent(new CustomEvent('starnet:prop-art-ready',{detail:{revision}}));}catch(_){}
+    }
+    while(demandWaiters.length)demandWaiters.shift()();
+  }
+  function whenDemandIdle(){return demandActive.size||demandQueue.size?new Promise(resolve=>demandWaiters.push(resolve)):Promise.resolve();}
+  function ensureKey(key){
+    if(entries.has(key)||demandActive.has(key)||demandQueue.has(key)||failedKeys.has(key))return false;
+    if(!manifestLoaded){pendingDemandKeys.add(key);return true;}
+    if(!catalog.has(key))return false;
+    demandQueue.add(key);pumpDemand();return true;
+  }
+  function ensure(id,view){
+    if(!id)return false;
+    let queued=false;
+    if(view){
+      if(ensureKey(id+':'+view))queued=true;
+      if(view==='e'&&ensureKey(id+':w'))queued=true;
+      if(view==='w'&&ensureKey(id+':e'))queued=true;
+    }else{for(const v of ['s','w','n','e'])if(ensureKey(id+':'+v))queued=true;}
+    return queued;
+  }
+  function ensureProps(props){
+    if(!Array.isArray(props))return Promise.resolve();
+    for(const p of props){
+      if(!p)continue;
+      const id=typeof p==='string'?p:(p.artId||p.t||p.id);
+      if(!id)continue;
+      const view=typeof p==='object'&&p.r!=null?['s','w','n','e'][(p.r|0)&3]:null;
+      ensure(id,view);
+      if(view&&view!=='s')ensure(id,'s');
+    }
+    return whenDemandIdle();
+  }
+  function preloadAll(){
+    for(const key of catalog.keys())ensureKey(key);
+    return whenDemandIdle();
+  }
   function remasterOn(){
     return typeof IndustrialTextures!=='undefined' && typeof IndustrialTextures.isRemaster==='function' && IndustrialTextures.isRemaster();
   }
-  function enabled(id,view='s'){return remasterOn()&&entries.has(id+':'+view);}
+  function enabled(id,view='s'){
+    if(!remasterOn())return false;
+    const key=id+':'+view;
+    if(entries.has(key))return true;
+    if(lazyProps)ensureKey(key);
+    return false;
+  }
   /* STILL READOUT (world.js STILL VERDICT, 2026-10-21): when the LAST draw that returned true next changes on its own clock,
      read back by PropSprites with lastChange(), allocation-free. The clock is state.now. `now` while it MOVES (an authored
      content/machine/service layer — unknown motion is motion), the next phase edge of a STEPPED layer (the occupied screen
@@ -510,17 +586,30 @@ const PropRemaster = (() => {
       const queue=[];
       for(const [id,p]of Object.entries(manifest.props)){
         if(!/^[A-Za-z0-9_]+$/.test(id)||!p||!p.views)continue;
-        for(const [view,v]of Object.entries(p.views))if(['s','n','e','w'].includes(view))queue.push([id+':'+view,v]);
+        for(const [view,v]of Object.entries(p.views))if(['s','n','e','w'].includes(view)){const k=id+':'+view;catalog.set(k,v);queue.push([k,v]);}
       }
       if(queue.length>640)throw Error('too many authored views');
-      let next=0;
-      await Promise.all(Array.from({length:Math.min(4,queue.length)},async()=>{while(next<queue.length){const task=queue[next++];await prepare(...task);}}));
-      if(typeof document!=='undefined'&&document.documentElement){
-        document.documentElement.dataset.propRasterViews=String(entries.size);
-        document.documentElement.dataset.propRasterFailures=String(failures.length);
-        document.documentElement.dataset.propRasterDensity=String(DENSITY);
-        document.documentElement.dataset.propRasterPixels=String(pixelBudget);
+      manifestLoaded=true;
+      let bootQueue=queue;
+      if(lazyProps){
+        // In the main app shell, prepare only starter + saved/placed station props at boot; all other catalog views load on demand.
+        const wanted=new Set(['desk','chair','outbox','inbox','missionboard','couch','terminal','console','plant','coffee','bookshelf','workbench','stool','bed','locker','table','airlock']);
+        for(const k of pendingDemandKeys)wanted.add(k.split(':')[0]);
+        try{
+          const raw=typeof localStorage!=='undefined'?(localStorage.getItem('starnet.save')||''):'';
+          if(raw){let m;const re=/"t"\s*:\s*"([a-z0-9_]+)"/gi;while((m=re.exec(raw)))wanted.add(m[1]);}
+        }catch(_){}
+        try{
+          const doc=typeof World!=='undefined'&&World.stationDoc&&World.stationDoc();
+          if(doc&&Array.isArray(doc.props))for(const p of doc.props)if(p&&p.t)wanted.add(p.t);
+        }catch(_){}
+        bootQueue=queue.filter(([k])=>{const [id,view]=k.split(':');return pendingDemandKeys.has(k)||(wanted.has(id)&&view==='s');});
+        pendingDemandKeys.clear();
       }
+      let next=0;
+      await Promise.all(Array.from({length:Math.min(4,bootQueue.length)},async()=>{while(next<bootQueue.length){const task=bootQueue[next++];await prepare(...task);}}));
+      stampDataset();
+      if(lazyProps&&pendingDemandKeys.size){for(const k of pendingDemandKeys)ensureKey(k);pendingDemandKeys.clear();}
     }catch(e){failures.push({view:'manifest',reason:String(e.message||e)});}
   })();
   function emitter(id,view='s',w,h){
@@ -569,8 +658,8 @@ const PropRemaster = (() => {
     await prepare(key,v,im);
     return entries.has(key);
   }
-  return Object.freeze({ready,enabled,draw,lastChange:()=>changeAt,registerRuntime,restore,whenRecovered,drawForeground,emitter,screenEmission,viewGeometry,hitTest,isProjection:()=>projectionReview,revision:()=>revision,
-    status:()=>({views:Array.from(entries.keys()),failures:failures.slice(),pixels:pixelBudget,lost:[...entries.values()].filter(e=>e.lost).length,recovering:repairing.size+repairQueue.size,
+  return Object.freeze({ready,enabled,draw,ensure,ensureProps,preloadAll,whenDemandIdle,lastChange:()=>changeAt,registerRuntime,restore,whenRecovered,drawForeground,emitter,screenEmission,viewGeometry,hitTest,isProjection:()=>projectionReview,revision:()=>revision,
+    status:()=>({views:Array.from(entries.keys()),catalog:catalog.size,lazyProps,failures:failures.slice(),pixels:pixelBudget,lost:[...entries.values()].filter(e=>e.lost).length,recovering:repairing.size+repairQueue.size,
       recoveryBytes:[...entries.values()].reduce((n,e)=>n+e.recoveryPixels.data.byteLength+(e.foregroundPixels?.data.byteLength||0)+(e.offPixels?.data.byteLength||0),0)}),
     // Pure contracts exposed for deterministic headless geometry validation.
     validate,fit});

@@ -5018,8 +5018,8 @@ const App = (() => {
         if (more.textContent !== '+' + n) more.textContent = '+' + n;
       } else if (more) more.remove();
     };
-    show(full, extra);
-    if (typeof getComputedStyle === 'function' && getComputedStyle(names).whiteSpace !== 'nowrap') return;
+    const nowrap = typeof getComputedStyle !== 'function' || getComputedStyle(names).whiteSpace === 'nowrap';
+    show(full, extra); if (!nowrap) return;
     if (parts.length > 1 && names.scrollWidth > names.clientWidth + 1) show(parts[0], extra + parts.length - 1);
   }
   function fitRailAgentLines() {

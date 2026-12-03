@@ -1181,6 +1181,13 @@
     S.histSoon = root.setTimeout(pollHistory, 900);
   }
 
+  let tokenRaf = 0;
+  function renderTokenSoon() {
+    if (!S.active) return;
+    if (typeof root.requestAnimationFrame !== 'function') { render(); return; }
+    if (tokenRaf) return;
+    tokenRaf = root.requestAnimationFrame(() => { tokenRaf = 0; if (S.active) render(); });
+  }
   function bindBus() {
     if (S.bound || typeof U === 'undefined' || !U.bus) return;
     S.bound = true;
@@ -1189,7 +1196,7 @@
     U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.tool_call', p => { onToolCall(S.feed, p, now()); if (S.active) render(); });
     U.bus.on('agent.tool_result', p => { if (onToolResult(S.feed, p, now()) && S.active) render(); });
-    U.bus.on('agent.token', p => { if (onToken(S.feed, p, now()) && S.active) render(); });
+    U.bus.on('agent.token', p => { if (onToken(S.feed, p, now()) && S.active) renderTokenSoon(); });
     U.bus.on('agent.run.end', p => { onRunEnd(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     U.bus.on('agent.run.error', p => { onRunError(S.feed, p, now()); if (S.active) { render(); historySoon(); } });
     // an ask answered or let run out: its card stops asking at once (onAskSettled keeps a note only for expired:true)

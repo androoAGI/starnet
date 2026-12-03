@@ -63,10 +63,8 @@ const WorldRenderer = (() => {
       a.y + a.h + p >= b.y && a.y - p <= b.y + b.h);
   }
   function sortedItems(items) {
-    // Explicit tie ordering preserves doc-order furniture and the bed/seat half-pixel keys.
-    return (items || []).map((item, index) => ({ item, index }))
-      .sort((a, b) => finite(a.item.y, 0) - finite(b.item.y, 0) || a.index - b.index)
-      .map(entry => entry.item);
+    // ES2019+ Array.prototype.sort is guaranteed stable, preserving doc-order ties without wrapper allocations.
+    return (items || []).slice().sort((a, b) => finite(a.y, 0) - finite(b.y, 0));
   }
   function percentile(values, quantile) {
     if (!values.length) return null;

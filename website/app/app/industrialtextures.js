@@ -14,21 +14,56 @@ const IndustrialTextures = (() => {
     projectionReview = query.get('textures') !== 'classic' && query.get('propReview') !== 'skins' && query.get('propSet') !== 'approved';
   } catch (_) {}
   const originals = Object.create(null), failed = [];   // no prototype: a lazy read of 'constructor' is not a material
-  /* THE IDLE RENDERER (wave 5: gh#69, gh#114, bug 9256a771, email E55), BEHIND A FLAG until Andrew has A/B'd the look.
-     On:  ?idleRenderer=1, or localStorage 'starnet.idleRenderer' = '1' (World.setIdleRenderer(true) writes it; read once, at load).
-     Off: the default, and ?idleRenderer=0 wins over the stored value. Off, nothing below changes a single draw. */
+  /* THE IDLE RENDERER (wave 5: gh#69, gh#114, bug 9256a771, email E55), ON BY DEFAULT (opt out via ?idleRenderer=0 or
+     localStorage 'starnet.idleRenderer' = '0'; read once, at load). */
   /* LAZY ART (the idle renderer's second half). Every material used to be decoded AND painted into its own full-size canvas
      at boot, whether this station's floor ever showed it or not: 77 textures, about 353 MiB of canvases (window-leaks ART).
-     With the flag on, a texture is painted the first time something draws it, and only ART_LRU_MAX painted canvases are
-     held, least recently used first out. An evicted canvas is only dropped, never cleared: a bake or a derived material that
-     still holds it keeps a good picture, and the next draw paints a fresh one from the original image. Our own LRU, not PR #125. */
-  let lazyArt = false;
+     With lazyArt on, a texture is painted the first time something draws it, and only ART_LRU_MAX painted canvases are
+     held, least recently used first out. In the station app shell (#screen-game), unplaced floor/wall/shell variants are
+     also fetched on demand instead of decoding 78 full-resolution PNGs at boot. */
+  let lazyArt = true;
   try {
     const q = new URLSearchParams(location.search).get('idleRenderer');
-    lazyArt = q != null ? (q === '1' || q === 'on') : (typeof localStorage !== 'undefined' && localStorage.getItem('starnet.idleRenderer') === '1');
+    lazyArt = q != null ? (q === '1' || q === 'on') : !(typeof localStorage !== 'undefined' && localStorage.getItem('starnet.idleRenderer') === '0');
   } catch (_) {}
+  const isAppShell = typeof document !== 'undefined' && typeof document.getElementById === 'function' && !!document.getElementById('screen-game');
+  const lazyFetch = lazyArt && isAppShell;
   const ART_LRU_MAX = 24;
   const artStats = { painted: 0, evicted: 0 };
+  const pendingFetches = new Map();
+  let knownNames = null, fetchNoticeTimer = 0;
+  function artPathOf(name) {
+    return 'assets/industrial/' + (name === 'remaster/shell' || shellNames.includes(name) ? name + '-v2' : name) + '.png';
+  }
+  function fetchOne(name, notify) {
+    if (originals[name] || failed.includes(name)) return Promise.resolve();
+    if (pendingFetches.has(name)) return pendingFetches.get(name);
+    const p = new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          originals[name] = img;
+          if (!lazyArt) images[name] = paintOriginal(name, img);
+        } catch (_) { failed.push(name); }
+        pendingFetches.delete(name);
+        if (notify && originals[name]) scheduleArtNotify();
+        resolve();
+      };
+      img.onerror = () => { failed.push(name); pendingFetches.delete(name); resolve(); };
+      img.src = artPathOf(name);
+    });
+    pendingFetches.set(name, p);
+    return p;
+  }
+  function scheduleArtNotify() {
+    if (fetchNoticeTimer || typeof setTimeout !== 'function') return;
+    fetchNoticeTimer = setTimeout(() => {
+      fetchNoticeTimer = 0;
+      if (pendingFetches.size) { scheduleArtNotify(); return; }
+      try { if (typeof World !== 'undefined' && World.rebake) World.rebake(); } catch (_) {}
+      try { if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('starnet:industrial-art-ready')); } catch (_) {}
+    }, 30);
+  }
   function lazyImages() {
     const held = new Map();   // name -> painted canvas, oldest use first
     const hold = (name, cv) => {
@@ -41,7 +76,10 @@ const IndustrialTextures = (() => {
         if (typeof name !== 'string') return undefined;
         if (held.has(name)) return hold(name, held.get(name));
         const img = originals[name];
-        if (!img) return undefined;
+        if (!img) {
+          if (lazyFetch && knownNames && knownNames.has(name) && !failed.includes(name)) fetchOne(name, true);
+          return undefined;
+        }
         let cv = null;
         try { cv = paintOriginal(name, img); } catch (_) {
           // the same verdict a failed paint at load gave: the material is lost, and a lost base material turns the pack off
@@ -127,21 +165,72 @@ const IndustrialTextures = (() => {
     }
     return count;
   }
-  const ready = requested && typeof Image !== 'undefined' ? Promise.all([...names, ...shellNames, ...surfaceNames].map(name => new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        originals[name] = img;
-        if (!lazyArt) images[name] = paintOriginal(name, img);   // LAZY ART paints it the first time it is drawn
-      } catch (_) { failed.push(name); }
-      resolve();
+  const allNames = [...names, ...shellNames, ...surfaceNames];
+  knownNames = new Set(allNames);
+  function bootMaterials() {
+    if (!lazyFetch) return allNames;
+    // In the station app shell, fetch core station art + styles referenced in the saved station; unused styles load on demand.
+    const set = new Set([
+      'floor', 'wall', 'shell', 'workstation', 'workstation-compact', 'chair-s', 'chair-e', 'chair-n',
+      'remaster/shell', 'remaster/crown', 'remaster/workstation-e', 'remaster/workstation-n', 'remaster/workstation-compact-n',
+      floorArtName('plate'), floorArtName('alloy'), floorArtName('panel'), floorArtName('spine'), floorArtName('resin'),
+      wallArtName('bulkhead'), wallArtName('plating'), wallArtName('service'), wallArtName('viewport'), wallArtName('panelled')
+    ]);
+    try {
+      const raw = typeof localStorage !== 'undefined' ? (localStorage.getItem('starnet.save') || '') : '';
+      if (raw) {
+        let m;
+        const reF = /"(?:floorMat|floorStyle|floor)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        while ((m = reF.exec(raw))) {
+          const id = m[1].toLowerCase();
+          if (floorIds.includes(id)) set.add(floorArtName(id));
+          else if (floorMaterials.includes(id)) set.add('floor-' + id);
+        }
+        const reW = /"(?:wallMat|wallStyle|wall)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        while ((m = reW.exec(raw))) {
+          const id = m[1].toLowerCase();
+          if (wallIds.includes(id)) set.add(wallArtName(id));
+          else if (wallMaterials.includes(id)) set.add('wall-' + id);
+        }
+        const reS = /"(?:hullMat|shellStyle|shell)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        while ((m = reS.exec(raw))) {
+          const id = m[1].toLowerCase();
+          if (shellMaterials.includes(id)) set.add('shell-' + id);
+        }
+      }
+    } catch (_) {}
+    return Array.from(set);
+  }
+  function ensureStation(geo) {
+    if (!lazyFetch || !geo) return Promise.resolve();
+    const need = [];
+    const add = n => { if (knownNames.has(n) && !originals[n] && !failed.includes(n) && !need.includes(n)) need.push(n); };
+    const addMat = (m, kind) => {
+      if (!m) return;
+      const id = String(m).toLowerCase();
+      if (kind === 'floor') { if (floorIds.includes(id)) add(floorArtName(id)); else if (floorMaterials.includes(id)) add('floor-' + id); }
+      else if (kind === 'wall') { if (wallIds.includes(id)) add(wallArtName(id)); else if (wallMaterials.includes(id)) add('wall-' + id); }
+      else if (kind === 'shell') { if (shellMaterials.includes(id)) add('shell-' + id); }
     };
-    img.onerror = () => { failed.push(name); resolve(); };
-    // Stable material/cache IDs, versioned artwork URLs: saved shells retain their
-    // paint and geometry while browser caches fetch the October shell refresh.
-    const artName = name === 'remaster/shell' || shellNames.includes(name) ? name + '-v2' : name;
-    img.src = 'assets/industrial/' + artName + '.png';
-  }))).then(() => {
+    addMat(geo.shellStyle, 'shell');
+    if (Array.isArray(geo.ROOM_IDS)) {
+      for (const id of geo.ROOM_IDS) {
+        if (typeof geo.matOf === 'function') addMat(geo.matOf(id), 'floor');
+        if (typeof geo.wallMatOf === 'function') addMat(geo.wallMatOf(id), 'wall');
+        if (typeof geo.hullMatOf === 'function') addMat(geo.hullMatOf(id), 'shell');
+      }
+    }
+    const zs = Array.isArray(geo.zones) ? geo.zones : (geo.zones && typeof geo.zones === 'object' ? Object.values(geo.zones) : []);
+    for (const z of zs) {
+      if (!z) continue;
+      addMat(z.floorMat || z.floorStyle, 'floor');
+      addMat(z.wallMat || z.wallStyle, 'wall');
+      addMat(z.hullMat || z.shellStyle, 'shell');
+    }
+    if (!need.length) return Promise.resolve();
+    return Promise.all(need.map(n => fetchOne(n, true)));
+  }
+  const ready = requested && typeof Image !== 'undefined' ? Promise.all(bootMaterials().map(name => fetchOne(name, false))).then(() => {
     // Optional material failures fall back per material, without disabling the station pack.
     loaded = !failed.some(name => names.includes(name));
     document.documentElement.dataset.texturePack = loaded ? 'industrial' : 'fallback';
@@ -766,11 +855,11 @@ const IndustrialTextures = (() => {
     drawArt(ctx, im, x + (w - dw) / 2, y + h - dh, dw, dh);
     ctx.restore(); return true;
   }
-  return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials,
+  return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials, ensureStation,
     _dbgArtTouch: name => !!images[name],   // probes/tests: draw-side read of one material (LAZY ART paints it here)
     drawBase, floor, wall, wallStrip, wallPatch, crown, doorReturn, viewportFrame, shell, shellPlate, propPanel, workstation, workstationEmitter, chair, crate,
     furniture, workstationNext: () => wsChangeAt, supportsWall: id => enabled() && (wallIds.includes(id)||wallMaterials.includes(id)),
-    status: () => ({ requested, loaded, failed: failed.slice(), assets: Object.keys(lazyArt ? originals : images), lazyArt, artHeld: lazyArt ? Object.keys(images).length : Object.keys(images).length, artPainted: artStats.painted, artEvicted: artStats.evicted,
+    status: () => ({ requested, loaded, failed: failed.slice(), assets: Object.keys(lazyArt ? originals : images), catalogCount: allNames.length, lazyArt, lazyFetch, artHeld: Object.keys(images).length, artPainted: artStats.painted, artEvicted: artStats.evicted,
       artReduced: reduced.size }) });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = IndustrialTextures;

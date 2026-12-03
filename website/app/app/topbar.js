@@ -119,41 +119,41 @@ const Topbar = (() => {
     paintSig();
   }
 
+  let lastSigTip = null;
   function paintSig() {
     const el = $('#sig'); if (!el) return;
     const bars = el.querySelector('b'); if (!bars) return;
     const ls = linkNow();
-    // no world / never bridged / deliberately paused → neutral standby (never a false ONLINE-green,
-    // never a false DOWN-red). Only a genuinely bridged-but-dead link paints the red fault state.
+    const setTip = t => { if (t !== lastSigTip) { lastSigTip = t; el.title = t; } };
+    const setNode = (n, v) => { if (n.nodeValue !== v) n.nodeValue = v; };
+    const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
     if (!ls || !ls.bridged || ls.paused || !ls.down) { downSince = 0; engine = null; setRecoverable(el, false); }
     if (!ls || !ls.bridged || ls.paused) {
       el.classList.remove('down');
       el.classList.add('standby');
-      el.childNodes[0].nodeValue = 'STANDBY ';
-      bars.textContent = SIG_STANDBY;   // dim even bars — NOT full signal
-      el.title = ls && ls.paused ? 'connection to the background service is paused (disconnected)' : 'connection to StarNet’s background service — standby (not connected yet)';
+      setNode(el.childNodes[0], 'STANDBY ');
+      setText(bars, SIG_STANDBY);
+      setTip(ls && ls.paused ? 'connection to the background service is paused (disconnected)' : 'connection to StarNet’s background service — standby (not connected yet)');
       return;
     }
     if (ls.down) {
       el.classList.remove('standby');
       el.classList.add('down');
-      bars.textContent = SIG_DOWN;
+      setText(bars, SIG_DOWN);
       const now = Date.now();
       if (!downSince) downSince = now;
       const held = now - downSince >= DOWN_ESCALATE_MS;
       if (held && !restarting && now - lastProbeAt >= PROBE_EVERY_MS) probeEngine();
-      // this window asked for a recovery bundle and the station is busy reading: silence for that is not a failure, and a
-      // restart now would abandon the capture
       const capturing = typeof Backup !== 'undefined' && Backup && typeof Backup.isCapturing === 'function' && Backup.isCapturing();
       const door = held && !capturing && canRestart() && !!engine && engine.state !== 'ok';
       setRecoverable(el, door || restarting);
-      el.childNodes[0].nodeValue = restarting ? 'RESTARTING… ' : door ? 'LINK DOWN · RESTART ' : 'LINK DOWN ';
-      el.title = capturing ? 'StarNet is writing a recovery bundle and will answer when it finishes' : held ? downTip(canRestart()) : DOWN_TIP;
+      setNode(el.childNodes[0], restarting ? 'RESTARTING… ' : door ? 'LINK DOWN · RESTART ' : 'LINK DOWN ');
+      setTip(capturing ? 'StarNet is writing a recovery bundle and will answer when it finishes' : held ? downTip(canRestart()) : DOWN_TIP);
     } else {
       el.classList.remove('down', 'standby');
-      el.childNodes[0].nodeValue = 'UPLINK ';
-      bars.textContent = SIG_UP;
-      el.title = 'connected to StarNet’s background service — everything on screen is live';
+      setNode(el.childNodes[0], 'UPLINK ');
+      setText(bars, SIG_UP);
+      setTip('connected to StarNet’s background service — everything on screen is live');
     }
   }
 
@@ -188,14 +188,9 @@ const Topbar = (() => {
       }
     }
 
-    // repaint the XP sliver on a slow cadence too, in case a level-up celebration reset the level
-    // (cheap: one read-only compute; no network). Piggybacks the same 30s tick.
-    setInterval(paintXp, 30000);
-
-    // UPLINK health: poll World.linkState on a short cadence (the readyState check is the fast signal;
-    // 3s catches a dropped socket well within the DOWN threshold) so #sig tracks the live bridge, not
-    // a frozen glyph. Cheap: one read-only predicate, no network.
-    setInterval(paintSig, 3000);
+    const every = (fn, ms) => (typeof PollGate !== 'undefined' && PollGate.every) ? PollGate.every(fn, { ms, immediate: false }) : setInterval(fn, ms);
+    every(paintXp, 30000);
+    every(paintSig, 3000);
   }
 
   // start once the DOM + app globals exist (this script loads after app.js)
