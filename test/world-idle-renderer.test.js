@@ -95,8 +95,8 @@ function director(flagOn) {
   A.eq(on.mode(), 'cine', 'and the director takes over again on its own hands-off rule');
 }
 {
-  // the flag: off unless asked; the query wins over the stored value; setIdleRenderer persists it and wakes the floor
-  A.ok(/idleRenderer = q != null \? \(q === '1' \|\| q === 'on'\) : \(typeof localStorage !== 'undefined' && localStorage\.getItem\('starnet\.idleRenderer'\) === '1'\);/.test(world), 'world.js: the flag is off unless ?idleRenderer=1 or the stored opt-in');
+  // the flag: ON by default; ?idleRenderer=0 or stored '0' opts out; query wins over stored; setIdleRenderer persists it and wakes the floor
+  A.ok(/idleRenderer = q != null \? \(q === '1' \|\| q === 'on'\) : !\(typeof localStorage !== 'undefined' && localStorage\.getItem\('starnet\.idleRenderer'\) === '0'\);/.test(world), 'world.js: the flag is on by default unless ?idleRenderer=0 or stored opt-out');
   const set = sliceW('  function setIdleRenderer(');
   A.ok(/localStorage\.setItem\('starnet\.idleRenderer'/.test(set) && /motionWake\(\);/.test(set), 'setIdleRenderer persists the choice and wakes the floor to judge itself');
   A.ok(/setIdleRenderer, idleRendererOn: \(\) => idleRenderer,/.test(world), 'World exposes the switch for the A/B');
@@ -357,16 +357,16 @@ function loadProps() {
   const lru = Number((texSrc.match(/const ART_LRU_MAX = (\d+);/) || [])[1]);
   A.ok(lru >= 8 && lru <= 64, 'ART_LRU_MAX bounds the painted canvases (' + lru + ')');
 
-  const eager = loadTextures('', null);
+  const eager = loadTextures('?idleRenderer=0', null);
   await eager.T.ready;
   const all = eager.T.status().assets;
   A.ok(all.length > lru + 4, 'flag off: every material is painted at boot, as before (' + all.length + ')');
-  A.eq(eager.T.status().lazyArt, false, 'flag off is the default');
+  A.eq(eager.T.status().lazyArt, false, '?idleRenderer=0 disables lazyArt');
 
-  const lazy = loadTextures('', '1');
+  const lazy = loadTextures('', null);
   await lazy.T.ready;
   const st0 = lazy.T.status();
-  A.eq([st0.lazyArt, st0.artHeld, st0.artPainted], [true, 0, 0], 'flag on: nothing is painted at boot');
+  A.eq([st0.lazyArt, st0.artHeld, st0.artPainted], [true, 0, 0], 'default on: nothing is painted at boot');
   A.eq(lazy.T.enabled(), true, '...and the pack still reports loaded (the originals are in)');
   A.ok(lazy.T._dbgArtTouch(all[0]) && lazy.T.status().artPainted === 1, 'the first draw of a material paints it');
   lazy.T._dbgArtTouch(all[0]);
@@ -400,6 +400,12 @@ function loadProps() {
   const query = loadTextures('?idleRenderer=0', '1');
   await query.T.ready;
   A.eq(query.T.status().lazyArt, false, '?idleRenderer=0 wins over a stored opt-in');
+  const storedOff = loadTextures('', '0');
+  await storedOff.T.ready;
+  A.eq(storedOff.T.status().lazyArt, false, 'stored opt-out disables lazyArt');
+  const queryOn = loadTextures('?idleRenderer=1', '0');
+  await queryOn.T.ready;
+  A.eq(queryOn.T.status().lazyArt, true, '?idleRenderer=1 wins over stored opt-out');
 
   /* ---- 2b. THE DECODED BUDGET (what the lazy art and the authored props may hold decoded). ART: lazy art keeps at most ART_LRU_MAX
      painted canvases, each exactly its PNG's size, so the worst case is ART_LRU_MAX of the biggest shipped material, read here from

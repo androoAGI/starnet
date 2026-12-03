@@ -681,7 +681,7 @@ const World = (() => {
     const next = station.projectGeometry(typeof StationBake !== 'undefined' ? StationBake.WALL : {});
     const previousGeo = geo;
     const oldOrigin = geo ? geo.origin : null;
-    geo = next; T = geo.TILE;
+    geo = next; T = geo.TILE; if (typeof PropRemaster !== 'undefined' && PropRemaster.ensureProps) PropRemaster.ensureProps(geo.props); if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.ensureStation) IndustrialTextures.ensureStation(geo);
     computeOkCache.clear();        // G0.7: placements changed — re-answer "can this agent's room actually run?"
     placeDesk();
     compileRouting();              // recompile the RoutingPlan (+ POST to the sidecar) — the single point floor edits flow through
@@ -2651,11 +2651,11 @@ const World = (() => {
      still draws at 60, 144 while panning). Any hand on the window, any live run or any wake event ends the rest: the director
      comes back on its own rules. Nothing caps a frame rate here. */
   const CINE_REST_MS = 5 * 60000;
-  let idleRenderer = false, runSeenAt = 0, cineRestMs = CINE_REST_MS;
+  let idleRenderer = true, runSeenAt = 0, cineRestMs = CINE_REST_MS;
   function setCinecamRest(ms) { cineRestMs = Math.max(1000, +ms || CINE_REST_MS); }   // DEV knob (perf-idle-ab P7 only), like setCinecamIdle
   try {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('idleRenderer') : null;
-    idleRenderer = q != null ? (q === '1' || q === 'on') : (typeof localStorage !== 'undefined' && localStorage.getItem('starnet.idleRenderer') === '1');
+    idleRenderer = q != null ? (q === '1' || q === 'on') : !(typeof localStorage !== 'undefined' && localStorage.getItem('starnet.idleRenderer') === '0');
   } catch (_) {}
   function liveRunCount() { let n = 0; for (const runs of liveRunsByAgent.values()) n += runs.size; return n; }
   // a pure read (cameraDbg calls it): cinecamTick stamps runSeenAt while a run is live, restWakeOn when a wake event is heard
