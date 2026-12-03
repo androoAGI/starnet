@@ -32662,14 +32662,10 @@ async function handleProviderModels(req, res) {
   } catch (_) {}
   const id = normalizeProvider(providerId);
   if (!getProviderProfile(id)) return json(404, { models: [], error: 'unknown provider' });
-  /* GH #208 (Hermes Agent's API server as CUSTOM): the setup screen listed a CUSTOM endpoint's models when its URL was typed,
-     before WAKE saved the key typed beside it, so the station asked GET /models with no key. An endpoint that requires its
-     key answered 401 ("invalid API key", user agent node), the picker read "catalog offline" and the endpoint's own models
-     could not be picked. A POST carries the key the page holds in its body, used for this one list and never stored; a
-     key a sign-in provider does not take is refused as the key check refuses it. */
+  // GH #208: a POST lists with the key the page holds (body only; used for this one list, never stored; refused as the key check refuses)
   let key = '';
   if (req.method === 'POST') {
-    let body; try { body = JSON.parse(String(await readBody(req, 1 << 16) || '{}')) || {}; } catch (_) { return json(400, { provider: id, models: [], error: 'bad json' }); }
+    let body = null; try { body = JSON.parse(String(await readBody(req, 1 << 16) || '{}')); } catch (_) {}
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { provider: id, models: [], error: 'bad json' });
     baseUrl = String(body.baseUrl || body.base_url || baseUrl || '');
     key = cleanProviderKey(body.key);
@@ -32698,9 +32694,8 @@ async function handleProviderModels(req, res) {
       return row;
     }) });
   } catch (e) {
-    let error = String((e && e.message) || 'model catalog unavailable');
-    if (key) error = error.split(key).join('[credential]');   // a key the page sent is never echoed back
-    json(200, { provider: id, models: [], error, code: (e && e.code) || '' });
+    const error = String((e && e.message) || 'model catalog unavailable'); // a key the page sent is never echoed back:
+    json(200, { provider: id, models: [], error: key ? error.split(key).join('[credential]') : error, code: (e && e.code) || '' });
   }
 }
 

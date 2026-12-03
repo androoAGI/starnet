@@ -2109,8 +2109,7 @@ const App = (() => {
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
     // read after it: the sidecar answers within its own 4s bound and never errors, so it cannot strand the catalog.
     const tiersAsked = p === 'starnet' ? loadGenesisTiers() : null;
-    // GH #208: a CUSTOM endpoint can require its key for /models: the key typed beside the URL lists it before WAKE saves it
-    const typedKey = p === 'custom' && el('in-key') ? el('in-key').value : '';
+    const typedKey = p === 'custom' && el('in-key') ? el('in-key').value : ''; // GH #208: an endpoint can require its key for /models
     const list = await Harness.listModels(p, typedKey ? { key: typedKey } : undefined);
     const tiers = tiersAsked ? await tiersAsked : null;
     if (p !== normalizeProviderId(pickedProvider)) return;
