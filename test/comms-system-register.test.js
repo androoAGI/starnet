@@ -71,11 +71,11 @@ const mkRow = () => { const cls = new Set(); return { d: { classList: { add: c =
   const users = [], steps = [], agents = [];
   const goalStepOf = new Function('GoalLoop', stepOfSrc + '\nreturn goalStepOf;')(GoalLoop);
   const params = ['activeWs', 'renderingHistory', 'replayableDeliverables', 'replayDeliverableRow', 'trimMarkerLine', 'goalStepOf', 'goalStepLine',
-    'addUser', 'toolLine', 'Fork', 'App', 'row', 'renderProse', 'turnFileRefs', 'isBusy', 'offerTryAgain', 'offerRetry'];
+    'addUser', 'toolLine', 'Fork', 'App', 'row', 'renderProse', 'turnFileRefs', 'isBusy', 'offerTryAgain', 'offerRetry', 'flushHistoryScroll'];
   const renderHistory = new Function(...params, src + '\nreturn renderHistory;')(
     null, false, () => [], () => {}, () => {}, goalStepOf, g => steps.push(g),
     (t, atts, stamp, from) => users.push({ t, from }), () => {}, undefined, undefined,
-    () => { const r = mkRow(); agents.push(r); return r; }, (b, t) => { b.textContent = t; }, () => [], () => false, () => {}, () => {});
+    () => { const r = mkRow(); agents.push(r); return r; }, (b, t) => { b.textContent = t; }, () => [], () => false, () => {}, () => {}, () => {});
   const s = GoalLoop.create('ship the landing page', { now: 1 });
   renderHistory([
     { role: 'user', content: 'can you check the build?', ts: 1 },
