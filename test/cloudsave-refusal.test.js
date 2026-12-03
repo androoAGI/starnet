@@ -73,6 +73,19 @@ const doc = (updatedAt) => ({ schema: 'starnet.save', version: 3, updatedAt, age
   CloudSave.push(doc(32));
   A.eq(await CloudSave.flush({ force: true }), true);
   A.eq(CloudSave.health().stationPacked, null, 'a save that lands without the station packing it clears it');
+  A.eq(CloudSave.savePressure(), false, 'and with it the save pressure the sweep reads');
+  A.eq(CloudSave.pressureOf({ stationPacked: { rows: 1, at: 1 } }), true, 'save pressure: the station packed the last save');
+  A.eq(CloudSave.pressureOf({ cause: 'tooLarge', consecutiveFailures: 1 }), true, 'save pressure: the last save was refused as too large');
+  A.eq(CloudSave.pressureOf({ cause: 'offline', consecutiveFailures: 4 }) || CloudSave.pressureOf({ cause: 'tooLarge', consecutiveFailures: 0 }) || CloudSave.pressureOf(null), false, 'any other state is no save pressure');
+  // the too-large alert stationui's save light raises and settles (GH #207)
+  const big = { cause: 'tooLarge', consecutiveFailures: 1, cacheFailed: false };
+  const raised = CloudSave.tooLargeAlert(big, false);
+  A.ok(raised && raised.raise === true && /NOT being saved/.test(raised.text) && /keeps your last saved state/.test(raised.text), 'a too-large refusal raises the alert, saying what the station file keeps');
+  A.ok(/only in this window/.test(CloudSave.tooLargeAlert(Object.assign({}, big, { cacheFailed: true }), false).text), 'with the browser cache full too, it says the changes live only in this window');
+  A.eq(CloudSave.tooLargeAlert(big, true), null, 'once up, a continuing streak raises nothing more');
+  A.eq(CloudSave.tooLargeAlert(Object.assign({}, big, { degraded: true }), false) || CloudSave.tooLargeAlert(Object.assign({}, big, { conflict: {} }), false), null, 'a degraded or conflicted light speaks first: no too-large alert');
+  A.eq(JSON.stringify(CloudSave.tooLargeAlert({ consecutiveFailures: 0, lastPushOkAt: 5 }, true)), JSON.stringify({ raise: false }), 'a save that lands settles it');
+  A.eq(CloudSave.tooLargeAlert({ consecutiveFailures: 0, lastPushOkAt: 5 }, false), null, 'nothing to settle when it was never raised');
 
   // ---- 4. a non-JSON 200 cannot prove durable persistence ----
   responses.push({ status: 200, body: undefined });

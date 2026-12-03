@@ -105,4 +105,22 @@ function packSave(doc, deps) {
   return out;
 }
 
-module.exports = { packSave, candidatesOf, MAX_IDS, MAX_STREAMS };
+/* overCapSave(body, { transcriptStore, transcriptProjection, budgetMs? }) — what POST /api/save does with a body over the station
+   file's cap (sidecar/index.js handleSaveWrite): packSave() bound to the station's transcript store and its display projection (the
+   turns the rows route answers), bounded in time. What it packed before the deadline is valid on its own; a save still over the cap is
+   refused by name, as before.
+   -> { doc, packed: { rows, sessions, bytes } } when the packed save fits the cap, else { refused: the named 413 body, with how far it got } */
+const SAVE_PACK_MS = 6000;
+function overCapSave(body, { transcriptStore, transcriptProjection, budgetMs = SAVE_PACK_MS, log = console.log }) {
+  const SaveWire = require('./save-wire.js');
+  const t0 = Date.now();
+  const out = packSave(body, { deadlineAt: t0 + budgetMs, readBatch: asks => transcriptStore.rowsByIdsBatch(asks).map((one, i) => ({
+    turns: transcriptProjection(asks[i].streamId, one.rows).turns, missing: one.missing, retracted: one.retracted, forgotten: one.forgotten })) });
+  const bytes = Buffer.byteLength(JSON.stringify(out.doc), 'utf8');
+  log('[save] an over-cap save: the station packed ' + out.packedRows + ' row(s) of ' + out.streams + ' session(s) its transcript holds in ' + (Date.now() - t0) + ' ms'
+    + (out.complete ? '' : ' (stopped early)') + ', ' + bytes + ' bytes: ' + (bytes > SaveWire.SAVE_BODY_MAX ? 'still over the cap, refused' : 'taken'));
+  if (bytes > SaveWire.SAVE_BODY_MAX) return { refused: SaveWire.tooLargeReply({ rows: out.packedRows, bytes }) };
+  return { doc: out.doc, packed: { rows: out.packedRows, sessions: out.streams, bytes } };
+}
+
+module.exports = { packSave, overCapSave, candidatesOf, MAX_IDS, MAX_STREAMS };

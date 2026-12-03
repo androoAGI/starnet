@@ -1910,15 +1910,10 @@ const App = (() => {
   const SWEEP_IDS = 1000, SWEEP_STREAMS = 50, SWEEP_PAUSE_MS = 30000, SWEEP_SAVE_MS = 10000;
   let sweepLoop = null, sweepWorked = true, sweepPausedUntil = 0, sweepTicking = false, sweepSavedAt = 0;
   const sweepLeft = () => typeof Workstreams !== 'undefined' && !!Workstreams.sealCandidates && Workstreams.sealCandidates({ any: true }).length > 0;
-  /* SAVE PRESSURE (GH #207): on a busy station some run is nearly always live, so the idle sweep never ran, the sessions stayed inline
-     and the save grew into the station file's 16 MiB cap, where every save was refused. When the station had to pack this page's last
-     save itself (CloudSave health stationPacked) or refused it as too large, the sweep runs whether or not a run is live: proving rows
-     is one bounded read a tick, and a save that cannot land costs more than that read. */
-  const savePressure = () => { try { const h = typeof CloudSave !== 'undefined' && CloudSave.health ? CloudSave.health() : null; return !!(h && (h.stationPacked || (h.cause === 'tooLarge' && (h.consecutiveFailures || 0) > 0))); } catch (_) { return false; } };
   async function sealSweepTick() {
     if (sweepTicking || typeof Workstreams === 'undefined' || !Workstreams.sealCandidates || typeof Chat === 'undefined' || !Chat.sealRows) return false;
     const live = () => typeof Channels !== 'undefined' && Channels.anyBusy && Channels.anyBusy();
-    if ((live() && !savePressure()) || Date.now() < sweepPausedUntil) return false;
+    if ((live() && !(typeof CloudSave !== 'undefined' && CloudSave.savePressure && CloudSave.savePressure())) || Date.now() < sweepPausedUntil) return false;   // GH #207: under save pressure (cloudsave.js pressureOf) it runs while runs are live
     const batch = Workstreams.sealCandidates({ maxIds: SWEEP_IDS, maxStreams: SWEEP_STREAMS });
     if (!batch.length) return false;
     sweepTicking = true;
