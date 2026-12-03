@@ -191,7 +191,7 @@ leg('page: a canonical steer row is drawn as the mid-run line and no code moves 
     row: (who, o) => { lines.push(['row', who, o && o.brief]); return { d: { classList: { add: x => classes.push(x) } }, get body() { return body; } }; },
     addUser: text => lines.push(['user', text]), toolLine() {}, trimMarkerLine() {}, goalStepOf: () => null, goalStepLine() {}, turnFileRefs: () => ({}),
     renderProse: (_b, text) => lines.push(['reply', text]), isBusy: () => false, offerTryAgain() {}, offerRetry() {},
-    deliverableLine() {}, imageDeliverableLine() {}, mediaPlayerLine() {}, sysLine() {}, endLogLine() {}, flushSysRuns() {} });
+    deliverableLine() {}, imageDeliverableLine() {}, mediaPlayerLine() {}, sysLine() {}, endLogLine() {}, flushSysRuns() {}, flushHistoryScroll() {} });
   vm.runInContext(code + '\nthis.api = { renderHistory, placeSteerNotes };', c);
   c.api.renderHistory();
   A.eq(lines.filter(l => l[0] !== 'row'), [['user', 'go'], ['reply', 'On it.'], ['reply', 'Done.']], 'the station\'s steer row is not an agent reply');

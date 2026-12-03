@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1f0a1228f023d077409efc6d4013ba46422d9740",
+    "sourceCommit": "bb86e834ed7599e4a5c789d69f2b6b8ba9f8114f",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 540459,
-        "sha256": "dc4b66b8ef0a883438476db1d04328cfb289ad0c295596d68dec53848f91d5e5"
+        "bytes": 539518,
+        "sha256": "bb272646d033579999ae3172fc21cdee3c60ce633935616a012550f64278ebbd"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -263,8 +263,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 980191,
-        "sha256": "83f1386b665c411d4b92b5987a037ba08332b26b1bebd9f8c8545f8ae8614586"
+        "bytes": 980595,
+        "sha256": "f97769d7957b056d8021245166cbecc4f9e2fe8ef5c5287958412dd007b0dae1"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -493,8 +493,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 173874,
-        "sha256": "104b56594e3a4d2221f5b3212e4d2ebf3f63f7c7210951efab00f45bf2246a23"
+        "bytes": 173158,
+        "sha256": "cc994d77e8e0e5f1d835694fc4f6beea9be23accaf29c6fae7656cebb1f377d3"
       },
       {
         "path": "frontend/app/hint.js",

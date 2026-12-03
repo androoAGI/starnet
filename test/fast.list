@@ -1442,6 +1442,7 @@ test/desktop-build-macos-notarization.test.js
 test/desktop-build-macos-python-host.test.js
 test/desktop-artifact-open.test.js
 test/release-train-macos-trust.test.js
+test/macos-app-seal.test.js
 test/installed-integrity-proofs.test.js
 test/release-train-windows-trust.test.js
 test/release-contract-docs.test.js
@@ -1962,3 +1963,4 @@ test/granted-context.approval-line.test.js
 test/browser-signin-survives.test.js
 test/group-idbar-no-face.test.js
 test/browser-press-plan.test.js
+test/file-size-ratchet.test.js

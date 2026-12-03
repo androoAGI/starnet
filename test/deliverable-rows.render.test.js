@@ -43,7 +43,7 @@ function boot(history, ledger) {
     mediaPlayerLine: (title, owner, kind, root) => events.push([kind, title, owner, root]),
     addUser: text => events.push(['user', text]), toolLine() {}, trimMarkerLine() {}, goalStepOf: () => null, goalStepLine() {},
     row: () => ({ d: { classList: { add() {} } }, body: {} }), turnFileRefs: agent => ({ agent }),
-    renderProse: (_body, text) => events.push(['reply', text]), isBusy: () => false, offerTryAgain() {}, offerRetry() {} });
+    renderProse: (_body, text) => events.push(['reply', text]), isBusy: () => false, offerTryAgain() {}, offerRetry() {}, flushHistoryScroll() {} });
   vm.runInContext(code, c);
   return { c, ws, events };
 }

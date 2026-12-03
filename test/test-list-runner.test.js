@@ -172,6 +172,9 @@ function alive(pid) {
     const env = runner.buildStepEnv({ Path: 'C:/bin', ComSpec: 'cmd.exe', SystemRoot: 'C:/Windows', HOME: 'C:/Users/x', APPDATA: 'C:/real', SKYNET_EDGE_TTS_PROBE: '1' }, 'C:/profile', 'win32');
     A.eq(env, { Path: 'C:/bin', ComSpec: 'cmd.exe', SystemRoot: 'C:/Windows', HOME: 'C:/Users/x', APPDATA: 'C:/profile', LOCALAPPDATA: 'C:/profile', XDG_DATA_HOME: 'C:/profile', SKYNET_EDGE_TTS_PROBE: '0', STARNET_DESK_CODE_TO_LOG: '1' },
       'R5: Windows keeps mixed-case spawn variables and the real HOME (git identity); the profile wins APPDATA; the floor probe is off; desk codes go to the console the test reads');
+    const temped = runner.withStepTemp({ Path: 'C:/bin', Temp: 'C:/real/temp', TMP: 'C:/real/temp', APPDATA: 'C:/profile' }, 'C:/profile/tmp');
+    A.eq(temped, { Path: 'C:/bin', APPDATA: 'C:/profile', TEMP: 'C:/profile/tmp', TMP: 'C:/profile/tmp', TMPDIR: 'C:/profile/tmp' },
+      'R5: a step\'s temp folder is inside its own profile (deleted with it), and the real TEMP in any letter case is gone');
     const posixEnv = runner.buildStepEnv({ PATH: '/bin', HOME: '/home/real' }, '/tmp/p', 'linux');
     A.eq(posixEnv.HOME, '/tmp/p', 'R5: POSIX HOME is the hermetic profile');
     A.eq(posixEnv.STARNET_DESK_CODE_TO_LOG, '1', 'R5: a spawned station writes its desk codes to the console the test reads (on POSIX that console is a socket pair, which the station otherwise treats as a kept log)');
