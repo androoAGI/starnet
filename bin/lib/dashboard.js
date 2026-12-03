@@ -86,6 +86,9 @@ function runDashboard(station, opts) {
   const exited = new Promise(r => { resolveExit = r; });
   const now = () => Date.now();
   const flash = (text, style, ms) => { ui.flash = { text, style: style || 'am', until: now() + (ms || 4000) }; paint(); };
+  // the ask on screen and when it was first drawn, and when the last key was typed (one key answers only a card already seen)
+  const ASK_SETTLE_MS = 600, TYPE_GAP_MS = 250;
+  let askSeen = { id: null, at: 0 }, lastTypedAt = 0;
 
   // ---- HTTP ----------------------------------------------------------------------------------------------
   const get = (p, t) => client.request('GET', p, null, { timeoutMs: t || 8000 });
@@ -1187,13 +1190,20 @@ function runDashboard(station, opts) {
     try { out.write('\x1b]52;c;' + Buffer.from(text, 'utf8').toString('base64') + '\x07'); } catch (_) { /* the terminal ignores OSC 52: the system copy below still runs */ }
     const { spawn } = require('node:child_process');
     const [cmd, args] = process.platform === 'win32' ? ['clip', []] : process.platform === 'darwin' ? ['pbcopy', []] : [process.env.WAYLAND_DISPLAY ? 'wl-copy' : 'xclip', process.env.WAYLAND_DISPLAY ? [] : ['-selection', 'clipboard']];
+    /* "copied" only once the system copy SAID so (12-02 audit): it claimed a copy even with no xclip / wl-copy, where only
+       the terminal's own copy (OSC 52) was tried — and a terminal may ignore that, which nothing here can see */
+    const n = [...text].length;
+    const osc = () => flash('sent ' + n + ' characters of the last reply to the terminal\'s clipboard — ' + cmd + ' could not copy it, so it is there only if your terminal allows OSC 52 copies', 'am', 7000);
+    let said = false;
+    const once = fn => { if (!said) { said = true; fn(); } };
     try {
       const c = spawn(cmd, args, { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
-      c.on('error', () => {});
+      c.on('error', () => once(osc));
+      c.stdin.on('error', () => {});
+      c.on('close', code => once(() => code === 0 ? flash('copied ' + n + ' characters of the last reply', 'ok', 4000) : osc()));
       // clip.exe reads its input as the console's code page; UTF-16LE with a BOM keeps every character
       c.stdin.end(process.platform === 'win32' ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]) : text);
-    } catch (_) { /* no system clipboard tool: OSC 52 above is the copy */ }
-    flash('copied ' + text.length + ' characters of the last reply', 'ok', 4000);
+    } catch (_) { once(osc); }
   }
   async function compressCommand() {
     const a = model.state.agents.get(ui.focus);
@@ -1934,8 +1944,17 @@ function runDashboard(station, opts) {
     if (!ch) return;
     ui.overlay = null;
     const q = model.front();
-    if (!ui.input && /^[ynva]$/i.test(ch) && answerKey(ch.toLowerCase())) return;
-    if (!ui.input && q && q.question && /^[1-6]$/.test(ch) && q.question.options[Number(ch) - 1]) { answerQuestion(q.question.options[Number(ch) - 1]); return; }
+    /* A KEY TYPED INTO A MESSAGE NEVER ANSWERS AN ASK THAT JUST CAME UP (12-02 audit). One key answers the card at the foot —
+       but a card that lands as you start a message ("add tests…", "no wait…") took that first letter as ALWAYS or DENY.
+       A key answers only when the card has been on screen ASK_SETTLE_MS and the key is not part of a word being typed
+       (TYPE_GAP_MS since the last one); otherwise it is typed, and the foot says how to answer. */
+    const t = now(), typing = t - lastTypedAt < TYPE_GAP_MS;
+    lastTypedAt = t;
+    const settled = !!q && askSeen.id === q.promptId && t - askSeen.at >= ASK_SETTLE_MS && !typing;
+    const answerable = !ui.input && (!q || settled);
+    if (!ui.input && q && !settled && (/^[ynva]$/i.test(ch) || (q.question && /^[1-6]$/.test(ch)))) flash((typing ? 'mid-word' : q.question ? 'a question just came in' : 'an ask just came in') + ' — your key was typed, not taken as the answer: empty the line, then ' + (q.question ? 'pick a number' : 'press y / n'), 'am', 5000);
+    if (answerable && /^[ynva]$/i.test(ch) && answerKey(ch.toLowerCase())) return;
+    if (answerable && q && q.question && /^[1-6]$/.test(ch) && q.question.options[Number(ch) - 1]) { answerQuestion(q.question.options[Number(ch) - 1]); return; }
     if (ui.input.length < 4000) ui.input += ch;
     slashReset();
     if (ui.histAt != null) ui.histEdited = true;
@@ -1951,6 +1970,8 @@ function runDashboard(station, opts) {
     if (stopped) return;
     const t = now();
     model.tick(t);
+    const shownAsk = model.front();   // when each ask was first put on screen: its keys count only once it has been seen
+    if (shownAsk && shownAsk.promptId !== askSeen.id) askSeen = { id: shownAsk.promptId, at: t };
     // the last column stays empty: a glyph there leaves the cursor in a pending wrap, so an erase after it ate the
     // character, and on consoles without a deferred wrap the bottom-right cell scrolls the whole screen
     const size = { cols: Math.max(20, (out.columns || 80) - 1), rows: out.rows || 24 };
@@ -2101,6 +2122,15 @@ function runDashboard(station, opts) {
      with the signal's conventional code (128 + its number); starnet.js still stops a station it booted. */
   const SIGNALS = ['SIGTERM', 'SIGHUP'];
   const onSignal = sig => stop(128 + ((os.constants.signals && os.constants.signals[sig]) || 15));
+  /* A CRASH SAYS WHAT CRASHED (12-02 audit): node printed the stack onto the alternate screen, then giving the screen back
+     wiped it, so the dashboard just vanished. The screen is given back FIRST, then the error is printed where it stays, and
+     the dashboard ends through stop() so a station this terminal booted is still stopped. */
+  const onCrash = e => {
+    const first = !stopped;
+    if (first) stop(1);
+    try { process.stderr.write('starnet: the dashboard crashed — ' + String((e && e.stack) || e) + '\n'); } catch (_) {}
+    if (!first) process.exit(1);
+  };
   function stop(code) {
     if (stopped) return;
     stopped = true;
@@ -2114,6 +2144,7 @@ function runDashboard(station, opts) {
     leaveScreen();
     process.removeListener('exit', onExit);
     for (const s of SIGNALS) process.removeListener(s, onSignal);
+    process.removeListener('uncaughtException', onCrash);
     resolveExit(code || 0);
   }
 
@@ -2121,6 +2152,7 @@ function runDashboard(station, opts) {
   (async () => {
     process.on('exit', onExit);
     for (const s of SIGNALS) process.on(s, onSignal);
+    process.on('uncaughtException', onCrash);   // an unhandled rejection is raised as one too (node's default 'throw' mode)
     term = await probeTerminal(400);
     if (stopped) return;   // a signal during the probe: never take the screen back after giving it back
     buildImage();
