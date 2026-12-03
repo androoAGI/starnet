@@ -3774,11 +3774,11 @@ const World = (() => {
      a window is FLAT, so it takes no deck and the low counters and cabinets of the back row stand in front of it, and it is
      drawn this many tiles up the wall face, above their tops, as the windows in his target rooms hang. A sconce hangs beside a
      window at its middle, and its light comes from where it hangs. */
-  const WALL_HUNG = { viewport: 1.75, wall_sconce: 2.15, gym_rack: 1.75, pegboard: 1.9, wall_schematic: 1.9, schedule_board: 1.75, briefing_screen: 1.75, wave_scope: 1.75, scoreboard: 1.9,
+  const WALL_HUNG = { viewport: 1.75, wall_sconce: 2.15, gym_rack: 1.7, pegboard: 1.9, wall_schematic: 1.9, schedule_board: 1.66, briefing_screen: 0.79, wave_scope: 1.75, scoreboard: 1.9,
     // the wall pieces of the work rooms painted for him (round 15, 2026-11-30)
     // (one hung over a tall machine hangs above its top: drawn in the floor pass, anything standing in front covers it)
-    waveform_panel: 2.5, surgical_light: 2.6, engine_display: 2.6, gauge_strip: 2.4, socket_board: 2.6,
-    pinboard_drawings: 1.75, story_board: 1.6, beacon_strip: 1.2, situation_monitor: 1.75, traffic_monitor: 1.75, chart_screens: 1.6, exchange_board: 1.4, arch_whiteboard: 1.25, build_board: 1.25, plate_shelf: 1.9 };
+    waveform_panel: 2.4, surgical_light: 2.35, engine_display: 2.4, gauge_strip: 0.33, socket_board: 2.6,
+    pinboard_drawings: 1.75, story_board: 1.6, beacon_strip: 0.6, situation_monitor: 1.34, traffic_monitor: 1.53, chart_screens: 1.6, exchange_board: 0.9, arch_whiteboard: 0.82, build_board: 1.24, plate_shelf: 1.9, /* the space rooms (round 20) */ coolant_valves: 1.95, observation_slit: 2.26, coolant_header: 2.07, manifest_terminal: 1.9, small_viewport: 2.5, cycle_panel: 1.87, nav_relay: 2.33, helm_viewport: 2.42, attitude_panel: 2.2 };
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);

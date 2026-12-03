@@ -27,6 +27,8 @@ const EXPECTED = {
   console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',
   // the painted work rooms' desks, each a crew seat (Andrew 2026-12-01: they replace the black terminals there)
   microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer',
+  // the space rooms' painted consoles (2026-12-02)
+  reactor_console: 'computer', o2_console: 'computer', telemetry_console: 'computer', vitals_console: 'computer', engineer_console: 'computer', helm_console: 'computer', copilot_console: 'computer',
   // a locked cabinet = files
   war_intelcab: 'cabinet', safe: 'cabinet', vault: 'cabinet', rack: 'cabinet', shelf: 'cabinet',
   // a comms dish = web
