@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "0f2e54b3fe0ab2593c2f9016f69c5029f9fd4f96",
+    "sourceCommit": "e2cf4ecb8fdd85869a742b294a8509d2a44788aa",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 540298,
-        "sha256": "d39b0b333c2bcbfb478c451c7261fab7c9a47a82f2eb97bcff19f57cf85d2dba"
+        "bytes": 539701,
+        "sha256": "508d1f646bcc275b9637570650a02e8fcb57447b8c03bda655bd6196d99a85e4"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -283,8 +283,8 @@
       },
       {
         "path": "frontend/app/cloudsave.js",
-        "bytes": 92994,
-        "sha256": "ee6b6a2f590059560905d9f2129e65ea3cce5a1a4a0298c040d77a59ceeb7d94"
+        "bytes": 94902,
+        "sha256": "7e6c1e7b3aae8c96c532f0e9fb80b54af420282b7db74f307957a1f5bf8a5897"
       },
       {
         "path": "frontend/app/cloudsavecore.js",
@@ -1168,8 +1168,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1049941,
-        "sha256": "5745dd26387de0ef510683cd831f7fbaeb9e86db3562c45c2d7620ae579c29bb"
+        "bytes": 1049224,
+        "sha256": "66100f0c8764dbbe42c52d4f24ded3a930dd438105ab3892f2e8e29e343ceb87"
       },
       {
         "path": "frontend/app/steadyview.js",
