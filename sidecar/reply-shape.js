@@ -40,7 +40,9 @@ const NOTE = '\n\n[REPLY SHAPE] The Commander reads replies in a chat panel and 
    graphs etc."). The desktop COMMS draws a ```visual block (frontend/app/comms-visual.js: HTML or SVG in a sealed frame,
    dressed in the station's look, with a kit of parts). Only the desktop COMMS can draw one: a terminal, the editor bridge,
    the phone and a channel DM would show the raw HTML, so this rides only a run the desktop page started (paneClient
-   'comms'). Byte-stable, so it rides the cached prefix right after the [REPLY SHAPE] block. */
+   'comms'). Byte-stable, so it rides the cached prefix right after the [REPLY SHAPE] block. Never on a small local model's
+   LEAN request (index.js leanRun, SMALL-MODEL FIT): its ~450 tokens pushed a one-word 4B task past the 16K window it must
+   hold (test/ollama-small-fit.e2e.test.js), and a 4B model is no painter of inline SVG; [REPLY SHAPE] still rides it. */
 const VISUAL_NOTE = '\n\n[PICTURES] COMMS draws pictures, and the Commander takes in a picture faster than a paragraph. '
   + 'Whenever your answer holds numbers, a status, events over time, a comparison or more than two findings, show them in '
   + 'a ```visual block (HTML or inline SVG, rendered in the reply in the station\'s style) instead of bullets; options '
@@ -68,6 +70,6 @@ function rides(o) {
 function note(o) { return rides(o) ? NOTE : ''; }
 
 // whether the reader is the desktop COMMS, the one surface that draws a ```visual block
-function picturesRide(o) { const r = o || {}; return rides(r) && r.surface === 'interactive' && !r.ownerTrusted && r.paneClient === 'comms'; }
+function picturesRide(o) { const r = o || {}; return rides(r) && r.surface === 'interactive' && !r.ownerTrusted && r.paneClient === 'comms' && !r.lean; }
 
 module.exports = { NOTE, VISUAL_NOTE, rides, note, picturesRide };

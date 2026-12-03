@@ -28385,7 +28385,7 @@ async function runOnceCore(o) {
   // THE REPLY SHAPE (sidecar/reply-shape.js): does the Commander read this run's reply in a conversation? Read once: the
   // [HARNESS] closing sentence below and the [REPLY SHAPE] block in cacheSystemPrefix agree by construction.
   const replyShapeOn = ReplyShape.rides({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun });
-  const picturesOn = ReplyShape.picturesRide({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun, paneClient: o.paneClient });
+  const picturesOn = ReplyShape.picturesRide({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun, paneClient: o.paneClient, lean: leanRun });   // never on a small local model's lean request (SMALL-MODEL FIT: it must hold a 16K window)
   const toolNote = (isTask && wireNames.length)
     ? '\n\n[HARNESS] You are running in a REAL agent harness on the Commander\'s machine, at a workstation with '
       + (liveNamesLean ? 'the LIVE tools in your tool list. ' : 'these LIVE tools: ' + wireNames.join(', ') + '. ')

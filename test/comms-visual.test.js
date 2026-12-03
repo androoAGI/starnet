@@ -75,6 +75,7 @@ A.ok(!ReplyShape.picturesRide({ surface: 'interactive' }), 'D4: an interactive r
 A.ok(!ReplyShape.picturesRide({ surface: 'autonomous', ownerTrusted: true, paneClient: 'comms' }), 'D5: a channel DM does not');
 A.ok(!ReplyShape.picturesRide({ surface: 'interactive', paneClient: 'comms', internal: true }), 'D6: internal self-talk does not');
 A.ok(!ReplyShape.picturesRide({ surface: 'interactive', paneClient: 'comms', delegatedBy: 'lead' }), 'D7: a delegated worker does not');
+A.ok(!ReplyShape.picturesRide({ surface: 'interactive', paneClient: 'comms', lean: true }), 'D7b: a small local model\'s lean request does not (it must hold a 16K window)');
 const V = ReplyShape.VISUAL_NOTE;
 A.ok(V.startsWith('\n\n[PICTURES] ') && !/\d{4}-\d\d-\d\d|run_|tb_/.test(V), 'D8: one byte-stable block (it rides the cached prefix)');
 for (const part of ['class="stats"', 'class="stat"', 'class="bars"', 'class="bar"', '--v:', 'class="timeline"', '.card', '.tag', 'gold']) A.ok(V.indexOf(part) >= 0, 'D9: the note teaches the kit part ' + part);
@@ -82,7 +83,7 @@ for (const cls of ['.stats', '.stat', '.bars', '.bar', '.timeline', '.card', '.t
 A.ok(V.length <= 1800, 'D11: kept short (' + V.length + ' chars)');
 const Source = require('./helpers/source.js');
 const run = Source.sidecarTopLevelFunction('runOnceCore');
-A.ok(/const picturesOn = ReplyShape\.picturesRide\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun, paneClient: o\.paneClient \}\);/.test(run), 'D12: runOnceCore decides it with the run\'s real flags');
+A.ok(/const picturesOn = ReplyShape\.picturesRide\(\{ surface, ownerTrusted, internal, delegatedBy: o\.delegatedBy, grantedRun, paneClient: o\.paneClient, lean: leanRun \}\);/.test(run), 'D12: runOnceCore decides it with the run\'s real flags');
 A.ok(/\+ \(replyShapeOn \? ReplyShape\.NOTE : ''\)[^\n]*\n\s*\+ \(picturesOn \? ReplyShape\.VISUAL_NOTE : ''\)/.test(run), 'D13: it rides the cached prefix right after [REPLY SHAPE]');
 const all = Source.readSidecarSource();
 A.ok(/paneClient: \(body && \(body\.client === 'terminal' \|\| body\.client === 'editor'\)\) \? body\.client : 'comms',/.test(all), 'D14: /api/run names its reader: the terminal and editor clients, else the desktop COMMS');
