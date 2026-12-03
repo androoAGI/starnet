@@ -272,7 +272,7 @@ if (rule && tierPicks) {
   /* ---- D. THE SOURCE ---------------------------------------------------------------------------------------------------- */
   const code = decomment(app);
   const loadSrc = functionSourceIn(app, 'loadModels');
-  A.ok(/const tiersAsked = p === 'starnet' \? loadGenesisTiers\(\) : null;\s*\n\s*const list = await Harness\.listModels\(p\);\s*\n\s*const tiers = tiersAsked \? await tiersAsked : null;/.test(decomment(loadSrc)),
+  A.ok(/const tiersAsked = p === 'starnet' \? loadGenesisTiers\(\) : null;\s*\n(?:\s*const typedKey = [^\n]*\n)?\s*const list = await Harness\.listModels\(p(?:, typedKey \? \{ key: typedKey \} : undefined)?\);\s*\n\s*const tiers = tiersAsked \? await tiersAsked : null;/.test(decomment(loadSrc)),
     'D: loadModels asks for the tier list only for StarNet credit, before it awaits the catalog');
   A.eq((code.match(/loadGenesisTiers\(/g) || []).length, 2, 'D: the tier list is asked for in one place');
   A.eq((code.match(/tierPicksFrom\(/g) || []).length, 2, 'D: ...and read in one place, the rule');
