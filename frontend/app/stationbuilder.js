@@ -3284,9 +3284,7 @@
       const existing = st.props().filter(p => st.roomAt(p.x, p.y) === roomId);
       const made = SD.compose({ R, S, doors, occ, belts, reserve, add, blocks, placed, existing, twinOf, recipe: opts && opts.accent ? Object.assign({}, recipe, { accent: opts.accent }) : recipe, seed: SD.hash(rm.name) });
       // (the same piece in both corners of a wall, mirrored: a plant front left and a terrarium front right read as chance, 2026-11-28)
-      // (a variant painted without them names its own: the space rooms stand no potted plant or crate in a corner, 2026-12-02)
-      const cornerList = recipe.corners || rec.corners || [];
-      cornerList.forEach((_, i) => {
+      (recipe.corners || rec.corners || []).forEach((_, i, cornerList) => {   // (a variant may name its own: the space rooms stand no plant or crate, 2026-12-02)
         const t = cornerList[i & 2] || _, s = S.spec(t), c = [[R.x1, R.y1, 1, 1], [R.x2, R.y1, -1, 1], [R.x1, R.y2, 1, -1], [R.x2, R.y2, -1, -1]][i]; if (!s || !c) return;
         add(t, c[2] > 0 ? c[0] : c[0] - s.w + 1, c[3] > 0 ? c[1] : c[1] - s.h + 1, 0);
       });
