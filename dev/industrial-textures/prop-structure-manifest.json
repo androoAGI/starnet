@@ -4100,6 +4100,6474 @@
           "guide": "dev/.scratch-workspace/prop-structure/recliner_r.png"
         }
       }
+    },
+    "hydro_bed": {
+      "label": "GROW BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "hydro_bed",
+          "r": 0,
+          "image": "hydro_bed.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          }
+        }
+      }
+    },
+    "fountain": {
+      "label": "FOUNTAIN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "fountain",
+          "r": 0,
+          "image": "fountain.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4,
+            "width": 24,
+            "height": 28
+          }
+        }
+      }
+    },
+    "treadmill": {
+      "label": "TREADMILL",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "treadmill",
+          "r": 0,
+          "image": "treadmill.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -13.5,
+            "width": 15,
+            "height": 37.5
+          }
+        }
+      }
+    },
+    "dumbbell_rack": {
+      "label": "DUMBBELL RACK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dumbbell_rack",
+          "r": 0,
+          "image": "dumbbell_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -6,
+            "width": 26,
+            "height": 18
+          }
+        }
+      }
+    },
+    "galley": {
+      "label": "GALLEY",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "galley",
+          "r": 0,
+          "image": "galley.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          }
+        }
+      }
+    },
+    "cot": {
+      "label": "CREW COT",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cot",
+          "r": 0,
+          "image": "cot.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -11,
+            "width": 15,
+            "height": 35
+          }
+        }
+      }
+    },
+    "viewport": {
+      "label": "VIEWPORT",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "viewport",
+          "r": 0,
+          "image": "viewport.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.8,
+            "width": 48,
+            "height": 20.8
+          }
+        }
+      }
+    },
+    "tree_planter": {
+      "label": "TREE PLANTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tree_planter",
+          "r": 0,
+          "image": "tree_planter.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.4,
+            "width": 24,
+            "height": 40.4
+          }
+        }
+      }
+    },
+    "grow_tower": {
+      "label": "GROW TOWER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grow_tower",
+          "r": 0,
+          "image": "grow_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -7.3,
+            "width": 15,
+            "height": 31.3
+          }
+        }
+      }
+    },
+    "squat_rack": {
+      "label": "SQUAT RACK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "squat_rack",
+          "r": 0,
+          "image": "squat_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -9.9,
+            "width": 26,
+            "height": 33.9
+          }
+        }
+      }
+    },
+    "exercise_bike": {
+      "label": "EXERCISE BIKE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "exercise_bike",
+          "r": 0,
+          "image": "exercise_bike.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -1.9,
+            "width": 15,
+            "height": 25.9
+          }
+        }
+      }
+    },
+    "shower_pod": {
+      "label": "SHOWER POD",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "shower_pod",
+          "r": 0,
+          "image": "shower_pod.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -2,
+            "y": -11.6,
+            "width": 16,
+            "height": 35.6
+          }
+        }
+      }
+    },
+    "medbed": {
+      "label": "MED BED",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "medbed",
+          "r": 0,
+          "image": "medbed.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.3,
+            "width": 24,
+            "height": 30.3
+          }
+        }
+      }
+    },
+    "microscope_bench": {
+      "label": "MICROSCOPE BENCH",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "microscope_bench",
+          "r": 0,
+          "image": "microscope_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -7.6,
+            "width": 26,
+            "height": 19.6
+          }
+        }
+      }
+    },
+    "lathe": {
+      "label": "LATHE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "lathe",
+          "r": 0,
+          "image": "lathe.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.3,
+            "width": 36,
+            "height": 19.3
+          }
+        }
+      }
+    },
+    "robot_arm": {
+      "label": "ROBOT ARM",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "robot_arm",
+          "r": 0,
+          "image": "robot_arm.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.2,
+            "width": 24,
+            "height": 34.2
+          }
+        }
+      }
+    },
+    "generator": {
+      "label": "GENERATOR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "generator",
+          "r": 0,
+          "image": "generator.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -3.6,
+            "width": 26,
+            "height": 27.6
+          }
+        }
+      }
+    },
+    "orrery": {
+      "label": "ORRERY",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "orrery",
+          "r": 0,
+          "image": "orrery.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.7,
+            "width": 24,
+            "height": 31.7
+          }
+        }
+      }
+    },
+    "decal_wrench": {
+      "label": "WRENCH STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_wrench",
+          "r": 0,
+          "image": "decal_wrench.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_gear": {
+      "label": "GEAR STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_gear",
+          "r": 0,
+          "image": "decal_gear.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_medcross": {
+      "label": "MED STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_medcross",
+          "r": 0,
+          "image": "decal_medcross.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_power": {
+      "label": "POWER STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_power",
+          "r": 0,
+          "image": "decal_power.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "decal_arrow": {
+      "label": "ARROW STENCIL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "decal_arrow",
+          "r": 0,
+          "image": "decal_arrow.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 1,
+            "width": 10,
+            "height": 10
+          }
+        }
+      }
+    },
+    "floor_grate": {
+      "label": "FLOOR GRATE",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_grate",
+          "r": 0,
+          "image": "floor_grate.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": 0.7,
+            "width": 10,
+            "height": 22.3
+          }
+        }
+      }
+    },
+    "floor_grille": {
+      "label": "DRAIN GRILLE",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_grille",
+          "r": 0,
+          "image": "floor_grille.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 2.5,
+            "width": 34,
+            "height": 7
+          }
+        }
+      }
+    },
+    "floor_hatch": {
+      "label": "FLOOR HATCH",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_hatch",
+          "r": 0,
+          "image": "floor_hatch.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": 0.9,
+            "width": 22,
+            "height": 22.1
+          }
+        }
+      }
+    },
+    "tool_chest": {
+      "label": "TOOL CHEST",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tool_chest",
+          "r": 0,
+          "image": "tool_chest.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -0.5,
+            "y": -4.9,
+            "width": 13,
+            "height": 16.9
+          }
+        }
+      }
+    },
+    "cable_reel": {
+      "label": "CABLE REEL",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cable_reel",
+          "r": 0,
+          "image": "cable_reel.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1,
+            "y": -4,
+            "width": 14,
+            "height": 28
+          }
+        }
+      }
+    },
+    "specimen_shelf": {
+      "label": "SPECIMEN SHELF",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "specimen_shelf",
+          "r": 0,
+          "image": "specimen_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.1,
+            "width": 24,
+            "height": 26.1
+          }
+        }
+      }
+    },
+    "parts_shelf": {
+      "label": "PARTS SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "parts_shelf",
+          "r": 0,
+          "image": "parts_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.2,
+            "width": 24,
+            "height": 28.2
+          }
+        }
+      }
+    },
+    "monitor_stand": {
+      "label": "MONITOR STAND",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "monitor_stand",
+          "r": 0,
+          "image": "monitor_stand.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0.5,
+            "y": -9.2,
+            "width": 11,
+            "height": 21.2
+          }
+        }
+      }
+    },
+    "control_pedestal": {
+      "label": "CONTROL PEDESTAL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "control_pedestal",
+          "r": 0,
+          "image": "control_pedestal.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.9,
+            "width": 12,
+            "height": 16.9
+          }
+        }
+      }
+    },
+    "gas_cylinders": {
+      "label": "GAS CYLINDERS",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "gas_cylinders",
+          "r": 0,
+          "image": "gas_cylinders.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.3,
+            "width": 12,
+            "height": 16.3
+          }
+        }
+      }
+    },
+    "microscope": {
+      "label": "MICROSCOPE",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "microscope",
+          "r": 0,
+          "image": "microscope.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2.5,
+            "y": 2.2143,
+            "width": 7,
+            "height": 9.7857
+          }
+        }
+      }
+    },
+    "vial_rack": {
+      "label": "VIAL RACK",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "vial_rack",
+          "r": 0,
+          "image": "vial_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 5.9286,
+            "width": 8,
+            "height": 6.0714
+          }
+        }
+      }
+    },
+    "desk_monitor": {
+      "label": "DESK MONITOR",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "desk_monitor",
+          "r": 0,
+          "image": "desk_monitor.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": 3.5714,
+            "width": 10,
+            "height": 8.4286
+          }
+        }
+      }
+    },
+    "coffee_counter": {
+      "label": "COFFEE COUNTER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "coffee_counter",
+          "r": 0,
+          "image": "coffee_counter.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.9,
+            "width": 36,
+            "height": 23.9
+          }
+        }
+      }
+    },
+    "serve_counter": {
+      "label": "SERVING COUNTER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "serve_counter",
+          "r": 0,
+          "image": "serve_counter.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 48,
+            "height": 29.7
+          }
+        }
+      }
+    },
+    "media_cabinet": {
+      "label": "RECORD CABINET",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "media_cabinet",
+          "r": 0,
+          "image": "media_cabinet.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.2,
+            "width": 36,
+            "height": 23.2
+          }
+        }
+      }
+    },
+    "aquarium_cabinet": {
+      "label": "AQUARIUM CABINET",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "aquarium_cabinet",
+          "r": 0,
+          "image": "aquarium_cabinet.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.3,
+            "width": 36,
+            "height": 30.3
+          }
+        }
+      }
+    },
+    "plant_bookcase": {
+      "label": "PLANT BOOKCASE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plant_bookcase",
+          "r": 0,
+          "image": "plant_bookcase.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -27.2,
+            "width": 24,
+            "height": 39.2
+          }
+        }
+      }
+    },
+    "locker_pair": {
+      "label": "LOCKER PAIR",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "locker_pair",
+          "r": 0,
+          "image": "locker_pair.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.9,
+            "width": 24,
+            "height": 36.9
+          }
+        }
+      }
+    },
+    "drawer_counter": {
+      "label": "DRAWER COUNTER",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drawer_counter",
+          "r": 0,
+          "image": "drawer_counter.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.3,
+            "width": 36,
+            "height": 22.3
+          }
+        }
+      }
+    },
+    "wall_sconce": {
+      "label": "WALL SCONCE",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "wall_sconce",
+          "r": 0,
+          "image": "wall_sconce.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 0.9,
+            "width": 8,
+            "height": 11.1
+          }
+        }
+      }
+    },
+    "research_desk": {
+      "label": "RESEARCH DESK",
+      "family": "lab",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "research_desk",
+          "r": 0,
+          "image": "research_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.9,
+            "width": 36,
+            "height": 28.9
+          }
+        }
+      }
+    },
+    "wall_console": {
+      "label": "WALL CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wall_console",
+          "r": 0,
+          "image": "wall_console.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.1,
+            "width": 24,
+            "height": 30.1
+          }
+        }
+      }
+    },
+    "parts_bench": {
+      "label": "PARTS BENCH",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "parts_bench",
+          "r": 0,
+          "image": "parts_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.6,
+            "width": 36,
+            "height": 26.6
+          }
+        }
+      }
+    },
+    "drafting_table": {
+      "label": "DRAFTING TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drafting_table",
+          "r": 0,
+          "image": "drafting_table.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.9,
+            "width": 36,
+            "height": 32.9
+          }
+        }
+      }
+    },
+    "floor_vent_sq": {
+      "label": "SQUARE VENT",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floor_vent_sq",
+          "r": 0,
+          "image": "floor_vent_sq.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0.5,
+            "y": 0.5917,
+            "width": 11,
+            "height": 10.9083
+          }
+        }
+      }
+    },
+    "deck_light": {
+      "label": "DECK LIGHT",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "deck_light",
+          "r": 0,
+          "image": "deck_light.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1.5,
+            "y": 3.8,
+            "width": 9,
+            "height": 4.2
+          }
+        }
+      }
+    },
+    "mess_table": {
+      "label": "MESS TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "mess_table",
+          "r": 0,
+          "image": "mess_table.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.1,
+            "width": 36,
+            "height": 28.1
+          }
+        }
+      }
+    },
+    "reading_chair": {
+      "label": "READING CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "reading_chair",
+          "r": 0,
+          "image": "reading_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2,
+            "y": -8.3,
+            "width": 16,
+            "height": 20.3
+          }
+        }
+      }
+    },
+    "record_shelf": {
+      "label": "RECORD SHELF",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "record_shelf",
+          "r": 0,
+          "image": "record_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.9,
+            "width": 24,
+            "height": 21.9
+          }
+        }
+      }
+    },
+    "bedside_drawer": {
+      "label": "BEDSIDE DRAWER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "bedside_drawer",
+          "r": 0,
+          "image": "bedside_drawer.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.2,
+            "width": 12,
+            "height": 19.2
+          }
+        }
+      }
+    },
+    "washstand": {
+      "label": "WASHSTAND",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "washstand",
+          "r": 0,
+          "image": "washstand.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.1,
+            "width": 36,
+            "height": 21.1
+          }
+        }
+      }
+    },
+    "slim_locker": {
+      "label": "SLIM LOCKER",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "slim_locker",
+          "r": 0,
+          "image": "slim_locker.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20,
+            "width": 12,
+            "height": 32
+          }
+        }
+      }
+    },
+    "study_desk": {
+      "label": "STUDY DESK",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "study_desk",
+          "r": 0,
+          "image": "study_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.3,
+            "width": 24,
+            "height": 24.3
+          }
+        }
+      }
+    },
+    "crew_cot": {
+      "label": "CREW BERTH",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "crew_cot",
+          "r": 0,
+          "image": "crew_cot.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.5,
+            "y": -7.6,
+            "width": 15,
+            "height": 31.6
+          }
+        }
+      }
+    },
+    "towel_cubby": {
+      "label": "TOWEL CUBBY",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "towel_cubby",
+          "r": 0,
+          "image": "towel_cubby.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.8,
+            "width": 24,
+            "height": 25.8
+          }
+        }
+      }
+    },
+    "water_cooler": {
+      "label": "WATER COOLER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "water_cooler",
+          "r": 0,
+          "image": "water_cooler.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14,
+            "width": 12,
+            "height": 26
+          }
+        }
+      }
+    },
+    "plate_tree": {
+      "label": "PLATE TREE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plate_tree",
+          "r": 0,
+          "image": "plate_tree.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.4,
+            "width": 12,
+            "height": 22.4
+          }
+        }
+      }
+    },
+    "gym_rack": {
+      "label": "GYM WALL RACK",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "gym_rack",
+          "r": 0,
+          "image": "gym_rack.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.5,
+            "width": 36,
+            "height": 21.5
+          }
+        }
+      }
+    },
+    "rest_bench": {
+      "label": "REST BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "rest_bench",
+          "r": 0,
+          "image": "rest_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.5,
+            "width": 24,
+            "height": 17.5
+          }
+        }
+      }
+    },
+    "fab_bench": {
+      "label": "FAB BENCH",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "fab_bench",
+          "r": 0,
+          "image": "fab_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13,
+            "width": 36,
+            "height": 25
+          }
+        }
+      }
+    },
+    "electronics_bench": {
+      "label": "ELECTRONICS BENCH",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "electronics_bench",
+          "r": 0,
+          "image": "electronics_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.3,
+            "width": 36,
+            "height": 31.3
+          }
+        }
+      }
+    },
+    "tool_cart": {
+      "label": "TOOL CART",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tool_cart",
+          "r": 0,
+          "image": "tool_cart.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.6,
+            "width": 12,
+            "height": 20.6
+          }
+        }
+      }
+    },
+    "pegboard": {
+      "label": "PEGBOARD",
+      "family": "storage",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "pegboard",
+          "r": 0,
+          "image": "pegboard.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.4,
+            "width": 24,
+            "height": 14.4
+          }
+        }
+      }
+    },
+    "wall_schematic": {
+      "label": "WALL SCHEMATIC",
+      "family": "screens",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "wall_schematic",
+          "r": 0,
+          "image": "wall_schematic.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.5,
+            "width": 24,
+            "height": 14.5
+          }
+        }
+      }
+    },
+    "wood_stove": {
+      "label": "WOOD STOVE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wood_stove",
+          "r": 0,
+          "image": "wood_stove.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -47,
+            "width": 24,
+            "height": 59
+          }
+        }
+      }
+    },
+    "reading_shelf": {
+      "label": "READING SHELF",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "reading_shelf",
+          "r": 0,
+          "image": "reading_shelf.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.1,
+            "width": 36,
+            "height": 13.1
+          }
+        }
+      }
+    },
+    "blanket_chest": {
+      "label": "BLANKET CHEST",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "blanket_chest",
+          "r": 0,
+          "image": "blanket_chest.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.8,
+            "width": 12,
+            "height": 14.8
+          }
+        }
+      }
+    },
+    "book_cubby": {
+      "label": "BOOK CUBBY",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "book_cubby",
+          "r": 0,
+          "image": "book_cubby.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 20
+          }
+        }
+      }
+    },
+    "wingback_chair": {
+      "label": "WINGBACK CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wingback_chair",
+          "r": 0,
+          "image": "wingback_chair.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": -5.2,
+            "width": 22,
+            "height": 29.2
+          }
+        }
+      }
+    },
+    "wingback_chair_rust": {
+      "label": "WINGBACK CHAIR RUST",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wingback_chair_rust",
+          "r": 0,
+          "image": "wingback_chair_rust.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 1,
+            "y": -5.3,
+            "width": 22,
+            "height": 29.3
+          }
+        }
+      }
+    },
+    "tea_table": {
+      "label": "TEA TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tea_table",
+          "r": 0,
+          "image": "tea_table.png",
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 2,
+            "y": -6.7,
+            "width": 44,
+            "height": 30.7
+          }
+        }
+      }
+    },
+    "floral_rug": {
+      "label": "FLORAL RUG",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "floral_rug",
+          "r": 0,
+          "image": "floral_rug.png",
+          "footprint": {
+            "w": 8,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.8,
+            "width": 96,
+            "height": 62.8
+          }
+        }
+      }
+    },
+    "writing_bureau": {
+      "label": "WRITING BUREAU",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "writing_bureau",
+          "r": 0,
+          "image": "writing_bureau.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -25.2,
+            "width": 24,
+            "height": 37.2
+          }
+        }
+      }
+    },
+    "card_catalogue": {
+      "label": "CARD CATALOGUE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_catalogue",
+          "r": 0,
+          "image": "card_catalogue.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.3,
+            "width": 36,
+            "height": 24.3
+          }
+        }
+      }
+    },
+    "archive_shelf": {
+      "label": "ARCHIVE SHELF",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "archive_shelf",
+          "r": 0,
+          "image": "archive_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.8,
+            "width": 12,
+            "height": 32.8
+          }
+        }
+      }
+    },
+    "library_ladder": {
+      "label": "LIBRARY LADDER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "library_ladder",
+          "r": 0,
+          "image": "library_ladder.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.7,
+            "width": 12,
+            "height": 25.7
+          }
+        }
+      }
+    },
+    "oak_bookcase": {
+      "label": "OAK BOOKCASE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "oak_bookcase",
+          "r": 0,
+          "image": "oak_bookcase.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -59.3,
+            "width": 12,
+            "height": 83.3
+          }
+        }
+      }
+    },
+    "study_table": {
+      "label": "STUDY TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "study_table",
+          "r": 0,
+          "image": "study_table.png",
+          "footprint": {
+            "w": 8,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15,
+            "width": 96,
+            "height": 39
+          }
+        }
+      }
+    },
+    "spindle_chair": {
+      "label": "SPINDLE CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "spindle_chair",
+          "r": 0,
+          "image": "spindle_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5,
+            "width": 12,
+            "height": 17
+          }
+        }
+      }
+    },
+    "green_rug": {
+      "label": "GREEN RUG",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "green_rug",
+          "r": 0,
+          "image": "green_rug.png",
+          "footprint": {
+            "w": 10,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": 5,
+            "width": 120,
+            "height": 55
+          }
+        }
+      }
+    },
+    "cue_rack": {
+      "label": "CUE RACK",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cue_rack",
+          "r": 0,
+          "image": "cue_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28,
+            "width": 12,
+            "height": 40
+          }
+        }
+      }
+    },
+    "drinks_counter": {
+      "label": "DRINKS COUNTER",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drinks_counter",
+          "r": 0,
+          "image": "drinks_counter.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.3,
+            "width": 24,
+            "height": 23.3
+          }
+        }
+      }
+    },
+    "bar_stool": {
+      "label": "BAR STOOL",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "bar_stool",
+          "r": 0,
+          "image": "bar_stool.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 1,
+            "y": -6.2,
+            "width": 10,
+            "height": 18.2
+          }
+        }
+      }
+    },
+    "billiard_table": {
+      "label": "BILLIARD TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "billiard_table",
+          "r": 0,
+          "image": "billiard_table.png",
+          "footprint": {
+            "w": 7,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.4,
+            "width": 84,
+            "height": 48.4
+          }
+        }
+      }
+    },
+    "card_table": {
+      "label": "CARD TABLE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_table",
+          "r": 0,
+          "image": "card_table.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19,
+            "width": 24,
+            "height": 31
+          }
+        }
+      }
+    },
+    "card_chair": {
+      "label": "CARD CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_chair",
+          "r": 0,
+          "image": "card_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8,
+            "width": 12,
+            "height": 20
+          }
+        }
+      }
+    },
+    "scoreboard": {
+      "label": "SCOREBOARD",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "scoreboard",
+          "r": 0,
+          "image": "scoreboard.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 4.3,
+            "width": 12,
+            "height": 7.7
+          }
+        }
+      }
+    },
+    "herb_rack": {
+      "label": "HERB RACK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "herb_rack",
+          "r": 0,
+          "image": "herb_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21.2,
+            "width": 24,
+            "height": 33.2
+          }
+        }
+      }
+    },
+    "lettuce_trough": {
+      "label": "LETTUCE TROUGH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "lettuce_trough",
+          "r": 0,
+          "image": "lettuce_trough.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.5,
+            "width": 48,
+            "height": 13.5
+          }
+        }
+      }
+    },
+    "pump_cabinet": {
+      "label": "PUMP CABINET",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pump_cabinet",
+          "r": 0,
+          "image": "pump_cabinet.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24.1,
+            "width": 48,
+            "height": 36.1
+          }
+        }
+      }
+    },
+    "grow_bed": {
+      "label": "GROW BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grow_bed",
+          "r": 0,
+          "image": "grow_bed.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.5,
+            "width": 24,
+            "height": 40.5
+          }
+        }
+      }
+    },
+    "brassica_bed": {
+      "label": "BRASSICA BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "brassica_bed",
+          "r": 0,
+          "image": "brassica_bed.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.8,
+            "width": 24,
+            "height": 36.8
+          }
+        }
+      }
+    },
+    "citrus_planter": {
+      "label": "CITRUS PLANTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "citrus_planter",
+          "r": 0,
+          "image": "citrus_planter.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -26.1,
+            "width": 36,
+            "height": 50.1
+          }
+        }
+      }
+    },
+    "garden_bench": {
+      "label": "GARDEN BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "garden_bench",
+          "r": 0,
+          "image": "garden_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 1.7,
+            "width": 24,
+            "height": 10.3
+          }
+        }
+      }
+    },
+    "potting_bench": {
+      "label": "POTTING BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "potting_bench",
+          "r": 0,
+          "image": "potting_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 36,
+            "height": 32.7
+          }
+        }
+      }
+    },
+    "watering_can": {
+      "label": "WATERING CAN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "watering_can",
+          "r": 0,
+          "image": "watering_can.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": 5,
+            "width": 8,
+            "height": 7
+          }
+        }
+      }
+    },
+    "filing_tower": {
+      "label": "FILING TOWER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "filing_tower",
+          "r": 0,
+          "image": "filing_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.6,
+            "width": 12,
+            "height": 26.6
+          }
+        }
+      }
+    },
+    "flat_file": {
+      "label": "FLAT FILE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "flat_file",
+          "r": 0,
+          "image": "flat_file.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.3,
+            "width": 48,
+            "height": 14.3
+          }
+        }
+      }
+    },
+    "filing_low": {
+      "label": "FILING LOW",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "filing_low",
+          "r": 0,
+          "image": "filing_low.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.3,
+            "width": 36,
+            "height": 13.3
+          }
+        }
+      }
+    },
+    "schedule_board": {
+      "label": "SCHEDULE BOARD",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "schedule_board",
+          "r": 0,
+          "image": "schedule_board.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 36,
+            "height": 22
+          }
+        }
+      }
+    },
+    "binder_shelf": {
+      "label": "BINDER SHELF",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "binder_shelf",
+          "r": 0,
+          "image": "binder_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.1,
+            "width": 12,
+            "height": 26.1
+          }
+        }
+      }
+    },
+    "supply_cupboard": {
+      "label": "SUPPLY CUPBOARD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "supply_cupboard",
+          "r": 0,
+          "image": "supply_cupboard.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.5,
+            "width": 12,
+            "height": 24.5
+          }
+        }
+      }
+    },
+    "crew_desk": {
+      "label": "CREW DESK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "crew_desk",
+          "r": 0,
+          "image": "crew_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.5,
+            "width": 36,
+            "height": 25.5
+          }
+        }
+      }
+    },
+    "swivel_chair": {
+      "label": "SWIVEL CHAIR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "swivel_chair",
+          "r": 0,
+          "image": "swivel_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.1,
+            "width": 12,
+            "height": 17.1
+          }
+        }
+      }
+    },
+    "coffee_credenza": {
+      "label": "COFFEE CREDENZA",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "coffee_credenza",
+          "r": 0,
+          "image": "coffee_credenza.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.1,
+            "width": 48,
+            "height": 32.1
+          }
+        }
+      }
+    },
+    "walnut_credenza": {
+      "label": "WALNUT CREDENZA",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "walnut_credenza",
+          "r": 0,
+          "image": "walnut_credenza.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.1,
+            "width": 36,
+            "height": 13.1
+          }
+        }
+      }
+    },
+    "display_cabinet": {
+      "label": "DISPLAY CABINET",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "display_cabinet",
+          "r": 0,
+          "image": "display_cabinet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22,
+            "width": 12,
+            "height": 34
+          }
+        }
+      }
+    },
+    "briefing_screen": {
+      "label": "BRIEFING SCREEN",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "briefing_screen",
+          "r": 0,
+          "image": "briefing_screen.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.5,
+            "width": 72,
+            "height": 32.5
+          }
+        }
+      }
+    },
+    "av_credenza": {
+      "label": "AV CREDENZA",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "av_credenza",
+          "r": 0,
+          "image": "av_credenza.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -0.6,
+            "width": 72,
+            "height": 12.6
+          }
+        }
+      }
+    },
+    "boardroom_table": {
+      "label": "BOARDROOM TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "boardroom_table",
+          "r": 0,
+          "image": "boardroom_table.png",
+          "footprint": {
+            "w": 3,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.3,
+            "width": 36,
+            "height": 62.3
+          }
+        }
+      }
+    },
+    "conference_chair": {
+      "label": "CONFERENCE CHAIR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "conference_chair",
+          "r": 0,
+          "image": "conference_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.8,
+            "width": 12,
+            "height": 21.8
+          }
+        }
+      }
+    },
+    "lectern": {
+      "label": "LECTERN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "lectern",
+          "r": 0,
+          "image": "lectern.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2,
+            "y": -22.8,
+            "width": 20,
+            "height": 34.8
+          }
+        }
+      }
+    },
+    "patch_panel": {
+      "label": "PATCH PANEL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "patch_panel",
+          "r": 0,
+          "image": "patch_panel.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.9,
+            "width": 12,
+            "height": 24.9
+          }
+        }
+      }
+    },
+    "receiver_cabinet": {
+      "label": "RECEIVER CABINET",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "receiver_cabinet",
+          "r": 0,
+          "image": "receiver_cabinet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.7,
+            "width": 12,
+            "height": 35.7
+          }
+        }
+      }
+    },
+    "tape_logger": {
+      "label": "TAPE LOGGER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tape_logger",
+          "r": 0,
+          "image": "tape_logger.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.8,
+            "width": 48,
+            "height": 13.8
+          }
+        }
+      }
+    },
+    "tube_amp": {
+      "label": "TUBE AMP",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tube_amp",
+          "r": 0,
+          "image": "tube_amp.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21.6,
+            "width": 12,
+            "height": 33.6
+          }
+        }
+      }
+    },
+    "transmitter_console": {
+      "label": "TRANSMITTER CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "transmitter_console",
+          "r": 0,
+          "image": "transmitter_console.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.1,
+            "width": 36,
+            "height": 23.1
+          }
+        }
+      }
+    },
+    "wave_scope": {
+      "label": "WAVE SCOPE",
+      "family": "screens",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "wave_scope",
+          "r": 0,
+          "image": "wave_scope.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.4,
+            "width": 36,
+            "height": 11.6
+          }
+        }
+      }
+    },
+    "plotting_table": {
+      "label": "PLOTTING TABLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plotting_table",
+          "r": 0,
+          "image": "plotting_table.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.38,
+            "width": 36,
+            "height": 16.38
+          }
+        }
+      }
+    },
+    "handset_pedestal": {
+      "label": "HANDSET PEDESTAL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "handset_pedestal",
+          "r": 0,
+          "image": "handset_pedestal.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.4,
+            "width": 12,
+            "height": 25.4
+          }
+        }
+      }
+    },
+    "df_desk": {
+      "label": "DF DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "df_desk",
+          "r": 0,
+          "image": "df_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -10.62,
+            "width": 28.8,
+            "height": 22.62
+          }
+        }
+      }
+    },
+    "parts_cabinet": {
+      "label": "PARTS CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "parts_cabinet",
+          "r": 0,
+          "image": "parts_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.5,
+            "width": 24,
+            "height": 22.5
+          }
+        }
+      }
+    },
+    "case_rack": {
+      "label": "CASE RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "case_rack",
+          "r": 0,
+          "image": "case_rack.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -27.3,
+            "width": 36,
+            "height": 39.3
+          }
+        }
+      }
+    },
+    "pick_shelf": {
+      "label": "PICK SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pick_shelf",
+          "r": 0,
+          "image": "pick_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.7,
+            "width": 12,
+            "height": 37.7
+          }
+        }
+      }
+    },
+    "packing_bench": {
+      "label": "PACKING BENCH",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "packing_bench",
+          "r": 0,
+          "image": "packing_bench.png",
+          "footprint": {
+            "w": 6,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.2,
+            "width": 72,
+            "height": 43.2
+          }
+        }
+      }
+    },
+    "pallet_jack": {
+      "label": "PALLET JACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pallet_jack",
+          "r": 0,
+          "image": "pallet_jack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.6,
+            "width": 24,
+            "height": 32.6
+          }
+        }
+      }
+    },
+    "freight_pallet": {
+      "label": "FREIGHT PALLET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "freight_pallet",
+          "r": 0,
+          "image": "freight_pallet.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.7,
+            "width": 24,
+            "height": 27.7
+          }
+        }
+      }
+    },
+    "dispatch_counter": {
+      "label": "DISPATCH COUNTER",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dispatch_counter",
+          "r": 0,
+          "image": "dispatch_counter.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 48,
+            "height": 32.7
+          }
+        }
+      }
+    },
+    "conference_chair_west": {
+      "label": "CONFERENCE CHAIR W",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "conference_chair_west",
+          "r": 0,
+          "image": "conference_chair_west.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.8,
+            "width": 12,
+            "height": 21.8
+          }
+        }
+      }
+    },
+    "arcade_rocket": {
+      "label": "ROCKET ARCADE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "arcade_rocket",
+          "r": 0,
+          "image": "arcade_rocket.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.9,
+            "width": 12,
+            "height": 25.9
+          }
+        }
+      }
+    },
+    "arcade_racer": {
+      "label": "RACING ARCADE",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "arcade_racer",
+          "r": 0,
+          "image": "arcade_racer.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17,
+            "width": 12,
+            "height": 29
+          }
+        }
+      }
+    },
+    "pinball_planet": {
+      "label": "PLANET PINBALL",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pinball_planet",
+          "r": 0,
+          "image": "pinball_planet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.3,
+            "width": 12,
+            "height": 22.3
+          }
+        }
+      }
+    },
+    "grand_jukebox": {
+      "label": "GRAND JUKEBOX",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grand_jukebox",
+          "r": 0,
+          "image": "grand_jukebox.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1,
+            "y": -9.8,
+            "width": 14,
+            "height": 21.8
+          }
+        }
+      }
+    },
+    "billiard_rug": {
+      "label": "BILLIARD RUG",
+      "family": "lounge",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "billiard_rug",
+          "r": 0,
+          "image": "billiard_rug.png",
+          "footprint": {
+            "w": 9,
+            "h": 5
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2,
+            "width": 108,
+            "height": 62
+          }
+        }
+      }
+    },
+    "boardroom_rug": {
+      "label": "BOARDROOM RUG",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "boardroom_rug",
+          "r": 0,
+          "image": "boardroom_rug.png",
+          "footprint": {
+            "w": 7,
+            "h": 7
+          },
+          "bounds": {
+            "x": 0,
+            "y": 14.1,
+            "width": 84,
+            "height": 69.9
+          }
+        }
+      }
+    },
+    "brass_floorlamp": {
+      "label": "BRASS FLOOR LAMP",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "brass_floorlamp",
+          "r": 0,
+          "image": "brass_floorlamp.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3,
+            "y": -13,
+            "width": 14,
+            "height": 25
+          }
+        }
+      }
+    },
+    "garden_bench_w": {
+      "label": "GARDEN BENCH (WEST)",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "garden_bench_w",
+          "r": 0,
+          "image": "garden_bench_w.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.4,
+            "width": 12,
+            "height": 38.4
+          }
+        }
+      }
+    },
+    "garden_bench_e": {
+      "label": "GARDEN BENCH (EAST)",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "garden_bench_e",
+          "r": 0,
+          "image": "garden_bench_e.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.4,
+            "width": 12,
+            "height": 38.4
+          }
+        }
+      }
+    },
+    "monitor_bank": {
+      "label": "MONITOR BANK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "monitor_bank",
+          "r": 0,
+          "image": "monitor_bank.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.1,
+            "width": 24,
+            "height": 18.1
+          }
+        }
+      }
+    },
+    "weld_bench": {
+      "label": "WELD BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "weld_bench",
+          "r": 0,
+          "image": "weld_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.1,
+            "width": 36,
+            "height": 26.1
+          }
+        }
+      }
+    },
+    "equipment_case": {
+      "label": "EQUIPMENT CASE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "equipment_case",
+          "r": 0,
+          "image": "equipment_case.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.5,
+            "width": 24,
+            "height": 17.5
+          }
+        }
+      }
+    },
+    "crystal_cabinet": {
+      "label": "CRYSTAL CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "crystal_cabinet",
+          "r": 0,
+          "image": "crystal_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -30.4,
+            "width": 24,
+            "height": 42.4
+          }
+        }
+      }
+    },
+    "mineral_bench": {
+      "label": "MINERAL BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "mineral_bench",
+          "r": 0,
+          "image": "mineral_bench.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.4,
+            "width": 48,
+            "height": 23.4
+          }
+        }
+      }
+    },
+    "assay_console": {
+      "label": "ASSAY CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "assay_console",
+          "r": 0,
+          "image": "assay_console.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.4,
+            "width": 48,
+            "height": 21.4
+          }
+        }
+      }
+    },
+    "waveform_panel": {
+      "label": "WAVEFORM PANEL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "waveform_panel",
+          "r": 0,
+          "image": "waveform_panel.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.1,
+            "width": 36,
+            "height": 13.1
+          }
+        }
+      }
+    },
+    "wetprep_bench": {
+      "label": "WETPREP BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "wetprep_bench",
+          "r": 0,
+          "image": "wetprep_bench.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.2,
+            "width": 48,
+            "height": 21.2
+          }
+        }
+      }
+    },
+    "sample_fridge": {
+      "label": "SAMPLE FRIDGE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "sample_fridge",
+          "r": 0,
+          "image": "sample_fridge.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -33.9,
+            "width": 24,
+            "height": 45.9
+          }
+        }
+      }
+    },
+    "grow_rack_cart": {
+      "label": "GROW RACK CART",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "grow_rack_cart",
+          "r": 0,
+          "image": "grow_rack_cart.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 24,
+            "height": 44.7
+          }
+        }
+      }
+    },
+    "belljar_cart": {
+      "label": "BELLJAR CART",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "belljar_cart",
+          "r": 0,
+          "image": "belljar_cart.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -24,
+            "width": 24,
+            "height": 36
+          }
+        }
+      }
+    },
+    "starmap_table": {
+      "label": "STARMAP TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "starmap_table",
+          "r": 0,
+          "image": "starmap_table.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.66,
+            "width": 36,
+            "height": 23.34
+          }
+        }
+      }
+    },
+    "microscope_desk": {
+      "label": "MICROSCOPE DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "microscope_desk",
+          "r": 0,
+          "image": "microscope_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.66,
+            "width": 36,
+            "height": 24.66
+          }
+        }
+      }
+    },
+    "pharmacy_cabinet": {
+      "label": "PHARMACY CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pharmacy_cabinet",
+          "r": 0,
+          "image": "pharmacy_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.9,
+            "width": 24,
+            "height": 34.9
+          }
+        }
+      }
+    },
+    "dressing_counter": {
+      "label": "DRESSING COUNTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dressing_counter",
+          "r": 0,
+          "image": "dressing_counter.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12,
+            "width": 48,
+            "height": 24
+          }
+        }
+      }
+    },
+    "vitals_tower": {
+      "label": "VITALS TOWER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "vitals_tower",
+          "r": 0,
+          "image": "vitals_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.2,
+            "width": 12,
+            "height": 35.2
+          }
+        }
+      }
+    },
+    "sterilizer_cabinet": {
+      "label": "STERILIZER CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "sterilizer_cabinet",
+          "r": 0,
+          "image": "sterilizer_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.9,
+            "width": 24,
+            "height": 24.9
+          }
+        }
+      }
+    },
+    "surgical_light": {
+      "label": "SURGICAL LIGHT",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "surgical_light",
+          "r": 0,
+          "image": "surgical_light.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.8,
+            "width": 24,
+            "height": 13.8
+          }
+        }
+      }
+    },
+    "blood_analyzer": {
+      "label": "BLOOD ANALYZER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "blood_analyzer",
+          "r": 0,
+          "image": "blood_analyzer.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.8,
+            "width": 12,
+            "height": 29.8
+          }
+        }
+      }
+    },
+    "oxygen_stand": {
+      "label": "OXYGEN STAND",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "oxygen_stand",
+          "r": 0,
+          "image": "oxygen_stand.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.9,
+            "width": 12,
+            "height": 32.9
+          }
+        }
+      }
+    },
+    "tray_counter": {
+      "label": "TRAY COUNTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tray_counter",
+          "r": 0,
+          "image": "tray_counter.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.8,
+            "width": 48,
+            "height": 22.8
+          }
+        }
+      }
+    },
+    "linen_cabinet": {
+      "label": "LINEN CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "linen_cabinet",
+          "r": 0,
+          "image": "linen_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.9,
+            "width": 24,
+            "height": 35.9
+          }
+        }
+      }
+    },
+    "ward_bed": {
+      "label": "WARD BED",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "ward_bed",
+          "r": 0,
+          "image": "ward_bed.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": -1.2,
+            "y": -2.52,
+            "width": 14.4,
+            "height": 26.52
+          }
+        }
+      }
+    },
+    "vitals_cart": {
+      "label": "VITALS CART",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "vitals_cart",
+          "r": 0,
+          "image": "vitals_cart.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2.4,
+            "y": -6,
+            "width": 7.2,
+            "height": 18
+          }
+        }
+      }
+    },
+    "iv_stand": {
+      "label": "IV STAND",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "iv_stand",
+          "r": 0,
+          "image": "iv_stand.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 2.4,
+            "y": -13.62,
+            "width": 7.2,
+            "height": 25.62
+          }
+        }
+      }
+    },
+    "diag_scanner": {
+      "label": "DIAG SCANNER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "diag_scanner",
+          "r": 0,
+          "image": "diag_scanner.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -9.84,
+            "width": 28.8,
+            "height": 33.84
+          }
+        }
+      }
+    },
+    "nurse_desk": {
+      "label": "NURSE DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "nurse_desk",
+          "r": 0,
+          "image": "nurse_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.16,
+            "width": 36,
+            "height": 23.16
+          }
+        }
+      }
+    },
+    "cross_roundel": {
+      "label": "CROSS ROUNDEL",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "cross_roundel",
+          "r": 0,
+          "image": "cross_roundel.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 12
+          }
+        }
+      }
+    },
+    "pressure_tower": {
+      "label": "PRESSURE TOWER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pressure_tower",
+          "r": 0,
+          "image": "pressure_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.4,
+            "width": 12,
+            "height": 27.4
+          }
+        }
+      }
+    },
+    "regulator_console": {
+      "label": "REGULATOR CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "regulator_console",
+          "r": 0,
+          "image": "regulator_console.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.9,
+            "width": 24,
+            "height": 32.9
+          }
+        }
+      }
+    },
+    "engine_display": {
+      "label": "ENGINE DISPLAY",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "engine_display",
+          "r": 0,
+          "image": "engine_display.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -1.2,
+            "width": 36,
+            "height": 13.2
+          }
+        }
+      }
+    },
+    "turbine_housing": {
+      "label": "TURBINE HOUSING",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "turbine_housing",
+          "r": 0,
+          "image": "turbine_housing.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -33,
+            "width": 24,
+            "height": 45
+          }
+        }
+      }
+    },
+    "gauge_strip": {
+      "label": "GAUGE STRIP",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "gauge_strip",
+          "r": 0,
+          "image": "gauge_strip.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -43.3,
+            "width": 12,
+            "height": 55.3
+          }
+        }
+      }
+    },
+    "cooling_manifold": {
+      "label": "COOLING MANIFOLD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cooling_manifold",
+          "r": 0,
+          "image": "cooling_manifold.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -29.7,
+            "width": 36,
+            "height": 41.7
+          }
+        }
+      }
+    },
+    "waveform_analyzer": {
+      "label": "WAVEFORM ANALYZER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "waveform_analyzer",
+          "r": 0,
+          "image": "waveform_analyzer.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.9,
+            "width": 12,
+            "height": 27.9
+          }
+        }
+      }
+    },
+    "power_cabinet": {
+      "label": "POWER CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "power_cabinet",
+          "r": 0,
+          "image": "power_cabinet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.3,
+            "width": 12,
+            "height": 29.3
+          }
+        }
+      }
+    },
+    "spares_shelf": {
+      "label": "SPARES SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "spares_shelf",
+          "r": 0,
+          "image": "spares_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.3,
+            "width": 24,
+            "height": 34.3
+          }
+        }
+      }
+    },
+    "pump_bench": {
+      "label": "PUMP BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pump_bench",
+          "r": 0,
+          "image": "pump_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 24,
+            "height": 29.7
+          }
+        }
+      }
+    },
+    "spanner_rack": {
+      "label": "SPANNER RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "spanner_rack",
+          "r": 0,
+          "image": "spanner_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.9,
+            "width": 24,
+            "height": 15.9
+          }
+        }
+      }
+    },
+    "valve_bench": {
+      "label": "VALVE BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "valve_bench",
+          "r": 0,
+          "image": "valve_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16,
+            "width": 24,
+            "height": 28
+          }
+        }
+      }
+    },
+    "valve_board": {
+      "label": "VALVE BOARD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "valve_board",
+          "r": 0,
+          "image": "valve_board.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.7,
+            "width": 24,
+            "height": 16.7
+          }
+        }
+      }
+    },
+    "schematic_table": {
+      "label": "SCHEMATIC TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "schematic_table",
+          "r": 0,
+          "image": "schematic_table.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1.2,
+            "y": -13.14,
+            "width": 50.4,
+            "height": 25.14
+          }
+        }
+      }
+    },
+    "crt_testbench": {
+      "label": "CRT TESTBENCH",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "crt_testbench",
+          "r": 0,
+          "image": "crt_testbench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -4.68,
+            "width": 28.8,
+            "height": 16.68
+          }
+        }
+      }
+    },
+    "tool_locker_pair": {
+      "label": "TOOL LOCKER PAIR",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tool_locker_pair",
+          "r": 0,
+          "image": "tool_locker_pair.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -26.7,
+            "width": 24,
+            "height": 38.7
+          }
+        }
+      }
+    },
+    "bit_chest": {
+      "label": "BIT CHEST",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "bit_chest",
+          "r": 0,
+          "image": "bit_chest.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.6,
+            "width": 12,
+            "height": 31.6
+          }
+        }
+      }
+    },
+    "hydraulic_press": {
+      "label": "HYDRAULIC PRESS",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "hydraulic_press",
+          "r": 0,
+          "image": "hydraulic_press.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -49.2,
+            "width": 36,
+            "height": 61.2
+          }
+        }
+      }
+    },
+    "die_rack": {
+      "label": "DIE RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "die_rack",
+          "r": 0,
+          "image": "die_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -34.1,
+            "width": 24,
+            "height": 46.1
+          }
+        }
+      }
+    },
+    "cnc_mill": {
+      "label": "CNC MILL",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cnc_mill",
+          "r": 0,
+          "image": "cnc_mill.png",
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.9,
+            "width": 48,
+            "height": 44.9
+          }
+        }
+      }
+    },
+    "tool_carousel": {
+      "label": "TOOL CAROUSEL",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tool_carousel",
+          "r": 0,
+          "image": "tool_carousel.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.1,
+            "width": 12,
+            "height": 30.1
+          }
+        }
+      }
+    },
+    "socket_board": {
+      "label": "SOCKET BOARD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "socket_board",
+          "r": 0,
+          "image": "socket_board.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 3,
+            "width": 24,
+            "height": 9
+          }
+        }
+      }
+    },
+    "cylinder_stand": {
+      "label": "CYLINDER STAND",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cylinder_stand",
+          "r": 0,
+          "image": "cylinder_stand.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.8,
+            "width": 12,
+            "height": 19.8
+          }
+        }
+      }
+    },
+    "stock_rack": {
+      "label": "STOCK RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "stock_rack",
+          "r": 0,
+          "image": "stock_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.7,
+            "width": 12,
+            "height": 23.3
+          }
+        }
+      }
+    },
+    "sheet_rack": {
+      "label": "SHEET RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "sheet_rack",
+          "r": 0,
+          "image": "sheet_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.6,
+            "width": 12,
+            "height": 23.4
+          }
+        }
+      }
+    },
+    "weld_robot": {
+      "label": "WELD ROBOT",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "weld_robot",
+          "r": 0,
+          "image": "weld_robot.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 1.9,
+            "width": 24,
+            "height": 22.1
+          }
+        }
+      }
+    },
+    "jig_table": {
+      "label": "JIG TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "jig_table",
+          "r": 0,
+          "image": "jig_table.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -8.82,
+            "width": 28.8,
+            "height": 20.82
+          }
+        }
+      }
+    },
+    "operator_terminal": {
+      "label": "OPERATOR TERMINAL",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "operator_terminal",
+          "r": 0,
+          "image": "operator_terminal.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10.6,
+            "width": 12,
+            "height": 22.6
+          }
+        }
+      }
+    },
+    "inspect_bench": {
+      "label": "INSPECT BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "inspect_bench",
+          "r": 0,
+          "image": "inspect_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -3.36,
+            "width": 28.8,
+            "height": 15.36
+          }
+        }
+      }
+    },
+    "finish_bench": {
+      "label": "FINISH BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "finish_bench",
+          "r": 0,
+          "image": "finish_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -2.4,
+            "width": 28.8,
+            "height": 14.4
+          }
+        }
+      }
+    },
+    "cooling_tower": {
+      "label": "COOLING TOWER",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "cooling_tower",
+          "r": 0,
+          "image": "cooling_tower.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.8,
+            "width": 12,
+            "height": 31.8
+          }
+        }
+      }
+    },
+    "service_bench": {
+      "label": "SERVICE BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "service_bench",
+          "r": 0,
+          "image": "service_bench.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.2,
+            "width": 24,
+            "height": 14.2
+          }
+        }
+      }
+    },
+    "patch_rack": {
+      "label": "PATCH RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "patch_rack",
+          "r": 0,
+          "image": "patch_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21.4,
+            "width": 12,
+            "height": 33.4
+          }
+        }
+      }
+    },
+    "coolant_manifold": {
+      "label": "COOLANT MANIFOLD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "coolant_manifold",
+          "r": 0,
+          "image": "coolant_manifold.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -18.9,
+            "width": 36,
+            "height": 30.9
+          }
+        }
+      }
+    },
+    "server_cab_w": {
+      "label": "SERVER CAB W",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "server_cab_w",
+          "r": 0,
+          "image": "server_cab_w.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28,
+            "width": 12,
+            "height": 40
+          }
+        }
+      }
+    },
+    "server_cab_e": {
+      "label": "SERVER CAB E",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "server_cab_e",
+          "r": 0,
+          "image": "server_cab_e.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28.1,
+            "width": 12,
+            "height": 40.1
+          }
+        }
+      }
+    },
+    "data_core": {
+      "label": "DATA CORE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "data_core",
+          "r": 0,
+          "image": "data_core.png",
+          "footprint": {
+            "w": 4,
+            "h": 2
+          },
+          "bounds": {
+            "x": 6,
+            "y": -42.2,
+            "width": 36,
+            "height": 66.2
+          }
+        }
+      }
+    },
+    "telemetry_console_w": {
+      "label": "TELEMETRY CONSOLE W",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "telemetry_console_w",
+          "r": 0,
+          "image": "telemetry_console_w.png",
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.7,
+            "width": 24,
+            "height": 40.7
+          }
+        }
+      }
+    },
+    "telemetry_console_e": {
+      "label": "TELEMETRY CONSOLE E",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "telemetry_console_e",
+          "r": 0,
+          "image": "telemetry_console_e.png",
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.8,
+            "width": 24,
+            "height": 40.8
+          }
+        }
+      }
+    },
+    "admin_desk": {
+      "label": "ADMIN DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "admin_desk",
+          "r": 0,
+          "image": "admin_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -9.78,
+            "width": 28.8,
+            "height": 21.78
+          }
+        }
+      }
+    },
+    "cable_tray": {
+      "label": "CABLE TRAY",
+      "family": "decor",
+      "flat": true,
+      "views": {
+        "s": {
+          "key": "cable_tray",
+          "r": 0,
+          "image": "cable_tray.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 5.1,
+            "width": 48,
+            "height": 6.9
+          }
+        }
+      }
+    },
+    "reagent_cabinet": {
+      "label": "REAGENT CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "reagent_cabinet",
+          "r": 0,
+          "image": "reagent_cabinet.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -18.2,
+            "width": 12,
+            "height": 30.2
+          }
+        }
+      }
+    },
+    "mortar_bench": {
+      "label": "MORTAR BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "mortar_bench",
+          "r": 0,
+          "image": "mortar_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.7,
+            "width": 36,
+            "height": 14.7
+          }
+        }
+      }
+    },
+    "fume_hood": {
+      "label": "FUME HOOD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "fume_hood",
+          "r": 0,
+          "image": "fume_hood.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28.6,
+            "width": 24,
+            "height": 40.6
+          }
+        }
+      }
+    },
+    "extraction_console": {
+      "label": "EXTRACTION CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "extraction_console",
+          "r": 0,
+          "image": "extraction_console.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -31.1,
+            "width": 36,
+            "height": 43.1
+          }
+        }
+      }
+    },
+    "glassware_bench": {
+      "label": "GLASSWARE BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "glassware_bench",
+          "r": 0,
+          "image": "glassware_bench.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.1,
+            "width": 36,
+            "height": 15.1
+          }
+        }
+      }
+    },
+    "solvent_cabinets": {
+      "label": "SOLVENT CABINETS",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "solvent_cabinets",
+          "r": 0,
+          "image": "solvent_cabinets.png",
+          "footprint": {
+            "w": 1,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16,
+            "width": 12,
+            "height": 52
+          }
+        }
+      }
+    },
+    "reagent_cart": {
+      "label": "REAGENT CART",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "reagent_cart",
+          "r": 0,
+          "image": "reagent_cart.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9,
+            "width": 12,
+            "height": 21
+          }
+        }
+      }
+    },
+    "eyewash": {
+      "label": "EYEWASH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "eyewash",
+          "r": 0,
+          "image": "eyewash.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.5,
+            "width": 12,
+            "height": 29.5
+          }
+        }
+      }
+    },
+    "chem_fridge": {
+      "label": "CHEM FRIDGE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "chem_fridge",
+          "r": 0,
+          "image": "chem_fridge.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.2,
+            "width": 12,
+            "height": 40.2
+          }
+        }
+      }
+    },
+    "chem_island": {
+      "label": "CHEM ISLAND",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "chem_island",
+          "r": 0,
+          "image": "chem_island.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -14.82,
+            "width": 72,
+            "height": 26.82
+          }
+        }
+      }
+    },
+    "analyst_desk": {
+      "label": "ANALYST DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "analyst_desk",
+          "r": 0,
+          "image": "analyst_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.06,
+            "width": 36,
+            "height": 24.06
+          }
+        }
+      }
+    },
+    "plan_pigeonhole": {
+      "label": "PLAN PIGEONHOLE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plan_pigeonhole",
+          "r": 0,
+          "image": "plan_pigeonhole.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -30.7,
+            "width": 12,
+            "height": 42.7
+          }
+        }
+      }
+    },
+    "drafting_bay": {
+      "label": "DRAFTING BAY",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drafting_bay",
+          "r": 0,
+          "image": "drafting_bay.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -23.8,
+            "width": 48,
+            "height": 35.8
+          }
+        }
+      }
+    },
+    "roll_stand": {
+      "label": "ROLL STAND",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "roll_stand",
+          "r": 0,
+          "image": "roll_stand.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -33,
+            "width": 12,
+            "height": 45
+          }
+        }
+      }
+    },
+    "paper_cutter": {
+      "label": "PAPER CUTTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "paper_cutter",
+          "r": 0,
+          "image": "paper_cutter.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.9,
+            "width": 12,
+            "height": 28.9
+          }
+        }
+      }
+    },
+    "pinboard_drawings": {
+      "label": "PINBOARD DRAWINGS",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pinboard_drawings",
+          "r": 0,
+          "image": "pinboard_drawings.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.3,
+            "width": 24,
+            "height": 20.3
+          }
+        }
+      }
+    },
+    "drafting_stool": {
+      "label": "DRAFTING STOOL",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "drafting_stool",
+          "r": 0,
+          "image": "drafting_stool.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.4,
+            "width": 12,
+            "height": 14.4
+          }
+        }
+      }
+    },
+    "maquette_shelf": {
+      "label": "MAQUETTE SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "maquette_shelf",
+          "r": 0,
+          "image": "maquette_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.7,
+            "width": 24,
+            "height": 41.7
+          }
+        }
+      }
+    },
+    "plan_file_low": {
+      "label": "PLAN FILE LOW",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plan_file_low",
+          "r": 0,
+          "image": "plan_file_low.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3,
+            "width": 24,
+            "height": 15
+          }
+        }
+      }
+    },
+    "pigment_drawers": {
+      "label": "PIGMENT DRAWERS",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "pigment_drawers",
+          "r": 0,
+          "image": "pigment_drawers.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 1.8,
+            "width": 24,
+            "height": 10.2
+          }
+        }
+      }
+    },
+    "roll_cubby": {
+      "label": "ROLL CUBBY",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "roll_cubby",
+          "r": 0,
+          "image": "roll_cubby.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.7,
+            "width": 24,
+            "height": 14.7
+          }
+        }
+      }
+    },
+    "layout_table": {
+      "label": "LAYOUT TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "layout_table",
+          "r": 0,
+          "image": "layout_table.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3.6,
+            "y": -14.94,
+            "width": 64.8,
+            "height": 26.94
+          }
+        }
+      }
+    },
+    "tech_desk": {
+      "label": "TECH DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tech_desk",
+          "r": 0,
+          "image": "tech_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -12.78,
+            "width": 28.8,
+            "height": 24.78
+          }
+        }
+      }
+    },
+    "proof_desk": {
+      "label": "PROOF DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "proof_desk",
+          "r": 0,
+          "image": "proof_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -10.14,
+            "width": 28.8,
+            "height": 22.14
+          }
+        }
+      }
+    },
+    "card_catalog_tall": {
+      "label": "CARD CATALOG TALL",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "card_catalog_tall",
+          "r": 0,
+          "image": "card_catalog_tall.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11,
+            "width": 12,
+            "height": 23
+          }
+        }
+      }
+    },
+    "archive_desk": {
+      "label": "ARCHIVE DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "archive_desk",
+          "r": 0,
+          "image": "archive_desk.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.8,
+            "width": 48,
+            "height": 28.8
+          }
+        }
+      }
+    },
+    "teletype_bench": {
+      "label": "TELETYPE BENCH",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "teletype_bench",
+          "r": 0,
+          "image": "teletype_bench.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -15.1,
+            "width": 60,
+            "height": 27.1
+          }
+        }
+      }
+    },
+    "sorting_desk": {
+      "label": "SORTING DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "sorting_desk",
+          "r": 0,
+          "image": "sorting_desk.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15,
+            "width": 48,
+            "height": 27
+          }
+        }
+      }
+    },
+    "story_board": {
+      "label": "STORY BOARD",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "story_board",
+          "r": 0,
+          "image": "story_board.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 6,
+            "y": -9.9,
+            "width": 60,
+            "height": 21.9
+          }
+        }
+      }
+    },
+    "archive_stack": {
+      "label": "ARCHIVE STACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "archive_stack",
+          "r": 0,
+          "image": "archive_stack.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.1,
+            "width": 12,
+            "height": 27.1
+          }
+        }
+      }
+    },
+    "document_case": {
+      "label": "DOCUMENT CASE",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "document_case",
+          "r": 0,
+          "image": "document_case.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -3.4,
+            "width": 12,
+            "height": 15.4
+          }
+        }
+      }
+    },
+    "writer_desk": {
+      "label": "WRITER DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "writer_desk",
+          "r": 0,
+          "image": "writer_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3.6,
+            "y": -12.84,
+            "width": 28.8,
+            "height": 24.84
+          }
+        }
+      }
+    },
+    "typing_chair": {
+      "label": "TYPING CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "typing_chair",
+          "r": 0,
+          "image": "typing_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.8,
+            "width": 12,
+            "height": 16.8
+          }
+        }
+      }
+    },
+    "news_proof_desk": {
+      "label": "NEWS PROOF DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "news_proof_desk",
+          "r": 0,
+          "image": "news_proof_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -9.66,
+            "width": 28.8,
+            "height": 21.66
+          }
+        }
+      }
+    },
+    "armoured_cabinet": {
+      "label": "ARMOURED CABINET",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "armoured_cabinet",
+          "r": 0,
+          "image": "armoured_cabinet.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -35.5,
+            "width": 24,
+            "height": 47.5
+          }
+        }
+      }
+    },
+    "beacon_strip": {
+      "label": "BEACON STRIP",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "beacon_strip",
+          "r": 0,
+          "image": "beacon_strip.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.8,
+            "width": 12,
+            "height": 34.8
+          }
+        }
+      }
+    },
+    "situation_monitor": {
+      "label": "SITUATION MONITOR",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "situation_monitor",
+          "r": 0,
+          "image": "situation_monitor.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -13.9,
+            "width": 36,
+            "height": 25.9
+          }
+        }
+      }
+    },
+    "traffic_monitor": {
+      "label": "TRAFFIC MONITOR",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "traffic_monitor",
+          "r": 0,
+          "image": "traffic_monitor.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.6,
+            "width": 36,
+            "height": 23.6
+          }
+        }
+      }
+    },
+    "watch_console": {
+      "label": "WATCH CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "watch_console",
+          "r": 0,
+          "image": "watch_console.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -2.7,
+            "width": 36,
+            "height": 14.7
+          }
+        }
+      }
+    },
+    "duty_console_w": {
+      "label": "DUTY CONSOLE W",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "duty_console_w",
+          "r": 0,
+          "image": "duty_console_w.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -21,
+            "width": 36,
+            "height": 45
+          }
+        }
+      }
+    },
+    "duty_console_e": {
+      "label": "DUTY CONSOLE E",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "duty_console_e",
+          "r": 0,
+          "image": "duty_console_e.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -22.2,
+            "width": 36,
+            "height": 46.2
+          }
+        }
+      }
+    },
+    "operator_chair": {
+      "label": "OPERATOR CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "operator_chair",
+          "r": 0,
+          "image": "operator_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -6.7,
+            "width": 12,
+            "height": 18.7
+          }
+        }
+      }
+    },
+    "tactical_table": {
+      "label": "TACTICAL TABLE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tactical_table",
+          "r": 0,
+          "image": "tactical_table.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": -1.2,
+            "y": -9.6,
+            "width": 50.4,
+            "height": 21.6
+          }
+        }
+      }
+    },
+    "supervisor_desk": {
+      "label": "SUPERVISOR DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "supervisor_desk",
+          "r": 0,
+          "image": "supervisor_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -5.94,
+            "width": 36,
+            "height": 29.94
+          }
+        }
+      }
+    },
+    "quote_rack": {
+      "label": "QUOTE RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "quote_rack",
+          "r": 0,
+          "image": "quote_rack.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -54.9,
+            "width": 24,
+            "height": 66.9
+          }
+        }
+      }
+    },
+    "chart_screens": {
+      "label": "CHART SCREENS",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "chart_screens",
+          "r": 0,
+          "image": "chart_screens.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.1,
+            "width": 48,
+            "height": 16.1
+          }
+        }
+      }
+    },
+    "clerk_console": {
+      "label": "CLERK CONSOLE",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "clerk_console",
+          "r": 0,
+          "image": "clerk_console.png",
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -0.9,
+            "width": 60,
+            "height": 12.9
+          }
+        }
+      }
+    },
+    "exchange_board": {
+      "label": "EXCHANGE BOARD",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "exchange_board",
+          "r": 0,
+          "image": "exchange_board.png",
+          "footprint": {
+            "w": 6,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -19.1,
+            "width": 72,
+            "height": 31.1
+          }
+        }
+      }
+    },
+    "tape_printer": {
+      "label": "TAPE PRINTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tape_printer",
+          "r": 0,
+          "image": "tape_printer.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.1,
+            "width": 36,
+            "height": 20.1
+          }
+        }
+      }
+    },
+    "opening_bell": {
+      "label": "OPENING BELL",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "opening_bell",
+          "r": 0,
+          "image": "opening_bell.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.8,
+            "width": 12,
+            "height": 19.8
+          }
+        }
+      }
+    },
+    "trade_filing": {
+      "label": "TRADE FILING",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "trade_filing",
+          "r": 0,
+          "image": "trade_filing.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.7,
+            "width": 12,
+            "height": 32.7
+          }
+        }
+      }
+    },
+    "trade_coffee": {
+      "label": "TRADE COFFEE",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "trade_coffee",
+          "r": 0,
+          "image": "trade_coffee.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.6,
+            "width": 24,
+            "height": 32.6
+          }
+        }
+      }
+    },
+    "broker_desk": {
+      "label": "BROKER DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "broker_desk",
+          "r": 0,
+          "image": "broker_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3.6,
+            "y": -6.54,
+            "width": 28.8,
+            "height": 18.54
+          }
+        }
+      }
+    },
+    "broker_chair": {
+      "label": "BROKER CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "broker_chair",
+          "r": 0,
+          "image": "broker_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.9,
+            "width": 12,
+            "height": 16.9
+          }
+        }
+      }
+    },
+    "senior_desk": {
+      "label": "SENIOR DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "senior_desk",
+          "r": 0,
+          "image": "senior_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -9.9,
+            "width": 28.8,
+            "height": 21.9
+          }
+        }
+      }
+    },
+    "dev_locker": {
+      "label": "DEV LOCKER",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dev_locker",
+          "r": 0,
+          "image": "dev_locker.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -35.6,
+            "width": 24,
+            "height": 47.6
+          }
+        }
+      }
+    },
+    "arch_whiteboard": {
+      "label": "ARCH WHITEBOARD",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "arch_whiteboard",
+          "r": 0,
+          "image": "arch_whiteboard.png",
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.1,
+            "width": 60,
+            "height": 32.1
+          }
+        }
+      }
+    },
+    "test_bench": {
+      "label": "TEST BENCH",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "test_bench",
+          "r": 0,
+          "image": "test_bench.png",
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -9.3,
+            "width": 60,
+            "height": 21.3
+          }
+        }
+      }
+    },
+    "build_board": {
+      "label": "BUILD BOARD",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "build_board",
+          "r": 0,
+          "image": "build_board.png",
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.1,
+            "width": 60,
+            "height": 27.1
+          }
+        }
+      }
+    },
+    "build_bench": {
+      "label": "BUILD BENCH",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "build_bench",
+          "r": 0,
+          "image": "build_bench.png",
+          "footprint": {
+            "w": 5,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -8.4,
+            "width": 60,
+            "height": 20.4
+          }
+        }
+      }
+    },
+    "server_closet": {
+      "label": "SERVER CLOSET",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "server_closet",
+          "r": 0,
+          "image": "server_closet.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -37.3,
+            "width": 24,
+            "height": 61.3
+          }
+        }
+      }
+    },
+    "dev_beanbag": {
+      "label": "DEV BEANBAG",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dev_beanbag",
+          "r": 0,
+          "image": "dev_beanbag.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -0.7,
+            "width": 24,
+            "height": 24.7
+          }
+        }
+      }
+    },
+    "snack_bar": {
+      "label": "SNACK BAR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "snack_bar",
+          "r": 0,
+          "image": "snack_bar.png",
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -7.2,
+            "width": 24,
+            "height": 43.2
+          }
+        }
+      }
+    },
+    "olive_lounge_chair": {
+      "label": "OLIVE LOUNGE CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "olive_lounge_chair",
+          "r": 0,
+          "image": "olive_lounge_chair.png",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.2,
+            "width": 24,
+            "height": 28.2
+          }
+        }
+      }
+    },
+    "standing_desk": {
+      "label": "STANDING DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "standing_desk",
+          "r": 0,
+          "image": "standing_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3.6,
+            "y": -9.78,
+            "width": 28.8,
+            "height": 21.78
+          }
+        }
+      }
+    },
+    "dev_desk": {
+      "label": "DEV DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dev_desk",
+          "r": 0,
+          "image": "dev_desk.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 3.6,
+            "y": -7.8,
+            "width": 28.8,
+            "height": 19.8
+          }
+        }
+      }
+    },
+    "mesh_chair": {
+      "label": "MESH CHAIR",
+      "family": "lounge",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "mesh_chair",
+          "r": 0,
+          "image": "mesh_chair.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -4.2,
+            "width": 12,
+            "height": 16.2
+          }
+        }
+      }
+    },
+    "divider_shelf": {
+      "label": "DIVIDER SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "divider_shelf",
+          "r": 0,
+          "image": "divider_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": -20.5,
+            "width": 12,
+            "height": 56.5
+          }
+        }
+      }
+    },
+    "hwtest_desk": {
+      "label": "HWTEST DESK",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "hwtest_desk",
+          "r": 0,
+          "image": "hwtest_desk.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": -2.4,
+            "y": -10.2,
+            "width": 28.8,
+            "height": 22.2
+          }
+        }
+      }
+    },
+    "prep_counter": {
+      "label": "PREP COUNTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "prep_counter",
+          "r": 0,
+          "image": "prep_counter.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -11.5,
+            "width": 36,
+            "height": 23.5
+          }
+        }
+      }
+    },
+    "bread_oven": {
+      "label": "BREAD OVEN",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "bread_oven",
+          "r": 0,
+          "image": "bread_oven.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -41.8,
+            "width": 36,
+            "height": 53.8
+          }
+        }
+      }
+    },
+    "coldstore_door": {
+      "label": "COLDSTORE DOOR",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "coldstore_door",
+          "r": 0,
+          "image": "coldstore_door.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -27.1,
+            "width": 24,
+            "height": 39.1
+          }
+        }
+      }
+    },
+    "rinse_sink": {
+      "label": "RINSE SINK",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "rinse_sink",
+          "r": 0,
+          "image": "rinse_sink.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -28.8,
+            "width": 24,
+            "height": 40.8
+          }
+        }
+      }
+    },
+    "dishwasher": {
+      "label": "DISHWASHER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "dishwasher",
+          "r": 0,
+          "image": "dishwasher.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -12.1,
+            "width": 12,
+            "height": 24.1
+          }
+        }
+      }
+    },
+    "plate_shelf": {
+      "label": "PLATE SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "plate_shelf",
+          "r": 0,
+          "image": "plate_shelf.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": 4.4,
+            "width": 24,
+            "height": 7.6
+          }
+        }
+      }
+    },
+    "finish_counter": {
+      "label": "FINISH COUNTER",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "finish_counter",
+          "r": 0,
+          "image": "finish_counter.png",
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -15.2,
+            "width": 36,
+            "height": 27.2
+          }
+        }
+      }
+    },
+    "crockery_cupboard": {
+      "label": "CROCKERY CUPBOARD",
+      "family": "screens",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "crockery_cupboard",
+          "r": 0,
+          "image": "crockery_cupboard.png",
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -25.6,
+            "width": 24,
+            "height": 37.6
+          }
+        }
+      }
+    },
+    "spice_shelf": {
+      "label": "SPICE SHELF",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "spice_shelf",
+          "r": 0,
+          "image": "spice_shelf.png",
+          "footprint": {
+            "w": 1,
+            "h": 4
+          },
+          "bounds": {
+            "x": 0,
+            "y": -17.8,
+            "width": 12,
+            "height": 65.8
+          }
+        }
+      }
+    },
+    "hydro_herb_rack": {
+      "label": "HYDRO HERB RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "hydro_herb_rack",
+          "r": 0,
+          "image": "hydro_herb_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 3
+          },
+          "bounds": {
+            "x": 0,
+            "y": 9.3,
+            "width": 12,
+            "height": 26.7
+          }
+        }
+      }
+    },
+    "veg_bins": {
+      "label": "VEG BINS",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "veg_bins",
+          "r": 0,
+          "image": "veg_bins.png",
+          "footprint": {
+            "w": 1,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": 0.2,
+            "width": 12,
+            "height": 23.8
+          }
+        }
+      }
+    },
+    "range_island": {
+      "label": "RANGE ISLAND",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "range_island",
+          "r": 0,
+          "image": "range_island.png",
+          "footprint": {
+            "w": 8,
+            "h": 2
+          },
+          "bounds": {
+            "x": 0,
+            "y": -64,
+            "width": 96,
+            "height": 88
+          }
+        }
+      }
+    },
+    "serving_pass": {
+      "label": "SERVING PASS",
+      "family": "decor",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "serving_pass",
+          "r": 0,
+          "image": "serving_pass.png",
+          "footprint": {
+            "w": 4,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -16.8,
+            "width": 48,
+            "height": 28.8
+          }
+        }
+      }
+    },
+    "tray_rack": {
+      "label": "TRAY RACK",
+      "family": "storage",
+      "flat": false,
+      "views": {
+        "s": {
+          "key": "tray_rack",
+          "r": 0,
+          "image": "tray_rack.png",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "bounds": {
+            "x": 0,
+            "y": -10,
+            "width": 12,
+            "height": 22
+          }
+        }
+      }
     }
   }
 }

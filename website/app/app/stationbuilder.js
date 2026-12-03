@@ -1038,7 +1038,7 @@
      Rooms do not move or resize: the refusal says to remove one and build it again where it should be. */
   const EDIT_KEYS = ['remove', 'refurnish', 'clear', 'add', 'seat', 'move', 'staff', 'refit', 'rearrange', 'retheme'];
   const EDIT_HOW = 'An edit is one of: { remove: a room or [rooms] }, { remove: { room, pieces } }, { remove: { line } }, { refurnish: { room, style, name } }, { clear: a room }, { add: { room, pieces } }, { seat: { agent, room } }, { move: { room, beside, side } }, { staff: { line, steps } }, { retheme: a palette }. Rooms do not resize: remove one and build it again the size it should be.';
-  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench)$/, KEEP_T = /^(airlock)$/;
+  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk)$/, KEEP_T = /^(airlock)$/;
   // the zones a room or hallway opens onto
   function zoneNeighbours(st, id) {
     const g = st.projectGeometry(), ox = g.origin.tx, oy = g.origin.ty, out = new Set();
@@ -1600,7 +1600,7 @@
       case 'floor': case 'walls': case 'hull': { const t = roomRef(o.room); if (!t.ok) return t; const v = {}; if (o.style != null) v.style = o.style; if (o.mat != null) v.mat = o.mat; if (!Object.keys(v).length) return refuse(op + ' needs a style and/or a mat'); const fn = op === 'floor' ? 'setDeck' : op === 'walls' ? 'setWalls' : 'setHull'; return did(st[fn](t.room.id, v), t.room.name + '\'s ' + (op === 'floor' ? 'floor' : op) + ' ' + [v.style, v.mat].filter(Boolean).join(' ')); }
       case 'paint': { const t = roomRef(o.room); if (!t.ok) return t; const tiles = (Array.isArray(o.tiles) ? o.tiles : []).map(tileOf).filter(Boolean).map(q => [q.x, q.y]); if (!tiles.length) return refuse('paint needs tiles: [[x, y], …]'); return did(st.paintTiles(t.room.id, tiles, o.style), tiles.length + ' tiles of ' + t.room.name + ' painted ' + o.style); }
       case 'style': { const t = roomRef(o.room); if (!t.ok) return t; const sid = env.RoomStyles && env.RoomStyles.resolveRoom ? env.RoomStyles.resolveRoom(o.style) : null; if (!sid) return refuse('style is one of ' + env.RoomStyles.ROOM_ORDER.join(', '));
-        const rec = env.RoomStyles.ROOMS[sid]; if (rec.deck) st.setDeck(t.room.id, rec.deck); if (rec.walls) st.setWalls(t.room.id, rec.walls); const d = dressRoom(st, env, t.room.id, sid); if (!d.ok) return d; for (const q of d.paint || []) st.paintTiles(t.room.id, q.tiles, q.style); return { ok: true, text: t.room.name + ' furnished as ' + rec.name.toLowerCase() + ' (' + (d.props.length ? piecesText(env, d.props) : 'no clear floor left') + ')' }; }
+        const rec = Object.assign({}, env.RoomStyles.ROOMS[sid], namedLook(env, sid, t.room.name)); if (rec.deck) st.setDeck(t.room.id, rec.deck); if (rec.walls) st.setWalls(t.room.id, rec.walls); const d = dressRoom(st, env, t.room.id, sid); if (!d.ok) return d; for (const q of d.paint || []) st.paintTiles(t.room.id, q.tiles, q.style); return { ok: true, text: t.room.name + ' furnished as ' + rec.name.toLowerCase() + ' (' + (d.props.length ? piecesText(env, d.props) : 'no clear floor left') + ')' }; }
       case 'place': {
         const t = String(o.t || o.piece || '');
         const sp = S && S.spec ? S.spec(t) : null;
@@ -2031,7 +2031,7 @@
         const dr = dressRoom(scratch, env, room.id, sid);
         if (!dr.ok) return dr;
         if (!dr.props.length) return refuse(room.name + ' has no clear floor left for ' + rec.name + ' (its lines and agents\' desks stay where they are).');
-        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: { roomId: room.id, deck: rec.deck, walls: rec.walls, name: name && name !== room.name ? name : null, paint: dr.paint }, props: dr.props };
+        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: Object.assign({ roomId: room.id, deck: rec.deck, walls: rec.walls }, namedLook(env, sid, name || room.name), { name: name && name !== room.name ? name : null, paint: dr.paint }), props: dr.props };
         summary = 'Refurnish ' + room.name + ' as ' + rec.name.replace(/^(a|an) /i, m => m.toLowerCase()) + ': ' + (old.length ? 'its ' + old.length + (old.length === 1 ? ' piece' : ' pieces') + ' of furniture are cleared (' + shortList(env, old) + '), and it' : 'it')
           + ' is furnished as ' + rec.name.toLowerCase() + ', floor and walls too (' + shortList(env, dr.props) + ')' + (spec.restyle.name ? '; renamed ' + spec.restyle.name : '') + '. ' + lostGear(env, old.filter(p => !dr.props.some(q => q.t === p.t))) + 'Its workflow lines and agents\' desks stay; one UNDO in Build mode brings it back as it was.';
         where = 'the refurnishing of ' + room.name;
@@ -2337,6 +2337,7 @@
     const rm = probe.rooms().find(r => r.id === roomId); if (!rm) return [];
     const R = rm.rects[0], g = probe.projectGeometry(), belts = probe.serialize().belts || {}, lane = new Set();
     for (const d of doorTiles(probe, g, roomId)) for (let k = 0; k < 3; k++) lane.add((d.x + d.dx * k) + ',' + (d.y + d.dy * k));
+    for (const k of underBackWall(probe, roomId)) lane.add(k);
     const solidAt = (x, y) => probe.props().some(p => { const s2 = S.spec(p.t); return !(s2 && s2.flat) && x >= p.x && x < p.x + (p.w || 1) && y >= p.y && y < p.y + (p.h || 1); });
     const clear = (x, y) => probe.roomAt(x, y) === roomId && !belts[x + ',' + y] && !lane.has(x + ',' + y) && !solidAt(x, y);
     const deskOk = (x, y) => { if (x < R.x1 + 1 || x + sp.w - 1 > R.x2 - 1) return false; for (let k = -1; k <= sp.w; k++) for (const yy of [y, y + 1]) if (!clear(x + k, yy)) return false; return true; };   // the desk, its seat row, a tile each side
@@ -2424,9 +2425,35 @@
     let id = null;
     for (let x = r.x1; x <= r.x2 && !id; x++) id = other(x, r.y1 - 1) || other(x, r.y2 + 1);
     for (let y = r.y1; y <= r.y2 && !id; y++) id = other(r.x1 - 1, y) || other(r.x2 + 1, y);
-    if (!id) return null;
+    if (!id) return faceClash(st, r);
     const rm = st.rooms().find(x => x.id === id);
     return !rm ? 'another room' : rm.kind === 'corridor' ? 'a hallway' : rm.name;
+  }
+  /* NORTH TO SOUTH, FLOORS TOUCH OR STAND THREE TILES APART (2026-11-22, Andrew with a frame: "chairs go through the walls,
+     vending machine through the walls underneath it"). A back wall is drawn 34px tall, close to three tiles, rising from the
+     top edge of its room. One or two tiles south of other floor it stands over that floor's last rows, and whatever is
+     furnished there ends up behind a wall. The enfilade made such pairs when it doubled back, and a north-south hallway of 2
+     made one by request. The name of the floor a rect would stand that close to, or null. Whoever is allowed to touch it is
+     not excused: a hallway covers only its own columns. */
+  const FACE_GAP = 3;
+  function faceClash(st, r) {
+    const nameOf = id => { const rm = st.rooms().find(x => x.id === id); return (!rm ? 'another room' : rm.kind === 'corridor' ? 'a hallway' : rm.name) + ' with under ' + FACE_GAP + ' clear tiles between them north to south (the back wall of one would hide the last rows of the other)'; };
+    for (let x = r.x1; x <= r.x2; x++) for (const [y0, dy] of [[r.y1, -1], [r.y2, 1]]) {
+      if (st.roomAt(x, y0 + dy)) continue;   // they touch here: an open join, or the hallway between them
+      for (let k = 2; k <= FACE_GAP; k++) { const id = st.roomAt(x, y0 + dy * k); if (id) return nameOf(id); }
+    }
+    return null;
+  }
+  // ...and on a station that already has such a pair (laid by hand, or before the rule): the tiles of a room that lie under the back
+  // wall of the floor south of it. Nothing is furnished there, and no desk seats its agent there: it would stand behind a wall.
+  function underBackWall(st, roomId) {
+    const out = new Set(), rm = st.rooms().find(r => r.id === roomId); if (!rm) return out;
+    for (const q of rm.rects) for (let x = q.x1; x <= q.x2; x++) {
+      if (st.roomAt(x, q.y2 + 1)) continue;
+      const gap = st.roomAt(x, q.y2 + 2) ? 1 : st.roomAt(x, q.y2 + 3) ? 2 : 0; if (!gap) continue;
+      for (let k = 0; k <= FACE_GAP - 1 - gap; k++) out.add(x + ',' + (q.y2 - k));
+    }
+    return out;
   }
 
   /* Every place a W × H room may stand on one SIDE of the room T: against T through a hallway `len` tiles long (0 = the
@@ -2434,6 +2461,7 @@
      sits in the middle of the stretch both rooms face, and the wall it meets must really be T's floor (T may be L-shaped). */
   function placementsOn(st, T, side, W, H, len, align, kind, hangs) {
     const B = bboxOf(T), horiz = side === 'east' || side === 'west', out = [];
+    if (!horiz && len > 0 && len < FACE_GAP) len = FACE_GAP;   // a shorter hallway north to south stands one back wall over the other room's floor (faceClash)
     const lo = horiz ? B.y1 : B.x1, hi = horiz ? B.y2 : B.x2, span = horiz ? H : W, centre = lo + ((hi - lo + 1 - span) >> 1);
     let offs, why = '';
     if (align === 'start') offs = [lo]; else if (align === 'end') offs = [hi - span + 1]; else if (align === 'center') offs = [centre];
@@ -2952,7 +2980,8 @@
       if (given && taken(name)) return refuse('A room is already called ' + name + '. Give this one another name.');
       for (let k = 2; !given && taken(name) && k < 50; k++) name = (auto.slice(0, 21) + ' ' + k);
       usedNames[norm(name)] = 1;
-      const roomSpec = { kind, name, floorStyle: style.floorStyle || (rec && !style.type ? rec.deck.style : undefined), floorMat: style.floorMat || (rec && !style.type ? rec.deck.mat : undefined), walls: rec ? rec.walls : undefined };
+      const recL = rec ? Object.assign({}, rec, namedLook(env, rstyle, name)) : null;
+      const roomSpec = { kind, name, floorStyle: style.floorStyle || (recL && !style.type ? recL.deck.style : undefined), floorMat: style.floorMat || (recL && !style.type ? recL.deck.mat : undefined), walls: recL ? recL.walls : undefined };
       // a size StarNet chose is an estimate: when the contents do not fit it, the room grows and tries again
       const tries = sz.size ? [[RW, RH]] : [[RW, RH], [RW + 2, RH + 1], [RW + 4, RH + 3], [RW + 7, RH + 5]].filter(([w, h], i) => !i || (w <= DESIGN_MAX[0] && h <= DESIGN_MAX[1]));
       let got = null, why = null;
@@ -3149,6 +3178,8 @@
       for (let i = placed.length - 1; i >= 0; i--) if (placed[i].gone) placed.splice(i, 1);
     }
   }
+  // a room asked for by name takes its painted variant's floor and walls over its style's (StationDesign.lookOf)
+  const namedLook = (env, sid, name) => { const SD = (env && env.StationDesign) || designModule(); return SD && SD.lookOf && sid && name ? SD.lookOf(sid, name) : null; };
   const designModule = () => { if (typeof StationDesign !== 'undefined') return StationDesign; try { return typeof require === 'function' ? require('./stationdesign.js') : null; } catch (_) { return null; } };
   // corner plants for a room made only of styled zones (no whole-room recipe, no line: a line's half keeps its floor)
   const ACCENTS = { corners: ['tallplant', 'plant', 'plant', 'tallplant'] };
@@ -3183,6 +3214,7 @@
     const mark = (x, y, w, h, kind) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) { const k = xx + ',' + yy; if (kind !== 'flat' || !occ.has(k)) occ.set(k, kind); } };
     for (const p of st.props()) mark(p.x, p.y, p.w || 1, p.h || 1, kindOf(S.spec(p.t)));
     for (const k of deskSeats(st, roomId, S).keys()) reserve.add(k);   // a desk's seat row stays clear: it brings its own chair
+    for (const k of underBackWall(st, roomId)) reserve.add(k);
     const blocks = (sp, x, y) => {
       const flat = !!sp.flat, onTop = !!(sp.stack || sp.mount === 'surface'), solid = sp.blocks !== false;
       for (let yy = y; yy < y + sp.h; yy++) for (let xx = x; xx < x + sp.w; xx++) {
@@ -3192,10 +3224,12 @@
       }
       return false;
     };
-    const add = (t, x, y, r) => {
+    const add = (t, x, y, r, size) => {
       // a LEFT/RIGHT twin against a side wall faces into the room (a heavy bag on the west wall faces east)
       { const sf = sideFacing(S, t), s0 = S.spec(t); if (sf != null && s0 && ((sf === 1 && x === R.x1) || (sf === 3 && x + s0.w - 1 === R.x2))) t = twinOf(S, t) || t; }
-      const sp = S.spec(t); if (!sp || blocks(sp, x, y)) return false;
+      // (deck paint laid to a size of its own: a floor guide is drawn round whatever group it marks)
+      let sp = S.spec(t); if (sp && size && sp.flat) sp = Object.assign({}, sp, { w: size.w | 0 || sp.w, h: size.h | 0 || sp.h });
+      if (!sp || blocks(sp, x, y)) return false;
       const solid = sp.blocks !== false;
       // a desk needs its own seat row clear, and keeps it clear for what comes after
       const row = isWorkstation(st, t) ? seatRow({ t, x, y, w: sp.w, h: sp.h, r: r || 0 }, S) : [];
@@ -3245,24 +3279,27 @@
     };
     /* A STYLE WITH A RECIPE IS COMPOSED (stationdesign.js): groups, a rhythm on the back wall, the empty floor filled, light and an
        inlay. A room with no recipe (the conveyor hall, a room of accents) dresses as it always has. */
-    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, (opts && opts.variant) || 0) : SD.RECIPES[styleId]) : null;
+    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, (opts && opts.variant) || 0, rm && rm.name) : SD.RECIPES[styleId]) : null;
     if (recipe) {
       const existing = st.props().filter(p => st.roomAt(p.x, p.y) === roomId);
       const made = SD.compose({ R, S, doors, occ, belts, reserve, add, blocks, placed, existing, twinOf, recipe: opts && opts.accent ? Object.assign({}, recipe, { accent: opts.accent }) : recipe, seed: SD.hash(rm.name) });
-      (rec.corners || []).forEach((t, i) => {
-        const s = S.spec(t), c = [[R.x1, R.y1, 1, 1], [R.x2, R.y1, -1, 1], [R.x1, R.y2, 1, -1], [R.x2, R.y2, -1, -1]][i]; if (!s || !c) return;
+      // (the same piece in both corners of a wall, mirrored: a plant front left and a terrarium front right read as chance, 2026-11-28)
+      (rec.corners || []).forEach((_, i) => {
+        const t = rec.corners[i & 2] || _, s = S.spec(t), c = [[R.x1, R.y1, 1, 1], [R.x2, R.y1, -1, 1], [R.x1, R.y2, 1, -1], [R.x2, R.y2, -1, -1]][i]; if (!s || !c) return;
         add(t, c[2] > 0 ? c[0] : c[0] - s.w + 1, c[3] > 0 ? c[1] : c[1] - s.h + 1, 0);
       });
       pruneUnreachable(st, placed);
       openPockets(st, placed, R);
       // what the style promises to work at survives all of that: a lab keeps its desk, wherever it can still be walked up to
       if (recipe.must && !st.props().some(p => st.roomAt(p.x, p.y) === roomId && recipe.must.needs.indexOf(p.t) >= 0)) {
-        const t = recipe.must.needs[0], sp = S.spec(t); let got = false;
+        // (the last-named need first: a painted room's terminal fits a cramped room its painted desk would crowd, 2026-12-01)
+        let got = false;
+        for (const t of recipe.must.needs.slice().reverse()) { const sp = S.spec(t);
         for (let y = R.y1; sp && !got && y + sp.h - 1 <= R.y2; y++) for (let x = R.x1; !got && x + sp.w - 1 <= R.x2; x++) {
           if (blocks(sp, x, y) || !add(t, x, y, 0)) continue;
           const last = placed[placed.length - 1]; pruneUnreachable(st, placed);
           if (placed.indexOf(last) >= 0) got = true; else for (let yy = y; yy < y + sp.h; yy++) for (let xx = x; xx < x + sp.w; xx++) occ.delete(xx + ',' + yy);
-        }
+        } }
       }
       return { ok: true, props: placed.map(({ id, gone, ...p }) => p), centre: !!made.hero, featureWall: 'north', paint: made.paint };
     }
@@ -3332,6 +3369,18 @@
         const a = st.addProp({ t, x, y, w: s.w, h: s.h, r: 0, block: s.blocks !== false });
         if (a && a.ok) { placed.push({ id: a.id, t, x, y, w: s.w, h: s.h, r: 0, block: s.blocks !== false }); k++; }
       }
+    }
+    /* ...and never the piece that closes off one already standing (2026-11-23). A square is furnished as a room first, then its
+       edge rows are lined here. A bench of this run went down hard against the front of a bench that had a screen behind it and a
+       table at each end: nobody could walk up to that bench any more, and the whole layout was refused for it. pruneUnreachable
+       takes back only what this run placed and cannot itself be reached, so the piece at fault stayed. */
+    for (let i = placed.length - 1; i >= 0; i--) {
+      const p = placed[i]; if (!p.block) continue;
+      const mine = new Set(placed.map(q => q.id));
+      const beside = st.props().filter(q => !mine.has(q.id) && q.block !== false && q.x <= p.x + p.w && q.x + (q.w || 1) >= p.x && q.y <= p.y + p.h && q.y + (q.h || 1) >= p.y);
+      if (!beside.length) continue;
+      const g2 = st.projectGeometry(), o = spawnTile(st.serialize(), g2);
+      if (beside.some(q => !sideReachable(g2, o, { x: q.x, y: q.y, w: q.w || 1, h: q.h || 1 }))) { st.removeProp(p.id); placed.splice(i, 1); }
     }
     pruneUnreachable(st, placed);
     return { ok: true, props: placed.map(({ id, gone, ...p }) => p) };
@@ -3764,8 +3813,9 @@
     // south: rooms west of the arm, walking south
     if (arms[1].length) {
       const ax = pick('south', B.x2 - vw + 1, B.x1, vw); if (ax == null) return fail(arms[1][0]);
-      const L = along(arms[1], false), rect = { x1: ax, y1: B.y2 + 1, x2: ax + vw - 1, y2: B.y2 + L }, a = K.corridor(rect, true); if (!a) return fail(arms[1][0]);
-      let y = B.y2 + 3;
+      // (the first room stands FACE_GAP below the main room, not 2: its back wall rose over the main room's last row)
+      const L = along(arms[1], false) + FACE_GAP - 2, rect = { x1: ax, y1: B.y2 + 1, x2: ax + vw - 1, y2: B.y2 + L }, a = K.corridor(rect, true); if (!a) return fail(arms[1][0]);
+      let y = B.y2 + 1 + FACE_GAP;
       for (const q of arms[1]) { const x2 = ax - 4; if (!K.attach(q, a, { x1: x2 - q.w + 1, y1: y, x2, y2: y + q.h - 1 }, 'south')) return fail(q); y += q.h + 3; }
     }
     // west: rooms north of the arm, walking west
@@ -3778,8 +3828,8 @@
     // north: rooms east of the arm, walking north
     if (arms[3].length) {
       const ax = pick('north', B.x1, B.x2 - vw + 1, vw); if (ax == null) return fail(arms[3][0]);
-      const L = along(arms[3], false), rect = { x1: ax, y1: B.y1 - L, x2: ax + vw - 1, y2: B.y1 - 1 }, a = K.corridor(rect, true); if (!a) return fail(arms[3][0]);
-      let y2 = B.y1 - 3;
+      const L = along(arms[3], false) + FACE_GAP - 2, rect = { x1: ax, y1: B.y1 - L, x2: ax + vw - 1, y2: B.y1 - 1 }, a = K.corridor(rect, true); if (!a) return fail(arms[3][0]);
+      let y2 = B.y1 - 1 - FACE_GAP;
       for (const q of arms[3]) { const x1 = ax + vw + 3; if (!K.attach(q, a, { x1, y1: y2 - q.h + 1, x2: x1 + q.w - 1, y2 }, 'north')) return fail(q); y2 -= q.h + 3; }
     }
     return { ok: true, halls: K.halls, rooms: K.rooms };
@@ -4270,7 +4320,7 @@
     const themeId = inherits ? laidAs.theme : L.theme != null && SD ? SD.resolveTheme(L.theme) : null;
     if (L.theme != null && !themeId) return refuse('There is no theme "' + String(L.theme).slice(0, 40) + '". Themes: ' + (SD ? SD.THEME_ORDER.join(', ') : 'none on this page') + '.');
     const theme = themeId ? SD.THEMES[themeId] : null;
-    const recOf = sid => { const r = sid ? RS.ROOMS[sid] : null; return r && themeId ? SD.themed(r, sid, themeId) : r; };
+    const recOf = (sid, name) => { let r = sid ? RS.ROOMS[sid] : null; if (r && !themeId) { const l = namedLook(env, sid, name); if (l) r = Object.assign({}, r, l); } return r && themeId ? SD.themed(r, sid, themeId) : r; };
     // a prebuild is a starting point: its rooms, with its lines and their instructions, then any rooms the design adds
     if (L.from != null) {
       const T = env.StationTemplates, list = T && T.catalog ? T.catalog : [], pr = SD ? list.find(c => norm(c.id) === norm(L.from) || norm(c.name) === norm(L.from)) : null;
@@ -4345,7 +4395,7 @@
         probe.setDeck(a.id, theme ? theme.corridor : CORRIDOR_DECK); if (theme) probe.setWalls(a.id, theme.corridor.walls); hallIds.push(a.id);
       }
       for (const r of fail ? [] : geo.rooms) {
-        const q = pr.rooms.find(x => x.i === r.i), rec = recOf(q.style);
+        const q = pr.rooms.find(x => x.i === r.i), rec = recOf(q.style, q.name);
         const c = probe.canPlaceRoom([r.rect], (rec && rec.kind) || 'hab');
         if (!c.ok) { fail = /^overlaps /.test(c.msg || '') ? c.msg.replace(/^overlaps /, '') + ' is in the way of ' + q.name : (c.msg || q.name + ' does not fit'); break; }
         const a = probe.addRoom({ kind: (rec && rec.kind) || 'hab', name: q.name, rect: r.rect, floorStyle: rec ? rec.deck.style : undefined, floorMat: rec ? rec.deck.mat : undefined });
@@ -4371,7 +4421,7 @@
     const variantFor = q => { const n = seenStyle[q.style] = (seenStyle[q.style] || 0) + 1; return n - 1 + (isAddition && SD ? SD.hash(q.name) % 3 : 0); };
     laid.geo.halls.forEach((h, j) => parts.push({ hall: h.rect, hallDeck: theme ? theme.corridor : CORRIDOR_DECK, hallHull: theme ? theme.hull : undefined, hallWalls: theme ? theme.corridor.walls : undefined, room: null, roomId: null, lines: [], props: [], dress: h.dress ? h.outer || null : undefined, court: !!h.court, hallId: laid.hallIds[j] }));
     for (const r of laid.geo.rooms) {
-      const q = pr.rooms.find(x => x.i === r.i), id = laid.roomIds[r.i], rec = recOf(q.style);
+      const q = pr.rooms.find(x => x.i === r.i), id = laid.roomIds[r.i], rec = recOf(q.style, q.name);
       let lines = [], props = [], fillView = [];
       if (q.lines.length || q.zones.length) {
         const f = fillRoom(probe, env, id, r.rect, q.zones, q.lines, q.zones.length && !q.need.one ? { fx: 0.5, fy: 0.5, one: false } : { fx: 1, fy: 1, one: true }, q.name, 0);
