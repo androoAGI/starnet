@@ -173,26 +173,26 @@ const IndustrialTextures = (() => {
     const set = new Set([
       'floor', 'wall', 'shell', 'workstation', 'workstation-compact', 'chair-s', 'chair-e', 'chair-n',
       'remaster/shell', 'remaster/crown', 'remaster/workstation-e', 'remaster/workstation-n', 'remaster/workstation-compact-n',
-      floorArtName('plate'), floorArtName('alloy'), floorArtName('panel'), floorArtName('spine'),
-      wallArtName('bulkhead'), wallArtName('plating'), wallArtName('service'), wallArtName('viewport')
+      floorArtName('plate'), floorArtName('alloy'), floorArtName('panel'), floorArtName('spine'), floorArtName('resin'),
+      wallArtName('bulkhead'), wallArtName('plating'), wallArtName('service'), wallArtName('viewport'), wallArtName('panelled')
     ]);
     try {
       const raw = typeof localStorage !== 'undefined' ? (localStorage.getItem('starnet.save') || '') : '';
       if (raw) {
         let m;
-        const reF = /"(?:floorStyle|floor)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        const reF = /"(?:floorMat|floorStyle|floor)"\s*:\s*"([a-z0-9_-]+)"/gi;
         while ((m = reF.exec(raw))) {
           const id = m[1].toLowerCase();
           if (floorIds.includes(id)) set.add(floorArtName(id));
           else if (floorMaterials.includes(id)) set.add('floor-' + id);
         }
-        const reW = /"(?:wallStyle|wall)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        const reW = /"(?:wallMat|wallStyle|wall)"\s*:\s*"([a-z0-9_-]+)"/gi;
         while ((m = reW.exec(raw))) {
           const id = m[1].toLowerCase();
           if (wallIds.includes(id)) set.add(wallArtName(id));
           else if (wallMaterials.includes(id)) set.add('wall-' + id);
         }
-        const reS = /"(?:shellStyle|shell)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        const reS = /"(?:hullMat|shellStyle|shell)"\s*:\s*"([a-z0-9_-]+)"/gi;
         while ((m = reS.exec(raw))) {
           const id = m[1].toLowerCase();
           if (shellMaterials.includes(id)) set.add('shell-' + id);
@@ -204,18 +204,28 @@ const IndustrialTextures = (() => {
   function ensureStation(geo) {
     if (!lazyFetch || !geo) return Promise.resolve();
     const need = [];
-    const add = n => { if (knownNames.has(n) && !originals[n] && !failed.includes(n)) need.push(n); };
-    if (geo.shellStyle && shellMaterials.includes(geo.shellStyle)) add('shell-' + geo.shellStyle);
-    for (const z of (geo.zones || [])) {
+    const add = n => { if (knownNames.has(n) && !originals[n] && !failed.includes(n) && !need.includes(n)) need.push(n); };
+    const addMat = (m, kind) => {
+      if (!m) return;
+      const id = String(m).toLowerCase();
+      if (kind === 'floor') { if (floorIds.includes(id)) add(floorArtName(id)); else if (floorMaterials.includes(id)) add('floor-' + id); }
+      else if (kind === 'wall') { if (wallIds.includes(id)) add(wallArtName(id)); else if (wallMaterials.includes(id)) add('wall-' + id); }
+      else if (kind === 'shell') { if (shellMaterials.includes(id)) add('shell-' + id); }
+    };
+    addMat(geo.shellStyle, 'shell');
+    if (Array.isArray(geo.ROOM_IDS)) {
+      for (const id of geo.ROOM_IDS) {
+        if (typeof geo.matOf === 'function') addMat(geo.matOf(id), 'floor');
+        if (typeof geo.wallMatOf === 'function') addMat(geo.wallMatOf(id), 'wall');
+        if (typeof geo.hullMatOf === 'function') addMat(geo.hullMatOf(id), 'shell');
+      }
+    }
+    const zs = Array.isArray(geo.zones) ? geo.zones : (geo.zones && typeof geo.zones === 'object' ? Object.values(geo.zones) : []);
+    for (const z of zs) {
       if (!z) continue;
-      if (z.floorStyle) {
-        if (floorIds.includes(z.floorStyle)) add(floorArtName(z.floorStyle));
-        else if (floorMaterials.includes(z.floorStyle)) add('floor-' + z.floorStyle);
-      }
-      if (z.wallStyle) {
-        if (wallIds.includes(z.wallStyle)) add(wallArtName(z.wallStyle));
-        else if (wallMaterials.includes(z.wallStyle)) add('wall-' + z.wallStyle);
-      }
+      addMat(z.floorMat || z.floorStyle, 'floor');
+      addMat(z.wallMat || z.wallStyle, 'wall');
+      addMat(z.hullMat || z.shellStyle, 'shell');
     }
     if (!need.length) return Promise.resolve();
     return Promise.all(need.map(n => fetchOne(n, true)));

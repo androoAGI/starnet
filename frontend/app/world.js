@@ -67,7 +67,7 @@ const World = (() => {
   let _lut = null, _lutKey = '', _outImg = null;   // CPU per-pixel barrel-warp inverse-map LUT + output buffer — see buildLUT()/drawCurveCPU()
   let _gl = null, _glc = null, _glProg = null, _glTex = null, _glKLoc = null, _glAberrLoc = null, _glVigLoc = null, _glOverLoc = null, _glReady = false, _glFailed = false;
   let _glProbeOk = false, _glProbeTries = 0, _glProbeSkip = 0, _glProbeClean = 0, _glProbeCv = null;
-  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
+  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
   function glContextLost(gl) {
     try { return !!(gl && typeof gl.isContextLost === 'function' && gl.isContextLost()); }
     catch (_) { return true; }
@@ -75,7 +75,7 @@ const World = (() => {
   function abandonCurveGL(reason) {
     if (!_glFailed) console.warn('[crt] ' + reason + ' — switching to CPU fallback');
     _glFailed = true; _glReady = false; _glTexW = _glTexH = 0; _glPostDone = false;
-    try { if (cv && cv.classList) cv.classList.remove('stage-gl-graded'); } catch (_) {}
+    if (_glGraded) { _glGraded = false; try { if (cv && cv.classList) cv.classList.remove('stage-gl-graded'); } catch (_) {} }
     return false;
   }
   // whole-frame per-channel means via a 16×16 GPU downscale (~1KB readback) — the probe's sampler.
@@ -8051,12 +8051,12 @@ const World = (() => {
   function drawCurve(now) {
     _glPostDone = false;
     if (!cv || (CRT.curve <= 0 && !sharpAmt()) || document.body.classList.contains('no-scan')) {
-      if (cv && cv.classList && cv.classList.contains('stage-gl-graded')) cv.classList.remove('stage-gl-graded');
+      if (_glGraded) { _glGraded = false; if (cv && cv.classList) cv.classList.remove('stage-gl-graded'); }
       return;
     }
     const k = Math.max(0, +CRT.curve || 0), W = cv.width, H = cv.height;
     if (!_glFailed && drawCurveGL(k, W, H)) return;
-    if (cv.classList && cv.classList.contains('stage-gl-graded')) cv.classList.remove('stage-gl-graded');
+    if (_glGraded) { _glGraded = false; if (cv && cv.classList) cv.classList.remove('stage-gl-graded'); }
     drawCurveCPU(k, W, H);
   }
 
@@ -8153,7 +8153,7 @@ const World = (() => {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, W, H); ctx.drawImage(_glc, 0, _glc.height - H, W, H, 0, 0, W, H);
       _glPostDone = fuse;
-      if (cv && cv.classList) cv.classList.toggle('stage-gl-graded', fuse);
+      if (fuse !== _glGraded) { _glGraded = fuse; if (cv && cv.classList) cv.classList.toggle('stage-gl-graded', fuse); }
       if (pre) {
         const post = probeMeans(cv);   // cv now holds the blitted GL output
         const preSum = pre[0] + pre[1] + pre[2], postSum = post[0] + post[1] + post[2];
