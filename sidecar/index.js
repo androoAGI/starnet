@@ -22497,8 +22497,6 @@ async function runOnceCore(o) {
   // a caller's model on a provider this station does not know is refused (run-wire.js), never run on a borrowed pair
   if (runWire.unknownProvider) throw new Error(runWire.error);
   const providerId = normalizeProvider(runWire.provider || '');
-  // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
-  const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
   const callerCredential = !o.provider || normalizeProvider(o.provider) === providerId;
   const usingCodex = providerUsesCodex(providerId);
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
@@ -22514,6 +22512,8 @@ async function runOnceCore(o) {
   // W3.8: whether the run's effort is the Commander's own pick. Only STARNET_CLI_EFFORT=picked asks, and only the claude-cli
   // adapter is told (the sign-in chain and a provider fallback below); off and all never look, so their runs build as before.
   const effortPicked = cliEffortMode() === EffortClamp.CLI_PICKED && effortPickedFor(agentId, reasoningEffort, runWire);
+  // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
+  const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
   const runKey = providerRuntimeKey(providerId, callerCredential ? key : '');
   const baseUrl = providerRuntimeBaseUrl(providerId, callerCredential ? (o.baseUrl || o.base_url || '') : '', runKey, callerCredential ? key : '', callerCredential && o.keyInRequest === true);   // #89: a page copy's endpoint rides only its own key (review r8: unless /api/run's body sent that key)
   // S3 (decision 7; credential-store.js inFlight): each adapter this run builds below is watched on the key it sends when that

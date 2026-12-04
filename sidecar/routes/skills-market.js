@@ -288,9 +288,9 @@ function makeSkillsMarketRoutes(deps) {
     const skill = skillStore.view(agentId, id, { includeArchived: true, bump: false });
     if (!skill) return json(404, { error: 'no such skill' });
     const key = agentId + '\x00' + skill.id;
-    const skillApprovals = getSkillApprovals();
+    const curApprovals = typeof getSkillApprovals === 'function' ? getSkillApprovals() : skillApprovals;
     if (body.allow === false) {
-      const next = Object.assign({}, skillApprovals); delete next[key];
+      const next = Object.assign({}, curApprovals); delete next[key];
       for (const candidateKey of Object.keys(next)) if (candidateKey.startsWith(key + '\x00')) delete next[candidateKey];
       try { persistSkillApprovals(next); }
       catch (e) { console.warn('[skills] approval revoke persist failed:', (e && e.message) || e); return json(507, { ok: false, approved: true, error: 'approval change could not be persisted; the existing decision was kept' }); }
@@ -300,7 +300,7 @@ function makeSkillsMarketRoutes(deps) {
     if (decision.action === 'block') return json(400, { error: 'the skill guard blocked this skill outright - it cannot be approved. Edit the skill to remove the flagged content.', findings: decision.categories });
     const digest = typeof skill.body === 'string' ? skillGate.digestOf(skill) : skillGate.stampOf(skill);
     if (body.digest && String(body.digest) !== digest) return json(409, { error: 'skill changed since it was reviewed; read it again' });
-    const entry = { digest, stamp: skillGate.stampOf(skill), action: 'allow', at: now(), name: skill.name };
+    const entry = { digest, stamp: skillGate.stampOf(skill), action: 'allow', at: typeof now === 'function' ? now() : 0, name: skill.name };
     const released = makeSkillGate({ guard: skillGuard, approvals: { get: () => entry } }).verify(skill);
     if (!released.visible) return json(released.action === 'block' ? 400 : 409, { ok: false, approved: false, findings: released.categories,
       error: 'approving would not release this skill to the agent (' + (released.reason || 'held by the skill guard') + '); nothing was saved' });
@@ -316,7 +316,7 @@ function makeSkillsMarketRoutes(deps) {
       if (!check || !check.ok) return json(409, { ok: false, approved: false,
         error: 'the package on disk cannot become the skill (' + ((check && check.error) || 'refused') + ') - trim it and approve again; nothing was saved' });
     }
-    const next = supersedeSkillApproval(skillApprovals, key, entry);
+    const next = supersedeSkillApproval(curApprovals, key, entry);
     try { persistSkillApprovals(next); }
     catch (e) { console.warn('[skills] approval persist failed:', (e && e.message) || e); return json(507, { ok: false, approved: false, error: 'approval could not be persisted; the skill remains withheld' }); }
     if (adopting) {
