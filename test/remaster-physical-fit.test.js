@@ -72,4 +72,16 @@ for(const before of nativeDoc.props){const after=upgradedDoc.props.find(p=>p.id=
 assert.deepEqual(M.deserialize(upgradedSave).serialize(),upgradedSave,'second load does not move or relabel anything');
 assert.equal(JSON.stringify(legacyLayout),legacyBytes,'upgrade never mutates the source document');
 M.setPropRules(null);
+// NOTHING STANDS TALLER THAN THE WALL (Andrew 12-02: "2 big machines on the wall that are TALLER than the damn wall"). The wall
+// stands 30 px over the floor's back edge under a 4 px cap: no live piece rises past the cap's foot, so the cap line reads over
+// the tallest cabinet. The galley's extractor hood alone hangs from the ceiling over the middle of the room.
+{const WALL_UP=30,CAP=4,HANGS_FROM_CEILING=new Set(['range_island']);
+ for(const [id,e] of Object.entries(manifest.props)){const v=e.views&&e.views.s;if(!v||HANGS_FROM_CEILING.has(id))continue;
+  assert(-v.bounds.y<=WALL_UP-CAP+0.05,id+' rises '+(-v.bounds.y).toFixed(1)+' px over its footprint, past the wall\'s cap at '+(WALL_UP-CAP));}}
+// A BOARD HUNG ON THE WALL STAYS ON THE WALL: a hung piece is drawn its lift in tiles up the face, so its art plus its lift ends
+// at most 30 px over the back row, under the cap (the gauge strip once stood 55 px up, its top in the void over the wall).
+{const src=fs.readFileSync(require('node:path').join(__dirname,'../frontend/app/world.js'),'utf8'),block=src.match(/const WALL_HUNG = \{[\s\S]*?\};/);
+ assert(block,'world.js keeps its WALL_HUNG table');
+ for(const [,id,lift] of block[0].matchAll(/(\w+): ([\d.]+)/g)){const e=manifest.props[id],v=e&&e.views&&e.views.s;if(!v)continue;
+  const top=-v.bounds.y+(+lift)*12;assert(top<=30.05,id+' hangs '+top.toFixed(1)+' px over the back row, over the wall\'s 30 px face');}}
 console.log('PASS: legacy multi-room save retains room, placement, routing and agent assignment metadata with an idempotent remaster load.');

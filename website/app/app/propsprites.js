@@ -10721,7 +10721,33 @@ const PropSprites = (() => {
   F.hydro_bed = additionBody(22);
   F.fountain = additionBody(28);
   F.treadmill = additionBody(38);
-  F.dumbbell_rack = additionBody(18);
+  // every painted addition whose fallback body stands 18 px (one list, not a line each: the file-size ratchet, 2026-12-03)
+  for (const id of ('dumbbell_rack parts_bench reading_chair tool_cart pinball_planet grand_jukebox crystal_cabinet assay_console'
+    + ' waveform_panel sample_fridge grow_rack_cart belljar_cart starmap_table microscope_desk pharmacy_cabinet vitals_tower'
+    + ' sterilizer_cabinet surgical_light blood_analyzer oxygen_stand linen_cabinet ward_bed vitals_cart iv_stand diag_scanner'
+    + ' nurse_desk pressure_tower regulator_console engine_display turbine_housing gauge_strip cooling_manifold'
+    + ' waveform_analyzer power_cabinet spares_shelf pump_bench spanner_rack valve_bench valve_board schematic_table'
+    + ' crt_testbench tool_locker_pair bit_chest hydraulic_press die_rack cnc_mill tool_carousel socket_board cylinder_stand'
+    + ' stock_rack sheet_rack weld_robot jig_table operator_terminal inspect_bench finish_bench cooling_tower patch_rack'
+    + ' coolant_manifold server_cab_w server_cab_e data_core telemetry_console_w telemetry_console_e admin_desk'
+    + ' reagent_cabinet fume_hood extraction_console solvent_cabinets reagent_cart eyewash chem_fridge chem_island'
+    + ' analyst_desk plan_pigeonhole drafting_bay roll_stand paper_cutter pinboard_drawings drafting_stool maquette_shelf'
+    + ' plan_file_low pigment_drawers roll_cubby layout_table tech_desk proof_desk card_catalog_tall archive_desk'
+    + ' teletype_bench sorting_desk story_board archive_stack document_case writer_desk typing_chair news_proof_desk'
+    + ' armoured_cabinet beacon_strip situation_monitor traffic_monitor duty_console_w duty_console_e operator_chair'
+    + ' tactical_table supervisor_desk quote_rack chart_screens exchange_board tape_printer opening_bell trade_filing'
+    + ' trade_coffee broker_desk broker_chair senior_desk dev_locker arch_whiteboard test_bench build_board build_bench'
+    + ' server_closet dev_beanbag snack_bar olive_lounge_chair standing_desk dev_desk mesh_chair divider_shelf hwtest_desk'
+    + ' prep_counter bread_oven coldstore_door rinse_sink dishwasher plate_shelf finish_counter crockery_cupboard spice_shelf'
+    + ' hydro_herb_rack veg_bins range_island serving_pass tray_rack fusion_core breaker_cabinet coolant_valves shield_rack'
+    + ' capacitor_bank coolant_pump dosimeter_rack core_monitor observation_slit reactor_console coolant_header freight_gate'
+    + ' manifest_terminal small_viewport cargo_loader container_stack netted_cases lashing_cabinet grav_jack scan_station'
+    + ' trunk_pallet case_pallet o2_scrubber water_tanks co2_rack filter_locker pressure_regulator vent_cassette atmo_analyzer'
+    + ' o2_console supply_blower telemetry_console return_blower airlock_hatch o2_rack cycle_panel eva_suit_stand'
+    + ' helmet_locker tether_reel suit_bench pressure_manifold decon_arch cryo_pod scanner_cart revival_gurney cryo_mainframe'
+    + ' cryo_manifold vitals_console cryo_pod_frost cryo_pod_clear readout_pedestal nav_relay pilot_station inertial_gyro'
+    + ' flight_recorder antenna_amp helm_viewport holo_table helm_console copilot_console radar_cabinet transceiver_rack'
+    + ' engineer_console attitude_panel').split(' ')) F[id] = additionBody(18);
   F.galley = additionBody(22);
   F.cot = additionBody(35);
   F.viewport = additionBody(21);
@@ -10794,13 +10820,11 @@ const PropSprites = (() => {
   /* from his reference rooms (2026-11-28): a research desk, a wall console, a parts bench, a drafting table, and the square vent and amber deck light set in their floors */
   F.research_desk = additionBody(20);
   F.wall_console = additionBody(28);
-  F.parts_bench = additionBody(18);
   F.drafting_table = additionBody(24);
   F.floor_vent_sq = additionPlate;
   F.deck_light = additionPlate;
   /* from the target cafe, lounge, quarters, gym and workshop (2026-11-28): the pieces those paintings furnish with that the catalogue lacked */
   F.mess_table = additionBody(22);
-  F.reading_chair = additionBody(18);
   F.record_shelf = additionBody(16);
   F.bedside_drawer = additionBody(14);
   F.washstand = additionBody(14);
@@ -10814,7 +10838,6 @@ const PropSprites = (() => {
   F.rest_bench = additionBody(14);
   F.fab_bench = additionBody(16);
   F.electronics_bench = additionBody(22);
-  F.tool_cart = additionBody(18);
   F.pegboard = additionPlate;
   F.wall_schematic = additionPlate;
   /* from the target cozy, library, games, garden, desks, meeting, comms and storage rooms (2026-11-28): every piece those paintings furnish with that the catalogue lacked */
@@ -10887,8 +10910,6 @@ const PropSprites = (() => {
   /* from the target arcade and meeting room (2026-11-29): the painted arcade machines and the rugs under their tables */
   F.arcade_rocket = additionBody(20);
   F.arcade_racer = additionBody(20);
-  F.pinball_planet = additionBody(18);
-  F.grand_jukebox = additionBody(18);
   F.billiard_rug = additionPlate;
   F.boardroom_rug = additionPlate;
   /* from the target library (2026-11-30): the brass arc floor lamp that lights the reading corners warm */
@@ -10901,157 +10922,19 @@ const PropSprites = (() => {
   F.weld_bench = additionBody(14);
   F.equipment_case = additionBody(10);
   /* from the work rooms painted for him (round 15, 2026-11-30): research and medical */
-  F.crystal_cabinet = additionBody(18);
   F.mineral_bench = additionBody(12);
-  F.assay_console = additionBody(18);
-  F.waveform_panel = additionBody(18);
   F.wetprep_bench = additionBody(12);
-  F.sample_fridge = additionBody(18);
-  F.grow_rack_cart = additionBody(18);
-  F.belljar_cart = additionBody(18);
-  F.starmap_table = additionBody(18);
-  F.microscope_desk = additionBody(18);
-  F.pharmacy_cabinet = additionBody(18);
   F.dressing_counter = additionBody(12);
-  F.vitals_tower = additionBody(18);
-  F.sterilizer_cabinet = additionBody(18);
-  F.surgical_light = additionBody(18);
-  F.blood_analyzer = additionBody(18);
-  F.oxygen_stand = additionBody(18);
   F.tray_counter = additionBody(12);
-  F.linen_cabinet = additionBody(18);
-  F.ward_bed = additionBody(18);
-  F.vitals_cart = additionBody(18);
-  F.iv_stand = additionBody(18);
-  F.diag_scanner = additionBody(18);
-  F.nurse_desk = additionBody(18);
   F.cross_roundel = additionPlate;
   /* from the work rooms painted for him (round 15, 2026-11-30): engineering and fabrication, server and chemlab, studio and newsroom, command and trading */
-  F.pressure_tower = additionBody(18);
-  F.regulator_console = additionBody(18);
-  F.engine_display = additionBody(18);
-  F.turbine_housing = additionBody(18);
-  F.gauge_strip = additionBody(18);
-  F.cooling_manifold = additionBody(18);
-  F.waveform_analyzer = additionBody(18);
-  F.power_cabinet = additionBody(18);
-  F.spares_shelf = additionBody(18);
-  F.pump_bench = additionBody(18);
-  F.spanner_rack = additionBody(18);
-  F.valve_bench = additionBody(18);
-  F.valve_board = additionBody(18);
-  F.schematic_table = additionBody(18);
-  F.crt_testbench = additionBody(18);
-  F.tool_locker_pair = additionBody(18);
-  F.bit_chest = additionBody(18);
-  F.hydraulic_press = additionBody(18);
-  F.die_rack = additionBody(18);
-  F.cnc_mill = additionBody(18);
-  F.tool_carousel = additionBody(18);
-  F.socket_board = additionBody(18);
-  F.cylinder_stand = additionBody(18);
-  F.stock_rack = additionBody(18);
-  F.sheet_rack = additionBody(18);
-  F.weld_robot = additionBody(18);
-  F.jig_table = additionBody(18);
-  F.operator_terminal = additionBody(18);
-  F.inspect_bench = additionBody(18);
-  F.finish_bench = additionBody(18);
-  F.cooling_tower = additionBody(18);
   F.service_bench = additionBody(12);
-  F.patch_rack = additionBody(18);
-  F.coolant_manifold = additionBody(18);
-  F.server_cab_w = additionBody(18);
-  F.server_cab_e = additionBody(18);
-  F.data_core = additionBody(18);
-  F.telemetry_console_w = additionBody(18);
-  F.telemetry_console_e = additionBody(18);
-  F.admin_desk = additionBody(18);
   F.cable_tray = additionPlate;
-  F.reagent_cabinet = additionBody(18);
   F.mortar_bench = additionBody(12);
-  F.fume_hood = additionBody(18);
-  F.extraction_console = additionBody(18);
   F.glassware_bench = additionBody(12);
-  F.solvent_cabinets = additionBody(18);
-  F.reagent_cart = additionBody(18);
-  F.eyewash = additionBody(18);
-  F.chem_fridge = additionBody(18);
-  F.chem_island = additionBody(18);
-  F.analyst_desk = additionBody(18);
-  F.plan_pigeonhole = additionBody(18);
-  F.drafting_bay = additionBody(18);
-  F.roll_stand = additionBody(18);
-  F.paper_cutter = additionBody(18);
-  F.pinboard_drawings = additionBody(18);
-  F.drafting_stool = additionBody(18);
-  F.maquette_shelf = additionBody(18);
-  F.plan_file_low = additionBody(18);
-  F.pigment_drawers = additionBody(18);
-  F.roll_cubby = additionBody(18);
-  F.layout_table = additionBody(18);
-  F.tech_desk = additionBody(18);
-  F.proof_desk = additionBody(18);
-  F.card_catalog_tall = additionBody(18);
-  F.archive_desk = additionBody(18);
-  F.teletype_bench = additionBody(18);
-  F.sorting_desk = additionBody(18);
-  F.story_board = additionBody(18);
-  F.archive_stack = additionBody(18);
-  F.document_case = additionBody(18);
-  F.writer_desk = additionBody(18);
-  F.typing_chair = additionBody(18);
-  F.news_proof_desk = additionBody(18);
-  F.armoured_cabinet = additionBody(18);
-  F.beacon_strip = additionBody(18);
-  F.situation_monitor = additionBody(18);
-  F.traffic_monitor = additionBody(18);
   F.watch_console = additionBody(12);
-  F.duty_console_w = additionBody(18);
-  F.duty_console_e = additionBody(18);
-  F.operator_chair = additionBody(18);
-  F.tactical_table = additionBody(18);
-  F.supervisor_desk = additionBody(18);
-  F.quote_rack = additionBody(18);
-  F.chart_screens = additionBody(18);
   F.clerk_console = additionBody(12);
-  F.exchange_board = additionBody(18);
-  F.tape_printer = additionBody(18);
-  F.opening_bell = additionBody(18);
-  F.trade_filing = additionBody(18);
-  F.trade_coffee = additionBody(18);
-  F.broker_desk = additionBody(18);
-  F.broker_chair = additionBody(18);
-  F.senior_desk = additionBody(18);
   /* from his two picks of round 17 (2026-11-30): the code lab and the galley */
-  F.dev_locker = additionBody(18);
-  F.arch_whiteboard = additionBody(18);
-  F.test_bench = additionBody(18);
-  F.build_board = additionBody(18);
-  F.build_bench = additionBody(18);
-  F.server_closet = additionBody(18);
-  F.dev_beanbag = additionBody(18);
-  F.snack_bar = additionBody(18);
-  F.olive_lounge_chair = additionBody(18);
-  F.standing_desk = additionBody(18);
-  F.dev_desk = additionBody(18);
-  F.mesh_chair = additionBody(18);
-  F.divider_shelf = additionBody(18);
-  F.hwtest_desk = additionBody(18);
-  F.prep_counter = additionBody(18);
-  F.bread_oven = additionBody(18);
-  F.coldstore_door = additionBody(18);
-  F.rinse_sink = additionBody(18);
-  F.dishwasher = additionBody(18);
-  F.plate_shelf = additionBody(18);
-  F.finish_counter = additionBody(18);
-  F.crockery_cupboard = additionBody(18);
-  F.spice_shelf = additionBody(18);
-  F.hydro_herb_rack = additionBody(18);
-  F.veg_bins = additionBody(18);
-  F.range_island = additionBody(18);
-  F.serving_pass = additionBody(18);
-  F.tray_rack = additionBody(18);
   /* END ADDITIONS F */
 
   /* ============ CATALOG — every placeable prop ============
@@ -11665,6 +11548,41 @@ const PropSprites = (() => {
     { id: "range_island", label: "RANGE ISLAND", cat: "decor", tier: "cosmetic", w: 8, h: 2, animated: false, blocks: true },
     { id: "serving_pass", label: "SERVING PASS", cat: "decor", tier: "cosmetic", w: 4, h: 1, animated: false, blocks: true },
     { id: "tray_rack", label: "TRAY RACK", cat: "storage", tier: "cosmetic", w: 1, h: 1, animated: false, blocks: true },
+    // the space rooms painted for him (round 20, 2026-12-02): [id, label, cat, w, h, kind]. A seat is a crew workstation (its painted
+    // console), a hung board is flat on the back wall and blocks nothing; the rest stand and block.
+    ...[
+      ['fusion_core', 'FUSION CORE', 'decor', 4, 3], ['breaker_cabinet', 'BREAKER CABINET', 'storage', 2, 1],
+      ['coolant_valves', 'COOLANT VALVES', 'decor', 2, 1, 'hung'], ['shield_rack', 'SHIELDED CONTROL RACK', 'screens', 2, 1],
+      ['capacitor_bank', 'CAPACITOR BANK', 'decor', 2, 1], ['coolant_pump', 'COOLANT PUMP', 'decor', 2, 1],
+      ['dosimeter_rack', 'DOSIMETER RACK', 'storage', 1, 1], ['core_monitor', 'CORE MONITOR', 'screens', 2, 1],
+      ['observation_slit', 'OBSERVATION SLIT', 'screens', 4, 1, 'hung'], ['reactor_console', 'REACTOR CONSOLE', 'screens', 3, 1, 'seat'],
+      ['coolant_header', 'COOLANT HEADER', 'decor', 4, 1, 'hung'], ['freight_gate', 'FREIGHT GATE', 'decor', 3, 1],
+      ['manifest_terminal', 'MANIFEST TERMINAL', 'screens', 2, 1, 'hung'], ['small_viewport', 'SMALL VIEWPORT', 'screens', 2, 1, 'hung'],
+      ['cargo_loader', 'CARGO LOADER', 'decor', 3, 2], ['container_stack', 'CONTAINER STACK', 'storage', 2, 2],
+      ['netted_cases', 'NETTED CASES', 'storage', 2, 1], ['lashing_cabinet', 'LASHING CABINET', 'storage', 1, 1], ['grav_jack', 'GRAV JACK', 'decor', 1, 1],
+      ['scan_station', 'SCAN STATION', 'screens', 2, 1], ['trunk_pallet', 'TRUNK PALLET', 'storage', 2, 1], ['case_pallet', 'CASE PALLET', 'storage', 2, 1],
+      ['o2_scrubber', 'O2 SCRUBBER', 'decor', 2, 2], ['water_tanks', 'WATER TANKS', 'decor', 2, 1], ['co2_rack', 'CO2 ADSORBER', 'decor', 2, 1],
+      ['filter_locker', 'FILTER LOCKER', 'storage', 1, 1], ['pressure_regulator', 'PRESSURE REGULATOR', 'decor', 2, 1],
+      ['vent_cassette', 'VENT CASSETTE', 'decor', 2, 1], ['atmo_analyzer', 'ATMOSPHERE ANALYZER', 'screens', 1, 1],
+      ['o2_console', 'O2 TREND CONSOLE', 'screens', 2, 1, 'seat'], ['supply_blower', 'SUPPLY BLOWER', 'decor', 2, 1],
+      ['telemetry_console', 'TELEMETRY CONSOLE', 'screens', 2, 1, 'seat'], ['return_blower', 'RETURN BLOWER', 'decor', 2, 1],
+      ['airlock_hatch', 'AIRLOCK HATCH', 'decor', 3, 1], ['o2_rack', 'O2 CYLINDER RACK', 'storage', 2, 1],
+      ['cycle_panel', 'CYCLE PANEL', 'screens', 2, 1, 'hung'], ['eva_suit_stand', 'EVA SUIT STAND', 'storage', 2, 1],
+      ['helmet_locker', 'HELMET LOCKER', 'storage', 1, 1], ['tether_reel', 'TETHER REEL', 'decor', 1, 1], ['suit_bench', 'SUIT DIAG BENCH', 'screens', 2, 1],
+      ['pressure_manifold', 'PRESSURE MANIFOLD', 'decor', 2, 1], ['decon_arch', 'DECON ARCH', 'decor', 4, 2], ['cryo_pod', 'CRYO POD', 'lab', 1, 1],
+      ['scanner_cart', 'SCANNER CART', 'lab', 1, 1], ['revival_gurney', 'REVIVAL GURNEY', 'lab', 1, 2],
+      ['cryo_mainframe', 'CRYO MAINFRAME', 'screens', 3, 1], ['cryo_manifold', 'CRYO MANIFOLD', 'decor', 2, 1],
+      ['vitals_console', 'VITALS CONSOLE', 'screens', 2, 1, 'seat'], ['cryo_pod_frost', 'CRYO POD', 'lab', 1, 1],
+      ['cryo_pod_clear', 'CRYO POD', 'lab', 1, 1], ['readout_pedestal', 'READOUT PEDESTAL', 'screens', 1, 1],
+      ['nav_relay', 'NAV RELAY', 'screens', 2, 1, 'hung'], ['pilot_station', 'PILOT STATION', 'screens', 2, 2],
+      ['inertial_gyro', 'INERTIAL GYRO', 'decor', 2, 1], ['flight_recorder', 'FLIGHT RECORDER', 'storage', 2, 1],
+      ['antenna_amp', 'ANTENNA AMPLIFIER', 'decor', 2, 1], ['helm_viewport', 'FORWARD VIEWPORT', 'screens', 8, 1, 'hung'],
+      ['holo_table', 'HOLO NAV TABLE', 'screens', 3, 2], ['helm_console', 'HELM CONSOLE', 'screens', 3, 1, 'seat'],
+      ['copilot_console', 'CO-PILOT CONSOLE', 'screens', 3, 1, 'seat'], ['radar_cabinet', 'RADAR CABINET', 'screens', 1, 1],
+      ['transceiver_rack', 'TRANSCEIVER RACK', 'screens', 1, 1], ['engineer_console', 'ENGINEER CONSOLE', 'screens', 3, 1, 'seat'],
+      ['attitude_panel', 'ATTITUDE PANEL', 'screens', 2, 1, 'hung'],
+    ].map(([id, label, cat, w, h, k]) => k === 'seat' ? { id, label, cat: 'workstation', tier: 'functional', seat: true, w, h, animated: false, blocks: true, desc: D_WS }
+      : { id, label, cat, tier: 'cosmetic', w, h, animated: false, blocks: k !== 'hung', ...(k === 'hung' ? { flat: true } : {}) }),
     /* END ADDITIONS CATALOG */
   ];
   const BY_ID = {};
@@ -12430,7 +12348,7 @@ const PropSprites = (() => {
     pixelrig: { c: [255, 120, 200], r: 26, a: 0.16, m: 'screen', work: 1, y: 0.25 }, bench: { c: SCR_RGB, r: 34, a: 0.16, m: 'screen', work: 1, y: 0.25 },
     workbench: { c: [255, 200, 120], r: 22, a: 0.10, m: 'screen', work: 1, y: 0.3 },
     // the painted work-room desks: a crew seat, so their screens glow only while their agent really works (2026-12-01)
-    microscope_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, crt_testbench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, df_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, tech_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, hwtest_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, news_proof_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, senior_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, nurse_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, analyst_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, inspect_bench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, admin_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, supervisor_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 },
+    microscope_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, crt_testbench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, df_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, tech_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, hwtest_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, news_proof_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, senior_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, nurse_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, analyst_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, inspect_bench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, admin_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, supervisor_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, reactor_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, o2_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, telemetry_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, vitals_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, engineer_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, helm_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, copilot_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 },
     core: { c: [186, 110, 255], r: 32, a: 0.22, m: 'pulse', y: 0.35 }, comms_beacon: { c: [255, 200, 120], r: 30, a: 0.16, m: 'pulse', y: 0.2 },
     comms_dish: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 }, comms_uplink: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 },
     studio: { c: [255, 106, 213], r: 30, a: 0.16, m: 'pulse', y: 0.4 }, connector_portal: { c: [120, 220, 255], r: 22, a: 0.12, m: 'pulse', y: 0.35 },

@@ -230,6 +230,11 @@
     // the work rooms painted for him on 2026-11-30, each a layout of its style that a room named for it takes (stationdesign VARIANTS words)
     trading: 'desks', stocks: 'desks', stock: 'desks', exchange: 'desks', brokers: 'desks', broker: 'desks', newsroom: 'desks', press: 'desks', writing: 'desks', news: 'desks', writers: 'desks',
     'design studio': 'desks', 'trading floor': 'desks', 'code lab': 'desks', 'dev lab': 'desks', 'software lab': 'desks', 'coding lab': 'desks', galley: 'cafe', code: 'desks', coding: 'desks', software: 'desks', programming: 'desks', dev: 'desks', developers: 'desks', design: 'desks', drafting: 'desks', architecture: 'desks', chem: 'lab', chemical: 'lab', fabricator: 'workshop',
+    // the space rooms painted for him on 2026-12-02 (stationdesign VARIANTS words)
+    'life support': 'workshop', life: 'workshop', lifesupport: 'workshop', oxygen: 'workshop', atmosphere: 'workshop', atmospherics: 'workshop', scrubber: 'workshop', scrubbers: 'workshop', recycling: 'workshop', fusion: 'workshop', power: 'workshop', powerplant: 'workshop',
+    airlock: 'storage', airlocks: 'storage', eva: 'storage', spacewalk: 'storage', suit: 'storage', suits: 'storage', freight: 'storage', loading: 'storage', logistics: 'storage', shipping: 'storage', warehouse: 'storage', quartermaster: 'storage',
+    helm: 'comms', navigation: 'comms', nav: 'comms', pilot: 'comms', piloting: 'comms', flight: 'comms', cockpit: 'comms', astrogation: 'comms', navigator: 'comms',
+    cryo: 'lab', cryogenic: 'lab', cryogenics: 'lab', stasis: 'lab', hibernation: 'lab', hypersleep: 'lab', cryosleep: 'lab',
     observation: 'lounge', playroom: 'games', play: 'games', party: 'games', mancave: 'games', 'man cave': 'games', esports: 'games', casino: 'games' };
   // a whole-room style by its id or a word for it ("arcade", "conveyor hall") — null when nothing matches
   function resolveRoom(raw) {
