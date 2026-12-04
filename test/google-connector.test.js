@@ -103,10 +103,25 @@ const catalog = require('../sidecar/mcp/catalog.js');
       for (const id of Object.keys(G.SERVICES)) assert.equal(G.connectorDeferred(cfgOf(id)), false, id + ' opens in an early-access build');
       assert.equal(G.connectorDeferred({ id: 'gmail', url: 'https://gmailmcp.googleapis.com/mcp/v1', transport: 'http' }), true, 'legacy endpoints stay deferred even in early access');
       // SIGN-IN HELD: the restricted tier is one Google blocks outright, so its NEW sign-in is held — by tier, one rule
-      for (const id of Object.keys(G.SERVICES)) assert.equal(G.signInHeld(cfgOf(id)), G.SERVICES[id].tier === 'restricted', id + ': held exactly when restricted');
-      assert.equal(G.connectorDeferred(cfgOf('gmail')), false, 'holding the sign-in never defers a saved Gmail connection');
+      // USER CAP REACHED (source default, console reading 2026-11-30): Google blocks every NEW account on the sensitive
+      // tier too, so every service's new sign-in is held; only an installation with a saved connection signs in again
+      assert.equal(G.USER_CAP_REACHED, true, 'source ships the cap as reached until Google approves the sensitive tier');
+      for (const id of Object.keys(G.SERVICES)) {
+        assert.equal(G.signInHeld(cfgOf(id)), true, id + ': a new sign-in is held past the user cap');
+        assert.equal(G.signInHeld(cfgOf(id), { saved: true }), G.SERVICES[id].tier === 'restricted', id + ': a saved connection signs in again unless Google blocks the tier outright');
+        assert.equal(G.connectorDeferred(cfgOf(id)), false, id + ': holding the sign-in never defers a saved connection');
+      }
+      G.USER_CAP_REACHED = false;
+      try { for (const id of Object.keys(G.SERVICES)) assert.equal(G.signInHeld(cfgOf(id)), G.SERVICES[id].tier === 'restricted', id + ': under the cap, held exactly when restricted'); }
+      finally { G.USER_CAP_REACHED = true; }
       assert.deepEqual(G.heldUse(cfgOf('gmail')), { id: 'gmail-app-password', name: 'Gmail (app password)' });
+      assert.deepEqual(G.heldUse(cfgOf('gmail-send')), { id: 'gmail-app-password', name: 'Gmail (app password)' });
       assert.deepEqual(G.heldUse(cfgOf('google-drive')), { id: 'google-files', name: 'Selected Google files' });
+      assert.deepEqual(G.heldUse(cfgOf('google-docs')), { id: 'google-files', name: 'Selected Google files' });
+      assert.deepEqual(G.heldUse(cfgOf('google-sheets')), { id: 'google-files', name: 'Selected Google files' });
+      assert.equal(G.heldUse(cfgOf('google-calendar')), null, 'Calendar has no other route: its held line names none');
+      assert.equal(G.heldMessage(cfgOf('google-docs')), 'Google blocks StarNet’s Google Docs sign-in until StarNet passes Google’s review. Meanwhile you can try Selected Google files instead.');
+      assert.equal(G.heldMessage(cfgOf('google-calendar')), 'Google blocks StarNet’s Google Calendar sign-in until StarNet passes Google’s review.');
       // it points to the alternative and never says it works: the card existing proves nothing about the account (GitHub #148)
       assert.equal(G.heldMessage(cfgOf('gmail')), 'Google blocks StarNet’s Gmail sign-in until StarNet passes Google’s review. Meanwhile you can try Gmail (app password) instead.');
       assert.equal(G.heldMessage(cfgOf('google-drive')), 'Google blocks StarNet’s Google Drive sign-in until StarNet passes Google’s review. Meanwhile you can try Selected Google files instead.');
