@@ -15376,6 +15376,8 @@ const ROUTES = [
   // /api/models/openrouter is served by this same prefix (id='openrouter'). handleProviderModels answers 200
   // with {models:[]} + error on any catalog failure, so it never throws into the central guard.
   { m: 'GET', qprefix: '/api/models/', h: handleProviderModels },
+  // GH #208: the same list with a key the page holds but has not saved yet ({ baseUrl, key } in the BODY: a key never rides a URL)
+  { m: 'POST', qprefix: '/api/models/', h: handleProviderModels },
   { m: 'POST', exact: '/api/auth/codex/logout', h: handleCodexLogout },
   { m: 'GET', exact: '/api/connectors/catalog', h: handleConnectorCatalog },
   { m: 'POST', exact: '/api/connectors/oauth/start', h: handleConnectorOauthStart },
@@ -32664,8 +32666,19 @@ async function handleProviderModels(req, res) {
   } catch (_) {}
   const id = normalizeProvider(providerId);
   if (!getProviderProfile(id)) return json(404, { models: [], error: 'unknown provider' });
+  // GH #208: a POST lists with the key the page holds (body only; used for this one list, never stored; refused as the key check refuses)
+  let key = '';
+  if (req.method === 'POST') {
+    let body = null; try { body = JSON.parse(String(await readBody(req, 1 << 16) || '{}')); } catch (_) { return json(400, { provider: id, models: [], error: 'bad json' }); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { provider: id, models: [], error: 'bad json' });
+    baseUrl = String(body.baseUrl || body.base_url || baseUrl || '');
+    key = cleanProviderKey(body.key);
+    if (key && (providerUsesCodex(id) || providerUsesDeviceOAuth(id) || id === 'claude-cli')) return json(400, { provider: id, models: [], error: 'this provider does not accept an API key' });
+    const badChar = key ? engineCredential.keyCharProblem(key) : '';
+    if (badChar) return json(200, { provider: id, models: [], error: badChar, code: 'bad_character' });
+  }
   try {
-    const models = await listModelsForProvider(id, { baseUrl });
+    const models = await listModelsForProvider(id, { baseUrl, key, keyInRequest: !!key });
     // runWindow (context-cost-1023): the window a run on THIS route works in — the model's own, stopped at the
     // long-context price tier the spend caps do not price (prices.js promptTierCeiling, as runOnceCore sizes the run's
     // context manager). /compress names it, so "Chat memory" never measures against a 1M window a run folds inside 200k.
@@ -32685,7 +32698,8 @@ async function handleProviderModels(req, res) {
       return row;
     }) });
   } catch (e) {
-    json(200, { provider: id, models: [], error: (e && e.message) || 'model catalog unavailable', code: (e && e.code) || '' });
+    const error = String((e && e.message) || 'model catalog unavailable'); // a key the page sent is never echoed back:
+    json(200, { provider: id, models: [], error: key ? error.split(key).join('[credential]') : error, code: (e && e.code) || '' });
   }
 }
 
