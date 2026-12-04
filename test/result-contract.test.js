@@ -23,3 +23,22 @@ for(const schema of [
 assert.equal(prepare({type:'object',propertyNames:{pattern:'^[A-Z]+$'},dependencies:{X:['Y']}}).ok,true);
 assert.equal(inspect({type:'object',dependencies:{x:{required:['y']}}},'{"x":1}').ok,false);
 console.log('result-contract: propertyNames, schema dependencies and additionalItems safety traversal passed');
+
+// Guarded recursive schemas ($ref:'#' and #/$defs/...) + linear email format (closes Hermes head-to-head gap)
+const treeSchema={type:'object',properties:{name:{type:'string'},children:{type:'array',items:{$ref:'#'}}},required:['name']};
+assert.equal(prepare(treeSchema).ok,true,'guarded root recursive $ref:# is supported');
+assert.equal(inspect(treeSchema,'{"name":"root","children":[{"name":"leaf"}]}').ok,true,'valid recursive tree accepted');
+assert.equal(inspect(treeSchema,'{"name":"root","children":[{"children":[]}]}').ok,false,'invalid nested node rejected');
+const defsTree={$defs:{node:{type:'object',properties:{v:{type:'integer'},next:{$ref:'#/$defs/node'}},required:['v']}},$ref:'#/$defs/node'};
+assert.equal(prepare(defsTree).ok,true,'guarded $defs recursive ref is supported');
+assert.equal(inspect(defsTree,'{"v":1,"next":{"v":2}}').ok,true);
+assert.equal(inspect(defsTree,'{"v":1,"next":{"v":"bad"}}').ok,false);
+// Direct unguarded cycle still refused; deep nesting capped
+assert.equal(prepare({$ref:'#'}).ok,false,'direct root self-ref cycle still rejected');
+let deep={name:'n'}; for(let i=0;i<70;i++) deep={name:'n',children:[deep]};
+assert.equal(inspect(treeSchema,JSON.stringify(deep)).ok,false,'nesting depth cap blocks stack blowup');
+// Email format accepted and enforced
+assert.equal(prepare({type:'string',format:'email'}).ok,true,'email format supported');
+assert.equal(inspect({type:'string',format:'email'},'"a@example.com"').ok,true);
+assert.equal(inspect({type:'string',format:'email'},'"not-an-email"').ok,false);
+console.log('result-contract: guarded recursive schemas, depth cap, and linear email format checks passed');
