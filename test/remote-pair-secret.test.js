@@ -20,7 +20,7 @@ const nodeCrypto = require('crypto');
 const C = require('../sidecar/remote/crypto.js');
 const { makeDevices, PAIR_MAX_TRIES, SECRET_BYTES } = require('../sidecar/remote/devices.js');
 const Phone = require('../relay/app/phone-client.js');
-const { sidecarTopLevelFunction } = require('./helpers/source.js');
+const { sidecarFunctionSource } = require('./helpers/source.js');
 
 const newId = () => nodeCrypto.randomUUID();
 
@@ -88,7 +88,7 @@ const newId = () => nodeCrypto.randomUUID();
     A.ok(/PhoneClient\.pairRelay\(\{ relay, stationPub: p\.s, pairingId: p\.p, secret: p\.c,/.test(fs.readFileSync(path.join(__dirname, '..', 'relay', 'app', 'app.js'), 'utf8')), 'the phone app passes the link\'s secret');
 
     // ---- the host route: the link carries the secret, never the code ----
-    const route = sidecarTopLevelFunction('handleRemotePair');
+    const route = sidecarFunctionSource('handleRemotePair');
     A.ok(/p: p\.pairingId, c: p\.secret \}/.test(route), 'the pairing link (QR) carries the secret as `c`');
     A.ok(!/c: p\.code/.test(route), 'and not the code');
     A.ok(/secret: p\.secret/.test(route), 'the desk-gated route answers with the secret too');

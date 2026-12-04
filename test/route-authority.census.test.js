@@ -24,7 +24,10 @@ const { fnBody } = require('./_fnbody');
 const { mutatingRoutes } = require('./helpers/route-table');
 
 const ROOT = path.join(__dirname, '..');
-const IDX = require('./helpers/source.js').readSidecarIndex();
+const { readSidecarIndex, readSidecarSource } = require('./helpers/source.js');
+const IDX = readSidecarIndex();
+const ALL_SIDECAR = readSidecarSource();
+const lookupFn = name => fnBody(IDX, 'async function ' + name + '(') || fnBody(IDX, 'function ' + name + '(') || fnBody(ALL_SIDECAR, 'async function ' + name + '(') || fnBody(ALL_SIDECAR, 'function ' + name + '(') || '';
 const DESK_CALL = /deskGate\(|ownerPairingPass\(|loopCheckAtDesk\(|deskApproved|blessPath\(|workshopRaiseAtDesk\(|budgetRaiseAtDesk\(/;
 // the named helpers above that stand for deskGate in a route's body: each must itself call it (a helper that stopped
 // asking would otherwise leave every route that calls it classified desk with no gate)
@@ -246,7 +249,7 @@ check('every desk route calls the desk proof (its own body, or the handler its i
     let body = r.body;
     if (c.via) {
       assert.ok(r.body.indexOf(c.via + '(') >= 0, r.key + ' does not call ' + c.via);
-      body = fnBody(IDX, 'async function ' + c.via + '(') || fnBody(IDX, 'function ' + c.via + '(') || '';
+      body = lookupFn(c.via);
     }
     if (!DESK_CALL.test(body)) bad.push(r.key);
   }
@@ -262,14 +265,14 @@ check('every route body the census reads ends at its own function (no verdict fr
   for (const r of routes) {
     const c = C[r.key];
     if (RAN_LONG.test(r.body)) long.push(r.key);
-    if (c && c.via && RAN_LONG.test(fnBody(IDX, 'async function ' + c.via + '(') || fnBody(IDX, 'function ' + c.via + '(') || '')) long.push(r.key + ' via ' + c.via);
+    if (c && c.via && RAN_LONG.test(lookupFn(c.via))) long.push(r.key + ' via ' + c.via);
   }
-  for (const h of DESK_HELPERS) if (RAN_LONG.test(fnBody(IDX, 'function ' + h + '(') || fnBody(IDX, 'async function ' + h + '(') || '')) long.push('helper ' + h);
+  for (const h of DESK_HELPERS) if (RAN_LONG.test(lookupFn(h))) long.push('helper ' + h);
   assert.deepStrictEqual(long, [], 'bodies read past their own end');
 });
 
 check('every desk helper a route may call in deskGate\'s place calls deskGate itself', () => {
-  const bad = DESK_HELPERS.filter(h => (fnBody(IDX, 'function ' + h + '(') || fnBody(IDX, 'async function ' + h + '(') || '').indexOf('deskGate(') < 0);
+  const bad = DESK_HELPERS.filter(h => lookupFn(h).indexOf('deskGate(') < 0);
   assert.deepStrictEqual(bad, [], 'helpers that no longer ask the desk');
 });
 
