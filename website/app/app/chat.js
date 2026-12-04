@@ -2436,7 +2436,7 @@ const Chat = (() => {
     });
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
-    const appendOnly = !readBack && !revealKey && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children.length > 0 && activeWs && activeWs.id === ws.id && historyPinSeq === loadToken && !Channels.isBusy(ws.id) && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
+    const appendOnly = !readBack && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
     ws.history = next; read.repaint = true; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
     if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else paint();
     if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint

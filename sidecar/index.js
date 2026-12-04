@@ -24864,8 +24864,7 @@ async function handleRun(req, res) {
     if (payload && payload.runId === runId) { if (name === 'agent.run.start') leadStarted = true; else if (name === 'agent.run.end') leadEnded = true; }
     let line;
     try {
-      line = (name === 'agent.token' && payload && payload.agentId === agentId && payload.runId === runId && typeof payload.delta === 'string' && Object.keys(payload).length === 3)
-        ? { agentId: safeTokAid, runId: safeTokRid, delta: redact(payload.delta) } : redact(payload);
+      line = perfHttp.redactBusPayload(redact, payload, agentId, runId, safeTokAid, safeTokRid);
       if (sink) sink.write(name, line);
       else res.write(JSON.stringify({ name, payload: line }) + '\n');
     } catch (_) {}

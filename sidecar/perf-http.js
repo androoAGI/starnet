@@ -74,7 +74,16 @@ function makePerfHttp(deps) {
     res.end(raw);
   }
 
-  return { sendJson, serveStaticAsset, acceptsGzip };
+  // Fast-path redaction for 3-key streaming delta payloads ({ agentId, runId, delta }) where agentId/runId
+  // were already redacted once at run start. Every other payload shape runs full redact(payload).
+  function redactBusPayload(redact, payload, agentId, runId, safeAid, safeRid) {
+    if (payload && payload.agentId === agentId && payload.runId === runId && typeof payload.delta === 'string' && Object.keys(payload).length === 3) {
+      return { agentId: safeAid, runId: safeRid, delta: redact(payload.delta) };
+    }
+    return redact(payload);
+  }
+
+  return { sendJson, serveStaticAsset, acceptsGzip, redactBusPayload };
 }
 
 module.exports = { makePerfHttp, acceptsGzip };

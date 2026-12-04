@@ -280,8 +280,9 @@ const IndustrialTextures = (() => {
     g.scale(scale, scale); g.transform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f);
     g.imageSmoothingEnabled = false;
     const paintObjects = new WeakMap(), bound = Object.create(null);
-    let pyrDirty = false;
+    let boxValid = false, cachedBox = null;
     const READONLY = { getImageData: 1, getTransform: 1, measureText: 1, isPointInPath: 1, isPointInStroke: 1, getContextAttributes: 1 };
+    const TRANSFORM_KEY = { save: 1, restore: 1, translate: 1, scale: 1, rotate: 1, transform: 1 };
     plates.set(source, cv); plateScales.set(cv, scale);
     if (cv.addEventListener) cv.addEventListener('contextlost', () => plates.delete(source), { once: true });
     document.documentElement.dataset.textureResolution = String(scale);
@@ -292,8 +293,15 @@ const IndustrialTextures = (() => {
         const value = target[key]; if (typeof value !== 'function') return value;
         let fn;
         if (READONLY[key]) fn = value.bind(target);
+        else if (key === 'fillRect') fn = (x, y, w, h) => {
+          if (!boxValid) { cachedBox = canvasBox(target); boxValid = true; }
+          if (cachedBox && !target.shadowBlur && misses(cachedBox, x, y, w, h)) return;
+          platePyramids.delete(cv);
+          target.fillRect(x, y, w, h);
+          g.fillRect(x, y, w, h);
+        };
         else if (key === 'drawImage') fn = (im, ...args) => {
-          if (!pyrDirty) { platePyramids.delete(cv); pyrDirty = true; }
+          platePyramids.delete(cv);
           const result = target.drawImage(im, ...args), hi = plates.get(im);
           if (!hi) g.drawImage(im, ...args);
           else if (args.length === 2) g.drawImage(hi, ...args, im.width, im.height);
@@ -306,6 +314,7 @@ const IndustrialTextures = (() => {
           return result;
         };
         else if (key === 'setTransform' || key === 'resetTransform') fn = (...args) => {
+          boxValid = false;
           value.apply(target, args);
           const m = target.getTransform();
           g.setTransform(m.a * scale, m.b * scale, m.c * scale, m.d * scale, m.e * scale, m.f * scale);
@@ -321,7 +330,8 @@ const IndustrialTextures = (() => {
           }
           return a;
         };
-        else fn = (...args) => { if (!pyrDirty) { platePyramids.delete(cv); pyrDirty = true; } const result = value.apply(target, args); g[key](...args); return result; };
+        else if (TRANSFORM_KEY[key]) fn = (...args) => { boxValid = false; const result = value.apply(target, args); g[key](...args); return result; };
+        else fn = (...args) => { platePyramids.delete(cv); const result = value.apply(target, args); g[key](...args); return result; };
         if (typeof key === 'string') bound[key] = fn;
         return fn;
       }
