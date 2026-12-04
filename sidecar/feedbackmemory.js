@@ -52,6 +52,8 @@ function content(verdict, words, directive) {
   if (verdict === 'miss') return w ? 'DISLIKED: "' + w + '"' + on : (d ? 'DISLIKED the result of: ' + d + ' (rated missed: that approach fell short, do it differently next time)' : '');
   if (verdict === 'ok') return w ? 'WANTS: "' + w + '"' + on + ' (rated close)' : '';
   if (verdict === 'great') return w ? 'LIKED: "' + w + '"' + on : (d ? 'LIKED the result of: ' + d + ' (rated nailed it: keep that approach for similar work)' : '');
+  // typed after the work with no rating (chat-corrections lane): only the words teach, so no words = nothing to save
+  if (verdict === 'correction') return w ? 'CORRECTED: "' + w + '"' + on : '';
   return '';
 }
 
@@ -88,11 +90,16 @@ function apply(list, input, deps) {
   list = Array.isArray(list) ? list : [];
   input = input || {}; deps = deps || {};
   const runId = String(input.runId || '').trim();
-  const verdict = String(input.verdict || '');
-  if (!runId || !/^(great|ok|miss)$/.test(verdict)) return null;
+  const asked = String(input.verdict || '');
+  if (!runId || !/^(great|ok|miss|correction)$/.test(asked)) return null;
   const now = Number(deps.now) || 0;
   const at = list.findIndex(r => r && r.origin === ORIGIN && r.sourceRunId === runId);
   const prev = at >= 0 ? list[at] : null;
+  // A typed CORRECTION with no rating (chat-corrections lane, 2026-11-30): on a run already rated close or missed it keeps
+  // that verdict (the words read as its "wants" / "disliked"); praise or a bare kept style gives way to it, since "you
+  // forgot the footer" filed under LIKED would tell every agent the opposite of what was said. A later real rating
+  // replaces a correction like any other verdict change.
+  const verdict = asked === 'correction' && prev && !prev.feedbackKeptOnly && /^(ok|miss)$/.test(String(prev.feedbackVerdict || '')) ? prev.feedbackVerdict : asked;
   const ref = input.ref && typeof input.ref === 'object' ? input.ref : null;
   const kept = input.kept === true;
   // a NEW reference or a new ★ KEEP THIS STYLE is something to write even when no new words came with it
@@ -284,8 +291,8 @@ function baseLine(r, dirCap, wordsCap) {
   const v = String(r.feedbackVerdict || '');
   // a kept style with a 👎 or "close" verdict shows both facts: APPROVED alone hid the rejection (review memory-learning-12)
   const lab = r.feedbackKept
-    ? (v === 'miss' ? 'STYLE KEPT · RESULT REJECTED' : v === 'ok' ? 'STYLE KEPT · RESULT CLOSE' : 'APPROVED (style kept)')
-    : v === 'great' ? 'APPROVED' : v === 'miss' ? 'REJECTED' : v === 'ok' ? 'CLOSE' : '';
+    ? (v === 'miss' ? 'STYLE KEPT · RESULT REJECTED' : v === 'ok' ? 'STYLE KEPT · RESULT CLOSE' : v === 'correction' ? 'STYLE KEPT · RESULT CORRECTED' : 'APPROVED (style kept)')
+    : v === 'great' ? 'APPROVED' : v === 'miss' ? 'REJECTED' : v === 'ok' ? 'CLOSE' : v === 'correction' ? 'CORRECTED' : '';
   const d = day(r.feedbackAt || r.createdAt || r.ts);
   const head = lab ? lab + (d ? ' ' + d : '') + ': ' : (d ? d + ': ' : '');
   const stored = String(r.content || r.body || '');
@@ -294,7 +301,7 @@ function baseLine(r, dirCap, wordsCap) {
   const what = clean(r.feedbackDirective, dirCap) || 'that work';
   const words = clean(newestWords(r.feedbackWords), wordsCap);
   if (!words) return head + what + (v === 'miss' ? (r.feedbackKept ? ' (keep the style, change the result)' : ' (do it differently)') : '');
-  return head + what + (v === 'great' ? ' — liked: "' : v === 'ok' ? ' — wants: "' : v === 'miss' ? ' — disliked: "' : ' — "') + words + '"';
+  return head + what + (v === 'great' ? ' — liked: "' : v === 'ok' ? ' — wants: "' : v === 'miss' ? ' — disliked: "' : v === 'correction' ? ' — corrected: "' : ' — "') + words + '"';
 }
 const LEVELS = [{ dir: 160, words: 300, line: 900 }, { dir: 120, words: 160, line: 420 }, { dir: 90, words: 80, line: 250 }];
 function tasteLine(r, lv, viewer) { const c = LEVELS[lv]; return clean(baseLine(r, c.dir, c.words) + TasteRef.refLine(r.feedbackRef, lv, viewer), c.line); }

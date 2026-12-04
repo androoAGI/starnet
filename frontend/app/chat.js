@@ -9039,7 +9039,7 @@ const Chat = (() => {
   // runRoot (optional) = the project root this reply's run was sent with (null = none, as for every work-line stage);
   // omitted = the session's current root for the session's own reply (a scripted line, or a run this page did not start).
   function streamingAgent(whoName, whoAgentId, runRoot) {
-    let seg = null, caret = null, raw = '';   // seg: the currently-open agent row; raw: its accumulated prose (so URLs can be linkified as they complete)
+    let seg = null, raw = '';   // seg: the currently-open agent row; raw: its accumulated prose (so URLs can be linkified as they complete)
     // one resolver per reply: every paragraph of it came from the same run
     const files = turnFileRefs({ agentId: whoAgentId || undefined,
       projectRoot: runRoot !== undefined ? runRoot : whoAgentId ? undefined : ((activeWs && activeWs.projectRoot) || null) });
@@ -9080,13 +9080,12 @@ const Chat = (() => {
       endToolRail();   // a fresh prose paragraph opening below a rail closes it, so the next tool call starts a NEW rail under this prose (keeps chronological "said → did → said → did")
       seg = row('agent', { stamp: true, who: whoName || null }); raw = ''; lastShown = null;
       if (seg.body && seg.body.addEventListener) seg.body.addEventListener('pointerdown', holdWhilePressed);
-      caret = document.createElement('span'); caret.className = 'caret'; caret.textContent = '▮';
-      seg.d.appendChild(caret);   // caret is a sibling of .body, so re-rendering .body's content never disturbs it
+      seg.d.classList.add('streaming');   // THE LIVE CARET: CSS draws it at the end of the body's last line (comms.css); a caret span under the body sat on a line of its own (12-03)
     }
     function closeSeg() {   // drop the caret, discard an empty stub, and arm the next token to start fresh
       if (seg && (renderQueued || shownProse(true) !== lastShown)) flushProse(true);   // pending tokens land — and a line the live render held back shows — before the empty-stub check reads textContent
       if (seg && seg.body) seg.body.__mdLive = null;   // a closed paragraph never redraws: free its live parse
-      if (caret) { caret.remove(); caret = null; }
+      if (seg) seg.d.classList.remove('streaming');
       if (seg && !seg.body.textContent.trim()) seg.d.remove();
       seg = null; raw = '';
     }
@@ -9098,7 +9097,8 @@ const Chat = (() => {
       steerRow(text, true);
       autoscroll();
     }
-    function plain(t) { if (!t) return; if (!seg) open(); raw += t; queueProse(); }
+    // a paragraph opens on its first VISIBLE text: a whitespace-only first token opened an empty row with a lone caret above WORKING (12-03)
+    function plain(t) { if (!t || (!seg && !t.trim())) return; if (!seg) open(); raw += t; queueProse(); }
     return {
       append(t) {
         if (!t) return;
@@ -9131,7 +9131,7 @@ const Chat = (() => {
           sub.title = String(rawDetail).trim();
           seg.d.appendChild(sub);
         }
-        if (caret) { caret.remove(); caret = null; } seg = null; raw = '';
+        seg.d.classList.remove('streaming'); seg = null; raw = '';
       }
     };
   }

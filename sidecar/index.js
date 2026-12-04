@@ -276,6 +276,7 @@ function channelBodyError(e) {
 const { MIME, CHANNEL_UPLOAD_MAX_BYTES, mimeForPath, safeDownloadName, isActiveDeliverable, parseRange, isTextDocument, documentViewHtml, DOC_VIEW_CSP, DOC_VIEW_MAX_BYTES } = require('./file-response.js');
 const { reflect, reflectSalient, refusedAction, recordFromProposal, feedbackFor, highStakes, parse: reflectParse } = require('./reflect.js');
 const FeedbackMemory = require('./feedbackmemory.js');   // THE COMMANDER'S TASTE: verdicts + corrections -> durable like/dislike memory
+const CorrectionCue = require('./correction-cue.js');   // a typed "you forgot X" / "that's wrong" is feedback on the last work, rated or not
 const TasteRef = require('./tasteref.js');   // DESIGN ANCHOR: the rated run's real files / palette / fonts / image args / method, captured on a verdict
 const Failreview = require('./failreview.js');   // failure-review aux pass: PURE lesson producer for FAILED runs (reflect.js mold)
 const LearningEligibility = require('./learning-eligibility.js');   // memory-truth-1027: the ONE rule for which runs may teach which learning pass
@@ -19398,8 +19399,8 @@ function annotateConnectorAvailability(e) {
   if (e.staticOauth) e.needsClient = !connectorOauthClient(e.staticOauth.authorizationServer).clientId;
   if (e.googleApi) {
     e.releaseDeferred = googleConnectorDeferred(e);
-    // a restricted service Google blocks outright: no SIGN IN, the card names the connection that works instead
-    e.signInHeld = !e.releaseDeferred && googleClientConfig.signInHeld(e);
+    // a sign-in Google blocks outright (google-client.js signInHeld): no SIGN IN, the card names the connection to try instead
+    e.signInHeld = !e.releaseDeferred && googleClientConfig.signInHeld(e, { saved: googleClientConfig.connectionSaved(e, connectorConfigs) });
     let useWorks = false;
     if (e.signInHeld) {
       const use = googleClientConfig.heldUse(e), alt = use && connectorCatalog.get(use.id);
@@ -19679,7 +19680,7 @@ async function handleConnectorOauthStart(req, res) {
   if (connectorStorageError) return json(503, { error: connectorStorageError, code: 'connector_storage_locked', signInAvailable: false });
   if (googleClientConfig.isSelectedFiles(entry) && !connectorVault.protected) return json(503, { error: 'Selected Google files requires encrypted credential storage in the StarNet desktop app.', code: 'connector_storage_required' });
   if (googleConnectorDeferred(entry)) return json(503, { error: googleDeferredMessage(entry), code: 'google_release_deferred', signInAvailable: false });
-  if (googleClientConfig.signInHeld(entry)) return json(503, { error: annotateConnectorAvailability(Object.assign({}, entry, { googleApi: true })).signInMessage, code: 'google_signin_held', signInAvailable: false });
+  if (googleClientConfig.signInHeld(entry, { saved: googleClientConfig.connectionSaved(entry, connectorConfigs) })) return json(503, { error: annotateConnectorAvailability(Object.assign({}, entry, { googleApi: true })).signInMessage, code: 'google_signin_held', signInAvailable: false });
   const rawAttempt = String(body.attemptId || '').trim();
   const attemptId = /^[A-Za-z0-9_-]{8,80}$/.test(rawAttempt) ? rawAttempt : crypto.randomBytes(12).toString('hex');
   if (connectorOauthAttempts.has(attemptId)) return json(409, { error: 'this sign-in attempt is already running', attemptId });
@@ -29925,6 +29926,9 @@ async function runOnceCore(o) {
   if (_learn['trusted-capture']) {
     await captureTrustedLearning({ agentId, runId, projectRoot: o.projectRoot || '', input: trustedLearningInput, learningEvidence, outcome: _learn.kind });
   }
+  // the same owner words as feedback on the session's last finished work (correction-cue.js capture); not behind the trusted-capture gate
+  if (trustedLearningInput && !internal && !signal.aborted) await CorrectionCue.capture({ agentId, runId, streamId: o.streamId || '', startedAt: runStartedAt, input: trustedLearningInput, retry: !!(o.retryUserRunId || o.retryOf) }, {
+    priorRuns: (a, s) => runStore.list(a, { streamId: s, limit: 8 }).filter(r => runView('feedback', r)), finished: r => RunOutcome.ofRow(r).ok, quoted: w => TrustedLearning.quotedMaterial(w), cueOpened: w => LearningCooldown.cueIn(w), directiveOf: r => { const p = verdictReview.peek(r.runId); return FeedbackMemory.directiveFor([r.deliveryPrompt, (p && p.directive && p.directive.text) || '', r.title], p && p.messages); }, saved: () => saveStore.load('agent'), ratingOf: (id, ep) => growthRatings.get(id, ep), record: recordFeedbackMemory, receipt: (rid, item) => { recordRunReceipt(agentId, rid, item); chanEmit('memory.write', { agentId, runId: rid, id: item.id, kind: item.kind, scope: item.scope }); }, failNote });
   /* W1.4 ONE COOLDOWN RESOLVER: the four learning passes ask learningPassDue (learning-cooldown.js policy) whether their
      window lets them spend. Feedback always gets through: a preference or correction cue in the Commander's OWN latest
      words (commanderWords: host-minted from the owner's own surfaces only, so a routine's or a worker's brief that says
@@ -35103,7 +35107,7 @@ async function recordFeedbackMemory(o) {
     // CHANGES: this is their one write path) opens every learning window of the agent, whatever the save below keeps,
     // until each pass's next answered attempt from a run that ended after it (learning-cooldown.js); a running pass never
     // uses it. Below the reference read, which never throws (captureTasteRef answers null), so the save is all it precedes.
-    try { learningCooldown.open(agentId, 'feedback'); } catch (e) { failNote('learning.cooldown', e); }
+    if (o.windowOpened !== true) { try { learningCooldown.open(agentId, 'feedback'); } catch (e) { failNote('learning.cooldown', e); } }   // windowOpened: a typed correction's own run end already opened it (correction-cue.js capture): never twice
     let out = null;
     await notebookStore.update('notebook:' + agentId, (stored) => {
       const r = FeedbackMemory.apply(stored, { runId: o.runId, verdict: o.verdict, words: redact(String(o.words || '')), directive: redact(String(o.directive || '')), ref, kept: o.kept === true },
@@ -35119,7 +35123,7 @@ async function recordFeedbackMemory(o) {
     console.log('[memory] feedback ' + (out.created ? 'saved' : 'updated') + ' run=' + o.runId + ' agent=' + agentId + ' id=' + out.rec.id + ' verdict=' + o.verdict + (o.kept ? ' kept=style' : '')
       + (refNow ? ' ref=' + ((refNow.paths || []).length) + 'f/' + ((refNow.palette || []).length) + 'c/' + ((refNow.images || []).length) + 'i' : ''));
     // truthful: the response names the reference the record actually carries (null = none could be read from the run)
-    return { stored: true, id: out.rec.id, created: out.created, reference: refNow };
+    return { stored: true, id: out.rec.id, kind: out.rec.kind, content: out.rec.content, created: out.created, reference: refNow };
   } catch (e) {
     failNote('feedback.memory', e);
     return { stored: false, reason: 'could not save' };

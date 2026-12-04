@@ -161,7 +161,7 @@ const { makeStationControlTools } = require('../sidecar/tools/builtin/station-co
   const chat = read('frontend/app/chat.js');
   const part = (start, end) => { const i = chat.indexOf(start), j = chat.indexOf(end, i + start.length); A.ok(i >= 0 && j > i, 'chat.js has ' + start.trim()); return chat.slice(i, j); };
   const renders = [];
-  const row = () => ({ d: { classList: { add() {} }, appendChild() {}, remove() {} }, body: { textContent: 'x', addEventListener() {} } });
+  const row = () => ({ d: { classList: { add() {}, remove() {} }, appendChild() {}, remove() {} }, body: { textContent: 'x', addEventListener() {} } });
   const c = vm.createContext({ Fork, activeWs: { id: 's', agentId: 'agent' }, row, renderProse: (el, text) => { renders.push(text); el.textContent = text; },
     turnFileRefs: () => null, endToolRail() {}, autoscroll() {}, document: { hidden: true, createElement: () => ({ remove() {} }) } });
   vm.runInContext(part('  function streamingAgent(', '  // close the live paragraph (if any)'), c);

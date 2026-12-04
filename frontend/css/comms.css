@@ -164,6 +164,17 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   color: var(--ph-dim); opacity: .8; white-space: nowrap;
 }
 
+/* THE LIVE CARET (chat.js streamingAgent tags the open paragraph .streaming): one block cursor at the END of the text it is
+   typing — after the plain text, or inside the last paragraph / heading / quote / list item — never on a line of its own.
+   A code block or table ending the reply carries none (the WORKING card under it still says the run is live). */
+.cmsg.streaming > .body:not(:has(> *))::after,
+.cmsg.streaming > .body > :is(.md-p, .md-h, blockquote):last-child::after,
+.cmsg.streaming > .body > .md-list:last-child > li:last-child::after {
+  content: '▮'; display: inline-block; width: .55em; margin-left: 2px; color: var(--ph); text-shadow: none;
+  font-style: normal; animation: blink 1s steps(1) infinite;
+}
+@media (prefers-reduced-motion: reduce) { .cmsg.streaming .body ::after, .cmsg.streaming > .body::after { animation: none; } }
+
 /* TERMINAL MARKDOWN — a small, restrained subset in the agent's prose (chat.js renderMarkdown). Phosphor tokens
    only; a header is BRIGHT text, never oversized web type. XSS is handled upstream (escape-then-wrap). */
 .cmsg .body .md-b { color: var(--ph-bright); font-weight: 400; text-shadow: none; }

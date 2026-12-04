@@ -431,6 +431,7 @@ test/learned-tail-frontend.test.js
 test/aux-panel-ceiling.test.js
 test/failreview.test.js
 test/feedbackmemory.test.js
+test/correction-cue.test.js
 test/tasteref.test.js
 test/embed.test.js
 test/threadstore.test.js
