@@ -996,6 +996,10 @@ const CloudSave = (() => {
       // The durable mirror is designed to outlive the cache and survive app updates, so it can legitimately be
       // an OLDER schema (v1/v2) than this build. resumeInto() assumes a current-schema doc (reads .workstreams,
       // expects .agent.stats); adopting a raw v1/v2 remote would silently drop history + skip the XP seed.
+      // Reclaim any settled dead-window journals now that the station file has been read, BEFORE writing the adopted
+      // station save into localStorage — otherwise stale closed-tab journals consume the browser's ~5 MB per-origin
+      // quota and force unnecessary QuotaExceededErrors on large stations.
+      if (journalKey) { try { settleJournals(); } catch (_) {} }
       const priorLocalRaw = (() => { try { return localStorage.getItem(cacheKey()); } catch (_) { return null; } })();
       let adopted = false, adoptError = null;
       try {
@@ -1009,18 +1013,22 @@ const CloudSave = (() => {
         const migrated = adopted && (typeof Save !== 'undefined' && Save.load) ? Save.load() : null;
         if (isSave(migrated) && num(migrated.version) <= currentVersion()) { base = remote; return migrated; }
       } catch (_) {}
-      // #121: the cache could not take the station file's save (the browser's per-site storage cap). Resume it IN
-      // MEMORY instead — validated, a newer format refused, migrated on a copy — with its own revision (set above), so
-      // the next autosave builds on it. Never the stale local copy, never the save-unreachable screen. The local copy
-      // here is clean (a dirty one returned above) and the station file holds newer: drop it, so neither a re-entry
-      // nor the next boot can resume it.
-      if (!adopted && typeof Save !== 'undefined' && Save.fromDoc) {
+      // #121 + #201 (sidecar SSOT): the browser cache could not hold or cleanly read back the station file's save
+      // (per-site storage cap, read-back eviction/truncation, or Save.load failure). Resume it IN MEMORY instead —
+      // validated, a newer format refused, migrated on a copy — with its own revision (set above), so the next
+      // autosave builds on it. Never the stale local copy, never the save-unreachable screen when the station file
+      // itself migrates cleanly. Drop any stale/broken cache entry so neither re-entry nor the next boot resumes it.
+      if (typeof Save !== 'undefined' && Save.fromDoc) {
         let mem = null;
         try { mem = Save.fromDoc(remote); } catch (_) { mem = null; }
+        if (mem && mem.status === 'future') {
+          try { if (priorLocalRaw != null) localStorage.setItem(cacheKey(), priorLocalRaw); else localStorage.removeItem(cacheKey()); } catch (_) {}
+          return futureSentinel(num(mem.version));
+        }
         if (mem && mem.status === 'ok' && isSave(mem.doc) && num(mem.doc.version) <= currentVersion()) {
-          if (priorLocalRaw != null) { try { localStorage.removeItem(cacheKey()); } catch (_) {} dropSide(); }
+          if (priorLocalRaw != null || adopted) { try { localStorage.removeItem(cacheKey()); } catch (_) {} dropSide(); }
           cacheFailed = true; cacheFailedConfirmed = true; memoryDoc = mem.doc;   // it came FROM the station file
-          cacheFailedReason = adoptError;
+          cacheFailedReason = adoptError || 'cache-readback-failed';
           try { console.warn('[cloudsave] browser storage cannot hold this station; resumed it from the station file.'); } catch (_) {}
           base = remote;
           return JSON.parse(JSON.stringify(mem.doc));
