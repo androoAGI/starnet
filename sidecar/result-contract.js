@@ -1,6 +1,8 @@
 'use strict';
 // Dedicated result contract validator: shared event schemas are deliberately untouched.
-const Ajv = require('ajv');
+// Lazy-load ajv only when a caller actually validates a structured resultSchema (~140 ms saved at boot).
+let AjvCtor = null;
+function getAjv() { if (!AjvCtor) AjvCtor = require('ajv'); return AjvCtor; }
 const cache=new Map();
 function prepare(schema) {
  if(schema==null)return {ok:true,schema:null};
@@ -36,6 +38,7 @@ function prepare(schema) {
    active.delete(s);
   }
   walk(schema,0);
+  const Ajv=getAjv();
   const ajv=new Ajv({allErrors:false,strictSchema:true,strictTypes:false,strictTuples:false,strictRequired:false,allowUnionTypes:true,validateFormats:true,coerceTypes:false,useDefaults:false,removeAdditional:false,inlineRefs:false});
   const validate=ajv.compile(schema);
   if(cache.size>=32)cache.delete(cache.keys().next().value);

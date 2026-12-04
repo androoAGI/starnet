@@ -87,7 +87,7 @@ const { makeBrowserTools, _internals: browserInternals } = require('./tools/buil
 const stationWebReader = makeWebReader({ env: process.env, now: () => Date.now() });
 const stationWebPoliteness = makePoliteScheduler({ now: () => Date.now() });
 const { makeComputerTools } = require('./tools/builtin/computer.js');
-const { makeCuaComputerTools } = require('./tools/builtin/cua-computer.js');
+const makeCuaComputerTools = (o) => require('./tools/builtin/cua-computer.js').makeCuaComputerTools(o);
 const { makeDesktopTools } = require('./tools/builtin/desktop.js');
 const { makeHooks } = require('./hooks.js');                 // the hook spine: pre/post tool + llm, session, compress
 const { makeShellHooks } = require('./shellhooks.js');       // the Commander's shell scripts, on that spine
@@ -118,8 +118,8 @@ const { makeImageTools } = require('./tools/builtin/image.js');           // STU
 const { makeConnectorTools } = require('./tools/builtin/connectors.js');  // WEB: connectors.list — what the station HAS wired, and what it could (read-only, no secrets)
 const KeyTools = require('./tools/builtin/keys.js');  // WEB: keys.save — a key pasted into chat becomes a KEYS entry, spent by name
 const { makeVoiceTools } = require('./tools/builtin/voice.js');           // STUDIO: voice_generate — speech saved into the workspace as a playable clip
-const { makeResolveTools } = require('./tools/builtin/resolve.js');       // STUDIO: DaVinci Resolve — FCPXML timelines (free) + live Studio control (Hermes-plugin port)
-const { makeSpotifyTools } = require('./tools/builtin/spotify.js');       // JUKEBOX: control/query the user's Spotify
+const makeResolveTools = (o) => require('./tools/builtin/resolve.js').makeResolveTools(o);
+const makeSpotifyTools = (o) => require('./tools/builtin/spotify.js').makeSpotifyTools(o);
 const { makeSpotifyStore } = require('./spotify/store.js');               // Spotify OAuth (PKCE) token store + auto-refresh
 const spotifyPkce = require('./spotify/pkce.js');                          // pure PKCE helpers (verifier/challenge/urls)
 const { makeSaveStore } = require('./savestore.js');
@@ -410,14 +410,11 @@ const Discovery = require('./discovery.js');                // ENVIRONMENT DISCO
 const Outcomes = require('./outcomes.js');                  // OUTCOME LEARNING: the run history folded into a support-gated track record (pure)
 // THE STATION BUILDER (2026-09-29): the lead's line menu, read from the same pure catalog the page builds from, and the
 // plans it has made (planId -> { summary, steps, at }) so the approval card for station.build shows the PLAN's words
-let stationLineMenu = () => [], stationKitMenu = () => [], stationPresetMenu = () => [], stationStyleMenu = () => [], stationRoomMenu = () => [];
-try { const RStyles = require('../frontend/app/roomstyles.js'); stationStyleMenu = () => RStyles.menu(); stationRoomMenu = () => RStyles.roomMenu(); } catch (_) { stationStyleMenu = () => []; stationRoomMenu = () => []; }
-try { const WMenu = require('../frontend/app/worldmodel.js'), SBuilder = require('../frontend/app/stationbuilder.js'); stationLineMenu = () => SBuilder.catalog(WMenu); } catch (_) { stationLineMenu = () => []; }
-try { const STpl = require('../frontend/app/stationtemplates.js'); stationKitMenu = () => STpl.kits().map(k => ({ name: k.name, about: k.about })); stationPresetMenu = () => STpl.catalog.filter(c => STpl.presetKits(c.id).length).map(c => c.name); } catch (_) { stationKitMenu = () => []; stationPresetMenu = () => []; }
-const stationPlanMemo = new Map();
-const ProspectGen = require('../frontend/app/prospect.js'); // SCOUT: the pure prospect generator — REUSED server-side (same directive + hard validation)
-const SharedSpecialties = require('../shared/specialties.js');           // SCOUT: builtin class catalog (prospect dedup + context)
-const RecipeCatalogAll = require('../frontend/app/recipe-catalog/index.js'); // SCOUT: builtin recipe catalog (draft dedup + context)
+const stationStyleMenu = () => { try { return require('../frontend/app/roomstyles.js').menu(); } catch (_) { return []; } }, stationRoomMenu = () => { try { return require('../frontend/app/roomstyles.js').roomMenu(); } catch (_) { return []; } };
+const stationLineMenu = () => { try { return require('../frontend/app/stationbuilder.js').catalog(require('../frontend/app/worldmodel.js')); } catch (_) { return []; } };
+const stationKitMenu = () => { try { return require('../frontend/app/stationtemplates.js').kits().map(k => ({ name: k.name, about: k.about })); } catch (_) { return []; } }, stationPresetMenu = () => { try { const S = require('../frontend/app/stationtemplates.js'); return S.catalog.filter(c => S.presetKits(c.id).length).map(c => c.name); } catch (_) { return []; } };
+const stationPlanMemo = new Map(), ProspectGen = require('../frontend/app/prospect.js'), SharedSpecialties = require('../shared/specialties.js');
+const getRecipeCatalogAll = () => require('../frontend/app/recipe-catalog/index.js');
 const { makeAutoNotifier } = require('./autonotify.js');   // B4: ping a connected channel when a cron run produces work
 const configExport = require('./configexport.js');   // P1-7: station backup — export/import/reset (pure shape+redaction; index wires the live stores)
 const backupFile = require('./backupfile.js');       // #134: the desktop station backup lands in a folder the line can name
@@ -7241,9 +7238,11 @@ if (require.main === module) {
 // while this host owns durability, cwd policy, orphan receipts and lifecycle cleanup. Native loading is caught
 // here (not at module top): an unsupported/broken binding leaves terminal.start honestly unavailable without
 // preventing every other StarNet capability from booting.
-let terminalPty = null, terminalPtyLoadError = '';
-try { terminalPty = require('node-pty'); }
-catch (e) { terminalPtyLoadError = String((e && e.message) || e || 'node-pty unavailable'); }
+let terminalPty = null, terminalPtyLoaded = false, terminalPtyLoadError = '';
+function loadTerminalPty() {
+  if (!terminalPtyLoaded) { terminalPtyLoaded = true; try { terminalPty = require('node-pty'); } catch (e) { terminalPtyLoadError = String((e && e.message) || e || 'node-pty unavailable'); if (require.main === module) console.warn('[terminal] PTY runtime unavailable: ' + terminalPtyLoadError); } }
+  return terminalPty;
+}
 const terminalMetadataStore = makeDurableJsonStore({
   fs: fs, path: path, fileFor: () => path.join(WORKSPACES, 'terminal-sessions.json'),
   onRecover: () => console.warn('[terminal] recovered terminal metadata from last-known-good backup'),
@@ -7265,13 +7264,12 @@ function stopTerminalTree(pid, handle) {
   try { if (handle && handle.kill) handle.kill(); } catch (_) {}
 }
 const terminalSessions = makeTerminalSessions({
-  pty: terminalPty, clock: { now: () => Date.now() }, newId: () => crypto.randomUUID(),
+  pty: loadTerminalPty, clock: { now: () => Date.now() }, newId: () => crypto.randomUUID(),
   load: () => terminalMetadataStore.readKey('all'), save: (value) => terminalMetadataStore.set('all', value),
   redact: redact, ledger: procLedger, stopTree: stopTerminalTree,
   spill: appendDurableProcessOutput,
   onExit: (s) => { try { console.log('[terminal] ' + s.agentId + '/' + s.name + ' ' + s.state + (s.exitCode == null ? '' : ' exit=' + s.exitCode)); } catch (_) {} }
 });
-if (terminalPtyLoadError && require.main === module) console.warn('[terminal] PTY runtime unavailable: ' + terminalPtyLoadError);
 const cronScriptTool = makeShellTool({ spawn: childSpawn, fs: fs, pathMod: path, root: WORKSPACES, environment: executionEnvironment, redact: redact, clock: { now: () => Date.now() }, bg: shellBg }).execTool;
 
 function cronStringList(v, max, pattern) {
@@ -10426,7 +10424,8 @@ let scoutingNow = false;   // one cycle in flight, ever — two same-window run-
 // (custom classes/recipes it alone knows about) folds in when present; staged drafts count as existing too.
 function scoutExistingRecipes() {
   const out = [];
-  for (const r of (Array.isArray(RecipeCatalogAll) ? RecipeCatalogAll : [])) out.push({ name: String(r.name || r.id || ''), tagline: String(r.tagline || '') });
+  const all = getRecipeCatalogAll();
+  for (const r of (Array.isArray(all) ? all : [])) out.push({ name: String(r.name || r.id || ''), tagline: String(r.tagline || '') });
   const cx = scoutState.context;
   if (cx && Array.isArray(cx.customRecipes)) for (const r of cx.customRecipes) out.push({ name: String(r.name || ''), tagline: String(r.tagline || '') });
   for (const it of scoutState.staged) if (it.kind === 'recipe' && it.draft) out.push({ name: String(it.draft.name || ''), tagline: String(it.draft.tagline || '') });
@@ -15753,8 +15752,8 @@ server.listen(PORT, '127.0.0.1', async () => {
   try { openaiCompat.announce(); } catch (_) {}   // one honest boot line: is the /v1 external-harness API live?
   // start a checkout's git describe now (async, never blocks), so the first /api/version or run reads it answered
   try { versionSource.read(); } catch (e) { failNote('version.boot', e); }
-  // BOOT TIMING (2026-11-22): a 30 s cold start had no line between the spawn and this banner to say where it went
   console.log('  · boot: listening ' + Math.round(process.uptime() * 1000) + ' ms after this engine started');
+  await new Promise(resolve => setImmediate(resolve));   // yield one turn so /api/health answers before post-listen warmups
   /* CLAUDE CODE, ASKED AT ONCE (2026-11-22): a station whose brain is Claude Code holds its boot until the CLI answers
      `claude auth status` (the page waits up to 20 s for that verdict before it resumes or shows RESUME), and the first
      launch of the CLI after a reboot is slow. Ask now, as the engine starts listening, instead of when the page first
@@ -15897,7 +15896,7 @@ server.listen(PORT, '127.0.0.1', async () => {
   // boot NO run is live, so any such stamp is a zombie that would mute the agent's backlog forever. Clear them
   // (isRunLive is all-false at boot) so the next shift can claim again. Best-effort, fire-and-forget per agent.
   try {
-    const files = fs.readdirSync(WORKSPACES).filter(f => /^[A-Za-z0-9_-]{1,40}\.workshop\.json$/.test(f));
+    const files = (await fsp.readdir(WORKSPACES)).filter(f => /^[A-Za-z0-9_-]{1,40}\.workshop\.json$/.test(f));
     for (const f of files) {
       const aid = f.replace(/\.workshop\.json$/, '');
       workshopStore.sweepStaleClaims(aid, isRunLive).then(n => { if (n) console.warn('[workshop] boot sweep un-stuck ' + n + ' zombie claim(s) for ' + aid + ' (crashed mid-shift)'); }).catch(swallow('workshop.bootsweep'));

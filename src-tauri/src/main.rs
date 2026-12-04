@@ -1426,22 +1426,6 @@ fn purge_webview2_caches(user_data_dir: &Path, startup_log: &Option<PathBuf>) ->
 /// or any build change, purge the stale webview caches (Windows/WebView2 today; other platforms
 /// hook in later), then record the new marker. Platform-neutral marker logic so a future
 /// mac/linux (WebKit) purge can reuse the same decision path.
-fn exe_stat_fingerprint() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    let meta = std::fs::metadata(exe).ok()?;
-    let len = meta.len();
-    if len == 0 {
-        return None;
-    }
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    Some(format!("{len}:{mtime}"))
-}
-
 fn purge_stale_webview_cache_on_build_change(
     app: &tauri::AppHandle,
     identifier: &str,
@@ -1449,86 +1433,48 @@ fn purge_stale_webview_cache_on_build_change(
     startup_log: &Option<PathBuf>,
 ) {
     let marker_path = last_run_version_marker(app);
-    let last = marker_path
-        .as_ref()
-        .and_then(|p| std::fs::read_to_string(p).ok());
+    let last = marker_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
     let last_trimmed = last.as_ref().map(|s| s.trim());
-    let meta_path = marker_path
-        .as_ref()
-        .and_then(|p| p.parent().map(|d| d.join("last-run-exe-meta")));
-    let stat_now = exe_stat_fingerprint();
-    // Warm boot fast path: when the running exe's (size, mtime) and semver match the previous verified
-    // boot marker, skip reading and SHA-256 hashing the entire executable on the pre-window UI thread.
-    if let (Some(stat), Some(last_id), Some(mp)) = (stat_now.as_deref(), last_trimmed, meta_path.as_ref()) {
-        if let Ok(saved_meta) = std::fs::read_to_string(mp) {
-            let expected = format!("{}|{}|{}", current_version.trim(), stat, last_id);
-            if saved_meta.trim() == expected {
-                return;
-            }
-        }
+    let stat_now = desktop_assets::exe_stat_fingerprint();
+    if desktop_assets::warm_exe_meta_matches(marker_path.as_ref(), current_version, stat_now.as_deref(), last_trimmed) {
+        return;
     }
 
     let current_build = webview_build_identity(current_version);
     if !should_purge_webview_cache(last_trimmed, &current_build) {
-        if let (Some(stat), Some(mp)) = (stat_now.as_deref(), meta_path.as_ref()) {
-            let _ = std::fs::write(mp, format!("{}|{}|{}", current_version.trim(), stat, current_build));
-        }
+        desktop_assets::write_warm_exe_meta(marker_path.as_ref(), current_version, stat_now.as_deref(), &current_build);
         return;
     }
 
     log_startup(
         startup_log,
-        format!(
-            "webview-cache-purge: packaged-build change {:?} -> {} — purging stale caches (preserving Local Storage/IndexedDB/cookies)",
-            last_trimmed, current_build
-        ),
+        format!("webview-cache-purge: packaged-build change {:?} -> {} — purging stale caches (preserving Local Storage/IndexedDB/cookies)", last_trimmed, current_build),
     );
 
     #[cfg(windows)]
-    {
-        match webview2_user_data_dir(identifier) {
-            Some(user_data_dir) => {
-                let removed = purge_webview2_caches(&user_data_dir, startup_log);
-                log_startup(
-                    startup_log,
-                    format!(
-                        "webview-cache-purge: done ({} of {} cache dir(s) removed) under {}",
-                        removed.len(),
-                        WEBVIEW2_STALE_CACHE_DIRS.len(),
-                        user_data_dir.join("Default").display()
-                    ),
-                );
-            }
-            None => log_startup(
+    match webview2_user_data_dir(identifier) {
+        Some(user_data_dir) => {
+            let removed = purge_webview2_caches(&user_data_dir, startup_log);
+            log_startup(
                 startup_log,
-                "webview-cache-purge: could not resolve EBWebView user-data dir — skipped",
-            ),
+                format!("webview-cache-purge: done ({} of {} cache dir(s) removed) under {}", removed.len(), WEBVIEW2_STALE_CACHE_DIRS.len(), user_data_dir.join("Default").display()),
+            );
         }
+        None => log_startup(startup_log, "webview-cache-purge: could not resolve EBWebView user-data dir — skipped"),
     }
     #[cfg(not(windows))]
     {
-        // WebKit (macOS/Linux) caches live elsewhere; no purge wired yet. Marker still
-        // advances so the decision path is exercised cross-platform.
         let _ = identifier;
-        log_startup(
-            startup_log,
-            "webview-cache-purge: non-Windows platform — no cache purge wired yet",
-        );
+        log_startup(startup_log, "webview-cache-purge: non-Windows platform — no cache purge wired yet");
     }
 
     // Record the new marker LAST, so a crash mid-purge re-triggers a purge next boot rather
     // than leaving stale caches behind a satisfied marker.
     if let Some(path) = marker_path {
         if let Err(e) = std::fs::write(&path, &current_build) {
-            log_startup(
-                startup_log,
-                format!(
-                    "webview-cache-purge: failed to write marker {} ({e})",
-                    path.display()
-                ),
-            );
-        } else if let (Some(stat), Some(mp)) = (stat_now.as_deref(), meta_path.as_ref()) {
-            let _ = std::fs::write(mp, format!("{}|{}|{}", current_version.trim(), stat, current_build));
+            log_startup(startup_log, format!("webview-cache-purge: failed to write marker {} ({e})", path.display()));
+        } else {
+            desktop_assets::write_warm_exe_meta(Some(&path), current_version, stat_now.as_deref(), &current_build);
         }
     }
 }
@@ -4041,62 +3987,30 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
 /// "still working" claim.
 fn spawn_tray_updater(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last_tooltip: Option<String> = None;
-        let mut last_status: Option<String> = None;
+        let (mut last_tooltip, mut last_status): (Option<String>, Option<String>) = (None, None);
         loop {
             let mut active = false;
-            // Poll FIRST, sleep after (review m2): the menu is built with a non-committal "checking…" line, and an
-            // immediate first poll replaces it with real state before a user can plausibly open the tray — the tray
-            // must never assert a stale claim.
             if let Some(state) = app.try_state::<AppState>() {
-                if state.shutting_down.load(Ordering::SeqCst) {
-                    break;
-                }
+                if state.shutting_down.load(Ordering::SeqCst) { break; }
                 let close_to_tray = lifecycle_preferences_snapshot(state.inner()).close_to_tray;
-                let probe =
-                    probe_lifecycle_armed(state.port, &state.api_token, Duration::from_millis(1500));
+                let probe = probe_lifecycle_armed(state.port, &state.api_token, Duration::from_millis(1500));
                 let (tooltip, status_text) = match probe {
                     LifecycleProbe::Armed(l) if l.armed => {
                         active = true;
-                        let summary = if l.reasons.is_empty() {
-                            "running in the background".to_string()
-                        } else {
-                            l.reasons.join(", ")
-                        };
-                        (
-                            format!("StarNet — {summary}"),
-                            format!("Background: {summary}"),
-                        )
+                        let summary = if l.reasons.is_empty() { "running in the background".to_string() } else { l.reasons.join(", ") };
+                        (format!("StarNet — {summary}"), format!("Background: {summary}"))
                     }
-                    LifecycleProbe::Armed(_) if close_to_tray => (
-                        "StarNet — idle in tray".to_string(),
-                        "Background: idle — close keeps StarNet running".to_string(),
-                    ),
-                    LifecycleProbe::NotRunning if close_to_tray => (
-                        "StarNet — engine offline (kept in tray)".to_string(),
-                        "Background: engine offline — close keeps StarNet running".to_string(),
-                    ),
-                    LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => (
-                        // Nothing armed (or no engine at all): closing quits — the same rule the close path applies.
-                        "StarNet — idle (closing quits)".to_string(),
-                        "Background: idle — closing quits".to_string(),
-                    ),
-                    LifecycleProbe::Ambiguous => (
-                        // Alive but the poll failed — honest "unknown", mirroring the close path's fail-open.
-                        "StarNet — status unavailable (close keeps it running)".to_string(),
-                        "Background: status unavailable — close keeps it running".to_string(),
-                    ),
+                    LifecycleProbe::Armed(_) if close_to_tray => ("StarNet — idle in tray".to_string(), "Background: idle — close keeps StarNet running".to_string()),
+                    LifecycleProbe::NotRunning if close_to_tray => ("StarNet — engine offline (kept in tray)".to_string(), "Background: engine offline — close keeps StarNet running".to_string()),
+                    LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => ("StarNet — idle (closing quits)".to_string(), "Background: idle — closing quits".to_string()),
+                    LifecycleProbe::Ambiguous => ("StarNet — status unavailable (close keeps it running)".to_string(), "Background: status unavailable — close keeps it running".to_string()),
                 };
                 if last_tooltip.as_deref() != Some(tooltip.as_str()) {
-                    if let Some(tray) = app.tray_by_id("starnet-tray") {
-                        let _ = tray.set_tooltip(Some(tooltip.as_str()));
-                    }
+                    if let Some(tray) = app.tray_by_id("starnet-tray") { let _ = tray.set_tooltip(Some(tooltip.as_str())); }
                     last_tooltip = Some(tooltip);
                 }
                 if last_status.as_deref() != Some(status_text.as_str()) {
-                    if let Some(handles) = app.try_state::<TrayHandles>() {
-                        let _ = handles.status.set_text(status_text.as_str());
-                    }
+                    if let Some(handles) = app.try_state::<TrayHandles>() { let _ = handles.status.set_text(status_text.as_str()); }
                     last_status = Some(status_text);
                 }
             }

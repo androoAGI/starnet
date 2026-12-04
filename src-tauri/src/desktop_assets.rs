@@ -92,6 +92,53 @@ fn resolve_media_path(root: &Path, key: &str) -> Option<PathBuf> {
     Some(candidate)
 }
 
+pub(crate) fn exe_stat_fingerprint() -> Option<String> {
+    let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
+    let len = meta.len();
+    if len == 0 {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some(format!("{len}:{mtime}"))
+}
+
+pub(crate) fn warm_exe_meta_matches(
+    marker_path: Option<&PathBuf>,
+    current_version: &str,
+    stat_now: Option<&str>,
+    last_id: Option<&str>,
+) -> bool {
+    let (Some(mp), Some(stat), Some(last)) = (
+        marker_path.and_then(|p| p.parent().map(|d| d.join("last-run-exe-meta"))),
+        stat_now,
+        last_id,
+    ) else {
+        return false;
+    };
+    std::fs::read_to_string(&mp)
+        .map(|s| s.trim() == format!("{}|{}|{}", current_version.trim(), stat, last))
+        .unwrap_or(false)
+}
+
+pub(crate) fn write_warm_exe_meta(
+    marker_path: Option<&PathBuf>,
+    current_version: &str,
+    stat_now: Option<&str>,
+    current_build: &str,
+) {
+    if let (Some(mp), Some(stat)) = (
+        marker_path.and_then(|p| p.parent().map(|d| d.join("last-run-exe-meta"))),
+        stat_now,
+    ) {
+        let _ = std::fs::write(mp, format!("{}|{}|{}", current_version.trim(), stat, current_build));
+    }
+}
+
 #[cfg(test)]
 fn read_media(root: &Path, key: &str) -> Option<Vec<u8>> {
     let candidate = resolve_media_path(root, key)?;
