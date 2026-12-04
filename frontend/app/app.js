@@ -1913,7 +1913,7 @@ const App = (() => {
   async function sealSweepTick() {
     if (sweepTicking || typeof Workstreams === 'undefined' || !Workstreams.sealCandidates || typeof Chat === 'undefined' || !Chat.sealRows) return false;
     const live = () => typeof Channels !== 'undefined' && Channels.anyBusy && Channels.anyBusy();
-    if (live() || Date.now() < sweepPausedUntil) return false;
+    if ((live() && !(typeof CloudSave !== 'undefined' && CloudSave.savePressure && CloudSave.savePressure())) || Date.now() < sweepPausedUntil) return false;   // GH #207: under save pressure (cloudsave.js pressureOf) it runs while runs are live
     const batch = Workstreams.sealCandidates({ maxIds: SWEEP_IDS, maxStreams: SWEEP_STREAMS });
     if (!batch.length) return false;
     sweepTicking = true;

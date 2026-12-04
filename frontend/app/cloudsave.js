@@ -54,6 +54,28 @@ const CloudSave = (() => {
   // body { ok:false, degraded:true }. That refusal gets its OWN persistent state (the save-dot renders it and
   // stationui explains it); it is NOT a transient network failure and must never stamp health OK.
   let degraded = false;
+  // GH #207: the station took this page's last save only by packing rows its own transcript holds (the save came in over the 16 MiB
+  // cap: sidecar/save-pack.js). { rows, at } until a save of this page lands without that help; the idle seal sweep reads it and
+  // proves the page's own rows even while runs are live, so the next saves are small again (app.js sealSweepTick)
+  let stationPacked = null;
+  const notePacked = b => { stationPacked = (b && b.stationPacked && typeof b.stationPacked === 'object') ? { rows: Number(b.stationPacked.rows) || 0, at: now() } : null; };
+  // SAVE PRESSURE (GH #207), read by app.js sealSweepTick: on a busy station some run is nearly always live, so the idle seal sweep
+  // never ran, the sessions stayed inline and the save grew into the 16 MiB cap. When the station had to pack this page's last save
+  // (stationPacked) or refused it as too large, the sweep runs whether or not a run is live: proving rows is one bounded read a tick,
+  // and a save that cannot land costs more than that read. Pure over a health() snapshot.
+  const pressureOf = h => !!(h && (h.stationPacked || (h.cause === 'tooLarge' && (h.consecutiveFailures || 0) > 0)));
+  // THE TOO-LARGE ALERT (GH #207), for stationui's save light: a reporter found the refusal only by measuring the file. It is said
+  // once, out loud, in the bell, on the first refusal the light shows as too large (no conflict, not degraded: those branches speak
+  // first), and stays there while the streak lasts; a save that lands later settles it, so a new streak is said again.
+  // (h: a health() snapshot, latched: whether the alert is up) -> null (nothing to do) | { raise: true, text } | { raise: false } (settle)
+  function tooLargeAlert(h, latched) {
+    if (!h) return null;
+    if (latched) return ((h.consecutiveFailures || 0) === 0 && h.lastPushOkAt) ? { raise: false } : null;
+    if (h.conflict || h.degraded || h.cause !== 'tooLarge' || !((h.consecutiveFailures || 0) > 0)) return null;
+    return { raise: true, text: 'Station changes are NOT being saved: this station’s save is over the 16 MiB the station file takes, even after packing the conversations its history holds. '
+      + (h.cacheFailed ? 'Your latest changes exist only in this window: closing it loses them. ' : 'The station file keeps your last saved state. ')
+      + 'Keep StarNet open and send COPY DIAGNOSTICS with a report.' };
+  }
   // EL-11 FIX 2/3: the persisted quarantine/recovery marker the sidecar returned on the last pull (GET /api/save
   // carries `recovery`). The boot path reads it via recoveryNotice() and acks it after showing the honest notice.
   let lastRecovery = null;
@@ -366,6 +388,7 @@ const CloudSave = (() => {
       // THE STATION MERGED IT (sidecar/save-merge.js): this window's changes are in the station file; the base moves to this
       // save (the next merge sends only what changed after it). `revision` stays: this window's view is still built on it.
       if (r && r.ok !== false && body && body.ok === true && body.merged === true) {
+        notePacked(body);
         base = doc; settled();
         landedSeq = Math.max(landedSeq, docSeq);
         inherited = null;
@@ -428,6 +451,7 @@ const CloudSave = (() => {
             conflict = body; return false;
           }
           if (body.ok && Number.isInteger(body.revision)) {
+            notePacked(body);
             revision = body.revision;
             base = doc; settled();   // the station holds exactly this save now: the base of any later merge
             landedSeq = Math.max(landedSeq, docSeq);
@@ -1104,6 +1128,7 @@ const CloudSave = (() => {
     // another window saved past this one: this window's saves are merged into the station file, and its view does not show
     // the other window's changes until it is reloaded (the save light says so)
     s.merging = merging;
+    s.stationPacked = stationPacked;   // GH #207: the last save landed only because the station packed it (see notePacked)
     return s;
   }
 
@@ -1185,7 +1210,7 @@ const CloudSave = (() => {
     location.reload();
     return j;
   }
-  return { openJournal, journalKey: () => cacheKey(), localSnapshot: () => latestLocal, writerId, mergeNotice: () => lastMerge, onMerged, isMerging: () => merging, memorySave, reloadCurrent, conflicts, restoreConflict, revision: () => revision, push, pull, reconcile, flush, flushForUpdate, installUnloadFlush, health: healthNow, isFutureSentinel, isUnknownSentinel, markDegraded, recoveryNotice, lineage, ackRecovery, pullOutcome: () => lastPullOutcome, _isSave: isSave, _isFutureSave: isFutureSave,
+  return { savePressure: () => pressureOf(healthNow()), pressureOf, tooLargeAlert, openJournal, journalKey: () => cacheKey(), localSnapshot: () => latestLocal, writerId, mergeNotice: () => lastMerge, onMerged, isMerging: () => merging, memorySave, reloadCurrent, conflicts, restoreConflict, revision: () => revision, push, pull, reconcile, flush, flushForUpdate, installUnloadFlush, health: healthNow, isFutureSentinel, isUnknownSentinel, markDegraded, recoveryNotice, lineage, ackRecovery, pullOutcome: () => lastPullOutcome, _isSave: isSave, _isFutureSave: isFutureSave,
     _lateMoves: () => lateMoves, _mergeState: () => ({ merging, base: !!base, mergeRefused }) };   // tests: whether a merge could run (test/save-interleave.seeded.test.js I5)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CloudSave;
