@@ -24759,8 +24759,8 @@ async function handleRun(req, res) {
   // and the compose site falls back to the room's placedTypes exactly as before.
   const stationObjects = (body && Array.isArray(body.stationPlaced)) ? placedTypesFrom(body.stationPlaced) : null;
   const usingCodex = providerUsesCodex(runProvider);   // Codex authenticates by OAuth token, not an API key
-  // Desktop build: the key lives in the credential store's keychain layer (adopted from the spawn env, updated via
-  // /api/key). The browser build still sends body.key, which wins.
+  // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries self-heal before credential lookup.
+  if (runProvider === 'starnet') await retryCreditsSelfHealIfDue();
   const key = providerRuntimeKey(runProvider, bodyCredential ? (body && body.key) : '');
   const baseUrl = providerRuntimeBaseUrl(runProvider, bodyCredential ? (body && (body.baseUrl || body.base_url)) : '', key, bodyCredential ? (body && body.key) : '', true);   // #89: the endpoint for THIS key; the body's own only with the body's own key (review r8: a key in this body is the caller's own)
   // The refusal NAMES what is missing and for which provider. A bare "missing key/model" reached a SuperGrok user
@@ -25550,14 +25550,13 @@ async function runOnceCore(o) {
   // a caller's model on a provider this station does not know is refused (run-wire.js), never run on a borrowed pair
   if (runWire.unknownProvider) throw new Error(runWire.error);
   const providerId = normalizeProvider(runWire.provider || '');
+  // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
+  const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
   const callerCredential = !o.provider || normalizeProvider(o.provider) === providerId;
   const usingCodex = providerUsesCodex(providerId);
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
   let providerUnmetered = !billing.policyOf(providerId).ledgerMetered;   // the run's live payer flag (billing-class.js); onFallback moves it
   let runUnmetered = providerUnmetered;
-  // THE ONE EFFORT RULE (run-wire.js, resolved with the pair by runWireOfRun): the explicit run-option, then this agent's
-  // own roster record (its pin's effort, else the class applied default — Class Loadouts S1), then the Overseer's effort
-  // when the agent follows the station default, then the provider default. Every surface resolves the same rule.
   const reasoningEffort = resolveReasoningEffort(providerId, runWire.reasoningEffort);
   let model = String(runWire.model || '').trim() || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);
   // A batch-only variant ('<id>:batch') an older build offered and saved can never run on chat/completions (404 on every
@@ -26018,7 +26017,7 @@ async function runOnceCore(o) {
   // The rule lives in billing-class.js (managedRoute): the run's payer is 'managed'.
   const managedRun = runBilling.managed;
   if (managedRun) {
-    await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
+    if (!(creditsHealed && creditsHealed.healed)) await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
     // A managed reservation needs a FINITE cap to hold, and the reservation is also the loop's maxCostUsd
     // (below). With no opt-in cap this used to reserve the WHOLE wallet, so one prompt could spend all of it
     // (issue #53). Now it reserves the managed per-run default, clamped to the balance (a wallet smaller than
