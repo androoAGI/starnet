@@ -15,9 +15,9 @@ if (process.env.OAUTH_BODY_CONTROL) {
   const old = new Module(oauthPath, module); old.filename = oauthPath; old.paths = Module._nodeModulePaths(path.dirname(oauthPath));
   old._compile(fs.readFileSync(process.env.OAUTH_BODY_CONTROL, 'utf8'), oauthPath); O = old.exports;
 }
-const index = process.env.OAUTH_PROBE_CONTROL ? fs.readFileSync(process.env.OAUTH_PROBE_CONTROL, 'utf8') : source.readSidecarIndex();
+const index = process.env.OAUTH_PROBE_CONTROL ? fs.readFileSync(process.env.OAUTH_PROBE_CONTROL, 'utf8') : source.readSidecarSource();
 const start = index.indexOf('// best-effort: read the 401 WWW-Authenticate pointer');
-const end = index.indexOf('    const disc = await mcpOauth.discover(', start);
+const end = index.indexOf('const disc = await mcpOauth.discover(', start);
 if (start < 0 || end <= start) throw new Error('exact authorization probe boundary missing');
 const probe = vm.compileFunction('return (async () => {\n' + index.slice(start, end) + '\nreturn www; })();',
   ['mcpOauth', 'net', 'connectorOauthFetch', 'entry']);
