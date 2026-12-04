@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4e0dc5591bd9384fc7360c83c8afea2337cf9a25",
+    "sourceCommit": "f18c235b037c1258de2779b835e899539ecd76bf",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 539518,
-        "sha256": "bb272646d033579999ae3172fc21cdee3c60ce633935616a012550f64278ebbd"
+        "bytes": 540161,
+        "sha256": "34550e3266aec7b69183c516ad12394751c664803bfc3561222d99eaefefdddf"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -283,8 +283,8 @@
       },
       {
         "path": "frontend/app/cloudsave.js",
-        "bytes": 92234,
-        "sha256": "c75ff3220fbf91db56bf74648f2b19fb7290a4ee72d7b1c9eb490a159e7c6826"
+        "bytes": 95626,
+        "sha256": "43233084d31c99cc17c0fca960a0db833167b6a53af5c379c3b7f1ab8c159444"
       },
       {
         "path": "frontend/app/cloudsavecore.js",
@@ -1168,8 +1168,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1048700,
-        "sha256": "d789e79d667e6a9111804b004f374807228edd3e9e4618c5779e47132c2fd952"
+        "bytes": 1049224,
+        "sha256": "66100f0c8764dbbe42c52d4f24ded3a930dd438105ab3892f2e8e29e343ceb87"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1543,8 +1543,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 441980,
-        "sha256": "2c4fb409bcd8e2c42c6c14f3dd3ed139d5eb0a78da696d3cfa8a9077fa0b3d4b"
+        "bytes": 441925,
+        "sha256": "9d3244a84fa6841791bbf40c8866617e9cb2c0c6920d0ff796a7a1755f82edbd"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1673,8 +1673,8 @@
       },
       {
         "path": "frontend/css/pipglass.css",
-        "bytes": 217086,
-        "sha256": "582916be7e2dfee7a11d0a961c529db7d0aaff97bcff7f6b71629ead8ab494a1"
+        "bytes": 217042,
+        "sha256": "9763b73ae9aca6f6df9511f224fe314c00b9b0d495b5f649878426112eb7eabf"
       },
       {
         "path": "frontend/css/plugins.css",
@@ -1693,8 +1693,8 @@
       },
       {
         "path": "frontend/css/readability.css",
-        "bytes": 12126,
-        "sha256": "a648dfda2658bf7e1904ac0af8a8ff31610c3c68e6cce71e1fae1bcb60a3da29"
+        "bytes": 12115,
+        "sha256": "e0e6c00d9bdf3bf6b73046e54b77fc50a74f2bd5d7b0ac0570ab03d22b3f6387"
       },
       {
         "path": "frontend/css/refit-easy.css",
@@ -1763,8 +1763,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 413312,
-        "sha256": "21d6b2cd683bd35dad73e8119624a5e98c815002ba4a86c6aaeb87362f3c0034"
+        "bytes": 410149,
+        "sha256": "e8801c166521da96416433212ca454065c92a16bc7c49d987294b0c3a30fbe55"
       },
       {
         "path": "frontend/css/warroom.css",
@@ -1778,13 +1778,13 @@
       },
       {
         "path": "frontend/css/workflow-panel.css",
-        "bytes": 47596,
-        "sha256": "8b2de60c4a6adfef35b99a361fde103508b713ff91839974a80a51e98e1c9a00"
+        "bytes": 47541,
+        "sha256": "94525331b62c70470618e1e3a4a5dd9abcdfe0dfd52893f0d150946d36305c0a"
       },
       {
         "path": "frontend/css/workflows-window.css",
-        "bytes": 15538,
-        "sha256": "63363fd32b9cae5c94e8947901939df01a385ac555a1e9b3974f7f708a6a06b2"
+        "bytes": 15483,
+        "sha256": "6ea5f42001b892d6b90cb5c053136ed62df798601244c5a7dc7083c23645f3e8"
       },
       {
         "path": "frontend/css/workhub.css",
@@ -2463,7 +2463,7 @@
         },
         {
           "kind": "contains",
-          "path": "sidecar/index.js",
+          "path": "sidecar/routes/workshop-deliverables.js",
           "needle": "async function applyNightPatch"
         }
       ],
