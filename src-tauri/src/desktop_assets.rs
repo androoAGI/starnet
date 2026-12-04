@@ -1,9 +1,9 @@
 //! Share packaged media with the sidecar without changing the Tauri origin,
 //! protocol response handling, HTML transformation, or IPC permissions.
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::{App, Assets, Wry};
 
@@ -11,6 +11,8 @@ pub(crate) struct DesktopAssets {
     embedded: Box<dyn Assets<Wry>>,
     media: BTreeSet<String>,
     root: OnceLock<PathBuf>,
+    embedded_cache: RwLock<HashMap<String, Vec<u8>>>,
+    media_paths: RwLock<HashMap<String, PathBuf>>,
 }
 
 impl DesktopAssets {
@@ -20,6 +22,8 @@ impl DesktopAssets {
             media: serde_json::from_str(include_str!("../frontend-embed/loose-assets.json"))
                 .expect("invalid staged media allowlist"),
             root: OnceLock::new(),
+            embedded_cache: RwLock::new(HashMap::new()),
+            media_paths: RwLock::new(HashMap::new()),
         }
     }
 
@@ -27,11 +31,50 @@ impl DesktopAssets {
         if !self.media.contains(key) {
             return None;
         }
-        read_media(self.root.get()?, key)
+        let root = self.root.get()?;
+        if let Ok(paths) = self.media_paths.read() {
+            if let Some(cached) = paths.get(key) {
+                if let Ok(bytes) = std::fs::read(cached) {
+                    return Some(bytes);
+                }
+            }
+        }
+        let candidate = resolve_media_path(root, key)?;
+        let bytes = std::fs::read(&candidate).ok()?;
+        if let Ok(mut paths) = self.media_paths.write() {
+            if paths.len() < 1024 {
+                paths.insert(key.to_string(), candidate);
+            }
+        }
+        Some(bytes)
+    }
+
+    fn get_embedded_cached(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        let key_str = key.as_ref();
+        let cacheable = key_str.ends_with(".js")
+            || key_str.ends_with(".css")
+            || key_str.ends_with(".html")
+            || key_str.ends_with(".json");
+        if !cacheable {
+            return self.embedded.get(key);
+        }
+        if let Ok(cache) = self.embedded_cache.read() {
+            if let Some(bytes) = cache.get(key_str) {
+                return Some(Cow::Owned(bytes.clone()));
+            }
+        }
+        let found = self.embedded.get(key)?;
+        let owned = found.into_owned();
+        if let Ok(mut cache) = self.embedded_cache.write() {
+            if cache.len() < 512 {
+                cache.insert(key_str.to_string(), owned.clone());
+            }
+        }
+        Some(Cow::Owned(owned))
     }
 }
 
-fn read_media(root: &Path, key: &str) -> Option<Vec<u8>> {
+fn resolve_media_path(root: &Path, key: &str) -> Option<PathBuf> {
     let relative = key.strip_prefix("/assets/")?;
     // Reject Windows alternate streams, drive/UNC paths and traversal on every OS.
     if relative.is_empty()
@@ -46,6 +89,12 @@ fn read_media(root: &Path, key: &str) -> Option<Vec<u8>> {
     if !candidate.starts_with(root) || !candidate.is_file() {
         return None; // also rejects a symlink/junction escaping the media root
     }
+    Some(candidate)
+}
+
+#[cfg(test)]
+fn read_media(root: &Path, key: &str) -> Option<Vec<u8>> {
+    let candidate = resolve_media_path(root, key)?;
     std::fs::read(candidate).ok()
 }
 
@@ -67,8 +116,7 @@ impl Assets<Wry> for DesktopAssets {
     }
 
     fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
-        self.embedded
-            .get(key)
+        self.get_embedded_cached(key)
             .or_else(|| self.read_media(key.as_ref()).map(Cow::Owned))
     }
 
@@ -117,6 +165,8 @@ mod tests {
             embedded: Box::new(TestEmbedded),
             media: BTreeSet::from(["/assets/nested/texture.png".into()]),
             root: OnceLock::from(root.clone()),
+            embedded_cache: RwLock::new(HashMap::new()),
+            media_paths: RwLock::new(HashMap::new()),
         };
         assert_eq!(
             assets.get(&AssetKey::from("index.html")).unwrap().as_ref(),
