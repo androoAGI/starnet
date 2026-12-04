@@ -299,6 +299,8 @@ const { makeManualReadTool } = require('./tools/builtin/manual-read.js');   // m
 const { makeStationShowTool } = require('./tools/builtin/station-show.js');   // station.show — the agent opens a StarNet window/tab for the Commander (frontend/app/places.js)
 const memcore = require('./memcore.js');
 const { makeConsentBroker, exactCommand: isExactCommand, EXACT_CLASSES: COMMAND_GRANT_CLASSES } = require('./permissions.js');
+const Authorize = require('./authorize.js');
+const { hardlineFloor } = Authorize;
 const { makeGrantManager } = require('./permgrants.js');
 const { makeProjectsStore } = require('./projects-store.js');   // NS-5: known-projects (blessed roots) durable store
 const { makePathTrust } = require('./pathtrust.js');            // NS-5: conversational path-trust guard
@@ -5711,13 +5713,7 @@ const taintPolicy = require('./taint.js');
 const responseProvenance = require('./tools/response-provenance.js');
 const revokedByTaint = { ok: taintPolicy.allowedWhenTainted, isSource: taintPolicy.isUntrustedSource, boundary: taintPolicy.postTaintBoundary };
 
-function hardlineFloor(call) {
-  const p = call && call.args && call.args.path;
-  // `:` too — Windows opens `.env::$DATA` as `.env` and `.git::$INDEX_ALLOCATION\hooks` as `.git\hooks` (NTFS stream syntax)
-  if (typeof p === 'string' && (/(^|[\\/])\.env(\.|:|$)/i.test(p) || /(^|[\\/])\.git([\\/:]|$)/i.test(p)))
-    return 'writing ' + p + ' is blocked by the protected-file floor';
-  return null;
-}
+// hardlineFloor now lives in sidecar/authorize.js (single source of truth across all entry points).
 
 /* ---- messaging channels (C5): a Telegram bot the Commander connects from the in-app Messaging tab.
    The bot token + provider credentials persist in a PROTECTED sibling file (outside the fs jail, never on
@@ -19138,18 +19134,16 @@ const TOOLSETS_PREVIEW_ASSUMES = Object.freeze([
 const TOOLSETS_PREVIEW_UNBOUND_PLUGIN = 'a plugin terminal named without its plugin (placed=plugin, not plugin:<pluginId>) is unbound: it projects no plugin tools, here or in a run';
 const TOOLSETS_PREVIEW_REFUSED_PLUGIN = 'a plugin terminal named plugin:<pluginId> whose id /api/run refuses is unbound: it projects no plugin tools, here or in a run';
 async function toolsetsPreview(agentId, extraObjects, placement) {
-  const rec = agentRoster.get(agentId) || {};
   const wire = runWireFor(agentId);
   const providerId = normalizeProvider(wire.provider || '');
-  const stationBypass = FULL_ACCESS || masterBypassOn();
-  const agentFull = rec.approvalMode === 'full';
-  const executionProfile = executionProfiles.resolve(rec.executionProfile, { approvalMode: rec.approvalMode, backendId: executionEnvironment.backendIdFor(agentId), physicalDesktopLease: false });
-  const unrestrictedHost = executionProfiles.reachesWholeHost(executionProfile, stationBypass || agentFull);   // the run's own reach fence
+  const policy = Authorize.resolvePreviewPolicy({
+    agentId, agentRoster, executionEnvironment, executionProfiles, makeRunAuthority,
+    FULL_ACCESS, masterBypassOn
+  });
+  const executionProfile = policy.executionProfile;
+  const unrestrictedHost = policy.unrestrictedHostNow();
+  const authority = policy.userControlAuthority;
   const registry = ToolCatalog.buildCatalog();
-  // a COMMS run has a live prompt channel: an unclassifiable effect is offered for an exact per-call confirmation
-  const authority = makeRunAuthority({ surface: 'interactive', isTask: true, environment: executionEnvironment.forAgent(agentId), confirm: () => 'deny',
-    unattendedGrants: [], ownerTrusted: false, remoteDesktopAuthorized: false, masterBypass: stationBypass, fullAccess: () => agentFull,
-    hostFenced: executionProfiles.fencesHost(executionProfile) });
   const deferralOff = String(ENV('TOOL_SEARCH') || '').trim() === '0';   // STARNET_TOOL_SEARCH, or the older SKYNET_ name
   const studioRoute = studioRouteFor(providerId, providerRuntimeKey(providerId, ''), providerRuntimeBaseUrl(providerId, ''));
   let voiceRoute;
@@ -19158,7 +19152,7 @@ async function toolsetsPreview(agentId, extraObjects, placement) {
   const origin = { surface: 'interactive', floorless: false, ownerTrusted: false, trigger: 'directive', isTask: true, extraObjects, unattendedGrants: [] };
   const role = { lead: true, delegatedBy: '' };
   const facts = {
-    registry, authority, connectorIds: connectors.ids(), disabledCaps: disabledCapsSet(), unrestrictedHost, fullPower: stationBypass || agentFull,
+    registry, authority, connectorIds: connectors.ids(), disabledCaps: disabledCapsSet(), unrestrictedHost, fullPower: policy.fullPowerNow(),
     realDesktopAuthority: unrestrictedHost && computerControl.available(), executionProfile, widgetScope: '',
     internalBriefTools: ['brief.ask', 'brief.update', 'brief.proceed'].filter(n => registry.get(n)), deferralOff,
     keySaveOffered: false, directDomain: false, leanCrew: ENV('LEAN_CREW'), crewCount: crewCountFor(agentId), connectorDefer: CONNECTOR_DEFER,
@@ -24013,14 +24007,15 @@ async function runSlashForChannel(input, ctx) {
      non-owner never does. A caller with no verdict (runSlashRoutine) reads it as withheld unless ownerTrusted. */
   let placed = [];
   try {
-    const rec = agentRoster.get(agentId) || {};
     const hostPowerWithheld = typeof ctx.channelSender === 'boolean'
       ? hostPowerWithheldFor({ channelSender: ctx.channelSender, channelSenderOwner: ctx.channelSenderOwner })
       : !ctx.ownerTrusted;
-    const executionProfile = executionProfiles.resolve(rec.executionProfile, { approvalMode: hostPowerWithheld ? 'ask' : rec.approvalMode,
-      backendId: executionEnvironment.backendIdFor(agentId), physicalDesktopLease: false });
-    const fullPower = !hostPowerWithheld && (FULL_ACCESS || masterBypassOn() || rec.approvalMode === 'full');
-    const unrestrictedHost = executionProfiles.reachesWholeHost(executionProfile, fullPower);
+    const policy = Authorize.resolveChannelSlashPolicy({
+      agentId, ctx, hostPowerWithheld, agentRoster, executionEnvironment, executionProfiles, FULL_ACCESS, masterBypassOn, hostPowerWithheldFor
+    });
+    const executionProfile = policy.executionProfile;
+    const fullPower = policy.fullPowerNow();
+    const unrestrictedHost = policy.unrestrictedHostNow();
     const floor = ProjectTools.projectStation({ id: agentId },
       { surface: 'autonomous', floorless: true, ownerTrusted: !!ctx.ownerTrusted, station: admit.stationFor(agentId) || undefined },   // a hold throws into the catch below: no placed objects, never the whole default office
       { lead: false }, { connectorIds: connectors.ids(), unrestrictedHost, fullPower, executionProfile }).station;
@@ -25783,52 +25778,17 @@ async function runOnceCore(o) {
   // A recovery continuation replays its SOURCE run's context, so it inherits the source's untrusted entry from the
   // journal (begin meta untrustedEntry) — a crash + resume must never hand a trigger payload Full Access again.
   const untrustedEntryRun = entryUntrusted(o) || recoverySourceEntryUntrusted(o);
-  const agentFullAccessNow = () => !hostPowerWithheld && ((agentRoster.get(String(agentId || '')) || {}).approvalMode === 'full');
-  const stationBypassNow = () => !hostPowerWithheld && (FULL_ACCESS || masterBypassOn());
-  // One central, host-minted meaning for "Full Power": station-wide env/master bypass or this agent's
-  // persisted Full Access posture. Every downstream policy seam reads this source instead of inventing a
-  // niche exception. It is live so a flip or revocation affects the next tool call.
-  // fullPowerNow is the APPROVAL half (never stop to ask); unrestrictedHostNow (below, after the profile) is the
-  // REACH half, which a TRUSTED PROJECT agent never gets (execution-profiles.js reachesWholeHost).
-  const fullPowerNow = () => stationBypassNow() || agentFullAccessNow();
-  // REMOTE SSH (Andrew 2026-10-19): an agent whose reach is ANOTHER MACHINE holds Full Power THERE — it never asks
-  // (consent bypass below) and its shell is not clamped on that machine (remoteHostFull) — but never over THIS
-  // computer: unrestrictedHostNow() (host paths, desktop, every object family) stays false for it. Live like the rest.
-  const remoteMachineNow = () => ((agentRoster.get(String(agentId || '')) || {}).executionProfile === 'remote-ssh');
-  const remoteFullPowerNow = () => fullPowerNow() && remoteMachineNow();
-  // The execution profile is snapshotted for this run's tool projection. Approval remains live and revocable
-  // through agentFullAccessNow(); the profile never mints the separate physical-desktop lease.
-  const agentExecutionProfileNow = () => {
-    const rec = agentRoster.get(String(agentId || '')) || {};
-    return executionProfiles.resolve(rec.executionProfile, {
-      approvalMode: hostPowerWithheld ? 'ask' : rec.approvalMode,
-      backendId: executionEnvironment.backendIdFor(agentId),
-      physicalDesktopLease: remoteDesktopAuthorized
-    });
-  };
-  const executionProfile = agentExecutionProfileNow();
-  // THE REACH FENCE: the profile is this run's snapshot, so the fence holds for the whole run; approval stays live.
-  const reachFenced = executionProfiles.fencesHost(executionProfile);
-  /* ...WITH ONE EXCEPTION, THE COMMANDER'S OWN (integration audit 2026-11-24, item 1). Turning Full Access on moves a
-     TRUSTED PROJECT reach to THIS COMPUTER in the roster (fullAccessReach), under the desk confirmation that says so. The
-     run whose card got that answer kept the fence it started with, so each further folder outside its workspace raised
-     one more card until the run ended: "they keep asking", inside one run (test/fullaccess-midrun-reach.http.test.js).
-     A run that started fenced now follows that one move, for its folder guard and its consent tier. Nothing else is
-     re-read mid-run: a reach picked in the dossier, a narrowing, and the tool list, terminal and desktop reach this run
-     was built with all stay the start-of-run snapshot. A run Full Power is withheld from never follows it
-     (agentFullAccessNow is false there). */
-  const reachProfileNow = () => {
-    if (!reachFenced || !agentFullAccessNow()) return executionProfile;
-    const now = agentExecutionProfileNow();
-    return now.id === 'this-computer' ? now : executionProfile;
-  };
-  const unrestrictedHostNow = () => executionProfiles.reachesWholeHost(reachProfileNow(), fullPowerNow()) && !remoteMachineNow();
-  const userControlAuthority = makeRunAuthority({
-    surface, isTask, environment: executionEnvironment.forAgent(agentId), confirm: o.prompt, unattendedGrants, ownerTrusted,
-    // this computer's input/screen authority: a REMOTE SSH agent's Full Power never reaches it
-    remoteDesktopAuthorized, masterBypass: stationBypassNow() && !remoteMachineNow(), fullAccess: () => agentFullAccessNow() && !remoteMachineNow(), hostFenced: reachFenced,
-    connectorAuthority: o.connectorAuthority
+  const runPolicy = Authorize.createRunPolicy({
+    agentId, agentRoster, executionEnvironment, executionProfiles, makeRunAuthority,
+    FULL_ACCESS, masterBypassOn, hostPowerWithheld, tasteWithheld, untrustedEntryRun,
+    remoteDesktopAuthorized, surface, isTask, confirm: o.prompt, unattendedGrants,
+    ownerTrusted, connectorAuthority: o.connectorAuthority
   });
+  const {
+    agentFullAccessNow, stationBypassNow, fullPowerNow, remoteMachineNow, remoteFullPowerNow,
+    agentExecutionProfileNow, executionProfile, reachFenced, reachProfileNow,
+    unrestrictedHostNow, userControlAuthority
+  } = runPolicy;
   const prompt = o.prompt;
   const pathPrompt = o.pathPrompt;   // NS-5: the live "work in <root>? always/once/no" channel (browser runs only); undefined for headless/autonomous → path-trust hard-denies a new root
   const summon = o.summon;   // the live team.summon round-trip closure (browser runs only); undefined for headless/workers → tool degrades gracefully
@@ -27075,68 +27035,16 @@ async function runOnceCore(o) {
   // — only a watched, interactive lead can let a worker write/run shell, and only with a human's click.
   // a delegated worker shares its lead's broker; its asks carry who asked (attributeAsks — the page answers them on its row).
   // detachedConsent: a BACKGROUND worker (orchestration background:true) — its asks outlive the lead's turn (askHuman)
-  const consent = (o.consent && o.delegatedBy ? attributeAsks(o.consent, { agentId, runId, streamId: streamId || '', signal, detached: o.detachedConsent === true }) : o.consent) || makeConsentBroker({
-    // An owner DM with approvals OFF is the Commander acting directly, so it never waits on a second approval
-    // channel. If that chat explicitly enables approvals, preserve the chosen in-chat prompt behavior instead.
-    // a FUNCTION, re-read every call: the master FULL BYPASS switch must take effect — and revoke — on the
-    // very next tool call without a restart. The frozen env flag and the per-agent posture ride inside it.
-    // final review #1: the owner's DM no longer skips cards on its own. It is card-free only through what the desk bound (the
-    // agent's Full Access or FULL BYPASS). bypass = Full Power's APPROVAL half (fullPowerNow): a TRUSTED PROJECT agent and a
-    // REMOTE SSH agent on Full Access never wait on a card, but reach the broker's bypass tier (BELOW the hardline floor),
-    // never the host-wide tier above it; unrestrictedHost = the REACH half (reachesWholeHost, withheld from both).
-    // 0.15.4 audit B2: the host-wide tier sits ABOVE the .env/.git hardline (owner decision 2026-11-19, the agent's own job).
-    // A run that outside content started never reaches it: it falls to the bypass tier below the hardline, so it still
-    // raises no card, and a protected file stays refused as it was in 0.15.3.
-    bypass: () => fullPowerNow(), unrestrictedHost: () => unrestrictedHostNow() && !untrustedEntryRun, hardline: hardlineFloor, sessionKey: runId,
+  const consent = Authorize.makeRunConsent({
+    agentId, runId, streamId: streamId || '', signal,
+    delegatedConsent: o.consent, delegatedBy: o.delegatedBy, detachedConsent: o.detachedConsent === true,
+    attributeAsks, policy: runPolicy, makeConsentBroker,
     grantsSession, grantsPermanent, persist: persistAllowlist,
-    // Full Access is the persisted per-agent posture, so it applies on every surface and every later task.
-    // The hardline floor remains above this broker and still denies protected physical/desktop effects.
     networkOf: (call) => !!resolved.networkCaps[call.name],
-    // AWAY WORKSHOP (W1): the Commander's recorded per-agent grant. The broker only consults it for an autonomous
-    // cabinet:write / notebook:write (jail-scoped) — exec stays locked, non-jail tools unchanged. A read of the
-    // live store each check keeps it honest (a toggle flip takes effect on the very next tool call, no restart).
-    // review2 #3: lifted by taint, as the terminal grant is: a run that read untrusted words writes its jail only with a card
-    workshop: (call, tool) => !execution.taintedBy() && workshopOf(agentId),
-    // UNATTENDED CREDENTIAL GRANT: every ${VAR} this call references must name a service key the Commander
-    // approved for unattended use. Read live from the store, so revoking the toggle takes effect on the very
-    // next tool call. The tool re-checks independently at send time — this tier only decides consent.
-    credentialed: (call) => {
-      try {
-        const hs = (call && call.args && call.args.headers) || {};
-        const refs = [];
-        for (const k of Object.keys(hs)) String(hs[k]).replace(/\$\{([A-Z][A-Z0-9_]*)\}/g, (m, n) => { refs.push(n); return m; });
-        if (!refs.length) return false;   // references no credential -> nothing was pre-approved; ask/deny as usual
-        return refs.every(n => serviceKeysMod.resolveForRequest(liveServiceKeys(), n, accessSurface).ok);
-      } catch (_) { return false; }
-    },
-    // UNATTENDED TERMINAL GRANT: this routine's recorded "may use the terminal" approval. Read off the SAME
-    // host-side value the authority gate uses, so the tool list and the consent answer can never disagree —
-    // an offered shell that consent then refuses is exactly the incoherent state this closes.
-    // The taint check is repeated here, not just at dispatch, so consent and the dispatch gate can never
-    // disagree: a tool the gate will refuse must not be one consent says yes to (the incoherent state the
-    // terminal lane hit). Same predicate source (`revokedByTaint`) on both sides.
-    // final review #1: an owner DM is not a terminal grant (an ask-first agent's owner DM asks in the chat; Full Access bypasses)
-    terminalGrant: (call, tool) => !execution.taintedBy() && unattendedGrants.indexOf('workbench') >= 0,
-    // UNATTENDED CONNECTOR GRANT: same host-side source as the authority gate, so an offered MCP tool can
-    // never be refused by consent (the incoherent state the terminal lane hit before this was wired).
-    connectorGrant: (call, tool) => !execution.taintedBy() && unattendedGrants.indexOf('connectors') >= 0,
-    /* UNATTENDED IMAGES GRANT (2026-10-18): this routine's recorded "may make images" approval, off the same durable
-       job record as the two above, lifted by taint like them. It covers the routine's OWN agent only: a worker it
-       delegates to asks through this broker inside askedBy (attributeAsks) and gets nothing from it, and a line hop
-       is handed unattendedGrants: [] by its caller. */
-    studioGrant: (call, tool) => !askedBy.getStore() && !execution.taintedBy() && unattendedGrants.indexOf('studio') >= 0,
-    // the refusal names the switch that exists, so the model stops inventing one ("pre-authorize image generation on
-    // this routine"). Only a routine's own run gets it; every other autonomous caller keeps the plain refusal.
-    studioRefusal: () => {
-      if (askedBy.getStore() || !(isRoutineTrigger(trigger) && String(o.cronJobId || ''))) return null;
-      if (unattendedGrants.indexOf('studio') >= 0 && execution.taintedBy()) {
-        return 'this routine may make images, but that was switched off for the rest of THIS run because it read content from outside StarNet (' +
-          String(execution.taintedBy()).slice(0, 120) + '). No image was made. Do NOT retry it; finish without the picture.';
-      }
-      return 'this routine is not allowed to make images unattended, so no image was made. Do NOT retry it. End your reply with one short clause ' +
-        'telling the Commander they can allow it with ▣ ALLOW IMAGES on this routine in AUTOMATE › SCHEDULES.';
-    },
-    surface: surface, prompt: prompt
+    execution, askedBy, workshopOf,
+    resolveServiceKey: (n) => serviceKeysMod.resolveForRequest(liveServiceKeys(), n, accessSurface),
+    unattendedGrants, isRoutineTrigger, trigger, o,
+    surface, prompt
   });
   // B1 (Cortex seam): thread runId onto capCtx so a tool's dispatch can stamp provenance (sourceRunId)
   // on memory writes. makeCapCtx merges `extra` verbatim; the consumer arrives with M-mem.2.
@@ -30594,11 +30502,10 @@ async function handleAutonomyWrite(req, res) {
   // the REAL broker on the autonomous surface — NOT a hardcoded allow. hardline: hardlineFloor keeps .env/.git
   // unwritable; granted cabinet:write clears the cache tier; otherwise the autonomous mutation default-denies.
   const sessionKey = 'autowrite-' + crypto.randomUUID();
-  const consent = makeConsentBroker({
-    bypass: () => FULL_ACCESS || masterBypassOn() || ((agentRoster.get(agentId) || {}).approvalMode === 'full'),
-    hardline: hardlineFloor, sessionKey: sessionKey, grantsSession, grantsPermanent,
-    persist: persistAllowlist, surface: 'autonomous'
-  });
+  const consent = makeConsentBroker(Authorize.autonomyWriteBrokerOptions({
+    agentId, agentRoster, executionEnvironment, executionProfiles, FULL_ACCESS, masterBypassOn,
+    sessionKey, grantsSession, grantsPermanent, persist: persistAllowlist
+  }));
   const lifecycle = await agentLifecycle.acquireMutation(agentId, sessionKey);
   if (!lifecycle.ok) return sendJson(409, { ok: false, reason: lifecycle.deleting ? 'agent is being deleted' : 'workspace busy' });
   try {
