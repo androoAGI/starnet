@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c600c3893034053bca3e86f49b17c7adcb2878e8",
+    "sourceCommit": "93e34a45abf58edbc7b0caf2f2e8e461dad5fa4d",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -263,8 +263,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 980417,
-        "sha256": "c677e386b63da63e639617e97deb8f14b8b95b6c304ae293efb347769511d723"
+        "bytes": 980674,
+        "sha256": "cbd699b043b2292d1e1a66c6f7f7ecd4c51fbd1a66e0ec86c32f953990122346"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -518,8 +518,8 @@
       },
       {
         "path": "frontend/app/industrialtextures.js",
-        "bytes": 56023,
-        "sha256": "73d46b631b51034e2e468cbbe48a3cc3a7cee59f999aac64f73f4a9eb4d7cab0"
+        "bytes": 56594,
+        "sha256": "304ff139d4e9f2b5b02cb0c4238a1df756c45f36499936da97a1254cb90c7d2e"
       },
       {
         "path": "frontend/app/intake.js",
