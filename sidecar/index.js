@@ -32665,7 +32665,7 @@ async function handleProviderModels(req, res) {
   // GH #208: a POST lists with the key the page holds (body only; used for this one list, never stored; refused as the key check refuses)
   let key = '';
   if (req.method === 'POST') {
-    let body = null; try { body = JSON.parse(String(await readBody(req, 1 << 16) || '{}')); } catch (_) {}
+    let body = null; try { body = JSON.parse(String(await readBody(req, 1 << 16) || '{}')); } catch (_) { return json(400, { provider: id, models: [], error: 'bad json' }); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { provider: id, models: [], error: 'bad json' });
     baseUrl = String(body.baseUrl || body.base_url || baseUrl || '');
     key = cleanProviderKey(body.key);
