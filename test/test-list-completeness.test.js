@@ -23,7 +23,7 @@ const A = require('./_assert.js');
 const ROOT = path.resolve(__dirname, '..');
 const SCAN_DIRS = ['test', 'dev'];
 const GATES = ['test/fast.list', 'test/http.list'];
-const SIDE_LISTS = ['test/slow.list', 'test/flaky.list', 'test/customer-journeys.list', 'test/hermes-strengths.list'];
+const SIDE_LISTS = ['test/slow.list', 'test/flaky.list', 'test/serial.list', 'test/customer-journeys.list', 'test/hermes-strengths.list'];
 
 /* A file here is a known, explained exception — not a place to park a test that is inconvenient. Fix it and gate it. */
 const UNGATED = {

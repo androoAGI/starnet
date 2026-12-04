@@ -469,14 +469,16 @@ function checkTargets(check, allTracked) {
   return [];
 }
 
-function verificationPaths(ledger, allTracked) {
+function verificationPaths(ledger, allTracked, options = {}) {
   const paths = [];
   const addChecks = rows => {
     for (const row of rows || []) {
       for (const check of row.authorityChecks || []) paths.push(...checkTargets(check, allTracked));
     }
   };
-  for (const row of (ledger.releaseSurface && ledger.releaseSurface.files) || []) paths.push(row.path);
+  if (!options.skipSurfaceLock) {
+    for (const row of (ledger.releaseSurface && ledger.releaseSurface.files) || []) paths.push(row.path);
+  }
   for (const claim of ledger.claims || []) {
     for (const locator of claim.surfaceLocators || []) paths.push(locator.path);
     if (claim.disposition === 'EXPERIMENTAL' && claim.experimentalLabel && claim.experimentalLabel.check) {
@@ -652,16 +654,18 @@ export function inspectClaimsAuthority(options = {}) {
   try { surfacePaths = options.surfacePaths ? sortedUnique(options.surfacePaths) : discoverReleaseSurface(repoRoot, allTracked); }
   catch (error) { planningReasons.push('release surface unreadable: ' + error.message); }
   if (!options.readFile && candidateCommit && schema.ok) {
-    try { preloadAtCommit(repoRoot, candidateCommit, verificationPaths(ledger, allTracked)); }
+    try { preloadAtCommit(repoRoot, candidateCommit, verificationPaths(ledger, allTracked, options)); }
     catch (error) { planningReasons.push('candidate source unreadable: ' + error.message); }
   }
 
   if (schema.ok && ledger.releaseSurface) {
     const lockedPaths = ledger.releaseSurface.files.map(row => row.path);
-    if (JSON.stringify(surfacePaths) !== JSON.stringify(lockedPaths)) planningReasons.push('release surface path-set changed; re-audit required');
+    if (!options.skipSurfaceLock) {
+      if (JSON.stringify(surfacePaths) !== JSON.stringify(lockedPaths)) planningReasons.push('release surface path-set changed; re-audit required');
+    }
     const pathSetHash = sha256(lockedPaths.join('\n') + '\n');
     if (pathSetHash !== ledger.releaseSurface.pathSetSha256) planningReasons.push('release surface path-set hash mismatch');
-    if (!options.skipSurfaceHashes) {
+    if (!options.skipSurfaceHashes && !options.skipSurfaceLock) {
       for (const row of ledger.releaseSurface.files) {
         let bytes;
         try { bytes = Buffer.from(readFile(row.path)); }
@@ -669,7 +673,7 @@ export function inspectClaimsAuthority(options = {}) {
         if (bytes.length !== row.bytes || sha256(bytes) !== row.sha256) planningReasons.push('release surface bytes changed: ' + row.path);
       }
     }
-    const locked = new Set(lockedPaths);
+    const locked = new Set(options.skipSurfaceLock ? surfacePaths : lockedPaths);
     const checks = [];
     const verifyCheck = (check, _readFile, label) => checks.push({ check, label });
     for (const claim of ledger.claims) {
@@ -690,6 +694,7 @@ export function inspectClaimsAuthority(options = {}) {
   const uniquePlanningReasons = sortedUnique(planningReasons);
   const planning = { ok: uniquePlanningReasons.length === 0, status: uniquePlanningReasons.length ? 'BLOCKED' : 'PASS', reasons: uniquePlanningReasons };
   const terminalReasons = [];
+  if (options.skipSurfaceLock || options.skipSurfaceHashes) terminalReasons.push('release surface lock was skipped');
   if (!planning.ok) terminalReasons.push('claims planning authority is blocked');
   else {
     for (const claim of ledger.claims) {
