@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4e4e6c263e32b1f5055cc673429356b38ca9887e",
+    "sourceCommit": "4e0dc5591bd9384fc7360c83c8afea2337cf9a25",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -263,8 +263,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 980595,
-        "sha256": "f97769d7957b056d8021245166cbecc4f9e2fe8ef5c5287958412dd007b0dae1"
+        "bytes": 980706,
+        "sha256": "4f9cc209125cfe5376a10da140029c1195cd844cf268e550efd81ff86b11e2d9"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -1583,8 +1583,8 @@
       },
       {
         "path": "frontend/css/comms.css",
-        "bytes": 60151,
-        "sha256": "21bcd64a4986c82629d7b37875b099d6b6736b4dee09a186530774453ddee677"
+        "bytes": 61011,
+        "sha256": "5711920f7cd696b5f35f907ce7c41ecc84583f64fc0ffb9e188536f0d26f278f"
       },
       {
         "path": "frontend/css/crew-glass.css",
