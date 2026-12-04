@@ -236,7 +236,7 @@ pub(crate) fn read_key_for(provider: &str) -> Option<String> {
             return cached.clone();
         }
     }
-    let val = keychain_entry_for(id)
+    let val = keychain_entry_for(provider)
         .ok()
         .and_then(|entry| entry.get_password().ok())
         .filter(|key| !key.trim().is_empty());
