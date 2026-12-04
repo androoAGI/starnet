@@ -249,7 +249,7 @@ test('COMMS prose resolves files where the speaking run wrote them (review comms
     {role:'assistant',content:'[open it](site/index.html)',ts:1,projectRoot:'C:/proj'},
     {role:'assistant',content:'![chart](out/chart.png)',agentId:'mira',ts:2},
     {role:'assistant',content:'[again](site/index.html)',agentId:'nova',ts:3,projectRoot:'C:/proj'}]};
-  const row=()=>({d:{classList:{add(){}},appendChild(){}},body:{textContent:'x',addEventListener(){}}});
+  const row=()=>({d:{classList:{add(){},remove(){}},appendChild(){}},body:{textContent:'x',addEventListener(){}}});
   const base={activeWs:ws,renderingHistory:false,row,renderProse:(el,text,opts)=>renders.push(opts&&opts.files),workspaceFileRefs:(...a)=>a,
     addUser(){},toolLine(){},trimMarkerLine(){},offerTryAgain(){},offerRetry(){},isBusy:()=>false,endToolRail(){},autoscroll(){},flushHistoryScroll(){},
     document:{hidden:true,createElement:()=>({remove(){}})}};
@@ -276,7 +276,7 @@ test('a reply keeps the folder its own run used after the session joins a projec
     {role:'assistant',content:'[d](site/index.html)',ts:70,projectRoot:'C:/proj'},
     {role:'assistant',content:'[e](out/x.png)',ts:80,agentId:'nova',projectRoot:null},
     {role:'assistant',content:'[f](out/x.png)',ts:90,agentId:'mira',projectRoot:null}]};
-  const row=()=>({d:{classList:{add(){}},appendChild(){}},body:{textContent:'x',addEventListener(){}}});
+  const row=()=>({d:{classList:{add(){},remove(){}},appendChild(){}},body:{textContent:'x',addEventListener(){}}});
   const base={activeWs:ws,renderingHistory:false,row,renderProse:(el,text,opts)=>renders.push(opts&&opts.files),workspaceFileRefs:(...a)=>a,
     addUser(){},toolLine(){},trimMarkerLine(){},offerTryAgain(){},offerRetry(){},isBusy:()=>false,endToolRail(){},autoscroll(){},flushHistoryScroll(){},
     document:{hidden:true,createElement:()=>({remove(){}})}};

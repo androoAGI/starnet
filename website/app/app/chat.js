@@ -9081,9 +9081,7 @@ const Chat = (() => {
       endToolRail();   // a fresh prose paragraph opening below a rail closes it, so the next tool call starts a NEW rail under this prose (keeps chronological "said → did → said → did")
       seg = row('agent', { stamp: true, who: whoName || null }); raw = ''; lastShown = null;
       if (seg.body && seg.body.addEventListener) seg.body.addEventListener('pointerdown', holdWhilePressed);
-      // THE LIVE CARET is drawn by CSS at the end of the body's last line (.cmsg.streaming, comms.css), never a node of its
-      // own: a sibling span under the body sat on a line of its own below the text (12-03, "doesn't attach to the text")
-      seg.d.classList.add('streaming');
+      seg.d.classList.add('streaming');   // THE LIVE CARET: CSS draws it at the end of the body's last line (comms.css); a caret span under the body sat on a line of its own (12-03)
     }
     function closeSeg() {   // drop the caret, discard an empty stub, and arm the next token to start fresh
       if (seg && (renderQueued || shownProse(true) !== lastShown)) flushProse(true);   // pending tokens land — and a line the live render held back shows — before the empty-stub check reads textContent
@@ -9100,8 +9098,7 @@ const Chat = (() => {
       steerRow(text, true);
       autoscroll();
     }
-    // a paragraph opens on its first VISIBLE text: a whitespace-only token (the newline a model sends before it speaks) opened an
-    // empty agent row whose caret blinked alone above the WORKING card (12-03). Leading whitespace never renders, so it is dropped.
+    // a paragraph opens on its first VISIBLE text: a whitespace-only first token opened an empty row with a lone caret above WORKING (12-03)
     function plain(t) { if (!t || (!seg && !t.trim())) return; if (!seg) open(); raw += t; queueProse(); }
     return {
       append(t) {
