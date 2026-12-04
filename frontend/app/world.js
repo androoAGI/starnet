@@ -12223,15 +12223,14 @@ const World = (() => {
           connIds.push(c.id); sig += c.id + ':' + st + ':' + (c.toolCount || 0) + ';';
           PropSprites.setConnectorState(c.id, st, c.toolCount);
         }
-        if (PropSprites.reconcileConnectors) PropSprites.reconcileConnectors(connIds);
-        if (sig !== _lastConnSig) { _lastConnSig = sig; motionWake(); }
+        if (sig !== _lastConnSig) { _lastConnSig = sig; if (PropSprites.reconcileConnectors) PropSprites.reconcileConnectors(connIds); motionWake(); }
       }).catch(() => {});
     }
     connPollFn = pollConnectors; pollConnectors(); connPollTimer = (typeof PollGate !== 'undefined' && PollGate.every) ? PollGate.every(pollConnectors, { ms: 5000, immediate: false }) : setInterval(pollConnectors, 5000);
     function pollSpotify() {
       if (typeof fetch === 'undefined' || typeof PropSprites === 'undefined' || !PropSprites.setSpotifyConnected) return;
       fetch(apiUrl('/api/spotify/status')).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-        .then(j => { const on = !!(j && j.connected); PropSprites.setSpotifyConnected(on); if (on !== _lastSpotConn) { _lastSpotConn = on; motionWake(); } })
+        .then(j => { const on = !!(j && j.connected); if (on !== _lastSpotConn) { _lastSpotConn = on; PropSprites.setSpotifyConnected(!!(j && j.connected)); motionWake(); } })
         .catch(() => {});
     }
     spotifyPollFn = pollSpotify; pollSpotify(); spotifyPollTimer = (typeof PollGate !== 'undefined' && PollGate.every) ? PollGate.every(pollSpotify, { ms: 5000, immediate: false }) : setInterval(pollSpotify, 5000);

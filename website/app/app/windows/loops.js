@@ -804,6 +804,7 @@
     }
   }
   async function watch() {
+    if (typeof PollGate !== 'undefined' && PollGate.away && PollGate.away()) return;
     let j;
     try {
       const r = await fetch('/api/loops', { headers: { 'X-StarNet-Token': window.__STARNET_API_TOKEN__ || '' } });
@@ -830,10 +831,6 @@
         : '∞ ' + fresh.length + ' loop results are waiting on your review', 'good', undefined, { kind: 'needs', key: 'loops-review', go: { term: 'loops' } });
     }
   }
-  // first sweep after boot settles, then a slow heartbeat — gated through PollGate so minimized windows don't poll.
-  setTimeout(() => {
-    watch();
-    if (typeof PollGate !== 'undefined' && PollGate.every) PollGate.every(watch, { ms: 25000, immediate: false });
-    else setInterval(watch, 25000);
-  }, 6000);
+  // first sweep after boot settles, then a slow heartbeat (watch() gates itself via PollGate.away()).
+  setTimeout(() => { watch(); setInterval(watch, 25000); }, 6000);
 })();
