@@ -10786,7 +10786,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // flip the dot to a distinct amber/warn state + explain it in the title. NO new window, NO nag — just
   // an honest dot state. Never asserts durability the harness can't prove (truthful-telemetry law).
   let degradedNotified = false;   // ONE persistent notice per session for the degraded workspace (the dot carries the ongoing state)
-  let seededNotified = false;     // bug 5c019483: ONE notice when this window's copy re-seeded a missing station file
+  let seededNotified = false, tooLargeNotified = false;     // bug 5c019483: ONE notice when this window's copy re-seeded a missing station file; GH #207: ONE alert per too-large refusal streak
   // PRESERVED SESSIONS AT BOOT (support report 2026-10-21): a window's refused save stays on the station after that window
   // is gone. When the newest one still holds sessions this station lacks (the sidecar counts them), say so once and
   // offer to bring them back. Nothing shows when the station cannot say, or when nothing would come back.
@@ -10837,6 +10837,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let h = null;
     try { h = (typeof CloudSave !== 'undefined' && CloudSave.health) ? CloudSave.health() : null; } catch (_) { h = null; }
     d.classList.remove('stale', 'degraded');
+    const tooLarge = typeof CloudSave !== 'undefined' && CloudSave.tooLargeAlert ? CloudSave.tooLargeAlert(h, tooLargeNotified) : null; if (tooLarge) { tooLargeNotified = tooLarge.raise; try { if (tooLarge.raise) notify(tooLarge.text, 'bad', undefined, { kind: 'alert', key: 'save-too-large' }); else settleNotifs('save-too-large'); } catch (_) {} }   // GH #207: the bell alert for a save too large to land, raised once a streak, settled once a save lands
     if (h && h.seeded && !seededNotified) {
       seededNotified = true;
       try { notify('The station file on this computer was missing, so this window’s copy of your station was saved back to it.', 'warn'); } catch (_) {}
@@ -10897,8 +10898,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       d.classList.add('degraded');
       // a station over 16 MiB is over the browser cache's cap too: then the latest change is held ONLY in this window's memory,
       // and closing it loses it (the cacheFailed warning, review 10-27) — never "local play continues" alone
-      d.title = 'too large to save — this station is larger than the 16 MiB the station file takes, so your latest change is NOT saved.'
-        + (h.cacheFailed ? ' The browser cache could not hold it either: it is only in this window, and closing this window loses it.' : ' Local play continues; retrying will not land it.');
+      d.title = 'too large to save — this station is larger than the 16 MiB the station file takes, so your latest change is NOT saved.' + (h.cacheFailed ? ' The browser cache could not hold it either: it is only in this window, and closing this window loses it.' : ' Local play continues; retrying will not land it.');
     } else if (h && h.cacheFailed) {
       // #121: the browser cache is full (its per-site cap), so every change rides on the station file alone. The words
       // follow the station file's confirmation of the NEWEST save, never the cache: amber while it is confirmed or on
