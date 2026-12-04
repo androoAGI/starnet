@@ -138,6 +138,9 @@ jobs:
       - name: Fast test gate (red = the whole train stops)
         run: npm run test:fast
 
+      - name: Strict release-surface claims lock (red = the whole train stops)
+        run: node scripts/qa/product-perfect/claims.mjs
+
       - name: Customer journey regression gate (red = the whole train stops)
         run: npm run qa:customer-journeys
 

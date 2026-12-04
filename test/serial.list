@@ -1,0 +1,14 @@
+# Steps that must run one at a time when scripts/run-test-list.mjs runs with --concurrency > 1.
+# Kept short and honest: real headless-Chrome/WebGL suites on test/fast.list that contend on
+# Chromium startup or GPU resources, plus any step proven to touch shared host state.
+# Steps in test/flaky.list are automatically serialized by the runner so timing-sensitive flakes
+# never run under parallel CPU contention.
+# Every entry here must also be on a mandatory gate list (test/test-list-completeness.test.js C3).
+test/crt-context-loss.e2e.test.mjs
+test/prop-recovery-live.e2e.test.mjs
+test/world-sharpen.test.mjs
+test/worldlight-receiver.test.mjs
+test/stationbake.connections.test.mjs
+test/stationbake.plate-parity.test.mjs
+test/stationbake.offcanvas.test.mjs
+test/shell-input-isolation.test.js
