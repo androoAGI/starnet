@@ -459,9 +459,8 @@ const REPORTED = {
     ["' but ' + res.reason + '. '", NR('why the sandbox profile is unavailable')],
     ["requested: res.requested, reason: res.reason", NR('why the sandbox profile is unavailable')]
   ],
-  'sidecar/failreview.js': [
-    ["(r.reason ? (' (' + String(r.reason)", NR("a recovery attempt's classifier reason")]
-  ],
+  'sidecar/authorize.js': [["reason: capRes.reason", NR('capability gate refusal')], ["reason: layers.standingWork.reason", NR('standing-work gate refusal')], ["reason: (authRes && authRes.reason)", NR('run authority refusal')], ["reason: layers.pathFloor.reason", NR('path hardline floor refusal')], ["reason: (consentRes && consentRes.reason)", NR('consent denial')]],
+  'sidecar/failreview.js': [["(r.reason ? (' (' + String(r.reason)", NR("a recovery attempt's classifier reason")]],
   'sidecar/group-sessions.js': [["sample: text(fields.sample, 2400), reason: text(fields.reason, 600),", NR("a participant's Task Brief question's suggested-answer reason")]],
   'sidecar/checkpoint-store.js': [
     ["restore point skipped: the folder could not be checked for links", NR("a restore point skipped because its folder could not be scanned for links")],
