@@ -258,6 +258,29 @@ const CommsVisual = (() => {
     }
   }
 
-  return { fence, hydrate, sanitize, keyOf, plan, brief, KIT, MAX_SRC, FOLD_MIN_WORDS };
+  /* A PICTURE ALREADY DRAWN KEEPS ITS FRAME (chat.js renderProse / renderProseLive). A re-render (the next streamed token,
+     the run-end render) would rebuild a visual block's iframe: a reload, a collapse to its 60 px seed height and a jump in
+     the log. Frames are keyed by their source, so the same picture moves into the new markup instead. keep(root or roots)
+     collects the drawn frames; reuse(drawn, roots) swaps them in and says whether any moved. */
+  function keep(roots, into) {
+    const m = into || new Map();
+    for (const root of (Array.isArray(roots) ? roots : [roots])) {
+      if (root && root.matches && root.matches('.md-vis[data-vis-key][data-ready="1"]')) { const k = root.getAttribute('data-vis-key'); if (!m.has(k)) m.set(k, root); }
+      if (root && root.querySelectorAll) root.querySelectorAll('.md-vis[data-vis-key][data-ready="1"]').forEach(n => { const k = n.getAttribute('data-vis-key'); if (!m.has(k)) m.set(k, n); });
+    }
+    return m;
+  }
+  function reuse(drawn, roots) {
+    if (!drawn || !drawn.size) return false;
+    let swapped = false;
+    for (const r of roots) {
+      const list = [];
+      if (r && r.matches && r.matches('.md-vis[data-vis-key]')) list.push(r);
+      if (r && r.querySelectorAll) r.querySelectorAll('.md-vis[data-vis-key]').forEach(n => list.push(n));
+      for (const n of list) { const k = n.getAttribute('data-vis-key'), old = drawn.get(k); if (old && old !== n) { n.replaceWith(old); drawn.delete(k); swapped = true; } }
+    }
+    return swapped;
+  }
+  return { fence, hydrate, sanitize, keyOf, plan, brief, keep, reuse, KIT, MAX_SRC, FOLD_MIN_WORDS };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CommsVisual;

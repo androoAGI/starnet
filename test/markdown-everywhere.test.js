@@ -38,7 +38,7 @@ const renderMarkdown = new Function('U',
   ['escapeHtml', 'linkify', 'mdInline', 'hostOf', 'linkHostNote', 'appFileRef', 'fileRefLink', 'fileRefImage', 'reportInline', 'renderFence', 'renderMarkdown'].map(extract).join('\n') +
   '\nreturn renderMarkdown;')(require('../frontend/js/util.js'));
 // eslint-disable-next-line no-new-func
-const renderProse = new Function('renderMarkdown', 'hydrateFileRefs', /const MD_MARKERS = [^;]+;/.exec(chatSrc)[0] + '\n' + extract('keepVisuals') + '\n' + extract('reuseVisuals') + '\n' + extract('renderProse') + '\nreturn renderProse;')(renderMarkdown, () => {});
+const renderProse = new Function('renderMarkdown', 'hydrateFileRefs', /const MD_MARKERS = [^;]+;/.exec(chatSrc)[0] + '\n' + extract('renderProse') + '\nreturn renderProse;')(renderMarkdown, () => {});
 const Chat = { renderProse };
 const el = () => { const cls = new Set(); return { textContent: '', innerHTML: '', classList: { add: c => cls.add(c), has: c => cls.has(c) }, cls }; };
 const rendered = n => /<span class="md-h"[^>]*>Findings<\/span>/.test(n.innerHTML) && (n.innerHTML.match(/<li>/g) || []).length === 2

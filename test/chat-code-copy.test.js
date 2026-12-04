@@ -72,7 +72,7 @@ A.ok(/messageCopyText\(bodyEl\)/.test(clickBody),'message button uses the source
 // Exercise the public renderer too: its fast-path marker gate must agree with the
 // block parser, for both streamed prose and restored history.
 const markerSource = /const MD_MARKERS = [^;]+;/.exec(src)[0];
-const renderProse = new Function('renderMarkdown', 'hydrateFileRefs', markerSource + '\n' + extract('keepVisuals') + '\n' + extract('reuseVisuals') + '\n' + extract('renderProse') + '\nreturn renderProse;')(renderMarkdown, () => {});
+const renderProse = new Function('renderMarkdown', 'hydrateFileRefs', markerSource + '\n' + extract('renderProse') + '\nreturn renderProse;')(renderMarkdown, () => {});
 for (const marker of ['+', '-', '*', '1.', '1)']) {
   for (const gap of [' ', '\t']) {
     const raw = marker + gap + 'First\n' + marker + gap + 'Second';
