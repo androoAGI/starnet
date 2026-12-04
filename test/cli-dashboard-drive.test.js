@@ -630,6 +630,33 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.done();
   }
 
+  /* 19. a key typed into a message never answers an ask that just came up (12-02 audit): "add tests" typed as the card
+     lands is typed, never ALWAYS; once the card has been on screen, y alone allows it once */
+  {
+    const d = await boot({ routes: { '/api/consent': () => ({ body: { ok: true } }) } });
+    const consents = () => d.st.hits.filter(h => h.path === '/api/consent');
+    d.st.emit('permission.prompt', { promptId: 'p1', runId: 'r9', agentId: 'agent', tool: 'fs.write', scope: 'write', argsSummary: 'notes.txt' });
+    await sleep(40);
+    let at = d.mark();
+    await d.keys('add tests', 300);
+    A.eq(consents().length, 0, 'ask guard: letters typed as the card lands answer nothing');
+    let said = d.since(at).replace(/\s+/g, ' ');
+    A.ok(/an ask just came in — your key was typed/.test(said), 'ask guard: the foot says the key was typed, not taken: ' + (said.match(/an ask just came in.{0,60}/) || [''])[0]);
+    // empty the line, wait as a person reads the card, then y
+    for (let i = 0; i < 9; i++) await d.key('\x7f', 15);
+    await sleep(700);
+    await d.keys('y', 400);
+    A.eq(consents().map(h => h.body && h.body.decision), ['once'], 'ask guard: y on a card already on screen allows it once');
+    // a key in the middle of a word is typed, even on a settled card
+    d.st.emit('permission.prompt', { promptId: 'p2', runId: 'r9', agentId: 'agent', tool: 'fs.write', scope: 'write', argsSummary: 'b.txt' });
+    await sleep(800);
+    await d.key('o', 100);
+    await d.key('\x7f', 20);
+    await d.key('n', 300);
+    A.eq(consents().length, 1, 'ask guard: n right after another key (part of a word) answers nothing');
+    await d.done();
+  }
+
 global.setTimeout = realSetTimeout; global.setInterval = realSetInterval;
   A.report('cli-dashboard-drive.test');
   process.exit(process.exitCode || 0);

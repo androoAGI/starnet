@@ -173,8 +173,10 @@ const Chat = (() => {
     // frame, once the row's caller has finished dressing it (row() follows before its caller adds classes and content), and a
     // follower is put back on the newest line right behind it, in that frame (refollow).
     if (steady) steady.absorbSoon(refollow);
+    if (renderingHistory) { historyScrollOwed = true; return; }   // GH #194: a replay owes ONE follow, paid at its end (a scrollHeight read per row laid out the whole log per row)
     if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
   }
+  function flushHistoryScroll() { if (!historyScrollOwed) return; historyScrollOwed = false; autoscroll(); }
   // the held room a new row took sat above it: on a short COMMS (a phone) the browser's scroll anchoring can move the view up for
   // it, one frame before the scroll handler pins it back. Only a follower is moved; a reader scrolled up stays where they are.
   // The row is often still easing in (the rating ask's margins run a .26 s transition) and, on a phone, the browser no longer
@@ -3143,7 +3145,7 @@ const Chat = (() => {
   // ▶/◀ lines, deliverables, consent, turn-in) inserts ABOVE the pinned reply while one is live — so the work
   // log stacks above and the message the agent is actually saying stays at the bottom, never scrolled away.
   let insertingDelivery = false;
-  let renderingHistory = false;   // true only during renderHistory: mark rows .no-anim so a full replay doesn't fire up to 120 entrance animations at once
+  let renderingHistory = false, historyScrollOwed = false;   // renderingHistory: true only during renderHistory: mark rows .no-anim so a full replay doesn't fire up to 120 entrance animations at once
   /* TRANSCRIPT DOM CAP (2026-08-26 lag fix). HISTORY_CAP bounds only the WIRE payload — the
      rendered #chat-log grew unpruned all session, and every autoscroll() reads scrollHeight
      (a forced layout of the whole transcript), so a long session got monotonically slower.
@@ -8981,7 +8983,7 @@ const Chat = (() => {
       lastReal = m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
-    } finally { renderingHistory = false; }   // future LIVE rows animate again
+    } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
     // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
     // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).

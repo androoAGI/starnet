@@ -36,6 +36,11 @@ first_launch_start=""
 integrity="$(dirname "$0")/verify-macos-installed-integrity.sh"
 integrity_dir="$RUNNER_TEMP/starnet-installed-integrity"
 [ -f "$integrity" ] || fail "installed-integrity proof is missing: $integrity"
+# GH #198: the bundle seal before the first launch and after the last one (scripts/verify-macos-app-seal.sh).
+seal="$(dirname "$0")/verify-macos-app-seal.sh"
+seal_dir="$RUNNER_TEMP/starnet-installed-seal"
+seal_team=""
+[ -f "$seal" ] || fail "bundle seal proof is missing: $seal"
 
 for target in "$legacy" "$desktop" "$installed"; do
   [ ! -e "$target" ] || fail "clean Intel runner invariant failed; target already exists: $target"
@@ -73,6 +78,20 @@ if [ "$require_notarized" = "true" ]; then
   grep -qi 'accepted' "$trust_log" || fail "Gatekeeper did not accept the installed Intel app"
   grep -qi 'source=Notarized Developer ID' "$trust_log" || fail "installed Intel app is not a notarized Developer ID build"
 fi
+
+# GH #198: a user's drag-install leaves the bundle owned by that user, so anything the app wrote into itself would
+# land and break the seal. `sudo ditto` left it root-owned, where such a write fails instead and is never seen: hand it
+# to the runner user (ownership is not part of the signature), record the seal and every file, and re-prove both after
+# the last launch below.
+sudo chown -R "$(id -un)" "$installed"
+mkdir -p "$seal_dir"
+if [ "$require_notarized" = "true" ]; then
+  bash "$seal" check "$installed" "" "installed before launch" > "$seal_dir/before-launch.txt" ||
+    { cat "$seal_dir/before-launch.txt"; fail "the installed Intel app's bundle seal failed before its first launch"; }
+  cat "$seal_dir/before-launch.txt"
+  seal_team=$(sed -n 's/^team=//p' "$seal_dir/before-launch.txt" | head -1)
+fi
+bash "$seal" snapshot "$installed" "$seal_dir/installed-before-launch.txt"
 
 launch_with_finder() {
   local before_lines candidate_port
@@ -169,6 +188,17 @@ quit_cleanly
 mkdir -p "$integrity_dir"
 bash "$integrity" page-boot "$startup_log" "$first_launch_start" 0 | tee "$integrity_dir/page-boot.txt"
 bash "$integrity" install "$installed" "$exe" "$integrity_dir"
+
+# GH #198: two Finder launches, a restart and the headless verify later, the bundle must still be exactly what was
+# signed. A cache, log or chmod written under Contents/ would read "code or signature have been modified" on a user's
+# Mac; here it fails the train and names the file.
+if [ "$require_notarized" = "true" ]; then
+  bash "$seal" check "$installed" "$seal_team" "installed after launches"
+else
+  codesign --verify --deep --strict --verbose=2 "$installed"
+fi
+bash "$seal" snapshot "$installed" "$seal_dir/installed-after-launches.txt"
+bash "$seal" diff "$seal_dir/installed-before-launch.txt" "$seal_dir/installed-after-launches.txt" "installed after launches"
 
 python3 - "$receipt" "$dmg" "$installed" "$launch_port" "$source_hash_before" "$require_notarized" "$integrity_dir" <<'PY'
 import datetime, hashlib, json, os, platform, plistlib, sys

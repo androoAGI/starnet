@@ -290,8 +290,8 @@ try {
   check('the refurnish run completes', run4b.status === 200);
   let EP = null; try { EP = JSON.parse(mock.results[at] || ''); } catch (_) {}
   check('the refurnish plan says what goes and what comes', !!EP && new RegExp('^Refurnish ' + kit.name + ' as a library: its \\d+ pieces of furniture are cleared').test(EP.summary) && /; renamed READING ROOM\./.test(EP.summary), (mock.results[at] || '').slice(0, 300));
-  const refurnished = await evalJS(cdp, `(() => { const st = App.station(), r = st.rooms().find(x => x.name === 'READING ROOM'); if (!r) return null; const t = st.props().filter(p => st.roomAt(p.x, p.y) === r.id).map(p => p.t); return { books: t.filter(x => /bookshelf/.test(x)).length, kitLeft: t.filter(x => ${JSON.stringify(kit.types)}.indexOf(x) >= 0 && !/plant|rug|lamp/.test(x)).length }; })()`);
-  check('the room is a READING ROOM of bookshelves, the kit furniture gone', !!refurnished && refurnished.books >= 2, JSON.stringify(refurnished));
+  const refurnished = await evalJS(cdp, `(() => { const st = App.station(), r = st.rooms().find(x => x.name === 'READING ROOM'); if (!r) return null; const t = st.props().filter(p => st.roomAt(p.x, p.y) === r.id).map(p => p.t); return { books: t.filter(x => /shelf|bookcase/.test(x)).length, kitLeft: t.filter(x => ${JSON.stringify(kit.types)}.indexOf(x) >= 0 && !/plant|rug|lamp/.test(x)).length }; })()`);
+  check('the room is a READING ROOM of shelves (the painted archive and binder shelves since 2026-12-02), the kit furniture gone', !!refurnished && refurnished.books >= 2, JSON.stringify(refurnished));
   mock.planTool = 'station_plan'; mock.planArgs = { remove: 'Reading Room' };
   at = mock.results.length;
   const run4c = await leadRun(base, token, 'actually remove the reading room');

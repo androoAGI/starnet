@@ -419,10 +419,22 @@ function bootstrapWorkspace(ws, opts, env) {
 }
 
 // ---- consent from a terminal --------------------------------------------------------------------
-function askTty(question) {
+/* One prompt at a time, and Ctrl+C at a prompt STOPS THE RUN (12-02 audit). The readline prompt takes the terminal raw, so
+   Ctrl+C reaches it as a key, never as the process's SIGINT: with no listener the prompt only closed, the answer never came,
+   no cancel was sent and the run hung (or exited 0 with no receipt). It resolves INTERRUPT now, and the caller cancels.
+   Ctrl+D (end of input) is no answer: null, a deny. */
+const INTERRUPT = Symbol('interrupt'), CLOSED = Symbol('closed');
+/* The run can also close the prompt itself (opts.onOpen hands it the closer): the run ended or was cancelled (--timeout),
+   or the station already settled this ask (its own timeout, the app's desk) — then nobody is asked about a dead ask. */
+function askTty(question, onOpen) {
   return new Promise(resolve => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-    rl.question(question, a => { rl.close(); resolve(String(a || '').trim()); });
+    let done = false;
+    const end = (v) => { if (done) return; done = true; if (onOpen) onOpen(null); rl.close(); resolve(v); };
+    rl.on('SIGINT', () => { process.stderr.write('\n'); end(INTERRUPT); });
+    rl.on('close', () => end(null));
+    if (onOpen) onOpen(() => { process.stderr.write('\n'); end(CLOSED); });
+    rl.question(question, a => end(String(a || '').trim()));
   });
 }
 async function answerConsent(client, runId, p, opts) {
@@ -432,8 +444,10 @@ async function answerConsent(client, runId, p, opts) {
   if (tool === 'brief.ask') {
     let q = summary; try { const j = JSON.parse(summary); q = String(j.question || summary) + (Array.isArray(j.options) && j.options.length ? '\n    options: ' + j.options.join(' | ') : ''); } catch (_) {}
     if (process.stdin.isTTY && !opts.json) {
-      const a = await askTty('? the agent asks: ' + q + '\n  answer: ');
-      if (a) { await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a }); return 'answered'; }
+      const a = await askTty('? the agent asks: ' + q + '\n  answer: ', opts.onOpen);
+      if (a === CLOSED) return 'closed';
+      if (a === INTERRUPT && opts.onInterrupt) opts.onInterrupt();
+      if (typeof a === 'string' && a) { await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a }); return 'answered'; }
     } else log('? the agent asked a question headlessly (no terminal to answer): ' + q.split('\n')[0]);
     await client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision: 'deny' });
     return 'unanswered';
@@ -442,12 +456,17 @@ async function answerConsent(client, runId, p, opts) {
   let decision = 'deny';
   if (opts.yes) decision = 'once';
   else if (process.stdin.isTTY && !opts.json) {
-    const a = (await askTty('? allow ' + label + ' [y/N] ')).toLowerCase();
+    const raw = await askTty('? allow ' + label + ' [y/N] ', opts.onOpen);
+    if (raw === CLOSED) return 'closed';
+    if (raw === INTERRUPT && opts.onInterrupt) opts.onInterrupt();
+    const a = typeof raw === 'string' ? raw.toLowerCase() : '';
     decision = (a === 'y' || a === 'yes') ? 'once' : 'deny';
   }
   const r = await client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision });
   const okd = r.ok && r.json && r.json.ok;
-  log((decision === 'deny' ? '✗ denied ' : '✓ allowed ') + label + (okd ? '' : ' (the station did not acknowledge the decision)') + (decision === 'deny' && !opts.yes && !process.stdin.isTTY ? '  [non-interactive: pass --yes to approve]' : ''));
+  // --json never prompts (its stdout is the receipt): it denies like a pipe does, and says so the same way
+  const why = decision === 'deny' && !opts.yes ? (!process.stdin.isTTY ? '  [non-interactive: pass --yes to approve]' : opts.json ? '  [--json does not prompt: pass --yes to approve]' : '') : '';
+  log((decision === 'deny' ? '✗ denied ' : '✓ allowed ') + label + (okd ? '' : ' (the station did not acknowledge the decision)') + why);
   return decision;
 }
 
@@ -466,7 +485,12 @@ function streamRun(client, body, handlers) {
         if (res.statusCode !== 200) {
           const chunks = [];
           res.on('data', d => chunks.push(d));
-          res.on('end', () => finish(reject, new Error('the station refused the run (HTTP ' + res.statusCode + '): ' + Buffer.concat(chunks).toString('utf8').slice(0, 300))));
+          res.on('end', () => {
+            const said = Buffer.concat(chunks).toString('utf8').slice(0, 300);
+            const err = new Error('the station refused the run (HTTP ' + res.statusCode + '): ' + said);
+            err.status = res.statusCode; err.said = said;
+            finish(reject, err);
+          });
           return;
         }
         res.setEncoding('utf8');
@@ -488,6 +512,19 @@ function streamRun(client, body, handlers) {
     handlers.bindAbort(() => { try { req.destroy(); } catch (_) {} });
     req.write(payload); req.end();
   });
+}
+
+/* A RUN REFUSED FOR A MISSING KEY IS "NOT CONFIGURED" (exit 3, as the usage says), never a failed run (exit 1) (12-02 audit).
+   The station's refusal says "connect a … key" — the app's words. A terminal-only station (--workspace, booted here) has no
+   app to connect it in: it reads its keys from the environment, so the line names the variables to set. */
+function notConfigured(e, sel, station) {
+  if (!(e && e.status === 400 && /^missing key\/model/.test(String(e.said || '')))) return e;
+  if (!(station && station.mode === 'spawned')) return stationError(String(e.said).replace(/^missing key\/model — /, 'not configured: '));
+  const reg = loadRegistry();
+  const prof = reg ? reg.listProviderProfiles({ includeInactive: true }).find(p => p && p.id === sel.provider) : null;
+  const vars = prof && Array.isArray(prof.keyEnv) ? prof.keyEnv : [];
+  return stationError('not configured: this terminal-only station has no ' + ((prof && prof.label) || sel.provider) + ' key — it reads its keys from the environment'
+    + (vars.length ? ': set ' + vars.join(' or ') : '') + ' (or run plain `starnet` to use the app\'s keys)');
 }
 
 async function runCommand(opts, station) {
@@ -515,6 +552,7 @@ async function runCommand(opts, station) {
   async function cancel(why) {
     if (cancelSent) return;
     cancelSent = true; tracker.markCancel(why);
+    closePrompt();   // --timeout (or any cancel) closes a prompt still open: the run is stopping, nobody is left asked about it
     if (tracker.state.runId) await client.request('POST', '/api/cancel', { runId: tracker.state.runId }).catch(() => {});
     graceTimer = setTimeout(() => { if (abortSocket) abortSocket(); }, CANCEL_GRACE_MS);
     if (graceTimer.unref) graceTimer.unref();
@@ -523,24 +561,52 @@ async function runCommand(opts, station) {
   process.once('SIGINT', onSigint);
   if (opts.timeoutSec) { timeoutTimer = setTimeout(() => { log('\n· --timeout reached, cancelling'); cancel('timeout'); }, opts.timeoutSec * 1000); }
 
+  /* Asks are answered ONE AT A TIME, in the order they came (12-02 audit): two prompts open on one stdin took a single
+     "y⏎" as the answer to both, so one keypress allowed two different tools. Once the run is cancelled, an ask still in
+     line is denied without a prompt. */
   const pendingConsent = [];
+  let consentLine = Promise.resolve(), streamDone = false, closeOpen = null, openId = '';
+  const settled = new Set();   // asks the station already settled (its timeout, the app's desk): never prompted again
+  const over = () => streamDone || cancelSent || tracker.state.sawEnd;
+  const consentOpts = Object.assign({}, opts, {
+    // Ctrl+C at a prompt is the Ctrl+C that stops the run — once: the next one ends the terminal, as it does without a prompt
+    onInterrupt: () => { if (over()) return; process.removeListener('SIGINT', onSigint); onSigint(); },
+    onOpen: (close) => { closeOpen = close; }
+  });
+  const closePrompt = () => { if (closeOpen) { const c = closeOpen; closeOpen = null; c(); } };
   const handlers = {
     sawEnd: () => tracker.state.sawEnd,
     cancelled: () => cancelSent,
     bindAbort: (fn) => { abortSocket = fn; },
     onEvent: (ev) => {
+      if (ev.name === 'permission.response' && ev.payload && ev.payload.promptId) {
+        const id = String(ev.payload.promptId);
+        settled.add(id);
+        if (id === openId && closeOpen) { log('· the station settled that ask itself (' + (ev.payload.expired ? 'no answer in time' : ev.payload.decision || 'answered') + ')'); closePrompt(); }
+      }
       for (const a of tracker.feed(ev)) {
         if (a.kind === 'text') { if (!opts.json) process.stdout.write(a.delta); }
         else if (a.kind === 'tool' || a.kind === 'note') log(a.line);
-        else if (a.kind === 'consent') pendingConsent.push(answerConsent(client, tracker.state.runId, a.ev, opts).catch(e => log('! consent reply failed: ' + (e && e.message))));
+        else if (a.kind === 'consent') {
+          const runId = tracker.state.runId, p = a.ev, id = String(p.promptId || '');
+          consentLine = consentLine.then(() => {
+            if (settled.has(id) || streamDone) return null;   // settled while it waited its turn, or its run is over
+            if (over()) return client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision: 'deny' });   // the run is over: no prompt
+            openId = id;
+            return answerConsent(client, runId, p, consentOpts);
+          }).catch(e => log('! consent reply failed: ' + (e && e.message)));
+          pendingConsent.push(consentLine);
+        }
       }
     }
   };
   let dropped = false;
   try {
-    const r = await streamRun(client, body, handlers);
+    const r = await streamRun(client, body, handlers).catch(e => { throw notConfigured(e, sel, station); });
     dropped = !!r.dropped;
   } finally {
+    streamDone = true;
+    closePrompt();   // the run ended with a prompt still open: it closes, and what still waited in line is never prompted
     process.removeListener('SIGINT', onSigint);
     if (graceTimer) clearTimeout(graceTimer);
     if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -711,7 +777,7 @@ function startupLogTail(desktopWs) {
 async function resolveStation(opts, env) {
   const host = opts.host || '127.0.0.1';
   const candidates = [];
-  if (opts.port) candidates.push({ source: 'flag', port: opts.port });
+  if (opts.port) candidates.push({ source: opts.portSource === 'env' ? 'env' : 'flag', port: opts.port });
   else candidates.push({ source: 'default', port: core.DEFAULT_PORT });
   const desktopWs = desktopWorkspaces(env);
   const desktop = discoverDesktop(desktopWs);
@@ -729,7 +795,7 @@ async function resolveStation(opts, env) {
       c.client = client;
     }
   }
-  const choice = core.chooseStation({ candidates, desktop, workspaceOverride: !!opts.workspace, noSpawn: opts.noSpawn, forceSpawn: opts.spawn });
+  const choice = core.chooseStation({ candidates, desktop, workspaceOverride: !!opts.workspace, noSpawn: opts.noSpawn, readsOnly: opts.readsOnly || '', forceSpawn: opts.spawn });
   if (choice.mode === 'refuse') throw stationError(choice.reason);
   if (choice.mode === 'launch-app') {
     const client = await attachClient(await startAppStation(choice.exe, desktopWs, host), opts);
@@ -773,7 +839,7 @@ async function resolveStation(opts, env) {
 async function main() {
   let opts;
   try { opts = core.parseArgs(process.argv.slice(2), process.env, { tty: !!(process.stdin.isTTY && process.stdout.isTTY) }); }
-  catch (e) { log('starnet: ' + e.message + '\n'); log(core.USAGE); return core.EXIT.USAGE; }
+  catch (e) { log('starnet: ' + e.message); log('(`starnet --help` lists every command and flag)'); return core.EXIT.USAGE; }
   if (opts.version) { process.stdout.write('starnet ' + require('./lib/version.js').cliVersion(REPO) + '\n'); return 0; }
   if (opts.help) { process.stdout.write(core.USAGE + '\n'); return 0; }
   if (opts.promptFromStdin) {
@@ -801,7 +867,10 @@ async function main() {
   try {
     // a question never boots a station, and an answer or a watch only means something on a station already running
     // (`flow run` sends a job: that one starts it, like -p)
-    if (['status', 'doctor', 'ls', 'approve', 'deny', 'watch'].indexOf(opts.cmd) >= 0 || (opts.cmd === 'flow' && opts.args[0] !== 'run')) opts.noSpawn = true;
+    if (['status', 'doctor', 'ls', 'approve', 'deny', 'watch'].indexOf(opts.cmd) >= 0 || (opts.cmd === 'flow' && opts.args[0] !== 'run')) {
+      if (!opts.noSpawn) opts.readsOnly = opts.cmd === 'flow' ? 'flow' : opts.cmd;   // the command's own rule, not a flag the person gave
+      opts.noSpawn = true;
+    }
     station = await resolveStation(opts, process.env);
     if (opts.cmd === 'status') return await statusCommand(opts, station);
     if (opts.cmd === 'doctor') return await doctorCommand(opts, station);
@@ -816,7 +885,6 @@ async function main() {
     const code = (e && e.exitCode) || core.EXIT.RUN_FAILED;
     if (opts.json) process.stdout.write(JSON.stringify({ ok: false, reason: 'error', proven: false, exitCode: code, error: String((e && e.message) || e) }) + '\n');
     log('starnet: ' + String((e && e.message) || e));
-    if (opts.cmd === 'status' && code === core.EXIT.STATION && !opts.json && String(e && e.message) !== core.DESKTOP_CLOSED) log('(no station reachable — run `starnet -p "…"` to boot one, or start the desktop app)');
     return code;
   } finally {
     if (station && station.child) await stopChild(station.child, station.workspace);

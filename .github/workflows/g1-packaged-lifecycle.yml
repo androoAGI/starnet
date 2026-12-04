@@ -41,6 +41,11 @@ on:
         description: "Older published release for the optional public updater canary"
         required: false
         default: "v0.11.1"
+      mac_seal:
+        description: "GH #198: on the Apple Silicon job, prove the tag's own aarch64 DMG (signature, stapled ticket, Gatekeeper), its untouched app, the installed copy, and that the launched app wrote nothing into its bundle"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   public-updater-canary:
@@ -203,7 +208,7 @@ jobs:
 
   lifecycle-macos:
     # only when a process-level case was asked for (a dispatch of updater-smoke alone runs no mac job), and only those
-    if: contains(inputs.cases, 'kill-relaunch') || contains(inputs.cases, 'cli-app-closed')
+    if: contains(inputs.cases, 'kill-relaunch') || contains(inputs.cases, 'cli-app-closed') || inputs.mac_seal
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -247,7 +252,38 @@ jobs:
           [ -n "$exe" ] || { echo "::error::no shell executable in $inst"; ls -la "$inst"; exit 1; }
           echo "EXE=$exe" >> "$GITHUB_ENV"
           echo "INSTALL_DIR=$inst" >> "$GITHUB_ENV"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
           echo "installed $(basename "$app") from $(basename "$dmg"): $exe"
+
+      # GH #198 (opt-in): a user reported an app copied out of the official aarch64 DMG failing
+      # `codesign --verify --deep --strict`. Prove, on Apple Silicon, the published bytes this job installed from:
+      # the DMG's own signature + stapled ticket + Gatekeeper verdict, the untouched app inside the image, and the
+      # installed copy (same team, byte-identical to the image's app). The bundle is user-owned here (cp -R, no sudo),
+      # as after a drag-install, so a launch that wrote into it would show in the re-proof after the cases run.
+      - name: Prove the published DMG, its untouched app and the installed copy
+        if: inputs.mac_seal
+        shell: bash
+        run: |
+          set -euo pipefail
+          SEAL_DIR="$RUNNER_TEMP/starnet-seal"
+          mkdir -p "$SEAL_DIR"
+          echo "SEAL_DIR=$SEAL_DIR" >> "$GITHUB_ENV"
+          echo "runner: $(uname -m), $(sw_vers -productName) $(sw_vers -productVersion)"
+          shasum -a 256 "$DMG" | tee "$SEAL_DIR/dmg.sha256"
+          bash scripts/verify-macos-dmg.sh notarized "$DMG" | tee "$SEAL_DIR/dmg-proof.txt"
+          mnt="$RUNNER_TEMP/starnet-seal-dmg"
+          mkdir -p "$mnt"
+          hdiutil attach "$DMG" -mountpoint "$mnt" -nobrowse -readonly
+          trap 'hdiutil detach "$mnt" >/dev/null 2>&1 || hdiutil detach -force "$mnt" >/dev/null 2>&1 || true' EXIT
+          bash scripts/verify-macos-app-seal.sh check "$mnt/StarNet.app" "" "app inside the DMG" | tee "$SEAL_DIR/dmg-app.check.txt"
+          team=$(sed -n 's/^team=//p' "$SEAL_DIR/dmg-app.check.txt" | head -1)
+          [ -n "$team" ] || { echo "::error::no team read from the app inside the DMG"; exit 1; }
+          echo "$team" > "$SEAL_DIR/team.txt"
+          bash scripts/verify-macos-app-seal.sh snapshot "$mnt/StarNet.app" "$SEAL_DIR/dmg-app.txt"
+          bash scripts/verify-macos-app-seal.sh check "/Applications/StarNet.app" "$team" "installed before launch" | tee "$SEAL_DIR/installed-before-launch.check.txt"
+          bash scripts/verify-macos-app-seal.sh snapshot "/Applications/StarNet.app" "$SEAL_DIR/installed-before-launch.txt"
+          bash scripts/verify-macos-app-seal.sh diff "$SEAL_DIR/dmg-app.txt" "$SEAL_DIR/installed-before-launch.txt" "installed copy vs the image"
+          echo "::notice::published $(basename "$DMG") (sha256 $(cut -d' ' -f1 "$SEAL_DIR/dmg.sha256")) proven: DMG, app inside, installed copy; Developer ID team $team"
 
       - name: Run the process-level lifecycle cases (fails the job on any case miss)
         shell: bash
@@ -258,12 +294,34 @@ jobs:
           [ -n "$mac_cases" ] || { echo "no process-level case requested"; exit 0; }
           node scripts/qa/packaged-lifecycle.mjs --exe="$EXE" --install-dir="$INSTALL_DIR" --tag="$TAG" --cases="$mac_cases" --out=packaged-lifecycle-macos-receipt.json
 
+      # GH #198 (opt-in): the same seal proof after the app ran (the process-level cases above launch, kill, relaunch
+      # and drive it), then the bundle diff against the pre-launch snapshot names any file the app wrote into itself.
+      - name: Re-prove the installed seal after the app ran
+        if: ${{ !cancelled() && inputs.mac_seal }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # a normal quit first, so writes made on the way out are seen too; never a force kill here (cleanup kills)
+          osascript -e 'tell application "StarNet" to quit' >/dev/null 2>&1 || true
+          for _ in $(seq 1 80); do pgrep -f "/Applications/StarNet.app/" >/dev/null 2>&1 || break; sleep 0.25; done
+          if pgrep -f "/Applications/StarNet.app/" >/dev/null 2>&1; then echo "::warning::StarNet still running at the re-proof"; fi
+          # how many times the shell started before this re-proof (main.rs logs one "startup exe=" line per start)
+          log="$HOME/Library/Application Support/ai.skynet.harness/startup.log"
+          starts=0
+          if [ -f "$log" ]; then starts=$(grep -c 'startup exe=' "$log" || true); fi
+          echo "shell startups before the re-proof: $starts" | tee "$SEAL_DIR/launches.txt"
+          [ "$starts" -gt 0 ] || echo "::warning::the app never started on this runner: the re-proof shows the copy only (dispatch with kill-relaunch or cli-app-closed in cases)"
+          bash scripts/verify-macos-app-seal.sh check "/Applications/StarNet.app" "$(cat "$SEAL_DIR/team.txt")" "installed after launches" | tee "$SEAL_DIR/installed-after-launches.check.txt"
+          bash scripts/verify-macos-app-seal.sh snapshot "/Applications/StarNet.app" "$SEAL_DIR/installed-after-launches.txt"
+          bash scripts/verify-macos-app-seal.sh diff "$SEAL_DIR/installed-before-launch.txt" "$SEAL_DIR/installed-after-launches.txt" "installed after launches"
+
       - name: Collect evidence (always)
         if: always()
         shell: bash
         run: |
           mkdir -p evidence-macos
           if [ -f packaged-lifecycle-macos-receipt.json ]; then cp packaged-lifecycle-macos-receipt.json evidence-macos/; fi
+          if [ -n "${SEAL_DIR:-}" ] && [ -d "$SEAL_DIR" ]; then cp -R "$SEAL_DIR" evidence-macos/; fi
           log="$HOME/Library/Application Support/ai.skynet.harness/startup.log"
           if [ -f "$log" ]; then cp "$log" evidence-macos/startup.log; fi
           ps -axo pid,ppid,comm > evidence-macos/final-process-snapshot.txt || true

@@ -373,6 +373,9 @@ function screen(m, ui, cols, rows, now) { return tui.render(m, Object.assign({ f
   A.eq(tui.colorLevel({ COLORTERM: 'truecolor' }, true), 3, '24-bit where the terminal says so');
   A.eq(tui.colorLevel({}, false), 0, 'no TTY, no color');
   A.eq(tui.width('日本'), 4, 'wide glyphs take two cells');
+  // 12-02 audit: the emoji a model's reply is full of are drawn two cells wide; the text symbols the UI draws stay one
+  A.eq(tui.width('✅❌⭐⏳⚡'), 10, 'emoji-presentation symbols below U+1F300 take two cells');
+  A.eq(tui.width('✓✗★▲●│'), 6, 'text symbols stay one cell');
 }
 
 // ---- ls + watch formatting -----------------------------------------------------------------------------------------
