@@ -509,6 +509,7 @@ test/save.test.js
 test/saveversion.test.js
 test/save-version-downgrade.test.js
 test/save-premigrate-backup.test.js
+test/state-ssot-quota.test.js
 test/history-migration.lossless.test.js
 test/history-hydrate.seam.test.js
 test/packed-history.writers.test.js
