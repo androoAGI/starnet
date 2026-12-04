@@ -1963,4 +1963,5 @@ test/granted-context.approval-line.test.js
 test/browser-signin-survives.test.js
 test/group-idbar-no-face.test.js
 test/browser-press-plan.test.js
+test/css-important-ratchet.test.js
 test/file-size-ratchet.test.js
