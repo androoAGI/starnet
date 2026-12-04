@@ -2434,11 +2434,11 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this session opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens'
     });
-    if (!readBack && JSON.stringify(next) === JSON.stringify(ws.history || [])) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }   // (rows read back are not on screen yet: they repaint even when the merge adds nothing)
-    ws.history = next;
-    read.repaint = true;
-    try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
-    paint();
+    const prevHist = ws.history || [];
+    if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
+    const appendOnly = !readBack && !revealKey && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children.length > 0 && activeWs && activeWs.id === ws.id && historyPinSeq === loadToken && !Channels.isBusy(ws.id) && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
+    ws.history = next; read.repaint = true; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
+    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else paint();
     if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
     return reachable;
   }
@@ -2927,7 +2927,7 @@ const Chat = (() => {
     if (isBusy()) ensureElapsedTimer(); else stopElapsedTimer();
     updateControls();   // Stop button visibility + queued pills follow the displayed stream too
   }
-  function clearEmptyState() { const e = log && log.querySelector('.cmsg-empty'); if (e) e.remove(); }
+  function clearEmptyState() { if (!log) return; const f = log.firstElementChild; if (f && f.classList && f.classList.contains('cmsg-empty')) { f.remove(); return; } if (f && f.classList && f.classList.contains('cmsg')) return; const e = log.querySelector('.cmsg-empty'); if (e) e.remove(); }
   function starterContext() {
     const agentId = (activeWs && activeWs.agentId) || 'agent', beliefs = {}, preferences = {};
     for (const dim of ['goals', 'pain', 'ambition', 'standing_orders', 'style', 'stack', 'people', 'schedule', 'identity']) {
