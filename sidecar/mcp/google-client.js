@@ -86,6 +86,13 @@ function signInHeld(cfg, opts) {
   if (SERVICES[svc].tier === 'restricted') return true;
   return api.USER_CAP_REACHED === true && !(opts && opts.saved);
 }
+// This installation already holds a connection for exactly this Google service (an oauth connector is only ever
+// saved by a completed sign-in), so its Google account is one Google's user cap already counts. Past the cap only
+// such a card still carries the early-access lines: every new sign-in is held and never shows them.
+function connectionSaved(e, configs) {
+  const id = e && (e.catalogId || e.id), url = String((e && e.url) || '');
+  return !!id && (configs || []).some(c => c && c.id === id && String(c.url || '') === url);
+}
 function heldUse(cfg) { return HELD_USE[serviceOf(cfg)] || null; }
 // useWorks: the caller's verdict on the alternative in THIS build (Selected Google files needs encrypted storage) —
 // the line only points to it when this build can connect it, and never says it works (that the card exists proves
@@ -139,4 +146,4 @@ function deferredMessage(cfg) {
 
 const api = module.exports = { desktopClient, loadDesktopClient, UNAVAILABLE, RELEASE_DEFERRED, SELECTED_FILES_ENABLED, FILE_SCOPE, FILES_URL,
   isSelectedFiles, fileScopeOnly, DEFERRED, isWorkspaceUrl, SERVICES, RELEASED, serviceOf, isGoogleConnector, connectorDeferred, deferredMessage,
-  EARLY_ACCESS, loadEarlyAccess, USER_CAP_REACHED, signInHeld, heldUse, heldMessage };
+  EARLY_ACCESS, loadEarlyAccess, USER_CAP_REACHED, signInHeld, connectionSaved, heldUse, heldMessage };
