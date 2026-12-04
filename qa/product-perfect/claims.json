@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "eae0c61e99f3b28aac8356d5d6c486e1c1aba346",
+    "sourceCommit": "91a935913bcddd42477ac4565d21358df215a315",
     "pathSetSha256": "ef9dccefe1827654cd11630c2d740cd3ba338d213883fa84ee58cd8c7f715672",
     "files": [
       {
@@ -1378,8 +1378,8 @@
       },
       {
         "path": "frontend/app/windows/loops.js",
-        "bytes": 55190,
-        "sha256": "3f8aca9c2f0066757659f4bacb1c7ba7fbf39201e6a4ce2f5e168ce60e6cb8ee"
+        "bytes": 55129,
+        "sha256": "d3a58a7e9b9b8343c1d255d0aa6a220116cd8f36914db5d583d8913bf820953c"
       },
       {
         "path": "frontend/app/windows/messaging.js",
@@ -1468,8 +1468,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 992127,
-        "sha256": "34d19e3d4a677f88fa0c51f80fbc196720fb71396661413faae45415172f7040"
+        "bytes": 992137,
+        "sha256": "2b1df53f28ce349ba48ad08ee44c6ddadb1c4c4a5b34c64f7d44c48f927cee23"
       },
       {
         "path": "frontend/app/worldlab.js",
