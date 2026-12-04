@@ -307,6 +307,8 @@ async function runOnceMatrix(root, scenario, opts) {
   const pluginToolsMod = req(root, 'sidecar/plugin-tools.js');
   let projectToolsMod = null;
   try { projectToolsMod = req(root, 'sidecar/capability/project-tools.js'); } catch (_) { projectToolsMod = null; }
+  let authorizeMod = null;
+  try { authorizeMod = req(root, 'sidecar/authorize.js'); } catch (_) { authorizeMod = null; }
   const ctx = {
     o, agentId: AGENT, surface: o.surface === 'interactive' ? 'interactive' : 'autonomous', isTask: !!o.isTask,
     authoritySeal: { held: '' },   // the authority seal holds nothing in the census (fix-sec2 review 4a: a held seal withholds every grant)
@@ -364,7 +366,8 @@ async function runOnceMatrix(root, scenario, opts) {
     followupFactsFor: () => h.followups,
     prefixLaneOn: suffix => h.prefix[suffix] === true,
     lastToolFootprintLog: '',
-    ProjectTools: projectToolsMod
+    ProjectTools: projectToolsMod,
+    Authorize: authorizeMod
   };
   if (opts.extend) Object.assign(ctx, opts.extend);
   vm.createContext(ctx);
@@ -402,6 +405,8 @@ async function readoutPlaced(root, scenario, sctx, opts) {
   const failNotes = [];
   let projectToolsMod = null;
   if (fs.existsSync(path.join(root, 'sidecar', 'capability', 'project-tools.js'))) projectToolsMod = req(root, 'sidecar/capability/project-tools.js');
+  let authorizeMod = null;
+  if (fs.existsSync(path.join(root, 'sidecar', 'authorize.js'))) authorizeMod = req(root, 'sidecar/authorize.js');
   const ctx = {
     String, Array, Set, Object, JSON, RegExp, Error, Promise,
     sctx: Object.assign({ agentId: AGENT }, sctx || {}),
@@ -411,6 +416,7 @@ async function readoutPlaced(root, scenario, sctx, opts) {
     executionEnvironment: { backendIdFor: () => 'local' },
     hostPowerWithheldFor: req(root, 'sidecar/run-origin.js').hostPowerWithheldFor,
     ProjectTools: projectToolsMod,
+    Authorize: authorizeMod,
     composeOffice: req(root, 'sidecar/capability/office.js').composeOffice,   // what the base readout composed itself
     router: { stationFor: () => o.station || null },
     observe: { stationFor: () => o.station || null },   // the host asked the router through its observe seam (routing/saved-seams.js) ...
