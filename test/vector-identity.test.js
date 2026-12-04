@@ -157,7 +157,7 @@ A.ok(/#bottombar \.bb-group\.open > \.bb-grp \{[^}]*translateY/.test(css), 'an o
 // the rail tabs and window tab rows sit on a chrome seat with the chosen tab pressed and lit (keyed on the SAME state hooks the
 // app sets, so the restyle can never show a different tab as chosen); the composer is a chrome deck around a recessed well ----
 A.ok(/#left \.ws-head :is\(\.ws-view, \.ws-head-acts\) \{[^}]*background: var\(--vx-seat\)/.test(css), 'the rail tabs and + NEW sit on chrome seats');
-A.ok(/#left \.ws-head \.ws-tab\.on \{[^}]*var\(--vx-cap-on\)/.test(css), 'the chosen rail tab (.on) is the pressed, lit cap');
+A.ok(/#left \.ws-head :is\(\.ws-tab, #ws-new, #ws-addproject\)\.on \{[^}]*var\(--vx-cap-on\)/.test(css), 'the chosen rail tab (.on) is the pressed, lit cap');
 A.ok(/\.fam-tabs > \.fam-tab\.on, \.q-view-tabs > button\[aria-selected="true"\], \.utility-tabs > button\[aria-pressed="true"\], \.fm-tabs > \.fm-tab\.on\) \{[^}]*var\(--vx-cap-on\)/.test(css),
   'window tab rows light the chosen tab from the app’s own state (.on / aria-selected / aria-pressed)');
 A.ok(/#chat-inputrow \.chat-editline \{[^}]*var\(--vx-well\)/.test(css), 'the COMMS composer text sits in a recessed well inside a chrome deck');
@@ -205,7 +205,7 @@ A.ok(/#left \.ws-head \{ background: none; \}/.test(css), 'no green hairlines ov
 // "the search bar needs to be better, and get rid of the line on the top and bottom thats in the middle of the bar") ----
 const rails = (css.match(/\(#topbar, #bottombar\) \{\s*background:[^}]*\}/g) || []).pop() || '';
 A.ok(rails && !/vx-pipe/.test(rails), 'the rails\' last background carries no light pipe across the middle');
-A.ok(/:is\(\.ws-rail-search, \.crew-search-wrap\) \{ background: none !important; box-shadow: none !important; \}/.test(css), 'the finder row is not a second frame around the finder');
+A.ok(/:is\(\.ws-rail-search, \.crew-search-wrap\) \{ background: none; box-shadow: none; \}/.test(css), 'the finder row is not a second frame around the finder');
 A.ok(/\.ws-rail-search label::before \{[^}]*mask:/.test(css) && /\.crew-search-wrap::before \{[^}]*mask:/.test(css), 'both finders lead with the lit lens');
 A.ok(/#crew-search-close \{[^}]*border-radius: 50%/.test(css), 'the crew finder closes on a round chrome knob');
 
@@ -437,43 +437,43 @@ A.ok(/width: 28px; min-width: 28px; height: 28px;/.test(wkeyN) && /background: v
 A.ok(/\.term-head :is\(\.gd-window-button, \.term-x\):is\(:hover, :focus-visible\) \{\s*background: var\(--vx-knob-hot\);/.test(cssN), 'a hovered or focused window key is the hot chrome');
 // the dossier and recruit tabs
 const seatN = ruleN(' :is\\(\\.con-toptabs, \\.mkt-recipe-detail-tabs\\)');
-A.ok(/border-radius: 21px !important;/.test(seatN) && /background: var\(--vx-seat\) !important; box-shadow: var\(--vx-seat-shadow\) !important;/.test(seatN),
+A.ok(/border-radius: 21px;/.test(seatN) && /background: var\(--vx-seat\); box-shadow: var\(--vx-seat-shadow\);/.test(seatN),
   'the dossier tabs and the recruit detail tabs sit in a chrome seat (21px = a pill at one 42px row)');
 A.ok(/flex-wrap: wrap;/.test(seatN), 'those tabs wrap to a second row in a small window (two of the five dossier tabs ran off the window’s edge)');
 const TABS = ' :is\\(\\.con-toptabs > \\.con-toptab, \\.mkt-recipe-detail-tabs > button\\)';
 const capN = ruleN(TABS);
-A.ok(/height: 34px;/.test(capN) && /background: var\(--vx-cap\) !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(capN) && /color: var\(--vx-core\) !important;/.test(capN),
+A.ok(/height: 34px;/.test(capN) && /background: var\(--vx-cap\); box-shadow: var\(--vx-cap-shadow\);/.test(capN) && /color: var\(--vx-core\);/.test(capN),
   'each of those tabs is a glossy cap with a lit legend');
 const onN = ruleN(TABS + ':is\\(\\.active, \\.on, \\[aria-selected="true"\\], \\[aria-pressed="true"\\]\\)');
-A.ok(/background: var\(--vx-cap-on\) !important;/.test(onN) && /color: #020604 !important;/.test(onN), 'the chosen tab is the pressed, lit cap with dark ink (the open tab stays visible)');
-A.ok(new RegExp(W + TABS + ':is\\(:hover, :focus-visible\\) \\{\\s*background: var\\(--vx-cap-hot\\) !important;').test(cssN), 'a hovered or focused tab is the hot cap (keyboard focus stays visible)');
+A.ok(/background: var\(--vx-cap-on\);/.test(onN) && /color: #020604;/.test(onN), 'the chosen tab is the pressed, lit cap with dark ink (the open tab stays visible)');
+A.ok(new RegExp(W + TABS + ':is\\(:hover, :focus-visible\\) \\{\\s*background: var\\(--vx-cap-hot\\);').test(cssN), 'a hovered or focused tab is the hot cap (keyboard focus stays visible)');
 // the dock menus
 const D = 'html body\\.vx:not\\(\\.hud-mode\\):not\\(\\.vx-b\\) #screen-game #bottombar \\.bb-menu';
 const menuN = (cssN.match(new RegExp(D + ' \\{[^}]*\\}')) || [''])[0];
-A.ok(/#05070a 0, #0d1116 60%, #161b21 100%/.test(menuN) && /0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037/.test(menuN) && /border-radius: 18px !important;/.test(menuN),
+A.ok(/#05070a 0, #0d1116 60%, #161b21 100%/.test(menuN) && /0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037/.test(menuN) && /border-radius: 18px;/.test(menuN),
   'a dock menu is a black bay in the dock’s chrome lip');
 A.ok(new RegExp(D + '::before,\\s*' + D + '::after \\{ content: none; \\}').test(cssN), 'the dock menu’s old frame pieces are off');
 A.ok(new RegExp(D + ' \\.bb \\.bb-i \\{[^}]*background: var\\(--vx-well\\); box-shadow: var\\(--vx-well-shadow\\);').test(cssN), 'a menu row’s icon sits in a glass well');
 // every panel key
 const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.cc-filter, \\.q-filter\\)';
 const pkeyN = ruleN(KEYS);
-A.ok(/background: var\(--vx-cap\) border-box !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(pkeyN), 'every panel key is the glossy cap (no flat or outlined button is left in a window)');
-A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-core\\) !important;').test(cssN),
+A.ok(/background: var\(--vx-cap\) border-box; box-shadow: var\(--vx-cap-shadow\);/.test(pkeyN), 'every panel key is the glossy cap (no flat or outlined button is left in a window)');
+A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-core\\);').test(cssN),
   'a key’s legend is lit in the station’s hue, and a danger or deny key keeps its own warning ink');
-A.ok(new RegExp(W + KEYS + ':is\\(:hover, :focus-visible\\):not\\(:disabled\\) \\{\\s*background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
+A.ok(new RegExp(W + KEYS + ':is\\(:hover, :focus-visible\\):not\\(:disabled\\) \\{\\s*background: var\\(--vx-cap-hot\\) border-box;').test(cssN),
   'a hovered or focused key is the hot cap, and a disabled key does not answer the pointer');
 const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
 const litN = ruleN(LIT);
-A.ok(/background: var\(--vx-cap-on\) border-box !important; box-shadow: var\(--vx-cap-on-shadow\) !important;/.test(litN) && /color: #020604 !important; text-shadow: none !important;/.test(litN),
+A.ok(/background: var\(--vx-cap-on\) border-box; box-shadow: var\(--vx-cap-on-shadow\);/.test(litN) && /color: #020604; text-shadow: none;/.test(litN),
   'the chosen key and the one key a panel wants pressed are the lit cap with dark ink; a disabled key is never lit');
-A.ok(new RegExp(W + LIT + ' \\* \\{ color: inherit !important; text-shadow: none !important; \\}').test(cssN), 'an icon or a count inside a lit key takes the dark ink too (never lit type on a lit cap)');
+A.ok(new RegExp(W + LIT + ' \\* \\{ color: inherit; text-shadow: none; \\}').test(cssN), 'an icon or a count inside a lit key takes the dark ink too (never lit type on a lit cap)');
 // the keypads
 const padN = ruleN(' \\.settings-jumps');
-A.ok(/width: fit-content; max-width: 100%; border-radius: 12px !important;/.test(padN) && /background: var\(--vx-seat\); box-shadow: var\(--vx-seat-shadow\);/.test(padN),
+A.ok(/width: fit-content; max-width: 100%; border-radius: 12px;/.test(padN) && /background: var\(--vx-seat\); box-shadow: var\(--vx-seat-shadow\);/.test(padN),
   'the settings jumps are a keypad in a square-shouldered seat no wider than its keys');
-A.ok(new RegExp(W + ' \\.settings-jumps > button \\{ flex: 1 1 auto; border-radius: 7px !important; \\}').test(cssN), 'a wrapped row of settings keys fills its row (no bare chrome slab beside a short row)');
-A.ok(new RegExp(W + ' \\.fm-tabs \\{ border-radius: 12px !important; \\}').test(cssN)
-  && new RegExp(W + ' \\.fm-tabs > \\.fm-tab:is\\(\\*, :first-child, :last-child\\) \\{ border-radius: 7px !important; \\}').test(cssN),
+A.ok(new RegExp(W + ' \\.settings-jumps > button \\{ flex: 1 1 auto; border-radius: 7px; \\}').test(cssN), 'a wrapped row of settings keys fills its row (no bare chrome slab beside a short row)');
+A.ok(new RegExp(W + ' \\.fm-tabs \\{ border-radius: 12px; \\}').test(cssN)
+  && new RegExp(W + ' \\.fm-tabs > \\.fm-tab:is\\(\\*, :first-child, :last-child\\) \\{ border-radius: 7px; \\}').test(cssN),
   'the manual’s chapters are the same keypad: its grid runs 2, 4 or 8 across, and a pill seat cut its corner keys off');
 // the fit
 A.ok(new RegExp(W + ' \\.fm-tabs > \\.fm-tab \\{ padding-inline: 4px; letter-spacing: 1px; \\}').test(cssN), 'the manual’s longest chapter name is whole on its key');
@@ -533,7 +533,7 @@ A.eq(named(paneI.sel), ['ag-hero', 'ag-mission', 'ag-growth-hero', 'ag-achieveme
   'platform-guide', 'ch-preferences', 'ch-setup', 'ch-connection', 'ch-bots', 'perm-master', 'perm-glance', 'perm-agent', 'perm-fold', 'settings-group',
   'mkt-fam', 'mkt-dossier', 'mkt-roster'].sort().join(' '),
   'every card in every window is one pane: the dossier, the quests, the work sheets and the manual, connect and settings, the market');
-A.ok(/border-radius: 10px !important;/.test(paneI.body) && /box-shadow: var\(--vx-pane-shadow\);/.test(paneI.body) && !/border(-color|-width|-style)?:/.test(paneI.body),
+A.ok(/border-radius: 10px;/.test(paneI.body) && /box-shadow: var\(--vx-pane-shadow\);/.test(paneI.body) && !/border(-color|-width|-style)?:/.test(paneI.body),
   'a pane is fill, shadow and a 10px corner only: a card keeps its own border colour, so a gold wait, a red failure edge or an armed row still says so');
 // readouts
 const readI = ruleBy('background: var(--vx-well); box-shadow: var(--vx-read-shadow);');
@@ -558,45 +558,45 @@ A.ok(new RegExp(W + ' :is\\(\\.ag-item, \\.ov-vchip, \\.pp-card, \\.set-theme:no
   'the chosen tile wears the pick (its ring and lit edge over dark glass): a chosen tile never looks like its neighbours and never disappears under the tile');
 // fields
 const fieldI = ruleI(' input:is\\(\\[type="number"\\], \\[type="password"\\], \\[type="url"\\], \\[type="email"\\], \\[type="tel"\\], \\[type="date"\\], \\[type="time"\\]\\):not\\(\\[readonly\\]\\)');
-A.ok(/background: var\(--vx-well\) !important;/.test(fieldI) && /box-shadow: var\(--vx-well-shadow\) !important;/.test(fieldI),
+A.ok(/background: var\(--vx-well\);/.test(fieldI) && /box-shadow: var\(--vx-well-shadow\);/.test(fieldI),
   'number, password, link, mail, phone, date and time fields are the glass well of a text field; a read-only field is not dressed as one you can type in');
 const selI = ruleI(' select');
-A.ok(/linear-gradient\(45deg, transparent 50%, var\(--vx-core\) 50%\) right 14px top 52% \/ 5px 5px no-repeat,\s*linear-gradient\(135deg, var\(--vx-core\) 50%, transparent 50%\) right 9px top 52% \/ 5px 5px no-repeat,\s*var\(--vx-well\) !important;/.test(selI)
-  && /padding-right: 26px;/.test(selI) && /box-shadow: var\(--vx-well-shadow\) !important;/.test(selI),
+A.ok(/linear-gradient\(45deg, transparent 50%, var\(--vx-core\) 50%\) right 14px top 52% \/ 5px 5px no-repeat,\s*linear-gradient\(135deg, var\(--vx-core\) 50%, transparent 50%\) right 9px top 52% \/ 5px 5px no-repeat,\s*var\(--vx-well\);/.test(selI)
+  && /padding-right: 26px;/.test(selI) && /box-shadow: var\(--vx-well-shadow\);/.test(selI),
   'every select is a well that draws its own chevron in the station’s hue and keeps room for it (the OS arrow cannot be themed)');
 // switches
 const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree\\) input\\[type="checkbox"\\]';
 const PERS = ' input\\[data-persona-toggle\\]';
 const swOff = (cssI.match(new RegExp(W + HOSTS + ',\\s*' + W + PERS + ',\\s*' + W + ' \\.sk-sw-track \\{[^}]*\\}')) || [''])[0];
-A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\)/.test(swOff) && /border-color: transparent !important;/.test(swOff),
+A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\)/.test(swOff) && /border-color: transparent;/.test(swOff),
   'every switch (the source’s own hosts, the persona switches, the skill switch) is a recessed track whose hue rim is the FIRST shadow, so an off switch still shows where it is');
 const swOn = (cssI.match(new RegExp(W + HOSTS + ':checked,\\s*' + W + PERS + ':checked,\\s*' + W + ' \\.sk-switch\\.on \\.sk-sw-track \\{[^}]*\\}')) || [''])[0];
-A.ok(/linear-gradient\(90deg, rgba\(var\(--ph-rgb\), \.9\), rgba\(var\(--ph-rgb\), \.55\)\) !important;/.test(swOn) && /0 0 8px rgba\(var\(--ph-rgb\), \.45\) !important;/.test(swOn),
+A.ok(/linear-gradient\(90deg, rgba\(var\(--ph-rgb\), \.9\), rgba\(var\(--ph-rgb\), \.55\)\);/.test(swOn) && /0 0 8px rgba\(var\(--ph-rgb\), \.45\);/.test(swOn),
   'ON floods the track with the hue and glows: on and off never look alike');
 const swKnob = (cssI.match(new RegExp(W + HOSTS + '::after,\\s*' + W + PERS + '::after,\\s*' + W + ' \\.sk-sw-knob \\{[^}]*\\}')) || [''])[0];
-A.ok(/border-radius: 50% !important;/.test(swKnob) && /background: var\(--vx-knob\) !important;/.test(swKnob) && /box-shadow: 0 0 0 1px #050608/.test(swKnob),
+A.ok(/border-radius: 50%;/.test(swKnob) && /background: var\(--vx-knob\);/.test(swKnob) && /box-shadow: 0 0 0 1px #050608/.test(swKnob),
   'the switch knob is the round chrome dome of every other knob');
 // faders
 const FADER = ' \\.set-slider input\\[type="range"\\]';
-A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\), 0 1px 0 rgba\(255, 255, 255, \.2\) !important;/.test(ruleI(FADER))
-  && new RegExp(W + FADER + ':not\\(\\.set-hue-track\\) \\{\\s*background: var\\(--vx-well\\) !important;\\s*\\}').test(cssI),
+A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\), 0 1px 0 rgba\(255, 255, 255, \.2\);/.test(ruleI(FADER))
+  && new RegExp(W + FADER + ':not\\(\\.set-hue-track\\) \\{\\s*background: var\\(--vx-well\\);\\s*\\}').test(cssI),
   'a fader’s track is a well under a rim of the hue listed FIRST (an empty fader still shows where it runs: the shared well shadow buried a .2 rim), and the hue fader keeps its spectrum');
 const thumbI = ruleI(FADER + '::-webkit-slider-thumb'), thumbM = ruleI(FADER + '::-moz-range-thumb');
-A.ok(/width: 14px; height: 22px; border: 0; border-radius: 4px !important;/.test(thumbI) && /linear-gradient\(90deg, transparent 0 6px, var\(--vx-core\) 6px 8px, transparent 8px\), var\(--vx-capsule\);/.test(thumbI)
+A.ok(/width: 14px; height: 22px; border: 0; border-radius: 4px;/.test(thumbI) && /linear-gradient\(90deg, transparent 0 6px, var\(--vx-core\) 6px 8px, transparent 8px\), var\(--vx-capsule\);/.test(thumbI)
   && /box-shadow: var\(--vx-capsule-shadow\);/.test(thumbI),
   'the fader thumb is a dark capsule with one lit line (a colour, never the --vx-lit gradient stack)');
 A.ok(thumbM && thumbM.slice(thumbM.indexOf('{')) === thumbI.slice(thumbI.indexOf('{')), 'both engines draw the same thumb');
 // settings
 A.ok(new RegExp(W + ' \\.settings-group \\{ border-color: var\\(--vx-hair\\); \\}').test(cssI), 'a settings group is a pane on a hairline');
 const provI = ruleI(' \\.prov-card');
-A.ok(/border-radius: 10px !important; corner-shape: round;/.test(provI) && /background: var\(--vx-tile\);/.test(provI) && /box-shadow: var\(--vx-tile-shadow\);/.test(provI),
+A.ok(/border-radius: 10px; corner-shape: round;/.test(provI) && /background: var\(--vx-tile\);/.test(provI) && /box-shadow: var\(--vx-tile-shadow\);/.test(provI),
   'a provider card is a round-cornered tile (the older bevel is off)');
 A.ok(new RegExp(W + ' \\.prov-card\\.conn \\{ border-color: var\\(--vx-line-mid\\); \\}').test(cssI)
   && new RegExp(W + ' \\.prov-card\\.expired \\{ border-color: var\\(--bad\\); \\}').test(cssI)
   && new RegExp(W + ' \\.prov-card\\.prov-landed \\{\\s*border-color: var\\(--vx-core\\);\\s*box-shadow: inset 0 0 0 1px rgba\\(var\\(--ph-bright-rgb\\), \\.45\\), var\\(--vx-tile-shadow\\);').test(cssI),
   'a provider card keeps every state the source gives it: connected on a brighter line, expired on the station’s red, the card an error door lands on ringed bright');
 const foldI = ruleI(' \\.prov-fold > summary');
-A.ok(/border-radius: 10px !important; corner-shape: round;/.test(foldI) && /border-color: var\(--vx-hair\);/.test(foldI) && /background: var\(--vx-tile\);/.test(foldI) && /box-shadow: var\(--vx-tile-shadow\);/.test(foldI)
+A.ok(/border-radius: 10px; corner-shape: round;/.test(foldI) && /border-color: var\(--vx-hair\);/.test(foldI) && /background: var\(--vx-tile\);/.test(foldI) && /box-shadow: var\(--vx-tile-shadow\);/.test(foldI)
   && new RegExp(W + ' \\.prov-fold > summary:is\\(:hover, :focus-visible\\) \\{\\s*border-color: var\\(--vx-line-mid\\);\\s*background: var\\(--vx-tile-hot\\);').test(cssI),
   'the strip that holds a group’s cards with nothing saved is one more tile in the column, lit a step under the pointer or the keyboard');
 // the list down a window's left side
@@ -651,26 +651,26 @@ A.eq(rulesC.filter(r => /var\(--vx-pane\)/.test(r.body)).map(r => r.sel).join(' 
 const CAP = ':is(.cmsg:is(.turnin, .nudge, .consent):not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut), .cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn), .dg-inspect .consent-btn, .dg-line .dg-key):not(.thumb):not(.quiet)';
 const HOT = ':is(:hover, :focus-visible):not(:disabled)';
 const LIT_C = CAP + ':is(.primary, .ws-openit, .ws-primary, .consent-confirm):not(:disabled)';
-A.eq(ruleC(CAP), 'border-color: transparent !important; background: var(--vx-cap) border-box !important; box-shadow: var(--vx-cap-shadow) !important;',
+A.eq(ruleC(CAP), 'border-color: transparent; background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);',
   'a key that does something is the windows’ glossy cap; a quiet key keeps its hairline and the thumbs have their own rule');
-A.eq(ruleC(CAP + ':not(:is(.danger, .deny))'), 'color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);', 'a cap’s words are lit, and a deny or danger key keeps its own red');
-A.eq(ruleC(CAP + HOT), 'background: var(--vx-cap-hot) border-box !important;', 'a cap brightens under the pointer or the keyboard; a disabled one does not answer');
-A.eq(ruleC(LIT_C), 'border-color: transparent !important; background: var(--vx-cap-on) border-box !important; box-shadow: var(--vx-cap-on-shadow) !important; color: #020604 !important; text-shadow: none !important;',
+A.eq(ruleC(CAP + ':not(:is(.danger, .deny))'), 'color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);', 'a cap’s words are lit, and a deny or danger key keeps its own red');
+A.eq(ruleC(CAP + HOT), 'background: var(--vx-cap-hot) border-box;', 'a cap brightens under the pointer or the keyboard; a disabled one does not answer');
+A.eq(ruleC(LIT_C), 'border-color: transparent; background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow); color: #020604; text-shadow: none;',
   'the one key a card wants pressed is the lit cap with dark words; a key that cannot be pressed yet never lights');
-A.eq(ruleC(LIT_C + ' *'), 'color: inherit !important; text-shadow: none !important;', 'anything inside the lit key takes its dark ink');
+A.eq(ruleC(LIT_C + ' *'), 'color: inherit; text-shadow: none;', 'anything inside the lit key takes its dark ink');
 A.ok(atC(CAP) >= 0 && atC(CAP + HOT) > atC(CAP) && atC(LIT_C) > atC(CAP + HOT), 'the lit rule follows the hover rule, so a lit key stays lit under the pointer');
 A.eq(rulesC.filter(r => /var\(--vx-cap-on(-shadow)?\)/.test(r.body)).map(r => r.sel).join(' | '), LIT_C, 'only that rule lights a key: never a thumb, a quiet key or an answer');
-A.eq(ruleC('.consent-btn.thumb'), 'border-color: transparent !important; background: var(--vx-cap) border-box !important; box-shadow: var(--vx-cap-shadow) !important;',
+A.eq(ruleC('.consent-btn.thumb'), 'border-color: transparent; background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);',
   'the two thumbs are dark caps and the rule names no colour: thumb-up carries .primary and thumb-down .deny, and each keeps its own colour');
-A.eq(ruleC('.consent-btn.thumb' + HOT), 'background: var(--vx-cap-hot) border-box !important;', 'a thumb brightens under the pointer');
+A.eq(ruleC('.consent-btn.thumb' + HOT), 'background: var(--vx-cap-hot) border-box;', 'a thumb brightens under the pointer');
 // answers
 const ANS = ':is(.cmsg[data-clarify-prompt] .consent-btns > .consent-btn:not(.consent-confirm), .task-conversation .tc-shortcut, .cmsg.tb-read .tb-read-assump):not(.quiet)';
 const ANS_HOT = ANS + ':is(:hover, :focus-visible):not(:is(.sel, [aria-pressed="true"], :disabled))';
 const PICK = ANS + ':is(.sel, [aria-pressed="true"])';
-A.eq(ruleC(ANS), 'background: var(--vx-tile) border-box !important; box-shadow: var(--vx-tile-shadow) !important;', 'an answer you choose between is a glass tile, not a key');
-A.eq(ruleC(ANS + ':not(.primary)'), 'border-color: transparent !important;', 'a tile sits on its own seat, and the answer the agent recommends keeps the border the base sheet gives it');
-A.eq(ruleC(ANS_HOT), 'background: var(--vx-tile-hot) border-box !important;', 'a tile brightens under the pointer or the keyboard; a picked or disabled tile does not answer');
-A.eq(ruleC(PICK), 'border-color: transparent !important; background: var(--vx-pick) border-box !important; box-shadow: var(--vx-pick-shadow) !important;',
+A.eq(ruleC(ANS), 'background: var(--vx-tile) border-box; box-shadow: var(--vx-tile-shadow);', 'an answer you choose between is a glass tile, not a key');
+A.eq(ruleC(ANS + ':not(.primary)'), 'border-color: transparent;', 'a tile sits on its own seat, and the answer the agent recommends keeps the border the base sheet gives it');
+A.eq(ruleC(ANS_HOT), 'background: var(--vx-tile-hot) border-box;', 'a tile brightens under the pointer or the keyboard; a picked or disabled tile does not answer');
+A.eq(ruleC(PICK), 'border-color: transparent; background: var(--vx-pick) border-box; box-shadow: var(--vx-pick-shadow);',
   'a picked answer wears the pick (its ring and lit edge over dark glass): picked never looks like its neighbours');
 A.ok(atC(ANS) >= 0 && atC(ANS_HOT) > atC(ANS) && atC(PICK) > atC(ANS_HOT), 'the pick is the last tile rule, so it is the one that paints');
 A.ok(CAP.includes(':not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut)') && CAP.includes('.cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn)') && ANS.includes('.consent-btns > .consent-btn:not(.consent-confirm)'),
@@ -679,8 +679,8 @@ A.ok(CAP.includes(':not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut)') 
 A.eq(ruleC(':is(.cmsg, .dg-line) :is(.ws-pane, .tc-understanding, .tc-sample, .consent-payload > pre)'), 'background: var(--vx-well); box-shadow: var(--vx-read-shadow);',
   'what a card only shows (the files that came back, what the agent understood, a sample, a request’s payload) sits in a recess');
 const FIELD = '.cmsg :is(.turnin-edit, .tb-read-in, .tc-answer)';
-A.eq(ruleC(FIELD), 'border-color: transparent !important; background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important;', 'what you type into is the glass well of every other field');
-A.eq(ruleC(FIELD + ':focus'), 'box-shadow: inset 0 0 0 1px var(--vx-node), var(--vx-well-shadow) !important;', 'the field you are in wears a bright edge, and its focus outline is left alone');
+A.eq(ruleC(FIELD), 'border-color: transparent; background: var(--vx-well); box-shadow: var(--vx-well-shadow);', 'what you type into is the glass well of every other field');
+A.eq(ruleC(FIELD + ':focus'), 'box-shadow: inset 0 0 0 1px var(--vx-node), var(--vx-well-shadow);', 'the field you are in wears a bright edge, and its focus outline is left alone');
 // what the pass must never do
 A.eq([...new Set((cssC.match(/[{;]\s*-{0,2}[a-z][a-z-]*(?=:)/g) || []).map(x => x.replace(/^[{;]\s*/, '')))].filter(x => !x.startsWith('--vx-')).sort().join(' '),
   'background border-color box-shadow color text-shadow',
@@ -789,7 +789,7 @@ A.eq(ruleL(BM_KEYS + ':not(:is(.station-build-card, .armed))'), 'border-radius: 
   'a key in Build Mode is a cap, and a cap is whole: the base sheet fades the end of a button whose legend overflows, which melts a cap into its seat. An armed key keeps its fill');
 A.eq(ruleL(BM_KEYS + OWN), 'border-color: transparent; color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);', 'a cap’s words are lit; a destructive key keeps its own ink and edge');
 A.eq(ruleL(BM_HOT), 'background: var(--vx-cap-hot) border-box; color: color-mix(in srgb, var(--vx-core) 55%, #fff);', 'a cap brightens under the pointer or the keyboard; a disabled one does not answer');
-A.eq(ruleL(BM_LIT), 'border-color: transparent !important; background: var(--vx-cap-on) border-box !important; box-shadow: var(--vx-cap-on-shadow); color: #020604 !important; text-shadow: none;',
+A.eq(ruleL(BM_LIT), 'border-color: transparent; background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow); color: #020604; text-shadow: none;',
   'the chosen key (a tool, a tab, a tier, the primary action) is the lit cap with dark words');
 A.eq(ruleL(BM_LIT + ' *'), 'color: inherit; text-shadow: none;', 'anything inside the lit key takes its dark ink');
 A.ok(atL(BM_KEYS + OWN) >= 0 && atL(BM_HOT) > atL(BM_KEYS + OWN) && atL(BM_LIT) > atL(BM_HOT), 'the lit rule follows the hover rule, so a lit key stays lit under the pointer');
@@ -798,7 +798,7 @@ A.eq(rulesL.filter(r => /var\(--vx-cap-on(-shadow)?\)/.test(r.body)).map(r => r.
 const RED = '.refit-overlay :is(.bb, .btn-sm):is(.refit-tool-reclaim, .refit-danger, .refit-sel-del):not(.armed)';
 A.eq(ruleL(RED), 'color: #ffc2bb; text-shadow: 0 0 6px rgba(255, 92, 77, .7);', 'a destructive key is a cap whose legend stays red, lifted to read on the cap');
 A.ok(/rgba\(255, 92, 77, \.34\)/.test(ruleL(RED + ':is(:hover, :focus-visible, .active):not(:disabled)')), 'and it takes a red wash under the pointer, never the green one');
-A.eq(ruleL('.refit-overlay :is(.bb, .btn-sm).refit-primary:disabled'), 'border-color: transparent !important; background: var(--vx-cap) border-box !important; color: var(--vx-core) !important;',
+A.eq(ruleL('.refit-overlay :is(.bb, .btn-sm).refit-primary:disabled'), 'border-color: transparent; background: var(--vx-cap) border-box; color: var(--vx-core);',
   'a primary key that cannot be pressed yet is a dark cap, not a flat lit block');
 const BM_TILE = '.refit-overlay :is(.refit-proptile, .refit-mattile, .refit-linetile, .refit-machinetile, .refit-linetile-makeroom, .refit-hotslot, .refit-handkey, .refit-keyrow, .refit-step, .station-build-card, .refit-category-menu > summary)';
 const BM_PICK = '.refit-overlay :is(.refit-proptile, .station-build-card)[aria-pressed="true"], .refit-overlay :is(.refit-mattile, .refit-linetile, .refit-machinetile, .refit-hotslot, .refit-handkey):is(.active, [aria-pressed="true"])';
@@ -889,7 +889,7 @@ A.eq(ruleX('.set-about'), 'opacity: 1; color: rgba(var(--ph-rgb), .72);', 'a not
 // the jump keys
 A.eq(selsX.filter(x => x.includes('.settings-jumps > button')).length, 6, 'the jump keys are counted three ways (six, seven or eight, nine and up), so a row never ends in one key alone');
 // the market windows
-A.eq(ruleX('.mkt-stage > :is(.mkt-roster, .mkt-dossier)'), 'border: 0; border-radius: 0 !important; background: none; box-shadow: none;', 'in a market window the list and the detail share one screen: neither is a card of its own');
+A.eq(ruleX('.mkt-stage > :is(.mkt-roster, .mkt-dossier)'), 'border: 0; border-radius: 0; background: none; box-shadow: none;', 'in a market window the list and the detail share one screen: neither is a card of its own');
 A.eq(ruleX('.mkt-stage > .mkt-dossier'), 'border-left: 1px solid var(--vx-hair);', 'a hairline parts them');
 A.eq(ruleX('.mkt-stage > .mkt-roster'), 'padding-left: clamp(8px, (100% - 360px) * .12, 14px); padding-right: clamp(8px, (100% - 360px) * .12, 14px);', 'the list’s side margin is fluid: a list column under about 480px gives it back, so three cards in a row keep the width their labels need');
 // MY WORK › RECIPES, the shorter list (Andrew 2026-11-11, "All three"): a row is its seal and its name, and the ten category keys
@@ -1051,21 +1051,21 @@ const ruleT = (sel) => (rulesT.find(r => r.sel === sel) || { body: '' }).body;
 // the roster: section 22 flattens every row with !important, so each state a row can be in has to out-rank it and say !important too
 const CREWROW = '#screen-game #left #crew > .crew-row.crew-row.crew-row';
 const flatRow = (css.match(/#screen-game #left #crew > \.crew-row\.crew-row\.crew-row \{[^}]*\}/) || [''])[0];
-A.ok(/background: transparent !important;/.test(flatRow) && /box-shadow: none !important;/.test(flatRow), 'the roster is a flat screen: every row starts transparent');
+A.ok(/background: transparent;/.test(flatRow) && /box-shadow: none;/.test(flatRow), 'the roster is a flat screen: every row starts transparent');
 const hov = ruleT(CREWROW + ':not(.selected):not(.filtering):not(.asking):is(:hover, :focus-visible)');
-A.ok(/^background: linear-gradient\([^;]*rgba\(var\(--ph-rgb\), \.2\)[^;]* !important; box-shadow: [^;]* !important;$/.test(hov), 'a crew row under the pointer (or the keyboard) lights: a glass band over the flat screen');
+A.ok(/^background: linear-gradient\([^;]*rgba\(var\(--ph-rgb\), \.2\)[^;]*; box-shadow: [^;]*;$/.test(hov), 'a crew row under the pointer (or the keyboard) lights: a glass band over the flat screen');
 const narrowed = ruleT(CREWROW + '.filtering:not(.asking)');
-A.ok(/!important; box-shadow: inset 3px 0 0 var\(--vx-node\)[^;]* !important;$/.test(narrowed), 'the agent the rail is narrowed to (a click) is the lit band with a lead bar');
+A.ok(/; box-shadow: inset 3px 0 0 var\(--vx-node\)[^;]*;$/.test(narrowed), 'the agent the rail is narrowed to (a click) is the lit band with a lead bar');
 A.eq(ruleT('#screen-game #left #crew:has(> .crew-row.filtering) > .crew-row.crew-row.crew-row.selected:not(.filtering):not(.asking):not(:hover):not(:focus-visible)'),
-  'background: transparent !important; box-shadow: none !important;', 'while the rail is narrowed, the narrowed row is the only lit one');
+  'background: transparent; box-shadow: none;', 'while the rail is narrowed, the narrowed row is the only lit one');
 const waitRow = ruleT(CREWROW + '.asking');
-A.ok(/rgba\(var\(--gold-rgb\), \.26\)/.test(waitRow) && /box-shadow: inset 3px 0 0 var\(--gold\)[^;]* !important;$/.test(waitRow), 'a wait keeps its gold, on a chosen row too');
+A.ok(/rgba\(var\(--gold-rgb\), \.26\)/.test(waitRow) && /box-shadow: inset 3px 0 0 var\(--gold\)[^;]*;$/.test(waitRow), 'a wait keeps its gold, on a chosen row too');
 // NEEDS YOU: a screen on the rail, its keys caps
 A.eq(ruleT('#screen-game #left .ws-needs:not([hidden])'), 'margin: 4px 15px 8px; padding: 2px 0 4px; border-radius: 12px; corner-shape: round; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);',
   'NEEDS YOU is a screen on the rail: the roster’s gutter, the same LCD in the same chrome ring');
-A.ok(/border: 0 !important;/.test(ruleT('#screen-game #left .ws-needs .ny-panel')), 'its old framed panel is gone: the screen is the frame');
+A.ok(/border: 0;/.test(ruleT('#screen-game #left .ws-needs .ny-panel')), 'its old framed panel is gone: the screen is the frame');
 A.ok(/rgba\(var\(--ny-k\), \.26\)/.test(ruleT('#screen-game #left .ws-needs .ny-grp')), 'a kind’s strip is lit in the kind’s own colour (a wait gold, a failure red)');
-A.ok(/background: var\(--vx-cap\) border-box !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(ruleT('#screen-game #left .ws-needs :is(.ny-key, .ny-more)')), 'its keys are the glossy caps');
+A.ok(/background: var\(--vx-cap\) border-box; box-shadow: var\(--vx-cap-shadow\);/.test(ruleT('#screen-game #left .ws-needs :is(.ny-key, .ny-more)')), 'its keys are the glossy caps');
 A.ok(/^color: var\(--bad\);/.test(ruleT('#screen-game #left .ws-needs .ny-key.deny')), 'Deny keeps its red legend');
 const nyJs = read('frontend/app/needsyou.js');
 A.ok(nyJs.includes('class="ny-key') && nyJs.includes('class="ny-more"') && nyJs.includes('class="ny-grp"') && nyJs.includes('class="ny-face"'), 'and those are the parts needsyou.js draws');
@@ -1080,7 +1080,7 @@ A.eq(ruleT('#screen-game.stage-shut .crew-resizer::before'), 'left: calc(10px + 
 A.eq(ruleT('#screen-game.stage-shut #stage-wrap'), 'visibility: hidden;', 'a shut stage draws no sliver of bezel');
 // the window searches and the menu rail keys
 const FINDERS = '#screen-game #terms .term:not(.pw) :is(.con-search .con-search-in, .mkt-search, #dl-query)';
-A.ok(/border-radius: 999px !important;[^}]*background: var\(--vx-lcd\) !important;/.test(ruleT(FINDERS)), 'every window search is the rail’s finder: an LCD pill');
+A.ok(/border-radius: 999px;[^}]*background: var\(--vx-lcd\);/.test(ruleT(FINDERS)), 'every window search is the rail’s finder: an LCD pill');
 const lensRail = (css.match(/\.ws-rail-search label::before \{[^}]*?mask: (url\("[^"]+"\))/) || [])[1] || 'none';
 A.ok(ruleT('#screen-game #terms .term:not(.pw) .con-search .con-search-i, #screen-game #terms .term:not(.pw) .mkt-search::before').includes('mask: ' + lensRail), 'with the rail finder’s own lens at its lead');
 const stJs = read('frontend/app/stationui.js'), dlJs = read('frontend/app/deliverables.js');
