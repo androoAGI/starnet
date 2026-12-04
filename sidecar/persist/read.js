@@ -61,8 +61,9 @@ function readText(fs, file) {
 function readTagged(deps, file, opts) {
   const fs = deps.fs;
   if (opts && opts.text) return readText(fs, file);
-  const m = readOne(fs, file);
-  if (m.kind === 'ok') return { value: m.value, status: 'ok', main: 'ok' };
+  const keepRaw = !!(opts && opts.keepRaw);
+  const m = readOne(fs, file, keepRaw);
+  if (m.kind === 'ok') return keepRaw ? { value: m.value, status: 'ok', main: 'ok', raw: m.raw } : { value: m.value, status: 'ok', main: 'ok' };
   if (m.kind === 'unreadable') {
     unread.add(String(file));
     return { value: undefined, status: 'unreadable', err: m.err, main: 'unreadable' };

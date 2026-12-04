@@ -790,8 +790,12 @@ function makeRunJournal(opts) {
       record(runId, 'finish', payload);
       const state = inspect(runId);
       if (!state.retirable) return { retired: false, state };
-      const retired = this.remove(runId);
-      return { retired: !!retired, state };
+      // Reuse the freshly inspected retirable state instead of re-reading and re-parsing the journal a second time.
+      live.delete(String(runId || ''));
+      trackers.delete(String(runId || ''));
+      owned.delete(String(runId || ''));
+      io.remove(runId);
+      return { retired: true, state };
     },
     // Retirement is a safety boundary, not a raw unlink. A terminal record does not settle an unmatched tool
     // intent: that journal is the only durable evidence that a side effect may have happened, so ordinary host

@@ -274,6 +274,7 @@ function channelBodyError(e) {
     : 'bad json';
 }
 const { MIME, CHANNEL_UPLOAD_MAX_BYTES, mimeForPath, safeDownloadName, isActiveDeliverable, parseRange, isTextDocument, documentViewHtml, DOC_VIEW_CSP, DOC_VIEW_MAX_BYTES } = require('./file-response.js');
+const perfHttp = require('./perf-http.js').makePerfHttp({ fsp, pathMod: path, zlib: require('node:zlib'), mime: MIME });
 const { reflect, reflectSalient, refusedAction, recordFromProposal, feedbackFor, highStakes, parse: reflectParse } = require('./reflect.js');
 const FeedbackMemory = require('./feedbackmemory.js');   // THE COMMANDER'S TASTE: verdicts + corrections -> durable like/dislike memory
 const CorrectionCue = require('./correction-cue.js');   // a typed "you forgot X" / "that's wrong" is feedback on the last work, rated or not
@@ -7515,7 +7516,7 @@ async function executeCronScript(job, signal) {
 }
 try { console.log('[exec-env]', JSON.stringify(executionEnvironment.describe())); } catch (_) {}
 const subagents = makeSubagentManager({ fs: fs, pathMod: path, file: path.join(WORKSPACES, 'subagents.json'), clock: { now: () => Date.now() }, emit: chanEmit, newId: () => crypto.randomUUID(), keep: 200, hooks: hookSpine,
-  stallMs: WORKER_STALL_MS, inToolStallMs: WORKER_STALL_IN_TOOL_MS });
+  stallMs: WORKER_STALL_MS, inToolStallMs: WORKER_STALL_IN_TOOL_MS, scheduleSave: fn => { const t = setTimeout(fn, 750); if (t && t.unref) t.unref(); return () => clearTimeout(t); } });
 // The liveness sweep: a hung background worker is stopped and marked stale (see subagents.js checkStalls) instead of
 // sitting `running` forever. Sampled at a quarter of the idle threshold (1s..30s); unref'd — it never holds the process.
 if (WORKER_STALL_MS > 0) {
@@ -15632,21 +15633,29 @@ const ROUTES = [
 ];
 
 function dispatchRoute(req, res) {
-  const url = req.url || '';
-  const bare = url.split('?')[0];
-  for (let i = 0; i < ROUTES.length; i++) {
-    const r = ROUTES[i];
-    if (Array.isArray(r.m) ? r.m.indexOf(req.method) < 0 : r.m !== req.method) continue;
-    let gm = null;
-    if (r.exact !== undefined) { if (url !== r.exact) continue; }
-    else if (r.qsplit !== undefined) { if (bare !== r.qsplit) continue; }
-    else if (r.prefix !== undefined) { if (!routePrefixMatches(url, r.prefix)) continue; }
-    else if (r.qprefix !== undefined) { if (!routePrefixMatches(bare, r.qprefix)) continue; }
-    else if (r.rx) { gm = url.match(r.rx); if (!gm) continue; }
-    else if (r.qrx) { if (!r.qrx.test(bare)) continue; }
-    else continue;   // malformed entry: never match (fail closed to the static fallthrough)
-    const out = r.h(req, res, gm);
-    return r.errorPolicy ? out.catch((e) => r.errorPolicy(res, e)) : out;
+  let idx = ROUTES._idx;
+  if (!idx) {
+    idx = Object.create(null);
+    for (let i = 0; i < ROUTES.length; i++) {
+      const r = ROUTES[i], ms = Array.isArray(r.m) ? r.m : [r.m];
+      for (let j = 0; j < ms.length; j++) {
+        const b = idx[ms[j]] || (idx[ms[j]] = { exact: new Map(), qsplit: new Map(), scan: [], hasWild: false });
+        if (r.exact !== undefined && !b.hasWild) { if (!b.exact.has(r.exact)) b.exact.set(r.exact, [r, i]); }
+        else if (r.qsplit !== undefined && !b.hasWild) { if (!b.qsplit.has(r.qsplit)) b.qsplit.set(r.qsplit, [r, i]); }
+        else { if (r.prefix !== undefined || r.qprefix !== undefined || r.rx || r.qrx) b.hasWild = true; b.scan.push(r); }
+      }
+    }
+    ROUTES._idx = idx;
+  }
+  const url = req.url || '', q = url.indexOf('?'), bare = q < 0 ? url : url.slice(0, q), b = idx[req.method];
+  if (b) {
+    const ex = b.exact.get(url), qs = b.qsplit.get(bare), hit = ex && qs ? (ex[1] < qs[1] ? ex[0] : qs[0]) : (ex ? ex[0] : (qs ? qs[0] : null));
+    if (hit) { const out = hit.h(req, res, null); return hit.errorPolicy ? out.catch(e => hit.errorPolicy(res, e)) : out; }
+    for (let i = 0; i < b.scan.length; i++) {
+      const r = b.scan[i]; let gm = null;
+      if (r.exact !== undefined ? url !== r.exact : r.qsplit !== undefined ? bare !== r.qsplit : r.prefix !== undefined ? !routePrefixMatches(url, r.prefix) : r.qprefix !== undefined ? !routePrefixMatches(bare, r.qprefix) : r.rx ? !(gm = url.match(r.rx)) : r.qrx ? !r.qrx.test(bare) : true) continue;
+      const out = r.h(req, res, gm); return r.errorPolicy ? out.catch(e => r.errorPolicy(res, e)) : out;
+    }
   }
   return serveStatic(req, res);
 }
@@ -15970,7 +15979,7 @@ function quiesceForProcessFault() {
   // every run runOnce drives by id (routine fires, hops, triggers, hubs, /v1, a turn still queued) through its run-table stop, after the kills above
   contain('run-table', () => runTable.stopAll('fault'));
   contain('groups', () => groupSessions && groupSessions.halt && groupSessions.halt());
-  contain('subagents', () => subagents && subagents.interruptAll && subagents.interruptAll());
+  contain('subagents', () => { if (subagents && subagents.interruptAll) subagents.interruptAll(); if (subagents && subagents.flush) subagents.flush(); });
   contain('shell-background', () => shellBg && shellBg.killAll && shellBg.killAll());
   contain('terminals', () => terminalSessions && terminalSessions.stopAll && terminalSessions.stopAll());
   contain('execution-background', () => executionEnvironment && executionEnvironment.killAllBackground && executionEnvironment.killAllBackground());
@@ -22159,7 +22168,7 @@ async function visibleDeliverableRows() {
   return (await deliverableRows()).filter(r => r.status === 'pending' || !hidden.has(r.id));
 }
 async function handleDeliverablesList(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  const json = (code, obj) => perfHttp.sendJson(req, res, code, obj);
   const u = new URL(req.url, 'http://x');
   const filter = deliverableFilterOf(u.searchParams);
   // TO REVIEW's FILES join reads the whole index: a crate whose library row was cleared still shows its files
@@ -24850,11 +24859,13 @@ async function handleRun(req, res) {
   // #205: a conversation run streams to the paired phones too (remoteDeskMirror), from the same redacted lines the page gets.
   // Never the page's self-talk (retitle, goal judge…): an internal run is not a reply anyone reads.
   const phoneWatch = (!internal && streamId) ? remoteDeskMirror.watch({ runId, agentId, streamId }) : null;
+  const safeTokAid = redact(agentId), safeTokRid = redact(runId);
   const bus = { emit: (name, payload) => {
     if (payload && payload.runId === runId) { if (name === 'agent.run.start') leadStarted = true; else if (name === 'agent.run.end') leadEnded = true; }
     let line;
     try {
-      line = redact(payload);
+      line = (name === 'agent.token' && payload && payload.agentId === agentId && payload.runId === runId && typeof payload.delta === 'string' && Object.keys(payload).length === 3)
+        ? { agentId: safeTokAid, runId: safeTokRid, delta: redact(payload.delta) } : redact(payload);
       if (sink) sink.write(name, line);
       else res.write(JSON.stringify({ name, payload: line }) + '\n');
     } catch (_) {}
@@ -33606,7 +33617,7 @@ async function handleNotebookRestore(req, res) {
 // frontend can adopt it after a localStorage wipe (or pull the newer of local/remote on a normal boot). No
 // secret is returned: the envelope never contains the API key/tokens. Missing -> { save: null }, never a 500.
 function serveSaveLoad(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  const json = (code, obj) => (typeof perfHttp !== 'undefined' ? perfHttp.sendJson(req, res, code, obj) : (res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }), res.end(JSON.stringify(obj))));
   try {
     const u = new URL(req.url, 'http://127.0.0.1');
     const agent = u.searchParams.get('agent') || 'agent';
@@ -35657,38 +35668,24 @@ async function serveStatic(req, res) {
     const rel = (url === '/' ? 'index.html' : url.replace(/^\/+/, ''));
     const abs = path.resolve(FRONTEND, rel);
     if (abs !== FRONTEND && abs.indexOf(FRONTEND + path.sep) !== 0) { res.writeHead(403); return res.end('forbidden'); }
-    let data = await fsp.readFile(abs);
     const isAppPage = abs.toLowerCase() === path.resolve(FRONTEND, 'index.html').toLowerCase();
-    let scriptNonce = '';
-    if (isAppPage ||
-        (DEV_MODE && abs.toLowerCase() === path.resolve(FRONTEND, 'agent-station-demo.html').toLowerCase())) {
-      const sock = req.socket || {};
-      // socket: a proved owner is kept for the life of THIS connection only (peerowner.js, final review B10)
-      const peer = await peerOwnerCheck({ remoteAddress: sock.remoteAddress, remotePort: sock.remotePort, localAddress: sock.localAddress, localPort: sock.localPort, socket: req.socket || null });
-      // the app page gets a per-response script nonce (CSP below), so its one inline boot script runs and nothing else inline does
-      if (isAppPage) scriptNonce = crypto.randomBytes(16).toString('base64');
-      let boot = (scriptNonce ? '<script nonce="' + scriptNonce + '">' : '<script>') + (peer.ok ? 'window.__STARNET_API_TOKEN__=' + JSON.stringify(CLIENT_TOKEN || API_TOKEN) + ';'
-        : 'window.__STARNET_TOKEN_WITHHELD__=' + JSON.stringify(peer.reason) + ';');
-      if (!peer.ok) noteTokenWithheld(peer);
-      // DEV fast-path: hand the page a model + provider hint so a fresh origin auto-resumes the seeded
-      // save with no setup. No secret crosses here — the key stays server-side in the credential store.
-      // `hasKey` is the honest half: the page's credential badge assumed a DEV boot meant the host HELD a
-      // runtime key for `prov`, so a seeded station with no key at all still rendered "● KEY SAVED". Say
-      // whether one actually exists — still no secret crosses, only the boolean.
-      // the seeded pair is the ENVIRONMENT rule every surface's last level reads (runWireEnv), never a hand-copied one
-      if (DEV_MODE) { const envWire = runWireEnv(); boot += 'window.__STARNET_DEV__=' + JSON.stringify({ model: envWire.model || '', prov: envWire.provider, hasKey: !!credStore.key(envWire.provider, '') }) + ';'; }
-      boot += '</script>';
-      data = Buffer.from(String(data).replace(/<\/head>/i, boot + '\n</head>'), 'utf8');
+    const isDevPage = DEV_MODE && abs.toLowerCase() === path.resolve(FRONTEND, 'agent-station-demo.html').toLowerCase();
+    const baseCsp = "frame-ancestors 'self'; frame-src 'self' http://127.0.0.1:" + PORT + ' http://localhost:' + PORT;
+    if (!isAppPage && !isDevPage) {
+      return await perfHttp.serveStaticAsset(req, res, abs, { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': baseCsp, 'X-Content-Type-Options': 'nosniff' });
     }
-    // ANTI-FRAMING (2026-09-23 security audit): a foreign site must not frame the live app (the framed page passes
-    // Host/Origin with its own requests, so a clickjacking overlay could drive consent cards and toggles).
-    // SAMEORIGIN, not DENY: frontend/dev/comms-layout-review.html frames "/" from this same origin.
-    /* SCRIPT CSP ON THE TOKEN PAGE (2026-10-10): the browser-mode app page holds the master token and had no script
-       policy, so one missed escape anywhere (a session title, a mail subject, a skill name) would have run with full
-       API reach. Mirrors the desktop CSP's script rules: same-origin files, the nonce'd boot script, no inline handlers,
-       no plugins, no <base> hijack. Other static files keep the framing-only policy. */
-    const csp = "frame-ancestors 'self'; frame-src 'self' http://127.0.0.1:" + PORT + ' http://localhost:' + PORT +
-      (scriptNonce ? "; script-src 'self' 'nonce-" + scriptNonce + "'; object-src 'none'; base-uri 'none'; worker-src 'self' blob:" : '');
+    let data = await fsp.readFile(abs);
+    let scriptNonce = '';
+    const sock = req.socket || {};
+    const peer = await peerOwnerCheck({ remoteAddress: sock.remoteAddress, remotePort: sock.remotePort, localAddress: sock.localAddress, localPort: sock.localPort, socket: req.socket || null });
+    if (isAppPage) scriptNonce = crypto.randomBytes(16).toString('base64');
+    let boot = (scriptNonce ? '<script nonce="' + scriptNonce + '">' : '<script>') + (peer.ok ? 'window.__STARNET_API_TOKEN__=' + JSON.stringify(CLIENT_TOKEN || API_TOKEN) + ';'
+      : 'window.__STARNET_TOKEN_WITHHELD__=' + JSON.stringify(peer.reason) + ';');
+    if (!peer.ok) noteTokenWithheld(peer);
+    if (DEV_MODE) { const envWire = runWireEnv(); boot += 'window.__STARNET_DEV__=' + JSON.stringify({ model: envWire.model || '', prov: envWire.provider, hasKey: !!credStore.key(envWire.provider, '') }) + ';'; }
+    boot += '</script>';
+    data = Buffer.from(String(data).replace(/<\/head>/i, boot + '\n</head>'), 'utf8');
+    const csp = baseCsp + (scriptNonce ? "; script-src 'self' 'nonce-" + scriptNonce + "'; object-src 'none'; base-uri 'none'; worker-src 'self' blob:" : '');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store',
       'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' });
     res.end(data);

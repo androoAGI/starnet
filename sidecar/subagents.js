@@ -84,6 +84,10 @@
 
     let records = [];
     const controllers = new Map();
+    const scheduleSave = typeof deps.scheduleSave === 'function' ? deps.scheduleSave : null;
+    let dirtyCoalesced = false;
+    let cancelScheduledSave = null;
+    const IMMEDIATE_EVENTS = new Set(['agent.run.start', 'agent.run.end', 'agent.run.error']);
 
     function load() {
       try {
@@ -101,6 +105,8 @@
       if (changed) save();
     }
     function save(strict) {
+      if (cancelScheduledSave) { const cancel = cancelScheduledSave; cancelScheduledSave = null; cancel(); }
+      dirtyCoalesced = false;
       try {
         const dir = P.dirname(file);
         fs.mkdirSync(dir, { recursive: true });
@@ -204,8 +210,19 @@
         else if (name === 'agent.run.end') confirmedAt = 0;
       }
       records[i] = Object.assign({}, r, { events: events, confirmedAt: confirmedAt, updatedAt: at });
-      save();
+      if (scheduleSave && !IMMEDIATE_EVENTS.has(name)) {
+        dirtyCoalesced = true;
+        if (!cancelScheduledSave) {
+          cancelScheduledSave = scheduleSave(function () {
+            cancelScheduledSave = null;
+            if (dirtyCoalesced) save();
+          }) || null;
+        }
+      } else {
+        save();
+      }
     }
+    function flush() { if (dirtyCoalesced) return save(); return true; }
 
     // Authoritative reconnect view for background workers. A controller proves this process still
     // owns the work; confirmedAt proves runOnce emitted agent.run.start; status excludes interrupted,
@@ -593,7 +610,7 @@
 
     load();
     reconcileFinalizations();
-    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume,
+    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, flush: flush,
       reconcileFinalizations: reconcileFinalizations, cancelChildren: cancelChildren, checkStalls: checkStalls,
       stallPolicy: function () { return { stallMs: stallMs, inToolStallMs: inToolStallMs }; },
       _internals: { records: function () { return records; }, controllers: controllers, load: load, save: save, appendEvent: appendEvent, publishFinalization: publishFinalization, drainSteer: drainSteer } };
