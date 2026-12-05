@@ -447,3 +447,4 @@ test/browser-signedout-fallback.run.e2e.test.js
 test/save-over-cap.http.test.js
 test/credits-topup-live.http.test.js
 test/boot-33-agents-stress.http.test.js
+test/reply-shape.e2e.test.js

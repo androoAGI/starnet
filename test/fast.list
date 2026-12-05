@@ -1970,3 +1970,5 @@ test/browser-press-plan.test.js
 test/authorize-matrix.test.js
 test/css-important-ratchet.test.js
 test/file-size-ratchet.test.js
+test/reply-shape.test.js
+test/comms-visual.test.js
