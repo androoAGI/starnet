@@ -14434,7 +14434,7 @@ const skillsMarketRoutes = makeSkillsMarketRoutes({
   readBody, readJsonBody, respondJson, readRouteFailure, refuseBadAgentId, failNote, chanEmit,
   skillsCatalog, skillLibrary, SKILL_LIBRARY, skillPrefs, skillMarket, communityMaps, skillStore, skillGate,
   makeSkillGate, skillGuard, FileBytes, PromptScrub, skillExchange, skillRegistry, skillMetrics,
-  getSkillRegistrySources: () => skillRegistrySources, saveSkillRegistrySources, goldensFor, goldensByKey,
+  getSkillRegistrySources: () => skillRegistrySources, saveSkillRegistrySources, goldensFor, getGoldensByKey: () => goldensByKey,
   evaluationSuiteMetadata, getSkillApprovals: () => skillApprovals, persistSkillApprovals,
   supersedeSkillApproval, dropRestampedSkillApprovals, skillEvaluationIo,
   getSkillEvaluationData: () => skillEvaluationData, sampleRunConfigFor, SkillEvaluation,

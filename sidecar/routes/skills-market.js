@@ -9,7 +9,7 @@ function makeSkillsMarketRoutes(deps) {
     now, newUuid, readBody, readJsonBody, respondJson, readRouteFailure, refuseBadAgentId, failNote, chanEmit,
     skillsCatalog, skillLibrary, SKILL_LIBRARY, skillPrefs, skillMarket, communityMaps, skillStore, skillGate,
     makeSkillGate, skillGuard, FileBytes, PromptScrub, skillExchange, skillRegistry, skillMetrics,
-    getSkillRegistrySources, saveSkillRegistrySources, goldensFor, goldensByKey, evaluationSuiteMetadata,
+    getSkillRegistrySources, saveSkillRegistrySources, goldensFor, getGoldensByKey, evaluationSuiteMetadata,
     getSkillApprovals, persistSkillApprovals, supersedeSkillApproval, dropRestampedSkillApprovals,
     skillEvaluationIo, getSkillEvaluationData, sampleRunConfigFor, SkillEvaluation, evaluationRunnerIdentity,
     isBlessedRoot, verifySkillPromotion, skillEvaluationsNow, normalizeProvider, billing, getEffectiveCaps,
@@ -245,7 +245,8 @@ function makeSkillsMarketRoutes(deps) {
     const id = String(u.searchParams.get('id') || '').trim();
     if (id) return json(200, { agentId, skillId: id, goldens: goldensFor(agentId, id) });
     const out = {};
-    for (const key of Object.keys(goldensByKey)) { const parts = key.split('\x00'); if (parts[0] === agentId) out[parts[1]] = goldensByKey[key]; }
+    const byKey = getGoldensByKey();
+    for (const key of Object.keys(byKey)) { const parts = key.split('\x00'); if (parts[0] === agentId) out[parts[1]] = byKey[key]; }
     return json(200, { agentId, bySkill: out });
   }
 
