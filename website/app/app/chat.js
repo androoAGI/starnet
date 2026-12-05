@@ -280,7 +280,7 @@ const Chat = (() => {
   function pinLoadedHistoryAfterLayout(seq) {
     const pin = () => {
       if (!log || historyPinPending !== seq) return;
-      log.scrollTop = log.querySelector('.cmsg-empty') ? 0 : log.scrollHeight;
+      if (typeof log.querySelector === 'function' && log.querySelector('.cmsg-empty')) log.scrollTop = 0; else log.scrollTop = log.scrollHeight;
       historyPinPending = 0;
       const live = Array.from(log.querySelectorAll('[data-live-ask]'));
       if (live.length) { heldCard = null; heldQueue.length = 0; stick = true; for (const c of live) revealCard(c); if (heldCard) return; }
