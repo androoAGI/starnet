@@ -14425,7 +14425,7 @@ const { makeQuestsRoutes } = require('./routes/quests.js');
 
 const updateRecoveryRoutes = makeUpdateRecoveryRoutes({
   fs, path, os, platform: process.platform, execPath: process.execPath, sidecarDir: __dirname,
-  workspaces: WORKSPACES, readBody, updatePreparation, backupFile, stationRecovery
+  workspaces: WORKSPACES, readBody, getUpdatePreparation: () => updatePreparation, backupFile, stationRecovery
 });
 const userPropsRoutes = makeUserPropsRoutes({
   fs, userProps, readBody, readJsonBody, respondJson, failNote
