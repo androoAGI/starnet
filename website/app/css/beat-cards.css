@@ -429,12 +429,22 @@ body #chat-panel #chat-log > .dg-line .dg-line-list {
   display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 10px; border-top: 1px solid var(--beat-edge);
 }
 body #chat-panel #chat-log > .dg-line .dg-li {
-  grid-column: 1 / -1; display: grid; grid-template-columns: 10px auto minmax(0, 1fr) auto; grid-template-columns: subgrid;
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-columns: subgrid;
   align-items: center; column-gap: 10px; row-gap: 2px;
   padding: 9px 12px 9px 14px;
 }
 body #chat-panel #chat-log > .dg-line .dg-li + .dg-li { border-top: 1px solid rgba(var(--ph-rgb), .08); }
 body #chat-panel #chat-log > .dg-line .dg-li > .dg-lamp { grid-column: 1; grid-row: 1; }
+/* PORTRAITS (Andrew 12-02: "each profile picture of the agent next to the name instead of the red square"): the worker's own
+   station figure in the Workflow panel's recessed well, beside its name and task; the state lamp is never dropped (it carries
+   working / needs you / failed): it rides the figure's lower corner, still square, still housed, pinned to the figure so a tall
+   row (a worker waiting on you) never pulls them apart */
+body #chat-panel #chat-log > .dg-line .dg-li > .dg-pic { grid-column: 1; grid-row: 1 / span 2; align-self: start; position: relative; line-height: 0; }
+body #chat-panel #chat-log > .dg-line .dg-pic > .dg-av {
+  border-radius: 6px; background: rgba(0,0,0,.34);
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .2), inset 0 1px 3px rgba(0,0,0,.15);
+}
+body #chat-panel #chat-log > .dg-line .dg-pic > .dg-lamp { position: absolute; right: -3px; bottom: -3px; z-index: 1; }
 body #chat-panel #chat-log > .dg-line .dg-li-who { grid-column: 2; grid-row: 1; font-size: var(--sn-type-control) !important; letter-spacing: 1px; color: var(--ph); }
 body #chat-panel #chat-log > .dg-line .dg-li-task {
   grid-column: 3; grid-row: 1; min-width: 0; font-size: var(--sn-type-control) !important; color: var(--ph-bright);
@@ -449,7 +459,7 @@ body #chat-panel #chat-log > .dg-line .dg-li.failed .dg-li-st { color: var(--bad
 body #chat-panel #chat-log > .dg-line .dg-li.stopped .dg-li-st { color: var(--text); opacity: .8; }
 body #chat-panel #chat-log > .dg-line .dg-li.interrupted .dg-li-st { color: var(--warn); opacity: 1; }
 body #chat-panel #chat-log > .dg-line .dg-li > :is(.dg-key, .dg-keys) { grid-column: 4; grid-row: 1 / span 2; margin-left: 4px; }
-body #chat-panel #chat-log > .dg-line .dg-keys { display: flex; gap: 6px; }
+body #chat-panel #chat-log > .dg-line .dg-keys { display: flex; flex-wrap: wrap; gap: 6px; }
 /* A WORKER WAITING ON YOU (rc walk 10-14: "Needs you · change taglin…" — its two answer keys took the width its ask needed):
    the task and the ask take the whole row and the ask wraps rather than cut the path it names; the keys sit under them. */
 body #chat-panel #chat-log > .dg-line .dg-li.waiting .dg-li-task { grid-column: 3 / -1; }
@@ -476,7 +486,7 @@ body #chat-panel #chat-log .dg-line .dg-key.primary { color: var(--ph-bright); b
 body #chat-panel #chat-log .dg-line .dg-key.primary:hover:not(:disabled) { border-color: var(--gold); background: rgba(var(--gold-rgb), .16); }
 /* SEE WORK (2026-10-11): a worker's own answer and "What MIRA did" receipt unfold in place under its row — the
    conversation stays the one place. The receipt is a recessed well (matte), the answer reads at prose size. */
-body #chat-panel #chat-log > .dg-line .dg-line-list > .dg-work { grid-column: 1 / -1; padding: 2px 14px 14px 34px; border-top: 1px solid rgba(var(--ph-rgb), .08); }
+body #chat-panel #chat-log > .dg-line .dg-line-list > .dg-work { grid-column: 1 / -1; padding: 2px 14px 14px 58px; border-top: 1px solid rgba(var(--ph-rgb), .08); }
 body #chat-panel #chat-log > .dg-line .dg-work-answer {
   margin: 8px 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid rgba(var(--ph-rgb), .35);
   font-size: var(--sn-type-control) !important; line-height: 1.5; color: var(--text); overflow-wrap: anywhere;
@@ -515,7 +525,7 @@ body #chat-panel #chat-log > .dg-line .dg-receipt-row .v { min-width: 0; overflo
 
 /* Delegated details stay readable inside a resized COMMS panel, using the shared consent disclosure. */
 body #chat-panel #chat-log > .dg-line { container-type: inline-size; container-name: delegated; }
-body #chat-panel #chat-log > .dg-line .dg-inspect { grid-column: 1 / -1; min-width: 0; padding: 0 14px 8px 34px; }
+body #chat-panel #chat-log > .dg-line .dg-inspect { grid-column: 1 / -1; min-width: 0; padding: 0 14px 8px 58px; }
 body #chat-panel #chat-log > .dg-line .dg-inspect:empty { display: none; }
 body #chat-panel #chat-log > .dg-line .dg-inspect summary { color: var(--gold); font-size: var(--sn-type-meta); overflow-wrap: anywhere; }
 body #chat-panel #chat-log > .dg-line .dg-inspect pre { max-height: 240px; padding: 10px; border: 1px solid var(--beat-edge); background: rgba(0,0,0,.2); font-size: var(--sn-type-meta); }
@@ -525,9 +535,15 @@ body #chat-panel #chat-log > .dg-line .dg-li { cursor: default; }
   body #chat-panel #chat-log > .dg-line .dg-line-head { flex-wrap: wrap; }
   body #chat-panel #chat-log > .dg-line .dg-line-text { white-space: normal; }
   body #chat-panel #chat-log > .dg-line .dg-line-sum { flex: 0 1 calc(100% - 20px); min-width: 0; margin-left: 20px; white-space: normal; overflow-wrap: anywhere; }
-  body #chat-panel #chat-log > .dg-line .dg-line-list { grid-template-columns: 10px auto minmax(0, 1fr); }
-  body #chat-panel #chat-log > .dg-line .dg-li { grid-template-columns: 10px auto minmax(0, 1fr); }
+  body #chat-panel #chat-log > .dg-line .dg-line-list { grid-template-columns: auto auto minmax(0, 1fr); }
+  body #chat-panel #chat-log > .dg-line .dg-li { grid-template-columns: auto auto minmax(0, 1fr); }
   body #chat-panel #chat-log > .dg-line .dg-li-st { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
   body #chat-panel #chat-log > .dg-line .dg-li > :is(.dg-key, .dg-keys) { grid-column: 2 / -1; grid-row: 3; margin: 4px 0 0; justify-self: start; }
   body #chat-panel #chat-log > .dg-line .dg-work, body #chat-panel #chat-log > .dg-line .dg-inspect { padding-left: 14px; }
+  /* beside a figure the row stacks its words in one column (the shared name column left the task a few letters wide and a
+     waiting worker's ask a letter per line at COMMS's 300px) */
+  body #chat-panel #chat-log > .dg-line .dg-li:has(> .dg-pic) > .dg-li-who { grid-column: 2 / -1; grid-row: 1; }
+  body #chat-panel #chat-log > .dg-line .dg-li:has(> .dg-pic) > .dg-li-task { grid-column: 2 / -1; grid-row: 2; }
+  body #chat-panel #chat-log > .dg-line .dg-li:has(> .dg-pic) > .dg-li-st { grid-column: 2 / -1; grid-row: 3; }
+  body #chat-panel #chat-log > .dg-line .dg-li:has(> .dg-pic) > :is(.dg-key, .dg-keys) { grid-column: 2 / -1; grid-row: 4; }
 }
