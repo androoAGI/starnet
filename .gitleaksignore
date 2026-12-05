@@ -205,3 +205,11 @@ f3ec6c5d3f47da637ebab37e490bfc6084924e37:test/credential-store.spawn-adoption.te
 9395932a6c6980bf2ca0c3901813f59f456355ae:test/browser-signin-survives.run.e2e.test.js:generic-api-key:89
 cf61c20e4be29afbf2eb1bed1718168949801709:test/browser-signin-survives.run.e2e.test.js:generic-api-key:79
 cf61c20e4be29afbf2eb1bed1718168949801709:test/browser-signin-survives.run.e2e.test.js:generic-api-key:87
+
+# Post-v0.15.5 trunk candidate pin (reviewed 2026-12-05, gitleaks 8.30.1): 4 exact lines, none a credential. Two 27-char non-hex
+# English-word placeholders passed to a loopback mock server in correction-cue.http.test.js (dc5994def), and two 25-char sequential
+# test vectors in character-validation unit tests (135d5ffbd); read masked, none has the 73-char shape of a real OpenRouter key.
+dc5994defa6294d91b80a1c589d3e890b81ab66b:test/correction-cue.http.test.js:generic-api-key:34
+dc5994defa6294d91b80a1c589d3e890b81ab66b:test/correction-cue.http.test.js:generic-api-key:45
+135d5ffbde374f0d58176fe1e1389c2a79d8bae3:test/provider-key-check.test.js:generic-api-key:70
+135d5ffbde374f0d58176fe1e1389c2a79d8bae3:test/engine-credential.test.js:generic-api-key:470
