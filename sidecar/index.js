@@ -16197,8 +16197,8 @@ const lineResume = LineResume.makeLineResume({
   halted: () => nightshift.isHalted(nightshiftState) || cronHalted === true || processFaultQuiesced === true,
   inflight: lineResumeInflight, runRow: runId => runView('lineResume', runStore.latest(runId)), now: () => Date.now()
 });
-let triggerPollTimer = null;
-if (SIDECAR_AUTO_BOOT) { triggerPollTimer = setInterval(() => { triggerRunner.tickFolders().catch(swallow('triggers.folders')); }, triggerPollMs); triggerPollTimer.unref(); }
+let triggerPollTimer = SIDECAR_AUTO_BOOT ? setInterval(() => { triggerRunner.tickFolders().catch(swallow('triggers.folders')); }, triggerPollMs) : null;
+if (triggerPollTimer) triggerPollTimer.unref();
 const triggerHookUrl = (id) => 'http://127.0.0.1:' + PORT + '/api/hooks/' + id;
 function triggerView(v) {
   if (!v) return v;

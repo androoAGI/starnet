@@ -290,6 +290,7 @@ function makeRunConsent(opts) {
   const askedBy = (opts.askedBy && typeof opts.askedBy.getStore === 'function')
     ? opts.askedBy
     : { getStore: typeof opts.isAskedByDelegated === 'function' ? (() => (opts.isAskedByDelegated() ? { delegated: true } : null)) : (() => null) };
+  const agentId = opts.agentId;
   const workshopOf = typeof opts.workshopOf === 'function' ? opts.workshopOf : (() => false);
   const unattendedGrants = Array.isArray(opts.unattendedGrants) ? opts.unattendedGrants : [];
   const isRoutineTrigger = typeof opts.isRoutineTrigger === 'function' ? opts.isRoutineTrigger : defaultIsRoutineTrigger;
@@ -302,7 +303,7 @@ function makeRunConsent(opts) {
     bypass: () => fullPowerNow(), unrestrictedHost: () => unrestrictedHostNow() && !untrustedEntryRun, hardline: hardlineFloor, sessionKey: opts.runId,
     grantsSession: opts.grantsSession, grantsPermanent: opts.grantsPermanent, persist: opts.persist,
     networkOf: opts.networkOf,
-    workshop: (call, tool) => !execution.taintedBy() && workshopOf(opts.agentId),
+    workshop: (call, tool) => !execution.taintedBy() && workshopOf(agentId),
     credentialed: (call) => {
       if (!resolveServiceKey) return false;
       const refs = extractHeaderCredentialRefs(call);

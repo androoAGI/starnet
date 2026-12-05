@@ -418,9 +418,9 @@ function makeSkillsMarketRoutes(deps) {
         const result = skillStore.approveCandidate({ agentId, candidateId: candidate.candidateId, candidateDigest: candidate.candidateDigest, evaluation: checked.receiptId, acknowledgedNoImprovement, approvedBy: 'user' });
         let warning = '';
         if (result.ok) {
-          const curApprovals = getSkillApprovals();
-          const dropped = dropRestampedSkillApprovals(curApprovals, agentId + '\x00' + candidate.skill.id);
-          if (Object.keys(dropped).length !== Object.keys(curApprovals).length) {
+          const skillApprovals = getSkillApprovals();
+          const dropped = dropRestampedSkillApprovals(skillApprovals, agentId + '\x00' + candidate.skill.id);
+          if (Object.keys(dropped).length !== Object.keys(skillApprovals).length) {
             try { persistSkillApprovals(dropped); }
             catch (e) {
               failNote('skills.promote.restamped', e);
@@ -438,9 +438,10 @@ function makeSkillsMarketRoutes(deps) {
       if (!cfg || cfg.ok === false || !cfg.model || (!cfg.configured && !cfg.key)) return learningJson(res, 409, { ok: false, error: 'configure a model for this agent before evaluation' });
       const baseline = skillStore.view(agentId, candidate.skill.id, { bump: false, includeArchived: true, hydrate: false });
       if (SkillEvaluation.digestSkill(baseline) !== candidate.baseDigest) return learningJson(res, 409, { ok: false, error: 'the active skill changed after this proposal; reject it or wait for the agent to propose a new revision' });
-      const providerId = normalizeProvider(cfg.provider);
-      const evalBilling = billing.evaluationBillingFor({ providerId, perRunUsd: getEffectiveCaps().perRun, managedDefaultUsd: MANAGED_PER_RUN_DEFAULT, shippedDefaultUsd: budgetCaps.DEFAULT_MANAGED_PER_RUN_USD });
-      const { unmetered, managed } = evalBilling;
+      const effectiveCaps = getEffectiveCaps();
+    const providerId = normalizeProvider(cfg.provider);
+    const evalBilling = billing.evaluationBillingFor({ providerId, perRunUsd: effectiveCaps.perRun, managedDefaultUsd: MANAGED_PER_RUN_DEFAULT, shippedDefaultUsd: budgetCaps.DEFAULT_MANAGED_PER_RUN_USD });
+    const { unmetered, managed } = evalBilling;
       const evalSuite = evaluationSuitesFor(agentId, candidate.skill).find(s => s.id === String(body.suiteId || ''));
       const lim = SkillEvaluationRunner.evaluationLimits({ cases: evalSuite ? evalSuite.cases.length : 0, runCapUsd: evalBilling.perRunCapUsd });
       let timedOut = false;

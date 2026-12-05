@@ -344,7 +344,7 @@ function makeConnectorsSpotifyRoutes(deps) {
         clientSecret = reg.clientSecret;
         tokenEndpointAuthMethod = reg.tokenEndpointAuthMethod;
         const nextClientState = connectorStateMod.withOauthClient(connectorStateMod.envelope(getConnectorConfigs(), getConnectorOauth()), disc.authorizationServer,
-          { clientId, clientSecret, tokenEndpointAuthMethod, redirectUri: CONNECTOR_OAUTH_REDIRECT, at: now() });
+          { clientId: clientId, clientSecret: clientSecret, tokenEndpointAuthMethod: tokenEndpointAuthMethod, redirectUri: CONNECTOR_OAUTH_REDIRECT, at: now() });
         if (persistConnectorState(nextClientState.configs, nextClientState.oauth)) adoptConnectorState(nextClientState);
         else console.warn('[connectors] DCR clientId cache not persisted for ' + disc.authorizationServer + ' — a later sign-in will re-register a fresh client.');
       }

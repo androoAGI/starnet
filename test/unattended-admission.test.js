@@ -216,7 +216,7 @@ function host(o) {
   const buildEnd = beat.indexOf('finally { settleFutileBeat(agentId, seen, result); }'), forget = beat.indexOf('settleFutileBeat(agentId, null, null);');
   A.ok(buildEnd > 0 && forget > buildEnd && forget < beat.indexOf('nightshiftContextPack()') && forget < beat.indexOf('nightshiftChat('),
     'a reason-only draft beat forgets the futile one before it reads or calls anything');
-  A.ok(/let nightshiftStuck = loadNightshiftStuck\(\);[^\n]*\n[^\n]*\nsetImmediate\(\(\) => \{ for \(const aid of Object\.keys\(nightshiftStuck\)\) proveFutileDesk\(aid, nightshiftStuck\[aid\]\); \}\);/.test(SRC),
+  A.ok(/let nightshiftStuck = loadNightshiftStuck\(\);[^\n]*\n[^\n]*\n(?:if \(SIDECAR_AUTO_BOOT\) )?setImmediate\(\(\) => \{ for \(const aid of Object\.keys\(nightshiftStuck\)\) proveFutileDesk\(aid, nightshiftStuck\[aid\]\); \}\);/.test(SRC),
     'a marker a restart carried over is re-proved against the desk');
 })();
 
