@@ -4015,6 +4015,15 @@ const App = (() => {
       s.prov = Harness.getProv();
       s.agent.provider = s.prov;
       s.agent.model = model;
+      // …and the reasoning level this screen showed for it rides along, on the Overseer itself (#4: model+provider+effort
+      // TOGETHER on the agent). It used to stay in the per-provider slot only: resumeInto put the save's older level back,
+      // and the first agent switch cleared the slot to the provider default (12-05 user report: picked HIGH, ran low).
+      const effortWas = s.agent.reasoningEffort || null;
+      const shown = Harness.getReasoningEffort ? Harness.getReasoningEffort(s.prov) : '';
+      if (shown) {
+        s.agent.reasoningEffort = s.reasoningEffort = shown;
+        if (shown !== effortWas && typeof noteEffortSource === 'function') noteEffortSource(s.agent, 'pin', false);
+      }
       resumeInto(s); return true;
     }
 

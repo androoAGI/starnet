@@ -663,8 +663,9 @@ const ModelDock = (() => {
       for (const p of presets) {
         const active = !!selectedPreset && selectedPreset.id === p.id;
         const b = button(p.label, active ? selected : p.effort, active, 'preset-' + p.id, () => {
-          const effort = effortForPreset(p.id, currentEffort(), currentModelItem());
-          if (effort !== currentEffort()) applyEffort(effort);
+          // a press always lands, the lit one too: it saves the level on the focused agent (applyQuickModel), which the slot
+          // alone never did. Skipping an unchanged level left a level only the slot held to be cleared at the next agent switch.
+          applyEffort(effortForPreset(p.id, currentEffort(), currentModelItem()));
         });
         b.dataset.preset = p.id;
         track.appendChild(b);
@@ -698,7 +699,7 @@ const ModelDock = (() => {
       track.setAttribute('aria-label', 'Exact reasoning levels');
       for (const e of available) {
         const b = button(e.label, e.id, e.id === selected, 'exact-' + e.id, () => {
-          if (e.id !== currentEffort()) applyEffort(e.id);
+          applyEffort(e.id);   // the lit one too (the preset row above says why)
         });
         b.dataset.effort = e.id;
         track.appendChild(b);
