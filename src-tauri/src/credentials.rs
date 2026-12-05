@@ -4,8 +4,9 @@
 //! keychain namespace, provider/channel normalization, secret reads, and the
 //! crash-safe migration of legacy plaintext channel tokens.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::sync::{OnceLock, RwLock};
 
 pub(crate) const KEYCHAIN_SERVICE: &str = "ai.skynet.harness";
 pub(crate) const KEYCHAIN_ACCOUNT: &str = "openrouter";
@@ -194,20 +195,65 @@ pub(crate) fn keychain_pool_entry_for(provider: &str) -> keyring::Result<keyring
     keyring::Entry::new(KEYCHAIN_SERVICE, account.as_str())
 }
 
+fn provider_key_cache() -> &'static RwLock<HashMap<String, Option<String>>> {
+    static CACHE: OnceLock<RwLock<HashMap<String, Option<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn provider_pool_cache() -> &'static RwLock<HashMap<String, Vec<String>>> {
+    static CACHE: OnceLock<RwLock<HashMap<String, Vec<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+pub(crate) fn invalidate_provider_cache(provider: &str) {
+    let id = normalize_provider(provider);
+    if let Ok(mut c) = provider_key_cache().write() {
+        c.remove(id);
+    }
+    if let Ok(mut c) = provider_pool_cache().write() {
+        c.remove(id);
+    }
+}
+
+pub(crate) fn clear_provider_cache() {
+    if let Ok(mut c) = provider_key_cache().write() {
+        c.clear();
+    }
+    if let Ok(mut c) = provider_pool_cache().write() {
+        c.clear();
+    }
+}
+
 /// The stored OpenRouter BYOK key, or `None` if unset/empty.
 pub(crate) fn read_key() -> Option<String> {
     read_key_for("openrouter")
 }
 
 pub(crate) fn read_key_for(provider: &str) -> Option<String> {
-    keychain_entry_for(provider)
+    let id = normalize_provider(provider);
+    if let Ok(cache) = provider_key_cache().read() {
+        if let Some(cached) = cache.get(id) {
+            return cached.clone();
+        }
+    }
+    let val = keychain_entry_for(provider)
         .ok()
         .and_then(|entry| entry.get_password().ok())
-        .filter(|key| !key.trim().is_empty())
+        .filter(|key| !key.trim().is_empty());
+    if let Ok(mut cache) = provider_key_cache().write() {
+        cache.insert(id.to_string(), val.clone());
+    }
+    val
 }
 
 pub(crate) fn read_key_pool_for(provider: &str) -> Vec<String> {
-    keychain_pool_entry_for(provider)
+    let id = normalize_provider(provider);
+    if let Ok(cache) = provider_pool_cache().read() {
+        if let Some(cached) = cache.get(id) {
+            return cached.clone();
+        }
+    }
+    let val: Vec<String> = keychain_pool_entry_for(id)
         .ok()
         .and_then(|entry| entry.get_password().ok())
         .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
@@ -216,7 +262,11 @@ pub(crate) fn read_key_pool_for(provider: &str) -> Vec<String> {
         .map(|key| key.trim().to_string())
         .filter(|key| !key.is_empty())
         .take(8)
-        .collect()
+        .collect();
+    if let Ok(mut cache) = provider_pool_cache().write() {
+        cache.insert(id.to_string(), val.clone());
+    }
+    val
 }
 
 /// Only channels the native shell injects may occupy the `channel:<id>` namespace.

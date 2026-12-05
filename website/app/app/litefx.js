@@ -129,7 +129,8 @@ const LiteFx = (() => {
   function onCanvas(t) { return !!(t && (t.tagName === 'CANVAS' || (t.closest && t.closest('#stage-wrap')))); }
   function onGesture(ev) { if (!onCanvas(ev.target)) { gestureAt = now(); hold(); } }
   function onScroll(ev) { if (!onCanvas(ev.target) && (pressed || now() - gestureAt < GESTURE_MS)) hold(); }
-  function onPress(ev) { pressed = !onCanvas(ev.target); }
+  function onPress(ev) { pressed = !onCanvas(ev.target); if (pressed) heavyFloor(); }
+  function onKey() { heavyFloor(); }
   function onRelease() { pressed = false; }
 
   function init() {
@@ -141,6 +142,7 @@ const LiteFx = (() => {
       window.addEventListener('touchmove', onGesture, opt);
       document.addEventListener('scroll', onScroll, opt);   // element scrolls do not bubble; capture sees them (a scrollbar drag)
       window.addEventListener('pointerdown', onPress, opt);
+      window.addEventListener('keydown', onKey, opt);
       for (const t of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(t, onRelease, opt);
     } catch (_) {}
     // the GPU probe waits for the boot to settle; a decision it cannot change (forced, automation, already weak) skips it

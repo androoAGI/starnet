@@ -478,17 +478,15 @@ const WorldLight = (() => {
     }
 
     function ensureResources() {
-      const inspect = c => {
+      const inspect = (c, g) => {
         if (!c) return;
-        const g = c.getContext('2d');
-        if (g && typeof g.isContextLost === 'function' && g.isContextLost()) lost(c);
+        const ctx = g || c.getContext('2d');
+        if (ctx && typeof ctx.isContextLost === 'function' && ctx.isContextLost()) lost(c);
       };
       for (const c of [baseDark, baseGlow, frameDark, frameGlow, baseKey, frameLift]) inspect(c);
-      for (const s of stamps.values()) inspect(s.canvas);
+      for (const s of stamps.values()) inspect(s.canvas, s.ctx);
       if (resourcesDirty) {
         if (clock() < retryResourcesAt) return false;
-        // Recreate rather than trust restored backing pixels: restoration clears
-        // both raster content and canvas state while our source keys stay equal.
         metrics.contextRecoveries++; setGeometry(geo, geometryOptions);
         for (const c of [baseDark, baseGlow, frameDark, frameGlow]) inspect(c);
         if (resourcesDirty) retryResourcesAt = clock() + 250;
@@ -579,7 +577,7 @@ const WorldLight = (() => {
           g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0); g.restore(); release(mask);
         }
       }
-      const result = { canvas, x, y, size: light.r * 2, pixels: size * size };
+      const result = { canvas, ctx: g, x, y, size: light.r * 2, pixels: size * size };
       stamps.set(key, result); stampPixels += result.pixels;
       return result;
     }
@@ -775,12 +773,13 @@ const WorldLight = (() => {
         const ex = s.x + s.dx * s.length, ey = s.y + s.dy * s.length;
         // Nested low-opacity silhouettes form a bounded penumbra without a blur
         // filter that would smear pixels or spill beyond the floor/wall masks.
+        const gradient = ctx.createLinearGradient(s.x, s.y, ex + 0.01, ey + 0.01);
+        gradient.addColorStop(0, 'rgba(4,7,16,' + s.alpha / 3 + ')'); gradient.addColorStop(1, 'rgba(4,7,16,0)');
+        ctx.fillStyle = gradient;
         for (const band of [1, 0.55, 0]) {
           const near = s.width * 0.43 + s.penumbra * band * 0.2;
           const far = s.width * 0.34 + s.penumbra * band;
-          const gradient = ctx.createLinearGradient(s.x, s.y, ex + 0.01, ey + 0.01);
-          gradient.addColorStop(0, 'rgba(4,7,16,' + s.alpha / 3 + ')'); gradient.addColorStop(1, 'rgba(4,7,16,0)');
-          ctx.fillStyle = gradient; ctx.beginPath(); ctx.moveTo(s.x - s.dy * near, s.y + s.dx * near);
+          ctx.beginPath(); ctx.moveTo(s.x - s.dy * near, s.y + s.dx * near);
           ctx.lineTo(ex - s.dy * far, ey + s.dx * far); ctx.lineTo(ex + s.dy * far, ey - s.dx * far);
           ctx.lineTo(s.x + s.dy * near, s.y - s.dx * near); ctx.closePath(); ctx.fill();
         }
@@ -797,20 +796,20 @@ const WorldLight = (() => {
       frame = frame || {}; if (frame.reducedMotion) return;
       const dust = clamp(finite(frame.dust, 1), 0, 2); if (!(dust > 0)) return;
       const time = finite(frame.now, 0) * 0.00004, gain = clamp(config.atmosphere * dust, 0, 1);
+      const T = finite(geometryOptions.tileSize, finite(geo.TILE, 12));
+      const chamfers = !interiorPath && geo.chamfers && geo.chamfers.length ? geo.chamfers : null;
       ctx.save(); clipFloor(ctx); ctx.globalCompositeOperation = 'screen';
       for (let i = 0; i < Math.min(fixtureLights.length, 48); i++) {
-        const l = fixtureLights[i];
+        const l = fixtureLights[i], near = l.segsNear || segments;
+        const rgb = 'rgba(' + l.c[0] + ',' + l.c[1] + ',' + l.c[2] + ',';
         for (let j = 0; j < 2; j++) {
           const seed = (i * 0.61803398875 + j * 0.382) % 1;
           const x = l.x + Math.sin(time + seed * TAU) * l.r * 0.45;
           const y = l.y + (((seed + time * 0.35) % 1) - 0.5) * l.r;
-          if (!visibleAt(l, x, y, segments)) continue;
-          // Exact curved masks clip monolithic worlds. For chunk-only callers,
-          // omit motes on corner tiles rather than risk a bright pixel in space.
-          const T = finite(geometryOptions.tileSize, finite(geo.TILE, 12));
-          if (!interiorPath && (geo.chamfers || []).some(c => c[0] === Math.floor(x / T) && c[1] === Math.floor(y / T))) continue;
+          if (!visibleAt(l, x, y, near)) continue;
+          if (chamfers && chamfers.some(c => c[0] === Math.floor(x / T) && c[1] === Math.floor(y / T))) continue;
           const intensity = falloff(Math.hypot(x - l.x, y - l.y) / l.r);
-          ctx.fillStyle = 'rgba(' + l.c.join(',') + ',' + gain * l.a * 0.55 * intensity + ')';
+          ctx.fillStyle = rgb + (gain * l.a * 0.55 * intensity) + ')';
           ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
         }
       }

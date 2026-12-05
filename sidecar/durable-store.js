@@ -73,7 +73,7 @@ function makeKeyedMutex() {
    silently empty); a present-but-locked one is 'unreadable' (never empty, never recovered from a stale .bak).
    writeJsonResilient: the good main becomes the .bak (a hard link, or a durable copy) before the main is replaced
    durably; a bad main is kept as <file>.corrupt-<n> first; an unreadable main or sole .bak refuses (ESTORE_UNREADABLE). */
-function readJsonResilient(deps, file) { return persist.readTagged(deps, file); }
+function readJsonResilient(deps, file, opts) { return persist.readTagged(deps, file, opts); }
 function writeJsonResilient(deps, file, value) { persist.replaceJson(deps, file, value); }
 
 /* ---- keyed, durable, recovery-aware JSON store ----
@@ -104,9 +104,9 @@ function makeDurableJsonStore(deps) {
        keeps a corrupt record a refusal: request-reservations must never re-dispatch from a reservation ledger it cannot
        read, and moving its only bytes aside would turn that refusal into an empty, replayable ledger.
      - 'unreadable': diagnostics only. onCorrupt may MOVE bytes; a transient read error is never that permission. */
-  function readKey(key) {
+  function readKey(key, opts) {
     const file = fileFor(key);
-    const r = readJsonResilient({ fs: fs }, file);
+    const r = readJsonResilient({ fs: fs }, file, opts);
     if (r.status === 'recovered') {
       if (persist.isBad(r.main)) {
         if (onCorrupt) quarantined(key, file, r);
@@ -136,13 +136,14 @@ function makeDurableJsonStore(deps) {
   }
   // seen: the value derives from a read of this key that just succeeded (update()). A plain set() is a blind writer:
   // a key whose read in this process came back unreadable has its unseen bytes kept before the replace (D2).
-  function write(key, value, seen) {
+  function write(key, value, seen, prior) {
     const file = fileFor(key);
     if (pathMod && pathMod.dirname && fs.mkdirSync) {
       try { fs.mkdirSync(pathMod.dirname(file), { recursive: true }); }
       catch (e) { failNote('durable-store.mkdir', e); }   // the write below then fails loudly itself
     }
-    try { persist.replaceJson({ fs: fs, path: pathMod, writeDurable: wd }, file, value, seen ? { seen: true } : undefined); }
+    const opts = seen ? (prior ? { seen: true, prior: prior } : { seen: true }) : undefined;
+    try { persist.replaceJson({ fs: fs, path: pathMod, writeDurable: wd }, file, value, opts); }
     finally { const k = String(key); if (writeGen.has(k)) writeGen.set(k, writeGen.get(k) + 1); }   // even a throw mid-write invalidates
   }
   function set(key, value) { write(key, value, false); }
@@ -174,7 +175,7 @@ function makeDurableJsonStore(deps) {
   }
   function update(key, mutator) {
     return mutex.run(key, async function () {
-      const r = readKey(key);               // RE-READ the current committed state INSIDE the lock (loud on failure)
+      const r = readKey(key, { keepRaw: true });   // RE-READ once inside the lock; reuse raw as replaceJson prior
       // FAIL SAFE: if the current value is UNREADABLE (present but locked) OR CORRUPT with no usable backup,
       // refuse the write. Both states prove a record exists but give us no safe base for a read-modify-write;
       // treating either as `undefined` would persist an amnesiac replacement and destroy the only recovery /
@@ -188,7 +189,8 @@ function makeDurableJsonStore(deps) {
       }
       const cur = (r.status === 'ok' || r.status === 'recovered') ? r.value : undefined;
       const next = await mutator(cur);      // mutator may be sync or async; the lock is held throughout
-      if (next !== undefined) write(key, next, true);
+      const prior = r.status === 'ok' ? { status: 'ok', raw: r.raw } : (r.status === 'absent' ? { status: 'absent' } : undefined);
+      if (next !== undefined) write(key, next, true, prior);
       return next;
     });
   }

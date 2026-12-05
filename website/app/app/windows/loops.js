@@ -804,6 +804,7 @@
     }
   }
   async function watch() {
+    if (typeof PollGate !== 'undefined' && PollGate.away && PollGate.away()) return;
     let j;
     try {
       const r = await fetch('/api/loops', { headers: { 'X-StarNet-Token': window.__STARNET_API_TOKEN__ || '' } });
@@ -821,7 +822,7 @@
       }
     }
     applyReview(loops);
-    saveSeen(seen);
+    if (fresh.length) saveSeen(seen);
     // announce at most one line per sweep — N new candidates at once is one event to a human, not N.
     if (fresh.length && typeof StationUI !== 'undefined' && StationUI.h && StationUI.h.notify) {
       const f = fresh[0];
@@ -830,6 +831,6 @@
         : '∞ ' + fresh.length + ' loop results are waiting on your review', 'good', undefined, { kind: 'needs', key: 'loops-review', go: { term: 'loops' } });
     }
   }
-  // first sweep after boot settles, then a slow heartbeat — this is a notifier, not a live view.
+  // first sweep after boot settles, then a slow heartbeat (watch() gates itself via PollGate.away()).
   setTimeout(() => { watch(); setInterval(watch, 25000); }, 6000);
 })();

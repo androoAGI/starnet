@@ -74,6 +74,7 @@
       const w = stageWrap.clientWidth, shut = w < SHUT_UNDER;
       if (game.classList.contains('stage-shut') !== shut) game.classList.toggle('stage-shut', shut);
       if (shut) game.style.setProperty('--stage-now', w + 'px'); else game.style.removeProperty('--stage-now');
+      if (typeof World !== 'undefined' && World.setStageOccluded) World.setStageOccluded(shut);
     };
     new ResizeObserver(sayShut).observe(stageWrap);
     sayShut();

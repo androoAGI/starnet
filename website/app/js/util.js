@@ -259,20 +259,16 @@ const U = {
   // tiny pub/sub
   bus: {
     _h: {},
-    on(ev, fn) { (U.bus._h[ev] = U.bus._h[ev] || []).push(fn); },
-    // off(ev, fn): remove a single subscription (Lane E5). Splices the exact fn so a panel that subscribes inside a
-    // render/open path can release its listener on close instead of leaking one more handler every time it reopens.
-    off(ev, fn) { const a = U.bus._h[ev]; if (!a) return; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); },
-    // tap(fn): fn(ev) runs after every emit that reached a listener, whatever its name — the world's STILL pacer
-    // (world.js, 2026-10-21) wakes on any harness event this way instead of subscribing to each one.
+    on(ev, fn) { const a = U.bus._h[ev]; U.bus._h[ev] = a ? a.concat([fn]) : [fn]; },
+    // Copy-on-write on on/off avoids allocating a cloned array + closure on every emit (e.g. agent.token).
+    off(ev, fn) { const a = U.bus._h[ev]; if (!a) return; const i = a.indexOf(fn); if (i >= 0) U.bus._h[ev] = a.slice(0, i).concat(a.slice(i + 1)); },
     _t: [],
-    tap(fn) { if (typeof fn === 'function') U.bus._t.push(fn); },
-    // emit over a COPY of the handler list so a listener that calls off() (self-unsubscribe / one-shot) during
-    // dispatch never corrupts the in-flight iteration.
+    tap(fn) { if (typeof fn === 'function') U.bus._t = U.bus._t.concat([fn]); },
     emit(ev, data) {
       const a = U.bus._h[ev]; if (!a || !a.length) return;
-      a.slice().forEach(fn => { try { fn(data); } catch (e) { console.error('[bus]', ev, e); } });
-      for (const fn of U.bus._t) { try { fn(ev); } catch (e) { console.error('[bus tap]', ev, e); } }
+      for (let i = 0; i < a.length; i++) { try { a[i](data); } catch (e) { console.error('[bus]', ev, e); } }
+      const t = U.bus._t;
+      for (let i = 0; i < t.length; i++) { try { t[i](ev); } catch (e) { console.error('[bus tap]', ev, e); } }
     }
   }
 };

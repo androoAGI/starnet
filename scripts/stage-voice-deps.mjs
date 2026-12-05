@@ -39,7 +39,7 @@ const OUT = resolve(argVal('--out', join(ROOT, 'src-tauri', 'voice-deps')));
 const SRC = join(ROOT, 'node_modules');
 
 // Dev-only trees. The Tauri CLI is a devDependency and its native .node addon alone is 15 MB.
-const DROP_TOP = new Set(['@tauri-apps', '.bin', '.package-lock.json']);
+const DROP_TOP = new Set(['@tauri-apps', '@types', '.bin', '.package-lock.json']);
 
 /* Packages the sidecar never reaches in Node. `onnxruntime-web` is the BROWSER backend — 222 MB across the
    two copies — and the sidecar runs the models through `onnxruntime-node`. Dropping it was not assumed:
@@ -50,8 +50,13 @@ const DROP_TOP = new Set(['@tauri-apps', '.bin', '.package-lock.json']);
 // dist/index.js and an already-staged native binding; it never executes script/install*. Keep the
 // build-time ZIP parser out of the shipped runtime closure.
 const DROP_ANYWHERE = new Set(['onnxruntime-web', 'adm-zip']);
-// Source maps are pure debug weight in a shipped bundle.
-const DROP_SUFFIX = ['.map'];
+// Local model download caches (.cache inside @huggingface/transformers) and browser-only WASM fallbacks
+// must never ship inside an installer's runtime node_modules.
+const DROP_CACHE_DIRS = new Set(['.cache']);
+const isBrowserOnnxWasm = name => /^ort-wasm.*\.wasm$/i.test(name);
+const isUnusedWasmSharp = (scope, name) => scope === '@img' && name === 'sharp-wasm32';
+// Source maps and native debug symbols (.pdb) are pure debug weight in a shipped bundle.
+const DROP_SUFFIX = ['.map', '.pdb'];
 
 function dirSize(dir) {
   let total = 0;
@@ -111,6 +116,20 @@ function pruneOnnxBinaries(root) {
   return { freed, kept, missing };
 }
 
+function pruneNodePtyPrebuilds(root) {
+  let freed = 0;
+  const targetDir = PLATFORM + '-' + ARCH;
+  const prebuilds = join(root, 'node-pty', 'prebuilds');
+  if (!existsSync(prebuilds)) return freed;
+  for (const e of readdirSync(prebuilds, { withFileTypes: true })) {
+    if (!e.isDirectory() || e.name === targetDir) continue;
+    const p = join(prebuilds, e.name);
+    freed += dirSize(p);
+    rmSync(p, { recursive: true, force: true });
+  }
+  return freed;
+}
+
 // Tauri's resource copy can retain files that disappeared from a later staged tree. Purge the exact
 // packages this script drops from prior release-resource outputs before the bundler runs, otherwise a
 // warm build can silently put a removed dependency back into the installer.
@@ -130,10 +149,11 @@ function purgeStaleReleasePackages() {
     for (const child of children) {
       const childPath = join(dir, child.name);
       if (!child.isDirectory()) {
-        if (child.isFile() && isUnusedDesktopAccelerator(childPath, PLATFORM)) rmSync(childPath, { force: true });
+        if (child.isFile() && (isUnusedDesktopAccelerator(childPath, PLATFORM) || isBrowserOnnxWasm(child.name) || DROP_SUFFIX.some(s => child.name.endsWith(s)))) rmSync(childPath, { force: true });
         continue;
       }
-      if (isDevelopmentOnlyPackage('node_modules/' + relative(packageRoot, childPath), lockedPackages) || DROP_ANYWHERE.has(child.name) || isUnusedMuslSharp(dir.split(/[\\/]/).pop(), child.name, PLATFORM)) {
+      const parentName = dir.split(/[\\/]/).pop();
+      if (isDevelopmentOnlyPackage('node_modules/' + relative(packageRoot, childPath), lockedPackages) || DROP_ANYWHERE.has(child.name) || DROP_CACHE_DIRS.has(child.name) || isUnusedMuslSharp(parentName, child.name, PLATFORM) || isUnusedWasmSharp(parentName, child.name)) {
         rmSync(childPath, { recursive: true, force: true });
       } else {
         removeNamed(childPath, packageRoot);
@@ -171,23 +191,25 @@ let copied = 0;
 for (const entry of readdirSync(SRC, { withFileTypes: true })) {
   if (DROP_TOP.has(entry.name)) continue;
   if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
-  cpSync(join(SRC, entry.name), join(dest, entry.name), { recursive: true, dereference: true, filter: source => !isDevelopmentOnlyPackage(relative(ROOT, source), lockedPackages) });
+  cpSync(join(SRC, entry.name), join(dest, entry.name), { recursive: true, dereference: true, filter: source => !isDevelopmentOnlyPackage(relative(ROOT, source), lockedPackages) && !/(?:^|[\\/])\.cache(?:$|[\\/])/.test(source) });
   copied++;
 }
 const afterCopy = dirSize(dest);
 const pruned = pruneOnnxBinaries(dest);
+pruned.freed += pruneNodePtyPrebuilds(dest);
 
-// Drop the browser-only packages and debug maps, at any nesting depth.
+// Drop the browser-only packages, leaked model caches, browser WASM, and debug symbols/maps, at any nesting depth.
 let extraFreed = 0;
 (function sweep(dir) {
   let entries;
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+  const parentName = dir.split(/[\\/]/).pop();
   for (const e of entries) {
     const p = join(dir, e.name);
     if (e.isDirectory()) {
-      if (DROP_ANYWHERE.has(e.name) || isUnusedMuslSharp(dir.split(/[\\/]/).pop(), e.name, PLATFORM)) { extraFreed += dirSize(p); rmSync(p, { recursive: true, force: true }); continue; }
+      if (DROP_ANYWHERE.has(e.name) || DROP_CACHE_DIRS.has(e.name) || isUnusedMuslSharp(parentName, e.name, PLATFORM) || isUnusedWasmSharp(parentName, e.name)) { extraFreed += dirSize(p); rmSync(p, { recursive: true, force: true }); continue; }
       sweep(p);
-    } else if (isUnusedDesktopAccelerator(p, PLATFORM) || DROP_SUFFIX.some(s => e.name.endsWith(s))) {
+    } else if (isUnusedDesktopAccelerator(p, PLATFORM) || isBrowserOnnxWasm(e.name) || DROP_SUFFIX.some(s => e.name.endsWith(s))) {
       try { extraFreed += statSync(p).size; rmSync(p, { force: true }); } catch (_) {}
     }
   }

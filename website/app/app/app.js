@@ -5025,8 +5025,8 @@ const App = (() => {
         if (more.textContent !== '+' + n) more.textContent = '+' + n;
       } else if (more) more.remove();
     };
-    show(full, extra);
-    if (typeof getComputedStyle === 'function' && getComputedStyle(names).whiteSpace !== 'nowrap') return;
+    const nowrap = typeof getComputedStyle !== 'function' || getComputedStyle(names).whiteSpace === 'nowrap';
+    show(full, extra); if (!nowrap) return;
     if (parts.length > 1 && names.scrollWidth > names.clientWidth + 1) show(parts[0], extra + parts.length - 1);
   }
   function fitRailAgentLines() {
@@ -6833,11 +6833,9 @@ const App = (() => {
     const localStatus = Save.loadStatus ? Save.loadStatus() : { status: (Save.load() ? 'ok' : 'none'), version: 0 };
     if (localStatus.status === 'future') { showFutureSaveGate(localStatus.version); return; }
 
-    // durable restore: adopt whichever of {localStorage cache, sidecar mirror} is NEWER. This is what brings
-    // the agent back after a browser-cache wipe (local gone, the sidecar still holds it) and refreshes the
-    // cache to match. Best-effort: an unreachable sidecar just falls back to the local cache.
     if (typeof CloudSave !== 'undefined') CloudSave.installUnloadFlush();
-    const saved = (typeof CloudSave !== 'undefined') ? await CloudSave.reconcile(Save.load()) : Save.load();
+    const localDoc = localStatus.doc !== undefined ? localStatus.doc : Save.load();
+    const saved = (typeof CloudSave !== 'undefined') ? await CloudSave.reconcile(localDoc) : localDoc;
     // FORWARD-VERSION GATE (P0.3), step 2 — a durable REMOTE from a newer build. reconcile() refuses to adopt it
     // into the cache and hands back a future-save sentinel instead of a resumable doc. Same hard stop: gate, return,
     // nothing persists.

@@ -34,7 +34,7 @@ const CloudSave = (() => {
   /* the exact string `pending` was cloned from (push's opts.raw), or null. It travels WITH the doc — into the flush that
      sends it and back into `pending` if that attempt fails — and nowhere else, so once the ACK has used it the string is
      garbage: never a second whole-save copy pinned beside latestLocal for the life of the page (idle CPU piece 3). */
-  let pendingRaw = null;
+  let pendingRaw = null, pendingRawMeta = null;
   const activeFlushes = new Set();      // confirmable writes currently waiting on the sidecar
   // #121 BROWSER CACHE FULL. The whole save lives under one browser-storage key; past the browser's per-site cap its
   // write throws. persist() still queues that envelope here (write-through), flagged cacheFailed. While the newest
@@ -295,7 +295,7 @@ const CloudSave = (() => {
 
   // NOTE: no `keepalive` here — browsers cap a keepalive body at 64KB, and a save with workstreams + station
   // can exceed that. The normal debounced flush is a plain fetch; the unload path uses sendBeacon instead.
-  function postNow(doc) {
+  function postNow(doc, rawBody) {
     const controller = new AbortController();
     let deadline;
     // Bound headers AND acknowledgement parsing. A hung body must release the serial
@@ -303,7 +303,7 @@ const CloudSave = (() => {
     const request = fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(doc),
+      body: typeof rawBody === 'string' ? rawBody : JSON.stringify(doc),
       signal: controller.signal
     }).then(async response => ({ response, body: await response.json().catch(() => null) }));   // an unparseable body is still an answer: its status names the cause
     return Promise.race([request, new Promise((_, reject) => {
@@ -369,7 +369,7 @@ const CloudSave = (() => {
     // honor the backoff window — if a failure streak is live and the next attempt isn't due yet, hold the
     // doc in `pending` and re-arm rather than hammering the sidecar every debounce. `force` skips this hold.
     if (!force && Core && isSave(pending) && !Core.retryDue(health, now())) { scheduleRetry(); return Promise.resolve(false); }
-    const doc = pending, docCacheFailed = pendingCacheFailed, docSeq = pendingSeq, sentRaw = pendingRaw; pending = null; pendingRaw = null; pendingCacheFailed = false;
+    const doc = pending, docCacheFailed = pendingCacheFailed, docSeq = pendingSeq, sentRaw = pendingRaw, sentMeta = pendingRawMeta; pending = null; pendingRaw = null; pendingRawMeta = null; pendingCacheFailed = false;
     if (!isSave(doc) || retired) return Promise.resolve(false);
     const armed = restoreArmed && docSeq >= restoreSeq;
     // a window another window saved past sends every save as a MERGE (see `merging`): its save plus what it changed since the
@@ -404,7 +404,8 @@ const CloudSave = (() => {
       if (body && body.degraded === true) degraded = true;
       return { ok: false, kind, cause: (r && r.ok === false) || (body && body.ok === false) ? causeOf(r, body) : 'refused', error: (body && body.error) || kind };
     };
-    const attempt = postNow(wire)
+    const reuseRaw = (wire === doc && sentRaw && sentMeta && sentMeta.rev === doc._saveRevision && sentMeta.client === doc._saveClient) ? sentRaw : null;
+    const attempt = postNow(wire, reuseRaw)
       .then(({ response: r, body }) => {
         if (viaMerge) {
           const m = landMerge(r, body);
@@ -591,12 +592,14 @@ const CloudSave = (() => {
     if (opts && opts.restore === true) { restoreArmed = true; restoreSeq = pushSeq + 1; }   // this push and every later one
     const raw = opts && typeof opts.raw === 'string' ? opts.raw : null;
     doc = raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(doc));
+    const rawRev = doc._saveRevision, rawClient = doc._saveClient;
     doc._saveRevision = revision;
     doc._saveClient = writerId();
     latestLocal = doc;
     for (const id of idsOf(doc)) pushedIds.add(id);
     pending = doc;                     // keep only the newest
     pendingRaw = raw;                  // …with the string it was cloned from (null: the old compare path)
+    pendingRawMeta = raw && rawRev === doc._saveRevision && rawClient === doc._saveClient ? { rev: rawRev, client: rawClient } : null;
     pendingCacheFailed = !!(opts && opts.cacheFailed);
     pendingSeq = ++pushSeq;
     if (!pendingCacheFailed) cacheOkSeq = pendingSeq;   // callers push without cacheFailed only for a doc the cache holds

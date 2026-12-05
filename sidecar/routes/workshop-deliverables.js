@@ -99,7 +99,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleDeliverablesList(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = typeof deps.sendJson === 'function' ? (code, obj) => deps.sendJson(req, res, code, obj) : (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
     const u = new URL(req.url, 'http://x');
     const filter = deliverableFilterOf(u.searchParams);
     const includeCleared = u.searchParams.get('includeCleared') === '1';

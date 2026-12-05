@@ -58,3 +58,7 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+# Decompressing embedded frontend assets runs on the Windows STA UI thread: keep the binary small while compiling brotli for speed.
+[profile.release.package.brotli]
+opt-level = 3

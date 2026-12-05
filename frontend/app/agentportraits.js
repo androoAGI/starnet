@@ -9,16 +9,17 @@ const AgentPortraits = (() => {
       const source = new Image();
       source.onload = () => {
         const cv = document.createElement('canvas'); cv.width = source.naturalWidth; cv.height = source.naturalHeight;
-        const ctx = cv.getContext('2d'); ctx.drawImage(source, 0, 0);
+        const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.drawImage(source, 0, 0);
         const pixels = ctx.getImageData(0, 0, cv.width, cv.height).data;
         let left = cv.width, top = cv.height, right = -1, bottom = -1;
         for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
           if (pixels[(y * cv.width + x) * 4 + 3] <= 16) continue;
           left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
         }
-        if (right < left) { resolve(null); return; }
+        if (right < left) { cv.width = cv.height = 1; resolve(null); return; }
         const out = document.createElement('canvas'); out.width = right - left + 1; out.height = bottom - top + 1;
         out.getContext('2d').drawImage(cv, left, top, out.width, out.height, 0, 0, out.width, out.height);
+        cv.width = cv.height = 1;
         resolve(out.toDataURL());
       };
       source.onerror = () => { cache.delete(set); resolve(null); };

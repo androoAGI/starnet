@@ -90,7 +90,7 @@ const memcore = require('../sidecar/memcore.js');
       return u !== cur ? u : undefined;
     });
     A.eq(c.writes, ['agent.notebook.json'], 'the useCount bump is ONE durable write (the .bak is a link, not a second rewrite)');
-    A.eq(c.reads, 2, 'the main is read once by update() and once by the write guard (was three reads + three parses)');
+    A.eq(c.reads, 1, 'the main is read once by update() and reused as prior by the write guard (was three reads + three parses)');
     const bak = JSON.parse(fs.readFileSync(path.join(root, 'agent.notebook.json.bak'), 'utf8'));
     A.eq(JSON.stringify(bak), JSON.stringify(before), 'the .bak is exactly the previous committed notebook');
     A.eq(store.getShared('notebook:agent').find(r => r.id === 'n1').useCount, 1, 'the bump landed');

@@ -56,7 +56,12 @@ function defaultSpawnSpec(command, platform, env) {
 
 function makeTerminalSessions(deps) {
   deps = deps || {};
-  const pty = deps.pty || null;
+  const ptyInput = deps.pty || null;
+  let ptyResolved = typeof ptyInput === 'function' ? undefined : ptyInput;
+  function getPty() {
+    if (ptyResolved === undefined) ptyResolved = ptyInput() || null;
+    return ptyResolved;
+  }
   // The host owns wall-clock authority. A deterministic zero keeps the pure manager usable in
   // availability-only tests without smuggling ambient time into durable lifecycle metadata.
   const now = deps.clock && typeof deps.clock.now === 'function' ? deps.clock.now : (() => 0);
@@ -145,7 +150,8 @@ function makeTerminalSessions(deps) {
   }
 
   function available() {
-    return !!(pty && typeof pty.spawn === 'function');
+    const p = getPty();
+    return !!(p && typeof p.spawn === 'function');
   }
   function own(agentId, ref) {
     const aid = safeAgentId(agentId);
@@ -228,7 +234,7 @@ function makeTerminalSessions(deps) {
     const spec = spawnSpec(command, platform, opts.env || {});
     let handle;
     try {
-      handle = pty.spawn(spec.file, spec.args || [], {
+      handle = getPty().spawn(spec.file, spec.args || [], {
         name: 'xterm-256color', cols, rows, cwd: opts.cwd, env: opts.env || stationChildEnv(process.env),
         useConpty: platform === 'win32'
       });

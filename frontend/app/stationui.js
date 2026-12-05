@@ -345,8 +345,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     restingAnims.clear();
   }
   function motionSweep() {
+    if (typeof PollGate !== 'undefined' && PollGate.away && PollGate.away()) return;
     if (!motionAtRest()) { if (restingAnims.size) motionWake(); return; }
-    // a held loop whose node left the page (a finished run's card) is dropped, never kept alive all day
+    // drop detached loops
     for (const a of restingAnims) { const el = a.effect && a.effect.target; if (a.playState === 'idle' || !el || !el.isConnected) restingAnims.delete(a); }
     for (const a of document.getAnimations()) {
       if (a.playState !== 'running' || restingAnims.has(a)) continue;
@@ -366,7 +367,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, motionEngage, { passive: true, capture: true });
     } catch (_) {}
   }
-  /** test/QA readout: how many decorative loops are holding still right now */
   function motionRestState() { return { atRest: motionAtRest(), resting: restingAnims.size }; }
 
   function applySettings() {

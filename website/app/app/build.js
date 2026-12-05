@@ -96,7 +96,7 @@ const Build = (() => {
   let connectFrom = null;   // connect-mode state: the armed FROM machine's propId (null = not connecting)
   let connectTo = null;     // JOIN A LINE (2026-10-09): a lone BAY armed as the DESTINATION — the next machine clicked is what hands it work
   let root, cv, ctx, tip, hintEl, undoBtn, redoBtn, propCard, dpr = 1, ro = null;
-  let raf = 0, frameRetryTimer = 0, running = false, frameFailures = 0;
+  let raf = 0, frameRetryTimer = 0, running = false, frameFailures = 0, lastBuildDrawAt = 0;
   let cache = null, cacheGeo = null, bakeDirty = true, bakeDirtyRects = null, bakeDirtyRectsGlobal = false, bakeVisibleOnly = false, valPlan = null, valLive = null;   // valPlan = live RoutingPlan (cost-safety ghosts); valLive = energized-belt tile set
   const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create() : null;
   let planDirty = true;   // routing-plan cache flag: set by EDITS (station.onChange / open), never by pure pans — see rebake()
@@ -7743,16 +7743,15 @@ const Build = (() => {
       }
       if (root) root.dataset.renderDegraded = Object.keys(layerFailed).join(',');
     }
-    // pop back to (and including) our own save, whatever depth the layer left behind
+    // pop back to our own save
     for (let i = 0; i < 64 && ctx.miterLimit === LAYER_SENTINEL; i++) ctx.restore();
     if (perfAcc) perfAdd(name, performance.now() - pt0);
   }
 
   function frame(now) {
     if (!running) return;
-    let failed = false;
-    const fT0 = perfAcc ? performance.now() : 0;
-    insMemo = null;   // one layout measurement per frame at most (viewInsetsFrame)
+    if (!bakeDirty && !planDirty && cache && now - lastBuildDrawAt < 15.5) { scheduleFrame(false); return; }
+    lastBuildDrawAt = now; let failed = false; const fT0 = perfAcc ? performance.now() : 0; insMemo = null;
     try {
     const visibleRect = cacheGeo ? visibleBakeRect(cacheGeo) : null;
     if (visibleRect && cache && StationBake.missingVisibleChunks && StationBake.missingVisibleChunks(cache, visibleRect).length) {

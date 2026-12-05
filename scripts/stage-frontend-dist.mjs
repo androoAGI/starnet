@@ -43,9 +43,31 @@ export const EMBED = join(ROOT, 'src-tauri', 'frontend-embed');
 // industrial subfolders the runtime requests (see header). Root-level files under assets/industrial always ship.
 export const KEEP_INDUSTRIAL = Object.freeze(['projection-correction', 'remaster', 'complete-sheet', 'approved-sheet', 'calibration']);
 
+// Non-industrial dev/study folders never requested by the packaged station app.
+const DROP_DEV_ASSET_DIRS = Object.freeze(['assets/agent-demo/', 'assets/agent-animation-0914/', 'assets/skin-study-0914/']);
+// Superseded v1/v2 industrial PNGs replaced by newer revisions in industrialtextures.js (verified by frontend-dist-staging.test.js).
+const SUPERSEDED_INDUSTRIAL = new Set([
+  'assets/industrial/shell-insulation.png', 'assets/industrial/shell-insulation-v2.png',
+  'assets/industrial/shell-monocoque.png', 'assets/industrial/shell-timber.png', 'assets/industrial/shell-clapboard.png',
+  'assets/industrial/shell-shingle.png', 'assets/industrial/shell-brick.png', 'assets/industrial/shell-stone.png',
+  'assets/industrial/shell-stucco.png', 'assets/industrial/shell-curtain.png', 'assets/industrial/shell-hedge.png',
+  'assets/industrial/shell-thermal.png', 'assets/industrial/shell-heatsink.png', 'assets/industrial/shell-truss.png',
+  'assets/industrial/shell-louver.png', 'assets/industrial/shell-ceramic.png',
+  'assets/industrial/remaster/shell.png',
+  'assets/industrial/remaster/floors/basalt.png', 'assets/industrial/remaster/floors/rubber.png', 'assets/industrial/remaster/floors/soft.png',
+  'assets/industrial/remaster/walls/bulkhead.png', 'assets/industrial/remaster/walls/bulkhead-v2.png',
+  'assets/industrial/remaster/walls/courses.png', 'assets/industrial/remaster/walls/courses-v2.png',
+  'assets/industrial/remaster/walls/panelled.png', 'assets/industrial/remaster/walls/panelled-v2.png',
+  'assets/industrial/remaster/walls/pipework.png', 'assets/industrial/remaster/walls/pipework-v2.png',
+  'assets/industrial/remaster/walls/ribbed.png', 'assets/industrial/remaster/walls/ribbed-v2.png',
+  'assets/industrial/remaster/walls/service.png', 'assets/industrial/remaster/walls/service-v2.png'
+]);
+
 /** Should this frontend-relative path (posix separators) be staged into the bundle? */
 export function shouldStage(rel) {
   const p = String(rel).split('\\').join('/').replace(/^\/+/, '');
+  for (const prefix of DROP_DEV_ASSET_DIRS) if (p === prefix.slice(0, -1) || p.startsWith(prefix)) return false;
+  if (SUPERSEDED_INDUSTRIAL.has(p)) return false;
   const m = p.match(/^assets\/industrial\/([^/]+)(\/|$)/);
   if (!m) return true;                       // everything outside assets/industrial ships verbatim
   const first = m[1];

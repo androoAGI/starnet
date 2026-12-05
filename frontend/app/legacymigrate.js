@@ -32,8 +32,16 @@ const LegacyMigrate = (() => {
 
   function run(storage) {
     try {
+      const keys = [], have = new Set();
+      for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (typeof k === 'string') { keys.push(k); have.add(k); } }
       const entries = [];
-      for (let i = 0; i < storage.length; i++) { const k = storage.key(i); entries.push([k, storage.getItem(k)]); }
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (k.indexOf(LEGACY) !== 0) continue;
+        if (have.has(CURRENT + k.slice(LEGACY.length))) continue;
+        entries.push([k, storage.getItem(k)]);
+      }
+      if (!entries.length) return 0;
       const writes = plan(entries);
       for (const w of writes) storage.setItem(w.key, w.value);
       return writes.length;
