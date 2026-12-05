@@ -130,7 +130,9 @@ put('neutral', 'the owner\'s own provider sign-ins and keys: credentials for the
     ex('/api/auth/kimi/account-poll'), ex('/api/auth/claude-cli/start'), ex('/api/auth/claude-cli/poll'), ex('/api/auth/claude-cli/code'),
     ex('/api/auth/claude-cli/add'), ex('/api/providers/probe'), ex('/api/providers/validate'), ex('/api/providers/engine-key'),
     ex('/api/providers/connect'), ex('/api/providers/connect/take'), ex('/api/credits/link/start'), ex('/api/credits/link/poll'),
-    ex('/api/spotify/auth/start')]);
+    ex('/api/spotify/auth/start'),
+    // GH #208: a model list asked with the key the page holds (body only, never stored)
+    "POST qprefix '/api/models/'"]);
 put('neutral', 'a connector: an http server, or a stdio server that runs only inside a Safe Cell agent\'s cell',
   [ex('/api/connectors')], { must: /SAFE_CELL_REQUIRED/ });
 put('neutral', 'connector sign-in and storage', [ex('/api/connectors/oauth/start'), ex('/api/connectors/oauth/device/poll'),

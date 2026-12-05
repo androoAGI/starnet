@@ -442,6 +442,7 @@ test/apiauth.test.js
 test/peerowner.test.js
 test/provider-key-check.test.js
 test/custom-provider-model-id.test.js
+test/custom-models-keyed.page.test.js
 test/wake-key-check-copy.test.js
 test/engine-credential.test.js
 test/credential-store.golden.test.js
