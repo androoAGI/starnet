@@ -157,3 +157,16 @@ Before: fresh Gmail card required client ID and client secret input. After: the 
     }
   ]
 }
+
+## Installer header review, 2026-12-02
+
+Header unchanged: `installer: unverified`. Reviewed for Operation 1.0 by the register lane.
+
+The installed acceptance above ran on signed Windows builds (49d859186, then bd65c7737): real Google consent and bounded operations on all five services, with no developer-credential form. Two reasons the header stays:
+
+- No tracked receipt gives an installer SHA-256 for either build. `docs/archive/2026-09/RELEASE_FOLLOWTHROUGH_2026-09-06.md` names bd65c7737 by commit only.
+- This record's own verdict says the owner deferred Google Workspace integrations from 0.11.0 on 2026-09-07 and that the release blocks them. The build that ran this path is therefore not a build customers received with the path switched on.
+
+What would change it: the Google sign-in driven on an installed released build with the path available, with that installer's hash recorded with the run.
+
+This review covers the 0.11.0 candidates of September 2026 only. It does not verify the 1.0 candidate.
