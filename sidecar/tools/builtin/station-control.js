@@ -45,6 +45,22 @@
   // fail closed: any reach that is not one of the three NARROW ones is an escalation (a new or misspelled one included)
   const REACH_NARROW = ['station-gear', 'safe-cell', 'remote-ssh'];
 
+  /* A PARTLY HALTED STATION IS NOT A HALTED ONE (support intake 2026-12-04, v0.15.5). GET /api/halt's `halted` is TRUE when
+     ANY part is down, and each part lifts on its own: ROUTINES › TURN SCHEDULING ON (POST /api/cron/arm) lifts only the
+     routines halt. A customer's agent read {halted:true} over 13 live routines and its E-STOP answered "already halted".
+     The E-STOP stands down routines (cron), the night shift and goal loops: the same three the top bar's RESUME AUTOMATION
+     watches (frontend/app/emergency-control.js). The overseer's review pause is not counted: the Commander's next chat
+     message resumes it, and that message must not make an E-STOP that is fully down fire again and stop its own run.
+     An answer that does not show its parts proves nothing is down, so it reads as not fully halted (fail toward stopping). */
+  const ESTOP_PARTS = ['cron', 'nightshift', 'loops'];
+  const haltParts = (j) => {
+    const subs = j && j.subsystems && typeof j.subsystems === 'object' ? j.subsystems : null;
+    const haltedParts = [], notHalted = [];
+    if (subs) for (const k of Object.keys(subs)) (subs[k] && subs[k].halted === true ? haltedParts : notHalted).push(k);
+    const allHalted = !!subs && ESTOP_PARTS.every(k => haltedParts.indexOf(k) >= 0);
+    return { halted: !!(j && j.halted), allHalted, haltedParts, notHalted };
+  };
+
   /* THE CATALOG. Each action: what it takes (`takes`, shown to the model), its tier (`power(args)` true = station.power
      only), the card's sentence (`card(args)`, host-written — never the model's own words), and `run(args, env)`.
      `page:true` runs over the station bridge (verb station.control); everything else calls a route. */
@@ -311,8 +327,10 @@
   // ---- E-STOP: pressing it is the SAFE direction; lifting it stays the Commander's (never here) ----
   def('estop.engage', { takes: '{}', card: () => 'press the E-STOP: EVERY run stops (this one too), and routines, goal loops and the night shift stand down until you press RESUME AUTOMATION.',
     run: async (a, env) => {
+      // "already halted" only when routines, the night shift AND goal loops are all down (haltParts, above): a station
+      // where scheduling was switched back on after an E-STOP still reads halted:true, and this press must stop it again
       const h = await env.route('GET', '/api/halt');
-      if (h && h.json && h.json.halted) return { status: 200, json: { alreadyHalted: true, note: 'the station is already halted — only the Commander resumes it (RESUME AUTOMATION)' } };
+      if (h && h.json && haltParts(h.json).allHalted) return { status: 200, json: { alreadyHalted: true, note: 'the station is already halted — only the Commander resumes it (RESUME AUTOMATION)' } };
       // the halt aborts every run, THIS one included, so it fires just after this result is handed back — the report
       // says "engaging", never "halted": the top bar's RESUME AUTOMATION is the proof the Commander sees
       env.later(() => { Promise.resolve(env.route('POST', '/api/halt')).catch(swallow('station-control.estop.engage')); }, 1500);
@@ -403,8 +421,9 @@
     crew: { page: true },   // crew, sessions, look + the options for each (the page's own state)
     // unsettled: interrupted runs whose spend is unknown — the Commander settles them in SPENDING LIMITS, never an agent
     spending: [['GET', '/api/budget/status', j => ({ caps: j.caps, envDefaults: j.envDefaults, spentToday: j.spentToday, lifetime: j.lifetime, unsettled: j.unsettled })], ['GET', '/api/fallback/chain']],
-    permissions: [['GET', '/api/permissions'], ['GET', '/api/halt', j => ({ halted: j.halted })]],
-    autonomy: [['GET', '/api/autonomy/posture', j => ({ summary: j.summary })], ['GET', '/api/cron', j => ({ routinesOn: j.enabled, halted: j.halted, jobs: (j.jobs || []).length })], ['GET', '/api/nightshift/focus'], ['GET', '/api/halt', j => ({ halted: j.halted })]],
+    // the halt read names its parts (haltParts): {halted:true} alone read as "the station is stopped" over live routines
+    permissions: [['GET', '/api/permissions'], ['GET', '/api/halt', haltParts]],
+    autonomy: [['GET', '/api/autonomy/posture', j => ({ summary: j.summary })], ['GET', '/api/cron', j => ({ routinesOn: j.enabled, halted: j.halted, jobs: (j.jobs || []).length })], ['GET', '/api/nightshift/focus'], ['GET', '/api/halt', haltParts]],
     memory: [['GET', a => '/api/memory/records?agent=' + enc(a.agent || 'agent'), j => ({ agentId: j.agentId, records: (j.records || []).slice(0, 60).map(r => ({ id: r.id, kind: r.kind, title: r.title, body: clip(r.body, 160), pinned: !!r.pinned })) })],
       ['GET', '/api/memory/config'], ['GET', '/api/personalization', j => ({ learning: j.enabled })]],
     connections: [['GET', '/api/connectors', j => ({ connectors: (j.connectors || []).map(c => ({ id: c.id, label: c.label, enabled: c.enabled, state: c.state || c.status })) })],

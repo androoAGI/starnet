@@ -130,10 +130,44 @@ const last = s => s.routes[s.routes.length - 1];
     A.eq(s.timers.length, 1, 'one deferred halt'); A.ok(s.timers[0].ms >= 1000, 'deferred long enough for the result to land');
     s.timers[0].fn(); await new Promise(r2 => setImmediate(r2));
     A.eq(last(s).method + ' ' + last(s).url, 'POST /api/halt', 'then the E-STOP fires — the same route the tray\'s Pause Automation calls');
-    const h = stubs(() => ({ status: 200, json: { halted: true } }));
+    // ALREADY HALTED means every part the E-STOP stands down is still down: routines, the night shift and goal loops (the
+    // three the top bar's RESUME AUTOMATION watches). The overseer's review pause is not one of them: the Commander's own
+    // chat message resumes it, and that message must not make an already-halted E-STOP fire again and stop this run.
+    const allDown = { halted: true, subsystems: { cron: { halted: true }, nightshift: { halted: true }, loops: { halted: true }, overseer: { halted: false } } };
+    const h = stubs(() => ({ status: 200, json: allDown }));
     const r2 = await make(h).controlTool.run({ action: 'estop.engage', args: {} });
     A.ok(/alreadyHalted/.test(r2.content) && !h.timers.length && h.routes.length === 1, 'already halted: reported, nothing fired');
     A.ok(!Object.keys(ACTIONS).some(n => /resume/.test(n) && /halt|estop/.test(n)), 'there is no action that resumes a halt');
+    // PARTLY HALTED (support intake 12-04, v0.15.5): after an E-STOP, ROUTINES › TURN SCHEDULING ON lifts only the routines
+    // halt, so the station reads halted:true while routines fire. The agent's E-STOP must engage, not answer "already halted".
+    const partly = { halted: true, subsystems: { cron: { halted: false }, nightshift: { halted: true }, loops: { halted: true }, overseer: { halted: true } } };
+    const p = stubs((m) => m === 'GET' ? { status: 200, json: partly } : { status: 200, json: { halted: 1 } });
+    const r3 = await make(p).controlTool.run({ action: 'estop.engage', args: {} });
+    A.ok(!/alreadyHalted/.test(r3.content) && /"engaging":true/.test(r3.content), 'partly halted (routines still on): the E-STOP engages :: ' + r3.content.slice(0, 160));
+    A.eq(p.timers.length, 1, 'partly halted: one deferred halt');
+    if (p.timers[0]) { p.timers[0].fn(); await new Promise(r4 => setImmediate(r4)); }
+    A.eq(last(p).method + ' ' + last(p).url, 'POST /api/halt', 'partly halted: the full E-STOP fires and stands routines down again');
+    // a halt answer that does not show its parts cannot prove everything is down: fail toward stopping
+    const bare = stubs((m) => m === 'GET' ? { status: 200, json: { halted: true } } : { status: 200, json: { halted: 1 } });
+    const r5 = await make(bare).controlTool.run({ action: 'estop.engage', args: {} });
+    A.ok(/"engaging":true/.test(r5.content) && bare.timers.length === 1, 'a halt answer without its parts: the E-STOP engages :: ' + r5.content.slice(0, 160));
+  }
+
+  // ---- the halt read says WHICH parts are down (support intake 12-04: the agent read {halted:true} over live routines) ----
+  {
+    const partly = { halted: true, subsystems: { cron: { halted: false }, nightshift: { halted: true }, loops: { halted: true }, overseer: { halted: true } } };
+    const s = stubs((m, url) => url === '/api/halt' ? { status: 200, json: partly }
+      : url === '/api/cron' ? { status: 200, json: { enabled: true, halted: false, jobs: [{}, {}] } } : { status: 200, json: { ok: true } });
+    const t = make(s);
+    for (const sec of ['autonomy', 'permissions']) {
+      const halt = JSON.parse((await t.settingsTool.run({ section: sec })).content).halt;
+      A.ok(halt && halt.halted === true && halt.allHalted === false, sec + ': partly halted is never read as halted :: ' + JSON.stringify(halt));
+      A.eq(halt && halt.notHalted, ['cron'], sec + ': names the part the E-STOP is not holding (routines)');
+      A.eq(halt && halt.haltedParts, ['nightshift', 'loops', 'overseer'], sec + ': names the parts that are down');
+    }
+    const down = stubs((m, url) => url === '/api/halt' ? { status: 200, json: { halted: true, subsystems: { cron: { halted: true }, nightshift: { halted: true }, loops: { halted: true }, overseer: { halted: true } } } } : { status: 200, json: { ok: true } });
+    const whole = JSON.parse((await make(down).settingsTool.run({ section: 'autonomy' })).content).halt;
+    A.ok(whole && whole.halted === true && whole.allHalted === true && Array.isArray(whole.notHalted) && whole.notHalted.length === 0, 'fully halted reads as fully halted :: ' + JSON.stringify(whole));
   }
 
   // ---- the read sections ----
