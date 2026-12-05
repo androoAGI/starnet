@@ -278,6 +278,7 @@ const { MIME, CHANNEL_UPLOAD_MAX_BYTES, mimeForPath, safeDownloadName, isActiveD
 const perfHttp = require('./perf-http.js').makePerfHttp({ fsp, pathMod: path, zlib: require('node:zlib'), mime: MIME });
 const { reflect, reflectSalient, refusedAction, recordFromProposal, feedbackFor, highStakes, parse: reflectParse } = require('./reflect.js');
 const FeedbackMemory = require('./feedbackmemory.js');   // THE COMMANDER'S TASTE: verdicts + corrections -> durable like/dislike memory
+const learningReceipts = require('./learning-receipts.js').createHost(80);   // Live learning receipts (bounded usedIds ledger)
 const CorrectionCue = require('./correction-cue.js');   // a typed "you forgot X" / "that's wrong" is feedback on the last work, rated or not
 const TasteRef = require('./tasteref.js');   // DESIGN ANCHOR: the rated run's real files / palette / fonts / image args / method, captured on a verdict
 const Failreview = require('./failreview.js');   // failure-review aux pass: PURE lesson producer for FAILED runs (reflect.js mold)
@@ -12753,7 +12754,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
 
 // the gate + launch (called by the timer AND nudged after confirm/dismiss so "caught up" feels immediate).
 // stampCycle fires BEFORE the async cycle so a slow/failed pass still spends the cadence (no tick-hammering).
-function questRefreshTick() {
+function questRefreshTick(opts) {
   if (processFaultQuiesced) return;
   if (process.env.SKYNET_QUEST_REFRESH === '0') return;
   if (questRefreshingNow) return;
@@ -12768,7 +12769,7 @@ function questRefreshTick() {
   // V3 §6 note: the readiness gate is applied INSIDE the cycle as dossier ADMISSIBILITY (a synced not-ready
   // verdict blanks the dossier out of the evidence, so a blitzed onboarding can't mint quests) — never here
   // at the tick, so the cadence still spends and the honest 'skipped' ledger semantics survive.
-  const d = QuestRefresh.decide(questRefreshState, { now: Date.now(), openCount: questRefreshOpenCount(), contextKey: questContextKey() });
+  const d = QuestRefresh.decide(questRefreshState, { now: Date.now(), openCount: questRefreshOpenCount(), contextKey: questContextKey(), immediate: !!(opts && opts.immediate) });
   if (!d.fire) return;
   // THE TOKEN CEILING (issue #105) stops the AUTOMATIC look, before the cadence is stamped: a blocked look spends no cycle, so the
   // refresh runs on the first tick after the figure drops. One ledger line per stretch, or every 5-minute tick would write one. The
@@ -26047,6 +26048,7 @@ async function runOnceCore(o) {
       if (taintedNote) { latchRunTaint('recalled memory saved by a run that read ' + String(taintedNote.taintedBy).slice(0, 120)); taintAtStart = execution.taintedBy(); }
       msgs = injectRecall(msgs, redact(recall.text));   // §5.6 belt-and-suspenders: a legacy plaintext note can't reach the provider verbatim
       emit('memory.recall', { agentId, runId, count: recall.count, chars: recall.chars });
+      if (runId) learningReceipts.record(runId, agentId, tasteRecs.concat(ranked), recall.usedIds);
       if (taste.count && DEBUG_CHANNEL_LOGS) console.log('[memory] taste run=' + runId + ' agent=' + agentId + ' records=' + taste.count);
       // M-mem.6: surfacing a record IS a use — fold useCount++ / lastUsedAt back onto the stored record (the
       // reduction that makes the Memory Core stats AND rank()'s recency/trust boosts REAL), then emit. One
@@ -31724,17 +31726,14 @@ async function handleChannelWebhook(req, res) {
 // are just triggers and carry no content). Read-only; falls back to the agent's newest pending batch ONLY when no
 // runId is given. Empty (never a 500) if none.
 function serveProposals(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);   // canonical helper (sidecar/respond.js)
   try {
     const u = new URL(req.url, 'http://127.0.0.1');
     const agent = u.searchParams.get('agent') || 'agent';
     if (refuseBadAgentId(res, agent)) return;
     const runId = u.searchParams.get('run') || '';
     // a named run gets exactly its own saves — never the agent's previous run's list (memcore.receiptBatchFor)
-    const batch = memcore.receiptBatchFor(proposalsByRun, latestProposalRun, agent, runId);
-    if (!batch) return json(200, { runId: runId || null, agentId: agent, proposals: [] });
-    json(200, { runId: batch.runId, agentId: agent, proposals: batch.proposals });
-  } catch (e) { json(200, { proposals: [] }); }
+    respondJson(res, 200, learningReceipts.proposalsPayload(memcore.receiptBatchFor(proposalsByRun, latestProposalRun, agent, runId), runId, agent));
+  } catch (e) { respondJson(res, 200, { proposals: [] }); }
 }
 
 // GET /api/study/proposals?agent=<id>&run=<id> — GROWTH Tier 1: the pending dossier belief-update proposals a
@@ -32009,6 +32008,7 @@ async function recordFeedbackMemory(o) {
       return r.list;
     });
     if (!out) return { stored: false, reason: 'nothing to learn' };
+    if (o.runId) recordRunReceipt(agentId, String(o.runId), learningReceipts.feedbackItem(out.rec, out.created));
     chanEmit('memory.write', { agentId, runId: String(o.runId || ''), id: out.rec.id, kind: out.rec.kind, scope: out.rec.scope });
     try { hookSpine.invoke('on_memory_write', { session_id: String(o.runId || ''), extra: { agent_id: agentId, id: out.rec.id, kind: out.rec.kind, scope: out.rec.scope, source: 'feedback' } }); } catch (e) { failNote('feedback.hook', e); }
     const refNow = out.rec.feedbackRef || null;

@@ -126,3 +126,25 @@
 @media (prefers-reduced-motion: reduce) {
   .refit-overlay .refit-selection .refit-sel-act { transition: none; }
 }
+
+/* Native 1-click room expansion presets (app/roompresets.js) */
+.refit-overlay .refit-quick-rooms {
+  margin-top: 10px; padding-top: 8px;
+  border-top: 1px solid var(--refit-edge);
+  display: flex; flex-direction: column; gap: 8px;
+  width: 100%; box-sizing: border-box; grid-column: 1 / -1; align-self: stretch;   /* the full palette width, like the type grid above it */
+}
+.refit-overlay .refit-quick-rooms-head {
+  font-size: 14px; letter-spacing: 1.4px; color: var(--ph-dim);
+}
+.refit-overlay .refit-quick-rooms-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+}
+.refit-overlay .refit-quick-room-btn {
+  width: 100%; min-height: 36px; box-sizing: border-box; padding: 4px 8px; border-radius: 8px;
+  border: 1px solid var(--refit-edge); background: var(--refit-glass);
+  color: var(--ph); cursor: pointer; text-align: center;
+}
+.refit-overlay .refit-quick-room-btn:hover {
+  color: var(--ph-bright); border-color: rgba(var(--ph-rgb), .45); background: rgba(var(--ph-rgb), .12);
+}

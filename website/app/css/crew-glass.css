@@ -172,3 +172,62 @@ body.glass-demo:not(.hud-mode) #left .ws-agent-filter {
   border-radius: 8px; border-color: var(--cg-edge); background: var(--cg-card);
 }
 body.glass-demo:not(.hud-mode) #left .ws-agent-filter:hover { border-color: rgba(var(--ph-rgb), .45); background: rgba(var(--ph-rgb), .1); }
+
+/* ---------- 6 · native Crew Card LV / XP bar / calibrated SAT % ---------- */
+#crew .crew-row { position: relative; }
+/* Once the native XP strip carries LV N cleanly, hide the old muted duplicate .crew-room tag beside the name. */
+#crew .crew-row.has-xp .crew-name .crew-room { display: none; }
+#crew .crew-xp-strip {
+  flex: 1 0 100%; display: flex; flex-direction: column; gap: 4px;
+  margin-top: 6px; min-width: 0;
+}
+#crew .crew-xp-bar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#crew .crew-xp-lv {
+  flex: none; font-size: 14px; letter-spacing: 1px; line-height: 1;
+  color: var(--ph-bright); font-variant-numeric: tabular-nums;
+}
+#crew .crew-xp-track {
+  flex: 1 1 auto; height: 8px; min-width: 28px; box-sizing: border-box; border-radius: 4px; overflow: hidden;
+  background: rgba(0, 0, 0, .5); border: 1px solid rgba(var(--ph-rgb), .36);
+}
+#crew .crew-xp-fill {
+  height: 100%; width: 0%; border-radius: 2px;
+  background: var(--ph); transition: width .28s ease-out;
+}
+#crew .crew-xp-sat {
+  font-size: 14px; letter-spacing: 1px; line-height: 1.1;
+  color: var(--cg-mute, var(--ph-dim)); font-variant-numeric: tabular-nums;
+}
+#crew .crew-xp-sat.tier-trusted { color: var(--gold); }
+#crew .crew-xp-sat.tier-high { color: var(--ok, var(--ph-bright)); }
+#crew .crew-xp-sat.tier-low { color: var(--bad); }
+#crew .crew-row.crew-xp-surge { border-color: rgba(var(--ph-rgb), .55); }
+#crew .crew-row.crew-xp-levelup {
+  border-color: rgba(var(--gold-rgb), .75);
+  box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), .25);
+}
+#crew .crew-row.crew-xp-levelup .crew-xp-fill { background: var(--gold); }
+/* Sit on the status row (below the agent's name) so narrow ~170px rails never cover NOVA;
+   on narrow cards (<210px) briefly fade the status text while the 1.5s badge occupies that row. */
+#crew .crew-row.has-xp-delta .crew-step { padding-right: 68px; }
+#crew .crew-row.has-xp-delta.is-narrow-delta :is(.crew-status, .crew-step) { visibility: hidden; }
+#crew .crew-xp-delta {
+  position: absolute; top: 31px; right: 8px; z-index: 4; pointer-events: none; white-space: nowrap;
+  padding: 1px 6px; border-radius: 4px; font-size: 14px; letter-spacing: .6px; line-height: 1.2;
+  color: var(--ph-bright); background: var(--panel); border: 1px solid rgba(var(--ph-rgb), .55);
+  animation: crew-xp-rise 1.5s ease-out 1 forwards;
+}
+#crew .crew-xp-delta.is-levelup {
+  color: var(--gold); border-color: rgba(var(--gold-rgb), .7);
+  animation: crew-xp-rise 2.1s ease-out 1 forwards;
+}
+@keyframes crew-xp-rise {
+  0% { opacity: 0; transform: translateY(3px); }
+  18% { opacity: 1; transform: translateY(0); }
+  78% { opacity: 1; transform: translateY(-2px); }
+  100% { opacity: 0; transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #crew .crew-xp-fill { transition: none; }
+  #crew .crew-xp-delta, #crew .crew-xp-delta.is-levelup { animation: none; }
+}

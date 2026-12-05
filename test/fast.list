@@ -1973,3 +1973,7 @@ test/css-important-ratchet.test.js
 test/file-size-ratchet.test.js
 test/reply-shape.test.js
 test/comms-visual.test.js
+test/comms-recap-clean.test.js
+test/crew-payoff.test.js
+test/learning-receipts.test.js
+test/quest-director-ui.test.js

@@ -23,6 +23,21 @@ const XpStore = (() => {
   let ratingFloor = 0;           // the floor a failed sync still owes (init's repair floor can sit under the watermark)
   let ratingCatchUp = null;      // the in-flight catch-up, shared by every caller
   let ratingRetry = null, ratingRetries = 0;
+  const changeListeners = new Set();
+
+  function notifyChange(info) {
+    for (const fn of changeListeners) { try { fn(info); } catch (_) {} }
+  }
+  function onChange(fn) {
+    if (typeof fn !== 'function') return () => {};
+    changeListeners.add(fn);
+    return () => changeListeners.delete(fn);
+  }
+  function snapshot(agentId) {
+    const a = resolveAgent(agentId || 'agent');
+    if (!a) return null;
+    return { agentId: a.id || agentId || 'agent', stats: a.stats || null };
+  }
 
   // the real events that feed growth. Only explicit turn-in memory.feedback mints XP; operational events
   // update counters/milestones so the dossier still shows shipped work without leveling from chatter.
@@ -168,11 +183,26 @@ const XpStore = (() => {
       if (rs.awards.levelUp) celebrateStation(rs.awards.levelTo);
     }
 
+    const applied = !(ra.awards.duplicate && rs.awards.duplicate);
+    const deltaXp = Math.max(0, Number(ra.awards && ra.awards.xp) || 0);
+    const satMoved = isSatisfactionFeedback(name, payload);
+    if (applied && (deltaXp > 0 || ra.awards.levelUp || satMoved || name === 'agent.run.end')) {
+      notifyChange({
+        agentId: a.id || agentId,
+        deltaXp,
+        levelUp: !!ra.awards.levelUp,
+        levelTo: ra.awards.levelTo || null,
+        satMoved,
+        silent: !!opts.silent,
+        stats: a.stats
+      });
+    }
+
     // persist at run end (captures counters) and on explicit user turn-in feedback/level-up/milestone. Feedback can
     // arrive after the run stream has closed, so it must persist on its own even when it does not level up.
-    if (!opts.noPersist && (name === 'agent.run.end' || isSatisfactionFeedback(name, payload) || ra.awards.levelUp || rs.awards.levelUp || ra.awards.milestones.length || rs.awards.milestones.length)) { try { persistFn(); } catch (_) {} }
+    if (!opts.noPersist && (name === 'agent.run.end' || satMoved || ra.awards.levelUp || rs.awards.levelUp || ra.awards.milestones.length || rs.awards.milestones.length)) { try { persistFn(); } catch (_) {} }
     return {
-      applied: !(ra.awards.duplicate && rs.awards.duplicate),
+      applied,
       agentApplied: !ra.awards.duplicate,
       levelChanged: !!ra.awards.levelUp,
       credentialChanged: !!opts.credentialChanged,
@@ -265,7 +295,7 @@ const XpStore = (() => {
     station.runSyncAt = snapshotAt;
     for (const id of touched) { const a = resolveAgent(id); if (a) pushToWorld(a); }
     pushTopbar();
-    if (touched.size) refreshCrewLevel();
+    if (touched.size) { refreshCrewLevel(); notifyChange({ agentId: null, silent: true }); }
     if (credentialChanged) { try { credentialFn(); } catch (_) {} }
     try { persistFn(); } catch (_) {}
     return { applied, snapshotAt };
@@ -327,6 +357,7 @@ const XpStore = (() => {
     for (const id of touched) { const a = resolveAgent(id); if (a) pushToWorld(a); }
     pushTopbar();
     if (levelChanged) refreshCrewLevel();
+    if (touched.size) notifyChange({ agentId: null, silent: true });
     if (credentialChanged) { try { credentialFn(); } catch (_) {} }
     try { persistFn(); } catch (_) {}
     return { applied, liveApplied, snapshotAt };
@@ -438,6 +469,7 @@ const XpStore = (() => {
     try { roster = allAgents ? allAgents() : [a]; } catch (_) {}
     for (const agent of (Array.isArray(roster) ? roster : [a])) if (agent) pushToWorld(agent);
     pushTopbar();
+    notifyChange({ agentId: null, silent: true });
     if (!wired && typeof U !== 'undefined' && U.bus) {
       for (const n of FEED) U.bus.on(n, p => { try { onEvent(n, p); } catch (e) { console.warn('[xp]', n, e); } });
       wired = true;
@@ -464,7 +496,7 @@ const XpStore = (() => {
   // the station-wide rollup, included in the save envelope by App.persist()
   function stationStats() { return station; }
 
-  return { init, stationStats, onEvent, loadRunHistory, syncRunHistory, loadRatingHistory, syncRatingHistory, catchUpRatings, recordWorkRating };
+  return { init, stationStats, snapshot, onChange, onEvent, loadRunHistory, syncRunHistory, loadRatingHistory, syncRatingHistory, catchUpRatings, recordWorkRating };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { XpStore };

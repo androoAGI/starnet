@@ -53,7 +53,7 @@ function makeQuestsRoutes(deps) {
     const ok = body.ok === true || body.ok === 'true';
     let did; try { did = await questStore.confirmAttest(id, ok, body.note, now()); } catch (e) { return json(500, { ok: false, error: 'could not record that verdict' }); }
     if (did && ok) await completeQuestRecommendationIds([id]);
-    if (did) { try { questRefreshTick(); } catch (e) { failNote('quests.confirm.tick', e); } }
+    if (did) { try { questRefreshTick({ immediate: questRefreshOpenCount() === 0 }); } catch (e) { failNote('quests.confirm.tick', e); } }
     json(200, { ok: !!did });
   }
 
@@ -67,7 +67,7 @@ function makeQuestsRoutes(deps) {
     const ledgerReason = why === 'wrong_direction' ? 'wrong_thing' : why === 'already_done' ? 'already_done' : why === 'too_big' ? 'unspecified' : String(body.reason || 'wrong_thing');
     if (did) await recommendationLedger.verdict('quest:' + id, 'declined', ledgerReason, now()).catch(swallow('recledger.verdict', null));
     if (did) await advanceGoalFromQuests();
-    if (did) { try { questRefreshTick(); } catch (e) { failNote('quests.dismiss.tick', e); } }
+    if (did) { try { questRefreshTick({ immediate: questRefreshOpenCount() === 0 }); } catch (e) { failNote('quests.dismiss.tick', e); } }
     json(200, { ok: !!did });
   }
 
@@ -86,7 +86,7 @@ function makeQuestsRoutes(deps) {
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     try {
       const result = await questStore.reportCompletion(body.id, body.evidence, now());
-      if (result.ok) { await completeQuestRecommendationIds([String(body.id)]); questRefreshTick(); }
+      if (result.ok) { await completeQuestRecommendationIds([String(body.id)]); questRefreshTick({ immediate: questRefreshOpenCount() === 0 }); }
       return json(result.ok ? 200 : 400, result);
     } catch (_) { return json(500, { ok: false, error: 'could not save your completion report' }); }
   }

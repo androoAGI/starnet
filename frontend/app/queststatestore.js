@@ -60,6 +60,7 @@ const QuestStateStore = (() => {
     if (!mirrorsTrophy) { try { if (typeof SFX === 'object' && SFX.quest) SFX.quest(); } catch (_) {} }
     if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('quests');   // if the log is open, the row flashes gold NOW (rerender is a no-op when closed)
     if (mirrorsTrophy) return;
+    if (typeof QuestPayoff !== 'undefined' && QuestPayoff.celebrate) { try { QuestPayoff.celebrate(q); } catch (_) {} }
     // COMMS: the terse quest-complete broadcast — an ambient system line, not a beat-slot card (coalesced +
     // in-game-gated inside Chat.broadcast, so it never competes with the post-run ask chain).
     if (typeof Chat !== 'undefined' && Chat.broadcast) {

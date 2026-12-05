@@ -1985,6 +1985,16 @@ const Harness = (() => {
       return Array.isArray(j.proposals) ? j.proposals : [];
     } catch (e) { return []; }
   }
+  async function memoryApplied(runId, agentId) {
+    try {
+      if (!runId) return [];
+      const q = '?agent=' + encodeURIComponent(agentId || 'agent') + '&run=' + encodeURIComponent(runId);
+      const r = await fetch('/api/memory/proposals' + q, { cache: 'no-store' });
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Array.isArray(j.applied) ? j.applied : [];
+    } catch (e) { return []; }
+  }
   // GROWTH Tier 1: after a salient run a STUDY pass may propose DOSSIER belief updates (goals/pain/style/… ADD or
   // RETIRE). Fetch the pending candidates WITH text for the study turn-in card. Consent is applied locally to the
   // dossier (Keep→DossierStore.upsert / Discard→StudyStore denylist), so there is no server verdict call. [] on failure.
@@ -2434,7 +2444,7 @@ const Harness = (() => {
     runStreamState: () => runStream.state(),   // the page's ONE run stream: { open, id, runs, unsupported, heldBack }
     streamPost,   // a run a button starts (Run now / Retry / an app refresh / a workshop build), on the page's ONE run stream
     runRecoveries, prepareAutomaticRecovery, resolveRunRecovery, prepareReviewedRecovery,
-    memoryProposals, memoryTurnin, memoryVeto, memoryReset, memoryRecords, memoryDeclined, memoryRestore, memoryPending, memoryPin, memoryEdit, memoryForget,
+    memoryProposals, memoryApplied, memoryTurnin, memoryVeto, memoryReset, memoryRecords, memoryDeclined, memoryRestore, memoryPending, memoryPin, memoryEdit, memoryForget,
     studyProposals, studyPending,
     threadProposals, threadTurnin,
     agentSkills, agentSkillsRead, agentSkillManage, agentSkillAllow,

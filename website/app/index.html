@@ -1037,6 +1037,7 @@
 <script src="app/buildshare.js"></script><!-- SHARED BUILDS: a station's layout as a file (presets dialog EXPORT / IMPORT) -->
 <script src="app/communitymaps.js"></script><!-- COMMUNITY MAPS: share a layout for review, build one from the signed gallery (presets dialog) -->
 <script src="app/workflowpanel.js"></script><!-- the DOCKED Workflow panel (BUILD MODE): one card for the whole line, beside the live floor -->
+<script src="app/roompresets.js"></script><!-- 1-click room expansion presets inside BUILD MODE -->
 <script src="app/build.js"></script>
 <script src="app/save.js"></script>
 <script src="app/cloudsavecore.js"></script><!-- pure retry/health brain (unit-tested); MUST load before cloudsave.js -->
@@ -1079,6 +1080,9 @@
 <script src="app/maintqueststore.js"></script><!-- maintenance-quest generator wiring (G1c): SlagLog ring tally + cron.skipped jam → fix-it quest; self-persists (own key), never emits -->
 <script src="app/questledgerstore.js"></script><!-- QUEST V2 §C: the sidecar quest LEDGER's frontend citizen — throttled GET /api/quests poll → projection merge + attest confirm/dismiss writes; last-good cache, never emits -->
 <script src="app/questrefreshstore.js"></script><!-- QUEST V3: the standing quest-REFRESH engine's frontend citizen — throttled GET /api/quests/refresh poll (north star + attempt ledger + due state) + POST /run; last-good cache, never emits -->
+<script src="app/questpayoff.js"></script><!-- 1-tap post-run quest confirm & floor/crew/commander completion payoff -->
+<script src="app/learningreceipts.js"></script><!-- Live learning receipts: ✦ LEARNED [UNDO] + ◈ USED YOUR FEEDBACK -->
+<script src="app/questdirectorui.js"></script><!-- Single-goal harness step checklists & blank COMMS PLAY card -->
 <script src="app/journeystore.js"></script><!-- verified outcome/mastery/adaptation/evolution read-model from the durable sidecar journey ledger -->
 <script src="app/dockglow.js"></script><!-- deferred BUILD-dock glow (G1c): soft hint on the BUILD dock while a station quest is open; reuses the kit-out traps; tutorial wins -->
 <script src="app/mintstore.js"></script>
@@ -1119,6 +1123,7 @@
 <script src="app/worldlab.js"></script>
 <script src="app/glass-demo.js"></script>
 <script src="app/glass-comms.js"></script>
+<script src="app/crewprogress.js"></script><!-- Native LV / XP bar / calibrated SAT % on left-rail crew cards -->
 <script src="app/crewcards.js"></script><!-- CREW CARDS: run clock, live step and needs-your-OK frame on the CREW rail rows (css/crew-glass.css) -->
 </body>
 </html>

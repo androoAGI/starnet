@@ -40,6 +40,7 @@
   const STATE_VERSION = 1;
   const REFRESH_EVERY_MS = 24 * 3600000;      // the standing daily cadence — a slate is never older than this
   const CAUGHT_UP_GAP_MS = 60 * 60000;        // caught-up fast path: zero open quests re-earns a cycle after 1h
+  const SLATE_CLEAR_MIN_GAP_MS = 15 * 1000;   // anti-double-spend floor when the Commander just cleared their last open quest
   const MATERIAL_CHANGE_GAP_MS = 5 * 60000; // coalesce goal/outcome/feedback changes before another paid pass
   const MAX_MINTS_PER_CYCLE = 3;              // a refresh proposes AT MOST 3 step-quests (the store's own
                                               //   ≤3-open-generated cap for the station scope matches this)
@@ -140,7 +141,8 @@
     // re-buy the same answer every hour — with PROPOSE as the new-station default that was a paid call per hour on
     // every idle open station. Finishing quests changes the context, so real catching-up still earns a cycle here.
     const contextMoved = !(inp && inp.contextKey) || inp.contextKey !== s.contextKey;
-    if (openCount === 0 && contextMoved && now - s.lastCycleAt >= CAUGHT_UP_GAP_MS) return { fire: true, why: 'caught-up', binding: null };
+    const caughtUpGap = (inp && inp.immediate) ? SLATE_CLEAR_MIN_GAP_MS : CAUGHT_UP_GAP_MS;
+    if (openCount === 0 && contextMoved && now - s.lastCycleAt >= caughtUpGap) return { fire: true, why: 'caught-up', binding: null };
     return { fire: false, why: null, binding: openCount === 0 ? 'gap' : 'cooldown' };
   }
 
@@ -578,7 +580,7 @@
     fresh, normalize, decide, progressContext, goalBinding, buildDirective, parse, parseContract, hasEvidence, slateFull,
     note, paused, awaitingVerdict, stampCycle, stampMint, setNorthStar, setCommanderGoal, statedGoal, STATED_GROUNDING, effectiveNorthStar, proposeNorthStar, confirmNorthStar, declineNorthStar,
     stageQuests, pendingQuests, clearPendingQuests, drop,
-    REFRESH_EVERY_MS, CAUGHT_UP_GAP_MS, MATERIAL_CHANGE_GAP_MS, MAX_MINTS_PER_CYCLE, OPEN_GENERATED_CAP, LEDGER_CAP, DECLINED_NS_CAP, CONTRACT_TYPES,
+    REFRESH_EVERY_MS, CAUGHT_UP_GAP_MS, SLATE_CLEAR_MIN_GAP_MS, MATERIAL_CHANGE_GAP_MS, MAX_MINTS_PER_CYCLE, OPEN_GENERATED_CAP, LEDGER_CAP, DECLINED_NS_CAP, CONTRACT_TYPES,
     _internals: { norm: norm, grabFrom: grabFrom, MIN_FACT_KEY: MIN_FACT_KEY, MAX_STEPS: MAX_STEPS }
   };
 });
