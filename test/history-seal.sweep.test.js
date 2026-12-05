@@ -85,6 +85,25 @@ async function sweepScenarios(root) {
     } finally { st.tp.status = 0; }
   });
 
+  await run('GH #207 save pressure: once the station had to pack this page’s save (or refused it as too large), the sweep proves rows while a run is live', async () => {
+    st.tp.calls.length = 0;
+    let health = null;
+    const p = Rig.page({ tree: T, tp: st.tp, init: slice(recs()), health: () => health });
+    p.busy.add(sid(1));
+    assert.equal(await p.sweep(), false); assert.equal(st.tp.calls.length, 0, 'no pressure, a run is live: not a request (the idle rule stands)');
+    health = { stationPacked: { rows: 240, at: 1 }, consecutiveFailures: 0, cause: null };
+    assert.equal(await p.sweep(), true, 'the station packed the last save: the sweep asks even though a run is live');
+    assert.equal(st.tp.rowsCalls().length, 1);
+    health = { stationPacked: null, consecutiveFailures: 2, cause: 'tooLarge' };
+    assert.equal(await p.sweep(), true, 'the last save was refused as too large: it asks too');
+    assert.equal(await p.sweep(), false, 'and stops when nothing is left');
+    assert.ok(p.W.serialize().workstreams.filter(w => w.history.length).every(w => w.history.length === 1 && w.history[0].$ref), 'every session is saved as one reference again');
+    health = { stationPacked: null, consecutiveFailures: 3, cause: 'offline' };
+    const q = Rig.page({ tree: T, tp: st.tp, init: slice(recs()), health: () => health });
+    q.busy.add(sid(1)); st.tp.calls.length = 0;
+    assert.equal(await q.sweep(), false); assert.equal(st.tp.calls.length, 0, 'any other failure is no save pressure: a live run still holds the sweep');
+  });
+
   await run('a row the station does not hold is asked a few times and left inline; a row with no row id, a session the route cannot take, an unhydrated or group session are never asked', async () => {
     st.tp.calls.length = 0;
     const lost = { streamId: sid(0), agentId: 'agent', role: 'assistant', kind: 'turn', taintKnown: true, ts: 5, content: 'a reply the station never kept', rowId: 987654 };

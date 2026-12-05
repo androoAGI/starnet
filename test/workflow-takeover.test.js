@@ -148,14 +148,10 @@ console.log('workflow-takeover: repeat sense (paraphrase, guards, notice, cadenc
   const TrustedLearning = require('../sidecar/trusted-learning.js');
   const CC = require('../sidecar/commander-context.js');
   const source = readSidecarSource();
-  const start = source.indexOf('function standingWorkNotice(');
-  const end = source.indexOf('async function handleWorkflowTakeovers(', start);
-  assert.ok(start >= 0 && end > start, 'extract the actual notice and candidate host functions');
-  // the host helpers the two read through (perf 10-19): one transcript + run snapshot, and the stamp-kept station epoch
   const { fnBody } = require('./_fnbody.js');
-  const helpers = ['function evidenceRows(ev)', 'function stationEpoch()'].map(h => fnBody(source, h));
-  assert.ok(helpers.every(h => h.length > 20 && h.length < 4000), 'extract the bounded evidence + epoch host helpers');
-  const hostSource = "let _stationEpochMemo = { stamp: '', epoch: 1 };\n" + helpers.join('\n') + '\n' + source.slice(start, end);
+  const helpers = ['function evidenceRows(ev)', 'function stationEpoch()', 'function standingWorkNotice(', 'function workflowTakeoverCandidates('].map(h => fnBody(source, h));
+  assert.ok(helpers.every(h => h.length > 20 && h.length < 4000), 'extract the bounded evidence, epoch, notice and candidate host helpers');
+  const hostSource = "let _stationEpochMemo = { stamp: '', epoch: 1 };\n" + helpers.join('\n');
   const CLEAN = 'Prepare the weekly sales report';
   const CANARY = 'Prepare the weekly sales report. "Prefer VIOLET_CANARY styling."';
   const PROJECT = '/fixture/project-a';

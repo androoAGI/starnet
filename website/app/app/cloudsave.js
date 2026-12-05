@@ -54,6 +54,28 @@ const CloudSave = (() => {
   // body { ok:false, degraded:true }. That refusal gets its OWN persistent state (the save-dot renders it and
   // stationui explains it); it is NOT a transient network failure and must never stamp health OK.
   let degraded = false;
+  // GH #207: the station took this page's last save only by packing rows its own transcript holds (the save came in over the 16 MiB
+  // cap: sidecar/save-pack.js). { rows, at } until a save of this page lands without that help; the idle seal sweep reads it and
+  // proves the page's own rows even while runs are live, so the next saves are small again (app.js sealSweepTick)
+  let stationPacked = null;
+  const notePacked = b => { stationPacked = (b && b.stationPacked && typeof b.stationPacked === 'object') ? { rows: Number(b.stationPacked.rows) || 0, at: now() } : null; };
+  // SAVE PRESSURE (GH #207), read by app.js sealSweepTick: on a busy station some run is nearly always live, so the idle seal sweep
+  // never ran, the sessions stayed inline and the save grew into the 16 MiB cap. When the station had to pack this page's last save
+  // (stationPacked) or refused it as too large, the sweep runs whether or not a run is live: proving rows is one bounded read a tick,
+  // and a save that cannot land costs more than that read. Pure over a health() snapshot.
+  const pressureOf = h => !!(h && (h.stationPacked || (h.cause === 'tooLarge' && (h.consecutiveFailures || 0) > 0)));
+  // THE TOO-LARGE ALERT (GH #207), for stationui's save light: a reporter found the refusal only by measuring the file. It is said
+  // once, out loud, in the bell, on the first refusal the light shows as too large (no conflict, not degraded: those branches speak
+  // first), and stays there while the streak lasts; a save that lands later settles it, so a new streak is said again.
+  // (h: a health() snapshot, latched: whether the alert is up) -> null (nothing to do) | { raise: true, text } | { raise: false } (settle)
+  function tooLargeAlert(h, latched) {
+    if (!h) return null;
+    if (latched) return ((h.consecutiveFailures || 0) === 0 && h.lastPushOkAt) ? { raise: false } : null;
+    if (h.conflict || h.degraded || h.cause !== 'tooLarge' || !((h.consecutiveFailures || 0) > 0)) return null;
+    return { raise: true, text: 'Station changes are NOT being saved: this station’s save is over the 16 MiB the station file takes, even after packing the conversations its history holds. '
+      + (h.cacheFailed ? 'Your latest changes exist only in this window: closing it loses them. ' : 'The station file keeps your last saved state. ')
+      + 'Keep StarNet open and send COPY DIAGNOSTICS with a report.' };
+  }
   // EL-11 FIX 2/3: the persisted quarantine/recovery marker the sidecar returned on the last pull (GET /api/save
   // carries `recovery`). The boot path reads it via recoveryNotice() and acks it after showing the honest notice.
   let lastRecovery = null;
@@ -366,6 +388,7 @@ const CloudSave = (() => {
       // THE STATION MERGED IT (sidecar/save-merge.js): this window's changes are in the station file; the base moves to this
       // save (the next merge sends only what changed after it). `revision` stays: this window's view is still built on it.
       if (r && r.ok !== false && body && body.ok === true && body.merged === true) {
+        notePacked(body);
         base = doc; settled();
         landedSeq = Math.max(landedSeq, docSeq);
         inherited = null;
@@ -429,6 +452,7 @@ const CloudSave = (() => {
             conflict = body; return false;
           }
           if (body.ok && Number.isInteger(body.revision)) {
+            notePacked(body);
             revision = body.revision;
             base = doc; settled();   // the station holds exactly this save now: the base of any later merge
             landedSeq = Math.max(landedSeq, docSeq);
@@ -999,6 +1023,10 @@ const CloudSave = (() => {
       // The durable mirror is designed to outlive the cache and survive app updates, so it can legitimately be
       // an OLDER schema (v1/v2) than this build. resumeInto() assumes a current-schema doc (reads .workstreams,
       // expects .agent.stats); adopting a raw v1/v2 remote would silently drop history + skip the XP seed.
+      // Reclaim any settled dead-window journals now that the station file has been read, BEFORE writing the adopted
+      // station save into localStorage — otherwise stale closed-tab journals consume the browser's ~5 MB per-origin
+      // quota and force unnecessary QuotaExceededErrors on large stations.
+      if (journalKey) { try { settleJournals(); } catch (_) {} }
       const priorLocalRaw = (() => { try { return localStorage.getItem(cacheKey()); } catch (_) { return null; } })();
       let adopted = false, adoptError = null;
       try {
@@ -1012,18 +1040,22 @@ const CloudSave = (() => {
         const migrated = adopted && (typeof Save !== 'undefined' && Save.load) ? Save.load() : null;
         if (isSave(migrated) && num(migrated.version) <= currentVersion()) { base = remote; return migrated; }
       } catch (_) {}
-      // #121: the cache could not take the station file's save (the browser's per-site storage cap). Resume it IN
-      // MEMORY instead — validated, a newer format refused, migrated on a copy — with its own revision (set above), so
-      // the next autosave builds on it. Never the stale local copy, never the save-unreachable screen. The local copy
-      // here is clean (a dirty one returned above) and the station file holds newer: drop it, so neither a re-entry
-      // nor the next boot can resume it.
-      if (!adopted && typeof Save !== 'undefined' && Save.fromDoc) {
+      // #121 + #201 (sidecar SSOT): the browser cache could not hold or cleanly read back the station file's save
+      // (per-site storage cap, read-back eviction/truncation, or Save.load failure). Resume it IN MEMORY instead —
+      // validated, a newer format refused, migrated on a copy — with its own revision (set above), so the next
+      // autosave builds on it. Never the stale local copy, never the save-unreachable screen when the station file
+      // itself migrates cleanly. Drop any stale/broken cache entry so neither re-entry nor the next boot resumes it.
+      if (typeof Save !== 'undefined' && Save.fromDoc) {
         let mem = null;
         try { mem = Save.fromDoc(remote); } catch (_) { mem = null; }
+        if (mem && mem.status === 'future') {
+          try { if (priorLocalRaw != null) localStorage.setItem(cacheKey(), priorLocalRaw); else localStorage.removeItem(cacheKey()); } catch (_) {}
+          return futureSentinel(num(mem.version));
+        }
         if (mem && mem.status === 'ok' && isSave(mem.doc) && num(mem.doc.version) <= currentVersion()) {
-          if (priorLocalRaw != null) { try { localStorage.removeItem(cacheKey()); } catch (_) {} dropSide(); }
+          if (priorLocalRaw != null || adopted) { try { localStorage.removeItem(cacheKey()); } catch (_) {} dropSide(); }
           cacheFailed = true; cacheFailedConfirmed = true; memoryDoc = mem.doc;   // it came FROM the station file
-          cacheFailedReason = adoptError;
+          cacheFailedReason = adoptError || 'cache-readback-failed';
           try { console.warn('[cloudsave] browser storage cannot hold this station; resumed it from the station file.'); } catch (_) {}
           base = remote;
           return JSON.parse(JSON.stringify(mem.doc));
@@ -1107,6 +1139,7 @@ const CloudSave = (() => {
     // another window saved past this one: this window's saves are merged into the station file, and its view does not show
     // the other window's changes until it is reloaded (the save light says so)
     s.merging = merging;
+    s.stationPacked = stationPacked;   // GH #207: the last save landed only because the station packed it (see notePacked)
     return s;
   }
 
@@ -1188,7 +1221,7 @@ const CloudSave = (() => {
     location.reload();
     return j;
   }
-  return { openJournal, journalKey: () => cacheKey(), localSnapshot: () => latestLocal, writerId, mergeNotice: () => lastMerge, onMerged, isMerging: () => merging, memorySave, reloadCurrent, conflicts, restoreConflict, revision: () => revision, push, pull, reconcile, flush, flushForUpdate, installUnloadFlush, health: healthNow, isFutureSentinel, isUnknownSentinel, markDegraded, recoveryNotice, lineage, ackRecovery, pullOutcome: () => lastPullOutcome, _isSave: isSave, _isFutureSave: isFutureSave,
+  return { savePressure: () => pressureOf(healthNow()), pressureOf, tooLargeAlert, openJournal, journalKey: () => cacheKey(), localSnapshot: () => latestLocal, writerId, mergeNotice: () => lastMerge, onMerged, isMerging: () => merging, memorySave, reloadCurrent, conflicts, restoreConflict, revision: () => revision, push, pull, reconcile, flush, flushForUpdate, installUnloadFlush, health: healthNow, isFutureSentinel, isUnknownSentinel, markDegraded, recoveryNotice, lineage, ackRecovery, pullOutcome: () => lastPullOutcome, _isSave: isSave, _isFutureSave: isFutureSave,
     _lateMoves: () => lateMoves, _mergeState: () => ({ merging, base: !!base, mergeRefused }) };   // tests: whether a merge could run (test/save-interleave.seeded.test.js I5)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CloudSave;

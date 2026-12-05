@@ -242,6 +242,7 @@ async function dispatch(store, name, args, deps) {
       const g = {
         URL, console, Buffer,
         skillApprovals: { 'a\x00s': { digest: 'd0', action: 'allow', at: 100 }, 'a\x00s\x00d1': { digest: 'd1', action: 'allow', at: 100, restampedFrom: 'd0' } },
+        getSkillApprovals: () => g.skillApprovals, now: () => 500,
         readBody: async () => JSON.stringify({ agentId: 'a', candidateId: 'c1', candidateDigest: 'cd', receiptId: 'r1' }),
         learningJson: (res, code, value) => { res.code = code; res.body = value; },
         isAgentId: () => true, refuseBadAgentId: require('../sidecar/respond.js').refuseBadAgentId,

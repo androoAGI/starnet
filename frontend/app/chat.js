@@ -1256,9 +1256,12 @@ const Chat = (() => {
         if(!ln.trim()){flushParagraph();i++;continue;}
         if(/^[ \t]*```/.test(ln)) {
           flushParagraph();
+          // ```visual = a picture the agent drew (comms-visual.js); every other fence stays a code block
+          const visual=/^[ \t]*```[ \t]*visual[ \t]*$/i.test(ln) && typeof CommsVisual!=='undefined';
           const code=[];i++;
           while(has(i,to) && !/^[ \t]*```/.test(at(i)))code.push(at(i++));
-          if(has(i,to))i++;parts.push(renderFence(code));continue;
+          const closed=has(i,to);
+          if(closed)i++;parts.push(visual?CommsVisual.fence(code,closed):renderFence(code));continue;
         }
         const h=/^(#{1,6})\s+(.*)$/.exec(ln);
         if(h){flushParagraph();parts.push('<span class="md-h" role="heading" aria-level="'+h[1].length+'">'+reportInline(h[2])+'</span>');i++;continue;}
@@ -1330,13 +1333,15 @@ const Chat = (() => {
     if (opts && opts.files) bodyEl.__fileRefs = opts.files;   // where this body's relative file links resolve (kept across re-renders)
     const prior = bodyEl.__mdLive; bodyEl.__mdLive = null;   // a streaming reply's previous frame (renderProseLive), kept only while it streams
     if (raw.indexOf('http') === -1 && !MD_MARKERS.test(raw)) { bodyEl.textContent = raw; return; }
-    if ((opts && opts.live) || prior) { renderProseLive(bodyEl, raw, prior, !!(opts && opts.live)); return; }
+    if ((opts && opts.live) || prior) { renderProseLive(bodyEl, raw, prior, !!(opts && opts.live)); if (!(opts && opts.live) && typeof CommsVisual !== 'undefined') CommsVisual.brief(bodyEl); return; }
     // a streaming reply re-renders every frame: carry an image that already loaded into the new markup instead of
     // rebuilding it (a rebuilt <img> collapses and re-grows each frame — flicker, and the log jumps under the reader)
     const shown = new Map();
     if (bodyEl.querySelectorAll) bodyEl.querySelectorAll('.md-img[data-ready]').forEach(n => { const k = n.getAttribute('data-md-path'); if (!shown.has(k)) shown.set(k, n); });
+    const drawn = typeof CommsVisual !== 'undefined' ? CommsVisual.keep(bodyEl) : null;   // a picture already drawn keeps its frame (comms-visual.js keep)
     bodyEl.innerHTML = renderMarkdown(raw);
     if (shown.size) bodyEl.querySelectorAll('.md-img:not([data-ready])').forEach(n => { const k = n.getAttribute('data-md-path'), old = shown.get(k); if (old) { n.replaceWith(old); shown.delete(k); } });
+    if (drawn) { CommsVisual.reuse(drawn, [bodyEl]); CommsVisual.hydrate(bodyEl); CommsVisual.brief(bodyEl); }   // a finished reply with a picture reads as a briefing
     hydrateFileRefs(bodyEl);
   }
   /* A LIVE REPLY'S FRAME (renderProse with opts.live — the streaming paragraph). The blocks renderMarkdown kept (live.kept) keep
@@ -1355,11 +1360,14 @@ const Chat = (() => {
     // an image that already loaded keeps its node when its block is drawn again (the full render's carry-over, above)
     const shown = new Map();
     for (const r of (ok ? gone : [bodyEl])) if (r.querySelectorAll) r.querySelectorAll('.md-img[data-ready]').forEach(n => { const k = n.getAttribute('data-md-path'); if (!shown.has(k)) shown.set(k, n); });
+    const drawn = typeof CommsVisual !== 'undefined' ? CommsVisual.keep(ok ? gone : [bodyEl]) : null;
     for (const n of gone) bodyEl.removeChild(n);
     const before = kids.length;
     bodyEl.insertAdjacentHTML('beforeend', md.parts.slice(from).join(''));
-    const added = Array.from(kids).slice(before);
+    let added = Array.from(kids).slice(before);
     if (shown.size) for (const r of added) if (r.querySelectorAll) r.querySelectorAll('.md-img:not([data-ready])').forEach(n => { const k = n.getAttribute('data-md-path'), old = shown.get(k); if (old) { n.replaceWith(old); shown.delete(k); } });
+    if (drawn && CommsVisual.reuse(drawn, added)) added = Array.from(kids).slice(before);   // a kept frame may BE a top-level block
+    if (drawn) for (const r of added) CommsVisual.hydrate(r);
     hydrateFileRefs(bodyEl, added);
     if (keep && added.length === md.parts.length - from) bodyEl.__mdLive = { md, nodes: (ok ? prior.nodes.slice(0, from) : []).concat(added) };
   }

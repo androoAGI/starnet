@@ -180,7 +180,7 @@ function harness(extra) {
     // dropped, trigger-hub runs killed — and the runner's halted() refuses any fire after a fault quiesced the process
     const q = A.fnBody(src, 'function quiesceForProcessFault()');
     A.ok(/contain\('triggers', \(\) => \{[\s\S]*clearInterval\(triggerPollTimer\);[\s\S]*triggerRunner\.haltAll\(\);[\s\S]*killAll\(null, \.\.\.triggerRunner\.inflights\(\)\);/.test(q), 'fault quiesce stops the folder poll, drops trigger queues and kills trigger-hub runs');
-    A.ok(/let triggerPollTimer = setInterval\(/.test(src), 'the trigger poll timer is clearable');
+    A.ok(/let triggerPollTimer = (?:SIDECAR_AUTO_BOOT \? )?setInterval\(/.test(src), 'the trigger poll timer is clearable');
     // (wave 2 repair, conveyor-backend-08 and its siblings) the containment is the station's OWN fault, never the Commander's E-STOP:
     // every hub run it kills is marked faulted FIRST (halt.js markFaulted), so a chat's notice, a STEP THROUGH, a hand-off and RUN ONE
     // REAL JOB name the fault — and a plain E-STOP never marks one

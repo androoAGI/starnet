@@ -78,7 +78,10 @@ function failingFs(code, armed) {
     A.eq(SaveWire.SAVE_BODY_MAX, 16 << 20, 'b: the cap is 16 MiB');
     for (const name of ['handleSaveWrite', 'handleSaveAdopt']) {
       const fn = sidecarFunctionSource(name);
-      A.ok(/readBody\(req, 16 << 20\)/.test(fn) && /e\.tooLarge\) \? json\(413, SaveWire\.tooLargeReply\(\)\)/.test(fn), 'b: ' + name + ' reads at the 16 MiB cap and answers its overflow with the named 413');
+      // GH #207: POST /api/save reads up to SAVE_READ_MAX so the station can pack an over-cap save from its transcript; a body still
+      // over the cap after that is the same named 413 (pinned live below and in test/save-over-cap.http.test.js)
+      const reads = name === 'handleSaveWrite' ? /readBody\(req, SaveWire\.SAVE_READ_MAX\)/.test(fn) && /SaveWire\.SAVE_BODY_MAX \?/.test(fn) && /json\(413, over\.refused\)/.test(fn) : /readBody\(req, 16 << 20\)/.test(fn);
+      A.ok(reads && /e\.tooLarge\) \? json\(413, SaveWire\.tooLargeReply\(\)\)/.test(fn), 'b: ' + name + ' reads at its bound and answers an overflow with the named 413');
     }
     {
       const root = K.workspace();

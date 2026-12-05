@@ -27,13 +27,10 @@ const App = (() => {
   // before Chat/StationUI finish mounting, and their independent timers used to expose an impossible
   // mixture during reload: unreachable + STANDBY + ONLINE + "COMMS online". Hold every idle claim at
   // CONNECTING until the bridge itself proves OPEN; a sustained failure then converges to one DOWN state.
-  let bridgeAuthorityTimer = null;
-  let bridgeAuthorityObserver = null;
+  let bridgeAuthorityTimer = null, bridgeAuthorityObserver = null, bridgeObservedEmpty = null;
   function bridgeAuthorityProven() {
-    try {
-      const ls = (typeof World !== 'undefined' && World.linkState) ? World.linkState() : null;
-      return !!(ls && ls.bridged && !ls.paused && !ls.down);
-    } catch (_) { return false; }
+    try { const ls = (typeof World !== 'undefined' && World.linkState) ? World.linkState() : null; return !!(ls && ls.bridged && !ls.paused && !ls.down); }
+    catch (_) { return false; }
   }
   function paintBridgeConnecting() {
     const chat = el('chat-status');
@@ -41,38 +38,42 @@ const App = (() => {
     const pill = el('status-pill');
     if (pill) { if (pill.textContent !== 'CONNECTING') pill.textContent = 'CONNECTING'; if (pill.className !== 'standby') pill.className = 'standby'; }
     const empty = document.querySelector('.cmsg-empty-line');
-    if (empty && empty.textContent !== 'COMMS connecting…') empty.textContent = 'COMMS connecting…';
+    if (empty) {
+      if (empty.textContent !== 'COMMS connecting…') empty.textContent = 'COMMS connecting…';
+      if (bridgeAuthorityObserver && bridgeObservedEmpty && !bridgeObservedEmpty.has(empty)) { bridgeObservedEmpty.add(empty); try { bridgeAuthorityObserver.observe(empty, { childList: true, characterData: true }); } catch (_) {} }
+    }
     const sig = el('sig'), bars = sig && sig.querySelector('b');
     if (sig && bars) { sig.classList.remove('down'); sig.classList.add('standby'); if (sig.childNodes[0].nodeValue !== 'CONNECTING ') sig.childNodes[0].nodeValue = 'CONNECTING '; if (bars.textContent !== '▃▃▃▃') bars.textContent = '▃▃▃▃'; }
-    // Do not let our own corrective mutations recursively re-enter the observer and starve the
-    // EventSource/timers that are supposed to earn authority.
-    if (bridgeAuthorityObserver) bridgeAuthorityObserver.takeRecords();
+    if (bridgeAuthorityObserver) bridgeAuthorityObserver.takeRecords();   // don't re-enter on our own corrective paint
   }
   function paintBridgeUnavailable() {
-    const chat = el('chat-status');
+    const chat = el('chat-status'), pill = el('status-pill'), empty = document.querySelector('.cmsg-empty-line'), sig = el('sig'), bars = sig && sig.querySelector('b');
     if (chat) { chat.textContent = 'station unreachable'; chat.className = 'status-down'; }
-    const pill = el('status-pill');
     if (pill) { pill.textContent = 'LINK DOWN'; pill.className = 'down'; }
-    const empty = document.querySelector('.cmsg-empty-line');
     if (empty) empty.textContent = 'COMMS unavailable — reconnecting to the station.';
-    const sig = el('sig'), bars = sig && sig.querySelector('b');
     if (sig && bars) { sig.classList.remove('standby'); sig.classList.add('down'); sig.childNodes[0].nodeValue = 'LINK DOWN '; bars.textContent = '▁▁▁▁'; }
   }
   function beginBridgeAuthorityGate() {
     if (bridgeAuthorityTimer) clearTimeout(bridgeAuthorityTimer);
     if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; }
+    bridgeObservedEmpty = null;
     const beganAt = Date.now();
-    // StationUI and Topbar have independent repaint cadences. During the gate, synchronously fold any
-    // attempted status mutation back into CONNECTING before the browser paints a contradictory frame.
+    // Observe only the four status anchors (never the whole #screen-game subtree).
     if (typeof MutationObserver !== 'undefined') {
       bridgeAuthorityObserver = new MutationObserver(() => { if (bridgeAuthorityTimer && !bridgeAuthorityProven()) paintBridgeConnecting(); });
-      const game = el('screen-game');
-      if (game) bridgeAuthorityObserver.observe(game, { subtree: true, childList: true, characterData: true, attributes: true });
+      bridgeObservedEmpty = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
+      const opts = { childList: true, characterData: true, attributes: true, attributeFilter: ['class'] };
+      for (const n of [el('chat-status'), el('status-pill')]) if (n) bridgeAuthorityObserver.observe(n, opts);
+      const sig = el('sig'), chatLog = el('chat-log'), empty = document.querySelector('.cmsg-empty-line');
+      if (sig) bridgeAuthorityObserver.observe(sig, Object.assign({ subtree: true }, opts));
+      if (chatLog) bridgeAuthorityObserver.observe(chatLog, { childList: true });
+      if (empty) { if (bridgeObservedEmpty) bridgeObservedEmpty.add(empty); bridgeAuthorityObserver.observe(empty, { childList: true, characterData: true }); }
     }
     const check = () => {
       if (bridgeAuthorityProven()) {
         bridgeAuthorityTimer = null;
         if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; }
+        bridgeObservedEmpty = null;
         try { if (typeof Topbar !== 'undefined' && Topbar._paintSig) Topbar._paintSig(); } catch (_) {}
         if (typeof Chat !== 'undefined' && Chat.status && !(Chat.isBusy && Chat.isBusy())) Chat.status('online');
         const pill = el('status-pill'); if (pill) { pill.textContent = 'ONLINE'; pill.className = ''; }
@@ -80,9 +81,7 @@ const App = (() => {
         if (empty && agent) empty.textContent = 'What would you like to work on?';
         return;
       }
-      // EventSource.CONNECTING is not a fault. Only call the link unavailable after it has failed to
-      // earn authority for a full retry window; until then every surface stays on the same neutral word.
-      if ((Date.now() - beganAt) >= 12000) { bridgeAuthorityTimer = null; if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; } paintBridgeUnavailable(); return; }
+      if ((Date.now() - beganAt) >= 12000) { bridgeAuthorityTimer = null; if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; } bridgeObservedEmpty = null; paintBridgeUnavailable(); return; }
       paintBridgeConnecting();
       bridgeAuthorityTimer = setTimeout(check, 100);
     };
@@ -1913,7 +1912,7 @@ const App = (() => {
   async function sealSweepTick() {
     if (sweepTicking || typeof Workstreams === 'undefined' || !Workstreams.sealCandidates || typeof Chat === 'undefined' || !Chat.sealRows) return false;
     const live = () => typeof Channels !== 'undefined' && Channels.anyBusy && Channels.anyBusy();
-    if (live() || Date.now() < sweepPausedUntil) return false;
+    if ((live() && !(typeof CloudSave !== 'undefined' && CloudSave.savePressure && CloudSave.savePressure())) || Date.now() < sweepPausedUntil) return false;   // GH #207: under save pressure (cloudsave.js pressureOf) it runs while runs are live
     const batch = Workstreams.sealCandidates({ maxIds: SWEEP_IDS, maxStreams: SWEEP_STREAMS });
     if (!batch.length) return false;
     sweepTicking = true;
@@ -2109,7 +2108,8 @@ const App = (() => {
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
     // read after it: the sidecar answers within its own 4s bound and never errors, so it cannot strand the catalog.
     const tiersAsked = p === 'starnet' ? loadGenesisTiers() : null;
-    const list = await Harness.listModels(p);
+    const typedKey = p === 'custom' && el('in-key') ? el('in-key').value : ''; // GH #208: an endpoint can require its key for /models
+    const list = await Harness.listModels(p, typedKey ? { key: typedKey } : undefined);
     const tiers = tiersAsked ? await tiersAsked : null;
     if (p !== normalizeProviderId(pickedProvider)) return;
     // DEFAULT = the curated MODEL_PICKS[provider][0] — NOT the alphabetical regex hit the old code used (which
@@ -2128,6 +2128,11 @@ const App = (() => {
     if (p === 'ollama' && list.length && !list.some(m => m && m.id === defId)) {
       const usable = list.find(m => m && m.supportsTools !== false) || list[0];
       if (usable && usable.id) defId = usable.id;
+    }
+    // A CUSTOM endpoint's live catalog is likewise exactly what it serves (GH #208: Hermes Agent lists only hermes-agent).
+    if (p === 'custom' && list.length && !list.some(m => m && m.fallback !== true && m.id === defId)) {
+      const served = list.find(m => m && m.fallback !== true && m.supportsTools !== false) || list.find(m => m && m.fallback !== true);
+      if (served && served.id) defId = served.id;
     }
     if (list.length) {
       genesisModels = list; genesisOffline = false;
@@ -2587,6 +2592,8 @@ const App = (() => {
     if (keyInput) {
       keyInput.value = Harness.getKey ? Harness.getKey(pickedProvider) : '';
       keyInput.placeholder = providerKeyPlaceholder(pickedProvider, configured && !keyInput.value);
+      // GH #208: a CUSTOM key typed AFTER its URL re-lists the endpoint with that key (the URL's own change listed it without)
+      keyInput.onchange = () => { if (pickedProvider === 'custom' && Harness.getBaseUrl && Harness.getBaseUrl('custom')) loadModels('custom'); };
     }
     if (baseBlock) baseBlock.classList.toggle('hidden', !providerNeedsBaseUrl(pickedProvider));
     if (baseInput) {

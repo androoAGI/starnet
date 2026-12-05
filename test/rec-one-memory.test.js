@@ -445,7 +445,7 @@ const idxSrc = readSidecarSource();
 A.ok(/qsplit: '\/api\/recommendations\/eval', h: handleRecommendationsEval/.test(idxSrc),
   'GET /api/recommendations/eval serves the scorecard over the REAL ledger (it had zero runtime consumers)');
 A.ok(/RecommendationEval\.evaluate\(rows/.test(idxSrc), '…through the same pure evaluate() the CI script uses');
-A.ok(/recommendationLedger\.sweep\(Date\.now\(\)\)/.test(idxSrc),
+A.ok(/recommendationLedger\.sweep\((?:Date\.now|now)\(\)\)/.test(idxSrc),
   'the recommendations read lapses expired un-answered rows (the scoutSweep discipline)');
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════════════════

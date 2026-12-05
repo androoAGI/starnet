@@ -98,6 +98,7 @@ test/station-layout.e2e.test.mjs
 test/station-control.e2e.test.mjs
 test/station-show.e2e.test.mjs
 test/station-control-gaps.e2e.test.mjs
+test/estop-partial-halt.e2e.test.mjs
 test/comms-owner.e2e.test.js
 test/station-builder.e2e.test.mjs
 test/e2e.worker-access.test.js
@@ -137,6 +138,7 @@ test/credential-store.redaction.e2e.test.js
 test/credential-store.openrouter-consumers.e2e.test.js
 test/credential-store.endpoint-pair.e2e.test.js
 test/credential-store.channel-ref.e2e.test.js
+test/custom-models-keyed.e2e.test.js
 test/cancel-host-run.e2e.test.js
 test/run-registry-coverage.http.test.js
 test/run-lifecycle.invariants.http.test.js
@@ -443,3 +445,7 @@ test/browser-signin-survives.e2e.test.js
 test/browser-signin-survives.run.e2e.test.js
 test/browser-signedout-fallback.e2e.test.js
 test/browser-signedout-fallback.run.e2e.test.js
+test/save-over-cap.http.test.js
+test/credits-topup-live.http.test.js
+test/boot-33-agents-stress.http.test.js
+test/reply-shape.e2e.test.js

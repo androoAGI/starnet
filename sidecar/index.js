@@ -5,6 +5,7 @@
    frozen `agent.*` U.bus events to the browser as newline-delimited JSON (one validated event
    per line). One command: `node sidecar/index.js`. Node 18+ only — no dependencies. */
 'use strict';
+const SIDECAR_AUTO_BOOT = process.env.STARNET_SIDECAR_NO_BOOT !== '1' && !globalThis.__STARNET_SIDECAR_NO_BOOT__;
 
 const http = require('node:http');
 const fsp = require('node:fs/promises');
@@ -123,7 +124,7 @@ const makeSpotifyTools = (o) => require('./tools/builtin/spotify.js').makeSpotif
 const { makeSpotifyStore } = require('./spotify/store.js');               // Spotify OAuth (PKCE) token store + auto-refresh
 const spotifyPkce = require('./spotify/pkce.js');                          // pure PKCE helpers (verifier/challenge/urls)
 const { makeSaveStore } = require('./savestore.js');
-const SaveWire = require('./save-wire.js');   // POST /api/save's named refusals: a 413 that says too large, a write failure with its errno
+const SaveWire = require('./save-wire.js'), SavePack = require('./save-pack.js');   // POST /api/save's named refusals (a 413 that says too large, a write failure with its errno); a save over the cap packed from the station's own transcript (GH #207)
 const SaveMerge = require('./save-merge.js');   // a window another window saved past: its saves are merged three-way, never refused
 const GrowthFold = require('./growth-fold.js');   // a save that trails the rating ledger is folded forward, never refused (when the read is complete)
 const XpEngine = require('../frontend/app/xp.js');   // the pure growth engine the page folds ratings with — the same one, server-side
@@ -300,6 +301,8 @@ const { makeManualReadTool } = require('./tools/builtin/manual-read.js');   // m
 const { makeStationShowTool } = require('./tools/builtin/station-show.js');   // station.show — the agent opens a StarNet window/tab for the Commander (frontend/app/places.js)
 const memcore = require('./memcore.js');
 const { makeConsentBroker, exactCommand: isExactCommand, EXACT_CLASSES: COMMAND_GRANT_CLASSES } = require('./permissions.js');
+const Authorize = require('./authorize.js');
+const { hardlineFloor } = Authorize;
 const { makeGrantManager } = require('./permgrants.js');
 const { makeProjectsStore } = require('./projects-store.js');   // NS-5: known-projects (blessed roots) durable store
 const { makePathTrust } = require('./pathtrust.js');            // NS-5: conversational path-trust guard
@@ -488,6 +491,7 @@ const OneShot = require('./oneshot-model.js');                 // W3.5: which mo
 const AuxGovernor = require('./auxgovernor.js');              // aux-budget lane: PURE joint ceiling over the post-run aux passes (priority + budget)
 const EffortClamp = require('./providers/effort-clamp.js');   // WIRE THE CLAUDE-CLI EFFORT (W3.8): the switch's parser (cliEffortMode reads STARNET_CLI_EFFORT through ENV()); the adapters share its clamp
 const CrewDefaults = require('../frontend/app/crewdefaults.js');   // LEANER CREW DEFAULTS (W3.3 + W3.4): the switch's parser and its crew effort rule (crewDefaultsMode reads STARNET_CREW_DEFAULTS through ENV(); the page loads the same module)
+const ReplyShape = require('./reply-shape.js');              // the [REPLY SHAPE] block: answer first, length matched to the ask (runs the Commander reads in a conversation)
 const BatchHint = require('./batch-hint.js');                // W2.3: the batching sentence at the end of the task doctrine and its switch's parser (batchHintOn reads STARNET_BATCH_HINT through ENV())
 const { makeAuxAdmission } = require('./aux-admission.js');
 const LearnedTail = require('./learned-tail.js');             // issue #105: learned blocks of a persona stay out of the cached prefix
@@ -909,9 +913,11 @@ const livePrices = (function () {
     const prices = require('./providers/prices.js');
     const lp = makeLivePrices({ file: path.join(WORKSPACES, 'liveprices.cache.json'), now: () => Date.now() });
     prices.setLiveLookup((family, id) => lp.lookup(family, id));
-    lp.refresh().catch(swallow('liveprices.refresh'));
-    livePricesRefreshTimer = setInterval(() => { lp.refresh().catch(swallow('liveprices.refresh')); }, 6 * 60 * 60 * 1000);
-    if (livePricesRefreshTimer.unref) livePricesRefreshTimer.unref();
+    if (SIDECAR_AUTO_BOOT) {
+      lp.refresh().catch(swallow('liveprices.refresh'));
+      livePricesRefreshTimer = setInterval(() => { lp.refresh().catch(swallow('liveprices.refresh')); }, 6 * 60 * 60 * 1000);
+      if (livePricesRefreshTimer.unref) livePricesRefreshTimer.unref();
+    }
     return lp;
   } catch (e) { console.warn('[prices] live catalog wiring failed:', (e && e.message) || e); return null; }
 })();
@@ -1150,7 +1156,7 @@ function surfaceProcessError(kind, e) {
     }
   } catch (_) {}
 }
-process.on('unhandledRejection', e => surfaceProcessError('unhandledRejection', e));
+if (SIDECAR_AUTO_BOOT) process.on('unhandledRejection', e => surfaceProcessError('unhandledRejection', e));
 /* uncaughtException is NO LONGER keep-serving (2026-09-03 audit: "sidecar keeps serving after uncaught errors").
    After a genuine uncaught throw the in-memory state is unproven, yet /api/health said "ok" and the topbar stayed
    ONLINE — the app asserting health the harness cannot prove. Policy now (sidecar/process-fault.js): surface it
@@ -1182,7 +1188,7 @@ const processFault = makeProcessFaultHandler({
     try { if (typeof workspaceOwner !== 'undefined' && workspaceOwner && workspaceOwner.release) workspaceOwner.release(); } catch (e) { failNote('process-fault.workspaceOwner.release', e); }
   }
 });
-process.on('uncaughtException', e => processFault.onUncaught(e));
+if (SIDECAR_AUTO_BOOT) process.on('uncaughtException', e => processFault.onUncaught(e));
 
 try { fs.mkdirSync(WORKSPACES, { recursive: true }); } catch (e) {}
 
@@ -1789,7 +1795,7 @@ function runCreditsSelfHeal() {
   }).catch(swallow('credits.link.selfheal', null)).finally(() => { creditsHealInflight = null; });
   return creditsHealInflight;
 }
-if (!CREDITS_URL && !credits.configured()) setImmediate(runCreditsSelfHeal);
+if (SIDECAR_AUTO_BOOT && !CREDITS_URL && !credits.configured()) setImmediate(runCreditsSelfHeal);
 // Issue #76: a boot heal that met a slow/down cloud used to leave the station unlinked until the app restarted.
 // The credits status reads (STORE, genesis/RESUME, WAKE) take the armed retry here — bounded by the link client's
 // request timeout, spaced by its retry interval, and only ever for a TRANSIENT refusal.
@@ -5709,13 +5715,7 @@ const taintPolicy = require('./taint.js');
 const responseProvenance = require('./tools/response-provenance.js');
 const revokedByTaint = { ok: taintPolicy.allowedWhenTainted, isSource: taintPolicy.isUntrustedSource, boundary: taintPolicy.postTaintBoundary };
 
-function hardlineFloor(call) {
-  const p = call && call.args && call.args.path;
-  // `:` too — Windows opens `.env::$DATA` as `.env` and `.git::$INDEX_ALLOCATION\hooks` as `.git\hooks` (NTFS stream syntax)
-  if (typeof p === 'string' && (/(^|[\\/])\.env(\.|:|$)/i.test(p) || /(^|[\\/])\.git([\\/:]|$)/i.test(p)))
-    return 'writing ' + p + ' is blocked by the protected-file floor';
-  return null;
-}
+// hardlineFloor now lives in sidecar/authorize.js (single source of truth across all entry points).
 
 /* ---- messaging channels (C5): a Telegram bot the Commander connects from the in-app Messaging tab.
    The bot token + provider credentials persist in a PROTECTED sibling file (outside the fs jail, never on
@@ -7139,7 +7139,7 @@ const procLedger = makeProcLedger({ fs: fs, pathMod: path, file: path.join(WORKS
 // every child is ledgered so the next boot can reap it after an uncatchable desktop TerminateProcess.
 lspManager = makeLspManager({ spawn: childSpawn, fs, fsp, pathMod: path, env: process.env, ledger: procLedger });
 const inputGuard = makeInputGuard({ log: (m) => console.log(m) });
-if (require.main === module) {
+if (SIDECAR_AUTO_BOOT) {
   // real host boot only (unit tests require() this file and must not probe/kill or touch the real cursor state)
   /* A browser the last sidecar left running is asked to close BEFORE the ledger force-kills it: that kill lost every
      cookie from its last 30 s, so a sign-in followed by a restart was gone (measured, 2026-11-06). */
@@ -7170,7 +7170,7 @@ const appendDurableProcessOutput = entry => outputArtifacts.append(entry);
    started live run of that agent is the one told, so a note is never duplicated across runs (shellbg.js). */
 const wakeOwnerOnBgExit = makeBgExitWaker({ steer: steerBufs, liveRuns: () => runTable.live().filter(r => runTable.owned(r.runId)), log: (m) => console.log(m) });
 const shellBg = makeShellBg({ spawn: childSpawn, redact: redact, clock: { now: () => Date.now() }, newId: () => crypto.randomUUID(), onExit: (e) => chanEmit('shell.bg.exit', e), onExitNotice: wakeOwnerOnBgExit, maxPerAgent: 5, ledger: procLedger, spill: appendDurableProcessOutput, spillWriter: outputArtifacts, processTable: osProcessTable });
-if (require.main === module) {
+if (SIDECAR_AUTO_BOOT) {
   // vouch every minute for bg children whose handle is still open, so a crash's orphan window covers children
   // they start late (procledger.touch). One small ledger write per minute, only while bg processes run.
   const bgLedgerHeartbeat = setInterval(() => { try { shellBg.touchLedger(); } catch (e) { swallow('shellbg.heartbeat')(e); } }, 60000);
@@ -7231,7 +7231,7 @@ async function sweepIdleExecutionEnvironments() {
   try { return await executionEnvironment.cleanupIdle(ids, { idleMs: Number(executionSettings.idleCleanupMinutes || 0) * 60000, now: Date.now() }); }
   catch (e) { return { ok: false, error: String((e && e.message) || e || 'idle cleanup failed') }; }
 }
-if (require.main === module) {
+if (SIDECAR_AUTO_BOOT) {
   executionCleanupTimer = setInterval(() => { sweepIdleExecutionEnvironments().catch(swallow('execution.idlesweep')); }, 60000);
   try { executionCleanupTimer.unref(); } catch (_) {}
 }
@@ -7241,7 +7241,7 @@ if (require.main === module) {
 // preventing every other StarNet capability from booting.
 let terminalPty = null, terminalPtyLoaded = false, terminalPtyLoadError = '';
 function loadTerminalPty() {
-  if (!terminalPtyLoaded) { terminalPtyLoaded = true; try { terminalPty = require('node-pty'); } catch (e) { terminalPtyLoadError = String((e && e.message) || e || 'node-pty unavailable'); if (require.main === module) console.warn('[terminal] PTY runtime unavailable: ' + terminalPtyLoadError); } }
+  if (!terminalPtyLoaded) { terminalPtyLoaded = true; try { terminalPty = require('node-pty'); } catch (e) { terminalPtyLoadError = String((e && e.message) || e || 'node-pty unavailable'); if (SIDECAR_AUTO_BOOT) console.warn('[terminal] PTY runtime unavailable: ' + terminalPtyLoadError); } }
   return terminalPty;
 }
 const terminalMetadataStore = makeDurableJsonStore({
@@ -7740,8 +7740,8 @@ async function tickOverseer() {
   } catch (e) { console.warn('[overseer]', e.message); }
   finally { overseerTickRunning = false; }
 }
-const overseerTimer = setInterval(() => { tickOverseer().catch(e => console.warn('[overseer]', e.message)); }, 2000);
-overseerTimer.unref();
+let overseerTimer = null;
+if (SIDECAR_AUTO_BOOT) { overseerTimer = setInterval(() => { tickOverseer().catch(e => console.warn('[overseer]', e.message)); }, 2000); overseerTimer.unref(); }
 
 // per-agent inbound work-item depth (backpressure): bumped when a message is admitted, dropped when its
 // run finishes. Drives queue.status -> the queue-depth HUD. Keyed by the SAME agentId the hub routes to.
@@ -8434,7 +8434,7 @@ const connectors = makeConnectorManager({
   onEvent: (e) => { try { console.log('[connector]', e.type, e.connectorId || '', e.state || e.detail || ''); } catch (_) {} }
 });
 let connectorLifecycleTimer = null;
-if (require.main === module) {
+if (SIDECAR_AUTO_BOOT) {
   connectorLifecycleTimer = setInterval(() => { try { connectors.sweepLifecycle(); } catch (_) {} }, 60000);
   try { connectorLifecycleTimer.unref(); } catch (_) {}
 }
@@ -9851,7 +9851,7 @@ function loadNightshiftStuck() {
 }
 let nightshiftStuck = loadNightshiftStuck();   // agentId -> { fp, runId, backlogId, at }
 // a marker a restart carried over is re-proved against the desk once, off the boot path (proveFutileDesk)
-setImmediate(() => { for (const aid of Object.keys(nightshiftStuck)) proveFutileDesk(aid, nightshiftStuck[aid]); });
+if (SIDECAR_AUTO_BOOT) setImmediate(() => { for (const aid of Object.keys(nightshiftStuck)) proveFutileDesk(aid, nightshiftStuck[aid]); });
 
 // what a project focus's scan reads that a cheap read can prove: a git project's HEAD commit (a commit, checkout or pull
 // moves it), read from .git without spawning git; a project that is not a git repo shows the scan only its top-level names.
@@ -10404,7 +10404,7 @@ function reproveTrustedInterests() {
   console.log('[scout] trusted interest evidence re-proved against the owner rows' + (held ? ': ' + held + ' topic(s) quarantined (kept, not read)' : ''));
   return held;
 }
-setImmediate(() => { try { reproveTrustedInterests(); } catch (e) { failNote('interests.reprove', e); } });
+if (SIDECAR_AUTO_BOOT) setImmediate(() => { try { reproveTrustedInterests(); } catch (e) { failNote('interests.reprove', e); } });
 function persistScout() { try { saveResilient(SCOUT_FILE, { v: 1, state: scoutState }); } catch (e) { console.warn('[scout] state persist failed:', (e && e.message) || e); } }
 function scoutNote(entry) { scoutState = Scout.note(scoutState, entry, { now: Date.now() }); persistScout(); }
 // sweep aged-out undecided drafts (DRAFT_TTL_MS) before any decide()/status read, so stale drafts never
@@ -10641,77 +10641,6 @@ async function runScoutCycle(o) {
   }
 }
 
-// GET /api/scout — the bay's one read: warmth + the live gate binding + interests (with evidence) + staged
-// drafts + the attempt ledger tail. Every field derives from real persisted state (truthful telemetry).
-function handleScoutGet(req, res) {
-  scoutSweep();   // purge aged-out drafts even on an idle station (no runs) so the status read is truthful
-  const now = Date.now();
-  // the SAME dossierWarm the cycle uses (lane E) — the bay's gate display must never disagree with the mint path.
-  const gate = Scout.decide(scoutState, { now: now, warm: Interests.warm(interestsState, now, { trustedOnly: true }), dossierWarm: commanderPosture.ready() });
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({
-    warm: Interests.warm(interestsState, now, { trustedOnly: true }),
-    gate: { fire: gate.fire, binding: gate.binding, kind: gate.kind, runsSinceMint: scoutState.runsSinceMint, mintEveryRuns: Scout.MINT_EVERY_RUNS },
-    interests: Interests.summary(interestsState, { trustedOnly: true, now: now, limit: 10 }),
-    staged: scoutState.staged,
-    ledger: scoutState.ledger.slice(-20),
-    usage: scoutState.usage,
-    personalizationEnabled: personalizationStore.read().enabled,
-    preferenceModel: personalizationStore.read().enabled ? recommendationLedger.summary() : null
-  }));
-}
-// POST /api/scout/telemetry — the engagement loop's writes (counters only, no content):
-//   { kind:'recipe.launch', id, name }              — count a real recipe launch
-//   { kind:'recipe.rated',  id, verdict:great|ok|miss } — fold a rate-the-work verdict onto the launching recipe
-// Both feed the FOR-YOU rank + the drafting directive's launch hints. Verdict is clamped to the known enum.
-async function handleScoutTelemetry(req, res) {
-  let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  if (!personalizationStore.read().enabled) return json(200, { ok: true, stored: false, reason: 'personalization-paused' });
-  const id = String(body.id || '').slice(0, 60);
-  if (body.kind === 'recipe.launch' && id) {
-    scoutState = Scout.noteLaunch(scoutState, { id: id, name: body.name }, { now: Date.now() });
-  } else if (body.kind === 'recipe.rated' && id) {
-    const verdict = String(body.verdict || '');
-    if (['great', 'ok', 'miss'].indexOf(verdict) === -1) return json(400, { ok: false, error: 'verdict must be great|ok|miss' });
-    scoutState = Scout.noteRated(scoutState, { id: id, verdict: verdict }, { now: Date.now() });
-  } else {
-    return json(400, { ok: false, error: 'kind must be recipe.launch or recipe.rated with an id' });
-  }
-  persistScout();
-  json(200, { ok: true });
-}
-// POST /api/scout/context — the browser pushes the facts only IT knows (custom classes/recipes, worksignal
-// summary, the recruiter's top pick) so server-side drafting dedupes against them. Bounded by the reducer.
-async function handleScoutContext(req, res) {
-  let body; try { body = JSON.parse(await readBody(req, 1 << 18)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  if (!personalizationStore.read().enabled) {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify({ ok: true, stored: false, reason: 'personalization-paused' }));
-  }
-  scoutState = Scout.setContext(scoutState, body, { now: Date.now() });
-  persistScout();
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ ok: true }));
-}
-// POST /api/scout/decide { id, decision:'accept'|'dismiss' } — the Commander's verdict on a staged draft.
-// dismiss denylists the fingerprint (an equivalent never re-mints); accept just retires it here (the browser
-// owns saving the real custom class/recipe). Unknown id -> ok:false (stale shelf), never a throw.
-async function handleScoutDecide(req, res) {
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const id = String(body.id || '');
-  const decision = body.decision === 'accept' ? 'accept' : (body.decision === 'dismiss' ? 'dismiss' : '');
-  const item = scoutState.staged.find(it => it.id === id) || null;
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  if (!decision) return json(400, { ok: false, error: 'decision must be accept|dismiss' });
-  if (!item) return json(200, { ok: false, error: 'unknown id' });
-  scoutState = decision === 'accept' ? Scout.accept(scoutState, id, { now: Date.now() }) : Scout.dismiss(scoutState, id, { now: Date.now() });
-  scoutState = Scout.note(scoutState, { kind: item.kind, outcome: decision === 'accept' ? 'accepted' : 'dismissed', reason: 'commander verdict', title: (item.draft && item.draft.name) || '' }, { now: Date.now() });
-  await recommendationLedger.verdict('scout:' + id, decision === 'accept' ? 'accepted' : 'declined', decision === 'accept' ? 'accepted' : String(body.reason || 'not_relevant'), Date.now()).catch(swallow('recledger.verdict', null));
-  persistScout();
-  json(200, { ok: true, item: item });
-}
-
 /* ── ENVIRONMENT DISCOVERY (2026-08-28) — the station looks at the Commander's OWN projects for the first time.
    Every proactive surface until now studied only what the Commander TYPED. This tick walks the BLESSED roots
    (and nothing else — isBlessedRoot is re-checked at use, the projectscan trust boundary refuses the rest),
@@ -10865,124 +10794,6 @@ function armDiscovery() {
   console.log('  · environment discovery armed (' + Math.round(DISCOVERY_TICK_MS / 60000) + 'm tick, blessed roots only)');
   return true;
 }
-// GET /api/discovery — the honest status read: staged findings, the attempt trail, and WHY the engine is quiet.
-function handleDiscoveryGet(req, res) {
-  // persist iff the sweep actually expired something (consistency sweep, 2026-08-30): the GET-path sweep used
-  // to mutate in memory only, so expired findings + their ledger notes resurrected on the next restart.
-  const _preSweepStaged = discoveryState.staged.length;
-  discoveryState = Discovery.sweep(discoveryState, Date.now());
-  pruneDocumentFindings();
-  if (discoveryState.staged.length !== _preSweepStaged) persistDiscovery();
-  const roots = (() => { try { return blessedRoots(); } catch (_) { return []; } })();
-  const d = Discovery.decide(discoveryState, { now: Date.now(), roots: roots });
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({
-    ok: true,
-    enabled: String(process.env.SKYNET_ENV_DISCOVERY || '') !== '0' && personalizationStore.read().enabled,
-    personalizationEnabled: personalizationStore.read().enabled,
-    rootsBlessed: roots.length,
-    sources: discoveryState.sources.map(s => ({ ...s, available: isDocumentSourceAuthorized(s.root) })),
-    binding: d.fire ? 'due' : d.binding,
-    staged: discoveryState.staged,
-    ledger: discoveryState.ledger.slice(-20),
-    lastCycleAt: discoveryState.lastCycleAt
-  }));
-}
-// POST /api/discovery/decide { id, decision:'validate'|'accept'|'dismiss' } — freshness check or verdict.
-// validate is read-only: launching work can fail, so only a successful launch should be followed by accept.
-// dismiss denylists the fingerprint forever; accept resolves it (picked up — never re-nag). Unknown id → ok:false.
-async function handleDiscoveryDecide(req, res) {
-  let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  const id = String(body.id || '');
-  const decision = ['validate', 'accept', 'dismiss'].includes(body.decision) ? body.decision : '';
-  if (!decision) return json(400, { ok: false, error: 'decision must be validate|accept|dismiss' });
-  const item = discoveryState.staged.find(f => f.id === id) || null;
-  if (!item) return json(200, { ok: false, error: 'unknown id' });
-  if (decision === 'validate' && (item.at < Date.now() - Discovery.FINDING_TTL_MS || !personalizationStore.read().enabled)) return json(409, { ok: false, error: 'finding expired or discovery paused; scan again' });
-  if (decision === 'validate' && item.kind !== 'client-update' && !isBlessedRoot(item.root)) return json(409, { ok: false, error: 'project permission revoked; approve and scan again' });
-  if (item.kind === 'client-update' && decision !== 'dismiss') {
-    const source = activeDocumentSource();
-    const revision = documentSourceRevision;
-    if (!source || source.root !== item.root || !personalizationStore.read().enabled) return json(409, { ok: false, error: 'source paused or revoked; scan again after enabling it' });
-    const fresh = await documentDiscovery.scan(source, Date.now());
-    if (revision !== documentSourceRevision || !activeDocumentSource() || !personalizationStore.read().enabled || !fresh.ok || !fresh.findings.some(f => f.fingerprint === item.fingerprint) || !discoveryState.staged.some(f => f.id === id)) {
-      if (decision !== 'validate') {
-        discoveryState.staged = discoveryState.staged.filter(f => f.id !== id);
-        persistDiscovery();
-      }
-      return json(409, { ok: false, error: 'source evidence changed; scan again before starting this work' });
-    }
-  }
-  if (decision === 'validate') return json(200, { ok: true, validated: true, item });
-  discoveryState = decision === 'accept' ? Discovery.accept(discoveryState, id, { now: Date.now() }) : Discovery.dismiss(discoveryState, id, { now: Date.now() });
-  await recommendationLedger.verdict('discovery:' + item.fingerprint.slice(0, 100),
-    decision === 'accept' ? 'accepted' : 'declined',
-    decision === 'accept' ? 'accepted' : String(body.reason || 'not_relevant'), Date.now()).catch(swallow('recledger.verdict', null));
-  persistDiscovery();
-  json(200, { ok: true, item: item });
-}
-
-// Explicit opt-in to one bounded source. This never modifies grantsPermanent or execution permissions.
-function handleDiscoverySourcesGet(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ ok: true, sources: discoveryState.sources.map(s => ({ ...s, available: isDocumentSourceAuthorized(s.root) })),
-    approvedRoots: blessedRoots(), policy: DiscoveryDocuments.POLICY }));
-}
-async function handleDiscoverySourcesPost(req, res) {
-  const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 14)); } catch (_) { return json(400, { ok: false, error: 'bad json' }); }
-  if (!body || typeof body !== 'object') return json(400, { ok: false, error: 'source settings required' });
-  let sources;
-  if (body.remove === true) sources = [];
-  else if (body.enabled === false && !body.root) sources = discoveryState.sources.map(s => ({ ...s, enabled: false, status: 'paused' }));
-  else {
-    if (body.enabled !== true && body.enabled !== false) return json(400, { ok: false, error: 'enabled must be true or false' });
-    let root;
-    try { root = await documentDiscovery.canonicalRoot(body.root); } catch (e) { return json(400, { ok: false, error: e.message }); }
-    sources = [{ id: 'client-update', kind: 'client-update', root, enabled: body.enabled, lookbackDays: 7, lastScanAt: 0, status: body.enabled ? 'not-scanned' : 'paused' }];
-  }
-  // Save before publishing success; unlike best-effort tick persistence, a settings write must not lie.
-  const next = Discovery.normalize({ ...discoveryState, sources });
-  next.staged = next.staged.filter(f => f.kind !== 'client-update');
-  try { writeDiscovery(next); } catch (_) { return json(500, { ok: false, error: 'could not persist source settings' }); }
-  discoveryState = next;
-  documentSourceRevision++;
-  return json(200, { ok: true, sources: discoveryState.sources, grantsChanged: false });
-}
-// POST /api/discovery/scan — the Commander's own SCAN NOW: forces one cycle past cooldown/freshness. Still
-// refuses while paused (the pause is authority) and while a cycle is already in flight (honest 'busy').
-async function handleDiscoveryScan(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  if (String(process.env.SKYNET_ENV_DISCOVERY || '') === '0') return json(200, { ok: false, reason: 'disabled' });
-  if (!personalizationStore.read().enabled) return json(200, { ok: false, reason: 'personalization-paused' });
-  if (discoveringNow) return json(200, { ok: false, reason: 'busy' });
-  discoveringNow = true;
-  try {
-    const out = await runDiscoveryCycle({ force: true });
-    json(200, out);
-  } catch (e) {
-    json(200, { ok: false, reason: 'cycle failed' });
-  } finally { discoveringNow = false; }
-}
-
-// ONE recommendation lifecycle API. Browser and server surfaces write the same bounded envelope, so "not now"
-// remains a deferral, "never" becomes a cross-surface decline, and replay metrics can measure compounding.
-/* GET /api/recommendations/eval — the offline scorecard (recommendation-eval.js), run over the REAL ledger.
-   The eval module had ZERO runtime consumers: the metrics that grade whether recommendations are actually
-   getting better (adoption, precision@3, counterfactual regret, calibration, contradiction rate) existed only
-   as a CLI over an exported file. This is the same pure evaluate() over the same durable rows — read-only,
-   deterministic for a given ledger state, no model spend. */
-function handleRecommendationsEval(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  try {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const surface = String(u.searchParams.get('surface') || '').slice(0, 40);
-    const rows = recommendationLedger.read();
-    json(200, { ok: true, evaluation: RecommendationEval.evaluate(rows, Object.assign({ now: Date.now() }, surface ? { surface } : {})) });
-  } catch (e) { json(200, { ok: false, error: (e && e.message) || 'recommendation eval failed' }); }
-}
 /* REPEAT SENSE (2026-10-01): the lead's side of "it noticed I keep asking for this". While a NEW interactive or
    channel request is prepared, if it is the same work the Commander already had completed on two+ earlier days,
    the run's context carries a standing-work notice so the agent can offer — once, in its own reply — to make it a
@@ -11014,92 +10825,6 @@ function workflowTakeoverCandidates(ignoreOffers) {
     state: ignoreOffers ? Object.assign({}, state, { decisions: state.decisions.filter(d => d.never) }) : state,
     enabled: personalizationStore.read().enabled, now: Date.now(), redact });
 }
-async function handleWorkflowTakeovers(req, res) {
-  const json = (code, body) => respondJson(res, code, body);
-  try {
-    if (req.method === 'GET') return json(200, { ok: true, candidates: workflowTakeoverCandidates(false) });
-    const body = JSON.parse(await readBody(req, 4096, res));
-    if (!body || !['shown', 'defer', 'never', 'review'].includes(body.action)) return json(400, { ok: false, error: 'invalid workflow decision' });
-    const c = workflowTakeoverCandidates(body.action !== 'shown').find(c => c.id === body.id);
-    if (!c) return json(409, { ok: false, error: 'This workflow is no longer available. Refresh before setting it up.' });
-    await workflowTakeoverStore.decide(c.id, body.action, Date.now(), c.core);
-    return json(200, { ok: true, candidate: body.action === 'review' ? c : undefined });
-  } catch (e) {
-    if (!res.headersSent) json(400, { ok: false, error: 'Could not read or save the workflow offer.' });
-  }
-}
-function handleRecommendationsGet(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  try {
-    // lapse un-answered rows whose surface declared an expiry (same read-time discipline as scoutSweep) —
-    // fire-and-forget: this read serves the pre-sweep state, the next one is clean.
-    try { recommendationLedger.sweep(Date.now()).catch(swallow('recledger.sweep')); } catch (_) {}
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const surface = String(u.searchParams.get('surface') || '').slice(0, 40);
-    const state = String(u.searchParams.get('state') || '').slice(0, 20);
-    const limit = Math.max(1, Math.min(250, Number(u.searchParams.get('limit')) || 100));
-    const learning = personalizationStore.read().enabled;
-    json(200, { entries: recommendationLedger.list({ surface: surface || undefined, state: state || undefined, limit }), metrics: recommendationLedger.summary({ surface: surface || undefined }), model: learning ? recommendationLedger.summary() : null, learningEnabled: learning });
-  } catch (_) { json(200, { entries: [], metrics: recommendationLedger.summary() }); }
-}
-async function handleRecommendationsPost(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  let body; try { body = JSON.parse(await readBody(req, 1 << 18, res)) || {}; } catch (_) { if (!res.headersSent) json(400, { error: 'bad json' }); return; }
-  try {
-    if (body.outcome && body.id) {
-      const entry = await recommendationLedger.outcome(body.id, body.outcome, Date.now());
-      return json(200, { ok: !!entry, entry });
-    }
-    if (body.state || body.verdict) {
-      const state = String(body.state || body.verdict || '');
-      const entry = body.id
-        ? await recommendationLedger.verdict(body.id, state, String(body.reason || ''), Date.now())
-        : await recommendationLedger.verdictTarget(String(body.surface || ''), String(body.target || ''), state, String(body.reason || ''), Date.now());
-      return json(200, { ok: !!entry, entry });
-    }
-    const entry = await recommendationLedger.record(body, Date.now());
-    return json(entry ? 200 : 400, entry ? { ok: true, entry } : { ok: false, reason: 'id and title required' });
-  } catch (e) { return json(200, { ok: false, error: (e && e.message) || 'recommendation ledger failed' }); }
-}
-
-// One truthful personalization control for BOTH halves of the app. The browser's local profile/worksignal are
-// cleared by the caller; this route owns every server-derived model that can otherwise keep learning or ranking.
-function personalizationInventory() {
-  let topics = 0, scoutDrafts = 0, recommendations = 0, studyDeclines = 0, nightTraits = 0;
-  try { topics = Object.keys((interestsState && interestsState.topics) || {}).length; } catch (_) {}
-  try { scoutDrafts = (scoutState.staged || []).length; } catch (_) {}
-  try { recommendations = recommendationLedger.read().entries.length; } catch (_) {}
-  try { for (const v of studyDeclinedByAgent.values()) studyDeclines += Array.isArray(v) ? v.length : 0; } catch (_) {}
-  try { nightTraits = Object.keys(nightshiftPreferenceWeights()).length; } catch (_) {}
-  return { topics, scoutDrafts, recommendations, studyDeclines, nightTraits };
-}
-async function handlePersonalization(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  if (req.method === 'GET') {
-    const s = personalizationStore.read();
-    return json(200, { ok: true, enabled: s.enabled, revision: s.revision, updatedAt: s.updatedAt, inventory: personalizationInventory(),
-      disclosure: 'Derived summaries stay local except when a configured model is asked to draft a recommendation; explicit dossier, goals, threads, and projects are separate Commander records.' });
-  }
-  if (req.method === 'POST') {
-    let body; try { body = JSON.parse(await readBody(req, 4096, res)) || {}; } catch (_) { if (!res.headersSent) json(400, { ok: false, error: 'bad json' }); return; }
-    if (typeof body.enabled !== 'boolean') return json(400, { ok: false, error: 'enabled must be boolean' });
-    const s = await personalizationStore.setEnabled(body.enabled, Date.now());
-    return json(200, { ok: true, enabled: s.enabled, revision: s.revision, inventory: personalizationInventory() });
-  }
-  if (req.method === 'DELETE') {
-    interestsState = Interests.fresh(Date.now()); persistInterests();
-    scoutState = Scout.fresh(Date.now()); persistScout();
-    nightshiftLearn = {}; try { saveResilient(NIGHTSHIFT_LEARN_FILE, { v: 1, learn: {} }); } catch (_) {}
-    studyDeclinedByAgent.clear(); persistStudyState();
-    await recommendationLedger.clear();
-    await workflowTakeoverStore.forget(Date.now());
-    const s = await personalizationStore.markForgotten(Date.now());
-    return json(200, { ok: true, enabled: s.enabled, revision: s.revision, inventory: personalizationInventory(),
-      preserved: ['commander dossier', 'explicit goals', 'open threads', 'projects', 'task history'] });
-  }
-  return json(405, { ok: false, error: 'method not allowed' });
-}
-
 /* The return-card verdict updates the shared recommendation ledger, the sole live preference authority, and writes
    a separate autonomy audit trail. A plain workshop-shift build (no archetype mapping) is a clean no-op. */
 function nightshiftDecideLearn(agentId, runId, useful) {
@@ -12685,327 +12410,6 @@ async function modelVerdictLoop(id, n, verdict, note) {
   } finally { loopReviews.delete(id); }
 }
 
-// GET /api/loops — the LOOPS window's poll. Every field is a durable record value or a pure derivation of
-// one (loopjob.summarize), including the BINDING that names why a quiet loop is quiet.
-function handleLoopsList(req, res) {
-  const json = loopJson(res);
-  json(200, loopStateSnapshot());
-}
-
-/* A LOOP'S CHECK IS A STORED HOST COMMAND (fix-sec2, review2 #4). checkCmd runs as the person, in the project folder,
-   after every iteration, with nobody watching: the same thing a hook is, and hooks are confirmed at the desk
-   (hook-allow). So is a check: creating a loop that carries one, changing it or the folder it runs in, and the
-   pre-flight that runs it once now (testcheck). The desk shows the whole command and the folder; the scope binds the
-   yes to exactly that pair. A desk-confirmed pre-flight hands back a one-use approval for the same pair, so the
-   window's START (pre-flight, then create) asks once, not twice. A check longer than the store keeps is refused
-   rather than cut, so what was shown is what runs. Removing a check never asks. */
-const LOOP_CHECK_MAX = 600;   // loopjob-store keeps at most this many characters of a check
-const LOOP_CHECK_WORDS_MAX = 900;     // folder + command; the rest of the desk's words stay under its 1200 cap
-const LOOP_CHECK_APPROVAL_MS = 10 * 60 * 1000;
-const loopCheckApprovals = new Map();   // approval id -> { scope, until }
-function loopCheckScope(workdir, cmd) { return String(workdir || '') + '\n' + String(cmd || ''); }
-function loopCheckAtDesk(req, res, workdir, cmd, details, approvalId) {
-  // the desk's words have a cap; a folder and command that would not fit whole are refused, never shown cut
-  if (Array.from(String(workdir || '')).length + Array.from(String(cmd || '')).length > LOOP_CHECK_WORDS_MAX) {
-    loopJson(res)(400, { error: 'that folder and check command are too long to show in full when StarNet asks you to confirm them' });
-    return false;
-  }
-  const scope = loopCheckScope(workdir, cmd);
-  const now = Date.now();
-  for (const [k, v] of loopCheckApprovals) if (v.until <= now) loopCheckApprovals.delete(k);
-  const held = approvalId ? loopCheckApprovals.get(String(approvalId)) : null;
-  if (held && held.scope === scope && held.until > now) { loopCheckApprovals.delete(String(approvalId)); return true; }
-  return deskGate(req, res, 'loop-check', scope, Object.assign({ workdir: String(workdir || ''), command: String(cmd || '') }, details || {}));
-}
-function loopCheckApproval(workdir, cmd) {
-  const id = 'lc_' + crypto.randomBytes(18).toString('base64url');
-  loopCheckApprovals.set(id, { scope: loopCheckScope(workdir, cmd), until: Date.now() + LOOP_CHECK_APPROVAL_MS });
-  while (loopCheckApprovals.size > 16) loopCheckApprovals.delete(loopCheckApprovals.keys().next().value);
-  return id;
-}
-
-// POST /api/loops — create a standing objective. body: { name, objective, agentId?, gate?, queueCap?,
-// maxIterations?, dryStopAfter?, workdir?, model?, provider?, perDayUsd?, perIterationUsd? }
-function handleLoopsCreate(req, res) {
-  const json = loopJson(res);
-  readBody(req, 1 << 16).then(raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const objective = String(body.objective || '').trim();
-    if (!objective) return json(400, { error: 'a loop needs an objective — what should it keep doing?' });
-    let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return json(e.code || 400, { error: e.message }); }
-    let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return json(e.code || 400, { error: e.message }); }
-    // A workdir must EXIST at create time. Accepting a path that is not there would let the loop claim a
-    // project it cannot touch, and the first iteration would fail for a reason the Commander never saw.
-    /* CANONICALIZE THE PATH. isBlessedRoot does an exact (case-insensitive on win32) string match against the
-       stored grant, and blessing stores a resolved OS-native path. A workdir posted with forward slashes on
-       Windows therefore matched NOTHING — and the failure was silent and total: the agent was never told where
-       the project was, and the check refused to run, surfacing only as a generic "check failed (exit 1)".
-       Caught by a real dogfood run; a user typing a path by hand would hit it every time. */
-    const workdir = body.workdir != null ? path.resolve(String(body.workdir)) : null;
-    if (workdir) { try { if (!fs.statSync(workdir).isDirectory()) return json(400, { error: 'not a folder: ' + workdir }); } catch (e) { return json(400, { error: 'that folder does not exist: ' + workdir }); } }
-    // A check needs somewhere to run. Accepting a checkCmd with no workdir would create a loop whose stated
-    // exit condition could never be evaluated — a promise the harness cannot keep.
-    if (body.checkCmd && !workdir) return json(400, { error: 'a check command needs a project folder — set workdir' });
-    if (body.checkCmd != null) body.checkCmd = String(body.checkCmd).trim();   // what is shown at the desk is what is kept
-    if (body.checkCmd != null && String(body.checkCmd).length > LOOP_CHECK_MAX) return json(400, { error: 'a check command is at most ' + LOOP_CHECK_MAX + ' characters' });
-    if (body.checkCmd != null && String(body.checkCmd).trim()
-      && !loopCheckAtDesk(req, res, workdir, String(body.checkCmd), { name: deskProofMod.cutPoints(String(body.name || objective), 60) }, body.checkApproval)) return;
-    const id = crypto.randomUUID();
-    try {
-      const candidate = loopjobStore.createLoop(loopJobs, {
-        id: id, name: body.name || objective.slice(0, 60), objective: objective,
-        agentId: agentId, model: body.model, provider: provider,
-        gate: body.gate, queueCap: body.queueCap, maxIterations: body.maxIterations,
-        dryStopAfter: body.dryStopAfter, workdir: workdir,
-        // S2 — the human-authored host-run check. This is the ONLY moment `checkCmd` is ever accepted from
-        // outside: it arrives on an interactive, token-guarded create, is frozen onto the record, and from
-        // then on nothing the model does can reach it.
-        checkCmd: body.checkCmd, checkTimeoutMs: body.checkTimeoutMs, checkPaths: body.checkPaths,
-        exitOn: body.exitOn, redStopAfter: body.redStopAfter,
-        perDayUsd: body.perDayUsd, perIterationUsd: body.perIterationUsd, meta: body.meta
-      }, { id: id, now: Date.now() });
-      commitLoops(candidate);
-    } catch (e) { return json(500, { error: 'could not save the loop: ' + ((e && e.message) || e) }); }
-    armLoops(true);
-    json(200, { ok: true, loop: loopjob.summarize(loopjobStore.getLoop(loopJobs, id), { now: Date.now() }) });
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
-// POST /api/loops/update — edit a loop. body: { id, patch }
-function handleLoopsUpdate(req, res) {
-  const json = loopJson(res);
-  readBody(req, 1 << 16).then(raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const id = String(body.id || '');
-    if (loopReviewBusy(id)) return json(409, { error: 'Review in progress; retry when it finishes' });
-    if (!loopjobStore.getLoop(loopJobs, id)) return json(404, { error: 'no such loop' });
-    const patch = Object.assign({}, body.patch || {});
-    if (Object.prototype.hasOwnProperty.call(patch, 'agentId')) {
-      try { patch.agentId = parseCronAgentIdOr400(patch.agentId); } catch (e) { return json(e.code || 400, { error: e.message }); }
-    }
-    if (Object.prototype.hasOwnProperty.call(patch, 'workdir') && patch.workdir) patch.workdir = path.resolve(String(patch.workdir));
-    // review2 #4: a new check, or the check moved to another folder, is confirmed at the desk; removing one never asks
-    {
-      const cur = loopjobStore.getLoop(loopJobs, id) || {};
-      const nextCmd = Object.prototype.hasOwnProperty.call(patch, 'checkCmd') ? (patch.checkCmd == null ? '' : String(patch.checkCmd)) : String(cur.checkCmd || '');
-      const nextDir = Object.prototype.hasOwnProperty.call(patch, 'workdir') ? (patch.workdir || '') : (cur.workdir || '');
-      if (nextCmd.length > LOOP_CHECK_MAX) return json(400, { error: 'a check command is at most ' + LOOP_CHECK_MAX + ' characters' });
-      if (nextCmd.trim() && (nextCmd !== String(cur.checkCmd || '') || nextDir !== String(cur.workdir || ''))
-        && !loopCheckAtDesk(req, res, nextDir, nextCmd, { name: deskProofMod.cutPoints(String(cur.name || ''), 60) }, body.checkApproval)) return;
-    }
-    try { commitLoops(loopjobStore.updateLoop(loopJobs, id, patch, { now: Date.now() })); }
-    catch (e) { return json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
-    armLoops(true);
-    json(200, { ok: true, loop: loopjob.summarize(loopjobStore.getLoop(loopJobs, id), { now: Date.now() }) });
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
-/* POST /api/loops/verdict — THE REVIEW GATE, and the loop's actual trigger. body: { id, n, verdict, note }
-
-   Rejection CASCADES to every un-approved candidate stacked above n (THE STACKING LAW — see the
-   loopjob-store header): iteration n+1 was built on a tree containing un-approved n, so it cannot survive n's
-   rejection. The response reports `cascaded` so the UI can confirm what the click actually cost; the UI is
-   expected to have WARNED with the same number (loopjob.stackedAbove) BEFORE the click. */
-function handleLoopsVerdict(req, res) {
-  const json = loopJson(res);
-  readBody(req, 1 << 16).then(async raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const id = String(body.id || '');
-    try { beginLoopReview(id); } catch (e) { return json(e.status || 409, { error: e.message }); }
-    try {
-    const loop = loopjobStore.getLoop(loopJobs, id);
-    if (!loop) return json(404, { error: 'no such loop' });
-    const n = parseInt(body.n, 10);
-    const verdict = body.verdict === 'approved' ? 'approved' : (body.verdict === 'rejected' ? 'rejected' : null);
-    if (!verdict) return json(400, { error: 'verdict must be "approved" or "rejected"' });
-    const target = (loop.iterations || []).find(it => it && it.n === n);
-    if (!target) return json(404, { error: 'no iteration #' + body.n + ' on this loop' });
-    if (target.outcome !== 'candidate') return json(409, { error: 'iteration #' + n + ' produced nothing to review (' + target.outcome + ')' });
-    if (target.verdict) return json(409, { error: 'iteration #' + n + ' was already ' + target.verdict });
-    { const below = loopOlderPending(loop, n); if (verdict === 'approved' && below) return json(409, { error: 'review #' + below + ' first — #' + n + ' was built on top of it, so it can only be kept once #' + below + ' is' }); }
-
-    const willCascade = verdict === 'rejected' ? loopjob.stackedAbove(loop, n).map(it => it.n) : [];
-
-    /* THE UNDO HAPPENS FIRST, AND A FAILED UNDO REFUSES THE VERDICT.
-
-       loopjob-store's contract is explicit: the host performs the git BEFORE calling recordVerdict, because
-       the store "never claims an apply it did not witness". Recording 'rejected' over code still sitting in
-       the Commander's working tree would be precisely that lie — the row says gone, the file says otherwise.
-       So a rejection that cannot be undone returns 409 with git's own reason and changes nothing; the
-       candidate stays reviewable and they can fix the blocker (usually a dirty tree) and click again.
-
-       An APPROVAL needs no git: the iteration was already committed onto the loop's branch when it was
-       harvested. Approve means "keep it", and it is kept. */
-    let undone = null;
-    if (verdict === 'rejected') {
-      try { undone = await loopUndoWork(loop, n); }
-      catch (e) { undone = { ok: false, error: 'the undo failed: ' + ((e && e.message) || e) }; }
-      if (!undone.ok) {
-        return json(409, {
-          error: undone.error || 'this iteration could not be undone, so it was not marked rejected',
-          undone: false, cascaded: willCascade
-        });
-      }
-    }
-
-    try {
-      commitLoops(loopjobStore.recordVerdict(loopJobs, id, n, verdict, { now: Date.now(), note: body.note }));
-    } catch (e) { return json(500, { error: 'could not save the verdict: ' + ((e && e.message) || e) }); }
-    try {
-      autonomyLedger.record({
-        source: 'loop', kind: verdict === 'approved' ? 'earn' : 'decline', jobId: id, agentId: loop.agentId,
-        reason: 'verdict-' + verdict, binding: 'commander',
-        detail: { iteration: n, cascaded: willCascade.length, noted: !!(body.note && String(body.note).trim()) }
-      });
-    } catch (_) {}
-    // a freed queue slot means the loop may fire again NOW — this is the verdict-as-trigger, made real.
-    armLoops(true);
-    json(200, {
-      ok: true, cascaded: willCascade,
-      // WHAT ACTUALLY HAPPENED TO THE CODE, not just to the row. `reverted` is the iteration numbers whose
-      // commits were undone and `undoCommit` is the commit that undid them, so the panel can state the real
-      // outcome instead of implying a tree change that may not have happened.
-      undone: undone ? undone.reverted : [],
-      undoCommit: undone ? undone.commit : null,
-      undoNote: undone ? undone.note : null,
-      branch: loop.branch || null,
-      loop: loopjob.summarize(loopjobStore.getLoop(loopJobs, id), { now: Date.now() })
-    });
-    } finally { loopReviews.delete(id); }
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
-// POST /api/loops/control — pause / resume / stop one loop, or lift the durable E-STOP for all of them.
-// body: { id?, action:'pause'|'resume'|'stop'|'unhalt' }
-function handleLoopsControl(req, res) {
-  const json = loopJson(res);
-  readBody(req, 1 << 16).then(raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const action = String(body.action || '');
-    if (action === 'unhalt') {
-      if (loopsHalted) {
-        // Keep the live halt in force unless its removal is durable; a successful-looking unhalt must not
-        // reverse itself after restart.
-        try { saveLoopsHalted(false); }
-        catch (e) { return json(500, { error: 'could not persist the loop unhalt: ' + ((e && e.message) || e) }); }
-        loopsHalted = false;
-      }
-      armLoops(true);
-      return json(200, { ok: true, halted: loopsHalted, armed: !!loopTimer });
-    }
-    const id = String(body.id || '');
-    if (loopReviewBusy(id)) return json(409, { error: 'Review in progress; retry when it finishes' });
-    if (!loopjobStore.getLoop(loopJobs, id)) return json(404, { error: 'no such loop' });
-    if (['pause', 'resume', 'stop'].indexOf(action) < 0) return json(400, { error: 'action must be pause, resume, stop or unhalt' });
-    const now = Date.now();
-    // Cancel through the driver's HOST-AUTHORITATIVE seam before changing the requested quiet state. A raw
-    // AbortController signal only asks the provider to stop; a provider/tool that ignores it used to remain
-    // durably RUNNING, and its late settlement could overwrite PAUSED/STOPPED back to IDLE/WAITING.
-    if (action !== 'resume') {
-      try { loopDriver.abortLease(id, action === 'stop' ? 'stopped by the Commander' : 'paused by the Commander'); } catch (_) {}
-    }
-    try {
-      let candidate;
-      if (action === 'pause') candidate = loopjobStore.pauseLoop(loopJobs, id, body.reason || 'paused by the Commander', { now: now });
-      else if (action === 'resume') candidate = loopjobStore.resumeLoop(loopJobs, id, { now: now });
-      else if (action === 'stop') candidate = loopjobStore.stopLoop(loopJobs, id, body.reason, { now: now });
-      else return json(400, { error: 'action must be pause, resume, stop or unhalt' });
-      commitLoops(candidate);
-    } catch (e) { return json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
-    armLoops(true);
-    json(200, { ok: true, loop: loopjob.summarize(loopjobStore.getLoop(loopJobs, id), { now: now }) });
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
-/* POST /api/loops/testcheck — run the Commander's check ONCE, now, and report what really happened.
-   body: { path, cmd } -> { ok, passed, summary, alreadyGreen }
-
-   WHY THIS EXISTS. The check command is the scariest field in the form and the only one with no feedback, so
-   people either guess or paste something that does not do what they think. Three failures it turns from
-   expensive into instant:
-     · a command that cannot run (typo, wrong folder, missing dep) — otherwise ~10 red passes before the
-       redStopAfter ceiling parks the loop;
-     · a command that ALREADY PASSES — otherwise the loop spends one pass, gets a trusted green and declares
-       "objective met" having done nothing. That is the app claiming a success that never happened, which
-       matters more than the wasted dollar;
-     · a command that always passes regardless (`echo ok`) — the same false victory, now visible up front.
-
-   Same trust boundary as the loop's own check: a blessed root only, human-typed command, host-executed. */
-function handleLoopsTestCheck(req, res) {
-  const json = loopJson(res);
-  readBody(req, 4096).then(async raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const root = body.path != null ? path.resolve(String(body.path)) : '';
-    const cmd = String(body.cmd || '').trim();
-    if (!root || !cmd) return json(400, { error: 'a folder and a command are both required' });
-    try { if (!fs.statSync(root).isDirectory()) return json(400, { error: 'not a folder: ' + root }); }
-    catch (e) { return json(400, { error: 'that folder does not exist: ' + root }); }
-    // the host only ever executes at a root the Commander has approved — the same law the loop check obeys.
-    if (!isBlessedRoot(root)) return json(403, { error: 'that folder is not approved yet — pick it again to approve it' });
-    // review2 #4: this runs the command now, as you; the page key alone used to be enough. The desk's yes for it also
-    // covers creating the loop with the same check in the same folder (checkApproval, once, for ten minutes).
-    if (cmd.length > LOOP_CHECK_MAX) return json(400, { error: 'a check command is at most ' + LOOP_CHECK_MAX + ' characters' });
-    if (!loopCheckAtDesk(req, res, root, cmd, { now: true })) return;
-    const checkApproval = loopCheckApproval(root, cmd);
-    try {
-      const r = await shellRunCommand({
-        spawn: childSpawn, cmd: cmd, cwd: root, timeoutMs: 120000, maxBytes: LOOP_CHECK_MAX_BYTES,
-        clock: { now: () => Date.now() }, isWin: process.platform === 'win32'
-      });
-      // loopjob-check wraps verify.interpret and is already required here; we only read passed/summary, so the
-      // trust fields (which need a git changed-file list) are irrelevant to a pre-flight.
-      const v = loopcheck.verdict({ result: r });
-      /* THREE OUTCOMES, NOT TWO. A non-zero exit from genuinely failing tests and a non-zero exit from a
-         command that could not run are the same number but opposite meanings — the first is a good target,
-         the second is a typo. Reporting both as "it fails, great" sends someone off to start a loop against
-         a command that will never work. Detected from the shell's own vocabulary, and only ever used to
-         soften the wording: we never claim it IS broken, only that it looks like it. */
-      const out = String(r.out || '');
-      const couldNotRun = r.exitCode === 127 ||
-        /command not found|is not recognized|no such file or directory|Missing script|ENOENT/i.test(out);
-      json(200, {
-        ok: true, passed: v.passed, summary: v.summary,
-        exitCode: r.exitCode, timedOut: !!r.timedOut,
-        couldNotRun: !v.passed && couldNotRun,
-        // the loop would finish instantly on an already-green check — the most important case to surface.
-        alreadyGreen: v.passed,
-        checkApproval
-      });
-    } catch (e) { json(200, { ok: false, error: 'could not run it — ' + ((e && e.message) || e), checkApproval }); }
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
-// POST /api/loops/detect — what check command suits this folder? body: { path } -> { cmd, why, files }
-// Read-only and path-guarded: it only ever reports on a folder that exists; it never blesses or runs anything.
-function handleLoopsDetect(req, res) {
-  const json = loopJson(res);
-  readBody(req, 4096).then(raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const root = body.path != null ? path.resolve(String(body.path)) : '';
-    if (!root) return json(400, { error: 'a folder is required' });
-    try { if (!fs.statSync(root).isDirectory()) return json(400, { error: 'not a folder: ' + root }); }
-    catch (e) { return json(400, { error: 'that folder does not exist: ' + root }); }
-    const d = detectCheckCommand(root);
-    json(200, { ok: true, root: root, cmd: d.cmd, why: d.why, files: loopProjectFiles(root, 12).length });
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
-// POST /api/loops/remove — delete a loop and its ledger. body: { id }
-function handleLoopsRemove(req, res) {
-  const json = loopJson(res);
-  readBody(req, 4096).then(raw => {
-    let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    const id = String(body.id || '');
-    if (loopReviewBusy(id)) return json(409, { error: 'Review in progress; retry when it finishes' });
-    if (!loopjobStore.getLoop(loopJobs, id)) return json(404, { error: 'no such loop' });
-    try { loopDriver.abortLease(id, 'removed by the Commander'); } catch (_) {}
-    try { commitLoops(loopjobStore.removeLoop(loopJobs, id)); }
-    catch (e) { return json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
-    if (!anyLiveLoop()) disarmLoops();
-    json(200, { ok: true });
-  }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
-}
-
 /* ---- QUEST V3: the standing QUEST REFRESH engine (questrefresh.js owns the pure half; this is the ambient
    half — the durable file, the tick timer, the ONE aux model call, the mints through questStore). Two
    triggers, both through the same gate: the 24h cadence (a slate never goes stale) and the caught-up fast
@@ -13164,7 +12568,7 @@ function reconcileCompletedJourneyQuests() {
   task.finally(() => { if (journeyQuestReconcile === task) journeyQuestReconcile = null; }).catch(() => {});
   return task;
 }
-setImmediate(() => reconcileCompletedJourneyQuests().then(() => advanceGoalFromQuests()).catch(e => console.warn('[journey] boot reconciliation failed:', (e && e.message) || e)));
+if (SIDECAR_AUTO_BOOT) setImmediate(() => reconcileCompletedJourneyQuests().then(() => advanceGoalFromQuests()).catch(e => console.warn('[journey] boot reconciliation failed:', (e && e.message) || e)));
 
 let questRefreshingNow = false;   // one cycle in flight, ever (the scout's in-flight-guard discipline)
 let questRefreshCeilingNoted = false;   // this stretch at the token ceiling already has its ledger line
@@ -15007,112 +14411,124 @@ function remoteSnapshot() {
     station, devices: remoteDevices.list(), connected: remoteSessions.list().map(s => ({ deviceId: s.deviceId, since: s.createdAt, lastAt: s.lastAt, live: !!s.sink })),
     approvals: remoteApprovals.size() };
 }
-// GET /api/remote — the desk's DEVICES panel: is Remote on, where does it listen, who is paired, who is connected
-function handleRemoteStatus(req, res) { respondJson(res, 200, remoteSnapshot()); }
-// GET /api/remote/recent — runs a phone started, newest first ({runId, agentId, streamId, title, startedAt, endedAt,
-// live}). The desk reads it to show a phone conversation as one of its own sessions (app/remotesessions.js).
-function handleRemoteRecent(req, res) { respondJson(res, 200, { ok: true, runs: remoteHost.recentRuns() }); }
-// GET /api/remote/view — does a phone want the station picture right now, and when was the last one drawn?
-// The desk page polls this (app/remoteview.js) and draws only while the answer is yes.
-function handleRemoteViewWant(req, res) {
-  const m = remoteView.meta();
-  respondJson(res, 200, { ok: true, enabled: remoteDevices.enabled(), want: remoteDevices.enabled() && remoteView.wanted(), at: m ? m.at : null });
-}
-// POST /api/remote/view { mime, w, h, bodies, data } — the desk page hands over a still it drew of the station
-async function handleRemoteViewPut(req, res) {
-  if (!remoteDevices.enabled()) return respondJson(res, 409, { ok: false, error: 'Remote is off' });
-  let b;
-  try { b = JSON.parse((await readBodyBuffer(req, 3 * 1024 * 1024, res)).toString('utf8') || '{}'); }
-  catch (_) { if (!res.headersSent) respondJson(res, 400, { ok: false, error: 'bad request' }); return; }
-  if (b && b.same === true) { const ok = remoteView.touch(); return respondJson(res, ok ? 200 : 409, { ok }); }   // unchanged room: just say it is current
-  const r = remoteView.put(b);
-  respondJson(res, r.ok ? 200 : 400, r);
-}
-// POST /api/remote/view/crew { bodies } — where the crew are right now, from the desk page's crew stream. Passed straight
-// to looking phones as a view.crew event (a few hundred bytes); nothing is sent while no phone is looking.
-async function handleRemoteViewCrew(req, res) {
-  if (!remoteDevices.enabled()) return respondJson(res, 409, { ok: false, error: 'Remote is off' });
-  let b; try { b = JSON.parse((await readBody(req, 256 * 1024, res)) || '{}') || {}; } catch (_) { if (!res.headersSent) respondJson(res, 400, { ok: false, error: 'bad request' }); return; }
-  const r = remoteView.putCrew(b.bodies, b.paused === true);
-  const lookers = remoteView.lookers();
-  if (r.ok && lookers.length) { try { remoteSessions.broadcast({ type: 'view.crew', at: r.at, paused: r.paused, bodies: r.bodies }, lookers); } catch (e) { failNote('remote.index.crewBroadcast', e); } }
-  respondJson(res, r.ok ? 200 : 409, { ok: r.ok, error: r.error });
-}
-// POST /api/remote/enable { on } — the switch. Persisted; the LAN door opens or closes with it.
-async function handleRemoteEnable(req, res) {
-  let b; try { b = JSON.parse(await readBody(req, 1024)) || {}; } catch (_) { return respondJson(res, 400, { ok: false, error: 'bad request' }); }
-  const on = b.on === true;
-  // switching Remote ON opens a way in from outside this computer: the desk confirms it (GHSA-2hpj #1); OFF never asks
-  if (on && !remoteDevices.enabled() && !deskGate(req, res, 'remote-enable', '', { relay: REMOTE_RELAY_URL || (REMOTE_LAN_ON ? 'the local network' : '') })) return;
-  const saved = remoteDevices.setEnabled(on);
-  if (!saved.ok) return respondJson(res, 500, { ok: false, error: 'could not save the Remote switch (' + saved.error + ')' });
-  try {
-    if (on) await remoteStartDoors();
-    else await remoteStopDoors();
-  } catch (e) { return respondJson(res, 500, Object.assign(remoteSnapshot(), { ok: false, error: 'Remote is on but the network door could not open: ' + ((e && e.message) || e) })); }
-  respondJson(res, 200, remoteSnapshot());
-}
-// POST /api/remote/pair { name? } — a one-time code for ONE phone, valid 10 minutes
-async function handleRemotePair(req, res) {
-  let b; try { b = JSON.parse(await readBody(req, 1024)) || {}; } catch (_) { b = {}; }
-  if (!remoteDevices.enabled()) return respondJson(res, 409, { ok: false, error: 'switch Remote on first' });
-  if (!remoteRelay && !remoteLan.info().listening) return respondJson(res, 409, { ok: false, error: 'this build has no relay set up yet, so a phone has no way to reach this station' });
-  if (!deskGate(req, res, 'remote-pair', '', {})) return;   // a pairing code is a way in: the desk confirms it (GHSA-2hpj #1)
-  let p; try { p = remoteDevices.startPairing({ name: b.name }); } catch (e) { return respondJson(res, 500, { ok: false, error: (e && e.message) || String(e) }); }
-  const urls = remoteLanUrls();
-  // what the phone needs, in one blob; carried in a URL FRAGMENT so it never reaches a server log. The relay URL
-  // rides along only when it isn't the page's own origin (a self-hosted or test relay).
-  // `c` is the pairing's 128-bit SECRET, the proof's key (GHSA-2hpj #7). It used to be the 8-character code; every phone
-  // app proves with whatever `c` holds, so an older app pairs with the secret too. The code is answered below as a lookup.
-  const blob = remoteCrypto.b64u(Buffer.from(JSON.stringify(Object.assign({ v: remoteCrypto.VERSION, i: p.stationId, s: p.stationPub, p: p.pairingId, c: p.secret },
-    remoteRelay ? { r: REMOTE_RELAY_URL } : { u: urls }))));
-  const pairUrl = remoteRelay ? REMOTE_RELAY_URL + '/#pair=' + blob : (urls.length ? urls[0] + '/remote/app/#pair=' + blob : null);
-  respondJson(res, 200, { ok: true, pairingId: p.pairingId, code: p.code, secret: p.secret, stationId: p.stationId, stationPub: p.stationPub, fingerprint: p.fingerprint,
-    expiresAt: p.expiresAt, urls, relay: remoteRelay ? REMOTE_RELAY_URL : null, pairBlob: blob, pairUrl });
-}
-// POST /api/remote/device { deviceId, askFirst } — this phone asks before every gated step (true) or works with the desk's permissions
-async function handleRemoteDevice(req, res) {
-  let b; try { b = JSON.parse(await readBody(req, 1024)) || {}; } catch (_) { return respondJson(res, 400, { ok: false, error: 'bad request' }); }
-  // letting a phone work with the desk's own permissions (askFirst off) is a lasting grant: the desk confirms it (GHSA-2hpj #1)
-  const devRow = remoteDevices.list().find(d => d.id === String(b.deviceId || ''));
-  if (devRow && b.askFirst !== true && devRow.askFirst === true && !deskGate(req, res, 'device-desk-permissions', devRow.id, { name: devRow.name, fingerprint: devRow.fingerprint })) return;
-  const r = remoteDevices.setAskFirst(String(b.deviceId || ''), b.askFirst === true);
-  if (!r.ok) return respondJson(res, r.error === 'no such device' ? 404 : 500, { ok: false, error: r.error });
-  respondJson(res, 200, remoteSnapshot());
-}
-// POST /api/remote/activate { deviceId } — the desk approves a newly paired phone (GHSA-2hpj #7). Until then the phone
-// has no session. The desk confirmation shows its name and fingerprint; the phone starts out asking first.
-async function handleRemoteActivate(req, res) {
-  let b; try { b = JSON.parse(await readBody(req, 1024)) || {}; } catch (_) { return respondJson(res, 400, { ok: false, error: 'bad request' }); }
-  const devRow = remoteDevices.list().find(d => d.id === String(b.deviceId || ''));
-  if (!devRow) return respondJson(res, 404, { ok: false, error: 'no such device' });
-  if (devRow.pending === true && !deskGate(req, res, 'device-activate', devRow.id, { name: devRow.name, fingerprint: devRow.fingerprint })) return;
-  const r = remoteDevices.activate(devRow.id);
-  if (!r.ok) return respondJson(res, r.error === 'no such device' ? 404 : 500, { ok: false, error: r.error });
-  respondJson(res, 200, remoteSnapshot());
-}
-// POST /api/remote/revoke { deviceId } — forget a phone; its live sessions end at once
-async function handleRemoteRevoke(req, res) {
-  let b; try { b = JSON.parse(await readBody(req, 1024)) || {}; } catch (_) { return respondJson(res, 400, { ok: false, error: 'bad request' }); }
-  const id = String(b.deviceId || '');
-  const r = remoteDevices.revoke(id);
-  remoteSessions.endDevice(id);
-  if (remoteRelay) remoteRelay.kickDevice(id);
-  if (r.ok) remoteHost.stopDevice(id);   // the runs that phone started stop with it (a lost phone's task never keeps going)
-  if (r.ok) remoteVoice.forget(id);      // and nothing it said or was about to hear stays behind
-  if (r.ok) { const f = remotePush.forget(id); if (!f.ok) failNote('remote.index.pushForget', new Error(f.error)); }   // a removed phone gets no more notifications
-  if (!r.ok) return respondJson(res, r.error === 'no such device' ? 404 : 500, { ok: false, error: r.error });
-  respondJson(res, 200, remoteSnapshot());
-}
+const { makeUpdateRecoveryRoutes } = require('./routes/update-recovery.js');
+const { makeUserPropsRoutes } = require('./routes/userprops.js');
+const { makeSkillsMarketRoutes } = require('./routes/skills-market.js');
+const { makeScoutDiscoveryRoutes } = require('./routes/scout-discovery.js');
+const { makeWidgetsAppsRoutes } = require('./routes/widgets-apps.js');
+const { makeConnectorsSpotifyRoutes } = require('./routes/connectors-spotify.js');
+const { makeWorkshopDeliverablesRoutes } = require('./routes/workshop-deliverables.js');
+const { makeLoopsRoutes } = require('./routes/loops.js');
+const { makeRemoteRoutes } = require('./routes/remote.js');
+const { makeHooksPluginsRoutes } = require('./routes/hooks-plugins.js');
+const { makeQuestsRoutes } = require('./routes/quests.js');
+
+const updateRecoveryRoutes = makeUpdateRecoveryRoutes({
+  fs, path, os, platform: process.platform, execPath: process.execPath, sidecarDir: __dirname,
+  workspaces: WORKSPACES, readBody, updatePreparation, backupFile, stationRecovery
+});
+const userPropsRoutes = makeUserPropsRoutes({
+  fs, userProps, readBody, readJsonBody, respondJson, failNote
+});
+const skillsMarketRoutes = makeSkillsMarketRoutes({
+  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
+  readBody, readJsonBody, respondJson, readRouteFailure, refuseBadAgentId, failNote, chanEmit,
+  skillsCatalog, skillLibrary, SKILL_LIBRARY, skillPrefs, skillMarket, communityMaps, skillStore, skillGate,
+  makeSkillGate, skillGuard, FileBytes, PromptScrub, skillExchange, skillRegistry, skillMetrics,
+  getSkillRegistrySources: () => skillRegistrySources, saveSkillRegistrySources, goldensFor, getGoldensByKey: () => goldensByKey,
+  evaluationSuiteMetadata, getSkillApprovals: () => skillApprovals, persistSkillApprovals,
+  supersedeSkillApproval, dropRestampedSkillApprovals, skillEvaluationIo,
+  getSkillEvaluationData: () => skillEvaluationData, sampleRunConfigFor, SkillEvaluation,
+  evaluationRunnerIdentity, isBlessedRoot, verifySkillPromotion, skillEvaluationsNow, normalizeProvider,
+  billing, getEffectiveCaps: () => effectiveCaps, MANAGED_PER_RUN_DEFAULT, budgetCaps, evaluationSuitesFor,
+  SkillEvaluationRunner, getStationOneShots: () => stationOneShots, makeEvaluationAccounting, ledger, budget,
+  providerForRunConfig, resolveReasoningEffort, makeCostEngine, governor, evaluationServiceFor
+});
+const scoutDiscoveryRoutes = makeScoutDiscoveryRoutes({
+  now: () => Date.now(), readBody, respondJson, failNote, swallow,
+  Scout, Interests, commanderPosture, personalizationStore, recommendationLedger,
+  scoutSweep, getScoutState: () => scoutState, setScoutState: v => { scoutState = v; }, persistScout,
+  getInterestsState: () => interestsState, setInterestsState: v => { interestsState = v; }, persistInterests,
+  Discovery, DiscoveryDocuments, documentDiscovery, isDocumentSourceAuthorized, isBlessedRoot,
+  blessedRoots, activeDocumentSource, getDocumentSourceRevision: () => documentSourceRevision,
+  bumpDocumentSourceRevision: () => { documentSourceRevision++; },
+  getDiscoveryState: () => discoveryState, setDiscoveryState: v => { discoveryState = v; },
+  pruneDocumentFindings, persistDiscovery, writeDiscovery,
+  getDiscoveringNow: () => discoveringNow, setDiscoveringNow: v => { discoveringNow = v; },
+  runDiscoveryCycle, envDiscoveryFlag: () => String(process.env.SKYNET_ENV_DISCOVERY || ''),
+  RecommendationEval, workflowTakeoverCandidates, workflowTakeoverStore,
+  studyDeclinedByAgent, persistStudyState, nightshiftPreferenceWeights,
+  resetNightshiftLearn: () => { nightshiftLearn = {}; try { saveResilient(NIGHTSHIFT_LEARN_FILE, { v: 1, learn: {} }); } catch (e) { failNote('personalization.nightshift.reset', e); } }
+});
+const widgetsAppsRoutes = makeWidgetsAppsRoutes({
+  crypto, readBody, redact, connectors, liveServiceKeys, widgetTools, widgetsDeleting,
+  getCronJobs: () => cronJobs, cronDriver, withCronWrite, apps,
+  isRoutinesOn: () => !!cronArmed && !cronHalted, makePluginStore, appDataStore
+});
+const connectorsSpotifyRoutes = makeConnectorsSpotifyRoutes({
+  now: () => Date.now(), crypto, readBody, readJsonBody, failNote, swallow, ENV,
+  startFreshConnectorStorage, connectorStorageSnapshot, connectedConnectorSnapshot,
+  getBrowserProfileHolder: () => browserProfileHolder, browserProfileWaiters,
+  connectorCatalog, getConnectorConfigs: () => connectorConfigs, getConnectorOauth: () => connectorOauth,
+  connectorStateMod, annotateConnectorAvailability, googleConnectorDeferred, googleDeferredMessage,
+  googleClientConfig, persistConnectorState, persistConnectorRemoval, adoptConnectorState,
+  configureConnectorCfg, connectors, sameEndpoint, agentRoster, executionEnvironment, configExport,
+  gmailImapTransport, connectorOauthAttempts, connectorOauthPending, githubDeviceFlow,
+  resolveConnectorOauthTarget, getConnectorStorageError: () => connectorStorageError, connectorVault,
+  CONNECTOR_OAUTH_FLOW_MS, CONNECTOR_OAUTH_LEG_MS,
+  getConnectorResetGeneration: () => connectorResetGeneration, connectorOauthClient,
+  CONNECTOR_OAUTH_REDIRECT, mcpOauth, connectorOauthFetch, connectorOauthPublicUrl,
+  forgetOauthClient, signedInConfig, spotifyStore, spotifyPending, spotifyPkce, SPOTIFY_REDIRECT
+});
+const workshopDeliverablesRoutes = makeWorkshopDeliverablesRoutes({
+  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
+  fs, fsp, path, os, readBody, refuseBadAgentId, failNote, chanEmit, redact, sendJson: perfHttp.sendJson,
+  workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
+  deliverableStore, deliverableRows, lifecycleRow,
+  getDeliverablePreviewMax: () => DELIVERABLE_PREVIEW_MAX,
+  getDeliverableImageMax: () => DELIVERABLE_IMAGE_MAX,
+  isBlessedRoot, blessedRoots, findWorkshopRoutine, schedulerState, SchedulerState,
+  getWorkshopShiftSchedule: () => WORKSHOP_SHIFT_SCHEDULE, validateWorkshopManifest, workshopBecause,
+  workshopBuiltAtOf, fsJail, runGit, nightpatch, nightshiftDecideLearn,
+  pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter, wrapEmitDiag, makeEmitter,
+  runWorkshopShift, runImplementBuild
+});
+const loopsRoutes = makeLoopsRoutes({
+  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
+  crypto, fs, path, platform: process.platform, readBody, failNote, deskGate,
+  loopJson, loopStateSnapshot, parseCronAgentIdOr400, parseCronProviderOr400,
+  loopjobStore, loopjob, getLoopJobs: () => loopJobs, commitLoops, armLoops, disarmLoops, anyLiveLoop,
+  loopReviewBusy, beginLoopReview, loopReviews, loopOlderPending, loopUndoWork, autonomyLedger,
+  getLoopsHalted: () => loopsHalted, setLoopsHalted: v => { loopsHalted = v; }, saveLoopsHalted,
+  getLoopTimer: () => loopTimer, loopDriver, isBlessedRoot, shellRunCommand, childSpawn,
+  LOOP_CHECK_MAX_BYTES, loopcheck, detectCheckCommand, loopProjectFiles
+});
+const remoteRoutes = makeRemoteRoutes({
+  readBody, readBodyBuffer, respondJson, failNote, deskGate,
+  remoteSnapshot, remoteHost, remoteView, remoteDevices, remoteSessions,
+  getRemoteRelay: () => remoteRelay, remoteLan, remoteLanUrls, REMOTE_RELAY_URL, REMOTE_LAN_ON,
+  remoteStartDoors, remoteStopDoors, remoteCrypto, remoteVoice, remotePush
+});
+const hooksPluginsRoutes = makeHooksPluginsRoutes({
+  readBody, failNote, deskGate, hookSpine, shellHooks,
+  getHooksInstalled: () => hooksInstalled, HOOKS_FILE,
+  pluginLoader, getPluginsLoaded: () => pluginsLoaded, PLUGINS_DIR, pluginRuntime, pluginStore,
+  reloadExtensions
+});
+const questsRoutes = makeQuestsRoutes({
+  now: () => Date.now(), readBody, failNote, swallow,
+  questStore, completeQuestRecommendationIds, questRefreshTick, QUEST_DISMISS_REASONS,
+  recommendationLedger, advanceGoalFromQuests,
+  envQuestRefreshFlag: () => String(process.env.SKYNET_QUEST_REFRESH || ''),
+  getQuestRefreshingNow: () => questRefreshingNow, setQuestRefreshingNow: v => { questRefreshingNow = v; },
+  QuestRefresh, getQuestRefreshState: () => questRefreshState, setQuestRefreshState: v => { questRefreshState = v; },
+  persistQuestRefresh, questContextKey, runQuestRefreshCycle, questRefreshOpenCount, mintQuestRecommendations
+});
 
 const ROUTES = [
   { m: 'GET', qsplit: '/api/groups', h: handleGroups },
   { m: 'POST', exact: '/api/groups', h: handleGroups },
-  { m: 'POST', exact: '/api/update/prepare', h: handleUpdatePrepare },
-  { m: 'POST', exact: '/api/update/cancel', h: handleUpdateCancel },
-  { m: 'GET', exact: '/api/update/status', h: handleUpdateStatus },
-  { m: 'POST', exact: '/api/recovery/backup', h: handleRecoveryBackup },   // #119 SETTINGS > APP & BACKUP: the whole station as one verified bundle
-  { m: 'GET', exact: '/api/recovery/info', h: handleRecoveryInfo },
+  ...updateRecoveryRoutes.routes,    // station update prepare + whole-station recovery bundle (sidecar/routes/update-recovery.js)
   ...lineageRoutes.routes,           // the gate's lineage reads and lifecycle requests (sidecar/lineage-routes.js)
   { m: 'POST', exact: '/api/session', h: handleApiSession },
   // qsplit, not exact: these carry ?provider= so the page can ask about the provider it is actually on.
@@ -15198,22 +14614,7 @@ const ROUTES = [
   { m: 'GET', prefix: '/api/nightshift/drafts', h: handleNightshiftDrafts },   // NS-4: night-shift drafts for the morning report
   { m: 'GET', exact: '/api/away/briefing', h: handleAwayBriefingPreview },     // read-only: what the next briefing would say + the last one delivered
   { m: 'POST', exact: '/api/away/briefing/deliver', h: handleAwayBriefingDeliver },   // compose + write ONE briefing turn into the 'briefing' session
-  // SCOUT: learned interests + server-drafted bay options (prospects/recipes) + the honest attempt ledger
-  { m: 'GET', exact: '/api/scout', h: handleScoutGet },
-  { m: 'POST', exact: '/api/scout/context', h: handleScoutContext },
-  { m: 'POST', exact: '/api/scout/decide', h: handleScoutDecide },
-  { m: 'POST', exact: '/api/scout/telemetry', h: handleScoutTelemetry },
-  // ENVIRONMENT DISCOVERY: findings from the Commander's own blessed roots (verbatim citations, no model spend)
-  { m: 'GET', exact: '/api/discovery', h: handleDiscoveryGet },
-  { m: 'GET', exact: '/api/discovery/sources', h: handleDiscoverySourcesGet },
-  { m: 'POST', exact: '/api/discovery/sources', h: handleDiscoverySourcesPost },
-  { m: 'POST', exact: '/api/discovery/decide', h: handleDiscoveryDecide },
-  { m: 'POST', exact: '/api/discovery/scan', h: handleDiscoveryScan },
-  { m: 'GET', qsplit: '/api/recommendations/eval', h: handleRecommendationsEval },
-  { m: ['GET', 'POST'], qsplit: '/api/workflow-takeovers', h: handleWorkflowTakeovers },
-  { m: 'GET', qsplit: '/api/recommendations', h: handleRecommendationsGet },
-  { m: 'POST', exact: '/api/recommendations', h: handleRecommendationsPost },
-  { m: ['GET', 'POST', 'DELETE'], exact: '/api/personalization', h: handlePersonalization },
+  ...scoutDiscoveryRoutes.routes,    // scout, discovery, recommendations, workflow takeovers, personalization (sidecar/routes/scout-discovery.js)
   { m: 'POST', exact: '/api/summon/ack', h: handleSummonAck },
   { m: 'POST', exact: '/api/key', h: handleSetKey },
   { m: 'POST', exact: '/api/desk/approve', h: handleDeskApprove },   // the desktop shell's native confirmation (deskGate)
@@ -15289,25 +14690,8 @@ const ROUTES = [
   { m: 'POST', exact: '/api/credits/link/start', h: handleCreditsLinkStart },   // begin a pairing: returns a STAR-XXXX code + verifyUrl
   { m: 'POST', exact: '/api/credits/link/poll', h: handleCreditsLinkPoll },     // poll once; on confirm persists the token + configures credits live
   { m: 'POST', exact: '/api/credits/unlink', h: handleCreditsUnlink },          // forget the linked device, revert credits to inert
-  { m: 'GET', qsplit: '/api/userprops', h: handleUserPropsList },               // player-made props: {props, jobs}
-  { m: 'GET', qsplit: '/api/userprops/image', h: handleUserPropImage },         // ?id=user_… → the prop PNG (token header; the page makes a blob URL)
-  { m: 'POST', exact: '/api/userprops/generate', h: handleUserPropGenerate },   // {noun} → cloud job on StarNet credits (200-always)
-  { m: 'GET', qsplit: '/api/userprops/job', h: handleUserPropJob },             // ?id=pj_… → job state
-  { m: 'POST', exact: '/api/userprops/preview', h: handleUserPropPreviewStart },   // {noun} → a few-cent sizing + sketch preview (200-always)
-  { m: 'GET', qsplit: '/api/userprops/preview', h: handleUserPropPreview },          // ?id=pj_… → preview state + the sketch as a data URL
-  { m: 'POST', exact: '/api/userprops/scale', h: handleUserPropScale },         // {id, scale} → the player's size for a made prop (0.5..3, free: no regeneration)
-  { m: 'POST', exact: '/api/userprops/delete', h: handleUserPropDelete },       // {id} → delete a made prop (files + index; id tombstoned so saves drop it)
-  { m: 'POST', exact: '/api/userprops/side', h: handleUserPropSide },           // {id} → turn a made prop into its left-facing side view (credits, 200-always)
-  { m: 'GET', exact: '/api/remote/recent', h: handleRemoteRecent },   // phone-started runs, for the desk to adopt as sessions
-  { m: 'GET', exact: '/api/remote/view', h: handleRemoteViewWant },   // is a phone looking at the station picture?
-  { m: 'POST', exact: '/api/remote/view', h: handleRemoteViewPut },
-  { m: 'POST', exact: '/api/remote/view/crew', h: handleRemoteViewCrew },   // where the crew are, for looking phones   // the desk page's still of the station, for phones
-  { m: 'GET', exact: '/api/remote', h: handleRemoteStatus },          // STARNET REMOTE: on/off, where it listens, paired + connected phones
-  { m: 'POST', exact: '/api/remote/enable', h: handleRemoteEnable },  // the switch (persisted); opens/closes the LAN door
-  { m: 'POST', exact: '/api/remote/pair', h: handleRemotePair },      // one-time pairing code for ONE phone (10 min)
-  { m: 'POST', exact: '/api/remote/revoke', h: handleRemoteRevoke },
-  { m: 'POST', exact: '/api/remote/activate', h: handleRemoteActivate },   // approve a newly paired phone at the desk (GHSA-2hpj #7)
-  { m: 'POST', exact: '/api/remote/device', h: handleRemoteDevice },    // one phone: ALWAYS ASK, or the desk's own permissions  // forget a phone; its sessions end at once
+  ...userPropsRoutes.routes,         // player-made props (sidecar/routes/userprops.js)
+  ...remoteRoutes.routes,            // StarNet Remote devices, pairing, view mirror (sidecar/routes/remote.js)
   { m: 'POST', exact: '/api/budget/caps', h: handleBudgetCaps },
   { m: 'POST', exact: '/api/budget/resume', h: handleBudgetResume },
   { m: 'POST', exact: '/api/budget/settle', h: handleBudgetSettle },   // the Commander books an interrupted run's real charge (SPENDING LIMITS)
@@ -15376,18 +14760,10 @@ const ROUTES = [
   // /api/models/openrouter is served by this same prefix (id='openrouter'). handleProviderModels answers 200
   // with {models:[]} + error on any catalog failure, so it never throws into the central guard.
   { m: 'GET', qprefix: '/api/models/', h: handleProviderModels },
+  // GH #208: the same list with a key the page holds but has not saved yet ({ baseUrl, key } in the BODY: a key never rides a URL)
+  { m: 'POST', qprefix: '/api/models/', h: handleProviderModels },
   { m: 'POST', exact: '/api/auth/codex/logout', h: handleCodexLogout },
-  { m: 'GET', exact: '/api/connectors/catalog', h: handleConnectorCatalog },
-  { m: 'POST', exact: '/api/connectors/oauth/start', h: handleConnectorOauthStart },
-  { m: 'POST', exact: '/api/connectors/oauth/device/poll', h: handleConnectorDevicePoll },
-  { m: 'POST', exact: '/api/connectors/oauth/client', h: handleConnectorOauthClient },
-  { m: 'POST', exact: '/api/connectors/oauth/cancel', h: handleConnectorOauthCancel },
-  { m: 'POST', exact: '/api/connectors/storage/start-fresh', h: handleConnectorStorageStartFresh },
-  { m: 'GET', prefix: '/api/connectors/oauth/callback', h: handleConnectorOauthCallback },
-  { m: 'GET', exact: '/api/connectors', h: handleConnectorsList },
-  { m: 'POST', exact: '/api/connectors', h: handleConnectorUpsert },
-  { m: 'POST', exact: '/api/connectors/remove', h: handleConnectorRemove },
-  { m: 'POST', exact: '/api/connectors/refresh', h: handleConnectorRefresh },
+  ...connectorsSpotifyRoutes.connectorRoutes,  // MCP connectors CRUD + OAuth (sidecar/routes/connectors-spotify.js)
   { m: 'GET', exact: '/api/servicekeys', h: handleServiceKeysList },
   { m: 'POST', exact: '/api/servicekeys', h: handleServiceKeyUpsert },
   { m: 'POST', exact: '/api/servicekeys/toggle', h: handleServiceKeyToggle },
@@ -15399,50 +14775,9 @@ const ROUTES = [
   { m: 'POST', prefix: '/api/toolsets/', h: handleToolsetToggle },
   { m: 'GET', prefix: '/api/slash/catalog', h: serveSlashCatalog },
   { m: 'POST', exact: '/api/slash/dispatch', h: handleSlashDispatch },
-  { m: 'POST', exact: '/api/skills/toggle', h: handleSkillToggle },
-  { m: 'GET', qsplit: '/api/skill-market', h: serveSkillMarket },                // the Skill Market: catalog + this station's install state
-  { m: 'POST', exact: '/api/skill-market/install', h: handleSkillMarketInstall },
-  { m: 'POST', exact: '/api/skill-market/uninstall', h: handleSkillMarketUninstall },
-  { m: 'GET', qsplit: '/api/community-maps', h: serveCommunityMaps },             // the community maps gallery (signed index)
-  { m: 'GET', qsplit: '/api/community-maps/file', h: serveCommunityMapFile },     // one map's build or picture, sha256-pinned
-  { m: 'GET', exact: '/api/community-maps/mine', h: serveCommunityMapsMine },
-  { m: 'POST', exact: '/api/community-maps/share', h: handleCommunityMapShare },
-  { m: 'POST', exact: '/api/skill-market/share', h: handleSkillMarketShare },          // SHARE TO MARKET: one of an agent's skills, for review
-  { m: 'POST', exact: '/api/skill-exchange/inspect', h: handleSkillExchangeInspect },
-  { m: 'POST', exact: '/api/skill-exchange/registry', h: handleSkillExchangeRegistry },
-  { m: 'POST', exact: '/api/skill-exchange/discover', h: handleSkillExchangeDiscover },
-  { m: 'GET', exact: '/api/skill-exchange/registries', h: serveSkillExchangeRegistries },
-  { m: 'GET', exact: '/api/skill-exchange/metrics', h: serveSkillExchangeMetrics },
-  { m: 'POST', exact: '/api/skill-exchange/registries', h: handleSkillExchangeRegistries },
-  { m: 'POST', exact: '/api/skill-exchange/import', h: handleSkillExchangeImport },
-  { m: 'POST', exact: '/api/skill-exchange/install', h: handleSkillExchangeInstall },
-  { m: 'POST', exact: '/api/skill-exchange/check', h: handleSkillExchangeCheck },
-  { m: 'POST', exact: '/api/skill-exchange/export', h: handleSkillExchangeExport },
-  { m: 'POST', exact: '/api/skill-exchange/publish-handoff', h: handleSkillExchangePublishHandoff },
-  { m: 'POST', exact: '/api/skill-exchange/generations', h: handleSkillExchangeGenerations },
-  { m: 'POST', exact: '/api/skill-exchange/rollback', h: handleSkillExchangeRollback },
-  { m: 'POST', exact: '/api/agent-skills/manage', h: handleAgentSkillManage },
-  { m: 'GET', prefix: '/api/agent-skills/goldens', h: serveSkillGoldens },   // consistency loop: the great-rated references per skill (before the bare prefix route)
-  { m: 'POST', exact: '/api/agent-skills/allow', h: handleAgentSkillAllow },   // the Commander's review decision on a guard-withheld skill
-  { m: 'GET', qsplit: '/api/agent-skills/candidates', h: serveSkillCandidates },
-  { m: 'GET', qsplit: '/api/agent-skills/candidate', h: serveSkillCandidates },
-  { m: 'POST', exact: '/api/agent-skills/evaluate-candidate', h: handleSkillCandidateAction },
-  { m: 'POST', exact: '/api/agent-skills/approve-candidate', h: handleSkillCandidateAction },
-  { m: 'POST', exact: '/api/agent-skills/reject-candidate', h: handleSkillCandidateAction },
-  { m: 'POST', exact: '/api/agent-skills/evaluation-suite', h: handleSkillCandidateAction },
-  { m: 'POST', exact: '/api/agent-skills/share', h: handleSkillCandidateAction },
-  { m: 'GET', qsplit: '/api/learning-status', h: serveLearningStatus },
-  { m: 'GET', prefix: '/api/agent-skills', h: serveAgentSkills },
-  { m: 'GET', prefix: '/api/skills', h: serveSkills },
-  { m: 'POST', exact: '/api/spotify/auth/start', h: handleSpotifyStart },
-  { m: 'GET', prefix: '/api/spotify/callback', h: handleSpotifyCallback },
-  { m: 'GET', exact: '/api/spotify/status', h: handleSpotifyStatus },
-  { m: 'POST', exact: '/api/spotify/disconnect', h: handleSpotifyDisconnect },
-  { m: 'GET', exact: '/api/widgets', h: handleWidgetsList },   // WIDGET RAILS Phase 2: the agent-fed readouts the chrome rails poll
-  { m: 'GET', exact: '/api/widgets/sources', h: handleWidgetSources },
-  { m: 'POST', exact: '/api/widgets/configure', h: handleWidgetConfigure },
-  { m: 'POST', exact: '/api/widgets/remove', h: handleWidgetRemove },
-  { m: 'POST', exact: '/api/widgets/request', h: handleWidgetRequest },
+  ...skillsMarketRoutes.routes,      // skills catalog, Skill Market, community maps, exchange, candidates (sidecar/routes/skills-market.js)
+  ...connectorsSpotifyRoutes.spotifyRoutes,    // Spotify PKCE OAuth (sidecar/routes/connectors-spotify.js)
+  ...widgetsAppsRoutes.widgetRoutes,           // widget rail readouts/config (sidecar/routes/widgets-apps.js)
   { m: 'GET', exact: '/api/state/snapshot', h: handleStateSnapshot },   // reconnect reconciliation (frontend lane consumes it)
   { m: 'GET', exact: '/api/agents/affinity', h: handleAgentAffinity },   // idle-life: the PROVEN social graph the world biases its social beats with
   { m: 'GET', exact: '/api/lifecycle/armed', h: handleLifecycleArmed },   // Lane 4D: tray supervisor's close-decision truth
@@ -15456,46 +14791,13 @@ const ROUTES = [
   { m: 'POST', exact: '/api/cron/degraded/clear', h: handleCronDegradedClear },
   { m: 'POST', exact: '/api/cron/run', h: handleCronRun },
   { m: 'GET', qsplit: '/api/cron/history', h: handleCronHistory },
-  // ---- LOOPS (standing objectives): the review gate is /verdict, and it is also the loop's trigger ----
-  { m: 'GET', exact: '/api/loops', h: handleLoopsList },
-  { m: 'POST', exact: '/api/loops', h: handleLoopsCreate },
-  { m: 'POST', exact: '/api/loops/update', h: handleLoopsUpdate },
-  { m: 'POST', exact: '/api/loops/verdict', h: handleLoopsVerdict },
-  { m: 'POST', exact: '/api/loops/control', h: handleLoopsControl },
-  { m: 'POST', exact: '/api/loops/remove', h: handleLoopsRemove },
-  { m: 'POST', exact: '/api/loops/detect', h: handleLoopsDetect },
-  { m: 'POST', exact: '/api/loops/testcheck', h: handleLoopsTestCheck },
-  // ---- away workshop (W1/W2): grant toggle, backlog queue, pending deliverables, decide, force-fire a shift ----
-  { m: 'POST', exact: '/api/workshop/grant', h: handleWorkshopGrant },
-  { m: 'POST', exact: '/api/workshop/queue', h: handleWorkshopQueue },
-  { m: 'GET', qsplit: '/api/workshop/backlog', h: handleWorkshopBacklog },
-  { m: 'GET', qsplit: '/api/workshop/pending', h: handleWorkshopPending },
-  { m: 'POST', exact: '/api/workshop/decide', h: handleWorkshopDecide },
-  { m: 'POST', exact: '/api/workshop/undo', h: handleWorkshopUndo },   // EL-11 #8: reverse a keep — remove the out-of-jail copy + restore pending
-  { m: 'POST', exact: '/api/workshop/remove', h: handleWorkshopRemove },
-  { m: 'POST', exact: '/api/workshop/shift', h: handleWorkshopShiftNow },
-  { m: 'POST', exact: '/api/workshop/implement', h: handleWorkshopImplement },   // BUILD what a plan deliverable describes (streams NDJSON)
-  { m: 'GET', qsplit: '/api/deliverables', h: handleDeliverablesList },
-  { m: 'POST', exact: '/api/deliverables/cleanup-preview', h: handleDeliverablesCleanupPreview },
-  { m: 'POST', exact: '/api/deliverables/cleanup', h: handleDeliverablesCleanup },
-  { m: 'POST', exact: '/api/deliverables/cleanup-undo', h: handleDeliverablesCleanupUndo },
-  { m: 'POST', exact: '/api/deliverables/clear', h: handleDeliverablesClear },
-  { m: 'POST', exact: '/api/deliverables/clear-undo', h: handleDeliverablesClearUndo },
-  // ---- QUEST V2 §A: the harness-owned quest ledger (frontend polls /api/quests on the existing 1s tick) ----
-  { m: 'GET', qsplit: '/api/quests', h: handleQuestsList },
-  { m: 'POST', exact: '/api/quests/mint', h: handleQuestsMint },
-  { m: 'POST', exact: '/api/quests/update', h: handleQuestsUpdate },
-  { m: 'POST', exact: '/api/quests/confirm', h: handleQuestsConfirm },
-  { m: 'POST', exact: '/api/quests/dismiss', h: handleQuestsDismiss },
-  { m: 'POST', exact: '/api/quests/disposition', h: handleQuestsDisposition },
-  { m: 'POST', exact: '/api/quests/report', h: handleQuestsReport },
-  { m: 'GET', qsplit: '/api/quests/refresh', h: handleQuestsRefreshStatus },   // QUEST V3: north star + refresh ledger + due state
-  { m: 'POST', exact: '/api/quests/refresh/run', h: handleQuestsRefreshRun },               // QUEST V3: force a refresh cycle NOW (manual override)
-  { m: 'POST', exact: '/api/quests/refresh/northstar', h: handleQuestsRefreshNorthStar },  // QUEST V3: confirm/decline a proposed (inferred) north star
+  ...loopsRoutes.routes,             // standing loop objectives CRUD + verdict + testcheck (sidecar/routes/loops.js)
+  ...workshopDeliverablesRoutes.mainRoutes,    // away workshop + deliverable library (sidecar/routes/workshop-deliverables.js)
+  ...questsRoutes.routes,            // quest ledger V2 + quest refresh V3 (sidecar/routes/quests.js)
   { m: 'POST', exact: '/api/quests/refresh/goal', h: handleQuestsRefreshGoal },  // quest plan Phase 2: the Commander's goal in their own words
   // W7 — OPEN the deliverable, don't display its code. Two routes let the Commander RUN/OPEN what an agent built:
   //   POST /api/workshop/open — shell-open a REAL jailed file with the OS default app (interactive user-click only).
-  { m: 'POST', exact: '/api/workshop/open', h: handleWorkshopOpen },
+  workshopDeliverablesRoutes.openRoute,
   //   GET/HEAD /workshop-run/<agentId>/<runId>/<path...> — jailed, read-only static serving so a built web tool
   //   actually RUNS in a browser tab (correct content-types, no dir listing, no-store). Tab opens use the ticketed
   //   form /workshop-run/~t/<ticket>/<agentId>/<runId>/<path...> (a run-scoped capability, never the master token).
@@ -15515,24 +14817,8 @@ const ROUTES = [
   // card can validate the typed path inline instead of failing silently on Keep. Strictly less powerful than
   // the existing keep copy (which already writes to an arbitrary destPath) — this only reports exists/isDir.
   { m: 'GET', qsplit: '/api/fs/dirstat', h: handleDirStat },
-  { m: 'GET', exact: '/api/hooks', h: handleHooksList },
-  { m: 'POST', exact: '/api/hooks/allow', h: handleHooksAllow },
-  { m: 'POST', exact: '/api/hooks/revoke', h: handleHooksRevoke },
-  { m: 'POST', exact: '/api/hooks/create', h: handleHooksCreate },
-  { m: 'POST', exact: '/api/hooks/delete', h: handleHooksDelete },
-  { m: 'GET', exact: '/api/plugins', h: handlePluginsList },
-  { m: 'POST', exact: '/api/plugins/allow', h: handlePluginsAllow },
-  { m: 'POST', exact: '/api/plugins/revoke', h: handlePluginsRevoke },
-  { m: 'POST', exact: '/api/plugins/create', h: handlePluginsCreate },
-  { m: 'POST', exact: '/api/plugins/delete', h: handlePluginsDelete },
-  { m: 'POST', exact: '/api/plugins/store', h: handlePluginsStore },
-  { m: 'POST', exact: '/api/plugins/call', h: handlePluginsCall },
-  { m: 'GET', exact: '/api/apps', h: handleAppsList },
-  { m: 'POST', exact: '/api/apps', h: handleAppsCreate },
-  { m: 'POST', exact: '/api/apps/delete', h: handleAppsDelete },
-  { m: 'POST', exact: '/api/apps/rename', h: handleAppsRename },
-  { m: 'POST', exact: '/api/apps/schedule', h: handleAppsSchedule },
-  { m: 'POST', exact: '/api/apps/store', h: handleAppsStore },
+  ...hooksPluginsRoutes.routes,      // shell hooks + plugins lifecycle (sidecar/routes/hooks-plugins.js)
+  ...widgetsAppsRoutes.appRoutes,              // apps window CRUD + store (sidecar/routes/widgets-apps.js)
   { m: 'POST', exact: '/api/checkpoint/restore', h: handleCheckpointRestore },
   { m: 'GET', prefix: '/api/checkpoint', h: handleCheckpointList },
   // /api/health is the topbar LINK / Diag liveness probe. After an uncaught exception it answers 503 with the fault
@@ -15667,87 +14953,17 @@ function dispatchRoute(req, res) {
    re-escaping, plus a full 10 MiB browser storage area at 6 bytes per UTF-16 unit (a \u00XX escape) = ~64 MiB; 96 MiB
    leaves room. The bundle writer itself allows ~448 MB (station-recovery BUNDLE_MAX_CHARS), so this is never the tighter
    limit again. Past it the answer says what happened in words, never the bare reader message. */
-const BROWSER_STORE_BODY_MAX = 96 << 20;
-function browserStoreTooLarge(json, code) {
-  return json(413, { ok: false, code, tooLarge: true, limitBytes: BROWSER_STORE_BODY_MAX,
-    error: 'this window holds more than ' + (BROWSER_STORE_BODY_MAX >> 20) + ' MiB of station data, more than one request can carry. Nothing was written.' });
-}
-
-async function handleUpdatePrepare(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
-  catch (e) {
-    if (res.headersSent) return;
-    if (e && e.tooLarge) return browserStoreTooLarge(json, 'UPDATE_PREPARE_TOO_LARGE');
-    return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_JSON', error: 'bad json' });
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_BODY' });
-  const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore)
-    ? body.browserStore : {};
-  const result = await updatePreparation.prepare({
-    targetVersion: String(body.targetVersion || ''), force: body.force === true,
-    browserStore: browserStore, timeoutMs: 8000
+let _sidecarStarted = false;
+function startSidecar() {
+  if (_sidecarStarted) return server;
+  _sidecarStarted = true;
+  server.on('error', (e) => {
+    if (e && e.code === 'EADDRINUSE') console.error('✗ Port ' + PORT + ' is already in use (another sidecar already running?). Stop it, or set STARNET_PORT=<n> and retry.');
+    else if (e && e.code === 'EACCES') console.error('✗ Port ' + PORT + ' needs elevated privileges — pick a port >= 1024 via STARNET_PORT.');
+    else console.error('✗ sidecar listen error:', e);
+    process.exit(1);
   });
-  return json(result.ok ? 200 : 409, result);
-}
-/* POST /api/recovery/backup { browserStore? } -> the receipt of one verified whole-station bundle (#119). The caller never
-   supplies a path: it lands in the Commander's Downloads folder (home when there is none), outside the app-data folder an
-   uninstall or ERASE EVERYTHING clears, and the answer names the exact file. Credentials are excluded by station-recovery. */
-async function handleRecoveryBackup(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
-  catch (e) {
-    if (res.headersSent) return;
-    if (e && e.tooLarge) return browserStoreTooLarge(json, 'BACKUP_TOO_LARGE');
-    return json(400, { ok: false, code: 'BACKUP_BAD_JSON', error: 'this window could not send its state to the station' });
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'BACKUP_BAD_BODY', error: 'bad request' });
-  const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore) ? body.browserStore : {};
-  const result = await updatePreparation.createBackup({ dir: backupFile.defaultExportDir(os.homedir()), browserStore, timeoutMs: 8000 });
-  if (result.ok) result.recovery = recoveryInfo(result.file, result.gate && result.gate.flags);
-  return json(result.ok ? 200 : 409, result);
-}
-/* GET /api/recovery/info -> the exact commands for THIS install, for the shell it names: the node and CLI it shipped with,
-   the WORKSPACES the shell gave it. The desktop shell fixes that folder, so a restore puts the bundle where the app already
-   reads. Each command is finished here, quoted for that shell, so no page ever pastes a path into one. Null when this copy
-   has no CLI beside it (a page can then say so instead of printing a command that fails). */
-function recoveryInfo(file, flags) {
-  const cli = path.resolve(__dirname, '..', 'bin', 'station-recovery.js');
-  const exists = fs.existsSync(cli);
-  const bundle = file ? String(file) : '<path to the bundle>';
-  const cmd = args => exists ? stationRecovery.shellCommand(process.platform, [process.execPath, cli].concat(args)) : null;
-  return {
-    ok: true, workspace: WORKSPACES, folder: backupFile.defaultExportDir(os.homedir()), node: process.execPath, cli: exists ? cli : null,
-    shell: stationRecovery.shellName(process.platform), bundleKnown: !!file,
-    commands: {
-      inspect: cmd(['inspect', '--bundle', bundle]),
-      rehearse: cmd(['rehearse', '--bundle', bundle]),
-      restore: cmd(['restore', '--bundle', bundle, '--target', WORKSPACES, '--replace-existing'].concat(Array.isArray(flags) ? flags : []))
-    }
-  };
-}
-function handleRecoveryInfo(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(recoveryInfo()));
-}
-function handleUpdateCancel(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(updatePreparation.cancel()));
-}
-function handleUpdateStatus(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(Object.assign({ ok: true }, updatePreparation.status())));
-}
-
-server.on('error', (e) => {
-  if (e && e.code === 'EADDRINUSE') console.error('✗ Port ' + PORT + ' is already in use (another sidecar already running?). Stop it, or set STARNET_PORT=<n> and retry.');
-  else if (e && e.code === 'EACCES') console.error('✗ Port ' + PORT + ' needs elevated privileges — pick a port >= 1024 via STARNET_PORT.');
-  else console.error('✗ sidecar listen error:', e);
-  process.exit(1);
-});
-server.listen(PORT, '127.0.0.1', async () => {
+  server.listen(PORT, '127.0.0.1', async () => {
   verdictReview.resumeHeld(launchVerdictReview);
   const url = 'http://127.0.0.1:' + PORT;
   const bar = '═'.repeat(58);
@@ -15911,7 +15127,10 @@ server.listen(PORT, '127.0.0.1', async () => {
       workshopStore.sweepStaleClaims(aid, isRunLive).then(n => { if (n) console.warn('[workshop] boot sweep un-stuck ' + n + ' zombie claim(s) for ' + aid + ' (crashed mid-shift)'); }).catch(swallow('workshop.bootsweep'));
     }
   } catch (e) { console.warn('[workshop] boot sweep failed:', (e && e.message) || e); }
-});
+  });
+  return server;
+}
+if (SIDECAR_AUTO_BOOT) startSidecar();
 
 /* ---- GRACEFUL SHUTDOWN (lifecycle P1): reap every child/handle this process owns so a Ctrl+C or a SIGTERM
    doesn't orphan a backgrounded dev server, wedge cron.lock for the next boot, leave MCP stdio children running,
@@ -16069,7 +15288,7 @@ function gracefulShutdown(signal, code) {
 // Only install signal handlers for a real host process (not when index.js is require()'d by a unit test, which
 // would leak handlers across tests). The e2e harnesses spawn a REAL node process and stop it with child.kill()
 // (SIGTERM on POSIX) — our handler runs the graceful path then exits promptly, well inside the boot-test budgets.
-if (require.main === module) {
+if (SIDECAR_AUTO_BOOT) {
   try {
     process.on('SIGINT', () => gracefulShutdown('SIGINT'));
     process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
@@ -16989,8 +16208,8 @@ const lineResume = LineResume.makeLineResume({
   halted: () => nightshift.isHalted(nightshiftState) || cronHalted === true || processFaultQuiesced === true,
   inflight: lineResumeInflight, runRow: runId => runView('lineResume', runStore.latest(runId)), now: () => Date.now()
 });
-let triggerPollTimer = setInterval(() => { triggerRunner.tickFolders().catch(swallow('triggers.folders')); }, triggerPollMs);
-triggerPollTimer.unref();
+let triggerPollTimer = SIDECAR_AUTO_BOOT ? setInterval(() => { triggerRunner.tickFolders().catch(swallow('triggers.folders')); }, triggerPollMs) : null;
+if (triggerPollTimer) triggerPollTimer.unref();
 const triggerHookUrl = (id) => 'http://127.0.0.1:' + PORT + '/api/hooks/' + id;
 function triggerView(v) {
   if (!v) return v;
@@ -17727,77 +16946,6 @@ async function handleCreditsLinkable(req, res) {
   const revoked = !CREDITS_URL && creditsLink.hasSaved() && snap.authStatus === 'invalid';
   const available = creditsLink.configured() && (!credits.configured() || revoked);
   creditsJson(res, 200, { available: available, cloud: creditsLink.configured(), reason: revoked ? 'link_revoked' : '' });
-}
-
-// ---- player-made props (200-always JSON contract: failures are {ok:false, code, message}) ----
-// `recent` = jobs settled in the last 24h, so the page can report a failure that happened while REFIT was closed.
-function handleUserPropsList(req, res) {
-  let props = [], jobs = [], deleted = [], recent = [];
-  try { props = userProps.list(); jobs = userProps.activeJobs(); deleted = userProps.deleted(); recent = userProps.recentJobs(); } catch (e) { failNote('userprops.list', e); }
-  return respondJson(res, 200, { props, jobs, deleted, recent });
-}
-// The ONE exception to the 200-always contract: this route serves image bytes to a blob fetch, so a bad id is a
-// real 400 and a missing file a real 404 (a 200 JSON body would be decoded as a broken PNG).
-function handleUserPropImage(req, res) {
-  const q = new URL(req.url, 'http://x').searchParams;
-  const file = userProps.imageFile(q.get('id') || '', q.get('view') || undefined);
-  if (!file) return respondJson(res, 400, { error: 'bad prop id' });
-  let buf;
-  try { buf = fs.readFileSync(file); } catch (e) { if (!(e && e.code === 'ENOENT')) failNote('userprops.image', e); return respondJson(res, 404, { error: 'no such prop' }); }
-  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Length': buf.length });
-  return res.end(buf);
-}
-async function handleUserPropGenerate(req, res) {
-  const body = await readJsonBody(req, readBody, 4096, res);
-  if (body == null) return respondJson(res, 200, { ok: false, code: 'bad_request', message: 'Could not read that request.' });
-  let r;
-  try { r = await userProps.start(body.noun, body.previewId); }
-  catch (e) { failNote('userprops.generate', e); r = { ok: false, code: 'internal', message: 'The station could not start that prop.' }; }
-  return respondJson(res, 200, r);
-}
-async function handleUserPropSide(req, res) {
-  const body = await readJsonBody(req, readBody, 4096, res);
-  if (body == null) return respondJson(res, 200, { ok: false, code: 'bad_request', message: 'Could not read that request.' });
-  let r;
-  try { r = await userProps.startSide(String(body.id || '')); }
-  catch (e) { failNote('userprops.side', e); r = { ok: false, code: 'internal', message: 'The station could not start that side view.' }; }
-  return respondJson(res, 200, r);
-}
-async function handleUserPropPreviewStart(req, res) {
-  const body = await readJsonBody(req, readBody, 4096, res);
-  if (body == null) return respondJson(res, 200, { ok: false, code: 'bad_request', message: 'Could not read that request.' });
-  let r;
-  try { r = await userProps.startPreview(body.noun); }
-  catch (e) { failNote('userprops.preview.start', e); r = { ok: false, code: 'internal', message: 'The station could not start that preview.' }; }
-  return respondJson(res, 200, r);
-}
-async function handleUserPropPreview(req, res) {
-  const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
-  let r;
-  try { r = await userProps.preview(id); }
-  catch (e) { failNote('userprops.preview', e); r = { ok: false, code: 'internal', message: 'The station could not read that preview.' }; }
-  return respondJson(res, 200, r);
-}
-async function handleUserPropScale(req, res) {
-  const body = await readJsonBody(req, readBody, 4096, res);
-  if (body == null) return respondJson(res, 200, { ok: false, code: 'bad_request', message: 'Could not read that request.' });
-  let r;
-  try { r = await userProps.setScale(String(body.id || ''), body.scale); }
-  catch (e) { failNote('userprops.scale', e); r = { ok: false, code: 'internal', message: 'The station could not resize that prop.' }; }
-  return respondJson(res, 200, r);
-}
-async function handleUserPropDelete(req, res) {
-  const body = await readJsonBody(req, readBody, 4096, res);
-  if (body == null) return respondJson(res, 200, { ok: false, code: 'bad_request', message: 'Could not read that request.' });
-  let r;
-  try { r = await userProps.remove(String(body.id || '')); }
-  catch (e) { failNote('userprops.delete', e); r = { ok: false, code: 'internal', message: 'The station could not delete that prop.' }; }
-  return respondJson(res, 200, r);
-}
-function handleUserPropJob(req, res) {
-  const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
-  const job = userProps.job(id);
-  return respondJson(res, 200, job ? { ok: true, job } : { ok: false, code: 'not_found', message: 'No such prop job.' });
 }
 
 async function handleCreditsLinkStart(req, res) {
@@ -19146,18 +18294,16 @@ const TOOLSETS_PREVIEW_ASSUMES = Object.freeze([
 const TOOLSETS_PREVIEW_UNBOUND_PLUGIN = 'a plugin terminal named without its plugin (placed=plugin, not plugin:<pluginId>) is unbound: it projects no plugin tools, here or in a run';
 const TOOLSETS_PREVIEW_REFUSED_PLUGIN = 'a plugin terminal named plugin:<pluginId> whose id /api/run refuses is unbound: it projects no plugin tools, here or in a run';
 async function toolsetsPreview(agentId, extraObjects, placement) {
-  const rec = agentRoster.get(agentId) || {};
   const wire = runWireFor(agentId);
   const providerId = normalizeProvider(wire.provider || '');
-  const stationBypass = FULL_ACCESS || masterBypassOn();
-  const agentFull = rec.approvalMode === 'full';
-  const executionProfile = executionProfiles.resolve(rec.executionProfile, { approvalMode: rec.approvalMode, backendId: executionEnvironment.backendIdFor(agentId), physicalDesktopLease: false });
-  const unrestrictedHost = executionProfiles.reachesWholeHost(executionProfile, stationBypass || agentFull);   // the run's own reach fence
+  const policy = Authorize.resolvePreviewPolicy({
+    agentId, agentRoster, executionEnvironment, executionProfiles, makeRunAuthority,
+    FULL_ACCESS, masterBypassOn
+  });
+  const executionProfile = policy.executionProfile;
+  const unrestrictedHost = policy.unrestrictedHostNow();
+  const authority = policy.userControlAuthority;
   const registry = ToolCatalog.buildCatalog();
-  // a COMMS run has a live prompt channel: an unclassifiable effect is offered for an exact per-call confirmation
-  const authority = makeRunAuthority({ surface: 'interactive', isTask: true, environment: executionEnvironment.forAgent(agentId), confirm: () => 'deny',
-    unattendedGrants: [], ownerTrusted: false, remoteDesktopAuthorized: false, masterBypass: stationBypass, fullAccess: () => agentFull,
-    hostFenced: executionProfiles.fencesHost(executionProfile) });
   const deferralOff = String(ENV('TOOL_SEARCH') || '').trim() === '0';   // STARNET_TOOL_SEARCH, or the older SKYNET_ name
   const studioRoute = studioRouteFor(providerId, providerRuntimeKey(providerId, ''), providerRuntimeBaseUrl(providerId, ''));
   let voiceRoute;
@@ -19166,7 +18312,7 @@ async function toolsetsPreview(agentId, extraObjects, placement) {
   const origin = { surface: 'interactive', floorless: false, ownerTrusted: false, trigger: 'directive', isTask: true, extraObjects, unattendedGrants: [] };
   const role = { lead: true, delegatedBy: '' };
   const facts = {
-    registry, authority, connectorIds: connectors.ids(), disabledCaps: disabledCapsSet(), unrestrictedHost, fullPower: stationBypass || agentFull,
+    registry, authority, connectorIds: connectors.ids(), disabledCaps: disabledCapsSet(), unrestrictedHost, fullPower: policy.fullPowerNow(),
     realDesktopAuthority: unrestrictedHost && computerControl.available(), executionProfile, widgetScope: '',
     internalBriefTools: ['brief.ask', 'brief.update', 'brief.proceed'].filter(n => registry.get(n)), deferralOff,
     keySaveOffered: false, directDomain: false, leanCrew: ENV('LEAN_CREW'), crewCount: crewCountFor(agentId), connectorDefer: CONNECTOR_DEFER,
@@ -19230,19 +18376,6 @@ function connectedConnectorSnapshot() {
     : catalogSignInAvailable(c, connectorCatalog) && !connectorSignInUnavailable(connectorCatalog.get(c.id))
     ? Object.assign({}, c, { catalogSignIn: true })
     : c);
-}
-/* POST /api/connectors/storage/start-fresh { confirm: true } — see startFreshConnectorStorage. */
-async function handleConnectorStorageStartFresh(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1024)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  if (body.confirm !== true) return json(400, { error: 'START FRESH needs { confirm: true }' });
-  const r = await startFreshConnectorStorage();
-  if (!r.ok) return json(r.status || 500, { ok: false, error: r.error });
-  return json(200, { ok: true, movedTo: r.movedTo, moved: r.moved, previous: r.previous || [], credentialStorage: connectorStorageSnapshot() });
-}
-function handleConnectorsList(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ connectors: connectedConnectorSnapshot(), credentialStorage: connectorStorageSnapshot(), browserSession: { busy: !!browserProfileHolder, waitingRunIds: Array.from(browserProfileWaiters) } }));
 }
 /* ---- /api/servicekeys: the KEYS tab's custom platform keys. The value is accepted on POST, persisted to the
    protected sibling file, applied to process.env, and NEVER echoed back (the list carries a masked last4). ---- */
@@ -19433,602 +18566,6 @@ function connectorSignInUnavailable(entry) {
   const e = annotateConnectorAvailability(Object.assign({}, entry));
   return e.signInAvailable === false ? String(e.signInMessage || googleClientConfig.UNAVAILABLE || 'sign-in is not available in this build') : '';
 }
-/* GET /api/connectors/catalog — the curated one-click catalog (pure data). Annotated with `installed`
-   by cross-referencing the live connector configs (by id), so the browse panel can show what's already
-   added. No secrets involved — the catalog carries only public endpoints + metadata, never a token. */
-function handleConnectorCatalog(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  // pass {id,url} so `installed` is a TRUTHFUL match: a manually-added connector that merely reuses a catalog id
-  // (e.g. id 'notion' pointing at a different / self-hosted URL) must NOT flip the vetted vendor card to ADDED.
-  const payload = connectorCatalog.browse((connectorConfigs || []).map(c => c && { id: c.id, url: c.url || '' }));
-  payload.connectors.forEach(annotateConnectorAvailability);
-  payload.groups.forEach(g => g.connectors.forEach(annotateConnectorAvailability));
-  res.end(JSON.stringify(payload));
-}
-/* POST /api/connectors/oauth/client {id, clientId, clientSecret} — store the ONE-TIME pre-registered OAuth
-   client for a staticOauth connector's authorization server (Google has no dynamic registration, so the
-   Commander creates a client in the vendor console once and pastes it here). Shared across every catalog row
-   on the same AS. Secrets land in the protected connector state exactly like DCR-issued secrets; never echoed. */
-async function handleConnectorOauthClient(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 8192)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const entry = connectorCatalog.get(String(body.id || '').trim());
-  if (!entry || !entry.staticOauth) return json(400, { error: 'not a pre-registered-client connector' });
-  if (googleConnectorDeferred(entry)) return json(503, { error: googleDeferredMessage(entry), code: 'google_release_deferred' });
-  const as = entry.staticOauth.authorizationServer;
-  const clientId = String(body.clientId || '').trim();
-  const clientSecret = String(body.clientSecret || '').trim();
-  if (!/^[\x21-\x7e]{6,256}$/.test(clientId)) return json(400, { error: 'that does not look like a client ID' });
-  if (!clientSecret) return json(400, { error: 'legacy Web application registration requires a client secret' });
-  if (clientSecret && !/^[\x21-\x7e]{6,512}$/.test(clientSecret)) return json(400, { error: 'that does not look like a client secret' });
-  const client = { clientId, clientSecret, tokenEndpointAuthMethod: clientSecret ? 'client_secret_post' : 'none', at: Date.now() };
-  const next = connectorStateMod.withOauthClient(connectorStateMod.envelope(connectorConfigs, connectorOauth), as, client);
-  if (!persistConnectorState(next.configs, next.oauth)) return json(500, { error: 'could not save the client to disk — check the sidecar console' });
-  adoptConnectorState(next);
-  return json(200, { ok: true, saved: true, authorizationServer: as });
-}
-async function handleConnectorUpsert(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const id = String(body.id || '').trim();
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return json(400, { error: 'connector id must be 1-40 chars of [A-Za-z0-9_-]' });
-  const prev = connectorConfigs.find(c => c.id === id) || {};
-  const transport = String(body.transport || prev.transport || (body.command ? 'stdio' : 'http')).toLowerCase();
-  if (transport !== 'http' && transport !== 'stdio') return json(400, { error: 'connector transport must be "http" or "stdio"' });
-  /* EDIT ROUND-TRIP. The panel's EDIT form is filled from connectors.status(), which masks secrets: a secret query
-     param becomes <redacted>, header values become <set>/<redacted> (or a blank line), secret args are masked and URL
-     args normalized. Saving that form unchanged sent the MASKS back and they were stored literally — the URL lost
-     its ?api_key=, headers became the text "<set>", env was dropped — so a label or timeout edit broke a working
-     connector. A field that comes back EXACTLY as it was displayed means "unchanged": keep the saved value. Headers
-     and args restore only when the endpoint below is still the same service, so an old secret never follows a new URL. */
-  const shownPrev = prev.id ? (connectors.status(id) || {}) : {};
-  if (transport === 'http' && prev.url && typeof body.url === 'string' && shownPrev.url && body.url.trim() === shownPrev.url) body.url = prev.url;
-  const oauth = transport === 'http' && ('oauth' in body ? body.oauth === true : prev.oauth === true);
-  const url = String(body.url || (transport === 'http' ? (prev.url || '') : '')).trim();
-  const command = String(body.command || (transport === 'stdio' ? (prev.command || '') : '')).trim();
-  if (transport === 'http' && !url) return json(400, { error: 'a server URL is required' });
-  const selectedFileToggle = googleClientConfig.isSelectedFiles(prev) && transport === 'http' && url === prev.url && oauth &&
-    Object.keys(body).every(k => ['id', 'transport', 'enabled'].includes(k));
-  if (!selectedFileToggle && googleConnectorDeferred({ transport, url })) return json(503, { ok: false, saved: false, error: googleDeferredMessage({ url }), code: 'google_release_deferred' });
-  if (transport === 'stdio' && !command) return json(400, { error: 'a stdio command is required' });
-  const agentId = String(body.agentId || (transport === 'stdio' ? (prev.agentId || '') : '')).trim();
-  const cwd = transport === 'stdio' ? String(Object.prototype.hasOwnProperty.call(body, 'cwd') ? body.cwd : (prev.cwd || '')).trim() : '';
-  const sameService = !!(prev && prev.id && transport === prev.transport && (
-    (transport === 'http' && sameEndpoint(url, prev.url)) ||
-    (transport === 'stdio' && command === String(prev.command || '') && agentId === String(prev.agentId || '') && cwd === String(prev.cwd || ''))
-  ));
-  if (transport === 'stdio') {
-    const enabling = body.enabled !== false;
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(agentId) || (enabling && !agentRoster.has(agentId))) {
-      return json(400, { ok: false, saved: false, connected: false, code: 'STDIO_AGENT_REQUIRED', error: 'choose an existing Safe Cell agent for this stdio server' });
-    }
-    const owner = agentRoster.get(agentId) || {};
-    if (enabling && (owner.executionProfile !== 'safe-cell' || executionEnvironment.backendIdFor(agentId) !== 'docker')) {
-      return json(409, { ok: false, saved: false, connected: false, code: 'SAFE_CELL_REQUIRED', error: 'agent "' + agentId + '" must use the Safe Cell execution profile before it can own a stdio MCP server' });
-    }
-  }
-  // PL-06: scheme/URL syntax is permanent INPUT validity, not connector reachability. Validate it before
-  // constructing cfg (which carries the bearer) and before saveConnectorConfigs(), so a failed Connect click
-  // cannot silently persist an enabled file:// record + secret and feed it into the reconnect scheduler.
-  let parsedHttpUrl = null;
-  if (transport === 'http') {
-    try { parsedHttpUrl = new URL(url); } catch (_) {}
-    if (!parsedHttpUrl || (parsedHttpUrl.protocol !== 'http:' && parsedHttpUrl.protocol !== 'https:')) {
-      return json(400, {
-        ok: false, saved: false, connected: false, code: 'INVALID_URL',
-        error: 'connector URL must start with http:// or https://'
-      });
-    }
-    if (oauth && (parsedHttpUrl.protocol !== 'https:' || parsedHttpUrl.username || parsedHttpUrl.password)) {
-      return json(400, { ok: false, saved: false, connected: false, code: 'OAUTH_HTTPS_REQUIRED', error: 'custom OAuth connectors require an https:// server URL without embedded credentials' });
-    }
-  }
-  if (sameService && Array.isArray(body.args) && Array.isArray(prev.args) && Array.isArray(shownPrev.args) && body.args.length === prev.args.length) {
-    body.args = body.args.map((a, i) => (String(a) === String(shownPrev.args[i]) ? prev.args[i] : a));
-  }
-  if (sameService && body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers) && prev.headers && typeof prev.headers === 'object') {
-    const shownH = (shownPrev.headers && typeof shownPrev.headers === 'object') ? shownPrev.headers : {};
-    const prevKey = k => Object.keys(prev.headers).find(p => p.toLowerCase() === String(k).toLowerCase());
-    const restored = {};
-    for (const k of Object.keys(body.headers)) {
-      const v = String(body.headers[k] == null ? '' : body.headers[k]), pk = prevKey(k);
-      restored[k] = (pk && (v === '' || v === '<redacted>' || v === shownH[pk])) ? prev.headers[pk] : body.headers[k];
-    }
-    body.headers = restored;
-  }
-  let args = sameService && Array.isArray(prev.args) ? prev.args.slice() : [];
-  if ('args' in body) {
-    if (!Array.isArray(body.args)) return json(400, { error: 'stdio args must be an array' });
-    if (body.args.length > configExport.MAX_CONNECTOR_ARGS) return json(400, { error: 'stdio args cannot exceed ' + configExport.MAX_CONNECTOR_ARGS + ' entries' });
-    if (body.args.some(a => String(a == null ? '' : a).length > configExport.MAX_CONNECTOR_ARG_LENGTH)) return json(400, { error: 'each stdio argument must be at most ' + configExport.MAX_CONNECTOR_ARG_LENGTH + ' characters' });
-    args = body.args.map(a => String(a == null ? '' : a));
-  }
-  const argsMatchPrevious = sameService && Array.isArray(prev.args) && args.length === prev.args.length && args.every((a, i) => String(a) === String(prev.args[i]));
-  let env = argsMatchPrevious && prev.env && typeof prev.env === 'object' ? Object.assign({}, prev.env) : {};
-  if ('env' in body) {
-    if (!body.env || typeof body.env !== 'object' || Array.isArray(body.env)) return json(400, { error: 'stdio env must be an object' });
-    if (!configExport.validConnectorMap(body.env)) return json(400, { error: 'stdio env is invalid or exceeds supported limits' });
-    env = {};
-    for (const k of Object.keys(body.env)) env[k] = String(body.env[k] == null ? '' : body.env[k]);
-  }
-  // ADDITIVE: optional custom HTTP headers (object of strings) + an optional per-connector timeout (ms).
-  let headers = sameService && prev.headers && typeof prev.headers === 'object' ? Object.assign({}, prev.headers) : {};
-  if ('headers' in body) {
-    if (!body.headers || typeof body.headers !== 'object' || Array.isArray(body.headers)) return json(400, { error: 'http headers must be an object' });
-    if (!configExport.validConnectorMap(body.headers)) return json(400, { error: 'http headers are invalid or exceed supported limits' });
-    headers = {};
-    for (const k of Object.keys(body.headers)) headers[String(k)] = String(body.headers[k] == null ? '' : body.headers[k]);
-  }
-  let token = transport === 'http' && !oauth ? (('token' in body && body.token !== '') ? String(body.token) : (sameService ? (prev.token || '') : '')) : '';
-  // Gmail app password: store ONE canonical 'address:password' (spaces Google shows are stripped) or refuse plainly.
-  // The refusal names the format only, never the value.
-  if (transport === 'http' && gmailImapTransport.productForUrl(url) && 'token' in body && body.token !== '') {
-    try { token = gmailImapTransport.normalizeCredential(token); }
-    catch (e) { return json(400, { ok: false, saved: false, connected: false, code: 'GMAIL_APP_PASSWORD_INVALID', error: e.message }); }
-  }
-  if (oauth) {
-    for (const k of Object.keys(headers)) if (String(k).toLowerCase() === 'authorization') delete headers[k];
-  }
-  const catalogEntry = connectorCatalog.get(id);
-  const canonicalCatalogEndpoint = catalogEntry && String(catalogEntry.url || '').replace(/\/+$/, '').toLowerCase()
-    === String(url || '').replace(/\/+$/, '').toLowerCase();
-  if (transport === 'http' && canonicalCatalogEndpoint && catalogEntry.keyHeader && token) {
-    headers[catalogEntry.keyHeader] = token;
-    token = '';
-  }
-  let timeoutMs = (typeof prev.timeoutMs === 'number' && prev.timeoutMs > 0) ? prev.timeoutMs : undefined;
-  if ('timeout' in body || 'timeoutMs' in body) {
-    const raw = ('timeoutMs' in body) ? body.timeoutMs : body.timeout;
-    if (raw === '' || raw == null) { timeoutMs = undefined; }
-    else {
-      const n = Number(raw);
-      if (!isFinite(n) || n <= 0) return json(400, { error: 'timeout must be a positive number of milliseconds' });
-      timeoutMs = Math.max(1000, Math.min(600000, Math.round(n)));
-    }
-  }
-  const cfg = {
-    id: id,
-    transport: transport,
-    url: transport === 'http' ? url : '',
-    token: token,   // a blank token keeps the saved one for HTTP only; catalog-specific header keys move above
-    command: transport === 'stdio' ? command : '',
-    args: transport === 'stdio' ? args : [],
-    cwd: cwd,
-    env: transport === 'stdio' ? env : {},
-    agentId: transport === 'stdio' ? agentId : '',
-    headers: transport === 'http' ? headers : {},
-    label: String(body.label || prev.label || id),
-    enabled: body.enabled !== false
-  };
-  // Imported redaction requirements survive restarts and ordinary edits. Clear a field only when this request
-  // supplies its replacement for the same service; an Enable toggle alone can never make an incomplete row run.
-  const missing = new Set(sameService && Array.isArray(prev.missingFields) ? prev.missingFields : []);
-  for (const field of Array.from(missing)) {
-    if (field.indexOf('args:') === 0 && Array.isArray(body.args)) {
-      const i = Number(field.slice(5));
-      if (Number.isInteger(i) && i >= 0 && i < body.args.length && String(body.args[i]) !== '' && String(body.args[i]) !== '<redacted>') missing.delete(field);
-    } else if (field.indexOf('env:') === 0 && body.env && typeof body.env === 'object' && !Array.isArray(body.env)) {
-      const key = field.slice(4);
-      if (Object.prototype.hasOwnProperty.call(body.env, key) && String(body.env[key]) !== '' && String(body.env[key]) !== '<redacted>') missing.delete(field);
-    } else if (field.indexOf('header:') === 0 && body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers)) {
-      const key = field.slice(7);
-      if (Object.prototype.hasOwnProperty.call(body.headers, key) && String(body.headers[key]) !== '' && String(body.headers[key]) !== '<redacted>') missing.delete(field);
-    } else if (field === 'token' && Object.prototype.hasOwnProperty.call(body, 'token') && String(body.token || '') !== '' && String(body.token) !== '<redacted>') {
-      missing.delete(field);
-    } else if (field === 'url:auth' && Object.prototype.hasOwnProperty.call(body, 'url') && parsedHttpUrl && !parsedHttpUrl.username && !parsedHttpUrl.password) {
-      missing.delete(field);
-    } else if (field === 'oauth' && oauth && connectorOauth.byId[id]) {
-      missing.delete(field);
-    }
-  }
-  cfg.missingFields = Array.from(missing);
-  if (cfg.missingFields.length) cfg.enabled = false;
-  if (timeoutMs) cfg.timeoutMs = timeoutMs;
-  // An omitted marker preserves OAuth across benign toggle/edit requests; an explicit false switches back to
-  // ordinary HTTP and transactionally deletes the now-dormant grant. OAuth tokens never coexist in cfg.token.
-  if (oauth) cfg.oauth = true;
-  let nextState = connectorStateMod.upsertConfig(connectorStateMod.envelope(connectorConfigs, connectorOauth), cfg);
-  if (!oauth || !sameService) nextState = connectorStateMod.withOauthEntry(nextState, id, null);
-  if (!persistConnectorState(nextState.configs, nextState.oauth)) {
-    return json(500, { ok: false, saved: false, connected: false, error: 'connector configuration could not be saved' });
-  }
-  adoptConnectorState(nextState);
-  let result; try { result = await configureConnectorCfg(cfg); } catch (e) { result = { ok: false, state: 'error', error: (e && e.message) || 'configure failed' }; }
-  const status = connectors.status(id);
-  if (result.ok) return json(200, Object.assign({ saved: true, connected: status.state === 'up', status: status,
-    incomplete: cfg.missingFields.length > 0, missingFields: cfg.missingFields }, result));
-  // The configuration write succeeded; only the live handshake failed. Return a successful request envelope
-  // carrying both truths so the UI can say "saved, but not connected" and still render/edit the durable row.
-  const detail = String(result.error || (status && status.detail) || 'connection failed');
-  json(200, Object.assign({}, result, {
-    ok: false, saved: true, connected: false, state: 'error', status: status,
-    error: 'saved, but not connected — ' + detail
-  }));
-}
-async function handleConnectorRemove(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const id = String(body.id || '').trim();
-  if (!id) return json(400, { error: 'connector id is required' });
-  const next = connectorStateMod.removeConnector(connectorStateMod.envelope(connectorConfigs, connectorOauth), id);
-  if (!persistConnectorRemoval(next.configs, next.oauth)) {
-    return json(500, { ok: false, saved: false, removed: false, error: 'connector removal could not be verified in both protected recovery copies; the active connector was left unchanged' });
-  }
-  adoptConnectorState(next);
-  for (const [attemptId, a] of connectorOauthAttempts) {
-    if (a && a.id === id) { try { a.controller.abort(); } catch (_) {} connectorOauthAttempts.delete(attemptId); }
-  }
-  for (const [state, p] of connectorOauthPending) if (p && p.id === id) connectorOauthPending.delete(state);
-  githubDeviceFlow.cancel('', id);
-  let runtimeRemoved = true, detail = '';
-  try { await connectors.remove(id); }
-  catch (e) { runtimeRemoved = false; detail = (e && e.message) || 'runtime cleanup failed'; }
-  return json(200, { ok: true, saved: true, removed: true, runtimeRemoved, detail: detail || undefined });
-}
-async function handleConnectorRefresh(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const id = String(body.id || '').trim();
-  const cfg = connectorConfigs.find(c => c && c.id === id);
-  let result;
-  try { result = cfg ? await configureConnectorCfg(cfg) : await connectors.refresh(id); }
-  catch (e) { result = { ok: false, state: 'error', error: (e && e.message) || 'refresh failed' }; }
-  json(200, Object.assign({ status: connectors.status(id) }, result));
-}
-
-/* POST /api/connectors/oauth/start {id} — begin OAuth for either a catalog entry or a saved custom HTTPS connector.
-   Custom URLs never ride in this request: resolveConnectorOauthTarget binds the id to protected local config first.
-   Probe the server, discover the AS, reuse/register a client, mint PKCE + CSRF state, then return the browser URL. */
-async function handleConnectorOauthStart(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const target = resolveConnectorOauthTarget(String(body.id || '').trim(), connectorCatalog, connectorConfigs);
-  if (target.error) return json(target.status || 400, { error: target.error });
-  const entry = target.entry;
-  if (connectorStorageError) return json(503, { error: connectorStorageError, code: 'connector_storage_locked', signInAvailable: false });
-  if (googleClientConfig.isSelectedFiles(entry) && !connectorVault.protected) return json(503, { error: 'Selected Google files requires encrypted credential storage in the StarNet desktop app.', code: 'connector_storage_required' });
-  if (googleConnectorDeferred(entry)) return json(503, { error: googleDeferredMessage(entry), code: 'google_release_deferred', signInAvailable: false });
-  if (googleClientConfig.signInHeld(entry, { saved: googleClientConfig.connectionSaved(entry, connectorConfigs) })) return json(503, { error: annotateConnectorAvailability(Object.assign({}, entry, { googleApi: true })).signInMessage, code: 'google_signin_held', signInAvailable: false });
-  const rawAttempt = String(body.attemptId || '').trim();
-  const attemptId = /^[A-Za-z0-9_-]{8,80}$/.test(rawAttempt) ? rawAttempt : crypto.randomBytes(12).toString('hex');
-  if (connectorOauthAttempts.has(attemptId)) return json(409, { error: 'this sign-in attempt is already running', attemptId });
-  const controller = new AbortController();
-  const deadlineAt = Date.now() + CONNECTOR_OAUTH_FLOW_MS;
-  const generation = connectorResetGeneration;
-  const attempt = { id: entry.id, controller };
-  connectorOauthAttempts.set(attemptId, attempt);
-  const assertCurrent = () => {
-    if (generation !== connectorResetGeneration || controller.signal.aborted) throw new Error('Sign-in cancelled.');
-  };
-  let completed = false;
-  const abortOnClose = () => { if (!completed) controller.abort(); };
-  req.once('aborted', abortOnClose);
-  res.once('close', abortOnClose);
-  const net = { signal: controller.signal, timeoutMs: CONNECTOR_OAUTH_LEG_MS, deadlineAt, now: () => Date.now() };
-  try {
-    if (entry.deviceFlow) {
-      const result = await githubDeviceFlow.start(attemptId, entry.id, controller.signal);
-      assertCurrent();
-      completed = true;
-      return json(200, result);
-    }
-    /* STATIC-CLIENT path (Google Workspace rows): the AS has NO dynamic registration, so the entry carries its
-       endpoints + scopes in `staticOauth` and the sign-in uses a PRE-REGISTERED client stored per authorization
-       server (pasted once via /api/connectors/oauth/client, or seeded from env at boot). No probe, no discover,
-       no DCR — straight to PKCE + authorize. */
-    if (entry.staticOauth && entry.staticOauth.authorizationEndpoint) {
-      const so = entry.staticOauth;
-      const as = so.authorizationServer || new URL(so.authorizationEndpoint).origin;
-      const cached = connectorOauthClient(as);
-      if (!cached.clientId) {
-        completed = true;
-        return json(503, { error: googleClientConfig.UNAVAILABLE, code: 'google_signin_unavailable', signInAvailable: false });
-      }
-      const method = cached.tokenEndpointAuthMethod || (cached.clientSecret ? 'client_secret_post' : 'none');
-      const verifier = mcpOauth.makeVerifier(crypto.randomBytes(48));
-      const state = crypto.randomBytes(16).toString('hex');
-      // A new attempt supersedes old links for this card. Keep callback work cancellable
-      // until its durable commit, including while token exchange/userinfo is in flight.
-      for (const [key, p] of connectorOauthPending) if (p.id === entry.id) connectorOauthPending.delete(key);
-      connectorOauthPending.set(state, { id: entry.id, attemptId, generation, label: entry.name, verifier: verifier,
-        clientId: cached.clientId, clientSecret: cached.clientSecret || '', tokenEndpointAuthMethod: method,
-        tokenEndpoint: so.tokenEndpoint, authorizationServer: as, resource: '',
-        serverUrl: entry.url, redirectUri: CONNECTOR_OAUTH_REDIRECT, at: Date.now(),
-        googleApi: !!entry.googleApi, requiredScopes: so.scopes,
-        originalConfig: JSON.stringify(connectorConfigs.find(c => c && c.id === entry.id) || null),
-        originalGrant: JSON.stringify(connectorOauth.byId[entry.id] || null) });
-      for (const [k, v] of connectorOauthPending) { if (Date.now() - (v.at || 0) > 600000) connectorOauthPending.delete(k); }
-      const authUrl = mcpOauth.buildAuthorizeUrl({ authorizationEndpoint: so.authorizationEndpoint, clientId: cached.clientId,
-        redirectUri: CONNECTOR_OAUTH_REDIRECT, challenge: mcpOauth.challengeOf(verifier), state: state,
-        scope: so.scopes, extraParams: so.extraAuthParams });
-      completed = true;
-      return json(200, { url: authUrl, attemptId });
-    }
-    // best-effort: read the 401 WWW-Authenticate pointer (discover() falls back to the default PRM url if absent).
-    let www = '';
-    try {
-      www = await mcpOauth.withDeadline(net, async signal => {
-        const pr = await connectorOauthFetch(entry.url, { method: 'POST', signal, redirect: 'manual', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'StarNet', version: '1' } } }) });
-        try { return (pr.headers && pr.headers.get && pr.headers.get('www-authenticate')) || ''; }
-        finally { await mcpOauth.discardResponse(pr); } // headers are all this consumer needs; release before its deadline ends
-      }, 'connector authorization probe');
-    } catch (_) {}
-    const disc = await mcpOauth.discover({ fetchImpl: connectorOauthFetch, serverUrl: entry.url, wwwAuthenticate: www, signal: controller.signal, timeoutMs: CONNECTOR_OAUTH_LEG_MS, deadlineAt, now: net.now });
-    assertCurrent();
-    // Reuse a compatible cached client for this authorization server, else dynamically register one (RFC 7591).
-    // Most MCP servers accept a public PKCE client. Supabase and monday.com currently advertise only a
-    // confidential token-endpoint method, so their DCR-issued secret must survive callback + refresh + restart.
-    const requiredAuthMethod = mcpOauth.chooseTokenEndpointAuthMethod(disc.tokenEndpointAuthMethods);
-    const cachedClient = connectorOauth.clients[disc.authorizationServer] || {};
-    let clientId = cachedClient.clientId || '';
-    let clientSecret = cachedClient.clientSecret || '';
-    let tokenEndpointAuthMethod = cachedClient.tokenEndpointAuthMethod || requiredAuthMethod;
-    // A DCR client is registered FOR one redirect URI. The desktop shell picks a fresh sidecar port every launch,
-    // so a client cached last session names a different http://127.0.0.1:<port>/ callback; servers that match
-    // redirect URIs exactly then refuse the authorize request on their own page and the sign-in times out.
-    // A client cached before redirectUri was recorded is re-registered once (a fresh DCR client is harmless).
-    const redirectMoved = !!clientId && cachedClient.redirectUri !== CONNECTOR_OAUTH_REDIRECT;
-    if (!clientId || redirectMoved || tokenEndpointAuthMethod !== requiredAuthMethod || (requiredAuthMethod !== 'none' && !clientSecret)) {
-      if (!disc.registrationEndpoint) return json(502, { error: 'this server needs a pre-registered OAuth client (no dynamic registration)' });
-      const reg = await mcpOauth.registerClient({ fetchImpl: connectorOauthFetch, registrationEndpoint: disc.registrationEndpoint,
-        redirectUri: CONNECTOR_OAUTH_REDIRECT, clientName: 'StarNet', tokenEndpointAuthMethod: requiredAuthMethod,
-        signal: controller.signal, timeoutMs: CONNECTOR_OAUTH_LEG_MS, deadlineAt, now: net.now });
-      assertCurrent();
-      clientId = reg.clientId;
-      clientSecret = reg.clientSecret;
-      tokenEndpointAuthMethod = reg.tokenEndpointAuthMethod;
-      // Cache the freshly DCR-registered clientId. If it can't be proven on disk, warn but DON'T abort the sign-in:
-      // the clientId is still valid in-memory for this flow, and a failed cache only costs a re-registration next
-      // time (harmless — a fresh DCR client), unlike a lost token which forces a full re-sign-in.
-      const nextClientState = connectorStateMod.withOauthClient(connectorStateMod.envelope(connectorConfigs, connectorOauth), disc.authorizationServer,
-        { clientId: clientId, clientSecret: clientSecret, tokenEndpointAuthMethod: tokenEndpointAuthMethod, redirectUri: CONNECTOR_OAUTH_REDIRECT, at: Date.now() });
-      if (persistConnectorState(nextClientState.configs, nextClientState.oauth)) adoptConnectorState(nextClientState);
-      else console.warn('[connectors] DCR clientId cache not persisted for ' + disc.authorizationServer + ' — a later sign-in will re-register a fresh client.');
-    }
-    const verifier = mcpOauth.makeVerifier(crypto.randomBytes(48));
-    const state = crypto.randomBytes(16).toString('hex');
-    // This URL is opened in the user's browser rather than fetched by the sidecar, so validate it explicitly too.
-    // Every discovered endpoint already passed mcpOauth's https/public-host/no-credentials check (catalog too); the
-    // untrusted custom-server boundary additionally resolves DNS and fails closed on a private answer.
-    if (target.custom) await connectorOauthPublicUrl(disc.authorizationEndpoint);
-    assertCurrent();
-    connectorOauthPending.set(state, { id: entry.id, attemptId, generation, label: entry.name, custom: target.custom === true, verifier: verifier, clientId: clientId,
-      clientSecret: clientSecret, tokenEndpointAuthMethod: tokenEndpointAuthMethod,
-      tokenEndpoint: disc.tokenEndpoint, authorizationServer: disc.authorizationServer, resource: disc.resource,
-      serverUrl: entry.url, redirectUri: CONNECTOR_OAUTH_REDIRECT, at: Date.now() });
-    // bound the pending set (a stale/abandoned sign-in never accumulates); 10-minute TTL.
-    for (const [k, v] of connectorOauthPending) { if (Date.now() - (v.at || 0) > 600000) connectorOauthPending.delete(k); }
-    const url = mcpOauth.buildAuthorizeUrl({ authorizationEndpoint: disc.authorizationEndpoint, clientId: clientId, redirectUri: CONNECTOR_OAUTH_REDIRECT, challenge: mcpOauth.challengeOf(verifier), state: state, resource: disc.resource, scope: disc.resourceScopes });
-    completed = true;
-    json(200, { url: url, attemptId });
-  } catch (e) {
-    completed = true;
-    const msg = (e && e.message) || 'oauth start failed';
-    const out = { error: msg, attemptId, cancelled: /cancelled/i.test(msg) };
-    if (e && e.code === 'dcr_refused') {
-      // The vendor refused app registration; nothing was saved before it (no client, no grant, config untouched).
-      // Say the row's public tools still work only when the live connection proves it (up with tools, unsigned).
-      out.code = 'dcr_refused';
-      const live = connectors.status(entry.id) || {};
-      if (live.state === 'up' && Number(live.toolCount) > 0) out.error = msg + ' The connector\'s public tools still work.';
-    }
-    json(/cancelled/i.test(msg) ? 499 : 502, out);
-  } finally {
-    if (connectorOauthAttempts.get(attemptId) === attempt) connectorOauthAttempts.delete(attemptId);
-    req.removeListener('aborted', abortOnClose);
-    res.removeListener('close', abortOnClose);
-  }
-}
-
-async function handleConnectorOauthCancel(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { error: 'bad json' }); }
-  const attemptId = String(body.attemptId || '').trim();
-  const id = String(body.id || '').trim();
-  let cancelled = githubDeviceFlow.cancel(attemptId, id);
-  const active = connectorOauthAttempts.get(attemptId);
-  if (active && (!id || active.id === id)) {
-    try { active.controller.abort(); } catch (_) {}
-    connectorOauthAttempts.delete(attemptId);
-    cancelled = true;
-  }
-  for (const [state, p] of connectorOauthPending) {
-    if (p && ((attemptId && p.attemptId === attemptId) || (!attemptId && id && p.id === id))) {
-      connectorOauthPending.delete(state);
-      cancelled = true;
-    }
-  }
-  return json(200, { ok: true, cancelled, attemptId: attemptId || undefined, id: id || undefined });
-}
-
-async function handleConnectorDevicePoll(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { error: 'bad json' }); }
-  const attemptId = String(body.attemptId || '');
-  if (!/^[A-Za-z0-9_-]{8,80}$/.test(attemptId)) return json(400, { error: 'invalid sign-in attempt' });
-  return json(200, await githubDeviceFlow.poll(attemptId));
-}
-
-/* GET /api/connectors/oauth/callback?code&state — the redirect target (a top-level browser navigation, so it is
-   header-token-exempt; the CSRF `state` is its fence). Exchanges the code, persists tokens to the protected
-   store, upserts the connector (oauth:true, no token in the config), connects it, and closes the popup. */
-async function handleConnectorOauthCallback(req, res) {
-  const escHtml = (s) => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-  const page = (title, msg, ok) => {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end('<!doctype html><meta charset="utf-8"><title>' + escHtml(title) + '</title>' +
-      '<body style="font-family:system-ui,sans-serif;background:#0b0f0c;color:' + (ok ? '#7CFF9B' : '#ff8f8f') + ';padding:2.5rem;line-height:1.5">' +
-      '<h2 style="margin:0 0 .5rem">' + (ok ? '✓ ' : '✕ ') + escHtml(title) + '</h2>' +
-      '<p style="color:#b9c7bd">' + escHtml(msg) + '</p><p style="color:#6b786f">You can close this window.</p>' +
-      '<script>try{window.close()}catch(e){}</script>');
-  };
-  const q = new URLSearchParams((String(req.url).split('?')[1]) || '');
-  const code = q.get('code'), state = q.get('state'), providerErr = q.get('error');
-  const pending = state ? connectorOauthPending.get(state) : null;
-  if (pending && pending.googleApi) {
-    if (Date.now() - pending.at > 600000) {
-      connectorOauthPending.delete(state);
-      return page('Sign-in expired', 'Please start Google sign-in again in StarNet.', false);
-    }
-    if (pending.exchanging) return page('Sign-in expired', 'This sign-in is already being completed. Return to StarNet.', false);
-    pending.exchanging = true;
-  } else if (state) connectorOauthPending.delete(state);
-  if (providerErr) {
-    if (pending && pending.googleApi) connectorOauthPending.delete(state);
-    // invalid/unknown client = our cached dynamically-registered client was pruned/rotated server-side. Drop it so
-    // the NEXT sign-in re-registers a fresh one (otherwise every retry repeats identically, with no in-app escape).
-    if (/invalid_client|unauthorized_client/i.test(providerErr) && pending && pending.authorizationServer) forgetOauthClient(pending.authorizationServer);
-    return page('Sign-in failed', 'The provider returned: ' + providerErr + (q.get('error_description') ? ' — ' + q.get('error_description') : '') + (/invalid_client/i.test(providerErr) ? ' — cleared the stale app registration; please try Sign in again.' : ''), false);
-  }
-  if (!pending) return page('Sign-in expired', 'This sign-in link expired or was already used. Please start again from the catalog.', false);
-  if (!code) {
-    if (pending.googleApi) connectorOauthPending.delete(state);
-    return page('Sign-in failed', 'No authorization code was returned by the provider.', false);
-  }
-  const currentCfg = connectorConfigs.find(c => c && c.id === pending.id) || null;
-  if (pending.custom && (!currentCfg || currentCfg.oauth !== true || currentCfg.transport !== 'http' || !sameEndpoint(currentCfg.url, pending.serverUrl))) {
-    return page('Sign-in expired', 'This custom connector changed or was removed while sign-in was open. Start again from MCP Connectors.', false);
-  }
-  try {
-    const tok = await mcpOauth.exchangeCode({ fetchImpl: connectorOauthFetch, tokenEndpoint: pending.tokenEndpoint, code: code,
-      redirectUri: pending.redirectUri, clientId: pending.clientId, clientSecret: pending.clientSecret,
-      tokenEndpointAuthMethod: pending.tokenEndpointAuthMethod, verifier: pending.verifier, resource: pending.resource,
-      now: Date.now(), timeoutMs: 30000 });
-    if (pending.generation !== connectorResetGeneration) return page('Sign-in cancelled', 'Connector storage was reset while sign-in was open. Please start again.', false);
-    if (!tok.accessToken) return page('Sign-in failed', 'The provider did not return an access token.', false);
-    if (pending.googleApi) {
-      const granted = new Set(String(tok.scope || '').split(/\s+/));
-      if (!pending.requiredScopes.filter(s => s !== 'openid' && !s.endsWith('/userinfo.email')).every(s => granted.has(s))) {
-        return page('Google permissions needed', 'The permissions needed for this service were not all approved. Your existing connection was kept. Please sign in again and approve access.', false);
-      }
-      if (!tok.refreshToken) return page('Google sign-in incomplete', 'Google did not allow a lasting connection. Please sign in again and approve offline access. Your existing connection was kept.', false);
-    }
-    const oauthEntry = { accessToken: tok.accessToken, refreshToken: tok.refreshToken, expiresAt: tok.expiresAt,
-      scope: tok.scope, tokenType: tok.tokenType, clientId: pending.clientId, clientSecret: pending.clientSecret,
-      tokenEndpointAuthMethod: pending.tokenEndpointAuthMethod, tokenEndpoint: pending.tokenEndpoint,
-      authorizationServer: pending.authorizationServer, resource: pending.resource, at: Date.now() };
-    if (pending.id === 'google-files' && !googleClientConfig.fileScopeOnly(tok.scope)) return page('Google permissions changed', 'This connection accepts only selected-file access. Your previous connection was kept.', false);
-    if (pending.id === 'google-files') {
-      const picked = String(q.get('picked_file_ids') || '').split(',');
-      if (picked.length > 100 || !picked.every(id => /^[A-Za-z0-9_-]{1,256}$/.test(id))) return page('No Google files selected', 'Choose files in Google’s picker and try again. Your previous connection was kept.', false);
-      oauthEntry.pickedFileIds = [...new Set(picked)];
-    }
-    // Picker permits drive.file alone; do not call userinfo or ask for identity scopes.
-    oauthEntry.account = pending.id === 'google-files' ? null : await require('./mcp/account.js').readGoogleAccount({ authorizationServer: pending.authorizationServer,
-      tokenEndpoint: pending.tokenEndpoint, accessToken: tok.accessToken, fetchImpl: connectorOauthFetch, now: Date.now() });
-    if (pending.generation !== connectorResetGeneration || (pending.googleApi && (connectorOauthPending.get(state) !== pending ||
-        JSON.stringify(connectorConfigs.find(c => c && c.id === pending.id) || null) !== pending.originalConfig ||
-        JSON.stringify(connectorOauth.byId[pending.id] || null) !== pending.originalGrant))) {
-      return page('Sign-in cancelled', 'This connection changed while sign-in was open. Your current settings were kept.', false);
-    }
-    // FAIL THE SIGN-IN LOUDLY if the exchanged tokens can't be proven on disk (read-back + retry). A silent persist
-    // failure would leave the connector unsigned + the DCR clientId orphaned on the NEXT boot while the popup lied
-    // "connected" — never assert durable state the harness can't prove. Roll the in-memory entry back so this session
-    // is consistent with disk (unsigned) rather than a phantom-connected connector that vanishes on restart.
-    // Preserve custom headers + timeout (and any catalog config refinements) across the callback. Only the auth
-    // fields are authoritative here: OAuth always uses the protected token store, never cfg.token or a pasted
-    // Authorization header (mcp/oauth-target.js signedInConfig).
-    const cfg = signedInConfig(currentCfg, pending);
-    const remainingMissing = cfg.missingFields;
-    let next = connectorStateMod.withOauthEntry(connectorStateMod.envelope(connectorConfigs, connectorOauth), pending.id, oauthEntry);
-    next = connectorStateMod.upsertConfig(next, cfg);
-    if (!persistConnectorState(next.configs, next.oauth)) {
-      return page('Sign-in could not be saved', pending.label + ' authorized, but the sign-in could NOT be saved to disk (it would be lost on restart), so it was not activated. Check the sidecar console for the write error and try Sign in again.', false);
-    }
-    adoptConnectorState(next);
-    const result = await configureConnectorCfg(cfg);
-    if (pending.generation !== connectorResetGeneration) return page('Sign-in cancelled', 'Connector storage was reset while sign-in was open. Please start again.', false);
-    if (remainingMissing.length) return page('Sign-in saved', pending.label + ' authorized, but the connector still needs: ' + remainingMissing.join(', ') + '.', false);
-    if (result && result.ok && result.state === 'up') return page(pending.label + ' connected', pending.label + ' is connected — ' + (result.toolCount || 0) + ' tool(s) now available to your agents.', true);
-    return page('Almost there', pending.label + ' authorized, but the connection did not come up: ' + ((result && result.error) || 'unknown error') + '. Try Reload from the connectors panel.', false);
-  } catch (e) {
-    const msg = (e && e.message) || String(e);
-    if (pending.generation !== connectorResetGeneration) return page('Sign-in cancelled', 'Connector storage was reset while sign-in was open. Please start again.', false);
-    if (/invalid_client|unauthorized_client/i.test(msg) && pending && pending.authorizationServer) forgetOauthClient(pending.authorizationServer);
-    return page('Sign-in failed', 'Token exchange failed: ' + msg, false);
-  } finally {
-    if (pending && pending.googleApi && connectorOauthPending.get(state) === pending) connectorOauthPending.delete(state);
-  }
-}
-
-/* ---- /api/spotify: OAuth 2.0 Authorization-Code-with-PKCE for the JUKEBOX skill. NO client secret is ever
-   stored (that's the point of PKCE). The user creates a Spotify app at developer.spotify.com, whitelists the
-   redirect URI (SPOTIFY_REDIRECT) verbatim, and provides its Client ID once; /start opens the consent page,
-   the browser returns to /callback, we exchange the code for tokens and persist the refresh token. The callback
-   is intentionally UNGUARDED — Spotify's redirect (the browser) hits it, not the app. 127.0.0.1-bound. ---- */
-function spotifyJson(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
-function spotifyEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function spotifyHtml(res, code, title, body) {
-  res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end('<!doctype html><meta charset=utf-8><title>' + spotifyEsc(title) + '</title>' +
-    '<body style="font:16px/1.5 system-ui,sans-serif;background:#0b0f14;color:#bfe8d4;display:grid;place-items:center;height:90vh;text-align:center">' +
-    '<div><h2 style="margin:.2em 0">' + spotifyEsc(title) + '</h2><p>' + spotifyEsc(body) + '</p>' +
-    '<p style="opacity:.55;font-size:.9em">You can close this window and return to StarNet.</p></div>');
-}
-
-async function handleSpotifyStart(req, res) {
-  const body = await readJsonBody(req, readBody, 4096, res);
-  if (body === null) return spotifyJson(res, 400, { error: 'bad json' });
-  let clientId = String(body.clientId || '').trim();
-  if (clientId) { try { await spotifyStore.setClientId(clientId); } catch (_) {} }
-  else { try { clientId = (await spotifyStore.getClientId()) || ''; } catch (_) {} }
-  if (!clientId) clientId = String(ENV('SPOTIFY_CLIENT_ID') || '').trim();
-  if (!clientId) return spotifyJson(res, 400, { error: 'A Spotify Client ID is required. Create an app at https://developer.spotify.com/dashboard, add the redirect URI ' + SPOTIFY_REDIRECT + ' to it, then send its Client ID.', redirectUri: SPOTIFY_REDIRECT });
-  // prune stale pending states (> 10 min) so the map can't grow unbounded
-  const cutoff = Date.now() - 600000;
-  for (const [k, v] of spotifyPending) if (!v || v.at < cutoff) spotifyPending.delete(k);
-  const verifier = spotifyPkce.makeVerifier(crypto.randomBytes(48));
-  const challenge = spotifyPkce.challengeOf(verifier);
-  const state = crypto.randomBytes(16).toString('hex');
-  spotifyPending.set(state, { verifier, clientId, redirectUri: SPOTIFY_REDIRECT, at: Date.now() });
-  const scope = Array.isArray(body.scope) ? body.scope : (body.scope ? String(body.scope).split(/\s+/) : undefined);
-  const url = spotifyPkce.authorizeUrl({ clientId, redirectUri: SPOTIFY_REDIRECT, challenge, state, scope });
-  spotifyJson(res, 200, { url, redirectUri: SPOTIFY_REDIRECT });
-}
-
-async function handleSpotifyCallback(req, res) {
-  const u = new URL(req.url, 'http://127.0.0.1');
-  const err = u.searchParams.get('error');
-  if (err) return spotifyHtml(res, 400, 'Spotify connection cancelled', err);
-  const code = u.searchParams.get('code') || '';
-  const state = u.searchParams.get('state') || '';
-  const pending = spotifyPending.get(state);
-  spotifyPending.delete(state);
-  if (!code || !pending) return spotifyHtml(res, 400, 'Link expired', 'That sign-in link is no longer valid — start again from StarNet Settings.');
-  try {
-    const r = await globalThis.fetch(spotifyPkce.TOKEN_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: spotifyPkce.tokenExchangeBody({ code, redirectUri: pending.redirectUri, clientId: pending.clientId, verifier: pending.verifier })
-    });
-    const json = await r.json().catch(() => null);
-    if (!r.ok || !json || !json.access_token) {
-      const m = (json && (json.error_description || json.error)) || ('HTTP ' + r.status);
-      return spotifyHtml(res, 502, 'Spotify connection failed', typeof m === 'string' ? m : JSON.stringify(m));
-    }
-    await spotifyStore.setClientId(pending.clientId);
-    await spotifyStore.setTokens(spotifyPkce.tokensFromResponse(json, Date.now(), ''));
-    spotifyHtml(res, 200, '✓ Spotify connected', 'Your agents can now search and control your Spotify.');
-  } catch (e) {
-    spotifyHtml(res, 502, 'Spotify connection failed', (e && e.message) || 'unknown error');
-  }
-}
-
-async function handleSpotifyStatus(req, res) {
-  let st; try { st = await spotifyStore.status(); } catch (_) { st = { connected: false, hasClientId: false, scope: '', expiresAt: 0 }; }
-  spotifyJson(res, 200, Object.assign({}, st, { redirectUri: SPOTIFY_REDIRECT }));
-}
-
-async function handleSpotifyDisconnect(req, res) {
-  try {
-    const st = await spotifyStore.clear();
-    spotifyJson(res, 200, Object.assign({ ok: true }, st));
-  } catch (_) {
-    spotifyJson(res, 500, { ok: false, error: 'Spotify could not be disconnected because the change was not saved. Your connection is unchanged; retry.' });
-  }
-}
-
 /* ----------------------------- /api/cron: the ROUTINES CRUD + preview + run-now -----------------------------
    The job DEFINITIONS are server-owned (the schedule + the boot-frozen secrets, never on the bus, §3.7) so the
    panel is a thin CRUD client over these routes — render from GET, mutate via POST, re-fetch. The pure store
@@ -20073,76 +18610,6 @@ function parseCronProviderOr400(value) {
 // GET /api/cron — the job snapshot the panel renders from (no secrets in a CronJob). `enabled` = is the tick
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
-// GET /api/widgets — WIDGET RAILS Phase 2: the agent-fed readout records, verbatim from the durable
-// station store (truthful telemetry: the frontend renders EXACTLY what an agent set, plus provenance —
-// agentId + updatedAt — so the display never claims more than "this agent reported this, then").
-// Readings come from widget.set; user definitions come from configure. Both are scrubbed at write time.
-function handleWidgetsList(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  const sources = widgetSources();
-  res.end(JSON.stringify({ widgets: widgetTools.list().map(w => {
-    if (!w.config) return w;
-    const s = sources.find(x => x.kind === w.config.source.kind && x.id === w.config.source.id);
-    return Object.assign({}, w, { sourceState: s ? s.state : 'removed' });
-  }) }));
-}
-
-// Public app inventory only. Never copy tokens, key values, headers, or MCP launch arguments.
-function widgetSources() {
-  const out = connectors.list().map(c => ({ kind: 'connector', id: c.id, label: redact(c.label || c.id),
-    state: !c.enabled ? 'disabled' : c.authRequired ? 'sign-in required' : c.state,
-    available: c.enabled !== false && ['up', 'cached'].includes(c.state) && !c.authRequired }));
-  for (const k of liveServiceKeys()) if (k && k.key) out.push({ kind: 'servicekey', id: k.envVar,
-    label: redact(k.name), state: k.enabled === false ? 'disabled' : 'configured', available: k.enabled !== false });
-  out.push({ kind: 'agent', id: 'starnet', label: 'StarNet', state: 'available', available: true });
-  return out;
-}
-function handleWidgetSources(req, res) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ sources: widgetSources() }));
-}
-async function widgetCommand(req, res, command) {
-  const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-  try {
-    const body = JSON.parse(await readBody(req, 8192));
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid widget request');
-    return json(200, await command(body));
-  } catch (e) { return json(400, { error: redact(String(e.message || e)).slice(0, 300) }); }
-}
-function handleWidgetConfigure(req, res) {
-  return widgetCommand(req, res, async body => {
-    const source = widgetSources().find(s => s.kind === body.source?.kind && s.id === body.source?.id);
-    if (!source || !source.available) throw new Error('This app is unavailable. Connect it before creating a widget.');
-    const id = body.id || ('w-' + crypto.randomBytes(10).toString('hex'));
-    const widget = await widgetTools.configure(Object.assign({}, body, { id }), { kind: source.kind, id: source.id, label: source.label });
-    return { widget };
-  });
-}
-function handleWidgetRemove(req, res) {
-  return widgetCommand(req, res, async body => {
-    const id = String(body.id || '');
-    if (!/^[a-z0-9][a-z0-9-]{0,23}$/.test(id)) throw new Error('Invalid widget id');
-    if (widgetsDeleting.has(id)) throw new Error('Widget deletion is already in progress.');
-    widgetsDeleting.add(id);
-    try {
-      for (const job of cronJobs.filter(j => j.meta?.widgetId === id)) {
-        const lease = cronDriver.leases.get(job.id); if (lease?.ac) lease.ac.abort();
-      }
-      await withCronWrite(jobs => jobs.filter(j => j.meta?.widgetId !== id));
-      await widgetTools.remove(id); return { ok: true };
-    } finally { widgetsDeleting.delete(id); }
-  });
-}
-function handleWidgetRequest(req, res) {
-  return widgetCommand(req, res, async body => {
-    const widget = widgetTools.list().find(w => w.id === body.id && w.config);
-    if (!widget) throw new Error('Widget no longer exists.');
-    const source = widgetSources().find(s => s.kind === widget.config.source.kind && s.id === widget.config.source.id);
-    if (!source?.available) throw new Error('The source app is unavailable. Reconnect it to refresh this widget.');
-    return { prompt: widgetTools.instruction(widget.id), widget };
-  });
-}
-
 function schedulerState() {
   return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs });
 }
@@ -21682,167 +20149,6 @@ async function disarmWorkshopShift(agentId) {
   return true;
 }
 
-// ---- QUEST V2 §A routes — the harness-owned quest ledger (apiauth/CORS handled by the central /api gate). ----
-// GET /api/quests → { ok, quests:[...] } — the full ledger the frontend polls and folds into the QUEST LOG.
-async function handleQuestsList(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let quests; try { quests = questStore.list(); } catch (e) { return json(500, { ok: false, error: 'could not read the quest ledger' }); }
-  json(200, { ok: true, quests: quests });
-}
-// POST /api/quests/mint { title, desc?, reward?, contract:{type,key}, steps?, agentId?, kind?, groundedIn? }.
-// THE CONTRACT RULE is enforced in the store: no valid contract → 400 {ok:false,error}. 200 {ok:true,id} on mint.
-async function handleQuestsMint(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
-  let r; try { r = await questStore.mint(body, Date.now()); } catch (e) { return json(500, { ok: false, error: 'could not mint that quest' }); }
-  if (!r || !r.ok) return json(400, { ok: false, error: (r && r.error) || 'could not mint that quest', id: r && r.id });
-  json(200, { ok: true, id: r.id });
-}
-// POST /api/quests/update { id, op:'tick'|'attest', stepKey?, note?, evidence?, agentId?, runId? }.
-//   tick   → flip a named open step (progress display; never completes the quest).
-//   attest → the agent proposes completion with evidence (attest contracts only; never completes).
-async function handleQuestsUpdate(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
-  const id = String(body.id || '');
-  const op = String(body.op || '');
-  if (!id) return json(400, { ok: false, error: 'which quest?' });
-  try {
-    if (op === 'tick') {
-      const ok = await questStore.tickStep(id, body.stepKey, body.note, Date.now());
-      return json(200, { ok: !!ok });
-    }
-    if (op === 'attest') {
-      const r = await questStore.attest(id, { agentId: body.agentId, runId: body.runId, evidence: body.evidence }, Date.now());
-      if (!r || !r.ok) return json(200, { ok: false, error: (r && r.error) || 'could not attest completion' });
-      return json(200, { ok: true });
-    }
-    return json(400, { ok: false, error: 'unknown op' });
-  } catch (e) { return json(500, { ok: false, error: 'could not update that quest' }); }
-}
-// POST /api/quests/confirm { id, ok:bool, note? } — the Commander's attest verdict. yes → done; no → declineNote.
-async function handleQuestsConfirm(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
-  const id = String(body.id || '');
-  if (!id) return json(400, { ok: false, error: 'which quest?' });
-  const ok = body.ok === true || body.ok === 'true';
-  let did; try { did = await questStore.confirmAttest(id, ok, body.note, Date.now()); } catch (e) { return json(500, { ok: false, error: 'could not record that verdict' }); }
-  if (did && ok) {
-    await completeQuestRecommendationIds([id]);
-  }
-  // caught-up nudge (QUEST V3): confirming the last open quest should earn fresh direction within the
-  // cooldown, not wait for the next timer tick. The gate itself decides; this is just an early look.
-  if (did) { try { questRefreshTick(); } catch (_) {} }
-  json(200, { ok: !!did });
-}
-// POST /api/quests/dismiss { id } — wave a quest off forever (denylists its title; anti-nag law).
-async function handleQuestsDismiss(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
-  const id = String(body.id || '');
-  if (!id) return json(400, { ok: false, error: 'which quest?' });
-  // quest plan Phase 5: WHY the Commander said no stays on the quest and reaches every later refresh
-  const why = QUEST_DISMISS_REASONS.indexOf(String(body.reason || '')) >= 0 ? String(body.reason) : null;
-  let did; try { did = await questStore.dismiss(id, Date.now(), why); } catch (e) { return json(500, { ok: false, error: 'could not dismiss that quest' }); }
-  const ledgerReason = why === 'wrong_direction' ? 'wrong_thing' : why === 'already_done' ? 'already_done' : why === 'too_big' ? 'unspecified' : String(body.reason || 'wrong_thing');
-  if (did) await recommendationLedger.verdict('quest:' + id, 'declined', ledgerReason, Date.now()).catch(swallow('recledger.verdict', null));
-  // dismissing the last open quest of a step whose other quests were completed settles that step.
-  if (did) await advanceGoalFromQuests();
-  if (did) { try { questRefreshTick(); } catch (_) {} }   // caught-up nudge (QUEST V3) — same early look as confirm
-  json(200, { ok: !!did });
-}
-
-// Owner routes share the API origin/launch-token boundary; no agent tool exposes direct completion.
-async function handleQuestsDisposition(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  try {
-    const result = await questStore.setDisposition(body.id, body, Date.now());
-    if (result.ok) questRefreshTick();
-    return json(result.ok ? 200 : 400, result);
-  } catch (_) { return json(500, { ok: false, error: 'could not save quest feedback' }); }
-}
-async function handleQuestsReport(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  try {
-    const result = await questStore.reportCompletion(body.id, body.evidence, Date.now());
-    if (result.ok) { await completeQuestRecommendationIds([String(body.id)]); questRefreshTick(); }
-    return json(result.ok ? 200 : 400, result);
-  } catch (_) { return json(500, { ok: false, error: 'could not save your completion report' }); }
-}
-
-// POST /api/quests/refresh/run — force a refresh cycle NOW (the manual override for a "refresh quests"
-// button / dev proof). Bypasses the due gates on purpose — a Commander asking IS the trigger — but still
-// respects the in-flight guard, the opt-out, and stamps the cadence like any other attempt. Honest reply:
-// started:true only when a cycle actually launched; otherwise the reason why not.
-async function handleQuestsRefreshRun(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  try { await readBody(req, 4096); } catch (_) {}
-  if (process.env.SKYNET_QUEST_REFRESH === '0') return json(200, { ok: false, started: false, error: 'quest refresh is disabled (SKYNET_QUEST_REFRESH=0)' });
-  if (questRefreshingNow) return json(200, { ok: false, started: false, error: 'a refresh cycle is already running' });
-  questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
-  persistQuestRefresh();
-  questRefreshingNow = true;
-  runQuestRefreshCycle('manual').catch(swallow('aux.questrefresh.envelope')).finally(() => { questRefreshingNow = false; });
-  json(200, { ok: true, started: true });
-}
-
-// GET /api/quests/refresh → the QUEST V3 refresh engine's honest status: the north star (Commander goal or
-// grounded inference), the last cycle stamp, whether a cycle is due right now, and the visible attempt ledger.
-// Everything here is real engine state — nothing synthesized (truthful-telemetry law applies to JSON too).
-function handleQuestsRefreshStatus(req, res) {
-  const s = QuestRefresh.normalize(questRefreshState);
-  const d = QuestRefresh.decide(s, { now: Date.now(), openCount: questRefreshOpenCount(), contextKey: questContextKey() });
-  // the EFFECTIVE star the panel shows: a pending inference (status 'proposed') takes precedence over the last
-  // adopted one so the UI can label it "unconfirmed" and offer confirm/correct — never asserting silent adoption.
-  const eff = QuestRefresh.effectiveNorthStar(s);
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({
-    ok: true,
-    enabled: process.env.SKYNET_QUEST_REFRESH !== '0',
-    northStar: eff,
-    northStarProposed: !!s.proposedNorthStar,
-    pendingQuestCount: s.pendingQuests.length,
-    pendingTitles: s.pendingQuests.map(q => q.title),   // the quests staged behind a guessed goal, shown labelled as such (never minted until confirmed)
-    lastCycleAt: s.lastCycleAt,
-    dueAt: s.lastCycleAt + QuestRefresh.REFRESH_EVERY_MS,
-    due: d.fire, why: d.why, binding: d.binding,
-    inFlight: questRefreshingNow,
-    openCount: questRefreshOpenCount(),
-    paused: QuestRefresh.paused(s),   // non-null = no quest can arrive until the Commander fixes what it names
-    ledger: s.ledger.slice(-20)
-  }));
-}
-
-// POST /api/quests/refresh/northstar { decision:'confirm'|'decline' } — the Commander's verdict on a PROPOSED
-// (inferred, unconfirmed) north star. confirm → it becomes the adopted star; decline → it's denylisted (never
-// re-proposed) and dropped, the previously adopted star (if any) stands and next cycle re-infers. Honest reply:
-// the resulting effective star + whether a proposal is still pending. No-op verdict when nothing is pending.
-async function handleQuestsRefreshNorthStar(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
-  const decision = String(body.decision || '');
-  if (decision !== 'confirm' && decision !== 'decline') return json(400, { ok: false, error: 'decision must be confirm or decline' });
-  const before = QuestRefresh.normalize(questRefreshState);
-  const had = !!before.proposedNorthStar;
-  const staged = QuestRefresh.pendingQuests(before);
-  questRefreshState = (decision === 'confirm')
-    ? QuestRefresh.confirmNorthStar(questRefreshState, { now: Date.now() })
-    : QuestRefresh.declineNorthStar(questRefreshState, { now: Date.now() });
-  if (decision === 'confirm') questRefreshState = QuestRefresh.clearPendingQuests(questRefreshState);
-  persistQuestRefresh();
-  let minted = 0;
-  if (had && decision === 'confirm' && staged.length) minted = await mintQuestRecommendations(staged, 'confirmed-direction');
-  if (had) {
-    const decided = await recommendationLedger.verdictTarget('northstar', 'pending', decision === 'confirm' ? 'completed' : 'declined', decision === 'confirm' ? 'completed' : 'wrong_thing', Date.now()).catch(swallow('recledger.verdict', null));
-    if (decided) await recommendationLedger.outcome(decided.id, { adopted: decision === 'confirm' }, Date.now()).catch(swallow('recledger.outcome'));
-  }
-  const s = QuestRefresh.normalize(questRefreshState);
-  json(200, { ok: true, applied: had, decision: decision, minted: minted, northStar: QuestRefresh.effectiveNorthStar(s), northStarProposed: !!s.proposedNorthStar });
-}
-
 // POST /api/quests/refresh/goal { text } — the Commander's goal IN THEIR OWN WORDS (quest plan Phase 2, 2026-11-23): the
 // end-of-interview card, or the quest log's own-words box (no goal yet, or "Not quite" on a guess). It becomes the
 // adopted north star at once (nothing to confirm — it is theirs), replaces a pending guess (denylisted when the words
@@ -21894,38 +20200,6 @@ function slashAwayGrant(directive, agentId) {
   return !!(directive && directive.type === 'server' && String(directive.action || '') === 'away'
     && String(directive.args == null ? '' : directive.args).trim().toLowerCase() === 'on' && !workshopOf(agentId));
 }
-async function handleWorkshopGrant(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
-  const agentId = String(body.agentId || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  const on = body.on === true || body.on === 'true';
-  if (on && !workshopOf(agentId) && !workshopRaiseAtDesk(req, res, agentId, false)) return;
-  try { await workshopStore.setGrant(agentId, on); } catch (e) { return json(500, { error: 'could not save that setting' }); }
-  try { if (on) await armWorkshopShift(agentId); else await disarmWorkshopShift(agentId); } catch (_) {}
-  json(200, { ok: true, agentId: agentId, on: on });
-}
-
-// POST /api/workshop/queue { agentId, title, detail?, source? } — add a build request ("Build this while I'm
-// away"). Returns the queued item, or a plain error if the agent isn't granted / the id was already discarded.
-async function handleWorkshopQueue(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
-  const agentId = String(body.agentId || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  const title = String(body.title || '').trim();
-  if (!title && !String(body.detail || '').trim()) return json(400, { error: 'say what to build' });
-  const item = { id: (body.id && /^[A-Za-z0-9_-]{1,64}$/.test(String(body.id))) ? String(body.id) : crypto.randomUUID(), title: title, detail: body.detail, source: (body.source === 'quest' ? 'quest' : 'queued') };
-  let r;
-  try { r = await workshopStore.queue(agentId, item, Date.now()); } catch (e) { return json(500, { error: 'could not queue that' }); }
-  // DEDUP DOCTRINE (mint-ledger lane): never re-create work that already exists. A duplicate/discarded add returns
-  // ok:false with a plain, anti-retry-style message so the model/UI stops re-queuing the same thing.
-  if (r.reason === 'duplicate') return json(200, { ok: false, reason: 'duplicate', item: r.item, message: 'That is already on the build list — no need to add it again.' });
-  if (r.reason === 'discarded') return json(200, { ok: false, reason: 'discarded', message: 'That work was discarded before and will not be built again — do not re-queue it.' });
-  if (r.reason === 'exists') return json(200, { ok: true, item: r.item, reason: 'exists', message: 'Already queued.' });
-  json(200, { ok: true, item: r.item, reason: 'added' });
-}
-
 // DELIVERABLE LIBRARY: a read model over the two existing byte authorities (runs.jsonl artifacts and the
 // Workshop backlog/manifests) plus the small lifecycle index that preserves keep/discard after backlog retirement.
 // It never invents files or reads unproved paths. Preview hints are an allowlist consumed by the renderer.
@@ -22103,190 +20377,6 @@ async function deliverableRows() {
   }
   return rows.sort((a, b) => (b.updatedAt - a.updatedAt) || String(a.id).localeCompare(String(b.id)));
 }
-// The PROJECT rail's rows, folded out of the deliverable list itself. Ordered newest-touched first (the same order
-// the Projects rail uses), with the UNFILED bucket pinned last because it is a residue, not a project.
-// TRUTHFUL TELEMETRY: `blessed` mirrors the LIVE grant — a root whose path grant was revoked still appears, marked,
-// exactly as the Projects rail renders it. Silently dropping it would erase work the Commander really did.
-function deliverableProjectFacet(rows) {
-  const leaf = p => { const s = String(p || '').replace(/[\\/]+$/, ''); const parts = s.split(/[\\/]/); return parts[parts.length - 1] || s; };
-  const byRoot = new Map();
-  let unfiled = 0, unfiledAt = 0;
-  for (const r of (Array.isArray(rows) ? rows : [])) {
-    const root = String((r && r.project) || '');
-    if (!root) { unfiled++; unfiledAt = Math.max(unfiledAt, Number(r && r.updatedAt) || 0); continue; }
-    const cur = byRoot.get(root) || { root: root, name: leaf(root), count: 0, lastAt: 0, blessed: false };
-    cur.count++;
-    cur.lastAt = Math.max(cur.lastAt, Number(r && r.updatedAt) || 0);
-    byRoot.set(root, cur);
-  }
-  for (const row of byRoot.values()) { try { row.blessed = !!isBlessedRoot(row.root); } catch (_) { row.blessed = false; } }
-  const out = Array.from(byRoot.values()).sort((a, b) => (b.lastAt - a.lastAt) || a.name.localeCompare(b.name));
-  if (unfiled) out.push({ root: '', name: 'UNFILED', count: unfiled, lastAt: unfiledAt, blessed: true, unfiled: true });
-  return out;
-}
-// The KIND chips, folded out of the list the same way (and, like the project facet, computed BEFORE filtering).
-// Ordered by count so the shapes a Commander actually produces lead; ties break alphabetically for stability.
-function deliverableKindFacet(rows) {
-  const byKind = new Map();
-  for (const r of (Array.isArray(rows) ? rows : [])) {
-    const k = String((r && r.kind) || 'files');
-    byKind.set(k, (byKind.get(k) || 0) + 1);
-  }
-  return Array.from(byKind.entries()).map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => (b.count - a.count) || a.kind.localeCompare(b.kind));
-}
-// The library's ONE filter — the list view and the bulk CLEAR both read it, so "clear these" can only ever clear exactly
-// the rows the Commander is looking at (all of them, not just the first 500 the list ships).
-function deliverableFilterOf(src) {
-  const get = k => (src && typeof src.get === 'function') ? src.get(k) : (src ? src[k] : '');
-  return {
-    query: String(get('query') || '').trim().toLowerCase().slice(0, 120),
-    status: String(get('status') || '').trim(),
-    kind: String(get('kind') || '').trim(),
-    // DELIVERABLE ORGANIZATION: the project axis. '' = every project; the literal 'unfiled' selects the rows with no
-    // provable project (which, before any project-scoped session has run, is all of them).
-    project: String(get('project') || '').trim().slice(0, 4096),
-    // a createdAt window — the library's TODAY / THIS WEEK / EARLIER headings clear by these bounds
-    before: Math.max(0, Number(get('before')) || 0), after: Math.max(0, Number(get('after')) || 0)
-  };
-}
-function deliverableFilter(items, f) {
-  if (f.status) items = items.filter(r => r.status === f.status);
-  if (f.kind) items = items.filter(r => r.kind === f.kind);
-  if (f.project) items = items.filter(r => f.project === 'unfiled' ? !r.project : r.project === f.project);
-  if (f.before) items = items.filter(r => (Number(r.createdAt) || 0) < f.before);
-  if (f.after) items = items.filter(r => (Number(r.createdAt) || 0) >= f.after);
-  // `ask` is in the haystack deliberately: months later a Commander remembers what they ASKED for ("the churn
-  // thing") long before they remember what the agent named the file. Leaving their own words out of the search
-  // was the difference between a library you can find things in and one you have to scroll.
-  if (f.query) items = items.filter(r => [r.title, r.summary, r.ask, r.source, r.agentId, r.runId, r.project, (r.contributors || []).map(c => c.agentId).join(' ')].join(' ').toLowerCase().indexOf(f.query) >= 0);
-  return items;
-}
-// the live library minus what the Commander cleared (CLEARED is a view preference; the rows themselves are untouched)
-async function visibleDeliverableRows() {
-  const hidden = deliverableStore.clearedIds();
-  return (await deliverableRows()).filter(r => r.status === 'pending' || !hidden.has(r.id));
-}
-async function handleDeliverablesList(req, res) {
-  const json = (code, obj) => perfHttp.sendJson(req, res, code, obj);
-  const u = new URL(req.url, 'http://x');
-  const filter = deliverableFilterOf(u.searchParams);
-  // TO REVIEW's FILES join reads the whole index: a crate whose library row was cleared still shows its files
-  const includeCleared = u.searchParams.get('includeCleared') === '1';
-  try {
-    let items = includeCleared ? await deliverableRows() : await visibleDeliverableRows();
-    // The project FACET is computed before the project filter is applied, so the rail keeps showing every project
-    // (with honest counts) while one of them is selected — a filter must never be able to hide its own siblings.
-    const projects = deliverableProjectFacet(items);
-    // The same pre-filter rule as the project facet: a KIND chip and the "needs a decision" count must describe
-    // the whole library, not the slice currently on screen, or the filters start hiding the reason to use them.
-    const kinds = deliverableKindFacet(items);
-    const summary = {
-      total: items.length,
-      pending: items.filter(r => r.status === 'pending').length,
-      failed: items.filter(r => r.status === 'failed').length,
-      oldestAt: items.reduce((m, r) => (r.createdAt && (!m || r.createdAt < m)) ? r.createdAt : m, 0),
-      newestAt: items.reduce((m, r) => Math.max(m, Number(r.createdAt) || 0), 0)
-    };
-    items = deliverableFilter(items, filter);
-    // clearable: what CLEAR ALL on this view would take, by handleDeliverablesClear's own rule (an undecided build is
-    // never cleared). The page shows only 500 rows, so it cannot count a bigger view itself.
-    json(200, { ok: true, items: items.slice(0, 500), total: items.length, clearable: items.filter(r => r.status !== 'pending').length, projects: projects, kinds: kinds, summary: summary, previewLimits: { markdown: DELIVERABLE_PREVIEW_MAX, csv: DELIVERABLE_PREVIEW_MAX, image: DELIVERABLE_IMAGE_MAX } });
-  } catch (e) { json(500, { ok: false, error: 'could not read the deliverable library' }); }
-}
-async function handleDeliverablesCleanupPreview(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  const p = deliverableStore.previewCleanup({ statuses: body.statuses });
-  const all = await deliverableRows(); const targetIds = new Set(p.targets.map(r => r.id));
-  json(200, { ok: true, statuses: p.statuses, fingerprint: p.fingerprint, targets: p.targets, protected: all.filter(r => !targetIds.has(r.id)), note: 'Cleanup removes library metadata only; deliverable files are never deleted by this bulk action.' });
-}
-async function handleDeliverablesCleanup(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  const token = crypto.randomUUID();
-  const out = await deliverableStore.applyCleanup({ statuses: body.statuses, fingerprint: body.fingerprint }, token, Date.now());
-  if (!out.ok) return json(409, { ok: false, error: 'The library changed after preview. Preview cleanup again.', reason: out.reason });
-  json(200, Object.assign({ metadataOnly: true }, out));
-}
-/* POST /api/deliverables/clear { ids:[…] } | { filter:{query,status,kind,project,before,after} } — "I'm done with these":
-   hide them from the library. Library-only and undoable (POST /api/deliverables/clear-undo): files on disk, the run log
-   and every lifecycle row stay exactly as they were. A row that still NEEDS A DECISION (an undecided Workshop build) is
-   never cleared — hiding it would strand its files in the jail with no way to keep or discard them — and the reply
-   counts those as skipped so the page can say so. An empty body clears nothing: a bulk clear must name its scope. */
-async function handleDeliverablesClear(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 18)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  const byIds = Array.isArray(body.ids), byFilter = !!(body.filter && typeof body.filter === 'object');
-  if (byIds === byFilter) return json(400, { ok: false, error: 'name what to clear: ids or a filter' });
-  let rows; try { rows = await visibleDeliverableRows(); } catch (_) { return json(500, { ok: false, error: 'could not read the deliverable library' }); }
-  if (byIds) { const want = new Set(body.ids.slice(0, 5000).map(String)); rows = rows.filter(r => want.has(String(r.id))); }
-  else rows = deliverableFilter(rows, deliverableFilterOf(body.filter));
-  const skipped = rows.filter(r => r.status === 'pending').length;
-  const ids = rows.filter(r => r.status !== 'pending').map(r => r.id);
-  const out = await deliverableStore.clear(ids, crypto.randomUUID(), Date.now());
-  if (!out.ok) return json(500, { ok: false, error: 'could not clear those deliverables' });
-  json(200, { ok: true, cleared: out.cleared, skipped: skipped, undoToken: out.undoToken, filesKept: true });
-}
-async function handleDeliverablesClearUndo(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  const out = await deliverableStore.unclear(String(body.undoToken || ''), Date.now());
-  if (!out.ok) return json(404, { ok: false, error: 'That clear can no longer be undone.' });
-  json(200, out);
-}
-async function handleDeliverablesCleanupUndo(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
-  const out = await deliverableStore.undoCleanup(String(body.undoToken || ''), Date.now());
-  if (!out.ok) return json(404, { ok: false, error: 'That cleanup can no longer be undone.' });
-  json(200, out);
-}
-
-// GET /api/workshop/backlog?agent=<id> — the raw queued/building/built items for an agent (the "what's lined up" view).
-async function handleWorkshopBacklog(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  const agentId = String((new URL(req.url, 'http://x')).searchParams.get('agent') || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  let rec; try { rec = workshopStore.read(agentId); } catch (e) { return json(500, { error: 'could not read the backlog' }); }
-  // AWAY-CARD TRUTH (2026-07-15 UX audit): the queue was invisible — no state, no cadence, no health. Derive
-  // each item's honest state from the stored record (never a synthesized status), and surface the shift's
-  // schedule + next fire + last outcome so "waiting" is distinguishable from "broken".
-  const MAX_ATTEMPTS = 2;   // mirrors workshop-store MAX_BUILD_ATTEMPTS (claimNext parks at this count)
-  const items = rec.backlog.map(b => ({
-    id: b.id, title: b.title || '', source: b.source || 'queued', ts: b.ts || 0,
-    state: b.builtRunId ? 'built' : (b.buildingRunId ? 'building' : ((Number(b.attempts) || 0) >= MAX_ATTEMPTS ? 'parked' : 'queued')),
-    builtRunId: b.builtRunId || undefined,
-    attempts: Number(b.attempts) || 0
-  }));
-  const routine = findWorkshopRoutine(agentId);
-  // a shift fires only through the scheduler: OFF or E-STOPped, the routine's nextRunAt is a time that will not
-  // arrive — withhold the clock and say why (the same live state GET /api/cron reports; sweep/autonomy 2026-10-20)
-  const scheduler = schedulerState();
-  const shiftsPaused = scheduler.held === 'off' ? 'scheduler-off' : scheduler.held;
-  json(200, {
-    ok: true, agentId: agentId, granted: rec.grant, backlog: rec.backlog,
-    items: items, shiftsPaused: shiftsPaused,
-    nextShiftAt: SchedulerState.nextFireOf(scheduler, routine),
-    shiftEvery: WORKSHOP_SHIFT_SCHEDULE,
-    lastShift: rec.lastShift || null
-  });
-}
-
-// POST /api/workshop/remove { agentId, backlogId } — take an UN-BUILT idea off the queue ("changed my mind"),
-// WITHOUT the discard denylist (removing a queued idea is not "never propose this work again"). A built item
-// is refused: its files exist, so it must be decided from its delivery session (keep/discard).
-async function handleWorkshopRemove(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
-  const agentId = String(body.agentId || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  let r; try { r = await workshopStore.remove(agentId, String(body.backlogId || '')); } catch (e) { return json(500, { error: 'could not update the queue' }); }
-  if (r.removed) return json(200, { ok: true, removed: true });
-  if (r.reason === 'built') return json(409, { ok: false, error: 'that one is already built — review it from its session (Implement / Discard) instead' });
-  return json(404, { ok: false, error: 'that idea is no longer on the queue' });
-}
-
 // the honest "when was this built" for a backlog item (timestamp-honesty law): the durable builtAt stamp;
 // for items built before the stamp existed, the run record's end time (runStore ts — stamped at the real
 // run completion in runOnce's finally); else 0 — never the queue time, never "now".
@@ -22300,29 +20390,6 @@ function workshopBuiltAtOf(item) {
   } catch (_) { return 0; }
 }
 
-// GET /api/workshop/pending?agent=<id> — undecided deliverable manifests (built, not yet kept/discarded/dismissed).
-// Reads each built item's on-disk manifest (re-validated so a wiped/edited dir never shows a phantom deliverable).
-async function handleWorkshopPending(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  const agentId = String((new URL(req.url, 'http://x')).searchParams.get('agent') || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  const rec = workshopStore.read(agentId);
-  const out = [];
-  for (const it of rec.backlog) {
-    if (!it.builtRunId) continue;
-    const man = await validateWorkshopManifest(agentId, it.builtRunId);   // re-prove it still exists
-    if (!man) continue;
-    // pre-click consequence (2026-07-15 UX audit): resolve NOW, against the current blessed roots, what an
-    // Implement would do — so the card states "apply to a branch in X" vs "save files to Y" before the click.
-    try { man.implementPlan = workshopImplementPlan(man); } catch (_) {}
-    // WHY-THIS: provenance from the REAL backlog item that queued this build (grounds quote, else the ask detail).
-    try { man.because = workshopBecause(it); } catch (_) {}
-    man.builtAt = workshopBuiltAtOf(it);   // when the build actually landed — the frontend session stamps from THIS
-    out.push(man);
-  }
-  json(200, { ok: true, agentId: agentId, pending: out });
-}
-
 // NS-5b: a bounded git runner for the patch-apply-on-keep flow (captures stderr for honest failure reporting).
 function runGit(root, args, timeoutMs) {
   return new Promise((resolve) => {
@@ -22331,258 +20398,6 @@ function runGit(root, args, timeoutMs) {
         (err, stdout, stderr) => resolve({ ok: !err, code: err ? (err.code || 1) : 0, stdout: String(stdout == null ? '' : stdout), stderr: String(stderr == null ? '' : stderr) }));
     } catch (e) { resolve({ ok: false, code: 1, stdout: '', stderr: String((e && e.message) || e) }); }
   });
-}
-
-/* applyNightPatch — apply a night-shift PROJECT PATCH deliverable to a NEW BRANCH in the blessed repo, human-gated by
-   Keep. THE LAWS (nightpatch.js already proved the target is blessed): never touch main/master beyond creating the
-   branch, never push, never operate on a dirty tree (keep-clobber safety — the commit must capture ONLY the patch),
-   and NEVER claim applied when it didn't (honest failure). apply --check runs BEFORE branch creation so a bad patch
-   mutates nothing; a post-branch failure rolls the branch back to leave the repo exactly as found. */
-async function applyNightPatch(agentId, runId, relDir, target, title) {
-  const root = target.root;
-  let patchAbs;
-  try { ({ abs: patchAbs } = await fsJail.resolveInside(agentId, relDir + '/' + target.patchRel)); }   // re-jail the patch file
-  catch (_) { return { ok: false, error: 'the patch file named by the manifest is not in the workshop' }; }
-  try { const st = await fsp.stat(patchAbs); if (!st.isFile()) return { ok: false, error: 'the patch path is not a file' }; }
-  catch (_) { return { ok: false, error: 'the patch file is no longer there' }; }
-
-  const isRepo = await runGit(root, ['rev-parse', '--is-inside-work-tree']);
-  if (!/true/.test(isRepo.stdout)) return { ok: false, error: 'the target project is not a git repo — cannot apply a patch there' };
-  const status = await runGit(root, ['status', '--porcelain']);
-  if (status.stdout.trim()) return { ok: false, error: 'the project has uncommitted changes — commit or stash them first, then Keep again (I never overwrite your work)' };
-  const cur = await runGit(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const curBranch = cur.stdout.trim() || 'HEAD';
-
-  const check = await runGit(root, ['apply', '--check', patchAbs]);
-  if (!check.ok) return { ok: false, error: 'the patch does not apply cleanly to the current code:\n' + String(check.stderr || check.stdout).slice(0, 600) };
-
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const branch = nightpatch.branchName(date, title);
-  if (nightpatch.isProtectedRef(branch)) return { ok: false, error: 'refusing to write a protected ref' };
-  const co = await runGit(root, ['checkout', '-b', branch]);
-  if (!co.ok) return { ok: false, error: 'could not create branch ' + branch + ':\n' + String(co.stderr).slice(0, 300), branch };
-  const ap = await runGit(root, ['apply', patchAbs]);
-  if (!ap.ok) {
-    await runGit(root, ['checkout', curBranch]); await runGit(root, ['branch', '-D', branch]);   // roll back to leave the repo as found
-    return { ok: false, error: 'the patch failed to apply after branching (rolled back, no change kept):\n' + String(ap.stderr).slice(0, 400), branch };
-  }
-  await runGit(root, ['add', '-A']);
-  const commit = await runGit(root, ['-c', 'user.name=StarNet Autonomy', '-c', 'user.email=autonomy@starnet.local', 'commit', '-m', 'autonomy: ' + String(title || 'patch').slice(0, 80)]);
-  if (!commit.ok) return { ok: false, error: 'applied the patch but could not commit it:\n' + String(commit.stderr).slice(0, 300), branch };
-  const head = await runGit(root, ['rev-parse', '--short', 'HEAD']);
-  return { ok: true, branch, commit: head.stdout.trim(), root, prevBranch: curBranch };
-}
-
-// the DEFAULT Implement destination for a file deliverable (no folder picker on the simplified card):
-// <Desktop or home>/StarNet deliverables/<title-slug>-<runId8>. ONE function, used by BOTH the pre-click
-// plan preview (workshopImplementPlan) and the actual keep copy — so what the card promises is byte-identical
-// to where the files land.
-function workshopDefaultDest(man, runId) {
-  const home = os.homedir();
-  let base = path.join(home, 'Desktop');
-  try { if (!fs.existsSync(base)) base = home; } catch (_) { base = home; }
-  const slug = String((man && man.title) || 'deliverable').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'deliverable';
-  const runTag = String(runId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8) || 'run';
-  return path.join(base, 'StarNet deliverables', slug + '-' + runTag);
-}
-
-// what Implement (decide keep) WILL actually do for this manifest, resolved against the CURRENT blessed
-// roots — attached to every /api/workshop/pending row so the card states the consequence BEFORE the click
-// (2026-07-15 UX audit: an unblessed patch silently fell back to a file copy that read as an apply).
-//   { action:'apply', root }                                    — patch applies to a NEW branch in root
-//   { action:'copy',  dest, patchRefused? }                     — files land in dest; patchRefused carries the
-//                                                                 honest reason a patch deliverable can't apply
-function workshopImplementPlan(man) {
-  const t = nightpatch.patchTargetFrom(man, blessedRoots(), { winish: path.sep === '\\' });
-  if (t.ok) return { action: 'apply', root: t.root };
-  const plan = { action: 'copy', dest: workshopDefaultDest(man, man && man.runId) };
-  if (man && man.kind === 'patch') plan.patchRefused = t.reason || 'cannot apply this patch';
-  return plan;
-}
-
-// POST /api/workshop/decide { agentId, runId, decision: 'keep'|'discard'|'later', destPath? } — the return-card's
-// verdict. keep = copy the run dir's files to destPath under normal interactive consent; discard = delete the run
-// dir + denylist the backlogId; later = dismiss only (leave everything in the workshop). Emits workshop.decided.
-async function handleWorkshopDecide(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
-  const agentId = String(body.agentId || '');
-  const runId = String(body.runId || '');
-  const decision = String(body.decision || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  if (['keep', 'discard', 'later'].indexOf(decision) < 0) return json(400, { error: 'unknown decision' });
-  const item = workshopStore.itemForRun(agentId, runId);
-  const relDir = 'workshop/' + runId;
-
-  if (decision === 'later') {
-    try { chanEmit('workshop.decided', { agentId, runId, decision: 'later' }); } catch (_) {}
-    return json(200, { ok: true, decision: 'later' });
-  }
-
-  if (decision === 'discard') {
-    const discardMan = await validateWorkshopManifest(agentId, runId);
-    try { await deliverableStore.record(lifecycleRow('discarded', agentId, runId, item, discardMan), Date.now()); }
-    catch (_) { return json(500, { ok: false, error: 'could not record the discard, so no files were removed' }); }
-    // wipe the run dir (jail-checked) and denylist the backlogId so it isn't silently rebuilt.
-    try { const { abs } = await fsJail.resolveInside(agentId, relDir); await fsp.rm(abs, { recursive: true, force: true }); } catch (_) {}
-    if (item) { try { await workshopStore.discard(agentId, item.id); } catch (_) {} }
-    // NS-3 DENY → LEARN: a night-shift-built deliverable the Commander rejects DOWN-weights its archetype, so
-    // scoreAndSelect proposes that kind less for THIS Commander next time (deny feeds the learning loop). Only a
-    // night-shift act has an archetype mapping; a plain workshop build has none → no-op. Recorded in the ledger too.
-    nightshiftDecideLearn(agentId, runId, false);
-    try { chanEmit('workshop.decided', { agentId, runId, decision: 'discard' }); } catch (_) {}
-    return json(200, { ok: true, decision: 'discard' });
-  }
-
-  // keep: validate the manifest first (only ever act on a disk-proven deliverable).
-  const man = await validateWorkshopManifest(agentId, runId);
-  if (!man) return json(404, { error: 'that deliverable is no longer available' });
-
-  // NS-5b: a PROJECT PATCH deliverable (manifest.kind === 'patch') applies to a NEW BRANCH in the blessed repo
-  // instead of copying files to a folder. The pure resolver refuses any target that isn't CURRENTLY blessed (never
-  // an arbitrary model-picked path) and never main/master. On failure we report the honest reason — NEVER "applied".
-  const patchTarget = nightpatch.patchTargetFrom(man, blessedRoots(), { winish: path.sep === '\\' });
-  if (patchTarget.ok) {
-    let applied; try { applied = await applyNightPatch(agentId, runId, relDir, patchTarget, man.title); }
-    catch (e) { applied = { ok: false, error: 'apply crashed: ' + ((e && e.message) || e) }; }
-    if (applied.ok) {
-      if (item) { try { await workshopStore.complete(agentId, item.id); } catch (_) {} }   // decided; keep the archive
-      try { await deliverableStore.record(lifecycleRow('kept', agentId, runId, item, man), Date.now()); }
-      catch (_) { return json(500, { ok: false, error: 'the patch landed, but its library record could not be saved', applied: true, branch: applied.branch, commit: applied.commit }); }
-      nightshiftDecideLearn(agentId, runId, true);   // approve → learn + thread writeback (it genuinely landed)
-      try { chanEmit('workshop.decided', { agentId, runId, decision: 'keep', branch: applied.branch, root: applied.root }); } catch (_) {}
-      return json(200, { ok: true, decision: 'keep', applied: true, branch: applied.branch, commit: applied.commit, root: applied.root });
-    }
-    // honest failure: the deliverable stays pending (retry after fixing, or discard). We do NOT mark it kept.
-    return json(200, { ok: false, decision: 'keep', applied: false, error: applied.error || 'could not apply the patch', branch: applied.branch || null });
-  }
-
-  // ordinary file deliverable: copy the real files out to destPath — an interactive, user-initiated action
-  // (they clicked Implement/Keep), so it writes OUTSIDE the jail by design. We only copy proven files and never
-  // touch anything but destPath.
-  // NO destPath (the simplified card has no folder picker, 2026-07-15) → the SAME default folder the pending
-  // plan previewed (workshopDefaultDest — one function, promise == reality). The response reports the real
-  // destPath so the card states exactly where the files landed (server truth, never a guess).
-  let destPath = String(body.destPath || '');
-  let defaulted = false;
-  if (!destPath) { destPath = workshopDefaultDest(man, runId); defaulted = true; }
-  // SAFE-BY-DEFAULT: copy with COPYFILE_EXCL so Keep never silently clobbers a file the user already has at
-  // destPath. An explicit body.overwrite:true opts into the old replace behavior. The common happy path (a
-  // fresh folder, or filenames that don't collide) is unaffected — EXCL only fires on a real pre-existing file,
-  // which we surface as a clear "already exists" refusal instead of an opaque 500 or a silent overwrite.
-  // The DEFAULTED folder is this deliverable's own (slug+runId-unique) — re-implementing may overwrite only
-  // its own earlier copy, never a user-chosen folder's contents.
-  const overwrite = body.overwrite === true || defaulted;
-  const copyFlags = overwrite ? 0 : fs.constants.COPYFILE_EXCL;
-  let copied = 0;
-  try {
-    for (const f of man.files) {
-      const { abs: srcAbs } = await fsJail.resolveInside(agentId, relDir + '/' + f.path);
-      const destAbs = path.join(destPath, f.path);
-      await fsp.mkdir(path.dirname(destAbs), { recursive: true });
-      await fsp.copyFile(srcAbs, destAbs, copyFlags);
-      copied++;
-    }
-  } catch (e) {
-    if (e && e.code === 'EEXIST') return json(409, { error: 'some files already exist in that folder — pick an empty folder, or the same one to overwrite.', code: 'EEXIST', overwritable: true });
-    return json(500, { error: 'could not copy the files: ' + ((e && e.message) || e) });
-  }
-  // kept = decided: retire the backlog item so /pending never re-lists (and the card never resurrects) a kept
-  // build. The run dir stays in the workshop as an archive; unlike discard, the title is NOT denylisted.
-  if (item) { try { await workshopStore.complete(agentId, item.id); } catch (_) {} }
-  try { await deliverableStore.record(lifecycleRow('kept', agentId, runId, item, man), Date.now()); }
-  catch (_) { return json(500, { ok: false, error: 'the files were copied, but their library record could not be saved', destPath: destPath, copied: copied }); }
-  // Keep never launches Explorer/Finder. A loopback API token or renderer IPC
-  // message is not proof of a fresh human gesture; return the path for manual use.
-  const opened = false;
-  // NS-3 APPROVE → SHIP + LEARN: keeping (copying the artifact OUT of the jail to the Commander's folder) IS the
-  // ship. For a night-shift-built deliverable it also UP-weights its archetype so the station proposes that kind
-  // more next time. Undo path: the run dir stays in the workshop as an archive (kept, not wiped) and the checkpoint
-  // rollback net covers the agent's workspace — the copy-out is additive to a user-chosen empty folder (COPYFILE_EXCL).
-  nightshiftDecideLearn(agentId, runId, true);
-  try { chanEmit('workshop.decided', { agentId, runId, decision: 'keep', destPath: destPath }); } catch (_) {}
-  // PATCH FALLBACK HONESTY (2026-07-15 UX audit): a patch deliverable that couldn't apply (unblessed target /
-  // no targetRoot) reaches here as a plain file copy. Say so in the response — the card must never let a
-  // saved-but-NOT-applied patch read as "implemented into your project".
-  const out = { ok: true, decision: 'keep', destPath: destPath, copied: copied, opened: opened };
-  if (man.kind === 'patch') { out.savedOnly = true; out.patchRefused = patchTarget.reason || 'could not apply this patch'; }
-  json(200, out);
-}
-
-// POST /api/workshop/undo { agentId, runId, destPath? } — REVERSE a file-copy keep. handleWorkshopDecide's keep
-// copies the manifest's files OUT of the jail to destPath and retires the backlog item; there was no way back.
-// This deletes EXACTLY those files (each verified gone via existsSync — never a claim we didn't prove), removes
-// only now-empty directories the keep created (non-recursive rmdir — NEVER a recursive wipe), and flips the durable
-// decision back to PENDING (the built item re-lists under /pending). Honest JSON:
-//   { ok, removed:[relPath...], missing:[{path,reason}...], destPath, restored }
-// A file the user already moved/edited/deleted lands in `missing`, never in `removed`. Gated on a real 'kept'
-// lifecycle row so only a genuine keep can be undone. Auth: the global /api token+origin gate (rejectApi /
-// rejectBadApiToken) covers this like every adjacent workshop route — no separate check here.
-async function handleWorkshopUndo(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
-  const agentId = String(body.agentId || '');
-  const runId = String(body.runId || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  if (!/^[A-Za-z0-9_-]{1,80}$/.test(runId)) return json(400, { error: 'choose a valid run' });
-  // GATE: only a genuinely KEPT deliverable can be undone. The lifecycle library is the durable proof a keep ran
-  // (handleWorkshopDecide records a 'kept' row on every successful copy-out). No kept row → nothing to undo.
-  const rowId = 'workshop:' + agentId + ':' + runId;
-  let keptRow = null;
-  try { keptRow = deliverableStore.list().find(r => r.id === rowId && r.status === 'kept') || null; } catch (_) { keptRow = null; }
-  if (!keptRow) return json(404, { ok: false, error: 'no kept copy to undo for that build' });
-  // the archive run dir SURVIVES a keep, so the disk-proven manifest is the authority on which files were copied
-  // out (fall back to the recorded lifecycle file list only if the archive is gone).
-  const man = await validateWorkshopManifest(agentId, runId);
-  const files = (man && man.files && man.files.length) ? man.files : (keptRow.files || []);
-  // where the keep landed the copy: the card echoes the server's own keep destPath, else the deterministic default.
-  let destPath = String(body.destPath || '');
-  if (!destPath && man) destPath = workshopDefaultDest(man, runId);
-  if (!destPath) return json(400, { ok: false, error: 'need the folder the files were kept in to undo' });
-  const rd = path.resolve(destPath);
-  const removed = [], missing = [], dirsTouched = new Set();
-  for (const f of files) {
-    const rel = String((f && f.path) || '').replace(/^[\\/]+/, '');
-    if (!rel || rel === 'deliverable.json') continue;
-    const abs = path.join(destPath, rel);
-    // containment: a '..' in a manifest path must never let the delete escape destPath. Refuse → report missing.
-    const rp = path.resolve(abs);
-    if (rp !== rd && rp.indexOf(rd + path.sep) !== 0) { missing.push({ path: rel, reason: 'outside destination' }); continue; }
-    let isFile = false; try { isFile = fs.existsSync(abs) && fs.statSync(abs).isFile(); } catch (_) { isFile = false; }
-    if (!isFile) { missing.push({ path: rel, reason: 'already gone' }); continue; }
-    try { await fsp.unlink(abs); } catch (_) { missing.push({ path: rel, reason: 'could not remove' }); continue; }
-    // truthful telemetry: prove the unlink actually removed the file before claiming it removed.
-    let gone = true; try { gone = !fs.existsSync(abs); } catch (_) { gone = true; }
-    if (gone) { removed.push(rel); const d = path.resolve(path.dirname(abs)); if (d !== rd) dirsTouched.add(d); }
-    else missing.push({ path: rel, reason: 'still present after remove' });
-  }
-  // remove now-empty subdirectories the keep CREATED — deepest first, climbing toward destPath. rmdir is
-  // NON-RECURSIVE, so a directory that still holds the user's own files simply fails and we stop climbing that
-  // chain (never a recursive delete of anything).
-  for (const d of [...dirsTouched].sort((a, b) => b.length - a.length)) {
-    let cur = d;
-    while (cur !== rd && cur.indexOf(rd + path.sep) === 0) {
-      try { await fsp.rmdir(cur); } catch (_) { break; }
-      cur = path.dirname(cur);
-    }
-  }
-  // the DEFAULTED per-deliverable folder is uniquely THIS build's (slug + runTag) — if the destPath provably equals
-  // that auto-created folder and it is now empty, remove it too. A user-CHOSEN destPath is never removed (the keep
-  // didn't create it), only its now-empty created subdirs above.
-  try { if (man && path.resolve(destPath) === path.resolve(workshopDefaultDest(man, runId))) await fsp.rmdir(destPath); } catch (_) {}
-  // FLIP DURABLE STATE BACK → pending: re-list the built item under /pending so the Commander can decide again.
-  let restored = false;
-  try {
-    // timestamp honesty: the restored pending item keeps its ORIGINAL build time (run record end time, else
-    // the kept row's created stamp) — an undo relocates the copy, it does not re-produce the work.
-    const origBuiltAt = workshopBuiltAtOf({ builtRunId: runId }) || Number(keptRow.createdAt) || 0;
-    const r = await workshopStore.restorePending(agentId, runId, { backlogId: (man && man.backlogId) || '', title: (man && man.title) || keptRow.title, source: keptRow.source, builtAt: origBuiltAt }, Date.now());
-    restored = !!(r && r.restored);
-  } catch (_) {}
-  // No workshop.decided emit: undo is not one of the enum'd decisions (keep|discard|later) on the OWNED bus
-  // contract, and that event has no frontend consumer anyway (state flows via this HTTP response). We also leave
-  // the keep-time archetype learning as-is — the Commander wanted this KIND of build; undo only relocated the copy.
-  json(200, { ok: true, removed: removed, missing: missing, destPath: destPath, restored: restored });
 }
 
 // ---- W7: OPEN the deliverable, don't display its code ------------------------------------------------------------
@@ -22699,338 +20514,6 @@ async function serveWorkspaceView(req, res) {
   stream.on('error', () => { try { res.destroy(); } catch (e) { failNote('view.res-destroy', e); } });
   req.on('close', () => { try { stream.destroy(); } catch (e) { failNote('view.stream-destroy', e); } });
   stream.pipe(res);
-}
-
-// POST /api/workshop/open is an inert compatibility response. API possession is
-// not proof of a fresh human gesture and can never launch a desktop application.
-async function handleWorkshopOpen(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  return json(403, { error: 'Open this file manually; StarNet cannot launch desktop applications from a run.' });
-}
-
-// POST /api/workshop/shift { agentId } — force-fire ONE workshop shift NOW (attended test of the unattended path).
-// Streams the run as NDJSON like /api/cron/run, then reports whether a deliverable was built.
-async function handleWorkshopShiftNow(req, res) {
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const agentId = String(body.agentId || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  const sink = pageRunSink(body, res);   // the page's ONE run stream, when it named one (run-streams.js)
-  if (sink === false) return;
-  openRunAnswer(res, sink);
-  const kaOff = sink ? () => {} : attachStreamKeepAlive(res);   // hold-open heartbeat (mirrors /api/run): shifts run whole tool phases silently
-  const lines = runLineWriter(res, sink);
-  const bus = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
-  const emit = wrapEmitDiag(makeEmitter(bus, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
-  let result;
-  try { result = await runWorkshopShift(agentId, { emit: emit, broadcast: true }); }
-  catch (e) { result = { fired: false, reason: 'error: ' + ((e && e.message) || e) }; }
-  kaOff();
-  lines.write('workshop.shift.result', result);
-  lines.end();
-}
-
-/* POST /api/workshop/implement { agentId, runId, note? } — BUILD what a plan deliverable describes. `note` is what
-   the Commander typed on the card ("do the PowerShell one first") — a plan usually lists several things and this is
-   the only place they get to choose. Build guidance only; it resolves no path, grant, or target. Streams the run as
-   NDJSON exactly like /api/workshop/shift (same keep-alive + emitter), then a final workshop.implement.result frame
-   carrying the honest outcome. The Commander pressed a button, so every refusal is named rather than silent. */
-async function handleWorkshopImplement(req, res) {
-  let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const agentId = String(body.agentId || '');
-  const runId = String(body.runId || '');
-  if (refuseBadAgentId(res, agentId)) return;
-  if (!runId) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no deliverable named' })); }
-  const sink = pageRunSink(body, res);   // the page's ONE run stream, when it named one (run-streams.js)
-  if (sink === false) return;
-  openRunAnswer(res, sink);
-  const kaOff = sink ? () => {} : attachStreamKeepAlive(res);
-  const lines = runLineWriter(res, sink);
-  const bus = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
-  const emit = wrapEmitDiag(makeEmitter(bus, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
-  let result;
-  try { result = await runImplementBuild(agentId, runId, { emit: emit, broadcast: true, note: body.note }); }
-  catch (e) { result = { fired: false, reason: 'error: ' + ((e && e.message) || e) }; }
-  kaOff();
-  lines.write('workshop.implement.result', result);
-  lines.end();
-}
-
-/* THE AUTHORING ROUTES. Without these there was no way to make an extension except to find a folder and
-   hand-write JSON — which meant the whole feature was, in practice, unreachable. Creating through the station
-   AUTO-APPROVES: the Commander typed it here, on purpose, and asking them to then approve their own keystrokes
-   is theatre. The allowlist still governs everything that arrives by any other route. */
-async function handleHooksCreate(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const event = String((body && body.event) || '').trim();
-  if (hookSpine.events().indexOf(event) < 0) return json(400, { error: 'unknown event — pick one of: ' + hookSpine.events().join(', ') });
-  /* fix-sec2 review 3: creating here also approves it (see above), so the desk confirms the command first. The keystrokes
-     are the Commander's in the app, but the page token alone is anyone's who can read the page. */
-  const hookCommand = String((body && body.command) || '').trim();
-  if (hookCommand && !deskGate(req, res, 'hook-allow', event + '\n' + hookCommand, { event, command: deskProofMod.cutPoints(hookCommand, 900) })) return;
-  const r = await shellHooks.create({ event, command: (body && body.command) || '', name: (body && body.name) || '' });
-  if (!r.ok) return json(400, { error: r.error });
-  try { await reloadExtensions(); }
-  catch (e) { return json(500, { error: 'created, but could not start it: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: hooksInstalled.installed.length });
-}
-async function handleHooksDelete(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const event = String((body && body.event) || '').trim();
-  const command = String((body && body.command) || '').trim();
-  if (!event || !command) return json(400, { error: 'event and command are required' });
-  if (!(await shellHooks.remove(event, command))) return json(404, { error: 'no such hook' });
-  try { await reloadExtensions(); }
-  catch (e) { return json(500, { error: 'deleted, but reload failed: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: hooksInstalled.installed.length });
-}
-async function handlePluginsCreate(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const r = await pluginLoader.scaffold({ id: (body && body.id) || '', name: (body && body.name) || '', description: (body && body.description) || '' });
-  if (!r.ok) return json(400, { error: r.error });
-  try { await reloadExtensions(); }
-  catch (e) { return json(500, { error: 'created, but could not load it: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, id: r.id, active: pluginsLoaded.loaded.length });
-}
-async function handlePluginsDelete(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const id = String((body && body.id) || '').trim();
-  if (!id) return json(400, { error: 'id is required' });
-  if (!(await pluginLoader.destroy(id))) return json(404, { error: 'no such plugin' });
-  try { await reloadExtensions(); }
-  catch (e) { return json(500, { error: 'deleted, but reload failed: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: pluginsLoaded.loaded.length });
-}
-
-/* The two REVOKE routes. Written as their own handlers rather than a flag on allow, because "take this away"
-   must never be one mistyped field away from "grant this" — and because the honest answer to revoking
-   something that was never allowed is 404, not a cheerful ok:true. Both rebuild the spine in place, so the
-   revoked extension stops running immediately rather than at the next restart. */
-async function handleHooksRevoke(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const event = String((body && body.event) || '').trim();
-  const command = String((body && body.command) || '').trim();
-  if (!event || !command) return json(400, { error: 'event and command are required' });
-  if (!(await shellHooks.revoke(event, command))) return json(404, { error: 'that hook was not approved' });
-  try {
-    await reloadExtensions();
-  } catch (e) { return json(500, { error: 'revoked, but re-install failed: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: hooksInstalled.installed.length, pending: hooksInstalled.pending.length });
-}
-async function handlePluginsRevoke(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const id = String((body && body.id) || '').trim();
-  if (!id) return json(400, { error: 'id is required' });
-  if (!(await pluginLoader.revoke(id))) return json(404, { error: 'that plugin was not approved' });
-  try {
-    await reloadExtensions();
-  } catch (e) { return json(500, { error: 'revoked, but re-load failed: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: pluginsLoaded.loaded.length, pending: pluginsLoaded.pending.length });
-}
-
-/* GET /api/plugins — installed / active / pending, with each pending plugin's GUARD FINDINGS attached. The
-   findings are the point of showing them here: the Commander is about to approve third-party in-process code,
-   and an approval prompt that cannot say what the code appears to do is a rubber stamp. */
-async function handlePluginsList(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let found = { plugins: [], errors: [] };
-  try { found = await pluginLoader.discover(); } catch (_) {}
-  let pending = [];
-  try { pending = await pluginLoader.listPending(); } catch (_) {}
-  const live = new Set(pluginsLoaded.loaded.map(p => p.id));
-  const pend = new Set(pending.map(p => p.id));
-  return json(200, {
-    dir: PLUGINS_DIR,
-    plugins: found.plugins.map(p => ({
-      id: p.id, name: p.name, version: p.version, description: p.description,
-      // ACTIVE means running THIS code: a plugin edited since approval was loaded, but its handlers now refuse
-      // (plugins.js stillApproved) and its windows are refused (approvedRecord) — calling it "on" would be a lie.
-      active: live.has(p.id) && !pend.has(p.id), pending: pend.has(p.id), digest: p.digest, findings: p.findings || null,
-      hasCode: !!p.main, screens: p.screens || [],
-      // what its process actually registered (never what the manifest claims) + that process's real state
-      tools: ((pluginsLoaded.loaded.find(x => x.id === p.id) || {}).tools) || [],
-      process: p.main && live.has(p.id) ? pluginRuntime.status(p.id) : null
-    })),
-    errors: (found.errors || []).concat(pluginsLoaded.errors || [])
-  });
-}
-/* POST /api/plugins/store { id, op: get|set|delete|keys, key?, value? } — a plugin window's private store. Only the
-   page host calls this (the plugin's frame is an opaque origin with no token); the host names the plugin from its
-   own registry, never from the frame. Refused for any plugin whose approval does not cover its bytes right now. */
-async function handlePluginsStore(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 512 << 10, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const id = String((body && body.id) || '').trim();
-  let rec = null;
-  try { rec = await pluginLoader.approvedRecord(id); } catch (_) { rec = null; }
-  if (!rec) return json(409, { ok: false, error: 'that plugin is not approved as it is on disk right now' });
-  let r;
-  try { r = await pluginStore.op(id, String((body && body.op) || ''), body && body.key, body && body.value); }
-  catch (e) { return json(500, { ok: false, error: 'the plugin store could not be written: ' + ((e && e.message) || e) }); }
-  return json(r.ok ? 200 : 400, r);
-}
-
-/* APPS routes — the APPS window and the app windows. GET lists every app with its schedule's REAL state (the routine's
-   next/last run, and whether routines are switched on at all — an app never claims a refresh that will not fire). */
-async function appsBody(req, res, max) {
-  try { return JSON.parse(await readBody(req, max || (1 << 16), res)) || {}; }
-  catch (e) { if (!res.headersSent) { res.writeHead(400); res.end('bad json'); } return null; }
-}
-const appsJson = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-async function handleAppsList(req, res) {
-  let list = [];
-  try { list = await apps.list(); } catch (e) { return appsJson(res, 500, { error: 'could not read apps: ' + ((e && e.message) || e) }); }
-  return appsJson(res, 200, { apps: list, routinesOn: !!cronArmed && !cronHalted });
-}
-async function handleAppsCreate(req, res) {
-  const body = await appsBody(req, res); if (!body) return;
-  try { const made = await apps.create({ name: body.name, description: body.description }); return appsJson(res, 200, { ok: true, app: await apps.describe(made.id) }); }
-  catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
-}
-async function handleAppsDelete(req, res) {
-  const body = await appsBody(req, res); if (!body) return;
-  try { await apps.remove(body.id); return appsJson(res, 200, { ok: true }); }
-  catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
-}
-// AUTO-UPDATE from the app's own bar: the Commander sets how often it updates and what each update does (the same
-// app.schedule the crew uses — an ordinary routine the app owns; "off" removes it)
-async function handleAppsSchedule(req, res) {
-  const body = await appsBody(req, res); if (!body) return;
-  try {
-    const out = await apps.schedule(body.id, { every: body.every, task: body.task });
-    return appsJson(res, 200, Object.assign({ ok: true }, out, { app: await apps.describe(String(body.id)) }));
-  } catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
-}
-async function handleAppsRename(req, res) {
-  const body = await appsBody(req, res); if (!body) return;
-  try { const meta = await apps.rename(body.id, body.name); return appsJson(res, 200, { ok: true, name: meta.name }); }
-  catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
-}
-// the app page's own store (read its published data; keep its own UI state) — only the page host calls this
-async function handleAppsStore(req, res) {
-  const body = await appsBody(req, res, 512 << 10); if (!body) return;
-  let id;
-  try { id = (await apps.need(body.id)).id; } catch (e) { return appsJson(res, 404, { ok: false, error: (e && e.message) || String(e) }); }
-  const op = String(body.op || '');
-  if ((op === 'set' || op === 'delete') && body.key === apps.META_KEY) return appsJson(res, 400, { ok: false, error: 'that key is kept by the station' });
-  if (op === 'clear') return appsJson(res, 400, { ok: false, error: 'unknown store operation' });
-  const store = makePluginStore({ store: appDataStore });
-  let r;
-  try { r = await store.op(id, op, body.key, body.value); } catch (e) { return appsJson(res, 500, { ok: false, error: (e && e.message) || String(e) }); }
-  return appsJson(res, r.ok ? 200 : 400, r);
-}
-
-/* POST /api/plugins/call { id, fn, args } — a plugin WINDOW calling its own backend (api.handle(fn)). Only the page
-   host calls this, naming the plugin from its own registry; refused unless the approval covers the bytes on disk
-   right now. The handler runs in the plugin's process with a deadline — a hung plugin costs this call, nothing else. */
-async function handlePluginsCall(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 512 << 10, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const id = String((body && body.id) || '').trim();
-  const fn = String((body && body.fn) || '').trim();
-  let rec = null;
-  try { rec = await pluginLoader.approvedRecord(id); } catch (_) { rec = null; }
-  if (!rec) return json(409, { ok: false, error: 'that plugin is not approved as it is on disk right now' });
-  if (!rec.main) return json(400, { ok: false, error: 'this plugin has no backend code' });
-  try { return json(200, { ok: true, value: await pluginRuntime.callHandler(id, fn, body && body.args) }); }
-  catch (e) { return json(400, { ok: false, error: String((e && e.message) || e).slice(0, 2000) }); }
-}
-
-/* POST /api/plugins/allow { id, digest } — approve THIS EXACT CODE and load it without a restart.
-   The digest is REQUIRED and must match what is on disk right now: approving by id alone would let a plugin
-   that changed between the moment the Commander read it and the moment they clicked be approved sight-unseen,
-   which is precisely the substitution the hash exists to prevent. */
-async function handlePluginsAllow(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const id = String((body && body.id) || '').trim();
-  const digest = String((body && body.digest) || '').trim();
-  if (!id || !digest) return json(400, { error: 'id and digest are required' });
-  let found;
-  try { found = await pluginLoader.discover(); } catch (_) { found = { plugins: [] }; }
-  const match = found.plugins.find(p => p.id === id);
-  if (!match) return json(404, { error: 'no such plugin installed: ' + id });
-  if (match.digest !== digest) return json(409, { error: 'this plugin changed since you read it — re-read /api/plugins and approve the current code', digest: match.digest });
-  // fix-sec2 review 3: approved code runs inside the station; the desk confirms this exact digest
-  if (!deskGate(req, res, 'plugin-allow', id + '@' + digest, { name: deskProofMod.cutPoints(String(match.name || id), 60), digest: digest.slice(0, 16) })) return;
-  if (!(await pluginLoader.allow(id, digest))) return json(500, { error: 'could not persist the approval' });
-  // Same in-place rebuild as the hooks route, and the same ordering: plugins first, then shell hooks.
-  try {
-    await reloadExtensions();
-  } catch (e) { return json(500, { error: 'approved, but re-load failed: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: pluginsLoaded.loaded.length, pending: pluginsLoaded.pending.length });
-}
-
-/* GET /api/hooks — what the Commander configured, what is LIVE, and what is waiting on them. The pending list
-   is the whole reason this route exists: a hook that silently never runs because it was never approved is the
-   worst outcome of the consent gate, so it has to be visible and actionable rather than buried in a boot log. */
-async function handleHooksList(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let cfg = { hooks: [], errors: [] };
-  try { cfg = await shellHooks.load(); } catch (_) {}
-  let pending = [];
-  try { pending = await shellHooks.listPending(); } catch (_) {}
-  const live = new Set(hooksInstalled.installed.map(h => h.event + ' ' + h.command));
-  return json(200, {
-    events: hookSpine.events(),
-    hooks: cfg.hooks.map(h => ({ event: h.event, command: h.command, name: h.name, active: live.has(h.event + ' ' + h.command) })),
-    pending: pending.map(h => ({ event: h.event, command: h.command, name: h.name })),
-    errors: (cfg.errors || []).concat(hooksInstalled.errors || []),
-    file: HOOKS_FILE
-  });
-}
-/* POST /api/hooks/allow { event, command } — approve one pair and install it WITHOUT a restart. Interactive
-   only, and deliberately so: approving a script that runs at station privilege on every tool call is exactly
-   the decision an unattended run must never be able to make for itself (the same unattended rule that governs
-   path blessing). The pair must already exist in hooks.json — this route approves, it never adds. */
-async function handleHooksAllow(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body;
-  try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
-  catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
-  const event = String((body && body.event) || '').trim();
-  const command = String((body && body.command) || '').trim();
-  if (!event || !command) return json(400, { error: 'event and command are required' });
-  let cfg;
-  try { cfg = await shellHooks.load(); } catch (_) { cfg = { hooks: [] }; }
-  const match = cfg.hooks.find(h => h.event === event && h.command === command);
-  if (!match) return json(404, { error: 'no such hook in hooks.json — this route approves a configured hook, it never adds one' });
-  // fix-sec2 review 3: an approved hook runs this command as the user on every such event; the desk confirms this exact pair
-  if (!deskGate(req, res, 'hook-allow', event + '\n' + command, { event, command: deskProofMod.cutPoints(command, 900) })) return;
-  if (!(await shellHooks.allow(event, command))) return json(500, { error: 'could not persist the approval' });
-  // Re-install so the newly-approved hook is live immediately, with no restart. The spine is cleared IN PLACE
-  // rather than replaced: it was captured by reference at boot (by the dispatch ctx and by every in-flight
-  // run), so handing out a new object would leave those holding the old one and the reload would look like it
-  // did nothing. Clearing first is what stops the already-installed hooks being registered a second time.
-  // (reloadExtensions: plugins AND hooks, swapped atomically — this used to re-add only the shell hooks, which
-  // silently dropped every plugin's handlers until the next reload)
-  try {
-    await reloadExtensions();
-  } catch (e) { return json(500, { error: 'approved, but re-install failed: ' + ((e && e.message) || e) }); }
-  return json(200, { ok: true, active: hooksInstalled.installed.length, pending: hooksInstalled.pending.length });
 }
 
 /* POST /api/checkpoint/restore { agentId, snapshotId } — the manual "rewind": hard-reset an agent's workspace to
@@ -24021,14 +21504,15 @@ async function runSlashForChannel(input, ctx) {
      non-owner never does. A caller with no verdict (runSlashRoutine) reads it as withheld unless ownerTrusted. */
   let placed = [];
   try {
-    const rec = agentRoster.get(agentId) || {};
     const hostPowerWithheld = typeof ctx.channelSender === 'boolean'
       ? hostPowerWithheldFor({ channelSender: ctx.channelSender, channelSenderOwner: ctx.channelSenderOwner })
       : !ctx.ownerTrusted;
-    const executionProfile = executionProfiles.resolve(rec.executionProfile, { approvalMode: hostPowerWithheld ? 'ask' : rec.approvalMode,
-      backendId: executionEnvironment.backendIdFor(agentId), physicalDesktopLease: false });
-    const fullPower = !hostPowerWithheld && (FULL_ACCESS || masterBypassOn() || rec.approvalMode === 'full');
-    const unrestrictedHost = executionProfiles.reachesWholeHost(executionProfile, fullPower);
+    const policy = Authorize.resolveChannelSlashPolicy({
+      agentId, ctx, hostPowerWithheld, agentRoster, executionEnvironment, executionProfiles, FULL_ACCESS, masterBypassOn, hostPowerWithheldFor
+    });
+    const executionProfile = policy.executionProfile;
+    const fullPower = policy.fullPowerNow();
+    const unrestrictedHost = policy.unrestrictedHostNow();
     const floor = ProjectTools.projectStation({ id: agentId },
       { surface: 'autonomous', floorless: true, ownerTrusted: !!ctx.ownerTrusted, station: admit.stationFor(agentId) || undefined },   // a hold throws into the catch below: no placed objects, never the whole default office
       { lead: false }, { connectorIds: connectors.ids(), unrestrictedHost, fullPower, executionProfile }).station;
@@ -24090,540 +21574,6 @@ async function handleSlashDispatch(req, res) {
     out.directive = { type: 'say', ok: r ? r.ok !== false : false, text: (r && r.text) || '', title: (r && r.title) || '', lines: (r && r.lines) || [] };
   }
   json(out.ok ? 200 : (out.status || 400), out);
-}
-
-// GET /api/skills?placed=cabinet,workbench — the bundled recipe library + per-workstation flags for the SKILLS
-// panel. `placed` (the selected agent's real floor objects, from World.heroCaps) drives the available/locked
-// readout; the enabled flag is the station-wide choice. Bodies are included so the panel can expand without a
-// second fetch (what the user reads == what the run is told — no divergence).
-function serveSkills(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  try {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const placedTypes = String(u.searchParams.get('placed') || '').split(',').map(s => s.trim()).filter(Boolean);
-    json(200, { skills: skillsCatalog.catalog(skillLibrary(), { overrides: skillPrefs.overrides(), placedTypes: placedTypes }) });
-  } catch (e) { json(500, readRouteFailure('skills', e)); }   // broken ≠ empty (chat.js already prints "could not load", not "none")
-}
-// GET /api/skill-market?refresh=1&placed=cabinet,dish — the Skill Market catalog with each entry's state on this
-// station (available / installed / bundled / update / tampered) and the gear it still needs. The catalog is fetched
-// here, on demand, and cached for 5 minutes; nothing fetches it in the background.
-async function serveSkillMarket(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  try {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const placedTypes = String(u.searchParams.get('placed') || '').split(',').map(s => s.trim()).filter(Boolean);
-    const out = await skillMarket.listing({ refresh: u.searchParams.get('refresh') === '1', bundled: SKILL_LIBRARY, placedTypes });
-    json(200, Object.assign({ ok: true }, out));
-  } catch (e) { json(200, { ok: false, error: (e && e.message) || 'could not reach the skill market' }); }   // offline is a state, not a crash
-}
-// POST /api/skill-market/install { slug } — install (or update) a market skill into the station library and switch
-// it on. The download must reproduce the catalog's pinned digest or nothing is written.
-async function handleSkillMarketInstall(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res);
-  if (body === null) return json(400, { ok: false, error: 'bad json' });
-  try {
-    const r = await skillMarket.install({ slug: body.slug });
-    // a FIRST install switches it on; an UPDATE keeps the Commander's choice (it used to silently re-enable a skill they
-    // had switched off — for every agent, with no notice). A skill with no choice recorded yet is switched on.
-    const keep = r.action === 'update' && skillPrefs.has(r.slug);
-    const on = keep ? { ok: true, enabled: skillPrefs.get(r.slug) !== false } : skillPrefs.set(r.slug, true);
-    json(200, Object.assign({}, r, { enabled: !!(on && on.ok && on.enabled) }));
-  } catch (e) { json(400, { ok: false, error: (e && e.message) || 'could not install that skill' }); }
-}
-// GET /api/community-maps[?refresh=1] — the community gallery as the signed index lists it (offline is a state, not a crash)
-async function serveCommunityMaps(req, res) {
-  try {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const c = await communityMaps.catalog({ refresh: u.searchParams.get('refresh') === '1' });
-    respondJson(res, 200, c.ok ? { ok: true, serial: c.serial, maps: c.maps, linked: communityMaps.linked() } : Object.assign({ linked: communityMaps.linked() }, c));
-  } catch (e) { respondJson(res, 200, { ok: false, linked: communityMaps.linked(), error: (e && e.message) || 'could not reach the community gallery' }); }
-}
-// GET /api/community-maps/file?slug=&v=&which=build|still — only bytes that hash to what the signed index pins
-async function serveCommunityMapFile(req, res) {
-  const q = new URL(req.url, 'http://127.0.0.1').searchParams;
-  try {
-    const f = await communityMaps.file(q.get('slug') || '', Number(q.get('v')), q.get('which') === 'still' ? 'still' : 'build');
-    res.writeHead(200, { 'Content-Type': f.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Length': f.bytes.length });
-    return res.end(f.bytes);
-  } catch (e) { return respondJson(res, 404, { ok: false, error: (e && e.message) || 'that map is not available' }); }
-}
-// GET /api/community-maps/mine — this account's shared maps and their review status, as the cloud reports them
-async function serveCommunityMapsMine(req, res) {
-  const r = await communityMaps.mine();
-  respondJson(res, 200, r);
-}
-// POST /api/community-maps/share { title, description, credit, agree, build, still } — ask for review; the cloud's answer verbatim
-async function handleCommunityMapShare(req, res) {
-  const body = await readJsonBody(req, readBody, 7 * 1024 * 1024, res);
-  if (body === null) return respondJson(res, 400, { ok: false, error: 'bad json' });
-  const r = await communityMaps.share(body);
-  respondJson(res, r.ok ? 202 : (r.outcome === 'unknown' ? 504 : (r.status >= 400 && r.status < 600 ? r.status : 502)), r);
-}
-/* POST /api/skill-market/share { agentId, id, title, description, category, license, credit, agree } — SHARE TO MARKET.
-   The skill goes exactly as this agent's library holds it (read here, never sent by the page), with its plain-text
-   reference files. A skill the skill guard holds back from the agent is not shared: the market reviewer would be the
-   second person to read what the guard already flagged. The answer is the cloud's, verbatim. */
-const MARKET_REF_EXT = /\.(?:md|txt|json|ya?ml|csv)$/i;
-async function handleSkillMarketShare(req, res) {
-  const body = await readJsonBody(req, readBody, 1 << 16, res);
-  if (body === null) return respondJson(res, 400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  const s = skillStore.view(agentId, String(body.id || ''), { includeArchived: true, bump: false });
-  if (!s) return respondJson(res, 404, { ok: false, error: 'That skill is not in this agent\'s library.' });
-  // someone else's skill (installed from a package or a registry) is theirs to publish, not this Commander's
-  if (String(s.createdBy || '') === 'community' || s.sourceUrl || s.sourceAuthor) {
-    return respondJson(res, 409, { ok: false, outcome: 'refused', error: 'This skill came from ' + (s.sourceAuthor ? String(s.sourceAuthor).slice(0, 60) : 'someone else') + ', so it is theirs to publish. Only skills written on this station can be shared.' });
-  }
-  const gate = skillGate.annotate([s], { verify: true })[0] || {};
-  if (gate.withheld) return respondJson(res, 409, { ok: false, outcome: 'refused', error: 'The skill guard is holding this skill back from the agent, so it can\'t be shared. Edit out what it flagged first.' });
-  const files = Array.isArray(s.files) ? s.files : Object.values(s.files || {});
-  /* Plain-text references only, read as their bytes whatever form they are stored in (FileBytes.readableText: exact
-     UTF-8 without a NUL). The store keeps a skill's exact text, so everything that leaves for the market passes the
-     full stored-text scrub (PromptScrub.scrubStored: held credentials, vendor key shapes, credential field values),
-     including the title and description the form pre-fills from the skill. */
-  const refs = [];
-  for (const f of files) {
-    if (!f || !MARKET_REF_EXT.test(String(f.path || '')) || refs.length >= communityMaps.SKILL_REFS_MAX) continue;
-    const content = FileBytes.readableText(f);
-    if (content != null) refs.push({ name: PromptScrub.scrubStored(String(f.path).split('/').pop()), content: PromptScrub.scrubStored(content) });
-  }
-  // the skill as the agent reads it: its setup (when it has one) and then its steps
-  const setup = String(s.setup || '').trim(), steps = String(s.body || '');
-  const skillText = PromptScrub.scrubStored(setup && !steps.includes(setup) ? '## Setup\n\n' + setup + '\n\n' + steps : steps);
-  const r = await communityMaps.shareSkill({
-    title: PromptScrub.scrubStored(body.title), description: PromptScrub.scrubStored(body.description), category: body.category, license: body.license, credit: body.credit,
-    agree: body.agree === true, skillText, refs
-  });
-  respondJson(res, r.ok ? 202 : (r.outcome === 'unknown' ? 504 : (r.status >= 400 && r.status < 600 ? r.status : 502)), Object.assign({ referencesSent: refs.length, referencesLeftOut: files.length - refs.length }, r));
-}
-// POST /api/skill-market/uninstall { slug } — remove a market install; a bundled original falls back to its bundled copy.
-async function handleSkillMarketUninstall(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res);
-  if (body === null) return json(400, { ok: false, error: 'bad json' });
-  try { json(200, skillMarket.uninstall({ slug: body.slug })); }
-  catch (e) { json(400, { ok: false, error: (e && e.message) || 'could not remove that skill' }); }
-}
-// POST /api/skills/toggle { slug, enabled } — persist a station-wide enable/disable choice for a library recipe.
-// Station-wide by design: per-AGENT reach stays the capability gate (the placed objects), not a per-agent toggle.
-async function handleSkillToggle(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const slug = String(body.slug || '').trim();
-  if (!slug) return json(400, { error: 'slug required' });
-  const r = skillPrefs.set(slug, !!body.enabled);
-  if (!r.ok) return json(400, { error: r.error || 'could not save' });
-  json(200, { ok: true, slug: r.slug, enabled: r.enabled });
-}
-
-// The exchange is deliberately POST-only: inspecting a URL performs a bounded network read and creates
-// an expiring staged artifact. Installation consumes that artifact; it never re-fetches behind the review.
-async function handleSkillExchangeInspect(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res);
-  if (body === null) return json(400, { ok: false, error: 'bad json' });
-  try { const preview = await skillExchange.inspect({ url: body.url }); skillMetrics.record('inspect', 'success', { guardAction: preview.guardAction, fileCount: preview.files.length, bytes: preview.packageBytes }); return json(200, { ok: true, preview }); }
-  catch (e) { skillMetrics.record('inspect', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not inspect that skill' }); }
-}
-async function handleSkillExchangeRegistry(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  try { const result = await skillRegistry.search({ url: body.url, query: body.query }); skillMetrics.record('registry', 'success', {}); return json(200, Object.assign({ ok: true }, result)); }
-  catch (e) { skillMetrics.record('registry', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not search that registry' }); }
-}
-async function handleSkillExchangeDiscover(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  try { const result = await skillRegistry.discover({ site: body.site, query: body.query }); skillMetrics.record('discover', 'success', {}); return json(200, Object.assign({ ok: true }, result)); }
-  catch (e) { skillMetrics.record('discover', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not discover that site registry' }); }
-}
-function serveSkillExchangeMetrics(req, res) {
-  return respondJson(res, 200, { ok: true, metrics: skillMetrics.summary(skillStore.all()) });
-}
-function serveSkillExchangeRegistries(req, res) {
-  return respondJson(res, 200, { ok: true, sources: skillRegistrySources.slice() });
-}
-async function handleSkillExchangeRegistries(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const action = String(body.action || 'add').toLowerCase();
-  let url; try { url = new URL(String(body.url || '')); } catch (_) { return json(400, { ok: false, error: 'enter a public HTTPS registry URL' }); }
-  if (url.protocol !== 'https:' || url.username || url.password) return json(400, { ok: false, error: 'skill registries must use public HTTPS' });
-  url.hash = ''; const href = url.href;
-  let next = skillRegistrySources.slice();
-  if (action === 'remove') next = next.filter(s => s.url !== href);
-  else if (!next.some(s => s.url === href)) {
-    if (next.length >= 20) return json(400, { ok: false, error: 'registry source limit reached' });
-    next.push({ url: href, label: String(body.label || url.hostname).trim().slice(0, 80), trust: 'community', addedAt: Date.now() });
-  }
-  try { return json(200, { ok: true, sources: saveSkillRegistrySources(next) }); }
-  catch (e) { return json(500, { ok: false, error: (e && e.message) || 'could not save registry sources' }); }
-}
-async function handleSkillExchangeImport(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 2 << 20, res);
-  if (body === null) return json(400, { ok: false, error: 'bad json' });
-  try { const preview = await skillExchange.inspectEnvelope({ envelope: body.envelope }); skillMetrics.record('import', 'success', { guardAction: preview.guardAction, fileCount: preview.files.length, bytes: preview.packageBytes }); return json(200, { ok: true, preview }); }
-  catch (e) { skillMetrics.record('import', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not inspect that package' }); }
-}
-async function handleSkillExchangeInstall(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res);
-  if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  try {
-    const result = skillExchange.install({
-      agentId, inspectionId: body.inspectionId, sourceDigest: body.sourceDigest
-    });
-    const live = skillStore.view(agentId, result.skill.id, { includeArchived: true, bump: false }) || result.skill;
-    result.skill = skillGate.annotate([live], { verify: true })[0];
-    skillMetrics.record(result.action === 'update' ? 'update' : 'install', 'success', { guardAction: result.guardAction, fileCount: result.skill.packageFileCount, bytes: result.skill.packageBytes });
-    chanEmit('deliverable', { id: result.skill.id, agentId, kind: 'skill', title: result.skill.name });
-    return json(200, result);
-  } catch (e) { skillMetrics.record('install', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not install that skill' }); }
-}
-async function handleSkillExchangeCheck(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res);
-  if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  try { const preview = await skillExchange.check({ agentId, id: body.id }); skillMetrics.record('check', 'success', {}); return json(200, { ok: true, preview }); }
-  catch (e) { skillMetrics.record('check', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not check for updates' }); }
-}
-async function handleSkillExchangeExport(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent'); if (refuseBadAgentId(res, agentId)) return;
-  try { const result = skillExchange.exportPackage({ agentId, id: body.id }); skillMetrics.record('export', 'success', {}); return json(200, Object.assign({ ok: true }, result)); }
-  catch (e) { skillMetrics.record('export', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not export that skill' }); }
-}
-async function handleSkillExchangePublishHandoff(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent'); if (refuseBadAgentId(res, agentId)) return;
-  try { return json(200, { ok: true, handoff: skillExchange.publishHandoff({ agentId, id: body.id }) }); }
-  catch (e) { return json(400, { ok: false, error: (e && e.message) || 'could not prepare a publish handoff' }); }
-}
-async function handleSkillExchangeGenerations(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent'); if (refuseBadAgentId(res, agentId)) return;
-  try { return json(200, Object.assign({ ok: true }, skillExchange.generations({ agentId, id: body.id }))); }
-  catch (e) { return json(400, { ok: false, error: (e && e.message) || 'could not list skill generations' }); }
-}
-async function handleSkillExchangeRollback(req, res) {
-  const json = (code, obj) => respondJson(res, code, obj);
-  const body = await readJsonBody(req, readBody, 1 << 16, res); if (body === null) return json(400, { ok: false, error: 'bad json' });
-  const agentId = String(body.agentId || 'agent'); if (refuseBadAgentId(res, agentId)) return;
-  try { const result = skillExchange.rollback({ agentId, id: body.id, digest: body.digest, force: body.force === true }); skillMetrics.record('rollback', 'success', {}); return json(200, result); }
-  catch (e) { skillMetrics.record('rollback', 'failed', { error: e && e.message }); return json(400, { ok: false, error: (e && e.message) || 'could not roll back that skill' }); }
-}
-
-// GET /api/agent-skills?agent=<id>&archived=1&body=1 - runtime-created skills for the selected agent.
-// Distinct from /api/skills, which is the bundled recipe catalog. This endpoint is for the human-visible
-// owned skillbase; the model still sees only the prompt index and must use skill.view for bodies.
-// GET /api/agent-skills/goldens?agent=<id>&id=<skillId> — the frozen great-rated references for one skill (or all
-// of the agent's skills when id is omitted). Read-only; the eval runner (scripts/eval/skills.mjs) reads this too.
-function serveSkillGoldens(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let u; try { u = new URL(req.url, 'http://x'); } catch (_) { return json(400, { error: 'bad url' }); }
-  const agentId = String(u.searchParams.get('agent') || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  const id = String(u.searchParams.get('id') || '').trim();
-  if (id) return json(200, { agentId, skillId: id, goldens: goldensFor(agentId, id) });
-  const out = {};
-  for (const key of Object.keys(goldensByKey)) { const parts = key.split('\x00'); if (parts[0] === agentId) out[parts[1]] = goldensByKey[key]; }
-  return json(200, { agentId, bySkill: out });
-}
-function serveAgentSkills(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  // broken is not empty: a skill library that failed to load is a failure, never "no skills yet"
-  const libState = typeof skillStore.loadState === 'function' ? skillStore.loadState() : { ok: true };
-  if (!libState.ok) return json(500, { error: 'skill library failed to load', code: 'SKILLS_LOAD_FAILED', detail: libState.error });
-  try {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const agentId = u.searchParams.get('agent') || 'agent';
-    if (refuseBadAgentId(res, agentId)) return;
-    const includeArchived = u.searchParams.get('archived') === '1' || u.searchParams.get('state') === 'all';
-    const includeBody = u.searchParams.get('body') === '1';
-    let skills = skillStore.list(agentId, { includeArchived });
-    if (includeBody) {
-      skills = skills.map(s => skillStore.view(agentId, s.id, { includeArchived: true, bump: false }) || s);
-    }
-    /* The panel is the HUMAN surface, so it still gets the body and the findings — the Commander is
-       the reviewer; they cannot approve what they cannot read. What it gains is the truth about what
-       the MODEL sees: withheld/approvable/digest, so a card can say "withheld, needs your approval"
-       instead of implying the agent is using a skill it was never given. */
-    /* verify (not decide) whenever bodies were loaded: the panel is where "Approved by you for this
-       exact content" is printed, and only a re-digest of the delivered bytes can tell whether that is
-       still true. Without it the card blesses a package whose SKILL.md was rewritten after review. */
-    /* guardDigest is what the panel's Approve posts back, so it must be the digest handleAgentSkillAllow binds to: the
-       digest of the bytes this panel was SERVED (the same hydrated view) when a body was loaded. The stored stamp on a
-       package edited on disk describes bytes nobody is reading, so every Approve answered 409 and the skill stayed
-       withheld for good. Rows served without a body keep the stamp. */
-    skills = skillGate.annotate(skills, { verify: includeBody }).map(s => Object.assign({}, s, { guardDigest: (includeBody && typeof s.body === 'string') ? skillGate.digestOf(s) : skillGate.stampOf(s), goldens: goldensFor(agentId, s.id).length }));
-    const candidates = skillStore.candidates(agentId, { includeBody });
-    json(200, { ok: true, agentId, skills, candidates, evaluationSuites: evaluationSuiteMetadata(agentId, candidates.map(c => c.skill)), withheld: skills.filter(s => s.withheld).length });
-  } catch (e) { json(500, readRouteFailure('agent-skills', e)); }   // harness.agentSkillsRead maps !ok to { ok:false } — never a confirmed empty
-}
-
-// POST /api/agent-skills/manage { agentId, action, ... } - user-visible runtime skill management.
-async function handleAgentSkillManage(req, res) {
-  const json = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 20, res)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const agentId = String(body.agentId || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  const r = skillStore.manage(Object.assign({}, body, { agentId, createdBy: 'user' }));
-  if (!r.ok) return json(400, { error: r.error || 'could not update skill' });
-  chanEmit('deliverable', { id: r.skill.id, agentId, kind: 'skill', title: r.skill.name });
-  json(200, { ok: true, action: r.action, skill: r.skill });
-}
-
-/* POST /api/agent-skills/allow { agentId, id, allow } — the Commander's review decision on a skill
-   the guard withheld ('ask'). Keyed to the CONTENT DIGEST that was just reviewed, so a later edit
-   re-asks (the plugins-allowed.json law: an approval blesses bytes, never a name).
-   A 'block' verdict is not approvable here — the route refuses it rather than pretending, because
-   the trust table's answer for that content is no, and a UI that offers an impossible click is a lie. */
-async function handleAgentSkillAllow(req, res) {
-  const json = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  let body; try { body = JSON.parse(await readBody(req, 1 << 16, res)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const agentId = String(body.agentId || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  const id = String(body.id || body.target || '').trim();
-  if (!id) return json(400, { error: 'which skill?' });
-  const skill = skillStore.view(agentId, id, { includeArchived: true, bump: false });
-  if (!skill) return json(404, { error: 'no such skill' });
-  const key = agentId + '\x00' + skill.id;
-  if (body.allow === false) {
-    const next = Object.assign({}, skillApprovals); delete next[key];
-    for (const candidateKey of Object.keys(next)) if (candidateKey.startsWith(key + '\x00')) delete next[candidateKey];
-    try { persistSkillApprovals(next); }
-    catch (e) { console.warn('[skills] approval revoke persist failed:', (e && e.message) || e); return json(507, { ok: false, approved: true, error: 'approval change could not be persisted; the existing decision was kept' }); }
-    return json(200, { ok: true, approved: false, skill: skillGate.annotate([skill], { verify: true })[0] });
-  }
-  const decision = skillGate.decide(skill);
-  if (decision.action === 'block') return json(400, { error: 'the skill guard blocked this skill outright - it cannot be approved. Edit the skill to remove the flagged content.', findings: decision.categories });
-  /* Key the approval to the digest of the bytes the Commander JUST READ. `skill` here is the HYDRATED
-     record (view() hydrates by default), so on a package whose SKILL.md has drifted from the JSONL the
-     stored stamp describes bytes nobody reviewed — and verify() re-decides against the live digest, so a
-     stamp-keyed approval could never clear the drift. Fall back to the lifecycle stamp only when there is
-     no body to digest. */
-  const digest = typeof skill.body === 'string' ? skillGate.digestOf(skill) : skillGate.stampOf(skill);
-  if (body.digest && String(body.digest) !== digest) return json(409, { error: 'skill changed since it was reviewed; read it again' });
-  /* `stamp` is the record's lifecycle stamp at approval: the metadata-only decision (prompt index, skill.list) of a
-     record saved before digest stamping has no bytes to re-digest and reads it (skills/gate.js isApproved). */
-  const entry = { digest, stamp: skillGate.stampOf(skill), action: 'allow', at: Date.now(), name: skill.name };
-  /* An approval must RELEASE the skill or say why it cannot — never a 200 that leaves the card withheld. Judge it at
-     the delivery seam (verify, the bytes just read) with this entry in place, before anything is written. */
-  const released = makeSkillGate({ guard: skillGuard, approvals: { get: () => entry } }).verify(skill);
-  if (!released.visible) return json(released.action === 'block' ? 400 : 409, { ok: false, approved: false, findings: released.categories,
-    error: 'approving would not release this skill to the agent (' + (released.reason || 'held by the skill guard') + '); nothing was saved' });
-  /* A package changed on disk is approved (and adopted as the skill) only as the bytes the Commander was shown: an
-     Approve that posts no digest (a chat card that never showed the body) would bless whatever the disk holds now. So
-     would one for a record saved before digest stamping: it has no stamp to tell a change by, so it is never "tampered". */
-  const stampless = !String(skill.contentDigest || '');
-  if ((released.tampered || stampless) && !body.digest) return json(409, { ok: false, approved: false, error: released.tampered
-    ? 'the package on disk changed after it was reviewed - read it in ABILITIES > SKILLS and approve it there; nothing was saved'
-    : 'this skill has no recorded digest to approve - read it in ABILITIES > SKILLS and approve it there; nothing was saved' });
-  /* A RE-APPROVED TAMPER IS ADOPTED (skillstore adoptView): the record becomes the bytes just approved, so the prompt
-     index and skill.list (stamp-keyed) agree with the delivery seam. The store's checks run BEFORE the approval is saved
-     (check: true writes nothing): bytes it would refuse (a file over its per-file limit, too many files, a package over
-     its total) are never approved. The route used to save the approval, have the adoption refused, and answer
-     approved:true while the record kept the old bytes, so the skill was withheld again after a restart. */
-  const adopting = !!released.tampered && typeof skillStore.adoptView === 'function';
-  if (adopting) {
-    let check;
-    try { check = skillStore.adoptView({ agentId, target: skill.id, actor: 'user', digest, check: true }); }
-    catch (e) { check = { ok: false, error: (e && e.message) || String(e) }; }
-    if (!check || !check.ok) return json(409, { ok: false, approved: false,
-      error: 'the package on disk cannot become the skill (' + ((check && check.error) || 'refused') + ') - trim it and approve again; nothing was saved' });
-  }
-  const next = supersedeSkillApproval(skillApprovals, key, entry);   // the new decision drops restamped copies of older ones
-  try { persistSkillApprovals(next); }
-  catch (e) { console.warn('[skills] approval persist failed:', (e && e.message) || e); return json(507, { ok: false, approved: false, error: 'approval could not be persisted; the skill remains withheld' }); }
-  // the adoption itself: after the checks above, a refusal here means the disk changed again in between
-  if (adopting) {
-    try { const adopted = skillStore.adoptView({ agentId, target: skill.id, actor: 'user', digest }); if (!adopted.ok) failNote('skills.approve.adopt', new Error(adopted.error || 'not adopted')); }
-    catch (e) { failNote('skills.approve.adopt', e); }
-  }
-  const after = skillGate.annotate([skillStore.view(agentId, skill.id, { includeArchived: true, bump: false }) || skill], { verify: true })[0];
-  json(200, { ok: true, approved: true, digest, skill: after });
-}
-
-function learningJson(res, code, value) {
-  if (res.headersSent) return;
-  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value));
-}
-function serveLearningStatus(req, res) {
-  const u = new URL(req.url, 'http://localhost'), agentId = String(u.searchParams.get('agent') || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  const rows = skillEvaluationIo.get('learning:' + agentId) || [];
-  const runId = u.searchParams.get('runId');
-  learningJson(res, 200, { agentId, receipts: runId ? rows.filter(r => r.runId === runId) : rows });
-}
-function serveSkillCandidates(req, res) {
-  try {
-    const u = new URL(req.url, 'http://localhost'), agentId = String(u.searchParams.get('agent') || 'agent');
-    if (refuseBadAgentId(res, agentId)) return;
-    const id = String(u.searchParams.get('candidateId') || u.searchParams.get('id') || '');
-    /* latestEvaluation: a stored receipt for exactly this proposal and this active version, the whole row (the page
-       reads its cases for a tie or a spend stop), so a panel reload no longer throws away a paid result. Only a receipt
-       the agent's CURRENT evaluator made counts: approve re-checks runnerDigest, so one from a previous model would offer
-       an Approve that refuses. The newest receipt approval can accept (passed, or a complete tie) leads, else the newest,
-       so a later failing run of a generic suite does not hide a passing one. Read-only: approve-candidate still
-       re-verifies the receipt by id (verifySkillPromotion), so nothing here grants trust. */
-    const receipts = skillEvaluationIo.get('skill-evaluation-receipts');
-    const runCfg = sampleRunConfigFor(agentId);
-    // digestTestSet is the evaluator's one canonical digest; its runnerDigest is that digest of the runner identity
-    const runnerDigest = (runCfg && runCfg.ok !== false && runCfg.model) ? SkillEvaluation.digestTestSet(evaluationRunnerIdentity(runCfg)) : '';
-    const approvable = r => r.status === 'passed' || (r.status === 'insufficient_evidence' && r.allCandidatePassed === true && !(r.regressions || []).length &&
-      Array.isArray(r.cases) && r.cases.every(x => x && x.before && x.after && x.before.completed === true && x.after.completed === true));
-    const latestFor = c => {
-      if (!Array.isArray(receipts) || !c || !runnerDigest) return null;
-      let newest = null;
-      for (let i = receipts.length - 1; i >= 0; i--) {
-        const r = receipts[i];
-        if (!r || !r.receiptId || r.candidateDigest !== c.candidateDigest || r.baselineDigest !== c.baseDigest || r.runnerDigest !== runnerDigest) continue;
-        if (approvable(r)) return r;
-        if (!newest) newest = r;
-      }
-      return newest;
-    };
-    if (id) {
-      const candidate = skillStore.candidate(agentId, id);
-      if (!candidate) return learningJson(res, 404, { ok: false, error: 'no such candidate' });
-      return learningJson(res, 200, { ok: true, candidate: Object.assign({}, candidate, { latestEvaluation: latestFor(candidate) }), active: skillStore.view(agentId, candidate.skill.id, { bump: false, includeArchived: true, hydrate: false }), evaluationSuites: evaluationSuiteMetadata(agentId, [candidate.skill]) });
-    }
-    const candidates = skillStore.candidates(agentId, { includeBody: u.searchParams.get('body') === '1', includeResolved: u.searchParams.get('resolved') === '1' });
-    return learningJson(res, 200, { ok: true, agentId, candidates: candidates.map(c => Object.assign({}, c, { latestEvaluation: latestFor(c) })), evaluationSuites: evaluationSuiteMetadata(agentId, candidates.map(c => c.skill)) });
-  } catch (e) { return learningJson(res, 500, readRouteFailure('skill-candidates', e)); }
-}
-async function handleSkillCandidateAction(req, res) {
-  let body;
-  try { body = JSON.parse(await readBody(req, 256 * 1024, res)) || {}; }
-  catch (_) { return learningJson(res, 400, { ok: false, error: 'bad json' }); }
-  const agentId = String(body.agentId || 'agent');
-  if (refuseBadAgentId(res, agentId)) return;
-  const action = new URL(req.url, 'http://localhost').pathname.split('/').pop();
-  try {
-    if (action === 'share') {
-      if (body.scope === 'project' && !isBlessedRoot(String(body.projectRoot || ''))) return learningJson(res, 400, { ok: false, error: 'choose a currently trusted project folder' });
-      const result = skillStore.share({ agentId, target: body.target || body.id, scope: body.scope, projectRoot: body.projectRoot, actor: 'user' });
-      return learningJson(res, result.ok ? 200 : 400, result);
-    }
-    if (action === 'evaluation-suite') {
-      const skill = skillStore.view(agentId, body.skillId, { bump: false, includeArchived: true }) || skillStore.candidates(agentId, { includeBody: true }).map(c => c.skill).find(c => c.id === body.skillId);
-      if (!skill) return learningJson(res, 404, { ok: false, error: 'no such owned skill' });
-      const suite = SkillEvaluation.validateSuite(Object.assign({}, body.suite, { skillName: skill.name }));
-      // this station evaluates in an isolated file workspace, never an executable runner: a process_exit check could
-      // never pass, so refuse it here with the reason (the catch below answers 400) instead of storing a suite that fails
-      SkillEvaluation.assertSuiteRunnable(suite, 'provider');
-      if (!/^owner:[A-Za-z0-9_-]{1,60}$/.test(suite.id)) return learningJson(res, 400, { ok: false, error: 'custom suite id must start with owner: followed by a short name' });
-      const prior = (skillEvaluationData.suites || []).filter(s => !(s.agentId === agentId && s.skillId === skill.id && s.suite.id === suite.id));
-      if (prior.length >= 40) return learningJson(res, 400, { ok: false, error: 'the station already has 40 custom suites; update an existing one' });
-      skillEvaluationIo.set('suites', prior.concat([{ agentId, skillId: skill.id, suite }]));
-      return learningJson(res, 200, { ok: true, evaluationSuites: evaluationSuiteMetadata(agentId, [skill]) });
-    }
-    const candidate = skillStore.candidate(agentId, String(body.candidateId || ''));
-    if (!candidate || candidate.status !== 'pending') return learningJson(res, 404, { ok: false, error: 'no pending candidate with that id' });
-    if (String(body.candidateDigest || '') !== candidate.candidateDigest) return learningJson(res, 409, { ok: false, error: 'candidate changed; read its current revision' });
-    if (action === 'reject-candidate') {
-      const result = skillStore.rejectCandidate({ agentId, candidateId: candidate.candidateId, candidateDigest: candidate.candidateDigest });
-      return learningJson(res, result.ok ? 200 : 409, result);
-    }
-    const guard = skillGate.verify(candidate.skill);
-    if (guard.action === 'block') return learningJson(res, 400, { ok: false, error: 'the skill guard blocks this revision; edit the flagged content first' });
-    if (action === 'approve-candidate') {
-      // Everything except the receipt that stops this promotion (an outdated base, a pinned skill, an archive whose heir
-      // is not approved yet), asked BEFORE the approval precommit below: an archive carries the live sibling's bytes, so
-      // a refused archive would otherwise leave a withheld sibling's bytes approved.
-      const blocked = skillStore.promotionBlocker(agentId, candidate.candidateId);
-      if (blocked) return learningJson(res, 409, { ok: false, error: blocked });
-      const baseline = skillStore.view(agentId, candidate.skill.id, { bump: false, includeArchived: true, hydrate: false });
-      // Only a literal true from the Commander's panel accepts a complete tie ("no measurable improvement").
-      const acknowledgedNoImprovement = body.acknowledgeNoImprovement === true;
-      const expected = { candidate: candidate.skill, baseline, agentId, candidateDigest: candidate.candidateDigest, baselineDigest: candidate.baseDigest, acknowledgedNoImprovement };
-      const checked = verifySkillPromotion(body.receiptId || body.evaluation, expected);
-      if (!checked.ok) return learningJson(res, 409, { ok: false, error: checked.error || 'behavior evaluation has not passed' });
-      if (SkillEvaluation.digestSkill(baseline) !== candidate.baseDigest) return learningJson(res, 409, { ok: false, error: 'the active skill changed after this proposal; reject it or wait for the agent to propose a new revision' });
-      // Precommit a digest-specific approval. It cannot revoke the old active approval or approve different bytes.
-      // If promotion append fails, the old skill remains active; this unused candidate approval is harmless.
-      const key = agentId + '\x00' + candidate.skill.id + '\x00' + skillGate.digestOf(candidate.skill);
-      persistSkillApprovals(Object.assign({}, skillApprovals, { [key]: { digest: skillGate.digestOf(candidate.skill), action: 'allow', at: Date.now(), name: candidate.name } }));
-      const result = skillStore.approveCandidate({ agentId, candidateId: candidate.candidateId, candidateDigest: candidate.candidateDigest, evaluation: checked.receiptId, acknowledgedNoImprovement, approvedBy: 'user' });
-      let warning = '';
-      if (result.ok) {
-        /* A promotion is the Commander's next decision on the skill, so a restamped copy of an older approval ends with
-           it, as in the allow route (gate dropRestamped). Only once the promotion landed: until then such a copy may be
-           what keeps the active version approved. A failed write keeps the copies and says so (`warning`); the promotion
-           stands, and the next start drops them (gate pruneRestamped: a copy older than this promotion's precommit). */
-        const dropped = dropRestampedSkillApprovals(skillApprovals, agentId + '\x00' + candidate.skill.id);
-        if (Object.keys(dropped).length !== Object.keys(skillApprovals).length) {
-          try { persistSkillApprovals(dropped); }
-          catch (e) {
-            failNote('skills.promote.restamped', e);
-            warning = 'the revision was promoted, but an older approval carried over to this skill could not be cleared ('
-              + ((e && e.message) || String(e)) + '); it is cleared when StarNet next starts';
-          }
-        }
-        chanEmit('deliverable', { agentId, id: result.skill.id, kind: 'skill', title: result.skill.name });
-      }
-      return learningJson(res, result.ok ? 200 : 409, warning ? Object.assign({}, result, { warning }) : result);
-    }
-    if (action !== 'evaluate-candidate') return learningJson(res, 400, { ok: false, error: 'unknown candidate action' });
-    if (skillEvaluationsNow.has(agentId)) return learningJson(res, 409, { ok: false, error: 'an evaluation is already running for this agent' });
-    const cfg = sampleRunConfigFor(agentId);
-    if (!cfg || cfg.ok === false || !cfg.model || (!cfg.configured && !cfg.key)) return learningJson(res, 409, { ok: false, error: 'configure a model for this agent before evaluation' });
-    /* The baseline is the STORED record (hydrate:false), the same one the store took baseDigest from and approveCandidate
-       compares. The hydrated view can differ (a body ending in a newline that SKILL.md trims, a removed or base64
-       support file, a hand-edited SKILL.md), which made such a proposal impossible to evaluate or approve. */
-    const baseline = skillStore.view(agentId, candidate.skill.id, { bump: false, includeArchived: true, hydrate: false });
-    if (SkillEvaluation.digestSkill(baseline) !== candidate.baseDigest) return learningJson(res, 409, { ok: false, error: 'the active skill changed after this proposal; reject it or wait for the agent to propose a new revision' });
-    /* Limits sized to the chosen suite and the Commander's per-run cap (SkillEvaluationRunner.evaluationLimits): a fixed
-       120 s and $0.08 per run stopped every evaluation on a slow reasoning model or a premium-priced one. Each run
-       gets the Commander's PER RUN cap; with none set (the shipped default) it gets the ceiling the station gives a
-       run nobody capped (MANAGED_PER_RUN_DEFAULT, issue #53), never the runner's $0.08 fallback, which ended every
-       premium-model run with 'budget'. The whole evaluation is bounded by runs x that cap, and the day rail still applies.
-       managed: the billing source the host knows, by the same rule as a run (billing-class.js): StarNet credits, or the key. */
-    const providerId = normalizeProvider(cfg.provider);
-    const evalBilling = billing.evaluationBillingFor({ providerId, perRunUsd: effectiveCaps.perRun, managedDefaultUsd: MANAGED_PER_RUN_DEFAULT, shippedDefaultUsd: budgetCaps.DEFAULT_MANAGED_PER_RUN_USD });
-    const { unmetered, managed } = evalBilling;
-    const evalSuite = evaluationSuitesFor(agentId, candidate.skill).find(s => s.id === String(body.suiteId || ''));
-    const lim = SkillEvaluationRunner.evaluationLimits({ cases: evalSuite ? evalSuite.cases.length : 0, runCapUsd: evalBilling.perRunCapUsd });
-    let timedOut = false;
-    const controller = new AbortController(), timer = setTimeout(() => { timedOut = true; controller.abort(); }, lim.wallClockMs);
-    const onClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.once('close', onClose); stationOneShots.add(controller); skillEvaluationsNow.add(agentId);
-    const accounting = makeEvaluationAccounting({ ledger, budget, agentId, provider: providerId, model: cfg.model, unmetered, managed, runCapUsd: lim.perRunUsd, maxUsd: lim.totalUsd });
-    const evalPrefix = crypto.randomUUID();   // the runner adds the skill-eval- namespace itself
-    try {
-      const provider = await providerForRunConfig(cfg, resolveReasoningEffort(providerId, cfg.reasoningEffort));
-      const runCase = SkillEvaluationRunner.makeAgentLoopCaseRunner({ provider, model: cfg.model, unmetered, cost: makeCostEngine({ priceOf: provider.priceOf }), clock: { now: () => Date.now() },
-        runIdPrefix: evalPrefix, limits: { maxIters: 8, maxCostUsd: lim.perRunUsd, grace: false },
-        scrub: PromptScrub.scrubStored,   // the skill under evaluation is stored exact; it reaches the model scrubbed
-        // EVALUATE is the Commander's press (attended: the soft rail counts its floor instead of pausing it, GHSA-2hpj #8)
-        authorize: async () => !controller.signal.aborted && accounting.canContinue() && !governor.admit('skill-evaluation', { providerId, agentId, attended: true }),
-        beforeRun: accounting.beforeRun,
-        beforeStream: ({ runId, spentUsd }) => !controller.signal.aborted && accounting.canContinue(spentUsd) &&
-          !governor.admit('skill-evaluation', { providerId, agentId, runId, spentUsd, attended: true }),
-        onStream: accounting.onStream,
-        onRun: accounting.onRun
-      });
-      const receipt = await evaluationServiceFor(agentId, candidate.skill, cfg, runCase).evaluate({ candidate: candidate.skill, baseline, suiteId: String(body.suiteId || ''), signal: controller.signal });
-      return learningJson(res, 200, { ok: true, receipt });
-    } catch (e) {
-      if (!timedOut) throw e;
-      // say what happened, not "cancelled": the clock ran out. A call it cut off is named only when the ledger holds it.
-      const cutOff = ledger.unsettledRuns().some(r => r && String(r.runId || '').startsWith('skill-eval-' + evalPrefix));
-      failNote('skill-candidate.evaluate.timeout', e);
-      return learningJson(res, 400, { ok: false, error: 'the evaluation stopped after ' + Math.round(lim.wallClockMs / 60000) + ' min, before every run finished' +
-        (cutOff ? '; a provider call it cut off is unsettled — settle it in SETTINGS › SPENDING LIMITS' : '') });
-    } finally { clearTimeout(timer); res.removeListener('close', onClose); stationOneShots.delete(controller); skillEvaluationsNow.delete(agentId); }
-  } catch (e) { failNote('skill-candidate.' + action, e); return learningJson(res, 400, { ok: false, error: String(e && e.message || 'candidate action failed').slice(0, 300) }); }
 }
 
 /* ------------------------------- the run endpoint ------------------------------- */
@@ -24767,8 +21717,8 @@ async function handleRun(req, res) {
   // and the compose site falls back to the room's placedTypes exactly as before.
   const stationObjects = (body && Array.isArray(body.stationPlaced)) ? placedTypesFrom(body.stationPlaced) : null;
   const usingCodex = providerUsesCodex(runProvider);   // Codex authenticates by OAuth token, not an API key
-  // Desktop build: the key lives in the credential store's keychain layer (adopted from the spawn env, updated via
-  // /api/key). The browser build still sends body.key, which wins.
+  // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries self-heal before credential lookup.
+  if (runProvider === 'starnet') await retryCreditsSelfHealIfDue();
   const key = providerRuntimeKey(runProvider, bodyCredential ? (body && body.key) : '');
   const baseUrl = providerRuntimeBaseUrl(runProvider, bodyCredential ? (body && (body.baseUrl || body.base_url)) : '', key, bodyCredential ? (body && body.key) : '', true);   // #89: the endpoint for THIS key; the body's own only with the body's own key (review r8: a key in this body is the caller's own)
   // The refusal NAMES what is missing and for which provider. A bare "missing key/model" reached a SuperGrok user
@@ -25107,6 +22057,7 @@ async function handleRun(req, res) {
       ...(body && typeof body.quotesStream === 'string' && QUOTE_SID_RE.test(body.quotesStream) ? { quotes: [body.quotesStream], quotesAt: receivedAt } : {}),   // an internal call the page composed from a session's words (the retitle, the goal judge) quotes that session (commit 11; additive body field, a bad id dropped)
       oneShot: (internal && body && body.oneShot === 'title') ? 'title' : undefined,   // W3.5: the page's session-title run rides the family's small model (runOnceCore; additive body field, internal runs only)
       surface: 'interactive', prompt: promptConsent, pathPrompt: promptPathTrust, summon: summonRequest,   // team.summon → live summonAgent() round-trip; pathPrompt → NS-5 "work in <root>?" bless
+      paneClient: (body && (body.client === 'terminal' || body.client === 'editor')) ? body.client : 'comms',   // who reads the reply: only the desktop COMMS draws a ```visual block (reply-shape.js picturesRide)
       loginPrompt: askHuman,   // attended browser login: browser.login's two consent asks ride the same fail-closed permission.prompt channel
       // the Commander is AT the station (COMMS): this run may drive the shared, signed-in station browser
       // (the terminal CLI is on that same computer, token-authenticated, so its runs may too)
@@ -25564,9 +22515,6 @@ async function runOnceCore(o) {
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
   let providerUnmetered = !billing.policyOf(providerId).ledgerMetered;   // the run's live payer flag (billing-class.js); onFallback moves it
   let runUnmetered = providerUnmetered;
-  // THE ONE EFFORT RULE (run-wire.js, resolved with the pair by runWireOfRun): the explicit run-option, then this agent's
-  // own roster record (its pin's effort, else the class applied default — Class Loadouts S1), then the Overseer's effort
-  // when the agent follows the station default, then the provider default. Every surface resolves the same rule.
   const reasoningEffort = resolveReasoningEffort(providerId, runWire.reasoningEffort);
   let model = String(runWire.model || '').trim() || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);
   // A batch-only variant ('<id>:batch') an older build offered and saved can never run on chat/completions (404 on every
@@ -25577,6 +22525,8 @@ async function runOnceCore(o) {
   // W3.8: whether the run's effort is the Commander's own pick. Only STARNET_CLI_EFFORT=picked asks, and only the claude-cli
   // adapter is told (the sign-in chain and a provider fallback below); off and all never look, so their runs build as before.
   const effortPicked = cliEffortMode() === EffortClamp.CLI_PICKED && effortPickedFor(agentId, reasoningEffort, runWire);
+  // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
+  const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
   const runKey = providerRuntimeKey(providerId, callerCredential ? key : '');
   const baseUrl = providerRuntimeBaseUrl(providerId, callerCredential ? (o.baseUrl || o.base_url || '') : '', runKey, callerCredential ? key : '', callerCredential && o.keyInRequest === true);   // #89: a page copy's endpoint rides only its own key (review r8: unless /api/run's body sent that key)
   // S3 (decision 7; credential-store.js inFlight): each adapter this run builds below is watched on the key it sends when that
@@ -25792,52 +22742,17 @@ async function runOnceCore(o) {
   // A recovery continuation replays its SOURCE run's context, so it inherits the source's untrusted entry from the
   // journal (begin meta untrustedEntry) — a crash + resume must never hand a trigger payload Full Access again.
   const untrustedEntryRun = entryUntrusted(o) || recoverySourceEntryUntrusted(o);
-  const agentFullAccessNow = () => !hostPowerWithheld && ((agentRoster.get(String(agentId || '')) || {}).approvalMode === 'full');
-  const stationBypassNow = () => !hostPowerWithheld && (FULL_ACCESS || masterBypassOn());
-  // One central, host-minted meaning for "Full Power": station-wide env/master bypass or this agent's
-  // persisted Full Access posture. Every downstream policy seam reads this source instead of inventing a
-  // niche exception. It is live so a flip or revocation affects the next tool call.
-  // fullPowerNow is the APPROVAL half (never stop to ask); unrestrictedHostNow (below, after the profile) is the
-  // REACH half, which a TRUSTED PROJECT agent never gets (execution-profiles.js reachesWholeHost).
-  const fullPowerNow = () => stationBypassNow() || agentFullAccessNow();
-  // REMOTE SSH (Andrew 2026-10-19): an agent whose reach is ANOTHER MACHINE holds Full Power THERE — it never asks
-  // (consent bypass below) and its shell is not clamped on that machine (remoteHostFull) — but never over THIS
-  // computer: unrestrictedHostNow() (host paths, desktop, every object family) stays false for it. Live like the rest.
-  const remoteMachineNow = () => ((agentRoster.get(String(agentId || '')) || {}).executionProfile === 'remote-ssh');
-  const remoteFullPowerNow = () => fullPowerNow() && remoteMachineNow();
-  // The execution profile is snapshotted for this run's tool projection. Approval remains live and revocable
-  // through agentFullAccessNow(); the profile never mints the separate physical-desktop lease.
-  const agentExecutionProfileNow = () => {
-    const rec = agentRoster.get(String(agentId || '')) || {};
-    return executionProfiles.resolve(rec.executionProfile, {
-      approvalMode: hostPowerWithheld ? 'ask' : rec.approvalMode,
-      backendId: executionEnvironment.backendIdFor(agentId),
-      physicalDesktopLease: remoteDesktopAuthorized
-    });
-  };
-  const executionProfile = agentExecutionProfileNow();
-  // THE REACH FENCE: the profile is this run's snapshot, so the fence holds for the whole run; approval stays live.
-  const reachFenced = executionProfiles.fencesHost(executionProfile);
-  /* ...WITH ONE EXCEPTION, THE COMMANDER'S OWN (integration audit 2026-11-24, item 1). Turning Full Access on moves a
-     TRUSTED PROJECT reach to THIS COMPUTER in the roster (fullAccessReach), under the desk confirmation that says so. The
-     run whose card got that answer kept the fence it started with, so each further folder outside its workspace raised
-     one more card until the run ended: "they keep asking", inside one run (test/fullaccess-midrun-reach.http.test.js).
-     A run that started fenced now follows that one move, for its folder guard and its consent tier. Nothing else is
-     re-read mid-run: a reach picked in the dossier, a narrowing, and the tool list, terminal and desktop reach this run
-     was built with all stay the start-of-run snapshot. A run Full Power is withheld from never follows it
-     (agentFullAccessNow is false there). */
-  const reachProfileNow = () => {
-    if (!reachFenced || !agentFullAccessNow()) return executionProfile;
-    const now = agentExecutionProfileNow();
-    return now.id === 'this-computer' ? now : executionProfile;
-  };
-  const unrestrictedHostNow = () => executionProfiles.reachesWholeHost(reachProfileNow(), fullPowerNow()) && !remoteMachineNow();
-  const userControlAuthority = makeRunAuthority({
-    surface, isTask, environment: executionEnvironment.forAgent(agentId), confirm: o.prompt, unattendedGrants, ownerTrusted,
-    // this computer's input/screen authority: a REMOTE SSH agent's Full Power never reaches it
-    remoteDesktopAuthorized, masterBypass: stationBypassNow() && !remoteMachineNow(), fullAccess: () => agentFullAccessNow() && !remoteMachineNow(), hostFenced: reachFenced,
-    connectorAuthority: o.connectorAuthority
+  const runPolicy = Authorize.createRunPolicy({
+    agentId, agentRoster, executionEnvironment, executionProfiles, makeRunAuthority,
+    FULL_ACCESS, masterBypassOn, hostPowerWithheld, tasteWithheld, untrustedEntryRun,
+    remoteDesktopAuthorized, surface, isTask, confirm: o.prompt, unattendedGrants,
+    ownerTrusted, connectorAuthority: o.connectorAuthority
   });
+  const {
+    agentFullAccessNow, stationBypassNow, fullPowerNow, remoteMachineNow, remoteFullPowerNow,
+    agentExecutionProfileNow, executionProfile, reachFenced, reachProfileNow,
+    unrestrictedHostNow, userControlAuthority
+  } = runPolicy;
   const prompt = o.prompt;
   const pathPrompt = o.pathPrompt;   // NS-5: the live "work in <root>? always/once/no" channel (browser runs only); undefined for headless/autonomous → path-trust hard-denies a new root
   const summon = o.summon;   // the live team.summon round-trip closure (browser runs only); undefined for headless/workers → tool degrades gracefully
@@ -26027,7 +22942,7 @@ async function runOnceCore(o) {
   // The rule lives in billing-class.js (managedRoute): the run's payer is 'managed'.
   const managedRun = runBilling.managed;
   if (managedRun) {
-    await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
+    if (!(creditsHealed && creditsHealed.healed)) await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
     // A managed reservation needs a FINITE cap to hold, and the reservation is also the loop's maxCostUsd
     // (below). With no opt-in cap this used to reserve the WHOLE wallet, so one prompt could spend all of it
     // (issue #53). Now it reserves the managed per-run default, clamped to the balance (a wallet smaller than
@@ -27084,68 +23999,16 @@ async function runOnceCore(o) {
   // — only a watched, interactive lead can let a worker write/run shell, and only with a human's click.
   // a delegated worker shares its lead's broker; its asks carry who asked (attributeAsks — the page answers them on its row).
   // detachedConsent: a BACKGROUND worker (orchestration background:true) — its asks outlive the lead's turn (askHuman)
-  const consent = (o.consent && o.delegatedBy ? attributeAsks(o.consent, { agentId, runId, streamId: streamId || '', signal, detached: o.detachedConsent === true }) : o.consent) || makeConsentBroker({
-    // An owner DM with approvals OFF is the Commander acting directly, so it never waits on a second approval
-    // channel. If that chat explicitly enables approvals, preserve the chosen in-chat prompt behavior instead.
-    // a FUNCTION, re-read every call: the master FULL BYPASS switch must take effect — and revoke — on the
-    // very next tool call without a restart. The frozen env flag and the per-agent posture ride inside it.
-    // final review #1: the owner's DM no longer skips cards on its own. It is card-free only through what the desk bound (the
-    // agent's Full Access or FULL BYPASS). bypass = Full Power's APPROVAL half (fullPowerNow): a TRUSTED PROJECT agent and a
-    // REMOTE SSH agent on Full Access never wait on a card, but reach the broker's bypass tier (BELOW the hardline floor),
-    // never the host-wide tier above it; unrestrictedHost = the REACH half (reachesWholeHost, withheld from both).
-    // 0.15.4 audit B2: the host-wide tier sits ABOVE the .env/.git hardline (owner decision 2026-11-19, the agent's own job).
-    // A run that outside content started never reaches it: it falls to the bypass tier below the hardline, so it still
-    // raises no card, and a protected file stays refused as it was in 0.15.3.
-    bypass: () => fullPowerNow(), unrestrictedHost: () => unrestrictedHostNow() && !untrustedEntryRun, hardline: hardlineFloor, sessionKey: runId,
+  const consent = Authorize.makeRunConsent({
+    agentId, runId, streamId: streamId || '', signal,
+    delegatedConsent: o.consent, delegatedBy: o.delegatedBy, detachedConsent: o.detachedConsent === true,
+    attributeAsks, policy: runPolicy, makeConsentBroker,
     grantsSession, grantsPermanent, persist: persistAllowlist,
-    // Full Access is the persisted per-agent posture, so it applies on every surface and every later task.
-    // The hardline floor remains above this broker and still denies protected physical/desktop effects.
     networkOf: (call) => !!resolved.networkCaps[call.name],
-    // AWAY WORKSHOP (W1): the Commander's recorded per-agent grant. The broker only consults it for an autonomous
-    // cabinet:write / notebook:write (jail-scoped) — exec stays locked, non-jail tools unchanged. A read of the
-    // live store each check keeps it honest (a toggle flip takes effect on the very next tool call, no restart).
-    // review2 #3: lifted by taint, as the terminal grant is: a run that read untrusted words writes its jail only with a card
-    workshop: (call, tool) => !execution.taintedBy() && workshopOf(agentId),
-    // UNATTENDED CREDENTIAL GRANT: every ${VAR} this call references must name a service key the Commander
-    // approved for unattended use. Read live from the store, so revoking the toggle takes effect on the very
-    // next tool call. The tool re-checks independently at send time — this tier only decides consent.
-    credentialed: (call) => {
-      try {
-        const hs = (call && call.args && call.args.headers) || {};
-        const refs = [];
-        for (const k of Object.keys(hs)) String(hs[k]).replace(/\$\{([A-Z][A-Z0-9_]*)\}/g, (m, n) => { refs.push(n); return m; });
-        if (!refs.length) return false;   // references no credential -> nothing was pre-approved; ask/deny as usual
-        return refs.every(n => serviceKeysMod.resolveForRequest(liveServiceKeys(), n, accessSurface).ok);
-      } catch (_) { return false; }
-    },
-    // UNATTENDED TERMINAL GRANT: this routine's recorded "may use the terminal" approval. Read off the SAME
-    // host-side value the authority gate uses, so the tool list and the consent answer can never disagree —
-    // an offered shell that consent then refuses is exactly the incoherent state this closes.
-    // The taint check is repeated here, not just at dispatch, so consent and the dispatch gate can never
-    // disagree: a tool the gate will refuse must not be one consent says yes to (the incoherent state the
-    // terminal lane hit). Same predicate source (`revokedByTaint`) on both sides.
-    // final review #1: an owner DM is not a terminal grant (an ask-first agent's owner DM asks in the chat; Full Access bypasses)
-    terminalGrant: (call, tool) => !execution.taintedBy() && unattendedGrants.indexOf('workbench') >= 0,
-    // UNATTENDED CONNECTOR GRANT: same host-side source as the authority gate, so an offered MCP tool can
-    // never be refused by consent (the incoherent state the terminal lane hit before this was wired).
-    connectorGrant: (call, tool) => !execution.taintedBy() && unattendedGrants.indexOf('connectors') >= 0,
-    /* UNATTENDED IMAGES GRANT (2026-10-18): this routine's recorded "may make images" approval, off the same durable
-       job record as the two above, lifted by taint like them. It covers the routine's OWN agent only: a worker it
-       delegates to asks through this broker inside askedBy (attributeAsks) and gets nothing from it, and a line hop
-       is handed unattendedGrants: [] by its caller. */
-    studioGrant: (call, tool) => !askedBy.getStore() && !execution.taintedBy() && unattendedGrants.indexOf('studio') >= 0,
-    // the refusal names the switch that exists, so the model stops inventing one ("pre-authorize image generation on
-    // this routine"). Only a routine's own run gets it; every other autonomous caller keeps the plain refusal.
-    studioRefusal: () => {
-      if (askedBy.getStore() || !(isRoutineTrigger(trigger) && String(o.cronJobId || ''))) return null;
-      if (unattendedGrants.indexOf('studio') >= 0 && execution.taintedBy()) {
-        return 'this routine may make images, but that was switched off for the rest of THIS run because it read content from outside StarNet (' +
-          String(execution.taintedBy()).slice(0, 120) + '). No image was made. Do NOT retry it; finish without the picture.';
-      }
-      return 'this routine is not allowed to make images unattended, so no image was made. Do NOT retry it. End your reply with one short clause ' +
-        'telling the Commander they can allow it with ▣ ALLOW IMAGES on this routine in AUTOMATE › SCHEDULES.';
-    },
-    surface: surface, prompt: prompt
+    execution, askedBy, workshopOf,
+    resolveServiceKey: (n) => serviceKeysMod.resolveForRequest(liveServiceKeys(), n, accessSurface),
+    unattendedGrants, isRoutineTrigger, trigger, o,
+    surface, prompt
   });
   // B1 (Cortex seam): thread runId onto capCtx so a tool's dispatch can stamp provenance (sourceRunId)
   // on memory writes. makeCapCtx merges `extra` verbatim; the consumer arrives with M-mem.2.
@@ -28390,6 +25253,10 @@ async function runOnceCore(o) {
      list is PARTIAL", and the names of the granted tools that are not loaded yet. A request that carries no tools
      (outputOnly: the loop is handed none) would keep the list; its verbatim system never shows this note at all. */
   const liveNamesLean = prefixLaneOn('LIVE_NAMES') && toolDefs.length > 0 && !o.outputOnly;
+  // THE REPLY SHAPE (sidecar/reply-shape.js): does the Commander read this run's reply in a conversation? Read once: the
+  // [HARNESS] closing sentence below and the [REPLY SHAPE] block in cacheSystemPrefix agree by construction.
+  const replyShapeOn = ReplyShape.rides({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun });
+  const picturesOn = ReplyShape.picturesRide({ surface, ownerTrusted, internal, delegatedBy: o.delegatedBy, grantedRun, paneClient: o.paneClient, lean: leanRun });   // never on a small local model's lean request (SMALL-MODEL FIT: it must hold a 16K window)
   const toolNote = (isTask && wireNames.length)
     ? '\n\n[HARNESS] You are running in a REAL agent harness on the Commander\'s machine, at a workstation with '
       + (liveNamesLean ? 'the LIVE tools in your tool list. ' : 'these LIVE tools: ' + wireNames.join(', ') + '. ')
@@ -28430,8 +25297,11 @@ async function runOnceCore(o) {
       + (hasNotebookWrite ? 'Save explicit preferences, corrections, and approved reusable design requirements with notebook_write before claiming they are remembered. Read an existing memory before correcting it; use replaceId and previousBody to update it rather than appending an opposite fact. Pin approved requirements within their intended scope, retain artifact/reference paths, and re-read approved artifacts before making variants. Current user instructions override recalled context. ' : '')
       + workDisciplineNote
       + (hasWriteTools ? 'Saving a file shows the Commander a quick one-click approval prompt — so just CALL the write tool when you are ready; do not ask permission in chat or claim you cannot save. If they decline, carry on without it. ' : '')
-      + 'Keep working across as many tool calls as the task needs; when it is fully done, give the Commander a clear '
-      + 'final report of what you found/did' + (hasWriteTools ? ' and which files you saved.' : '.')
+      + 'Keep working across as many tool calls as the task needs; when it is fully done, '
+      // a conversation's reader gets the [REPLY SHAPE] answer ("final report" pulled models back into headed sections:
+      // measured 2026-11-30, see sidecar/reply-shape.js); a routine, worker or other unattended run keeps its report
+      + (replyShapeOn ? 'answer the Commander in the [REPLY SHAPE] form' + (hasWriteTools ? ' and name any files you saved.' : '.')
+        : 'give the Commander a clear final report of what you found/did' + (hasWriteTools ? ' and which files you saved.' : '.'))
       + ' Never end a reply by only announcing your next action ("Let me read the file", "Fixing it now") — a reply '
       + 'with no tool calls ends your run. If you name a next step, make that tool call in the SAME reply.'
     : '';
@@ -28830,6 +25700,8 @@ async function runOnceCore(o) {
     runtimeSkillBlock = slim.skills; questsBlock = slim.quests; runtimeBlock = slim.runtime; slimStable = slim.stable;
   }
   const cacheSystemPrefix = persona.stable + toolNote + teamNote + operatorManual
+    + (replyShapeOn ? ReplyShape.NOTE : '')   // sidecar/reply-shape.js: a byte-stable block, only where a conversation reads the reply
+    + (picturesOn ? ReplyShape.VISUAL_NOTE : '')   // …and where the desktop COMMS (the one surface that draws a ```visual block) reads it
     // A tool deferred as CERTAINLY unavailable (resolved.unavailable: no image connection, no Spotify token, no PTY...)
     // is not a power this run has, even though it stays searchable. The ground-truth block must not claim it while the
     // unavailable line above says it can't work. Connector tools deferred only for SIZE still work via tool_search.
@@ -30603,11 +27475,10 @@ async function handleAutonomyWrite(req, res) {
   // the REAL broker on the autonomous surface — NOT a hardcoded allow. hardline: hardlineFloor keeps .env/.git
   // unwritable; granted cabinet:write clears the cache tier; otherwise the autonomous mutation default-denies.
   const sessionKey = 'autowrite-' + crypto.randomUUID();
-  const consent = makeConsentBroker({
-    bypass: () => FULL_ACCESS || masterBypassOn() || ((agentRoster.get(agentId) || {}).approvalMode === 'full'),
-    hardline: hardlineFloor, sessionKey: sessionKey, grantsSession, grantsPermanent,
-    persist: persistAllowlist, surface: 'autonomous'
-  });
+  const consent = makeConsentBroker(Authorize.autonomyWriteBrokerOptions({
+    agentId, agentRoster, executionEnvironment, executionProfiles, FULL_ACCESS, masterBypassOn,
+    sessionKey, grantsSession, grantsPermanent, persist: persistAllowlist
+  }));
   const lifecycle = await agentLifecycle.acquireMutation(agentId, sessionKey);
   if (!lifecycle.ok) return sendJson(409, { ok: false, reason: lifecycle.deleting ? 'agent is being deleted' : 'workspace busy' });
   try {
@@ -32673,8 +29544,19 @@ async function handleProviderModels(req, res) {
   } catch (_) {}
   const id = normalizeProvider(providerId);
   if (!getProviderProfile(id)) return json(404, { models: [], error: 'unknown provider' });
+  // GH #208: a POST lists with the key the page holds (body only; used for this one list, never stored; refused as the key check refuses)
+  let key = '';
+  if (req.method === 'POST') {
+    let body = null; try { body = JSON.parse(String(await readBody(req, 1 << 16) || '{}')); } catch (_) { return json(400, { provider: id, models: [], error: 'bad json' }); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { provider: id, models: [], error: 'bad json' });
+    baseUrl = String(body.baseUrl || body.base_url || baseUrl || '');
+    key = cleanProviderKey(body.key);
+    if (key && (providerUsesCodex(id) || providerUsesDeviceOAuth(id) || id === 'claude-cli')) return json(400, { provider: id, models: [], error: 'this provider does not accept an API key' });
+    const badChar = key ? engineCredential.keyCharProblem(key) : '';
+    if (badChar) return json(200, { provider: id, models: [], error: badChar, code: 'bad_character' });
+  }
   try {
-    const models = await listModelsForProvider(id, { baseUrl });
+    const models = await listModelsForProvider(id, { baseUrl, key, keyInRequest: !!key });
     // runWindow (context-cost-1023): the window a run on THIS route works in — the model's own, stopped at the
     // long-context price tier the spend caps do not price (prices.js promptTierCeiling, as runOnceCore sizes the run's
     // context manager). /compress names it, so "Chat memory" never measures against a 1M window a run folds inside 200k.
@@ -32694,7 +29576,8 @@ async function handleProviderModels(req, res) {
       return row;
     }) });
   } catch (e) {
-    json(200, { provider: id, models: [], error: (e && e.message) || 'model catalog unavailable', code: (e && e.code) || '' });
+    const error = String((e && e.message) || 'model catalog unavailable'); // a key the page sent is never echoed back:
+    json(200, { provider: id, models: [], error: key ? error.split(key).join('[credential]') : error, code: (e && e.code) || '' });
   }
 }
 
@@ -33821,12 +30704,12 @@ async function handleSaveAdopt(req, res) {
 // store refuses a write whose updatedAt regressed, so a stale tab can't clobber a newer save (returns stale:true).
 async function handleSaveWrite(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  // Measured long-haul boundary: 5,000 three-turn workstreams serialize to ~8.47 MiB.
-  // Keep an explicit 16 MiB ceiling (roughly 9,000 at that density) rather than resetting a
-  // valid 30-90 day save at the former 8 MiB limit. History is never compacted or discarded here.
-  // Over the cap: a NAMED 413 (save-wire.js SAVE_BODY_MAX = this literal), never 'bad json' (gh#121, starnet-releases#4).
-  let body; try { body = JSON.parse(await readBody(req, 16 << 20)) || {}; } catch (e) { return (e && e.tooLarge) ? json(413, SaveWire.tooLargeReply()) : json(400, { error: 'bad json' }); }
+  // 16 MiB ceiling and why: save-wire.js. Over it: a NAMED 413, never 'bad json' (gh#121, starnet-releases#4), unless the station packs it under (GH #207, save-pack.js). History is never discarded here.
+  let text; try { text = await readBody(req, SaveWire.SAVE_READ_MAX); } catch (e) { return (e && e.tooLarge) ? json(413, SaveWire.tooLargeReply()) : json(400, { error: 'bad json' }); }
+  let body; try { body = JSON.parse(text) || {}; } catch (_) { return json(400, { error: 'bad json' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'a save envelope object is required' });
+  const over = Buffer.byteLength(text) > SaveWire.SAVE_BODY_MAX ? (typeof SavePack === 'object' ? SavePack.overCapSave(body, { transcriptStore, transcriptProjection, now: Date.now }) : { refused: SaveWire.tooLargeReply() }) : null; text = null;
+  if (over && over.refused) return json(413, over.refused); if (over) body = over.doc; const packed = r => over && r && r.ok === true ? Object.assign({}, r, { stationPacked: over.packed }) : r;
   // the record key is the agent's OWN id — body.agent is the agent OBJECT ({id,name,...}), not a selector
   // string, so derive from body.agent.id (an explicit body.agentId wins if a future caller sends one).
   const agentId = String(body.agentId || (body.agent && body.agent.id) || 'agent');
@@ -33845,7 +30728,7 @@ async function handleSaveWrite(req, res) {
         try { seedSaveMemos(agentId, out.wrote); } catch (e) { failNote('save.merge.seed-memos', e); }
         if (agentId === 'agent') observeDeletedSessions(out.wrote);
       }
-      return json(out.status, out.body);
+      return json(out.status, packed(out.body));
     } catch (e) { const failed = SaveWire.writeFailureReply(e); return json(failed.status, failed.body); }
   }
   // Once a rating is acknowledged, a stale tab without that ledger watermark may not replace the durable
@@ -33873,8 +30756,8 @@ async function handleSaveWrite(req, res) {
     // the station save carries the page's deleted-session lists: the sidecar forgets a session the Commander deleted the
     // moment the save that deletes it lands (qa/bugs/3e926b6a). Never turns a landed save into an error reply.
     if (result && result.ok === true && agentId === 'agent') observeDeletedSessions(body);
-    // growthFolded: the station applied that many ratings the save lacked (the page catches its own view up)
-    json(200, growthFolded != null ? Object.assign({}, result, { growthFolded, ratingSyncAt: latestRatingAt }) : result);
+    // growthFolded: the station applied that many ratings the save lacked (the page catches its own view up); packed: GH #207
+    json(200, packed(growthFolded != null ? Object.assign({}, result, { growthFolded, ratingSyncAt: latestRatingAt }) : result));
   } catch (e) {
     // a failed station-file write carries its errno: the page names the disk only for ENOSPC / EPERM / EACCES (save-wire.js)
     const failed = SaveWire.writeFailureReply(e);
@@ -35690,3 +32573,5 @@ async function serveStatic(req, res) {
     res.end(data);
   } catch (e) { res.writeHead(404); res.end('not found'); }
 }
+
+module.exports = { startSidecar, server, ROUTES, dispatchRoute };

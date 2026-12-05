@@ -128,8 +128,16 @@ function mutatingRoutes(root) {
   const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
   const idx = read('sidecar/index.js');
   const tables = [{ file: 'sidecar/index.js', text: routesArray(idx, 'const ROUTES = [') }];
-  for (const rel of ['sidecar/lineage-routes.js', 'sidecar/browser-view.js', 'sidecar/browser-handoff-routes.js']) {
-    tables.push({ file: rel, text: routesArray(read(rel), 'routes: [') });
+  const routeFiles = ['sidecar/lineage-routes.js', 'sidecar/browser-view.js', 'sidecar/browser-handoff-routes.js'];
+  const routesDir = path.join(root, 'sidecar', 'routes');
+  if (fs.existsSync(routesDir)) {
+    for (const name of fs.readdirSync(routesDir).filter(n => n.endsWith('.js')).sort()) {
+      routeFiles.push('sidecar/routes/' + name);
+    }
+  }
+  for (const rel of routeFiles) {
+    const t = routesArray(read(rel), 'routes: [');
+    if (t) tables.push({ file: rel, text: t });
   }
   const out = [];
   for (const t of tables) {
