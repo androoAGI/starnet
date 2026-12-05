@@ -3263,15 +3263,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const advProv = ((body.querySelector('#ag-prov-in') || {}).value || '').trim();
       const model = pick.model || advModel;
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
-      // A STATION FOLLOWER's own level (12-05 user report: set in CONFIG, still ran on the default). No model picked or typed
-      // and no pin to clear: the level chosen in the select is this agent's own, kept beside the station's model (run-wire.js:
-      // its own effort before the station's). It used to be dropped here with nothing said.
-      if (!model && !(a && a.model) && pick.effort && access.config && access.config.apply) {
-        access.config.apply({ reasoningEffort: pick.effort }, a && a.id);
-        sfx('click'); rerender('agents'); return;
-      }
-      // effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed
-      // advanced model (or onto a cleared pin). onChange above already keeps pick.effort valid for pick.model.
+      // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
+      if (!model && !(a && a.model) && pick.effort && access.config && access.config.apply) { access.config.apply({ reasoningEffort: pick.effort }, a && a.id); sfx('click'); rerender('agents'); return; }
       applyModel(model, provider, pick.model ? (pick.effort || '') : '');
     });
     const mClear = body.querySelector('#ag-model-clear');
