@@ -32,7 +32,7 @@ The 0.15.5 intake fix plan (11-30): totals are empty by design while an interrup
 
 ## Verdict
 
-Open. Two related source changes, neither of which explains the lost service: 7efc0216a (a run interrupted again while recovering asks before it retries; first in v0.15.5) and c2758f3c8 on local trunk only (merge 6caedc3fc, not pushed): an interrupted run's open receipt shows the measured floor of the calls it finished. Run by the register lane on 2026-12-02 on trunk 7c6f9dfb0: test/spend-measured-floor.test.js exited 0 with no FAIL line. The crash on the customer's Mac has no cause, and the charge itself belongs to the private billing queue. Not verified: any installed build, the reporter's machine, the reporter's retest. installer stays unverified and recovery unconfirmed.
+Open. Two related source changes, neither of which explains the lost service: 7efc0216a (a run interrupted again while recovering asks before it retries; first in v0.15.5) and c2758f3c8 on local trunk only (merge 6caedc3fc, not pushed: an interrupted run's open receipt shows the measured floor of the calls it finished). On 2026-12-05 (Operation 1.0 candidate 2a8721dd2, Windows) test/spend-measured-floor.test.js and test/recovery-ask-again.test.js passed inside the fast gate (1,961/1,961) and test/spend-measured-floor.http.test.js passed inside the http gate (441/441); those exercise the spend-floor and retry-ask paths on Windows source ONLY. The crash on the customer's Apple Silicon Mac has no established cause, UNPROVEN on macOS (no local Mac available), and the charge itself belongs to the private billing queue. Not verified: any installed build, any Mac, the reporter's machine, or the reporter's retest. installer stays unverified and recovery unconfirmed.
 
 ## Regression
 

@@ -4,11 +4,11 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**59** open (open+claimed) of 524 total — 0 P0 · 6 P1 · 53 P2
+**57** open (open+claimed) of 524 total — 0 P0 · 4 P1 · 53 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **186** · source fixed: **138** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
+User/owner reports: **186** · source fixed: **140** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
@@ -16,8 +16,6 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | managed-credit-refusal | open | unverified | unconfirmed |
 | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | work-and-spend-truth | open | unverified | unconfirmed |
 | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | boot-integrity | open | unverified | unconfirmed |
-| [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | save-lifecycle | open | unverified | unconfirmed |
-| [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | save-lifecycle | open | unverified | unconfirmed |
 | [Checkpoint maintenance bypass and orphan Git pack processes](bugs/8bdf73bb-checkpoint-maintenance-bypass-and-orphan-git-pac.md) | checkpoint-maintenance | fixed | unverified | unconfirmed |
 | [Delegated specialist lacks connected MCP tools](bugs/acd9ecb4-delegated-specialist-lacks-connected-mcp-tools.md) | delegated-capabilities | fixed | verified | unconfirmed |
 | [Delegated workers cut to 3 tools and 45s by brief wording](bugs/dd379d02-delegated-workers-cut-short-by-brief-wording.md) | prose-classifier-authority | fixed | unverified | unconfirmed |
@@ -71,6 +69,7 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | [Feedback cards do not identify the run being rated](bugs/c7fa86fc-feedback-run-reference-ambiguous.md) | feedback-attribution | fixed | unverified | unconfirmed |
 | [After the 0.15.0 upgrade every session says "Conversation history could not be restored" and holds each send](bugs/9db4d73e-history-could-not-be-restored-after-0150-upgrade.md) | history-restore | fixed | unverified | unconfirmed |
 | [Interactive replies in scheduled conversations cannot be rated](bugs/09f0e9fa-interactive-replies-in-scheduled-conversations-c.md) | work-rating-origin | fixed | unverified | unconfirmed |
+| [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | save-lifecycle | fixed | unverified | unconfirmed |
 | [Preference corrections are discarded or leave contradictory memories active](bugs/f97e73fb-preference-corrections-are-discarded-or-leave-co.md) | memory-corrections | fixed | unverified | unconfirmed |
 | [Projects overview remains loading after a valid nonempty response](bugs/25120f27-projects-overview-remains-loading-after-a-valid.md) | projects-rendering | fixed | unverified | unconfirmed |
 | [Quiet routine runs fill browser storage, and deleted routine sessions come back after a restart](bugs/45c13fa3-quiet-routine-runs-fill-browser-storage.md) | session-records | fixed | unverified | unconfirmed |
@@ -78,6 +77,7 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | [Saved file links disappear when conversation history is restored](bugs/253e5a8e-saved-file-links-disappear-when-conversation-his.md) | deliverable-history-replay | fixed | unverified | unconfirmed |
 | [Saves silently stop when the browser's local storage is full, and the in-app update is then blocked](bugs/82d6b6d7-saves-stop-when-local-storage-is-full.md) | save-lifecycle | fixed | unverified | unconfirmed |
 | [Sent group attachments appear only in the shared shelf](bugs/de0bb232-sent-group-attachments-appear-only-in-the-shared.md) | message-attachments | fixed | unverified | unconfirmed |
+| [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | save-lifecycle | fixed | unverified | unconfirmed |
 | [Approved skill is withheld from autonomous workers](bugs/f702f2f6-approved-skill-is-withheld-from-autonomous-worke.md) | skill-approval-worker | fixed | unverified | persists |
 | [Campaign cards missing from browser element discovery](bugs/305a9e3d-campaign-cards-missing-from-browser-element-disc.md) | browser-card-discovery | fixed | unverified | unconfirmed |
 | [Live spoken replies stall after the output audio context closes](bugs/3364dfb0-live-spoken-replies-stall-after-the-output-audio.md) | speech-device-recovery | fixed | unverified | unconfirmed |
@@ -212,8 +212,6 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | P1 | open | providers | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | op10-register | — |
 | P1 | open | providers | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | op10-register | — |
 | P1 | open | release | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | agent/uplink-watchdog-1128 | — |
-| P1 | open | sessions | [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | op10-register | — |
-| P1 | open | sessions | [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | op10-register | — |
 | P1 | fixed | autonomy | [A routine run killed between fire and settlement leaves the routine reporting the previous run's ok and absent from its own history](bugs/0de13603-a-routine-run-killed-between-fire-and-settlement.md) | sweep/autonomy | 124feb5b0 |
 | P1 | fixed | autonomy | [Agent loop pause leaves cancelled iteration running and lease held](bugs/c66e8c39-agent-loop-pause-leaves-cancelled-iteration-runn.md) | agent/seam-audit-0912-b | b5c5cba75 |
 | P1 | fixed | autonomy | [Ambiguous permission and routine acknowledgements report unproven changes](bugs/95d13aaf-ambiguous-permission-and-routine-acknowledgement.md) | agent/systemic-bugs-0919 | 8eb87b0d3 |
@@ -384,6 +382,7 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | P1 | fixed | sessions | [After the 0.15.0 upgrade every session says "Conversation history could not be restored" and holds each send](bugs/9db4d73e-history-could-not-be-restored-after-0150-upgrade.md) | op10-register | 83308317b |
 | P1 | fixed | sessions | [Interactive replies in scheduled conversations cannot be rated](bugs/09f0e9fa-interactive-replies-in-scheduled-conversations-c.md) | release-0120-prep-0915 | da0658486 |
 | P1 | fixed | sessions | [Line accounting enrollment can be erased by existing owner writes](bugs/e8f1cac1-line-accounting-enrollment-can-be-erased-by-exis.md) | line-hold-next-1103 | a6e6ee342dc09d0eb38ff8043fcbc368aeb47200 |
+| P1 | fixed | sessions | [Mac v0.13.3 station is stuck on STATION DATA UNREACHABLE with SAVE-CACHE / LOCAL RESTORE FAILED](bugs/648fe7cb-mac-0133-save-cache-local-restore-failed.md) | op10-state-ssot | f1668c419 |
 | P1 | fixed | sessions | [Malformed save acknowledgements claim durability and malformed reads claim an empty station](bugs/28dbd392-malformed-save-acknowledgements-claim-durability.md) | reliability-audit-0919 | d9b6fba04 |
 | P1 | fixed | sessions | [Parked tool output unreachable in project-scoped runs (relative .output pointer resolves against the project)](bugs/8c442112-parked-tool-output-unreachable-in-project-scoped.md) | agent/park-path-fix | 4a4dc6908 |
 | P1 | fixed | sessions | [Preference corrections are discarded or leave contradictory memories active](bugs/f97e73fb-preference-corrections-are-discarded-or-leave-co.md) | agent/recall-report-0916 | 46c929a88 |
@@ -405,6 +404,7 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | P1 | fixed | sessions | [An older client can erase newer conversations by saving its stale snapshot with a fresh timestamp](bugs/7546cccd-stale-client-save-overwrite.md) | agent/adversarial-audit-0910 | 64ed8711b |
 | P1 | fixed | sessions | [Stalled save responses permanently block the persistence queue](bugs/e6b19398-stalled-save-responses-permanently-block-the-per.md) | reliability-audit-0919 | d9b6fba04 |
 | P1 | fixed | sessions | [Startup history read failure skips away-work review recovery](bugs/6b655b46-startup-history-read-failure-skips-away-work-rev.md) | agent/seam-audit-0912-b | b5c5cba75 |
+| P1 | fixed | sessions | [The main station save stops advancing just under the 16 MiB save cap](bugs/9624f73b-station-save-stops-advancing-near-16-mib-cap.md) | op10-p1-fixes | 7bb9f6c14 |
 | P1 | fixed | sessions | [Temporarily unreadable durable records can be quarantined or overwritten](bugs/7aeb7f9f-temporarily-unreadable-durable-records-can-be-qu.md) | agent/systemic-bugs-0919 | 8eb87b0d3 |
 | P1 | fixed | sessions | [Unknown PID probe errors authorize workspace takeover](bugs/7f19707e-unknown-pid-probe-errors-authorize-workspace-tak.md) | reliability-audit-0919 | 9cdfc0ba5 |
 | P1 | fixed | sessions | [Worker recovery can publish raw output before structured repair](bugs/113c2fa8-worker-final-delivery-authority.md) | thread-ux-review-1011 | a69664135e4983fe624ec11bea6b2bd4666ee651 |
@@ -734,7 +734,7 @@ User/owner reports: **186** · source fixed: **138** · installer verified: **7*
 | autonomy | 8 |
 | providers | 14 |
 | safecell | 5 |
-| sessions | 5 |
+| sessions | 3 |
 | skills | 0 |
 | onboarding | 6 |
 | world | 5 |

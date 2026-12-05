@@ -35,7 +35,7 @@ Public issue https://github.com/androoAGI/starnet/issues/181 (2026-11-10). The r
 
 ## Verdict
 
-Open. Source change 7aa55b8c0 is an ancestor of the public v0.15.5 tag (first tag containing it: v0.15.2). It changes what happens AFTER the page is stopped mid wire test: the setup choices come back on the connect step with a sentence saying the page was stopped, and startup.log records it. It does not explain why the page stopped on the reporter's Mac and does not make the wire test finish there. No cause is established for this report. The 11-30 intake lists this as partial, awaiting the Mac's termination evidence. Not verified: any installed build, the reporter's machine, the reporter's retest. installer stays unverified and recovery unconfirmed.
+Open. Source change 7aa55b8c0 is an ancestor of the public v0.15.5 tag (first tag containing it: v0.15.2). It changes what happens AFTER the page is stopped mid wire test: the setup choices come back on the connect step with a sentence saying the page was stopped, and startup.log records it. It does not explain why the page stopped on the reporter's Mac and does not make the wire test finish there. No cause is established for this report. The 11-30 intake lists this as partial, awaiting the Mac's termination evidence. On 2026-12-05 (Operation 1.0 candidate 2a8721dd2, Windows) test/webview-recovery-draft.test.js passed as part of the fast gate (1,961/1,961); that exercises the recovery-draft logic on Windows source ONLY. UNPROVEN on macOS Apple Silicon (no local Mac available). Not verified: any installed build, any Mac, the reporter's machine, or the reporter's retest. installer stays unverified and recovery unconfirmed.
 
 ## Regression
 
