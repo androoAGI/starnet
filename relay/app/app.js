@@ -40,9 +40,30 @@
     portraits: new Map(), portraitBusy: false,      // skin -> image URL (null = none)
     scroll: {}, seen: new Set(), retryMs: 1000, retryTimer: null, arrivedAt: new Map(),
     pics: new Map(),             // agentId|path -> { url, error, busy }: a picture in a conversation, fetched once from the station
-    staged: []                   // pictures picked for the next message: { blob, name, mime, url }
+    staged: [], sending: false   // pictures picked for the next message: { blob, name, mime, url }; a send in flight (Enter never sends twice)
   };
   const LIVE_VIEW_MS = 15000;   // a picture younger than this is "live"
+  /* the pictures kept in memory: the newest PIC_KEEP. An older one is let go (its blob URL revoked) and fetched again if it is
+     scrolled back into view, so a long session on the phone does not grow without end */
+  const PIC_KEEP = 60;
+  function keepPic(key, val) {
+    S.pics.delete(key); S.pics.set(key, val);
+    while (S.pics.size > PIC_KEEP) {
+      const [old, v] = S.pics.entries().next().value;
+      S.pics.delete(old);
+      if (v && v.url) URL.revokeObjectURL(v.url);
+    }
+  }
+  /* a picture is fetched when it comes near the screen, not when the conversation opens: a long thread of desk screenshots
+     never pulls megabytes over a phone's data it is not looking at */
+  const picSeen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((list) => {
+    for (const e of list) {
+      if (!e.isIntersecting) continue;
+      picSeen.unobserve(e.target);
+      const [agentId, ...rest] = String(e.target.dataset.pic || '').split('|');
+      if (agentId && rest.length && S.linkState === 'open') loadPic(agentId, rest.join('|'));
+    }
+  }, { rootMargin: '400px 0px' }) : null;
 
   /* ---------- helpers ---------- */
   const TARGET_KEY = 'starnet.remote.target';
@@ -814,6 +835,7 @@
     $('compose-send').disabled = S.linkState !== 'open' || !target;
     $('compose-attach').disabled = S.linkState !== 'open' || !target;
     v.dataset.key = key;
+    if (picSeen) picSeen.disconnect();   // the old nodes go; the new view's pictures observe themselves again
     v.replaceChildren();
     if (S.linkState === 'removed') v.appendChild(removedCard());
     else if (S.file) renderFile(v);
@@ -1131,7 +1153,7 @@
           for (const a of t.attachments) box.appendChild(fileNode(S.thread.agentId, a.path, a.name, a.kind === 'image'));
           m.appendChild(box);
         }
-        const said = t.role === 'user' && t.typed != null ? t.typed : t.content;
+        const said = t.role === 'user' && t.labelOnly && hasPics(t) ? '' : t.role === 'user' && t.typed != null ? t.typed : t.content;
         const q = t.role === 'assistant' ? questionOf(t.content) : null;
         if (!q) { if (said && said !== 'null') m.appendChild(mdNode(said, t.role === 'assistant' ? who : '')); log.appendChild(m); return; }
         if (q.before) m.appendChild(mdNode(q.before, who));
@@ -1232,6 +1254,7 @@
     return { meta, parts };
   }
   async function openFile(agentId, filePath) {
+    if (S.file && S.file.url) URL.revokeObjectURL(S.file.url);
     S.file = { agentId, path: filePath, name: filePath.split(/[\\/]/).pop(), loading: true };
     render();
     try {
@@ -1259,14 +1282,15 @@
   async function loadPic(agentId, filePath) {
     const key = picKey(agentId, filePath);
     if (S.pics.has(key)) return;
-    S.pics.set(key, { busy: true });
+    keepPic(key, { busy: true });
     let out;
     try {
       const { meta, parts } = await fetchBytes(agentId, filePath, 32);   // 8 MB at most inline; bigger opens in the viewer
       if (meta.active || !/^image\//.test(meta.mime)) out = { error: 'not a picture' };
       else out = { url: URL.createObjectURL(new Blob(parts, { type: meta.mime })) };
-    } catch (e) { out = { error: /unknown file/.test(e.message) ? 'not found on the station' : e.message }; }
-    S.pics.set(key, out);
+    } catch (e) { out = { error: /unknown file/.test(e.message) ? 'cannot be opened from the phone' : e.message }; }
+    if (!S.pics.has(key)) { if (out.url) URL.revokeObjectURL(out.url); return; }   // let go while it was arriving
+    keepPic(key, out);
     paintPics(key);
   }
   function picNode(agentId, filePath, alt) {
@@ -1277,7 +1301,7 @@
     const cap = el('span', 'pic-cap', alt || ''); b.appendChild(cap);
     if (pic && pic.url) img.src = pic.url;
     else if (pic && pic.error) { b.classList.add('failed'); cap.textContent = (alt || 'picture') + ' — ' + pic.error; }
-    else { b.classList.add('loading'); if (S.linkState === 'open') loadPic(agentId, filePath); }
+    else { b.classList.add('loading'); if (picSeen) picSeen.observe(b); else if (S.linkState === 'open') loadPic(agentId, filePath); }
     if (!alt && !(pic && pic.error)) cap.hidden = true;
     b.onclick = () => openFile(agentId, filePath);
     return b;
@@ -1301,7 +1325,8 @@
     const f = S.file, box = el('div', 'viewer-file');
     if (f.loading) { box.appendChild(el('div', 'empty', 'Fetching ' + f.name + '…')); v.appendChild(box); return; }
     if (f.error) { box.appendChild(el('div', 'err-line', f.error)); v.appendChild(box); return; }
-    const url = URL.createObjectURL(f.blob);
+    if (!f.url) f.url = URL.createObjectURL(f.blob);   // once per file: the view redraws every few seconds
+    const url = f.url;
     if (!f.active && /^image\//.test(f.mime)) { const img = el('img'); img.src = url; img.alt = f.name; box.appendChild(img); }
     else if (!f.active && /^(text\/|application\/json)/.test(f.mime)) { const pre = el('pre'); f.blob.text().then(t => { pre.textContent = t.slice(0, 200000); }); box.appendChild(pre); }
     else box.appendChild(el('div', 'empty', f.active ? 'This file can run code, so it is not opened here. Save it and open it yourself if you trust it.' : 'No preview for this type.'));
@@ -1430,7 +1455,7 @@
     if (note) box.appendChild(el('span', 'note', note));
     box.hidden = !S.staged.length;
   }
-  async function uploadPicture(agentId, p) {
+  async function uploadPicture(agentId, p, onProgress) {
     const bytes = new Uint8Array(await p.blob.arrayBuffer());
     const upload = 'up' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     let ref = null;
@@ -1441,10 +1466,11 @@
       const r = await call('attach', { agentId, upload, part, data: btoa(bin), last, name: p.name, mime: p.mime });
       if (!r.ok) throw new Error(/unknown request/.test(String(r.error)) ? 'your station needs the newest StarNet to take pictures from the phone' : r.error);
       if (last) { ref = r.data; break; }
+      if (onProgress) onProgress(Math.min(99, Math.round((at + PIC_PART) * 100 / bytes.length)));
     }
     if (!ref || !ref.path) throw new Error('the station did not keep that picture');
     // the thread shows the picture from the phone's own copy at once (the station has the same bytes)
-    S.pics.set(picKey(agentId, ref.path), { url: URL.createObjectURL(p.blob) });
+    keepPic(picKey(agentId, ref.path), { url: URL.createObjectURL(p.blob) });
     return ref.path;
   }
 
@@ -1452,13 +1478,15 @@
     const ta = $('compose-text'); const text = ta.value.trim();
     const agentId = S.thread ? S.thread.agentId : S.target;
     const pics = S.staged.slice();
-    if ((!text && !pics.length) || !agentId) return;
+    if ((!text && !pics.length) || !agentId || S.sending) return;
+    S.sending = true;
     $('compose-send').disabled = true; $('compose-attach').disabled = true;
     try {
       const paths = [];
       for (let i = 0; i < pics.length; i++) {
-        paintStaged(pics.length === 1 ? 'Sending picture…' : 'Sending picture ' + (i + 1) + ' of ' + pics.length + '…');
-        paths.push(await uploadPicture(agentId, pics[i]));
+        const label = pics.length === 1 ? 'Sending picture' : 'Sending picture ' + (i + 1) + ' of ' + pics.length;
+        paintStaged(label + '…');
+        paths.push(await uploadPicture(agentId, pics[i], (pct) => paintStaged(label + ' · ' + pct + '%')));
       }
       const r = await call('send', Object.assign({ agentId, text, streamId: S.thread ? S.thread.streamId : undefined }, paths.length ? { attachments: paths } : {}));
       if (!r.ok) { toast(r.error, true); return; }
@@ -1469,7 +1497,7 @@
       await openThread(r.data.streamId, agentId);
       refreshThreads();   // so the new session is in the list when you go back
     } catch (e) { toast(e.message, true); }
-    finally { $('compose-send').disabled = S.linkState !== 'open'; $('compose-attach').disabled = S.linkState !== 'open'; paintStaged(); }
+    finally { S.sending = false; $('compose-send').disabled = S.linkState !== 'open'; $('compose-attach').disabled = S.linkState !== 'open'; paintStaged(); }
   }
   function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; }
 

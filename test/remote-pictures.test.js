@@ -80,7 +80,8 @@ const { makeRemoteHost } = require('../sidecar/remote/host.js');
   history.push({ role: 'assistant', content: 'Nice beach. ![the edit](out/beach-edit.png)', streamId: 's1', agentId: 'forge', ts: 2 });
   const rows = await host.thread({ streamId: 's1', limit: 60 });
   A.eq(rows[0].attachments, [{ path: '.attachments/att1.jpg', name: 'beach.jpg', kind: 'image', mediaType: 'image/jpeg' }], 'a user turn shows its pictures to the phone, and only saved attachments');
-  A.eq(rows[0].typed, '', 'a picture-only turn shows no words (its stored label is not something the Commander said)');
+  A.eq([rows[0].labelOnly, rows[0].typed, rows[0].content], [true, undefined, '[image: beach.jpg]'], 'a picture-only turn is marked labelOnly (an added field): the content an older phone app shows is unchanged');
+  A.eq(rows[1].labelOnly, undefined, 'a turn with words is never labelOnly');
   A.eq([rows[1].content, rows[1].attachments], ['and these', undefined], 'a reference outside the saved attachments folder never reaches the phone');
   A.eq(rows[2].attachments, undefined, 'an agent turn carries no attachment field');
 

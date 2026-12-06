@@ -240,9 +240,10 @@ function makeRemoteHost(d) {
       out.push({ path: clip(a.path, 300), name: clip(a.name, 200), kind: a.kind === 'image' ? 'image' : 'file', mediaType: clip(a.mediaType, 100) });
     }
     if (!out.length) return null;
-    // a turn sent with only pictures is stored with their label ('[image: name]') as its words: the phone shows the pictures, not the label
-    const words = TurnAttachment.wordsOf(r);
-    return typeof r.typed !== 'string' && words !== r.content ? { attachments: out, typed: clip(words, 20000) } : { attachments: out };
+    /* a turn sent with only pictures is stored with their label ('[image: name]') as its words: labelOnly tells a phone that draws the
+       pictures not to print the label too. An ADDED field, never a changed one: a phone app from before pictures keeps showing the
+       label it always showed (an emptied `typed` would leave it an empty bubble) */
+    return TurnAttachment.wordsOf(r) === '' ? { attachments: out, labelOnly: true } : { attachments: out };
   }
   async function thread(o) {
     const all = mergedTurns(o.streamId, undefined, true);
