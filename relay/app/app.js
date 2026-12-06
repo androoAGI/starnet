@@ -56,14 +56,21 @@
   }
   /* a picture is fetched when it comes near the screen, not when the conversation opens: a long thread of desk screenshots
      never pulls megabytes over a phone's data it is not looking at */
-  const picSeen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((list) => {
-    for (const e of list) {
-      if (!e.isIntersecting) continue;
-      picSeen.unobserve(e.target);
-      const [agentId, ...rest] = String(e.target.dataset.pic || '').split('|');
-      if (agentId && rest.length && S.linkState === 'open') loadPic(agentId, rest.join('|'));
+  let picSeen = null;   // made on first use, rooted at the scrolling view (a margin on the window never reaches inside it)
+  function watchPic(node) {
+    if (!picSeen && typeof IntersectionObserver === 'function' && $('view')) {
+      picSeen = new IntersectionObserver((list) => {
+        for (const e of list) {
+          if (!e.isIntersecting) continue;
+          picSeen.unobserve(e.target);
+          const [agentId, ...rest] = String(e.target.dataset.pic || '').split('|');
+          if (agentId && rest.length && S.linkState === 'open') loadPic(agentId, rest.join('|'));
+        }
+      }, { root: $('view'), rootMargin: '400px 0px' });
     }
-  }, { rootMargin: '400px 0px' }) : null;
+    if (picSeen) picSeen.observe(node);
+    return !!picSeen;
+  }
 
   /* ---------- helpers ---------- */
   const TARGET_KEY = 'starnet.remote.target';
@@ -198,7 +205,7 @@
               const before = ln.slice(last, m.index).trim();
               if (before) { const p = el('p'); inline(p, before); root.appendChild(p); }
               const ref = picRef(m[2], agentId);
-              if (ref) root.appendChild(picNode(ref.agentId, ref.path, m[1] || ref.path.split(/[\\/]/).pop()));
+              if (ref) root.appendChild(fileNode(ref.agentId, ref.path, m[1] || ref.path.split(/[\\/]/).pop()));
               else { const p = el('p'); inline(p, m[0]); root.appendChild(p); }
               last = m.index + m[0].length;
             }
@@ -1191,7 +1198,7 @@
         else d.appendChild(el('b', s.ok === false ? 'x' : s.ok === null ? 'w' : null, s.ok === null ? '…' : s.ok ? '✓' : '✕'));
         d.appendChild(el('span', null, doing(s.name).phrase + (s.held ? ' · not run yet' : ''))); box.appendChild(d);
       }
-      if (L.text) { const m = el('div', 'msg agent'); m.appendChild(el('span', 'who', agentName(L.agentId).toUpperCase())); m.appendChild(mdNode(L.text)); box.appendChild(m); }
+      if (L.text) { const m = el('div', 'msg agent'); m.appendChild(el('span', 'who', agentName(L.agentId).toUpperCase())); m.appendChild(mdNode(String(L.text).replace(IMG_MD_RE, (_, alt) => '[picture: ' + (alt || 'image') + ']'))); box.appendChild(m); }
       const w = el('div', 'working'); w.appendChild(el('i')); w.appendChild(el('span', null, agentName(L.agentId) + ' is working'));
       box.appendChild(w);
       const stop = el('button', 'btn no', 'Stop'); stop.type = 'button';
@@ -1242,12 +1249,14 @@
   }
 
   // a station file's bytes over the sealed channel, 256 KB at a time (maxParts × 256 KB is the ceiling)
-  async function fetchBytes(agentId, filePath, maxParts) {
+  async function fetchBytes(agentId, filePath, maxParts, firstCheck) {
     const parts = []; let meta = null, offset = 0;
     for (let i = 0; i < maxParts; i++) {
       const r = await call('fetch', { agentId, path: filePath, offset });
       if (!r.ok) throw new Error(r.error);
-      meta = r.data; parts.push(bytesOf(meta.data)); offset += meta.bytes;
+      meta = r.data;
+      if (i === 0 && firstCheck) firstCheck(meta);   // e.g. not a picture: stop before pulling the rest over the phone's data
+      parts.push(bytesOf(meta.data)); offset += meta.bytes;
       if (meta.eof || !meta.bytes) break;
     }
     if (!meta || !meta.eof) throw new Error('too large to show here');
@@ -1284,13 +1293,20 @@
     if (S.pics.has(key)) return;
     keepPic(key, { busy: true });
     let out;
+    const NOT_PIC = 'not a picture — tap to open';
     try {
-      const { meta, parts } = await fetchBytes(agentId, filePath, 32);   // 8 MB at most inline; bigger opens in the viewer
-      if (meta.active || !/^image\//.test(meta.mime)) out = { error: 'not a picture' };
-      else out = { url: URL.createObjectURL(new Blob(parts, { type: meta.mime })) };
-    } catch (e) { out = { error: /unknown file/.test(e.message) ? 'cannot be opened from the phone' : e.message }; }
+      const { meta, parts } = await fetchBytes(agentId, filePath, 32, (m) => { if (m.active || !/^image\//.test(m.mime)) throw new Error(NOT_PIC); });   // 8 MB at most inline
+      out = { url: URL.createObjectURL(new Blob(parts, { type: meta.mime })) };
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      // a settled answer is kept; a dropped link or a slow station is not: the picture is fetched again when it is next drawn
+      if (/unknown file/.test(msg)) out = { error: 'cannot be opened from the phone' };
+      else if (msg === NOT_PIC || /too large to show/.test(msg)) out = { error: msg === NOT_PIC ? msg : 'too large to show here — tap to open' };
+      else out = { error: 'could not load just now', retry: true };
+    }
     if (!S.pics.has(key)) { if (out.url) URL.revokeObjectURL(out.url); return; }   // let go while it was arriving
     keepPic(key, out);
+    if (out.retry) { paintPics(key); S.pics.delete(key); return; }
     paintPics(key);
   }
   function picNode(agentId, filePath, alt) {
@@ -1301,14 +1317,14 @@
     const cap = el('span', 'pic-cap', alt || ''); b.appendChild(cap);
     if (pic && pic.url) img.src = pic.url;
     else if (pic && pic.error) { b.classList.add('failed'); cap.textContent = (alt || 'picture') + ' — ' + pic.error; }
-    else { b.classList.add('loading'); if (picSeen) picSeen.observe(b); else if (S.linkState === 'open') loadPic(agentId, filePath); }
+    else { b.classList.add('loading'); if (!watchPic(b) && S.linkState === 'open') loadPic(agentId, filePath); }
     if (!alt && !(pic && pic.error)) cap.hidden = true;
     b.onclick = () => openFile(agentId, filePath);
     return b;
   }
   // a file in a conversation: a picture is shown, anything else is a chip that opens it
   function fileNode(agentId, filePath, name, isPic) {
-    if (isPic || PIC_RE.test(filePath)) return picNode(agentId, filePath, name);
+    if (PIC_RE.test(filePath)) return picNode(agentId, filePath, name);   // by what the file is: an SVG or other 'image' row opens as a file
     const c = el('button', 'file-chip', name || filePath.split(/[\\/]/).pop()); c.type = 'button'; c.onclick = () => openFile(agentId, filePath);
     return c;
   }
@@ -1425,7 +1441,9 @@
     const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight;
     const k = Math.min(1, PIC_EDGE / Math.max(w0, h0));
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const g2 = c.getContext('2d');
+    g2.fillStyle = '#fff'; g2.fillRect(0, 0, c.width, c.height);   // a JPEG has no transparency: see-through areas go white, not black
+    g2.drawImage(bmp, 0, 0, c.width, c.height);
     if (bmp.close) bmp.close();
     const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.85));
     if (!blob || !blob.size) throw new Error('this phone could not read that picture');
@@ -1437,6 +1455,7 @@
       if (!/^image\//.test(String(f.type || '')) && !/\.(png|jpe?g|gif|webp|heic|heif)$/i.test(f.name || '')) { toast((f.name || 'That file') + ' is not a picture', true); continue; }
       try {
         const out = await shrinkPicture(f);
+        if (S.staged.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }   // a paste may have filled it meanwhile
         const base = String(f.name || 'photo').replace(/\.[^.]*$/, '') || 'photo';
         S.staged.push({ blob: out.blob, mime: out.mime, name: base + (out.mime === 'image/jpeg' ? '.jpg' : '.' + out.mime.split('/')[1]), url: URL.createObjectURL(out.blob) });
       } catch (e) { toast(e.message, true); }
@@ -1492,7 +1511,7 @@
       if (!r.ok) { toast(r.error, true); return; }
       ta.value = ''; autosize();
       for (const p of pics) URL.revokeObjectURL(p.url);
-      S.staged = [];
+      S.staged = S.staged.filter(p => pics.indexOf(p) < 0);   // a picture added while this one was sending waits for the next message
       S.live.set(r.data.runId, S.live.get(r.data.runId) || { streamId: r.data.streamId, agentId, text: '', steps: [], ended: null, seenAt: Date.now() });
       await openThread(r.data.streamId, agentId);
       refreshThreads();   // so the new session is in the list when you go back
@@ -1611,7 +1630,12 @@
   $('compose-attach').onclick = () => $('compose-file').click();
   $('compose-file').onchange = () => { const f = $('compose-file').files; addPictures(f).then(() => { $('compose-file').value = ''; }); };
   // a picture pasted into the message box (a desktop browser, or a phone keyboard that pastes images) is attached too
-  $('compose-text').addEventListener('paste', (e) => { const f = e.clipboardData && e.clipboardData.files; if (f && f.length) { e.preventDefault(); addPictures(f); } });
+  $('compose-text').addEventListener('paste', (e) => {
+    const cd = e.clipboardData, f = cd && cd.files;
+    if (!f || !f.length) return;
+    if (Array.from(cd.types || []).indexOf('text/plain') >= 0) return;   // copied text that also carries a picture (a document, a sheet) pastes as text
+    e.preventDefault(); addPictures(f);
+  });
   $('compose-to').onclick = openSheet;
   $('sheet-scrim').onclick = closeSheet;
   $('compose-text').addEventListener('input', autosize);

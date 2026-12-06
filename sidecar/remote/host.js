@@ -27,6 +27,7 @@
    reference the desk's composer gets. A send names those references by path, and the host only accepts paths it saved
    for THAT phone and agent: a phone never points a turn at any other file. The run expands them exactly as a desk turn. */
 'use strict';
+const nodePath = require('path');
 const SchedulerState = require('../scheduler-state.js');
 const SteeringMessage = require('../../frontend/app/steering-message.js');
 
@@ -62,6 +63,7 @@ function makeRemoteHost(d) {
   }
 
   async function status() {
+    dropStaleUploads();   // a phone asks for status every few seconds: an upload it abandoned is let go here too
     const live = d.liveRuns();
     for (const [runId, r] of remoteRuns) if (!live.some(x => x.runId === runId)) live.push({ runId, agentId: r.agentId, startedAt: r.startedAt, source: 'remote' });
     const busy = new Map();
@@ -237,7 +239,7 @@ function makeRemoteHost(d) {
     for (const a of r.attachments) {
       if (out.length >= 16) break;
       if (!a || typeof a !== 'object' || typeof a.path !== 'string' || a.path.indexOf('.attachments/') !== 0 || a.path.indexOf('..') >= 0) continue;
-      out.push({ path: clip(a.path, 300), name: clip(a.name, 200), kind: a.kind === 'image' ? 'image' : 'file', mediaType: clip(a.mediaType, 100) });
+      out.push({ path: clip(a.path, 300), name: clip(redactText(clip(a.name, 200)), 200), kind: a.kind === 'image' ? 'image' : 'file', mediaType: clip(a.mediaType, 100) });
     }
     if (!out.length) return null;
     /* a turn sent with only pictures is stored with their label ('[image: name]') as its words: labelOnly tells a phone that draws the
@@ -426,18 +428,30 @@ function makeRemoteHost(d) {
      path), or a file outside it only when one of that agent's runs or deliverables recorded it (the file chips the
      phone was given). A free-form absolute path is refused even under a folder the agents may use at the desk. */
   const isAbsPath = (p) => /^([A-Za-z]:|[\\/])/.test(String(p || ''));
+  /* ONE SPELLING OF A SHOWN PATH: a run in a project folder records its files as the agent wrote them (often relative to that
+     folder, with either slash), and the phone asks for the folder joined to that path (a file row's root + path). Both sides are
+     resolved to one absolute form (case-folded on Windows) before they are compared, so a project run's picture opens on the
+     phone. It widens nothing: only a file one of that agent's runs or deliverables recorded is ever matched. */
+  const pathKey = (p) => { const r = nodePath.resolve(String(p)); return process.platform === 'win32' ? r.toLowerCase() : r; };
   async function shownPaths(agentId) {
     const set = new Set();
+    const add = (p, root) => {
+      const s = String(p == null ? '' : p).slice(0, 4096);
+      if (!s) return;
+      set.add(s);
+      if (isAbsPath(s)) set.add(pathKey(s));
+      else if (root && isAbsPath(root)) set.add(pathKey(nodePath.join(String(root), s)));
+    };
     let rows = [];
     try { rows = (d.runHistory && d.runHistory(300)) || []; } catch (e) { note('remote.host.shownRuns', e); rows = []; }
     for (const r of rows) {
       if (!r || r.agentId !== agentId) continue;
-      for (const a of Array.isArray(r.artifacts) ? r.artifacts : []) if (a && a.path) set.add(String(a.path).slice(0, 300));
-      if (r.deliverable && r.deliverable.main) set.add(String(r.deliverable.main).slice(0, 300));
+      for (const a of Array.isArray(r.artifacts) ? r.artifacts : []) if (a && a.path) add(a.path, r.projectRoot);
+      if (r.deliverable && r.deliverable.main) add(r.deliverable.main, r.projectRoot);
     }
     let dl = [];
     try { dl = (await d.deliverables()) || []; } catch (e) { note('remote.host.shownDeliverables', e); dl = []; }
-    for (const r of dl) if (r && r.agentId === agentId) for (const f of Array.isArray(r.files) ? r.files : []) if (f && f.path) set.add(String(f.path));
+    for (const r of dl) if (r && r.agentId === agentId) for (const f of Array.isArray(r.files) ? r.files : []) if (f && f.path) add(f.path, r.projectRoot || r.root);
     return set;
   }
   function phoneAsksFirst(deviceId) {
@@ -446,7 +460,10 @@ function makeRemoteHost(d) {
   }
   async function fetchFile(o) {
     if (!agentsList().some(a => a.agentId === o.agentId)) return { ok: false, error: 'unknown file' };   // never make a folder for a made-up agent
-    if (isAbsPath(o.path) && !(await shownPaths(o.agentId)).has(String(o.path))) return { ok: false, error: 'unknown file' };
+    if (isAbsPath(o.path)) {
+      const shown = await shownPaths(o.agentId);
+      if (!shown.has(String(o.path)) && !shown.has(pathKey(o.path))) return { ok: false, error: 'unknown file' };
+    }
     return d.readFile(o.agentId, o.path, o.offset, o.length);
   }
 

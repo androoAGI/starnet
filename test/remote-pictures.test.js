@@ -85,6 +85,31 @@ const { makeRemoteHost } = require('../sidecar/remote/host.js');
   A.eq([rows[1].content, rows[1].attachments], ['and these', undefined], 'a reference outside the saved attachments folder never reaches the phone');
   A.eq(rows[2].attachments, undefined, 'an agent turn carries no attachment field');
 
+  // a PROJECT run's picture (the review's finding 1): the run recorded it relative to its folder; the phone asks for folder + path
+  {
+    const path = require('path');
+    const root = path.resolve('/proj-pics');
+    const reads = [];
+    const ph = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [{ agentId: 'forge' }], liveRuns: () => [],
+      runHistory: () => [{ agentId: 'forge', projectRoot: root, artifacts: [{ kind: 'image', path: 'out/chart.png' }, { kind: 'image', path: path.join(root, 'out', 'abs.png') }] }],
+      deliverables: async () => [], readFile: async (a, p) => { reads.push(p); return { ok: true, path: p }; } });
+    const asked = root + (root.indexOf('\\') >= 0 ? '\\' : '/') + 'out/chart.png';   // exactly what the phone builds from the file row
+    A.eq((await ph.fetchFile({ agentId: 'forge', path: asked })).ok, true, 'a project run picture opens on the phone (root + relative path, either slash)');
+    A.eq((await ph.fetchFile({ agentId: 'forge', path: root + '/out/abs.png' })).ok, true, 'an absolute artifact opens whichever slash the phone joined with');
+    A.eq((await ph.fetchFile({ agentId: 'forge', path: path.join(root, 'secrets.txt') })).ok, false, 'a file no run recorded in that folder is still refused');
+    A.eq((await ph.fetchFile({ agentId: 'forge', path: path.join(root, 'out', '..', '..', 'etc', 'chart.png') })).ok, false, 'climbing out of the folder matches nothing');
+    A.eq(reads.length, 2, 'only the recorded files were read');
+  }
+
+  // attachment names are redacted like the words around them
+  {
+    const rh = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [{ agentId: 'forge' }], liveRuns: () => [], deskSessions: () => [],
+      redact: (t) => String(t).replace(/sk-[A-Za-z0-9]+/g, '[REDACTED]'),
+      transcript: { view: (_n, _s, o) => (o && o.op === 'streams') ? [] : [{ role: 'user', content: 'see', streamId: 's2', ts: 1, attachments: [{ path: '.attachments/a.png', name: 'sk-abc123.png', kind: 'image' }] }] } });
+    const rr = await rh.thread({ streamId: 's2', limit: 10 });
+    A.eq(rr[0].attachments[0].name, '[REDACTED].png', 'a secret-shaped attachment name never reaches the phone raw');
+  }
+
   // an old host (no saver) answers in words
   const oldHost = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [{ agentId: 'forge' }], liveRuns: () => [] });
   const oldR = await oldHost.attach({ deviceId: 'd', agentId: 'forge', upload: 'u', part: 0, data: 'aGk=', last: true, mime: 'image/png' });
