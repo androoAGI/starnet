@@ -13,8 +13,11 @@
      status                          crew, live runs, the needs-you count
      threads   { agentId?, limit? }  recent conversations (newest first)
      thread    { streamId, limit? }  one conversation's turns, oldest first
-     send      { agentId, text, streamId?, voice? }   start a task; the run lives on the station, not on this socket
-                                     (voice: spoken on a voice-only device: the reply is shaped to be heard)
+     send      { agentId, text, streamId?, voice?, attachments? }   start a task; the run lives on the station, not on this socket
+                                     (voice: spoken on a voice-only device: the reply is shaped to be heard; attachments: the
+                                     paths `attach` gave THIS phone, the turn's pictures; text may then be empty)
+     attach    { agentId, upload, part, data, last?, name?, mime? }   a picture from the phone, in order,
+                                     ≤ 44 KB of base64 a part (the LAN door takes 64 KB a request); the last part saves it -> its reference
      stop      { runId }             abort a live run, all the way to the provider
      approvals                       every open approval and question on the station
      decide    { runId, promptId, decision }   once | session | deny   (never always / full from a phone; never session for
@@ -43,6 +46,10 @@
 
 const MAX_TEXT = 8000;
 const MAX_CHUNK = 256 * 1024;
+const MAX_ATTACH_PART = 44 * 1024;   // base64 chars in one picture part (~33 KB): sealed and base64'd again it still fits the LAN door's 64 KB request
+const MAX_ATTACH_PARTS = 400;        // 400 × 30 KB (the phone's part) covers the station's 8 MB attachment ceiling
+const MAX_ATTACHMENTS = 8;           // pictures on one turn
+const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const STREAM_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const TurnKinds = require('../../frontend/app/turnkinds.js');   // the one turnId grammar (send's optional turn identity)
@@ -100,14 +107,34 @@ function makeGateway(deps) {
       const agentId = id(a.agentId);
       if (!agentId) return bad('choose an agent first');
       const text = String(a.text == null ? '' : a.text).trim();
-      if (!text) return bad('the message is empty');
+      // the pictures this phone attached (paths `attach` returned); the host resolves each against what IT saved for this phone
+      const atts = Array.isArray(a.attachments) ? a.attachments : [];
+      if (atts.length > MAX_ATTACHMENTS) return bad('send at most ' + MAX_ATTACHMENTS + ' pictures with one message');
+      const attachments = [];
+      for (const p of atts) { if (typeof p !== 'string' || !p || p.length > 300) return bad('that picture is no longer on the station — attach it again'); attachments.push(p); }
+      if (!text && !attachments.length) return bad('the message is empty');
       if (text.length > MAX_TEXT) return bad('that message is too long for one task (' + MAX_TEXT + ' characters max)');
       let streamId = a.streamId == null || a.streamId === '' ? '' : String(a.streamId);
       if (streamId && !STREAM_RE.test(streamId)) return bad('unknown conversation');
       // voice: the message was spoken on a voice-only device; the reply will only be heard (remote/voice-style.js)
       // turn identity (optional, bounded): the phone's own turnId, its time pair (the host converts it) and the bound directive's rowId
-      const r = await host.send({ agentId, text, streamId, deviceId: ctx.deviceId, voice: a.voice === true, turnId: TurnKinds.isTurnId(a.turnId) ? a.turnId : undefined, turnAt: safeInt(a.turnAt, 0), clientNow: safeInt(a.clientNow, 0), turnRowId: safeInt(a.turnRowId, 1) });
+      const r = await host.send({ agentId, text, streamId, deviceId: ctx.deviceId, voice: a.voice === true, ...(attachments.length ? { attachments } : {}), turnId: TurnKinds.isTurnId(a.turnId) ? a.turnId : undefined, turnAt: safeInt(a.turnAt, 0), clientNow: safeInt(a.clientNow, 0), turnRowId: safeInt(a.turnRowId, 1) });
       return r && r.ok === false ? bad(r.error || 'the task could not start') : good(r);
+    },
+
+    async attach(a, ctx) {
+      if (typeof host.attach !== 'function') return bad('this station cannot take pictures from a phone yet');
+      if (!ctx || !ctx.deviceId) return bad('unknown device');
+      const agentId = id(a.agentId);
+      if (!agentId) return bad('choose an agent first');
+      const upload = id(a.upload);
+      if (!upload) return bad('that picture upload was lost — attach it again');
+      if (!Number.isSafeInteger(a.part) || a.part < 0 || a.part >= MAX_ATTACH_PARTS) return bad('that picture is too large to send from the phone');
+      const data = typeof a.data === 'string' ? a.data : '';
+      if (!data || data.length > MAX_ATTACH_PART || !B64_RE.test(data)) return bad('a part of that picture arrived damaged — attach it again');
+      const r = await host.attach({ deviceId: ctx.deviceId, agentId, upload, part: a.part, data, last: a.last === true,
+        name: String(a.name == null ? '' : a.name).slice(0, 120), mime: String(a.mime == null ? '' : a.mime).slice(0, 40).toLowerCase() });
+      return r && r.ok === false ? bad(r.error || 'the station could not take that picture') : good(r);
     },
 
     async stop(a) {
@@ -222,4 +249,4 @@ function makeGateway(deps) {
   return { call, verbs: Object.keys(VERBS) };
 }
 
-module.exports = { makeGateway, MAX_CHUNK, MAX_TEXT };
+module.exports = { makeGateway, MAX_CHUNK, MAX_TEXT, MAX_ATTACH_PART };

@@ -59,7 +59,10 @@
   <main id="view" hidden></main>
   <div class="compose" id="compose" hidden>
     <button class="to" id="compose-to" type="button" aria-label="Choose who to send to"></button>
+    <div class="compose-pics" id="compose-pics" hidden></div>
     <div class="compose-row">
+      <button class="attach" id="compose-attach" type="button" aria-label="Add a picture"></button>
+      <input type="file" id="compose-file" accept="image/*" multiple hidden>
       <textarea id="compose-text" rows="1" placeholder="Give your crew a task…" enterkeyhint="send"></textarea>
       <button class="send" id="compose-send" type="button" aria-label="Send"></button>
     </div>

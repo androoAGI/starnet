@@ -14284,6 +14284,7 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
   askConsent: (o) => channelAskConsent(o),
   stopRun: (runId) => stopRunById(runId, 'phone'),   // the same stop POST /api/cancel makes: a hub, /v1 or line run included
   deliverables: () => deliverableRows(),
+  saveAttachment: (agentId, name, dataUrl) => attachments.saveAttachment(agentId, name, dataUrl),   // a picture from the phone: the desk composer's own saver
   readFile: async (agentId, rel, offset, length) => {
     let abs;
     try { ({ abs } = await fsJail.resolveInside(agentId, rel)); } catch (_) { return { ok: false, error: 'unknown file' }; }
