@@ -63,8 +63,9 @@
     if (!run || !run.ok || !run.runId) return null;
     if (!Array.isArray(openQuests) || !openQuests.length) return null;
     const realWork = (Number(run.toolsOk) || 0) >= 1 || (Number(run.delivered) || 0) >= 1;
+    const hasReply = String(run.text || '').trim().length > 0;
     const boundId = String(run.questId || '').trim();
-    if (!realWork && !boundId) return null;
+    if (!realWork && !(boundId && hasReply)) return null;
 
     const eligible = openQuests.filter(q => {
       if (!q || q.status === 'done' || q.kind !== 'ledger') return false;
@@ -213,8 +214,12 @@
     return res || { ok: false };
   }
 
+  function confirmQuestionFor(quest) {
+    return 'did that finish “' + String((quest && quest.title) || '').trim() + '”?';
+  }
+
   /* Called right after a COMMS run ends cleanly. Never auto-completes; surfaces ONE calm 1-tap
-     confirm beat in COMMS when the run worked on an open attest quest and the beat slot is free. */
+     confirm question in COMMS without claiming the run proved progress. */
   function offerCountAfterRun(run) {
     if (!run || !run.runId || seenRuns.has(run.runId)) return false;
     seenRuns.add(run.runId);
@@ -229,7 +234,7 @@
       || (typeof Chat.askBudgetSpent === 'function' && Chat.askBudgetSpent());
     if (busy) return false;
 
-    const line = 'that run moved your quest forward: “' + String(quest.title || '').trim() + '”. mark this quest complete?';
+    const line = confirmQuestionFor(quest);
     const shown = Chat.nudge(line, [
       { label: '✓ Complete Quest', value: 'complete' },
       { label: 'Not yet', value: 'later', skip: true }
@@ -266,6 +271,7 @@
 
   return {
     matchRunToQuest,
+    confirmQuestionFor,
     evidenceForRun,
     evidenceForQuickComplete,
     celebrate,
