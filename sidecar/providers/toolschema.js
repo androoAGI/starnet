@@ -176,10 +176,20 @@
     return out;
   }
 
+  const _normCache = new WeakMap();
+  const _geminiCache = new WeakMap();
+  const _sanitizeCache = new WeakMap();
+  const _arrayItemsCache = new WeakMap();
+  const _moonshotCache = new WeakMap();
+
   /* Repair hostile-but-standard constructs; every other keyword survives. */
   function normalize(schema) {
     if (!isPlainObject(schema)) return { type: 'object', properties: {} };
-    return walk(schema, schema, 0, []);
+    let hit = _normCache.get(schema);
+    if (hit !== undefined) return hit;
+    hit = walk(schema, schema, 0, []);
+    _normCache.set(schema, hit);
+    return hit;
   }
 
   function prune(node, depth) {
@@ -205,9 +215,14 @@
 
   /* normalize() + drop every field Gemini's Schema does not define. */
   function forGemini(schema) {
+    if (isPlainObject(schema)) {
+      const hit = _geminiCache.get(schema);
+      if (hit !== undefined) return hit;
+    }
     const norm = normalize(schema);
     const out = arrayItems(prune(norm, 0));
     if (out.type === undefined && out.anyOf === undefined) out.type = 'object';
+    if (isPlainObject(schema)) _geminiCache.set(schema, out);
     return out;
   }
 
@@ -219,6 +234,10 @@
   function arrayItems(node, depth) {
     depth = depth || 0;
     if (!isPlainObject(node) || depth > 32) return node;
+    if (depth === 0) {
+      const hit = _arrayItemsCache.get(node);
+      if (hit !== undefined) return hit;
+    }
     let out = node;
     const set = (k, v) => { if (out === node) out = Object.assign({}, node); out[k] = v; };
     const isArr = node.type === 'array' || (Array.isArray(node.type) && node.type.indexOf('array') >= 0);
@@ -237,6 +256,7 @@
       const arr = node[k].map(b => arrayItems(b, depth + 1));
       if (arr.some((b, i) => b !== node[k][i])) set(k, arr);
     }
+    if (depth === 0) _arrayItemsCache.set(node, out);
     return out;
   }
 
@@ -323,7 +343,14 @@
     }
     return out || node;
   }
-  function sanitizeKeys(schema) { return sanitizeNode(schema, 0); }
+  function sanitizeKeys(schema) {
+    if (!isPlainObject(schema)) return sanitizeNode(schema, 0);
+    let hit = _sanitizeCache.get(schema);
+    if (hit !== undefined) return hit;
+    hit = sanitizeNode(schema, 0);
+    _sanitizeCache.set(schema, hit);
+    return hit;
+  }
 
   // Follow a local $ref chain in the ORIGINAL document (bounded; an unresolvable ref stays as it is).
   function deref(node, rootDoc) {
@@ -527,11 +554,15 @@
   }
   function forMoonshot(schema) {
     if (!isPlainObject(schema)) return emptyObjectSchema();
+    const hit = _moonshotCache.get(schema);
+    if (hit !== undefined) return hit;
     const repaired = moonshotNode(schema, 0);
     if (!isPlainObject(repaired)) return emptyObjectSchema();
     const out = Object.assign({}, repaired, { type: 'object' });     // the top level is always an object schema
     if (!('properties' in out)) out.properties = {};
-    return ensureRequired(out);
+    const done = ensureRequired(out);
+    _moonshotCache.set(schema, done);
+    return done;
   }
   /* A Kimi / Moonshot route: the model slug names it (bare, vendor-prefixed, or aggregator-prefixed —
      aggregators route these to Moonshot inference under their own base URL), or the endpoint is Moonshot's. */

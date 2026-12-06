@@ -55,12 +55,13 @@ use tauri::{
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use credentials::{
-    channel_keychain_entry, credits_keychain_entry, delete_credential_honest, is_known_channel,
-    keychain_entry, keychain_entry_for, keychain_pool_entry_for, known_provider,
-    migrate_channel_tokens_from_plaintext, migrate_credits_token_from_plaintext,
-    normalize_provider, read_channel_token, read_credits_token, read_key, read_key_for,
-    read_key_pool_for, read_telegram_bot_tokens, restore_credential, rollback_error,
-    KEYCHAIN_PROVIDERS, SIDECAR_CHANNEL_TOKEN_ENVS, SIDECAR_PROVIDER_KEY_ENVS,
+    channel_keychain_entry, clear_provider_cache, credits_keychain_entry, delete_credential_honest,
+    invalidate_provider_cache, is_known_channel, keychain_entry, keychain_entry_for,
+    keychain_pool_entry_for, known_provider, migrate_channel_tokens_from_plaintext,
+    migrate_credits_token_from_plaintext, normalize_provider, read_channel_token,
+    read_credits_token, read_key, read_key_for, read_key_pool_for, read_telegram_bot_tokens,
+    restore_credential, rollback_error, KEYCHAIN_PROVIDERS, SIDECAR_CHANNEL_TOKEN_ENVS,
+    SIDECAR_PROVIDER_KEY_ENVS,
 };
 use lifecycle_preferences::{
     load as load_lifecycle_preferences, save_verified as save_lifecycle_preferences,
@@ -1431,68 +1432,49 @@ fn purge_stale_webview_cache_on_build_change(
     current_version: &str,
     startup_log: &Option<PathBuf>,
 ) {
-    let current_build = webview_build_identity(current_version);
     let marker_path = last_run_version_marker(app);
-    let last = marker_path
-        .as_ref()
-        .and_then(|p| std::fs::read_to_string(p).ok());
+    let last = marker_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
     let last_trimmed = last.as_ref().map(|s| s.trim());
+    let stat_now = desktop_assets::exe_stat_fingerprint();
+    if desktop_assets::warm_exe_meta_matches(marker_path.as_ref(), current_version, stat_now.as_deref(), last_trimmed) {
+        return;
+    }
 
+    let current_build = webview_build_identity(current_version);
     if !should_purge_webview_cache(last_trimmed, &current_build) {
+        desktop_assets::write_warm_exe_meta(marker_path.as_ref(), current_version, stat_now.as_deref(), &current_build);
         return;
     }
 
     log_startup(
         startup_log,
-        format!(
-            "webview-cache-purge: packaged-build change {:?} -> {} — purging stale caches (preserving Local Storage/IndexedDB/cookies)",
-            last_trimmed, current_build
-        ),
+        format!("webview-cache-purge: packaged-build change {:?} -> {} — purging stale caches (preserving Local Storage/IndexedDB/cookies)", last_trimmed, current_build),
     );
 
     #[cfg(windows)]
-    {
-        match webview2_user_data_dir(identifier) {
-            Some(user_data_dir) => {
-                let removed = purge_webview2_caches(&user_data_dir, startup_log);
-                log_startup(
-                    startup_log,
-                    format!(
-                        "webview-cache-purge: done ({} of {} cache dir(s) removed) under {}",
-                        removed.len(),
-                        WEBVIEW2_STALE_CACHE_DIRS.len(),
-                        user_data_dir.join("Default").display()
-                    ),
-                );
-            }
-            None => log_startup(
+    match webview2_user_data_dir(identifier) {
+        Some(user_data_dir) => {
+            let removed = purge_webview2_caches(&user_data_dir, startup_log);
+            log_startup(
                 startup_log,
-                "webview-cache-purge: could not resolve EBWebView user-data dir — skipped",
-            ),
+                format!("webview-cache-purge: done ({} of {} cache dir(s) removed) under {}", removed.len(), WEBVIEW2_STALE_CACHE_DIRS.len(), user_data_dir.join("Default").display()),
+            );
         }
+        None => log_startup(startup_log, "webview-cache-purge: could not resolve EBWebView user-data dir — skipped"),
     }
     #[cfg(not(windows))]
     {
-        // WebKit (macOS/Linux) caches live elsewhere; no purge wired yet. Marker still
-        // advances so the decision path is exercised cross-platform.
         let _ = identifier;
-        log_startup(
-            startup_log,
-            "webview-cache-purge: non-Windows platform — no cache purge wired yet",
-        );
+        log_startup(startup_log, "webview-cache-purge: non-Windows platform — no cache purge wired yet");
     }
 
     // Record the new marker LAST, so a crash mid-purge re-triggers a purge next boot rather
     // than leaving stale caches behind a satisfied marker.
     if let Some(path) = marker_path {
         if let Err(e) = std::fs::write(&path, &current_build) {
-            log_startup(
-                startup_log,
-                format!(
-                    "webview-cache-purge: failed to write marker {} ({e})",
-                    path.display()
-                ),
-            );
+            log_startup(startup_log, format!("webview-cache-purge: failed to write marker {} ({e})", path.display()));
+        } else {
+            desktop_assets::write_warm_exe_meta(Some(&path), current_version, stat_now.as_deref(), &current_build);
         }
     }
 }
@@ -4004,56 +3986,36 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
 /// reasons. Stops when the app is shutting down. A poll failure renders the idle/unknown state, never a stale
 /// "still working" claim.
 fn spawn_tray_updater(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        // Poll FIRST, sleep after (review m2): the menu is built with a non-committal "checking…" line, and an
-        // immediate first poll replaces it with real state before a user can plausibly open the tray — the tray
-        // must never assert a stale claim.
-        if let Some(state) = app.try_state::<AppState>() {
-            if state.shutting_down.load(Ordering::SeqCst) {
-                break;
-            }
-            let close_to_tray = lifecycle_preferences_snapshot(state.inner()).close_to_tray;
-            let probe =
-                probe_lifecycle_armed(state.port, &state.api_token, Duration::from_millis(1500));
-            let (tooltip, status_text) = match probe {
-                LifecycleProbe::Armed(l) if l.armed => {
-                    let summary = if l.reasons.is_empty() {
-                        "running in the background".to_string()
-                    } else {
-                        l.reasons.join(", ")
-                    };
-                    (
-                        format!("StarNet — {summary}"),
-                        format!("Background: {summary}"),
-                    )
+    std::thread::spawn(move || {
+        let (mut last_tooltip, mut last_status): (Option<String>, Option<String>) = (None, None);
+        loop {
+            let mut active = false;
+            if let Some(state) = app.try_state::<AppState>() {
+                if state.shutting_down.load(Ordering::SeqCst) { break; }
+                let close_to_tray = lifecycle_preferences_snapshot(state.inner()).close_to_tray;
+                let probe = probe_lifecycle_armed(state.port, &state.api_token, Duration::from_millis(1500));
+                let (tooltip, status_text) = match probe {
+                    LifecycleProbe::Armed(l) if l.armed => {
+                        active = true;
+                        let summary = if l.reasons.is_empty() { "running in the background".to_string() } else { l.reasons.join(", ") };
+                        (format!("StarNet — {summary}"), format!("Background: {summary}"))
+                    }
+                    LifecycleProbe::Armed(_) if close_to_tray => ("StarNet — idle in tray".to_string(), "Background: idle — close keeps StarNet running".to_string()),
+                    LifecycleProbe::NotRunning if close_to_tray => ("StarNet — engine offline (kept in tray)".to_string(), "Background: engine offline — close keeps StarNet running".to_string()),
+                    LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => ("StarNet — idle (closing quits)".to_string(), "Background: idle — closing quits".to_string()),
+                    LifecycleProbe::Ambiguous => ("StarNet — status unavailable (close keeps it running)".to_string(), "Background: status unavailable — close keeps it running".to_string()),
+                };
+                if last_tooltip.as_deref() != Some(tooltip.as_str()) {
+                    if let Some(tray) = app.tray_by_id("starnet-tray") { let _ = tray.set_tooltip(Some(tooltip.as_str())); }
+                    last_tooltip = Some(tooltip);
                 }
-                LifecycleProbe::Armed(_) if close_to_tray => (
-                    "StarNet — idle in tray".to_string(),
-                    "Background: idle — close keeps StarNet running".to_string(),
-                ),
-                LifecycleProbe::NotRunning if close_to_tray => (
-                    "StarNet — engine offline (kept in tray)".to_string(),
-                    "Background: engine offline — close keeps StarNet running".to_string(),
-                ),
-                LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => (
-                    // Nothing armed (or no engine at all): closing quits — the same rule the close path applies.
-                    "StarNet — idle (closing quits)".to_string(),
-                    "Background: idle — closing quits".to_string(),
-                ),
-                LifecycleProbe::Ambiguous => (
-                    // Alive but the poll failed — honest "unknown", mirroring the close path's fail-open.
-                    "StarNet — status unavailable (close keeps it running)".to_string(),
-                    "Background: status unavailable — close keeps it running".to_string(),
-                ),
-            };
-            if let Some(tray) = app.tray_by_id("starnet-tray") {
-                let _ = tray.set_tooltip(Some(tooltip.as_str()));
+                if last_status.as_deref() != Some(status_text.as_str()) {
+                    if let Some(handles) = app.try_state::<TrayHandles>() { let _ = handles.status.set_text(status_text.as_str()); }
+                    last_status = Some(status_text);
+                }
             }
-            if let Some(handles) = app.try_state::<TrayHandles>() {
-                let _ = handles.status.set_text(status_text.as_str());
-            }
+            std::thread::sleep(Duration::from_secs(if active { 4 } else { 10 }));
         }
-        std::thread::sleep(Duration::from_secs(4));
     });
 }
 
@@ -4071,11 +4033,13 @@ fn harness_store_key(key: String, state: State<AppState>) -> Result<(), String> 
     } else {
         entry.set_password(trimmed).map_err(|e| e.to_string())?;
     }
+    invalidate_provider_cache("openrouter");
     if let Err(e) = push_key(&state, trimmed) {
         let mut failures = Vec::new();
         if let Err(restore) = restore_credential(&entry, previous.as_deref()) {
             failures.push(format!("keychain restore failed: {restore}"));
         }
+        invalidate_provider_cache("openrouter");
         if let Err(restore) = push_key(&state, previous.as_deref().unwrap_or("")) {
             failures.push(format!("sidecar restore failed: {restore}"));
         }
@@ -4168,6 +4132,7 @@ fn harness_store_provider_key(
             } else {
                 entry.set_password(key_value).map_err(|e| e.to_string())?;
             }
+            invalidate_provider_cache(provider_id);
             rollback = Some((entry, previous));
         }
     }
@@ -4183,6 +4148,7 @@ fn harness_store_provider_key(
             if let Err(restore) = restore_credential(&entry, previous.as_deref()) {
                 failures.push(format!("keychain restore failed: {restore}"));
             }
+            invalidate_provider_cache(provider_id);
             if let Err(restore) = push_provider_config(
                 &state,
                 provider_id,
@@ -4233,11 +4199,13 @@ fn harness_store_provider_key_pool(
         let encoded = serde_json::to_string(&cleaned).map_err(|e| e.to_string())?;
         entry.set_password(&encoded).map_err(|e| e.to_string())?;
     }
+    invalidate_provider_cache(provider_id);
     if let Err(e) = push_provider_key_pool(&state, provider_id, &cleaned) {
         let mut failures = Vec::new();
         if let Err(restore) = restore_credential(&entry, previous_raw.as_deref()) {
             failures.push(format!("keychain restore failed: {restore}"));
         }
+        invalidate_provider_cache(provider_id);
         if let Err(restore) = push_provider_key_pool(&state, provider_id, &previous) {
             failures.push(format!("sidecar restore failed: {restore}"));
         }
@@ -5650,6 +5618,7 @@ fn starnet_erase_everything(
         &legacy,
         &extra,
     );
+    st.sidecar_log.release_handle();
     let report = erase_all::remove_all(&targets);
 
     // Every credential this shell can have created, under the ai.skynet.harness keychain service.
@@ -5668,6 +5637,7 @@ fn starnet_erase_everything(
             Err(error) => keychain_failed.push(format!("{account}: {error}")),
         }
     }
+    clear_provider_cache();
 
     let autostart_disabled = {
         use tauri_plugin_autostart::ManagerExt;

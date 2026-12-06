@@ -6,21 +6,42 @@
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = factory(
-      require('./openrouter.js'),
-      require('./codex.js'),
-      require('./openai-compatible.js'),
-      require('./anthropic.js'),
-      require('./gemini.js'),
+      () => require('./openrouter.js'),
+      () => require('./codex.js'),
+      () => require('./openai-compatible.js'),
+      () => require('./anthropic.js'),
+      () => require('./gemini.js'),
       require('./registry.js'),
-      require('./claude-cli.js')
+      () => require('./claude-cli.js')
     );
   } else {
     root.SK = root.SK || {};
     root.SK.providers = root.SK.providers || {};
     root.SK.providers.factory = factory(root.SK.providers.openrouter, root.SK.providers.codex, root.SK.providers.openaiCompatible, root.SK.providers.anthropic, root.SK.providers.gemini, root.SK.providers.registry, root.SK.providers.claudeCli);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (openrouter, codex, openaiCompatible, anthropic, gemini, registry, claudeCli) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (openrouterSrc, codexSrc, openaiCompatibleSrc, anthropicSrc, geminiSrc, registry, claudeCliSrc) {
   'use strict';
+
+  function lazyMod(src) {
+    let mod = typeof src === 'function' ? null : src;
+    return function get() { if (!mod && typeof src === 'function') mod = src(); return mod; };
+  }
+  const getOpenRouterRaw = lazyMod(openrouterSrc);
+  let openrouterLoaded = typeof openrouterSrc !== 'function' ? openrouterSrc : null;
+  function getOpenRouter() {
+    if (!openrouterLoaded) {
+      openrouterLoaded = getOpenRouterRaw();
+      if (catalogCache && openrouterLoaded && typeof openrouterLoaded.attachCatalogCache === 'function') {
+        openrouterLoaded.attachCatalogCache(catalogCache);
+      }
+    }
+    return openrouterLoaded;
+  }
+  const getCodex = lazyMod(codexSrc);
+  const getOpenAICompatible = lazyMod(openaiCompatibleSrc);
+  const getAnthropic = lazyMod(anthropicSrc);
+  const getGemini = lazyMod(geminiSrc);
+  const getClaudeCli = lazyMod(claudeCliSrc);
 
   const PROVIDER_IDS = registry.providerIds();
 
@@ -53,7 +74,8 @@
   let catalogCache = null;
   function attachCatalogCache(cache) {
     catalogCache = (cache && typeof cache.bind === 'function' && typeof cache.scopeOf === 'function') ? cache : null;
-    if (typeof openrouter.attachCatalogCache === 'function') openrouter.attachCatalogCache(catalogCache);
+    const or = getOpenRouter();
+    if (or && typeof or.attachCatalogCache === 'function') or.attachCatalogCache(catalogCache);
     return catalogCache;
   }
   function catalogFor(id, baseUrl, credential, keyed) {
@@ -176,7 +198,7 @@
     if (subUsage && profile.adapter === 'codex' && typeof opts.fetch === 'function') opts = Object.assign({}, opts, { fetch: subUsage.wrapFetch(id, opts.usageAccount || '', opts.fetch) });
 
     if (profile.adapter === 'codex') {
-      return codex.makeCodexProvider(Object.assign({
+      return getCodex().makeCodexProvider(Object.assign({
         fetch: opts.fetch,
         token: opts.token,
         renewToken: opts.renewToken,   // optional 401-recovery seam — the host's force-refresh (see codex.js header)
@@ -185,7 +207,7 @@
       }, catalogFor(id, opts.baseUrl || profile.baseUrl, null, false)));
     }
     if (profile.adapter === 'openrouter') {
-      return openrouter.makeOpenRouterProvider({
+      return getOpenRouter().makeOpenRouterProvider({
         fetch: opts.fetch,
         clock: opts.clock,
         key: opts.key,
@@ -217,7 +239,8 @@
       const mergedHeaders = (profile.extraHeaders || opts.headers)
         ? Object.assign({}, profile.extraHeaders || {}, opts.headers || {})
         : undefined;
-      return openaiCompatible.makeOpenAICompatibleProvider(Object.assign({
+      const orCache = profile.explicitCache === 'openrouter' ? getOpenRouter() : null;
+      return getOpenAICompatible().makeOpenAICompatibleProvider(Object.assign({
         fetch: opts.fetch,
         clock: opts.clock,
         // device-OAuth errors must carry the provider's NAME (e.g. "Grok (xAI) http 401 - …") so a mid-run
@@ -247,9 +270,9 @@
         // prices.js family for endpoints whose /models carries no pricing (null = stays honestly unpriced)
         priceFamily: (typeof profile.priceFamily === 'string') ? profile.priceFamily : null,
         // an endpoint that relays to OpenRouter (the managed proxy) takes OpenRouter's cache breakpoints verbatim
-        cacheControl: profile.explicitCache === 'openrouter' ? openrouter.applyCacheControl : null,
-        cacheAnchors: profile.explicitCache === 'openrouter' ? openrouter.cacheAnchorsFor : null,   // where those breakpoints let a read land
-        prefixFold: profile.explicitCache === 'openrouter' ? openrouter.prefixFoldFor : null,   // ...and whether a fold can read the run's own prefix through them (W2.7)
+        cacheControl: orCache ? orCache.applyCacheControl : null,
+        cacheAnchors: orCache ? orCache.cacheAnchorsFor : null,   // where those breakpoints let a read land
+        prefixFold: orCache ? orCache.prefixFoldFor : null,   // ...and whether a fold can read the run's own prefix through them (W2.7)
         // Local runtimes may need to load a model before returning headers. Hosted providers retain the
         // shared 30s connect ceiling; only profiles that prove a different need override it (an env override wins).
         connectTimeoutMs: resolveMaxOutputTokens(wire, 'connectTimeoutMs') || undefined,
@@ -282,7 +305,7 @@
       }, catalogFor(id, opts.baseUrl || profile.baseUrl, opts.key, !isDeviceOAuth)));
     }
     if (profile.adapter === 'anthropic') {
-      return anthropic.makeAnthropicProvider(Object.assign({
+      return getAnthropic().makeAnthropicProvider(Object.assign({
         fetch: opts.fetch,
         clock: opts.clock,
         key: opts.key,
@@ -295,7 +318,7 @@
          token (opts.token). The host's codeAssistFor(token) names that sign-in's stored project and the one-shot
          resolver that finds it (code-assist.js setupUser). Like every OAuth adapter, it gets no keyed catalog scope. */
       const signIn = profile.authType === 'oauth_device_code';
-      return gemini.makeGeminiProvider(Object.assign({
+      return getGemini().makeGeminiProvider(Object.assign({
         fetch: opts.fetch,
         clock: opts.clock,
         key: signIn ? '' : opts.key,
@@ -307,7 +330,7 @@
     if (profile.adapter === 'claude-cli') {
       // A local child process, not HTTP: no fetch/key/baseUrl — the CLI's own sign-in is the credential.
       // configDir = an extra connected account (subscription stacking); absent = the CLI's default sign-in.
-      return claudeCli.makeClaudeCliProvider({ clock: opts.clock, configDir: opts.configDir || undefined,
+      return getClaudeCli().makeClaudeCliProvider({ clock: opts.clock, configDir: opts.configDir || undefined,
         onRateLimit: subUsage ? info => subUsage.observeClaude(opts.usageAccount || '', info) : undefined,
         compactTools: claudeCliSwitch('compactTools') === true,
         reasoningEffort: opts.reasoningEffort, effortPicked: opts.effortPicked === true, effortMode: claudeCliSwitch('effortMode') });

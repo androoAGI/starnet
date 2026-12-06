@@ -33,7 +33,7 @@ const NeedsYou = (() => {
   const KEEP_FAILED_MS = 3 * DAY;      // a failure older than this is history, not a to-do
   const SHOW = 6;                       // rows drawn before "N more" (fitRows then folds what the room cannot hold whole)
   const DISMISS_KEY = 'skynet.needs-dismissed';
-  let expanded = false, wired = false, lastShape = '';
+  let expanded = false, wired = false, lastShape = '', lastFitKey = '';
   // (org P01) the waits whose source is a sidecar read, not page state: re-read at most once a minute (and at once after a
   // decision here), so each row is the station's last answer. null = never answered yet: say nothing rather than guess.
   const FEED_MS = 60000;
@@ -44,11 +44,23 @@ const NeedsYou = (() => {
   const esc = s => U.esc(s == null ? '' : s);   // the one complete impl (escapes & < > " ' — the local copy left ' raw, qw36)
 
   // a dismissal is a per-viewer convenience (which failures you have already seen), never station state
+  let dismissedRaw = null, dismissedSet = null;
   function dismissed() {
-    try { const v = JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch (_) { return new Set(); }
+    try {
+      const raw = localStorage.getItem(DISMISS_KEY) || '[]';
+      if (raw === dismissedRaw && dismissedSet) return dismissedSet;
+      const v = JSON.parse(raw);
+      dismissedRaw = raw; dismissedSet = new Set(Array.isArray(v) ? v : []);
+      return dismissedSet;
+    } catch (_) { return new Set(); }
   }
   function dismiss(key) {
-    try { const s = dismissed(); s.add(key); localStorage.setItem(DISMISS_KEY, JSON.stringify([...s].slice(-300))); } catch (_) { /* storage blocked: the item stays, never lost */ }
+    try {
+      const s = new Set(dismissed()); s.add(key);
+      const raw = JSON.stringify([...s].slice(-300));
+      localStorage.setItem(DISMISS_KEY, raw);
+      dismissedRaw = raw; dismissedSet = new Set(JSON.parse(raw));
+    } catch (_) { /* storage blocked: the item stays, never lost */ }
   }
   function nameOf(id) { return (has(App, 'agentName') && App.agentName(id)) || id || 'an agent'; }
   // the rail names an agent in its own colour, as its session rows and CREW card do
@@ -466,10 +478,12 @@ const NeedsYou = (() => {
     // NEEDS YOU belongs to the SESSIONS view: a render reached from any other view (a build landing, a STEP-IN opening, an
     // extension change, a dismiss from NOTIFICATIONS) keeps the block hidden there, and the next SESSIONS render rebuilds it.
     // The bell and NOTIFICATIONS read items() themselves, so they still follow.
-    if (!inSessionsView()) { host.hidden = true; lastShape = ''; return; }
+    if (!inSessionsView()) { host.hidden = true; lastShape = ''; lastFitKey = ''; return; }
     const now = Date.now(), list = items(now), shape = shapeOf(list);
     host.hidden = !list.length;
     host.setAttribute('aria-label', list.length ? 'Needs you: ' + list.length + ' waiting' : 'Needs you');
+    const zoomStr = typeof document !== 'undefined' && document.body && document.body.style ? String(document.body.style.zoom || '') : '';
+    const fitKey = (host.clientWidth || 0) + 'x' + (host.clientHeight || 0) + ':' + zoomStr;
     if (shape === lastShape) {
       // only time moved: update the ages in place, so the key the Commander is on keeps its focus
       const since = new Map(list.map(i => [i.key, i.since]));
@@ -477,10 +491,10 @@ const NeedsYou = (() => {
         const el = li.querySelector('.ny-age'), text = age(since.get(li.dataset.nyKey), now);
         if (el && el.textContent !== text) el.textContent = text;
       });
-      fit(host);               // …and how many rows fit whole in the room (TEXT SIZE or the rail's width may have moved)
+      if (fitKey !== lastFitKey) { lastFitKey = fitKey; fit(host); }
       return;
     }
-    lastShape = shape;
+    lastShape = shape; lastFitKey = fitKey;
     // a real rebuild: put focus back on the same key in the new list
     const f = typeof document !== 'undefined' && document.activeElement && host.contains(document.activeElement) ? document.activeElement : null;
     let fAct = f && f.dataset ? f.dataset.nyAct : '', fCls = f ? f.className : '';

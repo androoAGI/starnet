@@ -1,6 +1,8 @@
 'use strict';
 // Dedicated result contract validator: shared event schemas are deliberately untouched.
-const Ajv = require('ajv');
+// Lazy-load ajv only when a caller actually validates a structured resultSchema (~140 ms saved at boot).
+let AjvCtor = null;
+function getAjv() { if (!AjvCtor) AjvCtor = require('ajv'); return AjvCtor; }
 const cache=new Map();
 const MAX_VALUE_DEPTH=64;
 function isLinearEmail(s) {
@@ -57,6 +59,7 @@ function prepare(schema) {
    for(const k of ['oneOf','anyOf','allOf'])if(s[k])for(const child of s[k])walk(child,depth+1,new Set([...directChain,s]));
   }
   walk(schema,0,new Set());
+  const Ajv=getAjv();
   const ajv=new Ajv({allErrors:false,strictSchema:true,strictTypes:false,strictTuples:false,strictRequired:false,allowUnionTypes:true,validateFormats:true,coerceTypes:false,useDefaults:false,removeAdditional:false,inlineRefs:false});
   ajv.addFormat('email',isLinearEmail);
   const validate=ajv.compile(schema);

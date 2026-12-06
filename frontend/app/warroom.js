@@ -128,9 +128,14 @@
     // (chat.js permissionRow), classic-harness style, in the conversation flow where the agent paused.
     buildCinema();
     buildCamMode();
-    tick(); setInterval(tick, 300);
+    tick();
+    if (typeof PollGate !== 'undefined' && PollGate.every) PollGate.every(tick, { ms: 500, immediate: false });
+    else setInterval(tick, 500);
   }
-  function tick() { try { tickCrew(); } catch (_) {} try { tickCamMode(); } catch (_) {} }
+  function tick() {
+    if (typeof PollGate !== 'undefined' && PollGate.away && PollGate.away()) return;
+    try { tickCrew(); } catch (_) {} try { tickCamMode(); } catch (_) {}
+  }
   if (document.readyState !== 'loading') boot();
   else document.addEventListener('DOMContentLoaded', boot);
 })();

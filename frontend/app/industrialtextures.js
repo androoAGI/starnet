@@ -14,21 +14,56 @@ const IndustrialTextures = (() => {
     projectionReview = query.get('textures') !== 'classic' && query.get('propReview') !== 'skins' && query.get('propSet') !== 'approved';
   } catch (_) {}
   const originals = Object.create(null), failed = [];   // no prototype: a lazy read of 'constructor' is not a material
-  /* THE IDLE RENDERER (wave 5: gh#69, gh#114, bug 9256a771, email E55), BEHIND A FLAG until Andrew has A/B'd the look.
-     On:  ?idleRenderer=1, or localStorage 'starnet.idleRenderer' = '1' (World.setIdleRenderer(true) writes it; read once, at load).
-     Off: the default, and ?idleRenderer=0 wins over the stored value. Off, nothing below changes a single draw. */
+  /* THE IDLE RENDERER (wave 5: gh#69, gh#114, bug 9256a771, email E55), ON BY DEFAULT (opt out via ?idleRenderer=0 or
+     localStorage 'starnet.idleRenderer' = '0'; read once, at load). */
   /* LAZY ART (the idle renderer's second half). Every material used to be decoded AND painted into its own full-size canvas
      at boot, whether this station's floor ever showed it or not: 77 textures, about 353 MiB of canvases (window-leaks ART).
-     With the flag on, a texture is painted the first time something draws it, and only ART_LRU_MAX painted canvases are
-     held, least recently used first out. An evicted canvas is only dropped, never cleared: a bake or a derived material that
-     still holds it keeps a good picture, and the next draw paints a fresh one from the original image. Our own LRU, not PR #125. */
-  let lazyArt = false;
+     With lazyArt on, a texture is painted the first time something draws it, and only ART_LRU_MAX painted canvases are
+     held, least recently used first out. In the station app shell (#screen-game), unplaced floor/wall/shell variants are
+     also fetched on demand instead of decoding 78 full-resolution PNGs at boot. */
+  let lazyArt = true;
   try {
     const q = new URLSearchParams(location.search).get('idleRenderer');
-    lazyArt = q != null ? (q === '1' || q === 'on') : (typeof localStorage !== 'undefined' && localStorage.getItem('starnet.idleRenderer') === '1');
+    lazyArt = q != null ? (q === '1' || q === 'on') : !(typeof localStorage !== 'undefined' && localStorage.getItem('starnet.idleRenderer') === '0');
   } catch (_) {}
+  const isAppShell = typeof document !== 'undefined' && typeof document.getElementById === 'function' && !!document.getElementById('screen-game');
+  const lazyFetch = lazyArt && isAppShell;
   const ART_LRU_MAX = 24;
   const artStats = { painted: 0, evicted: 0 };
+  const pendingFetches = new Map();
+  let knownNames = null, fetchNoticeTimer = 0;
+  function artPathOf(name) {
+    return 'assets/industrial/' + (name === 'remaster/shell' || shellNames.includes(name) ? name + '-v2' : name) + '.png';
+  }
+  function fetchOne(name, notify) {
+    if (originals[name] || failed.includes(name)) return Promise.resolve();
+    if (pendingFetches.has(name)) return pendingFetches.get(name);
+    const p = new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          originals[name] = img;
+          if (!lazyArt) images[name] = paintOriginal(name, img);
+        } catch (_) { failed.push(name); }
+        pendingFetches.delete(name);
+        if (notify && originals[name]) scheduleArtNotify();
+        resolve();
+      };
+      img.onerror = () => { failed.push(name); pendingFetches.delete(name); resolve(); };
+      img.src = artPathOf(name);
+    });
+    pendingFetches.set(name, p);
+    return p;
+  }
+  function scheduleArtNotify() {
+    if (fetchNoticeTimer || typeof setTimeout !== 'function') return;
+    fetchNoticeTimer = setTimeout(() => {
+      fetchNoticeTimer = 0;
+      if (pendingFetches.size) { scheduleArtNotify(); return; }
+      try { if (typeof World !== 'undefined' && World.rebake) World.rebake(); } catch (_) {}
+      try { if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('starnet:industrial-art-ready')); } catch (_) {}
+    }, 30);
+  }
   function lazyImages() {
     const held = new Map();   // name -> painted canvas, oldest use first
     const hold = (name, cv) => {
@@ -41,7 +76,10 @@ const IndustrialTextures = (() => {
         if (typeof name !== 'string') return undefined;
         if (held.has(name)) return hold(name, held.get(name));
         const img = originals[name];
-        if (!img) return undefined;
+        if (!img) {
+          if (lazyFetch && knownNames && knownNames.has(name) && !failed.includes(name)) fetchOne(name, true);
+          return undefined;
+        }
         let cv = null;
         try { cv = paintOriginal(name, img); } catch (_) {
           // the same verdict a failed paint at load gave: the material is lost, and a lost base material turns the pack off
@@ -127,21 +165,72 @@ const IndustrialTextures = (() => {
     }
     return count;
   }
-  const ready = requested && typeof Image !== 'undefined' ? Promise.all([...names, ...shellNames, ...surfaceNames].map(name => new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        originals[name] = img;
-        if (!lazyArt) images[name] = paintOriginal(name, img);   // LAZY ART paints it the first time it is drawn
-      } catch (_) { failed.push(name); }
-      resolve();
+  const allNames = [...names, ...shellNames, ...surfaceNames];
+  knownNames = new Set(allNames);
+  function bootMaterials() {
+    if (!lazyFetch) return allNames;
+    // In the station app shell, fetch core station art + styles referenced in the saved station; unused styles load on demand.
+    const set = new Set([
+      'floor', 'wall', 'shell', 'workstation', 'workstation-compact', 'chair-s', 'chair-e', 'chair-n',
+      'remaster/shell', 'remaster/crown', 'remaster/workstation-e', 'remaster/workstation-n', 'remaster/workstation-compact-n',
+      floorArtName('plate'), floorArtName('alloy'), floorArtName('panel'), floorArtName('spine'), floorArtName('resin'),
+      wallArtName('bulkhead'), wallArtName('plating'), wallArtName('service'), wallArtName('viewport'), wallArtName('panelled')
+    ]);
+    try {
+      const raw = typeof localStorage !== 'undefined' ? (localStorage.getItem('starnet.save') || '') : '';
+      if (raw) {
+        let m;
+        const reF = /"(?:floorMat|floorStyle|floor)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        while ((m = reF.exec(raw))) {
+          const id = m[1].toLowerCase();
+          if (floorIds.includes(id)) set.add(floorArtName(id));
+          else if (floorMaterials.includes(id)) set.add('floor-' + id);
+        }
+        const reW = /"(?:wallMat|wallStyle|wall)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        while ((m = reW.exec(raw))) {
+          const id = m[1].toLowerCase();
+          if (wallIds.includes(id)) set.add(wallArtName(id));
+          else if (wallMaterials.includes(id)) set.add('wall-' + id);
+        }
+        const reS = /"(?:hullMat|shellStyle|shell)"\s*:\s*"([a-z0-9_-]+)"/gi;
+        while ((m = reS.exec(raw))) {
+          const id = m[1].toLowerCase();
+          if (shellMaterials.includes(id)) set.add('shell-' + id);
+        }
+      }
+    } catch (_) {}
+    return Array.from(set);
+  }
+  function ensureStation(geo) {
+    if (!lazyFetch || !geo) return Promise.resolve();
+    const need = [];
+    const add = n => { if (knownNames.has(n) && !originals[n] && !failed.includes(n) && !need.includes(n)) need.push(n); };
+    const addMat = (m, kind) => {
+      if (!m) return;
+      const id = String(m).toLowerCase();
+      if (kind === 'floor') { if (floorIds.includes(id)) add(floorArtName(id)); else if (floorMaterials.includes(id)) add('floor-' + id); }
+      else if (kind === 'wall') { if (wallIds.includes(id)) add(wallArtName(id)); else if (wallMaterials.includes(id)) add('wall-' + id); }
+      else if (kind === 'shell') { if (shellMaterials.includes(id)) add('shell-' + id); }
     };
-    img.onerror = () => { failed.push(name); resolve(); };
-    // Stable material/cache IDs, versioned artwork URLs: saved shells retain their
-    // paint and geometry while browser caches fetch the October shell refresh.
-    const artName = name === 'remaster/shell' || shellNames.includes(name) ? name + '-v2' : name;
-    img.src = 'assets/industrial/' + artName + '.png';
-  }))).then(() => {
+    addMat(geo.shellStyle, 'shell');
+    if (Array.isArray(geo.ROOM_IDS)) {
+      for (const id of geo.ROOM_IDS) {
+        if (typeof geo.matOf === 'function') addMat(geo.matOf(id), 'floor');
+        if (typeof geo.wallMatOf === 'function') addMat(geo.wallMatOf(id), 'wall');
+        if (typeof geo.hullMatOf === 'function') addMat(geo.hullMatOf(id), 'shell');
+      }
+    }
+    const zs = Array.isArray(geo.zones) ? geo.zones : (geo.zones && typeof geo.zones === 'object' ? Object.values(geo.zones) : []);
+    for (const z of zs) {
+      if (!z) continue;
+      addMat(z.floorMat || z.floorStyle, 'floor');
+      addMat(z.wallMat || z.wallStyle, 'wall');
+      addMat(z.hullMat || z.shellStyle, 'shell');
+    }
+    if (!need.length) return Promise.resolve();
+    return Promise.all(need.map(n => fetchOne(n, true)));
+  }
+  const ready = requested && typeof Image !== 'undefined' ? Promise.all(bootMaterials().map(name => fetchOne(name, false))).then(() => {
     // Optional material failures fall back per material, without disabling the station pack.
     loaded = !failed.some(name => names.includes(name));
     document.documentElement.dataset.texturePack = loaded ? 'industrial' : 'fallback';
@@ -190,16 +279,28 @@ const IndustrialTextures = (() => {
     const g = cv.getContext('2d'), transform = ctx.getTransform();
     g.scale(scale, scale); g.transform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f);
     g.imageSmoothingEnabled = false;
-    const paintObjects = new WeakMap();
+    const paintObjects = new WeakMap(), bound = Object.create(null);
+    let boxValid = false, cachedBox = null;
+    const READONLY = { getImageData: 1, getTransform: 1, measureText: 1, isPointInPath: 1, isPointInStroke: 1, getContextAttributes: 1 };
+    const TRANSFORM_KEY = { save: 1, restore: 1, translate: 1, scale: 1, rotate: 1, transform: 1 };
     plates.set(source, cv); plateScales.set(cv, scale);
     if (cv.addEventListener) cv.addEventListener('contextlost', () => plates.delete(source), { once: true });
     document.documentElement.dataset.textureResolution = String(scale);
     const proxy = new Proxy(ctx, {
       set(target, key, value) { target[key] = value; g[key] = paintObjects.get(value) || value; return true; },
       get(target, key) {
+        if (typeof key === 'string' && bound[key]) return bound[key];
         const value = target[key]; if (typeof value !== 'function') return value;
-        if (['getImageData', 'getTransform', 'measureText', 'isPointInPath', 'isPointInStroke', 'getContextAttributes'].includes(key)) return value.bind(target);
-        if (key === 'drawImage') return (im, ...args) => {
+        let fn;
+        if (READONLY[key]) fn = value.bind(target);
+        else if (key === 'fillRect') fn = (x, y, w, h) => {
+          if (!boxValid) { cachedBox = canvasBox(target); boxValid = true; }
+          if (cachedBox && !target.shadowBlur && misses(cachedBox, x, y, w, h)) return;
+          platePyramids.delete(cv);
+          target.fillRect(x, y, w, h);
+          g.fillRect(x, y, w, h);
+        };
+        else if (key === 'drawImage') fn = (im, ...args) => {
           platePyramids.delete(cv);
           const result = target.drawImage(im, ...args), hi = plates.get(im);
           if (!hi) g.drawImage(im, ...args);
@@ -212,12 +313,13 @@ const IndustrialTextures = (() => {
           }
           return result;
         };
-        if (key === 'setTransform' || key === 'resetTransform') return (...args) => {
+        else if (key === 'setTransform' || key === 'resetTransform') fn = (...args) => {
+          boxValid = false;
           value.apply(target, args);
           const m = target.getTransform();
           g.setTransform(m.a * scale, m.b * scale, m.c * scale, m.d * scale, m.e * scale, m.f * scale);
         };
-        if (key === 'createLinearGradient' || key === 'createRadialGradient' || key === 'createPattern') return (...args) => {
+        else if (key === 'createLinearGradient' || key === 'createRadialGradient' || key === 'createPattern') fn = (...args) => {
           const a = target[key](...args), b = g[key](...args);
           if (a && b) {
             paintObjects.set(a, b);
@@ -228,7 +330,10 @@ const IndustrialTextures = (() => {
           }
           return a;
         };
-        return (...args) => { platePyramids.delete(cv); const result = value.apply(target, args); g[key](...args); return result; };
+        else if (TRANSFORM_KEY[key]) fn = (...args) => { boxValid = false; const result = value.apply(target, args); g[key](...args); return result; };
+        else fn = (...args) => { platePyramids.delete(cv); const result = value.apply(target, args); g[key](...args); return result; };
+        if (typeof key === 'string') bound[key] = fn;
+        return fn;
       }
     });
     detailTargets.set(proxy, { g, scale });
@@ -410,7 +515,7 @@ const IndustrialTextures = (() => {
     if (!im) return null;
     const render = scale => {
       const cv = document.createElement('canvas'); cv.width = 48 * scale; cv.height = height * scale;
-      const g = cv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       g.drawImage(im, 0, 0, cv.width, cv.height);
       return { d: g.getImageData(0, 0, cv.width, cv.height).data, w: cv.width, h: cv.height };
     };
@@ -418,10 +523,11 @@ const IndustrialTextures = (() => {
     if (wallStrips.size >= 64) wallStrips.delete(wallStrips.keys().next().value);
     wallStrips.set(key, strip); return strip;
   }
+  let _wpCv = null, _wpCtx = null;
   function wallPatch(ctx, x, y, w, h, strip, map) {
     const target = enabled() && detailTargets.get(ctx);
     if (!target || !strip || !strip.hi) return;
-    const { g, scale } = target, hi = strip.hi, step = 1 / Math.ceil(scale);
+    const { g, scale } = target, hi = strip.hi, stepInv = Math.ceil(scale), step = 1 / stepInv;
     // Chunk baking visits the whole station. Reject a patch wholly outside its
     // target before sampling thousands of texels which the canvas would clip.
     // Only the axis-aligned positive transform is culled; other transforms keep
@@ -430,14 +536,39 @@ const IndustrialTextures = (() => {
     if (mtx.b === 0 && mtx.c === 0 && mtx.a > 0 && mtx.d > 0 &&
         ((x + w) * mtx.a + mtx.e < -1 || x * mtx.a + mtx.e > g.canvas.width + 1 ||
          (y + h) * mtx.d + mtx.f < -1 || y * mtx.d + mtx.f > g.canvas.height + 1)) return;
+    const pw = Math.ceil(w * stepInv - 1e-8), ph = Math.ceil(h * stepInv - 1e-8);
+    if (pw <= 0 || ph <= 0) return;
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-    for (let yy = y; yy < y + h - 1e-8; yy += step) for (let xx = x; xx < x + w - 1e-8; xx += step) {
-      const m = map(xx + step / 2 - .5, yy + step / 2 - .5);
-      const sx = Math.floor(mod(m.a + .5, strip.w) * hi.scale);
-      const sy = Math.max(0, Math.min(hi.h - 1, Math.floor(m.d * hi.scale)));
-      const i = (sy * hi.w + sx) * 4, d = hi.d;
-      g.fillStyle = 'rgb(' + d[i] + ',' + d[i+1] + ',' + d[i+2] + ')';
-      g.fillRect(xx, yy, Math.min(step, x + w - xx), Math.min(step, y + h - yy));
+    if (!_wpCv) { _wpCv = document.createElement('canvas'); _wpCtx = _wpCv.getContext('2d', { willReadFrequently: true }); }
+    if (_wpCtx && typeof _wpCtx.createImageData === 'function' && typeof _wpCtx.putImageData === 'function' && typeof g.drawImage === 'function') {
+      if (_wpCv.width < pw) _wpCv.width = pw;
+      if (_wpCv.height < ph) _wpCv.height = ph;
+      const img = _wpCtx.createImageData(pw, ph), out = img.data, d = hi.d, hiW = hi.w, hiH = hi.h - 1, hiS = hi.scale, sw = strip.w;
+      const half = step / 2 - .5;
+      for (let py = 0; py < ph; py++) {
+        const syWorld = y + py * step + half;
+        let oi = py * pw * 4;
+        for (let px = 0; px < pw; px++) {
+          const m = map(x + px * step + half, syWorld);
+          const sx = Math.floor(mod(m.a + .5, sw) * hiS);
+          const sy = Math.max(0, Math.min(hiH, Math.floor(m.d * hiS)));
+          const i = (sy * hiW + sx) * 4;
+          out[oi] = d[i]; out[oi + 1] = d[i + 1]; out[oi + 2] = d[i + 2]; out[oi + 3] = 255;
+          oi += 4;
+        }
+      }
+      _wpCtx.putImageData(img, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(_wpCv, 0, 0, pw, ph, x, y, pw * step, ph * step);
+    } else {
+      for (let yy = y; yy < y + h - 1e-8; yy += step) for (let xx = x; xx < x + w - 1e-8; xx += step) {
+        const m = map(xx + step / 2 - .5, yy + step / 2 - .5);
+        const sx = Math.floor(mod(m.a + .5, strip.w) * hi.scale);
+        const sy = Math.max(0, Math.min(hi.h - 1, Math.floor(m.d * hi.scale)));
+        const i = (sy * hi.w + sx) * 4, d = hi.d;
+        g.fillStyle = 'rgb(' + d[i] + ',' + d[i+1] + ',' + d[i+2] + ')';
+        g.fillRect(xx, yy, Math.min(step, x + w - xx), Math.min(step, y + h - yy));
+      }
     }
     g.restore();
   }
@@ -453,7 +584,7 @@ const IndustrialTextures = (() => {
     // Preserve the saved paint hue. Normalize the authored relief to the palette's
     // exposure instead of multiplying an already-coloured brick or wood picture.
     const cv = document.createElement('canvas'); cv.width = 576; cv.height = Math.max(1, Math.round(576 * im.height / im.width));
-    const g = cv.getContext('2d'); g.drawImage(im, 0, 0, cv.width, cv.height);
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, cv.width, cv.height);
     const pixels = g.getImageData(0, 0, cv.width, cv.height), d = pixels.data;
     let total = 0;
     for (let i = 0; i < d.length; i += 4) total += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2];
@@ -766,11 +897,11 @@ const IndustrialTextures = (() => {
     drawArt(ctx, im, x + (w - dw) / 2, y + h - dh, dw, dh);
     ctx.restore(); return true;
   }
-  return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials,
+  return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials, ensureStation,
     _dbgArtTouch: name => !!images[name],   // probes/tests: draw-side read of one material (LAZY ART paints it here)
     drawBase, floor, wall, wallStrip, wallPatch, crown, doorReturn, viewportFrame, shell, shellPlate, propPanel, workstation, workstationEmitter, chair, crate,
     furniture, workstationNext: () => wsChangeAt, supportsWall: id => enabled() && (wallIds.includes(id)||wallMaterials.includes(id)),
-    status: () => ({ requested, loaded, failed: failed.slice(), assets: Object.keys(lazyArt ? originals : images), lazyArt, artHeld: lazyArt ? Object.keys(images).length : Object.keys(images).length, artPainted: artStats.painted, artEvicted: artStats.evicted,
+    status: () => ({ requested, loaded, failed: failed.slice(), assets: Object.keys(lazyArt ? originals : images), catalogCount: allNames.length, lazyArt, lazyFetch, artHeld: Object.keys(images).length, artPainted: artStats.painted, artEvicted: artStats.evicted,
       artReduced: reduced.size }) });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = IndustrialTextures;

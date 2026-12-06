@@ -83,6 +83,11 @@ const DockGlow = (() => {
   }
 
   function tick() {
+    if (typeof PollGate !== 'undefined' && PollGate.away && PollGate.away()) return;
+    if (since != null) {
+      const gaps0 = openGaps();
+      if (!gaps0.length && !dockWasOpen && !glowed) return;
+    }
     // stand-down conditions (any true → no glow): not in-game, the tutorial is coaching, REFIT already open (it marks the
     // open gaps seen: the Commander is where the fix is made), or no UNSEEN gap. Otherwise glow the resolved dock entry.
     if (!inGame() || tutorialCoaching()) { clear(); return; }

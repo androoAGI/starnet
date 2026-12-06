@@ -88,7 +88,7 @@ const { makeBrowserTools, _internals: browserInternals } = require('./tools/buil
 const stationWebReader = makeWebReader({ env: process.env, now: () => Date.now() });
 const stationWebPoliteness = makePoliteScheduler({ now: () => Date.now() });
 const { makeComputerTools } = require('./tools/builtin/computer.js');
-const { makeCuaComputerTools } = require('./tools/builtin/cua-computer.js');
+const makeCuaComputerTools = (o) => require('./tools/builtin/cua-computer.js').makeCuaComputerTools(o);
 const { makeDesktopTools } = require('./tools/builtin/desktop.js');
 const { makeHooks } = require('./hooks.js');                 // the hook spine: pre/post tool + llm, session, compress
 const { makeShellHooks } = require('./shellhooks.js');       // the Commander's shell scripts, on that spine
@@ -119,8 +119,8 @@ const { makeImageTools } = require('./tools/builtin/image.js');           // STU
 const { makeConnectorTools } = require('./tools/builtin/connectors.js');  // WEB: connectors.list — what the station HAS wired, and what it could (read-only, no secrets)
 const KeyTools = require('./tools/builtin/keys.js');  // WEB: keys.save — a key pasted into chat becomes a KEYS entry, spent by name
 const { makeVoiceTools } = require('./tools/builtin/voice.js');           // STUDIO: voice_generate — speech saved into the workspace as a playable clip
-const { makeResolveTools } = require('./tools/builtin/resolve.js');       // STUDIO: DaVinci Resolve — FCPXML timelines (free) + live Studio control (Hermes-plugin port)
-const { makeSpotifyTools } = require('./tools/builtin/spotify.js');       // JUKEBOX: control/query the user's Spotify
+const makeResolveTools = (o) => require('./tools/builtin/resolve.js').makeResolveTools(o);
+const makeSpotifyTools = (o) => require('./tools/builtin/spotify.js').makeSpotifyTools(o);
 const { makeSpotifyStore } = require('./spotify/store.js');               // Spotify OAuth (PKCE) token store + auto-refresh
 const spotifyPkce = require('./spotify/pkce.js');                          // pure PKCE helpers (verifier/challenge/urls)
 const { makeSaveStore } = require('./savestore.js');
@@ -275,6 +275,7 @@ function channelBodyError(e) {
     : 'bad json';
 }
 const { MIME, CHANNEL_UPLOAD_MAX_BYTES, mimeForPath, safeDownloadName, isActiveDeliverable, parseRange, isTextDocument, documentViewHtml, DOC_VIEW_CSP, DOC_VIEW_MAX_BYTES } = require('./file-response.js');
+const perfHttp = require('./perf-http.js').makePerfHttp({ fsp, pathMod: path, zlib: require('node:zlib'), mime: MIME });
 const { reflect, reflectSalient, refusedAction, recordFromProposal, feedbackFor, highStakes, parse: reflectParse } = require('./reflect.js');
 const FeedbackMemory = require('./feedbackmemory.js');   // THE COMMANDER'S TASTE: verdicts + corrections -> durable like/dislike memory
 const CorrectionCue = require('./correction-cue.js');   // a typed "you forgot X" / "that's wrong" is feedback on the last work, rated or not
@@ -413,14 +414,11 @@ const Discovery = require('./discovery.js');                // ENVIRONMENT DISCO
 const Outcomes = require('./outcomes.js');                  // OUTCOME LEARNING: the run history folded into a support-gated track record (pure)
 // THE STATION BUILDER (2026-09-29): the lead's line menu, read from the same pure catalog the page builds from, and the
 // plans it has made (planId -> { summary, steps, at }) so the approval card for station.build shows the PLAN's words
-let stationLineMenu = () => [], stationKitMenu = () => [], stationPresetMenu = () => [], stationStyleMenu = () => [], stationRoomMenu = () => [];
-try { const RStyles = require('../frontend/app/roomstyles.js'); stationStyleMenu = () => RStyles.menu(); stationRoomMenu = () => RStyles.roomMenu(); } catch (_) { stationStyleMenu = () => []; stationRoomMenu = () => []; }
-try { const WMenu = require('../frontend/app/worldmodel.js'), SBuilder = require('../frontend/app/stationbuilder.js'); stationLineMenu = () => SBuilder.catalog(WMenu); } catch (_) { stationLineMenu = () => []; }
-try { const STpl = require('../frontend/app/stationtemplates.js'); stationKitMenu = () => STpl.kits().map(k => ({ name: k.name, about: k.about })); stationPresetMenu = () => STpl.catalog.filter(c => STpl.presetKits(c.id).length).map(c => c.name); } catch (_) { stationKitMenu = () => []; stationPresetMenu = () => []; }
-const stationPlanMemo = new Map();
-const ProspectGen = require('../frontend/app/prospect.js'); // SCOUT: the pure prospect generator — REUSED server-side (same directive + hard validation)
-const SharedSpecialties = require('../shared/specialties.js');           // SCOUT: builtin class catalog (prospect dedup + context)
-const RecipeCatalogAll = require('../frontend/app/recipe-catalog/index.js'); // SCOUT: builtin recipe catalog (draft dedup + context)
+const stationStyleMenu = () => { try { return require('../frontend/app/roomstyles.js').menu(); } catch (_) { return []; } }, stationRoomMenu = () => { try { return require('../frontend/app/roomstyles.js').roomMenu(); } catch (_) { return []; } };
+const stationLineMenu = () => { try { return require('../frontend/app/stationbuilder.js').catalog(require('../frontend/app/worldmodel.js')); } catch (_) { return []; } };
+const stationKitMenu = () => { try { return require('../frontend/app/stationtemplates.js').kits().map(k => ({ name: k.name, about: k.about })); } catch (_) { return []; } }, stationPresetMenu = () => { try { const S = require('../frontend/app/stationtemplates.js'); return S.catalog.filter(c => S.presetKits(c.id).length).map(c => c.name); } catch (_) { return []; } };
+const stationPlanMemo = new Map(), ProspectGen = require('../frontend/app/prospect.js'), SharedSpecialties = require('../shared/specialties.js');
+const getRecipeCatalogAll = () => require('../frontend/app/recipe-catalog/index.js');
 const { makeAutoNotifier } = require('./autonotify.js');   // B4: ping a connected channel when a cron run produces work
 const configExport = require('./configexport.js');   // P1-7: station backup — export/import/reset (pure shape+redaction; index wires the live stores)
 const backupFile = require('./backupfile.js');       // #134: the desktop station backup lands in a folder the line can name
@@ -7241,9 +7239,11 @@ if (SIDECAR_AUTO_BOOT) {
 // while this host owns durability, cwd policy, orphan receipts and lifecycle cleanup. Native loading is caught
 // here (not at module top): an unsupported/broken binding leaves terminal.start honestly unavailable without
 // preventing every other StarNet capability from booting.
-let terminalPty = null, terminalPtyLoadError = '';
-try { terminalPty = require('node-pty'); }
-catch (e) { terminalPtyLoadError = String((e && e.message) || e || 'node-pty unavailable'); }
+let terminalPty = null, terminalPtyLoaded = false, terminalPtyLoadError = '';
+function loadTerminalPty() {
+  if (!terminalPtyLoaded) { terminalPtyLoaded = true; try { terminalPty = require('node-pty'); } catch (e) { terminalPtyLoadError = String((e && e.message) || e || 'node-pty unavailable'); if (SIDECAR_AUTO_BOOT) console.warn('[terminal] PTY runtime unavailable: ' + terminalPtyLoadError); } }
+  return terminalPty;
+}
 const terminalMetadataStore = makeDurableJsonStore({
   fs: fs, path: path, fileFor: () => path.join(WORKSPACES, 'terminal-sessions.json'),
   onRecover: () => console.warn('[terminal] recovered terminal metadata from last-known-good backup'),
@@ -7265,13 +7265,12 @@ function stopTerminalTree(pid, handle) {
   try { if (handle && handle.kill) handle.kill(); } catch (_) {}
 }
 const terminalSessions = makeTerminalSessions({
-  pty: terminalPty, clock: { now: () => Date.now() }, newId: () => crypto.randomUUID(),
+  pty: loadTerminalPty, clock: { now: () => Date.now() }, newId: () => crypto.randomUUID(),
   load: () => terminalMetadataStore.readKey('all'), save: (value) => terminalMetadataStore.set('all', value),
   redact: redact, ledger: procLedger, stopTree: stopTerminalTree,
   spill: appendDurableProcessOutput,
   onExit: (s) => { try { console.log('[terminal] ' + s.agentId + '/' + s.name + ' ' + s.state + (s.exitCode == null ? '' : ' exit=' + s.exitCode)); } catch (_) {} }
 });
-if (terminalPtyLoadError && SIDECAR_AUTO_BOOT) console.warn('[terminal] PTY runtime unavailable: ' + terminalPtyLoadError);
 const cronScriptTool = makeShellTool({ spawn: childSpawn, fs: fs, pathMod: path, root: WORKSPACES, environment: executionEnvironment, redact: redact, clock: { now: () => Date.now() }, bg: shellBg }).execTool;
 
 function cronStringList(v, max, pattern) {
@@ -7517,7 +7516,7 @@ async function executeCronScript(job, signal) {
 }
 try { console.log('[exec-env]', JSON.stringify(executionEnvironment.describe())); } catch (_) {}
 const subagents = makeSubagentManager({ fs: fs, pathMod: path, file: path.join(WORKSPACES, 'subagents.json'), clock: { now: () => Date.now() }, emit: chanEmit, newId: () => crypto.randomUUID(), keep: 200, hooks: hookSpine,
-  stallMs: WORKER_STALL_MS, inToolStallMs: WORKER_STALL_IN_TOOL_MS });
+  stallMs: WORKER_STALL_MS, inToolStallMs: WORKER_STALL_IN_TOOL_MS, scheduleSave: fn => { const t = setTimeout(fn, 750); if (t && t.unref) t.unref(); return () => clearTimeout(t); } });
 // The liveness sweep: a hung background worker is stopped and marked stale (see subagents.js checkStalls) instead of
 // sitting `running` forever. Sampled at a quarter of the idle threshold (1s..30s); unref'd — it never holds the process.
 if (WORKER_STALL_MS > 0) {
@@ -10426,7 +10425,8 @@ let scoutingNow = false;   // one cycle in flight, ever — two same-window run-
 // (custom classes/recipes it alone knows about) folds in when present; staged drafts count as existing too.
 function scoutExistingRecipes() {
   const out = [];
-  for (const r of (Array.isArray(RecipeCatalogAll) ? RecipeCatalogAll : [])) out.push({ name: String(r.name || r.id || ''), tagline: String(r.tagline || '') });
+  const all = getRecipeCatalogAll();
+  for (const r of (Array.isArray(all) ? all : [])) out.push({ name: String(r.name || r.id || ''), tagline: String(r.tagline || '') });
   const cx = scoutState.context;
   if (cx && Array.isArray(cx.customRecipes)) for (const r of cx.customRecipes) out.push({ name: String(r.name || ''), tagline: String(r.tagline || '') });
   for (const it of scoutState.staged) if (it.kind === 'recipe' && it.draft) out.push({ name: String(it.draft.name || ''), tagline: String(it.draft.tagline || '') });
@@ -14482,7 +14482,7 @@ const connectorsSpotifyRoutes = makeConnectorsSpotifyRoutes({
 });
 const workshopDeliverablesRoutes = makeWorkshopDeliverablesRoutes({
   now: () => Date.now(), newUuid: () => crypto.randomUUID(),
-  fs, fsp, path, os, readBody, refuseBadAgentId, failNote, chanEmit, redact,
+  fs, fsp, path, os, readBody, refuseBadAgentId, failNote, chanEmit, redact, sendJson: perfHttp.sendJson,
   workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
   deliverableStore, deliverableRows, lifecycleRow,
   getDeliverablePreviewMax: () => DELIVERABLE_PREVIEW_MAX,
@@ -14919,21 +14919,29 @@ const ROUTES = [
 ];
 
 function dispatchRoute(req, res) {
-  const url = req.url || '';
-  const bare = url.split('?')[0];
-  for (let i = 0; i < ROUTES.length; i++) {
-    const r = ROUTES[i];
-    if (Array.isArray(r.m) ? r.m.indexOf(req.method) < 0 : r.m !== req.method) continue;
-    let gm = null;
-    if (r.exact !== undefined) { if (url !== r.exact) continue; }
-    else if (r.qsplit !== undefined) { if (bare !== r.qsplit) continue; }
-    else if (r.prefix !== undefined) { if (!routePrefixMatches(url, r.prefix)) continue; }
-    else if (r.qprefix !== undefined) { if (!routePrefixMatches(bare, r.qprefix)) continue; }
-    else if (r.rx) { gm = url.match(r.rx); if (!gm) continue; }
-    else if (r.qrx) { if (!r.qrx.test(bare)) continue; }
-    else continue;   // malformed entry: never match (fail closed to the static fallthrough)
-    const out = r.h(req, res, gm);
-    return r.errorPolicy ? out.catch((e) => r.errorPolicy(res, e)) : out;
+  let idx = ROUTES._idx;
+  if (!idx) {
+    idx = Object.create(null);
+    for (let i = 0; i < ROUTES.length; i++) {
+      const r = ROUTES[i], ms = Array.isArray(r.m) ? r.m : [r.m];
+      for (let j = 0; j < ms.length; j++) {
+        const b = idx[ms[j]] || (idx[ms[j]] = { exact: new Map(), qsplit: new Map(), scan: [], hasWild: false });
+        if (r.exact !== undefined && !b.hasWild) { if (!b.exact.has(r.exact)) b.exact.set(r.exact, [r, i]); }
+        else if (r.qsplit !== undefined && !b.hasWild) { if (!b.qsplit.has(r.qsplit)) b.qsplit.set(r.qsplit, [r, i]); }
+        else { if (r.prefix !== undefined || r.qprefix !== undefined || r.rx || r.qrx) b.hasWild = true; b.scan.push(r); }
+      }
+    }
+    ROUTES._idx = idx;
+  }
+  const url = req.url || '', q = url.indexOf('?'), bare = q < 0 ? url : url.slice(0, q), b = idx[req.method];
+  if (b) {
+    const ex = b.exact.get(url), qs = b.qsplit.get(bare), hit = ex && qs ? (ex[1] < qs[1] ? ex[0] : qs[0]) : (ex ? ex[0] : (qs ? qs[0] : null));
+    if (hit) { const out = hit.h(req, res, null); return hit.errorPolicy ? out.catch(e => hit.errorPolicy(res, e)) : out; }
+    for (let i = 0; i < b.scan.length; i++) {
+      const r = b.scan[i]; let gm = null;
+      if (r.exact !== undefined ? url !== r.exact : r.qsplit !== undefined ? bare !== r.qsplit : r.prefix !== undefined ? !routePrefixMatches(url, r.prefix) : r.qprefix !== undefined ? !routePrefixMatches(bare, r.qprefix) : r.rx ? !(gm = url.match(r.rx)) : r.qrx ? !r.qrx.test(bare) : true) continue;
+      const out = r.h(req, res, gm); return r.errorPolicy ? out.catch(e => r.errorPolicy(res, e)) : out;
+    }
   }
   return serveStatic(req, res);
 }
@@ -14969,8 +14977,8 @@ function startSidecar() {
   try { openaiCompat.announce(); } catch (_) {}   // one honest boot line: is the /v1 external-harness API live?
   // start a checkout's git describe now (async, never blocks), so the first /api/version or run reads it answered
   try { versionSource.read(); } catch (e) { failNote('version.boot', e); }
-  // BOOT TIMING (2026-11-22): a 30 s cold start had no line between the spawn and this banner to say where it went
   console.log('  · boot: listening ' + Math.round(process.uptime() * 1000) + ' ms after this engine started');
+  await new Promise(resolve => setImmediate(resolve));   // yield one turn so /api/health answers before post-listen warmups
   /* CLAUDE CODE, ASKED AT ONCE (2026-11-22): a station whose brain is Claude Code holds its boot until the CLI answers
      `claude auth status` (the page waits up to 20 s for that verdict before it resumes or shows RESUME), and the first
      launch of the CLI after a reboot is slow. Ask now, as the engine starts listening, instead of when the page first
@@ -15113,7 +15121,7 @@ function startSidecar() {
   // boot NO run is live, so any such stamp is a zombie that would mute the agent's backlog forever. Clear them
   // (isRunLive is all-false at boot) so the next shift can claim again. Best-effort, fire-and-forget per agent.
   try {
-    const files = fs.readdirSync(WORKSPACES).filter(f => /^[A-Za-z0-9_-]{1,40}\.workshop\.json$/.test(f));
+    const files = (await fsp.readdir(WORKSPACES)).filter(f => /^[A-Za-z0-9_-]{1,40}\.workshop\.json$/.test(f));
     for (const f of files) {
       const aid = f.replace(/\.workshop\.json$/, '');
       workshopStore.sweepStaleClaims(aid, isRunLive).then(n => { if (n) console.warn('[workshop] boot sweep un-stuck ' + n + ' zombie claim(s) for ' + aid + ' (crashed mid-shift)'); }).catch(swallow('workshop.bootsweep'));
@@ -15190,7 +15198,7 @@ function quiesceForProcessFault() {
   // every run runOnce drives by id (routine fires, hops, triggers, hubs, /v1, a turn still queued) through its run-table stop, after the kills above
   contain('run-table', () => runTable.stopAll('fault'));
   contain('groups', () => groupSessions && groupSessions.halt && groupSessions.halt());
-  contain('subagents', () => subagents && subagents.interruptAll && subagents.interruptAll());
+  contain('subagents', () => { if (subagents && subagents.interruptAll) subagents.interruptAll(); if (subagents && subagents.flush) subagents.flush(); });
   contain('shell-background', () => shellBg && shellBg.killAll && shellBg.killAll());
   contain('terminals', () => terminalSessions && terminalSessions.stopAll && terminalSessions.stopAll());
   contain('execution-background', () => executionEnvironment && executionEnvironment.killAllBackground && executionEnvironment.killAllBackground());
@@ -21801,11 +21809,12 @@ async function handleRun(req, res) {
   // #205: a conversation run streams to the paired phones too (remoteDeskMirror), from the same redacted lines the page gets.
   // Never the page's self-talk (retitle, goal judge…): an internal run is not a reply anyone reads.
   const phoneWatch = (!internal && streamId) ? remoteDeskMirror.watch({ runId, agentId, streamId }) : null;
+  const safeTokAid = redact(agentId), safeTokRid = redact(runId);
   const bus = { emit: (name, payload) => {
     if (payload && payload.runId === runId) { if (name === 'agent.run.start') leadStarted = true; else if (name === 'agent.run.end') leadEnded = true; }
     let line;
     try {
-      line = redact(payload);
+      line = perfHttp.redactBusPayload(redact, payload, agentId, runId, safeTokAid, safeTokRid);
       if (sink) sink.write(name, line);
       else res.write(JSON.stringify({ name, payload: line }) + '\n');
     } catch (_) {}
@@ -30490,7 +30499,7 @@ async function handleNotebookRestore(req, res) {
 // frontend can adopt it after a localStorage wipe (or pull the newer of local/remote on a normal boot). No
 // secret is returned: the envelope never contains the API key/tokens. Missing -> { save: null }, never a 500.
 function serveSaveLoad(req, res) {
-  const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  const json = (code, obj) => (typeof perfHttp !== 'undefined' ? perfHttp.sendJson(req, res, code, obj) : (res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }), res.end(JSON.stringify(obj))));
   try {
     const u = new URL(req.url, 'http://127.0.0.1');
     const agent = u.searchParams.get('agent') || 'agent';
@@ -32541,38 +32550,24 @@ async function serveStatic(req, res) {
     const rel = (url === '/' ? 'index.html' : url.replace(/^\/+/, ''));
     const abs = path.resolve(FRONTEND, rel);
     if (abs !== FRONTEND && abs.indexOf(FRONTEND + path.sep) !== 0) { res.writeHead(403); return res.end('forbidden'); }
-    let data = await fsp.readFile(abs);
     const isAppPage = abs.toLowerCase() === path.resolve(FRONTEND, 'index.html').toLowerCase();
-    let scriptNonce = '';
-    if (isAppPage ||
-        (DEV_MODE && abs.toLowerCase() === path.resolve(FRONTEND, 'agent-station-demo.html').toLowerCase())) {
-      const sock = req.socket || {};
-      // socket: a proved owner is kept for the life of THIS connection only (peerowner.js, final review B10)
-      const peer = await peerOwnerCheck({ remoteAddress: sock.remoteAddress, remotePort: sock.remotePort, localAddress: sock.localAddress, localPort: sock.localPort, socket: req.socket || null });
-      // the app page gets a per-response script nonce (CSP below), so its one inline boot script runs and nothing else inline does
-      if (isAppPage) scriptNonce = crypto.randomBytes(16).toString('base64');
-      let boot = (scriptNonce ? '<script nonce="' + scriptNonce + '">' : '<script>') + (peer.ok ? 'window.__STARNET_API_TOKEN__=' + JSON.stringify(CLIENT_TOKEN || API_TOKEN) + ';'
-        : 'window.__STARNET_TOKEN_WITHHELD__=' + JSON.stringify(peer.reason) + ';');
-      if (!peer.ok) noteTokenWithheld(peer);
-      // DEV fast-path: hand the page a model + provider hint so a fresh origin auto-resumes the seeded
-      // save with no setup. No secret crosses here — the key stays server-side in the credential store.
-      // `hasKey` is the honest half: the page's credential badge assumed a DEV boot meant the host HELD a
-      // runtime key for `prov`, so a seeded station with no key at all still rendered "● KEY SAVED". Say
-      // whether one actually exists — still no secret crosses, only the boolean.
-      // the seeded pair is the ENVIRONMENT rule every surface's last level reads (runWireEnv), never a hand-copied one
-      if (DEV_MODE) { const envWire = runWireEnv(); boot += 'window.__STARNET_DEV__=' + JSON.stringify({ model: envWire.model || '', prov: envWire.provider, hasKey: !!credStore.key(envWire.provider, '') }) + ';'; }
-      boot += '</script>';
-      data = Buffer.from(String(data).replace(/<\/head>/i, boot + '\n</head>'), 'utf8');
+    const isDevPage = DEV_MODE && abs.toLowerCase() === path.resolve(FRONTEND, 'agent-station-demo.html').toLowerCase();
+    const baseCsp = "frame-ancestors 'self'; frame-src 'self' http://127.0.0.1:" + PORT + ' http://localhost:' + PORT;
+    if (!isAppPage && !isDevPage) {
+      return await perfHttp.serveStaticAsset(req, res, abs, { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': baseCsp, 'X-Content-Type-Options': 'nosniff' });
     }
-    // ANTI-FRAMING (2026-09-23 security audit): a foreign site must not frame the live app (the framed page passes
-    // Host/Origin with its own requests, so a clickjacking overlay could drive consent cards and toggles).
-    // SAMEORIGIN, not DENY: frontend/dev/comms-layout-review.html frames "/" from this same origin.
-    /* SCRIPT CSP ON THE TOKEN PAGE (2026-10-10): the browser-mode app page holds the master token and had no script
-       policy, so one missed escape anywhere (a session title, a mail subject, a skill name) would have run with full
-       API reach. Mirrors the desktop CSP's script rules: same-origin files, the nonce'd boot script, no inline handlers,
-       no plugins, no <base> hijack. Other static files keep the framing-only policy. */
-    const csp = "frame-ancestors 'self'; frame-src 'self' http://127.0.0.1:" + PORT + ' http://localhost:' + PORT +
-      (scriptNonce ? "; script-src 'self' 'nonce-" + scriptNonce + "'; object-src 'none'; base-uri 'none'; worker-src 'self' blob:" : '');
+    let data = await fsp.readFile(abs);
+    let scriptNonce = '';
+    const sock = req.socket || {};
+    const peer = await peerOwnerCheck({ remoteAddress: sock.remoteAddress, remotePort: sock.remotePort, localAddress: sock.localAddress, localPort: sock.localPort, socket: req.socket || null });
+    if (isAppPage) scriptNonce = crypto.randomBytes(16).toString('base64');
+    let boot = (scriptNonce ? '<script nonce="' + scriptNonce + '">' : '<script>') + (peer.ok ? 'window.__STARNET_API_TOKEN__=' + JSON.stringify(CLIENT_TOKEN || API_TOKEN) + ';'
+      : 'window.__STARNET_TOKEN_WITHHELD__=' + JSON.stringify(peer.reason) + ';');
+    if (!peer.ok) noteTokenWithheld(peer);
+    if (DEV_MODE) { const envWire = runWireEnv(); boot += 'window.__STARNET_DEV__=' + JSON.stringify({ model: envWire.model || '', prov: envWire.provider, hasKey: !!credStore.key(envWire.provider, '') }) + ';'; }
+    boot += '</script>';
+    data = Buffer.from(String(data).replace(/<\/head>/i, boot + '\n</head>'), 'utf8');
+    const csp = baseCsp + (scriptNonce ? "; script-src 'self' 'nonce-" + scriptNonce + "'; object-src 'none'; base-uri 'none'; worker-src 'self' blob:" : '');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store',
       'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' });
     res.end(data);

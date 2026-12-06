@@ -4719,7 +4719,7 @@ const StationBake = (() => {
   // Surfaces which may receive interior illumination. Hull skirts and crowns
   // deliberately have no coverage. Use the same pixel corner cuts as the art.
   function interiorReceiver() {
-    const cv = canvas(CW, CH), b = translatedContext(cv);
+    const cv = readbackCanvas(CW, CH), b = translatedContext(cv);
     b.fillStyle = '#fff';
     for (const r of G.allRects) b.fillRect(r.x1*T, r.y1*T, (r.x2-r.x1+1)*T, (r.y2-r.y1+1)*T);
     for (const [x, y, kind] of G.chamfers) {
@@ -4742,11 +4742,8 @@ const StationBake = (() => {
 
   function buildLightMap() {
     const lightCv = canvas(CW, CH);
+    if (typeof WorldLight !== 'undefined' && typeof WorldLight.enabled === 'function' && WorldLight.enabled()) { const flickers = []; for (let i = 0; i < lampPos.length; i += 2) flickers.push(lampPos[i]); return { lightCv, interiorCv: interiorReceiver(), flickers, lamps: lampPos.slice() }; }
     const L = translatedContext(lightCv);
-    // darker ambient: the station leans on its OWN lights (the lamp cuts below punch brighter
-    // pools out of this). Built as an opaque MASK drawn once at LIGHT.ambient alpha, so the
-    // per-rect fills UNION instead of stacking — overlapping footprints (and the new tall-wall
-    // reach above/below them) never double-darken.
     const capH = Math.max(2, Math.round(WALL.capH));
     // up-reach must never exceed the pixels the wall art actually paints — anything past the
     // wall's top edge darkens BARE SPACE, which reads as a floating shadow band above rooms
@@ -5351,9 +5348,9 @@ const StationBake = (() => {
   }
 
   // Build the clip during the bake, so the frame loop never reads surface pixels.
-  function interiorLightPath(cv) {
+  function interiorLightPath(cv, preRead) {
     if (typeof Path2D === 'undefined') return null;
-    const pixels=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
+    const pixels = preRead || cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
     const path=new Path2D();
     let active=new Map();
     for(let y=0;y<=cv.height;y++) {
@@ -5373,7 +5370,7 @@ const StationBake = (() => {
   // Navigation fixtures sit in the flat front armour panels. Keep them well
   // clear of corner bevels, corridor mouths, panel seams and the wall crown.
   // Validate the entire housing since neighbouring rooms can hide a panel.
-  function hullNavLights(baseCv, interiorCv) {
+  function hullNavLights(baseCv, interiorCv, preInside) {
     const result = [];
     // Navigation hardware belongs to spacecraft cladding, not masonry, timber,
     // plaster, glass buildings or hedges. Filter before joining facade runs so
@@ -5383,7 +5380,7 @@ const StationBake = (() => {
     if (!eligible.length) return result;
     if (!baseCv.getContext('2d').getImageData) return result;
     const base = baseCv.getContext('2d').getImageData(0,0,CW,CH).data;
-    const inside = interiorCv.getContext('2d').getImageData(0,0,CW,CH).data;
+    const inside = preInside || interiorCv.getContext('2d').getImageData(0,0,CW,CH).data;
     const skirt = Math.max(4,Math.round(WALL.skirt));
     const onShell = (x,y) => {
       for(let yy=y-2;yy<=y+2;yy++)for(let xx=x-2;xx<=x+2;xx++) {
@@ -5429,7 +5426,8 @@ const StationBake = (() => {
     if (!setBakeState(geo, viewport)) return blankBake(geo);
     const baseCv = buildBase();
     const { lightCv, interiorCv, flickers, lamps } = buildLightMap();
-    const navLights = chunk ? [] : hullNavLights(baseCv, interiorCv), interiorPath = chunk ? null : interiorLightPath(interiorCv);
+    const inside = !chunk && interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, CW, CH).data : null;
+    const navLights = chunk ? [] : hullNavLights(baseCv, interiorCv, inside), interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
     const doorOccluders = chunk ? [] : buildDoorOccluders(baseCv);
     return { baseCv, lightCv, interiorCv, interiorPath, navLights, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
       viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
@@ -5718,7 +5716,7 @@ const StationBake = (() => {
     if (!setBakeState(geo, null)) return null;
     const plan = nextSurfaces() && WorldSurface.paintFixtures ? WorldSurface.paintFixtures(null, G, fixtureOpts()) : [];
     if (cells.some(c => paintedIn(c.wallFixtures, c) !== paintedIn(plan, c))) return null;
-    const baseCv = canvas(W, H), lightCv = canvas(W, H), interiorCv = canvas(W, H);
+    const baseCv = canvas(W, H), lightCv = canvas(W, H), interiorCv = readbackCanvas(W, H);
     for (const [cv, field] of [[baseCv, 'baseCv'], [lightCv, 'lightCv'], [interiorCv, 'interiorCv']]) {
       const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
       for (const c of cells) if (c[field]) g.drawImage(c[field], c.x, c.y);
@@ -5729,7 +5727,8 @@ const StationBake = (() => {
     doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
     viewportRects = unique([].concat(...cells.map(c => c.glassRects)), v => 'g' + v.x + ',' + v.y + ',' + v.w + ',' + v.h);
     lampPos = []; wallFixtures = plan;
-    const navLights = hullNavLights(baseCv, interiorCv), interiorPath = interiorLightPath(interiorCv);
+    const inside = interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, W, H).data : null;
+    const navLights = hullNavLights(baseCv, interiorCv, inside), interiorPath = interiorLightPath(interiorCv, inside);
     const doorOccluders = buildDoorOccluders(baseCv);
     return { baseCv, lightCv, interiorCv, interiorPath, navLights, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
       flickers: baked.flickers, lamps: baked.lamps, wallFixtures, viewport: { x: 0, y: 0, w: geo.W, h: geo.H },

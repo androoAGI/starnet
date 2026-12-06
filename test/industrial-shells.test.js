@@ -29,16 +29,17 @@ async function pack(missing = '', classic = false) {
 (async () => {
   const { textures: t, draws, ctx } = await pack();
   assert.equal(t.enabled(), true);
-  for (const name of ['remaster/shell', ...['monocoque', 'timber', 'clapboard', 'shingle', 'brick', 'stone', 'stucco', 'curtain', 'hedge', 'thermal', 'heatsink', 'truss', 'louver', 'ceramic'].map(id => 'shell-' + id)]) {
-    const asset = 'assets/industrial/' + name + '-v2.png';
-    assert.ok(draws.some(draw => draw.im.url === asset), asset + ' is loaded');
-    assert.ok(fs.existsSync(require('node:path').join(__dirname, '../frontend', asset)), asset + ' ships');
-  }
   const ids = ['monocoque', 'timber', 'clapboard', 'shingle', 'brick', 'stone', 'stucco', 'curtain', 'hedge', 'thermal', 'heatsink', 'truss', 'louver', 'ceramic'];
+  assert.equal(t.shellPlate(ctx, 0, 0, 96, 96, 'station'), true);
   for (const id of ids) {
     assert.ok(t.status().assets.includes('shell-' + id), id + ' loads');
     assert.equal(t.shellPlate(ctx, 0, 0, 96, 96, id, '#403020'), true);
     assert.equal(t.shell(ctx, 3, 40, -17, -9, [0, 2, 5], id, '#403020'), true);
+  }
+  for (const name of ['remaster/shell', ...ids.map(id => 'shell-' + id)]) {
+    const asset = 'assets/industrial/' + name + '-v2.png';
+    assert.ok(draws.some(draw => draw.im.url === asset), asset + ' is loaded');
+    assert.ok(fs.existsSync(require('node:path').join(__dirname, '../frontend', asset)), asset + ' ships');
   }
   assert.equal(t.shellPlate(ctx, 0, 0, 96, 96, 'insulation'), false, 'insulation is no longer an exterior texture');
   assert.ok(t.status().assets.includes('remaster/walls/insulation'), 'interior insulation ships in the wall pack');

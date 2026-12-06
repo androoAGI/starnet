@@ -258,13 +258,20 @@ function makeMediaService(options) {
   let ttsMissCount = 0;
   let evictingVoiceCache = false;
   let voiceDispatcher = null;
+  let voiceDispatcherLoading = false;
 
   try { o.fs.mkdirSync(voiceCacheDir, { recursive: true }); } catch (_) {}
-  Promise.resolve().then(() => import('undici')).then(u => {
-    if (u && u.Agent) voiceDispatcher = new u.Agent({ keepAliveTimeout: 30000, keepAliveMaxTimeout: 60000, connections: 8 });
-  }).catch(() => { voiceDispatcher = null; });
+
+  function ensureVoiceDispatcher() {
+    if (voiceDispatcherLoading) return;
+    voiceDispatcherLoading = true;
+    import('undici').then(u => {
+      if (u && u.Agent) voiceDispatcher = new u.Agent({ keepAliveTimeout: 30000, keepAliveMaxTimeout: 60000, connections: 8 });
+    }).catch(() => { voiceDispatcher = null; });
+  }
 
   function voiceFetchOpts(base, timeoutMs) {
+    ensureVoiceDispatcher();
     base = base || {};
     if (timeoutMs > 0 && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       const timeout = AbortSignal.timeout(timeoutMs);

@@ -18,3 +18,6 @@ body.sn-lite-glass { text-shadow: none; }
 body.sn-lite-glass #chat-panel :is(#chat-log, #gc-log), body.sn-lite-glass #chat-panel :is(#chat-log, #gc-log) :is(*, *::before, *::after) {
   text-shadow: none !important;
 }
+body.sn-lite-glass #screen-game :is(#left, #chat-panel)::after, body.sn-lite-glass .term:not(.pw)::after, body.sn-lite-glass #stage-wrap .cam-hud::after {
+  filter: none !important;
+}

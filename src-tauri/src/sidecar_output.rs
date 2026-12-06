@@ -11,15 +11,15 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsStr;
-use std::fs::OpenOptions;
-use std::io::{self, Read, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStderr, ChildStdout, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use regex::Regex;
+use regex::{Regex, RegexSet};
 
 /// sidecar.log rolls over to sidecar.log.1 (one generation) past this size: at most ~4 MiB on disk.
 const LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
@@ -38,12 +38,17 @@ const DIALOG_LINE_CHARS: usize = 180;
 /// Known secret values shorter than this are not matched (too likely to hit ordinary text).
 const KNOWN_MIN: usize = 8;
 
-/// The rotating sidecar.log. Each drained chunk is appended with its own open/close, so an erase,
-/// a rotation or a user deleting the file never leaves a writer stuck on a dead handle.
+struct LogWriter {
+    file: Option<BufWriter<File>>,
+    size: u64,
+}
+
+/// The rotating sidecar.log. Keeps one buffered handle open across chunks (avoiding per-chunk
+/// open/close defender scans) while reopening if rotated or externally unlinked.
 pub(crate) struct SidecarLog {
     path: Option<PathBuf>,
     max_bytes: u64,
-    write_lock: Mutex<()>,
+    writer: Mutex<LogWriter>,
 }
 
 impl SidecarLog {
@@ -60,12 +65,20 @@ impl SidecarLog {
         Self {
             path,
             max_bytes,
-            write_lock: Mutex::new(()),
+            writer: Mutex::new(LogWriter { file: None, size: 0 }),
         }
     }
 
     pub(crate) fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    pub(crate) fn release_handle(&self) {
+        let mut state = self.writer.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(mut w) = state.file.take() {
+            let _ = w.flush();
+        }
+        state.size = 0;
     }
 
     /// One line of the shell's own (spawn / exit markers). Never carries sidecar text.
@@ -81,23 +94,48 @@ impl SidecarLog {
         if lines.is_empty() {
             return;
         }
-        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         let incoming: u64 = lines.iter().map(|l| l.len() as u64 + 1).sum();
-        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        if size > 0 && size + incoming > self.max_bytes {
+        if state.file.is_some() && !path.exists() {
+            state.file = None;
+            state.size = 0;
+        }
+        if state.file.is_none() {
+            state.size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        }
+        if state.size > 0 && state.size + incoming > self.max_bytes {
+            // Drop open handle before rename so Windows can move the file cleanly.
+            if let Some(mut w) = state.file.take() {
+                let _ = w.flush();
+            }
             let rolled = rolled_path(path);
             if std::fs::rename(path, &rolled).is_err() {
                 // The old generation is locked open somewhere: start over in place so the cap holds.
                 let _ = std::fs::write(path, b"");
             }
+            state.size = 0;
         }
-        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-            let mut buf = String::with_capacity(incoming as usize);
-            for line in lines {
-                buf.push_str(line);
-                buf.push('\n');
+        if state.file.is_none() {
+            if let Ok(file) = OpenOptions::new().create(true).append(true).open(path) {
+                state.size = file.metadata().map(|m| m.len()).unwrap_or(0);
+                state.file = Some(BufWriter::with_capacity(16 * 1024, file));
             }
-            let _ = file.write_all(buf.as_bytes());
+        }
+        if let Some(writer) = state.file.as_mut() {
+            let mut wrote = 0u64;
+            let mut failed = false;
+            for line in lines {
+                if writer.write_all(line.as_bytes()).is_err() || writer.write_all(b"\n").is_err() {
+                    failed = true;
+                    break;
+                }
+                wrote += line.len() as u64 + 1;
+            }
+            if failed || writer.flush().is_err() {
+                state.file = None;
+            } else {
+                state.size += wrote;
+            }
         }
     }
 }
@@ -353,9 +391,22 @@ impl Redactor {
                 text = text.replace(value.as_str(), "[redacted-secret]");
             }
         }
-        for (pattern, replacement) in secret_patterns() {
-            if pattern.is_match(&text) {
-                text = pattern.replace_all(&text, *replacement).into_owned();
+        if let Some(set) = secret_pattern_set() {
+            if set.is_match(&text) {
+                let patterns = secret_patterns();
+                for idx in set.matches(&text).into_iter() {
+                    if let Some((pattern, replacement)) = patterns.get(idx) {
+                        if pattern.is_match(&text) {
+                            text = pattern.replace_all(&text, *replacement).into_owned();
+                        }
+                    }
+                }
+            }
+        } else {
+            for (pattern, replacement) in secret_patterns() {
+                if pattern.is_match(&text) {
+                    text = pattern.replace_all(&text, *replacement).into_owned();
+                }
             }
         }
         text
@@ -438,9 +489,13 @@ fn json_string_leaves(value: &serde_json::Value, depth: usize, out: &mut Vec<Str
 fn clean_terminal_text(raw: &str) -> String {
     static ANSI: OnceLock<Option<Regex>> = OnceLock::new();
     let raw = raw.strip_suffix('\r').unwrap_or(raw);
-    let stripped = match ANSI.get_or_init(|| Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]").ok()) {
-        Some(re) => re.replace_all(raw, ""),
-        None => raw.into(),
+    let stripped: std::borrow::Cow<'_, str> = if raw.as_bytes().contains(&0x1b) {
+        match ANSI.get_or_init(|| Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]").ok()) {
+            Some(re) => re.replace_all(raw, ""),
+            None => raw.into(),
+        }
+    } else {
+        raw.into()
     };
     stripped
         .chars()
@@ -497,6 +552,14 @@ fn secret_patterns() -> &'static [(Regex, &'static str)] {
             .filter_map(|(source, replacement)| Regex::new(source).ok().map(|re| (re, *replacement)))
             .collect()
     })
+}
+
+fn secret_pattern_set() -> Option<&'static RegexSet> {
+    static SET: OnceLock<Option<RegexSet>> = OnceLock::new();
+    SET.get_or_init(|| {
+        RegexSet::new(SECRET_PATTERN_SOURCES.iter().map(|(source, _)| *source)).ok()
+    })
+    .as_ref()
 }
 
 /// startup.log block for a spawn that never came up. Every line is prefixed so no engine text can be

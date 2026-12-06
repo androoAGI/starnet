@@ -383,6 +383,9 @@
   ];
   // [regex, replacement, linear driver | null] in pattern order; a driver returns exactly s.replace(regex, replacement)
   const SECRET_RULES = SECRET_PATTERNS.map(p => [p[0], p[1], typeof p[2] === 'function' ? p[2](p[0], p[1]) : null]);
+  // Exact superset pre-filter covering every anchor across all SECRET_RULES (shortest match is 4 chars, e.g. 'sk-…').
+  // A miss proves none of SECRET_RULES can match, skipping all 32 scans in one V8 pass; a hit runs the exact rules.
+  const SHAPE_PREFILTER = /(?:(?:sk|pk|rk|xai|pplx|glpat|xox[abeprs])-|sk_(?:live|test)_|(?:gsk|hf|gh[pousr]|whk|ntn|lin_api|syt)_|github_pat_|xapp-\d-|a(?:kia|sia|gpa|ida|roa|ipa|npa|nva)|aiza|ya29\.|sg\.|1\/\/0|eyj|-----begin |\d{8,10}:|bearer\s|:\/\/|[mno][a-z0-9_-]{23,27}\.[a-z0-9_-]{6}\.|ac[a-f0-9]{32}|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|bot[_-]?token|webhook[_-]?secret|password|passwd|authorization)/i;
   /* KNOWN-VALUE redaction. Shape patterns only catch vendor-shaped secrets; a service key, a custom connector
      token, a Mistral key or a rotated OAuth token has no shape at all. The host (index.js) registers ONE source
      that returns every secret value it currently holds (provider keys, channel tokens, OAuth access/refresh
@@ -424,7 +427,11 @@
     return list;
   }
   function redactStr(s, known) {
-    if (known) for (let i = 0; i < known.length; i++) if (s.indexOf(known[i]) >= 0) s = s.split(known[i]).join('[redacted-secret]');
+    if (s.length < 4) return s;
+    if (known && known.length && s.length >= known[known.length - 1].length) {
+      for (let i = 0; i < known.length; i++) if (s.indexOf(known[i]) >= 0) s = s.split(known[i]).join('[redacted-secret]');
+    }
+    if (!SHAPE_PREFILTER.test(s)) return s;
     for (let i = 0; i < SECRET_RULES.length; i++) { const r = SECRET_RULES[i]; s = r[2] ? r[2](s) : s.replace(r[0], r[1]); }
     return s;
   }
@@ -444,7 +451,10 @@
     }
     return x;
   }
-  function redact(x) { return redactWith(x, knownSecrets()); }
+  function redact(x) {
+    if (typeof x === 'string') return x.length < 4 ? x : redactStr(x, x.length >= KNOWN_MIN ? knownSecrets() : null);
+    return redactWith(x, knownSecrets());
+  }
   // redactWith(x, known) is exported too: prompt-scrub.js runs the vendor SHAPES with its own (credential-only) held
   // list, because the known-value list here also sweeps every connector header/env string for transcript redaction.
   // AFTER_ESCAPE (the lookbehind source) and ESCAPE_ALTS (its alternation) are exported so prompt-scrub.js sees a cut key
