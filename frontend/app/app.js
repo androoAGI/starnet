@@ -4013,8 +4013,9 @@ const App = (() => {
       const s = resumingSaved; resumingSaved = null;
       // Resume with the provider that just passed preflight (OpenAI may resolve to Codex).
       s.prov = Harness.getProv();
-      s.agent.provider = s.prov;
-      s.agent.model = model;
+      s.agent.provider = s.prov; s.agent.model = model;   // …and the level this screen showed rides on the Overseer too (#4: model+provider+effort TOGETHER on the agent): left only in the per-provider slot, resumeInto put the save's older level back and the first agent switch cleared it to the provider default (12-05 user report: picked HIGH, ran low).
+      const shown = Harness.getReasoningEffort ? Harness.getReasoningEffort(s.prov) : '', effortWas = s.agent.reasoningEffort || null;
+      if (shown) { s.agent.reasoningEffort = s.reasoningEffort = shown; if (shown !== effortWas && typeof noteEffortSource === 'function') noteEffortSource(s.agent, 'pin', false); }
       resumeInto(s); return true;
     }
 

@@ -3250,9 +3250,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (providerInput) providerInput.value = pick.provider || '';
       });
     }
-    const applyModel = (model, provider, effort) => {
+    const applyModel = (model, provider, effort, own) => {   // own: a station follower's own level (the save below)
       if (!(access.config && access.config.setModel)) { setMMsg('per-agent model unavailable'); return; }
-      const ok = access.config.setModel(a && a.id, model, provider, effort);
+      const ok = own && access.config.apply ? access.config.apply({ reasoningEffort: own }, a && a.id) : access.config.setModel(a && a.id, model, provider, effort);
       if (ok === false) { setMMsg('could not update this agent'); sfx('bad'); return; }
       sfx('click'); rerender('agents');
     };
@@ -3263,9 +3263,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const advProv = ((body.querySelector('#ag-prov-in') || {}).value || '').trim();
       const model = pick.model || advModel;
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
-      // effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed
-      // advanced model (or onto a cleared pin). onChange above already keeps pick.effort valid for pick.model.
-      applyModel(model, provider, pick.model ? (pick.effort || '') : '');
+      // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
+      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '');
     });
     const mClear = body.querySelector('#ag-model-clear');
     if (mClear) mClear.addEventListener('click', () => applyModel('', '', ''));

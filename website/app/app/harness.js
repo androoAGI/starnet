@@ -1081,7 +1081,13 @@ const Harness = (() => {
     };
     return map[key] || 'medium';
   }
-  const getReasoningEffort = provider => normalizeReasoningEffort(readScoped(LS.effort, provider) || defaultReasoningEffortForProvider(provider));
+  // The default comes from the SAME provider whose slot is read: named, that one; not named, the current one. A bare call
+  // used to read the current provider's slot but OpenRouter's default, so an empty Codex slot showed MEDIUM on the dock
+  // while every run went out at Codex's own default (low in 0.15.5; 12-05 user report), and Kimi/Ollama read MEDIUM over OFF.
+  const getReasoningEffort = provider => {
+    const p = provider || getProv();
+    return normalizeReasoningEffort(readScoped(LS.effort, p) || defaultReasoningEffortForProvider(p));
+  };
   const setReasoningEffort = (e, provider) => writeScoped(LS.effort, provider || getProv(), normalizeReasoningEffort(e));
   // an EMPTY slot: the run goes out at the provider default (getReasoningEffort's fallback). COMMS's focus calls it for an
   // agent with no effort of its own, so the slot never keeps the effort of the agent focused before it.

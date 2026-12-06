@@ -148,22 +148,23 @@ for (const file of ['frontend/app/stationui.js', 'website/app/app/stationui.js']
   const start = source.indexOf("    const mSave = body.querySelector('#ag-model-save');");
   const end = source.indexOf('    // PERSONALITY chips', start);
   const handlers = source.slice(start, end);
-  function dossier() {
+  function dossier(agentRow) {
     const nodes = {};
     for (const id of ['ag-model-save', 'ag-model-msg', 'ag-model-pick', 'ag-model-in', 'ag-prov-in', 'ag-model-clear']) {
       nodes['#' + id] = { value: '', listeners: {}, addEventListener(event, callback) { this.listeners[event] = callback; } };
     }
-    nodes['#ag-model-in'].value = 'fixture/managed';
-    nodes['#ag-prov-in'].value = 'starnet';
-    let selection = { model: 'fixture/managed', provider: 'starnet', effort: 'high' }, change;
-    const saves = [];
+    const row = agentRow || { id: 'worker', model: 'fixture/managed', provider: 'starnet' };
+    nodes['#ag-model-in'].value = row.model || '';
+    nodes['#ag-prov-in'].value = row.provider || '';
+    let selection = { model: row.model || '', provider: row.provider || '', effort: 'high' }, change;
+    const saves = [], applies = [];
     new Function('body', 'ModelPicker', 'access', 'a', 'sfx', 'rerender', handlers)(
       { querySelector: id => nodes[id] || null },
       { populate: () => Promise.resolve(), read: () => selection, onChange: (_, callback) => { change = callback; } },
-      { config: { setModel: (...args) => { saves.push(args); return true; } } },
-      { id: 'worker', model: 'fixture/managed', provider: 'starnet' }, () => {}, () => {}
+      { config: { setModel: (...args) => { saves.push(args); return true; }, apply: (...args) => { applies.push(args); } } },
+      row, () => {}, () => {}
     );
-    return { nodes, saves, pick(value) { selection = value; change(value); }, save() { nodes['#ag-model-save'].listeners.click(); } };
+    return { nodes, saves, applies, pick(value) { selection = value; change(value); }, save() { nodes['#ag-model-save'].listeners.click(); } };
   }
   const clear = dossier();
   clear.pick({ model: '', provider: '', effort: '' }); clear.save();
@@ -177,6 +178,21 @@ for (const file of ['frontend/app/stationui.js', 'website/app/app/stationui.js']
   A.eq(JSON.stringify(advanced.saves[0]), JSON.stringify(['worker', 'custom-model', 'custom', '']), file + ': deliberately typed advanced model still saves');
   const button = dossier(); button.nodes['#ag-model-clear'].listeners.click();
   A.eq(JSON.stringify(button.saves[0]), JSON.stringify(['worker', '', '', '']), file + ': dedicated clear button clears the same identity');
+  A.eq(clear.applies.length + pin.applies.length + advanced.applies.length + button.applies.length, 0, file + ': a pinned agent\'s SAVE/CLEAR never takes the follower path');
+  // 12-05 user report: a STATION FOLLOWER (no pin) with a level chosen in CONFIG keeps it as its own (run-wire.js: its own effort
+  // before the station's); it used to be dropped with nothing said. Its model stays the station's: no pin is written.
+  const follower = dossier({ id: 'follower', model: null, provider: null });
+  follower.pick({ model: '', provider: '', effort: 'high' }); follower.save();
+  A.eq(JSON.stringify(follower.applies), JSON.stringify([[{ reasoningEffort: 'high' }, 'follower']]), file + ': a follower\'s chosen level is saved as its own');
+  A.eq(follower.saves.length, 0, file + ': …without pinning it to a model');
+  const followerAuto = dossier({ id: 'follower', model: null, provider: null });
+  followerAuto.pick({ model: '', provider: '', effort: '' }); followerAuto.save();
+  A.eq(followerAuto.applies.length, 0, file + ': a follower left on effort: auto writes no level');
+  const followerTyped = dossier({ id: 'follower', model: null, provider: null });
+  followerTyped.pick({ model: '', provider: '', effort: 'high' });
+  followerTyped.nodes['#ag-model-in'].value = 'custom-model'; followerTyped.nodes['#ag-prov-in'].value = 'custom'; followerTyped.save();
+  A.eq(JSON.stringify(followerTyped.saves[0]), JSON.stringify(['follower', 'custom-model', 'custom', '']), file + ': a typed advanced model keeps the old rule (no level leaks onto it)');
+  A.eq(followerTyped.applies.length, 0, file + ': …and takes no follower path');
 }
 for (const file of ['frontend/app/app.js', 'website/app/app/app.js']) {
   const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
