@@ -4,7 +4,7 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**57** open (open+claimed) of 524 total — 0 P0 · 4 P1 · 53 P2
+**58** open (open+claimed) of 525 total — 0 P0 · 4 P1 · 54 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
@@ -451,6 +451,7 @@ User/owner reports: **186** · source fixed: **140** · installer verified: **7*
 | P2 | open | autonomy | [Customer cannot explain idle behavior and unexpectedly high usage](bugs/acb47320-idle-usage-customer-unexplained.md) | reliability-followup | — |
 | P2 | open | autonomy | [On Intel Macs the agent browser exits before automation attaches, or times out headless](bugs/3a36036e-intel-mac-agent-browser-exits-or-times-out.md) | op10-register | — |
 | P2 | open | autonomy | [Repeated project verification reportedly consumes overnight budget](bugs/f8d479d9-repeated-project-verification-reportedly-consume.md) | agent/reliability-audit-0919 | — |
+| P2 | open | autonomy | [Routine list still shows unattended grants after an agent model change withholds them](bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md) | op10-decisions-b1-b3 | — |
 | P2 | open | autonomy | [A scheduled or parallel run cannot use the signed-in browser](bugs/c563324c-scheduled-run-cannot-use-signed-in-browser.md) | op10-register | — |
 | P2 | open | channels | [A connector sign-in is lost after relaunching the app (Higgsfield, Windows)](bugs/a91987a1-connector-sign-in-lost-after-relaunch-windows.md) | op10-register | — |
 | P2 | open | channels | [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | op10-register | — |
@@ -731,7 +732,7 @@ User/owner reports: **186** · source fixed: **140** · installer verified: **7*
 | Surface | Open |
 | --- | --- |
 | channels | 3 |
-| autonomy | 8 |
+| autonomy | 9 |
 | providers | 14 |
 | safecell | 5 |
 | sessions | 3 |

@@ -62,6 +62,17 @@ many of these — they win on any wording conflict.
     overridden): the fence narrows reach, never tools. Every other reach is unchanged (Full Power = whole computer).
     One predicate decides it everywhere: `sidecar/execution-profiles.js` `reachesWholeHost` / `fencesHost`.
     Asked for by a user running unattended "departments" who wanted no approvals but not their whole PC.
+  - **Confirmed 2026-12-05 (Andrew, v0.15.4 audit B1 — `test/upgrade/scenarios/full-access-reach.js`):**
+    The 6 `CARRIED` upgrade checks on `v0.15.5+` stay fenced by design. An existing Full Access agent whose
+    reach was left on the unpicked default (`TRUSTED PROJECT`) is **not** silently migrated to whole-computer
+    reach on upgrade: outside-workspace reads/writes ask on a watched run and are refused unattended, and
+    drive-absolute host paths (`C:\…`) stay refused in the terminal unless the owner explicitly switches that
+    agent's reach to `THIS COMPUTER`.
+  - **Confirmed 2026-12-05 (Andrew, v0.15.4 audit B3 — `test/upgrade/scenarios/routine-grants.js`):**
+    The 2 `CARRIED` upgrade checks on `v0.15.5+` stay fenced by design. Changing an agent's model withholds
+    its previously granted unattended routine permissions (`sidecar/index.js:7471`) until the Commander
+    explicitly re-grants them for the new model. The routine list UI must truthfully surface those withheld
+    grants as paused/stale rather than active (tracked in `qa/bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md`).
   - **Amended 2026-11-19 (Andrew) — FULL POWER NEVER ASKS.** "Full power is full power": once the Commander
     sets an agent to Full Access (or turns FULL BYPASS on) it stays zero prompts, for every tool, whatever the run
     has read. 0.15.2 and 0.15.3 (GHSA-2hpj #2 and #6) asked before EVERY shell command, and before a request that
