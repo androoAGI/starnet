@@ -1,0 +1,495 @@
+{
+ "note": "Pinned by scripts/qa/panel-census.mjs --fixture. Read by test/panel-census.e2e.test.mjs: a nested fold count may only shrink; a place listed in standard must fit one screen with no nested fold.",
+ "view": {
+  "width": 1280,
+  "height": 832
+ },
+ "state": "fresh seeded station (first run)",
+ "standard": [],
+ "places": {
+  "tasks": {
+   "screens": 2.3,
+   "words": 105,
+   "controls": 11,
+   "firstScreenControls": 10,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 4
+  },
+  "deliverables": {
+   "screens": 1.2,
+   "words": 71,
+   "controls": 13,
+   "firstScreenControls": 12,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "to-review": {
+   "screens": 1.2,
+   "words": 71,
+   "controls": 13,
+   "firstScreenControls": 12,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "recipes": {
+   "screens": 10.6,
+   "words": 182,
+   "controls": 78,
+   "firstScreenControls": 24,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 2
+  },
+  "workflows": {
+   "screens": 2.1,
+   "words": 96,
+   "controls": 15,
+   "firstScreenControls": 10,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "schedules": {
+   "screens": 1.9,
+   "words": 96,
+   "controls": 13,
+   "firstScreenControls": 11,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 4
+  },
+  "new-schedule": {
+   "screens": 2.4,
+   "words": 128,
+   "controls": 26,
+   "firstScreenControls": 13,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "goal-loops": {
+   "screens": 1.3,
+   "words": 66,
+   "controls": 11,
+   "firstScreenControls": 10,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "new-goal-loop": {
+   "screens": 2.7,
+   "words": 100,
+   "controls": 20,
+   "firstScreenControls": 13,
+   "folds": 2,
+   "nestedFolds": 1,
+   "offWordsTotal": 0,
+   "nested": [
+    ".lp-preview:Preview the full instructions"
+   ]
+  },
+  "away-work": {
+   "screens": 2.1,
+   "words": 100,
+   "controls": 13,
+   "firstScreenControls": 11,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "quests": {
+   "screens": 3,
+   "words": 214,
+   "controls": 10,
+   "firstScreenControls": 9,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "progress": {
+   "screens": 3.4,
+   "words": 194,
+   "controls": 50,
+   "firstScreenControls": 10,
+   "folds": 7,
+   "nestedFolds": 1,
+   "offWordsTotal": 0,
+   "nested": [
+    ".q-metric-editor:Add a metric"
+   ]
+  },
+  "trophies": {
+   "screens": 1.6,
+   "words": 63,
+   "controls": 4,
+   "firstScreenControls": 4,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "abilities": {
+   "screens": 14,
+   "words": 425,
+   "controls": 380,
+   "firstScreenControls": 20,
+   "folds": 135,
+   "nestedFolds": 117,
+   "offWordsTotal": 4,
+   "nested": [
+    ".cc-alternatives:Advanced: Airtable API connection",
+    ".cc-alternatives:Advanced: GitHub API connection",
+    ".cc-alternatives:Advanced: Notion API connection",
+    ".cc-alternatives:Advanced: Stripe API connection",
+    ".cc-details:Connection details",
+    "details:Use a personal access token instead"
+   ]
+  },
+  "find-a-service": {
+   "screens": 14,
+   "words": 425,
+   "controls": 380,
+   "firstScreenControls": 20,
+   "folds": 135,
+   "nestedFolds": 117,
+   "offWordsTotal": 4,
+   "nested": [
+    ".cc-alternatives:Advanced: Airtable API connection",
+    ".cc-alternatives:Advanced: GitHub API connection",
+    ".cc-alternatives:Advanced: Notion API connection",
+    ".cc-alternatives:Advanced: Stripe API connection",
+    ".cc-details:Connection details",
+    "details:Use a personal access token instead"
+   ]
+  },
+  "connected-services": {
+   "screens": 2,
+   "words": 76,
+   "controls": 33,
+   "firstScreenControls": 14,
+   "folds": 4,
+   "nestedFolds": 1,
+   "offWordsTotal": 5,
+   "nested": [
+    ".mc-adv:advanced — custom headers, timeout"
+   ]
+  },
+  "api-connections": {
+   "screens": 2,
+   "words": 76,
+   "controls": 33,
+   "firstScreenControls": 18,
+   "folds": 4,
+   "nestedFolds": 1,
+   "offWordsTotal": 5,
+   "nested": [
+    ".mc-adv:advanced — custom headers, timeout"
+   ]
+  },
+  "built-in-abilities": {
+   "screens": 10.2,
+   "words": 391,
+   "controls": 44,
+   "firstScreenControls": 15,
+   "folds": 10,
+   "nestedFolds": 0,
+   "offWordsTotal": 4
+  },
+  "computer-control": {
+   "screens": 10.2,
+   "words": 391,
+   "controls": 44,
+   "firstScreenControls": 18,
+   "folds": 10,
+   "nestedFolds": 0,
+   "offWordsTotal": 4
+  },
+  "skill-market": {
+   "screens": 5,
+   "words": 163,
+   "controls": 230,
+   "firstScreenControls": 18,
+   "folds": 120,
+   "nestedFolds": 102,
+   "offWordsTotal": 1,
+   "nested": [
+    ".cc-details:Skill details"
+   ]
+  },
+  "skill-library": {
+   "screens": 5.8,
+   "words": 215,
+   "controls": 163,
+   "firstScreenControls": 14,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 2
+  },
+  "agent-skills": {
+   "screens": 5.8,
+   "words": 215,
+   "controls": 163,
+   "firstScreenControls": 15,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 2
+  },
+  "skill-exchange": {
+   "screens": 5,
+   "words": 163,
+   "controls": 230,
+   "firstScreenControls": 21,
+   "folds": 120,
+   "nestedFolds": 102,
+   "offWordsTotal": 1,
+   "nested": [
+    ".cc-details:Skill details"
+   ]
+  },
+  "extensions": {
+   "screens": 1.6,
+   "words": 59,
+   "controls": 15,
+   "firstScreenControls": 15,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "channels": {
+   "screens": 3.8,
+   "words": 150,
+   "controls": 20,
+   "firstScreenControls": 13,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 3
+  },
+  "apps": {
+   "screens": 2.2,
+   "words": 64,
+   "controls": 11,
+   "firstScreenControls": 6,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "browser": {
+   "screens": 1,
+   "words": 41,
+   "controls": 11,
+   "firstScreenControls": 11,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "saved-sign-ins": {
+   "screens": 1,
+   "words": 45,
+   "controls": 6,
+   "firstScreenControls": 5,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "recruit": {
+   "screens": 12.2,
+   "words": 315,
+   "controls": 54,
+   "firstScreenControls": 13,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "agent": {
+   "screens": 4.9,
+   "words": 124,
+   "controls": 20,
+   "firstScreenControls": 11,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "agent-growth": {
+   "screens": 9.2,
+   "words": 256,
+   "controls": 11,
+   "firstScreenControls": 10,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "agent-record": {
+   "screens": 3.8,
+   "words": 179,
+   "controls": 15,
+   "firstScreenControls": 14,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "agent-memory": {
+   "screens": 5.5,
+   "words": 296,
+   "controls": 14,
+   "firstScreenControls": 10,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "agent-config": {
+   "screens": 3.7,
+   "words": 112,
+   "controls": 116,
+   "firstScreenControls": 11,
+   "folds": 9,
+   "nestedFolds": 3,
+   "offWordsTotal": 0,
+   "nested": [
+    ".ag-tune-fold:Fine-tune personality",
+    ".cf-access-more:More options — exact reach and asking",
+    ".mc-adv:Advanced — type a model id"
+   ]
+  },
+  "agent-desk": {
+   "screens": 1,
+   "words": 26,
+   "controls": 5,
+   "firstScreenControls": 5,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "you": {
+   "screens": 4.1,
+   "words": 178,
+   "controls": 23,
+   "firstScreenControls": 10,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "settings": {
+   "screens": 11.8,
+   "words": 560,
+   "controls": 71,
+   "firstScreenControls": 17,
+   "folds": 2,
+   "nestedFolds": 0,
+   "offWordsTotal": 5
+  },
+  "settings-ai": {
+   "screens": 11.8,
+   "words": 560,
+   "controls": 71,
+   "firstScreenControls": 17,
+   "folds": 2,
+   "nestedFolds": 0,
+   "offWordsTotal": 5
+  },
+  "settings-autonomy": {
+   "screens": 5,
+   "words": 255,
+   "controls": 31,
+   "firstScreenControls": 15,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 5
+  },
+  "settings-permissions": {
+   "screens": 7.7,
+   "words": 394,
+   "controls": 39,
+   "firstScreenControls": 13,
+   "folds": 4,
+   "nestedFolds": 2,
+   "offWordsTotal": 1,
+   "nested": [
+    ".mc-adv:More options — exact reach, asking, sand",
+    ".mc-adv:remote SSH target + workspace sync"
+   ]
+  },
+  "settings-spending": {
+   "screens": 4.7,
+   "words": 275,
+   "controls": 20,
+   "firstScreenControls": 13,
+   "folds": 1,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "settings-look": {
+   "screens": 14.6,
+   "words": 410,
+   "controls": 85,
+   "firstScreenControls": 22,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 5
+  },
+  "settings-alerts": {
+   "screens": 2.2,
+   "words": 91,
+   "controls": 20,
+   "firstScreenControls": 14,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "settings-remote": {
+   "screens": 2.6,
+   "words": 174,
+   "controls": 16,
+   "firstScreenControls": 13,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 1
+  },
+  "settings-browser": {
+   "screens": 3.2,
+   "words": 141,
+   "controls": 18,
+   "firstScreenControls": 14,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 2
+  },
+  "settings-app": {
+   "screens": 17.4,
+   "words": 949,
+   "controls": 44,
+   "firstScreenControls": 21,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 16
+  },
+  "notifications": {
+   "screens": 1.5,
+   "words": 46,
+   "controls": 7,
+   "firstScreenControls": 7,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "updates": {
+   "screens": 1,
+   "words": 18,
+   "controls": 4,
+   "firstScreenControls": 4,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 0
+  },
+  "field-manual": {
+   "screens": 3.7,
+   "words": 280,
+   "controls": 16,
+   "firstScreenControls": 12,
+   "folds": 0,
+   "nestedFolds": 0,
+   "offWordsTotal": 6
+  }
+ }
+}

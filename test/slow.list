@@ -390,3 +390,5 @@ test/claude-cli-effort.e2e.test.js
 test/turn-identity.property.test.js
 # history-unvouched-words: every 5xx history shape driven through the real page read seam (seal-rig) — 86.5 s in two fast gates (2026-11-15).
 test/history-unvouched-words.test.js
+# panel-census.e2e: a seeded station in real Chromium, 49 places each opened through its own door and read off the page (settle wait per place) — 86 s standalone, three runs on 2026-12-06 (another lane's http gate running).
+test/panel-census.e2e.test.mjs
