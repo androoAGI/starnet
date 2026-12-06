@@ -6,7 +6,7 @@
 const BROWSER_STORE_BODY_MAX = 96 << 20;
 
 function makeUpdateRecoveryRoutes(deps) {
-  const { fs, path, os, platform, execPath, sidecarDir, workspaces, readBody, updatePreparation, backupFile, stationRecovery } = deps;
+  const { fs, path, os, platform, execPath, sidecarDir, workspaces, readBody, getUpdatePreparation, backupFile, stationRecovery } = deps;
 
   function browserStoreTooLarge(json, code) {
     return json(413, {
@@ -43,7 +43,7 @@ function makeUpdateRecoveryRoutes(deps) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_BODY' });
     const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore)
       ? body.browserStore : {};
-    const result = await updatePreparation.prepare({
+    const result = await getUpdatePreparation().prepare({
       targetVersion: String(body.targetVersion || ''), force: body.force === true,
       browserStore, timeoutMs: 8000
     });
@@ -61,7 +61,7 @@ function makeUpdateRecoveryRoutes(deps) {
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'BACKUP_BAD_BODY', error: 'bad request' });
     const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore) ? body.browserStore : {};
-    const result = await updatePreparation.createBackup({ dir: backupFile.defaultExportDir(os.homedir()), browserStore, timeoutMs: 8000 });
+    const result = await getUpdatePreparation().createBackup({ dir: backupFile.defaultExportDir(os.homedir()), browserStore, timeoutMs: 8000 });
     if (result.ok) result.recovery = recoveryInfo(result.file, result.gate && result.gate.flags);
     return json(result.ok ? 200 : 409, result);
   }
@@ -73,12 +73,12 @@ function makeUpdateRecoveryRoutes(deps) {
 
   function handleUpdateCancel(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(updatePreparation.cancel()));
+    res.end(JSON.stringify(getUpdatePreparation().cancel()));
   }
 
   function handleUpdateStatus(req, res) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(Object.assign({ ok: true }, updatePreparation.status())));
+    res.end(JSON.stringify(Object.assign({ ok: true }, getUpdatePreparation().status())));
   }
 
   return {

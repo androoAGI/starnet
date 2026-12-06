@@ -48,4 +48,18 @@ Re-triaged P1 to P2 (external): Google Drive authorization is blocked by Google 
 
 ## Sibling coverage
 
+## Later reports, recorded 2026-12-02
 
+The same Google screen ("This app is blocked", no Advanced option) has since been reported for other Google services. They are kept on this record as one symptom instead of new records:
+
+- Public issue https://github.com/androoAGI/starnet/issues/148 (2026-10-21, v0.13.5, macOS): Gmail sign-in on two personal accounts and a Workspace account. Two later comments say it still fails. The issue is open.
+- Customer email in the 2026-11-30 support intake: Google Docs on Windows v0.15.0. A second email in the same intake: Google Sheets on a personal account. Sanitized; no mailbox link kept here.
+
+A reading, not a proven cause for any one reporter: the owner's session read the Google Cloud console on 2026-11-30 and recorded the project's user cap for unverified sensitive scopes at 100 of 100, with data-access verification never submitted. This lane did not re-read the console.
+
+Related source changes, neither of which makes the blocked sign-in work:
+
+- c03c8f656 is on local trunk feat/harness-backend only (merge 9d16ae2fc; trunk read at 7c6f9dfb0 on 2026-12-02), not pushed and in no release: where the copy said to choose Advanced, it now also says a blocked app has no way through yet and names Selected Google files. Covered by `test/google-connector.test.js`.
+- Branch agent/google-cap-held-1130 @ 1baa34376, not merged: new Google sign-ins are held and name the connection to try instead.
+
+Whether Google sign-in opens again depends on Google's verification, which is the owner's to submit. Status stays open, installer unverified, recovery unconfirmed.

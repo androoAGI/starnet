@@ -112,3 +112,18 @@ Current receipts and remaining acceptance: [0.11.2 follow-through](../../docs/re
 ## September 11 packaged-sidecar check
 
 The installed Windows canary executable was hash-verified as 7f6c7b005, then its bundled Node executable and installed sidecar ran the six paid-link lifecycle scenarios in isolated temporary profiles. Pairing/keychain-recovery races, stale account zero balances, replacement and diagnostics passed with simulated upstream services. This is stronger bundle coverage, not affected-account or Mac keychain recovery. Logs: release preparation worktree `.dogfood/customer-execution/bundled-paid-link.log`.
+
+## Installer header review, 2026-12-02
+
+Header unchanged: `installer: unverified`. Reviewed for Operation 1.0 by the register lane.
+
+The September 11 check ran six paid-link scenarios on the installed sidecar, under the bundled Node, of the 7f6c7b005 Windows canary, with simulated upstream services. An installer hash for that canary is tracked in `qa/evidence/0.11.2-finalprep-0911/artifacts.json` (SHA-256 e8348e57cc053a905756e2d7ae4f4f3c5e050ad4d9960d0e8a9550200306ccc2).
+
+Why it does not advance the header:
+
+- The reported symptom is on screen: a funded, working station still displays a zero-credit warning. The rendered app was never shown on that artifact. `docs/releases/0.11.2/RELEASE_DISPOSITION.md` says the same in its row for this record: "Billing UI accuracy: no same-account balance/banner receipt." README requires `installerEvidence` to describe the behaviour on the artifact, and the behaviour reported here was not observed on it.
+- The check's log (`bundled-paid-link.log`) was kept in an untracked folder of a worktree that is gone, so no tracked receipt ties the run to the installer hash above.
+
+What would change it: the warning read as absent in the installed app of a build whose installer hash is recorded with the run, on a funded linked account or a fixture that stands in for one.
+
+This review covers the 0.11.2 canary of September 2026 only. It does not verify the 1.0 candidate.

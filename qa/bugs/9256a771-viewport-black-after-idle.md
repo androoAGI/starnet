@@ -106,3 +106,20 @@ GPU/display configuration, or a reproduction of its 10–20-minute failure; stat
 The installed Windows canary fbaab109f passed twenty minutes idle with no blank frames, then recovered from deliberate canvas-cache loss, WebGL context loss and stage failure. The receipt records recovery counters and frame samples. This bounded check does not reproduce the customer GPU/driver configuration or satisfy the separate 48-hour installed soak.
 
 Current receipts and remaining acceptance: [0.11.2 follow-through](../../docs/releases/0.11.2/FOLLOWTHROUGH.md). Status remains open pending the affected configuration.
+
+## Installer header review, 2026-12-02
+
+Header unchanged: `installer: unverified`. Reviewed for Operation 1.0 by the register lane.
+
+Two installed runs are described above, both on Windows and both on the reported path: twenty minutes idle, then forced canvas-cache loss, WebGL context loss and stage failure on the fbaab109f canary (tracked receipt `qa/evidence/0.11.2-merge-audit/closeout/installed-idle-fbaab.json`), and a spot check of the signed bd65c7737 build after about twenty minutes of uptime. A later idle receipt, `qa/evidence/0.11.2-finalprep-0911/installed-idle.json`, is on build 61528ba95.
+
+Why they do not advance the header:
+
+- Both idle receipts record the SHA-256 of the installed executable (f48a7bb2c69a61cd9bbc6a8b94aa7a2b1a1e4d2de991c41acbff1f76a3765fb5 and fdb0bd84933684088e84533809e07197a94abdb64b6b588a5b4073923c5e5984), not of the installer. The installers were kept in untracked folders of worktrees that are gone.
+- For bd65c7737 no tracked receipt carries an installer hash: `docs/archive/2026-09/RELEASE_FOLLOWTHROUGH_2026-09-06.md` names the build by commit only. Record 0ff9dfc6 carries a hash for that build in its own header (added by commit 5fac13d17); a register header is not a receipt, and this lane found no document it was copied from.
+
+`installer: verified` needs the installer's exact SHA-256 from a receipt, so the header stays.
+
+What would change it: a twenty-minute idle and a forced-loss recovery on a build whose installer hash is recorded with the run.
+
+This review covers the 0.11.0 and 0.11.2 line builds of September 2026 only. It does not verify the 1.0 candidate.
