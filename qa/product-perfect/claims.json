@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1ce537382755baf7f2090d794ef88b398038b344",
-    "pathSetSha256": "ebbb5f16f57afefe32dcea52322c6ad5f8f3d5676f5bae027b89a34678c36e55",
+    "sourceCommit": "9108808eae43d31f88755570fc8649cb2f526eb5",
+    "pathSetSha256": "e2f373225e8d54727e834f16b10337889216ba384aea652a06c88db810e20b92",
     "files": [
       {
         "path": "INSTALL.md",
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 541434,
-        "sha256": "12e9f6dad5af6f3d1fade481cf59233f0c6bd8b4c3260af7ca56a81f9465011b"
+        "bytes": 541647,
+        "sha256": "63cb87be7bee02a391bd7d8f2799312d64bbee588528519ca4c363bcd3bffa94"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -430,6 +430,11 @@
         "path": "frontend/app/firstvalue.js",
         "bytes": 15111,
         "sha256": "50fab5d8e5405c0ec792e9b90abb809600cf444f848d57edb7228daff924463f"
+      },
+      {
+        "path": "frontend/app/floorgear.js",
+        "bytes": 12254,
+        "sha256": "81f66ac10b85f34bd5f3560e8b02a5051b6d3226b0d984314828b5b161e584fd"
       },
       {
         "path": "frontend/app/floorstats.js",
@@ -1498,8 +1503,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 992137,
-        "sha256": "2b1df53f28ce349ba48ad08ee44c6ddadb1c4c4a5b34c64f7d44c48f927cee23"
+        "bytes": 992582,
+        "sha256": "0287eb3b96f940d82bfad7da6bb5f0fb9c0191c09f0f4b6a9a888223e1bb1477"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1630,6 +1635,11 @@
         "path": "frontend/css/deskscreen.css",
         "bytes": 7195,
         "sha256": "ce3ecd552e5c8375d11203de5658a2b2ed672c48f05a096bb58e39033a7b3686"
+      },
+      {
+        "path": "frontend/css/floorgear.css",
+        "bytes": 2306,
+        "sha256": "593d9df76823c32321e55ae49864e0fc5bac9ed885c8f123f17a26cea4888f2b"
       },
       {
         "path": "frontend/css/glass-comms.css",
@@ -1873,8 +1883,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 103551,
-        "sha256": "9d21f8275785d67b7a9a73e61a89c8dd96e85ea0a322298fa2ea57206370fe31"
+        "bytes": 103808,
+        "sha256": "8780b9d378aed239006b43053e467445c81153fba100242bdcf8284f8e933b6c"
       },
       {
         "path": "frontend/js/arcade.js",
