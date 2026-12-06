@@ -382,6 +382,98 @@ body.glass-demo #chat-panel .queued-pill.sent .queued-tag { color: var(--ok); }
 body.glass-demo #chat-panel .queued-pill.sent .queued-text { color: var(--ph-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.glass-demo #chat-panel .queued-pill .queued-when { flex: 0 0 auto; color: var(--ph-dim); font-size: 14px; }
 body.glass-demo #chat-panel .queued-pill .queued-files { font-size: 14px; padding-right: 4px; }
+/* ---- END-OF-RUN RECAP — matte container, aligned rows, quiet verification fold (zero dashed borders) ---- */
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap {
+  margin: 6px 0 4px; padding: 9px 12px;
+  border: 1px solid rgba(var(--gold-rgb), .26); border-left: 2px solid var(--gold); border-radius: 4px;
+  background: rgba(var(--gold-rgb), .035);
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap > .body {
+  display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none;
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-head {
+  padding-bottom: 5px; margin-bottom: 2px; border-bottom: 1px solid rgba(var(--gold-rgb), .18);
+  font-size: var(--sn-type-meta, 14px); letter-spacing: .8px; text-transform: uppercase;
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-line:not(.recap-head):not(.recap-foot) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: var(--sn-type-compact, 15px);
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-line .deliverable-folder { margin-left: auto; }
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-shots {
+  margin-top: 4px; padding-top: 5px; border-top: 1px solid rgba(var(--ph-rgb), .16);
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-shots-sum {
+  cursor: pointer; font-size: var(--sn-type-meta, 14px); color: var(--ph-dim); letter-spacing: .4px; user-select: none;
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-shots-sum:is(:hover, :focus-visible) { color: var(--ph-bright); outline: none; }
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-foot {
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(var(--ph-rgb), .14);
+  font-size: var(--sn-type-meta, 14px); color: var(--ph-dim); opacity: .72;
+}
+/* ---- LIVE LEARNING RECEIPTS: "NOVA LEARNED ... [UNDO]" and "USED YOUR FEEDBACK". COMMS vocabulary: a 4px card with
+   1px lines and a 2px rail (gold = just learned, phosphor = used again), a 14px label over 16px words, one key shape. ---- */
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-learned,
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-applied {
+  margin: 6px 0 4px; padding: 0; border: 0; background: none; box-shadow: none;
+}
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg:is(.lr-learned, .lr-applied) > .who { display: none; }
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg:is(.lr-learned, .lr-applied) > .body {
+  padding: 0; border: 0; background: none;
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-box-learned {
+  display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 9px 12px; border-radius: 4px;
+  border: 1px solid rgba(var(--gold-rgb), .3); border-left: 2px solid var(--gold);
+  background: rgba(var(--gold-rgb), .045);
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-row {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 16px; line-height: 1.35; color: var(--ph-bright);
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-row.is-undone { opacity: .62; color: var(--ph-dim); }
+body #chat-panel :is(#chat-log, #gc-log) .lr-badge { align-self: flex-start; flex: 0 0 auto; width: 14px; text-align: center; color: var(--gold); font-size: 14px; line-height: 1.2; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-copy { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-who { display: block; margin: 0 0 2px; font-size: 14px; line-height: 1.2; letter-spacing: 1.6px; font-weight: normal; color: var(--gold); }
+body #chat-panel :is(#chat-log, #gc-log) .lr-undo {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-height: 32px; padding: 0 12px; border-radius: 4px; cursor: pointer;
+  font: inherit; font-size: 14px; line-height: 1; letter-spacing: 1.2px; color: var(--ph-dim);
+  background: none; border: 1px solid rgba(var(--ph-rgb), .28);
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-undo:is(:hover, :focus-visible) {
+  color: var(--bad); border-color: var(--bad); outline: none;
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-box-applied {
+  padding: 0; border-radius: 4px;
+  border: 1px solid rgba(var(--ph-rgb), .22); border-left: 2px solid var(--ph-dim);
+  background: rgba(var(--ph-rgb), .03);
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-head {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 12px; cursor: pointer; list-style: none;
+  font-size: 15px; line-height: 1.2; color: var(--ph);
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-head::-webkit-details-marker { display: none; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-head:focus-visible { outline: 1px solid var(--ph); outline-offset: -1px; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-mark { flex: 0 0 auto; width: 14px; text-align: center; font-size: 14px; color: var(--ph); }
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-label {
+  flex: 0 0 auto; font-size: 14px; letter-spacing: 1.6px; color: var(--ph); font-weight: normal; white-space: nowrap;
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-preview {
+  flex: 1 1 0; min-width: 0; color: var(--ph-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-more { flex: 0 0 auto; color: var(--ph-dim); font-size: 14px; white-space: nowrap; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-caret { flex: 0 0 auto; width: 12px; text-align: center; font-size: 18px; line-height: 1; color: var(--ph-dim); }
+body #chat-panel :is(#chat-log, #gc-log) .lr-box-applied[open] .lr-applied-caret { transform: rotate(90deg); }
+body #chat-panel :is(#chat-log, #gc-log) .lr-box-applied[open] .lr-applied-preview { visibility: hidden; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-list {
+  margin: 0; padding: 8px 10px 9px 12px; border-top: 1px solid rgba(var(--ph-rgb), .16);
+  display: flex; flex-direction: column; gap: 6px;
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 16px; line-height: 1.35; color: var(--ph-bright);
+}
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-row .lr-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+body #chat-panel :is(#chat-log, #gc-log) .lr-applied-row.is-undone { opacity: .6; color: var(--ph-dim); }
 @media (prefers-reduced-motion: reduce) {
   body #chat-panel :is(#chat-log, #gc-log) > .cmsg.system .sys-door { transition: none; }
   body.glass-demo #chat-panel .queued-pill .queued-now { transition: none; }

@@ -289,3 +289,138 @@
 /* quest plan Phase 5: the "why not?" strip a ledger quest's ✕ opens */
 .quests-win .q-why-not { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid rgba(var(--ph-rgb),.16); border-radius: 8px; }
 .quests-win .q-why-not .consent-btns { flex-wrap: wrap; margin-top: 6px; }
+
+/* Single-goal Active Quest strip, harness step checklist, 1-tap complete, & Blank COMMS Active Quest card (app/questdirectorui.js) */
+.gx-quests .qd-next-card {
+  margin: 0 0 14px; padding: 14px 16px;
+  border: 1px solid rgba(var(--ph-rgb), .24); border-radius: 10px;
+  background: rgba(var(--ph-rgb), .035);
+}
+.gx-quests .qd-eyebrow {
+  font-size: 14px; letter-spacing: 1.6px; color: var(--gold); margin-bottom: 4px;
+}
+.gx-quests .qd-next-title {
+  margin: 0 0 4px; font-size: 19px; line-height: 1.25; color: var(--ph-bright);
+}
+.gx-quests .qd-next-goal { margin: 0 0 6px; font-size: 14px; color: var(--ph-dim); }
+.gx-quests .qd-next-why { margin: 0 0 10px; font-size: 15px; line-height: 1.35; color: var(--ph-dim); }
+.gx-quests .qd-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.gx-quests .qd-goal-strip {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid rgba(var(--gold-rgb), .38); background: rgba(var(--gold-rgb), .05);
+}
+.gx-quests .qd-goal-strip-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.gx-quests .qd-goal-strip-title { font-size: 17px; line-height: 1.2; color: var(--ph-bright); font-weight: normal; overflow-wrap: anywhere; }
+.gx-quests .qd-goal-strip-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.quests-win .gx-quests .q-briefing .q-card { min-height: 0; padding: 14px 16px; }
+.quests-win .gx-quests .q-briefing .q-card-meta { margin-bottom: 8px; }
+.quests-win .gx-quests .q-briefing .q-hd .nm { font-size: 20px; line-height: 1.2; margin: 0 0 6px; }
+.gx-quests .qd-steps,
+.cmsg-empty .qd-steps {
+  margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid rgba(var(--ph-rgb), .16); border-radius: 0; background: none;
+}
+.gx-quests .qd-steps-head,
+.cmsg-empty .qd-steps-head {
+  font-size: 14px; letter-spacing: 1.4px; color: var(--ph-dim); margin-bottom: 6px;
+}
+.gx-quests .qd-step-list,
+.cmsg-empty .qd-step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.gx-quests .qd-step-item,
+.cmsg-empty .qd-step-item {
+  display: flex; align-items: baseline; gap: 8px; font-size: 16px; line-height: 1.3; color: var(--ph-bright);
+}
+.gx-quests .qd-step-item.is-done,
+.cmsg-empty .qd-step-item.is-done { color: var(--ph-dim); text-decoration: line-through; }
+.gx-quests .qd-step-mark,
+.cmsg-empty .qd-step-mark { flex: 0 0 auto; width: 12px; text-align: center; color: var(--gold); font-size: 14px; }
+.gx-quests .qd-step-item.is-done .qd-step-mark,
+.cmsg-empty .qd-step-item.is-done .qd-step-mark { color: var(--ok, var(--ph)); }
+.gx-quests .qd-step-more,
+.cmsg-empty .qd-step-more { font-size: 14px; color: var(--ph-dim); padding-left: 20px; }
+
+.quests-win .gx-quests .q-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-top: 10px; }
+.quests-win .gx-quests .q-actions .q-go {
+  flex: 1 1 150px; min-height: 38px; padding: 8px 14px; font-size: 16px;
+  background: rgba(var(--ph-rgb), .18); border-color: var(--ph); color: var(--ph-bright);
+}
+.quests-win .gx-quests .q-actions .q-go:hover { background: rgba(var(--ph-rgb), .26); }
+.quests-win .gx-quests .q-actions .q-quick-complete {
+  flex: 0 1 auto; min-height: 38px; padding: 8px 14px; font-size: 15px; border-radius: 8px;
+  border-color: rgba(var(--gold-rgb), .65); background: rgba(var(--gold-rgb), .12); color: var(--gold);
+}
+.quests-win .gx-quests .q-actions .q-quick-complete:hover {
+  border-color: var(--gold); background: rgba(var(--gold-rgb), .22);
+}
+.quests-win .q-did-it-fold { margin-top: 10px; }
+.quests-win .q-did-it-fold > summary { cursor: pointer; font-size: 15px; color: var(--ph-dim); }
+.quests-win .q-did-it-fold .q-did-it { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(var(--ph-rgb), .14); }
+
+/* Blank new COMMS session: the ACTIVE QUEST card. It is the lead sibling of the starter cards under it: the same
+   width and the same 10px glass slot, with a gold rim. One type scale (14 label, 18 title, 15-16 body, 16 keys),
+   one key height, no box inside the card, nothing under 14px. The starter cards and the hint keep their own size. */
+.cmsg-empty:has(.qd-comms-next) { padding-top: 2px; }
+.cmsg-empty:has(.qd-comms-next) .cmsg-empty-line { display: none; }
+/* the quest leads, so the starters under it need a label, not a paragraph (the hint returns when no quest is open) */
+.cmsg-empty:has(.qd-comms-next) .cmsg-empty-hint { display: none; }
+.cmsg-empty:has(.qd-comms-next) .cmsg-empty-chips::before {
+  content: 'OR START SOMETHING ELSE'; display: block; margin: 0 0 2px;
+  font-size: 14px; line-height: 1.2; letter-spacing: 1.6px; color: var(--ph-dim);
+}
+#chat-panel .cmsg-empty .qd-comms-next {
+  /* one zero-minimum column: the card's cut-with-an-ellipsis lines can never widen the empty state past the panel */
+  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0;
+  position: relative; width: 100%; box-sizing: border-box; margin: 0 0 14px; padding: 12px 14px 12px 17px;
+  border: 0; border-radius: 10px; overflow: hidden; text-align: left;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, rgba(var(--gold-rgb), .11), rgba(var(--gold-rgb), .04) 60%, rgba(0, 0, 0, .16));
+  box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), .46), inset 0 1px 0 rgba(255, 255, 255, .12), 0 2px 5px rgba(0, 0, 0, .5);
+}
+#chat-panel .cmsg-empty .qd-comms-next::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--gold); pointer-events: none;
+}
+#chat-panel .cmsg-empty .qd-comms-next.is-gold { box-shadow: inset 0 0 0 1px var(--gold), inset 0 1px 0 rgba(255, 255, 255, .12), 0 2px 5px rgba(0, 0, 0, .5); }
+#chat-panel .cmsg-empty .qd-comms-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; min-height: 28px; margin: 0 0 4px;
+}
+#chat-panel .cmsg-empty .qd-comms-head .qd-eyebrow { margin: 0; font-size: 14px; line-height: 1.2; letter-spacing: 1.6px; color: var(--gold); }
+#chat-panel .cmsg-empty .qd-comms-title { margin: 0; font-size: 18px; line-height: 1.25; letter-spacing: .3px; color: var(--ph-bright); overflow-wrap: anywhere; }
+#chat-panel .cmsg-empty .qd-comms-goal {
+  margin: 5px 0 0; font-size: 14px; line-height: 1.3; color: var(--ph-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#chat-panel .cmsg-empty .qd-comms-why { margin: 6px 0 0; font-size: 15px; line-height: 1.35; color: var(--ph-dim); }
+#chat-panel .cmsg-empty .qd-comms-next .qd-steps { margin: 10px 0 0; padding: 10px 0 0; border-top-color: rgba(var(--gold-rgb), .2); }
+#chat-panel .cmsg-empty .qd-comms-next .qd-steps-head { display: none; }   /* the card's own label already says whose quest this is */
+/* one row: the next step (cut with an ellipsis, never wrapped) and the count of the rest */
+#chat-panel .cmsg-empty .qd-comms-next .qd-step-list { flex-direction: row; align-items: baseline; gap: 12px; }
+#chat-panel .cmsg-empty .qd-comms-next .qd-step-item { flex: 1 1 0; min-width: 0; font-size: 15px; }
+#chat-panel .cmsg-empty .qd-comms-next .qd-step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-panel .cmsg-empty .qd-comms-next .qd-step-more { flex: 0 0 auto; padding-left: 0; white-space: nowrap; }
+#chat-panel .cmsg-empty .qd-comms-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+/* the keys: three ids deep so the look's own .choice dress never wins over the card's one key shape */
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next :is(.qd-comms-use, .qd-comms-done, .qd-comms-open, .qd-comms-cycle) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
+  min-height: 36px; margin: 0; padding: 0 16px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 16px; line-height: 1; letter-spacing: 1.2px; text-shadow: none; box-shadow: none;
+}
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next .qd-comms-use {
+  color: var(--ph-bright); background: rgba(var(--ph-rgb), .16); border: 1px solid var(--ph);
+}
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next .qd-comms-use:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .28); outline: none; }
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next .qd-comms-done {
+  color: var(--gold); background: rgba(var(--gold-rgb), .08); border: 1px solid rgba(var(--gold-rgb), .55);
+}
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next .qd-comms-done:is(:hover, :focus-visible) { background: rgba(var(--gold-rgb), .2); border-color: var(--gold); outline: none; }
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next :is(.qd-comms-open, .qd-comms-cycle) {
+  padding: 0 10px; font-size: 14px; letter-spacing: 1px; color: var(--ph-dim); background: none; border: 1px solid transparent;
+}
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next .qd-comms-open { margin-left: auto; }
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next .qd-comms-cycle { min-height: 28px; border-color: rgba(var(--ph-rgb), .22); border-radius: 6px; }
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next :is(.qd-comms-open, .qd-comms-cycle):is(:hover, :focus-visible) {
+  color: var(--ph-bright); border-color: rgba(var(--ph-rgb), .5); outline: none;
+}
+body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disabled { opacity: .55; cursor: default; }

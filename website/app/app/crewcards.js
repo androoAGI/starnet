@@ -137,6 +137,7 @@
       row.classList.toggle('asking', st.asking);
       const sx = st.asking ? 'needs your OK' : st.tool ? toolLabel(st.tool) : '';
       if (step && step.textContent !== sx) step.textContent = sx;
+      if (typeof CrewProgress !== 'undefined' && CrewProgress.paintRow) CrewProgress.paintRow(row);
     });
   }
 

@@ -280,7 +280,7 @@ const Chat = (() => {
   function pinLoadedHistoryAfterLayout(seq) {
     const pin = () => {
       if (!log || historyPinPending !== seq) return;
-      log.scrollTop = log.scrollHeight;
+      if (typeof log.querySelector === 'function' && log.querySelector('.cmsg-empty')) log.scrollTop = 0; else log.scrollTop = log.scrollHeight;
       historyPinPending = 0;
       const live = Array.from(log.querySelectorAll('[data-live-ask]'));
       if (live.length) { heldCard = null; heldQueue.length = 0; stick = true; for (const c of live) revealCard(c); if (heldCard) return; }
@@ -2961,6 +2961,7 @@ const Chat = (() => {
     if (!log || !activeWs || activeWs.history.length || activeWs.historyRef || isBusy() || interview || (input && input.value.trim())) return;   // (a packed history is rows the page has not read back, not an empty one)
     const d = log.querySelector('.cmsg-empty');
     if (!d) { maybeEmptyState(); return; }
+    if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.mountBlankSessionCard) QuestDirectorUI.mountBlankSessionCard(d, { prefill, send, isBusy, clearEmptyState });
     const ctxNow = starterContext();
     const key = JSON.stringify([ctxNow, starterOptions()]);
     if (d.starterKey === key && !(d.retryAt && Date.now() >= d.retryAt) && Date.now() < d.expiresAt) return;
@@ -3076,12 +3077,12 @@ const Chat = (() => {
     line.textContent = 'What would you like to work on?';
     d.appendChild(line);
     const hint = document.createElement('div'); hint.className = 'cmsg-empty-hint';
-    d.appendChild(hint);
-    log.appendChild(d);
+    d.appendChild(hint); log.appendChild(d);
     const ctx = starterContext(), options = starterOptions(), result = StarterStore.peek(ctx, options);
     d.starterKey = JSON.stringify([ctx, options]); d.expiresAt = Date.now() + StarterStore.TTL;
     if (result.status === 'empty' || result.status === 'loading') requestStarterIdeas(d, hint, ctx, options);
     else renderStarterIdeas(d, hint, result, ctx);
+    if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.mountBlankSessionCard) QuestDirectorUI.mountBlankSessionCard(d, { prefill, send, isBusy, clearEmptyState });
   }
 
   /* THE ONE STEP A HAND-SUMMONED AGENT LEAVES TO THE COMMANDER (2026-08-03).
@@ -3679,6 +3680,7 @@ const Chat = (() => {
     }
     const pairs = argPairs(raw);
     for (const k of ARG_KEYS) { const v = pairs.get(k); if (v) return brief(v); }
+    if (pairs.has('action')) return brief(pairs.get('action') + (pairs.get('key') ? ' ' + pairs.get('key') : ''));
     if (pairs.size === 1) { const v = pairs.values().next().value; if (v) return brief(v); }
     return brief(raw);                                   // unrecognised shape → exactly the old behaviour
   }
@@ -4240,8 +4242,8 @@ const Chat = (() => {
     // Copy the authoritative absolute path, not the model-facing relative workspace path.
     d.appendChild(copyPathButton(agentId, path));
     // Reveal the exact artifact so a custom output path selects the right file instead of opening the
-    // default AppData workspace root.
-    if (a.kind !== 'message') d.appendChild(folderButton(agentId, path));
+    // default AppData workspace root (desktop only; in a browser folderButton also copies the path).
+    if (a.kind !== 'message' && tauriCore()) d.appendChild(folderButton(agentId, path));
     return d;
   }
   const RECAP_MAX_ROWS = 12;   // a monster run lists the first dozen + a "+N more" note (the RUNS panel has the rest)
@@ -4249,15 +4251,19 @@ const Chat = (() => {
     const r = row('agent'); r.d.classList.add('tool'); r.d.classList.add('recap');
     const oc = typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(entry) : null;
     const done = oc ? oc.ok : entry.reason === 'done';   // the recorded outcome (typed-outcomes): a cut-short run is not a clean recap
+    const isShot = a => !!(a && a.kind === 'image' && /(?:^|[\\/])(?:shots?[\\/])?shot-[0-9a-f]{6,}\.png$/i.test(String(a.path || '')));
+    const realArts = arts.filter(a => !isShot(a)), shotArts = realArts.length ? arts.filter(isShot) : [], primary = realArts.length ? realArts : arts;
     const head = document.createElement('div'); head.className = 'recap-line recap-head';
     // a 'done' row that did not SUCCEED is worded by its outcome ("◈ ended: the reply was cut short"), never "◈ ended: done"
-    head.textContent = (done ? '◈ delivered' : '◈ ended: ' + (oc && entry.reason === 'done' ? RunOutcome.line(oc) : entry.reason)) + (entry.title ? ' — ' + brief(entry.title) : '');
+    const fileNote = done && realArts.length ? (' · ' + realArts.length + (realArts.length === 1 ? ' file' : ' files')) : (entry.title ? ' — ' + brief(entry.title) : '');
+    head.textContent = (done ? '◈ delivered' : '◈ ended: ' + (oc && entry.reason === 'done' ? RunOutcome.line(oc) : entry.reason)) + fileNote;
     r.body.appendChild(head);
-    for (const a of arts.slice(0, RECAP_MAX_ROWS)) r.body.appendChild(recapArtifactLine(a, agentId, runId));
-    if (arts.length > RECAP_MAX_ROWS) {
-      const more = document.createElement('div'); more.className = 'recap-line';
-      more.textContent = '… +' + (arts.length - RECAP_MAX_ROWS) + ' more';
-      r.body.appendChild(more);
+    for (const a of primary.slice(0, RECAP_MAX_ROWS)) r.body.appendChild(recapArtifactLine(a, agentId, runId));
+    if (primary.length > RECAP_MAX_ROWS) { const more = document.createElement('div'); more.className = 'recap-line'; more.textContent = '… +' + (primary.length - RECAP_MAX_ROWS) + ' more'; r.body.appendChild(more); }
+    if (shotArts.length) {
+      const det = document.createElement('details'); det.className = 'recap-shots';
+      const sum = document.createElement('summary'); sum.className = 'recap-shots-sum'; sum.textContent = shotArts.length + (shotArts.length === 1 ? ' verification capture' : ' verification captures');
+      det.appendChild(sum); for (const a of shotArts.slice(0, RECAP_MAX_ROWS)) det.appendChild(recapArtifactLine(a, agentId, runId)); r.body.appendChild(det);
     }
     const foot = document.createElement('div'); foot.className = 'recap-line recap-foot';
     // SAY IT ONCE (10-19): the RUN COMPLETE footer right above already tells this run's honest time and its model (its
@@ -6541,6 +6547,7 @@ const Chat = (() => {
       // the saves not yet shown for the run render (unshownReceipts) — a later save is never swallowed.
       setTimeout(() => { receiptFetching.delete(runId); routeProposalBatch(runId, agentId, false); }, 350);
     });
+    if (typeof LearningReceipts !== 'undefined' && LearningReceipts.wireRecall) LearningReceipts.wireRecall({ getActiveWs: () => activeWs, makeRow: () => row('agent'), autoscroll, agentName: id => (typeof App !== 'undefined' && App.agentName && App.agentName(id)) || name, notify: (m, t) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(m, t); } });
   }
 
   // fetch the run's batch and route it: SAVED items (saved:true) render passive receipts; PENDING items (the
@@ -6592,21 +6599,21 @@ const Chat = (() => {
   // and carry no input to compete with, so unlike the confirm deck they don't gate behind turninBlocked().
   function renderReceipts(batch) {
     if (!batch || !batch.proposals || !batch.proposals.length) return;
+    const routine = (typeof LearningReceipts !== 'undefined' && LearningReceipts.consumeLearned) ? LearningReceipts.consumeLearned(batch, { makeRow: () => row('agent'), autoscroll, agentName: (typeof App !== 'undefined' && App.agentName && App.agentName(batch.agentId)) || name, notify: (m, t) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(m, t); } }) : batch.proposals;
+    if (!routine.length) return;
     const head = row('agent'); head.d.classList.add('tool'); head.d.classList.add('turnin'); head.d.classList.add('receipts');
     // ONE header owns the "remembered" claim; each line below is just the memory itself (repeating
     // "◈ remembered:" per line + a bordered box per line is what made the post-run feed read as stacked popups).
     // (2026-10-02, Andrew: "remembered should just show up collapsed") — a toggle header; the list opens on click.
-    const cap = document.createElement('button'); cap.type = 'button'; cap.className = 'receipt-head';
-    cap.setAttribute('aria-expanded', 'false');
+    const cap = document.createElement('button'); cap.type = 'button'; cap.className = 'receipt-head'; cap.setAttribute('aria-expanded', 'false');
     // the count is what is STILL remembered: a forgotten line leaves it (QA 2026-10-02 — "remembered · 3" stood after a forget)
     let forgotten = 0;
-    const capText = () => { const kept = batch.proposals.length - forgotten; cap.textContent = 'remembered · ' + kept + (forgotten ? ' (' + forgotten + ' forgotten)' : ''); };
+    const capText = () => { const kept = routine.length - forgotten; cap.textContent = 'remembered · ' + kept + (forgotten ? ' (' + forgotten + ' forgotten)' : ''); };
     capText();
     const list = document.createElement('div'); list.className = 'receipt-items'; list.hidden = true;
     cap.onclick = () => { const open = list.hidden; list.hidden = !open; cap.setAttribute('aria-expanded', String(open)); head.d.classList.toggle('open', open); };
-    head.body.appendChild(cap);
-    head.body.appendChild(list);
-    for (const prop of batch.proposals) {
+    head.body.appendChild(cap); head.body.appendChild(list);
+    for (const prop of routine) {
       const item = document.createElement('div'); item.className = 'receipt-item';
       const kind = document.createElement('span'); kind.className = 'turnin-kind'; kind.textContent = KIND_TAG[prop.kind] || 'NOTE';
       const text = document.createElement('span'); text.className = 'receipt-text'; text.textContent = prop.content;
@@ -8080,25 +8087,17 @@ const Chat = (() => {
       try {
         if (!p || !p.bgId || !log) return;
         const code = (typeof p.exitCode === 'number') ? p.exitCode : null;
-        const killed = !!p.killed;
+        if (p.killed || code === 0) return;   // normal cleanup / intentional stop — stay quiet
         const nm = (typeof App !== 'undefined' && App.agentName) ? (App.agentName(p.agentId || 'agent') || '') : '';
-        // terse, honest: WHO (if known) · WHAT · the proven exit code / killed state
-        const verb = killed ? 'was stopped' : (code === 0 ? 'exited cleanly' : 'exited');
-        const codeStr = killed ? '' : (code == null ? '' : ' (code ' + code + ')');
-        const who = nm ? nm + '’s ' : '';
-        const line = who + 'background process ' + String(p.bgId) + ' ' + verb + codeStr;
+        // terse, honest: WHO (if known) · WHAT · the proven exit code (no raw bg UUID noise)
+        const line = (nm ? nm + '’s ' : '') + 'background process exited' + (code == null ? '' : ' (code ' + code + ')');
         // render as a station system line (broadcast register) — dim, centered, hairline; NOT a card.
-        const d = document.createElement('div');
-        d.className = 'cmsg broadcast' + (killed || code === 0 ? '' : ' broadcast-warn');
-        d.setAttribute('role', 'status');
+        const d = document.createElement('div'); d.className = 'cmsg broadcast broadcast-warn'; d.setAttribute('role', 'status');
         const span = document.createElement('span'); span.className = 'bc-line';
         const pre = document.createElement('span'); pre.className = 'bc-glyph'; pre.textContent = '▸ ';
-        span.appendChild(pre);
-        span.appendChild(document.createTextNode(line));
-        d.appendChild(span);
+        span.appendChild(pre); span.appendChild(document.createTextNode(line)); d.appendChild(span);
         if (typeof clearEmptyState === 'function') clearEmptyState();
-        log.appendChild(d);
-        autoscroll();
+        log.appendChild(d); autoscroll();
       } catch (_) {}
     });
   }
@@ -12329,6 +12328,7 @@ const Chat = (() => {
         if (thisRunId) {
           const honestMs = (typeof Channels !== 'undefined' && Channels.elapsedOf) ? Channels.elapsedOf(ws.id, Date.now()) : 0;
           renderRunRecap(ws, thisRunId, honestMs > 0 ? honestMs : (Date.now() - wiPlacedTs));
+          if (typeof QuestPayoff !== 'undefined' && QuestPayoff.scheduleAfterRun && chipOc === 'succeeded' && !cutShort && !taskQuestion && !postconditionUnmet) QuestPayoff.scheduleAfterRun({ runId: thisRunId, ok: true, toolsOk: runToolsOk, delivered: runDeliv, title: ws.title, text: replyText, questId: ws.questId || (opts && opts.questId) || '', agentId: ws.agentId || 'agent' });
         }
       }
     } catch (e) {

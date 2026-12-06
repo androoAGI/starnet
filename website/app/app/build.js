@@ -1319,10 +1319,10 @@ const Build = (() => {
         grid.appendChild(b);
       });
       pal.appendChild(grid);
-      const note = document.createElement('div');
-      note.className = 'refit-linenote';
+      const note = document.createElement('div'); note.className = 'refit-linenote';
       note.textContent = 'A type is just the deck it starts with — SURFACE (3) re-lays any room later.';
       pal.appendChild(note);
+      if (typeof RoomPresets !== 'undefined' && RoomPresets.mountInPalette) RoomPresets.mountInPalette(pal, { station, sfx, flashTip, fitCamera });
     } else if (tool === 'hall') {
       paletteLabel = 'WIDTH';
       [1, 2, 3].forEach(w => {

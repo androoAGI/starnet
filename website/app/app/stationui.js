@@ -11430,7 +11430,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (typeof Chat !== 'undefined') {
       const cw = questCompletesWhen(q);
       const ask = 'Help me with this quest: ' + String(q.title || '').trim()
-        + (q.desc ? ' — ' + String(q.desc).trim() : '')
+        + (q.desc ? ' — ' + String(q.desc).trim() : '') + (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.formatStepsBlock ? QuestDirectorUI.formatStepsBlock(q) : '')
         + (cw ? '\n\nIt counts as done when: ' + cw : '');
       // quest plan Phase 4: a ledger quest handed to its agent always starts (a re-hand after a stalled run is the retry),
       // and the run carries the quest id so the sidecar binds it — the run's end settles the quest, not a guess here.
@@ -12144,7 +12144,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const current = rest.filter(q => q.kind !== 'milestone');
     const isPaused = q => QLS && QLS.paused && QLS.paused(q);
     const focus = typeof GoalStore !== 'undefined' && GoalStore.activeGoal ? GoalStore.activeGoal() : null;
-    const isOtherGoal = q => q.kind === 'ledger' && q.goalId && (!focus || q.goalId !== focus.id);
+    const isOtherGoal = q => q.kind === 'ledger' && q.goalId && focus && q.goalId !== focus.id;
     const deferred = current.filter(q => q.status !== 'done' && isPaused(q));
     const otherGoals = current.filter(q => q.status !== 'done' && !isPaused(q) && isOtherGoal(q));
     const open = current.filter(q => q.status !== 'done' && !isPaused(q) && !isOtherGoal(q)), done = current.filter(q => q.status === 'done');
@@ -12208,7 +12208,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : q.attest ? 'Your agent reported back: confirm it or say not yet'
         : 'Start a run on this quest; when it ends, its report waits for your confirmation';
       const goBtn = goDest ? '<button class="q-go" data-dest="' + esc(goDest) + '" data-qid="' + esc(q.id) + '" title="' + handTip + '"' + (handBusy ? ' disabled' : '') + '>'
-        + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ HELP ME PREPARE' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
+        + esc(handTo ? '▶ HAND TO ' + questAgentName(q).toUpperCase() : q.executionMode === 'commander' || q.executionMode === 'together' ? '▶ PLAY' : (GO_LABEL[goDest] || 'GO')) + '</button>' : '';
       // §C — EVERY open row answers "what do I do next": the honest completion condition in words.
       const cw = q.status !== 'done' ? questCompletesWhen(q) : '';
       const cwHtml = cw ? '<div class="sub q-cw"><span class="q-field-label">OBJECTIVE</span><span class="q-objective-mark" aria-hidden="true">◇</span> ' + esc(cw) + '</div>' : '';
@@ -12235,7 +12235,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const kindTag = QUEST_KIND_TAG[q.kind] || '';
       const kindHtml = kindTag ? '<span class="q-kind q-kind-' + esc(q.kind) + '">' + esc(kindTag) + '</span>' : '';
       const rewardHtml = q.reward ? '<div class="sub q-reward"><span class="q-field-label">REWARD</span>&#9670; ' + esc(q.reward) + '</div>' : '';
-      const actionRow = (goBtn || queueBtn) ? '<div class="q-actions">' + goBtn + queueBtn + '</div>' : '';
+      const quickDoneBtn = (q.kind === 'ledger' && q.status !== 'done' && !pend && !isPaused(q) && q.contract && q.contract.type === 'attest') ? '<button type="button" class="consent-btn q-quick-complete" data-qid="' + esc(q.id) + '">&#10003; COMPLETE</button>' : '';
+      const actionRow = (goBtn || quickDoneBtn || queueBtn) ? '<div class="q-actions">' + goBtn + quickDoneBtn + queueBtn + '</div>' : '';
       const lifeActions = q.kind === 'ledger' && q.status !== 'done' ? '<div class="q-life-quest" data-qid="' + esc(q.id) + '">'
         + '<div class="sub q-owner">' + esc(q.executionMode === 'commander' ? 'YOUR ACTION' : q.executionMode === 'together' ? 'YOU + STARNET' : 'STARNET CAN HELP') + '</div>'
         + (q.whyNow ? '<div class="sub">Why now: ' + esc(q.whyNow) + '</div>' : '')
@@ -12245,7 +12246,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + (isPaused(q) ? '<div class="sub">' + esc(q.disposition.type === 'later' ? 'Saved for tomorrow' : q.disposition.type === 'too_big' ? 'Needs a smaller step' : 'Blocked') + (q.disposition.reason ? ': ' + esc(q.disposition.reason) : '') + '</div><button class="consent-btn q-quest-disposition" data-action="resume">RESUME</button>'
           : '<details><summary>CHANGE THIS RECOMMENDATION</summary><label>What needs to change?<input id="q-reason-' + esc(q.id) + '" class="q-disposition-reason" value="' + esc(questDrafts.get(q.id)?.reason || '') + '" maxlength="240" placeholder="For example: waiting for a reply, or only 15 minutes available"></label>'
             + '<div class="consent-btns"><button class="consent-btn q-quest-disposition" data-action="later">TOMORROW</button><button class="consent-btn q-quest-disposition" data-action="blocked">BLOCKED</button><button class="consent-btn q-quest-disposition" data-action="too_big">TOO BIG</button></div></details>')
-        + (q.contract && q.contract.type === 'attest' ? '<div class="q-did-it"><label>Did it? Say what happened &mdash; a line is enough.<textarea id="q-evidence-' + esc(q.id) + '" class="q-quest-evidence" rows="2" data-dirty="' + (questDrafts.get(q.id)?.dirty ? '1' : '0') + '" maxlength="2000" placeholder="e.g. the listing went live at 3pm, 2 views so far">' + esc(questDrafts.get(q.id)?.evidence || '') + '</textarea></label><button class="consent-btn q-quest-report">I DID IT &#10003;</button></div>' : '')
+        + (q.contract && q.contract.type === 'attest' ? '<details class="q-did-it-fold"><summary>Add completion note (optional)</summary><div class="q-did-it"><label>Did it? Say what happened &mdash; a line is enough.<textarea id="q-evidence-' + esc(q.id) + '" class="q-quest-evidence" rows="2" data-dirty="' + (questDrafts.get(q.id)?.dirty ? '1' : '0') + '" maxlength="2000" placeholder="e.g. the listing went live at 3pm, 2 views so far">' + esc(questDrafts.get(q.id)?.evidence || '') + '</textarea></label><button class="consent-btn q-quest-report">I DID IT &#10003;</button></div></details>' : '')
         + '</div>' : '';
       return '<div class="gx-tro q-card ' + (q.status === 'done' ? 'on' : 'off') + (glow ? ' q-celebrate' : '') + '" style="--ci:' + (i || 0) + '">'
         + '<div class="q-card-meta">' + kindHtml + '<span class="q-card-state">' + (q.status === 'done' ? '✓ COMPLETED' : isPaused(q) ? 'SAVED / BLOCKED' : 'AVAILABLE QUEST') + '</span>'
@@ -12253,13 +12254,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + '</div>'
         // quest plan Phase 5: a ledger quest's ✕ asks WHY (one tap = the answer); the reason reaches every later refresh
         + (dis && q.kind === 'ledger' ? '<div class="q-why-not" data-qid="' + esc(q.id) + '" data-reveal="quest-why:' + esc(q.id) + '" hidden><span class="sub">Why not? The station learns from your answer.</span><div class="consent-btns">'
-          + '<button class="consent-btn deny q-why" data-reason="wrong_direction">WRONG DIRECTION</button>'
-          + '<button class="consent-btn q-why" data-reason="too_big">TOO BIG</button>'
-          + '<button class="consent-btn q-why" data-reason="already_done">ALREADY DONE</button>'
-          + '<button class="consent-btn q-why" data-reason="not_now">NOT NOW</button></div></div>' : '')
+          + '<button class="consent-btn deny q-why" data-reason="wrong_direction">WRONG DIRECTION</button><button class="consent-btn q-why" data-reason="too_big">TOO BIG</button>'
+          + '<button class="consent-btn q-why" data-reason="already_done">ALREADY DONE</button><button class="consent-btn q-why" data-reason="not_now">NOT NOW</button></div></div>' : '')
         + '<div class="q-hd"><span class="gl" aria-hidden="true">' + (q.status === 'done' ? '&#9733;' : '&#9671;') + '</span><h3 class="nm">' + esc(q.title) + '</h3></div>'
         + '<div class="sub">' + esc(q.status === 'done' ? ('▸ ' + q.reward) : q.desc) + '</div>'
-        + cwHtml + (q.status === 'done' ? '' : rewardHtml) + attestHtml + declineHtml + actionRow + lifeActions + '</div>';
+        + attestHtml + actionRow + ((typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.renderSteps) ? QuestDirectorUI.renderSteps(q) : '') + declineHtml + cwHtml + (q.status === 'done' ? '' : rewardHtml) + lifeActions + '</div>';
     };
     // (org pass 10-14, P28: the 'AGENT GROWTH Lv N' meter that sat here was Xp.compute(stationStats) — the SAME number as
     // STATION XP above it, under a second, false name. It is gone; each agent's own growth stays in its dossier's GROWTH.)
@@ -12348,7 +12347,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + '</button>').join('') + '</div>'
       + '<p class="q-view-description"></p>'
       + pane('pass', 'q-journal-pass', () => passHtml())
-      + pane('available', '', () => questBriefingHtml() + proposalsHtml + filtersHtml + journalHtml
+      + pane('available', '', () => ((typeof QuestDirectorUI !== 'undefined' ? QuestDirectorUI.renderRecommendedNext({ open, focus, hasListBelow: open.some(categories[0][2]), brief: typeof GoalStore !== 'undefined' && GoalStore.briefing ? GoalStore.briefing() : null, refresh: typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.status ? QuestRefreshStore.status() : null, running: typeof QuestRefreshStore !== 'undefined' && QuestRefreshStore.isRunning ? QuestRefreshStore.isRunning() : false }) : '') || questBriefingHtml()) + proposalsHtml + filtersHtml + journalHtml
         + (deferred.length ? '<details class="q-deferred"><summary>Saved for later / blocked (' + deferred.length + ')</summary><div class="gx-tros q-grid">' + deferred.map(tro).join('') + '</div></details>' : '')
         + (otherGoals.length ? '<details class="q-other-goals"><summary>Other goals (' + otherGoals.length + ')</summary><div class="gx-tros q-grid">' + otherGoals.map(tro).join('') + '</div></details>' : ''))
       + pane('goals', 'q-journal-planning', () => questTrackHtml(arcs) + lifeGoalsHtml() + (() => {
@@ -12669,7 +12668,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = await QLS.report(row.dataset.qid, row.querySelector('.q-quest-evidence').value);
       if (r && r.ok) {
         questDrafts.delete(row.dataset.qid);
-        sfx('quest'); questJourneySaved(body, submitted, true);
+        if (typeof QuestPayoff !== 'undefined' && QuestPayoff.celebrate) QuestPayoff.celebrate(qs.find(x => x && x.id === row.dataset.qid) || { id: row.dataset.qid }); else sfx('quest');
+        questJourneySaved(body, submitted, true);
       } else { b.disabled = false; journeyFail(r); }
     }));
     body.querySelectorAll('.q-success-save').forEach(b => b.addEventListener('click', async () => {
@@ -12858,11 +12858,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // done. Both route through QuestLedgerStore.confirm (yes → done + the QuestState celebration on the next
     // fold; no → the quest stays open with a declineNote). The store refetches immediately; then we re-render.
     body.querySelectorAll('.q-attest-yes').forEach(b => b.addEventListener('click', async ev => {
-      ev.stopPropagation();
-      if (!QLS || !QLS.confirm) return;
+      ev.stopPropagation(); if (!QLS || !QLS.confirm) return;
       b.disabled = true;
       const r = await QLS.confirm(b.dataset.qid, true);
-      if (r && r.ok) sfx('click'); else { b.disabled = false; notify('could not record that verdict', 'bad'); }
+      if (r && r.ok) { if (typeof QuestPayoff !== 'undefined' && QuestPayoff.celebrate) QuestPayoff.celebrate(qs.find(x => x && x.id === b.dataset.qid) || { id: b.dataset.qid }); else sfx('click'); } else { b.disabled = false; notify('could not record that verdict', 'bad'); }
       rerender('quests', false);   // the QuestState fold in buildQuests fires the completion celebration for the now-done quest
     }));
     body.querySelectorAll('.q-attest-no').forEach(b => b.addEventListener('click', async ev => {
@@ -12945,6 +12944,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       nsSave.addEventListener('click', save);
       if (inp) inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); save(ev); } });
     }
+    if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.wire) QuestDirectorUI.wire(body, { openSession: questOpenSession, selectView: selectQuestView, notify, sfx, quests: qs, clearDraft: id => questDrafts.delete(id), onFail: journeyFail, invalidate: () => invalidate('quests') });
   }
 
   /* ============== lifecycle ============== */
