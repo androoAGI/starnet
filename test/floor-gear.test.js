@@ -88,6 +88,32 @@ eq(EquipmentHelp.access('dish', null).state, 'unknown', 'EquipmentHelp: unknown'
 // ---- reach: the whole station for an agent with no bay, its desk room once it has one
 ok(FloorGear._inReach(st, byType('comms_dish'), 'nobody-here'), 'an agent with no bay reaches every machine');
 
+// ---- the access answer is never reused past a change. Found live 12-06 on an isolated station: WEB was switched off on
+// the TOOLS page and the DISH window still read CAN USE IT, because the answer was kept for as long as the same object
+// and crew were shown. Now it is asked with a key made of everything the question depends on, and asked again on every
+// open, every click on a floor object, when the pointer or keyboard comes back, and every few seconds while open.
+{
+  globalThis.EquipmentHelp = EquipmentHelp;   // the page's global: the window reads each agent's placed machines through it
+  const dishP = byType('comms_dish');
+  const kA = FloorGear._askKey(st, dishP, crew);
+  ok(kA.indexOf(dishP.id + '|') === 0, 'the ask key starts with the object');
+  ok(FloorGear._askKey(st, byType('war_intelcab'), crew) !== kA, 'another object is another question');
+  ok(FloorGear._askKey(st, dishP, crew.slice(0, 1)) !== kA, 'a changed crew is another question');
+  const placedBefore = EquipmentHelp.inspect(st, owner, dishP.t).placed.join('+');
+  ok(kA.includes(owner + ':' + placedBefore + ':'), 'the key carries what each agent\'s question is asked with (its placed machines) and its reach');
+  ok(placedBefore.length > 0, 'premise: the starter station has machines placed');
+  eq(FloorGear._askKey(st, dishP, crew), kA, 'nothing changed: the same question');
+  delete globalThis.EquipmentHelp;
+}
+const gsrc = read('frontend/app/floorgear.js');
+ok(/function open\(id\) \{[\s\S]{0,220}stale = true;/.test(gsrc), 'every click on a floor object asks the station again');
+ok(/function build\(body\) \{[\s\S]{0,700}stale = true;\s*\n\s*paint\(\);/.test(gsrc), 'so does opening the window');
+ok(/addEventListener\('pointerenter', lookAgain\)/.test(gsrc) && /addEventListener\('focusin', lookAgain\)/.test(gsrc), 'and the pointer or the keyboard coming back to it');
+ok(/setInterval\(\(\) => \{\s*\n\s*if \(!body\.isConnected\) \{ clearInterval\(t\); return; \}/.test(gsrc), 'an open window re-checks on a timer that stops when the window closes');
+ok(/else if \(stale\) ask\(st, p, agents, key\);/.test(gsrc), 'a re-ask keeps the last answer on screen (no CHECKING blink)');
+ok(/const gen = \+\+askGen, mine = \(\) => viewsFor === key && gen === askGen;/.test(gsrc), 'a late answer from an older ask is dropped');
+ok(/if \(cur\.html === h && body\.firstElementChild\) return;/.test(gsrc), 'an unchanged reading never repaints (focus stays on a button)');
+
 // ---- wiring
 const world = read('frontend/app/world.js'), app = read('frontend/app/app.js'), html = read('frontend/index.html'), src = read('frontend/app/floorgear.js');
 ok(/function setOnGear\(fn\) \{ onGear = fn; \}/.test(world), 'world.js has the click setter');

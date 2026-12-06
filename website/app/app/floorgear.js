@@ -58,7 +58,14 @@ const FloorGear = (() => {
   const labelOf = p => { const s = (typeof PropSprites !== 'undefined' && PropSprites.spec) ? PropSprites.spec(p.t) : null; return String((s && s.label) || p.label || p.t || 'OBJECT').toUpperCase(); };
 
   /* ---------------- the window ---------------- */
-  let propId = null, cur = null, note = '', views = new Map(), viewsFor = '';
+  /* The access answers are the station's, and they go stale: a toolset is switched off on the TOOLS page, a machine is
+     moved to another room, an agent changes desk. (Found live 12-06: WEB switched off, the DISH still read CAN USE IT.)
+     So an answer is only reused while NOTHING it was asked with has changed (askKey), and it is asked again every time
+     the window is opened, a floor object is clicked, or the pointer or keyboard comes back to it (stale). While the
+     station is asked again the rows keep their last answer, so they never blink through CHECKING. */
+  let propId = null, cur = null, note = '', views = new Map(), viewsFor = '', stale = true, asked = 0, askGen = 0;
+  const placedFor = (st, p, agentId) => (typeof EquipmentHelp !== 'undefined' ? EquipmentHelp.inspect(st, agentId, p.t).placed : []);
+  const askKey = (st, p, agents) => p.id + '|' + agents.map(a => a.id + ':' + placedFor(st, p, a.id).join('+') + ':' + (inReach(st, p, a.id) ? 1 : 0)).join(',');
   const station = () => (typeof App !== 'undefined' && App.station) ? App.station() : null;
   const crew = () => (typeof App !== 'undefined' && App.agents) ? (App.agents() || []) : [];
   function setTitle(body, title) {
@@ -78,7 +85,7 @@ const FloorGear = (() => {
   function paint() {
     if (!cur || !cur.body.isConnected) return;
     const body = cur.body, st = station(), p = st && propId ? st.propById(propId) : null, kind = st ? kindOf(st, p) : null;
-    if (!kind) { setTitle(body, 'STATION GEAR'); body.innerHTML = '<p class="fg-dim">Click a desk, a workflow step or a machine on the floor to see what it does.</p>'; return; }
+    if (!kind) { setTitle(body, 'STATION GEAR'); cur.html = ''; body.innerHTML = '<p class="fg-dim">Click a desk, a workflow step or a machine on the floor to see what it does.</p>'; return; }
     const label = labelOf(p), agents = crew(), nameOf = id => { const a = agents.find(x => x.id === id); return a ? (a.name || a.id) : id; };
     let h = '';
     if (kind === 'desk') {
@@ -98,8 +105,9 @@ const FloorGear = (() => {
       const cap = st.capForProp(p.t), power = String((typeof WorldModel !== 'undefined' && WorldModel.grantLabelForProp && WorldModel.grantLabelForProp(p.t)) || cap).toUpperCase();
       const purpose = (typeof EquipmentHelp !== 'undefined' && EquipmentHelp.PURPOSE[cap]) || '';
       setTitle(body, label);
-      const key = propId + '|' + agents.map(a => a.id).join(',');
+      const key = askKey(st, p, agents);
       if (viewsFor !== key) { viewsFor = key; views = new Map(); ask(st, p, agents, key); }
+      else if (stale) ask(st, p, agents, key);
       const lines = agents.map(a => {
         const v = views.get(a.id);
         const l = v === undefined ? { state: 'wait', word: 'CHECKING', why: '' }
@@ -113,18 +121,25 @@ const FloorGear = (() => {
           : '<p class="fg-dim">No crew yet.</p>')
         + '<div class="fg-foot"><button type="button" class="bb sm" data-a="tools">OPEN TOOLS</button><button type="button" class="bb sm" data-a="build">OPEN IN BUILD MODE</button></div>';
     }
+    // only a CHANGED reading touches the page: a re-ask that comes back the same must not take focus off a button
+    if (cur.html === h && body.firstElementChild) return;
+    cur.html = h;
     body.innerHTML = '<div class="fg">' + h + '</div>';
   }
   // the sidecar's own answer, one agent at a time; a late answer for a prop no longer shown is dropped
   function ask(st, p, agents, key) {
+    stale = false; asked = Date.now();
+    const gen = ++askGen, mine = () => viewsFor === key && gen === askGen;   // a newer ask, or another object, wins
     if (typeof Harness === 'undefined' || !Harness.api || typeof EquipmentHelp === 'undefined') { for (const a of agents) views.set(a.id, null); return; }
     for (const a of agents) {
-      const placed = EquipmentHelp.inspect(st, a.id, p.t).placed;
-      Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(',')))
-        .then(v => { if (viewsFor === key) { views.set(a.id, v || null); paint(); } })
-        .catch(() => { if (viewsFor === key) { views.set(a.id, null); paint(); } });
+      Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placedFor(st, p, a.id).join(',')))
+        .then(v => { if (mine()) { views.set(a.id, v || null); paint(); } })
+        .catch(() => { if (mine()) { views.set(a.id, null); paint(); } });
     }
   }
+  // the Commander is looking at the window again (back from the TOOLS page, say): ask again, at most every 2 s
+  function lookAgain() { if (Date.now() - asked < 2000) return; stale = true; paint(); }
+  const RECHECK_MS = 6000;   // an open window left alone still follows the station (a switch flipped in another window)
   function onClick(e) {
     const st = station(), p = st && propId ? st.propById(propId) : null; if (!p) return;
     const row = e.target.closest('button.fg-row'), door = e.target.closest('[data-a]');
@@ -149,6 +164,14 @@ const FloorGear = (() => {
   function build(body) {
     cur = { body };
     body.addEventListener('click', onClick);
+    body.addEventListener('pointerenter', lookAgain);
+    body.addEventListener('focusin', lookAgain);
+    const t = setInterval(() => {
+      if (!body.isConnected) { clearInterval(t); return; }   // the window was closed: stop asking
+      if (typeof document !== 'undefined' && document.hidden) return;
+      lookAgain();
+    }, RECHECK_MS);
+    stale = true;
     paint();
   }
   // open the window on one floor object (a click on it); a second click on another object re-targets the open window
@@ -156,6 +179,7 @@ const FloorGear = (() => {
     if (!id || typeof StationUI === 'undefined') return false;
     if (id !== propId) note = '';
     propId = id;
+    stale = true;   // every click on a floor object asks the station again
     if (cur && cur.body.isConnected) { paint(); return StationUI.showTerm('gear').open; }
     StationUI.openTerm('gear');
     return true;
@@ -169,6 +193,6 @@ const FloorGear = (() => {
   }
   const isOpen = () => !!(cur && cur.body && cur.body.isConnected);
   return { init, open, isOpen, propOfOpen: () => (isOpen() ? propId : null), text: () => (isOpen() ? cur.body.innerText : null),
-    _kindOf: kindOf, _crewRows: crewRows, _inReach: inReach, _gearLine: gearLine };
+    _kindOf: kindOf, _crewRows: crewRows, _inReach: inReach, _gearLine: gearLine, _askKey: askKey };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = FloorGear;
