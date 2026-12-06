@@ -89,7 +89,16 @@
   const isWorking = (a) => !!a && a.state === 'working' && S.linkState === 'open';
   // a one-line label from text that may carry markdown marks
   const plain = (t) => { const q = questionOf(t); return q ? 'Asks: ' + q.question : plainText(t); };
-  const plainText = (t) => String(t == null ? '' : t).replace(/`{1,3}|\*\*|^\s{0,3}#{1,6}\s+/gm, '').replace(/\s+/g, ' ').trim();
+  /* one line of a turn, for a row or a title: a picture mark reads as its caption, and a turn sent with only pictures (stored as
+     their label, '[image: a.png], [image: b.png]') reads as how many pictures it was */
+  const PIC_LABEL_RE = /^\s*\[(?:image|file): [^\]]*\](?:,\s*\[(?:image|file): [^\]]*\])*\s*$/;
+  const plainText = (t) => {
+    const s = String(t == null ? '' : t);
+    if (PIC_LABEL_RE.test(s)) { const n = (s.match(/\[image: /g) || []).length, f = (s.match(/\[file: /g) || []).length;
+      return [n ? (n === 1 ? 'a picture' : n + ' pictures') : '', f ? (f === 1 ? 'a file' : f + ' files') : ''].filter(Boolean).join(' and '); }
+    return s.replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (_, alt) => '[picture' + (alt ? ': ' + alt : '') + ']')
+      .replace(/`{1,3}|\*\*|^\s{0,3}#{1,6}\s+/gm, '').replace(/\s+/g, ' ').trim();
+  };
   const streamLive = (streamId) => { for (const [, L] of S.live) if (L.streamId === streamId && !L.ended) return true; return false; };
   /* WHAT AN AGENT IS DOING, in plain words: one word for a crew card, a phrase for a row. Read from the name of the
      step the station last reported for that run (never a raw tool name on screen). */
