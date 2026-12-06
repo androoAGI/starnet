@@ -1,0 +1,108 @@
+'use strict';
+/* STATION GEAR (floorgear.js, 2026-12-06): the window a floor object opens. Andrew: "Click any desk / terminal / prop
+   on the floor to see your crew list and assign an agent to it right there." (GH #86, #192)
+
+   This pins the PURE reads the window is painted from, against a real WorldModel station (never a mock of the rule):
+     - which objects the window answers for (a desk, a workflow bay, a machine that grants a power) and which it does
+       not (decor, a plugin terminal, which keeps its own window);
+     - the crew rows for a desk: who sits here, and that picking an agent who has another desk says it MOVES;
+     - the one-desk-per-agent rule the click goes through (worldmodel assignDesk) really frees the other desk;
+     - each agent's line for a machine comes from the sidecar's access answer + the room rule, in plain words;
+   and the wiring: the floor reports the click (world.js setOnGear), the app starts the window, the page loads it. */
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const ROOT = path.resolve(__dirname, '..');
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+const WorldModel = require(path.join(ROOT, 'frontend/app/worldmodel.js'));
+const FloorGear = require(path.join(ROOT, 'frontend/app/floorgear.js'));
+const EquipmentHelp = require(path.join(ROOT, 'frontend/app/equipmenthelp.js'));
+
+let n = 0;
+const ok = (c, m) => { assert.ok(c, m); n++; };
+const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+
+const st = WorldModel.create(WorldModel.starterDoc());
+const props = () => st.props();
+const byType = t => props().find(p => p.t === t);
+const desk = props().find(p => st.capForProp(p.t) === 'computer');
+ok(desk, 'the starter station has a workstation');
+
+// ---- which objects the window answers for
+eq(FloorGear._kindOf(st, desk), 'desk', 'a workstation is a DESK');
+eq(FloorGear._kindOf(st, byType('war_intelcab')), 'gear', 'the INTEL CAB is a machine that grants a power');
+eq(FloorGear._kindOf(st, byType('comms_dish')), 'gear', 'the DISH is a machine that grants a power');
+eq(FloorGear._kindOf(st, { t: 'bay', id: 'x' }), 'bay', 'a workflow bay is a STEP');
+eq(FloorGear._kindOf(st, { t: 'plugin_terminal', id: 'x' }), null, 'a plugin terminal keeps its own window');
+eq(FloorGear._kindOf(st, { t: 'plant', id: 'x' }), null, 'decor has nothing to say');
+eq(FloorGear._kindOf(st, null), null, 'a prop that is gone has nothing to say');
+
+// ---- a second, empty desk: the crew rows say what a click would do
+let added = null;
+for (let y = 2; y < 12 && !added; y++) for (let x = 2; x < 14 && !added; x++) { const r = st.addProp({ t: 'console', x, y, r: 0, block: true }); if (r && r.ok) added = r.id; }
+ok(added, 'a second workstation can be placed on the starter floor');
+const owner = desk.agentId || 'agent';
+if (!desk.agentId) st.assignDesk(desk.id, owner);
+const crew = [{ id: owner, name: 'NOVA' }, { id: 'rex', name: 'REX' }];
+let rows = FloorGear._crewRows(st, st.propById(added), crew);
+eq(rows.map(r => r.here), [false, false], 'nobody sits at the new desk');
+eq(rows[0].note, 'moves here from its other desk', 'an agent with a desk is told it MOVES');
+eq(rows[1].note, 'has no desk yet', 'an agent with no desk is told so');
+
+// ---- the click's rule: one desk per agent, and the other desk is named as released
+const res = st.assignDesk(added, owner);
+ok(res && res.ok, 'assignDesk seats the agent');
+eq(res.released, [desk.id], 'the desk it left is reported');
+eq(st.propById(desk.id).agentId || '', '', 'the old desk is empty');
+rows = FloorGear._crewRows(st, st.propById(added), crew);
+eq(rows[0].here, true, 'the row reads as sitting here');
+eq(rows[0].note, 'sits here', 'and says so');
+ok(st.assignDesk(added, '').ok && !st.propById(added).agentId, 'NOBODY empties the desk');
+
+// ---- a bay: the same rows, no "moves" (an agent may staff many bays)
+const bayRows = FloorGear._crewRows(st, { t: 'bay', id: 'b1', agentId: 'rex' }, crew);
+eq(bayRows.map(r => r.note), ['', 'works this step'], 'a bay row never says an agent moves');
+
+// ---- a machine: each agent's line is the sidecar's answer in plain words
+const L = FloorGear._gearLine;
+eq(L({ state: 'available' }, true, 'FILES').word, 'CAN USE IT', 'available and in reach');
+eq(L({ state: 'available' }, false, 'FILES').state, 'other', 'available, but not from this copy');
+ok(/somewhere else/.test(L({ state: 'available' }, false, 'FILES').why), 'and the line says it comes from elsewhere');
+eq(L({ state: 'off' }, true, 'WEB').word, 'SWITCHED OFF', 'a switched-off toolset');
+eq(L({ state: 'off' }, true, 'WEB').fix, 'tools', 'whose fix is the TOOLS page');
+eq(L({ state: 'missing' }, false, 'WEB').word, 'OUT OF REACH', 'a machine outside the agent\'s room');
+eq(L({ state: 'missing' }, false, 'WEB').fix, 'build', 'whose fix is BUILD MODE');
+ok(/room where its desk is/.test(L({ state: 'missing' }, false, 'WEB').why), 'and the reason is the room rule, in plain words');
+eq(L(null, true, 'WEB').state, 'unknown', 'no answer from the station is never shown as a yes');
+eq(L({ state: 'unknown' }, true, 'WEB').word, 'NOT CHECKED', 'and reads NOT CHECKED');
+for (const s of ['available', 'off', 'missing', 'service', 'unknown']) ok(!/NEEDS PROP/.test(JSON.stringify(L({ state: s }, false, 'WEB'))), 'no line says NEEDS PROP (' + s + ')');
+
+// the access states this window reads are the ones EquipmentHelp produces
+const view = { authority: { name: 'NOVA' }, toolsets: [{ object: 'dish', available: true, enabled: true, grantSource: 'room' }, { object: 'cabinet', available: false, enabled: false }, { object: 'studio', available: false, enabled: true }] };
+eq(EquipmentHelp.access('dish', view).state, 'available', 'EquipmentHelp: available');
+eq(EquipmentHelp.access('cabinet', view).state, 'off', 'EquipmentHelp: off');
+eq(EquipmentHelp.access('studio', view).state, 'missing', 'EquipmentHelp: missing');
+eq(EquipmentHelp.access('dish', null).state, 'unknown', 'EquipmentHelp: unknown');
+
+// ---- reach: the whole station for an agent with no bay, its desk room once it has one
+ok(FloorGear._inReach(st, byType('comms_dish'), 'nobody-here'), 'an agent with no bay reaches every machine');
+
+// ---- wiring
+const world = read('frontend/app/world.js'), app = read('frontend/app/app.js'), html = read('frontend/index.html'), src = read('frontend/app/floorgear.js');
+ok(/function setOnGear\(fn\) \{ onGear = fn; \}/.test(world), 'world.js has the click setter');
+ok(/setOnDesk, setOnGear, setOnBayAssign/.test(world), 'and exports it');
+ok(/const gp = onGear \? capPropAt\(wp\) : null;\s*\n\s*if \(gp\) \{ onGear\(\{ propId: gp\.p\.id/.test(world), 'a click on an empty desk or a machine reports its prop');
+ok(/\(cap === 'computer' && p\.agentId && bodyForAgent\(p\.agentId\)\)\) continue;/.test(world), 'an occupied desk keeps its DESK SCREEN; an empty one answers');
+ok(/\(onGear && hoverCap\)\) \? 'pointer'/.test(world), 'the cursor promises the click only when one is wired');
+ok(/FloorGear\.init\(\);/.test(app), 'the app starts the window');
+ok(/setOnBayAssign\(pid => \{ if \(typeof FloorGear !== 'undefined'\) FloorGear\.open\(pid\);/.test(app), 'an empty bay opens the crew list in place, not BUILD MODE');
+ok(html.includes('<script src="app/floorgear.js"></script>') && html.includes('href="css/floorgear.css"'), 'the page loads the script and its stylesheet');
+ok(html.indexOf('css/floorgear.css') < html.indexOf('css/vector.css'), 'the stylesheet loads before vector.css (which stays last)');
+ok(/registerWindow\('gear', 'STATION GEAR', build, \{ className: 'gear-win' \}\)/.test(src), 'it is a registered station window (it rises from the dock)');
+ok(!/\btitle=/.test(src), 'no native tooltip');
+ok(!/window\.(confirm|alert|prompt)\(/.test(src), 'no native dialog');
+ok(/kind === 'desk' \? st\.assignDesk\(p\.id, aid\) : st\.assignPropAgent\(p\.id, aid\)/.test(src), 'a desk goes through the one-desk rule, a bay through the plain bind');
+ok(/api\/toolsets\?agent=/.test(src), 'who can use a machine is the sidecar\'s answer');
+
+console.log('floor-gear.test.js: ' + n + ' checks passed');

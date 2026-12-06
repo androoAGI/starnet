@@ -6,7 +6,7 @@
      P22 — RECRUIT speaks one language: RECRUIT a new agent from a CLASS, RE-SPEC an existing one.
      P26 — the COMMS title names the open session ('COMMS · <session>'), with one writer.
      P25 — fewer empty sessions: a background hire mints none, a starter fills a blank open session, the busy row names who.
-     P33 — starter-room machines show what they are: a capability prop raises a GLANCE nameplate on hover (no pointer until a click exists). */
+     P33 — starter-room machines show what they are: a capability prop raises a GLANCE nameplate on hover; its click opens STATION GEAR (2026-12-06). */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
 const A = require('./_assert.js');
@@ -205,16 +205,25 @@ A.eq((at(props[1]) || {}).text, 'SERVER CART · MEMORY', 'P33: the SERVER CART g
 A.eq((at(props[2]) || {}).text, 'DISH · WEB', 'P33: the DISH glances WEB');
 A.eq((at(props[3]) || {}).text, 'WORKBENCH · TERMINAL', 'P33: the WORKBENCH glances TERMINAL');
 A.eq((at(props[4]) || {}).text, 'STUDIO · IMAGES', 'P33: the STUDIO glances IMAGES');
-A.eq(at(props[5]), null, 'P33: a desk keeps its own DESK SCREEN click/glance (no plate)');
+// STATION GEAR (2026-12-06, Andrew's pick for the click: floorgear.js): a desk NOBODY sits at raises the plate too, since
+// it now answers a click; a desk whose agent is on the floor keeps its own DESK SCREEN click and raises none.
+capCtx.bodyForAgent = id => (id === 'agent' ? {} : null);
+A.eq((at(props[5]) || {}).text, 'DESK · COMPUTE', 'P33: an empty desk glances what it is');
+props[5].agentId = 'agent';
+A.eq(at(props[5]), null, 'P33: an occupied desk keeps its own DESK SCREEN click/glance (no plate)');
+props[5].agentId = 'ghost';
+A.eq((at(props[5]) || {}).text, 'DESK · COMPUTE', 'P33: a desk whose agent is not on this floor still answers');
+delete props[5].agentId;
 A.eq(at(props[6]), null, 'P33: decor raises nothing');
-// P33 fix (review): the click is not built (Andrew picks a or b), so the pointer would promise a dead click — the
-// cursor stays default over a capability prop; the pointer returns in the same change that adds the click branch.
+// The pointer returns in the same change that adds the click branch (the review's rule): it shows only while a click
+// is wired (onGear), so the cursor never promises a dead click.
 const cursorLine = (WORLD.match(/\n\s*cv\.style\.cursor = \(hit[^\n]*/) || [''])[0];
-A.ok(/hoverCap = \(hit \|\| hoverOutbox \|\| hoverCrate \|\| hoverBay \|\| hoverPlate\) \? null : capPropAt\(wp\);/.test(WORLD) && cursorLine && !/hoverCap|capPropAt/.test(cursorLine),
-  'P33: hover arms the plate below every existing glance, and the cursor does NOT turn to a pointer while the click does nothing');
+A.ok(/hoverCap = \(hit \|\| hoverOutbox \|\| hoverCrate \|\| hoverBay \|\| hoverPlate\) \? null : capPropAt\(wp\);/.test(WORLD) && cursorLine && /\(onGear && hoverCap\)/.test(cursorLine) && !/capPropAt/.test(cursorLine),
+  'P33: hover arms the plate below every existing glance, and the cursor turns to a pointer only while the click is wired');
 A.ok(/drawCapHoverTag\(now\);/.test(WORLD) && !/capPropAt\(wp\)[^\n]*openTerm|hoverCap[^\n]*openTerm/.test(WORLD), 'P33: the plate is drawn as a glance — hover never opens a window');
 const mouseup = (WORLD.match(/cv\.addEventListener\('mouseup', ev => \{[\s\S]*?\n    \}\);/) || [''])[0];
-A.ok(mouseup && !/capPropAt|hoverCap/.test(mouseup), 'P33: no click is added (what a click does stays Andrew\'s pick)');
+A.ok(mouseup && /const gp = onGear \? capPropAt\(wp\) : null;/.test(mouseup) && !/hoverCap/.test(mouseup), 'P33: the click reports the prop under the cursor to STATION GEAR, and only when wired');
+A.ok(mouseup.indexOf('const dk = onDesk') < mouseup.indexOf('const gp = onGear') && mouseup.indexOf('const gp = onGear') < mouseup.indexOf('unboundBayAt(wp)'), 'P33: an occupied desk wins the click before STATION GEAR; a bay keeps its own');
 
 A.ok(APP.includes("t + ' · ' + railAgentName(w)") && APP.includes('const title = titles[i];'), 'D12: two untitled sessions in the rail read "New session · MIRA" (and a number for the same agent), never two identical rows');
 
