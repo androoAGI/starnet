@@ -133,4 +133,35 @@ const { makeLedger } = require('../sidecar/ledger.js');
   A.ok(/id="ch-remote-door"/.test(msg) && /StationUI\.openTerm\('settings', 'remote'\)/.test(msg) && /querySelectorAll\('\.ch-sum-row\[data-ch\]'\)/.test(msg), 'CHANNELS lists the phone remote as a door to SETTINGS › REMOTE');
   A.ok(!/RemoteDevices\.mount/.test(msg), 'CHANNELS never mounts a second copy of the pairing controls');
 }
-A.report('easy-usage.test');
+// Only the NEWEST read may draw (2026-12-07). The page reads the board with every spend read, so a refresh and a SETTLE can
+// overlap: an older answer that lands late used to overwrite the newer calendar (or blank it, when the older read failed).
+(async () => {
+  const waiting = [];
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'Harness'), old = globalThis.Harness;
+  globalThis.Harness = { api: { get: () => new Promise((res, rej) => waiting.push({ res, rej })) } };
+  try {
+    const mk = () => ({ innerHTML: '', querySelectorAll: () => [] });
+    const ans = tag => ({ known: false, days: null, tag });
+    const host = mk();
+    const p1 = EasyUsage.mount(host), p2 = EasyUsage.mount(host);
+    waiting[1].res(ans('newer')); await p2;
+    A.eq(host._usage && host._usage.tag, 'newer', 'the newest read draws');
+    waiting[0].res(ans('older')); await p1;
+    A.eq(host._usage && host._usage.tag, 'newer', 'an older read that lands late never overwrites the newer one');
+    const p3 = EasyUsage.mount(host), p4 = EasyUsage.mount(host);
+    waiting[3].res(ans('newer2')); await p4;
+    waiting[2].rej(new Error('late failure')); await p3;
+    A.ok(host._usage && host._usage.tag === 'newer2' && /Your usage calendar is hidden/.test(host.innerHTML), 'nor does an older read that FAILS late blank it');
+    const p5 = EasyUsage.mount(host);
+    waiting[4].rej(new Error('down')); await p5;
+    A.ok(/Usage history is unavailable right now/.test(host.innerHTML), 'the newest read failing still says so');
+    // the order is kept per board: another board's read never cancels this one's
+    const other = mk();
+    const p6 = EasyUsage.mount(host), p7 = EasyUsage.mount(other);
+    waiting[5].res(ans('mine')); waiting[6].res(ans('theirs')); await p6; await p7;
+    A.ok(host._usage.tag === 'mine' && other._usage.tag === 'theirs', 'each board keeps its own order');
+  } finally {
+    if (had) globalThis.Harness = old; else delete globalThis.Harness;
+  }
+  A.report('easy-usage.test');
+})();
