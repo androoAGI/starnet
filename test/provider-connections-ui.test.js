@@ -110,30 +110,31 @@ ok(/return !isOAuthProvider\(provider\) && provider !== 'ollama' && provider !==
   ok(/The selected provider, OPENROUTER, has no key yet\./.test(or) && /data-act="to-prov-card" data-provider="openrouter">▸ ADD IT ON THE OPENROUTER CARD</.test(or), 'a key provider keeps "has no key yet" + ADD IT, landing on its card');
 }
 ok(/body\.querySelectorAll\('\[data-act="to-prov-card"\]\[data-provider\]'\)\.forEach\(b => b\.addEventListener\('click', \(\) => \{ sfx\('click'\); focusProvider\(b\.dataset\.provider\); \}\)\);/.test(station), 'that door lands on the provider\'s card through focusProvider');
-// THE ONES YOU USE STAY OPEN (2026-11-11, Andrew: "the one you use stays open and the others fold to a one-line strip showing
-// their status"). Organization only: every card is still drawn, a station with nothing set up shows every card open, and the
-// strip never claims more than the station can prove ("NOT SET UP" is the cards' own data-configured="0").
+// FOUR WAYS IN, FOUR CARDS (2026-12-07, Andrew: "the ai and models drop downs are confusing and ugly ... not direct, not easy to
+// navigate"; it replaces the 11-11 strip of leftover names). Organization only: every provider card is still drawn, inside
+// the card of its group; a group's head claims no connection state of its own (SET UP is the cards' own bookkeeping).
 {
   const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'settings.css'), 'utf8');
   const appCss = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
   const at = station.indexOf('  const provFoldOpen = new Map();');
   const fn = station.slice(at, station.indexOf('    function providerCardHtml(p, pi) {', at));
   ok(at > 0 && fn.length > 400 && fn.length < 2600, 'sliced providersHtml\'s grouping (' + fn.length + ' chars)');
-  ok(/const html = cards\.map\(\(p, pi\) => providerCardHtml\(p, pi\)\);/.test(fn), 'every provider card is drawn, folded or not');
-  ok(/if \(!cards\.some\(p => setUp\[p\.id\]\)\) return cards\.map\(\(p, pi\) => providerGroupHead\(cards, pi\) \+ html\[pi\]\)\.join\(''\);/.test(fn),
-    'a station with nothing set up draws every card open under its heading, with no strip');
-  ok(/const rest = mine\.filter\(pi => !setUp\[cards\[pi\]\.id\] && !unsure\[cards\[pi\]\.id\] && cards\[pi\]\.id !== active\);/.test(fn),
-    'only a card with nothing saved, a confirmed status and no selection goes behind the strip');
-  ok(/const fold = rest\.length > 1 \? rest : \[\];/.test(fn), 'a single leftover card is simply drawn: no strip for one card');
-  ok(/'<details class="prov-fold" data-group="' \+ esc\(g\.id\) \+ '"' \+ \(provFoldOpen\.get\(g\.id\) \? ' open' : ''\) \+ '>'/.test(fn), 'the strip is a fold, drawn open when the Commander left it open');
-  ok(/<span class="prov-fold-names">' \+ fold\.map\(pi => esc\(cards\[pi\]\.name\)\)\.join\('\\u00a0· '\)/.test(fn) && /<span class="prov-fold-stat">○ ' \+ fold\.length \+ ' NOT SET UP<\/span>/.test(fn),
-    'the strip names every card it holds and counts them as NOT SET UP');
-  ok(!/CONNECTED|READY|VERIFIED/.test(fn.replace(/\/\*[\s\S]*?\*\//g, '')), 'the strip claims no connection state of its own');
-  ok(/'<div class="prov-fold-body">' \+ fold\.map\(pi => html\[pi\]\)\.join\(''\) \+ '<\/div><\/details>'/.test(fn), 'the folded cards are the same cards, inside the fold');
+  ok(/const html = cards\.map\(\(p, pi\) => providerCardHtml\(p, pi\)\);/.test(fn), 'every provider card is drawn, whichever group card is open');
+  ok(/return PROVIDER_GROUPS\.map\(g => \{/.test(fn) && /if \(!mine\.length\) return '';/.test(fn), 'one card per way in that has a provider');
+  ok(/const have = mine\.filter\(pi => setUp\[cards\[pi\]\.id\]\), rest = mine\.filter\(pi => !setUp\[cards\[pi\]\.id\]\);/.test(fn) && /have\.concat\(rest\)\.map\(pi => html\[pi\]\)\.join\(''\)/.test(fn),
+    'inside a group the set-up cards come first, and none is left out');
+  ok(/const open = provFoldOpen\.has\(g\.id\) \? provFoldOpen\.get\(g\.id\) : mine\.some\(pi => unsure\[cards\[pi\]\.id\] \|\| needsYou\[cards\[pi\]\.id\]\);/.test(fn),
+    'a group opens by itself only when a card in it needs the Commander; one the Commander opened or closed stays that way');
+  ok(/'<details class="prov-fold prov-way" data-group="' \+ esc\(g\.id\) \+ '"' \+ \(open \? ' open' : ''\) \+ '>'/.test(fn), 'the group card is a fold');
+  ok(/<span class="prov-fold-names">' \+ esc\(g\.label\) \+ '<\/span>/.test(fn) && /\(have\.length \? 'SET UP · ' \+ have\.map\(pi => esc\(cards\[pi\]\.name\)\)\.join\(', '\) : esc\(g\.note\)\)/.test(fn),
+    'the head names the way in, then what is set up in it or the one plain line');
+  ok(!/CONNECTED|READY|VERIFIED/.test(fn.replace(/\/\*[\s\S]*?\*\//g, '')), 'the head claims no connection state of its own');
+  ok(/'<div class="prov-fold-body">' \+ have\.concat\(rest\)\.map\(pi => html\[pi\]\)\.join\(''\) \+ '<\/div><\/details>'/.test(fn), 'the cards inside are the same cards');
   ok(/setUp\[p\.id\] = !!\(credentialSaved \|\| configured \|\| codexDead \|\| cardFlow \|\| claudeBox\);/.test(station)
     && /unsure\[p\.id\] = readiness\.credential\.status === 'unknown' \|\| readiness\.credential\.status === 'unavailable';/.test(station)
     && /if \(p\.credits\) \{ setUp\[p\.id\] = creditsProv\.state === 'linked' \|\| creditsProv\.state === 'saved';/.test(station),
-    'set up = something saved, ready, expired or under way; an unconfirmed status keeps its card in view');
+    'set up = something saved, ready, expired or under way');
+  ok(/needsYou\[p\.id\] = !!\(codexDead \|\| cardFlow\);/.test(station), 'needs you = an expired sign-in or one under way');
   ok(/body\.querySelectorAll\('details\.prov-fold'\)\.forEach\(d => d\.addEventListener\('toggle', \(\) => \{ if \(d\.isConnected && !d\.dataset\.searchOpened\) provFoldOpen\.set\(d\.dataset\.group, d\.open\); \}\)\);/.test(station),
     'a strip the Commander toggles is remembered across repaints; one the search opened is not');
   ok((appCss.match(/details\.prov-fold\)/g) || []).length === 4, 'the strip draws the station\'s one chevron (app.css ONE FOLD), never the browser\'s marker');

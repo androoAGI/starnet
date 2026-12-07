@@ -6160,37 +6160,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const shown = visibleProviders();
     return PROVIDER_GROUPS.reduce((out, g) => out.concat(shown.filter(p => providerGroupOf(p.id) === g)), []);
   }
-  function providerGroupHead(cards, i) {
-    const g = providerGroupOf(cards[i].id);
-    if (i > 0 && providerGroupOf(cards[i - 1].id) === g) return '';
-    return '<div class="set-sub prov-group" data-group="' + esc(g.id) + '"><span class="set-sub-k">' + esc(g.label) + '</span><span class="set-sub-d">' + esc(g.note) + '</span></div>';
-  }
   // what the card says under its name: the subscription for a sign-in provider ("ChatGPT subscription"), else the blurb
   const providerNeed = p => /^OAuth · /.test(p.endpoint) ? p.endpoint.slice('OAuth · '.length) : p.blurb;
-  /* THE ONES YOU USE STAY OPEN (2026-11-11, Andrew: "All three"). The page said "you only need one" over eighteen open
-     cards, six and a half screens of them. Every card is still drawn (the visibleProviders law) and nothing about a card
-     changes; once ONE way in is set up, the cards with nothing saved in each group sit behind one strip that names them
-     and says how many are not set up, and it opens in place. A card stays in view when it has a key, a sign-in, a link,
-     an expired sign-in to repair, a sign-in under way, the station's selected provider, or a status the station has not
-     confirmed yet. A station with nothing set up draws every card open, exactly as before: a newcomer sees every choice.
-     provFoldOpen remembers a strip the Commander opened across repaints (the cfOpen pattern). */
+  /* FOUR WAYS IN, FOUR CARDS (2026-12-07, Andrew: "the ai and models drop downs are confusing and ugly ... not direct, not easy
+     to navigate"). The page was a column of every provider card with a strip of leftover names per group. Now each of the
+     four ways in is ONE card: its name and one plain line, or the names of what is set up in it. A click opens it in place
+     and every provider card of that group is inside, the set-up ones first; nothing about a provider card changes and every
+     card is still drawn (the visibleProviders law). A group opens by itself only when a card in it needs you (a sign-in
+     under way or expired, a status the station has not confirmed); provFoldOpen remembers the ones the Commander opened. */
   const provFoldOpen = new Map();
+  const PROVIDER_WAY_ICON = { credits: 'coin', subscription: 'person', key: 'key', own: 'monitor' };
   function providersHtml() {
     const active = activeProv();
     const cards = groupedProviders();
-    const setUp = {}, unsure = {};
+    const setUp = {}, unsure = {}, needsYou = {};
     const html = cards.map((p, pi) => providerCardHtml(p, pi));
-    if (!cards.some(p => setUp[p.id])) return cards.map((p, pi) => providerGroupHead(cards, pi) + html[pi]).join('');
     return PROVIDER_GROUPS.map(g => {
       const mine = cards.map((p, pi) => pi).filter(pi => providerGroupOf(cards[pi].id) === g);
       if (!mine.length) return '';
-      const rest = mine.filter(pi => !setUp[cards[pi].id] && !unsure[cards[pi].id] && cards[pi].id !== active);
-      const fold = rest.length > 1 ? rest : [];   // one leftover card is simply drawn: a strip for one card saves nothing
-      return providerGroupHead(cards, mine[0]) + mine.filter(pi => fold.indexOf(pi) < 0).map(pi => html[pi]).join('') +
-        (fold.length ? '<details class="prov-fold" data-group="' + esc(g.id) + '"' + (provFoldOpen.get(g.id) ? ' open' : '') + '>' +
-          '<summary><span class="prov-fold-txt"><span class="prov-fold-names">' + fold.map(pi => esc(cards[pi].name)).join('\u00a0· ') + '</span>' +
-          '<span class="prov-fold-stat">○ ' + fold.length + ' NOT SET UP</span></span></summary>' +
-          '<div class="prov-fold-body">' + fold.map(pi => html[pi]).join('') + '</div></details>' : '');
+      const have = mine.filter(pi => setUp[cards[pi].id]), rest = mine.filter(pi => !setUp[cards[pi].id]);
+      const open = provFoldOpen.has(g.id) ? provFoldOpen.get(g.id) : mine.some(pi => unsure[cards[pi].id] || needsYou[cards[pi].id]);
+      return '<details class="prov-fold prov-way" data-group="' + esc(g.id) + '"' + (open ? ' open' : '') + '>' +
+        '<summary><span class="ez-ico" aria-hidden="true">' + ((typeof RailIcons !== 'undefined' && RailIcons.svg(PROVIDER_WAY_ICON[g.id])) || '') + '</span>' +
+        '<span class="prov-fold-txt"><span class="prov-fold-names">' + esc(g.label) + '</span>' +
+        '<span class="prov-fold-stat">' + (have.length ? 'SET UP · ' + have.map(pi => esc(cards[pi].name)).join(', ') : esc(g.note)) + '</span></span>' +
+        '<span class="ez-chev" aria-hidden="true"></span></summary>' +
+        '<div class="prov-fold-body">' + have.concat(rest).map(pi => html[pi]).join('') + '</div></details>';
     }).join('');
     function providerCardHtml(p, pi) {
       // The credits provider has its own card: no key to paste, no sign-in, and a status line that
@@ -6262,6 +6257,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // what keeps this card out of its group's strip (providersHtml): something saved, ready, expired or under way
       setUp[p.id] = !!(credentialSaved || configured || codexDead || cardFlow || claudeBox);
       unsure[p.id] = readiness.credential.status === 'unknown' || readiness.credential.status === 'unavailable';
+      needsYou[p.id] = !!(codexDead || cardFlow);
       return '<div class="prov-card ' + cls + '" data-provider="' + esc(p.id) + '" data-configured="' + (configured ? '1' : '0') + '" role="group" aria-label="' + esc(p.name) + ' provider" style="--ci:' + pi + '">' +
         '<button class="prov-select" data-act="prov-select" aria-label="Select ' + esc(p.name) + ' provider">' +
           providerLogoHtml(p.id) +

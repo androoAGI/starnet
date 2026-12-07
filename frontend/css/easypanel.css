@@ -71,3 +71,17 @@ html body .settings-console #budget-form .bg-money > input.bg-cap { width: 100%;
 html body .settings-console #budget-form > .mc-acts { margin-top: 10px; }
 #budget-effective .bg-payer { margin: 12px 0 2px; font-size: 15px; letter-spacing: 1.4px; color: var(--ph-bright); }
 #budget-effective .mc-effective-payer:first-child .bg-payer { margin-top: 0; }
+
+/* ── SETTINGS › AI & MODELS: the four ways in are four cards (stationui.js providersHtml). The strip keeps the skin's own
+   tile; its content is the card head: icon well · name over one line · chevron. The group's provider cards hang under it. ── */
+html body .settings-console .prov-list { display: grid; gap: 6px; }
+html body #terms .settings-console details.prov-fold.prov-way > summary {
+  display: grid !important; grid-template-columns: 30px minmax(0, 1fr) 12px; align-items: center; gap: 11px; padding: 6px 12px 6px 13px;
+}
+html body #terms .settings-console details.prov-fold.prov-way > summary::before { display: none !important; }
+.settings-console .prov-way .prov-fold-txt { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 1px; }
+.settings-console .prov-way .prov-fold-names { flex: none; font-size: 16px; line-height: 1.15; letter-spacing: 1.6px; text-transform: uppercase; color: var(--ph-bright); }
+.settings-console .prov-way .prov-fold-stat { flex: none; font-size: 14px; line-height: 1.2; letter-spacing: .2px; color: var(--ph-dim); }
+.settings-console .prov-way[open] > summary .ez-chev { transform: rotate(45deg); }
+.settings-console .prov-way > .prov-fold-body { margin: 8px 0 6px; padding-left: 10px; border-left: 2px solid rgba(var(--ph-rgb), .3); }
+.con-searching .prov-way > .prov-fold-body { padding-left: 0; border-left: 0; }
