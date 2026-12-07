@@ -312,6 +312,28 @@
       usdSince(ts) { ts = num(ts); return sum(r => num(r.ts) >= ts); },
       usdForDay(now) { const n = num(now) || clock.now(); return sum(r => num(r.ts) > n - dayMs); },
       usdForRun(runId) { runId = str(runId); return sum(r => r.runId === runId); },
+      /* USAGE (SETTINGS, 2026-12-07): what happened on each day since `ts`, for the usage calendar. dayKeyOf(ts) names the day
+         (the caller owns the clock and the time zone: this unit stays pure). Per day: usd by the same metered rule every cap
+         reads (an unmetered or subscription row adds no dollars), runs by the runCount rule (a housekeeping aux row is spend
+         beside a run, never a run), tokens from every row (the work happened whoever paid). Days with no row are absent:
+         the reader draws them empty. Oldest first. */
+      byDay(ts, dayKeyOf) {
+        ts = num(ts);
+        const out = new Map();
+        if (typeof dayKeyOf !== 'function') return [];
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r || num(r.ts) < ts || !num(r.ts)) continue;
+          const day = str(dayKeyOf(num(r.ts)));
+          if (!day) continue;
+          let d = out.get(day);
+          if (!d) out.set(day, d = { day, usd: 0, runs: 0, tokens: 0 });
+          if (metered(r)) d.usd += num(r.usd);
+          if (!r.aux) d.runs++;
+          d.tokens += num(r.tokens);
+        }
+        return [...out.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+      },
       usdForAgent(agentId) { agentId = str(agentId); return sum(r => r.agentId === agentId); },
       // provider-REPORTED totals, subscription runs included — never feed these to a cap.
       reportedUsd() { return sumAll(null); },
