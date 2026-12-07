@@ -39,9 +39,8 @@ stay at or under 520, heading and blank line included.
 - **Going back to 0.15.5 deletes the new floor pieces, for good.** 0.15.5 opens a station this version saved, but
   the first time it saves, it removes every floor piece it does not know: all 359 pieces new in this version,
   the painted work-room desks and the space-room consoles among them. An agent seated at one moves to another desk.
-  Updating again does not bring them back. If you might go back, save a RECOVERY BUNDLE first (SETTINGS › APP &
-  BACKUP). **[verify: restoring that bundle on 0.16.0 after a trip to 0.15.5 brings the pieces back; until it is
-  driven, say only "save a RECOVERY BUNDLE first"]**
+  Updating again does not bring them back. Before reinstalling 0.15.5, save a RECOVERY BUNDLE in SETTINGS ›
+  APP & BACKUP. (The app never offers 0.15.5 as an update: this only happens if you reinstall it yourself.)
 
 > EDITOR'S NOTE, do not paste: Proven 12-07 (release-cut-1207 rollback probe, a real page each step): a candidate station with a plain desk, a painted microscope desk (lead seated) and a reactor console kept all three on the candidate; on v0.15.5 the page and the save on disk held only the plain desk, with the lead moved to it; back on the candidate, still only the plain desk. Sessions, routines, sign-ins and receipts went back cleanly (upgrade gate rollback leg 35 HELD / 0 BROKE). Packed saves (GH #207) use the save v7 format 0.15.5 already reads. Evidence: gen-trees/_logs/release-cut-1207/rollback-probe.
 

@@ -20,9 +20,9 @@ Legend: [x] done · [ ] owed · **GO** = needs Andrew's explicit yes at that mom
 - [ ] Tag-vs-candidate diff: the same input on v0.15.5 and the candidate across every surface the diff touches;
       each user-visible change in plain words with who hits it; old bugs listed apart.
 - [ ] One drive per new feature against its line in NOTES_NEXT.md (every **[verify]** there).
-- [ ] Rollback data: seed a station on the candidate WITH the new data (packed save, a space room, a measured
-      receipt, a learning receipt), open it on 0.15.5, write down what is lost or hidden. This decides the
-      "Going back" note. The upgrade gate's rollback leg (35 HELD / 0 BROKE) covers only the old scenarios.
+- [x] Rollback data (12-07 probe, real page each step): 0.15.5 deletes every prop type new in 0.16.0 on its first
+      save, for good (painted desks, space consoles; the seated agent moves to a known desk). Sessions, routines,
+      sign-ins, receipts and packed saves go back cleanly. The notes say so; no scope reopened (Andrew 12-07).
 - [ ] The first launch after updating (desktop shell order: the window opens while the engine starts) on a real
       installed 0.15.5 station with sessions, routines and sign-ins. No gate runs src-tauri.
 
@@ -82,6 +82,10 @@ Legend: [x] done · [ ] owed · **GO** = needs Andrew's explicit yes at that mom
       #185/#189/#197, #211), each after re-checking against what shipped. **GO** each.
 
 ## Known open, not blocking unless he says so
+
+- **For 0.16.1+ (Andrew 12-07, not this cut):** the world loader drops every prop type it does not know on load, so
+  any older build deletes newer art on its first save (proven 0.16.0 -> 0.15.5, 359 types). Keep unknown types in the
+  doc (unpainted, non-blocking) instead of stripping them, so later art drops survive a trip back to 0.16.1+.
 
 - The dashboard and `starnet watch` don't reconnect after a station restart.
 - Scheduling audit findings 2–10.
