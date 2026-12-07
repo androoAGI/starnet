@@ -96,3 +96,11 @@ html body #terms .settings-console details.prov-fold.prov-way > summary::before 
 html body #terms .term .ez-card > button.ez-head.ez-has-stat { grid-template-columns: 30px minmax(0, 1fr) auto 12px; }
 .ez-stat { font-size: 14px; letter-spacing: .6px; color: var(--ph-dim); white-space: nowrap; }
 .ez-card.ez-open .ez-stat { color: var(--ph-bright); }
+
+/* ── text floor for the pages this kit dresses (sweep 2026-12-07): the key count under a provider, the goal-loop step
+   labels and the goal-loop prompt preview were still drawn under 13px, the preview in the browser's own monospace.
+   Same boxes, the station's type at a readable size. ── */
+html body #terms .term .prov-stat i { font-size: 14px; line-height: 1.15; }
+html body #terms .term :is(.lp-step-i, .lp-step-sep) { font-size: 14px; }
+html body #terms .term .lp-preview { font-size: 14px; }
+html body #terms .term .lp-preview pre { font-family: inherit; font-size: 14px; line-height: 1.35; }
