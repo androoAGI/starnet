@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "e91d7db006123acbb188b5ad2f4490fffc6ad996",
+    "sourceCommit": "14abed89e4dcc1305b588425990004b1cafd753e",
     "pathSetSha256": "424fd0f62831bbb15bd53a31daaa7d3279e00f27668b0483d6785953e4648238",
     "files": [
       {
@@ -613,8 +613,8 @@
       },
       {
         "path": "frontend/app/learningreceipts.js",
-        "bytes": 12140,
-        "sha256": "01a1fd07d1def4fe297b946f8a339027a1c71b0c55a67c8f0bd5a77fd7684f40"
+        "bytes": 12180,
+        "sha256": "00845d541f22b7c77564fcf88cc39316d10b2e8a17e10fa02e010caa2e65632a"
       },
       {
         "path": "frontend/app/leftrail.js",
@@ -1638,8 +1638,8 @@
       },
       {
         "path": "frontend/css/comms-convo.css",
-        "bytes": 37797,
-        "sha256": "64f3d19ff0f3c067d5023b737f5c1a97b258a045a7262a9b9e165f08c6854634"
+        "bytes": 37805,
+        "sha256": "3c5fc19119944485a06eb49099b5a41de8b1174f0ef555da9e84fc10fdeed076"
       },
       {
         "path": "frontend/css/comms-layout.css",
