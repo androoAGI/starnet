@@ -15,6 +15,7 @@
   var titleEl = root.querySelector('[data-ch-title]');
   var copyEl = root.querySelector('[data-ch-copy]');
   var linkEl = root.querySelector('[data-ch-link]');
+  var numEl = root.querySelector('[data-ch-num]');
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var REV = '20261019';
   var current = -1, lines = [], shown = 0, rafId = 0, visible = false;
@@ -39,6 +40,7 @@
       t.style.setProperty('--p', '0');
     });
     var ch = C.CH[C.ORDER[i]];
+    if (numEl) numEl.textContent = 'CHAPTER ' + ('0' + (i + 1)).slice(-2) + ' / ' + ('0' + tabs.length).slice(-2);
     titleEl.textContent = ch.title;
     copyEl.innerHTML = ch.copy;
     linkEl.href = ch.link[0];

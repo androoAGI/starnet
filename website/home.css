@@ -329,10 +329,6 @@
   .home .hero .cta-row .btn{ padding:10px 18px; }
   .home #station{ padding-top:56px; }
 
-  .crew-monitor .ctab{ flex:1 1 0; justify-content:center; gap:0; padding:11px 0 13px; }
-  .crew-monitor .ct-n{ font-size:19px; }
-  .crew-monitor .ct-t{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-  .crew-monitor .ct-bar{ left:8px; right:8px; }
 
   .cmp{ table-layout:fixed; }
   .cmp thead th:first-child{ width:43%; }
@@ -350,3 +346,84 @@
     font:400 19px/1.4 'VT323',monospace; letter-spacing:.4px; color:#e2d9c9; }
   .dl-phone strong{ font-weight:400; color:var(--amber-b); letter-spacing:1.5px; }
 }
+
+/* ---------- the station window (2026-12-06) ----------
+   One matte glass window instead of four layers of chrome: a slim status bar, the real-renderer clip,
+   a side panel whose log sits in an inset well, and the chapters as a progress stepper along the bottom.
+   The replay disclaimer is one line under the window. Markup: index.html #station; script: station-demo.js. */
+.home .crew-monitor{
+  position:relative; max-width:1180px; border-radius:16px; overflow:hidden;
+  border:1px solid rgba(255,186,110,.2);
+  background:linear-gradient(180deg, rgba(30,23,16,.78), rgba(12,10,8,.86));
+  -webkit-backdrop-filter:blur(16px) saturate(1.15); backdrop-filter:blur(16px) saturate(1.15);
+  box-shadow:inset 0 1px 0 rgba(255,226,176,.07), 0 0 0 1px rgba(0,0,0,.5),
+    0 50px 120px -30px rgba(255,120,20,.34), 0 70px 160px rgba(0,0,0,.72) !important;
+}
+.home .crew-monitor::after{ content:''; position:absolute; left:8%; right:8%; top:0; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, rgba(255,196,120,.55), transparent); }
+.cm-bar{ display:flex; align-items:center; gap:10px; height:46px; padding:0 20px; border-bottom:1px solid rgba(255,186,110,.12);
+  font:400 16px 'VT323',monospace; letter-spacing:3px; color:#ffc46b; background:rgba(0,0,0,.18); }
+.cm-dot{ width:8px; height:8px; border-radius:50%; background:#ff5a3c; box-shadow:0 0 0 3px rgba(255,90,60,.16), 0 0 10px #ff5a3c; animation:sc-twinkle 1.6s ease-in-out infinite; }
+.cm-sep{ color:rgba(255,196,107,.3); }
+.cm-bar-r{ margin-left:auto; color:rgba(236,224,207,.38); letter-spacing:2px; }
+
+.home .crew-monitor .demo-body{ grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr); background:none; }
+.home .crew-monitor .stage-clip{ border-right:1px solid rgba(255,186,110,.12); background-color:#050403; }
+.home .crew-monitor .stage-clip video{ filter:brightness(1.12) contrast(1.06) saturate(1.08); }
+.home .crew-monitor .stage-clip::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:2;
+  box-shadow:inset 0 0 60px rgba(0,0,0,.55); }
+
+.home .crew-monitor .trace{ padding:28px 26px 22px; background:linear-gradient(180deg, rgba(255,157,47,.04), transparent 40%); }
+.home .crew-monitor .trace::after{ display:none; }
+.home .crew-monitor .trace-head{ padding-bottom:0; border-bottom:0; }
+.trace-kick{ display:block; margin-bottom:10px; font:400 15px 'VT323',monospace; letter-spacing:3px; color:rgba(255,157,47,.62); }
+.home .crew-monitor .trace-head h3{ margin:0 0 12px; font-size:38px; line-height:1; letter-spacing:2.5px; color:#ffe2b0;
+  text-shadow:0 0 18px rgba(255,157,47,.55), 0 0 2px rgba(255,243,220,.6); }
+.home .crew-monitor .trace-head p{ font-size:20px; line-height:1.38; color:#d8cfbf; }
+.trace-well{ position:relative; display:flex; flex-direction:column; flex:1 1 0; min-height:210px; margin-top:20px; padding:10px 14px 12px;
+  border:1px solid rgba(255,186,110,.12); border-radius:10px; background:rgba(0,0,0,.42);
+  box-shadow:inset 0 2px 14px rgba(0,0,0,.5); }
+.trace-well-h{ font:400 13px 'VT323',monospace; letter-spacing:3px; color:rgba(236,224,207,.3); padding-bottom:6px; border-bottom:1px solid rgba(255,186,110,.08); }
+.home .crew-monitor .trace-log{ flex:1 1 0; min-height:0; margin:6px 0 0; font-size:18px; }
+.home .crew-monitor .trace-link{ margin-top:18px; font-size:21px; }
+
+/* chapters: a progress stepper along the bottom of the window */
+.home .crew-monitor .demo-tabs{ display:grid; grid-template-columns:repeat(5,1fr); overflow:visible; border-bottom:0;
+  border-top:1px solid rgba(255,186,110,.12); background:rgba(0,0,0,.22); }
+.home .crew-monitor .ctab{ flex-direction:column; align-items:flex-start; gap:4px; padding:18px 20px 16px; border:0; border-left:1px solid rgba(255,186,110,.08);
+  background:none; font-size:19px; letter-spacing:1.5px; color:rgba(236,224,207,.45); white-space:normal; transition:color .2s, background .2s; }
+.home .crew-monitor .ctab:first-child{ border-left:0; }
+.home .crew-monitor .ctab:hover{ color:#ffc46b; background:rgba(255,157,47,.04); }
+.home .crew-monitor .ctab[aria-selected="true"]{ color:#ffe2b0; background:linear-gradient(180deg, rgba(255,157,47,.1), transparent 80%); border-bottom:0; }
+.home .crew-monitor .ct-n{ font-size:15px; letter-spacing:2.5px; color:rgba(255,157,47,.4); }
+.home .crew-monitor .ctab[aria-selected="true"] .ct-n{ color:var(--amber); }
+.home .crew-monitor .ct-bar{ left:0; right:0; top:-1px; bottom:auto; height:2px; opacity:1; background:transparent; }
+.home .crew-monitor .ctab[aria-selected="true"] .ct-bar{ background:rgba(255,157,47,.14); }
+.home .crew-monitor .ct-bar::after{ box-shadow:0 0 12px var(--amber), 0 0 2px #ffe2b0; }
+
+.cm-caption{ max-width:1180px; margin:18px auto 0; text-align:center; font:400 16px/1.4 'VT323',monospace; letter-spacing:1px; color:rgba(236,224,207,.4); }
+
+@media (max-width:1000px){
+  .home .crew-monitor .demo-body{ grid-template-columns:1fr; }
+  .home .crew-monitor .stage-clip{ border-right:0; border-bottom:1px solid rgba(255,186,110,.12); }
+  .trace-well{ flex:none; height:200px; min-height:0; }
+  .home .crew-monitor .ctab{ padding:14px 14px 12px; font-size:17px; }
+}
+@media (max-width:620px){
+  .home .crew-monitor{ border-radius:12px; }
+  .cm-bar{ height:40px; padding:0 14px; font-size:14px; letter-spacing:2px; }
+  .cm-bar-r{ display:none; }
+  .home .crew-monitor .trace{ padding:20px 16px 16px; }
+  .home .crew-monitor .trace-head h3{ font-size:30px; }
+  .home .crew-monitor .trace-head p{ font-size:18px; }
+  .trace-well{ height:180px; padding:8px 10px 10px; }
+  .home .crew-monitor .trace-log{ font-size:16px; }
+  .home .crew-monitor .ctab{ align-items:center; padding:13px 0 12px; }
+  .home .crew-monitor .ct-n{ font-size:19px; letter-spacing:1px; }
+  .home .crew-monitor .ct-t{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .cm-caption{ font-size:15px; padding:0 6px; }
+}
+.home .crew-monitor .trace-log{ -webkit-mask-image:linear-gradient(to bottom, transparent, #000 16%); mask-image:linear-gradient(to bottom, transparent, #000 16%); }
+.home .crew-monitor .ct-t{ letter-spacing:1px; white-space:nowrap; }
+@media (max-width:1240px){ .home .crew-monitor .ct-t{ white-space:normal; } }
+@media (max-width:760px){ .home .topbar.tuck .topnav{ padding-top:0; padding-bottom:0; margin-top:-8px; } }

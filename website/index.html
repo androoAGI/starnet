@@ -19,7 +19,7 @@
 <link rel="canonical" href="https://starnetos.com/">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="styles.css?v=20261206-phone">
-<link rel="stylesheet" href="home.css?v=20261206-phone">
+<link rel="stylesheet" href="home.css?v=20261206-station2">
 </head>
 <body class="home">
 
@@ -60,10 +60,10 @@
     <div class="horizon" aria-hidden="true"></div>
     <div class="ember" aria-hidden="true"></div>
     <div class="hero-inner">
-      <div class="hero-eyebrow"><span class="pip" aria-hidden="true"></span>LOCAL-FIRST AI AGENT HARNESS</div>
+      <div class="hero-eyebrow"><span class="pip" aria-hidden="true"></span>THE GAMIFIED AI AGENT HARNESS</div>
       <img class="hero-logo" src="assets/starnet-logo-glow.png" alt="StarNet" width="1200" height="240">
-      <h1 class="tagline">The agent harness you can watch work.<span class="cursor" aria-hidden="true"></span></h1>
-      <p class="subline">A crew of AI agents on your own machine that research, write, code and run your routines &mdash; from the desktop or from Telegram, Discord and Slack. Every agent works in a living pixel station, so you can see exactly what each one is doing.</p>
+      <h1 class="tagline">Real AI agents, living on your machine.<span class="cursor" aria-hidden="true"></span></h1>
+      <p class="subline">Recruit a crew, put it to work, and watch every run happen inside a pixel station. Direct it from your desktop, Telegram, Discord or Slack.</p>
       <div class="cta-row">
         <a id="cta-download" class="btn btn-primary btn-hot" href="#download">[ DOWNLOAD ]</a>
         <a class="btn" href="docs/getting-started.html">[ GET STARTED ]</a>
@@ -81,10 +81,22 @@
       <span class="section-tag">// every sprite is a real run</span>
     </div>
     <div class="monitor-stage">
-      <figure class="bezel live monitor crew-monitor" data-demo>
-        <span class="mon-corner c1" aria-hidden="true"></span><span class="mon-corner c2" aria-hidden="true"></span>
-        <span class="mon-corner c3" aria-hidden="true"></span><span class="mon-corner c4" aria-hidden="true"></span>
-        <div class="mon-bar" aria-hidden="true"><span class="rec"></span>CREW STATION<span class="mon-bar-r">REPLAY &middot; HARNESS EVENTS</span></div>
+      <figure class="monitor crew-monitor" data-demo>
+        <div class="cm-bar" aria-hidden="true"><span class="cm-dot"></span>REPLAY<span class="cm-sep">/</span>CREW STATION<span class="cm-bar-r">REAL RENDERER &middot; HARNESS EVENTS</span></div>
+        <div class="demo-body">
+          <div class="stage-clip">
+            <video id="crew-video" muted playsinline preload="auto" poster="assets/station/delegate.jpg?v=20261019" aria-label="StarNet station recorded from the real renderer, playing a scripted replay of harness events"></video>
+          </div>
+          <div class="trace" aria-live="off">
+            <div class="trace-head">
+              <span class="trace-kick" data-ch-num>CHAPTER 01 / 05</span>
+              <h3 data-ch-title>Delegation</h3>
+              <p data-ch-copy>The overseer hands work to a specialist with <code>team.dispatch</code>. The worker runs on its own, with its own tools, and the result comes back to the lead.</p>
+            </div>
+            <div class="trace-well"><div class="trace-well-h" aria-hidden="true">HARNESS LOG</div><ol class="trace-log" data-trace></ol></div>
+            <a class="trace-link" data-ch-link href="docs/agents.html">How crews work &rarr;</a>
+          </div>
+        </div>
         <div class="demo-tabs" role="tablist" aria-label="Harness systems">
           <button class="ctab" role="tab" aria-selected="true" data-chapter="delegate"><span class="ct-n">01</span><span class="ct-t">Delegation</span><span class="ct-bar" aria-hidden="true"></span></button>
           <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="flow"><span class="ct-n">02</span><span class="ct-t">Workflows</span><span class="ct-bar" aria-hidden="true"></span></button>
@@ -92,21 +104,8 @@
           <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="away"><span class="ct-n">04</span><span class="ct-t">Schedules &amp; channels</span><span class="ct-bar" aria-hidden="true"></span></button>
           <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="ledger"><span class="ct-n">05</span><span class="ct-t">Models &amp; budgets</span><span class="ct-bar" aria-hidden="true"></span></button>
         </div>
-        <div class="demo-body">
-          <div class="stage-clip">
-            <video id="crew-video" muted playsinline preload="auto" poster="assets/station/delegate.jpg?v=20261019" aria-label="StarNet station recorded from the real renderer, playing a scripted replay of harness events"></video>
-          </div>
-          <div class="trace" aria-live="off">
-            <div class="trace-head">
-              <h3 data-ch-title>Delegation</h3>
-              <p data-ch-copy>The overseer hands work to a specialist with <code>team.dispatch</code>. The worker runs on its own, with its own tools, and the result comes back to the lead.</p>
-            </div>
-            <ol class="trace-log" data-trace></ol>
-            <a class="trace-link" data-ch-link href="docs/agents.html">How crews work &rarr;</a>
-          </div>
-        </div>
-        <figcaption><strong>YOUR CREW, AT WORK</strong><span>Recorded from the actual StarNet renderer &middot; current source build<br>Scripted replay of harness events &mdash; no model is running on this page.</span></figcaption>
       </figure>
+      <p class="cm-caption">Recorded from the real StarNet renderer, current source build. A scripted replay of harness events: no model is running on this page.</p>
     </div>
 
     <ul class="truths" data-reveal="stagger">
@@ -249,7 +248,7 @@ cd starnet &amp;&amp; npm install &amp;&amp; npm start</code></pre>
 <script src="platform.js?v=20261108"></script>
 <script src="site.js?v=20260913-brand-nav"></script>
 <script src="station-chapters.js?v=20261019"></script>
-<script src="station-demo.js?v=20261019"></script>
+<script src="station-demo.js?v=20261206"></script>
 <script src="home.js?v=20261014-crew1"></script>
 </body>
 </html>
