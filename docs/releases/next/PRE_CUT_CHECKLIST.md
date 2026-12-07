@@ -9,9 +9,9 @@ Legend: [x] done · [ ] owed · **GO** = needs Andrew's explicit yes at that mom
 ## 0. Scope and decisions
 
 - [x] Scope frozen (BOARD.md, 12-07); release-prep lane landed on his "Yes, merge it".
-- [ ] **Version number** (proposed 0.16.0). **GO**
-- [ ] Defaults that change for existing users, each kept or reverted on his word: Codex reasoning low → medium for
-      agents that never picked; after-run reflection on the small model.
+- [x] **Version number: 0.16.0** (Andrew, 12-07).
+- [x] Both default changes KEPT (Andrew, 12-07): Codex reasoning low → medium for agents that never picked (a saved
+      level is kept); after-run reflection on the small model (`STARNET_AUX_SMALL_REFLECTION=0` reverts it).
 - [ ] Owed text outside the app: website docs and the published spend-aware-work skill still name things the
       easy panels moved (check every SPENDING LIMITS / USAGE mention).
 
@@ -27,6 +27,13 @@ Legend: [x] done · [ ] owed · **GO** = needs Andrew's explicit yes at that mom
       installed 0.15.5 station with sessions, routines and sign-ins. No gate runs src-tauri.
 
 ## 2. The cut commit (in this lane, then merged)
+
+- [ ] Clear the trunk checkout's untracked items before the final re-lock and `release:preflight` (preflight WARNs
+      on them; `relock-surface.mjs` refuses an unclean tree). 12-07: `Microsoft/`, `gate-http3.out`, `docs/research/`,
+      and seven `docs/*.md` plans (FIX_PLAN_0155_COMBINED, FIX_PLAN_0155_INTAKE, GOOGLE_VERIFICATION_SUBMISSION_2026-11-30,
+      HANDOFF_SESSION_2026-12-03, MARKETPLACE_HANDOFF_2026-12-02, MASTER_PLAN_EASY_STARNET_2026-12-06, WAVE_1_2_DIFFERENCES).
+      MOVE them (never delete) to `starnet-opsarchive	runk-untracked-<date>`; memory points at docs/research, so
+      update that pointer. Re-list right before the move: other sessions may add files.
 
 - [ ] `npm run release:bump <ver> --no-tag` (5 pins + RELEASE_NOTES.md scaffold). **GO** (the version)
 - [ ] Paste the opening and the notes body from NOTES_NEXT.md; re-measure the opening (≤ 520, now 405).
@@ -63,6 +70,14 @@ Legend: [x] done · [ ] owed · **GO** = needs Andrew's explicit yes at that mom
       riding the cut gets its section.
 - [ ] Publish. **GO** Then UPDATE CENTER on a 0.15.5 install, the public canary, rollback ready (mark the
       release pre-release → v0.15.5 is latest again).
+- [ ] **Phone app (`starnet-relay` on Fly) deploy, with Publish.** The live phone app is the 10-02 build
+      (ac17da7ce); trunk carries 14 phone-app commits since (pictures included), server.js unchanged. It serves EVERY
+      station, old ones too: before deploying, drive trunk's phone app against a 0.15.5 station and a 0.16.0
+      station (threads, a picture-only turn, sending a picture to an old station). Hand Andrew the exact
+      `flyctl deploy` command. **GO**. Not deployed = cut the phone clause from the notes before Publish.
+- [ ] Separate from the app, owed since 11-22: cloud billing fix d93427d (agent/credits-truth-1122, a call that sent
+      no output costs nothing) is NOT on `live` 75f8128. ff `live` → d93427d and deploy from `live`, then
+      `fly machine start` + `/healthz`. **GO**. Cloud deploys go before the website.
 - [ ] Website (stage-website-deploy, `--branch main`) and GitHub replies (#207, #208, #194, #203, #198,
       #185/#189/#197, #211), each after re-checking against what shipped. **GO** each.
 

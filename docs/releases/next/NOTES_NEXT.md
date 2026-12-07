@@ -1,8 +1,8 @@
 # StarNet v0.16.0 (draft)
 
 DRAFT 2026-12-07 for the next update after v0.15.5. The scope is frozen at local trunk `809121356`: the
-frozen scope `75c3f11c8` plus the release-prep fixes. The version number is Andrew's to pick; 0.16.0 is the
-proposal, because this is a feature release (game loop, easy panels, a performance overhaul), not a hotfix.
+frozen scope `75c3f11c8` plus the release-prep fixes. Version 0.16.0 and both default changes (Codex medium,
+reflection on the small model) confirmed by Andrew 12-07.
 
 This file replaces the stale v0.13.5 NOTES_DRAFT.md for this cut (that file stays because test/workflow-panel-sendto-truth.test.js pins its SEND TO wording). At the cut, `npm run release:bump <ver> --no-tag` writes a fresh RELEASE_NOTES.md. The
 Update Center opening and the notes body below are pasted over that scaffold. Every line marked **[verify]**
@@ -17,7 +17,9 @@ what the code path reaches; no performance figure without its A/B). Drop or rewo
 This update makes StarNet easier to find your way around: every panel is now a short list of cards, and your usage, limits and station gear are one click away. StarNet also opens faster and stays smoother on big stations. Replies lead with the answer and can include pictures, and your phone can now send and see them. It also fixes the saves, freezes and sign-in problems you reported.
 ```
 
-Re-measure with `String.length` (the unit `frontend/app/updates.js` shortNotes cuts by) after any edit; it must
+The phone clause ("and your phone can now send and see them") stays ONLY if the `starnet-relay` phone app is
+deployed with Publish: the live phone app is the 10-02 build (ac17da7ce). Without that deploy, cut the clause
+here and the phone bullet below. Re-measure with `String.length` (the unit `frontend/app/updates.js` shortNotes cuts by) after any edit; it must
 stay at or under 520, heading and blank line included.
 
 ## Release notes body (paste after the opening)
@@ -29,6 +31,11 @@ stay at or under 520, heading and blank line included.
   usage per run. A level you picked is kept. **[verify: a stored "low" stays low on an upgraded station]**
 - **After-run reflection now uses the small model of the same family.** Turn it back with
   `STARNET_AUX_SMALL_REFLECTION=0`. An auxiliary model you chose yourself still wins. **[verify]**
+- **New Google sign-ins are paused.** Google allows an app under review only 100 accounts, and StarNet has
+  reached that. Connecting Google Docs, Sheets, Calendar or Gmail (send only) for the first time now says Google
+  is blocking it until StarNet passes Google's review, as Gmail and Google Drive already did. A Google service
+  you already connected on this computer keeps working and can sign in again. Selected Google files still
+  connects. **[verify on a station with one saved Google connection: that one signs in, a second service is held]**
 - **Going back to 0.15.5 after updating:** **[verify before writing: does 0.15.5 open a station saved by
   this version with a packed save (GH #207), the new space rooms, and measured receipts? If anything is lost
   or hidden, say exactly what and recommend SETTINGS › APP & BACKUP › STATION BACKUP first.]**
