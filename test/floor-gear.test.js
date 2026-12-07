@@ -114,6 +114,15 @@ ok(/else if \(stale\) ask\(st, p, agents, key\);/.test(gsrc), 'a re-ask keeps th
 ok(/const gen = \+\+askGen, mine = \(\) => viewsFor === key && gen === askGen;/.test(gsrc), 'a late answer from an older ask is dropped');
 ok(/if \(cur\.html === h && body\.firstElementChild\) return;/.test(gsrc), 'an unchanged reading never repaints (focus stays on a button)');
 
+// ---- CHANGE AGENT on an occupied desk's screen (12-06: "click the desk, and assign an agent to it right there"). An
+// occupied desk still opens its DESK SCREEN; that screen now carries the door to the same crew list.
+const dsrc = read('frontend/app/deskscreen.js');
+ok(/data-a="who" hidden>CHANGE AGENT<\/button>/.test(dsrc), 'the desk screen has CHANGE AGENT, hidden until the agent is known to have a desk');
+ok(/const deskOf = \(\) => \{[^\n]*st\.capForProp\(p\.t\) === 'computer' && p\.agentId === aid\)/.test(dsrc), 'the desk is found from the station model (the prop bound to this agent)');
+ok(/\[data-a="who"\]'\)\.hidden = !\(typeof FloorGear !== 'undefined' && deskOf\(\)\);/.test(dsrc), 'no desk on the floor, no button');
+ok(/=== 'who'\) \{ const p = deskOf\(\); if \(p && typeof FloorGear !== 'undefined'\) FloorGear\.open\(p\.id\); else b\.hidden = true; return; \}/.test(dsrc), 'it opens STATION GEAR on that desk, and retires if the desk is gone');
+ok(/StationUI\.showAgent\(p\.agentId, null, true\)/.test(gsrc), 'OPEN <NAME>\'S SCREEN brings the desk screen to the front');
+
 // ---- wiring
 const world = read('frontend/app/world.js'), app = read('frontend/app/app.js'), html = read('frontend/index.html'), src = read('frontend/app/floorgear.js');
 ok(/function setOnGear\(fn\) \{ onGear = fn; \}/.test(world), 'world.js has the click setter');

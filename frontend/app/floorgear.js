@@ -157,7 +157,8 @@ const FloorGear = (() => {
     }
     if (!door) return;
     const a = door.dataset.a;
-    if (a === 'desk' && p.agentId && typeof DeskScreen !== 'undefined') DeskScreen.open(p.agentId);
+    // the desk screen comes to the FRONT (showAgent raises it; a plain open leaves an already-open one behind this window)
+    if (a === 'desk' && p.agentId) { if (typeof StationUI !== 'undefined' && StationUI.showAgent) StationUI.showAgent(p.agentId, null, true); else if (typeof DeskScreen !== 'undefined') DeskScreen.open(p.agentId); }
     else if (a === 'tools' && typeof StationUI !== 'undefined') StationUI.openTerm('connectors', 'toolsets');
     else if (a === 'build' && typeof Build !== 'undefined' && Build.openAssign) Build.openAssign(p.id);
   }
