@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "22e6c4fabc93f39ffdf9f0605a0fce1fd22ba4ad",
+    "sourceCommit": "f7a2ee65f77d39e3f1f62ed475bb8c2e5d230648",
     "pathSetSha256": "e2f373225e8d54727e834f16b10337889216ba384aea652a06c88db810e20b92",
     "files": [
       {
@@ -383,8 +383,8 @@
       },
       {
         "path": "frontend/app/deskscreen.js",
-        "bytes": 40299,
-        "sha256": "966c02d37a5d1bfa4c71501cfb0be81f2f5bafe15512f7edaba7bbdc773815f4"
+        "bytes": 41125,
+        "sha256": "a96d34390ef238db78e3a9f94e4964add2fb464a533bb62342dfe2da954ea44d"
       },
       {
         "path": "frontend/app/diagnostics.js",
@@ -433,8 +433,8 @@
       },
       {
         "path": "frontend/app/floorgear.js",
-        "bytes": 14259,
-        "sha256": "c152c3ce6f92d6123ab89afe5f525a863797ce9fc48f59a372372c0f5da2ee1f"
+        "bytes": 14499,
+        "sha256": "f98ea27d23f57de07a082cbabe4cd71c3c8bb5a906b6c7776aa47014be982868"
       },
       {
         "path": "frontend/app/floorstats.js",
