@@ -4691,7 +4691,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (pick.value !== agentId && Array.from(pick.options).some(o => o.value === agentId)) {
         pick.value = agentId; if (typeof pick.onchange === 'function') pick.onchange();
       }
-      const group = pick.closest('.settings-group') || pick;
+      const group = pick.closest('.settings-group') || pick; if (typeof EasyPanel !== 'undefined') EasyPanel.reveal(pick);
       try { group.scrollIntoView({ block: 'start' }); } catch (_) { /* older engines: the section is already showing */ }
       pick.focus({ preventScroll: true });
     };
@@ -7536,12 +7536,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return effective.classes.map(cls => {
       const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0);
       if (!rows.length) return '';
-      return '<details class="mc-effective-payer"><summary>' + esc(names[cls] || cls) + '</summary>' + rows.map(r => {
+      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.map(r => {
         const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(r.nextValue.toLocaleString('en-US')) + '; after restart)</span>' : '';
         const media = r.group === 'spending' && (cls === 'subscription' || cls === 'local') ? ' Paid images only; chat calls spend no dollars.' : '';
         return '<div class="set-row"><span>' + esc(r.label) + '</span><strong>' + esc(valueText(r)) + '</strong>' + pending + '</div>' +
           '<div class="mc-hint">' + esc(r.source || 'unknown') + ' · ' + esc(r.where || '') + (r.env ? ' · STARNET_' + esc(r.env) : '') + '<br>' + esc((r.hint || '') + media) + '</div>';
-      }).join('') + '</details>';
+      }).join('') + '</div>';
     }).join('') || '<div class="dim">No payer is selected yet.</div>';
   }
   function wireBudget(body) {
@@ -7589,7 +7589,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         el.title = savedHere ? 'saved on this machine' : 'environment default (not yet saved here)';
         const badge = body.querySelector('#bg-src-' + k);
         if (badge) {
-          badge.textContent = savedHere ? 'saved here' : 'environment default';
+          badge.textContent = savedHere ? '· set by you' : '· default';
           badge.title = savedHere ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
           badge.classList.toggle('src-env', !savedHere);
           badge.classList.toggle('src-saved', savedHere);
@@ -7611,6 +7611,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (resetBtn) resetBtn.style.display = anySaved ? '' : 'none';
       const acc = st.accounting;
       if (spendEl && acc && (!acc.complete || !acc.durable)) {
+        spendEl.classList.toggle('bg-stats', false);
         // name the cause and the fix that works for it: a restart replays a failed save, never an interrupted run
         const open = Array.isArray(st.unsettled) ? st.unsettled.length : 0;
         // a skill evaluation row (kind 'evaluation') may have finished: what it lacks is a price, so it is never counted
@@ -7638,7 +7639,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       } else if (spendEl) {
         const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
         const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
-        spendEl.innerHTML = 'SPENT TODAY <b>' + today + '</b> &nbsp;·&nbsp; LIFETIME <b>' + life + '</b> <span class="dim">(' + runs + ' run' + (runs === 1 ? '' : 's') + ')</span>';
+        spendEl.innerHTML = '<span class="bg-stat"><span class="bg-stat-k">SPENT TODAY</span><b>' + today + '</b></span>' +
+          '<span class="bg-stat"><span class="bg-stat-k">LIFETIME</span><b>' + life + '</b><span class="dim">' + runs + ' run' + (runs === 1 ? '' : 's') + '</span></span>';
+        spendEl.classList.toggle('bg-stats', true);
       }
       paintUnsettled(st);
       paintPools(st);
@@ -8553,28 +8556,31 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const secBudget =
       // BUDGET — the four real USD spend caps the sidecar enforces over the ledger (perRun hard stop + soft
       // per-agent / per-day / global pools). Persisted server-side + applied live; a live spend readout below.
-      '<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>' +
-      '<p class="set-about">Limits apply to recorded agent spending. <b>Blank or 0 means no cap.</b> Changes take effect when you save; unsaved limits follow their environment defaults.</p>' +
+      // ONE CLEAN MENU (Andrew 12-07: "per run per this per that it doesnt explain what it is"): each limit is its name, ONE
+      // short line saying what it stops, and a dollar box. The long truths moved, word for word, into THE FINE PRINT card.
+      '<h4 class="ms-h ez-main">Spending limits <span class="dim">· USD</span></h4>' +
       '<div id="budget-spend" class="set-row dim">reading spend…</div>' +
       '<div id="budget-unsettled"></div>' +   // interrupted runs whose charge is unknown + their SETTLE (only rendered when one exists)
       '<div id="budget-pools"></div>' +   // soft-pool cap state + the one-click RESUME (only rendered when a pool is actually hit)
       '<div class="mc-form" id="budget-form">' +
-        '<div class="set-row"><label for="bg-perRun">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></label><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></div>' +
-        '<div class="mc-hint">Hard ceiling for a single agent run. The run stops the moment it would exceed this. On a subscription chat this one does not apply, so a paid image there is held only by the limits below.</div>' +
+        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
         '<div class="mc-hint" id="bg-managed-hint" hidden></div>' +   // #53: the StarNet-credit default, painted from /api/budget/status
-        '<div class="set-row"><label for="bg-perAgent">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></label><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></div>' +
-        '<div class="mc-hint">Lifetime cap on any one agent’s total spend across all its runs.</div>' +
-        '<div class="set-row"><label for="bg-perDay">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></label><input id="bg-perDay" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></div>' +
-        '<div class="mc-hint">Total spend across every agent in a rolling 24-hour window.</div>' +
-        '<div class="set-row"><label for="bg-global">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></label><input id="bg-global" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></div>' +
-        '<div class="mc-hint">All-time ceiling across everything. The last line of defence.</div>' +
-        '<div class="mc-hint">Images whose cost is unknown are not held by these dollar limits: when a provider reports no cost and StarNet has no price, the image counts as nothing here. By default StarNet stops a run at 10 of them instead, and every run at 50 in any 24 hours (the station can set other counts; the receipt of each such image states the ones in force). A price is known only after an image comes back, so at either count no further image starts, whatever its model, except on a ChatGPT plan, which is flat-rate.</div>' +
+        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
         '<div class="mc-acts">' +
           '<button class="bb sm" id="bg-save">SAVE LIMITS</button>' +
           '<button class="bb xs" id="bg-reset" title="clear the saved value so this cap follows the environment default again" style="display:none">RESET TO DEFAULTS</button>' +
         '</div>' +
       '</div>' +
       '<div id="budget-msg" class="msg"></div>' +
+      '<h4 class="ms-h">THE FINE PRINT</h4>' +
+      '<div class="mc-hint">Limits apply to recorded agent spending. Changes take effect when you save; unsaved limits follow their environment defaults.</div>' +
+      '<div class="mc-hint"><b>PER RUN</b> is a hard ceiling for a single agent run. The run stops the moment it would exceed this. On a subscription chat this one does not apply, so a paid image there is held only by the other three limits.</div>' +
+      '<div class="mc-hint"><b>PER AGENT</b> is a lifetime cap on any one agent’s total spend across all its runs.</div>' +
+      '<div class="mc-hint"><b>PER DAY</b> is the total spend across every agent in a rolling 24-hour window.</div>' +
+      '<div class="mc-hint"><b>GLOBAL</b> is the all-time ceiling across everything. The last line of defence.</div>' +
+      '<div class="mc-hint">Images whose cost is unknown are not held by these dollar limits: when a provider reports no cost and StarNet has no price, the image counts as nothing here. By default StarNet stops a run at 10 of them instead, and every run at 50 in any 24 hours (the station can set other counts; the receipt of each such image states the ones in force). A price is known only after an image comes back, so at either count no further image starts, whatever its model, except on a ChatGPT plan, which is flat-rate.</div>' +
       '<h4 class="ms-h">WHAT CAN STOP A RUN</h4>' +
       '<p class="set-about">The station’s active limits and background-work ceilings. Settings saved for a restart are shown separately. These are limits, not a promise of remaining provider allowance.</p>' +
       '<div id="budget-effective"><span class="dim">reading effective limits…</span></div>';
@@ -8830,22 +8836,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         group.appendChild(node);
       });
-      // A short, visible table of contents jumps to real sections instead of hiding advanced options.
-      const named = groups.filter(g => g.querySelector('h4.ms-h'));
-      if (named.length > 2) {
-        const nav = document.createElement('nav');
-        nav.className = 'settings-jumps';
-        nav.setAttribute('aria-label', 'Jump to settings subsection');
-        named.forEach(g => {
-          const heading = g.querySelector('h4.ms-h');
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.textContent = (heading.firstChild.textContent || heading.textContent).replace(/—.*$/, '').trim();
-          btn.addEventListener('click', () => { heading.tabIndex = -1; heading.focus({ preventScroll: true }); g.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
-          nav.appendChild(btn);
-        });
-        el.prepend(nav);
-      }
+      // The groups become a LIST OF CARDS that open in place (easypanel.js): the cards are the index, so the old row of
+      // jump chips is gone. Every control keeps its node, its id and its wiring.
+      if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
       el.querySelectorAll('label.set-row, label.set-check').forEach(label => {
         const input = label.querySelector('input[type="checkbox"]');
         if (!input) return;
@@ -8939,15 +8932,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let paintBackdropSwatches = () => {};
 
     const sections = [
-      { id: 'providers', label: 'AI & MODELS', glyph: '⌁', desc: 'The AI your agents think with. Connect one below: StarNet credits, a subscription you have, an API key, or your own models. Everything under API KEYS is optional.', build: el => frag(secProviders() + secModels)(el) },
+      { id: 'providers', label: 'AI & MODELS', glyph: '⌁', desc: 'Pick the AI your agents think with. One is enough.', build: el => frag(secProviders() + secModels)(el) },
       // ONE WORD: AUTONOMY — the dial and what it did while you were away are one section (the old NIGHT SHIFT
       // section folded in; openTerm maps its id here so an old deep link still lands).
-      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'Choose when agents work on their own, where that work goes, and see what they did while you were away.', build: frag(secAutonomy + secAwayActivity) },
-      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'Set access and approval rules for the station or individual agents.', build: frag(secPermissions) },
-      { id: 'budget', label: 'SPENDING LIMITS', glyph: '$', desc: 'Set spending limits and review recorded usage.', build: frag(secBudget) },
+      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'How much your agents do on their own.', build: frag(secAutonomy + secAwayActivity) },
+      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'What your agents may do without asking you.', build: frag(secPermissions) },
+      { id: 'budget', label: 'SPENDING LIMITS', glyph: '$', desc: 'The most your agents may spend. 0 means no limit.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
-      { id: 'appearance', label: 'LOOK & SOUND', glyph: '☀', desc: 'Text size, room lighting, phosphor colour, CRT effects, terminal sound, and your agents’ spoken voices.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
+      { id: 'appearance', label: 'LOOK & SOUND', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
       // NAV CONDENSE (2026-08-04) — two label renames, ids untouched (remembered-section keys + wiring
       // bind to the id): 'NOTIFICATIONS' collided with the SYSTEM-dock NOTIFICATIONS panel (inbox vs
       // preferences — same word, two doors), and a 'SYSTEM' section inside SETTINGS inside the SYSTEM
@@ -8967,7 +8960,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // #61 RESET STATION BROWSER (app/datareset.js owns it)
         if (typeof DataReset !== 'undefined' && DataReset.mountBrowserReset) DataReset.mountBrowserReset(el);
       } },
-      { id: 'system', label: 'APP & BACKUP', glyph: '⚙', desc: 'Startup, runtime limits, backups, updates, and troubleshooting.', build: el => { frag(secSystem)(el); if (typeof DataReset !== 'undefined' && DataReset.mountErase) DataReset.mountErase(el); } }   // #65 ERASE EVERYTHING (app/datareset.js)
+      { id: 'system', label: 'APP & BACKUP', glyph: '⚙', desc: 'Backups, updates and fixing problems.', build: el => { frag(secSystem)(el); if (typeof DataReset !== 'undefined' && DataReset.mountErase) DataReset.mountErase(el); } }   // #65 ERASE EVERYTHING (app/datareset.js)
     ];
     // ONE PLAIN LIST (Andrew 10-02): no intent-group buttons — a few natural pairs share a page instead (AI & MODELS,
     // LOOK & SOUND); every old section id still lands through SETTINGS_ALIAS in openTerm.
