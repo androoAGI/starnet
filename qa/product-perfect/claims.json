@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "7def9501c6a0b78a81da362d0363f8100b20a711",
+    "sourceCommit": "ae185c7c0711f8efb3ff57f66c93fb41aaca3cb2",
     "pathSetSha256": "424fd0f62831bbb15bd53a31daaa7d3279e00f27668b0483d6785953e4648238",
     "files": [
       {
@@ -333,8 +333,8 @@
       },
       {
         "path": "frontend/app/crewprogress.js",
-        "bytes": 9606,
-        "sha256": "63367a94ad9e37fdb8040fb55afed7491d16d5b8804bd45c44f161468673df1d"
+        "bytes": 7732,
+        "sha256": "51cdab1ef1d5f2cd3049f8599a87022f23d988a9e360a61b23bac24be52cb1d5"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -1653,8 +1653,8 @@
       },
       {
         "path": "frontend/css/crew-glass.css",
-        "bytes": 17010,
-        "sha256": "c1eee2f179b56f7d497e3e5e769c9881266eb98ff5400a5d3011cfe33c6ca514"
+        "bytes": 14787,
+        "sha256": "5b11b50535863f9b0eef4ad29fc06a7f7a48e152bb95ede9f9bec15331f61469"
       },
       {
         "path": "frontend/css/deliverables-glass.css",
