@@ -107,9 +107,27 @@ ok(FloorGear._inReach(st, byType('comms_dish'), 'nobody-here'), 'an agent with n
 }
 const gsrc = read('frontend/app/floorgear.js');
 ok(/function open\(id\) \{[\s\S]{0,220}stale = true;/.test(gsrc), 'every click on a floor object asks the station again');
-ok(/function build\(body\) \{[\s\S]{0,700}stale = true;\s*\n\s*paint\(\);/.test(gsrc), 'so does opening the window');
+ok(/function build\(body\) \{[\s\S]{0,1500}stale = true;\s*\n\s*paint\(\);/.test(gsrc), 'so does opening the window');
 ok(/addEventListener\('pointerenter', lookAgain\)/.test(gsrc) && /addEventListener\('focusin', lookAgain\)/.test(gsrc), 'and the pointer or the keyboard coming back to it');
 ok(/setInterval\(\(\) => \{\s*\n\s*if \(!body\.isConnected\) \{ clearInterval\(t\); return; \}/.test(gsrc), 'an open window re-checks on a timer that stops when the window closes');
+// 2026-12-07: a minimized window stays in the page, so it kept asking (one GET per agent every 6 s, for as long as it sat in the strip)
+ok(/if \(body\.getClientRects && !body\.getClientRects\(\)\.length\) return;\s*\n\s*lookAgain\(\);/.test(gsrc), 'a window that is not drawn (minimized) asks nothing');
+ok(/if \(!body\._fgWired\) \{\s*\n\s*body\._fgWired = true;[\s\S]{0,260}const t = setInterval\(/.test(gsrc) && (gsrc.match(/setInterval\(/g) || []).length === 1, 'one set of listeners and one timer per window body, however often it is built');
+{
+  // behaviour: build the same body twice, tick with the window drawn, hidden, and gone
+  const timers = []; const realSI = globalThis.setInterval, realCI = globalThis.clearInterval;
+  globalThis.setInterval = fn => { timers.push(fn); return timers.length; }; globalThis.clearInterval = id => { timers[id - 1] = null; };
+  try {
+    const listeners = []; let rects = 1, connected = true;
+    const body = { closest: () => null, addEventListener: (k) => listeners.push(k), getClientRects: () => ({ length: rects }), get isConnected() { return connected; }, firstElementChild: null, innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+    const buildFn = FloorGear._build;
+    if (buildFn) {
+      buildFn(body); buildFn(body);
+      ok(timers.length === 1 && listeners.length === 3, 'two builds of one body: one timer, three listeners (' + timers.length + ', ' + listeners.length + ')');
+      connected = false; timers[0](); ok(timers[0] === null, 'the timer of a closed window stops itself');
+    }
+  } finally { globalThis.setInterval = realSI; globalThis.clearInterval = realCI; }
+}
 ok(/else if \(stale\) ask\(st, p, agents, key\);/.test(gsrc), 'a re-ask keeps the last answer on screen (no CHECKING blink)');
 ok(/const gen = \+\+askGen, mine = \(\) => viewsFor === key && gen === askGen;/.test(gsrc), 'a late answer from an older ask is dropped');
 ok(/if \(cur\.html === h && body\.firstElementChild\) return;/.test(gsrc), 'an unchanged reading never repaints (focus stays on a button)');

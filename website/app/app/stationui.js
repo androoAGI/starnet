@@ -7549,6 +7549,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const inputOf = k => body.querySelector('#bg-' + k);
     // .msg is red by default; the `ok` modifier turns it gold. So a success passes ok=true, an error passes nothing.
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    // the buttons in the open top of the pane (SETTLE, COUNT AS, RESUME) answer on their own line beside them (#budget-act-msg)
+    const actMsgEl = body.querySelector('#budget-act-msg') || msgEl;
+    const setActMsg = (t, ok) => {
+      if (!actMsgEl) return;
+      actMsgEl.textContent = t || ''; actMsgEl.className = 'msg' + (ok ? ' ok' : '');
+      // in a short window the line can sit just under the fold of the pane: bring it into view, it is the answer to the click
+      if (t && actMsgEl.scrollIntoView) { try { actMsgEl.scrollIntoView({ block: 'nearest' }); } catch (_) { /* not laid out */ } }
+    };
+    // the usage calendar is read again with every spend read (a settled run un-hides it at once, not at the next SETTINGS open),
+    // and it is told how many unknown charges this page lists, so it can say truthfully why it is hidden
+    const usageBoard = body.querySelector('#usage-board');
+    const readUsage = (open) => {
+      if (!usageBoard || typeof EasyUsage === 'undefined') return;
+      if (open != null) usageBoard._open = open;
+      EasyUsage.mount(usageBoard);
+    };
     let loaded = false;
     // what each input was last painted with (+ whether that value was saved here) and the env defaults: SAVE posts only
     // what the Commander changed — a posted untouched field became a SAVED cap, and a saved PER DAY is strict.
@@ -7640,6 +7656,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }
       paintUnsettled(st);
       paintPools(st);
+      readUsage(Array.isArray(st.unsettled) ? st.unsettled.length : 0);
     };
     // UNKNOWN SPEND — an interrupted run, an unpriced skill evaluation or a damaged record line leaves one charge unknown
     // (/api/budget/status `unsettled`, found at boot). Until the Commander settles it, each counts at its bound in every limit
@@ -7672,20 +7689,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date(ts).toISOString(); }
     };
     const settleRun = (r, payload, btns) => {
-      btns.forEach(b => { b.disabled = true; }); setMsg('settling…');
+      btns.forEach(b => { b.disabled = true; }); setActMsg('settling…');
       Harness.api.post('/api/budget/settle', Object.assign({ runId: r.runId }, payload))
         .then((reply) => {
           const { ok, j } = reply;
           if (!ok) {
-            setMsg(budgetDeskWords(reply, 'not settled') || (j && j.error) || 'could not settle that run'); sfx('bad'); btns.forEach(b => { b.disabled = false; });
+            setActMsg(budgetDeskWords(reply, 'not settled') || (j && j.error) || 'could not settle that run'); sfx('bad'); btns.forEach(b => { b.disabled = false; });
             // a failed settle still changed the server (a failed write drops the run and turns accounting into a write
             // error; a 404 means it was already settled or gone): repaint the rows + spend line from the server's truth
             refresh();
             return;
           }
-          paint(j); setMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
+          paint(j); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
         })
-        .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
+        .catch(() => { setActMsg('could not reach the sidecar'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
     };
     const paintUnsettled = (st) => {
       if (!unsettledEl) return;
@@ -7766,7 +7783,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         btn.addEventListener('click', () => {
           const raw = String(usd.value).trim();
           const n = raw === '' ? NaN : Number(raw);
-          if (!Number.isFinite(n) || n < 0) { setMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
+          if (!Number.isFinite(n) || n < 0) { setActMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
           settleRun(r, { usd: n }, btns);
         });
         if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: offerMeasured ? 'measured' : countAs ? 'bound' : 'limit' }, btns));
@@ -7799,23 +7816,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         btn.textContent = 'RESUME (+' + fmtUsd(p.base) + ' headroom)';
         btn.title = 'grant one more base-cap of ' + scope + ' headroom for the rest of this session';
         btn.addEventListener('click', () => {
-          btn.disabled = true; setMsg('resuming…');
+          btn.disabled = true; setActMsg('resuming…');
           Harness.api.post('/api/budget/resume', { scope })
             .then((reply) => {
               const { ok, j } = reply;
-              if (!ok) { setMsg(budgetDeskWords(reply, 'not resumed') || (j && j.error) || 'could not resume'); sfx('bad'); btn.disabled = false; return; }
-              setMsg('✓ ' + scope + ' pool resumed — runs may continue this session', true); sfx('click');
+              if (!ok) { setActMsg(budgetDeskWords(reply, 'not resumed') || (j && j.error) || 'could not resume'); sfx('bad'); btn.disabled = false; return; }
+              setActMsg('✓ ' + scope + ' pool resumed — runs may continue this session', true); sfx('click');
               refresh();   // repaint pools + spend from the server truth (the hit row clears only when the governor says so)
             })
-            .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); btn.disabled = false; });
+            .catch(() => { setActMsg('could not reach the sidecar'); sfx('bad'); btn.disabled = false; });
         });
         row.appendChild(txt); row.appendChild(btn);
         poolsEl.appendChild(row);
       }
     };
     const refresh = () => Harness.api.get('/api/budget/status').then(paint)
-      .catch(() => { loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; });   // never paint an error body as $0 spend
-    refresh(); if (typeof EasyUsage !== 'undefined') EasyUsage.mount(body.querySelector('#usage-board'));
+      .catch(() => { loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); });   // never paint an error body as $0 spend
+    refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};
@@ -8559,6 +8576,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="budget-spend" class="set-row dim">reading spend…</div><div id="usage-board"></div>' +
       '<div id="budget-unsettled"></div>' +   // interrupted runs whose charge is unknown + their SETTLE (only rendered when one exists)
       '<div id="budget-pools"></div>' +   // soft-pool cap state + the one-click RESUME (only rendered when a pool is actually hit)
+      // what a SETTLE, COUNT AS or RESUME answered. It sits WITH those buttons in the open top of the pane: #budget-msg is inside
+      // the SPENDING LIMITS card (closed until asked for), where a refusal of a button up here was never seen.
+      '<div id="budget-act-msg" class="msg"></div>' +
       '<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4><div class="mc-form" id="budget-form">' +
         '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
         '<div class="mc-hint" id="bg-managed-hint" hidden></div>' +   // #53: the StarNet-credit default, painted from /api/budget/status

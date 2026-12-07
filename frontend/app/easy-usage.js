@@ -72,7 +72,16 @@ const EasyUsage = (() => {
   }
   // 0 = nothing that day, 1..4 = how it compares with the busiest day on screen (a day with any use is never 0)
   const levelOf = (v, max) => (v > 0 && max > 0 ? Math.max(1, Math.min(4, Math.ceil((v / max) * 4))) : 0);
-  const tipOf = c => niceDay(c.day) + ' · ' + (c.runs ? plural(c.runs, 'run') + ' · ' + money(c.usd) + ' · ' + count(c.tokens) + ' tokens' : 'no runs');
+  // a day can have use and no run: background work (memory upkeep and the like) is booked to the day but is not a run
+  const tipOf = c => niceDay(c.day) + ' · ' + (c.runs ? plural(c.runs, 'run') + ' · ' + money(c.usd) + ' · ' + count(c.tokens) + ' tokens'
+    : (c.usd > 0 || c.tokens > 0) ? 'no runs · background work · ' + money(c.usd) + ' · ' + count(c.tokens) + ' tokens' : 'no runs');
+  /* Why the calendar is hidden, in words that are true for the cause. `open` is how many unknown charges the page lists
+     above (interrupted runs, unpriced evaluations, damaged record lines: each has a SETTLE there); with none listed the
+     record itself could not be read or saved, and the line at the top of the page says what to do. */
+  const unknownWords = open => (open > 0
+    ? 'Your usage calendar is hidden until ' + (open === 1 ? 'the unknown charge listed on this page is settled: its real cost is' : 'the ' + open + ' unknown charges listed on this page are settled: their real cost is') + ' not known yet.'
+    : open === 0 ? 'Your usage calendar is hidden because your spend record could not be read or saved in full, so its totals are not known. The line at the top of this page says what to do.'
+    : 'Your usage calendar is hidden because your spend history is not fully known right now.');
 
   function html(m) {
     const tile = (k, v, sub) => '<span class="bg-stat"><span class="bg-stat-k">' + esc(k) + '</span><b>' + esc(v) + '</b>' + (sub ? '<span class="dim">' + esc(sub) + '</span>' : '') + '</span>';
@@ -103,8 +112,8 @@ const EasyUsage = (() => {
     host._usage = payload;
     if (!m) {
       // the ledger cannot vouch for its history (the route says why above this, in the unsettled list): say so, draw nothing
-      host.innerHTML = '<p class="mc-hint uh-unknown">' + (payload && payload.known === false
-        ? 'Your usage calendar is hidden until the interrupted run on this page is settled: its real cost is not known yet.'
+      host.innerHTML = '<p class="mc-hint uh-unknown">' + esc(payload && payload.known === false
+        ? unknownWords(typeof host._open === 'number' ? host._open : null)
         : 'Usage history is unavailable right now.') + '</p>';
       return null;
     }
@@ -117,6 +126,6 @@ const EasyUsage = (() => {
     if (!host._usage) host.innerHTML = '<p class="mc-hint dim">reading usage…</p>';
     return Harness.api.get('/api/usage/days?days=' + (WEEKS * 7)).then(p => draw(host, p)).catch(() => draw(host, null));
   }
-  return { model, mount, draw, levelOf, WEEKS };
+  return { model, mount, draw, levelOf, tipOf, unknownWords, WEEKS };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyUsage;

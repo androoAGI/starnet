@@ -164,14 +164,21 @@ const FloorGear = (() => {
   }
   function build(body) {
     cur = { body };
-    body.addEventListener('click', onClick);
-    body.addEventListener('pointerenter', lookAgain);
-    body.addEventListener('focusin', lookAgain);
-    const t = setInterval(() => {
-      if (!body.isConnected) { clearInterval(t); return; }   // the window was closed: stop asking
-      if (typeof document !== 'undefined' && document.hidden) return;
-      lookAgain();
-    }, RECHECK_MS);
+    // one set of listeners and ONE timer per window body, however often it is built (a rebuild in place must not stack them)
+    if (!body._fgWired) {
+      body._fgWired = true;
+      body.addEventListener('click', onClick);
+      body.addEventListener('pointerenter', lookAgain);
+      body.addEventListener('focusin', lookAgain);
+      const t = setInterval(() => {
+        if (!body.isConnected) { clearInterval(t); return; }   // the window was closed: stop asking
+        if (typeof document !== 'undefined' && document.hidden) return;
+        // a minimized window stays in the page but is not drawn: nobody is reading it, so it asks nothing (it asks again
+        // the moment it is restored: the pointer or the keyboard coming back runs lookAgain, and so does the next tick)
+        if (body.getClientRects && !body.getClientRects().length) return;
+        lookAgain();
+      }, RECHECK_MS);
+    }
     stale = true;
     paint();
   }
@@ -194,6 +201,6 @@ const FloorGear = (() => {
   }
   const isOpen = () => !!(cur && cur.body && cur.body.isConnected);
   return { init, open, isOpen, propOfOpen: () => (isOpen() ? propId : null), text: () => (isOpen() ? cur.body.innerText : null),
-    _kindOf: kindOf, _crewRows: crewRows, _inReach: inReach, _gearLine: gearLine, _askKey: askKey };
+    _build: build, _kindOf: kindOf, _crewRows: crewRows, _inReach: inReach, _gearLine: gearLine, _askKey: askKey };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = FloorGear;
