@@ -66,11 +66,11 @@ const tick=()=>new Promise(r=>setImmediate(r));
   assert.equal(r2.children.length,3,'no recorded per-run limit -> no COUNT AS key');
   assert.equal(count1.textContent,'COUNT AS $0.5');assert.ok(count1.attrs['data-tip']&&!count1.title,'explanation in data-tip, no title=');
   assert.match(usd1.className,/key-input/);assert.match(settle1.className,/\bbb\b/);
-  usd1.value='-1';settle1.click();await tick();assert.equal(posts.length,0,'a negative charge is refused before posting');assert.match(node('#budget-msg').textContent,/number/);
+  usd1.value='-1';settle1.click();await tick();assert.equal(posts.length,0,'a negative charge is refused before posting');assert.match(node('#budget-act-msg').textContent,/number/);assert.equal(node('#budget-msg').textContent||'','','a SETTLE refusal is never written inside the closed SPENDING LIMITS card');
   usd1.value='';settle1.click();await tick();assert.equal(posts.length,0,'a blank is not $0');
   count1.click();await tick();
   assert.deepEqual(posts[0],['/api/budget/settle',{runId:'r1',mode:'limit'}],'COUNT AS posts the limit mode, never a client-computed figure');
-  assert.equal(node('#budget-unsettled').children.length,0,'the server truth repaints: settled rows vanish');assert.match(node('#budget-msg').textContent,/settled/);
+  assert.equal(node('#budget-unsettled').children.length,0,'the server truth repaints: settled rows vanish');assert.match(node('#budget-act-msg').textContent,/settled/);
   const h2=harness(st,()=>settledReply);await tick();
   const [, usd, settle]=h2.node('#budget-unsettled').children[1].children;
   usd.value='0.42';settle.click();await tick();
@@ -85,7 +85,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   count3.click();await tick();await tick();
   assert.deepEqual(h3.posts[0],['/api/budget/settle',{runId:'r1',mode:'limit'}]);
   assert.equal(h3.gets.length,2,'a failed settle re-reads /api/budget/status');
-  assert.match(h3.node('#budget-msg').textContent,/could not be saved/,'the server reason stays on screen');
+  assert.match(h3.node('#budget-act-msg').textContent,/could not be saved/,'the server reason stays on screen');
   assert.equal(h3.node('#budget-unsettled').children.length,1,'the dropped run is no longer offered for a second booking');
   assert.match(h3.node('#budget-spend').textContent,/Restart StarNet/,'the spend line shows the write-error copy');
   // a 404 (settled elsewhere / gone) repaints the same way
@@ -93,7 +93,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   const h4=harness(()=>server,(u)=>{if(u==='/api/budget/settle'){server=settledReply;return {error:'that run has no unsettled spend',code:'not_unsettled'};}return st;},u=>u!=='/api/budget/settle');
   await tick();
   h4.node('#budget-unsettled').children[0].children[3].click();await tick();await tick();
-  assert.equal(h4.gets.length,2);assert.equal(h4.node('#budget-unsettled').children.length,0);assert.match(h4.node('#budget-msg').textContent,/no unsettled spend/);
+  assert.equal(h4.gets.length,2);assert.equal(h4.node('#budget-unsettled').children.length,0);assert.match(h4.node('#budget-act-msg').textContent,/no unsettled spend/);
  }
  for(const [acc,re,not] of [[{complete:true,durable:false,writeError:'ENOSPC'},/Restart StarNet/,/Settle/],[{complete:false,durable:true,readError:'SPEND_RECEIPT_CONFLICT'},/could not be read/,/Settle/]]){
   const {node}=harness({caps:{perRun:0,perAgent:0,perDay:25,global:0},saved:{},envDefaults:{perRun:0,perAgent:0,perDay:25,global:0},spentToday:null,accounting:acc,unsettled:[]});await tick();

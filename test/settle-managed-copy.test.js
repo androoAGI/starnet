@@ -45,7 +45,7 @@ const harness = (status) => {
   assert.doesNotMatch(mCount.attrs['data-tip'], /provider dashboard/);
   mUsd.value = ''; mSettle.click(); await tick();
   assert.equal(posts.length, 0, 'a blank is not $0');
-  assert.match(node('#budget-msg').textContent, /what StarNet charged/, 'the refusal asks for what StarNet charged: ' + node('#budget-msg').textContent);
+  assert.match(node('#budget-act-msg').textContent, /what StarNet charged/, 'the refusal asks for what StarNet charged: ' + node('#budget-act-msg').textContent);
   // a BYOK row keeps the provider dashboard
   const bTip = byokRow.attrs['data-tip'];
   assert.match(bTip, /provider dashboard/, 'a provider-key row still points at the provider dashboard: ' + bTip);
@@ -54,7 +54,7 @@ const harness = (status) => {
   assert.match(bUsd.attrs['aria-label'], /what your provider charged/);
   assert.match(bCount.attrs['data-tip'], /provider dashboard has the exact charge/);
   bUsd.value = ''; bSettle.click(); await tick();
-  assert.match(node('#budget-msg').textContent, /what your provider charged/);
+  assert.match(node('#budget-act-msg').textContent, /what your provider charged/);
   // the server's own refusal for a limit-less managed receipt names the same place (index.js handleBudgetSettle)
   // Legacy receipts cannot identify who billed the run, even if a provider label survives.
   for (const managed of [undefined, null, 'false']) {
@@ -86,9 +86,9 @@ const harness = (status) => {
   assert.match(evalRow.attrs['data-tip'], /Enter the charge your provider dashboard shows for it/, 'it keeps where to find the charge');
   assert.match(plainRow.children[0].textContent, /^INTERRUPTED — Fix the build/, 'every other row stays INTERRUPTED');
   evalRow.children[3].click(); await tick();
-  assert.match(ev.node('#budget-msg').textContent, /skill evaluation run settled/, 'the settled message names the evaluation: ' + ev.node('#budget-msg').textContent);
+  assert.match(ev.node('#budget-act-msg').textContent, /skill evaluation run settled/, 'the settled message names the evaluation: ' + ev.node('#budget-act-msg').textContent);
   plainRow.children[3].click(); await tick();
-  assert.match(ev.node('#budget-msg').textContent, /interrupted run settled/, 'a plain run still settles as an interrupted run');
+  assert.match(ev.node('#budget-act-msg').textContent, /interrupted run settled/, 'a plain run still settles as an interrupted run');
   // the spend line above the rows tells the same story: an unpriced evaluation is never counted as an interrupted run
   const evalRun2 = { ...evalRun, runId: 'skill-eval-abc-2-after-0123456789ab' };
   for (const [unsettled, re, settle] of [
@@ -118,7 +118,7 @@ const harness = (status) => {
   assert.equal(dm.posts.length, 0, 'a blank charge is never booked as $0');
   assert.match(dm.node('#budget-spend').textContent, /— a line of your spend record is damaged \(what it recorded is unknown\)\. Limits you chose refuse paid calls until this is settled;.* Settle it below/, dm.node('#budget-spend').textContent);
   dRow.children[1].value = '0.3'; dRow.children[2].click(); await tick();
-  assert.match(dm.node('#budget-msg').textContent, /damaged record line settled/, dm.node('#budget-msg').textContent);
+  assert.match(dm.node('#budget-act-msg').textContent, /damaged record line settled/, dm.node('#budget-act-msg').textContent);
   const mixed = harness({ ...st, unsettled: [damagedLine, st.unsettled[1]] }); await tick();
   assert.match(mixed.node('#budget-spend').textContent, /— 2 items in your spend history have no recorded charge\. Limits you chose refuse paid calls/, mixed.node('#budget-spend').textContent);
   // A bound is an estimate, never a measured charge or admission authority; each row still offers one

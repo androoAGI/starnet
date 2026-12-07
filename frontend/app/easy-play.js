@@ -66,6 +66,9 @@ const EasyPlay = (() => {
       // a door out of the FIELD MANUAL closes the manual first, as its own doors do: it never covers the place it opened
       if (door.closest('.fm-body') && typeof StationUI !== 'undefined' && StationUI.closeTerm) { try { StationUI.closeTerm('manual'); } catch (_) { /* not open */ } }
       go(door.dataset.ezGo);
+      // a door that names a card inside the place (SPENDING LIMITS inside USAGE) lands with that card open, as the chat's own door does
+      const rv = door.dataset.ezReveal;
+      if (rv && typeof EasyPanel !== 'undefined' && EasyPanel.reveal) setTimeout(() => { try { EasyPanel.reveal(document.getElementById(rv)); } catch (_) { /* the place did not open */ } }, 0);
     }
   }
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', onClick);
@@ -82,7 +85,7 @@ const EasyPlay = (() => {
     ] },
     { id: 'ai', icon: 'coin', name: 'AI & MONEY', line: 'Connect an AI, cap what it spends', qa: [
       ['How do I connect an AI?', 'Open SYSTEM › SETTINGS › AI & MODELS and pick one way in: StarNet credits, a subscription you have, an API key, or your own models. One is enough.', { go: 'settings-ai', label: 'OPEN AI & MODELS' }],
-      ['How do I stop spending?', 'Open SYSTEM › SETTINGS › USAGE, then SPENDING LIMITS, and set the most a job, an agent or a day may cost.', { go: 'settings-spending', label: 'OPEN SPENDING LIMITS' }],
+      ['How do I stop spending?', 'Open SYSTEM › SETTINGS › USAGE, then SPENDING LIMITS, and set the most a job, an agent or a day may cost.', { go: 'settings-spending', label: 'OPEN SPENDING LIMITS', reveal: 'bg-perRun' }],
       ['How do I stop a job right now?', 'Press the stop control in COMMS. Stopping does not undo what the job already did.', { open: 'comms', label: 'GO TO COMMS' }],
       ['My agent does not answer.', 'Check the sign-in or key of your AI in AI & MODELS, then the agent’s model in COMMS. Read the error before you try again.', { go: 'settings-ai', label: 'OPEN AI & MODELS' }]
     ] },
@@ -117,7 +120,7 @@ const EasyPlay = (() => {
   function doorHtml(d) {
     if (!d) return '';
     const label = esc(d.label) + ' ↗';
-    if (d.go) return '<button type="button" class="fm-action" data-ez-go="' + esc(d.go) + '">' + label + '</button>';
+    if (d.go) return '<button type="button" class="fm-action" data-ez-go="' + esc(d.go) + '"' + (d.reveal ? ' data-ez-reveal="' + esc(d.reveal) + '"' : '') + '>' + label + '</button>';
     if (d.open) return '<button type="button" class="fm-action" data-fm-open="' + esc(d.open) + '">' + label + '</button>';
     if (d.chapter) return '<button type="button" class="fm-action" data-fm-chapter="' + esc(d.chapter) + '">' + esc(d.label) + ' →</button>';
     if (d.replay) return '<button type="button" class="fm-action fm-replay">' + esc(d.label) + '</button>';

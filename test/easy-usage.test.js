@@ -78,7 +78,21 @@ const { makeLedger } = require('../sidecar/ledger.js');
   // drawn: unknown history says why and draws no square
   const host = { innerHTML: '', querySelectorAll: () => [] };
   A.eq(EasyUsage.draw(host, { known: false, days: null }), null, 'draw: unknown history returns no model');
-  A.ok(/hidden until the interrupted run on this page is settled/.test(host.innerHTML) && !/uh-cell/.test(host.innerHTML), 'unknown history is never drawn as a quiet calendar');
+  A.ok(/Your usage calendar is hidden/.test(host.innerHTML) && !/uh-cell/.test(host.innerHTML), 'unknown history is never drawn as a quiet calendar');
+  // WHY it is hidden is said truthfully for the cause (2026-12-07: it used to blame "the interrupted run on this page" for a
+  // damaged or unreadable record too). The page tells the board how many unknown charges it lists (host._open).
+  A.ok(/spend history is not fully known right now/.test(host.innerHTML) && !/interrupted|settled/.test(host.innerHTML), 'before the page has said what it lists, no cause is claimed');
+  host._open = 1; EasyUsage.draw(host, { known: false, days: null });
+  A.ok(/hidden until the unknown charge listed on this page is settled: its real cost is not known yet\./.test(host.innerHTML), 'one listed charge: settle it');
+  host._open = 3; EasyUsage.draw(host, { known: false, days: null });
+  A.ok(/hidden until the 3 unknown charges listed on this page are settled: their real cost is not known yet\./.test(host.innerHTML), 'several listed charges: settle them');
+  host._open = 0; EasyUsage.draw(host, { known: false, days: null });
+  A.ok(/could not be read or saved in full/.test(host.innerHTML) && !/settled/.test(host.innerHTML), 'nothing to settle (an unreadable record, a failed save): never told to settle a run that is not there');
+  delete host._open;
+  // a day of background work only (no run) is lit in SPEND / TOKENS: its tip gives the amount, never a bare "no runs"
+  A.eq(EasyUsage.tipOf({ day: '2026-12-01', runs: 0, usd: 0.12, tokens: 3400 }), 'Dec 1 · no runs · background work · $0.12 · 3.4k tokens', 'tip: background work only');
+  A.eq(EasyUsage.tipOf({ day: '2026-12-01', runs: 0, usd: 0, tokens: 0 }), 'Dec 1 · no runs', 'tip: a quiet day');
+  A.eq(EasyUsage.tipOf({ day: '2026-12-01', runs: 2, usd: 0.5, tokens: 1200 }), 'Dec 1 · 2 runs · $0.50 · 1.2k tokens', 'tip: a day with runs');
   EasyUsage.draw(host, P);
   A.ok((host.innerHTML.match(/class="uh-cell uh-l/g) || []).length === 140 - 3 + 5 && /uh-today/.test(host.innerHTML), 'draw: one square per day up to today (plus the five-square key)');
   A.ok(/data-tip="Dec 1 · 8 runs · \$1\.20 · 50k tokens"/.test(host.innerHTML) && /data-tip="Nov 29 · no runs"/.test(host.innerHTML) && !/ title="/.test(host.innerHTML), 'each square names its day and figures in the station tooltip, never a native title');
@@ -92,7 +106,26 @@ const { makeLedger } = require('../sidecar/ledger.js');
   A.ok(/\{ id: 'budget', label: 'USAGE', glyph: '\$'/.test(ui), 'the SETTINGS tab is USAGE (its id stays budget, so every saved link still lands)');
   A.ok(/<h4 class="ms-h ez-main">Usage<\/h4>/.test(ui) && /<div id="usage-board"><\/div>/.test(ui) && ui.indexOf('id="usage-board"') < ui.indexOf('<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>'), 'the stats are the main menu; the limits are the card under them');
   A.ok(/<h4 class="ms-h">Spending limits <span class="dim">· USD<\/span><\/h4><div class="mc-form" id="budget-form">/.test(ui), 'the SPENDING LIMITS card holds the limits form');
-  A.ok(/refresh\(\); if \(typeof EasyUsage !== 'undefined'\) EasyUsage\.mount\(body\.querySelector\('#usage-board'\)\);/.test(ui), 'the board is mounted with the spend read');
+  // the board is read again with EVERY spend read (a settled run un-hides it at once; it used to stay hidden until SETTINGS was reopened)
+  A.ok(/const readUsage = \(open\) => \{\s*if \(!usageBoard \|\| typeof EasyUsage === 'undefined'\) return;\s*if \(open != null\) usageBoard\._open = open;\s*EasyUsage\.mount\(usageBoard\);\s*\};/.test(ui), 'one reader for the board');
+  A.ok(/paintUnsettled\(st\);\s*paintPools\(st\);\s*readUsage\(Array\.isArray\(st\.unsettled\) \? st\.unsettled\.length : 0\);/.test(ui), 'every paint of the spend read reads the board again, and says how many unknown charges the page lists');
+  A.ok(/spendEl\.textContent = 'spend unavailable'; readUsage\(\); \}\);/.test(ui), 'a failed spend read still asks for the board (and claims no cause)');
+  // SETTLE / COUNT AS / RESUME sit in the open top of the pane; their answer line sits there too, never inside the closed SPENDING LIMITS card
+  A.ok(ui.indexOf('id="budget-pools"') < ui.indexOf('id="budget-act-msg" class="msg"') && ui.indexOf('id="budget-act-msg" class="msg"') < ui.indexOf('<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>'),
+    'the answer line of the top buttons is in the open top group');
+  {
+    const a = ui.indexOf("const unsettledEl = body.querySelector('#budget-unsettled');"), b = ui.indexOf("const refresh = () => Harness.api.get('/api/budget/status').then(paint)");
+    const region = ui.slice(a, b);
+    A.ok(a > 0 && b > a && (region.match(/setActMsg\(/g) || []).length === 9 && !/[^A-Za-z]setMsg\(/.test(region), 'every SETTLE and RESUME message goes to that line (none to the line inside the card)');
+  }
+  A.ok(/if \(t && actMsgEl\.scrollIntoView\) \{ try \{ actMsgEl\.scrollIntoView\(\{ block: 'nearest' \}\); \}/.test(ui), 'in a short window the answer line is brought into view when it speaks');
+  // the FIELD MANUAL's "OPEN SPENDING LIMITS" lands with that card open (it used to open USAGE with the card still closed)
+  {
+    const play = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'easy-play.js'), 'utf8');
+    A.ok(play.includes("{ go: 'settings-spending', label: 'OPEN SPENDING LIMITS', reveal: 'bg-perRun' }"), 'the manual row names the card it means');
+    A.ok(/data-ez-reveal="' \+ esc\(d\.reveal\) \+ '"/.test(play) && /const rv = door\.dataset\.ezReveal;\s*if \(rv && typeof EasyPanel !== 'undefined' && EasyPanel\.reveal\) setTimeout\(\(\) => \{ try \{ EasyPanel\.reveal\(document\.getElementById\(rv\)\); \}/.test(play),
+      'a door that names a card opens it once the place is open');
+  }
   A.ok(require('../frontend/app/easypanel.js').LINES['SPENDING LIMITS'], 'the limits card has its plain line');
   A.ok(/EasyPanel\.reveal\(document\.getElementById\('bg-perRun'\)\)/.test(read('frontend/app/chat.js')), 'the budget-stop door lands with the limits card open');
   A.ok(!/dashed|dotted/.test(css) && !/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#usage-board|#budget-spend/g, '')), 'theme tokens only: no dashed borders, no fixed colours');
