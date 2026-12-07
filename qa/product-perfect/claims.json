@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f7a2ee65f77d39e3f1f62ed475bb8c2e5d230648",
+    "sourceCommit": "eb4764987c96f301ca7d802da15c49a6138dc5d6",
     "pathSetSha256": "e2f373225e8d54727e834f16b10337889216ba384aea652a06c88db810e20b92",
     "files": [
       {
@@ -433,8 +433,8 @@
       },
       {
         "path": "frontend/app/floorgear.js",
-        "bytes": 14499,
-        "sha256": "f98ea27d23f57de07a082cbabe4cd71c3c8bb5a906b6c7776aa47014be982868"
+        "bytes": 14481,
+        "sha256": "590b69f00fe146a57d105311d62599b49ce1b481c9d64dfad0806d4d14589ea0"
       },
       {
         "path": "frontend/app/floorstats.js",
