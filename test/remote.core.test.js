@@ -184,7 +184,8 @@ async function rejects(p, re, msg) {
     send: async (o) => { sent.push(o); return { runId: 'run_1', streamId: 'remote_forge_1' }; },
     stop: async ({ runId }) => runId === 'run_1' ? { ok: true } : { ok: false, error: 'that run is not running' },
     files: async () => [], fetchFile: async () => ({ ok: false, error: 'unknown file' }),
-    routines: async () => [], setRoutine: async () => ({ ok: true })
+    routines: async () => [], setRoutine: async () => ({ ok: true }),
+    attach: async (o) => { sent.push({ attach: o }); return { path: '.attachments/p.jpg', bytes: Buffer.from(o.data, 'base64').length }; }
   };
   const gateway = makeGateway({ host, approvals, now: () => Date.now() });
   A.eq((await gateway.call({ verb: 'forward', args: { url: '/api/key' } }, {})).ok, false, 'there is no forwarding verb');
@@ -216,6 +217,10 @@ async function rejects(p, re, msg) {
     A.eq(snd.data.runId, 'run_1', 'send returns the station run id');
     A.eq(sent[0].deviceId, paired.deviceId, 'the host learns which device sent the task');
     A.eq((await client.call('stop', { runId: 'nope' })).ok, false, 'stop on a dead run explains itself');
+    // a picture part the phone app sends (30 KB raw, its PIC_PART) fits through this door's 64 KB request once sealed (phone-images-1206)
+    const part = require('crypto').randomBytes(30 * 1024).toString('base64');
+    const att = await client.call('attach', { agentId: 'forge', upload: 'u1', part: 0, data: part, last: true, name: 'p.jpg', mime: 'image/jpeg' });
+    A.eq([att.ok, att.data && att.data.bytes], [true, 30 * 1024], 'a full-size picture part crosses the LAN door sealed and intact');
 
     // live events arrive sealed and open on the phone
     const got = [];

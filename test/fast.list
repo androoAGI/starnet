@@ -1953,6 +1953,7 @@ test/taint-standing-files.test.js
 test/shell-taint-hooks.test.js
 test/exact-command-grants.test.js
 test/remote-pair-secret.test.js
+test/remote-pictures.test.js
 test/history-edit.test.js
 test/history-edit.invariant.test.js
 test/cross-run-replay.test.js

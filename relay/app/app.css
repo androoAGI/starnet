@@ -185,6 +185,26 @@ main > * { flex: none; }   /* the page scrolls; nothing in it is squeezed to fit
 .send svg { width: 17px; height: 17px; }
 .send:active { background: var(--gd-hover); border-color: var(--ph-dim); }
 .send:disabled { opacity: .4; }
+/* pictures: the attach key, the strip of pictures waiting to go, and a picture in a conversation */
+.attach { flex: none; width: 40px; height: 38px; margin: 4px 0 4px 4px; display: grid; place-items: center; color: var(--ph); border: 1px solid transparent; border-radius: 8px; background: transparent; }
+.attach svg { width: 19px; height: 19px; }
+.attach:active { background: var(--gd-hover); border-color: var(--ph-dim); }
+.attach:disabled { opacity: .4; }
+.compose-pics { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; }
+.compose-pics .staged { position: relative; flex: none; width: 64px; height: 64px; border: 1px solid rgba(var(--ph-rgb), .35); border-radius: 8px; overflow: hidden; background: #000; }
+.compose-pics .staged img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.compose-pics .staged button { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 11px; background: rgba(0,0,0,.72); color: var(--ph-bright); border: 1px solid rgba(var(--ph-rgb), .4); }
+.compose-pics .staged button svg { width: 10px; height: 10px; }
+.compose-pics .note { align-self: center; font-size: 15px; color: var(--ph); letter-spacing: .6px; }
+.msg .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.msg.file-row { padding: 6px; }
+.pic { display: flex; flex-direction: column; gap: 4px; max-width: 100%; padding: 0; border: 1px solid rgba(var(--ph-rgb), .28); border-radius: 8px; background: rgba(0,0,0,.35); overflow: hidden; text-align: left; color: inherit; }
+.pic img { display: block; max-width: 100%; max-height: 52vh; min-width: 64px; min-height: 48px; object-fit: contain; background: #000; }
+.pic.loading img, .pic.failed img { display: none; }
+.pic.loading::before { content: "loading picture…"; padding: 18px 14px; font-size: 15px; color: var(--ph); letter-spacing: .6px; }
+.pic .pic-cap { padding: 0 8px 6px; font-size: 15px; color: var(--ph); }
+.pic.failed .pic-cap { padding: 10px; color: var(--text); }
+.msg.user .files { justify-content: flex-end; }
 textarea, input[type=text], input[type=search] { width: 100%; min-width: 0; resize: none; border: 1px solid var(--gd-edge); border-radius: 5px; background: rgba(0,0,0,.3);
   color: var(--ph-bright); padding: 9px 11px; font-size: 19px; line-height: 1.2; outline: none; appearance: none; -webkit-appearance: none; }
 textarea:focus, input:focus { border-color: rgba(var(--ph-rgb), .5); }
