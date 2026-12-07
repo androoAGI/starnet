@@ -815,7 +815,7 @@ body.glass-demo:not(.hud-mode) .term .mkt-search {
   background: rgba(0, 0, 0, .2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .15);
 }
 body.glass-demo:not(.hud-mode) .term .mkt-search:focus-within { border-color: var(--ph); box-shadow: 0 0 0 2px rgba(var(--ph-rgb), .1); }
-body.glass-demo:not(.hud-mode) .term .mkt-search input { border: 0; background: transparent; box-shadow: none; padding: 0; }
+body.glass-demo:not(.hud-mode) .term .mkt-search input { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; }
 body.glass-demo:not(.hud-mode) .term .mkt-sub { font-size: 14px; letter-spacing: .3px; color: var(--cg-mute); }
 body.glass-demo:not(.hud-mode) .term .mkt-chip.pick {
   min-height: 30px; padding: 4px 11px; font-size: 13px; letter-spacing: 1px; border-radius: 6px;

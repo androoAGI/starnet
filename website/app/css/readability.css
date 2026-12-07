@@ -52,7 +52,7 @@ body #ws-kind-filter button, body #chat-panel :is(#gc-add-agents,.choice),
 body #chat-panel .model-dock-model-name {
   font-size: var(--sn-type-control) !important;
 }
-body #left .ws-tab:not(.on), body #ws-kind-filter button:not([aria-pressed="true"]) { color: var(--text); opacity: .85; }
+body #left .ws-tab:not(.on), body #ws-kind-filter button:not([aria-pressed="true"]) { color: var(--text) !important; opacity: .85; }
 body #left .ws-title { font-size: 17px !important; }
 body #left .crew-name { font-size: var(--sn-type-section) !important; }
 body #chat-panel :is(.gd-agent-toggle,.comms-agent-select) { font-size: var(--sn-type-title) !important; }

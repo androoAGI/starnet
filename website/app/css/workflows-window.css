@@ -37,8 +37,8 @@
 .term.wfw-win .bb:active:not(:disabled) { box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
 .term.wfw-win .bb:is(.active,[aria-expanded="true"]) { color: var(--ph-bright); border-color: var(--ph); background: var(--wf-on); box-shadow: var(--wf-light), inset 0 -2px 0 rgba(var(--ph-rgb),.65); }
 .term.wfw-win .bb:disabled { opacity: .4; cursor: default; }
-.term.wfw-win .bb.refit-primary { color: var(--ph-bright); background: rgba(var(--ph-rgb),.16); border-color: var(--ph); text-shadow: none; }
-.term.wfw-win .bb.refit-primary:hover:not(:disabled) { background: rgba(var(--ph-rgb),.24); }
+.term.wfw-win .bb.refit-primary { color: var(--ph-bright) !important; background: rgba(var(--ph-rgb),.16) !important; border-color: var(--ph) !important; text-shadow: none !important; }
+.term.wfw-win .bb.refit-primary:hover:not(:disabled) { background: rgba(var(--ph-rgb),.24) !important; }
 .wfw .wf-link { font: inherit; font-size: 16px; background: none; border: 0; padding: 0; color: var(--ph-bright); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .wfw .wf-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 

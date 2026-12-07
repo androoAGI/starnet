@@ -4501,8 +4501,8 @@ body.crew-rail-off #screen-game.active {
 .ws-model { opacity: .55; font-size: 10px; letter-spacing: .5px; }
 
 /* primary (safe) action button — inverted phosphor, NOT the danger red */
-.refit-primary { background: var(--ph); color: var(--ink); border-color: var(--ph); text-shadow: none; }
-.refit-primary:hover { background: var(--ph-bright); }
+.refit-primary { background: var(--ph) !important; color: var(--ink) !important; border-color: var(--ph) !important; text-shadow: none !important; }
+.refit-primary:hover { background: var(--ph-bright) !important; }
 
 /* per-tool keyboard-shortcut hint chip on each tool button */
 .refit-key { flex: 0 0 auto; font-size: 10px; opacity: .5; border: 1px solid currentColor; border-radius: 2px; padding: 0 3px; margin-left: 4px; }

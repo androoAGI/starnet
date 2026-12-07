@@ -891,16 +891,16 @@ html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-tab.on,
 html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs .fam-tab.on, .q-view-tabs button[aria-selected="true"], .utility-tabs button[aria-pressed="true"], .fm-tabs .fm-tab.on, .con-toptabs .con-toptab:is(.active, [aria-selected="true"])),
 html body.vx:not(.hud-mode) .term.sn-menu .con-rail-item:not(.con-toptab):is(.active, [aria-selected="true"]),
 html body.vx:not(.hud-mode) #screen-game #left #workstreams .ws-row.sel:not(.attn) {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--vx-core) 88%, #fff), var(--ph));
-  color: #020604; text-shadow: none;
-  border-color: var(--vx-node);
-  box-shadow: 0 0 12px rgba(var(--ph-rgb), .55);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--vx-core) 88%, #fff), var(--ph)) !important;
+  color: #020604 !important; text-shadow: none !important;
+  border-color: var(--vx-node) !important;
+  box-shadow: 0 0 12px rgba(var(--ph-rgb), .55) !important;
 }
-html body.vx:not(.hud-mode) #screen-game #left #workstreams .ws-row.sel:not(.attn) *:not(.ws-dot) { color: #020604; text-shadow: none; }
+html body.vx:not(.hud-mode) #screen-game #left #workstreams .ws-row.sel:not(.attn) *:not(.ws-dot) { color: #020604 !important; text-shadow: none !important; }
 /* the row's state dot keeps its TRUE colour (failed red, working amber…): it sits in a black well cut into the lit slot */
 html body.vx:not(.hud-mode) #screen-game #left #workstreams .ws-row.sel:not(.attn) .ws-dot { background: #020604; box-shadow: 0 0 0 2px #020604; }
 html body.vx:not(.hud-mode) .term.sn-menu .con-rail-item:not(.con-toptab):is(.active, [aria-selected="true"]) *,
-html body.vx:not(.hud-mode) .term:not(.pw) .con-toptabs .con-toptab:is(.active, [aria-selected="true"]) * { color: #020604; text-shadow: none; }
+html body.vx:not(.hud-mode) .term:not(.pw) .con-toptabs .con-toptab:is(.active, [aria-selected="true"]) * { color: #020604 !important; text-shadow: none !important; }
 
 /* (the tubes' circuit boards live in section 15, under the glass sheen) */
 
@@ -920,7 +920,7 @@ html body.vx:not(.hud-mode) #chat-panel .comms-presence.resolved.tone-warn { --h
 
 /* the dock menu = the DVD scene-select: a HUD-framed plate, each entry a slanted slot, the pointed one in inverse video */
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu {
-  background: none; border: 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .7); border-radius: 0; isolation: isolate;
+  background: none !important; border: 0 !important; box-shadow: 0 -10px 40px rgba(0, 0, 0, .7) !important; border-radius: 0 !important; isolation: isolate;
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -936,33 +936,36 @@ html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu::after {
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb {
   position: relative;
-  border: 0;
-  background: linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--ph-rgb), .1), rgba(var(--ph-rgb), .02) 70%, transparent);
+  border: 0 !important;
+  background:
+    linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
+    linear-gradient(90deg, rgba(var(--ph-rgb), .1), rgba(var(--ph-rgb), .02) 70%, transparent) !important;
   clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
   margin-bottom: 4px;
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb.active {
-  background: linear-gradient(var(--vx-node), var(--vx-node)) left 0 top 14px / 3px calc(100% - 14px) no-repeat,
+  background:
+    linear-gradient(var(--vx-node), var(--vx-node)) left 0 top 14px / 3px calc(100% - 14px) no-repeat,
     linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .04) 70%, transparent);
+    linear-gradient(90deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .04) 70%, transparent) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--vx-core) 88%, #fff), var(--ph));
-  box-shadow: none; outline: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--vx-core) 88%, #fff), var(--ph)) !important;
+  box-shadow: none !important; outline: none;
 }
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) :is(b, small, .bb-i, .bb-tx) { color: #020604; text-shadow: none; }
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) .bb-i { border-color: #020604; background: transparent; box-shadow: none; }
+html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) :is(b, small, .bb-i, .bb-tx) { color: #020604 !important; text-shadow: none !important; }
+html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) .bb-i { border-color: #020604 !important; background: transparent !important; box-shadow: none !important; }
 /* one highlight at a time: while the pointer is in the menu, the slot under it is the lit one (the keyboard-focused
    slot falls back to an outlined slot, so focus still shows) */
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) {
-  background: linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
-    linear-gradient(90deg, rgba(var(--ph-rgb), .1), rgba(var(--ph-rgb), .02) 70%, transparent);
+  background:
+    linear-gradient(90deg, rgba(var(--ph-rgb), .5), rgba(var(--ph-rgb), .12) 60%, transparent) left 14px bottom 0 / calc(100% - 14px) 1px no-repeat,
+    linear-gradient(90deg, rgba(var(--ph-rgb), .1), rgba(var(--ph-rgb), .02) 70%, transparent) !important;
   outline: 1px solid var(--vx-line); outline-offset: -3px;
 }
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) b { color: var(--vx-node); text-shadow: 0 0 6px rgba(var(--ph-rgb), .8); }
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) small { color: color-mix(in srgb, var(--ph) 75%, transparent); text-shadow: none; }
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) .bb-i { color: var(--ph); border-color: var(--vx-line); }
+html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) b { color: var(--vx-node) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .8) !important; }
+html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) small { color: color-mix(in srgb, var(--ph) 75%, transparent) !important; text-shadow: none !important; }
+html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) .bb-i { color: var(--ph) !important; border-color: var(--vx-line) !important; }
 
 /* DVD SCENE-SELECT SLOTS (the green menu ref): every list entry is a translucent phosphor-glass slot with a bevelled end and a
    specular top; the chosen one is a glossy lit slot, split at its waist like moulded plastic */
@@ -979,14 +982,14 @@ html body.vx:not(.hud-mode) {
   --vx-slot-cut: polygon(11px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 11px);
 }
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row:not(.attn):not(.sel):not(.project-selected),
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb.bb.bb:not(:hover):not(:focus-visible) {
-  background: var(--vx-slot);
-  border: 1px solid rgba(var(--ph-rgb), .34);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 -1px 0 rgba(0, 0, 0, .5);
-  clip-path: var(--vx-slot-cut); animation: none;
+html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:not(:hover):not(:focus-visible) {
+  background: var(--vx-slot) !important;
+  border: 1px solid rgba(var(--ph-rgb), .34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 -1px 0 rgba(0, 0, 0, .5) !important;
+  clip-path: var(--vx-slot-cut);
 }
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row:not(.attn):not(.sel):not(.project-selected):is(:hover, :focus-visible) {
-  background: var(--vx-slot-hot); border-color: rgba(var(--ph-rgb), .6);
+  background: var(--vx-slot-hot) !important; border-color: rgba(var(--ph-rgb), .6) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row { margin-bottom: 4px; }
 /* the chosen slot: moulded gloss (supersedes the flat inverse-video fill; the black type and the spared state dot stay) */
@@ -995,9 +998,9 @@ html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs .fam-tab.on, .q-view-ta
 html body.vx:not(.hud-mode) .term.sn-menu .con-rail-item:not(.con-toptab):is(.active, [aria-selected="true"]),
 html body.vx:not(.hud-mode) #screen-game #left #workstreams .ws-row.sel:not(.attn),
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) {
-  background: var(--vx-gloss);
-  border: 1px solid color-mix(in srgb, var(--vx-core) 60%, #fff);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 0 14px rgba(var(--ph-rgb), .55);
+  background: var(--vx-gloss) !important;
+  border: 1px solid color-mix(in srgb, var(--vx-core) 60%, #fff) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 0 rgba(0, 0, 0, .3), 0 0 14px rgba(var(--ph-rgb), .55) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #left #workstreams .ws-row.sel:not(.attn),
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) { clip-path: var(--vx-slot-cut); }
@@ -1160,7 +1163,7 @@ html body.vx:not(.hud-mode) #screen-game #topbar { --vx-pipe-l: 310px; --vx-pipe
 html body.vx:not(.hud-mode) #screen-game #topbar { corner-shape: round; border-radius: 0 0 30px 30px; }
 html body.vx:not(.hud-mode) #screen-game #bottombar { corner-shape: round; border-radius: 30px 30px 0 0; }
 /* window keys stay round: the window-interior square rule's :not() chain out-weighs any class selector here */
-html body.vx:not(.hud-mode) #screen-game #terms .term:not(.pw) .term-head :is(.gd-window-button, .term-x) { border-radius: 50%; corner-shape: round; }
+html body.vx:not(.hud-mode) #screen-game #terms .term:not(.pw) .term-head :is(.gd-window-button, .term-x) { border-radius: 50% !important; corner-shape: round; }
 
 /* moulded interiors: inside the housings nothing is machined any more. Cuts become soft radii, the corner nodes go, cards
    are glass trays, keys and slots are rounded (the skins' playlist rows, the DVD menu slots, the players' moulded keys) */
@@ -1169,7 +1172,7 @@ html body.vx:not(.hud-mode) {
   --r-sm: 6px; --r: 9px; --r-lg: 13px;
   --vx-slot-cut: inset(0 round 9px);
 }
-html body.vx:not(.hud-mode) #screen-game * { corner-shape: round; }
+html body.vx:not(.hud-mode) #screen-game * { corner-shape: round !important; }
 html body.vx:not(.hud-mode) #screen-game #terms .term:not(.pw) *:not(:is(span, i, b, em):empty):not(:is(input[type=checkbox], input[type=radio], .sk-sw-track, .prov-card)) {
   border-radius: 8px;
 }
@@ -1256,13 +1259,14 @@ html body.vx:not(.hud-mode) #screen-game :is(.crew-resizer, .col-resizer) {
 /* list plates (the DVD menu's stacked clip slots): translucent hue glass with a lit rim, never a dark box */
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects, #crew) :is(.ws-row, .crew-row):not(.sel):not(.selected),
 html body.vx:not(.hud-mode) #screen-game #chat-panel .cmsg-starter {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 48%),
-    linear-gradient(180deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .07) 55%, rgba(var(--ph-rgb), .13));
-  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .5), inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 5px rgba(0, 0, 0, .55);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 48%),
+    linear-gradient(180deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .07) 55%, rgba(var(--ph-rgb), .13)) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .5), inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 5px rgba(0, 0, 0, .55) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #chat-panel .cmsg-starter:is(:hover, :focus-visible) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 50%), linear-gradient(180deg, rgba(var(--ph-rgb), .38), rgba(var(--ph-rgb), .16));
-  box-shadow: inset 0 0 0 1px var(--vx-core), 0 0 14px rgba(var(--ph-rgb), .35);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 50%), linear-gradient(180deg, rgba(var(--ph-rgb), .38), rgba(var(--ph-rgb), .16)) !important;
+  box-shadow: inset 0 0 0 1px var(--vx-core), 0 0 14px rgba(var(--ph-rgb), .35) !important;
 }
 /* the bezel reaches out past the screen's box into the gutters: clip with a margin instead of hiding (no scroll container).
    A clipped box is no scroll container, so as a grid item its automatic minimum is its CONTENT: without min-height 0 the rail
@@ -1410,40 +1414,36 @@ html body.vx:not(.hud-mode) #screen-game #left .ws-head :is(.ws-view, .ws-head-a
   background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
 }
 html body.vx:not(.hud-mode) #screen-game #left .ws-head :is(.ws-tab, .ws-head-acts > button) {
-  border-radius: 6px; height: 28px; padding-inline: 13px;
-}
-html body.vx:not(.hud-mode) #screen-game #left .ws-head :is(.ws-tab, #ws-new, #ws-addproject, .ws-head-acts > button) {
-  border: 0;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-  clip-path: none;
+  border: 0 !important; border-radius: 6px; height: 28px; padding-inline: 13px;
+  background: var(--vx-cap) !important; box-shadow: var(--vx-cap-shadow) !important;
+  color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75) !important;
+  clip-path: none !important;
 }
 html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-tab:first-child { border-radius: 16px 6px 6px 16px; padding-left: 16px; }
 html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-tab:last-child { border-radius: 6px 16px 16px 6px; padding-right: 16px; }
 html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-head-acts > button { border-radius: 999px; padding-inline: 15px; }
-html body.vx:not(.hud-mode) #screen-game #left .ws-head :is(.ws-tab, #ws-new, #ws-addproject, .ws-head-acts > button):is(:hover, :focus-visible) {
-  background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 55%, #fff); text-shadow: 0 0 8px rgba(var(--ph-rgb), 1);
+html body.vx:not(.hud-mode) #screen-game #left .ws-head :is(.ws-tab, .ws-head-acts > button):is(:hover, :focus-visible) {
+  background: var(--vx-cap-hot) !important; color: color-mix(in srgb, var(--vx-core) 55%, #fff) !important; text-shadow: 0 0 8px rgba(var(--ph-rgb), 1) !important;
 }
-html body.vx:not(.hud-mode) #screen-game #left .ws-head :is(.ws-tab, #ws-new, #ws-addproject).on {
-  border: 1px solid color-mix(in srgb, var(--vx-core) 60%, #fff);
-  background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
-  color: #020604; text-shadow: none; transform: translateY(1px);
+html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-tab.on {
+  background: var(--vx-cap-on) !important; box-shadow: var(--vx-cap-on-shadow) !important;
+  color: #020604 !important; text-shadow: none !important; transform: translateY(1px);
 }
 
 /* ---- fields are recessed LCD wells ---- */
 html body.vx:not(.hud-mode) #screen-game #left :is(.ws-rail-search, .crew-search-wrap),
 html body.vx:not(.hud-mode) .term:not(.pw) :is(input[type="search"], input[type="text"]:not([readonly]), input:not([type]):not([readonly]), textarea:not([readonly])) {
-  background: var(--vx-well); box-shadow: var(--vx-well-shadow); border-color: transparent;
+  background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important; border-color: transparent !important;
 }
 
 /* ---- COMMS: round chrome keys in the id bar, the portrait in a chrome bezel ---- */
 html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) {
-  width: 27px; height: 27px; border: 0; border-radius: 50%;
-  background: var(--vx-knob); color: var(--vx-ink);
-  box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+  width: 27px; height: 27px; border: 0 !important; border-radius: 50% !important;
+  background: var(--vx-knob) !important; color: var(--vx-ink) !important;
+  box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) svg { filter: drop-shadow(0 1px 0 color-mix(in srgb, rgba(255, 255, 255, .45), rgba(0, 0, 0, .85) var(--vx-inkp))); }
-html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents):is(:hover, :focus-visible) { background: var(--vx-knob-hot); }
+html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents):is(:hover, :focus-visible) { background: var(--vx-knob-hot) !important; }
 html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-portrait {
   border-radius: 9px; background: var(--vx-well);
   box-shadow: 0 0 0 1px #050608, 0 0 0 3px #9aa3ae, 0 0 0 4px #050608, inset 0 0 8px rgba(var(--ph-rgb), .35);
@@ -1451,7 +1451,7 @@ html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-portrait {
 
 /* ---- the composer is a chrome control deck: a recessed glass well for the text, a strip of glossy keys under it ---- */
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow {
-  margin: 0 10px 10px; padding: 6px 8px 4px; border: 0; border-radius: 14px;
+  margin: 0 10px 10px; padding: 6px 8px 4px; border: 0 !important; border-radius: 14px;
   background:
     var(--vx-veilg),
     linear-gradient(180deg, rgba(255, 255, 255, .55) 0, rgba(255, 255, 255, 0) 2px),
@@ -1459,22 +1459,22 @@ html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow {
   box-shadow: 0 0 0 1px #050608, 0 3px 6px rgba(0, 0, 0, .65);
 }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline {
-  border: 0; border-radius: 10px; background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+  border: 0 !important; border-radius: 10px; background: var(--vx-well); box-shadow: var(--vx-well-shadow);
 }
-html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-tools { border: 0; background: none; }
+html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-tools { border: 0 !important; background: none !important; }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-attach, #voice-toggle, #voice-live, #chat-mic) {
-  border: 0; border-radius: 50%; background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core);
+  border: 0 !important; border-radius: 50% !important; background: var(--vx-cap) !important; box-shadow: var(--vx-cap-shadow) !important;
+  color: var(--vx-core) !important;
 }
-html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-attach, #voice-toggle, #voice-live, #chat-mic):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
+html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-attach, #voice-toggle, #voice-live, #chat-mic):is(:hover, :focus-visible) { background: var(--vx-cap-hot) !important; }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow #model-dock-toggle {
-  border: 0; border-radius: 999px; background: var(--vx-well); box-shadow: var(--vx-well-shadow); animation: none;
+  border: 0 !important; border-radius: 999px !important; background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important;
 }
 /* send is the deck's big lit key */
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow #chat-send {
-  width: 30px; height: 30px; border: 0; border-radius: 50%;
-  background: var(--vx-cap-on); color: #020604;
-  box-shadow: 0 0 0 3px var(--vx-veilc), 0 0 0 1px #040506, 0 0 0 3px #9aa3ae, 0 0 0 4px #050608, 0 0 12px rgba(var(--ph-rgb), .5);
+  width: 30px; height: 30px; border: 0 !important; border-radius: 50% !important;
+  background: var(--vx-cap-on) !important; color: #020604 !important;
+  box-shadow: 0 0 0 3px var(--vx-veilc), 0 0 0 1px #040506, 0 0 0 3px #9aa3ae, 0 0 0 4px #050608, 0 0 12px rgba(var(--ph-rgb), .5) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow #chat-send:is(:hover, :focus-visible) { filter: brightness(1.15); }
 html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-head-acts { margin-right: 5px; }
@@ -1482,26 +1482,26 @@ html body.vx:not(.hud-mode) #screen-game #left .ws-head .ws-head-acts { margin-r
 /* ---- window tab rows are key bars too: a chrome seat, glossy caps, the chosen tab pressed and lit (the same state hooks the
    inverse-video rule reads: .on / aria-selected / aria-pressed / .active) ---- */
 html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) {
-  gap: 4px; padding: 4px; border: 0; border-radius: 999px;
+  gap: 4px !important; padding: 4px; border: 0 !important; border-radius: 999px !important;
   background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
 }
 html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) > button {
-  border: 0; border-radius: 6px; margin: 0;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); clip-path: none;
+  border: 0 !important; border-radius: 6px !important; margin: 0;
+  background: var(--vx-cap) !important; box-shadow: var(--vx-cap-shadow) !important;
+  color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75) !important; clip-path: none !important;
 }
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) > button:first-child { border-radius: 17px 6px 6px 17px; }
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) > button:last-child { border-radius: 6px 17px 17px 6px; }
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) > button:first-child { border-radius: 17px 6px 6px 17px !important; }
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) > button:last-child { border-radius: 6px 17px 17px 6px !important; }
 html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs, .q-view-tabs, .utility-tabs, .fm-tabs) > button:is(:hover, :focus-visible) {
-  background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 55%, #fff);
+  background: var(--vx-cap-hot) !important; color: color-mix(in srgb, var(--vx-core) 55%, #fff) !important;
 }
 html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs > .fam-tab.on, .q-view-tabs > button[aria-selected="true"], .utility-tabs > button[aria-pressed="true"], .fm-tabs > .fm-tab.on) {
-  background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
-  color: #020604; text-shadow: none;
+  background: var(--vx-cap-on) !important; box-shadow: var(--vx-cap-on-shadow) !important;
+  color: #020604 !important; text-shadow: none !important;
 }
 /* the windows' call-to-action keys are glossy caps */
 html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta) {
-  border: 0; border-radius: 999px;
+  border: 0 !important; border-radius: 999px !important;
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
@@ -1601,8 +1601,8 @@ html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) {
 }
 /* a track: a line of type on the screen, never a plate */
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row.ws-row.ws-row:not(.attn) {
-  background: transparent; border: 0; box-shadow: none; clip-path: none;
-  border-radius: 0; margin: 0;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; clip-path: none !important;
+  border-radius: 0 !important; margin: 0 !important;
 }
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row {
   min-height: 30px; padding: 2px 12px 2px 10px; gap: 8px;
@@ -1616,17 +1616,18 @@ html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .w
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row > .ws-dot.connecting { border-width: 1px; }
 /* hover: a faint band */
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row.ws-row.ws-row:not(.attn):not(.sel):not(.project-selected):is(:hover, :focus-visible) {
-  background: linear-gradient(90deg, rgba(var(--ph-rgb), .16), rgba(var(--ph-rgb), .06));
+  background: linear-gradient(90deg, rgba(var(--ph-rgb), .16), rgba(var(--ph-rgb), .06)) !important;
 }
 /* the chosen track: the lit selection band of the playlist */
 html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel:not(.attn),
 html body.vx:not(.hud-mode) #screen-game #left #projects > .ws-row.ws-row.proj-row:is(.project-selected, [aria-current="page"]) {
-  background: var(--vx-litg),
+  background:
+    var(--vx-litg),
     linear-gradient(180deg, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(90deg, rgba(var(--ph-rgb), .62), rgba(var(--ph-rgb), .34));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(0, 0, 0, .45);
+    linear-gradient(90deg, rgba(var(--ph-rgb), .62), rgba(var(--ph-rgb), .34)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(0, 0, 0, .45) !important;
 }
-html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.sel:not(.attn) *:not(.ws-dot) { color: #fff; text-shadow: 0 0 6px rgba(var(--ph-rgb), .9); }
+html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.sel:not(.attn) *:not(.ws-dot) { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .9) !important; }
 html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.sel:not(.attn) .ws-dot { box-shadow: 0 0 0 1px rgba(0, 0, 0, .7); }
 /* the selection band is not inverse video: the chosen track's LED keeps its own state colour (the old inverse rule blacked it) */
 html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel:not(.attn) .ws-dot { background: var(--ph-dim); }
@@ -1636,7 +1637,7 @@ html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel
 html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel:not(.attn) .ws-dot.connecting { background: transparent; }
 html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel:not(.attn) .ws-dot.failed { background: var(--bad); }
 /* an unseen track's time token keeps the --gold it shares with its dot */
-html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row .ws-dot.unseen ~ .ws-meta { color: var(--gold) !important; text-shadow: 0 0 6px rgba(var(--gold-rgb), .45); }
+html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row .ws-dot.unseen ~ .ws-meta { color: var(--gold) !important; text-shadow: 0 0 6px rgba(var(--gold-rgb), .45) !important; }
 
 /* ---- the COMMS transcript is the same kind of screen, set into the COMMS body above the composer deck ---- */
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-log {
@@ -1649,13 +1650,14 @@ html body.vx:not(.hud-mode) #screen-game #left #crew {
   background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
 html body.vx:not(.hud-mode) #screen-game #left #crew > .crew-row.crew-row.crew-row {
-  margin: 0; border: 0; border-radius: 0; clip-path: none;
-  background: transparent; box-shadow: none;
+  margin: 0 !important; border: 0 !important; border-radius: 0 !important; clip-path: none !important;
+  background: transparent !important; box-shadow: none !important;
 }
 html body.vx:not(.hud-mode) #screen-game #left #crew > .crew-row.crew-row.crew-row.selected {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(90deg, rgba(var(--ph-rgb), .38), rgba(var(--ph-rgb), .14));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(var(--ph-rgb), .38), rgba(var(--ph-rgb), .14)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .45) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="crew"] > .bb-grp { border-radius: 20px 9px 9px 20px; }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="system"] > .bb-grp { border-radius: 9px 20px 20px 9px; }
@@ -1889,13 +1891,14 @@ html body.vx:not(.hud-mode) #screen-game #left #crew .crew-portrait {
   box-shadow: var(--vx-lip3), inset 0 2px 5px rgba(0, 0, 0, .95), 0 0 0 2px #07090c, 0 0 0 3px #8d96a1, 0 1px 0 3px #eef2f6, 0 0 0 4px #20252b;
 }
 html body.vx:not(.hud-mode) #screen-game #left #crew > .crew-row.crew-row.crew-row.selected {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .1) 0, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(90deg, rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .07));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .1) 0, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .07)) !important;
 }
 
 /* ---- no green hairlines over the rail head; the search is a recessed LCD pill ---- */
 html body.vx:not(.hud-mode) #screen-game #left .ws-head { background: none; }
-html body.vx:not(.hud-mode) #screen-game #left .ws-rail-search { background: none; border: 0; border-color: transparent; box-shadow: none; }
+html body.vx:not(.hud-mode) #screen-game #left .ws-rail-search { background: none; border: 0; box-shadow: none; }
 html body.vx:not(.hud-mode) #screen-game #left :is(#ws-search, #crew-search) {
   border: 0; border-radius: 999px; corner-shape: round; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
@@ -1990,7 +1993,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#topbar, #bottombar) {
 }
 /* the row around the finder is no well of its own (the field's well-wide !important rule framed it, a second frame around
    the bezel), so the finder is the only edge */
-html body.vx:not(.hud-mode) #screen-game #left :is(.ws-rail-search, .crew-search-wrap) { background: none; box-shadow: none; }
+html body.vx:not(.hud-mode) #screen-game #left :is(.ws-rail-search, .crew-search-wrap) { background: none !important; box-shadow: none !important; }
 /* the crew finder is the same instrument: the lens at its lead, its close key a round chrome knob seated inside the housing */
 html body.vx:not(.hud-mode) #screen-game #left .crew-search-wrap { padding: 6px 17px 8px; gap: 9px; align-items: center; }
 html body.vx:not(.hud-mode) #screen-game #left .crew-search-wrap::before {
@@ -2086,18 +2089,20 @@ html body.vx:not(.hud-mode):where(.vx-b) #screen-game #chat-panel > h3::before {
 /* ---- the lists: the lit band is a gel capsule seated in the screen with the same margin both sides ---- */
 html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left :is(#crew, #workstreams, #projects) { scrollbar-gutter: stable both-edges; padding-left: 0; padding-right: 0; }
 html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left :is(#workstreams, #projects) > .ws-row.ws-row.ws-row.ws-row:not(.attn),
-html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left #crew > .crew-row.crew-row.crew-row.crew-row { border-radius: 9px; }
+html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left #crew > .crew-row.crew-row.crew-row.crew-row { border-radius: 9px !important; }
 html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left #workstreams > .ws-row.ws-row.ws-row.sel:not(.attn),
 html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left #projects > .ws-row.ws-row.ws-row.proj-row:is(.project-selected, [aria-current="page"]) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0, rgba(255, 255, 255, .06) 46%, rgba(255, 255, 255, 0) 52%),
-    linear-gradient(180deg, color-mix(in srgb, var(--ph) 62%, #05080a), color-mix(in srgb, var(--ph) 36%, #030506));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .34) 0, rgba(255, 255, 255, .06) 46%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ph) 62%, #05080a), color-mix(in srgb, var(--ph) 36%, #030506)) !important;
   box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .75), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -3px 5px rgba(0, 0, 0, .3),
-    0 0 12px rgba(var(--ph-rgb), .3);
+    0 0 12px rgba(var(--ph-rgb), .3) !important;
 }
 html body.vx:not(.hud-mode):where(.vx-b) #screen-game #left #crew > .crew-row.crew-row.crew-row.crew-row.selected {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, .03) 46%, rgba(255, 255, 255, 0) 52%),
-    linear-gradient(180deg, color-mix(in srgb, var(--ph) 30%, #05080a), color-mix(in srgb, var(--ph) 14%, #030506));
-  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .5), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -3px 5px rgba(0, 0, 0, .3);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, .03) 46%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ph) 30%, #05080a), color-mix(in srgb, var(--ph) 14%, #030506)) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .5), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -3px 5px rgba(0, 0, 0, .3) !important;
 }
 
 /* ---- the gutters: one thin lit seam in a dark channel; the clamps are gone ---- */
@@ -2244,7 +2249,7 @@ html body.vx:not(.hud-mode).vx-b #screen-game :is(#topbar, #bottombar) .widget-r
   background: var(--vxb-orb-hot); color: #fff;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) {
-  box-shadow: var(--vxb-orb-shadow); color: color-mix(in srgb, var(--vx-core) 60%, #fff);
+  box-shadow: var(--vxb-orb-shadow) !important; color: color-mix(in srgb, var(--vx-core) 60%, #fff) !important;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) svg { filter: drop-shadow(0 0 3px rgba(var(--ph-rgb), .9)); }
 
@@ -2269,8 +2274,8 @@ html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-group.has-active > 
 
 /* ---- the dock menus: a slab of glass in the same lit tube, each entry a ghost key (no plate, no hatch, no slanted slots) ---- */
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu {
-  width: 344px; padding: 15px 14px 11px; border-radius: 22px 22px 9px 9px; corner-shape: round;
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, .7), 0 0 18px rgba(var(--ph-rgb), .22);
+  width: 344px; padding: 15px 14px 11px; border-radius: 22px 22px 9px 9px !important; corner-shape: round;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, .7), 0 0 18px rgba(var(--ph-rgb), .22) !important;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu::before {
   -webkit-mask-box-image: none; border-radius: 22px 22px 9px 9px;
@@ -2285,29 +2290,30 @@ html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu::after {
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb { border-radius: 12px; clip-path: none; }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb:not(:hover):not(:focus-visible),
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu:hover .bb:focus-visible:not(:hover) {
-  background: radial-gradient(ellipse 80% 90% at 50% 130%, rgba(var(--ph-rgb), .3), transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 46%);
-  border: 1px solid transparent;
-  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .34), 0 0 0 1px #000;
+  background:
+    radial-gradient(ellipse 80% 90% at 50% 130%, rgba(var(--ph-rgb), .3), transparent 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 46%) !important;
+  border: 1px solid transparent !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .34), 0 0 0 1px #000 !important;
   clip-path: none;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb.active:not(:hover):not(:focus-visible) {
-  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .9), inset 0 0 16px rgba(var(--ph-rgb), .3), 0 0 0 1px #000;
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .9), inset 0 0 16px rgba(var(--ph-rgb), .3), 0 0 0 1px #000 !important;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) {
-  background: var(--vxb-gel-hot); border: 1px solid transparent;
-  box-shadow: var(--vxb-gel-shadow), 0 0 14px rgba(var(--ph-rgb), .5);
+  background: var(--vxb-gel-hot) !important; border: 1px solid transparent !important;
+  box-shadow: var(--vxb-gel-shadow), 0 0 14px rgba(var(--ph-rgb), .5) !important;
   clip-path: none;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) :is(b, small, .bb-i, .bb-tx) {
-  color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 8px rgba(var(--ph-rgb), .9);
+  color: #fff !important; text-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 8px rgba(var(--ph-rgb), .9) !important;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb-i {
   border-radius: 50%; border-color: transparent; background: var(--vxb-orb); box-shadow: var(--vxb-orb-shadow);
   color: color-mix(in srgb, var(--vx-core) 60%, #fff);
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) .bb-i {
-  border-color: transparent; background: var(--vxb-orb-hot); box-shadow: var(--vxb-orb-shadow);
+  border-color: transparent !important; background: var(--vxb-orb-hot) !important; box-shadow: var(--vxb-orb-shadow) !important;
 }
 
 /* ---- the rail head, the finder, the portraits, the composer: glass and rims, no silver ---- */
@@ -2325,7 +2331,7 @@ html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel #chat-inputrow {
   box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .45), 0 0 0 1px #000;
 }
 html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel #chat-inputrow #chat-send {
-  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--vxb-t2), 0 0 0 3px #000, 0 0 14px rgba(var(--ph-rgb), .6);
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--vxb-t2), 0 0 0 3px #000, 0 0 14px rgba(var(--ph-rgb), .6) !important;
 }
 
 /* ---- the stage: hue viewfinder marks, a gel CINEMA key ---- */
@@ -2481,7 +2487,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head .ws-view > .w
 /* the chosen tab keeps its lit body under the pointer: the hover cap out-ranked .on, so the tab just clicked read as unchosen
    until the pointer left it */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head .ws-view > .ws-tab.on:is(:hover, :focus-visible) {
-  background: var(--vx-cap-on); color: #020604; text-shadow: none;
+  background: var(--vx-cap-on) !important; color: #020604 !important; text-shadow: none !important;
 }
 /* ---- the + key is back (section 20 dropped + NEW and left the rail with no way to start a session): the add knob of
    the top and bottom bars, on SESSIONS (+ NEW) and on PROJECTS (+ ADD). A key the app hides stays hidden ---- */
@@ -2491,12 +2497,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head .ws-head-acts
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head :is(#ws-new, #ws-addproject):not([hidden]) {
   display: inline-grid !important; place-items: center; width: 28px; min-width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0;
-  border: 0; border-radius: 50%; corner-shape: round; font-size: 0 !important; letter-spacing: 0;
-  background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
-  color: var(--vx-ink); text-shadow: none;
+  border: 0 !important; border-radius: 50%; corner-shape: round; font-size: 0 !important; letter-spacing: 0;
+  background: var(--vx-knob) !important; box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7) !important;
+  color: var(--vx-ink) !important; text-shadow: none !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head :is(#ws-new, #ws-addproject):not([hidden]):is(:hover, :focus-visible) {
-  background: var(--vx-knob-hot); color: var(--vx-ink-hot);
+  background: var(--vx-knob-hot) !important; color: var(--vx-ink-hot) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head :is(#ws-new, #ws-addproject)::before {
   content: ''; position: absolute; inset: 0; margin: auto; width: 12px; height: 12px; -webkit-mask: none; mask: none;
@@ -2639,7 +2645,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 #crew-search-togg
 /* ---- the window head: the heads' black bay under the bezel; the window's name is engraved on a domed chrome key with a lit
    lamp, the window keys are chrome domes ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-head {
-  padding: 12px 12px 8px; gap: 7px; border-bottom: 0; border-radius: 14px 14px 0 0;
+  padding: 12px 12px 8px; gap: 7px; border-bottom: 0; border-radius: 14px 14px 0 0 !important;
   background:
     linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
     linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%);
@@ -2678,31 +2684,32 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-
    The seat is a pill at one row (21px = half its height) and the keys wrap to a second row in a small window, where the
    same 21px still clears the corner keys (two of the five dossier tabs used to run off the window's edge) ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs, .mkt-recipe-detail-tabs) {
-  flex-wrap: wrap; gap: 4px; padding: 4px; border: 0; border-radius: 21px;
-  background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+  flex-wrap: wrap; gap: 4px !important; padding: 4px !important; border: 0 !important; border-radius: 21px !important;
+  background: var(--vx-seat) !important; box-shadow: var(--vx-seat-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-toptabs { margin: 10px 14px 4px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button) {
-  min-height: 0; height: 34px; padding-block: 0; margin: 0; border: 0; border-radius: 6px;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); clip-path: none;
+  min-height: 0; height: 34px; padding-block: 0; margin: 0; border: 0 !important; border-radius: 6px !important;
+  background: var(--vx-cap) !important; box-shadow: var(--vx-cap-shadow) !important;
+  color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75) !important; clip-path: none !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button):first-child { border-radius: 17px 6px 6px 17px; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button):last-child { border-radius: 6px 17px 17px 6px; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button):first-child { border-radius: 17px 6px 6px 17px !important; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button):last-child { border-radius: 6px 17px 17px 6px !important; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button):is(:hover, :focus-visible) {
-  background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 55%, #fff);
+  background: var(--vx-cap-hot) !important; color: color-mix(in srgb, var(--vx-core) 55%, #fff) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-toptabs > .con-toptab, .mkt-recipe-detail-tabs > button):is(.active, .on, [aria-selected="true"], [aria-pressed="true"]) {
-  background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
-  color: #020604; text-shadow: none;
+  background: var(--vx-cap-on) !important; box-shadow: var(--vx-cap-on-shadow) !important;
+  color: #020604 !important; text-shadow: none !important;
 }
 
 /* ---- the dock menus: a black bay in a chrome lip, rising off the dock; the icon wells are round-cornered glass ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar .bb-menu {
-  padding: 8px 8px 4px; border-radius: 18px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
-    linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%);
-  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 -8px 30px 3px rgba(0, 0, 0, .7);
+  padding: 8px 8px 4px !important; border-radius: 18px !important;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
+    linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
+  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 -8px 30px 3px rgba(0, 0, 0, .7) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar .bb-menu::before,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar .bb-menu::after { content: none; }
@@ -2712,29 +2719,29 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar .bb-menu .bb .bb-
 
 /* ---- every panel key is a glossy cap with a lit legend; the one key a panel wants pressed is the lit cap ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter) {
-  border-color: transparent; background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);
+  border-color: transparent !important; background: var(--vx-cap) border-box !important; box-shadow: var(--vx-cap-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):not(:is(.danger, .deny)) {
-  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+  color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box;
+  background: var(--vx-cap-hot) border-box !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) {
-  border-color: transparent; background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow);
-  color: #020604; text-shadow: none;
+  border-color: transparent !important; background: var(--vx-cap-on) border-box !important; box-shadow: var(--vx-cap-on-shadow) !important;
+  color: #020604 !important; text-shadow: none !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) * { color: inherit; text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) * { color: inherit !important; text-shadow: none !important; }
 
 /* ---- the keypads: the settings jumps and the manual's chapters wrap to rows in a small window, so their seat is square
    shouldered (a pill seat cut the corner keys off) and every key in a row stretches to fill it (no bare chrome slab) ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-jumps {
-  gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: 12px;
+  gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: 12px !important;
   background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-jumps > button { flex: 1 1 auto; border-radius: 7px; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .fm-tabs { border-radius: 12px; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .fm-tabs > .fm-tab:is(*, :first-child, :last-child) { border-radius: 7px; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-jumps > button { flex: 1 1 auto; border-radius: 7px !important; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .fm-tabs { border-radius: 12px !important; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .fm-tabs > .fm-tab:is(*, :first-child, :last-child) { border-radius: 7px !important; }
 
 /* ---- the fit: the manual's longest chapter name is whole, the task key's chrome ring clears the window edge, the three
    work sheets get the gutter every other window has, the band the quest tabs stick on is the window's own glass (no black
@@ -2792,7 +2799,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.q
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.platform-guide, .ch-preferences, .ch-setup, .ch-connection, .ch-bots, .perm-master, .perm-glance, .perm-agent, .perm-fold, .settings-group),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-fam, .mkt-dossier, .mkt-roster) {
-  border-radius: 10px;
+  border-radius: 10px !important;
   background: var(--vx-pane);
   box-shadow: var(--vx-pane-shadow);
 }
@@ -2831,17 +2838,18 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.d
 /* ---- fields: the kinds the wells rule missed, and every select, which draws its own chevron in the station's hue (the OS
    arrow cannot be themed) ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input:is([type="number"], [type="password"], [type="url"], [type="email"], [type="tel"], [type="date"], [type="time"]):not([readonly]) {
-  border-color: transparent;
-  background: var(--vx-well);
-  box-shadow: var(--vx-well-shadow);
+  border-color: transparent !important;
+  background: var(--vx-well) !important;
+  box-shadow: var(--vx-well-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) select {
   padding-right: 26px;
-  border-color: transparent;
-  background: linear-gradient(45deg, transparent 50%, var(--vx-core) 50%) right 14px top 52% / 5px 5px no-repeat,
+  border-color: transparent !important;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--vx-core) 50%) right 14px top 52% / 5px 5px no-repeat,
     linear-gradient(135deg, var(--vx-core) 50%, transparent 50%) right 9px top 52% / 5px 5px no-repeat,
-    var(--vx-well);
-  box-shadow: var(--vx-well-shadow);
+    var(--vx-well) !important;
+  box-shadow: var(--vx-well-shadow) !important;
 }
 
 /* ---- switches: a recessed track under a chrome knob; ON floods the track with the hue. The hue rim is the FIRST shadow, so
@@ -2850,41 +2858,42 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) select
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-track {
-  border-color: transparent;
-  background: linear-gradient(180deg, #000 0, color-mix(in srgb, var(--ph) 14%, #020403) 100%);
-  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2);
+  border-color: transparent !important;
+  background: linear-gradient(180deg, #000 0, color-mix(in srgb, var(--ph) 14%, #020403) 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"]:checked,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle]:checked,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-switch.on .sk-sw-track {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .3) 0, rgba(255, 255, 255, 0) 55%),
-    linear-gradient(90deg, rgba(var(--ph-rgb), .9), rgba(var(--ph-rgb), .55));
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .55), 0 0 0 1px #050608, 0 0 8px rgba(var(--ph-rgb), .45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .3) 0, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(90deg, rgba(var(--ph-rgb), .9), rgba(var(--ph-rgb), .55)) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .55), 0 0 0 1px #050608, 0 0 8px rgba(var(--ph-rgb), .45) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"]::after,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle]::after,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-knob {
-  border-radius: 50%;
-  background: var(--vx-knob);
-  box-shadow: 0 0 0 1px #050608, 0 1px 2px rgba(0, 0, 0, .7);
+  border-radius: 50% !important;
+  background: var(--vx-knob) !important;
+  box-shadow: 0 0 0 1px #050608, 0 1px 2px rgba(0, 0, 0, .7) !important;
 }
 
 /* ---- faders: a well for a track (the hue fader keeps its spectrum) and a dark capsule with one lit line for a thumb.
    The track wears the switch track's rim, listed first: an empty fader still shows where it runs ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-slider input[type="range"] {
-  border-color: transparent;
-  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2);
+  border-color: transparent !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-slider input[type="range"]:not(.set-hue-track) {
-  background: var(--vx-well);
+  background: var(--vx-well) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-slider input[type="range"]::-webkit-slider-thumb {
-  width: 14px; height: 22px; border: 0; border-radius: 4px;
+  width: 14px; height: 22px; border: 0; border-radius: 4px !important;
   background: linear-gradient(90deg, transparent 0 6px, var(--vx-core) 6px 8px, transparent 8px), var(--vx-capsule);
   box-shadow: var(--vx-capsule-shadow);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-slider input[type="range"]::-moz-range-thumb {
-  width: 14px; height: 22px; border: 0; border-radius: 4px;
+  width: 14px; height: 22px; border: 0; border-radius: 4px !important;
   background: linear-gradient(90deg, transparent 0 6px, var(--vx-core) 6px 8px, transparent 8px), var(--vx-capsule);
   box-shadow: var(--vx-capsule-shadow);
 }
@@ -2894,7 +2903,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-s
    ringed bright for its moment ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-group { border-color: var(--vx-hair); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card {
-  border-radius: 10px; corner-shape: round;
+  border-radius: 10px !important; corner-shape: round;
   border-color: var(--vx-hair);
   background: var(--vx-tile);
   box-shadow: var(--vx-tile-shadow);
@@ -2908,7 +2917,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-
 /* the strip that holds a group's cards with nothing saved is one more tile in the same column: the cards' own dark base and
    hairline, lit a step when the pointer or the keyboard is on it */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-fold > summary {
-  border-radius: 10px; corner-shape: round;
+  border-radius: 10px !important; corner-shape: round;
   border-color: var(--vx-hair);
   background: var(--vx-tile);
   box-shadow: var(--vx-tile-shadow);
@@ -2984,57 +2993,57 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel #chat-log > .dg-
    answer you choose between is a tile (below). On a question card only the keys that send it are commands. A quiet key
    stays the base sheet's hairline, and the two thumbs have a rule of their own. A deny key keeps its red words ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg:is(.turnin, .nudge, .consent):not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut), .cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn), .dg-inspect .consent-btn, .dg-line .dg-key):not(.thumb):not(.quiet) {
-  border-color: transparent;
-  background: var(--vx-cap) border-box;
-  box-shadow: var(--vx-cap-shadow);
+  border-color: transparent !important;
+  background: var(--vx-cap) border-box !important;
+  box-shadow: var(--vx-cap-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg:is(.turnin, .nudge, .consent):not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut), .cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn), .dg-inspect .consent-btn, .dg-line .dg-key):not(.thumb):not(.quiet):not(:is(.danger, .deny)) {
-  color: var(--vx-core);
+  color: var(--vx-core) !important;
   text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg:is(.turnin, .nudge, .consent):not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut), .cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn), .dg-inspect .consent-btn, .dg-line .dg-key):not(.thumb):not(.quiet):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box;
+  background: var(--vx-cap-hot) border-box !important;
 }
 /* the one key a card wants pressed is lit, and stays lit under the pointer (this rule follows the hover rule, as in section
    28). A key that cannot be pressed yet stays a dark cap */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg:is(.turnin, .nudge, .consent):not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut), .cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn), .dg-inspect .consent-btn, .dg-line .dg-key):not(.thumb):not(.quiet):is(.primary, .ws-openit, .ws-primary, .consent-confirm):not(:disabled) {
-  border-color: transparent;
-  background: var(--vx-cap-on) border-box;
-  box-shadow: var(--vx-cap-on-shadow);
-  color: #020604;
-  text-shadow: none;
+  border-color: transparent !important;
+  background: var(--vx-cap-on) border-box !important;
+  box-shadow: var(--vx-cap-on-shadow) !important;
+  color: #020604 !important;
+  text-shadow: none !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg:is(.turnin, .nudge, .consent):not([data-clarify-prompt]) .consent-btn:not(.tc-shortcut), .cmsg[data-clarify-prompt] :is(.consent-confirm, .tc-actions > .consent-btn), .dg-inspect .consent-btn, .dg-line .dg-key):not(.thumb):not(.quiet):is(.primary, .ws-openit, .ws-primary, .consent-confirm):not(:disabled) * {
-  color: inherit;
-  text-shadow: none;
+  color: inherit !important;
+  text-shadow: none !important;
 }
 /* the two thumbs carry the lit class and the deny class for reasons of their own: they are dark caps that keep their own
    colours, never lit */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel .consent-btn.thumb {
-  border-color: transparent;
-  background: var(--vx-cap) border-box;
-  box-shadow: var(--vx-cap-shadow);
+  border-color: transparent !important;
+  background: var(--vx-cap) border-box !important;
+  box-shadow: var(--vx-cap-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel .consent-btn.thumb:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box;
+  background: var(--vx-cap-hot) border-box !important;
 }
 
 /* ---- an answer is a tile, and the picked one wears the ring and the lit edge. The answer the agent recommends keeps the
    border the base sheet gives it; a picked or disabled tile does not answer the pointer ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg[data-clarify-prompt] .consent-btns > .consent-btn:not(.consent-confirm), .task-conversation .tc-shortcut, .cmsg.tb-read .tb-read-assump):not(.quiet) {
-  background: var(--vx-tile) border-box;
-  box-shadow: var(--vx-tile-shadow);
+  background: var(--vx-tile) border-box !important;
+  box-shadow: var(--vx-tile-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg[data-clarify-prompt] .consent-btns > .consent-btn:not(.consent-confirm), .task-conversation .tc-shortcut, .cmsg.tb-read .tb-read-assump):not(.quiet):not(.primary) {
-  border-color: transparent;
+  border-color: transparent !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg[data-clarify-prompt] .consent-btns > .consent-btn:not(.consent-confirm), .task-conversation .tc-shortcut, .cmsg.tb-read .tb-read-assump):not(.quiet):is(:hover, :focus-visible):not(:is(.sel, [aria-pressed="true"], :disabled)) {
-  background: var(--vx-tile-hot) border-box;
+  background: var(--vx-tile-hot) border-box !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg[data-clarify-prompt] .consent-btns > .consent-btn:not(.consent-confirm), .task-conversation .tc-shortcut, .cmsg.tb-read .tb-read-assump):not(.quiet):is(.sel, [aria-pressed="true"]) {
-  border-color: transparent;
-  background: var(--vx-pick) border-box;
-  box-shadow: var(--vx-pick-shadow);
+  border-color: transparent !important;
+  background: var(--vx-pick) border-box !important;
+  box-shadow: var(--vx-pick-shadow) !important;
 }
 
 /* ---- what a card only shows sits in a recess; what you type into is a well, and the one you are in wears a bright edge
@@ -3044,12 +3053,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(.cmsg, .dg-l
   box-shadow: var(--vx-read-shadow);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel .cmsg :is(.turnin-edit, .tb-read-in, .tc-answer) {
-  border-color: transparent;
-  background: var(--vx-well);
-  box-shadow: var(--vx-well-shadow);
+  border-color: transparent !important;
+  background: var(--vx-well) !important;
+  box-shadow: var(--vx-well-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel .cmsg :is(.turnin-edit, .tb-read-in, .tc-answer):focus {
-  box-shadow: inset 0 0 0 1px var(--vx-node), var(--vx-well-shadow);
+  box-shadow: inset 0 0 0 1px var(--vx-node), var(--vx-well-shadow) !important;
 }
 
 /* ============================================================
@@ -3373,10 +3382,10 @@ html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay :is(.bb, .btn-sm, #refit-k
   color: color-mix(in srgb, var(--vx-core) 55%, #fff);
 }
 html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay :is(.bb, .btn-sm, #refit-kit-toggle):is(.active, .sel, .on, [aria-pressed="true"], .refit-primary):not(:is(.station-build-card, .armed, .refit-tool-reclaim, .refit-danger, .refit-sel-del)):not(:disabled) {
-  border-color: transparent;
-  background: var(--vx-cap-on) border-box;
+  border-color: transparent !important;
+  background: var(--vx-cap-on) border-box !important;
   box-shadow: var(--vx-cap-on-shadow);
-  color: #020604;
+  color: #020604 !important;
   text-shadow: none;
 }
 html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay :is(.bb, .btn-sm, #refit-kit-toggle):is(.active, .sel, .on, [aria-pressed="true"], .refit-primary):not(:is(.station-build-card, .armed, .refit-tool-reclaim, .refit-danger, .refit-sel-del)):not(:disabled) * { color: inherit; text-shadow: none; }
@@ -3386,16 +3395,16 @@ html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay :is(.bb, .btn-sm):is(.refi
   text-shadow: 0 0 6px rgba(255, 92, 77, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay :is(.bb, .btn-sm):is(.refit-tool-reclaim, .refit-danger, .refit-sel-del):not(.armed):is(:hover, :focus-visible, .active):not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 92, 77, .34), rgba(255, 92, 77, .12)) border-box, var(--vx-cap) border-box;
+  background: linear-gradient(180deg, rgba(255, 92, 77, .34), rgba(255, 92, 77, .12)) border-box, var(--vx-cap) border-box !important;
   color: #ffe1dd;
 }
 /* a choice between caps is said by the lit cap, so the ones not chosen are not dimmed as well */
 html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .bb.refit-tier:not(:disabled) { opacity: 1; }
 /* a primary key that cannot be pressed yet is a dark cap, not a flat lit block */
 html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay :is(.bb, .btn-sm).refit-primary:disabled {
-  border-color: transparent;
-  background: var(--vx-cap) border-box;
-  color: var(--vx-core);
+  border-color: transparent !important;
+  background: var(--vx-cap) border-box !important;
+  color: var(--vx-core) !important;
 }
 /* the library tabs: five caps on one chrome seat */
 html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .refit-library-tabs {
@@ -3573,7 +3582,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .setti
 /* ---- F · the market windows: ONE screen. The list and the detail share it, with a hairline between them.
    The list's side margin is fluid: a list column under about 480px gives it back, so its three cards keep their width ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage:not(.form) { padding: 0; gap: 0; overflow: hidden; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage > :is(.mkt-roster, .mkt-dossier) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage > :is(.mkt-roster, .mkt-dossier) { border: 0; border-radius: 0 !important; background: none; box-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage > .mkt-roster { padding-left: clamp(8px, (100% - 360px) * .12, 14px); padding-right: clamp(8px, (100% - 360px) * .12, 14px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage > .mkt-dossier { border-left: 1px solid var(--vx-hair); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage .mkt-dos-cta {
@@ -3651,27 +3660,30 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .setti
    changes added a bit of lag"). Paint and state only: no control, no word and no window is added or removed.
    ============================================================ */
 
-/* ---- the roster answers the pointer. The roster's flat-screen rule (every row transparent,) had also
+/* ---- the roster answers the pointer. The roster's flat-screen rule (every row transparent, !important) had also
    flattened the three states a row has besides chosen: under the pointer, the agent the rail is narrowed to (a click),
    and a wait. Hover is a faint glass band; the narrowed agent is the lit band with a lead bar, and the chosen row rests
    while it is (the older look's rule: one lit row); a wait keeps its gold ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left #crew > .crew-row.crew-row.crew-row:not(.selected):not(.filtering):not(.asking):is(:hover, :focus-visible) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .09) 0, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(90deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .06));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .4);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .09) 0, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .06)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .4) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left #crew > .crew-row.crew-row.crew-row.filtering:not(.asking) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .12) 0, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(90deg, rgba(var(--ph-rgb), .3), rgba(var(--ph-rgb), .09));
-  box-shadow: inset 3px 0 0 var(--vx-node), inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .12) 0, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(var(--ph-rgb), .3), rgba(var(--ph-rgb), .09)) !important;
+  box-shadow: inset 3px 0 0 var(--vx-node), inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .45) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left #crew:has(> .crew-row.filtering) > .crew-row.crew-row.crew-row.selected:not(.filtering):not(.asking):not(:hover):not(:focus-visible) {
-  background: transparent; box-shadow: none;
+  background: transparent !important; box-shadow: none !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left #crew > .crew-row.crew-row.crew-row.asking {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .1) 0, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(90deg, rgba(var(--gold-rgb), .26), rgba(var(--gold-rgb), .07));
-  box-shadow: inset 3px 0 0 var(--gold), inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .1) 0, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(90deg, rgba(var(--gold-rgb), .26), rgba(var(--gold-rgb), .07)) !important;
+  box-shadow: inset 3px 0 0 var(--gold), inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .45) !important;
 }
 
 /* ---- NEEDS YOU is a screen on the rail, like the roster above it and the playlist under it: the same LCD in the same
@@ -3686,10 +3698,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-lamp { b
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-title { color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-count { color: var(--gold); text-shadow: 0 0 6px rgba(var(--gold-rgb), .5); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-panel {
-  margin: 0; border: 0; border-radius: 0; background: none;
+  margin: 0; border: 0 !important; border-radius: 0; background: none;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-grp {
-  padding: 5px 14px 4px; border: 0; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ny-k), .5);
+  padding: 5px 14px 4px; border: 0 !important; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ny-k), .5);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .08) 0, rgba(255, 255, 255, 0) 55%),
     linear-gradient(90deg, rgba(var(--ny-k), .26), rgba(var(--ny-k), .06));
@@ -3706,15 +3718,15 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-face {
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-go { border-color: var(--vx-node); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs :is(.ny-key, .ny-more) {
-  border: 0; border-radius: 7px; background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);
+  border: 0 !important; border-radius: 7px !important; background: var(--vx-cap) border-box !important; box-shadow: var(--vx-cap-shadow) !important;
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs :is(.ny-key, .ny-more):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box; color: var(--vx-core);
+  background: var(--vx-cap-hot) border-box !important; color: var(--vx-core);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-key.deny { color: var(--bad); text-shadow: 0 0 6px rgba(var(--bad-rgb), .6); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-key.primary:not(:disabled) {
-  background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow); color: #020604; text-shadow: none;
+  background: var(--vx-cap-on) border-box !important; box-shadow: var(--vx-cap-on-shadow) !important; color: #020604; text-shadow: none;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-more {
   width: calc(100% - 28px + min(14px, var(--ny-gutter, 0px))); margin: 6px 14px 5px; margin-right: max(0px, 14px - var(--ny-gutter, 0px));
@@ -3734,17 +3746,17 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game.stage-shut .crew-resizer::be
    Three fields carry it: every menu's own search (SETTINGS, an agent's dossier, CONNECT), RECRUIT's class finder and
    MY WORK's search ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search .con-search-in, .mkt-search, #dl-query) {
-  box-sizing: border-box; height: 36px; min-height: 0; border: 0; border-radius: 999px; corner-shape: round;
-  background: var(--vx-lcd);
+  box-sizing: border-box; height: 36px; min-height: 0; border: 0 !important; border-radius: 999px !important; corner-shape: round;
+  background: var(--vx-lcd) !important;
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(var(--ph-rgb), .3), inset 0 0 16px rgba(var(--ph-rgb), .1),
-    0 0 0 2px #07090c, 0 0 0 3px #6b747f, 0 1px 0 3px #c9d0d8, 0 0 0 4px #20252b;
+    0 0 0 2px #07090c, 0 0 0 3px #6b747f, 0 1px 0 3px #c9d0d8, 0 0 0 4px #20252b !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search .con-search-in:focus, .mkt-search:focus-within, #dl-query:focus) {
   outline: none;
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(var(--ph-rgb), .7), inset 0 0 16px rgba(var(--ph-rgb), .18),
-    0 0 0 2px #07090c, 0 0 0 3px color-mix(in srgb, var(--ph) 55%, #8d96a1), 0 1px 0 3px #eef2f6, 0 0 0 4px #20252b, 0 0 12px 4px rgba(var(--ph-rgb), .3);
+    0 0 0 2px #07090c, 0 0 0 3px color-mix(in srgb, var(--ph) 55%, #8d96a1), 0 1px 0 3px #eef2f6, 0 0 0 4px #20252b, 0 0 12px 4px rgba(var(--ph-rgb), .3) !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search .con-search-in, #dl-query) { padding: 0 14px 0 38px; letter-spacing: 1px; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search .con-search-in, #dl-query) { padding: 0 14px 0 38px !important; letter-spacing: 1px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search-in, #mkt-q, #dl-query)::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
 /* the menu search: room for the bezel's ring in its slot, and its glyph becomes the lens */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-search { padding: 12px 14px 12px; }
@@ -3758,16 +3770,16 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-s
 }
 /* RECRUIT's finder: the slot is the pill, its text glyph is retired for the lens, the field inside is bare type */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-search {
-  position: relative; width: 230px; padding: 0 14px 0 38px; gap: 0; font-size: 0; align-items: center;
+  position: relative; width: 230px; padding: 0 14px 0 38px !important; gap: 0; font-size: 0; align-items: center;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-search::before { left: 13px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-search > #mkt-q {
   height: 100%; font-size: 16px; line-height: 1; letter-spacing: 1px; color: var(--vx-core);
-  background: none; box-shadow: none; border: 0; border-radius: 0; padding: 0;
+  background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important;
 }
 /* MY WORK's search has no slot of its own to hang a lens on: the same lens is drawn on the field */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) #dl-query {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='7.5' cy='7.5' r='5' fill='none' stroke='%23e9f3ec' stroke-width='2.2'/%3E%3Cpath d='M11.3 11.3 L16 16' stroke='%23e9f3ec' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") 13px 50% / 16px 16px no-repeat, var(--vx-lcd);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='7.5' cy='7.5' r='5' fill='none' stroke='%23e9f3ec' stroke-width='2.2'/%3E%3Cpath d='M11.3 11.3 L16 16' stroke='%23e9f3ec' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") 13px 50% / 16px 16px no-repeat, var(--vx-lcd) !important;
 }
 
 /* ---- a menu's rail keys answer the pointer in gloss: the dark cap with its sheen and a lit legend (the chosen key's
@@ -3844,7 +3856,7 @@ html body.vx:not(.hud-mode):not(.vx-b):not(.vx-dimmed) #screen-game :is(.crew-re
    a gold jewel, the count lit on the black, and under it ONE screen in a chrome ring. A kind's strip is a dark glossy
    cap with its legend lit in the kind's colour (never a flat wash), a row that only opens ends in a chrome knob ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs:not([hidden]) {
-  margin: 4px 9px 8px; padding: 4px 4px 5px; border-radius: 0; background: none; box-shadow: none;
+  margin: 4px 9px 8px; padding: 4px 4px 5px; border-radius: 0 !important; background: none; box-shadow: none;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-head {
   gap: 0; height: 34px; margin: 0 0 8px; padding: 0 17px 0 4px; border-radius: 17px;
@@ -3875,12 +3887,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-count {
   order: 2; margin-left: auto; padding-left: 10px; font-size: 20px; letter-spacing: 1px; color: var(--gold); text-shadow: 0 0 7px rgba(var(--gold-rgb), .8);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-panel {
-  margin: 0 1px; border: 0; border-radius: 11px; overflow: hidden;
+  margin: 0 1px; border: 0 !important; border-radius: 11px; overflow: hidden;
   background: var(--vx-lcd);
   box-shadow: var(--vx-lip3), 0 0 0 1px #07090c, 0 0 0 2px #59626d, 0 1px 0 2px #dfe5eb, 0 0 0 3px #20252b;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-grp {
-  padding: 6px 13px 5px; border: 0; font-size: 16px; letter-spacing: 2.4px;
+  padding: 6px 13px 5px; border: 0 !important; font-size: 16px; letter-spacing: 2.4px;
   color: color-mix(in srgb, rgb(var(--ny-k)) 78%, #fff); text-shadow: 0 0 7px rgba(var(--ny-k), .8);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, .07) 46%, transparent 47%),
@@ -3889,7 +3901,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-grp {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(var(--ny-k), .5), 0 1px 0 #000, 0 -1px 0 #000;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-grp-n {
-  padding: 0 7px; border-radius: 999px; letter-spacing: 1px; color: rgb(var(--ny-k)); text-shadow: 0 0 6px rgba(var(--ny-k), .8);
+  padding: 0 7px; border-radius: 999px !important; letter-spacing: 1px; color: rgb(var(--ny-k)); text-shadow: 0 0 6px rgba(var(--ny-k), .8);
   background: #010203; box-shadow: inset 0 1px 3px #000, inset 0 0 0 1px rgba(var(--ny-k), .45), 0 1px 0 rgba(255, 255, 255, .18);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-item { padding: 8px 11px 8px 12px; column-gap: 11px; }
@@ -3902,7 +3914,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-item:is(
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-age { color: color-mix(in srgb, var(--vx-core) 70%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .5); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-go {
-  position: relative; width: 24px; height: 24px; margin-right: 1px; border: 0; border-radius: 50%; transform: none;
+  position: relative; width: 24px; height: 24px; margin-right: 1px; border: 0; border-radius: 50% !important; transform: none;
   background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-go::before {
@@ -3963,7 +3975,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-p
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-proj:not(.on):is(:hover, :focus-visible) { background: var(--vx-tile-hot); color: var(--vx-core); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-proj.on { color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-proj-c {
-  min-width: 14px; padding: 1px 7px; border-radius: 999px; font-size: 16px; text-align: center;
+  min-width: 14px; padding: 1px 7px; border-radius: 999px !important; font-size: 16px; text-align: center;
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .7);
   background: #010203; box-shadow: inset 0 1px 3px #000, inset 0 0 0 1px rgba(var(--ph-rgb), .35), 0 1px 0 rgba(255, 255, 255, .16);
 }
@@ -3989,14 +4001,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-c
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-card:has(> .dlv-head.on) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 0 1px rgba(var(--ph-rgb), .8), 0 0 14px rgba(var(--ph-rgb), .22), 0 3px 9px rgba(0, 0, 0, .42);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-head { align-items: center; gap: 14px; padding: 13px 16px 13px 14px; border-radius: 0; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-head { align-items: center; gap: 14px; padding: 13px 16px 13px 14px; border-radius: 0 !important; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-head:is(:hover, :focus-visible) { background: var(--vx-tile-hot); box-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-head.on {
   background: linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 40%), linear-gradient(180deg, rgba(var(--ph-rgb), .2), rgba(var(--ph-rgb), .07));
   box-shadow: inset 0 -1px 0 rgba(var(--ph-rgb), .35);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-caret {
-  position: relative; width: 26px; height: 26px; border-radius: 50%; font-size: 0; line-height: 0; transform: none;
+  position: relative; width: 26px; height: 26px; border-radius: 50% !important; font-size: 0; line-height: 0; transform: none;
   background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-caret::before {
@@ -4017,12 +4029,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-s
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-facts { gap: 7px 9px; }
 /* the status: a jewel in a dark pocket, lit in the colour of the status */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-pill {
-  position: relative; padding: 2px 10px 2px 24px; border: 0; border-radius: 999px; font-size: 15px; letter-spacing: 1.6px;
+  position: relative; padding: 2px 10px 2px 24px; border: 0; border-radius: 999px !important; font-size: 15px; letter-spacing: 1.6px;
   text-shadow: 0 0 6px currentColor;
   background: #010203; box-shadow: inset 0 1px 3px #000, inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent), 0 1px 0 rgba(255, 255, 255, .18);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-pill::before {
-  content: ''; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+  content: ''; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50% !important;
   background: radial-gradient(circle at 35% 30%, #fff 0, currentColor 45%, color-mix(in srgb, currentColor 45%, #000) 100%);
   box-shadow: 0 0 0 1px #000, 0 0 6px currentColor;
 }
@@ -4046,7 +4058,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-s
   color: color-mix(in srgb, var(--vx-core) 75%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .5);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sec h5::before {
-  content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%;
+  content: ''; flex: none; width: 7px; height: 7px; border-radius: 50% !important;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--vx-core) 60%, #fff) 0, var(--ph) 48%, color-mix(in srgb, var(--ph) 45%, #000) 100%);
   box-shadow: 0 0 0 1px #000, 0 0 6px rgba(var(--ph-rgb), .7);
 }
@@ -4069,7 +4081,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-s
    a lit plate, its three counts are meters with big lit digits, and each SET UP AS tile ends in the knob that opens it ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-hero { align-items: center; gap: 24px; padding: 22px 24px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-portrait-well {
-  padding: 9px 12px 5px; border: 0; border-radius: 12px;
+  padding: 9px 12px 5px; border: 0; border-radius: 12px !important;
   background:
     radial-gradient(ellipse 70% 28% at 50% 96%, rgba(var(--ph-rgb), .5), transparent 70%),
     radial-gradient(ellipse 150% 60% at 15% -20%, rgba(255, 255, 255, .09) 0, rgba(255, 255, 255, .02) 50%, transparent 50.5%),
@@ -4123,7 +4135,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-se
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-val { font-size: 19px; letter-spacing: .6px; color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-val.dim { color: rgba(var(--ph-rgb), .78); text-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-go {
-  position: relative; width: 24px; height: 24px; border-radius: 50%; font-size: 0;
+  position: relative; width: 24px; height: 24px; border-radius: 50% !important; font-size: 0;
   background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-go::before {
@@ -4145,7 +4157,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-fo
    on one line beside its socket, and the next one to aim for wears a lit ring ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth-hero { align-items: flex-start; gap: 26px; padding: 22px 24px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-level-badge {
-  flex: 0 0 96px; height: 96px; gap: 6px; margin: 4px 0 0 4px; border: 0; outline: 0; border-radius: 16px;
+  flex: 0 0 96px; height: 96px; gap: 6px; margin: 4px 0 0 4px; border: 0; outline: 0; border-radius: 16px !important;
   background:
     radial-gradient(ellipse 150% 60% at 15% -20%, rgba(255, 255, 255, .1) 0, rgba(255, 255, 255, .02) 50%, transparent 50.5%),
     radial-gradient(ellipse 80% 60% at 50% 110%, rgba(var(--ph-rgb), .3), transparent 70%),
@@ -4167,15 +4179,15 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-gr
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-lbl { font-size: 15px; letter-spacing: 2.2px; color: rgba(var(--ph-rgb), .78); }
 /* a gauge: a recessed black track under a chrome lip, the fill a lit bar with a gloss */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth :is(.gx-trk, .gx-zones) {
-  height: 14px; margin: 7px 1px; border: 0; border-radius: 999px; background: #010203;
+  height: 14px; margin: 7px 1px; border: 0; border-radius: 999px !important; background: #010203;
   box-shadow: inset 0 2px 4px #000, inset 0 0 0 1px rgba(var(--ph-rgb), .28), 0 0 0 1px #07090c, 0 1px 0 1px rgba(255, 255, 255, .3), 0 -1px 0 1px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth :is(.gx-fill, .gx-gfill) {
-  border-radius: 999px; opacity: 1;
+  border-radius: 999px !important; opacity: 1;
   background: linear-gradient(180deg, rgba(255, 255, 255, .5) 0, rgba(255, 255, 255, .1) 45%, transparent 50%), linear-gradient(90deg, color-mix(in srgb, var(--ph) 70%, #000), var(--vx-core));
   box-shadow: 0 0 9px rgba(var(--ph-rgb), .7);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-zones > i { border-radius: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .35) 0, transparent 50%), var(--ph); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-zones > i { border-radius: 0 !important; background: linear-gradient(180deg, rgba(255, 255, 255, .35) 0, transparent 50%), var(--ph); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-zlabels { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 2px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-zlabels > span { font-size: 14px; letter-spacing: 1.6px; color: rgba(var(--ph-rgb), .62); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-zlabels > span.hot { color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .7); }
@@ -4213,7 +4225,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-gr
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-tro { padding: 12px 13px 12px 12px; border: 0; border-radius: 9px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-tro > div:first-child { align-items: center; gap: 12px; flex-wrap: nowrap; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-growth .gx-tro .gl {
-  flex: 0 0 28px; width: 28px; height: 28px; border: 0; border-radius: 50%; font-size: 18px; opacity: 1;
+  flex: 0 0 28px; width: 28px; height: 28px; border: 0; border-radius: 50% !important; font-size: 18px; opacity: 1;
   color: rgba(var(--ph-rgb), .55); background: #010203;
   box-shadow: inset 0 2px 4px #000, inset 0 0 0 1px rgba(var(--ph-rgb), .3), 0 0 0 1px #07090c, 0 0 0 2px #59626d, 0 1px 0 2px #dfe5eb;
 }
@@ -4492,11 +4504,12 @@ html body.vx:not(.hud-mode):not(.vx-b) .quit-guard-card .up-actions .bb.danger:i
 
 /* the two save banners write their own flat fill inline, so every paint here must out-rank an inline style */
 html body.vx:not(.hud-mode):not(.vx-b) :is(#save-preserved-notice, #save-conflict-notice) {
-  top: 12px !important; padding: 14px 18px 15px 22px;
+  top: 12px !important; padding: 14px 18px 15px 22px !important;
   border: 0 !important; border-radius: 16px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
     linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
-  box-shadow: inset 4px 0 0 var(--gold), var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7) !important;
+  box-shadow: inset 4px 0 0 var(--gold), var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7);
   color: var(--text) !important; font-size: 17px; line-height: 1.3;
 }
 html body.vx:not(.hud-mode):not(.vx-b) :is(#save-preserved-notice, #save-conflict-notice) p { margin: 0 0 11px; }
@@ -4508,7 +4521,8 @@ html body.vx:not(.hud-mode):not(.vx-b) :is(#save-preserved-notice, #save-conflic
    and stripe stay the module's warning colour */
 html body.vx:not(.hud-mode):not(.vx-b) #token-withheld-bar {
   margin: 12px 10% 0; border: 0 !important; border-radius: 16px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
     linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
   box-shadow: inset 4px 0 0 var(--warn), var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7);
   font-size: 17px;
@@ -4601,7 +4615,8 @@ html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover,
    The dim stays: it rides last in the shadow list --- */
 html body.vx:not(.hud-mode):not(.vx-b) .github-device-code {
   border: 0 !important; border-radius: 16px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
     linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
   box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7), 0 0 0 100vmax rgba(0, 0, 0, .6) !important;
   color: var(--text) !important;
@@ -4819,7 +4834,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-connect .codex-signin .hint b { f
 html body.vx:not(.hud-mode):not(.vx-b) #screen-connect :is(.codex-code, .claude-cli-cmd) { border: 1px solid var(--vx-line-dim); background: var(--vx-well); box-shadow: inset 0 0 14px rgba(0, 0, 0, .9), inset 0 0 0 1px #000; color: var(--vx-core); }
 
 /* --- THE KEYS: the device's glass caps (section 36's recipe) — a dark cap for a plain key, the lit cap for the one that goes on
-   (WAKE, RESUME STATION, RETRY, UPDATE). The square-cut rule of section 13 out-ranks any class here, so the radius is --- */
+   (WAKE, RESUME STATION, RETRY, UPDATE). The square-cut rule of section 13 out-ranks any class here, so the radius is !important --- */
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) :is(.btn, .btn-sm) {
   min-height: 38px; padding: 0 16px; border: 0; border-radius: 8px !important; font-size: 15px; letter-spacing: 1.6px; text-shadow: none;
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core);
