@@ -52,14 +52,19 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
   const ctx = { open: {}, minimized: {}, store: {}, opened: [], familyOf: () => null };
   ctx.openFamilyTab = (f, t) => ctx.opened.push(f + ':' + t.id);
   vm.createContext(ctx); vm.runInContext(fam + '\n' + tf + '\nthis.FAMILIES = FAMILIES; this.toggleFamily = toggleFamily;', ctx);
-  A.eq(ctx.FAMILIES.mywork.tabs.map(t => t.id).join(','), 'tasks,deliverables,recipes', 'the MY WORK tab order is unchanged');
+  // 12-07 (Andrew: "I think my work should go straight to deliverables", "I never use the tasks"): finished work is the
+  // first tab, and the dock button ALWAYS opens it; TASKS is kept, one tab over, and a deep link still lands on it.
+  A.eq(ctx.FAMILIES.mywork.tabs.map(t => t.id).join(','), 'deliverables,tasks,recipes', 'MY WORK lists finished work first; TASKS and RECIPES are kept');
   ctx.toggleFamily('mywork');
   A.eq(ctx.opened.pop(), 'mywork:deliverables', 'a first MY WORK open (no saved tab) lands on DELIVERABLES');
-  ctx.store.famLast = { mywork: 'tasks' };
+  ctx.store.famLast = { mywork: 'tasks', automate: 'schedules' };
   ctx.toggleFamily('mywork');
-  A.eq(ctx.opened.pop(), 'mywork:tasks', 'after that the last-used tab wins (TASKS stays one click away)');
+  A.eq(ctx.opened.pop(), 'mywork:deliverables', 'MY WORK goes straight to DELIVERABLES even after TASKS was the last tab used');
   ctx.toggleFamily('automate');
-  A.eq(ctx.opened.pop(), 'automate:workflows', 'a menu with no `first` still opens its first tab');
+  A.eq(ctx.opened.pop(), 'automate:schedules', 'a menu with no `first` still reopens its last-used tab');
+  ctx.store.famLast = {};
+  ctx.toggleFamily('automate');
+  A.eq(ctx.opened.pop(), 'automate:workflows', 'a menu with no `first` and no saved tab opens its first tab');
 }
 // org D9 (10-14): a door that moves an OPEN menu window to another section (AWAY WORK while SCHEDULES shows) lights that tab too
 A.ok(/if \(open\[key\]\) \{ if \(minimized\[key\]\) restoreTerm\(key\); if \(section\) \{ rerender\(key\); syncFamilyTabs\(open\[key\], key\); \} return; \}/.test(ui),

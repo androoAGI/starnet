@@ -66,7 +66,7 @@ ok(/EACH CREW MEMBER[\s\S]{0,220}<div class="perm-list" id="perm-crew"><\/div>/.
 ok(/class="perm-agent/.test(src) && /class="pa-state"/.test(src), 'agent rows are structured (name/state/button), not one inline sentence');
 
 // the agent DOSSIER asks the SAME question: ACCESS opens on the three answers, the exact controls fold under it
-ok(/function accessAnswerCard\(a\)/.test(src) && /agSkills\(a\.id\) \+ accessAnswerCard\(a\)/.test(src), 'dossier ACCESS opens on the three answers');
+ok(/function accessAnswerCard\(a\)/.test(src) && /accessAnswerCard\(a\) \+ agSkills\(a\.id\)/.test(src), 'dossier ACCESS opens on the three answers (12-07: the answers are drawn FIRST, the what-it-can-use grid under them)');
 ok(/<details class="cf-access-more"[\s\S]{0,200}executionProfileCard\(a\) \+ approvalCard\(a\)/.test(src), 'the exact reach ladder + asking pair fold under MORE OPTIONS in the dossier');
 ok(/accWrap\.querySelectorAll\('\[data-access-posture\]'\)/.test(src) && /if \(P\.id === 'open'\) ArmConfirm\.wire\(chip/.test(src), 'dossier answers apply through the same paths with a two-press FULL POWER');
 

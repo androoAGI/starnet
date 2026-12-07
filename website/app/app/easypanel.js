@@ -11,6 +11,7 @@
                    the card IN PLACE, one at a time. The controls inside are the SAME nodes with the same ids and the
                    same wiring: they are moved into the card, never rebuilt, so nothing is lost and every saved link,
                    search hit and test that finds a control by id still finds it.
+     card(opts)    one card built by hand (icon, name, line, stat, body); list(parent, key) makes a parent of them a list.
      reveal(node)  opens the card that holds a control (a deep link landing on a setting).
      A heading marked `ez-main` is the pane's MAIN MENU: its group stays open and plain above the cards.
 
@@ -113,6 +114,34 @@ const EasyPanel = (() => {
     return groups.length;
   }
 
+  /* A card built by hand, for a panel that is not made of settings groups. opts: icon (a railicons.js name), name, line (one
+     short plain line), stat (a few words at the right: "3 saved"), body (a node, or html). Returns the card. Put the cards
+     in one parent and call list(parent, key): they open one at a time and the parent remembers which. */
+  function card(opts) {
+    const o = opts || {}, id = 'ez-body-' + (++seq);
+    const c = document.createElement('section'); c.className = 'ez-card'; c.dataset.ezName = String(o.name || '');
+    const body = document.createElement('div'); body.className = 'ez-body'; body.id = id; body.hidden = true;
+    if (o.body && o.body.nodeType) body.appendChild(o.body); else if (o.body) body.innerHTML = String(o.body);
+    const head = document.createElement('button');
+    head.type = 'button'; head.className = 'ez-head' + (o.stat ? ' ez-has-stat' : '');
+    head.setAttribute('aria-expanded', 'false'); head.setAttribute('aria-controls', id);
+    head.innerHTML = '<span class="ez-ico" aria-hidden="true">' + icon(o.icon || 'gear') + '</span>'
+      + '<span class="ez-txt"><span class="ez-name">' + esc(o.name || '') + '</span>' + (o.line ? '<span class="ez-line">' + esc(o.line) + '</span>' : '') + '</span>'
+      + (o.stat ? '<span class="ez-stat">' + esc(o.stat) + '</span>' : '') + '<span class="ez-chev" aria-hidden="true"></span>';
+    head.addEventListener('click', () => {
+      const on = !c.classList.contains('ez-open');
+      if (c.parentElement) openOnly(c.parentElement, c, on); else setOpen(c, on);
+      if (on) { try { c.scrollIntoView({ block: 'nearest' }); } catch (_) { /* already in view */ } }
+    });
+    c.appendChild(head); c.appendChild(body);
+    return c;
+  }
+  function list(parent, key) {
+    if (!parent) return;
+    parent.classList.add('ez-list');
+    if (key) { parent.dataset.ezKey = key; const want = lastOpen.get(key); const c = want && Array.from(parent.children).find(x => x.dataset && x.dataset.ezName === want); if (c) setOpen(c, true); }
+  }
+
   // open the card that holds this node (a deep link, "VOICE FOR <agent>", a search result the Commander clicked)
   function reveal(node) {
     const card = node && node.closest ? node.closest('.ez-card') : null;
@@ -121,6 +150,6 @@ const EasyPanel = (() => {
     return true;
   }
 
-  return { cards, reveal, LINES, _nameOf: nameOf };
+  return { cards, card, list, reveal, LINES, _nameOf: nameOf };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPanel;

@@ -2709,9 +2709,9 @@ const Build = (() => {
       if (canFlip(propType)) bits.push('M flip' + (propFlipOn(propType) ? ' ✓' : ''));
       if (bits.length) verb += ' · ' + bits.join(' · ');
     }
-    hintEl.innerHTML = '<span class="refit-hint-verb">' + esc(msg || verb) + '</span>'
-      + '<span class="refit-hint-keys">' + esc(CAMERA_KEYS) + '</span>';
+    hintEl.innerHTML = '<span class="refit-hint-verb">' + esc(msg || verb) + '</span>' + '<span class="refit-hint-keys">' + esc(CAMERA_KEYS) + '</span>';
     const help = root.querySelector('#refit-tool-help');
+    const coachSay = () => { if (typeof EasyHome !== 'undefined' && EasyHome.coach) EasyHome.coach(root, (help && !help.hidden && help.querySelector('span').textContent) || msg || verb, CAMERA_KEYS, !!msg); };
     if (help) {
       help.hidden = tool === 'select';
       const guidance = {
@@ -2728,7 +2728,7 @@ const Build = (() => {
       if (!turn) { turn = document.createElement('button'); turn.type = 'button'; turn.id = 'refit-turn'; turn.className = 'bb sm'; turn.textContent = 'TURN'; turn.onclick = () => turnClip(1, orientEv()); help.appendChild(turn); }
       turn.hidden = !(tool === 'dupe' && dupe && dupe.type === 'lines');
     }
-  }
+    coachSay(); }
   function setCursor() {
     if (!cv) return;
     cv.style.cursor = cursorFor(false);
@@ -3311,25 +3311,25 @@ const Build = (() => {
     g.innerHTML = `
       <div class="refit-guide-card refit-guide-wide" role="dialog" aria-modal="true" aria-labelledby="refit-guide-title">
         <span class="refit-guide-kicker">BUILD MODE · QUICK GUIDE</span><h3 id="refit-guide-title">Shape your station</h3>
-        <p class="refit-guide-lead">Add rooms, choose equipment, and make the space your own. When you want a repeatable workflow, connect an inbox, an agent’s bay, and an outbox.</p>
+        <p class="refit-guide-lead">Three moves build anything here.</p>
         <div class="refit-steps">
           <div class="refit-step" data-art="room">
             <span class="refit-step-n">1</span>
-            <b>MAKE SPACE</b>
-            <span>Choose <b>ROOM</b> and click or drag on the grid. Use <b>SURFACE</b> to change its floor.</span>
+            <b>MAKE A ROOM</b>
+            <span>Pick <b>ROOM</b>, then drag on the grid.</span>
           </div>
           <div class="refit-step" data-art="bay">
             <span class="refit-step-n">2</span>
             <b>ASSIGN AN AGENT</b>
-            <span>Open <b>${esc(G.tab)}</b>, press <b>1</b> (or pick <b>BAY</b> from its hotbar) and click the floor. Click it: the <b>Workflow panel</b> docks beside the floor — choose an agent and describe their step.</span>
+            <span>Open <b>${esc(G.tab)}</b>, press <b>1</b> for a <b>BAY</b> and click the floor. Click the bay to pick its agent.</span>
           </div>
           <div class="refit-step" data-art="belt">
             <span class="refit-step-n">3</span>
             <b>CONNECT THE STEPS</b>
-            <span><b>Drag</b> from one machine onto the next — the belt follows your pointer and lays itself (a selected machine moves onto open floor; Shift + drag always moves). Connect <b>INBOX → BAY → OUTBOX</b>; drag a belt’s middle to branch it. The bay needs an assigned agent to do the work. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</span>
+            <span><b>Drag</b> one machine onto the next. <b>INBOX → BAY → OUTBOX</b> is a whole line.</span>
           </div>
         </div>
-        <p class="refit-guide-foot">For a head start, open <b>${esc(G.tab)} › ${esc(G.lines)}</b> (${G.lineCount} ready-made layouts), stamp one, then assign its bays. <b>${esc(G.preview)}</b> animates the routing and runs no AI job. To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p>
+        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a bay: the <b>Workflow panel</b> docks beside the floor — choose an agent and describe their step. The bay needs an assigned agent to do the work.</p><p>While you drag from one machine onto the next, the belt follows your pointer and lays itself (a selected machine moves onto open floor; Shift + drag always moves). Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
         <div class="refit-guide-shortcuts"><span><b>Wheel</b> Zoom</span><span><b>Space + drag</b> Pan</span><span><b>Ctrl + Z</b> Undo</span><span><b>Click</b> Select</span><span><b>Drag a selected piece</b> Move it</span><span><b>Drag a box</b> Select several</span><span><b>Ctrl + C · V</b> Copy · paste</span><span><b>SAVE &amp; EXIT</b> Leave (or Esc twice)</span></div><button class="btn-sm refit-primary" id="refit-guide-go">START BUILDING</button>
       </div>`;
     root.appendChild(g);
