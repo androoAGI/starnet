@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3a04589e43da48e00e7b2fb3ce446d4fba6c702f",
+    "sourceCommit": "7def9501c6a0b78a81da362d0363f8100b20a711",
     "pathSetSha256": "424fd0f62831bbb15bd53a31daaa7d3279e00f27668b0483d6785953e4648238",
     "files": [
       {
@@ -333,8 +333,8 @@
       },
       {
         "path": "frontend/app/crewprogress.js",
-        "bytes": 9465,
-        "sha256": "8d9919d85ebef64ef57b290107377da1e830a57bcabfcfa12a3ff6756c915c0e"
+        "bytes": 9606,
+        "sha256": "63367a94ad9e37fdb8040fb55afed7491d16d5b8804bd45c44f161468673df1d"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -1653,8 +1653,8 @@
       },
       {
         "path": "frontend/css/crew-glass.css",
-        "bytes": 17051,
-        "sha256": "543d854b674a8ad9a38544f9226e35953783cbeb5620552867e6c4509ce7e760"
+        "bytes": 17010,
+        "sha256": "c1eee2f179b56f7d497e3e5e769c9881266eb98ff5400a5d3011cfe33c6ca514"
       },
       {
         "path": "frontend/css/deliverables-glass.css",
@@ -1693,8 +1693,8 @@
       },
       {
         "path": "frontend/css/easypanel.css",
-        "bytes": 8725,
-        "sha256": "4c4e94c262d8f33a0bb2462c143168af0439c90292df02f9f0772fc2df31ae9e"
+        "bytes": 9050,
+        "sha256": "e11fcf30431de47e0ea12aa01fcd4955d9c46b936076f35c51cae18e5793e756"
       },
       {
         "path": "frontend/css/floorgear.css",
