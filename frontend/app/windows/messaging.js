@@ -184,6 +184,15 @@
             '<span class="ch-state st-off" id="' + c.pre + '-sum">checking…</span><span class="ch-sum-arrow" aria-hidden="true">›</span>' +
           '</button>').join('') +
       '</div>' +
+      // YOUR PHONE (Andrew 12-07: "Remote should show up in channels that would be pretty convenient for users who arent aware
+      // of the remote"): the phone remote is one more way to reach your agents, so it is listed with the others. It is a DOOR to
+      // SETTINGS › REMOTE, where pairing lives; never a second copy of the pairing controls, and it claims no state of its own.
+      '<div class="ch-sum ch-sum-phone"><div class="ch-bots-head">Or use your phone <span class="dim">No bot to set up</span></div>' +
+        '<button type="button" class="ch-sum-row" id="ch-remote-door">' +
+          '<span class="ch-logo ch-logo-line" aria-hidden="true">' + (typeof RailIcons !== 'undefined' && RailIcons.svg ? RailIcons.svg('phone') : '') + '</span>' +
+          '<span class="ch-sum-copy"><span class="ch-sum-t">StarNet Remote</span><span class="ch-sum-help">Pair your phone and run this station from anywhere</span></span>' +
+          '<span class="ch-sum-arrow" aria-hidden="true">›</span>' +
+        '</button></div>' +
       '<div class="ch-preferences"><label class="set-row ch-optin"><span class="ch-optin-copy">' +
         '<span class="ch-optin-t">Send completed-work updates</span>' +
         '<span class="ch-optin-d dim">When autonomous work produces a result, notify me on every connected channel.</span></span>' +
@@ -242,10 +251,12 @@
       }
     }
     // overview rows jump to the platform pane by driving the REAL rail tab (active state/aria stay correct).
-    body.querySelectorAll('.ch-sum-row').forEach(row => row.addEventListener('click', () => {
+    body.querySelectorAll('.ch-sum-row[data-ch]').forEach(row => row.addEventListener('click', () => {
       const t = body.querySelector('#con-tab-messaging-' + row.dataset.ch);
       if (t) { t.click(); sfx('click'); }
     }));
+    const phoneDoor = body.querySelector('#ch-remote-door');
+    if (phoneDoor) phoneDoor.addEventListener('click', () => { sfx('click'); if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('settings', 'remote'); });
 
     // per-card mutable UI state kept out of the DOM: are we mid-connect (finalize the msg from the PROVEN status,
     // not the POST), and the saved placeholders (restored when a card goes back to un-configured).

@@ -88,3 +88,7 @@
 .channels-console .ch-steps a { color: var(--ph-bright); text-decoration: underline; text-decoration-color: rgba(var(--ph-rgb),.5); text-underline-offset: 3px; }
 .channels-console .ch-steps a:hover { text-decoration-color: var(--ph-bright); }
 .channels-console .ch-steps a:focus-visible { outline: 2px solid var(--ph); outline-offset: 3px; }
+
+/* YOUR PHONE: the REMOTE door listed with the channels (windows/messaging.js). Its mark is a line icon, not a filled brand mark. */
+.channels-console .ch-sum-phone { margin-top: 14px; }
+.channels-console .ch-logo.ch-logo-line svg { fill: none; stroke: currentColor; }
