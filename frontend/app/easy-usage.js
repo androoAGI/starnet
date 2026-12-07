@@ -124,7 +124,11 @@ const EasyUsage = (() => {
   function mount(host) {
     if (!host || typeof Harness === 'undefined' || !Harness.api) return null;
     if (!host._usage) host.innerHTML = '<p class="mc-hint dim">reading usage…</p>';
-    return Harness.api.get('/api/usage/days?days=' + (WEEKS * 7)).then(p => draw(host, p)).catch(() => draw(host, null));
+    // only the NEWEST read of a board may draw: the page reads again with every spend read, so two reads can overlap (a
+    // refresh and a SETTLE), and an older answer that lands late must not replace the newer calendar or blank it
+    const seq = host._readSeq = (host._readSeq || 0) + 1;
+    const newest = fn => v => (host._readSeq === seq ? fn(v) : null);
+    return Harness.api.get('/api/usage/days?days=' + (WEEKS * 7)).then(newest(p => draw(host, p))).catch(newest(() => draw(host, null)));
   }
   return { model, mount, draw, levelOf, tipOf, unknownWords, WEEKS };
 })();
