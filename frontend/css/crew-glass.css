@@ -174,30 +174,48 @@ body.glass-demo:not(.hud-mode) #left .ws-agent-filter {
 body.glass-demo:not(.hud-mode) #left .ws-agent-filter:hover { border-color: rgba(var(--ph-rgb), .45); background: rgba(var(--ph-rgb), .1); }
 
 /* ---------- 6 · native Crew Card LV / XP bar / calibrated SAT % ---------- */
+/* No part adds a row (2026-12-07, Andrew: the "LV 1" row "looks out of place also makes each agent card too long"): the
+   level is a plate along the bottom of the portrait, the XP bar is a thin line under the status line inside the height
+   the portrait already takes, and SAT % ends the status line. A card is as tall as its portrait. */
 #crew .crew-row { position: relative; }
-/* Once the native XP strip carries LV N cleanly, hide the old muted duplicate .crew-room tag beside the name. */
+/* the plate carries LV N: hide the old muted duplicate .crew-room tag beside the name. */
 #crew .crew-row.has-xp .crew-name .crew-room { display: none; }
-#crew .crew-xp-strip {
-  flex: 1 0 100%; display: flex; flex-direction: column; gap: 4px;
-  margin-top: 6px; min-width: 0;
-}
-#crew .crew-xp-bar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-#crew .crew-xp-lv {
-  flex: none; font-size: 14px; letter-spacing: 1px; line-height: 1;
+#crew .crew-row.has-xp .crew-portrait { position: relative; }
+/* the plate is the bottom 16px of the well, cut to the well's own shape (round or square, whatever the look gives it):
+   the element covers the whole well and paints only its foot, so no corner of a band ever pokes past a round frame */
+#crew .crew-portrait > .crew-lv {
+  position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-end; justify-content: center;
+  border-radius: inherit; overflow: hidden; padding: 0 0 1px;
+  font-size: 14px; line-height: 14px; letter-spacing: .4px; white-space: nowrap;
   color: var(--ph-bright); font-variant-numeric: tabular-nums;
+  background:
+    linear-gradient(to top, transparent 16px, rgba(var(--ph-rgb), .3) 16px, rgba(var(--ph-rgb), .3) 17px, transparent 17px),
+    linear-gradient(to top, rgba(0, 0, 0, .72) 16px, transparent 16px);
 }
+#crew .crew-portrait > .dot { z-index: 2; }
+#crew .crew-row.crew-xp-levelup .crew-lv { color: var(--gold); }
+/* the XP line: its own padding is the hover target, the track is 3px */
+#crew .crew-xp-strip { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0 2px; }
+#crew .crew-xp-strip > .crew-lv { flex: none; font-size: 14px; letter-spacing: 1px; line-height: 1; color: var(--ph-bright); }
 #crew .crew-xp-track {
-  flex: 1 1 auto; height: 8px; min-width: 28px; box-sizing: border-box; border-radius: 4px; overflow: hidden;
-  background: rgba(0, 0, 0, .5); border: 1px solid rgba(var(--ph-rgb), .36);
+  flex: 1 1 auto; height: 3px; min-width: 28px; border-radius: 2px; overflow: hidden;
+  background: rgba(var(--ph-rgb), .2);
 }
 #crew .crew-xp-fill {
   height: 100%; width: 0%; border-radius: 2px;
   background: var(--ph); transition: width .28s ease-out;
 }
+/* a working card shows its work line in that slot (never two lines, never a taller card) */
+#crew .crew-row.working .crew-xp-strip { display: none; }
+/* the live step is set a size larger than the status word; it keeps the status line's height, so a card does not grow
+   by a pixel and a half the moment work starts (it used to: 68.6px working against 67px idle) */
+body.glass-demo:not(.hud-mode) #crew .crew-row .crew-step { line-height: 18.2px; }
 #crew .crew-xp-sat {
-  font-size: 14px; letter-spacing: 1px; line-height: 1.1;
+  flex: none; margin-left: 6px; font-size: 14px; letter-spacing: 1px; line-height: 1.1; white-space: nowrap;
   color: var(--cg-mute, var(--ph-dim)); font-variant-numeric: tabular-nums;
 }
+/* the status line belongs to the live step and to the XP badge while either is on it */
+#crew .crew-row:is(.working, .asking, .has-xp-delta) .crew-xp-sat { display: none; }
 #crew .crew-xp-sat.tier-trusted { color: var(--gold); }
 #crew .crew-xp-sat.tier-high { color: var(--ok, var(--ph-bright)); }
 #crew .crew-xp-sat.tier-low { color: var(--bad); }

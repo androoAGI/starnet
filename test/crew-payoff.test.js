@@ -17,6 +17,26 @@ const { XpStore } = require('../frontend/app/xpstore.js');
   const cpSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'crewprogress.js'), 'utf8');
   A.ok(!/new\s+MutationObserver/.test(cpSrc), 'crewprogress.js uses zero MutationObserver overlays');
 
+  /* 0. WHERE THE LEVEL SITS (2026-12-07, Andrew: the "LV 1" row "looks out of place also makes each agent card too long").
+     No part adds a row: the level is a plate on the portrait, the XP bar a 3px line under the status line, SAT ends the
+     status line, and a working card gives that slot to its work line. A card is as tall as its portrait. */
+  {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'crew-glass.css'), 'utf8');
+    A.ok(!/crew-xp-bar-row|crew-xp-lv/.test(cpSrc + css), 'the old "LV 1 + bar" row is gone from the script and the styles');
+    A.ok(/const portrait = row\.querySelector\('\.crew-portrait'\);\s*if \(portrait\) portrait\.appendChild\(lv\); else strip\.insertBefore\(lv, strip\.firstChild\);/.test(cpSrc),
+      'the level is made inside the portrait (a row with no portrait keeps it in words by the XP line)');
+    A.ok(/const after = main\.querySelector\('\.crew-step'\) \|\| main\.querySelector\('\.crew-status'\);/.test(cpSrc), 'SAT joins the status line, after the live step');
+    A.ok(/for \(const el of \[strip, lv, sat\]\) if \(el && el\.getAttribute\('data-tip'\) !== info\.tip\) el\.setAttribute\('data-tip', info\.tip\);/.test(cpSrc) && !/\btitle\s*=/.test(cpSrc),
+      'each part carries the same station tooltip, never a native title');
+    A.ok(/#crew \.crew-portrait > \.crew-lv \{[^}]*position: absolute; inset: 0;[^}]*border-radius: inherit; overflow: hidden;/.test(css), 'the plate is cut to the portrait\'s own shape');
+    A.ok(/#crew \.crew-xp-track \{[^}]*height: 3px;/.test(css) && /#crew \.crew-xp-strip \{[^}]*padding: 3px 0 2px;/.test(css) && !/#crew \.crew-xp-strip \{[^}]*margin-top/.test(css), 'the XP bar is a 3px line with no row gap above it');
+    A.ok(/#crew \.crew-row\.working \.crew-xp-strip \{ display: none; \}/.test(css), 'a working card shows its work line in that slot, never both');
+    A.ok(/#crew \.crew-row:is\(\.working, \.asking, \.has-xp-delta\) \.crew-xp-sat \{ display: none; \}/.test(css), 'SAT leaves the status line to the live step and the XP badge');
+    A.ok(/body\.glass-demo:not\(\.hud-mode\) #crew \.crew-row \.crew-step \{ line-height: 18\.2px; \}/.test(css), 'the live step keeps the status line\'s height, so a card does not grow when work starts');
+    const sec = css.slice(css.indexOf('6 · native Crew Card'));
+    A.ok(!/dashed|dotted/.test(sec) && !/#[0-9a-fA-F]{3,8}\b/.test(sec.replace(/#crew/g, '')), 'theme tokens only: no dashed borders, no fixed colours');
+  }
+
   /* 1. CrewProgress truthful formatting & calibration bounds */
   let st = Xp.fresh();
   const cold = CrewProgress.formatCard(st);
