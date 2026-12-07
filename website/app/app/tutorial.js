@@ -1289,10 +1289,15 @@ const Tutorial = (() => {
     let curTab = manualStartChapter;
     manualStartChapter = 'FIRST MISSION';
     body.classList.add('fm-body');
+    /* THE FRONT PAGE IS QUESTIONS (2026-12-07, Andrew: beginners "want their questions answered, easy guide"). Opened plain, the
+       manual shows the questions a beginner asks, each with a short answer and one door (easy-play.js manualHome). The eight
+       chapters below are unchanged and one click away; a deep link to a chapter (CONNECT PLATFORMS) still lands on it. */
+    const canAsk = typeof EasyPlay !== 'undefined' && !!EasyPlay.manualHome;
+    let ask = canAsk && curTab === 'FIRST MISSION';
     const render = () => {
       const page = FM_TABS.indexOf(curTab);
-      body.innerHTML =
-        '<header class="fm-cover"><h2>Your station guide</h2><p>Pick a topic. Find the next step and open the menu you need.</p></header>'
+      body.innerHTML = ask ? EasyPlay.manualHome(FM_TABS) :
+        '<header class="fm-cover">' + (canAsk ? '<button type="button" class="fm-action fm-ask-back" data-fm-ask>← QUICK ANSWERS</button>' : '') + '<h2>Your station guide</h2><p>Pick a topic. Find the next step and open the menu you need.</p></header>'
         + '<nav class="fm-tabs" aria-label="Manual chapters">' + FM_TABS.map((t, i) => '<button type="button" class="fm-tab' + (t === curTab ? ' on' : '') + '" aria-pressed="' + (t === curTab ? 'true' : 'false') + '" data-t="' + t + '">' + t + '</button>').join('') +
         '</nav><article class="fm-content" aria-label="' + curTab + '"><div class="fm-chapter"><span class="fm-eyebrow">CHAPTER ' + (page + 1) + ' / ' + FM_TABS.length + '</span><h2>' + curTab + '</h2></div>' + fmContent(curTab)
         + (curTab === 'FIRST MISSION' ? '<button class="fm-action fm-replay" type="button">REPLAY QUICK TOUR</button>' : '')
@@ -1300,7 +1305,7 @@ const Tutorial = (() => {
         + (page > 0 ? '<button type="button" class="fm-action" data-fm-page="' + (page - 1) + '">← ' + FM_TABS[page - 1] + '</button>' : '<span>YOUR STATION. YOUR PACE.</span>')
         + (page < FM_TABS.length - 1 ? '<button type="button" class="fm-action" data-fm-page="' + (page + 1) + '">' + FM_TABS[page + 1] + ' →</button>' : '') + '</nav>';
       const turn = t => {
-        curTab = t; sfx('click'); render(); body.scrollTop = 0;
+        ask = false; curTab = t; sfx('click'); render(); body.scrollTop = 0;
         const selected = body.querySelector('.fm-tab.on');
         if (selected) selected.focus({ preventScroll: true });
       };
@@ -1317,6 +1322,8 @@ const Tutorial = (() => {
       }; });
       const replay = body.querySelector('.fm-replay');
       if (replay) replay.onclick = () => { sfx('click'); replayFirstCommand(); };
+      body.querySelectorAll('[data-fm-ask]').forEach(b => { b.onclick = () => { ask = true; sfx('click'); render(); body.scrollTop = 0; }; });
+      if (ask && EasyPlay.wireManual) EasyPlay.wireManual(body);
     };
     render();
   }

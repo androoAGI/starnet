@@ -5,7 +5,7 @@
        a recipe line cut mid-sentence ("Get a day-by-day travel plan with .").
    #11 the PROJECTS empty state was ~10px, centred and dim, and "+ ADD blesses a folder" was internal jargon.
    Measured live on 10-30 after this change (purple, TEXT SIZE 90): START SESSION and ⏼ RECRUIT both rgba(ph,.16) on a
-   phosphor edge, 8px radius, no shadow; the leads read "Launch a ready-made recipe — …" / "Recruit a new agent onto your
+   phosphor edge, 8px radius, no shadow; the leads read "Ready-made jobs. Pick one and … starts it in a new session." / "Recruit a new agent onto your
    crew — …"; the empty API KEYS line is dim 16px; PROJECTS reads "No projects yet" (16px) over a 14px line. */
 'use strict';
 const A = require('./_assert.js');
@@ -24,7 +24,7 @@ A.ok(/color: var\(--ph-dim\)/.test(rule(app, '.ky-empty')) && /font-size: 15px/.
 
 /* #8 */
 const mkt = read('frontend/app/marketplace.js');
-A.ok(/'Launch a ready-made recipe — ' \+ who/.test(mkt) && /'Recruit a new agent onto your crew — it gets its own session'/.test(mkt) && /'Choose a class for your agent'/.test(mkt) && /'Re-spec ' \+ who/.test(mkt), 'the bay leads read in sentence case');
+A.ok(/'Ready-made jobs\. Pick one and ' \+ who \+ ' starts it in a new session\.'/.test(mkt) && /'Recruit a new agent onto your crew — it gets its own session'/.test(mkt) && /'Choose a class for your agent'/.test(mkt) && /'Re-spec ' \+ who/.test(mkt), 'the bay leads read in sentence case');
 A.ok(/<button class="mkt-cta-main mkt-do-launch">START SESSION<\/button>/.test(mkt) && /<button class="bb sm mkt-do-launch">START SESSION<\/button>/.test(mkt), 'START SESSION carries no ▸');
 A.ok(/'">' \+ ctaLabel \+ '<\/button>'/.test(mkt), 'the recruit key ends on its words (no trailing ▸)');
 const key = rule(pip, 'body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-main, .mkt-recruit .mkt-cta-main)');

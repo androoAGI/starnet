@@ -472,7 +472,7 @@ function makeSkillsMarketRoutes(deps) {
         const cutOff = ledger.unsettledRuns().some(r => r && String(r.runId || '').startsWith('skill-eval-' + evalPrefix));
         failNote('skill-candidate.evaluate.timeout', e);
         return learningJson(res, 400, { ok: false, error: 'the evaluation stopped after ' + Math.round(lim.wallClockMs / 60000) + ' min, before every run finished' +
-          (cutOff ? '; a provider call it cut off is unsettled — settle it in SETTINGS › SPENDING LIMITS' : '') });
+          (cutOff ? '; a provider call it cut off is unsettled — settle it in SETTINGS › USAGE' : '') });
       } finally { clearTimeout(timer); res.removeListener('close', onClose); stationOneShots.delete(controller); skillEvaluationsNow.delete(agentId); }
     } catch (e) { failNote('skill-candidate.' + action, e); return learningJson(res, 400, { ok: false, error: String(e && e.message || 'candidate action failed').slice(0, 300) }); }
   }

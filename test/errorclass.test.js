@@ -52,7 +52,7 @@ const R = (err, ctx) => classifyApiError(err, ctx || {});
   const anthroBroke = Object.assign(new Error('anthropic http 400 - Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'), { status: 400 });
   A.eq(R(anthroBroke).reason, 'billing', 'Anthropic "credit balance is too low" 400 -> billing (was format_error)');
   A.eq(R(Object.assign(new Error('anthropic http 400 - messages.0.content: field required'), { status: 400 })).reason, 'format_error', 'a malformed-request 400 stays format_error');
-  A.ok(R(new Error('An earlier run was interrupted before its spend was recorded, so the spending limits you set can’t be checked. Settle it in SETTINGS › SPENDING LIMITS.')).reason !== 'billing', 'a local spend-ledger error is not provider billing');
+  A.ok(R(new Error('An earlier run was interrupted before its spend was recorded, so the spending limits you set can’t be checked. Settle it in SETTINGS › USAGE.')).reason !== 'billing', 'a local spend-ledger error is not provider billing');
   A.eq(R(httpErr(400, 'Invalid value for messages[0].role')).reason, 'format_error', 'an ordinary malformed 400 is still format_error');
   // Groq: a badly-sampled tool call (gpt-oss-120b) is a 400 tool_use_failed — resending re-samples, so it is retryable (2026-10-08 report)
   const groqTool = xaiErr(400, { error: { message: "Failed to call a function. Please adjust your prompt. See 'failed_generation' for more details.", type: 'invalid_request_error', code: 'tool_use_failed', failed_generation: 'x' } });

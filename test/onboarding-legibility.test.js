@@ -87,7 +87,7 @@ const Glossary = require('../frontend/app/glossary.js');
     'WORK describes TASKS as planned board work instead of claiming every run lives there');
   A.ok(stationUiSrc.includes('<b>NO TASKS</b>') && /id="kb-in"[^>]*aria-label="New task"/.test(stationUiSrc),
     'TASK BOARD uses task language instead of exposing the internal workstream record name');
-  A.ok(stationUiSrc.includes('Chats, routines, and while-away runs live as Sessions in COMMS'),
+  A.ok(stationUiSrc.includes('Chats and scheduled runs show in COMMS, not here.'),   // 12-07: one short sentence, same truth
     'TASK BOARD explains which real work belongs only in COMMS Sessions');
   A.ok(/workstream:\s+'the saved conversation behind a COMMS session/.test(fs.readFileSync(path.join(root, 'frontend', 'app', 'glossary.js'), 'utf8')),
     'the glossary explains the workstream record without conflating it with a board task');

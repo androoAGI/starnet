@@ -106,7 +106,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
   /* ---- 1. the reducer (cron-store markRun) ---- */
   {
     const paused = (runId, extra) => Object.assign({ runId, status: 'error', reason: 'error', outcome: 'failed', failureCode: SPEND, transient: false,
-      error: 'An earlier call has no settled charge, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0.' }, extra || {});
+      error: 'An earlier call has no settled charge, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.' }, extra || {});
     let jobs = [intervalJob('r1', 'report')];
     for (let k = 1; k <= 8; k++) jobs = cronStore.markRun(jobs, 'r1', paused('p' + k), { now: T0 + k * HOUR });
     const j = cronStore.getJob(jobs, 'r1');
@@ -172,7 +172,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     A.ok(strictScope === SOFT ? /^StarNet paused this unattended run/.test(strictWords) : /^Your spending limits can't be checked/.test(strictWords),
       label + ': the headline is the one for this rail: ' + strictWords);
 
-    // COUNT AS (SETTINGS › SPENDING LIMITS: POST /api/budget/settle mode 'bound' books the row's countAs figure)
+    // COUNT AS (SETTINGS › USAGE: POST /api/budget/settle mode 'bound' books the row's countAs figure)
     const item = s.ledger.unknownItems().find(i => i.runId === 'open');
     A.eq(item && item.countAs, { usd: 2, source: 'assumed' }, label + ': the open item counts as $2.00');
     s.ledger.settleUnsettled('open', item.countAs.usd, item.countAs.source);

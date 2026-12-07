@@ -17,6 +17,30 @@ const { XpStore } = require('../frontend/app/xpstore.js');
   const cpSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'crewprogress.js'), 'utf8');
   A.ok(!/new\s+MutationObserver/.test(cpSrc), 'crewprogress.js uses zero MutationObserver overlays');
 
+  /* 0. WHERE THE LEVEL SITS (2026-12-07). Three looks were tried on top of the v0.15.5 card (an "LV 1" row with a bar, a
+     plate on the portrait, the level on the status line with a thin bar) and Andrew turned each down; of the v0.15.5 rail
+     itself: "i dont think it needs the bar ... it looks great and we should just keep it this way". So the card IS the
+     v0.15.5 card: the level is the muted tag beside the name, and this script only keeps its number current. */
+  {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'crew-glass.css'), 'utf8');
+    const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+    A.ok(!/crew-xp-(?:bar-row|lv|strip|track|fill|meta|sat)|crew-lv\b/.test(cpSrc + css), 'no XP bar, no level row and no status-line level: none of those parts is made or styled');
+    A.ok(!/has-xp(?!-delta)/.test(cpSrc + css), 'nothing hides the level tag beside the name any more');
+    A.ok(!/crew-portrait/.test(cpSrc), 'nothing of the level is made in the portrait');
+    const pr = cpSrc.slice(cpSrc.indexOf('function paintRow'), cpSrc.indexOf('function paint()'));
+    A.ok(pr.length > 200 && !/createElement|appendChild|innerHTML|insertBefore|\.after\(/.test(pr), 'painting a card adds no part to it');
+    A.ok(ui.includes("'<span class=\"crew-room\">' + (a.stats && a.stats.level ? 'Lv ' + a.stats.level : '') + '</span></div>' +"), 'the level tag beside the name is drawn exactly as v0.15.5 drew it');
+    A.ok(/body\.glass-demo:not\(\.hud-mode\) #crew \.crew-name \.crew-room \{ margin-left: auto; font-size: 13px; letter-spacing: \.5px; opacity: 1; color: var\(--cg-mute\); \}/.test(css),
+      'the tag keeps its v0.15.5 style rule, untouched: right of the name, muted');
+    A.ok(/const tag = row\.querySelector\('\.crew-name \.crew-room'\);/.test(cpSrc) && /const text = 'Lv ' \+ info\.level;\s*if \(tag\.textContent !== text\) tag\.textContent = text;/.test(cpSrc),
+      'the script keeps that tag\'s number current from the XP store, in the same words');
+    A.ok(/if \(!stats\) return;/.test(cpSrc), 'an agent the XP store does not know keeps whatever the roster drew (never an invented level)');
+    A.ok(/tag\.setAttribute\('data-tip', info\.tip\)/.test(cpSrc) && !/\btitle\s*=/.test(cpSrc), 'XP to the next level and satisfaction ride the station tooltip on the tag, never a native title');
+    A.ok(/body\.glass-demo:not\(\.hud-mode\) #crew \.crew-row \.crew-step \{ line-height: 18\.2px; \}/.test(css), 'the live step keeps the status line\'s height, so a card does not grow when work starts');
+    const sec = css.slice(css.indexOf('6 · Crew Card level payoff'));
+    A.ok(sec.length > 200 && !/dashed|dotted/.test(sec) && !/#[0-9a-fA-F]{3,8}\b/.test(sec.replace(/#crew/g, '')), 'theme tokens only: no dashed borders, no fixed colours');
+  }
+
   /* 1. CrewProgress truthful formatting & calibration bounds */
   let st = Xp.fresh();
   const cold = CrewProgress.formatCard(st);

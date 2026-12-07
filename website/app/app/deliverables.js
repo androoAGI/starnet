@@ -318,13 +318,14 @@
   }
   function mount(body) {
     let rows = [], projects = [], kinds = [], summary = null, loadSeq = 0, project = '', kind = '', total = 0, clearable = 0;   // clearable null = unknown
-    let runFilter = null;
+    let runFilter = null;   // { runId, label } one step's outputs · { from, label } one source's (the rail's MADE BY group, easy-work.js)
+    let fetched = [];       // the rows this view was sent, before a MADE BY pick narrows them: the group's counts
     let lastUndo = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line
     const openState = { blobUrl: '', previewHost: null };
     const revoke = () => revokePreview(openState);
     // self-driving lane 5: no second DELIVERABLES heading under the MY WORK tab that already says it, and one short line where
     // a four-line paragraph sat (TO REVIEW still lands right after this p.muted — stationui's deliverables builder)
-    body.innerHTML = '<div class="cfg dlv"><p class="muted dlv-lead" title="Previews open safely inside StarNet in a browser; desktop OPEN uses your file app.">Everything your crew made, filed by project — open one for the ask, the answer and every file.</p>' +
+    body.innerHTML = '<div class="cfg dlv"><p class="muted dlv-lead" title="Previews open safely inside StarNet in a browser; desktop OPEN uses your file app.">Everything your crew finished. Open one to see it.</p>' +
       '<div id="dl-head" class="dlv-head-strip"></div><div id="dl-run-scope" class="cfg-block" hidden></div>' +
       '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search deliverables" placeholder="search title, agent, project"><select id="dl-status" aria-label="Filter deliverables"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
         // the two upkeep keys fold behind ONE quiet MORE key (org pass 10-14, P13): search, the status filter, the KIND chips and
@@ -339,8 +340,9 @@
     const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say('');
     const runScope = body.querySelector('#dl-run-scope');
     const renderRunScope = () => {
-      runScope.hidden = !runFilter;
-      runScope.innerHTML = runFilter ? '<b>OUTPUTS FROM THIS STEP</b><p>' + esc(runFilter.label) + '</p><button class="bb sm" id="dl-all-runs">SHOW ALL WORK</button>' : '';
+      const step = runFilter && !runFilter.from;   // a MADE BY pick is lit in the rail: it needs no second banner
+      runScope.hidden = !step;
+      runScope.innerHTML = step ? '<b>OUTPUTS FROM THIS STEP</b><p>' + esc(runFilter.label) + '</p><button class="bb sm" id="dl-all-runs">SHOW ALL WORK</button>' : '';
       runScope.querySelector('button')?.addEventListener('click', () => { runFilter = null; q.value = ''; status.value = ''; project = ''; kind = ''; renderRunScope(); load(); });
     };
     // org P01: NEEDS YOU's build row lands here on NEEDS A DECISION — the same status filter the summary's route drives
@@ -362,7 +364,7 @@
         '<span class="dlv-proj-n">' + esc(name) + '</span><span class="dlv-proj-c">' + count + '</span>' + (extra || '') + '</button>';
       rail.innerHTML = row('', 'ALL WORK', total) + projects.map(p =>
         row(p.unfiled ? 'unfiled' : p.root, p.name, p.count, p.blessed ? '' : '<span class="dlv-proj-rev">folder access revoked</span>')
-      ).join('');
+      ).join('') + (typeof EasyWork !== 'undefined' && EasyWork.railFrom ? EasyWork.railFrom(fetched, runFilter && runFilter.from) : '');
     }
 
     function crewHtml(r) {
@@ -480,8 +482,8 @@
         // YET" over a library that has 40 rows behind a filter is simply false.
         const filtered = !!(runFilter || project || kind || q.value || status.value);
         list.innerHTML = '<div class="dlv-empty">' + (filtered ? 'NO MATCHES.' : 'NOTHING HERE YET.') + '<br><span>' +
-          (runFilter ? 'No recorded outputs from this step match this view. A completed run may have no files; use SHOW ALL WORK to return to the library.' : filtered ? 'Nothing in the library fits this view. Clear the filters to see everything.' : 'When a run creates or changes files, it lands here with the agent’s own name for it, the crew that worked on it, and the project it was for.') +
-          '</span>' + (filtered && !runFilter ? '<div><button class="bb sm" data-clear-filters>CLEAR FILTERS</button></div>' : '') + '</div>';
+          (runFilter && runFilter.from ? 'Nothing made by ' + esc(runFilter.label) + ' is in this view.' : runFilter ? 'No recorded outputs from this step match this view. A completed run may have no files; use SHOW ALL WORK to return to the library.' : filtered ? 'Nothing in the library fits this view. Clear the filters to see everything.' : 'When an agent makes or changes a file, it lands here.') +
+          '</span>' + (filtered && (!runFilter || runFilter.from) ? '<div><button class="bb sm" data-clear-filters>CLEAR FILTERS</button></div>' : '') + '</div>';
         return;
       }
       const now = Date.now();
@@ -605,7 +607,7 @@
     }
     async function load() {
       const seq = ++loadSeq; say('Loading…');
-      const url = '/api/deliverables?query=' + encodeURIComponent(runFilter ? runFilter.runId : q.value) + '&status=' + encodeURIComponent(status.value) + '&project=' + encodeURIComponent(project) + '&kind=' + encodeURIComponent(kind);
+      const url = '/api/deliverables?query=' + encodeURIComponent(runFilter && !runFilter.from ? runFilter.runId : q.value) + '&status=' + encodeURIComponent(status.value) + '&project=' + encodeURIComponent(project) + '&kind=' + encodeURIComponent(kind);
       try {
         const j = await fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
         if (seq !== loadSeq) return;
@@ -613,7 +615,9 @@
         total = Number(j.total) || rows.length;   // the FULL match count — the list itself ships at most 500
         clearable = provableClearable(j, rows, total);   // before the run narrowing below: the server's view, not the run's
         // The backend's text search narrows the request; equality supplies the actual provenance boundary.
-        if (runFilter) rows = rowsForRun(rows, runFilter.runId, q.value);
+        fetched = rows;
+        if (runFilter && runFilter.from) rows = typeof EasyWork !== 'undefined' ? EasyWork.fromRows(rows, runFilter.from) : rows;
+        else if (runFilter) rows = rowsForRun(rows, runFilter.runId, q.value);
         projects = Array.isArray(j.projects) ? j.projects : [];   // an older sidecar simply sends none -> rail shows ALL WORK only
         kinds = Array.isArray(j.kinds) ? j.kinds : [];
         summary = j.summary || null;
@@ -718,7 +722,7 @@
     list.addEventListener('click', async ev => {
       if (ev.target.closest('button[data-clear-filters]')) {
         clearTimeout(debounce);
-        q.value = ''; status.value = ''; project = ''; kind = '';
+        q.value = ''; status.value = ''; project = ''; kind = ''; runFilter = null;
         q.focus();
         return load();
       }
@@ -760,6 +764,11 @@
       decide(r, b.dataset.act, b);
     });
     rail.addEventListener('click', ev => {
+      const src = ev.target.closest('button[data-from]');
+      if (src) {
+        runFilter = runFilter && runFilter.from === src.dataset.from ? null : { from: src.dataset.from, label: src.dataset.fromLabel || '' };
+        renderRunScope(); renderRail(); return load();
+      }
       const b = ev.target.closest('button[data-project]'); if (!b) return;
       project = b.dataset.project || '';
       renderRail();   // paint the selection immediately; the list follows when the fetch lands

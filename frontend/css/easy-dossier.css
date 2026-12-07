@@ -1,0 +1,158 @@
+/* AGENT DOSSIER: BRIEF, GROWTH, MEMORY and CONFIG made plain (2026-12-07) — frontend/app/easy-dossier.js. Card material and
+   type from css/easypanel.css; theme tokens only.
+
+   Andrew 12-07: BRIEF "so hideous needs to look cleaner", GROWTH "feel more like a game", MEMORY "NEEDS TO BE SIMPLE",
+   CONFIG fine but "all these different access things are too confusing". Every block here is the SAME markup stationui.js
+   builds, drawn shorter: BRIEF went from four screens to two, GROWTH from seven to under four, MEMORY from four to one.
+
+   The selector prefix carries the skin's own weight (vector.css speaks from html body.vx … #screen-game #terms .term) plus
+   .dossier, so these rules decide the dossier's layout in the windowed skin and leave HUD mode alone. */
+
+/* ── every tab: tighter rhythm between blocks ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) :is(.ag-hero, .ag-mission, .ag-growth-hero, .ag-next-challenge, .ag-achievements, .ag-effective) { margin-bottom: 8px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .sec.ag-brief-sec { margin: 12px 0 6px !important; }
+
+/* ── BRIEF › who it is: portrait left, name / status / model right, the three numbers as one row under both ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-hero {
+  display: grid !important; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 14px !important; padding: 12px 14px !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-hero > .ag-portrait-wrap { grid-column: 1; grid-row: 1 / 4; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-hero > .ag-info { display: contents !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info > :is(.ag-name, .ag-name-edit, .ag-role-line, .ag-tags) { grid-column: 2; min-width: 0; margin: 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info > :is(.ag-name, .ag-name-edit) { align-self: end; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info > .ag-tags { align-self: start; }
+/* the name and its level chip share one line; the chip never breaks in two */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info > .ag-name { display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 28px !important; letter-spacing: 2px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .ag-lv { top: 0 !important; margin-left: 0 !important; white-space: nowrap; flex: none; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info > .stat-grid { grid-column: 1 / -1; margin: 10px 0 0 !important; gap: 6px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info > .stat-grid > .stat-cell {
+  display: flex !important; flex-direction: row; align-items: baseline; justify-content: center; gap: 7px; padding: 6px 8px !important; min-height: 0;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .stat-cell > .stat-val { font-size: 22px !important; line-height: 1 !important; margin: 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .stat-cell > .stat-lbl { font-size: 14px !important; margin: 0 !important; }
+
+/* ── BRIEF › purpose: one quiet card ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission { padding: 10px 14px 12px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission :is(.ag-mission-text, .ag-mission-cta) { font-size: 15px !important; line-height: 1.4 !important; }
+
+/* ── BRIEF › SET UP AS: seven tall tiles become ONE card of seven short rows (name · value · the knob that opens it) ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; overflow: hidden;
+  border: 1px solid var(--ph-dim); border-radius: 10px; background: rgba(0, 0, 0, .3); box-shadow: var(--raise);
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup > .ag-setup-row {
+  display: grid !important; grid-template-columns: 108px minmax(0, 1fr) auto !important; align-items: center; gap: 0 10px !important;
+  min-height: 0 !important; margin: 0 !important; padding: 6px 9px 6px 13px !important; grid-column: auto !important;
+  border: 0 !important; border-top: 1px solid rgba(var(--ph-rgb), .16) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup > .ag-setup-row:first-child { border-top: 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup > .ag-setup-row:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .09) !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup-row > .ag-setup-lbl { grid-column: 1 !important; grid-row: 1 !important; font-size: 14px !important; letter-spacing: 1.2px; margin: 0 !important; color: var(--ph-dim); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup-row > .ag-setup-val { grid-column: 2 !important; grid-row: 1 !important; font-size: 16px !important; line-height: 1.2 !important; margin: 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-setup-row > .ag-setup-go { grid-column: 3 !important; grid-row: 1 !important; transform: scale(.82); }
+
+/* ── BRIEF › CAN DO: one line and its button ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective[data-access-compact] { padding: 10px 14px !important; gap: 8px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective[data-access-compact] .ag-can-do { margin: 0 !important; line-height: 1.35 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-foot-row { margin-top: 8px !important; }
+
+/* ── GROWTH › the level: badge beside the totals, the XP bar full width under both ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero {
+  display: grid !important; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px 14px !important; padding: 12px 14px !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-level-badge { width: 72px; height: 72px !important; flex: none !important; margin: 0 !important; gap: 4px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-level-badge strong { font-size: 36px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-level-badge span { font-size: 14px !important; letter-spacing: 1.6px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-growth-heading { display: contents !important; }
+/* the window, the tab and the roster already name the agent and say GROWTH: the eyebrow and the repeated name step aside */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-heading > :is(.ag-growth-eyebrow, h3) { display: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-heading > p { grid-column: 2; margin: 0 !important; font-size: 16px !important; line-height: 1.3 !important; color: var(--text); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-heading > .ag-xp-panel { grid-column: 1 / -1; margin: 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero .ag-xp-panel .gx-trk { height: 14px !important; border-radius: 7px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero .ag-xp-panel .gx-well { margin-top: 8px !important; padding: 6px 10px !important; }
+
+/* ── GROWTH › the next challenge reads as the quest it is ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge {
+  display: grid !important; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 1px 11px !important; padding: 8px 12px 8px 13px !important;
+  border: 1px solid var(--ph) !important; border-radius: 10px !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > .ez-ico { grid-column: 1; grid-row: 1 / 4; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > :not(.ez-ico) { grid-column: 2; min-width: 0; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > span:not(.ez-ico) { font-size: 14px !important; letter-spacing: 1.2px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > b { font-size: 17px; letter-spacing: 1.6px; font-weight: normal; color: var(--ph-bright); }
+
+/* ── GROWTH › the trophy case: one short row per trophy (star · name · how to earn it) ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-achievements { padding: 10px 12px 12px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-achievements .gx-trohead { margin: 0 0 8px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tros { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tros > .gx-tro {
+  display: grid !important; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 2px 10px; padding: 5px 10px 5px 6px !important; min-height: 0 !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro > .sub { margin: 0 !important; text-align: right; font-size: 14px !important; line-height: 1.2 !important; color: var(--ph-dim); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro .nm { font-size: 15px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro .gl { flex: 0 0 22px !important; width: 22px !important; height: 22px !important; font-size: 16px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro.on .gl { color: var(--gold, var(--ph-bright)); border-color: var(--ph); }
+
+/* ── GROWTH › the three meters, shorter ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-section-title { margin: 12px 0 6px !important; font-size: 16px !important; letter-spacing: 1.6px; text-transform: uppercase; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 { gap: 8px !important; margin-bottom: 8px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 > div { padding: 10px 14px 12px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 .gx-confnum { font-size: 28px !important; line-height: 1 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 .gx-well { margin-top: 8px !important; padding: 6px 10px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-station-link { margin: 8px 0 !important; }
+
+/* ── MEMORY › HOW IT LEARNS, and any card easy-dossier.js makes: the kit's card ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card {
+  position: relative; margin: 10px 0 0; padding: 0; overflow: hidden;
+  border: 1px solid var(--ph-dim); border-radius: 10px; background: rgba(0, 0, 0, .3); box-shadow: var(--raise);
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; opacity: .55; pointer-events: none;
+  background: linear-gradient(180deg, var(--ph) 0 62%, rgba(var(--ph-rgb), .25));
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card:is(:hover, .ez-open) { border-color: var(--ph); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card.ez-open::before { opacity: 1; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card > .ez-body { padding: 12px 14px 14px; }
+/* the learning switches inside the card are not a second box, and the card's head already names them */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card .ag-reflection-panel { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card .ag-reflection-panel > .gx-sec:first-child { display: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card .ag-reflection-panel > .ezd-fine { margin: 10px 0 0 !important; padding-top: 9px; border-top: 1px solid rgba(var(--ph-rgb), .18); font-size: 14px !important; line-height: 1.3 !important; color: var(--ph-dim); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-memory > .gx-sec { margin-top: 10px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-memory > .gx-sec:first-child { margin-top: 0 !important; }
+
+/* ── CONFIG › each group's strip is a card head: icon well · name over one line · chevron ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .cf-grp-note { margin: 0 0 8px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group { margin-bottom: 6px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary {
+  display: grid !important; grid-template-columns: 30px minmax(0, 1fr) 12px; align-items: center; gap: 1px 11px !important; padding: 6px 12px 6px 13px !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary::after { display: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .ez-ico { grid-column: 1; grid-row: 1 / 3; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .ez-chev { grid-column: 3; grid-row: 1 / 3; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .cf-group-title { grid-column: 2; font-size: 16px !important; line-height: 1.15 !important; letter-spacing: 1.6px !important; text-transform: uppercase; color: var(--ph-bright); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .cf-group-summary {
+  grid-column: 2; margin: 0 !important; font-size: 14px !important; line-height: 1.2 !important; letter-spacing: .2px; color: var(--ph-dim);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .ez-chev { transform: rotate(45deg); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-title { grid-row: 1 / 3; }
+/* open, the group's own controls say what the one line said */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-summary { display: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > .cf-group-body { padding: 12px 14px 14px !important; }
+
+/* ── CONFIG › ACCESS: three answers, each with its one line; the full list of what it can use sits under them ── */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-chips { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important; margin: 8px 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-chips > .ov-vchip {
+  display: block !important; width: 100%; height: auto !important; min-height: 0 !important; padding: 7px 12px 8px !important; text-align: left !important; white-space: normal !important;
+  font-size: 16px !important; letter-spacing: 1.6px !important; line-height: 1.15 !important;
+}
+.acc-line { display: block; margin-top: 2px; font-size: 14px; line-height: 1.25; letter-spacing: .2px; text-transform: none; color: var(--ph-dim); }
+.ov-vchip.sel > .acc-line { color: inherit; opacity: .86; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-plain:empty { display: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-card { margin-bottom: 12px !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin: 8px 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; padding: 6px 10px !important; min-height: 0 !important;
+}
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk > .perk-desc { grid-column: 1 / -1; margin: 0 !important; font-size: 14px !important; line-height: 1.2 !important; color: var(--ph-dim); }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk > :is(.perk-name, .perk-stat) { margin: 0 !important; }

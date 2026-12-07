@@ -1,0 +1,233 @@
+/* STARNET — easy-play.js : QUESTS, NOTIFICATIONS and the FIELD MANUAL made plain (2026-12-07, the easy-StarNet pass; kit: easypanel.js).
+
+   Andrew 12-07:
+     QUESTS         "should be easy to use and FEEL LIKE A DAMN GAME. NOT SOME CONFUSING WHAT IS THIS MENU."
+     FIELD MANUAL   "Beginners dont want some confusing all over the place guide, they want their questions answered"
+     NOTIFICATIONS  "need real purpose, other wise whats the damn point of it"
+
+   Three presentation passes over panels that already work. None of them owns state, and none removes a control:
+
+     quests(body, ctx)   called at the end of stationui.js buildQuests. Puts THE CURRENT QUEST in the log's header (its name,
+                         one line, the active goal's real done / total bar, ONE button), and turns every fold that sits
+                         inside another fold into a plain headed block, so nothing in the log is two clicks deep.
+     manualHome(tabs)    the FIELD MANUAL's front page: the questions a beginner asks, in seven cards. An answer is one to
+     wireManual(body)    three short lines and one door to the real place. The eight full chapters stay one click away.
+     notifEmpty(view)    NOTIFICATIONS with nothing in it says what lands here, in three rows.
+     notifDoors()        the two places NOTIFICATIONS connects to: what pings you, and finished work.
+
+   Doors open through places.js (the station's one list of where things are): data-ez-go="<place id>".
+   Every number shown is read from the store that owns it (Goals.progress, NeedsYou); nothing is counted here. */
+'use strict';
+const EasyPlay = (() => {
+  const esc = s => (typeof U !== 'undefined' ? U : require('../js/util.js')).esc(s);
+  const icon = n => (typeof RailIcons !== 'undefined' && RailIcons.svg && n) ? (RailIcons.svg(n) || '') : '';
+  const g = () => (typeof globalThis !== 'undefined' ? globalThis : {});
+  const lastOpen = new Map();   // card list key -> the card last opened there (a list is rebuilt on a repaint)
+
+  /* ---- the card (css/easypanel.css draws the head and body; css/easy-play.css the box) ---- */
+  function card(id, ico, name, line, bodyHtml, open) {
+    return '<section class="ez-card ezp-card' + (open ? ' ez-open' : '') + '" data-ezp="' + esc(id) + '">'
+      + '<button type="button" class="ez-head" aria-expanded="' + (open ? 'true' : 'false') + '">'
+      + '<span class="ez-ico" aria-hidden="true">' + icon(ico) + '</span>'
+      + '<span class="ez-txt"><span class="ez-name">' + esc(name) + '</span>' + (line ? '<span class="ez-line">' + esc(line) + '</span>' : '') + '</span>'
+      + '<span class="ez-chev" aria-hidden="true"></span></button>'
+      + '<div class="ez-body"' + (open ? '' : ' hidden') + '>' + bodyHtml + '</div></section>';
+  }
+  function setOpen(c, on) {
+    const head = c.querySelector(':scope > .ez-head'), body = c.querySelector(':scope > .ez-body');
+    if (!head || !body) return;
+    c.classList.toggle('ez-open', !!on); head.setAttribute('aria-expanded', on ? 'true' : 'false'); body.hidden = !on;
+  }
+  function toggleCard(c) {
+    const list = c.parentElement, on = !c.classList.contains('ez-open');
+    Array.from(list.children).forEach(x => { if (x !== c && x.classList && x.classList.contains('ez-open')) setOpen(x, false); });
+    setOpen(c, on);
+    const key = list.dataset && list.dataset.ezpKey;
+    if (key) { if (on) lastOpen.set(key, c.dataset.ezp); else lastOpen.delete(key); }
+    if (on) { try { c.scrollIntoView({ block: 'nearest' }); } catch (_) { /* already in view */ } }
+  }
+
+  /* ---- doors: one opener, the station's own (places.js) ---- */
+  function go(placeId) {
+    const G = g(), P = G.Places || (typeof Places !== 'undefined' ? Places : null);
+    const place = P && P.get ? P.get(placeId) : null;
+    if (!place || typeof StationUI === 'undefined') return false;
+    const env = { ui: StationUI, build: typeof Build !== 'undefined' ? Build : null, app: typeof App !== 'undefined' ? App : null, market: typeof Marketplace !== 'undefined' ? Marketplace : null };
+    try { const r = P.open(place, env); if (r && r.catch) r.catch(() => {}); } catch (_) { return false; }
+    return true;
+  }
+  function onClick(ev) {
+    const t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t) return;
+    const head = t.closest('.ezp-card > .ez-head');
+    if (head) { toggleCard(head.parentElement); return; }
+    const door = t.closest('[data-ez-go]');
+    if (door) {
+      // a door out of the FIELD MANUAL closes the manual first, as its own doors do: it never covers the place it opened
+      if (door.closest('.fm-body') && typeof StationUI !== 'undefined' && StationUI.closeTerm) { try { StationUI.closeTerm('manual'); } catch (_) { /* not open */ } }
+      go(door.dataset.ezGo);
+    }
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', onClick);
+
+  /* ================= FIELD MANUAL: the questions a beginner asks =================
+     door kinds: go = a place id (places.js) · open = the manual's own door (comms, refit) · chapter = a full chapter ·
+     platform = the connection guide's own start · replay = the quick tour. One door per answer, or none. */
+  const MANUAL = [
+    { id: 'start', icon: 'flag', name: 'START HERE', line: 'Your first job, in one minute', qa: [
+      ['How do I get an agent to do something?', 'Type what you want in COMMS, the chat on the right, and press Enter. Say what to work from and what the finished result looks like.', { open: 'comms', label: 'GO TO COMMS' }],
+      ['What should I ask for first?', 'Try: “Turn these notes into a checklist for tomorrow.” Paste your notes after it. Or start a ready-made job.', { go: 'recipes', label: 'OPEN RECIPES' }],
+      ['How do I know what the agent is doing?', 'Watch COMMS. It shows the reply and every tool the agent uses. If it asks you something, answer there.', null],
+      ['Can I see the quick tour again?', 'Yes. It takes a minute and you can leave it at any time.', { replay: true, label: 'REPLAY QUICK TOUR' }]
+    ] },
+    { id: 'ai', icon: 'coin', name: 'AI & MONEY', line: 'Connect an AI, cap what it spends', qa: [
+      ['How do I connect an AI?', 'Open SYSTEM › SETTINGS › AI & MODELS and pick one way in: StarNet credits, a subscription you have, an API key, or your own models. One is enough.', { go: 'settings-ai', label: 'OPEN AI & MODELS' }],
+      ['How do I stop spending?', 'Open SYSTEM › SETTINGS › USAGE, then SPENDING LIMITS, and set the most a job, an agent or a day may cost.', { go: 'settings-spending', label: 'OPEN SPENDING LIMITS' }],
+      ['How do I stop a job right now?', 'Press the stop control in COMMS. Stopping does not undo what the job already did.', { open: 'comms', label: 'GO TO COMMS' }],
+      ['My agent does not answer.', 'Check the sign-in or key of your AI in AI & MODELS, then the agent’s model in COMMS. Read the error before you try again.', { go: 'settings-ai', label: 'OPEN AI & MODELS' }]
+    ] },
+    { id: 'crew', icon: 'person', name: 'YOUR CREW', line: 'Add agents and shape them', qa: [
+      ['How do I add another agent?', 'Open CREW › RECRUIT and pick a class. It joins your station as its own agent, with its own memory.', { go: 'recruit', label: 'OPEN RECRUIT' }],
+      ['How do I change what an agent is like?', 'Open CREW › AGENTS. Its dossier holds its name, instructions, model and access.', { open: 'agents', label: 'INSPECT CREW' }],
+      ['Can I talk instead of type?', 'Yes. Use the microphone in COMMS. Voices are chosen in SYSTEM › SETTINGS › LOOK & SOUND.', { go: 'settings-look', label: 'OPEN LOOK & SOUND' }],
+      ['How much can an agent do without asking me?', 'SYSTEM › SETTINGS › PERMISSIONS decides what runs without asking. FULL POWER covers the whole computer.', { go: 'settings-permissions', label: 'OPEN PERMISSIONS' }]
+    ] },
+    { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs, connect apps', qa: [
+      ['Where does finished work go?', 'WORK › MY WORK › DELIVERABLES keeps every file and app your agents made. Press OPEN on one.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }],
+      ['An agent is waiting on me. Where?', 'NEEDS YOU at the top of SESSIONS lists every job waiting on you. NOTIFICATIONS shows the same list.', { go: 'notifications', label: 'OPEN NOTIFICATIONS' }],
+      ['How do I make a job repeat by itself?', 'Open WORK › AUTOMATE. A routine runs on a schedule. A loop repeats until the job is done.', { go: 'schedules', label: 'OPEN AUTOMATE' }],
+      ['How do I connect my mail, calendar or chat apps?', 'Apps let an agent work with your services. Channels let you message it from another platform. The guide walks you through both.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
+    ] },
+    { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [
+      ['What is BUILD MODE for?', 'It is where you shape the station: add rooms, place equipment, and lay conveyor lines that pass work from agent to agent.', { open: 'refit', label: 'ENTER BUILD MODE' }],
+      ['What does equipment do?', 'A prop gives the station an ability: a dish searches the web, a cabinet reads and writes files, a workbench runs commands. Decoration grants nothing.', { chapter: 'GEAR', label: 'READ: GEAR' }],
+      ['What is a conveyor line?', 'A repeatable job. Work arrives at an INBOX, an agent does one step at each BAY, and the result leaves at the OUTBOX.', { chapter: 'LINES', label: 'READ: LINES' }],
+      ['Which keys does it use?', 'Every key is listed in one chapter, with the ones that work on any screen.', { chapter: 'CONTROLS', label: 'READ: CONTROLS' }]
+    ] },
+    { id: 'quests', icon: 'target', name: 'QUESTS & LEVELS', line: 'Goals, points and what they are for', qa: [
+      ['What are quests for?', 'Small next steps toward a goal you set. Points come only from real progress on your goals.', { go: 'quests', label: 'OPEN QUEST LOG' }],
+      ['Do levels unlock anything?', 'No. Tiers give titles and frames only. Every tool works from the first minute.', { chapter: 'PROGRESS', label: 'READ: PROGRESS' }]
+    ] },
+    { id: 'fix', icon: 'search', name: 'SOMETHING IS WRONG', line: 'Quick checks when the station stalls', qa: [
+      ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in BUILD › CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
+      ['My conveyor line does nothing.', 'In BUILD MODE check four things: the INBOX has a source, each BAY has an agent, that agent has a workstation, and the belts connect.', { chapter: 'HELP', label: 'READ: HELP' }],
+      ['I cannot find a result.', 'Look in COMMS › Sessions for the conversation, and in DELIVERABLES for files and apps.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }]
+    ] }
+  ];
+  function doorHtml(d) {
+    if (!d) return '';
+    const label = esc(d.label) + ' ↗';
+    if (d.go) return '<button type="button" class="fm-action" data-ez-go="' + esc(d.go) + '">' + label + '</button>';
+    if (d.open) return '<button type="button" class="fm-action" data-fm-open="' + esc(d.open) + '">' + label + '</button>';
+    if (d.chapter) return '<button type="button" class="fm-action" data-fm-chapter="' + esc(d.chapter) + '">' + esc(d.label) + ' →</button>';
+    if (d.replay) return '<button type="button" class="fm-action fm-replay">' + esc(d.label) + '</button>';
+    return '';
+  }
+  // the front page. `tabs` = the manual's own chapter names (tutorial.js FM_TABS): the same buttons, wired by the manual.
+  function manualHome(tabs) {
+    const open = lastOpen.get('manual');
+    const cards = MANUAL.map(c => card(c.id, c.icon, c.name, c.line,
+      c.qa.map(([q, a, d]) => '<div class="ezp-qa"><h3 class="ezp-q">' + esc(q) + '</h3><p class="ezp-a">' + esc(a) + '</p>' + doorHtml(d) + '</div>').join(''), c.id === open)).join('');
+    return '<header class="fm-cover ezp-fm-cover"><h2>What do you want to do?</h2><p>Pick a topic. Every answer is short and opens the right place.</p></header>'
+      + '<div class="ezp-cards" data-ezp-key="manual">' + cards + '</div>'
+      + '<section class="ezp-book" aria-label="The full manual"><h3 class="ezp-book-h">THE FULL MANUAL</h3>'
+      + '<nav class="fm-tabs" aria-label="Manual chapters">' + (tabs || []).map(t => '<button type="button" class="fm-tab" aria-pressed="false" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</nav></section>';
+  }
+  // a READ: door turns to that chapter through the chapter's own button (the manual wired it)
+  function wireManual(body) {
+    if (!body || !body.querySelectorAll) return;
+    body.querySelectorAll('[data-fm-chapter]').forEach(b => { b.onclick = () => {
+      const tab = Array.from(body.querySelectorAll('.fm-tab[data-t]')).find(x => x.dataset.t === b.dataset.fmChapter);
+      if (tab) tab.click();
+    }; });
+  }
+
+  /* ================= NOTIFICATIONS ================= */
+  const NOTIF_KINDS = [
+    ['shield', 'NEEDS YOU', 'An agent is waiting for your OK or your answer'],
+    ['flag', 'FINISHED', 'Work that ended while you were somewhere else'],
+    ['bell', 'STOPPED', 'A job that broke, ran out, or was held back']
+  ];
+  function notifEmpty(view) {
+    if (view === 'unread') return '<div class="ezp-nf-empty"><b>You’re all caught up</b><span>Switch to All to see earlier ones.</span></div>';
+    return '<div class="ezp-nf-empty"><b>Nothing yet. Three things land here:</b>'
+      + NOTIF_KINDS.map(([ico, name, line]) => '<div class="ezp-nf-kind"><span class="ez-ico" aria-hidden="true">' + icon(ico) + '</span><span class="ez-txt"><span class="ez-name">' + name + '</span><span class="ez-line">' + line + '</span></span></div>').join('')
+      + '</div>';
+  }
+  function notifDoors() {
+    return '<nav class="ezp-doors" aria-label="Related places"><button type="button" class="bb sm" data-ez-go="settings-alerts">CHOOSE WHAT PINGS YOU</button>'
+      + '<button type="button" class="bb sm" data-ez-go="deliverables">SEE FINISHED WORK</button></nav>';
+  }
+
+  /* ================= QUESTS ================= */
+  // every fold that sits inside another fold becomes a plain headed block: the same nodes (and their listeners), moved
+  function flatten(root) {
+    if (!root || !root.querySelectorAll) return 0;
+    const inner = Array.from(root.querySelectorAll('details details'));
+    inner.forEach(d => {
+      const sum = d.querySelector(':scope > summary');
+      const box = document.createElement('section');
+      box.className = (d.className ? d.className + ' ' : '') + 'ezq-flat';
+      Array.from(d.attributes).forEach(a => { if (a.name !== 'class' && a.name !== 'open') box.setAttribute(a.name, a.value); });
+      const h = document.createElement('h4'); h.className = 'ezq-flat-h';
+      if (sum) while (sum.firstChild) h.appendChild(sum.firstChild);
+      box.appendChild(h);
+      Array.from(d.childNodes).forEach(n => { if (n !== sum) box.appendChild(n); });
+      d.replaceWith(box);
+    });
+    return inner.length;
+  }
+  /* THE CURRENT QUEST, in the log's header. ctx (from buildQuests): open = the open quests on screen, categories = the
+     log's own three lists, selectView(id), repaint(). The bar is the active goal's own done / total (Goals.progress);
+     a goal with no planned step has no bar, and no quest means the card says how to get one. */
+  function quests(body, ctx) {
+    if (!body || !body.querySelector) return;
+    flatten(body);
+    const header = body.querySelector('.q-journal-header');
+    if (!header || header.querySelector('.ezq-hero')) return;
+    const open = (ctx && Array.isArray(ctx.open)) ? ctx.open : [];
+    const cats = (ctx && ctx.categories) || [];
+    const quest = (cats[0] && open.find(cats[0][2])) || open[0] || null;
+    const goal = (typeof GoalStore !== 'undefined' && GoalStore.activeGoal) ? GoalStore.activeGoal() : null;
+    let pr = null;
+    try { pr = goal && typeof Goals !== 'undefined' && Goals.progress ? Goals.progress(goal) : null; } catch (_) { pr = null; }
+    const hasBar = !!(pr && pr.total > 0);
+    const pct = hasBar ? Math.max(0, Math.min(100, Math.round(pr.done / pr.total * 100))) : 0;
+    // a goal planned in steps IS the current quest: its next open step, under the goal's own done / total (the COMMS quest card reads the same)
+    let step = null;
+    try { step = hasBar && Goals.nextMilestone ? Goals.nextMilestone(goal) : null; } catch (_) { step = null; }
+    const title = hasBar ? (step ? step.text : goal.text) : quest ? quest.title : goal ? goal.text : 'No quest yet';
+    const up = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+    const line = hasBar ? (step ? 'Goal: ' + goal.text : 'Every planned step is done. Say how it turned out.') : quest ? up(quest.whyNow || quest.desc) : goal ? 'Plan it in steps and your first quest lands here.' : 'Set a goal and your first quest lands here.';
+    const act = hasBar ? (step ? ['step', 'OPEN QUEST'] : ['plan', 'REVIEW MY OUTCOME']) : quest ? ['quest', 'OPEN QUEST'] : goal ? ['plan', 'PLAN IT IN STEPS'] : ['goal', 'SET A GOAL'];
+    const hero = document.createElement('div');
+    hero.className = 'ezq-hero';
+    hero.innerHTML = '<span class="ezq-eyebrow">' + ((hasBar ? step : quest) ? 'CURRENT QUEST' : goal ? 'YOUR GOAL' : 'YOUR QUESTS') + '</span>'
+      + '<h2 class="ezq-title">' + esc(title) + '</h2>'
+      + (line ? '<p class="ezq-line">' + esc(line) + '</p>' : '')
+      + (hasBar ? '<div class="ezq-bar" role="img" aria-label="Goal steps done: ' + pr.done + ' of ' + pr.total + '"><span class="ezq-bar-track"><i style="width:' + pct + '%"></i></span><span class="ezq-bar-n"><b>' + pr.done + '</b> / ' + pr.total + ' STEPS</span></div>' : '')
+      + '<button type="button" class="bb sm ezq-go" data-ezq="' + act[0] + '">' + act[1] + ' ▸</button>';
+    const old = header.firstElementChild;
+    if (old) old.classList.add('ezq-old-title');   // the log's own title stays in the page for its outline, not drawn twice
+    header.insertBefore(hero, header.firstChild);
+    header.classList.add('ezq-header');
+    hero.querySelector('.ezq-go').addEventListener('click', () => {
+      if (act[0] === 'quest') {
+        const cat = cats.find(c => c[2](quest));
+        body.dataset.questView = 'available'; body.dataset.questCategory = cat ? cat[0] : ''; body.dataset.questSelected = quest.id;
+        if (ctx.repaint) ctx.repaint();
+        body.scrollTop = 0;
+        return;
+      }
+      if (ctx.selectView) ctx.selectView(act[0] === 'step' ? 'available' : 'goals');
+      body.scrollTop = 0;
+      if (act[0] === 'goal') {
+        const form = body.querySelector('.q-life-manage');
+        if (form) { form.open = true; const f = form.querySelector('.q-new-goal'); if (f) f.focus(); }
+      }
+    });
+  }
+
+  return { manualHome, wireManual, notifEmpty, notifDoors, quests, go, MANUAL, _flatten: flatten, _card: card };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = EasyPlay;

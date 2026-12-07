@@ -58,7 +58,7 @@
        interrupted  a run that stopped before it booked: the per-run limit it started with ('limit'; its last call can run
                     past it). With none it has NO bound, and only such an item can still refuse a limit that covers it.
        evaluation   a skill evaluation run whose call came back unpriced or cut off: the same rule (its receipt names its limit).
-     countAs is the one-click figure SPENDING LIMITS offers for EVERY item (COUNT AS): its bound, or the assumption for an item
+     countAs is the one-click figure USAGE offers for EVERY item (COUNT AS): its bound, or the assumption for an item
      with none. Counted in memory only: nothing is written until the Commander settles it, and a counted item is never $0. */
   const UNKNOWN_CHARGE_USD = 2;
   const EVALUATION_RUN_PREFIX = 'skill-eval-';   // skill-evaluation-runner.js names every evaluation run in this namespace
@@ -221,7 +221,7 @@
     }
 
     /* The ONE way an interrupted run's unknown spend becomes known: the Commander states what the provider charged, or
-       books one of the figures SPENDING LIMITS offers in one click (COUNT AS: its limit, the charge its line records, or the
+       books one of the figures USAGE offers in one click (COUNT AS: its limit, the charge its line records, or the
        assumption), and the row says which (attestedAs). Never automatic. A receipt found unsettled at boot or explicitly marked
        after an unpriced dispatch qualifies; live pending runs still book themselves. The row keeps dispatch time and is
        journaled-then-appended like any strict record; the receipt is removed once the row is durable. */
@@ -312,6 +312,28 @@
       usdSince(ts) { ts = num(ts); return sum(r => num(r.ts) >= ts); },
       usdForDay(now) { const n = num(now) || clock.now(); return sum(r => num(r.ts) > n - dayMs); },
       usdForRun(runId) { runId = str(runId); return sum(r => r.runId === runId); },
+      /* USAGE (SETTINGS, 2026-12-07): what happened on each day since `ts`, for the usage calendar. dayKeyOf(ts) names the day
+         (the caller owns the clock and the time zone: this unit stays pure). Per day: usd by the same metered rule every cap
+         reads (an unmetered or subscription row adds no dollars), runs by the runCount rule (a housekeeping aux row is spend
+         beside a run, never a run), tokens from every row (the work happened whoever paid). Days with no row are absent:
+         the reader draws them empty. Oldest first. */
+      byDay(ts, dayKeyOf) {
+        ts = num(ts);
+        const out = new Map();
+        if (typeof dayKeyOf !== 'function') return [];
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r || num(r.ts) < ts || !num(r.ts)) continue;
+          const day = str(dayKeyOf(num(r.ts)));
+          if (!day) continue;
+          let d = out.get(day);
+          if (!d) out.set(day, d = { day, usd: 0, runs: 0, tokens: 0 });
+          if (metered(r)) d.usd += num(r.usd);
+          if (!r.aux) d.runs++;
+          d.tokens += num(r.tokens);
+        }
+        return [...out.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+      },
       usdForAgent(agentId) { agentId = str(agentId); return sum(r => r.agentId === agentId); },
       // provider-REPORTED totals, subscription runs included — never feed these to a cap.
       reportedUsd() { return sumAll(null); },

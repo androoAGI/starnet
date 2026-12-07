@@ -1,4 +1,4 @@
-/* test/settle-managed-copy.test.js — SETTINGS › SPENDING LIMITS › INTERRUPTED tells you WHERE the charge is.
+/* test/settle-managed-copy.test.js — SETTINGS › USAGE › INTERRUPTED tells you WHERE the charge is.
    An interrupted run's receipt records whether it ran on StarNet credits (ledger receipt `managed: true`). Its charge
    then shows in the STORE's RECENT ACTIVITY (SETTINGS → AI & MODELS), listed by run id, not on a provider dashboard
    the user never had — the old copy told every row to "enter the charge your provider dashboard shows". A BYOK row

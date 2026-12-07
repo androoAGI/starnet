@@ -101,7 +101,7 @@
     shape: a => ({ look: lookOf(a) }), needs: a => Object.keys(a.look || {}).length ? '' : 'look.set named no look setting (e.g. {"look": {"hints": false}})',
     card: a => 'change the station\'s look: ' + clip(Object.keys(a.look || {}).map(k => k + ' ' + (typeof a.look[k] === 'object' ? JSON.stringify(a.look[k]) : a.look[k])).join(', ') || 'nothing named', 160) + '.' });
 
-  // ---- spending (Settings › SPENDING LIMITS, AI & MODELS › FALLBACK MODELS) ----
+  // ---- spending (Settings › USAGE, AI & MODELS › FALLBACK MODELS) ----
   // "5" / "$5" from a model is the number it means (the card and the saved value read it the same way); anything else
   // reaches the route's own strict parse exactly as sent
   const BUDGET_KEYS = limitsRegistry.keys('spending');
@@ -419,7 +419,7 @@
   /* READS for station.settings: one section at a time, so a 32k model is not handed every store at once */
   const SECTIONS = {
     crew: { page: true },   // crew, sessions, look + the options for each (the page's own state)
-    // unsettled: interrupted runs whose spend is unknown — the Commander settles them in SPENDING LIMITS, never an agent
+    // unsettled: interrupted runs whose spend is unknown — the Commander settles them in USAGE, never an agent
     spending: [['GET', '/api/budget/status', j => ({ caps: j.caps, envDefaults: j.envDefaults, spentToday: j.spentToday, lifetime: j.lifetime, unsettled: j.unsettled })], ['GET', '/api/fallback/chain']],
     // the halt read names its parts (haltParts): {halted:true} alone read as "the station is stopped" over live routines
     permissions: [['GET', '/api/permissions'], ['GET', '/api/halt', haltParts]],

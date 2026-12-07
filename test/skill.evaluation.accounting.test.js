@@ -211,7 +211,7 @@ async function main() {
     assert.ok(Math.abs(sized.result.usd - 0.20) < 1e-9 && sized.result.accountingIncomplete === false, 'both calls are booked as known spend');
   }
   // The runner owns the skill-eval- namespace: a host prefix that already carries it is not doubled in the run ids
-  // SPENDING LIMITS and the ledger show (skills-eval-20).
+  // USAGE and the ledger show (skills-eval-20).
   {
     const ids = [];
     const provider = { async *stream() { yield text; yield usage; yield done; }, contextLimit: () => 8000 };

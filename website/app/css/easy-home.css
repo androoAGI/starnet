@@ -1,0 +1,45 @@
+/* ABOUT YOU, RECRUIT and BUILD MODE made plain (2026-12-07) — frontend/app/easy-home.js. Card material and type from css/easypanel.css; theme tokens only. */
+
+/* RECRUIT: the build-a-class tile sits first, directly above the roster's own rows */
+.mkt-grid.mkt-rows.mkt-build-first { margin-bottom: 8px; }
+
+.mkt-recruit .mkt-rows .mkt-build { border-color: var(--ph-dim); color: var(--ph-bright); }
+
+/* ── ABOUT YOU: one list of topic cards. A topic's own block sits inside its card, so the block drops its own box and
+   title (the card head says the name and the count). ── */
+.you-topics { margin: 10px 0 12px; }
+.you-topics .ez-card:not(.you-known) .ez-stat { opacity: .7; }
+/* !important: the skins draw a topic block's box and title bar with !important */
+html body #terms .you-topics .ez-body > div > .cd-sec { margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+html body #terms .you-topics .ez-body .cd-sec > .cd-sech { display: none !important; }
+html body #terms .you-topics .ez-body .cd-privacy { margin: 0 0 10px; }
+
+/* the top of ABOUT YOU is two short rows: how well the crew knows you, then the one button that teaches them */
+html body #terms .term .cd-overview { margin: 0 0 8px; padding: 10px 14px; }
+html body #terms .term .cd-actions-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 4px; }
+html body #terms .term .cd-actions-row > .cd-interview-help { margin: 0; }
+
+/* ── BUILD MODE: the coach bar (easy-home.js coach). Bottom of the play field, beside the library; never takes a click. ── */
+.refit-overlay > .build-coach {
+  position: absolute; left: calc(var(--bc-left, 0px) + 18px); right: 18px; bottom: 14px; z-index: 6; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+}
+.build-coach > .bc-do {
+  max-width: 100%; padding: 7px 16px; border: 1px solid var(--ph-dim); border-radius: 10px; background: rgba(0, 0, 0, .72);
+  font-size: 20px; line-height: 1.2; letter-spacing: .6px; color: var(--ph-bright); box-shadow: var(--raise);
+}
+.build-coach.is-urgent > .bc-do { border-color: var(--ph); color: var(--text); }
+.build-coach > .bc-tips, .build-coach > .bc-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 6px; max-width: 100%; }
+.bc-tip { padding: 3px 9px; border: 1px solid rgba(var(--ph-rgb), .28); border-radius: 8px; background: rgba(0, 0, 0, .6); font-size: 14px; line-height: 1.25; color: var(--ph); }
+.bc-key { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; border-radius: 8px; background: rgba(0, 0, 0, .5); font-size: 13px; color: var(--ph-dim); }
+.bc-key > b { padding: 1px 6px; border: 1px solid rgba(var(--ph-rgb), .45); border-radius: 5px; background: rgba(var(--ph-rgb), .1); font-weight: normal; letter-spacing: 1px; color: var(--ph-bright); }
+/* a card over the field (the quick guide, a picker) owns the screen: the coach steps back */
+.refit-overlay:has(> .refit-guide) > .build-coach { display: none; }
+@media (max-width: 900px) { .build-coach > .bc-keys { display: none; } .build-coach > .bc-do { font-size: 17px; } }
+/* the quick guide's finer points: one fold, plain text */
+.refit-guide-more { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--ph-dim); }
+.refit-guide-more > summary { cursor: pointer; color: var(--ph); letter-spacing: 1px; }
+.refit-guide-more > p { margin: 6px 0 0; }
+/* on a wide screen the coach bar says it, so the library's own cut-off hint line steps aside; a narrow screen keeps the library's */
+@media (min-width: 901px) { .refit-overlay.has-coach .refit-dock > .refit-hint { display: none !important; } }
+@media (max-width: 900px) { .refit-overlay > .build-coach { display: none; } }

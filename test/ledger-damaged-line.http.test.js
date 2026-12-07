@@ -5,7 +5,7 @@
    ledger.jsonl was written for months by appends that could leave a torn or glued line after a crash (the torn-tail
    isolation landed 2026-09-22) and was read leniently, skipping such a line. The strict reader that followed
    (2026-09-19) turned ANY unreadable line into "the spend record could not be read": with a limit the Commander
-   chose, every paid run is refused, a restart reads the same bytes, and SETTINGS › SPENDING LIMITS had nothing to
+   chose, every paid run is refused, a restart reads the same bytes, and SETTINGS › USAGE had nothing to
    settle — only "the spend files in your workspaces folder are damaged".
 
    What an unreadable line recorded is UNKNOWN, never $0. A chosen cap refuses while it is unsettled, and RESUME

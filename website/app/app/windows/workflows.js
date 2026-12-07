@@ -522,8 +522,13 @@ const WorkflowsWindow = (() => {
       if (!f) { html = '<div class="wfw-empty">The station floor is still loading…</div>'; setTimeout(() => { if (alive() && !floor()) schedule(); else if (alive()) { attachFloor(); schedule(); } }, 1000); }
       else html = pageHTML(f);
     } finally { paintFloor = null; }
-    body.innerHTML = '<div class="wfw">' + html + '</div>';
+    /* WHERE THIS LEADS (12-07, Andrew: "ALL THESE PANELS SHOULD BE INTERCONNECTED"): the LIST of workflows ends in two doors
+       (easy-work.js). Never a line's own page: its OUTBOX shows that line's results and does not link back to DELIVERABLES
+       (Andrew 10-03, openOutbox below). */
+    const doors = f && f.lines.length && S.view === 'list' && typeof EasyWork !== 'undefined' ? EasyWork.doors(['schedules:workflows', 'deliverables:workflows']) : '';
+    body.innerHTML = '<div class="wfw">' + html + doors + '</div>';
     wire(f);
+    if (doors) EasyWork.wireDoors(body);
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
     if (S.scrollTo) { const n = body.querySelector(S.scrollTo); S.scrollTo = null; if (n) { const sr = scroller.getBoundingClientRect(), nr = n.getBoundingClientRect(); scroller.scrollTop += (nr.top - sr.top) - 8; } }
@@ -587,7 +592,7 @@ const WorkflowsWindow = (() => {
     }).join('');
     let h = '<header class="wfw-head">' + (first ? '' : '<button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button>')
       + '<h2 class="wfw-title">' + (first ? 'Make your first workflow' : 'New workflow') + '</h2></header>'
-      + (first ? '<p class="wfw-lead">A workflow is a line of agents: you send it a job, each step works on it in turn, and the result comes back to you.</p>' : '')
+      + (first ? '<p class="wfw-lead">A workflow is a line of agents. Send it a job and each agent does one step.</p>' : '')
       + '<section class="wfw-sec"><h3>What should it make?</h3>'
       + '<textarea id="wfw-describe" class="wfw-field" rows="2" maxlength="600" placeholder="e.g. a weekly digest of AI news for my newsletter">' + esc(S.draft.describe || '') + '</textarea>'
       + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="draft"' + (dr && dr.state === 'asking' ? ' disabled' : '') + '>' + (dr && dr.state === 'asking' ? 'SETTING IT UP…' : '✦ SET IT UP FOR ME') + '</button>'

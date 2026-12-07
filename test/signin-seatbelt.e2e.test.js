@@ -128,7 +128,7 @@ function startFake() {
       A.eq([end.reason, calls.length], ['budget', 1], r.provider + ': the run stops before the call that would pass the seatbelt (40,000 tokens a call, a 60,000 ceiling)');
       A.eq([end.budgetScope, end.subscriptionCapTokens, end.subscriptionModel, end.subscriptionTokens, end.budgetProjected], ['run', 60000, r.model, 40000, true], r.provider + ': agent.run.end names the ceiling, the model, how far it went, and that it stopped before the ceiling');
       const server = stopSentence(end.reason, end);
-      A.ok(/SIGN-IN TOKEN CEILING/.test(server) && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(server) && /60,000-token/.test(server) && !/SPENDING LIMITS/.test(server), r.provider + ': the stop channels and routines print names the knob: ' + server);
+      A.ok(/SIGN-IN TOKEN CEILING/.test(server) && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(server) && /60,000-token/.test(server) && !/SETTINGS › USAGE/.test(server), r.provider + ': the stop channels and routines print names the knob: ' + server);
       const comms = budgetStopLine(end.budgetScope, end.budgetCapUsd, end.budgetCapIsBalance, null, { model: end.subscriptionModel, capTokens: end.subscriptionCapTokens }, end.budgetProjected);
       A.ok(/SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits/.test(comms) && /60,000-token/.test(comms), r.provider + ': the COMMS stop line names it too: ' + comms);
       A.eq(row && [row.billingClass, row.unmetered, row.usd], ['subscription', true, 0], r.provider + ': its ledger row is a $0 subscription row');

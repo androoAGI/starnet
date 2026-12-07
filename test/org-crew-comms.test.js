@@ -6,7 +6,7 @@
      P22 — RECRUIT speaks one language: RECRUIT a new agent from a CLASS, RE-SPEC an existing one.
      P26 — the COMMS title names the open session ('COMMS · <session>'), with one writer.
      P25 — fewer empty sessions: a background hire mints none, a starter fills a blank open session, the busy row names who.
-     P33 — starter-room machines show what they are: a capability prop raises a GLANCE nameplate on hover (no pointer until a click exists). */
+     P33 — starter-room machines show what they are: a capability prop raises a GLANCE nameplate on hover; its click opens STATION GEAR (2026-12-06). */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
 const A = require('./_assert.js');
@@ -17,9 +17,9 @@ const SUI = read('frontend/app/stationui.js');
 
 /* ---------- P23: say where each instruction applies ---------- */
 A.ok(/desc: n => 'What ' \+ n \+ ' is for\. It rides only ' \+ n \+ '’s prompt[^']*' \+ n \+ ' does\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
-A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › PREFERENCES\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
+A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › STANDING ORDERS\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
 A.ok(SUI.includes("typeof f.desc === 'function' ? f.desc(esc((a && a.name) || 'this agent'))"), 'P23: fileCard renders the reach with the agent name escaped');
-A.ok(SUI.includes('your standing orders (every agent follows these)'), 'P23: YOU › PREFERENCES says every agent follows the standing orders');
+A.ok(read('frontend/app/easy-home.js').includes("standing_orders: ['shield', 'Rules every agent follows']"), 'P23: ABOUT YOU’s STANDING ORDERS card says every agent follows them (the topic list replaced the PREFERENCES tab, 12-07)');
 A.ok(read('frontend/app/app.js').includes('DossierStore.composeBlock()') && readSidecarSource().includes('withDossier(CRON_PERSONA'), 'P23: the "every agent" claim stays true — the dossier rides every browser prompt and cron runs');
 
 /* ---------- P20 STRUCK (Andrew 10-14: "hell no … insanely ugly"): the crew row's DOSSIER key is the candidate's again —
@@ -92,7 +92,7 @@ A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/
     'P22 fix: the blank MODEL option names the tier model when one is pinned (inheritLabelOf), and the copy when none is');
 }
 A.ok(!/AS A SPECIALTY|SAVE SPECIALTY|EDIT SPECIALTY|none of your specialists|as a specialty above|before summoning|its own <span data-hint="workstream">chat thread/.test(MKT) &&
-  MKT.includes('＋ SAVE THIS AGENT AS A CLASS') && MKT.includes("'none of your classes match your search — '") && MKT.includes('before recruiting') &&
+  MKT.includes('＋ SAVE THIS AGENT AS A CLASS') && MKT.includes("'none of your classes match your search'") && MKT.includes('build one with the plus at the top') && MKT.includes('before recruiting') &&
   MKT.includes('its own <span data-hint="workstream">session</span>'), 'P22 fix: the hints, save key, name helper and CTA sub-line speak RECRUIT / CLASS / session too');
 A.ok(read('frontend/index.html').includes('<b>RECRUIT</b><small>pick a class, or re-spec your agent</small>') && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the dock subtitle and the manual say RECRUIT');
 
@@ -205,16 +205,25 @@ A.eq((at(props[1]) || {}).text, 'SERVER CART · MEMORY', 'P33: the SERVER CART g
 A.eq((at(props[2]) || {}).text, 'DISH · WEB', 'P33: the DISH glances WEB');
 A.eq((at(props[3]) || {}).text, 'WORKBENCH · TERMINAL', 'P33: the WORKBENCH glances TERMINAL');
 A.eq((at(props[4]) || {}).text, 'STUDIO · IMAGES', 'P33: the STUDIO glances IMAGES');
-A.eq(at(props[5]), null, 'P33: a desk keeps its own DESK SCREEN click/glance (no plate)');
+// STATION GEAR (2026-12-06, Andrew's pick for the click: floorgear.js): a desk NOBODY sits at raises the plate too, since
+// it now answers a click; a desk whose agent is on the floor keeps its own DESK SCREEN click and raises none.
+capCtx.bodyForAgent = id => (id === 'agent' ? {} : null);
+A.eq((at(props[5]) || {}).text, 'DESK · COMPUTE', 'P33: an empty desk glances what it is');
+props[5].agentId = 'agent';
+A.eq(at(props[5]), null, 'P33: an occupied desk keeps its own DESK SCREEN click/glance (no plate)');
+props[5].agentId = 'ghost';
+A.eq((at(props[5]) || {}).text, 'DESK · COMPUTE', 'P33: a desk whose agent is not on this floor still answers');
+delete props[5].agentId;
 A.eq(at(props[6]), null, 'P33: decor raises nothing');
-// P33 fix (review): the click is not built (Andrew picks a or b), so the pointer would promise a dead click — the
-// cursor stays default over a capability prop; the pointer returns in the same change that adds the click branch.
+// The pointer returns in the same change that adds the click branch (the review's rule): it shows only while a click
+// is wired (onGear), so the cursor never promises a dead click.
 const cursorLine = (WORLD.match(/\n\s*cv\.style\.cursor = \(hit[^\n]*/) || [''])[0];
-A.ok(/hoverCap = \(hit \|\| hoverOutbox \|\| hoverCrate \|\| hoverBay \|\| hoverPlate\) \? null : capPropAt\(wp\);/.test(WORLD) && cursorLine && !/hoverCap|capPropAt/.test(cursorLine),
-  'P33: hover arms the plate below every existing glance, and the cursor does NOT turn to a pointer while the click does nothing');
+A.ok(/hoverCap = \(hit \|\| hoverOutbox \|\| hoverCrate \|\| hoverBay \|\| hoverPlate\) \? null : capPropAt\(wp\);/.test(WORLD) && cursorLine && /\(onGear && hoverCap\)/.test(cursorLine) && !/capPropAt/.test(cursorLine),
+  'P33: hover arms the plate below every existing glance, and the cursor turns to a pointer only while the click is wired');
 A.ok(/drawCapHoverTag\(now\);/.test(WORLD) && !/capPropAt\(wp\)[^\n]*openTerm|hoverCap[^\n]*openTerm/.test(WORLD), 'P33: the plate is drawn as a glance — hover never opens a window');
 const mouseup = (WORLD.match(/cv\.addEventListener\('mouseup', ev => \{[\s\S]*?\n    \}\);/) || [''])[0];
-A.ok(mouseup && !/capPropAt|hoverCap/.test(mouseup), 'P33: no click is added (what a click does stays Andrew\'s pick)');
+A.ok(mouseup && /const gp = onGear \? capPropAt\(wp\) : null;/.test(mouseup) && !/hoverCap/.test(mouseup), 'P33: the click reports the prop under the cursor to STATION GEAR, and only when wired');
+A.ok(mouseup.indexOf('const dk = onDesk') < mouseup.indexOf('const gp = onGear') && mouseup.indexOf('const gp = onGear') < mouseup.indexOf('unboundBayAt(wp)'), 'P33: an occupied desk wins the click before STATION GEAR; a bay keeps its own');
 
 A.ok(APP.includes("t + ' · ' + railAgentName(w)") && APP.includes('const title = titles[i];'), 'D12: two untitled sessions in the rail read "New session · MIRA" (and a number for the same agent), never two identical rows');
 

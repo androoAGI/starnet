@@ -53,10 +53,10 @@
 .wf-panel .bb:active:not(:disabled) { box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
 .wf-panel .bb:is(.active,.sel,[aria-pressed="true"]), .wf-panel .bb:is(.active,.sel,[aria-pressed="true"]):hover:not(:disabled) { color: var(--ph-bright); border-color: var(--ph); background: var(--wf-on); box-shadow: var(--wf-light), inset 0 -2px 0 rgba(var(--ph-rgb),.65); }
 .wf-panel .bb:disabled, .wf-panel .bb:disabled:hover { opacity: .4; cursor: default; color: var(--ph); border-color: var(--wf-edge); background: var(--refit-glass, var(--wf-plate)); box-shadow: var(--wf-light); }
-/* the primary key is lit glass, not a solid slab (app.css paints .refit-primary solid; selector specificity wins) */
-.wf-panel .bb.refit-primary { color: var(--ph-bright); background: rgba(var(--ph-rgb),.16); border-color: var(--ph); text-shadow: none; }
-.wf-panel .bb.refit-primary:hover:not(:disabled) { background: rgba(var(--ph-rgb),.24); }
-.wf-panel .bb.refit-primary:disabled { background: rgba(var(--ph-rgb),.16); }
+/* the primary key is lit glass, not a solid slab (app.css paints .refit-primary solid with !important) */
+.wf-panel .bb.refit-primary { color: var(--ph-bright) !important; background: rgba(var(--ph-rgb),.16) !important; border-color: var(--ph) !important; text-shadow: none !important; }
+.wf-panel .bb.refit-primary:hover:not(:disabled) { background: rgba(var(--ph-rgb),.24) !important; }
+.wf-panel .bb.refit-primary:disabled { background: rgba(var(--ph-rgb),.16) !important; }
 .wf-panel .wf-x:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); }
 /* the WHEN picker's keys and fields, restated in the same glass (the shared .sp skin lights its keys with a bloom) */
 .wf-panel :is(.sp-mode,.sp-day,.sp-unit) { border-color: var(--wf-edge); border-radius: 8px; background: var(--wf-plate); box-shadow: var(--wf-light); }

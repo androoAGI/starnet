@@ -1003,7 +1003,7 @@ const num = (v, d) => { if (v == null || String(v).trim() === '') return d; cons
 // SKYNET_CONNECTOR_DEFER_BYTES / _TOOLS override; 0 switches that axis off (both 0 = never defer a connector).
 const CONNECTOR_DEFER = { bytes: num(ENV('CONNECTOR_DEFER_BYTES'), 8192), tools: num(ENV('CONNECTOR_DEFER_TOOLS'), 12) };
 let lastToolFootprintLog = '';   // de-dupes the [tools] footprint log line to changes, not every run
-// Users may retune any cap in SETTINGS › SPENDING LIMITS (0/blank = no cap); environment variables
+// Users may retune any cap in SETTINGS › USAGE (0/blank = no cap); environment variables
 // still override for locked-down deploys. Unmetered subscription runs remain ungoverned.
 const BUDGET_SHIPPED = budgetCaps.shippedDefaults();
 const BUDGET_CAPS = Object.fromEntries(limitsRegistry.definitions('spending').map(d => [d.key, num(ENV(d.env), d.def)]));
@@ -1453,7 +1453,7 @@ function spendPendingPath(runId) { return path.join(SPEND_PENDING_DIR, crypto.cr
 let ledgerAppendFails = 0;                 // consecutive ledger append failures; reset on any success
 const LEDGER_FAIL_ALERT = 5;               // after this many in a row, surface ONCE into the diagnostics ring
 // runId -> the dispatch receipt of a run that was interrupted before it booked its spend (found by readAll at boot).
-// Kept on disk until the Commander settles it in SETTINGS › SPENDING LIMITS (POST /api/budget/settle).
+// Kept on disk until the Commander settles it in SETTINGS › USAGE (POST /api/budget/settle).
 const unsettledSpendReceipts = new Map();
 function unsettledReceiptOf(receipt) {
   const r = { runId: String(receipt.runId), agentId: String(receipt.agentId || '').slice(0, 80) };
@@ -1467,7 +1467,7 @@ function unsettledReceiptOf(receipt) {
 /* A DAMAGED LINE IS ONE UNKNOWN CHARGE, NOT AN UNREADABLE LOGBOOK (customer reports d688ea20). Appends before
    2026-09-22 could leave a torn or glued line after a crash, and the old reader skipped it; the strict reader turned
    that one line into "spend history could not be read" — every capped run refused, restart and reinstall reading the
-   same bytes, and nothing in SPENDING LIMITS to settle. Now the line's charge is unknown (never $0) and listed like an
+   same bytes, and nothing in USAGE to settle. Now the line's charge is unknown (never $0) and listed like an
    interrupted run, settled only by the Commander; the line itself is never rewritten or removed — the attested row
    names the line it resolves (resolvesLine), so the next boot skips it. A torn fragment of a row the ledger holds whole
    (the settlement journal replays it) is that row's own crash residue and is not asked about. The FILE failing to
@@ -1550,7 +1550,7 @@ const ledgerIo = {
         if (r.recordedRunId && rows.some(row => row.runId === r.recordedRunId && JSON.stringify(row).length > fragment.length && JSON.stringify(row).startsWith(fragment))) continue;
         unsettledSpendReceipts.set(r.runId, r);
       }
-      console.warn('[ledger] ' + damaged.length + ' unreadable spend record line(s); ' + [...unsettledSpendReceipts.values()].filter(r => r.kind === 'damaged').length + ' still need the Commander to settle them in SETTINGS › SPENDING LIMITS');
+      console.warn('[ledger] ' + damaged.length + ' unreadable spend record line(s); ' + [...unsettledSpendReceipts.values()].filter(r => r.kind === 'damaged').length + ' still need the Commander to settle them in SETTINGS › USAGE');
     };
     let files;
     try { files = fs.readdirSync(SPEND_PENDING_DIR); }
@@ -12674,7 +12674,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background', account: '' });
     if (blocked) {
       questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
-        ? 'spend history is unavailable — see SETTINGS › SPENDING LIMITS before refreshing quests'
+        ? 'spend history is unavailable — see SETTINGS › USAGE before refreshing quests'
         : 'spending cap reached (' + blocked.scope + ') — resume spending or raise the cap before refreshing quests' });
       return;
     }
@@ -14527,6 +14527,9 @@ const questsRoutes = makeQuestsRoutes({
   persistQuestRefresh, questContextKey, runQuestRefreshCycle, questRefreshOpenCount, mintQuestRecommendations
 });
 
+// made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
+const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
+
 const ROUTES = [
   { m: 'GET', qsplit: '/api/groups', h: handleGroups },
   { m: 'POST', exact: '/api/groups', h: handleGroups },
@@ -14687,6 +14690,7 @@ const ROUTES = [
   { m: ['GET', 'POST', 'DELETE'], rx: LINE_JOB_RX, h: handleLineJobId },
   { m: 'GET', exact: '/api/budget/status', h: handleBudgetStatus },
   { m: 'GET', exact: '/api/usage/providers', h: handleUsageProviders },
+  { m: 'GET', qsplit: '/api/usage/days', h: usageDays.handle },   // read-only: the ledger folded per calendar day (SETTINGS > USAGE)
   { m: 'GET', qsplit: '/api/credits', h: handleCredits },   // 404s (no surface) unless managed credits are configured
   { m: 'GET', qsplit: '/api/credits/linkable', h: handleCreditsLinkable },   // {available} — is device linking offered (STARNET_CLOUD_URL set + not already configured)?
   { m: 'POST', exact: '/api/credits/link/start', h: handleCreditsLinkStart },   // begin a pairing: returns a STAR-XXXX code + verifyUrl
@@ -14696,7 +14700,7 @@ const ROUTES = [
   ...remoteRoutes.routes,            // StarNet Remote devices, pairing, view mirror (sidecar/routes/remote.js)
   { m: 'POST', exact: '/api/budget/caps', h: handleBudgetCaps },
   { m: 'POST', exact: '/api/budget/resume', h: handleBudgetResume },
-  { m: 'POST', exact: '/api/budget/settle', h: handleBudgetSettle },   // the Commander books an interrupted run's real charge (SPENDING LIMITS)
+  { m: 'POST', exact: '/api/budget/settle', h: handleBudgetSettle },   // the Commander books an interrupted run's real charge (USAGE)
   { m: 'GET', exact: '/api/fallback/chain', h: handleFallbackStatus },
   { m: 'POST', exact: '/api/fallback/chain', h: handleFallbackChain },
   { m: 'GET', exact: '/api/voice/chat-model', h: handleVoiceChatStatus },   // SETTINGS→Models: the model a spoken turn runs on
@@ -15268,7 +15272,7 @@ function gracefulShutdown(signal, code) {
   // The runs aborted above still have to BOOK what they spent: their finalizer's ledger.record clears the dispatch
   // receipt. Exiting first stranded that receipt, so a plain Quit with a run in flight left spend history unknown and
   // every chosen limit refusing after the next start. Wait for them inside the same bound; a finalizer that cannot
-  // finish in time leaves its receipt honestly unsettled for SETTINGS › SPENDING LIMITS.
+  // finish in time leaves its receipt honestly unsettled for SETTINGS › USAGE.
   const runsBooked = new Promise(r => {
     const poll = () => {
       let open = 0;
@@ -16476,7 +16480,7 @@ async function stationOneShot(prompt, tag, failLead) {
   // by the station model's payer: a ChatGPT plan spends no dollars, so no dollar cap refuses it; a throw refuses with its exit
   const blocked = governor.admit('oneshot', { providerId, agentId: 'agent', attended: true });   // a press: the Commander is there
   if (blocked) return { ok: false, status: 409, error: blocked.gate === 'check' ? 'the station’s spending limits can’t be checked: ' + blocked.why + ' — ' + blocked.exit + ', then ask again'
-    : blocked.unknown ? 'spend history is unavailable, so the station’s spending limits can’t be checked — see SETTINGS › SPENDING LIMITS, then ask again'
+    : blocked.unknown ? 'spend history is unavailable, so the station’s spending limits can’t be checked — see SETTINGS › USAGE, then ask again'
     : 'the station\'s spending cap is reached — raise it or resume spending, then ask again' };
   const reasoningEffort = resolveReasoningEffort(providerId, cfg.reasoningEffort);
   const ctrl = new AbortController();
@@ -16778,7 +16782,7 @@ function handleBudgetStatus(req, res) {
     spentToday: known ? ledger.usdForDay(now) : null,
     lifetime: known ? ledger.totalUsd() : null,
     totalUsd: known ? ledger.totalUsd() : null, runs: known ? ledger.runCount() : null,   // runs, not rows: aux housekeeping rows are spend, never a run
-    // Interrupted runs whose charge was never booked — what SPENDING LIMITS lists for the Commander to settle. The
+    // Interrupted runs whose charge was never booked — what USAGE lists for the Commander to settle. The
     // exact totals above stay null while any is open; the booked rows are still real, so they read as a floor.
     unsettled: budgetUnsettledRuns(),
     atLeast: (accounting.readError === 'UNSETTLED_SPEND' && accounting.durable)
@@ -17031,7 +17035,7 @@ async function handleCreditsUnlink(req, res) {
    change that lets runs spend what they could not now asks the desk first (deskGate: the desktop shell's native dialog, or
    the code a bare station prints on its own console); the page's fetch wrapper confirms and replays it
    (frontend/app/harness.js), and a station.power tool reaches the desk through the StarNet window (callOwnRouteAtDesk):
-     budget-raise   a saved limit raised, or removed (0 = none): SETTINGS › SPENDING LIMITS, a restored backup, a reset
+     budget-raise   a saved limit raised, or removed (0 = none): SETTINGS › USAGE, a restored backup, a reset
                     (budgetcaps.js raisedLimits says which, and why a chosen PER DAY going back to the shipped rail while a
                     charge is unsettled is one);
      budget-resume  RESUME: another base limit of headroom on the DAY or GLOBAL pool for the session;
@@ -17162,7 +17166,7 @@ async function handleBudgetResume(req, res) {
   if (cap == null) {
     // Resume adds headroom only after uncertain charges are explicitly settled; an estimate is not settlement.
     const h = ledger.health();
-    if (!h.complete || !h.durable) return json(409, { error: 'spend history is unavailable, so a pool cannot be resumed — ' + (h.writeError ? 'restart StarNet: it replays the spend it could not save' : h.readError === 'UNSETTLED_SPEND' ? 'a charge is still unsettled: press COUNT AS or enter its verified charge in SETTINGS › SPENDING LIMITS' : 'see SETTINGS › SPENDING LIMITS'), code: 'spend_history_unavailable' });
+    if (!h.complete || !h.durable) return json(409, { error: 'spend history is unavailable, so a pool cannot be resumed — ' + (h.writeError ? 'restart StarNet: it replays the spend it could not save' : h.readError === 'UNSETTLED_SPEND' ? 'a charge is still unsettled: press COUNT AS or enter its verified charge in SETTINGS › USAGE' : 'see SETTINGS › USAGE'), code: 'spend_history_unavailable' });
     return json(409, { error: 'that budget scope is not governed (no cap set)' });
   }
   json(200, { resumed: scope, cap, status: budget.status(Date.now()) });
@@ -21357,7 +21361,7 @@ const slashActions = slashActionsMod.makeSlashActions({
   budget: {
     snapshot: async (agentId) => {
       const health = ledger.health();
-      if (!health.complete || !health.durable) return { ok: false, error: 'Spend history is unavailable or not durably saved. See SETTINGS › SPENDING LIMITS.' };
+      if (!health.complete || !health.durable) return { ok: false, error: 'Spend history is unavailable or not durably saved. See SETTINGS › USAGE.' };
       const t = Date.now();
       return {
         ok: true,
@@ -31096,7 +31100,7 @@ function syncInterruptedRunHistory(r) {
   const next = interruptedRecoveryState(r);
   const continuedRunId = String(next.continuedRunId || '');
   const continuedReason = String(next.continuedReason || '');
-  // A run the Commander SETTLED (SETTINGS › SPENDING LIMITS) has known spend: the ledger's attested row is the
+  // A run the Commander SETTLED (SETTINGS › USAGE) has known spend: the ledger's attested row is the
   // authority, so a row written before/without the settle's restamp converges to it (runstore keeps it across later
   // status updates). Unsettled stays spendUnknown — never a guessed $0.
   let settled = null;

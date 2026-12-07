@@ -477,8 +477,13 @@ const DeskScreen = (() => {
       + '<button type="submit" class="bb sm">SEND</button></form><p class="ds-note" role="status"></p>'
       + '<div class="ds-foot">'
       + '<button type="button" class="bb sm ds-stop" data-a="stop" hidden>STOP</button>'
-      + '<button type="button" class="bb sm" data-a="chat">OPEN CHAT</button></div></div>';
+      + '<button type="button" class="bb sm" data-a="chat">OPEN CHAT</button>'
+      + '<button type="button" class="bb sm" data-a="who" hidden>CHANGE AGENT</button></div></div>';
     const aid = a.id;
+    // CHANGE AGENT (12-06, "click the desk, and assign an agent to it right there"): the desk this agent sits at opens in
+    // STATION GEAR, the same crew list an empty desk shows. Shown only when the agent really has a desk on the floor.
+    const deskOf = () => { const st = (typeof App !== 'undefined' && App.station) ? App.station() : null; return st ? (st.props().find(p => st.capForProp(p.t) === 'computer' && p.agentId === aid) || null) : null; };
+    body.querySelector('[data-a="who"]').hidden = !(typeof FloorGear !== 'undefined' && deskOf());
     body.querySelector('.ds-main').addEventListener('click', e => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       const act = b.getAttribute('data-a');
@@ -491,7 +496,9 @@ const DeskScreen = (() => {
       paint();
     });
     body.querySelector('.ds-foot').addEventListener('click', e => {
-      const b = e.target.closest('button[data-a]'); if (!b || b.getAttribute('data-a') !== 'chat') return;
+      const b = e.target.closest('button[data-a]'); if (!b) return;
+      if (b.getAttribute('data-a') === 'who') { const p = deskOf(); if (p && typeof FloorGear !== 'undefined') FloorGear.open(p.id); else b.hidden = true; return; }
+      if (b.getAttribute('data-a') !== 'chat') return;
       const v = view(); if (doors.openChat) doors.openChat(aid, v.live && v.live.wsId);
     });
     const stop = body.querySelector('.ds-stop');

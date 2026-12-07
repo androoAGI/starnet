@@ -106,7 +106,7 @@
     const secActive =
       '<div id="rt-gate" class="set-about"></div>' +
       // SELF-INITIATION (autonomy Slice 2): let the agent propose standing jobs grounded in what it knows about you.
-      '<button class="bb sm" id="rt-propose" style="margin:2px 0 6px">✦ SUGGEST ROUTINES</button>' +
+      '<button class="bb sm" id="rt-propose" style="margin:2px 0 6px">✦ SUGGEST SCHEDULES</button>' +
       '<div id="rt-list" class="mc-list"><span class="loading pulse">loading…</span></div>' +
       // P0 #11: a RUN NOW result renders HERE, inline under the row the user clicked — never into the hidden CREATE
       // pane. It lives in the ACTIVE pane (sibling of #rt-list) so a list re-render can't destroy it; positionOut()
@@ -181,8 +181,8 @@
     // rail with the loops lane — 'active' alone would collide. wire() runs after mountConsole has appended
     // every pane to `body`, so all the querySelector wiring below resolves exactly as it always did.
     const sections = [
-      { id: 'routines', label: 'ACTIVE ROUTINES', glyph: '◷', desc: 'Jobs that run on a schedule — when each runs next, how it last went, and whether scheduling is on.', build: frag(secActive) },
-      { id: 'routines-create', label: 'CREATE ROUTINE', glyph: '✦', desc: 'Put your agent to work on a schedule — a morning brief, a nightly summary, a recurring check.', build: frag(secCreate) }
+      { id: 'routines', label: 'ACTIVE ROUTINES', glyph: '◷', desc: 'Jobs that run by themselves at a set time.', build: frag(secActive) },
+      { id: 'routines-create', label: 'CREATE ROUTINE', glyph: '✦', desc: 'Pick a job and when it runs.', build: frag(secCreate) }
     ];
     function wire() {
     const listEl = body.querySelector('#rt-list'), gateEl = body.querySelector('#rt-gate');
@@ -505,8 +505,7 @@
           : '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
               '<div class="brief-k" style="color:var(--bad)">○ SCHEDULING IS OFF</div>' +
               // plain words (UX night 10-25): this is the first thing a newcomer reads here, since scheduling starts off
-              '<div class="brief-v">Your routines are saved but <b>will not run</b> until scheduling is on. ' +
-              'Turning it on takes effect right away (no restart needed).' +
+              '<div class="brief-v">Your scheduled jobs are saved but <b>will not run</b> until you turn scheduling on.' +
               '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
             '</div></div>');
         const degradedBtn = gateEl.querySelector('#rt-degraded-clear');
@@ -533,8 +532,8 @@
         if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => row(j).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">◷</span>' +
-            '<b>NO ROUTINES YET</b><span>Put your agent to work on a schedule — a morning brief, a nightly summary, a recurring check.</span>' +
-            '<button class="es-cta" id="rt-empty-cta" type="button">+ ADD A ROUTINE</button></div>';
+            '<b>NO SCHEDULED JOBS YET</b><span>Have an agent do a job at a set time, like a morning brief.</span>' +
+            '<button class="es-cta" id="rt-empty-cta" type="button">+ NEW SCHEDULE</button></div>';
           const cta = listEl.querySelector('#rt-empty-cta');
           // jump the console to the CREATE section (mirrors buildAgents' CONFIG jump: set the remembered section,
           // then re-activate the console tab) and focus the name field once the pane is visible.

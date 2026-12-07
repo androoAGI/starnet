@@ -473,7 +473,7 @@ const Marketplace = (() => {
       : 'Choose a class for your agent';
     const who = (ctx && ctx.agentName) || 'your agent';
     return tab === 'recipes'
-      ? 'Launch a ready-made recipe — ' + who + ' picks it up in a new task conversation'
+      ? 'Ready-made jobs. Pick one and ' + who + ' starts it in a new session.'
       : 'Re-spec ' + who + ' as a class — or save this one as a template';
   }
 
@@ -703,6 +703,8 @@ const Marketplace = (() => {
     // NAME / APPEARANCE / MODEL used to live here as a collapsible SUMMON CONFIG strip, which split the summon
     // decision across both panes (2026-08-15): pick on the left, read on the right, then scroll BACK left to
     // configure. They now live in the dossier's CONFIGURE panel, directly above the button they feed.
+    // THE PLUS IS AT THE TOP (Andrew 12-07: "on the top of the classes their should honestly be the plus button up there so the
+    // user can create one without scrolling so far"): the tile is the first one drawn, in every view, and drawn once.
     const buildTile = '<button class="mkt-build" type="button" aria-label="build a custom class">' +
       '<span class="mkt-build-plus" aria-hidden="true">＋</span><span class="mkt-build-lbl">BUILD A CUSTOM CLASS</span></button>';
     const allBuiltins = Specialties.builtins();
@@ -714,9 +716,9 @@ const Marketplace = (() => {
     if (laneFilter === 'mine') {
       html += sectH('▮ YOUR CLASSES');
       html += customs.length
-        ? '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + buildTile + '</div>'
-        : '<p class="mkt-hint mkt-yours-hint">' + (query ? 'none of your classes match your search — '
-            : 'none yet — ') + 'build one from scratch below.</p><div class="mkt-grid mkt-rows">' + buildTile + '</div>';
+        ? '<div class="mkt-grid mkt-rows">' + buildTile + customs.map(cardHTML).join('') + '</div>'
+        : '<div class="mkt-grid mkt-rows">' + buildTile + '</div><p class="mkt-hint mkt-yours-hint">' + (query ? 'none of your classes match your search.'
+            : 'none yet.') + '</p>';
       return html;
     }
 
@@ -726,10 +728,11 @@ const Marketplace = (() => {
     const pinCustoms = hasAnyCustoms && !query;
     if (pinCustoms) {
       html += sectH('▮ YOUR CLASSES');
-      html += '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + buildTile + '</div>';
+      html += '<div class="mkt-grid mkt-rows">' + buildTile + customs.map(cardHTML).join('') + '</div>';
     }
 
     html += sectH('CLASS ROSTER');
+    if (!pinCustoms) html += '<div class="mkt-grid mkt-rows mkt-build-first">' + buildTile + '</div>';
     // truthful telemetry: an EMPTY catalog means the shared catalog script failed to load (a wiring
     // fault), not "no matches" — say so loudly instead of rendering a quietly blank roster.
     if (!allBuiltins.length) html += '<div class="mkt-empty">⚠ the class catalog failed to load (shared/specialties.js unreachable) — the built-in roster is unavailable. Restart the app; if it persists, this build is mis-wired.</div>';
@@ -741,9 +744,9 @@ const Marketplace = (() => {
     if (!pinCustoms) {
       html += sectH('▮ YOUR CLASSES');
       if (!customs.length) html += '<p class="mkt-hint mkt-yours-hint">' +
-        (query ? 'none of your classes match your search — ' : 'none yet — ') +
-        'build one from scratch below' + (deploy && !query ? ', or save the live agent as a class above' : '') + '.</p>';
-      html += '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + buildTile + '</div>';
+        (query ? 'none of your classes match your search' : 'none yet: build one with the plus at the top') +
+        (deploy && !query ? ', or save the live agent as a class above' : '') + '.</p>';
+      else html += '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + '</div>';
     }
     if (!filtering) html += '<details class="mkt-library-more"><summary>Suggestions for your station</summary>' +
       glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML() + '</details>';

@@ -1,6 +1,6 @@
 /* test/number-fields-glass.test.js — a number field is the glass field, not the retired CRT well (old-UI review 10-26 #4).
 
-   The review found 13 pitch-black number fields (SETTINGS › SPENDING LIMITS, RUNTIME LIMITS, PERMISSIONS' idle minutes, the
+   The review found 13 pitch-black number fields (SETTINGS › USAGE, RUNTIME LIMITS, PERMISSIONS' idle minutes, the
    dossier's reflection cooldown): input[type=number].key-input kept a black gradient well with glowing digits — the look
    banned on 30 Sep — beside bright yellow boxed "environment default" tags and "— in USD" dash sub-labels. On 10-30 every
    window was walked live: no field computes a black well or a glowing digit, and the 18 number fields are glass wells.

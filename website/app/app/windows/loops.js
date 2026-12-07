@@ -71,8 +71,8 @@
     // with the routines lane. wire() runs after mountConsole has appended every pane to `body`, so all
     // the querySelector wiring below resolves exactly as it always did.
     const sections = [
-      { id: 'loops', label: 'ACTIVE LOOPS', glyph: '∞', desc: 'Work that repeats toward a goal. Check its progress, review each result, or pause it here.', build: frag(secActive) },
-      { id: 'loops-start', label: 'START A LOOP', glyph: '✦', desc: 'Choose a kind of loop and your goal, then review its stopping condition and daily budget.', build: frag(secStart) }
+      { id: 'loops', label: 'ACTIVE LOOPS', glyph: '∞', desc: 'One job that repeats until its goal is reached.', build: frag(secActive) },
+      { id: 'loops-start', label: 'START A LOOP', glyph: '✦', desc: 'Pick a kind of loop, say the goal, and set when it stops.', build: frag(secStart) }
     ];
     function wire() {
     const listEl = body.querySelector('#lp-list'), gateEl = body.querySelector('#lp-gate');
@@ -360,8 +360,8 @@
         }
         else {
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">∞</span>' +
-            '<b>NO LOOPS YET</b><span>A loop keeps working at one objective and stops for your verdict. Choose a kind of loop to define its goal and stopping condition.</span>' +
-            '<button class="es-cta" id="lp-empty-cta" type="button">✦ START A LOOP</button></div>';
+            '<b>NO GOAL LOOPS YET</b><span>A loop keeps working on one goal and stops for you to check it.</span>' +
+            '<button class="es-cta" id="lp-empty-cta" type="button">+ NEW GOAL LOOP</button></div>';
           const cta = listEl.querySelector('#lp-empty-cta');
           if (cta) cta.addEventListener('click', () => {
             sfx('click');

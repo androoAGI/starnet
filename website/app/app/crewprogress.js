@@ -1,4 +1,12 @@
-/* STARNET — crewprogress.js : Native LV, XP progress bar, and truthful Satisfaction % on left-rail Crew Cards.
+/* STARNET — crewprogress.js : the level on a left-rail Crew Card, kept true, and the short payoff when real XP lands.
+
+   WHERE THE LEVEL SITS (2026-12-07). The card is the v0.15.5 card: stationui.js draws the level as the muted tag beside
+   the name (.crew-name .crew-room, "LV 2") and the status word sits under it. Three other looks were tried and Andrew
+   turned each down (an "LV 1" row with a bar: "looks out of place also makes each agent card too long"; a plate on the
+   portrait: "looks awful"; the level on the status line with a thin bar: "i dont think it needs the bar"); of the
+   v0.15.5 rail: "it looks great and we should just keep it this way". So this script makes NO part of a card: it only
+   keeps that tag's number current and hangs the XP / satisfaction tooltip on it. Never an XP bar, a level row, a level
+   on the status line or anything on the portrait.
 
    Reads strictly from XpStore + Xp (never fabricates numbers; never emits bus events; ZERO MutationObservers —
    crewcards.js calls paintRow() inside its single existing paint pass, and XpStore.onChange() triggers live
@@ -86,53 +94,17 @@
     return null;
   }
 
-  function ensureStrip(row) {
-    const main = row && row.querySelector ? row.querySelector('.crew-main') : null;
-    if (!main || typeof document === 'undefined') return null;
-    let strip = main.querySelector('.crew-xp-strip');
-    if (strip) return strip;
-    strip = document.createElement('div');
-    strip.className = 'crew-xp-strip';
-    strip.innerHTML =
-      '<div class="crew-xp-bar-row">'
-      + '<span class="crew-xp-lv"></span>'
-      + '<div class="crew-xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">'
-      + '<div class="crew-xp-fill"></div>'
-      + '</div>'
-      + '</div>'
-      + '<div class="crew-xp-sat"></div>';
-    main.appendChild(strip);
-    return strip;
-  }
-
+  // the one thing painted on a card: the level tag stationui.js already drew beside the name
   function paintRow(row) {
-    if (!row || !row.dataset || !row.dataset.agentId) return;
-    const strip = ensureStrip(row);
-    if (!strip) return;
-    const id = row.dataset.agentId;
-    const info = formatCard(statsFor(id));
-
-    const lv = strip.querySelector('.crew-xp-lv');
-    const sat = strip.querySelector('.crew-xp-sat');
-    const track = strip.querySelector('.crew-xp-track');
-    const fill = strip.querySelector('.crew-xp-fill');
-
-    if (lv && lv.textContent !== info.lvText) lv.textContent = info.lvText;
-    if (sat) {
-      if (sat.textContent !== info.satText) sat.textContent = info.satText;
-      sat.className = 'crew-xp-sat' + (info.satTier ? ' tier-' + info.satTier : '') + (info.dependable ? ' is-dependable' : '');
-      sat.hidden = !info.satKnown;
-    }
-    if (track) {
-      track.setAttribute('aria-valuenow', String(info.pct));
-      track.setAttribute('aria-label', info.lvText + ' XP progress ' + info.pct + '%');
-    }
-    if (fill) {
-      const w = info.pct > 0 ? Math.max(4, info.pct) + '%' : '0%';
-      if (fill.style.width !== w) fill.style.width = w;
-    }
-    if (strip.getAttribute('data-tip') !== info.tip) strip.setAttribute('data-tip', info.tip);
-    if (!row.classList.contains('has-xp')) row.classList.add('has-xp');
+    if (!row || !row.dataset || !row.dataset.agentId || !row.querySelector) return;
+    const tag = row.querySelector('.crew-name .crew-room');
+    if (!tag) return;
+    const stats = statsFor(row.dataset.agentId);
+    if (!stats) return;
+    const info = formatCard(stats);
+    const text = 'Lv ' + info.level;
+    if (tag.textContent !== text) tag.textContent = text;
+    if (tag.getAttribute('data-tip') !== info.tip) tag.setAttribute('data-tip', info.tip);
   }
 
   function paint() {

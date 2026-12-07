@@ -169,7 +169,7 @@ const server = http.createServer((req, res) => {
     assert.equal(fixture.child.pid, sidecarPid, 'explicit settlement restores evaluation without restarting');
     phases.push('explicit settlement restores known spend and complete-usage evaluation in the same process');
 
-    // skills-eval-06: a PER RUN cap the Commander saves in SPENDING LIMITS replaces that ceiling for the next evaluation
+    // skills-eval-06: a PER RUN cap the Commander saves in USAGE replaces that ceiling for the next evaluation
     await api('POST', '/api/budget/caps', { perRun: 0.25 });
     includeUsage = false;
     const beforeCapped = requests.length;

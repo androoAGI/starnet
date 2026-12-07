@@ -310,7 +310,7 @@
     return named === 'failed' || named === 'succeeded' || named === 'blocked' ? null : named;
   }
   const SPEND_PAUSE_CODE = 'spend_history_unavailable';
-  const SPEND_PAUSE_WORDS = 'StarNet paused this unattended run: its spend history is incomplete. Settle it with COUNT AS in SETTINGS › SPENDING LIMITS';
+  const SPEND_PAUSE_WORDS = 'StarNet paused this unattended run: its spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE';
   const clipTo = (s, n) => { const t = str(s); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
   // a hold is the verdict only while it is NEWER than the last fire (a real fire clears it: cron-store markRun); no fire at all = held
   function holdIsNewer(hold, ranAt) {

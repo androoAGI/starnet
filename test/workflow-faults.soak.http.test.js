@@ -222,7 +222,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       A.eq([j.stop && j.stop.code, j.stop && j.stop.agentId, j.stop && j.stop.dockId], ['restart', who, STAGE[model].dockId], name + ' · its stop is the restart, at that stage and bay');
       A.eq(j.runs.map(r => [r.agentId, r.outcome]), [[who, 'interrupted']].concat(ran.slice().reverse().map(x => [STAGE[x].agentId, 'succeeded'])), name + ' · and lists them as its steps, newest first');
       /* THE CALL THE STATION DIED IN HAS NO KNOWN CHARGE, and the shipped daily limit cannot be checked without it: the station pauses
-         every line until a person settles that one call (SETTINGS › SPENDING LIMITS). That is the station's rule, and this is what it must
+         every line until a person settles that one call (SETTINGS › USAGE). That is the station's rule, and this is what it must
          say: "send it again" is refused with that cause and its way out, it buys nothing, and the call it names is the interrupted
          stage's own run. Settled, the same resend delivers as a NEW job that points at the interrupted one. */
       const cutRun = ((j.stages || []).find(s => s.state === 'interrupted') || {}).runId;
@@ -231,7 +231,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const refused = await api('POST', '/api/routing/sample', { line, text, name: 'Post', retryOf: id });
       const refusedJob = refused.body.jobId ? await record(refused.body.jobId) : {};
       A.eq([refused.status, refused.body.ok, paid()], [502, false, n + ran.length + 1], name + ' · sending it again while that charge is open is refused, and buys nothing');
-      A.ok(/no settled charge/i.test(String(refusedJob.error)) && /SPENDING LIMITS/.test(String(refusedJob.error)) && /drafter/i.test(String(refusedJob.error)),
+      A.ok(/no settled charge/i.test(String(refusedJob.error)) && /SETTINGS › USAGE/.test(String(refusedJob.error)) && /drafter/i.test(String(refusedJob.error)),
         name + ' · [2] the refused job says the real cause, its way out and the stage: "' + refusedJob.error + '"');
       A.eq([refusedJob.retryOf, refusedJob.status, ((await libraryRow(refused.body.jobId)) || {}).status === 'produced'], [id, 'problem', false], name + ' · [4] the refused resend delivered nothing');
       const settled = await fixture.deskJson('POST', '/api/budget/settle', { runId: cutRun, usd: 0 });
