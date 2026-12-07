@@ -410,7 +410,7 @@ body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-foot {
   margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(var(--ph-rgb), .14);
   font-size: var(--sn-type-meta, 14px); color: var(--ph-dim); opacity: .72;
 }
-/* ---- LIVE LEARNING RECEIPTS: "NOVA LEARNED ... [UNDO]" and "USED YOUR FEEDBACK". COMMS vocabulary: a 4px card with
+/* ---- LIVE LEARNING RECEIPTS: "NOVA LEARNED ... [UNDO]" and "BRIEFED WITH YOUR FEEDBACK". COMMS vocabulary: a 4px card with
    1px lines and a 2px rail (gold = just learned, phosphor = used again), a 14px label over 16px words, one key shape. ---- */
 body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-learned,
 body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-applied {

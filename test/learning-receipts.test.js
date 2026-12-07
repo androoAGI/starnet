@@ -1,4 +1,4 @@
-/* node test/learning-receipts.test.js — Live learning receipts (`✦ LEARNED [UNDO]` + `◈ USED YOUR FEEDBACK`). */
+/* node test/learning-receipts.test.js — Live learning receipts (`✦ LEARNED [UNDO]` + `◈ BRIEFED WITH YOUR FEEDBACK`). */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -66,7 +66,10 @@ const FrontLR = require('../frontend/app/learningreceipts.js');
     { id: 'f1', text: 'keep replies under <3> bullets' },
     { id: 'c1', text: 'Use TypeScript strict mode' }
   ]);
-  A.ok(appliedHtml.includes('USED YOUR FEEDBACK'), 'renders USED YOUR FEEDBACK header');
+  A.ok(appliedHtml.includes('BRIEFED WITH YOUR FEEDBACK'), 'renders BRIEFED WITH YOUR FEEDBACK header');
+  // release prep 12-07 (truthful telemetry): the harness proves only that the saved rule reached the run's prompt,
+  // never that the model followed it, so the receipt must not say the feedback was USED
+  A.ok(!/USED YOUR FEEDBACK/.test(appliedHtml), 'never claims the model used the feedback');
   A.ok(appliedHtml.includes('keep replies under &lt;3&gt; bullets') && !appliedHtml.includes('<3>'), 'escapes applied feedback via U.esc');
   A.ok(appliedHtml.includes('+1 more') && appliedHtml.includes('FORGET'), 'shows overflow count and per-rule FORGET button');
 }

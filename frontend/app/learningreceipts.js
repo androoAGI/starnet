@@ -1,5 +1,5 @@
 /* STARNET — learningreceipts.js : Matte COMMS receipts when natural feedback teaches an agent
-   (`✦ NOVA LEARNED: "..." [UNDO]`) and when a later run applies those learned rules (`◈ USED YOUR FEEDBACK`).
+   (`✦ NOVA LEARNED: "..." [UNDO]`) and when a later run is briefed with those learned rules (`◈ BRIEFED WITH YOUR FEEDBACK`).
 
    Pure + UMD-exported for Node unit tests. Uses canonical U.esc for all HTML escaping, ZERO MutationObservers,
    ZERO U.bus.emit calls, ZERO raw fetch() calls (all mutations route through Harness.memoryVeto). */
@@ -80,7 +80,7 @@
     return '<div class="lr-box lr-box-learned" role="status">' + rows + '</div>';
   }
 
-  /* Pure HTML builder for 1-line `◈ USED YOUR FEEDBACK` receipt on later runs. */
+  /* Pure HTML builder for 1-line `◈ BRIEFED WITH YOUR FEEDBACK` receipt on later runs. */
   function renderAppliedHtml(agentName, applied) {
     const list = (Array.isArray(applied) ? applied : []).filter(a => a && (a.text || formatRule(a.content).text));
     if (!list.length) return '';
@@ -89,7 +89,7 @@
     const extra = list.length - 1;
     const summary = '<summary class="lr-applied-head">'
       + '<span class="lr-applied-mark" aria-hidden="true">&#9672;</span>'
-      + '<strong class="lr-applied-label">USED YOUR FEEDBACK</strong>'
+      + '<strong class="lr-applied-label">BRIEFED WITH YOUR FEEDBACK</strong>'
       + '<span class="lr-applied-preview">&ldquo;' + esc(clip(firstText, 88)) + '&rdquo;</span>'
       + (extra > 0 ? '<span class="lr-applied-more">+' + extra + ' more</span>' : '')
       + '<span class="lr-applied-caret" aria-hidden="true">&rsaquo;</span>'
@@ -210,7 +210,7 @@
   }
 
   /* Subscribe read-only to U.bus 'memory.recall' so any run that surfaces real Commander feedback
-     renders its `◈ USED YOUR FEEDBACK` receipt inside the active origin stream. */
+     renders its `◈ BRIEFED WITH YOUR FEEDBACK` receipt inside the active origin stream. */
   function wireRecall(deps) {
     deps = deps || {};
     if (typeof U === 'undefined' || !U.bus || typeof U.bus.on !== 'function') return false;
