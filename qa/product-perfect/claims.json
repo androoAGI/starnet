@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d254ca55658083d23b63870bb39020a5099f9844",
+    "sourceCommit": "e91d7db006123acbb188b5ad2f4490fffc6ad996",
     "pathSetSha256": "424fd0f62831bbb15bd53a31daaa7d3279e00f27668b0483d6785953e4648238",
     "files": [
       {
@@ -428,13 +428,13 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 19062,
-        "sha256": "370433e088e53e8140926bc3c88b79f36b0c82eb02da664329d1a1aa06da9059"
+        "bytes": 19521,
+        "sha256": "e19b5fe3f9b1cb32f24936f69926a795a991fd6a882cdd91ff0faf3447ba97b7"
       },
       {
         "path": "frontend/app/easy-usage.js",
-        "bytes": 8970,
-        "sha256": "39e8e47f4256d158cda2a4fdb1a7ddd6478d936807be043222c40c749274a6e4"
+        "bytes": 10102,
+        "sha256": "41893cb4e7c5c7d648c97ec60caa7783b7d5697797fcd7f55ac6f5943da30d9f"
       },
       {
         "path": "frontend/app/easy-work.js",
@@ -463,8 +463,8 @@
       },
       {
         "path": "frontend/app/floorgear.js",
-        "bytes": 14481,
-        "sha256": "590b69f00fe146a57d105311d62599b49ce1b481c9d64dfad0806d4d14589ea0"
+        "bytes": 15015,
+        "sha256": "2cf62ddab012d65c89deb650c901f2b29f33c3821b182b2c1ddf8c33251c874b"
       },
       {
         "path": "frontend/app/floorstats.js",
@@ -1233,8 +1233,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1050543,
-        "sha256": "4385b5bc95a4cf74ff6ee076685767499fb3d4304ed85dd66b75989f1dd63e04"
+        "bytes": 1052050,
+        "sha256": "b55f0e2c799ef43f7bee159d05bedf4d2e3ef32cacb6a0812a21a1d9c6901a52"
       },
       {
         "path": "frontend/app/steadyview.js",
