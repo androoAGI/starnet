@@ -32,6 +32,23 @@
 }
 #comms-hud:is(:hover, :focus-visible) { color: var(--ph-bright); background: var(--gd-hover, var(--ph-faint)); border-color: var(--ph); }
 #comms-hud:focus-visible { outline: 1px solid var(--ph); outline-offset: 1px; }
+/* ---- VECTOR: the key is a chrome knob like CREW's find and fold knobs (Andrew 12-06: it still wore the 10-02 glass square
+   after the HUD took the station's look; he picked this picture of the three drawn). Its picture is drawn 1:1 on the pixel grid
+   of CREW's lens and fold. The key keeps its HUD text as its accessible name (font-size 0). It lives here, not in
+   vector.css, which is over its line ratchet ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel > h3 #comms-hud:not([hidden]) {
+  --hud-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M0 1h14v2h-14zM0 11h14v2h-14zM0 3h2v8h-2zM12 3h2v8h-2zM6 6h5v4h-5z'/%3E%3C/svg%3E");
+  position: relative; display: inline-block; flex: 0 0 auto; width: 28px; height: 28px; padding: 0; margin-left: 8px;
+  border: 0; border-radius: 50%; font-size: 0; background: var(--vx-knob); color: var(--vx-ink); text-shadow: none;
+  box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel > h3 #comms-hud:not([hidden])::before {
+  content: ''; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; background: currentColor;
+  -webkit-mask: var(--hud-ico) 0 0 / 14px 14px no-repeat; mask: var(--hud-ico) 0 0 / 14px 14px no-repeat;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel > h3 #comms-hud:not([hidden]):is(:hover, :focus-visible) {
+  background: var(--vx-knob-hot); color: var(--vx-ink-hot); border-color: transparent; box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
 
 /* ==== THE FRAME ==== */
 
