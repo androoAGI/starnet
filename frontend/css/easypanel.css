@@ -104,3 +104,6 @@ html body #terms .term .prov-stat i { font-size: 14px; line-height: 1.15; }
 html body #terms .term :is(.lp-step-i, .lp-step-sep) { font-size: 14px; }
 html body #terms .term .lp-preview { font-size: 14px; }
 html body #terms .term .lp-preview pre { font-family: inherit; font-size: 14px; line-height: 1.35; }
+/* the small tags in CONNECT > ABILITIES and SKILLS (official / community, a skill's kind, TURNED OFF) and the HTTP / OAUTH /
+   STDIO picker were 12px: 14px, the size of every other label here (Andrew 12-07: "Yes, raise them") */
+html body #terms .term :is(.cc-badge, .sk-badge, .sk-ready, .mc-seg-btn) { font-size: 14px; }
