@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "0234a0364349bacf8ba9cb56d7f8061c3f659c86",
+    "sourceCommit": "d254ca55658083d23b63870bb39020a5099f9844",
     "pathSetSha256": "424fd0f62831bbb15bd53a31daaa7d3279e00f27668b0483d6785953e4648238",
     "files": [
       {
@@ -1713,8 +1713,8 @@
       },
       {
         "path": "frontend/css/hudmode.css",
-        "bytes": 34538,
-        "sha256": "e025c7f48d409d7680461a65cc23a9f4cbdf5c45ea832bfa6267b3ac87e86df6"
+        "bytes": 36177,
+        "sha256": "627b7cac5fb7963d880d135f9862a9b018334201ce0d60455fc3fc79271654af"
       },
       {
         "path": "frontend/css/interface.css",
