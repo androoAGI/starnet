@@ -84,7 +84,7 @@ A.ok(/' finished'\) \+ sessionNote\(ws\)/.test(chat) && /kind: 'result', go: \{ 
 // conversation keeps the entry (test/background-asks-ui.test.js executes it)
 A.ok(/settleRunNeeds\(ws\.id\);   \/\/ the run is over/.test(chat) && /function settleRunNeeds\(wsId\)[\s\S]{0,400}keepNeeds\(wsId,/.test(chat), 'a run that ends clears what it was waiting on');
 A.ok(/StationUI\.seenSession\(id\)/.test(app.slice(app.indexOf('function switchWorkstream'), app.indexOf('function switchWorkstream') + 300)), 'switching to a session reads its entries');
-A.ok(/budget cap hit[^\n]*kind: 'alert'[^\n]*go: \{ term: 'settings', section: 'budget' \}/.test(world), 'budget alerts open SPENDING LIMITS');
+A.ok(/budget cap hit[^\n]*kind: 'alert'[^\n]*go: \{ term: 'settings', section: 'budget' \}/.test(world), 'budget alerts open USAGE');
 A.ok(/settleNotifs\(toastKey\)/.test(world), 'a channel that reconnects settles its outage entry');
 A.ok(!/hudNote\('◈ recalled[^\n]*kind:/.test(world) && !/hudNote\('✎ memory saved'[^\n]*kind:/.test(world), 'memory telemetry stays a toast (never history)');
 

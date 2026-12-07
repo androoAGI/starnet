@@ -95,7 +95,7 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
   assert.equal(makeBudget({ caps: { agent: 5 }, ledger: open, clock, strictScope: chosen }).check('r', 'nova', 0, NOW).code, 'spend_history_unavailable', 'another agent receipt cannot waive chosen-cap uncertainty');
   const agentRefusal = makeBudget({ caps: { agent: 5 }, ledger: open, clock, strictScope: chosen }).check('r', 'scout', 0, NOW);
   assert.deepEqual([agentRefusal.unknown, agentRefusal.code, agentRefusal.cause, agentRefusal.scope, agentRefusal.countAsUsd], [true, 'spend_history_unavailable', 'unsettled', 'agent', 2]);
-  assert.equal(agentRefusal.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER AGENT to 0', 'the refusal names its one-click exit');
+  assert.equal(agentRefusal.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER AGENT to 0', 'the refusal names its one-click exit');
   const noAgent = ledgerWith([], [{ runId: 'legacy', agentId: '', ts: NOW - 60000 }]);
   assert.equal(makeBudget({ caps: { agent: 5 }, ledger: noAgent, clock, strictScope: chosen }).check('r', 'nova', 0, NOW).scope, 'agent', 'a run of no named agent may be in any agent\'s pool');
   const globalB = makeBudget({ caps: { day: 25, global: 100 }, ledger: ledgerWith([prior], [{ runId: 'old-open', agentId: 'scout', ts: NOW - 3 * DAY }]), clock, strictScope: chosen });
@@ -111,7 +111,7 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
   const soft = makeBudget({ caps: { day: 25 }, ledger: ledgerWith([prior], [{ runId: 'now-open', agentId: 'scout', ts: NOW - 60000 }]), clock, strictScope: () => false });
   const softPause = soft.check('r', 'nova', 0, NOW);
   assert.deepEqual([softPause.paused, softPause.unknown, softPause.code, softPause.cause, softPause.scope, softPause.countAsUsd], [true, true, 'spend_history_unavailable', 'unsettled', 'day', 2]);
-  assert.equal(softPause.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0');
+  assert.equal(softPause.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0');
   assert.equal(soft.check('r', 'nova', 0, NOW, null, null, { attended: true }), null, 'a watched run under the floor-counted cap proceeds');
   assert.equal(soft.status(NOW).day.usd, null, 'a pool that contains an item with no bound reads as unknown, never a guessed figure');
   assert.deepEqual(soft.status(NOW).unknown, { items: 1, unbounded: 1, countedUsd: 0 });
@@ -131,7 +131,7 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
       const watched = B.check('w', 'agent', 0, NOW, null, null, { attended: true });
       assert.deepEqual([watched.scope, watched.cap, watched.unknownUsd, !!watched.unknown], ['day', 2.5, 2, false], 'watched: $0.95 recorded + the torn line at its $2 COUNT AS passes the $2.50 cap');
       assert.ok(Math.abs(watched.usd - 2.95) < 1e-9, 'the floor-counted figure: ' + watched.usd);
-      assert.match(watched.exit, /^press COUNT AS \$2\.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0$/, 'its way on is settling (RESUME is closed)');
+      assert.match(watched.exit, /^press COUNT AS \$2\.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0$/, 'its way on is settling (RESUME is closed)');
     }
     assert.equal(B.resume('day'), null, 'headroom is not settlement');
   }
@@ -146,7 +146,7 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
   const rb = makeBudget({ caps: { day: 5 }, ledger: R, clock });
   const r = rb.check('r', 'a', 0, NOW);
   assert.deepEqual([r.unknown, r.cause, r.scope], [true, 'read', 'day']);
-  assert.equal(r.exit, 'restart StarNet; if it stays, fix the spend files in your workspaces folder, or set PER DAY to 0 in SETTINGS › SPENDING LIMITS');
+  assert.equal(r.exit, 'restart StarNet; if it stays, fix the spend files in your workspaces folder, or set PER DAY to 0 in SETTINGS › USAGE');
   assert.deepEqual([rb.resume('day'), rb.status(NOW).day.usd, 'unknown' in rb.status(NOW)], [null, null, false], 'nothing to count: no resume, no figure, no unknown block');
 }
 
@@ -189,7 +189,7 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
   const pausedLoop = await loopUnder(makeBudget({ caps: { day: 25 }, ledger: ledgerWith([prior], [tornLine]), clock, strictScope: () => false }))('r-soft');
   assert.deepEqual([pausedLoop.calls, pausedLoop.res.reason, pausedLoop.res.failureCode], [0, 'error', 'spend_history_unavailable'], 'the shipped soft rail pauses unattended work with unknown history');
   assert.equal(pausedLoop.error.message, 'A line in the spend record is damaged, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. ' +
-    'Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0.');
+    'Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.');
   const proceeds = await loopUnder(makeBudget({ caps: { day: 25 }, ledger: ledgerWith([prior], [tornLine]), clock, strictScope: () => false }), true)('r-soft-watched');
   assert.deepEqual([proceeds.calls, proceeds.res.reason, proceeds.error], [1, 'done', undefined], 'a watched run proceeds under the floor-counted shipped rail');
 
@@ -207,15 +207,15 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
   const refused = await loopUnder(makeBudget({ caps: { global: 100 }, ledger: ledgerWith([prior], [{ runId: 'open', agentId: 'scout', ts: NOW - 60000 }]), clock, strictScope: chosen }))('r-refused');
   assert.deepEqual([refused.calls, refused.res.reason, refused.res.failureCode], [0, 'error', 'spend_history_unavailable'], 'an item with no bound under a chosen limit that contains it: no paid call');
   assert.equal(refused.error.message, 'An earlier call has no settled charge, so the spending limits you set can’t be checked. ' +
-    'Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set GLOBAL to 0.', 'the refusal names every one-click exit');
+    'Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set GLOBAL to 0.', 'the refusal names every one-click exit');
   const headline = friendlyError(refused.error.message);
   assert.equal(headline.kind, 'spend_unknown');
-  assert.match(headline.userMessage, /Press COUNT AS \$2\.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set GLOBAL to 0\.$/, 'the chat headline keeps the exit word for word: ' + headline.userMessage);
+  assert.match(headline.userMessage, /Press COUNT AS \$2\.00 or enter its charge in SETTINGS › USAGE, or set GLOBAL to 0\.$/, 'the chat headline keeps the exit word for word: ' + headline.userMessage);
 
   const unread = await loopUnder(makeBudget({ caps: { day: 5 }, ledger: makeLedger({ clock, io: { readAll() { throw Object.assign(new Error('bad'), { code: 'EIO' }); }, append() {} } }), clock }))('r-unread');
-  assert.match(unread.error.message, /^Spend history could not be read, so the spending limits you set can’t be checked\. Restart StarNet; if it stays, fix the spend files in your workspaces folder, or set PER DAY to 0 in SETTINGS › SPENDING LIMITS\.$/);
+  assert.match(unread.error.message, /^Spend history could not be read, so the spending limits you set can’t be checked\. Restart StarNet; if it stays, fix the spend files in your workspaces folder, or set PER DAY to 0 in SETTINGS › USAGE\.$/);
   assert.match(friendlyError(unread.error.message).userMessage, /set PER DAY to 0/, 'the headline keeps that exit too');
   const thrown = await loopUnder({ check() { throw new Error('ledger gone'); } })('r-thrown');
-  assert.match(thrown.error.message, /^The spending check failed, so the spending limits you set can’t be checked\. Restart StarNet; SETTINGS › SPENDING LIMITS shows what the spend record holds\.$/, 'a check that throws names its own exit: ' + thrown.error.message);
+  assert.match(thrown.error.message, /^The spending check failed, so the spending limits you set can’t be checked\. Restart StarNet; SETTINGS › USAGE shows what the spend record holds\.$/, 'a check that throws names its own exit: ' + thrown.error.message);
   console.log('unknown spend state: chosen caps stay strict, the soft rail pauses unwatched work and floor-counts watched work, estimates remain recovery information, explicit settlement clears uncertainty, write/read/check exits named PASS');
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -51,7 +51,7 @@ const {SidecarFixture}=require('./helpers/sidecar-fixture');
     f.child.kill('SIGKILL');await f.stop();await interrupted;server.closeAllConnections();
     await f.start();assert.equal((await status()).body.spentToday,null,'a real hard crash cannot erase uncertain provider usage');
     await run();assert.equal(calls,2,'restart cannot dispatch again against unknown configured pools');
-    // ---- the Commander's way out: SETTINGS › SPENDING LIMITS lists the interrupted run and books what the provider charged ----
+    // ---- the Commander's way out: SETTINGS › USAGE lists the interrupted run and books what the provider charged ----
     const settle=b=>f.json('POST','/api/budget/settle',b);
     let st=(await status()).body;
     assert.equal(st.unsettled.length,1,'the interrupted run is listed for the Commander');

@@ -783,7 +783,7 @@
         const stop = !isCodex && spendStop ? await spendStop({ signal: ctx && ctx.signal, holdTimeout: ctx && ctx.holdTimeout }) : '';
         if (stop) {
           const why = typeof stop === 'string' ? stop : stop.why;
-          const todo = typeof stop === 'string' ? 'The Commander can change the limit in SETTINGS › SPENDING LIMITS.' : stop.todo;
+          const todo = typeof stop === 'string' ? 'The Commander can change the limit in SETTINGS › USAGE.' : stop.todo;
           throw new Error('image_generate did not start: ' + why + '. No image was generated and nothing was charged.' + (todo ? ' ' + todo : ''));
         }
         const thisCall = callScope.getStore();

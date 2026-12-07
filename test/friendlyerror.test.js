@@ -377,15 +377,15 @@ for (const raw of [
     'BROWSER: an out-of-money account is billing, not a busy provider');
   // StarNet's OWN spend-ledger errors name 'the spending limits you set'; they are not a provider out of credit
   // (sidecar/loop.js stopForSpend, one line per cause: an interrupted run, a failed save, an unreadable record)
-  for (const own of ['An earlier run was interrupted before its spend was recorded, so the spending limits you set can’t be checked. Settle it in SETTINGS › SPENDING LIMITS.',
+  for (const own of ['An earlier run was interrupted before its spend was recorded, so the spending limits you set can’t be checked. Settle it in SETTINGS › USAGE.',
     'Spend history could not be saved to disk, so the spending limits you set can’t be checked. Restart StarNet to recover it.',
-    'Spend history could not be read, so the spending limits you set can’t be checked. See SETTINGS › SPENDING LIMITS.']) {
+    'Spend history could not be read, so the spending limits you set can’t be checked. See SETTINGS › USAGE.']) {
     A.ok(kindOf(own).kind !== 'billing', 'BROWSER: a local spend-ledger error is not told to top up the provider: ' + own.slice(0, 40));
-    // its own kind on BOTH paths: a truthful headline, the SPENDING LIMITS door, and no doomed RETRY chip
+    // its own kind on BOTH paths: a truthful headline, the USAGE door, and no doomed RETRY chip
     for (const v of [kindOf(own), friendlyError(new Error(own))]) {
       A.eq(v.kind, 'spend_unknown', 'a local spend-ledger refusal is spend_unknown: ' + own.slice(0, 40));
       A.eq(v.retryable, false, 'spend_unknown offers no retry (a retry hits the same refusal)');
-      A.eq(v.action, 'budget', 'spend_unknown routes to SPENDING LIMITS');
+      A.eq(v.action, 'budget', 'spend_unknown routes to USAGE');
       A.ok(/spending limits can't be checked/i.test(v.userMessage) && !/something went wrong|try again|top up|out of credit/i.test(v.userMessage),
         'the headline says the limits cannot be checked, never the generic line or a top-up (got: ' + v.userMessage + ')');
     }
@@ -509,41 +509,41 @@ for (const raw of [
 // ---- spend_unknown: StarNet's own spend ledger refused the run (failureCode spend_history_unavailable) ----
 // A customer saw "Something went wrong on that turn — try again." + a RETRY that hit the same refusal every time.
 {
-  const interrupted = friendlyError('An earlier run was interrupted before its spend was recorded, so the spending limits you set can’t be checked. Settle it in SETTINGS › SPENDING LIMITS.');
+  const interrupted = friendlyError('An earlier run was interrupted before its spend was recorded, so the spending limits you set can’t be checked. Settle it in SETTINGS › USAGE.');
   A.eq(interrupted.kind, 'spend_unknown', 'the interrupted-run refusal is spend_unknown');
-  A.ok(/earlier call has an unsettled charge/.test(interrupted.userMessage) && /Settle that run in SETTINGS › SPENDING LIMITS/.test(interrupted.userMessage),
+  A.ok(/earlier call has an unsettled charge/.test(interrupted.userMessage) && /Settle that run in SETTINGS › USAGE/.test(interrupted.userMessage),
     'the unsettled call names the SETTLE fix (got: ' + interrupted.userMessage + ')');
   const unsaved = friendlyError('Spend history could not be saved to disk, so the spending limits you set can’t be checked. Restart StarNet to recover it.');
   A.ok(/Restart StarNet/.test(unsaved.userMessage) && !/Settle/.test(unsaved.userMessage), 'a failed save says restart, never settle (got: ' + unsaved.userMessage + ')');
   // d688ea20: the loop's damaged-line cause (sidecar/loop.js) is spend_unknown, names the damaged line and keeps the SETTLE door
-  const damagedLine = friendlyError('A line of the spend record is damaged, so what it recorded is unknown and the spending limits you set can’t be checked. Settle it in SETTINGS › SPENDING LIMITS.');
+  const damagedLine = friendlyError('A line of the spend record is damaged, so what it recorded is unknown and the spending limits you set can’t be checked. Settle it in SETTINGS › USAGE.');
   A.eq(damagedLine.kind, 'spend_unknown', 'the damaged-line refusal is spend_unknown');
-  A.ok(/line of StarNet's spend record is damaged/.test(damagedLine.userMessage) && /Settle it in SETTINGS › SPENDING LIMITS/.test(damagedLine.userMessage) && !/earlier run/.test(damagedLine.userMessage),
+  A.ok(/line of StarNet's spend record is damaged/.test(damagedLine.userMessage) && /Settle it in SETTINGS › USAGE/.test(damagedLine.userMessage) && !/earlier run/.test(damagedLine.userMessage),
     'the damaged cause is never called an interrupted run (got: ' + damagedLine.userMessage + ')');
-  const unread = friendlyError('Spend history could not be read, so the spending limits you set can’t be checked. See SETTINGS › SPENDING LIMITS.');
+  const unread = friendlyError('Spend history could not be read, so the spending limits you set can’t be checked. See SETTINGS › USAGE.');
   A.eq(unread.userMessage, KINDS.spend_unknown.msg, 'an unreadable record gets the cause-neutral headline');
   // spend-governor S3: the loop's refusal ends with the way out budget.js names (unknownExit). A one-click one is kept word
   // for word, so the headline never offers less than the refusal: COUNT AS or the charge, or setting that limit to 0
-  const counted = friendlyError('An earlier run was interrupted before its spend was recorded and had no per-run limit to count it at, so the spending limits you set can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0.');
-  A.eq([counted.kind, counted.action, counted.retryable], ['spend_unknown', 'budget', false], 'still spend_unknown, with the SPENDING LIMITS door');
-  A.eq(counted.userMessage, "Your spending limits can't be checked — an earlier call has an unsettled charge, so this run was stopped. Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0.",
+  const counted = friendlyError('An earlier run was interrupted before its spend was recorded and had no per-run limit to count it at, so the spending limits you set can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.');
+  A.eq([counted.kind, counted.action, counted.retryable], ['spend_unknown', 'budget', false], 'still spend_unknown, with the USAGE door');
+  A.eq(counted.userMessage, "Your spending limits can't be checked — an earlier call has an unsettled charge, so this run was stopped. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.",
     'the headline keeps the one-click exit (got: ' + counted.userMessage + ')');
-  const unreadExit = friendlyError('Spend history could not be read, so the spending limits you set can’t be checked. Restart StarNet; if it stays, fix the spend files in your workspaces folder, or set GLOBAL to 0 in SETTINGS › SPENDING LIMITS.');
-  A.ok(/^Your spending limits can't be checked — StarNet couldn't read its spend history, so this run was stopped\. Restart StarNet; .*set GLOBAL to 0 in SETTINGS › SPENDING LIMITS\.$/.test(unreadExit.userMessage), 'an unreadable record names its exits (got: ' + unreadExit.userMessage + ')');
+  const unreadExit = friendlyError('Spend history could not be read, so the spending limits you set can’t be checked. Restart StarNet; if it stays, fix the spend files in your workspaces folder, or set GLOBAL to 0 in SETTINGS › USAGE.');
+  A.ok(/^Your spending limits can't be checked — StarNet couldn't read its spend history, so this run was stopped\. Restart StarNet; .*set GLOBAL to 0 in SETTINGS › USAGE\.$/.test(unreadExit.userMessage), 'an unreadable record names its exits (got: ' + unreadExit.userMessage + ')');
   const unsavedExit = friendlyError('Spend history could not be saved to disk, so the spending limits you set can’t be checked. Restart StarNet: it replays the spend it could not save.');
   A.ok(/Restart StarNet/.test(unsavedExit.userMessage) && !/COUNT AS|Settle/.test(unsavedExit.userMessage), 'a failed save still says restart (got: ' + unsavedExit.userMessage + ')');
   A.ok(/spend history is unknown/.test(KINDS.spend_unknown.msg), 'the fallback headline says spend history is unknown');
-  A.eq(friendlyError(new Error('sidecar HTTP 409 — spend history is unavailable, so a pool cannot be resumed — see SETTINGS › SPENDING LIMITS')).kind, 'spend_unknown',
+  A.eq(friendlyError(new Error('sidecar HTTP 409 — spend history is unavailable, so a pool cannot be resumed — see SETTINGS › USAGE')).kind, 'spend_unknown',
     'the resume refusal reads the same way');
   A.eq(friendlyError('spend_history_unavailable').kind, 'spend_unknown', 'the bare failure code reads the same way');
-  // the door opens SETTINGS straight on SPENDING LIMITS (the same openTerm(key, section) the other doors use)
+  // the door opens SETTINGS straight on USAGE (the same openTerm(key, section) the other doors use)
   const btn = actionButton(interrupted);
-  A.ok(btn && /SPENDING LIMITS/.test(btn.label), 'the door names SPENDING LIMITS (got: ' + (btn && btn.label) + ')');
+  A.ok(btn && /USAGE/.test(btn.label), 'the door names USAGE (got: ' + (btn && btn.label) + ')');
   const opened = [];
   const prevUI = global.StationUI;
   global.StationUI = { openTerm(key, section) { opened.push([key, section]); } };
   try { btn.run(); } finally { if (prevUI === undefined) delete global.StationUI; else global.StationUI = prevUI; }
-  A.eq(JSON.stringify(opened), JSON.stringify([['settings', 'budget']]), 'the door opens SETTINGS › SPENDING LIMITS (section budget)');
+  A.eq(JSON.stringify(opened), JSON.stringify([['settings', 'budget']]), 'the door opens SETTINGS › USAGE (section budget)');
   // not swallowed: provider billing and the generic unknown stay what they were
   A.eq(friendlyError(Object.assign(new Error('openai http 429 - insufficient_quota'), { status: 429 })).kind, 'billing', 'provider billing is untouched');
   A.eq(friendlyError('the spending limit on your OpenAI account was reached').kind !== 'spend_unknown', true, 'a provider spending-limit sentence is not StarNet\'s ledger');

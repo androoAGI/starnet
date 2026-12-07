@@ -5571,7 +5571,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (h && h.setDesktopConfigured) h.setDesktopConfigured('starnet', !!configured);
     if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
   }
-  /* ONE READ, NOT ONE PER REPAINT (live walk 10-14: opening SETTINGS › SPENDING LIMITS fired /api/credits 12 times in
+  /* ONE READ, NOT ONE PER REPAINT (live walk 10-14: opening SETTINGS › USAGE fired /api/credits 12 times in
      1.5 s, every one a 404 — each pane repaint re-ran both this card's read and the STORE's). A settled answer is
      reused for a minute; a 404 is the station's definitive "no cloud account linked" and holds for ten (only a LINK
      can change it, and LINK forgets it); an outage or timeout is never kept, so RETRY really retries. Callers sharing a

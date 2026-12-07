@@ -114,7 +114,7 @@ async function admit(credits, runId, chosenCap) {
   A.eq(typeof managedRefusalMessage, 'function', 'one pure helper owns the managed refusal wording (index.js refuseManaged)');
   if (typeof managedRefusalMessage === 'function') {
     const held = managedRefusalMessage({ exhausted: true, held: { runs: 1, usd: 79.24, counted: true }, balanceUsd: 0 });
-    A.ok(/held by 1 running StarNet run\b/.test(held.message) && /lower PER RUN in SETTINGS › SPENDING LIMITS/.test(held.message) && !/out of/i.test(held.message),
+    A.ok(/held by 1 running StarNet run\b/.test(held.message) && /lower PER RUN in SETTINGS › USAGE/.test(held.message) && !/out of/i.test(held.message),
       'a held balance says so and how to free it, never "out of credit": ' + held.message);
     const waitAt = held.message.indexOf('. Wait for it to finish, ');
     A.ok(waitAt > 0 && waitAt < held.message.indexOf('top up') && /, or top up under SETTINGS → AI & MODELS\.$/.test(held.message),
@@ -139,12 +139,12 @@ async function admit(credits, runId, chosenCap) {
     A.ok(/^Out of managed credit/.test(managedRefusalMessage({ exhausted: true, held: { runs: 1, usd: 2, counted: false } }).message), 'an advisory backend never claims a hold it cannot prove');
     A.ok(/refused this station's link/.test(managedRefusalMessage({ exhausted: false, linkRefused: true }).message), 'a refused link keeps its relink refusal');
     A.ok(/did not answer/.test(managedRefusalMessage({ exhausted: false }).message), 'an unanswered check keeps its try-again refusal');
-    // COMMS: a distinct kind with its own copy and door (SPENDING LIMITS, where PER RUN lives) — not the top-up
+    // COMMS: a distinct kind with its own copy and door (USAGE, where PER RUN lives) — not the top-up
     const v = Friendly.friendlyError(held.message);
     A.eq(v.kind, 'managed_credit_held', 'friendlyerror reads it as a held balance, not managed_credit');
     A.ok(/held/.test(v.userMessage) && !/out of StarNet credits/i.test(v.userMessage), 'the COMMS copy says the balance is held: ' + v.userMessage);
     A.ok(/Wait for them to finish/.test(v.userMessage) && v.userMessage.indexOf('Wait for them') < v.userMessage.indexOf('top up under SETTINGS → AI & MODELS'), 'and keeps the top-up door after the wait: ' + v.userMessage);
-    A.eq([v.action, v.retryable], ['budget', true], 'its door is SPENDING LIMITS (lower PER RUN) and a retry helps once the run finishes');
+    A.eq([v.action, v.retryable], ['budget', true], 'its door is USAGE (lower PER RUN) and a retry helps once the run finishes');
     A.eq(Friendly.friendlyError(empty.message).kind, 'managed_credit', 'an empty wallet still reads as out of credit');
   }
   // the host uses the helper and asks credits.held() (a pure helper nobody calls fixes nothing)

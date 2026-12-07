@@ -49,14 +49,14 @@
     const c = caps && caps[scope];
     return (typeof c === 'number' && isFinite(c) && c > 0) ? c : null;   // null/0/Infinity/absent = ungoverned
   }
-  // the pools a strict refusal can name, by the label SETTINGS › SPENDING LIMITS gives each
+  // the pools a strict refusal can name, by the label SETTINGS › USAGE gives each
   const LIMIT_NAMES = { agent: 'PER AGENT', day: 'PER DAY', global: 'GLOBAL' };
-  const LIMITS_PAGE = 'SETTINGS › SPENDING LIMITS';
+  const LIMITS_PAGE = 'SETTINGS › USAGE';
   /* The way out of a refusal over unknown spend, for its cause (spend-governor S3): no refusal is permanent. An interrupted
      run that had no per-run limit is counted in one click (COUNT AS) or by its charge; a failed save is replayed by a restart;
      an unreadable record is fixed on disk. Any of them also clears when that limit is set to 0. The loop and the governor
      both say this (loop.js stopForSpend, billing-class.js refusalWords). */
-  /* The figure the refusal tells the Commander to press: what SPENDING LIMITS' one-click COUNT AS books for the first open item —
+  /* The figure the refusal tells the Commander to press: what USAGE's one-click COUNT AS books for the first open item —
      its MEASURED FLOOR when the host measured one above $0 (ledger.js: the priced calls an interrupted run finished), else its
      countAs. Words only: what every limit counts an item at (floorOf, boundUsd below) never reads the measured floor. */
   function offeredUsd(u) {

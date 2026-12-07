@@ -58,7 +58,7 @@
        interrupted  a run that stopped before it booked: the per-run limit it started with ('limit'; its last call can run
                     past it). With none it has NO bound, and only such an item can still refuse a limit that covers it.
        evaluation   a skill evaluation run whose call came back unpriced or cut off: the same rule (its receipt names its limit).
-     countAs is the one-click figure SPENDING LIMITS offers for EVERY item (COUNT AS): its bound, or the assumption for an item
+     countAs is the one-click figure USAGE offers for EVERY item (COUNT AS): its bound, or the assumption for an item
      with none. Counted in memory only: nothing is written until the Commander settles it, and a counted item is never $0. */
   const UNKNOWN_CHARGE_USD = 2;
   const EVALUATION_RUN_PREFIX = 'skill-eval-';   // skill-evaluation-runner.js names every evaluation run in this namespace
@@ -221,7 +221,7 @@
     }
 
     /* The ONE way an interrupted run's unknown spend becomes known: the Commander states what the provider charged, or
-       books one of the figures SPENDING LIMITS offers in one click (COUNT AS: its limit, the charge its line records, or the
+       books one of the figures USAGE offers in one click (COUNT AS: its limit, the charge its line records, or the
        assumption), and the row says which (attestedAs). Never automatic. A receipt found unsettled at boot or explicitly marked
        after an unpriced dispatch qualifies; live pending runs still book themselves. The row keeps dispatch time and is
        journaled-then-appended like any strict record; the receipt is removed once the row is durable. */

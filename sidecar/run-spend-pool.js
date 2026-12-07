@@ -1,6 +1,6 @@
 /* sidecar/run-spend-pool.js — ONE PER RUN CAP FOR A RUN AND EVERY WORKER IT STARTS (bug d3a76db3).
 
-   SETTINGS › SPENDING LIMITS promises PER RUN is a "Hard ceiling for a single agent run". A run that delegates
+   SETTINGS › USAGE promises PER RUN is a "Hard ceiling for a single agent run". A run that delegates
    (team.spawn / team.dispatch / team.resume, foreground or background) used to start each worker with its OWN
    full PER RUN ceiling, and nothing charged worker spend against the run that started it: a $0.05 cap ran $0.24.
    The run host now gives every run a pool; a worker run JOINS the pool of the run that started it (handed over by

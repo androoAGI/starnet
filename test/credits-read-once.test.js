@@ -1,5 +1,5 @@
 /* node test/credits-read-once.test.js — SETTINGS reads the credits account ONCE, not once per repaint
-   (frontend/app/stationui.js; live walk 10-14: opening SETTINGS › SPENDING LIMITS fired /api/credits 12 times in
+   (frontend/app/stationui.js; live walk 10-14: opening SETTINGS › USAGE fired /api/credits 12 times in
    1.5 s, every one a 404 — each pane repaint re-ran both the provider-card read and the STORE read).
    A settled answer is reused for a while; a 404 is the station's definitive "no cloud account linked" and is kept
    longer; an outage is never kept (RETRY must really retry); and anything that can change the answer (LINK, UNLINK,

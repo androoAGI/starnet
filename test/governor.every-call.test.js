@@ -257,7 +257,7 @@ async function throwArm(fake, shim) {
     await t.roster('openrouter');
     const draft = await t.lineDraft();
     A.eq(draft.status, 409, 'a throwing check: the one-shot is refused (it used to read as "not blocked" and spend): ' + draft.text.slice(0, 240));
-    A.ok(/spending check failed/.test(draft.body && draft.body.error) && /restart StarNet/.test(draft.body.error) && /SPENDING LIMITS/.test(draft.body.error), 'and its refusal names the exit: ' + (draft.body && draft.body.error));
+    A.ok(/spending check failed/.test(draft.body && draft.body.error) && /restart StarNet/.test(draft.body.error) && /SETTINGS › USAGE/.test(draft.body.error), 'and its refusal names the exit: ' + (draft.body && draft.body.error));
     const at = fixture.output().length;
     const ran = await t.run('gov-or', 'openrouter');
     A.eq(ran.end.reason, 'done', 'fixture: the run itself checks with its run id, so it runs');

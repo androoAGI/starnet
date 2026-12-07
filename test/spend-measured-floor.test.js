@@ -9,7 +9,7 @@
         line gets none; a settlement 'measured' books attestedAs 'measured' and history is whole again
      3. budget.js: what a limit counts an item at is unchanged by a floor (strict refusal, soft-rail unknownUsd, status);
         only the refusal's words name the measured figure the one-click COUNT AS books
-     4. SETTINGS › SPENDING LIMITS (stationui.js paintUnsettled in a vm): "AT LEAST $X MEASURED", the exclusion of unpriced
+     4. SETTINGS › USAGE (stationui.js paintUnsettled in a vm): "AT LEAST $X MEASURED", the exclusion of unpriced
         calls named with their model, COUNT AS offers the floor and posts mode 'measured' (never a page figure); a row with
         no floor reads exactly as before */
 const assert = require('node:assert/strict');
@@ -107,7 +107,7 @@ const jsonEq = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b),
     assert.equal(sm.day.usd, null, 'the known day total stays null');
   }
 
-  // ---- 4. SPENDING LIMITS rows ----
+  // ---- 4. USAGE rows ----
   {
     const text = fs.readFileSync(path.join(__dirname, '..', 'frontend/app/stationui.js'), 'utf8');
     const code = text.slice(text.indexOf('  const BG_KEYS ='), text.indexOf('  // MODELS panel'));
@@ -164,5 +164,5 @@ const jsonEq = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b),
     r0.children[3].click(); await tick();
     jsonEq(before.posts.pop(), ['/api/budget/settle', { runId: 'crashed-capped', mode: 'bound' }]);
   }
-  console.log('spend-measured-floor: receipts priced, floor beside the bound, limits unchanged, SPENDING LIMITS rows PASS');
+  console.log('spend-measured-floor: receipts priced, floor beside the bound, limits unchanged, USAGE rows PASS');
 })().catch(e => { console.log('FAIL: ' + ((e && e.stack) || e)); process.exit(1); });

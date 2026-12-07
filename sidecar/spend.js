@@ -153,7 +153,7 @@
       todo: 'Room comes back in ' + roomInWords(day.roomInMs) + '. Until then no run on this station can start an image on any route except a ChatGPT plan (flat-rate, so not counted), whatever the model, because a price is known only after an image comes back.' });
     const dayUnreadable = {
       why: 'StarNet could not read its spend log, so it cannot tell how many images of unknown cost were made in the last 24 hours',
-      todo: 'Nothing about the limit was reached. SETTINGS › SPENDING LIMITS shows what is wrong with the log; resolve that and try again.' };
+      todo: 'Nothing about the limit was reached. SETTINGS › USAGE shows what is wrong with the log; resolve that and try again.' };
     async function mediaSpend(call) {
       const signal = call && call.signal;
       let expired = false, timer = null, resume = null, expiry = null;

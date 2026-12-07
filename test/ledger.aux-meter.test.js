@@ -149,7 +149,7 @@ const usage = (i, o, cached) => ({ type: 'usage', usage: { prompt_tokens: i, com
       A.ok(/aux: '/.test(c.line), 'a housekeeping ledger row is tagged aux: ' + c.line.trim().slice(0, 90));
     }
     A.ok(/runs: known \? ledger\.runCount\(\) : null/.test(src) && /runs: ledger\.runCount\(\) \} : null/.test(src) && /runs: ledger\.runCount\(\),/.test(src),
-      'SPENDING LIMITS and the budget snapshot count runs, not aux rows');
+      'USAGE and the budget snapshot count runs, not aux rows');
     A.ok(!/runs: (known \? )?ledger\.count\(\)/.test(src), 'no run counter reads raw row count');
   }
 

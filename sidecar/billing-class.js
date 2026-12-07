@@ -229,7 +229,7 @@
     oneshot: Object.freeze({ background: false }),                // NOT RIGHT? / SET IT UP FOR ME: a press
     'skill-evaluation': Object.freeze({ background: false })      // EVALUATE: before each case run and each of its calls
   });
-  const LIMITS = 'SETTINGS › SPENDING LIMITS';
+  const LIMITS = 'SETTINGS › USAGE';
   function refusalWords(r) {
     const n = v => (Number(v) || 0).toLocaleString('en-US'), usd = v => '$' + (Number(v) || 0).toFixed(2);
     if (r.gate === 'tokens') return { why: 'the 24-hour background token ceiling is reached on this route (' + n(r.used) + ' of ' + n(r.ceiling) + ' tokens)',

@@ -358,7 +358,7 @@ const governorPart = ledgerPart.then(async () => {
       const x = thrown.governor.admit(kind, { providerId: id, agentId: 'a' });
       if (dollars) {
         A.eq([x.gate, x.unknown, x.code, x.cause, x.error], ['check', true, 'spend_history_unavailable', 'check', 'ledger down'], where + ': a throwing budget refuses');
-        A.ok(/spending check failed \(ledger down\)/.test(x.why) && /restart StarNet/.test(x.exit) && /SPENDING LIMITS/.test(x.exit), where + ': with its exit: ' + x.exit);
+        A.ok(/spending check failed \(ledger down\)/.test(x.why) && /restart StarNet/.test(x.exit) && /SETTINGS › USAGE/.test(x.exit), where + ': with its exit: ' + x.exit);
         A.eq(thrown.seen.errors, [[kind, 'ledger down']], where + ': the error is noted under its kind');
       } else A.eq(x, null, where + ': never asks the budget, so its throw cannot reach it');
     }

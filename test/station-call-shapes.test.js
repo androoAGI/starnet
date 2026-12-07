@@ -175,7 +175,7 @@ const refused = r => /^REFUSED: /.test(r.content);
     const ctx = { streamId: 'ws1', runId: 'r1' };
     for (const k of ['place', 'target', 'id', 'window', 'page', 'section']) {
       const r = await t.run({ [k]: 'settings-spending' }, ctx);
-      A.ok(/^OPEN on the Commander's screen: SETTINGS › SPENDING LIMITS/.test(r.content), 'station.show {' + k + '} opens the place');
+      A.ok(/^OPEN on the Commander's screen: SETTINGS › USAGE/.test(r.content), 'station.show {' + k + '} opens the place');
       A.ok(/opening it is not doing it/.test(r.content), 'and says opening is not doing a change');
     }
     A.eq(s.pages.map(p => p.args.place), Array(6).fill('settings-spending'), 'the page is asked for the catalog id every time');

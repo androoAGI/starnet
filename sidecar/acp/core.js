@@ -260,11 +260,11 @@
     // the run stopped BEFORE its cap — never say it hit one it did not reach (bug d3a76db3 review)
     if (r === 'budget' && projected === true) return atBalance === true
       ? '\n\n(stopped: this run stopped before it would spend more than what is left on your StarNet balance — add credits in StarNet under SETTINGS → AI & MODELS.)'
-      : '\n\n(stopped: this run stopped before it would pass its per-run spend cap — raise it in StarNet under SETTINGS › SPENDING LIMITS.)';
+      : '\n\n(stopped: this run stopped before it would pass its per-run spend cap — raise it in StarNet under SETTINGS › USAGE.)';
     // a StarNet run whose ceiling admission clamped to the balance (agent.run.end budgetCapIsBalance): raising a cap
     // does nothing — the wallet ran out
     if (r === 'budget' && atBalance === true) return '\n\n(stopped: this run used what was left on your StarNet balance — add credits in StarNet under SETTINGS → AI & MODELS.)';
-    if (r === 'budget') return '\n\n(stopped: this run hit a spend cap — raise or clear it in StarNet under SETTINGS › SPENDING LIMITS.)';
+    if (r === 'budget') return '\n\n(stopped: this run hit a spend cap — raise or clear it in StarNet under SETTINGS › USAGE.)';
     if (r === 'max_iters') return '\n\n(stopped: reached the step limit for one turn — send "continue" to keep going.)';
     // the outcome's code says WHOSE failure it was: a provider's rate limit is not "a failure inside StarNet" (typed-outcomes)
     if (so && so.outcome === 'failed' && RunOutcome && RunOutcome.isProviderCode(so.failureCode)) return '\n\n(stopped: the model provider failed this turn (' + so.failureCode + ') — the error above says why; send it again, or switch model in StarNet.)';

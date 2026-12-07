@@ -121,7 +121,7 @@ const unknownRows = file => ledgerRows(file).filter(r => r.aux === 'image-unknow
     await runImages(fx, 'cap-run-three', 1);
     A.eq(stub.images, before, 'no image request with a damaged spend log');
     const unreadable = stub.toolResults.filter(r => /did not start/.test(r.text));
-    A.ok(unreadable.length === 1 && /could not read its spend log/.test(unreadable[0].text) && /SPENDING LIMITS/.test(unreadable[0].text), 'refused, and says why: ' + (unreadable[0] && unreadable[0].text.slice(0, 300)));
+    A.ok(unreadable.length === 1 && /could not read its spend log/.test(unreadable[0].text) && /SETTINGS › USAGE/.test(unreadable[0].text), 'refused, and says why: ' + (unreadable[0] && unreadable[0].text.slice(0, 300)));
   } finally {
     await fx.dispose();
     await new Promise(resolve => stub.server.close(resolve));

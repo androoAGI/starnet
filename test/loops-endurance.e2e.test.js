@@ -154,7 +154,7 @@ async function until(fixture, predicate, label, timeoutMs) {
 
     // GHSA-2hpj #8 (c673033cb): the crash left the interrupted pass's charge unsettled, and the shipped daily limit pauses
     // unattended work (a loop included) until spend history is whole. The Commander books its real charge first, at the
-    // desk (SETTINGS › SPENDING LIMITS); this fixture's model is free, so the charge is $0.
+    // desk (SETTINGS › USAGE); this fixture's model is free, so the charge is $0.
     const spend = await fixture.json('GET', '/api/budget/status');
     const unsettled = ((spend.body && spend.body.unsettled) || []).map(u => u.runId);
     A.eq(unsettled.join(','), journal.body.recoveries[0].runId, 'the interrupted pass is the one unsettled charge after the restart');

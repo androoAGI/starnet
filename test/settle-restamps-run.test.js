@@ -1,7 +1,7 @@
 /* test/settle-restamps-run.test.js — settling an interrupted run makes its spend KNOWN everywhere, durably.
-   SETTINGS › SPENDING LIMITS › SETTLE (POST /api/budget/settle) booked the Commander's figure in the spend ledger
+   SETTINGS › USAGE › SETTLE (POST /api/budget/settle) booked the Commander's figure in the spend ledger
    only. The run's history row (runstore, reason 'interrupted') kept spendUnknown:true / usd 0, so INSIGHTS still
-   counted it as spend-unknown and left its dollars out while SPENDING LIMITS' LIFETIME included them, and the run
+   counted it as spend-unknown and left its dollars out while USAGE's LIFETIME included them, and the run
    row still read "spend unknown" (spend-truth lane B12, 2026-10-08; customers Kevin, Malcolm, Jamal, Dame).
    Store level, real file IO: settle → restart → still settled; a later recovery-status change never re-opens it;
    the ledger names the attested figure so the host can heal a row the settle could not restamp. */

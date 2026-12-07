@@ -1,7 +1,7 @@
 'use strict';
 /* node test/run-cap-bounds-spawn.e2e.test.js — bug d3a76db3: the PER RUN dollar cap does not bound team.spawn workers.
 
-   SETTINGS › SPENDING LIMITS says PER RUN is a "Hard ceiling for a single agent run". With PER RUN at $0.05, one
+   SETTINGS › USAGE says PER RUN is a "Hard ceiling for a single agent run". With PER RUN at $0.05, one
    Commander request whose lead answered its first turn with team.spawn of 4 clones spent $0.24: the lead $0.08 and
    four workers $0.04 each. Every spawned worker started with its OWN full PER RUN ceiling, and nothing charged
    worker spend against the lead's run, so the lead also took a second paid turn past its cap and ended "done".

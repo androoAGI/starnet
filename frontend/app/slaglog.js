@@ -75,7 +75,7 @@
           fix: 'Tighten the ask, or give its bay the tool it kept reaching for — a cabinet for files, a console for compute.' };
       case 'budget':
         // A TOKEN CEILING IS NO $ CAP (2026-11-25, driving the 0.15.5 candidate by hand: three workers stopped at the SIGN-IN
-        // TOKEN CEILING and each toast said "Raise PER RUN in SETTINGS › SPENDING LIMITS"). ctx.ceiling names which token
+        // TOKEN CEILING and each toast said "Raise PER RUN in SETTINGS › USAGE"). ctx.ceiling names which token
         // ceiling the run end carried (agent.run.end subscriptionModel -> 'signin', unpricedModel -> 'unpriced'): its lever is
         // that ceiling's own Runtime limits row, the one COMMS names for the same stop (chat.js budgetStopLine). No $ limit
         // and no cache lesson applies to either.
@@ -94,7 +94,7 @@
         if (ctx.projected === true)
           return { reason, title: 'stopped before the budget cap',
             cause: 'The run stopped before its next call: calls already running under the same PER RUN cap (its run and the workers that run started) had taken what was left.',
-            fix: ctx.atBalance === true ? 'Add credits under SETTINGS → AI & MODELS to keep going, or split the work into smaller work-items.' : 'Raise PER RUN in SETTINGS › SPENDING LIMITS, or split the work into smaller work-items.' };
+            fix: ctx.atBalance === true ? 'Add credits under SETTINGS → AI & MODELS to keep going, or split the work into smaller work-items.' : 'Raise PER RUN in SETTINGS › USAGE, or split the work into smaller work-items.' };
         // a StarNet run whose ceiling was the WALLET (agent.run.end budgetCapIsBalance — admission clamped it to the
         // reported balance): raising a budget buys nothing there, and COMMS already says "add credits" for the same stop
         if (ctx.atBalance === true)

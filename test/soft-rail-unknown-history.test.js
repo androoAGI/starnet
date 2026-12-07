@@ -39,7 +39,7 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
   const B = makeBudget({ caps: { day: 25 }, ledger: L, clock, strictScope: SOFT });
   A.eq(B.check('r-routine', 'agent', 0, NOW), null, 'PER DAY only, one receipt 5 days old: unwatched work is NOT paused');
   A.eq(begun, ['r-routine'], 'and it books its own dispatch receipt like any run');
-  A.eq(L.unknownItems().map(i => i.runId), ['old-open'], 'the old item is still open: SPENDING LIMITS still lists it to settle');
+  A.eq(L.unknownItems().map(i => i.runId), ['old-open'], 'the old item is still open: USAGE still lists it to settle');
   // the day limit still counts what the day spent: over it, the same unwatched work stops as an ordinary cap stop
   const { L: L2 } = ledgerWith([prior(24.9)], [old]);
   const B2 = makeBudget({ caps: { day: 25 }, ledger: L2, clock, strictScope: SOFT });
@@ -74,7 +74,7 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
       'unwatched (' + JSON.stringify(opts) + '): paused over the open item, its COUNT AS figure named');
   }
   const v = B.check('r-unwatched', 'agent', 0, NOW);
-  A.eq(v.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0', 'the pause names its one-click exits');
+  A.eq(v.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0', 'the pause names its one-click exits');
   A.eq(begun.length, 0, 'a paused run books no dispatch receipt');
   A.eq(B.resume('day'), null, 'RESUME cannot lift a pause over unknown history');
   // settling it makes history whole: the same unwatched work proceeds under the ordinary soft rail again
@@ -100,7 +100,7 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
   const over = B.check('w2', 'agent', 0.5, NOW, null, null, WATCHED);
   A.eq(over && [over.scope, over.cap, !!over.unknown, !!over.paused], ['day', 12, false, false], 'watched: its own live $0.50 tips the floor-counted day over the cap: an ordinary stop, not a pause');
   A.ok(over && Math.abs(over.usd - 12.2) < 1e-9 && Math.abs(over.unknownUsd - 7.7) < 1e-9, 'the stop counts $7.70 of unknown spend in its $12.20: ' + JSON.stringify(over));
-  A.eq(over.exit, 'press COUNT AS $3.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0', 'its way on is settlement (RESUME stays closed, a raised limit would be a chosen, strict one)');
+  A.eq(over.exit, 'press COUNT AS $3.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0', 'its way on is settlement (RESUME stays closed, a raised limit would be a chosen, strict one)');
   A.eq(B.resume('day'), null, 'RESUME stays closed while history is unknown');
   const words = BillingClass.makeGovernor({ budget: B, classOfProvider: () => 'metered' }).admit('run', { providerId: 'p', agentId: 'agent', runId: 'w2', spentUsd: 0.5, attended: true });
   A.eq(words && [words.gate, words.exit], ['dollars', over.exit], 'the governor passes the stop\'s own exit through, not "RESUME it"');
@@ -191,14 +191,14 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
   const paused = await loopUnder(soft())('routine-run');
   A.eq([paused.calls, paused.res.reason, paused.res.failureCode], [0, 'error', 'spend_history_unavailable'], 'an unwatched run pauses before any paid call');
   const SENTENCE = 'An earlier call has no settled charge, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. ' +
-    'Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0.';
+    'Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.';
   A.eq(paused.error && paused.error.message, SENTENCE, 'the loop says what paused and why, then the way to settle');
   const head = friendlyError(paused.error.message);
   A.eq(head.kind, 'spend_unknown', 'the chat reads it as the local spend state, never a provider\'s billing');
   A.eq(head.userMessage, "StarNet paused this unattended run: its spend history is incomplete, so the daily spending limit can't count what was spent. " +
-    'Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0.', 'the headline keeps the one-click exit word for word');
+    'Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.', 'the headline keeps the one-click exit word for word');
   A.ok(!/limits you set/i.test(head.userMessage), 'and never blames a limit the user did not set');
-  const strictHead = friendlyError('An earlier call has no settled charge, so the spending limits you set can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set GLOBAL to 0.');
+  const strictHead = friendlyError('An earlier call has no settled charge, so the spending limits you set can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set GLOBAL to 0.');
   A.ok(/^Your spending limits can't be checked/.test(strictHead.userMessage), 'a chosen limit\'s refusal keeps its own headline');
   const restartHead = friendlyError('Spend history could not be saved to disk, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. Restart StarNet: it replays the spend it could not save.');
   A.ok(/paused this unattended run/.test(restartHead.userMessage) && /Restart StarNet to recover it\.$/.test(restartHead.userMessage), 'a failed save keeps its own exit: ' + restartHead.userMessage);

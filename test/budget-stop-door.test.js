@@ -2,7 +2,7 @@
    COMMS (frontend/app/chat.js budgetStopLine + offerBudgetDoor), the messaging channels (sidecar/channels/hub.js
    endNote), ACP editors (sidecar/acp/core.js endNote) and /usage (sidecar/slash-actions.js) all used to send the
    user to "MISSION CONTROL → BUDGET" / "SETTINGS → BUDGET". MISSION CONTROL is only a room/prop label and SETTINGS
-   has no BUDGET section: the caps live in SETTINGS › SPENDING LIMITS (stationui.js section id 'budget'). Spend-truth
+   has no BUDGET section: the caps live in SETTINGS › USAGE (stationui.js section id 'budget'). Spend-truth
    lane B4, 2026-10-08. Behavioral where the code is reachable headlessly; the chat.js functions are evaluated from
    their own source (fnBody) with fake collaborators. */
 'use strict';
@@ -13,9 +13,9 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const DOOR = 'SETTINGS › SPENDING LIMITS';
+const DOOR = 'SETTINGS › USAGE';
 
-// the door exists: the SPENDING LIMITS section is the 'budget' pane every budget door opens
+// the door exists: the USAGE section is the 'budget' pane every budget door opens
 const station = read('frontend/app/stationui.js');
 A.ok(/\{ id: 'budget', label: 'USAGE'/.test(station) && /<h4 class="ms-h">Spending limits /.test(station), 'SETTINGS has the USAGE section (id budget) and SPENDING LIMITS is the card inside it (12-07)');
 
@@ -33,7 +33,7 @@ for (const [scope, cap, want] of [
 ]) {
   const line = budgetStopLine(scope, cap);
   A.ok(want.test(line), scope + ' stop names its cap: ' + line);
-  A.ok(line.endsWith(DOOR), scope + ' stop names SETTINGS › SPENDING LIMITS: ' + line);
+  A.ok(line.endsWith(DOOR), scope + ' stop names SETTINGS › USAGE: ' + line);
   A.ok(!/MISSION CONTROL|→ BUDGET/.test(line), scope + ' stop never names MISSION CONTROL → BUDGET');
 }
 // the stop's door chip is labelled with the section it opens
@@ -45,9 +45,9 @@ for (const [scope, cap, want] of [
     (items, cb) => { row = items; picked = cb; }, () => opened.push('retry'),
     { openTerm: (k, s) => opened.push(k + '/' + s) }, undefined);
   offer();
-  A.eq(row.map(i => i.label), ['$ OPEN SPENDING LIMITS', '↻ Try again'], 'the chip names SPENDING LIMITS, the section it opens');
+  A.eq(row.map(i => i.label), ['$ OPEN USAGE', '↻ Try again'], 'the chip names USAGE, the section it opens');
   picked(row[0]);
-  A.eq(opened, ['settings/budget'], 'and opens SETTINGS on the SPENDING LIMITS (budget) section');
+  A.eq(opened, ['settings/budget'], 'and opens SETTINGS on the USAGE (budget) section');
 }
 
 // ---- a StarNet run whose ceiling was the BALANCE (admission clamped PER RUN to the wallet) ----
@@ -60,7 +60,7 @@ for (const [scope, cap, want] of [
   A.eq(budgetStopLine('run', 0.001, true), 'used what was left on your StarNet balance — add credits under SETTINGS → AI & MODELS to keep going', 'a sub-cent balance reads without a fake $0.00');
   A.ok(/^hit the \$5 per-run spend cap — raise it in /.test(budgetStopLine('run', 5, false)), 'a stop at a cap the user chose still names that cap');
   A.ok(/^hit the \$25 daily spend cap/.test(budgetStopLine('day', 25, true)), 'the flag only speaks for a per-RUN stop');
-  // the door is the top-up door friendlyerror's managed_credit already opens (one door source), not SPENDING LIMITS
+  // the door is the top-up door friendlyerror's managed_credit already opens (one door source), not USAGE
   const Friendly = require('../frontend/app/friendlyerror.js');
   const opened = [];
   const prevUI = globalThis.StationUI;
@@ -75,7 +75,7 @@ for (const [scope, cap, want] of [
     picked(row[0]);
     A.eq(opened, ['settings/providers'], 'which opens AI & MODELS, where the STORE + ADD CREDITS live');
     opened.length = 0; offer(false); picked(row[0]);
-    A.eq([row[0].label, opened[0]], ['$ OPEN SPENDING LIMITS', 'settings/budget'], 'a stop at a chosen cap keeps the SPENDING LIMITS door');
+    A.eq([row[0].label, opened[0]], ['$ OPEN USAGE', 'settings/budget'], 'a stop at a chosen cap keeps the USAGE door');
   } finally { globalThis.StationUI = prevUI; }
   // the flag rides from the stream to the stop line and the door
   const harness = read('frontend/app/harness.js');
@@ -87,7 +87,7 @@ for (const [scope, cap, want] of [
 // stopped BEFORE it because the calls still in flight already took what was left (agent.run.end budgetProjected).
 // Every surface says "stopped before it would pass", never "hit" a cap that was not reached. ----
 {
-  A.eq(budgetStopLine('run', 0.5, false, null, null, true), 'stopped before it would pass the $0.50 per-run spend cap — raise it in SETTINGS › SPENDING LIMITS', 'COMMS: a projected stop names the cap it stopped short of');
+  A.eq(budgetStopLine('run', 0.5, false, null, null, true), 'stopped before it would pass the $0.50 per-run spend cap — raise it in SETTINGS › USAGE', 'COMMS: a projected stop names the cap it stopped short of');
   A.ok(!/\bhit\b/.test(budgetStopLine('run', 0.5, false, null, null, true)), 'COMMS: a projected stop never says hit');
   A.eq(budgetStopLine('run', 3, true, null, null, true), 'stopped before it would spend more than the $3 left on your StarNet balance — add credits under SETTINGS → AI & MODELS to keep going', 'COMMS: a projected stop at the balance names the balance');
   A.ok(/^hit the \$0\.50 per-run spend cap/.test(budgetStopLine('run', 0.5, false, null, null, false)), 'COMMS: a real hit still says hit');
@@ -96,7 +96,7 @@ for (const [scope, cap, want] of [
   A.ok(/budgetProjected = payload\.budgetProjected === true;/.test(harness), 'Harness.chat latches the lead end\'s budgetProjected');
   A.ok(/budgetProjected === true \? \(budgetCapIsBalance === true \? 'stopped before it would spend the rest of your StarNet balance' : 'stopped before it would pass a spending limit'\)/.test(chat), 'a background session\'s notify says "stopped before", not "hit", for a projected stop');
   const { endNote } = require('../sidecar/channels/hub.js');
-  A.eq(endNote('budget', { budgetScope: 'run', budgetCapUsd: 0.5, budgetProjected: true }), '\n\n(stopped before it would pass the $0.50 per-run spend cap — raise it in the app under SETTINGS › SPENDING LIMITS.)', 'channels: a projected stop names the cap it stopped short of');
+  A.eq(endNote('budget', { budgetScope: 'run', budgetCapUsd: 0.5, budgetProjected: true }), '\n\n(stopped before it would pass the $0.50 per-run spend cap — raise it in the app under SETTINGS › USAGE.)', 'channels: a projected stop names the cap it stopped short of');
   A.ok(/stopped before it would spend more than the \$3 left on your StarNet balance/.test(endNote('budget', { budgetScope: 'run', budgetCapUsd: 3, budgetCapIsBalance: true, budgetProjected: true })), 'channels: a projected stop at the balance names the balance');
   const hubSrc = read('sidecar/channels/hub.js');
   A.ok(/state\.budgetProjected = p\.budgetProjected === true;/.test(hubSrc) && /budgetNote\(st\.budgetScope, st\.budgetCapUsd, !!st\.budgetCapIsBalance, st\.budgetProjected === true\)/.test(hubSrc), 'channels: the run end\'s budgetProjected is latched and reaches the note');
@@ -114,19 +114,19 @@ for (const [scope, cap, want] of [
   A.ok(/does not change this/.test(line) && !/raise it in SETTINGS/.test(line), 'and says raising the $ limit does not help: ' + line);
   const harness = read('frontend/app/harness.js');
   A.ok(/unpricedModel = payload\.unpricedModel/.test(harness), 'Harness.chat reads the additive unpricedModel field off agent.run.end');
-  A.ok(/offerUnpricedDoor\(\)/.test(chat), 'the unpriced stop offers a model door, not SPENDING LIMITS');
+  A.ok(/offerUnpricedDoor\(\)/.test(chat), 'the unpriced stop offers a model door, not USAGE');
   const { endNote } = require('../sidecar/channels/hub.js');
   const note = endNote('budget', { budgetScope: 'run', unpricedModel: 'x/mystery', unpricedCapTokens: 2000000 });
-  A.ok(/2,000,000-token safety ceiling/.test(note) && !/SPENDING LIMITS/.test(note), 'channels name the token ceiling too: ' + note);
+  A.ok(/2,000,000-token safety ceiling/.test(note) && !/SETTINGS › USAGE/.test(note), 'channels name the token ceiling too: ' + note);
   const { stopSentence } = require('../sidecar/stop-reason.js');
   // the SIGN-IN token ceiling (2026-10-12; every sign-in plan since spend-governor S1): a ChatGPT, Grok or Kimi plan or a
   // Claude subscription books $0 per call, so its run is bounded in tokens — and every stop names that knob by its name
   const sub = budgetStopLine('run', null, false, null, { model: 'claude-opus-5-5', capTokens: 2000000 });
-  A.ok(/2,000,000-token per-run ceiling StarNet puts on a sign-in plan \(claude-opus-5-5\)/.test(sub) && /raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits \(0 = no ceiling\)/.test(sub) && !/SPENDING LIMITS/.test(sub), 'COMMS names the sign-in ceiling and its real lever: ' + sub);
+  A.ok(/2,000,000-token per-run ceiling StarNet puts on a sign-in plan \(claude-opus-5-5\)/.test(sub) && /raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits \(0 = no ceiling\)/.test(sub) && !/SETTINGS › USAGE/.test(sub), 'COMMS names the sign-in ceiling and its real lever: ' + sub);
   A.ok(/subscriptionModel = payload\.subscriptionModel/.test(harness) && /else if \(endReason === 'budget' && !subscription\) offerBudgetDoor/.test(chat), 'the sign-in stop rides to COMMS and never offers the $ door');
   A.ok(/subscription \? stopLine : budgetProjected/.test(chat) && !/Claude subscription ceiling/.test(chat), 'a background session\'s notify reuses that one stop line, not a copy of its own');
   const subNote = endNote('budget', { budgetScope: 'run', subscriptionModel: 'gpt-5.5', subscriptionCapTokens: 2000000 });
-  A.ok(/2,000,000-token per-run ceiling StarNet puts on a sign-in plan \(gpt-5\.5\)/.test(subNote) && /SIGN-IN TOKEN CEILING/.test(subNote) && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(subNote) && !/SPENDING LIMITS/.test(subNote), 'channels name the sign-in ceiling and both its knobs: ' + subNote);
+  A.ok(/2,000,000-token per-run ceiling StarNet puts on a sign-in plan \(gpt-5\.5\)/.test(subNote) && /SIGN-IN TOKEN CEILING/.test(subNote) && /STARNET_MAX_SUBSCRIPTION_TOKENS/.test(subNote) && !/SETTINGS › USAGE/.test(subNote), 'channels name the sign-in ceiling and both its knobs: ' + subNote);
   A.ok(/STARNET_MAX_SUBSCRIPTION_TOKENS/.test(stopSentence('budget', { subscriptionModel: 'grok-4', subscriptionCapTokens: 2000000, unattended: true })) && /run it again/.test(stopSentence('budget', { subscriptionModel: 'grok-4', subscriptionCapTokens: 2000000, unattended: true })), 'a routine\'s sentence names the variable and never says continue');
   A.ok(/STARNET_MAX_UNPRICED_TOKENS/.test(stopSentence('budget', { unpricedModel: 'x/mystery', unpricedCapTokens: 2000000 })), 'and the server-side sentence names the real knob');
   // the sidecar owns the fact: admission's clamp sets it, the lead's own per-run stop at that ceiling carries it
@@ -163,18 +163,18 @@ for (const [scope, cap, want] of [
   // a PROJECTED stop (a forwarded worker end lands here too) hit no cap: its post-mortem never says it did
   const proj = SlagLog.diagnose('budget', { projected: true, cacheFrac: 0.05 });
   A.eq(proj.reason, 'budget', 'a projected stop is still a budget post-mortem');
-  A.ok(proj.title === 'stopped before the budget cap' && !/\bhit\b|reached its/i.test(SlagLog.line(proj)) && /SETTINGS › SPENDING LIMITS/.test(proj.fix), 'a projected stop toast says it stopped BEFORE the cap: ' + SlagLog.line(proj));
+  A.ok(proj.title === 'stopped before the budget cap' && !/\bhit\b|reached its/i.test(SlagLog.line(proj)) && /SETTINGS › USAGE/.test(proj.fix), 'a projected stop toast says it stopped BEFORE the cap: ' + SlagLog.line(proj));
   A.ok(/add credits under SETTINGS → AI & MODELS/i.test(SlagLog.diagnose('budget', { projected: true, atBalance: true }).fix), 'a projected stop at the balance names the top-up door');
 }
 
 // ---- a TOKEN ceiling stop names its own ceiling on the two surfaces that still sent it to a $ lever (2026-11-25) ----
 // Found driving the 0.15.5 candidate by hand: a team run on a ChatGPT sign-in stopped its workers at the SIGN-IN TOKEN
-// CEILING and each worker's toast said "Raise PER RUN in SETTINGS › SPENDING LIMITS". COMMS, the channels and the routine
+// CEILING and each worker's toast said "Raise PER RUN in SETTINGS › USAGE". COMMS, the channels and the routine
 // lines already named the ceiling (budgetStopLine, StopReason.stopSentence); the SLAG toast and the ACP note did not.
 {
   const SlagLog = require('../frontend/app/slaglog.js');
   const acp = require('../sidecar/acp/core.js')._internals;
-  const DOLLAR = /SPENDING LIMITS|PER RUN|spend cap|raise the budget|cold cache|add credits/i;
+  const DOLLAR = /SETTINGS › USAGE|PER RUN|spend cap|raise the budget|cold cache|add credits/i;
   for (const projected of [true, false]) {
     const d = SlagLog.diagnose('budget', { ceiling: 'signin', projected, cacheFrac: 0.05 });
     const line = SlagLog.line(d);
@@ -193,7 +193,7 @@ for (const [scope, cap, want] of [
     A.ok(/UNPRICED MODEL TOKEN CEILING/.test(note) && !/hit a spend cap/.test(note), 'ACP: an unpriced-model ceiling stop names that ceiling: ' + note);
   }
   // a $ stop keeps its own wording on both (its end names no token ceiling)
-  A.ok(/SETTINGS › SPENDING LIMITS/.test(acp.endNote('budget', false, true, null, { reason: 'budget', budgetScope: 'run', budgetProjected: true })), 'ACP: a projected $ stop still names SPENDING LIMITS');
+  A.ok(/SETTINGS › USAGE/.test(acp.endNote('budget', false, true, null, { reason: 'budget', budgetScope: 'run', budgetProjected: true })), 'ACP: a projected $ stop still names USAGE');
   A.ok(/hit a spend cap/.test(acp.endNote('budget', false, false, null, { reason: 'budget', budgetScope: 'run' })), 'ACP: a $ cap stop keeps its note');
   A.ok(/^stopped before the budget cap/.test(SlagLog.line(SlagLog.diagnose('budget', { projected: true, ceiling: '' }))), 'the SLAG toast of a projected $ stop is unchanged');
   A.ok(/endNote\(reason, stopAtBalance, stopProjected, settled, proven\)/.test(read('sidecar/acp/core.js')), 'ACP hands the proven run end to its note');
@@ -205,16 +205,16 @@ for (const [scope, cap, want] of [
   const bal = endNote('budget', { budgetScope: 'run', budgetCapUsd: 10, budgetCapIsBalance: true });
   A.eq(bal, '\n\n(used the $10 left on your StarNet balance — add credits in the app under SETTINGS → AI & MODELS.)', 'a channel balance stop names the balance and the top-up door');
   const run = endNote('budget', { budgetScope: 'run', budgetCapUsd: 5 });
-  A.ok(/hit the \$5 per-run spend cap — raise it in the app under SETTINGS › SPENDING LIMITS\.\)$/.test(run), 'a channel per-run stop says raise it, under SPENDING LIMITS: ' + run);
+  A.ok(/hit the \$5 per-run spend cap — raise it in the app under SETTINGS › USAGE\.\)$/.test(run), 'a channel per-run stop says raise it, under USAGE: ' + run);
   const day = endNote('budget', { budgetScope: 'day', budgetCapUsd: 25 });
-  A.ok(/hit the \$25 daily spend cap — raise or remove it in the app under SETTINGS › SPENDING LIMITS\.\)$/.test(day), 'a channel day stop names SPENDING LIMITS: ' + day);
+  A.ok(/hit the \$25 daily spend cap — raise or remove it in the app under SETTINGS › USAGE\.\)$/.test(day), 'a channel day stop names USAGE: ' + day);
   A.ok(!/MISSION CONTROL/.test(run + day + endNote('budget', {})), 'no channel stop names MISSION CONTROL');
 }
 // ---- ACP editors ----
 {
   const { endNote } = require('../sidecar/acp/core.js')._internals;
   const note = endNote('budget');
-  A.ok(/SETTINGS › SPENDING LIMITS/.test(note) && !/MISSION CONTROL/.test(note), 'an ACP budget stop names SPENDING LIMITS: ' + note);
+  A.ok(/SETTINGS › USAGE/.test(note) && !/MISSION CONTROL/.test(note), 'an ACP budget stop names USAGE: ' + note);
   const bal = endNote('budget', true);
   A.ok(/StarNet balance/.test(bal) && /SETTINGS → AI & MODELS/.test(bal) && !/raise/.test(bal), 'an ACP balance stop names the balance and the top-up door: ' + bal);
 }
@@ -236,7 +236,7 @@ async function acpLeadOnly() {
   const lead = await turn([['agent.run.start', { runId: 'lead' }], ['agent.run.end', { runId: 'lead', reason: 'budget', budgetScope: 'run', budgetCapUsd: 3, budgetCapIsBalance: true }]]);
   A.ok(/StarNet balance/.test(lead), 'the lead\'s balance stop reaches the editor: ' + JSON.stringify(lead.slice(-160)));
   const worker = await turn([['agent.run.start', { runId: 'lead' }], ['agent.run.start', { runId: 'w1' }], ['agent.run.end', { runId: 'w1', reason: 'budget', budgetScope: 'run', budgetCapIsBalance: true }], ['agent.run.end', { runId: 'lead', reason: 'budget', budgetScope: 'run', budgetCapUsd: 3 }]]);
-  A.ok(/SPENDING LIMITS/.test(worker) && !/StarNet balance/.test(worker), 'a worker\'s balance stop never speaks for the lead: ' + JSON.stringify(worker.slice(-160)));
+  A.ok(/SETTINGS › USAGE/.test(worker) && !/StarNet balance/.test(worker), 'a worker\'s balance stop never speaks for the lead: ' + JSON.stringify(worker.slice(-160)));
   // a PROJECTED lead stop (agent.run.end budgetProjected) reaches the editor as "stopped before", never "hit"
   const projected = await turn([['agent.run.start', { runId: 'lead' }], ['agent.run.end', { runId: 'lead', reason: 'budget', budgetScope: 'run', budgetCapUsd: 3, budgetProjected: true }]]);
   A.ok(/stopped before it would pass its per-run spend cap/.test(projected) && !/hit a spend cap/.test(projected), 'the lead\'s projected stop reaches the editor as "stopped before": ' + JSON.stringify(projected.slice(-160)));
@@ -250,6 +250,6 @@ async function acpLeadOnly() {
   const SNAP = { ok: true, today: 0, lifetime: 0, runs: 0, tokens: 0, agentUsd: 0, caps: {} };
   const r = await makeSlashActions({ budget: { snapshot: async () => SNAP } }).run('usage', '', {});
   const line = (r.lines || []).find(l => /No spend caps are set/.test(l)) || '';
-  A.ok(/SETTINGS › SPENDING LIMITS/.test(line) && !/→ BUDGET/.test(line), '/usage points an uncapped station at SPENDING LIMITS: ' + line);
+  A.ok(/SETTINGS › USAGE/.test(line) && !/→ BUDGET/.test(line), '/usage points an uncapped station at USAGE: ' + line);
   A.report('budget-stop-door');
 })().catch(e => { console.error(e); process.exit(1); });

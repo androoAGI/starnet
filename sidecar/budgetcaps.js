@@ -37,7 +37,7 @@
      $10, so one prompt can take at most a fifth of it; a simple question costs cents and a real multi-step task
      on a mid-tier model rarely passes a dollar; it is well under the $25/day rail so the day rail stays the
      backstop, not the first thing a user hits. It is a DEFAULT, not a wall: any per-run cap the user saves in
-     SETTINGS › SPENDING LIMITS (higher or lower) replaces it, the stop says which cap it hit and opens SPENDING LIMITS, and
+     SETTINGS › USAGE (higher or lower) replaces it, the stop says which cap it hit and opens USAGE, and
      SKYNET_BUDGET_MANAGED_PER_RUN retunes it (0 = the old wallet-is-the-ceiling behaviour). BYOK and
      subscription runs never see it — they are not spending StarNet credit. */
   const DEFAULT_MANAGED_PER_RUN_USD = 2;
@@ -101,7 +101,7 @@
       const n = Math.floor(held.runs);
       return { transient: true, code: 'managed_credit_held', message: 'Managed credits are held — your StarNet balance is held by ' + n + ' running StarNet run' + (n === 1 ? '' : 's') +
         ' (each reserves up to its PER RUN limit while it works and refunds what it does not spend). Wait for ' + (n === 1 ? 'it' : 'them') +
-        ' to finish, lower PER RUN in SETTINGS › SPENDING LIMITS so runs can share the balance, or top up under SETTINGS → AI & MODELS.' };
+        ' to finish, lower PER RUN in SETTINGS › USAGE so runs can share the balance, or top up under SETTINGS → AI & MODELS.' };
     }
     if (o.exhausted) return { transient: false, code: 'managed_credit', message: 'Out of managed credit — add credits in the STORE to keep running (or connect your own provider key).' };
     if (o.linkRefused) return { transient: false, code: 'managed_credit_link', message: 'Managed credits are unavailable — your StarNet account refused this station\'s link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET MANAGED (or use your own provider key).' };

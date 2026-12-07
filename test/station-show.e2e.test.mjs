@@ -124,7 +124,7 @@ try {
   check('the model received every result', R.length === mock.script.length, R.length + ' of ' + mock.script.length + (R.length === mock.script.length ? '' : ' :: model saw ' + JSON.stringify(mock.seen.slice(-8)) + ' :: COMMS ' + JSON.stringify(await evalJS(cdp, `(() => ({ busy: !!(Chat.isBusy && Chat.isBusy()), input: (document.getElementById('chat-input') || {}).value, lines: [...document.querySelectorAll('#chat .msg, #chat-log > *')].slice(-4).map(x => x.innerText.slice(0, 120)) }))()`))));
   check('tool_search reveals station_show', /station[._]show/.test(R[0] || ''), (R[0] || '').slice(0, 300));
   check('shown: MY WORK › DELIVERABLES', /^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(R[1] || ''), (R[1] || '').slice(0, 200));
-  check('shown: SETTINGS › SPENDING LIMITS', /^OPEN on the Commander's screen: SETTINGS › SPENDING LIMITS/.test(R[2] || ''), (R[2] || '').slice(0, 200));
+  check('shown: SETTINGS › USAGE', /^OPEN on the Commander's screen: SETTINGS › USAGE/.test(R[2] || ''), (R[2] || '').slice(0, 200));
   check('shown: the hero\'s CONFIG (by name, any case)', new RegExp('^OPEN on the Commander\'s screen: CREW › AGENTS › CONFIG for ' + hero).test(R[3] || ''), (R[3] || '').slice(0, 200));
   check('an agent that does not exist is refused with the real crew', /^REFUSED: no agent called "Nobody-Here" \(crew: /.test(R[4] || ''), (R[4] || '').slice(0, 200));
   check('shown: the Recruitment Bay', /^OPEN on the Commander's screen: CREW › RECRUIT/.test(R[5] || ''), (R[5] || '').slice(0, 200));
@@ -137,7 +137,7 @@ try {
   const isDlv = w => /^MY WORK/.test(w.title) && w.active.some(t => /^DELIVERABLES/.test(t));
   const dlv = screen.find(isDlv), set = win(/^SETTINGS/), dos = win(/DOSSIER/), bay = screen.slice().sort((a, b) => b.z - a.z)[0];
   check('screen: DELIVERABLES is open', !!dlv && !dlv.hidden, JSON.stringify(screen.map(w => w.title)));
-  check('screen: SETTINGS is open on SPENDING LIMITS', !!set && set.active.some(t => /SPENDING LIMITS/.test(t)), JSON.stringify(set));
+  check('screen: SETTINGS is open on USAGE', !!set && set.active.some(t => /USAGE/.test(t)), JSON.stringify(set));
   check('screen: the dossier is open on CONFIG', !!dos && dos.active.some(t => /^CONFIG/.test(t)), JSON.stringify(dos));
   check('screen: the last place shown (the Recruitment Bay) is on top', !!bay && /RECRUITMENT BAY/.test(bay.title), JSON.stringify(bay));
 

@@ -56,7 +56,7 @@ console.log('spend admission: receipt failure, repeated checks, independent sett
   const open=makeLedger({clock,io:{readAll:()=>[{runId:'old',agentId:'a',usd:1,ts:99000}],unsettled:()=>[{runId:'x',agentId:'a',ts:50}],append(){}}});
   const blk=makeBudget({clock,ledger:open,caps:{day:5}}).check('r','a',0);
   assert.equal(blk.unknown,true,'a chosen cap stays fail-closed over a run with no bound');assert.equal(blk.cause,'unsettled');
-  assert.equal(blk.exit,'press COUNT AS $2.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0','...naming its one-click exit');
+  assert.equal(blk.exit,'press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0','...naming its one-click exit');
   // GHSA-2hpj #8: the soft shipped rail pauses unwatched work over it, and lets a watched run proceed against the floor
   assert.equal(makeBudget({clock,ledger:open,caps:{day:5},strictScope:()=>false}).check('s','a',0).paused,true,'the soft shipped rail pauses unattended work');
   assert.equal(makeBudget({clock,ledger:open,caps:{day:5},strictScope:()=>false}).check('s','a',0,undefined,null,null,{attended:true}),null,'the soft shipped rail still proceeds for a watched run');
@@ -180,6 +180,6 @@ console.log('spend receipt provenance: managed, BYOK and absent survive serializ
   assert.equal(open.calls, 0, 'no paid call over a run nobody can count');
   assert.equal(open.res.failureCode, 'spend_history_unavailable');
   assert.ok(open.err && /^An earlier call has no settled charge/.test(open.err.payload.message) &&
-    /Press COUNT AS \$2\.00 or enter its charge in SETTINGS › SPENDING LIMITS, or set PER DAY to 0\.$/.test(open.err.payload.message), 'the refusal names its one-click exit: ' + (open.err && open.err.payload.message));
+    /Press COUNT AS \$2\.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0\.$/.test(open.err.payload.message), 'the refusal names its one-click exit: ' + (open.err && open.err.payload.message));
   console.log('spend authority: the loop refuses unknown charges and names the one-click exit before any paid call PASS');
 })().catch(e => { console.error(e); process.exitCode = 1; });

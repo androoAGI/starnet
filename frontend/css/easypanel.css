@@ -56,7 +56,7 @@ html body #terms .term .ez-card > button.ez-head:focus-visible { outline: 2px so
 
 @media (prefers-reduced-motion: reduce) { .ez-chev, .ez-card { transition: none !important; } }
 
-/* ── SETTINGS › SPENDING LIMITS: two spend tiles, then one row per limit (its name, one short line, a dollar box) ── */
+/* ── SETTINGS › USAGE: two spend tiles, then one row per limit (its name, one short line, a dollar box) ── */
 html body .settings-console #budget-spend.bg-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
 .bg-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 12px 9px; border: 1px solid rgba(var(--ph-rgb), .3); border-radius: 10px; background: rgba(0, 0, 0, .3); }
 .bg-stat-k { font-size: 13px; letter-spacing: 1.4px; color: var(--ph-dim); }

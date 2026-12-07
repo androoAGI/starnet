@@ -388,7 +388,7 @@ function makeSlashActions(deps) {
     if (Number(caps.perRun) > 0) capBits.push('per run ' + usd(caps.perRun));
     if (Number(caps.perDay) > 0) capBits.push('per day ' + usd(caps.perDay));
     if (Number(caps.global) > 0) capBits.push('total ' + usd(caps.global));
-    lines.push(capBits.length ? ('Caps: ' + capBits.join(' · ') + '.') : 'No spend caps are set — SETTINGS › SPENDING LIMITS.');
+    lines.push(capBits.length ? ('Caps: ' + capBits.join(' · ') + '.') : 'No spend caps are set — SETTINGS › USAGE.');
     // runs counted above whose dollars nobody can prove: an unpriced model's (no published rate) and a subscription's
     const unpriced = Number(s.unpricedRuns) || 0, unmetered = Number(s.unmeteredRuns) || 0;
     const plural = n => n + ' run' + (n === 1 ? '' : 's');

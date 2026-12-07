@@ -50,7 +50,7 @@ function stopSentence(reason, extra) {
       // budgetProjected: it stopped BEFORE a call that would pass the ceiling (loop.js nextSubscriptionTokens), never "used" it
       return (x.budgetProjected === true ? 'it stopped before its next call would pass the ' : 'it used the ') + cap + ' per-run ceiling StarNet puts on a sign-in plan (' + x.subscriptionModel + ') — ' + (x.unattended ? 'run it again' : 'say "continue" to keep going') + ', or raise SIGN-IN TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling) or with STARNET_MAX_SUBSCRIPTION_TOKENS';
     }
-    return 'it hit a spending limit (SETTINGS › SPENDING LIMITS)';
+    return 'it hit a spending limit (SETTINGS › USAGE)';
   }
   if (r === 'cancelled') return 'it was cancelled before it finished';
   if (r === 'refusal') return 'the model declined the request';

@@ -404,7 +404,7 @@ const answer = usage => async () => new Response(JSON.stringify({ choices: [{ me
         const g = station(broken, 50);
         A.eq(g.state(), { unreadable: true }, 'a log that cannot be read is not zero');
         const said = await runOn(broken, g, 'r')();
-        A.ok(/could not read its spend log/.test(said.why) && /SPENDING LIMITS/.test(said.todo), 'it refuses, and says so: ' + said.why);
+        A.ok(/could not read its spend log/.test(said.why) && /SETTINGS › USAGE/.test(said.todo), 'it refuses, and says so: ' + said.why);
         A.eq(g.state().running, undefined, 'and starts nothing');
         const damaged = makeLog([], { io: { readAll: () => [], append() {}, unsettled: () => [{ runId: 'line', kind: 'damaged' }] } });
         A.eq(station(damaged, 50).state(), { unreadable: true }, 'a damaged line might have been one of these');

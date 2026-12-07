@@ -70,7 +70,7 @@
 
   // kind -> beginner-facing copy + whether a plain retry helps + where to send them instead.
   // action: 'settings' (fix the model key) · 'refit' (place the missing gear) · 'skills' (toggle a skill
-  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › SPENDING LIMITS) · null (just retry / nothing).
+  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · null (just retry / nothing).
   const KINDS = {
     // ONLY for a fault PROVEN local: the raw carries "sidecar http 5xx" (our own service answered 500). A
     // provider's 5xx/overloaded must never land here — a message naming a component owes proof it is at fault,
@@ -116,9 +116,9 @@
     managed_credit_unavailable: { retryable: true, action: null, msg: "StarNet couldn't check your credit balance just now — your credits are safe and nothing was charged. Try again in a moment." },
     // The service reported $0 because THIS station's running StarNet runs hold the balance (each reserves up to its PER
     // RUN limit and refunds what it doesn't spend; budgetcaps.managedRefusalMessage). Waiting is the first fix (retry),
-    // then lowering PER RUN so runs can share the balance (the SPENDING LIMITS door); topping up stays the last
+    // then lowering PER RUN so runs can share the balance (the USAGE door); topping up stays the last
     // door — a small wallet's hold may come back as cents. Audit B11.
-    managed_credit_held: { retryable: true, action: 'budget', msg: "Your StarNet balance is held by StarNet runs that are still working — nothing is lost: each run reserves up to its PER RUN limit and refunds what it doesn't spend. Wait for them to finish, lower PER RUN in SETTINGS › SPENDING LIMITS, or top up under SETTINGS → AI & MODELS." },
+    managed_credit_held: { retryable: true, action: 'budget', msg: "Your StarNet balance is held by StarNet runs that are still working — nothing is lost: each run reserves up to its PER RUN limit and refunds what it doesn't spend. Wait for them to finish, lower PER RUN in SETTINGS › USAGE, or top up under SETTINGS → AI & MODELS." },
     // #182 (Windows, 0.15.0: "added funds ... met with account doesn't have enough funds"): the StarNet relay's OWN refusal
     // (the cloud's 402 insufficient_credits, after the station's one low-credit retry). It is StarNet credit, not a provider
     // account ("billing" sent the Commander to a provider's top-up). Nothing was charged: the relay refused before forwarding.
@@ -178,8 +178,8 @@
        spend_history_unavailable): a limit the Commander chose can't be checked, so the run was stopped. NOT a provider
        out of credit (never `billing`), and never the generic "Something went wrong — try again": a retry hits the same
        refusal until the cause is fixed. The copy is REBUILT per cause in friendlyError() (spendUnknownMessage); this is
-       the fallback. The door is SETTINGS › SPENDING LIMITS, where the cause and its fix are listed. */
-    spend_unknown: { retryable: false, action: 'budget',   msg: "Your spending limits can't be checked because StarNet's spend history is unknown, so this run was stopped — open SETTINGS › SPENDING LIMITS to fix it." },
+       the fallback. The door is SETTINGS › USAGE, where the cause and its fix are listed. */
+    spend_unknown: { retryable: false, action: 'budget',   msg: "Your spending limits can't be checked because StarNet's spend history is unknown, so this run was stopped — open SETTINGS › USAGE to fix it." },
     /* HARNESS STOPS (2026-10-11 — "they start a task and then stop repeatedly with no explanation"). The loop's own
        stop messages (loop guard, loop breaker, unkept promises, output-limit cuts, hooks, checkpoints) fell through to
        `unknown` and led with "Something went wrong on that turn". Each now leads with what happened + what to do;
@@ -690,7 +690,7 @@
      cause's sentence says "the spending limits you set can't be checked"), the failure code itself, and the older
      "spend history is unavailable" wording. Local by construction — never a provider's billing. */
   const SPEND_UNKNOWN_RE = /spending limits you set can['’]t be checked|pauses unattended work|spend[_ ]history[_ ](?:is[_ ])?unavailable/;
-  // the spend_unknown headline, per cause — the loop's sentence names it; each keeps the SPENDING LIMITS door. The loop's
+  // the spend_unknown headline, per cause — the loop's sentence names it; each keeps the USAGE door. The loop's
   // sentence ends with the way out it names for that cause (sidecar/budget.js unknownExit): a one-click one (COUNT AS, or
   // setting that limit to 0) is kept word for word, so the headline never offers less than the refusal did.
   function spendUnknownMessage(raw) {
@@ -702,18 +702,18 @@
     if (/pauses unattended work/.test(low)) {
       const restart = /could not be saved to disk/.test(low);
       return "StarNet paused this unattended run: its spend history is incomplete, so the daily spending limit can't count what was spent." +
-        (restart ? ' Restart StarNet to recover it.' : (oneClick || ' Settle it in SETTINGS › SPENDING LIMITS.'));
+        (restart ? ' Restart StarNet to recover it.' : (oneClick || ' Settle it in SETTINGS › USAGE.'));
     }
     if (/interrupted before its spend was recorded|earlier call has no settled charge/.test(low)) {
-      return "Your spending limits can't be checked — an earlier call has an unsettled charge, so this run was stopped." + (oneClick || ' Settle that run in SETTINGS › SPENDING LIMITS.');
+      return "Your spending limits can't be checked — an earlier call has an unsettled charge, so this run was stopped." + (oneClick || ' Settle that run in SETTINGS › USAGE.');
     }
     if (oneClick && /could not be read/.test(low)) return "Your spending limits can't be checked — StarNet couldn't read its spend history, so this run was stopped." + oneClick;
     // A damaged line stays uncertain until explicitly settled, even when a recovery estimate is available.
     if (/line (?:of|in) the spend record is damaged/.test(low)) {
-      return "Your spending limits can't be checked — a line of StarNet's spend record is damaged, so what it recorded is unknown and this run was stopped." + (oneClick || ' Settle it in SETTINGS › SPENDING LIMITS.');
+      return "Your spending limits can't be checked — a line of StarNet's spend record is damaged, so what it recorded is unknown and this run was stopped." + (oneClick || ' Settle it in SETTINGS › USAGE.');
     }
     if (/could not be saved to disk/.test(low)) {
-      return "Your spending limits can't be checked — StarNet couldn't save its spend history to disk, so this run was stopped. Restart StarNet to recover it; SETTINGS › SPENDING LIMITS shows the details.";
+      return "Your spending limits can't be checked — StarNet couldn't save its spend history to disk, so this run was stopped. Restart StarNet to recover it; SETTINGS › USAGE shows the details.";
     }
     return KINDS.spend_unknown.msg;
   }
@@ -958,7 +958,7 @@
       kind = 'stale_session';
     } else if (SPEND_UNKNOWN_RE.test(raw.toLowerCase())) {
       // StarNet's own spend ledger refused the run (UI-level: the provider classifier would call it `unknown` and
-      // offer a doomed RETRY) — caught before delegating so both paths open SPENDING LIMITS.
+      // offer a doomed RETRY) — caught before delegating so both paths open USAGE.
       kind = 'spend_unknown';
     } else if (stationRefusal) {
       // a route's own refusal, named by its code: never re-read by the provider and status ladders below
@@ -1327,9 +1327,9 @@
         // managed credits: the STARNET MANAGED card (balance, LINK STATION) is the lever
         return { label: '▸ OPEN AI & MODELS', run: () => openSettings('providers', 'starnet') };
       case 'budget':
-        // spend_unknown: SETTINGS › SPENDING LIMITS lists the interrupted runs to settle (or says restart) — the
+        // spend_unknown: SETTINGS › USAGE lists the interrupted runs to settle (or says restart) — the
         // only surface that clears the refusal. No retry chip rides with it: a retry hits the same refusal.
-        return { label: '$ OPEN SPENDING LIMITS', run: () => openSettings('budget') };
+        return { label: '$ OPEN USAGE', run: () => openSettings('budget') };
       case 'skills':
         return { label: '✦ OPEN SKILLS', run: () => { try { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('skills'); } catch (_) {} } };   // 'skills' aliases into ABILITIES ▸ SKILLS (NAV CONDENSE 2)
       default:

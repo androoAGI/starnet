@@ -526,7 +526,7 @@
         for (const k of Object.keys(identity)) if (!Object.prototype.hasOwnProperty.call(entry, k)) entry[k] = identity[k];
       }
       // SETTLED SPEND (additive, 2026-10-08): the Commander settled this interrupted run's unknown spend in SETTINGS ›
-      // SPENDING LIMITS, so `usd` is the booked figure and `spendSettled` says how ('entered' | 'limit' | 'recorded' |
+      // USAGE, so `usd` is the booked figure and `spendSettled` says how ('entered' | 'limit' | 'recorded' |
       // 'assumed' — mirrors the ledger's attestedAs). A settlement is a fact about money; a later recovery-status update for the same run is
       // not, so it inherits the settlement instead of re-opening the spend as unknown.
       const prior = (e.reason === 'interrupted' && entry.runId) ? chains.get(entry.runId) : null;

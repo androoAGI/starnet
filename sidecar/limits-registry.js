@@ -10,7 +10,7 @@
   const ALL = billing.CLASSES;
   const policyPayers = field => ALL.filter(c => billing.POLICY[c][field]);
   const APP = 'SETTINGS > APP & BACKUP > Runtime limits';
-  const BUDGET = 'SETTINGS > SPENDING LIMITS';
+  const BUDGET = 'SETTINGS > USAGE';
   const ENV = 'environment variable; restart the app';
   function row(key, group, def, extra) {
     const value = Object.assign({ key, group, env: null, def, min: 0, max: null, step: 1, unit: 'count', label: key,
