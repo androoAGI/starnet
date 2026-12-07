@@ -4028,6 +4028,12 @@ fn harness_store_key(key: String, state: State<AppState>) -> Result<(), String> 
     let entry = keychain_entry().map_err(|e| e.to_string())?;
     let previous = entry.get_password().ok().filter(|v| !v.trim().is_empty());
     let trimmed = key.trim();
+    // Release prep 12-07: the page falls back to this older OpenRouter command when harness_store_provider_key
+    // rejects, including when that command REFUSES a key for its characters. Without the same guard here the
+    // fallback stored exactly the key the guard exists to block.
+    if let Some(why) = key_char_refusal(trimmed) {
+        return Err(why);
+    }
     if trimmed.is_empty() {
         delete_credential_honest(&entry)?;
     } else {

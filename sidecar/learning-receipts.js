@@ -5,7 +5,7 @@
    and formats clean human receipt payloads for COMMS:
      1) Learned receipt: `✦ NOVA LEARNED: "..." [UNDO]` when natural chat criticism, verdicts,
         or explicit standing rules save durably.
-     2) Applied receipt: `◈ USED YOUR FEEDBACK: "..."` on later runs when those real stored
+     2) Applied receipt: `◈ BRIEFED WITH YOUR FEEDBACK: "..."` on later runs when those real stored
         rules actually surface into the prompt (truthful telemetry — never guessed).
 
    Pure & determinism-clean (no Date.now/Math.random/fs/network); node-testable headlessly. */

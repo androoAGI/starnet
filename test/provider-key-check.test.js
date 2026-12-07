@@ -89,6 +89,12 @@ A.ok(/const candidate = cleanKey\(key\);/.test(harness), 'validateAndSetKey stor
   A.ok(store.indexOf('key_char_refusal') > 0 && store.indexOf('key_char_refusal') < store.indexOf('set_password('), 'the keychain store refuses it before it writes');
   const storePool = A.fnBody(rs, 'fn harness_store_provider_key_pool(');
   A.ok(storePool.indexOf('key_char_refusal(') > 0 && storePool.indexOf('key_char_refusal(') < storePool.indexOf('set_password('), 'the spare-key store too');
+  // release prep 12-07: the page falls back to the older OpenRouter command when the guarded store rejects (a refusal
+  // included), so that command carries the same guard, or the fallback stores the very key the guard refused
+  const storeOld = A.fnBody(rs, 'fn harness_store_key(');
+  A.ok(storeOld.indexOf('key_char_refusal(') > 0 && storeOld.indexOf('key_char_refusal(') < storeOld.indexOf('set_password('), 'the OpenRouter fallback store refuses it too');
+  const setKey = harness.slice(harness.indexOf('const setKey = (k, provider) =>'), harness.indexOf('const setKey = (k, provider) =>') + 1600);
+  A.ok(/if \(p === 'openrouter'\) return invoke\('harness_store_key'/.test(setKey), 'the page fallback this guard covers still exists (drop this pair together if it goes)');
 }
 
 // ---- server-side diagnosis: key-free, rate-limited ----

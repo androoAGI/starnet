@@ -80,8 +80,8 @@ A.eq(J.judgeCheck({ ok: 'yes' }, yes), 'ERROR', 'a check that did not answer tru
 // ── the scenarios are whole, and the seven states the 0.15.4 audit named are all there ──
 const dir = path.join(root, 'test', 'upgrade', 'scenarios');
 const scenarios = fs.readdirSync(dir).filter(n => n.endsWith('.js')).sort().map(n => Object.assign({ file: n, src: read('test/upgrade/scenarios/' + n) }, require(path.join(dir, n))));
-A.eq(scenarios.map(s => s.id).sort(), ['full-access-reach', 'lead-onboarding', 'routine-grants', 'session-200-rows', 'station-12-agents', 'station-22-agents', 'subscription-signin', 'unsettled-receipt'],
-  'the gate covers: a Full Access agent on the default reach, a routine with an unattended grant, an unsettled receipt, a subscription sign-in, a 200-row session, the lead mid-onboarding, a 12-agent station, and a 22-agent quota-restore station');
+A.eq(scenarios.map(s => s.id).sort(), ['claude-code-station', 'full-access-reach', 'lead-onboarding', 'routine-grants', 'session-200-rows', 'station-12-agents', 'station-22-agents', 'subscription-signin', 'unsettled-receipt'],
+  'the gate covers: a Full Access agent on the default reach, a routine with an unattended grant, an unsettled receipt, a subscription sign-in, a 200-row session, the lead mid-onboarding, a 12-agent station, a 22-agent quota-restore station, and a crew on Claude Code');
 for (const s of scenarios) {
   A.ok(typeof s.title === 'string' && s.title.length > 8, s.file + ': has a title an owner would recognise');
   A.ok(typeof s.seed === 'function' && typeof s.observe === 'function', s.file + ': seeds its state on the release and observes it');
