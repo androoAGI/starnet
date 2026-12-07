@@ -17,28 +17,28 @@ const { XpStore } = require('../frontend/app/xpstore.js');
   const cpSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'crewprogress.js'), 'utf8');
   A.ok(!/new\s+MutationObserver/.test(cpSrc), 'crewprogress.js uses zero MutationObserver overlays');
 
-  /* 0. WHERE THE LEVEL SITS (2026-12-07). Andrew, of the "LV 1" row: "looks out of place also makes each agent card too
-     long"; then of a plate on the portrait: "i hate where the lvl is now as well ... looks awful". So: nothing is drawn on
-     the portrait and no part adds a row. The level is one more word of the status line ("IDLE · LV 1"), SAT follows it
-     only when the rail has room, the XP bar is a 3px line under that line, and a working card gives the line to its step. */
+  /* 0. WHERE THE LEVEL SITS (2026-12-07). Three looks were tried on top of the v0.15.5 card (an "LV 1" row with a bar, a
+     plate on the portrait, the level on the status line with a thin bar) and Andrew turned each down; of the v0.15.5 rail
+     itself: "i dont think it needs the bar ... it looks great and we should just keep it this way". So the card IS the
+     v0.15.5 card: the level is the muted tag beside the name, and this script only keeps its number current. */
   {
     const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'crew-glass.css'), 'utf8');
-    A.ok(!/crew-xp-bar-row|crew-xp-lv/.test(cpSrc + css), 'the old "LV 1 + bar" row is gone from the script and the styles');
-    A.ok(!/crew-portrait/.test(cpSrc) && !/crew-portrait[^{]*crew-lv/.test(css), 'nothing of the level is made in, or styled onto, the portrait');
-    A.ok(/meta\.innerHTML = '<span class="crew-lv"><\/span><span class="crew-xp-sat" hidden><\/span>';/.test(cpSrc), 'the level and SAT are one group');
-    A.ok(/const after = main\.querySelector\('\.crew-step'\) \|\| main\.querySelector\('\.crew-status'\);\s*if \(after && meta\.previousElementSibling !== after\) after\.after\(meta\);/.test(cpSrc),
-      'the group rides the status line, after the live step, and is put back there on every paint');
-    A.ok(/for \(const el of \[strip, parts\.meta\]\) if \(el && el\.getAttribute\('data-tip'\) !== info\.tip\) el\.setAttribute\('data-tip', info\.tip\);/.test(cpSrc) && !/\btitle\s*=/.test(cpSrc),
-      'the status-line group and the XP line carry the same station tooltip, never a native title');
-    A.ok(/#crew \.crew-xp-meta \{[^}]*flex-wrap: wrap;[^}]*height: 18\.2px; overflow: hidden;[^}]*font-size: 14px;[^}]*text-transform: uppercase;[^}]*color: var\(--cg-mute, var\(--ph-dim\)\);/.test(css),
-      'the level is set in the status line\'s own type, and whatever does not fit the line is not drawn (never a taller card)');
-    A.ok(/#crew \.crew-row\.has-xp \.crew-step:empty \{ display: none; \}/.test(css), 'an idle card\'s empty step slot steps aside, so the level sits right after the status word');
-    A.ok(/#crew \.crew-xp-track \{[^}]*height: 3px;/.test(css) && /#crew \.crew-xp-strip \{[^}]*padding: 3px 0 2px;/.test(css) && !/#crew \.crew-xp-strip \{[^}]*margin-top/.test(css), 'the XP bar is a 3px line with no row gap above it');
-    A.ok(/#crew \.crew-row\.working \.crew-xp-strip \{ display: none; \}/.test(css), 'a working card shows its work line in that slot, never both');
-    A.ok(/#crew \.crew-row:is\(\.working, \.asking, \.has-xp-delta\) \.crew-xp-meta \{ display: none; \}/.test(css), 'the level and SAT leave the status line to the live step and the XP badge');
+    const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+    A.ok(!/crew-xp-(?:bar-row|lv|strip|track|fill|meta|sat)|crew-lv\b/.test(cpSrc + css), 'no XP bar, no level row and no status-line level: none of those parts is made or styled');
+    A.ok(!/has-xp(?!-delta)/.test(cpSrc + css), 'nothing hides the level tag beside the name any more');
+    A.ok(!/crew-portrait/.test(cpSrc), 'nothing of the level is made in the portrait');
+    const pr = cpSrc.slice(cpSrc.indexOf('function paintRow'), cpSrc.indexOf('function paint()'));
+    A.ok(pr.length > 200 && !/createElement|appendChild|innerHTML|insertBefore|\.after\(/.test(pr), 'painting a card adds no part to it');
+    A.ok(ui.includes("'<span class=\"crew-room\">' + (a.stats && a.stats.level ? 'Lv ' + a.stats.level : '') + '</span></div>' +"), 'the level tag beside the name is drawn exactly as v0.15.5 drew it');
+    A.ok(/body\.glass-demo:not\(\.hud-mode\) #crew \.crew-name \.crew-room \{ margin-left: auto; font-size: 13px; letter-spacing: \.5px; opacity: 1; color: var\(--cg-mute\); \}/.test(css),
+      'the tag keeps its v0.15.5 style rule, untouched: right of the name, muted');
+    A.ok(/const tag = row\.querySelector\('\.crew-name \.crew-room'\);/.test(cpSrc) && /const text = 'Lv ' \+ info\.level;\s*if \(tag\.textContent !== text\) tag\.textContent = text;/.test(cpSrc),
+      'the script keeps that tag\'s number current from the XP store, in the same words');
+    A.ok(/if \(!stats\) return;/.test(cpSrc), 'an agent the XP store does not know keeps whatever the roster drew (never an invented level)');
+    A.ok(/tag\.setAttribute\('data-tip', info\.tip\)/.test(cpSrc) && !/\btitle\s*=/.test(cpSrc), 'XP to the next level and satisfaction ride the station tooltip on the tag, never a native title');
     A.ok(/body\.glass-demo:not\(\.hud-mode\) #crew \.crew-row \.crew-step \{ line-height: 18\.2px; \}/.test(css), 'the live step keeps the status line\'s height, so a card does not grow when work starts');
-    const sec = css.slice(css.indexOf('6 · native Crew Card'));
-    A.ok(!/dashed|dotted/.test(sec) && !/#[0-9a-fA-F]{3,8}\b/.test(sec.replace(/#crew/g, '')), 'theme tokens only: no dashed borders, no fixed colours');
+    const sec = css.slice(css.indexOf('6 · Crew Card level payoff'));
+    A.ok(sec.length > 200 && !/dashed|dotted/.test(sec) && !/#[0-9a-fA-F]{3,8}\b/.test(sec.replace(/#crew/g, '')), 'theme tokens only: no dashed borders, no fixed colours');
   }
 
   /* 1. CrewProgress truthful formatting & calibration bounds */

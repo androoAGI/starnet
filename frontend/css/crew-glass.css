@@ -173,53 +173,23 @@ body.glass-demo:not(.hud-mode) #left .ws-agent-filter {
 }
 body.glass-demo:not(.hud-mode) #left .ws-agent-filter:hover { border-color: rgba(var(--ph-rgb), .45); background: rgba(var(--ph-rgb), .1); }
 
-/* ---------- 6 · native Crew Card LV / XP bar / calibrated SAT % ---------- */
-/* No part adds a row, and nothing is drawn on the portrait (2026-12-07, Andrew: the "LV 1" row "looks out of place also
-   makes each agent card too long"; then of a plate on the portrait: "i hate where the lvl is now as well ... looks
-   awful"). The level reads on the status line in the status line's own type ("IDLE · LV 1"), SAT % follows it when the
-   rail is wide enough, and the XP bar is a thin line under that line inside the height the portrait already takes. */
+/* ---------- 6 · Crew Card level payoff ---------- */
+/* The card is the v0.15.5 card (2026-12-07, Andrew, of that release's rail: "it looks great and we should just keep it
+   this way", "i dont think it needs the bar"). The level is the muted tag beside the name (.crew-name .crew-room, styled
+   with the name above), the status word is under it, and there is no XP bar, no level row, nothing on the status line
+   and nothing on the portrait. crewprogress.js only keeps that tag's number current and gives it the XP tooltip. What
+   is left here is the short payoff when real XP lands. */
 #crew .crew-row { position: relative; }
-/* the status line carries LV N: hide the old muted duplicate .crew-room tag beside the name. */
-#crew .crew-row.has-xp .crew-name .crew-room { display: none; }
-/* an idle card has no live step: its empty slot steps aside so the level sits right after the status word */
-#crew .crew-row.has-xp .crew-step:empty { display: none; }
-/* the status line's own type (crew-glass .crew-status, pipglass caps and glow), so the level is one more word of it */
-#crew .crew-xp-meta {
-  flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 8px; height: 18.2px; overflow: hidden; margin-top: 3px;
-  font-size: 14px; line-height: 18.2px; letter-spacing: 1.6px; text-transform: uppercase; white-space: nowrap;
-  color: var(--cg-mute, var(--ph-dim)); text-shadow: var(--pg-glow-soft, none); font-variant-numeric: tabular-nums;
-}
-#crew .crew-xp-meta > .crew-lv::before { content: '\00a0·\00a0'; }
-#crew .crew-row.crew-xp-levelup .crew-lv { color: var(--gold); }
-/* a working or asking card gives the line to its live step, and the XP badge takes it for its second and a half */
-#crew .crew-row:is(.working, .asking, .has-xp-delta) .crew-xp-meta { display: none; }
-/* the XP line: its own padding is the hover target, the track is 3px */
-#crew .crew-xp-strip { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0 2px; }
-#crew .crew-xp-track {
-  flex: 1 1 auto; height: 3px; min-width: 28px; border-radius: 2px; overflow: hidden;
-  background: rgba(var(--ph-rgb), .2);
-}
-#crew .crew-xp-fill {
-  height: 100%; width: 0%; border-radius: 2px;
-  background: var(--ph); transition: width .28s ease-out;
-}
-/* a working card shows its work line in that slot (never two lines, never a taller card) */
-#crew .crew-row.working .crew-xp-strip { display: none; }
 /* the live step is set a size larger than the status word; it keeps the status line's height, so a card does not grow
-   by a pixel and a half the moment work starts (it used to: 68.6px working against 67px idle) */
+   by a pixel and a half the moment work starts */
 body.glass-demo:not(.hud-mode) #crew .crew-row .crew-step { line-height: 18.2px; }
-/* SAT ends the line when the rail is wide enough; on a narrow rail it wraps under the line's fixed height and is not
-   drawn (the tooltip and the dossier still carry it), so it can never push the card taller or cut a word in half */
-#crew .crew-xp-meta > .crew-xp-sat { margin-left: auto; }
-#crew .crew-xp-sat.tier-trusted { color: var(--gold); }
-#crew .crew-xp-sat.tier-high { color: var(--ok, var(--ph-bright)); }
-#crew .crew-xp-sat.tier-low { color: var(--bad); }
 #crew .crew-row.crew-xp-surge { border-color: rgba(var(--ph-rgb), .55); }
 #crew .crew-row.crew-xp-levelup {
   border-color: rgba(var(--gold-rgb), .75);
   box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), .25);
 }
-#crew .crew-row.crew-xp-levelup .crew-xp-fill { background: var(--gold); }
+#crew .crew-row.crew-xp-levelup .crew-name .crew-room,
+body.glass-demo:not(.hud-mode) #crew .crew-row.crew-xp-levelup .crew-name .crew-room { color: var(--gold); }
 /* Sit on the status row (below the agent's name) so narrow ~170px rails never cover NOVA;
    on narrow cards (<210px) briefly fade the status text while the 1.5s badge occupies that row. */
 #crew .crew-row.has-xp-delta .crew-step { padding-right: 68px; }
@@ -241,6 +211,5 @@ body.glass-demo:not(.hud-mode) #crew .crew-row .crew-step { line-height: 18.2px;
   100% { opacity: 0; transform: translateY(-5px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #crew .crew-xp-fill { transition: none; }
   #crew .crew-xp-delta, #crew .crew-xp-delta.is-levelup { animation: none; }
 }
