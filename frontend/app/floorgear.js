@@ -19,7 +19,7 @@
 'use strict';
 
 const FloorGear = (() => {
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = s => (typeof U !== 'undefined' ? U : require('../js/util.js')).esc(s);   // the ONE escape (js/util.js), never a copy
 
   /* ---------------- pure reads over the station document (exported for tests) ---------------- */
   // which of the three an object is; null = an object this window has nothing to say about

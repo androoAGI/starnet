@@ -123,6 +123,9 @@ ok(/\[data-a="who"\]'\)\.hidden = !\(typeof FloorGear !== 'undefined' && deskOf\
 ok(/=== 'who'\) \{ const p = deskOf\(\); if \(p && typeof FloorGear !== 'undefined'\) FloorGear\.open\(p\.id\); else b\.hidden = true; return; \}/.test(dsrc), 'it opens STATION GEAR on that desk, and retires if the desk is gone');
 ok(/StationUI\.showAgent\(p\.agentId, null, true\)/.test(gsrc), 'OPEN <NAME>\'S SCREEN brings the desk screen to the front');
 
+// the window escapes through the station's one owner (js/util.js): test/escape-parity.census went red on a private copy
+ok(/const esc = s => \(typeof U !== 'undefined' \? U : require\('\.\.\/js\/util\.js'\)\)\.esc\(s\);/.test(gsrc), 'no private HTML encoder');
+
 // ---- wiring
 const world = read('frontend/app/world.js'), app = read('frontend/app/app.js'), html = read('frontend/index.html'), src = read('frontend/app/floorgear.js');
 ok(/function setOnGear\(fn\) \{ onGear = fn; \}/.test(world), 'world.js has the click setter');
