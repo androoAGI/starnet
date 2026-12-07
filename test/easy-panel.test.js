@@ -157,7 +157,7 @@ function pane(specs) {
   ok(/if \(typeof EasyPanel !== 'undefined'\) EasyPanel\.cards\(el, 'set:'/.test(ui), 'every SETTINGS pane is handed to the kit in the one place panes are arranged');
   ok(/EasyPanel\.reveal\(pick\)/.test(ui), 'a deep link to a setting opens its card');
   for (const k of ['perRun', 'perAgent', 'perDay', 'global']) ok(new RegExp('<span class="bg-what">[^<]{8,48}</span></label><span class="bg-money"><input id="bg-' + k + '"').test(ui), 'SPENDING LIMITS › ' + k + ': one short line, then its dollar box');
-  ok(/<h4 class="ms-h ez-main">Spending limits /.test(ui) && /<h4 class="ms-h">THE FINE PRINT<\/h4>/.test(ui), 'the limits are the main menu; the long truths are one card');
+  ok(/<h4 class="ms-h ez-main">Usage<\/h4>/.test(ui) && /<h4 class="ms-h">Spending limits /.test(ui) &&/<h4 class="ms-h">THE FINE PRINT<\/h4>/.test(ui), 'the limits are the main menu; the long truths are one card');
   ok(/EasyHome\.topics\(el, dims, cards,/.test(ui), 'ABOUT YOU draws its topics as the one list');
   const build = read('frontend/app/build.js');
   ok(/if \(typeof EasyHome !== 'undefined' && EasyHome\.coach\) EasyHome\.coach\(root, /.test(build), 'BUILD MODE feeds the coach bar from setHint, and runs without it');

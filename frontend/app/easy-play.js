@@ -82,7 +82,7 @@ const EasyPlay = (() => {
     ] },
     { id: 'ai', icon: 'coin', name: 'AI & MONEY', line: 'Connect an AI, cap what it spends', qa: [
       ['How do I connect an AI?', 'Open SYSTEM › SETTINGS › AI & MODELS and pick one way in: StarNet credits, a subscription you have, an API key, or your own models. One is enough.', { go: 'settings-ai', label: 'OPEN AI & MODELS' }],
-      ['How do I stop spending?', 'Open SYSTEM › SETTINGS › SPENDING LIMITS and set the most a job, an agent or a day may cost.', { go: 'settings-spending', label: 'OPEN SPENDING LIMITS' }],
+      ['How do I stop spending?', 'Open SYSTEM › SETTINGS › USAGE, then SPENDING LIMITS, and set the most a job, an agent or a day may cost.', { go: 'settings-spending', label: 'OPEN SPENDING LIMITS' }],
       ['How do I stop a job right now?', 'Press the stop control in COMMS. Stopping does not undo what the job already did.', { open: 'comms', label: 'GO TO COMMS' }],
       ['My agent does not answer.', 'Check the sign-in or key of your AI in AI & MODELS, then the agent’s model in COMMS. Read the error before you try again.', { go: 'settings-ai', label: 'OPEN AI & MODELS' }]
     ] },

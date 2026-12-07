@@ -1,0 +1,35 @@
+/* SETTINGS › USAGE, the stats screen (2026-12-07) — frontend/app/easy-usage.js. Card material and type from css/easypanel.css
+   (the .bg-stat score tile lives there); theme tokens only, so every phosphor colour and custom hue carries. */
+
+/* the score row under SPENT TODAY / LIFETIME: three tiles */
+html body .settings-console #usage-board .bg-stats.uh-scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+#usage-board .uh-scores .bg-stat { padding: 8px 9px 9px; }
+#usage-board .uh-scores .bg-stat-k { white-space: nowrap; letter-spacing: 1px; }
+#usage-board .uh-scores .bg-stat b { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#usage-board .uh-scores .bg-stat .dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the calendar card */
+/* (no box of its own: it sits in the pane's main group, and a card in a card reads as clutter) */
+#usage-board .uh-card { margin: 0 0 4px; padding: 10px 0 0; border-top: 1px solid rgba(var(--ph-rgb), .18); }
+#usage-board .uh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+#usage-board .uh-title { font-size: 14px; letter-spacing: 1.2px; color: var(--ph-bright); }
+#usage-board .uh-pick { display: inline-flex; gap: 4px; }
+#usage-board .uh-months { display: grid; gap: 2px; margin: 0 0 3px; font-size: 12px; line-height: 1; letter-spacing: .6px; color: var(--ph-dim); }
+#usage-board .uh-months > span { white-space: nowrap; overflow: visible; }
+/* one column per week, seven squares down (Sunday first); the squares fill the card's width */
+#usage-board .uh-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); gap: 2px; }
+.uh-cell { display: block; aspect-ratio: 1; min-width: 0; border-radius: 3px; background: rgba(var(--ph-rgb), .07); box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .1); }
+.uh-cell.uh-future { background: none; box-shadow: none; }
+.uh-cell.uh-l1 { background: rgba(var(--ph-rgb), .28); }
+.uh-cell.uh-l2 { background: rgba(var(--ph-rgb), .5); }
+.uh-cell.uh-l3 { background: rgba(var(--ph-rgb), .74); }
+.uh-cell.uh-l4 { background: var(--ph-bright); box-shadow: 0 0 6px rgba(var(--ph-rgb), .55); }
+.uh-cell.uh-today { box-shadow: inset 0 0 0 1px var(--ph-bright); }
+.uh-cell.uh-l4.uh-today { box-shadow: inset 0 0 0 1px var(--text), 0 0 6px rgba(var(--ph-rgb), .55); }
+#usage-board .uh-grid > .uh-cell:hover { outline: 1px solid var(--ph-bright); outline-offset: 0; }
+#usage-board .uh-key { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin: 7px 0 0; font-size: 12px; letter-spacing: .6px; color: var(--ph-dim); }
+#usage-board .uh-key > .uh-cell { width: 10px; height: 10px; }
+#usage-board .uh-key > span:first-child { margin-right: 3px; }
+#usage-board .uh-key > span:last-child { margin-left: 3px; }
+#usage-board .uh-unknown { margin: 0 0 12px; }
+@media (max-width: 520px) { html body .settings-console #usage-board .bg-stats.uh-scores { grid-template-columns: 1fr; } }

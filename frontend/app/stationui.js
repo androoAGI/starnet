@@ -7815,7 +7815,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     const refresh = () => Harness.api.get('/api/budget/status').then(paint)
       .catch(() => { loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; });   // never paint an error body as $0 spend
-    refresh();
+    refresh(); if (typeof EasyUsage !== 'undefined') EasyUsage.mount(body.querySelector('#usage-board'));
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};
@@ -8553,11 +8553,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // per-agent / per-day / global pools). Persisted server-side + applied live; a live spend readout below.
       // ONE CLEAN MENU (Andrew 12-07: "per run per this per that it doesnt explain what it is"): each limit is its name, ONE
       // short line saying what it stops, and a dollar box. The long truths moved, word for word, into THE FINE PRINT card.
-      '<h4 class="ms-h ez-main">Spending limits <span class="dim">· USD</span></h4>' +
-      '<div id="budget-spend" class="set-row dim">reading spend…</div>' +
+      // USAGE (Andrew 12-07: "spending limits should probably be usage ... a legit usage heatmap ... a gamified stats screen"):
+      // the tab opens on what happened (score tiles + the ledger's own calendar, easy-usage.js); the limits are the card under it.
+      '<h4 class="ms-h ez-main">Usage</h4>' +
+      '<div id="budget-spend" class="set-row dim">reading spend…</div><div id="usage-board"></div>' +
       '<div id="budget-unsettled"></div>' +   // interrupted runs whose charge is unknown + their SETTLE (only rendered when one exists)
       '<div id="budget-pools"></div>' +   // soft-pool cap state + the one-click RESUME (only rendered when a pool is actually hit)
-      '<div class="mc-form" id="budget-form">' +
+      '<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4><div class="mc-form" id="budget-form">' +
         '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
         '<div class="mc-hint" id="bg-managed-hint" hidden></div>' +   // #53: the StarNet-credit default, painted from /api/budget/status
         '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
@@ -8931,7 +8933,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // section folded in; openTerm maps its id here so an old deep link still lands).
       { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'How much your agents do on their own.', build: frag(secAutonomy + secAwayActivity) },
       { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'What your agents may do without asking you.', build: frag(secPermissions) },
-      { id: 'budget', label: 'SPENDING LIMITS', glyph: '$', desc: 'The most your agents may spend. 0 means no limit.', build: frag(secBudget) },
+      { id: 'budget', label: 'USAGE', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
       { id: 'appearance', label: 'LOOK & SOUND', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },

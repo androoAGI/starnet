@@ -10213,7 +10213,7 @@ const Chat = (() => {
     ], it => {
       if (it && it.value === 'retry') { retryLast(); return; }
       if (topUp) { topUp.run(); return; }
-      try { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('settings', 'budget'); } catch (_) {}
+      try { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('settings', 'budget'); if (typeof EasyPanel !== 'undefined') setTimeout(() => EasyPanel.reveal(document.getElementById('bg-perRun')), 0); } catch (_) {}   // the limits are a card inside USAGE: land with it open
     });
   }
   // the unpriced-model token ceiling's door: a DIFFERENT (priced) model — the model dock, the same ▸ PICK A MODEL door

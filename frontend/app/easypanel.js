@@ -53,7 +53,8 @@ const EasyPanel = (() => {
     'STANDING APPROVALS': ['shield', 'Your ALWAYS answers'],
     'PHONE ACCESS': ['phone', 'Run it from your phone'],
     'PAIRED PHONES': ['link', 'Phones that can reach it'],
-    // SETTINGS › SPENDING LIMITS
+    // SETTINGS › USAGE
+    'SPENDING LIMITS': ['coin', 'The most agents may spend'],
     'THE FINE PRINT': ['doc', 'What a limit can’t stop'],
     'WHAT CAN STOP A RUN': ['shield', 'Every limit in force now']
   };
