@@ -2625,6 +2625,22 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 #crew-search-togg
   background: radial-gradient(circle at 38% 30%, #fff 0, color-mix(in srgb, var(--vx-core) 70%, #fff) 25%, var(--ph) 60%, color-mix(in srgb, var(--ph) 55%, #000) 100%);
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, .45), 0 0 0 1px #050608, 0 0 10px 2px rgba(var(--ph-rgb), .55);
 }
+/* COMMS's HUD key is the same chrome knob (Andrew 12-06: it still wore the 10-02 glass square after the HUD took the station's
+   look). Its picture is drawn 1:1 on the pixel grid of CREW's lens and fold. The key keeps its HUD text as its accessible name
+   (font-size 0), as before */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel > h3 #comms-hud:not([hidden]) {
+  --hud-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M0 1h14v2h-14zM0 11h14v2h-14zM0 3h2v8h-2zM12 3h2v8h-2zM6 6h5v4h-5z'/%3E%3C/svg%3E");
+  position: relative; display: inline-block; flex: 0 0 auto; width: 28px; height: 28px; padding: 0; margin-left: 8px;
+  border: 0; border-radius: 50%; font-size: 0; background: var(--vx-knob); color: var(--vx-ink); text-shadow: none;
+  box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel > h3 #comms-hud:not([hidden])::before {
+  content: ''; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; background: currentColor;
+  -webkit-mask: var(--hud-ico) 0 0 / 14px 14px no-repeat; mask: var(--hud-ico) 0 0 / 14px 14px no-repeat;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel > h3 #comms-hud:not([hidden]):is(:hover, :focus-visible) {
+  background: var(--vx-knob-hot); color: var(--vx-ink-hot); border-color: transparent; box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
 
 /* ---- a stock rail at a large TEXT SIZE leaves the CREW bay 157px: its key closes its lead and its tail so the knobs keep
    their own room (the key ended 2px from the find knob) ---- */
