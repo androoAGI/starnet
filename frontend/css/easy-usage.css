@@ -18,6 +18,8 @@ html body .settings-console #usage-board .bg-stats.uh-scores { display: grid; gr
 #usage-board .uh-months > span { white-space: nowrap; overflow: visible; }
 /* one column per week, seven squares down (Sunday first); the squares fill the card's width */
 #usage-board .uh-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); gap: 2px; }
+/* ...up to a square of about 20px: in a wide window the calendar stays a calendar, it does not become a wall */
+#usage-board .uh-grid, #usage-board .uh-months { max-width: 440px; }
 .uh-cell { display: block; aspect-ratio: 1; min-width: 0; border-radius: 3px; background: rgba(var(--ph-rgb), .07); box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .1); }
 .uh-cell.uh-future { background: none; box-shadow: none; }
 .uh-cell.uh-l1 { background: rgba(var(--ph-rgb), .28); }
