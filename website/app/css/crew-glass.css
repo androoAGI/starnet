@@ -174,29 +174,27 @@ body.glass-demo:not(.hud-mode) #left .ws-agent-filter {
 body.glass-demo:not(.hud-mode) #left .ws-agent-filter:hover { border-color: rgba(var(--ph-rgb), .45); background: rgba(var(--ph-rgb), .1); }
 
 /* ---------- 6 · native Crew Card LV / XP bar / calibrated SAT % ---------- */
-/* No part adds a row (2026-12-07, Andrew: the "LV 1" row "looks out of place also makes each agent card too long"): the
-   level is a plate along the bottom of the portrait, the XP bar is a thin line under the status line inside the height
-   the portrait already takes, and SAT % ends the status line. A card is as tall as its portrait. */
+/* No part adds a row, and nothing is drawn on the portrait (2026-12-07, Andrew: the "LV 1" row "looks out of place also
+   makes each agent card too long"; then of a plate on the portrait: "i hate where the lvl is now as well ... looks
+   awful"). The level reads on the status line in the status line's own type ("IDLE · LV 1"), SAT % follows it when the
+   rail is wide enough, and the XP bar is a thin line under that line inside the height the portrait already takes. */
 #crew .crew-row { position: relative; }
-/* the plate carries LV N: hide the old muted duplicate .crew-room tag beside the name. */
+/* the status line carries LV N: hide the old muted duplicate .crew-room tag beside the name. */
 #crew .crew-row.has-xp .crew-name .crew-room { display: none; }
-#crew .crew-row.has-xp .crew-portrait { position: relative; }
-/* the plate is the bottom 16px of the well, cut to the well's own shape (round or square, whatever the look gives it):
-   the element covers the whole well and paints only its foot, so no corner of a band ever pokes past a round frame */
-#crew .crew-portrait > .crew-lv {
-  position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-end; justify-content: center;
-  border-radius: inherit; overflow: hidden; padding: 0 0 1px;
-  font-size: 14px; line-height: 14px; letter-spacing: .4px; white-space: nowrap;
-  color: var(--ph-bright); font-variant-numeric: tabular-nums;
-  background:
-    linear-gradient(to top, transparent 16px, rgba(var(--ph-rgb), .3) 16px, rgba(var(--ph-rgb), .3) 17px, transparent 17px),
-    linear-gradient(to top, rgba(0, 0, 0, .72) 16px, transparent 16px);
+/* an idle card has no live step: its empty slot steps aside so the level sits right after the status word */
+#crew .crew-row.has-xp .crew-step:empty { display: none; }
+/* the status line's own type (crew-glass .crew-status, pipglass caps and glow), so the level is one more word of it */
+#crew .crew-xp-meta {
+  flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 8px; height: 18.2px; overflow: hidden; margin-top: 3px;
+  font-size: 14px; line-height: 18.2px; letter-spacing: 1.6px; text-transform: uppercase; white-space: nowrap;
+  color: var(--cg-mute, var(--ph-dim)); text-shadow: var(--pg-glow-soft, none); font-variant-numeric: tabular-nums;
 }
-#crew .crew-portrait > .dot { z-index: 2; }
+#crew .crew-xp-meta > .crew-lv::before { content: '\00a0·\00a0'; }
 #crew .crew-row.crew-xp-levelup .crew-lv { color: var(--gold); }
+/* a working or asking card gives the line to its live step, and the XP badge takes it for its second and a half */
+#crew .crew-row:is(.working, .asking, .has-xp-delta) .crew-xp-meta { display: none; }
 /* the XP line: its own padding is the hover target, the track is 3px */
 #crew .crew-xp-strip { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0 2px; }
-#crew .crew-xp-strip > .crew-lv { flex: none; font-size: 14px; letter-spacing: 1px; line-height: 1; color: var(--ph-bright); }
 #crew .crew-xp-track {
   flex: 1 1 auto; height: 3px; min-width: 28px; border-radius: 2px; overflow: hidden;
   background: rgba(var(--ph-rgb), .2);
@@ -210,12 +208,9 @@ body.glass-demo:not(.hud-mode) #left .ws-agent-filter:hover { border-color: rgba
 /* the live step is set a size larger than the status word; it keeps the status line's height, so a card does not grow
    by a pixel and a half the moment work starts (it used to: 68.6px working against 67px idle) */
 body.glass-demo:not(.hud-mode) #crew .crew-row .crew-step { line-height: 18.2px; }
-#crew .crew-xp-sat {
-  flex: none; margin-left: 6px; font-size: 14px; letter-spacing: 1px; line-height: 1.1; white-space: nowrap;
-  color: var(--cg-mute, var(--ph-dim)); font-variant-numeric: tabular-nums;
-}
-/* the status line belongs to the live step and to the XP badge while either is on it */
-#crew .crew-row:is(.working, .asking, .has-xp-delta) .crew-xp-sat { display: none; }
+/* SAT ends the line when the rail is wide enough; on a narrow rail it wraps under the line's fixed height and is not
+   drawn (the tooltip and the dossier still carry it), so it can never push the card taller or cut a word in half */
+#crew .crew-xp-meta > .crew-xp-sat { margin-left: auto; }
 #crew .crew-xp-sat.tier-trusted { color: var(--gold); }
 #crew .crew-xp-sat.tier-high { color: var(--ok, var(--ph-bright)); }
 #crew .crew-xp-sat.tier-low { color: var(--bad); }

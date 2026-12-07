@@ -1,9 +1,10 @@
 /* STARNET — crewprogress.js : Native LV, XP progress bar, and truthful Satisfaction % on left-rail Crew Cards.
 
-   WHERE EACH PART SITS (2026-12-07, Andrew: the "LV 1" row "looks out of place also makes each agent card too long"):
-   the level is a plate along the bottom of the PORTRAIT (.crew-lv), the XP bar is a thin line under the status line
-   (.crew-xp-strip, inside the height the portrait already takes) and SAT % ends the status line (.crew-xp-sat). No part
-   adds a row, so a card is as tall as its portrait.
+   WHERE EACH PART SITS (2026-12-07, Andrew: the "LV 1" row "looks out of place also makes each agent card too long"; then
+   of a plate on the portrait: "i hate where the lvl is now as well ... looks awful"). Nothing is drawn on the portrait.
+   The level reads on the STATUS LINE in the status line's own type, "IDLE · LV 1" (.crew-xp-meta > .crew-lv); SAT %
+   follows it there when the rail is wide enough (.crew-xp-sat); the XP bar is a thin line under the status line
+   (.crew-xp-strip, inside the height the portrait already takes). No part adds a row: a card is as tall as its portrait.
 
    Reads strictly from XpStore + Xp (never fabricates numbers; never emits bus events; ZERO MutationObservers —
    crewcards.js calls paintRow() inside its single existing paint pass, and XpStore.onChange() triggers live
@@ -91,7 +92,7 @@
     return null;
   }
 
-  // the three parts of one card, each made once: { strip (the XP line), lv (the portrait plate), sat (ends the status line) }
+  // the parts of one card, each made once: { strip (the XP line), meta (rides the status line), lv and sat (inside meta) }
   function ensureParts(row) {
     const main = row && row.querySelector ? row.querySelector('.crew-main') : null;
     if (!main || typeof document === 'undefined') return null;
@@ -102,23 +103,17 @@
       strip.innerHTML = '<div class="crew-xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="crew-xp-fill"></div></div>';
       main.appendChild(strip);
     }
-    let lv = row.querySelector('.crew-lv');
-    if (!lv) {
-      lv = document.createElement('span');
-      lv.className = 'crew-lv';
-      // a row with no portrait keeps its level in words, in front of the XP line
-      const portrait = row.querySelector('.crew-portrait');
-      if (portrait) portrait.appendChild(lv); else strip.insertBefore(lv, strip.firstChild);
+    let meta = main.querySelector('.crew-xp-meta');
+    if (!meta) {
+      meta = document.createElement('span');
+      meta.className = 'crew-xp-meta';
+      meta.innerHTML = '<span class="crew-lv"></span><span class="crew-xp-sat" hidden></span>';
     }
-    let sat = main.querySelector('.crew-xp-sat');
-    if (!sat) {
-      sat = document.createElement('span');
-      sat.className = 'crew-xp-sat';
-      sat.hidden = true;
-      const after = main.querySelector('.crew-step') || main.querySelector('.crew-status');
-      if (after && after.after) after.after(sat); else main.insertBefore(sat, strip);
-    }
-    return { strip, lv, sat };
+    // after the live step (crewcards.js makes it on its own pass), so the status line reads: status · step · level
+    const after = main.querySelector('.crew-step') || main.querySelector('.crew-status');
+    if (after && meta.previousElementSibling !== after) after.after(meta);
+    else if (!after && !meta.parentNode) main.insertBefore(meta, strip);
+    return { strip, meta, lv: meta.querySelector('.crew-lv'), sat: meta.querySelector('.crew-xp-sat') };
   }
 
   function paintRow(row) {
@@ -146,7 +141,7 @@
       const w = info.pct > 0 ? Math.max(4, info.pct) + '%' : '0%';
       if (fill.style.width !== w) fill.style.width = w;
     }
-    for (const el of [strip, lv, sat]) if (el && el.getAttribute('data-tip') !== info.tip) el.setAttribute('data-tip', info.tip);
+    for (const el of [strip, parts.meta]) if (el && el.getAttribute('data-tip') !== info.tip) el.setAttribute('data-tip', info.tip);
     if (!row.classList.contains('has-xp')) row.classList.add('has-xp');
   }
 
