@@ -39,7 +39,7 @@ const { makeLedger } = require('../sidecar/ledger.js');
 
 /* ---------- the route ---------- */
 {
-  A.ok(/\{ m: 'GET', qsplit: '\/api\/usage\/days', h: require\('\.\/usage-days\.js'\)\.makeUsageDays\(\{ ledger, now: \(\) => Date\.now\(\) \}\)\.handle \}/.test(readSidecarSource()),
+  A.ok(/\nconst usageDays = require\('\.\/usage-days\.js'\)\.makeUsageDays\(\{ ledger, now: \(\) => Date\.now\(\) \}\);\n/.test(readSidecarSource()) && /\{ m: 'GET', qsplit: '\/api\/usage\/days', h: usageDays\.handle \}/.test(readSidecarSource()),
     'GET /api/usage/days is routed (read-only) over the one spend ledger');
   const { makeUsageDays, dayKey, windowStart, spanOf } = require('../sidecar/usage-days.js');
   const NOW = new Date(2026, 11, 2, 15, 30).getTime();   // local wall time: the day key is the Commander's calendar day

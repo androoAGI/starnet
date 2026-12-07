@@ -14527,6 +14527,9 @@ const questsRoutes = makeQuestsRoutes({
   persistQuestRefresh, questContextKey, runQuestRefreshCycle, questRefreshOpenCount, mintQuestRecommendations
 });
 
+// made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
+const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
+
 const ROUTES = [
   { m: 'GET', qsplit: '/api/groups', h: handleGroups },
   { m: 'POST', exact: '/api/groups', h: handleGroups },
@@ -14687,7 +14690,7 @@ const ROUTES = [
   { m: ['GET', 'POST', 'DELETE'], rx: LINE_JOB_RX, h: handleLineJobId },
   { m: 'GET', exact: '/api/budget/status', h: handleBudgetStatus },
   { m: 'GET', exact: '/api/usage/providers', h: handleUsageProviders },
-  { m: 'GET', qsplit: '/api/usage/days', h: require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() }).handle },   // read-only: the ledger folded per calendar day (SETTINGS > USAGE)
+  { m: 'GET', qsplit: '/api/usage/days', h: usageDays.handle },   // read-only: the ledger folded per calendar day (SETTINGS > USAGE)
   { m: 'GET', qsplit: '/api/credits', h: handleCredits },   // 404s (no surface) unless managed credits are configured
   { m: 'GET', qsplit: '/api/credits/linkable', h: handleCreditsLinkable },   // {available} — is device linking offered (STARNET_CLOUD_URL set + not already configured)?
   { m: 'POST', exact: '/api/credits/link/start', h: handleCreditsLinkStart },   // begin a pairing: returns a STAR-XXXX code + verifyUrl
