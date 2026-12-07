@@ -1,1 +1,29 @@
 /* MY WORK and AUTOMATE made plain (2026-12-07) — frontend/app/easy-work.js. Card material and type from css/easypanel.css; theme tokens only. */
+
+/* ── DOORS: the cards at the foot of a panel that lead to the panel it hands off to (EasyWork.doors) ── */
+.ew-doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px; margin: 16px 0 0; padding: 0; }
+html body #terms .term .ew-doors > button.ew-door {
+  position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) 12px; align-items: center; gap: 11px;
+  width: 100%; min-height: 0; margin: 0; padding: 6px 12px 6px 13px; overflow: hidden;
+  border: 1px solid var(--ph-dim); border-radius: 10px; background: rgba(0, 0, 0, .3); box-shadow: var(--raise);
+  font: inherit; color: inherit; text-align: left; text-transform: none; letter-spacing: normal; cursor: pointer;
+  transition: border-color var(--t-fast, 120ms) var(--ease-soft, ease);
+}
+html body #terms .term .ew-doors > button.ew-door::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; opacity: .55; pointer-events: none;
+  background: linear-gradient(180deg, var(--ph) 0 62%, rgba(var(--ph-rgb), .25));
+}
+html body #terms .term .ew-doors > button.ew-door .ez-line { white-space: normal; }   /* a door's line is never cut short: it wraps */
+html body #terms .term .ew-doors > button.ew-door:hover { border-color: var(--ph); }
+html body #terms .term .ew-doors > button.ew-door:hover::before { opacity: 1; }
+html body #terms .term .ew-doors > button.ew-door:hover .ez-line { color: var(--text); }
+html body #terms .term .ew-doors > button.ew-door:focus-visible { outline: 2px solid var(--ph); outline-offset: -2px; }
+/* a console page's doors sit under its list, inside the page's own column */
+.con-sec > .ew-doors { margin-top: 18px; }
+.wfw > .ew-doors { margin-top: 18px; }
+@media (prefers-reduced-motion: reduce) { .ew-door { transition: none !important; } }
+
+/* ── DELIVERABLES: the rail's second group, MADE BY (EasyWork.railFrom) ── */
+.dlv-from-h { display: block; margin: 12px 0 2px; padding: 8px 10px 0; border-top: 1px solid rgba(var(--ph-rgb), .22); font-size: 13px; letter-spacing: 1.6px; color: var(--ph-dim); }
+.dlv-from-k { flex-basis: 100%; font-size: 12px; letter-spacing: 1.2px; color: var(--ph-dim); }
+.dlv-proj.dlv-from { flex-wrap: wrap; }

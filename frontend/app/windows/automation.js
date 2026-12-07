@@ -50,9 +50,11 @@
     const built = lanes.map(fn => fn(body)).filter(b => b && Array.isArray(b.sections));
     const sections = built.reduce((acc, b) => acc.concat(b.sections), []);
     const H = StationUI.h;
-    sections.push({ id: 'away', label: 'WHILE I’M AWAY', glyph: '◈', desc: 'Choose an agent, review its queue, and decide whether it can build while you’re away.', build: pane => {
+    sections.push({ id: 'away', label: 'WHILE I’M AWAY', glyph: '◈', desc: 'A list of jobs your agent builds by itself while you do something else.', build: pane => {
       pane.innerHTML = '<div class="away-picker"><label for="auto-away-agent">Agent</label><select id="auto-away-agent" class="key-input">' + H.present.map(a => '<option value="' + H.esc(a.id) + '">' + H.esc(a.name || a.id) + '</option>').join('') + '</select></div><div id="auto-away-body"></div>' +
-        '<details class="cf-group"><summary>Let agents choose their own work</summary><p>Want agents to suggest or pick jobs themselves? Choose their level of initiative in Settings. The queue above holds work you chose.</p><button class="bb sm" id="auto-initiative">OPEN INITIATIVE SETTINGS</button></details>';
+        // 12-07 (Andrew: "Noone can understand the away work menu"): the fold and its paragraph are two doors now (easy-work.js);
+        // #auto-initiative is the same control with the same handler below, drawn as a card. Without the kit it is the old key.
+        (typeof EasyWork !== 'undefined' ? EasyWork.doors(['deliverables:away', 'settings-autonomy:away#auto-initiative']) : '<button class="bb sm" id="auto-initiative">OPEN INITIATIVE SETTINGS</button>');
     }});
     const labels = { routines: 'Scheduled jobs', 'routines-create': 'New schedule', loops: 'Goal loops', 'loops-start': 'New goal loop', away: 'Away work' };
     const hints = { routines: 'Next runs and recent results', 'routines-create': 'Repeat a task at a chosen time', loops: 'Progress and work to review', 'loops-start': 'Work toward a defined stopping point', away: 'Queued work between messages' };
@@ -111,6 +113,13 @@
       body.querySelectorAll('[data-auto-panel]').forEach(p => { p.hidden = p.dataset.autoPanel !== button.dataset.autoTab; });
     }));
     built.forEach(b => { if (typeof b.wire === 'function') b.wire(); });
+    // WHERE THIS LEADS (12-07, "ALL THESE PANELS SHOULD BE INTERCONNECTED"): each list page ends in doors to the panels it hands off to.
+    // They sit at the foot of the page itself, outside the lists the lanes redraw; a form page gets none.
+    if (typeof EasyWork !== 'undefined') {
+      EasyWork.footDoors(secOf('routines'), ['deliverables:schedules', 'workflows:schedules']);
+      EasyWork.footDoors(secOf('loops'), ['deliverables:loops']);
+      EasyWork.wireDoors(body);
+    }
     const picker = body.querySelector('#auto-away-agent');
     const awayBody = body.querySelector('#auto-away-body');
     picker.value = H.present.some(a => a.id === awayAgent) ? awayAgent : (H.present[H.sel] || H.present[0] || {}).id || '';
