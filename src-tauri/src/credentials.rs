@@ -229,44 +229,61 @@ pub(crate) fn read_key() -> Option<String> {
     read_key_for("openrouter")
 }
 
-pub(crate) fn read_key_for(provider: &str) -> Option<String> {
-    let id = normalize_provider(provider);
-    if let Ok(cache) = provider_key_cache().read() {
+/// The provider caches remember only what the keychain actually ANSWERED (release prep 12-07): a stored value, or
+/// `NoEntry` (nothing stored). A locked, denied or failing keychain is not an answer: caching it served "no key" to
+/// every later spawn until a full quit, so a Mac keychain prompt denied once (or a keychain still locked right after
+/// an update) left a BYOK station keyless. Those reads pass through uncached and the next read asks again.
+fn read_through_cache<T: Clone>(
+    cache: &RwLock<HashMap<String, T>>,
+    id: &str,
+    read: impl FnOnce() -> keyring::Result<String>,
+    shape: impl FnOnce(Option<String>) -> T,
+) -> T {
+    if let Ok(cache) = cache.read() {
         if let Some(cached) = cache.get(id) {
             return cached.clone();
         }
     }
-    let val = keychain_entry_for(provider)
-        .ok()
-        .and_then(|entry| entry.get_password().ok())
-        .filter(|key| !key.trim().is_empty());
-    if let Ok(mut cache) = provider_key_cache().write() {
-        cache.insert(id.to_string(), val.clone());
+    let (raw, answered) = match read() {
+        Ok(raw) => (Some(raw), true),
+        Err(keyring::Error::NoEntry) => (None, true),
+        Err(_) => (None, false),
+    };
+    let val = shape(raw);
+    if answered {
+        if let Ok(mut cache) = cache.write() {
+            cache.insert(id.to_string(), val.clone());
+        }
     }
     val
 }
 
+pub(crate) fn read_key_for(provider: &str) -> Option<String> {
+    let id = normalize_provider(provider);
+    read_through_cache(
+        provider_key_cache(),
+        id,
+        || keychain_entry_for(provider).and_then(|entry| entry.get_password()),
+        |raw| raw.filter(|key| !key.trim().is_empty()),
+    )
+}
+
 pub(crate) fn read_key_pool_for(provider: &str) -> Vec<String> {
     let id = normalize_provider(provider);
-    if let Ok(cache) = provider_pool_cache().read() {
-        if let Some(cached) = cache.get(id) {
-            return cached.clone();
-        }
-    }
-    let val: Vec<String> = keychain_pool_entry_for(id)
-        .ok()
-        .and_then(|entry| entry.get_password().ok())
-        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|key| key.trim().to_string())
-        .filter(|key| !key.is_empty())
-        .take(8)
-        .collect();
-    if let Ok(mut cache) = provider_pool_cache().write() {
-        cache.insert(id.to_string(), val.clone());
-    }
-    val
+    read_through_cache(
+        provider_pool_cache(),
+        id,
+        || keychain_pool_entry_for(id).and_then(|entry| entry.get_password()),
+        |raw| {
+            raw.and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|key| key.trim().to_string())
+                .filter(|key| !key.is_empty())
+                .take(8)
+                .collect()
+        },
+    )
 }
 
 /// Only channels the native shell injects may occupy the `channel:<id>` namespace.
@@ -586,6 +603,47 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn denied() -> keyring::Error {
+        keyring::Error::NoStorageAccess(Box::new(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "synthetic keychain denial",
+        )))
+    }
+
+    // Release prep 12-07: a locked/denied keychain read is never remembered as "no key".
+    #[test]
+    fn provider_cache_never_remembers_a_failed_keychain_read() {
+        let cache: RwLock<HashMap<String, Option<String>>> = RwLock::new(HashMap::new());
+        let shape = |raw: Option<String>| raw.filter(|k: &String| !k.trim().is_empty());
+        assert_eq!(read_through_cache(&cache, "openrouter", || Err(denied()), shape), None);
+        assert!(cache.read().unwrap().get("openrouter").is_none(), "a denied read must not be cached");
+        assert_eq!(
+            read_through_cache(&cache, "openrouter", || Err(keyring::Error::PlatformFailure(Box::new(
+                std::io::Error::new(std::io::ErrorKind::Other, "synthetic locked keychain")))), shape),
+            None
+        );
+        assert!(cache.read().unwrap().get("openrouter").is_none(), "a platform failure must not be cached");
+        // The next read after the keychain unlocks finds the key and remembers it.
+        assert_eq!(
+            read_through_cache(&cache, "openrouter", || Ok("SYNTHETIC_KEY".into()), shape).as_deref(),
+            Some("SYNTHETIC_KEY")
+        );
+        assert_eq!(
+            read_through_cache(&cache, "openrouter", || -> keyring::Result<String> { panic!("cached: no second read") }, shape)
+                .as_deref(),
+            Some("SYNTHETIC_KEY")
+        );
+    }
+
+    #[test]
+    fn provider_cache_remembers_a_real_no_entry_answer() {
+        let cache: RwLock<HashMap<String, Vec<String>>> = RwLock::new(HashMap::new());
+        let shape = |raw: Option<String>| raw.map(|r| vec![r]).unwrap_or_default();
+        assert!(read_through_cache(&cache, "anthropic", || Err(keyring::Error::NoEntry), shape).is_empty());
+        assert_eq!(cache.read().unwrap().get("anthropic"), Some(&Vec::new()), "NoEntry is a real answer");
+        assert!(read_through_cache(&cache, "anthropic", || -> keyring::Result<String> { panic!("cached") }, shape).is_empty());
+    }
 
     #[test]
     fn connector_key_requires_exact_256_bit_encoding() {
