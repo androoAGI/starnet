@@ -32,7 +32,7 @@ Legend: [x] done · [ ] owed · **GO** = needs Andrew's explicit yes at that mom
       on them; `relock-surface.mjs` refuses an unclean tree). 12-07: `Microsoft/`, `gate-http3.out`, `docs/research/`,
       and seven `docs/*.md` plans (FIX_PLAN_0155_COMBINED, FIX_PLAN_0155_INTAKE, GOOGLE_VERIFICATION_SUBMISSION_2026-11-30,
       HANDOFF_SESSION_2026-12-03, MARKETPLACE_HANDOFF_2026-12-02, MASTER_PLAN_EASY_STARNET_2026-12-06, WAVE_1_2_DIFFERENCES).
-      MOVE them (never delete) to `starnet-opsarchive	runk-untracked-<date>`; memory points at docs/research, so
+      MOVE them (never delete) to `C:/Users/andro/starnet-ops/archive/trunk-untracked-<date>/`; memory points at docs/research, so
       update that pointer. Re-list right before the move: other sessions may add files.
 
 - [ ] `npm run release:bump <ver> --no-tag` (5 pins + RELEASE_NOTES.md scaffold). **GO** (the version)
