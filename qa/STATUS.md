@@ -207,3 +207,5 @@ node scripts/qa/ledger.mjs --dedup-check <fingerprint>
 # per-crew roll-up (the table above, live)
 node scripts/qa/ledger.mjs --status
 ```
+2026-12-07 — Phone pictures landed locally on Andrew's "Yes, merge it": merge f9cc23c24 of agent/phone-images-1206 @ 315c6f9bd (rebased onto cb473793c; tags archive/phone-images-1206-landed, rollback point archive/pre-phone-images-trunk; NOT pushed, relay NOT deployed). The phone chat shows pictures (sent ones, the agent's markdown pictures, agent-made files; lazy-loaded, tap to view and save) and sends them (camera/gallery/paste, shrunk to ~2048 px JPEG, 30 KB sealed parts, saved with the desk's attachment saver; a phone may only name pictures saved for it and that agent). shared/ untouched. Merged tree = gated tree cbcb81eba: fast 1,970/1,970 (2026-12-07T005107Z-phone-images-1206-fast.log), http 443/443 (2026-12-07T010312Z-phone-images-1206-http.log). Not checked: a real iPhone (HEIC), the installed app, a real project-run picture end to end.
+
