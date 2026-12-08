@@ -874,7 +874,7 @@
   function removedCard() {
     const box = el('div', 'ask');
     box.appendChild(el('div', 'who', 'This phone was removed'));
-    box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS → DEVICES on your desktop.'));
+    box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS › REMOTE on your desktop.'));
     const b = el('button', 'btn', 'Pair again'); b.type = 'button';
     b.onclick = async () => { await RemoteStore.forget(); location.reload(); };
     const row = el('div', 'btns'); row.appendChild(b); box.appendChild(row);
@@ -1392,6 +1392,7 @@
       ['Phone name', (r && r.name) || '—'],
       ['Phone code', (r && r.fingerprint) || '—'],
       ['Relay', (r && r.relay) || '—'],
+      ['App version', S.appBuild || '—'],
       ['Link', S.linkState === 'open' ? 'linked' + (S.latency != null ? ', ' + S.latency + ' ms' : '') : S.linkState]
     ];
     const kvs = el('div');
@@ -1527,7 +1528,9 @@
     } catch (e) { toast(e.message, true); }
     finally { S.sending = false; $('compose-send').disabled = S.linkState !== 'open'; $('compose-attach').disabled = S.linkState !== 'open'; paintStaged(); }
   }
-  function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; }
+  // the message box is kept for this tab as it is typed, so a reload into a new app version never loses it
+  const COMPOSE_KEY = 'starnet-remote-compose';
+  function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; try { if (ta.value) sessionStorage.setItem(COMPOSE_KEY, ta.value); else sessionStorage.removeItem(COMPOSE_KEY); } catch (_) {} }
 
   /* ---------- pairing ---------- */
   const DECK = ['bar', 'view', 'tabs'];
@@ -1574,7 +1577,7 @@
   function friendlyPairError(e) {
     const m = String((e && e.message) || e || '');
     if (/expired|already used/i.test(m)) return 'That pairing link was already used or ran out. On your desktop press PAIR A PHONE again and use the new one.';
-    if (/already paired/i.test(m)) return 'This phone is already paired. If it lost its pairing, remove it on the desktop (SETTINGS → DEVICES) and pair again.';
+    if (/already paired/i.test(m)) return 'This phone is already paired. If it lost its pairing, remove it on the desktop (SETTINGS › REMOTE) and pair again.';
     return m || 'Pairing did not work. Press PAIR A PHONE on your desktop for a fresh link.';
   }
   async function pasteAndPair() {
@@ -1648,6 +1651,7 @@
   $('compose-to').onclick = openSheet;
   $('sheet-scrim').onclick = closeSheet;
   $('compose-text').addEventListener('input', autosize);
+  try { const kept = sessionStorage.getItem(COMPOSE_KEY); if (kept && !$('compose-text').value) { $('compose-text').value = kept; autosize(); } } catch (_) {}
   $('compose-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); } });
   $('back').onclick = () => {
     const wasThread = !!S.thread;
@@ -1671,7 +1675,37 @@
   window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
   window.addEventListener('online', () => { if (S.rec && S.linkState !== 'open' && S.linkState !== 'removed') { S.retryMs = 1000; connect(); } });
 
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* A NEW VERSION ON THE OPEN THAT FINDS IT. The app runs from the phone's own copy (sw.js), and a home-screen app
+     on a phone is mostly RESUMED, not reloaded, so the browser's own update check (on a fresh page load only) could
+     leave a paired phone on an old app for days. So: look for a new version every time the app comes to the front
+     (at most once a minute). When a new version takes over, sw.js reloads this window into it; if this browser
+     cannot do that from the worker, the page reloads itself a moment later. Never on the first install (nothing
+     older was running). Nobody re-pairs: the pairing lives in the phone's storage, which an update does not touch,
+     and a half-written message survives the reload (the message box is kept for this tab as it is typed). */
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    const sw = navigator.serviceWorker;
+    let ranOlder = !!sw.controller, lastCheck = 0;
+    sw.addEventListener('controllerchange', () => {
+      if (!ranOlder) { ranOlder = true; return; }
+      setTimeout(() => location.reload(), 1500);   // the worker's own reload normally lands first and this never runs
+    });
+    sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      const check = () => {
+        if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60000) return;
+        lastCheck = Date.now(); reg.update().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+      window.addEventListener('online', check);
+    }).catch(() => {});
+    // which app this page is, read from the copy that served it (shown in SETTINGS › This phone)
+    sw.ready.then(() => {
+      if (!sw.controller) return;
+      const ch = new MessageChannel();
+      ch.port1.onmessage = (e) => { if (e.data && e.data.build) { S.appBuild = String(e.data.build); if (S.page === 'settings') render(true); } };
+      sw.controller.postMessage({ type: 'build' }, [ch.port2]);
+    }).catch(() => {});
+  }
   if (!window.isSecureContext || !(window.crypto && crypto.subtle)) {
     showSetup(false);
     $('setup-howto').replaceChildren(el('p', 'err-line', 'This page must be opened over HTTPS. Open the pairing link your desktop shows.'));
