@@ -1149,12 +1149,9 @@ const App = (() => {
   /* ---------- LOADOUT (Class Loadouts S1): a class is model tier + effort + skill package + kit ----------
      Defaults, never locks (sandbox law): summon APPLIES these to the agent record; the Commander overrides
      any of them per-agent afterward. */
-  // Resolve a specialty's model TIER ('reasoning'|'balanced'|'fast') to a CONCRETE model id. The Commander can
-  // OPTIONALLY map each tier to a specific model in SETTINGS → MODELS → CLASS TIER MODELS (persisted per-machine
-  // in localStorage under TIER_MODELS_KEY). An unset tier ('(station default)') falls back to the base model the
-  // summon already inherits (the woken hero's model / the model dock's primary), so the default behaviour is
-  // exactly as before — the class only changes the model when the Commander has deliberately pinned that tier.
-  // Everything downstream (roster / pushRoster / runOnce) already honors a per-agent model id.
+  // Resolve a specialty's model TIER ('reasoning'|'balanced'|'fast') to a CONCRETE model id. A tier pinned in SETTINGS ›
+  // New agent defaults (localStorage TIER_MODELS_KEY) wins; an unset tier ('(station default)') falls back to the base model
+  // the summon already inherits, so the class changes the model only when the Commander pinned that tier on purpose.
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';   // { reasoning?, balanced?, fast? } -> concrete model id (shared with stationui SETTINGS)
   function tierModelMap() {
     try {
@@ -1163,20 +1160,14 @@ const App = (() => {
       return (m && typeof m === 'object') ? m : {};
     } catch (_) { return {}; }
   }
-  // the SETTINGS › New agent defaults pin for a class tier, or null — the ONE reader the summon path and the
-  // Recruitment Bay's MODEL helper share, so the bay never promises a copy that applyLoadout then replaces.
-  // A pin is { model, provider } since 12-08 (the SETTINGS list spans every connected provider); a bare string is an
-  // older pin with no provider, which keeps running on the provider the recruit copies (as it always did).
+  // the SETTINGS › New agent defaults pin for a class tier, or null: the ONE reader summon and the bay's MODEL helper share.
+  // { model, provider } since 12-08; an older bare string has no provider and keeps the provider the recruit copies.
   function tierPinFor(tier) {
-    const raw = tier && tierModelMap()[tier];
-    const v = (raw && typeof raw === 'object') ? raw : { model: raw, provider: '' };
+    const raw = tier && tierModelMap()[tier], v = (raw && typeof raw === 'object') ? raw : { model: raw };
     const model = String(v.model || '').trim();
     return model ? { model, provider: String(v.provider || '').trim() || null } : null;
   }
-  function tierModelFor(tier) {
-    const pin = tierPinFor(tier);
-    return pin ? pin.model : null;
-  }
+  function tierModelFor(tier) { const pin = tierPinFor(tier); return pin ? pin.model : null; }
   function resolveTierModel(tier, baseModel, baseProvider) {
     const pinned = tierModelFor(tier);
     if (pinned) return pinned;
@@ -1251,11 +1242,9 @@ const App = (() => {
     // an EXPLICIT creation-time pick (bay modelPin) beats the class-tier default — the class supplies
     // defaults, never locks; it must not clobber a model/effort the Commander chose by hand at summon.
     if (!(pin && pin.model)) {
-      const m = resolveTierModel(spec.model, a.model, a.provider);
+      const m = resolveTierModel(spec.model, a.model, a.provider), tp = tierPinFor(spec.model);
       if (m) a.model = m;
-      // a tier pin names its provider: the recruit runs there, not on the provider it copied from the agent on the line
-      const tp = tierPinFor(spec.model);
-      if (tp && tp.provider && m === tp.model) a.provider = tp.provider;
+      if (tp && tp.provider && m === tp.model) a.provider = tp.provider;   // a tier pin runs on ITS provider, not the copied one
     }
     if (spec.reasoningEffort && !(pin && pin.effort)) a.reasoningEffort = spec.reasoningEffort;   // applied default; user can re-tune per agent
     // W3.3: the class's default, or a pick (the bay's, or the copied one). W3.8: only the summon card's own effort is an effort

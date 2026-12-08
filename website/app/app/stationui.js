@@ -7987,16 +7987,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return {}; }
   }
   function writeTierModels(m) { try { localStorage.setItem(TIER_MODELS_KEY, JSON.stringify(m || {})); } catch (_) {} }
-  // A tier pin is { model, provider } (12-08, Andrew: "u cant select through your providers models"): the list is every
-  // connected provider's catalog, so the provider rides with the model and summon runs the recruit on it. A bare string is
-  // a pin saved before that, picked from the then-active provider's list: read as a model on the active provider.
+  // A pin is { model, provider } since 12-08 (the list spans every connected provider; summon runs the recruit there). A bare
+  // string is an older pin from the then-active provider's list: read as a model on the active provider.
   function tierPinOf(v, active) {
-    if (v && typeof v === 'object') {
-      const model = String(v.model || '').trim();
-      return model ? { model, provider: String(v.provider || '').trim() || String(active || '') } : null;
-    }
-    const model = String(v || '').trim();
-    return model ? { model, provider: String(active || '') } : null;
+    const o = (v && typeof v === 'object') ? v : { model: v }, model = String(o.model || '').trim();
+    return model ? { model, provider: String(o.provider || '').trim() || String(active || '') } : null;
   }
   function wireTierModels(body) {
     const form = body.querySelector('#tm-form');
@@ -8006,8 +8001,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const map = readTierModels();
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     const MP = typeof ModelPicker !== 'undefined' ? ModelPicker : null;
-    const MD = (typeof ModelDock !== 'undefined' && ModelDock && ModelDock.catalog) ? ModelDock : null;
-    const selOf = tier => body.querySelector('#tm-' + tier);
+    const MD = (typeof ModelDock !== 'undefined' && ModelDock && ModelDock.catalog) ? ModelDock : null, selOf = tier => body.querySelector('#tm-' + tier);
     const valueOf = pin => MP ? MP.optionValue({ id: pin.model, provider: pin.provider }) : pin.model;
     // Catalogue membership is unknown until the request completes. Rebuild the options so a
     // temporary saved row cannot shadow the real row with the same value on every reopen.
