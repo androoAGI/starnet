@@ -223,9 +223,7 @@ const Chat = (() => {
     if (!log || !log.contains(el)) { heldQueue.length = 0; return; }   // another session's card: never move the transcript being read
     let next = null;
     while (heldQueue.length && !next) { const c = heldQueue.shift(); if (log.contains(c) && c.dataset && c.dataset.liveAsk) next = c; }
-    // they scrolled UP, away to older lines: leave them there. Down is through the card to its keys (Andrew 12-08: a tall
-    // build card, scrolled down to reach Approve, left the NEW MESSAGES pill over the reply that followed)
-    if (heldScrollTop - log.scrollTop > 40) { if (!stick) showNewPill(false); return; }
+    if (heldScrollTop - log.scrollTop > 40) { if (!stick) showNewPill(false); return; }   // they scrolled UP to older lines: leave them there (down is to the card's keys, 12-08)
     stick = true;
     if (next) { revealCard(next); try { next.focus({ preventScroll: true }); } catch (_) { /* focus is a courtesy */ } return; }
     log.scrollTop = log.scrollHeight; hideNewPill();
@@ -4420,13 +4418,8 @@ const Chat = (() => {
   }
   // Shared by ordinary approvals and delegated rows; all disclose the same redacted request and build steps.
   function appendConsentDetails(host, p, part) {   // part: 'plan' (the drawing, above the keys) | 'inspect' (the folds, under them) | (both)
-    const build = /^station[._]build$/.test(String(p.tool || ''));
-    // a station build draws the plan right under its one line: where it goes and what goes where, before anything is built
-    // (the page's own parked plan, matched on the card's lines: StationCommands.previewFor)
-    if (part !== 'inspect' && build && typeof StationCommands !== 'undefined' && StationCommands.previewFor && typeof PlanPreview !== 'undefined') {
-      const fig = PlanPreview.el(StationCommands.previewFor(String(p.argsSummary || '')));
-      if (fig) host.appendChild(fig);
-    }
+    const build = /^station[._]build$/.test(String(p.tool || ''));   // a build draws its plan under its one line, before anything is built (the page's parked plan, matched on the card's lines)
+    if (part !== 'inspect' && build && typeof StationCommands !== 'undefined' && StationCommands.previewFor && typeof PlanPreview !== 'undefined') { const fig = PlanPreview.el(StationCommands.previewFor(String(p.argsSummary || ''))); if (fig) host.appendChild(fig); }
     if (part === 'plan') return;
     // INSPECT: an approval carries the request it approves, every character of it, one click away (user report 10-08:
     // a long shell command showed 77 chars and a "…", and nothing on the card held the rest)
@@ -4443,16 +4436,12 @@ const Chat = (() => {
       });
       detail.appendChild(label); detail.appendChild(payload); detail.appendChild(copy); host.appendChild(detail);
     }
-    // the station builder's card: its first line is in the phrase above; every edit it names (one per line) and every
-    // step's instructions are one click away under the keys (Andrew 12-08: a 36-edit refit read as one paragraph)
+    // a build's first line is in the phrase above; every edit (one per line) and step's instructions fold under the keys (Andrew 12-08: a 36-edit refit read as one paragraph)
     if (build && String(p.argsSummary || '').indexOf('\n') > 0) {
-      const rest = String(p.argsSummary).split('\n').slice(1), steps = rest.filter(l => /^Step \d+ /.test(l)), edits = rest.filter(l => !/^Step \d+ /.test(l));
-      for (const [lines, words] of [[edits, 'Every edit, in order'], [steps, 'What each step will be told']]) {
-        if (!lines.length) continue;
-        const detail = document.createElement('details'); detail.className = 'consent-payload';
-        const label = document.createElement('summary'); label.textContent = words;
-        const payload = document.createElement('pre'); payload.textContent = lines.join('\n');
-        detail.appendChild(label); detail.appendChild(payload); host.appendChild(detail);
+      const rest = String(p.argsSummary).split('\n').slice(1), isStep = l => /^Step \d+ /.test(l);
+      for (const [lines, words] of [[rest.filter(l => !isStep(l)), 'Every edit, in order'], [rest.filter(isStep), 'What each step will be told']]) if (lines.length) {
+        const detail = document.createElement('details'), label = document.createElement('summary'), payload = document.createElement('pre');
+        detail.className = 'consent-payload'; label.textContent = words; payload.textContent = lines.join('\n'); detail.appendChild(label); detail.appendChild(payload); host.appendChild(detail);
       }
     }
   }
