@@ -623,11 +623,25 @@ const StationCommands = (() => {
   const designOfPlan = (doc, plan, env) => { try { return StationBuilder.reviewPlan ? StationBuilder.reviewPlan(doc, plan, env) : null; } catch (_) { return null; } };
   const designOfFloor = (st, env, opts) => { try { return StationBuilder.review ? StationBuilder.review(st.serialize(), env, opts) : null; } catch (_) { return null; } };
   // the card's drawing for a build card: the newest parked plan with that summary (the card shows the plan's own words)
-  function previewFor(summary) {
+  /* previewFor(cardText) — the picture of the plan an approval card is about. The card's text is the sidecar's (station.js
+     planSummaryFrom): the plan's first line (its card headline, else its summary; a lent plan says whose it is before it),
+     then the edits one per line. A plan matches on that first line AND its own edit lines, so two plans whose counts read
+     alike never swap pictures. */
+  function previewFor(cardText) {
+    const lines = String(cardText || '').split('\n'), head = lines[0];
     let best = null;
-    for (const e of builderPlans.values()) if (e.plan && e.plan.summary === summary && e.plan.preview && Date.now() - e.at <= PLAN_TTL_MS && (!best || e.at >= best.at)) best = e;
+    for (const e of builderPlans.values()) {
+      const pl = e.plan, key = pl && (pl.headline || pl.summary);
+      if (!key || !pl.preview || Date.now() - e.at > PLAN_TTL_MS || (best && e.at < best.at)) continue;
+      if (head !== key && !head.endsWith(': ' + key)) continue;
+      const edits = pl.headline && Array.isArray(pl.edits) ? pl.edits : [];
+      if (edits.some((t, i) => lines[1 + i] !== t)) continue;
+      best = e;
+    }
     return best ? best.plan.preview : null;
   }
+  // the approval card's own words for a plan that has them (a refit): the sidecar parks them for the card, never the model
+  const cardOf = plan => (plan && plan.headline ? { card: { headline: String(plan.headline), edits: (plan.edits || []).map(String) } } : {});
   /* LOOK (2026-10-01): the station as it really renders (the scene pass the stage draws: floors, walls, every piece, light),
      so a model that can see judges its own design and fixes what looks wrong. A room name frames that room up close (one
      tile round it, walls included); no name frames the whole station. WebP (else JPEG), shrunk until it fits one page
@@ -833,7 +847,7 @@ const StationCommands = (() => {
       const ops = Array.isArray(req.refit) ? req.refit : [], want = k => ops.some(o => o && typeof o.op === 'string' && o.op.toLowerCase().trim() === k);
       if (want('folder') || want('bind')) env.services = await builderServices(want('folder'), want('bind'));
       const doc = st.serialize(), p = park(StationBuilder.planEdit(doc, req, env));
-      return { planId: p.planId, summary: p.plan.summary, steps: p.plan.steps, notes: p.plan.notes, design: designOfPlan(doc, p.plan, env), expiresInMinutes: PLAN_TTL_MS / 60000, next: NEXT_STEP };
+      return Object.assign({ planId: p.planId, summary: p.plan.summary, steps: p.plan.steps, notes: p.plan.notes, design: designOfPlan(doc, p.plan, env), expiresInMinutes: PLAN_TTL_MS / 60000, next: NEXT_STEP }, cardOf(p.plan));
     },
     // a line by name or by a machine on it (station.test_line): the routing plan's lineId and its steps in words
     'station.line_ref': (a) => {

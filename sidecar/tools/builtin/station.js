@@ -107,7 +107,11 @@
     const steps = (e.steps || []).map(s => 'Step ' + s.step + ' ' + s.role + ' (' + (s.agent || 'nobody yet') + '): ' + String(s.instructions || '').slice(0, 160)).join('\n');
     // a LENT plan (team.dispatch builder:true) says whose plan it is and who lent the builder, on the card's first line
     const lent = e.lentTo ? e.lentTo + '\'s plan, on the builder ' + (e.lentBy || 'the lead') + ' lent it: ' : '';
-    return lent + e.summary + (steps ? '\n' + steps : '');
+    // a refit's card words (stationbuilder.js planRefit): its edits counted by kind on the first line, then the edits the
+    // summary names, one per line, which the card folds under its keys (the page's PlanPreview matches the same lines)
+    const card = e.card && typeof e.card.headline === 'string' && e.card.headline ? e.card : null;
+    const edits = card && Array.isArray(card.edits) ? card.edits.map(t => String(t).replace(/\s*\n\s*/g, ' ')).join('\n') : '';
+    return lent + (card ? card.headline : e.summary) + (edits ? '\n' + edits : '') + (steps ? '\n' + steps : '');
   }
 
   function makeStationTools(deps) {
@@ -525,6 +529,7 @@
       if (!p || !p.planId) return;
       for (const [id, e] of planMemo) if (clock && clock() - e.at > 10 * 60 * 1000) planMemo.delete(id);
       planMemo.set(p.planId, Object.assign({ summary: String(p.summary || ''), steps: p.steps || [], at: clock ? clock() : 0 },
+        p.card && typeof p.card === 'object' ? { card: { headline: String(p.card.headline || ''), edits: Array.isArray(p.card.edits) ? p.card.edits.slice(0, 120) : [] } } : {},
         lentBy ? { lentTo: builderName || 'a crew member', lentBy: lenderName } : {}));
     }
     const kitMenu = typeof deps.kitMenu === 'function' ? deps.kitMenu : () => [];
@@ -636,7 +641,8 @@
         const rooms = (p.rooms || []).map(r => r.name).join(', '), h = (p.hallways || []).length;
         const what = route.verb === 'station.plan_line' ? ((p.line && p.line.name) || 'a line') + (p.ready ? ' (ready once built)' : ' (' + ((p.blocking || []).length) + ' to do)')
           : route.verb === 'station.plan_restyle' ? 'a restyle' : route.verb === 'station.plan_edit' ? 'an edit' : route.verb === 'station.plan_undo' ? 'an undo' : (rooms || 'a build') + (h ? ' + ' + h + ' hallway' + (h > 1 ? 's' : '') : '');
-        return { content: JSON.stringify(p), summary: 'planned ' + what, control: { revealTools: BUILDER } };
+        const forModel = Object.assign({}, p); delete forModel.card;   // the card's words are the Commander's; the model has the summary
+        return { content: JSON.stringify(forModel), summary: 'planned ' + what, control: { revealTools: BUILDER } };
       }
     };
     const buildTool = {
