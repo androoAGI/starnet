@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "73445b27bc6aafa946045174ffb99d4a0a80d0e4",
-    "pathSetSha256": "424fd0f62831bbb15bd53a31daaa7d3279e00f27668b0483d6785953e4648238",
+    "sourceCommit": "67162c7a48e9e2cd52ce7d6c4eaa054d8ba49381",
+    "pathSetSha256": "9fdf653998030fa2524b531f8c21530e3f47ed711b6f7f7c41c38cca4e1ac24a",
     "files": [
       {
         "path": "INSTALL.md",
@@ -38,8 +38,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 7658,
-        "sha256": "9ab3ef893d299f8cc227e6afa270280ffd15d35ab15c6173d5aa951644e0685f"
+        "bytes": 7848,
+        "sha256": "fa9a6fbe4f47350d9864592a7ee7ba7baf28d86e0a6308fc3be26ac8244d62d4"
       },
       {
         "path": "TERMS.md",
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 541647,
-        "sha256": "63cb87be7bee02a391bd7d8f2799312d64bbee588528519ca4c363bcd3bffa94"
+        "bytes": 542501,
+        "sha256": "e94ba95bb6208939862415c2c6e7893d3f6071e31324d2a20a39c4e9bced9cb9"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -320,6 +320,11 @@
         "path": "frontend/app/cratecard.js",
         "bytes": 6928,
         "sha256": "226eeede1c6213149675a57c46c1bc28b95d8c24afa62bd483dab57adb7c5446"
+      },
+      {
+        "path": "frontend/app/crew-order.js",
+        "bytes": 9065,
+        "sha256": "6ad04653abc4b4b5e589c39bef2146136d3bc0e7927d3bb3c3af9fe58eccae44"
       },
       {
         "path": "frontend/app/crewcards.js",
@@ -1233,8 +1238,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1052050,
-        "sha256": "b55f0e2c799ef43f7bee159d05bedf4d2e3ef32cacb6a0812a21a1d9c6901a52"
+        "bytes": 1053030,
+        "sha256": "26909dce55d919baf02d22d9bdcc4e9acb84d01f9acdf703b2adf1ee11456f74"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1718,8 +1723,8 @@
       },
       {
         "path": "frontend/css/interface.css",
-        "bytes": 35017,
-        "sha256": "3919a5a66e20a5ccf023de7d933182ed2dc01a17270eec5c4f18e10c9f238839"
+        "bytes": 36684,
+        "sha256": "4166b1b64a5c9d8df1d38f0c2d62c0600dd44f25837cecb57a8df71d6ab38b6f"
       },
       {
         "path": "frontend/css/linewatch.css",
@@ -1943,8 +1948,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105075,
-        "sha256": "b62fadc36fc737d005a23bd853ebac4f4b3d5359e879c04deec430d50bea4f5a"
+        "bytes": 105189,
+        "sha256": "67b71cf8a4bd8e37823d6c1cb0ae82c90c4bb6fb116b18c80b3cf890a685e859"
       },
       {
         "path": "frontend/js/arcade.js",
