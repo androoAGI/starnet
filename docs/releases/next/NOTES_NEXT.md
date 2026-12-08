@@ -60,6 +60,8 @@ after any edit; it must stay at or under 520, heading and blank line included.
 - CHANNELS now lists StarNet Remote; one click opens SETTINGS › REMOTE to pair your phone.
 - A picked reasoning level is saved on the agent, and the dock shows the level its runs actually use.
 - DELIVERABLES can be filtered by where the work came from.
+- Drag a CREW row (or press Alt+Up / Alt+Down on it) to put your agents in the order you want. COMMS group rows list
+  their members in that order, and the order is saved with your station.
 
 ### Play
 
