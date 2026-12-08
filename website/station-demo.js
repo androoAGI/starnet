@@ -17,7 +17,7 @@
   var linkEl = root.querySelector('[data-ch-link]');
   var numEl = root.querySelector('[data-ch-num]');
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var REV = '20261019';
+  var REV = '20261208';
   var current = -1, lines = [], shown = 0, rafId = 0, visible = false;
   video.muted = true; video.playsInline = true;
 
