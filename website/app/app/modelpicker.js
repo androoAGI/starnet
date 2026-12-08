@@ -57,6 +57,33 @@ const ModelPicker = (() => {
     sel.value = (selected && opts.indexOf(want) >= 0) ? want : '';
   }
 
+  // Rebuild a model <select> from catalog items: the inherit option first, then one optgroup per provider. Shared with
+  // SETTINGS › New agent defaults (12-08), whose selects keep their own look, so it takes the <select> itself.
+  function fillOptions(sel, list, inheritLabel) {
+    const M = md();
+    sel.innerHTML = '';
+    sel.appendChild(new Option(inheritLabel || 'Follow station default', ''));
+    let group = '', og = null;
+    for (const item of (list || [])) {
+      const gl = groupLabelFor(item);
+      if (gl !== group) { group = gl; og = document.createElement('optgroup'); og.label = gl; sel.appendChild(og); }
+      const opt = document.createElement('option');
+      opt.value = optValue(item);
+      // E4: an item flagged `fallback` came from the hardcoded seed list (live catalog fetch failed for
+      // its provider) — label it so this picker doesn't assert an unverified model as a live one, the
+      // same honesty the model dock and the connect screen's "(catalog offline)" carry.
+      opt.textContent = (M ? M.labels.model(item) : item.id) + (item.fallback ? '  (catalog offline)' : '');
+      opt.title = item.id + '  ·  ' + norm(item.provider) + (item.fallback ? '  ·  fallback (catalog offline, unverified)' : '');
+      (og || sel).appendChild(opt);
+    }
+  }
+  // an option value back to { model, provider } ('' model = the inherit option or a placeholder row)
+  function parseValue(val) {
+    if (!val || val === '__loading' || val === '__none' || val === '__link') return { model: '', provider: '' };
+    const i = String(val).indexOf(SEP);
+    return i >= 0 ? { model: val.slice(i + 1), provider: val.slice(0, i) } : { model: String(val), provider: '' };
+  }
+
   // Async: fill the model options from the live catalog and preselect `current` (if any).
   // opts: { current:{model,provider,effort}, inheritLabel, force }
   async function populate(root, opts) {
@@ -69,21 +96,7 @@ const ModelPicker = (() => {
     root._mpList = list;   // stash the full items so onChange can recompute effort options accurately
 
     const inheritLabel = opts.inheritLabel || (sel.querySelector('option[value=""]') ? sel.querySelector('option[value=""]').textContent : 'Follow station default');
-    sel.innerHTML = '';
-    sel.appendChild(new Option(inheritLabel, ''));
-    let group = '', og = null;
-    for (const item of list) {
-      const gl = groupLabelFor(item);
-      if (gl !== group) { group = gl; og = document.createElement('optgroup'); og.label = gl; sel.appendChild(og); }
-      const opt = document.createElement('option');
-      opt.value = optValue(item);
-      // E4: an item flagged `fallback` came from the hardcoded seed list (live catalog fetch failed for
-      // its provider) — label it so this picker doesn't assert an unverified model as a live one, the
-      // same honesty the model dock and the connect screen's "(catalog offline)" carry.
-      opt.textContent = (M ? M.labels.model(item) : item.id) + (item.fallback ? '  (catalog offline)' : '');
-      opt.title = item.id + '  ·  ' + norm(item.provider) + (item.fallback ? '  ·  fallback (catalog offline, unverified)' : '');
-      (og || sel).appendChild(opt);
-    }
+    fillOptions(sel, list, inheritLabel);
     if (!list.length) { const o2 = document.createElement('option'); o2.value = '__none'; o2.disabled = true; o2.textContent = 'no models found — add a provider key in Settings'; sel.appendChild(o2); }
     // STRANDED-STATE DOOR: an empty catalog means no key is connected — a <select> option can't be clicked, so we
     // render a sibling BUTTON inside the shell that opens the key-entry surface (Settings ▸ PROVIDERS). Purely
@@ -212,7 +225,7 @@ const ModelPicker = (() => {
   }
   function itemFromValue(val) { if (!val || val === '__loading' || val === '__none' || val === '__link') return {}; const i = val.indexOf(SEP); return (i >= 0) ? { id: val.slice(i + 1), provider: val.slice(0, i) } : { id: val }; }
 
-  return { shellHTML, populate, read, onChange, fillEfforts };
+  return { shellHTML, populate, read, onChange, fillEfforts, fillOptions, optionValue: optValue, parseValue };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ModelPicker;

@@ -1165,9 +1165,17 @@ const App = (() => {
   }
   // the SETTINGS › New agent defaults pin for a class tier, or null — the ONE reader the summon path and the
   // Recruitment Bay's MODEL helper share, so the bay never promises a copy that applyLoadout then replaces.
+  // A pin is { model, provider } since 12-08 (the SETTINGS list spans every connected provider); a bare string is an
+  // older pin with no provider, which keeps running on the provider the recruit copies (as it always did).
+  function tierPinFor(tier) {
+    const raw = tier && tierModelMap()[tier];
+    const v = (raw && typeof raw === 'object') ? raw : { model: raw, provider: '' };
+    const model = String(v.model || '').trim();
+    return model ? { model, provider: String(v.provider || '').trim() || null } : null;
+  }
   function tierModelFor(tier) {
-    const pinned = tier && tierModelMap()[tier];
-    return (pinned && String(pinned).trim()) ? String(pinned).trim() : null;
+    const pin = tierPinFor(tier);
+    return pin ? pin.model : null;
   }
   function resolveTierModel(tier, baseModel, baseProvider) {
     const pinned = tierModelFor(tier);
@@ -1245,6 +1253,9 @@ const App = (() => {
     if (!(pin && pin.model)) {
       const m = resolveTierModel(spec.model, a.model, a.provider);
       if (m) a.model = m;
+      // a tier pin names its provider: the recruit runs there, not on the provider it copied from the agent on the line
+      const tp = tierPinFor(spec.model);
+      if (tp && tp.provider && m === tp.model) a.provider = tp.provider;
     }
     if (spec.reasoningEffort && !(pin && pin.effort)) a.reasoningEffort = spec.reasoningEffort;   // applied default; user can re-tune per agent
     // W3.3: the class's default, or a pick (the bay's, or the copied one). W3.8: only the summon card's own effort is an effort
