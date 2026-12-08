@@ -1970,6 +1970,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return present.filter(x => x && String(x.name || '').trim().toUpperCase() === key).length > 1 ? String(a.id || '') : '';
   }
   let crewQuery = '';
+  const crewOrderHooks = { ids: () => present.map(a => a && a.id).filter(Boolean), busy: () => present.length < 2 || !!crewQuery, render: () => crewRender(), sfx: k => sfx(k) };   // CREW ORDER (crew-order.js)
   function crewPortrait(a) {
     return '<span class="crew-portrait" aria-hidden="true"><img alt="" draggable="false" hidden></span>';
   }
@@ -1985,7 +1986,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       return;
     }
     ul.innerHTML = present.map((a, i) =>
-      '<li class="crew-row" role="button" tabindex="0" aria-label="' + (present.length > 1 ? 'Show sessions with ' + esc(a.name || a.id) + '; Shift+F10 for the dossier" aria-keyshortcuts="Shift+F10' : 'Open dossier for ' + esc(a.name || a.id)) + '" data-i="' + i + '" data-agent-id="' + esc(a.id) + '" style="--ci:' + i + '">' +
+      '<li class="crew-row" role="button" tabindex="0" aria-label="' + (present.length > 1 ? 'Show sessions with ' + esc(a.name || a.id) + '; Shift+F10 for the dossier; Alt+Up or Alt+Down moves it in the crew order" aria-keyshortcuts="Shift+F10 Alt+ArrowUp Alt+ArrowDown' :'Open dossier for ' + esc(a.name || a.id)) + '" data-i="' + i + '" data-agent-id="' + esc(a.id) + '" style="--ci:' + i + '">' +
       crewPortrait(a) +
       '<span class="dot on"></span>' +
       '<div class="crew-main">' +
@@ -1997,7 +1998,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // The shimmer (.bar-active) reads as live activity; it's an indeterminate sweep, not a % readout.
       '<div class="crew-prog bar-active" id="cp-' + esc(a.id) + '" aria-hidden="true"><div></div></div>' +
       '</div>' +
-      '</li>').join('');
+      (present.length > 1 && typeof CrewOrder !== 'undefined' ? CrewOrder.GRIP : '') + '</li>').join('');
     // (the head's roster count moved out — #crew-sum below the list already totals the same crew)
     ul.querySelectorAll('.crew-row').forEach(li => {
       if (typeof AgentPortraits !== 'undefined') AgentPortraits.paint(li.querySelector('.crew-portrait img'), present[+li.dataset.i]);
@@ -2014,12 +2015,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       });
       li.addEventListener('contextmenu', ev => { ev.preventDefault(); sfx('click'); openAgent(+li.dataset.i); });
       li.addEventListener('keydown', ev => {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); li.click(); }
+        if (ev.altKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && present.length > 1 && typeof CrewOrder !== 'undefined') { ev.preventDefault(); CrewOrder.move(li.dataset.agentId, ev.key === 'ArrowUp' ? -1 : 1, crewOrderHooks); } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); li.click(); }
         // the row advertises Shift+F10 (aria-keyshortcuts); WKWebView (macOS) fires no contextmenu for it, so handle the key
         else if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) { ev.preventDefault(); sfx('click'); openAgent(+li.dataset.i); }
       });
     });
-    crewTick();
+    crewTick(); if (typeof CrewOrder !== 'undefined') CrewOrder.wire(ul, crewOrderHooks);   // CREW ORDER: a row drags to a new place
   }
   // a crew member is WORKING iff IT has a live run — read from the real agent.run.start/end events, NOT the
   // single global hero activity (which used to mark the whole crew WORKING in lockstep with the hero). The
@@ -13296,8 +13297,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // update the live roster WITHOUT re-running enter's one-time setup (legacy-task import, timer) — used
   // after a SUMMON adds a crew member so the crew panel + an open dossier reflect the new agent immediately.
   function setRoster(agents) {
+    const selId = present[sel] && present[sel].id;   // CREW ORDER: a reorder moves agents between rows; the selection (an open dossier) follows its agent
     present = Array.isArray(agents) ? agents : (agents ? [agents] : []);
-    if (sel >= present.length) sel = 0;
+    const selAt = selId ? present.findIndex(a => a && a.id === selId) : -1; if (selAt >= 0) sel = selAt; else if (sel >= present.length) sel = 0;
     crewRender();
     // Appearance changes update the roster without changing conversations. Refresh the
     // selected portrait through Chat's identity-only path; never reload the transcript.

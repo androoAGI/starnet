@@ -743,6 +743,7 @@ const App = (() => {
      builder / dossier read. focusAgent(id) repoints COMMS + the run identity at one crew member — the
      focus follows whichever workstream is active (switchWorkstream calls it with the stream's agentId). */
   function liveAgents() { return [...agents.values()]; }
+  function reorderCrew(ids) { if (typeof CrewOrder === 'undefined' || !CrewOrder.reorder(agents, ids)) return false; persist(); pushRoster(); if (typeof StationUI !== 'undefined' && StationUI.setRoster) StationUI.setRoster(liveAgents()); renderRail(); return true; }   // CREW ORDER (crew-order.js): the CREW drag lays the registry out in the Commander's order; save, sidecar roster, COMMS rail follow
   // Canvas bodies carry stable agent ids, while the dossier owns a roster index. Resolve at click time from
   // the same live registry StationUI receives so a summoned specialist opens its own record without changing
   // COMMS focus. Unknown/stale bodies fail closed instead of silently opening the Overseer.
@@ -1067,6 +1068,7 @@ const App = (() => {
       agents.set(a.id, a);
       registerAgent(a.id, a.color);   // sprite tint shim
     }
+    if (typeof CrewOrder !== 'undefined') CrewOrder.laySaved(agents, savedAgents);   // CREW ORDER: the saved roster order, the hero included
   }
 
   /* ---------- THE RECRUITMENT BAY (in-game) ----------
@@ -4985,12 +4987,11 @@ const App = (() => {
     const a = agents.get(w.agentId);                      // the live registry, same one the world reads
     return (a && a.name) ? a.name : (w.agentId || 'AGENT');
   }
-  // the row's agent line: a group shows its first two members by name and counts the rest ("ULTRON, CYPHER +3"); the
-  // count sits in its own span so a long pair of names ellipsizes without ever cutting off the +N
+  // a group row: its lead, then the first other member in the CREW order (Andrew 11-27), and a count of the rest in its own span ("ULTRON, CYPHER +3": the +N never ellipsizes)
   function railAgentLine(w) {
     const members = w.conversationMode === 'group' && typeof GroupChat !== 'undefined' && GroupChat.membersOf ? GroupChat.membersOf(w.id) : null;
     if (!members || members.length < 2) return U.esc(railAgentName(w));
-    const ids = [w.agentId].concat(members.filter(id => id !== w.agentId)).filter(id => members.includes(id));
+    const crewAt = [...agents.keys()], ids = [w.agentId].concat(members.filter(id => id !== w.agentId).sort((x, y) => (crewAt.indexOf(x) + 1 || 1e9) - (crewAt.indexOf(y) + 1 || 1e9))).filter(id => members.includes(id));   // inline: tests lift this alone
     const names = ids.slice(0, 2).map(id => { const m = agents.get(id); return (m && m.name) || id; }).join(', ');
     const more = ids.length - 2;
     return '<span class="ws-agent-names">' + U.esc(names) + '</span>' + (more > 0 ? '<span class="ws-agent-more">+' + more + '</span>' : '');
@@ -5001,7 +5002,7 @@ const App = (() => {
   function railAgentFaces(w) {
     const members = w.conversationMode === 'group' && typeof GroupChat !== 'undefined' && GroupChat.membersOf ? GroupChat.membersOf(w.id) : null;
     if (!members || members.length < 2 || typeof AgentPortraits === 'undefined' || !AgentPortraits.thumbHTML) return '';
-    const ids = [w.agentId].concat(members.filter(id => id !== w.agentId)).filter(id => members.includes(id)).slice(0, 3);
+    const crewAt = [...agents.keys()], ids = [w.agentId].concat(members.filter(id => id !== w.agentId).sort((x, y) => (crewAt.indexOf(x) + 1 || 1e9) - (crewAt.indexOf(y) + 1 || 1e9))).filter(id => members.includes(id)).slice(0, 3);   // the names line's order (railAgentLine)
     return '<span class="ws-faces" aria-hidden="true">' + ids.map(id => AgentPortraits.thumbHTML(agents.get(id) || null, 20, 24, 'ws-face')).join('') + '</span>';
   }
   /* WHOLE NAMES (walk 10-14 #6): the row gives the names line its whole first line (app.css / pipglass.css), and this
@@ -6960,8 +6961,8 @@ const App = (() => {
     currentAgent: () => agent,
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
-    // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all)
-    filterRailByAgent: setRailAgentFilter,
+    // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
+    filterRailByAgent: setRailAgentFilter, reorderCrew,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

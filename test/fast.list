@@ -1981,3 +1981,4 @@ test/quest-director-ui.test.js
 test/floor-gear.test.js
 test/easy-panel.test.js
 test/easy-usage.test.js
+test/crew-order.test.js
