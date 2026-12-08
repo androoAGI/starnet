@@ -1856,6 +1856,28 @@
     const r = pick(rows, want[1], ['id', 'name', 'label']);
     return r ? { id: String(r.id), name: String(r.name || r.label || r.id), kind: want[0] } : { error: 'there is no ' + (want[0] === 'plugin' ? 'plugin that is on' : 'connected service') + ' called "' + String(want[1]).slice(0, 40) + '" (' + (rows.map(x => x.name || x.label || x.id).join(', ') || 'none yet') + ')' };
   }
+  /* refitHeadline(ops, list) -> "36 edits: 14 removals, 10 moves, 12 pieces placed." — the approval card's first line for a
+     refit. A short refit (up to 3 edits) names them; a longer one counts them by kind, most first (a weighty edit by what it
+     BECAME, list[i].k, as the summary judges it; any other by its op), at most 5 kinds and the rest as "other edits". */
+  const REFIT_NOUN = { room: ['new room', 'new rooms'], hall: ['new hallway', 'new hallways'], place: ['piece placed', 'pieces placed'], rename: ['rename', 'renames'],
+    floor: ['repaint', 'repaints'], walls: ['repaint', 'repaints'], hull: ['repaint', 'repaints'], paint: ['repaint', 'repaints'], style: ['repaint', 'repaints'],
+    rotate: ['turn', 'turns'], mirror: ['turn', 'turns'], belt: ['belt laid', 'belts laid'], connect: ['belt laid', 'belts laid'], label: ['label', 'labels'], stamp: ['line stamped', 'lines stamped'] };
+  const REFIT_ONE = { 'belts taken up': 'belt taken up', 'line copies': 'line copy', staffing: 'staffing' };
+  function refitHeadline(ops, list) {
+    const n = ops.length, edits = n + (n === 1 ? ' edit' : ' edits');
+    if (n <= 3) return edits + ': ' + list.map(x => x.t.replace(/^\d+\. /, '')).join('; ') + '.';
+    const counts = new Map();
+    list.forEach((x, i) => {
+      const op = String((ops[i] && ops[i].op) || '').toLowerCase().trim();
+      const key = x.k || (REFIT_NOUN[op] ? REFIT_NOUN[op][1] : (op || 'other') + ' edits');
+      const one = x.k ? (REFIT_ONE[x.k] || x.k.replace(/s$/, '')) : (REFIT_NOUN[op] ? REFIT_NOUN[op][0] : (op || 'other') + ' edit');
+      const c = counts.get(key) || { n: 0, one }; c.n++; counts.set(key, c);
+    });
+    const kinds = [...counts.entries()].sort((a, b) => b[1].n - a[1].n);   // a stable sort: equal counts keep their order
+    const top = kinds.slice(0, 5).map(([many, c]) => c.n + ' ' + (c.n === 1 ? c.one : many));
+    const rest = kinds.slice(5).reduce((s, [, c]) => s + c.n, 0);
+    return edits + ': ' + top.concat(rest ? [rest + (rest === 1 ? ' other edit' : ' other edits')] : []).join(', ') + '.';
+  }
   function planRefit(doc, ops, env) {
     const WM = env && env.WorldModel, P = env && env.Pipeline;
     if (!WM || !P || !doc) return refuse('the station builder is not loaded on this page');
@@ -1900,7 +1922,11 @@
         rest.length > keep.length ? ['… and ' + (rest.length - keep.length) + ' more edits that add or name pieces'] : []);
     }
     const summary = 'BUILD MODE, ' + ops.length + (ops.length === 1 ? ' edit' : ' edits') + ', in order: ' + shown.join('; ') + '.' + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.';
-    return { ok: true, plan: { floorSig: sigOf(doc), resultSig: sigOf(probe.serialize()), spec: { kind: 'refit', ops: clone(ops), res: clone(resolved) }, summary, notes: warn, steps: [], line: null, where: 'a refit of ' + ops.length + (ops.length === 1 ? ' edit' : ' edits'), rooms: [],
+    // THE CARD'S WORDS (Andrew 12-08: a 36-edit refit read as one paragraph-long line): the approval card leads with the
+    // edits COUNTED BY KIND and the heads-ups, then the picture; the same edits the summary names sit one per line in a fold
+    // under the keys. The model still reads the whole summary.
+    const headline = refitHeadline(ops, list) + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.';
+    return { ok: true, plan: { floorSig: sigOf(doc), resultSig: sigOf(probe.serialize()), spec: { kind: 'refit', ops: clone(ops), res: clone(resolved) }, summary, headline, edits: ops.length > 3 ? shown : [], notes: warn, steps: [], line: null, where: 'a refit of ' + ops.length + (ops.length === 1 ? ' edit' : ' edits'), rooms: [],
       preview: previewOf(WM, doc, probe.serialize(), [], null) } };
   }
 
@@ -1943,6 +1969,7 @@
       const pl = planRefit(doc, ops, env);
       if (pl.ok && pl.plan.spec) pl.plan.spec.stationPlan = Object.assign({}, (doc.meta || {}).stationPlan, { theme: id });
       if (pl.ok) pl.plan.summary = 'Dress the whole station in the ' + th.name.toUpperCase() + ' palette (' + th.about + '): the floor, walls and hull of ' + roomsDressed + ' rooms and their hallways. Nothing that stands in them moves.';
+      if (pl.ok) pl.plan.headline = pl.plan.summary;   // the palette's own sentence leads the card; its repaints fold under the keys
       return pl;
     }
     const live = WM.create(clone(doc)), main = mainRoom(live), spawnId = (live.serialize().meta || {}).spawnRoomId, before = floorFacts(live, P), RS = env.RoomStyles;
