@@ -100,6 +100,10 @@ Apple Silicon; "Processor … Intel" means Intel. Pick the build that matches: t
 won't open on an Intel Mac — macOS says it is "not supported on this type of Mac". If you see that,
 download the <code>x64.dmg</code> instead. Both Mac builds need macOS 11 (Big Sur) or later with
 Safari 16.4 or later (built in from macOS 13.3).</p>
+<p>On macOS 11.0 to 12.2, or an old WebKitGTK on Linux, StarNet shows a banner saying the web engine
+is too old. If the parts the station needs loaded, <b>CONTINUE ANYWAY</b> keeps it working. When every
+part loaded, that choice is remembered until the next StarNet version; when one did not, the banner says how
+many loaded and shows again at each launch.</p>
 
 <h3 id="windows-first-run">Windows first run</h3>
 <p>Open the installer and follow its steps. If SmartScreen shows <i>"Windows protected your PC"</i>,
@@ -133,11 +137,11 @@ The <a href="providers.html">models and providers reference</a> explains each op
 complete, follow <a href="troubleshooting.html">the troubleshooting guide</a> and note the version and error shown.</p>
 
 <h2 id="run-from-source">Run from source</h2>
-<p>For a development checkout, install Node.js 18 or later, then run:</p>
+<p>For a development checkout, install Node.js 18 or later, then run the following. The station uses
+Node&rsquo;s built-in modules only, so there is nothing to install; <code>npm start</code> does the same.</p>
 <pre><code>git clone https://github.com/androoAGI/starnet.git
 cd starnet
-npm install
-npm start
+node sidecar/index.js
 # open http://localhost:8787</code></pre>
 <p>Keep that terminal running while you use the station. The desktop installer is the simpler path if
 you do not need a source checkout. For speech setup and fallbacks, see <a href="agents.html">Agents, teams &amp; voice</a>.</p>

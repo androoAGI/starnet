@@ -142,6 +142,12 @@ wins everything else: no key, no account, identical on every station, and your r
 never leaves the machine. The first session may download the open model weights once. After that,
 listening is offline; speaking is offline while Kokoro is available and otherwise may use the keyless
 Microsoft Edge Read Aloud fallback for answer text.</p>
+<p>Other voice input works differently. The push-to-talk mic, voice notes from Telegram or Discord, and
+audio from the paired voice device are transcribed on your machine when the local engine can do it. When
+it can&rsquo;t &mdash; the mic on a station with no local voice engine and no system dictation, or a voice
+note or device clip the local engine is missing for or can&rsquo;t read &mdash; the audio is sent to a
+transcription provider you hold a key for: Groq, OpenAI or OpenRouter are tried first, then Mistral,
+Together or Gemini. There is no switch for this; without one of those keys, that audio is not sent.</p>
 
 <h2 id="comms">COMMS</h2>
 <p>The COMMS window is command: talk to any agent, stream its work live, approve consequential
