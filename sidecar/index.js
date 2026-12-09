@@ -31200,10 +31200,16 @@ function canAskToContinueRunRecovery(r) { return runRecoveryWasContinuation(r) &
 /* ONE OWNER PER WORKER RUN (subagent-crash-resume). A delegated worker's run (its journal names the lead run that started it) belongs to
    its lead: the lead's team.resume continues it through the subagent manager, which keeps its record, its delivery to the lead and its
    cost under the lead's caps. The page's automatic continuation used to see it as one more interrupted run of that worker's conversation
-   and could continue it as a SECOND, top-level copy (no lead, no delivery) while the lead resumed the same worker. The listing therefore
-   offers a worker run for neither automatic continuation nor the ask-again question, and the continue route refuses an automatic one;
-   the Commander's own reviewed Continue stays as before. */
-function runRecoveryIsWorkerRun(r) { return !!(r && r.meta && String(r.meta.parentRunId || '')); }
+   and could continue it as a SECOND, top-level copy (no lead, no delivery) while the lead resumed the same worker. With the worker
+   continuation on, the listing therefore offers a background worker's run for neither automatic continuation nor the ask-again question,
+   and the continue route refuses an automatic one; the Commander's own reviewed Continue stays as before. OFF, nothing changes. */
+function runRecoveryIsWorkerRun(r) {
+  // only with the worker continuation on (the lead can then continue it from its checkpoint), and only a run the subagent manager
+  // owns: a background worker's current generation. A foreground dispatch has no team.resume, so the page keeps its run (review 12-09).
+  if (!workerCheckpointResumeOn() || !r || !r.runId) return false;
+  const id = String(r.runId);
+  try { return subagents.list().some(x => x && x.runId === id); } catch (e) { failNote('run-recovery.worker-owner', e); return false; }
+}
 function runRecoveryOperationalState(r) {
   if (!r) return 'failed_actionable';
   const c = r.continuation;
@@ -31513,6 +31519,10 @@ function prepareWorkerContinuation(sourceRunId, agentId, continuedRunId) {
   try { current = inspectRunRecovery(String(sourceRunId || '')); }
   catch (_) { return { ok: false, why: 'no checkpoint to continue from' }; }   // a worker refused before its journal began has none
   if (String((current.meta && current.meta.agentId) || '') !== String(agentId || '')) return { ok: false, why: 'the checkpoint belongs to another agent' };
+  // only a journal whose run is gone (a crash, a restart): an interrupted or stalled generation that is still unwinding here keeps
+  // writing its journal and retires it when it ends, so continuing it now would race it (review 12-09)
+  const sid = String(current.runId || '');
+  if (runJournal.isOwned(sid) || activeRunContinuations.has(sid) || runTable.owned(sid) || transcriptLiveRuns.has(sid)) return { ok: false, why: 'its last run is still settling' };
   if (runRecoveryWasContinuation(current)) return { ok: false, why: 'it was interrupted again while it was being recovered' };
   if (!canSafelyResumeRunRecovery(current)) return { ok: false, why: 'its checkpoint is not provably safe to continue' };
   let plan;

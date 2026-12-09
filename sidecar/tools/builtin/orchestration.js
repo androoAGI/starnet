@@ -2013,9 +2013,10 @@
           catch (e) { c = { ok: false, why: String((e && e.message) || e) }; }
           if (c && c.ok && c.plan) continuation = c.plan;
         }
-        const resumedFrom = deps.workerContinuation ? (continuation ? 'checkpoint' : 'start') : '';
         const finish = async row => {
           if (!stamped(row)) stampVerdict(row, result, receipt, row.result, true);
+          // what really ran: a continuation the host refused or that threw before it returned replayed nothing, so it claims nothing
+          const resumedFrom = !deps.workerContinuation ? '' : (continuation ? (result ? 'checkpoint' : '') : 'start');
           if (resumedFrom) row.resumedFrom = resumedFrom;
           await finalizeWorkerDelivery(h.runId, row); return row;
         };

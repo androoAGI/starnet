@@ -609,7 +609,9 @@
       const parentRunId = meta && meta.parentRunId ? String(meta.parentRunId) : '';
       // the run this generation follows: its journal is where a resume can continue from (orchestration resumeRunnerFor)
       const resumedFromRunId = String(rec.runId || '');
-      const started = start(Object.assign({}, rec, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }),
+      // a new generation never shows the previous one's resumedFrom while it runs (it reports its own when it settles)
+      const base = rec.resumedFrom ? Object.assign({}, rec, { resumedFrom: '' }) : rec;
+      const started = start(Object.assign({}, base, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }),
         function (h) { return runner(Object.assign({}, h, { resumedFromRunId: resumedFromRunId })); });
       return { ok: true, record: started };
     }

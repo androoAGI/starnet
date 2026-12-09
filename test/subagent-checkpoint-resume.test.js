@@ -104,6 +104,7 @@ const PLAN = {
       await tick(); await tick();
       A.eq(settled, [null], 'a thrown continuation settles its source once, with no result (index.js settles that as error)');
       A.eq(subagents.get(id).status, 'error', 'the worker reads error');
+      A.ok(!('resumedFrom' in subagents.get(id)), 'a continuation that never returned claims no checkpoint (truthful telemetry)');
     } finally { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} }
   }
 
@@ -131,6 +132,10 @@ const PLAN = {
   A.ok(/!canSafelyResumeRunRecovery\(current\)\) return \{ ok: false/.test(prep), 'only a checkpoint the host proves safe');
   A.ok(/mode: 'automatic'/.test(prep) && /consumeRunRecoveryContinuation\(/.test(prep), 'prepared and consumed through the same journal steps as the page continuation');
   A.ok(prep.indexOf('runRecoveryWasContinuation') < prep.indexOf('prepareContinuation'), 'every refusal comes before the journal is touched');
+  A.ok(/runJournal\.isOwned\(sid\) \|\| activeRunContinuations\.has\(sid\) \|\| runTable\.owned\(sid\)/.test(prep) && prep.indexOf('isOwned(sid)') < prep.indexOf('prepareContinuation'), 'a journal whose run is still live here is never continued (only a crashed one)');
+  const owner = index.slice(index.indexOf('function runRecoveryIsWorkerRun('), index.indexOf('function runRecoveryIsWorkerRun(') + 600);
+  A.ok(/if \(!workerCheckpointResumeOn\(\)/.test(owner), 'OFF, the page keeps every run it had (the one-owner rule needs the lead able to continue it)');
+  A.ok(/subagents\.list\(\)\.some\(x => x && x\.runId === id\)/.test(owner), 'only the current generation of a background worker belongs to the lead (a foreground dispatch has no team.resume)');
   A.ok(/canAutoContinue: !runRecoveryIsWorkerRun\(r\) && canAutoContinueRunRecovery\(r\)/.test(index), 'the listing never offers a worker run for automatic continuation');
   A.ok(/canAskToContinue: !runRecoveryIsWorkerRun\(r\) && canAskToContinueRunRecovery\(r\)/.test(index), 'nor for the ask-again question');
   A.ok(/parentRunId: String\(\(r\.meta && r\.meta\.parentRunId\) \|\| ''\),   \/\/ additive/.test(index), 'the listing names the worker run\'s lead run (additive)');

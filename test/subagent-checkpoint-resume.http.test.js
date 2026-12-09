@@ -13,7 +13,7 @@
           the brief once (no fresh opening message)
        3. the worker record settles done with resumedFrom 'checkpoint'; the source journal is no longer offered as recoverable
      OFF (default)
-       4. the same station restarts the worker from its brief (no replayed read, no recovery note) and the record carries no
+       4. the page's listing is as before (the worker run is offered for automatic continuation), and the same station restarts the worker from its brief (no replayed read, no recovery note) and the record carries no
           resumedFrom — the old behavior, unchanged */
 const A = require('./_assert.js');
 const fs = require('node:fs');
@@ -153,6 +153,8 @@ async function settledRecord(fx) {
   s = null;
   try {
     s = await station(false);
+    const listed = (((await s.fx.json('GET', '/api/run-recoveries')).body || {}).recoveries || []).find(x => x.runId === SRC);
+    A.eq(listed && listed.canAutoContinue, true, 'OFF: the page keeps the worker run as trunk did (the one-owner rule rides the switch)');
     await leadResumes(s);
     const rec = await settledRecord(s.fx);
     A.ok(s.p.worker.length >= 1, 'OFF: the resumed worker reached the provider');
