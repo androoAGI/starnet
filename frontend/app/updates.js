@@ -41,8 +41,14 @@ const Updates = (() => {
     contentLength: 0,
     preparationReceipt: null,
     lastCheckedAt: prefs.lastCheckAt || 0,
-    confirmRuns: 0
+    confirmRuns: 0,
+    // THE GRACEFUL DRAIN (sidecar/update-preparation.js): WAIT FOR AGENTS asks the sidecar to let the live runs finish
+    // and refuse new ones, then capture the recovery point by itself. Everything here is what GET /api/update/status
+    // last SAID (the live runs it names, its count, whether the station has gone quiet); null while no drain is waiting.
+    drain: null
   };
+  let drainTimer = 0;
+  const DRAIN_POLL_MS = 1500;
 
   function loadPrefs() {
     if (!CORE) return { v: 1, autoCheck: false, lastCheckAt: 0, nextCheckAt: 0, remindAfter: 0, ignoredVersion: '', notifiedVersion: '', availableVersion: '', failureCount: 0 };
@@ -337,13 +343,15 @@ const Updates = (() => {
     return out;
   }
 
-  async function prepareUpdate(force) {
+  // the receipt, or (waitForRuns, runs still live) the sidecar's drain answer { draining: true, liveRuns, ... } with no receipt
+  async function prepareUpdate(force, waitForRuns) {
     const r = await fetch('/api/update/prepare', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetVersion: state.update && state.update.version || '', force: force === true, browserStore: browserStoreSnapshot() })
+      body: JSON.stringify({ targetVersion: state.update && state.update.version || '', force: force === true, waitForRuns: waitForRuns === true, browserStore: browserStoreSnapshot() })
     });
     let body = null;
     try { body = await r.json(); } catch (_) {}
+    if (r.ok && body && body.ok === true && body.draining === true && !body.receipt) return body;
     if (!r.ok || !body || body.ok !== true || !body.receipt) {
       throw Object.assign(new Error((body && (body.error || body.code)) || ('update preparation HTTP ' + r.status)), { code: (body && body.code) || '' });
     }
@@ -392,7 +400,8 @@ const Updates = (() => {
     // stream mid-run. Never do that as a click side effect — pause and make it an explicit
     // choice. `force` is set only by the INSTALL ANYWAY button on the guard card.
     const running = liveRunCount();
-    const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, !!opts.force) : null;
+    // WAIT FOR AGENTS (opts.wait) is the answer to this guard: the sidecar drains instead of refusing
+    const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, !!opts.force || !!opts.wait) : null;
     if (blockReason) {
       state.confirmRuns = running;
       notify('Update paused - ' + blockReason, 'warn');
@@ -429,7 +438,16 @@ const Updates = (() => {
       return snapshot();
     }
     try {
-      await prepareUpdate(!!opts.force);
+      const prepared = await prepareUpdate(!!opts.force, !!opts.wait && !opts.force);
+      if (prepared && prepared.draining === true) {
+        // the sidecar is letting the live runs finish: nothing is installed until it has captured the recovery point
+        state.phase = 'draining';
+        takeDrain(prepared);
+        notify('Update waiting - agents finish their runs first; new runs are paused', '');
+        emit();
+        pollDrain(prepared.liveRuns);
+        return snapshot();
+      }
     } catch (e) {
       state.phase = 'available';
       // The SIDECAR is the authority on live runs: a routine, hop or background worker this window never lit still
@@ -448,6 +466,11 @@ const Updates = (() => {
       emit();
       return snapshot();
     }
+    return runInstaller(onEvent);
+  }
+
+  // the native install, once the sidecar holds a verified recovery point (busy is already set)
+  async function runInstaller(onEvent) {
     state.phase = 'downloading';
     emit();
     installing = true;   // from here a close-requested is the update restart — quit guard must allow it
@@ -468,6 +491,115 @@ const Updates = (() => {
       busy = false;
       emit();
     }
+    return snapshot();
+  }
+
+  // copy what the sidecar said about its drain; never more than it said
+  function takeDrain(body) {
+    const d = body && body.drain ? body.drain : {};
+    const rows = Array.isArray(body && body.liveRuns) ? body.liveRuns : [];
+    state.drain = {
+      startedAt: +d.startedAt || 0, forced: d.forced === true, quiet: !!d.quietSince,
+      liveRuns: rows.map(r => ({ runId: String(r.runId || ''), agentId: String(r.agentId || ''), source: String(r.source || ''), startedAt: +r.startedAt || 0 })),
+      liveRunCount: Math.max(rows.length, +body.liveRunCount || 0),
+      stopping: state.drain ? !!state.drain.stopping : false
+    };
+  }
+  function endDrain(phase, error) {
+    clearTimeout(drainTimer);
+    drainTimer = 0;
+    state.drain = null;
+    state.phase = phase;
+    if (error != null) state.error = error;
+    busy = false;
+  }
+  /* Follow the drain on GET /api/update/status until the sidecar says it captured (then install) or that the drain ended
+     without a recovery point (say why). Each read also keeps the drain alive: a drain no window reads for a minute ends
+     itself. When a run finishes, this window proves its newest save again and hands the sidecar its fresh state, so the
+     recovery point carries what the run changed. */
+  function pollDrain(prevRuns) {
+    clearTimeout(drainTimer);
+    let misses = 0;
+    let seen = (prevRuns || []).map(r => String(r.runId || '')).filter(Boolean);
+    const step = async () => {
+      if (state.phase !== 'draining') return;
+      let s = null;
+      try { s = await Harness.api.get('/api/update/status', { timeoutMs: 8000 }); misses = 0; }
+      catch (e) {
+        if (++misses < 4) { drainTimer = setTimeout(step, DRAIN_POLL_MS); return; }
+        endDrain('available', 'StarNet stopped answering while the update waited for agents, so nothing was installed. If it is answering again, the wait ends by itself within a minute and new runs start again. (' + cleanError(e) + ')');
+        notify('Update paused - lost contact with the station', 'warn');
+        emit();
+        return;
+      }
+      if (state.phase !== 'draining') return;   // cancelled while the read was out
+      if (s && s.draining === true) {
+        takeDrain(s);
+        const now = state.drain.liveRuns.map(r => r.runId).filter(Boolean);
+        const finished = seen.some(id => now.indexOf(id) === -1);
+        seen = now;
+        emit();
+        if (finished && !state.drain.forced) {
+          // a run just ended: prove this window's newest save landed, then hand the sidecar the window state to capture
+          const proof = await preInstallDrain();
+          if (proof.ok && state.phase === 'draining') { try { await prepareUpdate(false, true); } catch (_) { /* the poll below reports the drain's real state */ } }
+        }
+        drainTimer = setTimeout(step, DRAIN_POLL_MS);
+        return;
+      }
+      if (s && s.ready === true && s.receipt) {
+        state.preparationReceipt = s.receipt;
+        clearTimeout(drainTimer);
+        drainTimer = 0;
+        state.drain = null;
+        notify('Agents finished - recovery point saved, installing the update', 'good');
+        const Channel = TAURI && TAURI.Channel;
+        await runInstaller(new Channel(event => handleInstallEvent(event)));
+        return;
+      }
+      // the drain ended without a recovery point: say how, in the sidecar's words
+      const last = s && s.lastDrain ? s.lastDrain : null;
+      if (last && last.outcome === 'failed') {
+        endDrain('available', 'Pre-update recovery point failed - ' + (last.error || last.code || 'unknown error'));
+        notify('Update paused - no verified recovery point was created', 'warn');
+      } else if (last && last.outcome === 'abandoned') {
+        endDrain('available', 'The update stopped waiting because this window lost track of it. Nothing was installed and new runs can start again; press INSTALL UPDATE to try again.');
+        notify('Update paused - the wait for agents ended', 'warn');
+      } else {
+        endDrain('available', 'The update stopped waiting for agents before a recovery point was saved. Nothing was installed and new runs can start again.');
+        notify('Update paused - the wait for agents ended', 'warn');
+      }
+      emit();
+    };
+    drainTimer = setTimeout(step, DRAIN_POLL_MS);
+  }
+  async function cancelDrain() {
+    if (state.phase !== 'draining') return snapshot();
+    try {
+      await cancelPreparation();
+      endDrain('available', '');
+      notify('Update cancelled - new runs can start again', '');
+    } catch (e) {
+      // the sidecar did not confirm the thaw: keep following it, and say the runs may still be paused
+      state.error = 'Cancel did not reach the station, so new runs may still be paused - ' + cleanError(e);
+      notify('Update cancel failed - ' + cleanError(e), 'warn');
+    }
+    emit();
+    return snapshot();
+  }
+  // INSTALL ANYWAY while waiting: the sidecar aborts the live runs, waits for them to settle, then captures
+  async function forceDrain() {
+    if (state.phase !== 'draining' || !state.drain) return snapshot();
+    state.drain.stopping = true;
+    emit();
+    try {
+      const r = await prepareUpdate(true, false);
+      if (r && r.draining === true) takeDrain(r);
+    } catch (e) {
+      state.drain.stopping = false;
+      state.error = 'The station did not stop the runs - ' + cleanError(e);
+    }
+    emit();
     return snapshot();
   }
 
@@ -520,6 +652,7 @@ const Updates = (() => {
     if (state.phase === 'unsupported') return 'desktop updater unavailable';
     if (state.phase === 'checking') return 'checking for updates';
     if (state.phase === 'preparing') return 'verifying state and creating recovery point';
+    if (state.phase === 'draining') return 'waiting for agents to finish';
     if (state.phase === 'available') return 'update ready';
     if (state.phase === 'downloading') return 'downloading update';
     if (state.phase === 'installing') return 'preparing installer';
@@ -582,7 +715,9 @@ const Updates = (() => {
         '<div class="up-version"><span>AVAILABLE</span><b>v' + esc(update.version) + '</b></div>' +
         (update.date ? '<div class="up-meta">published ' + esc(update.date) + '</div>' : '') +
         (notes ? '<pre class="up-notes">' + esc(notes) + '</pre>' : '<div class="up-meta">No release notes were provided.</div>');
-      if (guardN > 0) {
+      if (state.phase === 'draining' && state.drain) {
+        out += drainHtml(state.drain) + '</div>';
+      } else if (guardN > 0) {
         // GB-4 guard card: install was clicked while agents are live. The count is
         // Channels-confirmed, and the choice is the Commander's, not a side effect.
         out += '<div class="up-guard">' +
@@ -633,6 +768,34 @@ const Updates = (() => {
     return out;
   }
 
+  // the draining card: only what the sidecar's status said — the runs it waits on, whether it went quiet, what was forced
+  function drainHtml(d) {
+    const n = d.liveRunCount | 0;
+    const head = d.stopping || d.forced
+      ? (n ? 'STOPPING ' + (n === 1 ? '1 RUN' : n + ' RUNS') + ' - THE UPDATE INSTALLS ONCE ' + (n === 1 ? 'IT HAS' : 'THEY HAVE') + ' STOPPED' : 'RUNS STOPPED - SAVING A RECOVERY POINT')
+      : n ? 'WAITING FOR ' + (n === 1 ? '1 RUN' : n + ' RUNS') + ' TO FINISH - NEW RUNS ARE PAUSED UNTIL THE UPDATE'
+      : 'ALL RUNS FINISHED - SAVING A RECOVERY POINT';
+    const label = id => {
+      try { if (typeof App !== 'undefined' && App && typeof App.agentName === 'function') return App.agentName(id) || id; } catch (_) {}
+      return id;
+    };
+    const ago = t => {
+      if (!t) return '';
+      const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+      return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+    };
+    const rows = d.liveRuns.map(r => '<li><b>' + esc(String(label(r.agentId) || 'agent').toUpperCase()) + '</b><span>' +
+      esc([r.source, r.startedAt ? 'running ' + ago(r.startedAt) : ''].filter(Boolean).join(' - ')) + '</span></li>').join('');
+    // the count can hold work the station cannot name (a background worker, a routine between hops)
+    const unnamed = Math.max(0, n - d.liveRuns.length);
+    return '<div class="up-guard up-drain">' + esc(head) + '</div>' +
+      (rows || unnamed ? '<ul class="up-drain-runs">' + rows + (unnamed ? '<li><b>' + esc(unnamed === 1 ? '1 MORE' : unnamed + ' MORE') + '</b><span>background work</span></li>' : '') + '</ul>' : '') +
+      '<div class="up-actions">' +
+      '<button class="bb sm" id="up-drain-cancel">CANCEL UPDATE</button>' +
+      (n && !d.stopping && !d.forced ? '<button class="bb sm danger" id="up-drain-force">INSTALL ANYWAY</button>' : '') +
+      '</div>';
+  }
+
   // Open the releases page in the system browser — same invoke-with-fallback pattern app.js uses.
   function openReleasesPage() {
     try {
@@ -656,7 +819,12 @@ const Updates = (() => {
     const forceBtn = body.querySelector('#up-install-force');
     if (forceBtn) forceBtn.addEventListener('click', () => install({ force: true }));
     const waitBtn = body.querySelector('#up-guard-wait');
-    if (waitBtn) waitBtn.addEventListener('click', () => { state.confirmRuns = 0; emit(); });
+    // WAIT FOR AGENTS: the update waits for the live runs (the sidecar drains), then installs by itself
+    if (waitBtn) waitBtn.addEventListener('click', () => { state.confirmRuns = 0; return install({ wait: true }); });
+    const drainCancel = body.querySelector('#up-drain-cancel');
+    if (drainCancel) drainCancel.addEventListener('click', () => cancelDrain());
+    const drainForce = body.querySelector('#up-drain-force');
+    if (drainForce) drainForce.addEventListener('click', () => forceDrain());
     const remindBtn = body.querySelector('#up-remind');
     if (remindBtn) remindBtn.addEventListener('click', remindLater);
     const ignoreBtn = body.querySelector('#up-ignore');

@@ -1384,6 +1384,11 @@ body.crt-dull #chat-log, body.crt-dull .term-body, body.crt-dull #left, body.crt
 .quit-guard-backdrop { position: fixed; inset: 0; z-index: 3000; background: rgba(3, 2, 1, 0.72); display: flex; align-items: center; justify-content: center; }
 .quit-guard-card { max-width: 420px; border: 1px solid var(--ph-dim); background: var(--panel2); box-shadow: var(--raise); border-radius: var(--r-sm); padding: 12px; }
 .quit-guard-card .up-guard { margin-top: 0; }
+/* THE GRACEFUL DRAIN: the runs an update is waiting on, exactly as the station names them (name left, meta right) */
+.up-drain-runs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.up-drain-runs li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border: 1px solid var(--ph-faint); padding: 4px 7px; font-size: 14px; }
+.up-drain-runs b { color: var(--ph-bright); font-weight: normal; letter-spacing: 0.8px; }
+.up-drain-runs span { color: var(--ph-dim); text-align: right; }
 
 /* ================= BOOT ================= */
 #boot {
