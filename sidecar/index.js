@@ -23434,6 +23434,8 @@ async function runOnceCore(o) {
       ? (wo) => runOnce((wo && wo.key === runKey && wo.provider && normalizeProvider(wo.provider) === providerId) ? Object.assign({}, wo, { keyInRequest: true }) : wo)
       : runOnce,
     roster: () => agentRoster, key: runKey, model, provider: providerId, baseUrl, reasoningEffort, subagents,
+    // a resumed background worker continues from its journal's checkpoint when the host proves that safe (default OFF)
+    ...(workerCheckpointResumeOn() ? { workerContinuation: { prepare: (q) => prepareWorkerContinuation(q.sourceRunId, q.agentId, q.continuedRunId), settle: settleWorkerContinuation } } : {}),
     finalizeDispatchDelivery: (id, envelope) => dispatchDeliveryStore.finalizeDispatchDelivery(dispatchDeliveryDeps, id, envelope),
     runRecord: (id) => runView('orchestration', runStore.latest(id)),   // team.subagents {runId}: verify a foreground dispatch against run history (#57)
     // THE HAND-OFF: where a worker's saved files really are (existing files only), and the lead's right to read them.
@@ -31195,6 +31197,13 @@ function canSafelyResumeRunRecovery(r) {
 }
 function canAutoContinueRunRecovery(r) { return !runRecoveryWasContinuation(r) && canSafelyResumeRunRecovery(r); }
 function canAskToContinueRunRecovery(r) { return runRecoveryWasContinuation(r) && canSafelyResumeRunRecovery(r); }
+/* ONE OWNER PER WORKER RUN (subagent-crash-resume). A delegated worker's run (its journal names the lead run that started it) belongs to
+   its lead: the lead's team.resume continues it through the subagent manager, which keeps its record, its delivery to the lead and its
+   cost under the lead's caps. The page's automatic continuation used to see it as one more interrupted run of that worker's conversation
+   and could continue it as a SECOND, top-level copy (no lead, no delivery) while the lead resumed the same worker. The listing therefore
+   offers a worker run for neither automatic continuation nor the ask-again question, and the continue route refuses an automatic one;
+   the Commander's own reviewed Continue stays as before. */
+function runRecoveryIsWorkerRun(r) { return !!(r && r.meta && String(r.meta.parentRunId || '')); }
 function runRecoveryOperationalState(r) {
   if (!r) return 'failed_actionable';
   const c = r.continuation;
@@ -31237,9 +31246,10 @@ function runRecoveryDto(r) {
     forensicOnly: !!r.forensicOnly,
     canResolve: r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
     canContinue: canContinueRunRecovery(r),
-    canAutoContinue: canAutoContinueRunRecovery(r),
-    canAskToContinue: canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
+    canAutoContinue: !runRecoveryIsWorkerRun(r) && canAutoContinueRunRecovery(r),
+    canAskToContinue: !runRecoveryIsWorkerRun(r) && canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
     recoveryOf: String((r.meta && r.meta.recoveryOf) || ''),   // additive: the interrupted run this one was continuing
+    parentRunId: String((r.meta && r.meta.parentRunId) || ''),   // additive: set = a delegated worker's run, which its lead resumes (runRecoveryIsWorkerRun)
     operationalState: runRecoveryOperationalState(r),
     resolution: r.resolution ? {
       resolutionId: String(r.resolution.resolutionId || ''),
@@ -31375,6 +31385,9 @@ async function handleRunRecoveryContinue(req, res) {
   catch (_) { return json(404, { error: 'recovery not found' }); }
   if (String((current.meta && current.meta.agentId) || '') !== agentId) return respondFail(res, 403, 'wrong_owner', 'forbidden');
   // an interrupted continuation is resumed again only on the Commander's yes (canAskToContinueRunRecovery)
+  if (automatic && runRecoveryIsWorkerRun(current)) {
+    return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true });
+  }
   if (automatic && runRecoveryWasContinuation(current) && body.commanderAsked !== true) {
     return json(409, { error: 'This run was interrupted again while it was being recovered, so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
   }
@@ -31485,6 +31498,40 @@ function settleRunRecoveryContinuation(recovery, continuedRunId, reason) {
   try {
     if (!runJournal.remove(sourceRunId)) console.warn('[run-journal] continued source retained:', sourceRunId);
   } catch (e) { failNote('run-journal.continuation-retire', e); }
+}
+
+/* A BACKGROUND WORKER CONTINUES FROM ITS CHECKPOINT (subagent-crash-resume). team.resume used to restart a stale worker from its brief,
+   paying again for every turn the interrupted run had already made. With STARNET_WORKER_CHECKPOINT_RESUME=1 the subagent manager's
+   resume runner (orchestration.js resumeRunnerFor) asks here first: a worker run whose journal the host proves safe to continue on its
+   own (canAutoContinueRunRecovery: no uncertain dispatched mutation, and not itself an interrupted continuation, the 11-20 one automatic
+   retry per chain) is prepared and consumed exactly as the page's automatic continuation is (prepareContinuation -> startContinuation),
+   and the resumed generation replays that checkpoint (o.recovery). Its source journal settles with the outcome like a page continuation.
+   OFF (the default) the runner gets no workerContinuation and every resume is byte-identical to before. -> { ok, plan } | { ok:false, why } */
+function workerCheckpointResumeOn() { return /^(1|true|yes|on)$/i.test(String(ENV('WORKER_CHECKPOINT_RESUME') || '').trim()); }
+function prepareWorkerContinuation(sourceRunId, agentId, continuedRunId) {
+  let current;
+  try { current = inspectRunRecovery(String(sourceRunId || '')); }
+  catch (_) { return { ok: false, why: 'no checkpoint to continue from' }; }   // a worker refused before its journal began has none
+  if (String((current.meta && current.meta.agentId) || '') !== String(agentId || '')) return { ok: false, why: 'the checkpoint belongs to another agent' };
+  if (runRecoveryWasContinuation(current)) return { ok: false, why: 'it was interrupted again while it was being recovered' };
+  if (!canSafelyResumeRunRecovery(current)) return { ok: false, why: 'its checkpoint is not provably safe to continue' };
+  let plan;
+  try { plan = RunRecovery.automaticContinuationPlan(current); }
+  catch (e) { return { ok: false, why: String((e && e.message) || e) }; }
+  const continuationId = 'worker-' + crypto.randomUUID();
+  let prepared;
+  try {
+    prepared = markRunRecoveryForensic(runJournal.prepareContinuation(current.runId, {
+      continuationId, operator: 'subagent', preparedAt: Date.now(), mode: 'automatic',
+      blockedFingerprints: plan.blockedFingerprints, context: plan.context
+    }));
+  } catch (e) { return { ok: false, why: 'its continuation could not be prepared: ' + String((e && e.message) || e) }; }
+  const accepted = consumeRunRecoveryContinuation({ sourceRunId: current.runId, continuationId, continuationToken: runContinuationToken(prepared) }, agentId, continuedRunId);
+  return accepted.ok ? { ok: true, plan: accepted.plan } : { ok: false, why: String(accepted.error || 'continuation blocked') };
+}
+function settleWorkerContinuation(plan, continuedRunId, result) {
+  const cr = result || {}, co = RunOutcome.resolve({ reason: cr.reason, finishReason: cr.finishReason });
+  settleRunRecoveryContinuation(plan, continuedRunId, !result ? 'error' : (cr.reason === 'done' && !co.ok ? co.outcome : (cr.reason || 'error')));
 }
 
 // GET /api/autonomy/ledger?limit=N&source=&kind= — NS-0: the recent AUTONOMY DECISION LEDGER (cron fire/skip/

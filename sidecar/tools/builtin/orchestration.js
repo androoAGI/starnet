@@ -2002,15 +2002,32 @@
         const watched = watchedPool(ctx, null, null, h);
         const receipt = watchRefusal(h.emit, h.runId);   // #177: the host's own reason if it refuses the restart
         // the row says what happened (workerVerdict) beside its ledger status, which stays the subagent manager's; a host-written text gives its why
-        const finish = async row => { if (!stamped(row)) stampVerdict(row, result, receipt, row.result, true); await finalizeWorkerDelivery(h.runId, row); return row; };
+        /* CONTINUE FROM THE CHECKPOINT (subagent-crash-resume). With the host's worker continuation on (deps.workerContinuation), a worker
+           whose last run left a journal the host proves safe (no uncertain mutation, not itself an interrupted continuation: the 11-20 one
+           automatic retry per chain) continues from that journal's checkpoint instead of restarting from its brief, so the turns it already
+           paid for are not paid again. Anything else restarts from the brief exactly as before, and the record says which it was. */
+        let continuation = null;
+        if (deps.workerContinuation && h.resumedFromRunId) {
+          let c = null;
+          try { c = deps.workerContinuation.prepare({ sourceRunId: h.resumedFromRunId, agentId: rec.agentId, continuedRunId: h.runId }); }
+          catch (e) { c = { ok: false, why: String((e && e.message) || e) }; }
+          if (c && c.ok && c.plan) continuation = c.plan;
+        }
+        const resumedFrom = deps.workerContinuation ? (continuation ? 'checkpoint' : 'start') : '';
+        const finish = async row => {
+          if (!stamped(row)) stampVerdict(row, result, receipt, row.result, true);
+          if (resumedFrom) row.resumedFrom = resumedFrom;
+          await finalizeWorkerDelivery(h.runId, row); return row;
+        };
         try {
           result = await runOnce({
+            ...(continuation ? { recovery: continuation } : {}),   // runOnce replays the checkpoint (index.js: o.recovery.messages), never a new opening
             ...projectOptions(ctx, rec), ...resumeConnectorOptions(ctx, rec), ...watched.options,
             key: wire.key, provider: wire.provider, baseUrl: wire.baseUrl, wireSource: wire.wireSource,
             reasoningEffort: wire.reasoningEffort,   // the ONE effort rule, as a fresh dispatch (workerWire)
             model: wire.model,
             ...workerPrompt((ident && ident.system) || ''),
-            messages: ((resumedSession && resumedSession.messages) || []).concat([{ role: 'user', content: contractedPrompt }]),
+            messages: continuation ? continuation.messages : ((resumedSession && resumedSession.messages) || []).concat([{ role: 'user', content: contractedPrompt }]),
             streamId: rec.streamId || undefined, sessionTitle: resumedSession && resumedSession.title,
             coordinatedSession: !!rec.parentStreamId,
             dispatchDelivery: { state: 'pending' },
@@ -2033,7 +2050,11 @@
           });
         } catch (e) {
           return finish({ status: 'error', reason: 'error', result: 'worker run failed: ' + ((e && e.message) || e), usd: 0 });
-        } finally { watched.end(); }
+        } finally {
+          watched.end();
+          // the source journal settles with what its continuation did (a throw or a refusal settles it 'error'); never twice
+          if (continuation) { try { deps.workerContinuation.settle(continuation, h.runId, result || null); } catch (e) { failNote('resume.continuation-settle', e); } }   // unsettled: the next listing or boot scan settles it
+        }
         if (!result) {
           const typed = refusedRow(rec.agentId, refusalOf(receipt.seen), 'worker could not restart');
           return finish(typed ? Object.assign({ status: 'error' }, typed) : { status: 'error', reason: 'refused', result: 'worker could not restart', usd: 0 });
