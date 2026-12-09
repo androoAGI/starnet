@@ -138,9 +138,14 @@ console.log(PRICING_LIVE
   : 'PRICING_LIVE=false in website/site.js — holding pricing back and substituting the no-credits legal pages.');
 
 if (CHECK) {
-  console.log('would publish ' + (shipping.length + 2) + ' files; holding back ' + held.length + ':');
-  for (const f of held) console.log('  - ' + f);
-  for (const [target, source] of Object.entries(SUBSTITUTIONS)) console.log('  ~ ' + target + ' <- ' + source);
+  // The named holds (pages, legal sources) print before the long runtime-art list, and the whole report goes
+  // out as ONE write that is flushed before exiting: on Linux a piped stdout is asynchronous, and a bare
+  // process.exit after ~7000 console.log lines dropped part of the report (CI fast-gate, 12-09).
+  const named = held.filter(f => !f.startsWith('app/')), art = held.filter(f => f.startsWith('app/'));
+  const report = ['would publish ' + (shipping.length + 2) + ' files; holding back ' + held.length + ':',
+    ...named.map(f => '  - ' + f), ...art.map(f => '  - ' + f),
+    ...Object.entries(SUBSTITUTIONS).map(([target, source]) => '  ~ ' + target + ' <- ' + source)];
+  await new Promise(done => process.stdout.write(report.join('\n') + '\n', done));
   process.exit(0);
 }
 
