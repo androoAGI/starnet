@@ -8,7 +8,26 @@
 const CACHE = 'starnet-remote-%SHELL%';   // the relay writes in a fingerprint of the shell's exact bytes
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'store.js', 'phone-client.js', 'vt323.woff2', 'icon.svg', 'icon-180.png', 'manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+/* An UPDATE (an older copy was here) also reloads every open window into the new app, so a phone that is still
+   running an older page (whose own script cannot do this) shows the new version on the open that fetched it, not
+   on some later one. A first install reloads nothing. The reload starts only AFTER activation has finished: a
+   window's reload is a fetch this worker must answer, and a worker still activating holds every fetch, so waiting
+   on the reload inside activation would hang the window forever. */
+let reloadAfterActivate = false;
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => {
+    reloadAfterActivate = ks.some(k => k !== CACHE && k.indexOf('starnet-remote-') === 0);
+    return Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))).then(() => self.clients.claim());
+  }).then(() => {
+    if (!reloadAfterActivate) return;
+    reloadAfterActivate = false;
+    setTimeout(() => {
+      self.clients.matchAll({ type: 'window' }).then((list) => {
+        for (const c of list) if (typeof c.navigate === 'function') c.navigate(c.url).catch(() => {});
+      }).catch(() => {});
+    }, 0);
+  }));
+});
 /* CACHE FIRST: the app opens from the phone itself, instantly, with no trip to the relay. A new version still arrives
    at once: the browser re-checks this file on every open, the relay names CACHE after the shell's exact bytes, so a
    changed app is a changed worker, which installs the whole new shell in one piece (never new markup with an old
@@ -21,6 +40,11 @@ self.addEventListener('fetch', (e) => {
     if (r.ok) c.put(e.request, r.clone());
     return r;
   }))).catch(() => caches.match('index.html')));
+});
+
+// the page asks which app it is: the fingerprint the relay wrote into CACHE (SETTINGS › This phone shows it)
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'build' && e.ports && e.ports[0]) e.ports[0].postMessage({ build: CACHE.replace('starnet-remote-', '') });
 });
 
 // every push is shown (a push that shows nothing gets the subscription revoked on some phones); the tag makes a
