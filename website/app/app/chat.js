@@ -2009,9 +2009,9 @@ const Chat = (() => {
     const val = input.value;
     if (!val) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
     let nl = 0; for (let i = 0; i < val.length; i++) if (val.charCodeAt(i) === 10) nl++;
-    if (val.length < _growLen || nl < _growNl || !_growH) input.style.height = 'auto';
-    const sh = input.scrollHeight;
-    if (sh > 0 && sh !== _growH) { input.style.height = sh + 'px'; _growH = sh; }
+    const reset = val.length < _growLen || nl < _growNl || !_growH; if (reset) input.style.height = 'auto';
+    const sh = input.scrollHeight;   // a reset ALWAYS re-pins: 'auto' is one row (rows=1), so a same-height Backspace left the box a sliver
+    if (sh > 0 && (reset || sh !== _growH)) { input.style.height = sh + 'px'; _growH = sh; } else if (!(sh > 0)) _growH = 0;
     _growLen = val.length; _growNl = nl;
   }
   function autoGrowInput() {
