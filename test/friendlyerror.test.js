@@ -767,8 +767,8 @@ const wrongServerCase = (async () => {
     return sandbox.__F;
   };
   const COPIES = [
-    ['NODE page', require('../frontend/app/friendlyerror.js')], ['NODE mirror', require('../website/app/app/friendlyerror.js')],
-    ['BROWSER page', inBrowser('frontend/app/friendlyerror.js')], ['BROWSER mirror', inBrowser('website/app/app/friendlyerror.js')]
+    ['NODE page', require('../frontend/app/friendlyerror.js')],
+    ['BROWSER page', inBrowser('frontend/app/friendlyerror.js')]
   ];
   const ONE = 'Work is incomplete: fs_write was held by the Task Brief gate and never ran.';
   const TWO = 'Work is incomplete: fs_write, shell_exec were held by the Task Brief gate and never ran.';

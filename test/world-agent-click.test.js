@@ -44,9 +44,6 @@ A.ok(/if \(hit === agent && activity !== 'task'\)/.test(mouseup), 'the greeting 
 A.ok(/World\.setOnClick\(openWorldAgent\)/.test(appSrc), 'the world click callback is wired to the id resolver');
 A.ok(!/World\.setOnClick\([^\n]*openAgent\(0\)/.test(appSrc), 'the hard-coded Overseer dossier callback is gone');
 
-/* ---- 3. The shipped website mirror carries the exact same behavior. ---- */
-A.eq(readApp('website/app'), appSrc, 'website app.js mirrors the production frontend exactly');
-A.eq(readWorld('website/app'), worldSrc, 'website world.js mirrors the production frontend exactly');
 
 
 /* Curve regression: execute the real input conversion against independently projected

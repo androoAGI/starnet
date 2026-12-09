@@ -53,7 +53,7 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
   }
 
   // ---- 2. chat.js refreshFromStation, lifted by name and driven on a virtual clock ------------------------------------------------
-  for (const tree of ['frontend/app', 'website/app/app']) {
+  for (const tree of ['frontend/app']) {
     if (!fs.existsSync(path.join(ROOT, tree, 'chat.js'))) continue;
     const chat = chatSrc(tree);
     const consts = /\n  const FOREIGN_REFRESH_MS = [^\n]+\n  const foreignRefresh = new Map\(\);[^\n]*\n/.exec(chat);

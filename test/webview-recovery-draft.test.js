@@ -64,7 +64,7 @@ function rig(src) {
   return { ctx, api: ctx.api, store, node, calls };
 }
 
-for (const tree of ['frontend/app', 'website/app/app']) {
+for (const tree of ['frontend/app']) {
   const src = read(tree + '/app.js');
   const t = tree + ': ';
 

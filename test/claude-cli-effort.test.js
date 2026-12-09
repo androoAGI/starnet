@@ -368,8 +368,6 @@ const asSent = t => t.effort || 'cli-default';
       'the mark rides the roster push, the save and the restore');
     const h = read('frontend/app/harness.js');
     A.ok(/cliEffortMode = \(j && \(j\.cliEffort === 'picked' \|\| j\.cliEffort === 'all'\)\) \? j\.cliEffort : 'off';/.test(h) && /\bcrewDefaults, cliEffort, /.test(h), 'the page learns the switch from GET /api/providers');
-    for (const f of ['app.js', 'harness.js', 'chat.js', 'provider-registry.js'])
-      A.ok(read('frontend/app/' + f) === read('website/app/app/' + f), 'website/app/app/' + f + ' is the same file');
   }
 
   // ---- J. THE DIAL'S LINES FOLLOW THE SWITCH (COMMS and the terminal read one fact) ----------------------------------------

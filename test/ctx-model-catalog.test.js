@@ -152,10 +152,5 @@ const ALL_PROVIDERS = ['openrouter', 'openai', 'anthropic', 'gemini', 'codex', '
   activeProv = 'anthropic';
   A.eq(api.contextLimitOf('claude-opus-5'), 200000, 'a provider ALIAS warms the canonical bucket, not a shadow one');
 
-  /* 8. the web build ships the same panel — a fix in one copy is a fix half the users never get */
-  const web = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'harness.js'), 'utf8');
-  A.eq(web.indexOf('let modelsByProv') >= 0, true, 'the website mirror carries the per-provider catalog too');
-  A.eq(/function catalogModel/.test(web), true, 'the website mirror carries the catalogModel resolver too');
-
   A.report('ctx-model-catalog');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

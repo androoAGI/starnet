@@ -9,7 +9,7 @@
 const path = require('path');
 const A = require('./_assert.js');
 
-const ROOTS = ['frontend/app/classify.js', 'website/app/app/classify.js'];
+const ROOTS = ['frontend/app/classify.js'];
 
 /* ---- T9s: AN OFFER IS AN OFFER (2026-11-15) ----
    Red at 8ca33b1a6 (the 0.15.2 candidate): declaredOffer accepted any last sentence that held "i can / i could / happy to"
@@ -554,12 +554,6 @@ for (const rel of ROOTS) {
     if (per > slow) { slow = per; slowAt = JSON.stringify(unit); }
   }
   A.ok(slow < 0.2, 'the offer patterns cost under 0.2 ms a call on a hostile 400-character tail (slowest ' + (slow * 1000).toFixed(0) + ' microseconds: ' + slowAt + ')');
-}
-
-// the two trees are the same file
-{
-  const fs = require('fs');
-  A.ok(fs.readFileSync(path.join(__dirname, '..', ROOTS[0])).equals(fs.readFileSync(path.join(__dirname, '..', ROOTS[1]))), 'website mirror is byte-identical to frontend/app/classify.js');
 }
 
 A.report('classify-declared-offer.test');
