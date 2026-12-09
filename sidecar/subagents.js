@@ -343,7 +343,8 @@
         finalization: null
       };
       const i = oldIndex;
-      if (i >= 0) records[i] = Object.assign({}, records[i], rec);
+      // a new generation never carries the previous one's resumedFrom (it reports its own when it settles; review 12-09)
+      if (i >= 0) { records[i] = Object.assign({}, records[i], rec); if (records[i].resumedFrom) delete records[i].resumedFrom; }
       else records.push(rec);
       save();
       publishTask(rec, 'running');
@@ -599,6 +600,9 @@
       return out;
     }
 
+    // does a worker generation own this run id? (index.js runRecoveryIsWorkerRun: the one-owner rule for the recovery listing)
+    function ownsRun(runId) { const id = String(runId || ''); return !!id && records.some(r => r && r.runId === id); }
+
     function resume(id, runner, meta) {
       id = safeId(id, 'subagent id');
       const rec = get(id);
@@ -609,16 +613,14 @@
       const parentRunId = meta && meta.parentRunId ? String(meta.parentRunId) : '';
       // the run this generation follows: its journal is where a resume can continue from (orchestration resumeRunnerFor)
       const resumedFromRunId = String(rec.runId || '');
-      // a new generation never shows the previous one's resumedFrom while it runs (it reports its own when it settles)
-      const base = rec.resumedFrom ? Object.assign({}, rec, { resumedFrom: '' }) : rec;
-      const started = start(Object.assign({}, base, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }),
+      const started = start(Object.assign({}, rec, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }),
         function (h) { return runner(Object.assign({}, h, { resumedFromRunId: resumedFromRunId })); });
       return { ok: true, record: started };
     }
 
     load();
     reconcileFinalizations();
-    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, flush: flush,
+    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, ownsRun: ownsRun, flush: flush,
       reconcileFinalizations: reconcileFinalizations, cancelChildren: cancelChildren, checkStalls: checkStalls,
       stallPolicy: function () { return { stallMs: stallMs, inToolStallMs: inToolStallMs }; },
       _internals: { records: function () { return records; }, controllers: controllers, load: load, save: save, appendEvent: appendEvent, publishFinalization: publishFinalization, drainSteer: drainSteer } };

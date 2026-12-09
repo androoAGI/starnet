@@ -108,6 +108,33 @@ const PLAN = {
     } finally { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} }
   }
 
+  // 3b. a SECOND resume: a generation that continued from its checkpoint, then a later one the host runs but that returns nothing —
+  // the later record never inherits 'checkpoint' (while it runs, or when it settles); ownsRun names only the current generation
+  {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-ckpt-twice-'));
+    try {
+      const { id, subagents } = await staleWorker(root);
+      const workerContinuation = { prepare: () => ({ ok: true, plan: PLAN }), settle: () => {} };
+      let outcome = { reason: 'error', messages: [{ role: 'assistant', content: 'cut' }], usd: 0 };
+      let hold = null;
+      const ro = fakeRunOnce(async () => { if (hold) await hold.p; return outcome; });
+      const { resumeTool } = makeOrchestrationTools({ runOnce: ro, roster, key: 'k', model: 'm', newId: counter(), subagents, workerContinuation });
+      await resumeTool.run({ id }, { agentId: 'lead', emit: () => {} });
+      await tick(); await tick();
+      A.eq(subagents.get(id).resumedFrom, 'checkpoint', 'generation 2 continued from its checkpoint');
+      const gen2Run = subagents.get(id).runId;
+      hold = {}; hold.p = new Promise(r => { hold.go = r; });
+      outcome = null;   // generation 3: the host refuses (runOnce returns nothing)
+      await resumeTool.run({ id }, { agentId: 'lead', emit: () => {} });
+      await tick();
+      A.ok(!('resumedFrom' in subagents.get(id)), 'while generation 3 runs it shows no resumedFrom of its own yet (not the previous one)');
+      A.eq(subagents.ownsRun(gen2Run), false, 'ownsRun: the previous generation run is no longer the record run');
+      A.eq(subagents.ownsRun(subagents.get(id).runId), true, 'ownsRun: the current generation run is');
+      hold.go(); await tick(); await tick();
+      A.ok(!('resumedFrom' in subagents.get(id)), 'a refused generation 3 never inherits the checkpoint of generation 2');
+    } finally { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} }
+  }
+
   // 4. OFF (no workerContinuation): byte-for-byte the old resume — no recovery key, no resumedFrom on the record or its view
   {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-ckpt-off-'));
@@ -135,7 +162,7 @@ const PLAN = {
   A.ok(/runJournal\.isOwned\(sid\) \|\| activeRunContinuations\.has\(sid\) \|\| runTable\.owned\(sid\)/.test(prep) && prep.indexOf('isOwned(sid)') < prep.indexOf('prepareContinuation'), 'a journal whose run is still live here is never continued (only a crashed one)');
   const owner = index.slice(index.indexOf('function runRecoveryIsWorkerRun('), index.indexOf('function runRecoveryIsWorkerRun(') + 600);
   A.ok(/if \(!workerCheckpointResumeOn\(\)/.test(owner), 'OFF, the page keeps every run it had (the one-owner rule needs the lead able to continue it)');
-  A.ok(/subagents\.list\(\)\.some\(x => x && x\.runId === id\)/.test(owner), 'only the current generation of a background worker belongs to the lead (a foreground dispatch has no team.resume)');
+  A.ok(/subagents\.ownsRun\(String\(r\.runId\)\)/.test(owner), 'only the current generation of a background worker belongs to the lead (a foreground dispatch has no team.resume)');
   A.ok(/canAutoContinue: !runRecoveryIsWorkerRun\(r\) && canAutoContinueRunRecovery\(r\)/.test(index), 'the listing never offers a worker run for automatic continuation');
   A.ok(/canAskToContinue: !runRecoveryIsWorkerRun\(r\) && canAskToContinueRunRecovery\(r\)/.test(index), 'nor for the ask-again question');
   A.ok(/parentRunId: String\(\(r\.meta && r\.meta\.parentRunId\) \|\| ''\),   \/\/ additive/.test(index), 'the listing names the worker run\'s lead run (additive)');

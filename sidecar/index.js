@@ -31201,14 +31201,14 @@ function canAskToContinueRunRecovery(r) { return runRecoveryWasContinuation(r) &
    its lead: the lead's team.resume continues it through the subagent manager, which keeps its record, its delivery to the lead and its
    cost under the lead's caps. The page's automatic continuation used to see it as one more interrupted run of that worker's conversation
    and could continue it as a SECOND, top-level copy (no lead, no delivery) while the lead resumed the same worker. With the worker
-   continuation on, the listing therefore offers a background worker's run for neither automatic continuation nor the ask-again question,
+   continuation on, the listing therefore offers a recorded worker's run for neither automatic continuation nor the ask-again question,
    and the continue route refuses an automatic one; the Commander's own reviewed Continue stays as before. OFF, nothing changes. */
 function runRecoveryIsWorkerRun(r) {
   // only with the worker continuation on (the lead can then continue it from its checkpoint), and only a run the subagent manager
-  // owns: a background worker's current generation. A foreground dispatch has no team.resume, so the page keeps its run (review 12-09).
+  // owns: the current generation of a worker with a subagent record (a background dispatch, or a team.spawn clone, whose lead's
+  // run holds it). A foreground team.dispatch has no record and no team.resume, so the page keeps its run (review 12-09).
   if (!workerCheckpointResumeOn() || !r || !r.runId) return false;
-  const id = String(r.runId);
-  try { return subagents.list().some(x => x && x.runId === id); } catch (e) { failNote('run-recovery.worker-owner', e); return false; }
+  try { return subagents.ownsRun(String(r.runId)); } catch (e) { failNote('run-recovery.worker-owner', e); return false; }
 }
 function runRecoveryOperationalState(r) {
   if (!r) return 'failed_actionable';
