@@ -47,6 +47,12 @@ const DomainTask = require('./domain-task.js');
 const ImageTask = require('./image-task.js');
 const { makeCostEngine } = require('./cost.js');
 const { routePrefixMatches } = require('./route-prefix.js');   // how a ROUTES prefix entry matches (dispatchRoute)
+const { createAppContext } = require('./app-context.js');
+const { createRouter } = require('./http/router.js');
+const sidecarCtx = createAppContext({
+  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
+  fs, fsp, path, os, crypto, platform: process.platform, execPath: process.execPath, sidecarDir: __dirname
+});
 const { makeLedger, makeAuxMeter, auxLoopFloors } = require('./ledger.js');
 const { generationFields, makeGenerationReceipt } = require('./providers/provider.js');
 const { makeBudget } = require('./budget.js');
@@ -4189,9 +4195,7 @@ setImmediate(() => { forgetRegistry.seal(); if (forgetDeferred || sessionTombsto
 // the older station file kept at the v7 upgrade (savestore.js THE LAST FILE AN OLDER BUILD CAN READ) goes 30 days after the new format has read back
 {
   const expireKept = () => { try { saveStore.expireAllKept(); } catch (e) { failNote('save.kept.expire', e); } };
-  expireKept();
-  const keptSweep = setInterval(expireKept, 12 * 60 * 60 * 1000);
-  if (keptSweep.unref) keptSweep.unref();
+  sidecarCtx.addInterval('save.kept.expire', expireKept, 12 * 60 * 60 * 1000, { immediate: true });
 }
 // the saved floor as a validated station model for the capability note's room scope (cap-scope.js): re-validated
 // (~11 ms on a 152-prop save) only when the save file's stamp moved, and only asked when a floor object is missing
@@ -7521,12 +7525,11 @@ const subagents = makeSubagentManager({ fs: fs, pathMod: path, file: path.join(W
 // The liveness sweep: a hung background worker is stopped and marked stale (see subagents.js checkStalls) instead of
 // sitting `running` forever. Sampled at a quarter of the idle threshold (1s..30s); unref'd — it never holds the process.
 if (WORKER_STALL_MS > 0) {
-  const subagentStallSweep = setInterval(() => {
+  sidecarCtx.addInterval('subagents.stallSweep', () => {
     try {
       for (const w of subagents.checkStalls()) console.warn('[subagents] worker ' + w.id + ' (' + w.agentId + ') ' + w.reason);
     } catch (e) { failNote('subagents.checkStalls', e); }
   }, Math.max(1000, Math.min(30000, Math.floor(WORKER_STALL_MS / 4))));
-  subagentStallSweep.unref();
 }
 const overseer = require('./overseer.js').makeOverseer({ fs, path, writeDurable: writeFileDurable,
   file: path.join(WORKSPACES, 'overseer.json'), now: () => Date.now(),
@@ -14425,107 +14428,99 @@ const { makeRemoteRoutes } = require('./routes/remote.js');
 const { makeHooksPluginsRoutes } = require('./routes/hooks-plugins.js');
 const { makeQuestsRoutes } = require('./routes/quests.js');
 
-const updateRecoveryRoutes = makeUpdateRecoveryRoutes({
-  fs, path, os, platform: process.platform, execPath: process.execPath, sidecarDir: __dirname,
-  workspaces: WORKSPACES, readBody, getUpdatePreparation: () => updatePreparation, backupFile, stationRecovery
-});
-const userPropsRoutes = makeUserPropsRoutes({
-  fs, userProps, readBody, readJsonBody, respondJson, failNote
-});
-const skillsMarketRoutes = makeSkillsMarketRoutes({
-  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
-  readBody, readJsonBody, respondJson, readRouteFailure, refuseBadAgentId, failNote, chanEmit,
-  skillsCatalog, skillLibrary, SKILL_LIBRARY, skillPrefs, skillMarket, communityMaps, skillStore, skillGate,
-  makeSkillGate, skillGuard, FileBytes, PromptScrub, skillExchange, skillRegistry, skillMetrics,
-  getSkillRegistrySources: () => skillRegistrySources, saveSkillRegistrySources, goldensFor, getGoldensByKey: () => goldensByKey,
-  evaluationSuiteMetadata, getSkillApprovals: () => skillApprovals, persistSkillApprovals,
-  supersedeSkillApproval, dropRestampedSkillApprovals, skillEvaluationIo,
-  getSkillEvaluationData: () => skillEvaluationData, sampleRunConfigFor, SkillEvaluation,
-  evaluationRunnerIdentity, isBlessedRoot, verifySkillPromotion, skillEvaluationsNow, normalizeProvider,
-  billing, getEffectiveCaps: () => effectiveCaps, MANAGED_PER_RUN_DEFAULT, budgetCaps, evaluationSuitesFor,
-  SkillEvaluationRunner, getStationOneShots: () => stationOneShots, makeEvaluationAccounting, ledger, budget,
-  providerForRunConfig, resolveReasoningEffort, makeCostEngine, governor, evaluationServiceFor
-});
-const scoutDiscoveryRoutes = makeScoutDiscoveryRoutes({
-  now: () => Date.now(), readBody, respondJson, failNote, swallow,
-  Scout, Interests, commanderPosture, personalizationStore, recommendationLedger,
-  scoutSweep, getScoutState: () => scoutState, setScoutState: v => { scoutState = v; }, persistScout,
-  getInterestsState: () => interestsState, setInterestsState: v => { interestsState = v; }, persistInterests,
-  Discovery, DiscoveryDocuments, documentDiscovery, isDocumentSourceAuthorized, isBlessedRoot,
-  blessedRoots, activeDocumentSource, getDocumentSourceRevision: () => documentSourceRevision,
-  bumpDocumentSourceRevision: () => { documentSourceRevision++; },
-  getDiscoveryState: () => discoveryState, setDiscoveryState: v => { discoveryState = v; },
-  pruneDocumentFindings, persistDiscovery, writeDiscovery,
-  getDiscoveringNow: () => discoveringNow, setDiscoveringNow: v => { discoveringNow = v; },
-  runDiscoveryCycle, envDiscoveryFlag: () => String(process.env.SKYNET_ENV_DISCOVERY || ''),
-  RecommendationEval, workflowTakeoverCandidates, workflowTakeoverStore,
-  studyDeclinedByAgent, persistStudyState, nightshiftPreferenceWeights,
-  resetNightshiftLearn: () => { nightshiftLearn = {}; try { saveResilient(NIGHTSHIFT_LEARN_FILE, { v: 1, learn: {} }); } catch (e) { failNote('personalization.nightshift.reset', e); } }
-});
-const widgetsAppsRoutes = makeWidgetsAppsRoutes({
-  crypto, readBody, redact, connectors, liveServiceKeys, widgetTools, widgetsDeleting,
-  getCronJobs: () => cronJobs, cronDriver, withCronWrite, apps,
-  isRoutinesOn: () => !!cronArmed && !cronHalted, makePluginStore, appDataStore
-});
-const connectorsSpotifyRoutes = makeConnectorsSpotifyRoutes({
-  now: () => Date.now(), crypto, readBody, readJsonBody, failNote, swallow, ENV,
-  startFreshConnectorStorage, connectorStorageSnapshot, connectedConnectorSnapshot,
-  getBrowserProfileHolder: () => browserProfileHolder, browserProfileWaiters,
-  connectorCatalog, getConnectorConfigs: () => connectorConfigs, getConnectorOauth: () => connectorOauth,
-  connectorStateMod, annotateConnectorAvailability, googleConnectorDeferred, googleDeferredMessage,
-  googleClientConfig, persistConnectorState, persistConnectorRemoval, adoptConnectorState,
-  configureConnectorCfg, connectors, sameEndpoint, agentRoster, executionEnvironment, configExport,
-  gmailImapTransport, connectorOauthAttempts, connectorOauthPending, githubDeviceFlow,
-  resolveConnectorOauthTarget, getConnectorStorageError: () => connectorStorageError, connectorVault,
-  CONNECTOR_OAUTH_FLOW_MS, CONNECTOR_OAUTH_LEG_MS,
-  getConnectorResetGeneration: () => connectorResetGeneration, connectorOauthClient,
-  CONNECTOR_OAUTH_REDIRECT, mcpOauth, connectorOauthFetch, connectorOauthPublicUrl,
-  forgetOauthClient, signedInConfig, spotifyStore, spotifyPending, spotifyPkce, SPOTIFY_REDIRECT
-});
-const workshopDeliverablesRoutes = makeWorkshopDeliverablesRoutes({
-  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
-  fs, fsp, path, os, readBody, refuseBadAgentId, failNote, chanEmit, redact, sendJson: perfHttp.sendJson,
-  workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
-  deliverableStore, deliverableRows, lifecycleRow,
-  getDeliverablePreviewMax: () => DELIVERABLE_PREVIEW_MAX,
-  getDeliverableImageMax: () => DELIVERABLE_IMAGE_MAX,
-  isBlessedRoot, blessedRoots, findWorkshopRoutine, schedulerState, SchedulerState,
-  getWorkshopShiftSchedule: () => WORKSHOP_SHIFT_SCHEDULE, validateWorkshopManifest, workshopBecause,
-  workshopBuiltAtOf, fsJail, runGit, nightpatch, nightshiftDecideLearn,
-  pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter, wrapEmitDiag, makeEmitter,
-  runWorkshopShift, runImplementBuild
-});
-const loopsRoutes = makeLoopsRoutes({
-  now: () => Date.now(), newUuid: () => crypto.randomUUID(),
-  crypto, fs, path, platform: process.platform, readBody, failNote, deskGate,
-  loopJson, loopStateSnapshot, parseCronAgentIdOr400, parseCronProviderOr400,
-  loopjobStore, loopjob, getLoopJobs: () => loopJobs, commitLoops, armLoops, disarmLoops, anyLiveLoop,
-  loopReviewBusy, beginLoopReview, loopReviews, loopOlderPending, loopUndoWork, autonomyLedger,
-  getLoopsHalted: () => loopsHalted, setLoopsHalted: v => { loopsHalted = v; }, saveLoopsHalted,
-  getLoopTimer: () => loopTimer, loopDriver, isBlessedRoot, shellRunCommand, childSpawn,
-  LOOP_CHECK_MAX_BYTES, loopcheck, detectCheckCommand, loopProjectFiles
-});
-const remoteRoutes = makeRemoteRoutes({
-  readBody, readBodyBuffer, respondJson, failNote, deskGate,
-  remoteSnapshot, remoteHost, remoteView, remoteDevices, remoteSessions,
-  getRemoteRelay: () => remoteRelay, remoteLan, remoteLanUrls, REMOTE_RELAY_URL, REMOTE_LAN_ON,
-  remoteStartDoors, remoteStopDoors, remoteCrypto, remoteVoice, remotePush
-});
-const hooksPluginsRoutes = makeHooksPluginsRoutes({
-  readBody, failNote, deskGate, hookSpine, shellHooks,
-  getHooksInstalled: () => hooksInstalled, HOOKS_FILE,
-  pluginLoader, getPluginsLoaded: () => pluginsLoaded, PLUGINS_DIR, pluginRuntime, pluginStore,
-  reloadExtensions
-});
-const questsRoutes = makeQuestsRoutes({
-  now: () => Date.now(), readBody, failNote, swallow,
-  questStore, completeQuestRecommendationIds, questRefreshTick, QUEST_DISMISS_REASONS,
-  recommendationLedger, advanceGoalFromQuests,
-  envQuestRefreshFlag: () => String(process.env.SKYNET_QUEST_REFRESH || ''),
-  getQuestRefreshingNow: () => questRefreshingNow, setQuestRefreshingNow: v => { questRefreshingNow = v; },
-  QuestRefresh, getQuestRefreshState: () => questRefreshState, setQuestRefreshState: v => { questRefreshState = v; },
-  persistQuestRefresh, questContextKey, runQuestRefreshCycle, questRefreshOpenCount, mintQuestRecommendations
-});
+sidecarCtx
+  .provide({
+    workspaces: WORKSPACES, ENV, readBody, readBodyBuffer, readJsonBody, respondJson, respondFail,
+    readRouteFailure, refuseBadAgentId, failNote, swallow, deskGate, chanEmit, redact,
+    sendJson: perfHttp.sendJson, isBlessedRoot, blessedRoots, agentRoster, executionEnvironment,
+    configExport, fsJail, runGit, shellRunCommand, childSpawn,
+    backupFile, stationRecovery, userProps,
+    skillsCatalog, skillLibrary, SKILL_LIBRARY, skillPrefs, skillMarket, communityMaps, skillStore,
+    skillGate, makeSkillGate, skillGuard, FileBytes, PromptScrub, skillExchange, skillRegistry,
+    skillMetrics, saveSkillRegistrySources, goldensFor, evaluationSuiteMetadata, persistSkillApprovals,
+    supersedeSkillApproval, dropRestampedSkillApprovals, skillEvaluationIo, sampleRunConfigFor,
+    SkillEvaluation, evaluationRunnerIdentity, verifySkillPromotion, skillEvaluationsNow,
+    normalizeProvider, billing, MANAGED_PER_RUN_DEFAULT, budgetCaps, evaluationSuitesFor,
+    SkillEvaluationRunner, makeEvaluationAccounting, ledger, budget, providerForRunConfig,
+    resolveReasoningEffort, makeCostEngine, governor, evaluationServiceFor,
+    Scout, Interests, commanderPosture, personalizationStore, recommendationLedger, scoutSweep,
+    persistScout, persistInterests, Discovery, DiscoveryDocuments, documentDiscovery,
+    isDocumentSourceAuthorized, activeDocumentSource, bumpDocumentSourceRevision: () => { documentSourceRevision++; },
+    pruneDocumentFindings, persistDiscovery, writeDiscovery, runDiscoveryCycle,
+    envDiscoveryFlag: () => String(process.env.SKYNET_ENV_DISCOVERY || ''),
+    RecommendationEval, workflowTakeoverCandidates, workflowTakeoverStore, studyDeclinedByAgent,
+    persistStudyState, nightshiftPreferenceWeights,
+    resetNightshiftLearn: () => { nightshiftLearn = {}; try { saveResilient(NIGHTSHIFT_LEARN_FILE, { v: 1, learn: {} }); } catch (e) { failNote('personalization.nightshift.reset', e); } },
+    connectors, liveServiceKeys, widgetTools, widgetsDeleting, cronDriver, withCronWrite, apps,
+    isRoutinesOn: () => !!cronArmed && !cronHalted, makePluginStore, appDataStore,
+    startFreshConnectorStorage, connectorStorageSnapshot, connectedConnectorSnapshot,
+    browserProfileWaiters, connectorCatalog, connectorStateMod, annotateConnectorAvailability,
+    googleConnectorDeferred, googleDeferredMessage, googleClientConfig, persistConnectorState,
+    persistConnectorRemoval, adoptConnectorState, configureConnectorCfg, sameEndpoint,
+    gmailImapTransport, connectorOauthAttempts, connectorOauthPending, githubDeviceFlow,
+    resolveConnectorOauthTarget, connectorVault, CONNECTOR_OAUTH_FLOW_MS, CONNECTOR_OAUTH_LEG_MS,
+    connectorOauthClient, CONNECTOR_OAUTH_REDIRECT, mcpOauth, connectorOauthFetch,
+    connectorOauthPublicUrl, forgetOauthClient, signedInConfig, spotifyStore, spotifyPending,
+    spotifyPkce, SPOTIFY_REDIRECT,
+    workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
+    deliverableStore, deliverableRows, lifecycleRow, findWorkshopRoutine, schedulerState,
+    SchedulerState, validateWorkshopManifest, workshopBecause, workshopBuiltAtOf, nightpatch,
+    nightshiftDecideLearn, pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter,
+    wrapEmitDiag, makeEmitter, runWorkshopShift, runImplementBuild,
+    loopJson, loopStateSnapshot, parseCronAgentIdOr400, parseCronProviderOr400, loopjobStore,
+    loopjob, commitLoops, armLoops, disarmLoops, anyLiveLoop, loopReviewBusy, beginLoopReview,
+    loopReviews, loopOlderPending, loopUndoWork, autonomyLedger, saveLoopsHalted, loopDriver,
+    LOOP_CHECK_MAX_BYTES, loopcheck, detectCheckCommand, loopProjectFiles,
+    remoteSnapshot, remoteHost, remoteView, remoteDevices, remoteSessions, remoteLan, remoteLanUrls,
+    REMOTE_RELAY_URL, REMOTE_LAN_ON, remoteStartDoors, remoteStopDoors, remoteCrypto, remoteVoice,
+    remotePush, hookSpine, shellHooks, HOOKS_FILE, pluginLoader, PLUGINS_DIR, pluginRuntime,
+    pluginStore, reloadExtensions, questStore, completeQuestRecommendationIds, questRefreshTick,
+    QUEST_DISMISS_REASONS, advanceGoalFromQuests,
+    envQuestRefreshFlag: () => String(process.env.SKYNET_QUEST_REFRESH || ''),
+    QuestRefresh, persistQuestRefresh, questContextKey, runQuestRefreshCycle, questRefreshOpenCount,
+    mintQuestRecommendations
+  })
+  .bindState('updatePreparation', () => updatePreparation)
+  .bindState('skillRegistrySources', () => skillRegistrySources)
+  .bindState('goldensByKey', () => goldensByKey)
+  .bindState('skillApprovals', () => skillApprovals)
+  .bindState('skillEvaluationData', () => skillEvaluationData)
+  .bindState('effectiveCaps', () => effectiveCaps)
+  .bindState('stationOneShots', () => stationOneShots)
+  .bindState('scoutState', () => scoutState, v => { scoutState = v; })
+  .bindState('interestsState', () => interestsState, v => { interestsState = v; })
+  .bindState('documentSourceRevision', () => documentSourceRevision)
+  .bindState('discoveryState', () => discoveryState, v => { discoveryState = v; })
+  .bindState('discoveringNow', () => discoveringNow, v => { discoveringNow = v; })
+  .bindState('cronJobs', () => cronJobs)
+  .bindState('browserProfileHolder', () => browserProfileHolder)
+  .bindState('connectorConfigs', () => connectorConfigs)
+  .bindState('connectorOauth', () => connectorOauth)
+  .bindState('connectorStorageError', () => connectorStorageError)
+  .bindState('connectorResetGeneration', () => connectorResetGeneration)
+  .bindState('deliverablePreviewMax', () => DELIVERABLE_PREVIEW_MAX)
+  .bindState('deliverableImageMax', () => DELIVERABLE_IMAGE_MAX)
+  .bindState('workshopShiftSchedule', () => WORKSHOP_SHIFT_SCHEDULE)
+  .bindState('loopJobs', () => loopJobs)
+  .bindState('loopsHalted', () => loopsHalted, v => { loopsHalted = v; })
+  .bindState('loopTimer', () => loopTimer)
+  .bindState('remoteRelay', () => remoteRelay)
+  .bindState('hooksInstalled', () => hooksInstalled)
+  .bindState('pluginsLoaded', () => pluginsLoaded)
+  .bindState('questRefreshingNow', () => questRefreshingNow, v => { questRefreshingNow = v; })
+  .bindState('questRefreshState', () => questRefreshState, v => { questRefreshState = v; });
+
+const updateRecoveryRoutes = makeUpdateRecoveryRoutes(sidecarCtx);
+const userPropsRoutes = makeUserPropsRoutes(sidecarCtx);
+const skillsMarketRoutes = makeSkillsMarketRoutes(sidecarCtx);
+const scoutDiscoveryRoutes = makeScoutDiscoveryRoutes(sidecarCtx);
+const widgetsAppsRoutes = makeWidgetsAppsRoutes(sidecarCtx);
+const connectorsSpotifyRoutes = makeConnectorsSpotifyRoutes(sidecarCtx);
+const workshopDeliverablesRoutes = makeWorkshopDeliverablesRoutes(sidecarCtx);
+const loopsRoutes = makeLoopsRoutes(sidecarCtx);
+const remoteRoutes = makeRemoteRoutes(sidecarCtx);
+const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
+const questsRoutes = makeQuestsRoutes(sidecarCtx);
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -14924,32 +14919,9 @@ const ROUTES = [
   { m: 'GET', qrx: /^\/shared\//, h: serveShared }
 ];
 
+const httpRouter = createRouter({ routes: ROUTES, fallback: serveStatic, ipcTokenOk, deskGate, ctx: sidecarCtx });
 function dispatchRoute(req, res) {
-  let idx = ROUTES._idx;
-  if (!idx) {
-    idx = Object.create(null);
-    for (let i = 0; i < ROUTES.length; i++) {
-      const r = ROUTES[i], ms = Array.isArray(r.m) ? r.m : [r.m];
-      for (let j = 0; j < ms.length; j++) {
-        const b = idx[ms[j]] || (idx[ms[j]] = { exact: new Map(), qsplit: new Map(), scan: [], hasWild: false });
-        if (r.exact !== undefined && !b.hasWild) { if (!b.exact.has(r.exact)) b.exact.set(r.exact, [r, i]); }
-        else if (r.qsplit !== undefined && !b.hasWild) { if (!b.qsplit.has(r.qsplit)) b.qsplit.set(r.qsplit, [r, i]); }
-        else { if (r.prefix !== undefined || r.qprefix !== undefined || r.rx || r.qrx) b.hasWild = true; b.scan.push(r); }
-      }
-    }
-    ROUTES._idx = idx;
-  }
-  const url = req.url || '', q = url.indexOf('?'), bare = q < 0 ? url : url.slice(0, q), b = idx[req.method];
-  if (b) {
-    const ex = b.exact.get(url), qs = b.qsplit.get(bare), hit = ex && qs ? (ex[1] < qs[1] ? ex[0] : qs[0]) : (ex ? ex[0] : (qs ? qs[0] : null));
-    if (hit) { const out = hit.h(req, res, null); return hit.errorPolicy ? out.catch(e => hit.errorPolicy(res, e)) : out; }
-    for (let i = 0; i < b.scan.length; i++) {
-      const r = b.scan[i]; let gm = null;
-      if (r.exact !== undefined ? url !== r.exact : r.qsplit !== undefined ? bare !== r.qsplit : r.prefix !== undefined ? !routePrefixMatches(url, r.prefix) : r.qprefix !== undefined ? !routePrefixMatches(bare, r.qprefix) : r.rx ? !(gm = url.match(r.rx)) : r.qrx ? !r.qrx.test(bare) : true) continue;
-      const out = r.h(req, res, gm); return r.errorPolicy ? out.catch(e => r.errorPolicy(res, e)) : out;
-    }
-  }
-  return serveStatic(req, res);
+  return httpRouter.dispatch(req, res);
 }
 
 /* THE PAGE'S WHOLE STORE rides these two bodies (an update's bundle and the RECOVERY BUNDLE): the open agent's save as one
@@ -14963,6 +14935,7 @@ let _sidecarStarted = false;
 function startSidecar() {
   if (_sidecarStarted) return server;
   _sidecarStarted = true;
+  sidecarCtx.start();
   server.on('error', (e) => {
     if (e && e.code === 'EADDRINUSE') console.error('✗ Port ' + PORT + ' is already in use (another sidecar already running?). Stop it, or set STARNET_PORT=<n> and retry.');
     else if (e && e.code === 'EACCES') console.error('✗ Port ' + PORT + ' needs elevated privileges — pick a port >= 1024 via STARNET_PORT.');
@@ -32579,4 +32552,4 @@ async function serveStatic(req, res) {
   } catch (e) { res.writeHead(404); res.end('not found'); }
 }
 
-module.exports = { startSidecar, server, ROUTES, dispatchRoute };
+module.exports = { startSidecar, server, ROUTES, dispatchRoute, sidecarCtx, httpRouter };

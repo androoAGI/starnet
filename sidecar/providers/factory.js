@@ -26,24 +26,27 @@
     let mod = typeof src === 'function' ? null : src;
     return function get() { if (!mod && typeof src === 'function') mod = src(); return mod; };
   }
-  const getOpenRouterRaw = lazyMod(openrouterSrc);
-  let openrouterLoaded = typeof openrouterSrc !== 'function' ? openrouterSrc : null;
-  function getOpenRouter() {
-    if (!openrouterLoaded) {
-      openrouterLoaded = getOpenRouterRaw();
-      if (catalogCache && openrouterLoaded && typeof openrouterLoaded.attachCatalogCache === 'function') {
-        openrouterLoaded.attachCatalogCache(catalogCache);
-      }
-    }
-    return openrouterLoaded;
-  }
   const getCodex = lazyMod(codexSrc);
   const getOpenAICompatible = lazyMod(openaiCompatibleSrc);
   const getAnthropic = lazyMod(anthropicSrc);
   const getGemini = lazyMod(geminiSrc);
   const getClaudeCli = lazyMod(claudeCliSrc);
-
   const PROVIDER_IDS = registry.providerIds();
+
+  function makeProviderFactory(initial) {
+    const init = (initial && typeof initial === 'object') ? initial : {};
+    const getOpenRouterRaw = lazyMod(openrouterSrc);
+    let openrouterLoaded = typeof openrouterSrc !== 'function' ? openrouterSrc : null;
+    let catalogCache = null;
+    function getOpenRouter() {
+      if (!openrouterLoaded) {
+        openrouterLoaded = getOpenRouterRaw();
+        if (catalogCache && openrouterLoaded && typeof openrouterLoaded.attachCatalogCache === 'function') {
+          openrouterLoaded.attachCatalogCache(catalogCache);
+        }
+      }
+      return openrouterLoaded;
+    }
 
   /* PROACTIVE RATE-LIMIT ACCOUNTING (providers/ratelimits.js). Every adapter takes its fetch by INJECTION and
      every adapter's success path is `if (res.ok && res.body) return res` — so the quota headers were dropped
@@ -71,7 +74,6 @@
      list never answers for another; an OAuth adapter (codex, grok, kimi) gets no list scope, because its token
      rotates and accounts must never share a list, and reads only the key-independent window facts. Absent = every
      adapter behaves exactly as before. */
-  let catalogCache = null;
   function attachCatalogCache(cache) {
     catalogCache = (cache && typeof cache.bind === 'function' && typeof cache.scopeOf === 'function') ? cache : null;
     const or = getOpenRouter();
@@ -338,6 +340,13 @@
     throw new Error('provider adapter is not wired: ' + profile.adapter);
   }
 
+  if (init.rateLimits) attachRateLimits(init.rateLimits);
+  if (init.subUsage) attachSubUsage(init.subUsage);
+  if (init.catalogCache) attachCatalogCache(init.catalogCache);
+  if (init.requestScrub) attachRequestScrub(init.requestScrub);
+  if (init.usageReceipts) attachUsageReceipts(init.usageReceipts);
+  if (init.claudeCli) attachClaudeCli(init.claudeCli);
+
   return {
     selectProvider,
     PROVIDER_IDS,
@@ -356,4 +365,8 @@
     attachUsageReceipts: attachUsageReceipts,
     attachClaudeCli: attachClaudeCli
   };
+  }
+
+  const defaultFactory = makeProviderFactory();
+  return Object.assign({ makeProviderFactory }, defaultFactory);
 });

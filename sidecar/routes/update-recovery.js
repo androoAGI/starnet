@@ -2,10 +2,12 @@
    Routes: POST /api/update/prepare, POST /api/update/cancel, GET /api/update/status,
            POST /api/recovery/backup, GET /api/recovery/info. */
 'use strict';
+const { json: _defaultRespondJson } = require('../respond.js');
 
 const BROWSER_STORE_BODY_MAX = 96 << 20;
 
 function makeUpdateRecoveryRoutes(deps) {
+  const respondJson = (deps && deps.respondJson) || _defaultRespondJson;
   const { fs, path, os, platform, execPath, sidecarDir, workspaces, readBody, getUpdatePreparation, backupFile, stationRecovery } = deps;
 
   function browserStoreTooLarge(json, code) {
@@ -32,7 +34,7 @@ function makeUpdateRecoveryRoutes(deps) {
   }
 
   async function handleUpdatePrepare(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
     catch (e) {
@@ -51,7 +53,7 @@ function makeUpdateRecoveryRoutes(deps) {
   }
 
   async function handleRecoveryBackup(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
     catch (e) {
