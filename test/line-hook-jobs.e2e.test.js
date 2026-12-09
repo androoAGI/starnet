@@ -150,7 +150,10 @@ const MODEL = 'hook-job-fixture';
 
     const interrupted = await hook(trigger, 'restart-live', { token: 'hold-restart' });
     await until(() => held.has('hold-restart'), 'run before restart');
-    await fixture.restart();
+    // A CRASH, not a stop: on POSIX restart() is SIGTERM, whose graceful shutdown settles the held job "stopped"
+    // (the race this test used to win on Linux). Work lost to a crash is what reads "interrupted".
+    await fixture.crash();
+    await fixture.start();
     const replay = await hook(trigger, 'restart-live', { token: 'hold-restart' });
     A.eq(replay.body.jobId, interrupted.body.jobId, 'restart returns the same unfinished job identity');
     A.eq((await job(replay.body.jobId)).outcome, 'interrupted', 'accepted work lost at restart is not advertised as still running');
