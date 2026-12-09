@@ -67,6 +67,7 @@ async function until(pred, max) {
       save.release();
       const hook = h.prep.beginRequest('POST', '/api/hooks/trg_abc');
       A.eq([hook.ok, hook.code], [false, 'UPDATE_DRAINING'], '(1) a webhook is told to retry, never accepted into a job the drain would refuse');
+      A.notThrows(() => hook.release(), '(1) and its refused ticket can still be released (serveTriggerHook releases in a finally)');
       const backup = await h.prep.createBackup({ dir: sandbox, browserStore: {} });
       A.eq([backup.ok, backup.code], [false, 'UPDATE_DRAINING'], '(1) a recovery bundle waits for the drain');
       const plain = await h.prep.prepare({ targetVersion: '0.16.1', browserStore: {} });
@@ -95,6 +96,7 @@ async function until(pred, max) {
       A.eq(bundle.browser.map(b => b.key), ['starnet.prefs', 'starnet.save'], '(3) it carries the window state the page sent LAST, not the state at the drain\'s start');
       A.eq(bundle.files.some(f => f.path === 'agent.save.json'), true, '(3) and the workspace');
       A.eq(h.prep.beginRequest('POST', '/api/roster').code, 'UPDATE_MUTATIONS_FROZEN', '(3) after the capture writes are frozen, as after any prepare');
+      A.notThrows(() => h.prep.beginRequest('POST', '/api/hooks/trg_abc').release(), '(3) a frozen refusal can be released too');
       A.eq(h.prep.refusesRun({ runId: 'run-long' }).code, 'UPDATE_MUTATIONS_FROZEN', '(3) and no run starts at all');
       const again = await h.prep.prepare({ targetVersion: '0.16.1', browserStore: {} });
       A.eq([again.ok, again.reused, again.receipt.id], [true, true, done.receipt.id], '(3) a later prepare gets the same receipt');

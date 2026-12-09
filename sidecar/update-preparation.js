@@ -150,10 +150,11 @@ function makeUpdatePreparation(deps) {
   function beginRequest(method, url) {
     const verb = String(method || '').toUpperCase();
     if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS' || isControl(url)) return { ok: true, tracked: false, release: function () {} };
-    if (frozen) return { ok: false, tracked: false, code: 'UPDATE_MUTATIONS_FROZEN' };
+    // a refusal still carries release(): serveTriggerHook releases its ticket in a finally, refused or not
+    if (frozen) return { ok: false, tracked: false, code: 'UPDATE_MUTATIONS_FROZEN', release: function () {} };
     // a line-trigger webhook only ever starts new work: during a drain it is told to retry (its 423), never accepted
     // into a durable job the drain would then refuse to run
-    if (draining && /^\/api\/hooks\//.test(String(url || ''))) return { ok: false, tracked: false, code: 'UPDATE_DRAINING' };
+    if (draining && /^\/api\/hooks\//.test(String(url || ''))) return { ok: false, tracked: false, code: 'UPDATE_DRAINING', release: function () {} };
     activeMutations++;
     let released = false;
     return { ok: true, tracked: true, release: function () {
