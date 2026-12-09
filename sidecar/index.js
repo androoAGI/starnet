@@ -448,8 +448,14 @@ function writeFileDurable(deps, file, data) {
 // as a failure (an interrupted overseer review, a failed routine fire).
 function updateHolding() {
   if (updateWritesFrozen) return true;
-  try { return !!(updatePreparation && updatePreparation.isFrozen()); }
+  try { return !!(updatePreparation && (updatePreparation.isFrozen() || updatePreparation.isDraining())); }
   catch (_) { return false; }   // the barrier is declared further down: nothing is held before it exists
+}
+// The channel OUTBOX holds only under the hard barrier (the process may be replaced any moment then), never during a
+// graceful drain: a live run's replies keep reaching its chat while the drain waits for that run to finish.
+// (updateHolding() first: it alone may read the barrier before its declaration further down; true means it exists.)
+function updateOutboxHeld() {
+  return updateWritesFrozen || (updateHolding() && updatePreparation.isFrozen());
 }
 const { makeKeyedMutex, readJsonResilient, writeJsonResilient, makeDurableJsonStore, saveJsonVerified } = require('./durable-store.js'); // P1/P2: per-key serialized + last-known-good-recoverable single-file JSON stores
 const { makeDomainStore } = require('./domain-store.js'); // normalized/versioned policy for ordinary non-secret singleton state
@@ -6425,7 +6431,7 @@ const channelsReconciled = reconcileChannelCredentials();
 if (!channelsReconciled.pending.length) scrubChannelSecretsBak();
 nameChannelQuarantines();
 function channelKeyIsStationHeld(provider, key) { return credStore.stationHeld(provider, key); }
-const channelStore = makeChannelStore({ fs, pathMod: path, root: CHANNELS_DIR, clock: { now: () => Date.now() }, writeDurable: writeFileDurable, timers: { setTimeout, clearTimeout }, holding: () => updateHolding(), onRecover: (file) => console.warn('[channels] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.') });
+const channelStore = makeChannelStore({ fs, pathMod: path, root: CHANNELS_DIR, clock: { now: () => Date.now() }, writeDurable: writeFileDurable, timers: { setTimeout, clearTimeout }, holding: () => updateOutboxHeld(), onRecover: (file) => console.warn('[channels] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.') });
 // Stable scoped data access only: no bot config/credential snapshot. Initialize before saved bots auto-start.
 const botScopedStores = new Map();
 const channelHistory = ChannelHistory.make({
@@ -13759,6 +13765,7 @@ updatePreparation = makeUpdatePreparation({
   onFreeze: () => { updateWritesFrozen = true; }, onThaw: () => { updateWritesFrozen = false; },
   // EVERY live run, not only the browser registry (B10): see updateLiveRunCount / updateAbortLiveRuns
   liveRuns: () => updateLiveRunCount(),
+  liveRunList: () => runTable.live(),   // what a graceful drain names and lets finish (update-preparation.js THE GRACEFUL DRAIN)
   abortRuns: () => updateAbortLiveRuns(),
   appVersion: () => { try { return computeVersionSurface().appVersion || computeVersionSurface().harness || 'unknown'; } catch (_) { return 'unknown'; } }
 });
@@ -22365,9 +22372,8 @@ async function runOnceCore(o) {
      key in a stored belief never reaches the provider whole. Nothing on an internal run reads a raw key: keys.save rides
      only a task run on the Commander's own turns. A clean conversation comes back as the same array (review r2). */
   if (o && o.internal && Array.isArray(o.messages)) { const m = PromptScrub.scrubStoredMessages(o.messages); if (m !== o.messages) o = Object.assign({}, o, { messages: m }); }
-  if (updatePreparation.isFrozen()) {
-    throw Object.assign(new Error('StarNet is frozen at a verified pre-update recovery point.'), { code: 'UPDATE_MUTATIONS_FROZEN' });
-  }
+  const updateRefusal = updatePreparation.refusesRun(o);   // the update barrier, or a graceful drain letting only live work finish
+  if (updateRefusal) throw Object.assign(new Error(updateRefusal.message), { code: updateRefusal.code });
   // Only host-routed workflow runs carry this origin; /api/run never accepts it.
   // (multi-bay) the entry routine names its dock: an agent crewing two lines answers for the bay it fires at
   const workflowLine = o.runsLine === true ? admit.lineOfAgent(o.agentId, o.dockId ? admit.dockOf(o.agentId, o.dockId) : undefined) : o.lineId;

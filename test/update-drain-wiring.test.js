@@ -119,6 +119,18 @@ function host() {
   A.eq(/\bcoreRunsLive\b/.test(strip(src)), false, 'no separate count can drift from the admitted runs');
 }
 
+/* ---- 3b. THE GRACEFUL DRAIN: run admission asks the barrier, which names the live runs and lets only them finish ---- */
+{
+  const wire = src.slice(src.indexOf('updatePreparation = makeUpdatePreparation({'), src.indexOf('const server = http.createServer('));
+  A.ok(/liveRunList: \(\) => runTable\.live\(\)/.test(wire), 'a drain names (and lets finish) the live runs of the run table');
+  const core = A.fnBody(src, 'async function runOnceCore(');
+  A.ok(/updatePreparation\.refusesRun\(o\)/.test(core), 'runOnceCore admits a run only if the barrier (or a drain) lets it');
+  A.eq(/updatePreparation\.isFrozen\(\)/.test(strip(core)), false, 'runOnceCore no longer refuses on the hard barrier alone (a drain lets live work finish)');
+  A.ok(/updatePreparation\.isDraining\(\)/.test(A.fnBody(src, 'function updateHolding(')), 'background launchers stand down while a drain waits too');
+  const outbox = A.fnBody(src, 'function updateOutboxHeld(');
+  A.ok(/updateWritesFrozen/.test(outbox) && /isFrozen\(\)/.test(outbox) && !/isDraining/.test(outbox), 'the channel outbox holds on the hard barrier only, never during a drain');
+}
+
 /* ---- 4. background launchers stand down for the WHOLE barrier (drain window included), not only once writes freeze ---- */
 {
   const holding = A.fnBody(src, 'function updateHolding(');

@@ -535,6 +535,7 @@ test/update-snapshot-budget.test.js
 test/update-snapshot-framing.test.js
 test/update-snapshot-prune.test.js
 test/update-drain-wiring.test.js
+test/update-drain-graceful.test.js
 test/updates-install.test.js
 test/update-signer-check.test.js
 test/release-update-signer-gate.test.js

@@ -45,11 +45,12 @@ function makeUpdateRecoveryRoutes(deps) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_BODY' });
     const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore)
       ? body.browserStore : {};
+    // waitForRuns: live runs start a DRAIN (202, answered at once) instead of refusing; GET /api/update/status follows it
     const result = await getUpdatePreparation().prepare({
-      targetVersion: String(body.targetVersion || ''), force: body.force === true,
+      targetVersion: String(body.targetVersion || ''), force: body.force === true, waitForRuns: body.waitForRuns === true,
       browserStore, timeoutMs: 8000
     });
-    return json(result.ok ? 200 : 409, result);
+    return json(result.ok ? (result.draining ? 202 : 200) : 409, result);
   }
 
   async function handleRecoveryBackup(req, res) {
