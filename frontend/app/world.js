@@ -3916,7 +3916,7 @@ const World = (() => {
      the first arrival, so a second arrive() for the same goal (the engine can re-run it; the dev harness
      does) would otherwise stand a sleeper up out of a mattress it still holds the claim to. */
   function takeSeat() {
-    if (self.seatKey && self.pendSeat) { self.seated = true; self.seatPx = self.pendSeat.px; self.seatPy = self.pendSeat.py; self.seatLift = self.pendSeat.lift || 0;self.seatBehindBack=!!self.pendSeat.behindBack; self.pendSeat = null; }
+    if (self.seatKey && self.pendSeat) { self.seated = true; self.seatPx = self.pendSeat.px; self.seatPy = self.pendSeat.py; self.seatLift = self.pendSeat.lift || 0; self.pendSeat = null; }
     else if (!(self.lying && self.seatKey)) { self.seated = false; self.seatLift = 0;self.seatBehindBack=false; }
   }
   /* B2: drop ANY body's idle/leisure latch (couch cushion claim + the engine goal bookkeeping) when a task SEIZES
@@ -3991,7 +3991,6 @@ const World = (() => {
     if(!side)return null;
     return p.m ? {...side,face:side.face==='west'?'east':'west',dx:-side.dx} : side;
   };
-  const remasteredCouch = p => p?.t === 'couch' && !p.r && typeof PropRemaster !== 'undefined' && PropRemaster.enabled('couch');
   function planCouchSit(now, couch, tvId, faceDir, zone) {
     /* STALE-CLAIM RULE: drop whatever seat this body still holds BEFORE claiming a new one. Committing to a
        new destination means it is leaving the old seat regardless, and an inherited `pendSeat` is worse than
@@ -4017,11 +4016,10 @@ const World = (() => {
         if (!geo.walkable(ax, ay, blocked)) continue;
         if (!setPathTo({ x: ax, y: ay })) continue;
         occupiedSeats.add(couch.id + ':' + slot); self.seatKey = couch.id + ':' + slot;
-        const side = sideSeat(couch);
-        const authoredLift=typeof PropRemaster!=='undefined'&&PropRemaster.enabled(couch.t)?PropRemaster.viewGeometry(couch.t,['s','w','n','e'][(couch.r|0)&3])?.spec.seatLift:0;
-        self.pendSeat = { px: (sx + 0.5) * T + (side ? side.dx : 0), py: (vertical ? sy + 1 : couch.y + h) * T - 2, lift: side ? side.lift : (remasteredCouch(couch) ? 2 : (Number.isFinite(authoredLift)?authoredLift:0)),behindBack:!side&&authoredLift>0 };   // floor/sort anchor stays at the cushion front
+        const side = SeatViews.entry(couch) || sideSeat(couch);   // a painted view's own seat (SeatViews), else a profile chair
+        self.pendSeat = { px: (sx + 0.5) * T + (side?.dx || 0), py: (vertical ? sy + 1 : couch.y + h) * T - 2 + (side?.dy || 0), lift: side ? side.lift : 0 };   // floor/sort anchor stays at the cushion front
         self.goal = tvId ? 'lounge' : 'use'; self.usingProp = couch.id; self.watchProp = tvId || null;
-        self.useSit = true; self.useFace = side ? side.face : (remasteredCouch(couch) ? 'north' : (couch.r && PropAnchor.frontOf ? PropAnchor.frontOf(couch) : (faceDir || 'south')));   // a profile chair points ONE way — see SIDE_SEAT
+        self.useSit = true; self.useFace = side?.face || (couch.r && PropAnchor.frontOf ? PropAnchor.frontOf(couch) : (faceDir || 'south'));   // a seat points ONE way
         if (!self.target) arrive(now);                       // already adjacent → settle immediately
         return true;
       }
@@ -4048,7 +4046,7 @@ const World = (() => {
       // raised by `lift` (SEAT_LIFT, drawBody subtracts it) so the hips land on the seat PAD instead of
       // the floor line — without it the sprite planted its butt where the stool's casters are and fully
       // occluded the seat, which read as "standing where a stool used to be", not sitting on one.
-      self.pendSeat = { px: (p.x + 0.5) * T, py: (p.y + 1) * T - 1, lift: SEAT_LIFT[p.t] || 0 };
+      const sv = SeatViews.entry(p); self.pendSeat = { px: (p.x + 0.5) * T + (sv?.dx || 0), py: (p.y + 1) * T - 1 + (sv?.dy || 0), lift: sv ? sv.lift : (SEAT_LIFT[p.t] || 0) };   // a painted view's own perch (SeatViews)
       self.goal = 'use'; self.usingProp = p.id; self.watchProp = null;
       // A STOOL PULLED UP TO SOMETHING FACES IT (2026-08-08, Andrew: "agents should sit on stools
       // facing the opposite direction, so they can sit at the bar"). A stool has no front of its
@@ -7578,8 +7576,8 @@ const World = (() => {
         // a SIDE SEAT sorts BEHIND its sitter like a stool, not in front like a sofa: its near arm
         // comes back over the body as the seat-front overlay below, so the sitter shows through the
         // middle of the chair instead of being buried under all 19px of it (SIDE_SEAT).
-        const sitterSide = sitter ? sideSeat(p) : null;
-        let sy = sitter ? sitter.seatPy + (sitterUse && sitterUse.kind === 'couch' && !remasteredCouch(p) && !sitterSide ? 1 : -1) : (p.y + (p.h || 1)) * T;
+        const sitterSide = sitter ? (SeatViews.entry(p) || sideSeat(p)) : null;   // a painted seat view (SeatViews) sorts behind its sitter too
+        let sy = sitter ? sitter.seatPy + (sitterUse && sitterUse.kind === 'couch' && !sitterSide ? 1 : -1) : (p.y + (p.h || 1)) * T;
         // MOUNT LIFT, resolved per FRAME rather than stored on the prop: a table-top prop only rides the
         // table while the table is actually under it. Reclaim the table and the prop drops back to the
         // deck instead of floating — which is why no saved station ever needs migrating for this.
@@ -7620,7 +7618,7 @@ const World = (() => {
         // turned view's pad front is a different set of rows and a stale copy would ghost a second
         // seat. `!p.r` guards every route below, including the side-seat one: a profile recliner is
         // never turned, so this costs it nothing.)
-        if (sitter && PropSprites.drawSeatFront && !p.r && ((sitterUse && sitterUse.kind === 'seat') || sitterSide || remasteredCouch(p)))
+        if (sitter && PropSprites.drawSeatFront && (sitterSide?.band || (!p.r && ((sitterUse && sitterUse.kind === 'seat') || sitterSide))))
           items.push({ y: sitter.seatPy + 0.5, draw: () => PropSprites.drawSeatFront(dp) });
         // the COVERS, after the body (bodySortY puts a sleeper at sy + 0.5). Keyed off the same live
         // `sleeper` read as the base pass, so the quilt is never held back with nobody under it.
