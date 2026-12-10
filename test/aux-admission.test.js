@@ -31,22 +31,33 @@ const defer = () => { let resolve; const promise = new Promise(r => { resolve = 
   // Execute the real quest tick with a held admission: changing the default must not spend on an unadmitted route,
   // and switching autonomy off while waiting must cancel the look before it stamps a cycle or calls a model.
   const { sidecarTopLevelFunction } = require('./helpers/source.js');
-  for (const pause of [false, true]) {
-    let route = 'claude', enabled = true, queued, admitted, called, stamps = 0;
+  // E-STOP (2026-12-10): the automatic look read no halt, so it kept making a paid call while everything else was stopped.
+  // 'estop' = halted before the tick (nothing is even queued); 'estop-queued' = E-STOP pressed while the look waits its turn.
+  for (const pause of [false, true, 'estop', 'estop-queued']) {
+    let route = 'claude', enabled = true, halted = pause === 'estop', queued, admitted, called, stamps = 0;
     const names = ['processFaultQuiesced', 'process', 'questRefreshingNow', 'commanderPosture', 'stationLife', 'QuestRefresh',
       'questRefreshState', 'questRefreshOpenCount', 'questContextKey', 'governor', 'cronProviderFor', 'questRefreshCeilingNoted',
-      'questRefreshNote', 'automaticAux', 'persistQuestRefresh', 'runQuestRefreshCycle', 'swallow'];
+      'questRefreshNote', 'automaticAux', 'persistQuestRefresh', 'runQuestRefreshCycle', 'swallow', 'nightshift', 'nightshiftState'];
     const tick = new Function(...names, sidecarTopLevelFunction('questRefreshTick') + '; return questRefreshTick;')(
       false, { env: {} }, false, { summary: () => ({ enabled }) }, { station: () => ({}) },
       { decide: () => ({ fire: true, why: 'due' }), stampCycle: () => { stamps++; return {}; } }, {}, () => 0, () => 'ctx',
       { admit: () => null }, () => route, false, () => {},
       (r, kind, agent, run, work) => { admitted = r; queued = work; return Promise.resolve(); }, () => {},
-      (why, r) => { called = r; }, () => () => {});
-    tick(); route = 'codex'; if (pause) enabled = false;
+      (why, r) => { called = r; }, () => () => {}, { isHalted: () => halted }, {});
+    tick();
+    if (pause === 'estop') {
+      assert.equal(queued, undefined, 'under E-STOP the automatic look is not even queued');
+      assert.deepEqual([called, stamps], [undefined, 0], 'under E-STOP no model call and no cadence spent');
+      continue;
+    }
+    route = 'codex'; if (pause === true) enabled = false; if (pause === 'estop-queued') halted = true;
     await queued();
     assert.equal(admitted, 'claude');
-    assert.equal(called, pause ? undefined : 'claude', 'queued quest uses its admitted route and honors a later pause');
-    assert.equal(stamps, pause ? 0 : 1, 'a paused queued quest does not consume its cadence');
+    assert.equal(called, pause ? undefined : 'claude', 'queued quest uses its admitted route and honors a later pause or E-STOP');
+    assert.equal(stamps, pause ? 0 : 1, 'a paused or E-STOPped queued quest does not consume its cadence');
   }
+  // …and a look already in flight is one of the station one-shots an E-STOP aborts.
+  { const idx = require('./helpers/source.js').sidecarTopLevelFunction('runQuestRefreshCycle');
+    assert.ok(/const ac = new AbortController\(\); stationOneShots\.add\(ac\);/.test(idx) && /clearTimeout\(timer\); stationOneShots\.delete\(ac\);/.test(idx), 'the cycle registers its abort with the E-STOP and takes it back when it ends'); }
   console.log('aux-admission: PASS (settlement, independent routes, failure release, exempt routes, live recheck)');
 })().catch(e => { console.error(e); process.exitCode = 1; });

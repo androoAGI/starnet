@@ -12601,7 +12601,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
   let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
   if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
-  const ac = new AbortController();
+  const ac = new AbortController(); stationOneShots.add(ac);   // an E-STOP aborts the look in flight: handleHalt stops every station one-shot
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
   try {
@@ -12750,7 +12750,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   } catch (e) {
     try { questRefreshNote({ outcome: 'error', reason: (e && e.message) || 'quest refresh cycle failed' }); } catch (_) {}
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); stationOneShots.delete(ac);
     try { spend.book({ runId: 'questrefresh-' + Date.now(), agentId: 'station', model: model || '', unmetered: !billing.policyOf(providerId).ledgerMetered }); } catch (_) {}
   }
 }
@@ -12758,7 +12758,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
 // the gate + launch (called by the timer AND nudged after confirm/dismiss so "caught up" feels immediate).
 // stampCycle fires BEFORE the async cycle so a slow/failed pass still spends the cadence (no tick-hammering).
 function questRefreshTick(opts) {
-  if (processFaultQuiesced) return;
+  if (processFaultQuiesced || nightshift.isHalted(nightshiftState)) return;   // E-STOP stands the AUTOMATIC look down like a night-shift beat (it kept making a paid call while halted); REFRESH QUESTS by hand never comes through here
   if (process.env.SKYNET_QUEST_REFRESH === '0') return;
   if (questRefreshingNow) return;
   // The cadence and caught-up triggers are BACKGROUND initiative. Read the server-owned effective posture on
@@ -12787,7 +12787,7 @@ function questRefreshTick(opts) {
   questRefreshingNow = true;
   automaticAux(refreshProvider, 'quest-refresh', 'station', 'quest-refresh', () => {
     // A queued look can outlive an autonomy change. Recheck authority before spending or stamping.
-    if (processFaultQuiesced || process.env.SKYNET_QUEST_REFRESH === '0' || !(commanderPosture.summary() || {}).enabled || !stationLife.station()) return;
+    if (processFaultQuiesced || nightshift.isHalted(nightshiftState) || process.env.SKYNET_QUEST_REFRESH === '0' || !(commanderPosture.summary() || {}).enabled || !stationLife.station()) return;
     // Waiting is not a cycle. Stamp only when the route admits this automatic pass.
     questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
     persistQuestRefresh();
