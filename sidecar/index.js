@@ -12149,7 +12149,7 @@ const loopDriver = makeLoopDriver({
   persona: () => cronSystemFor('agent'),
   defaultModel: CRON_DEFAULT_MODEL,
   maxParallel: LOOP_MAX_PARALLEL,
-  maxRunMs: LOOP_MAX_RUN_MS,
+  maxRunMs: LOOP_MAX_RUN_MS, tickMs: LOOP_TICK_MS,   // tickMs: the live stuck-pass sweep's sleep allowance (loopjob-driver)
   // the pre-iteration changed-file snapshot, so the check attributes files to THIS iteration only.
   // Tell the agent WHERE the project is. Reuses the interactive path's own helper AND its live blessing
   // check, so a revoked grant injects nothing rather than asserting folder access we cannot prove.
