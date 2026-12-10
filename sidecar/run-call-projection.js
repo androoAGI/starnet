@@ -52,7 +52,7 @@
     s.lastCallAt = num(atMs);   // 0 = no clock: the expiry rule stays off
     return s;
   }
-  function freshState() { return { calls: 0, lastCallUsd: 0, cacheShare: 0, longestOut: 0, lastCallAt: 0, cacheSample: null }; }
+  function freshState() { return { calls: 0, lastCallUsd: 0, cacheShare: 0, longestOut: 0, lastCallAt: 0, cacheSample: null, reportedIn: 0, rulerAtCall: 0 }; }
 
   // has the prompt cache most likely expired since the last main call? (both times from the caller's clock; unknown = no)
   function cacheLikelyExpired(s, nowMs) {
@@ -97,20 +97,31 @@
      o = { now() -> ms (0 = no clock: the expiry rule is off), family() -> runs sharing the PER RUN cap, failNote? }.
      note(c) books a MAIN call; wouldStop asks before the next one. A run with workers (family > 1) is left to its spend
      pool (run-spend-pool.js admits, reserves and holds the family's calls); the run's first call is never stopped
-     (nothing booked: the projection reads 0). */
+     (nothing booked: the projection reads 0).
+     THE PROMPT IS ANCHORED TO THE PROVIDER'S OWN COUNT. The local ruler is an estimate (characters, images, tool schemas
+     it never sees): the next prompt is the last main call's reported input plus what the ruler says the conversation grew
+     since that call was asked. With no reported count (or no ruler reading taken for that call) the ruler stands alone. */
   function forRun(o) {
     const opt = o || {}, state = freshState();
+    let askedRuler = 0;   // the ruler reading taken when the call about to be booked was asked
     const fail = (tag, e) => { if (typeof opt.failNote === 'function') opt.failNote(tag, e); };
     const now = () => { try { return typeof opt.now === 'function' ? num(opt.now()) : 0; } catch (e) { fail('loop.budget.projectionNow', e); return 0; } };
     const family = () => { try { return typeof opt.family === 'function' ? (Number(opt.family()) || 1) : 1; } catch (e) { fail('loop.budget.family', e); return 1; } };
     return {
       state,
-      note(c) { noteCall(state, c, now()); },
+      note(c) {
+        const before = state.calls;
+        noteCall(state, c, now());
+        if (state.calls > before) { state.reportedIn = num(c && c.tokensIn); state.rulerAtCall = askedRuler; }
+        askedRuler = 0;
+      },
       // q = { spentUsd, capUsd, promptTokens() -> n, model, estimate }: true when the next MAIN call would take a lone run past its cap
       wouldStop(q) {
+        let ruler = 0;
+        try { ruler = num(q.promptTokens()); } catch (e) { fail('loop.budget.runProjection', e); }
+        askedRuler = ruler;
         if (!(num(q.spentUsd) > 0) || !(Number(q.capUsd) < Infinity) || family() >= 2) return false;
-        let prompt = 0;
-        try { prompt = q.promptTokens(); } catch (e) { fail('loop.budget.runProjection', e); }
+        const prompt = (state.reportedIn > 0 && state.rulerAtCall > 0) ? state.reportedIn + Math.max(0, ruler - state.rulerAtCall) : ruler;
         const next = projectUsd({ state, promptTokens: prompt, model: q.model, estimate: q.estimate, nowMs: now(), failNote: opt.failNote });
         return next > 0 && num(q.spentUsd) + next > Number(q.capUsd);
       }

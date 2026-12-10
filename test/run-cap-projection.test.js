@@ -148,6 +148,25 @@ async function runLoop(p, limits) {
     assert.equal(slow.end.budgetProjected, true);
   }
 
+  // ── the prompt is anchored to the provider's own count: a ruler that overcounts never stops a cheap run ──
+  {
+    const est = (u) => ({ usd: (Number(u.prompt_tokens) || 0) * 0.001 + (Number(u.completion_tokens) || 0) * 0.001 });   // $1 per 1k tokens
+    const fr = P.forRun({});
+    assert.equal(fr.wouldStop({ spentUsd: 0, capUsd: 1, model: 'm', promptTokens: () => 3000, estimate: est }), false, 'the first call goes out');
+    fr.note({ usd: 0.01, tokensIn: 8, tokensOut: 2 });   // the provider counted 8 input tokens where the ruler read 3,000
+    assert.equal(fr.state.reportedIn, 8); assert.equal(fr.state.rulerAtCall, 3000);
+    assert.equal(fr.wouldStop({ spentUsd: 0.01, capUsd: 1, model: 'm', promptTokens: () => 3200, estimate: est }), false,
+      'next prompt = 8 reported + 200 grown ($0.21), not the ruler reading of 3,200 ($3.20)');
+    fr.note({ usd: 0.21, tokensIn: 208, tokensOut: 2 });
+    assert.equal(fr.wouldStop({ spentUsd: 0.22, capUsd: 1, model: 'm', promptTokens: () => 4200, estimate: est }), true,
+      'a real jump still stops it: 208 + 1,000 grown ($1.21) would pass the cap');
+    const bare = P.forRun({});
+    bare.wouldStop({ spentUsd: 0, capUsd: 1, model: 'm', promptTokens: () => 0, estimate: est });
+    bare.note({ usd: 0.01, tokensIn: 8, tokensOut: 2 });
+    assert.equal(bare.wouldStop({ spentUsd: 0.01, capUsd: 1, model: 'm', promptTokens: () => 1500, estimate: est }), true,
+      'no ruler reading for the booked call: the ruler stands alone ($1.50)');
+  }
+
   // ── an uncapped run is untouched ──
   {
     const r = await runLoop(meteredProvider([{ usd: 0.45, in: 20000, out: 400 }]), { maxIters: 6 });
