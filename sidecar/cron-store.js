@@ -917,7 +917,8 @@
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
       const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries;
       if (retryDue && changed.length) {
-        next.lastError = String(next.lastError || 'The run failed.') + ' Not retried automatically: this run had already used ' + changed.join(', ') + ', and a retry would do that again.';
+        const said = String(next.lastError || 'The run failed').trim();
+        next.lastError = said + (/[.!?]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already used ' + changed.join(', ') + ', and a retry would do that again.';
         next.lastRetryHeld = { runId: next.lastRunId != null ? String(next.lastRunId) : null, tools: changed };
       } else delete next.lastRetryHeld;   // deleted, not nulled: a record that never held a retry is unchanged (as lastHold)
       if (retryDue && !changed.length) {
