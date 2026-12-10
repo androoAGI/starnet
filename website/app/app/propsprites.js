@@ -10987,7 +10987,12 @@ const PropSprites = (() => {
      so a stacked prop needs no art change — draw() lifts the whole origin by SURFACE_RISE. */
   // These are authored projections, not rotations of a front sprite. Only a fully
   // loaded remaster advertises them; a missing pack keeps the old facing contract.
-  for (const id of ['desk','desk2']) for (const facing of ['e','n']) {
+  /* ⛔ THE DESK HAS NO NORTH VIEW (Andrew 12-09: "remove this"). Its back view painted the chair on the
+     SAME side as the monitors' backs: a sitter in it faced the rear of its own screens. Like the booth,
+     deleting the view IS the removal: facings() reads this table, so R cycles S -> W -> E and a saved
+     north desk draws its front. desk2's back view is honest (a console seen from behind, its sitter
+     behind it) and stays. */
+  for (const [id, views] of [['desk', ['e']], ['desk2', ['e', 'n']]]) for (const facing of views) {
     F[id+':'+facing]=(x,y,w,h,f)=>{
       if(remasterStyle() && IndustrialTextures.workstation(ctx,x,y,w,h,facing,{...f,now}))return nativeIs(itWorkstationClock());
       F[id](x,y,w,h,f);
@@ -11929,7 +11934,6 @@ const PropSprites = (() => {
     switch (t + ':' + r) {
       case 'desk:1': return [2.75, 22.5, 13, 15];     // turned west: the desk the sitter faces east into
       case 'desk:3': return [-4.75, 22.5, 13, 15];    // turned east: the same, mirrored
-      case 'desk:2': return [11, -7, 14, 20];         // turned north: the chair back, over the sitter's back
       case 'desk2:1': return [-3, 21, 17.5, 16];      // desk2 side views: the desk over the knees
       case 'desk2:3': return [-3.5, 21, 17.5, 16];
       default: return null;
