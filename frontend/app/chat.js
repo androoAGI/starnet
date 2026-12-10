@@ -6131,7 +6131,7 @@ const Chat = (() => {
     if (plan && plan.action === 'apply') {
       const pl = document.createElement('div'); pl.className = 'ws-line ws-plan';
       const rootName = String(plan.root || '').split(/[\\/]/).filter(Boolean).pop() || String(plan.root || '');
-      pl.textContent = 'Apply patch puts it on a new branch in ' + rootName + '. Your current branch stays as it is.';
+      pl.textContent = 'Apply patch commits it on a new branch in ' + rootName + ' and switches you to that branch. Your other branches stay as they are.';
       pl.setAttribute('data-tip', String(plan.root || ''));   // the full path, one hover away
       r.body.appendChild(pl);
     } else if (plan && m.kind === 'patch') {
@@ -6332,7 +6332,7 @@ const Chat = (() => {
         return;
       }
       const saved = res.applied
-        ? ('Implemented — applied to branch ' + (res.branch || '?') + (res.root ? (' in ' + res.root) : '') + '.')
+        ? ('Applied — committed on branch ' + (res.branch || '?') + (res.root ? (' in ' + res.root) : '') + ', which is now checked out.')
         : res.savedOnly
           ? ('Patch file saved to ' + (res.destPath || 'your StarNet deliverables folder') + ' — not applied to your project.')
           : ('Implemented — files saved to ' + (res.destPath || 'your StarNet deliverables folder') + '.');
