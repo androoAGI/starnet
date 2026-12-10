@@ -93,5 +93,29 @@
     return Math.max(est, num(s.lastCallUsd));
   }
 
-  return { freshState, noteCall, projectUsd, cacheLikelyExpired, learnedCacheRate, CACHE_LIKELY_EXPIRED_MS };
+  /* ONE RUN'S PROJECTION, as loop.js wires it (kept here so the loop grows by a call, not a block).
+     o = { now() -> ms (0 = no clock: the expiry rule is off), family() -> runs sharing the PER RUN cap, failNote? }.
+     note(c) books a MAIN call; wouldStop asks before the next one. A run with workers (family > 1) is left to its spend
+     pool (run-spend-pool.js admits, reserves and holds the family's calls); the run's first call is never stopped
+     (nothing booked: the projection reads 0). */
+  function forRun(o) {
+    const opt = o || {}, state = freshState();
+    const fail = (tag, e) => { if (typeof opt.failNote === 'function') opt.failNote(tag, e); };
+    const now = () => { try { return typeof opt.now === 'function' ? num(opt.now()) : 0; } catch (e) { fail('loop.budget.projectionNow', e); return 0; } };
+    const family = () => { try { return typeof opt.family === 'function' ? (Number(opt.family()) || 1) : 1; } catch (e) { fail('loop.budget.family', e); return 1; } };
+    return {
+      state,
+      note(c) { noteCall(state, c, now()); },
+      // q = { spentUsd, capUsd, promptTokens() -> n, model, estimate }: true when the next MAIN call would take a lone run past its cap
+      wouldStop(q) {
+        if (!(num(q.spentUsd) > 0) || !(Number(q.capUsd) < Infinity) || family() >= 2) return false;
+        let prompt = 0;
+        try { prompt = q.promptTokens(); } catch (e) { fail('loop.budget.runProjection', e); }
+        const next = projectUsd({ state, promptTokens: prompt, model: q.model, estimate: q.estimate, nowMs: now(), failNote: opt.failNote });
+        return next > 0 && num(q.spentUsd) + next > Number(q.capUsd);
+      }
+    };
+  }
+
+  return { freshState, noteCall, projectUsd, forRun, cacheLikelyExpired, learnedCacheRate, CACHE_LIKELY_EXPIRED_MS };
 });
