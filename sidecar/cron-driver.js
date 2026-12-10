@@ -162,6 +162,11 @@
     const credentialError = typeof d.credentialError === 'function' ? d.credentialError
       : function (provider) { return engineCredential.credentialError({ id: provider, what: 'this scheduled routine' }); };
     const defaultModel = d.defaultModel || '';
+    /* A RETRY REPLAYS THE RUN FROM ITS FIRST TURN (replay-safety.js, 2026-12-10). replaySafe(toolName) -> true when doing that
+       call a second time cannot change anything more. Every call of a fire that STARTED and is not repeatable is kept on its
+       lease (noteLeaseEvent) and handed to markRun, which then gives the fire no automatic retry. Absent (a host that injects
+       nothing, and the host's STARNET_ROUTINE_RETRY_AFTER_CHANGES=1): nothing is recorded and every retry is as before. */
+    const replaySafe = typeof d.replaySafe === 'function' ? d.replaySafe : null;
     const identityForAgent = typeof d.identityForAgent === 'function' ? d.identityForAgent : function () { return null; };
     const agentExists = typeof d.agentExists === 'function' ? d.agentExists : null;
     // persona may be a STRING (the autonomous system prompt) or a GETTER that returns it fresh each fire
@@ -445,6 +450,19 @@
         if (!lease || lease.runId !== runId) return;
         const p = payload || {};
         const lead = !p.runId || String(p.runId) === String(runId);
+        // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's, a work line hop's and a delegated worker's alike, since a
+        // retry replays the whole fire. A call a gate refused never ran, so its entry is taken back when its result says so.
+        if (replaySafe) {
+          const isCall = (name === 'agent.tool_call' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'call' && p.callId != null);
+          if (isCall && !replaySafe(String(p.name || ''))) {
+            if (!lease.changing) lease.changing = [];
+            if (lease.changing.length < MAX_OPEN_CALLS) lease.changing.push({ id: String(p.callId), run: String(p.runId || ''), name: String(p.name || 'unknown').slice(0, 80) });
+          } else if (name === 'agent.tool_result' && p.callId != null && lease.changing && notAllowed(p)) {
+            for (let i = lease.changing.length - 1; i >= 0; i--) {
+              if (lease.changing[i].id === String(p.callId) && lease.changing[i].run === String(p.runId || '')) { lease.changing.splice(i, 1); break; }
+            }
+          }
+        }
         if (name === 'agent.tool_call' && p.callId != null) {
           if (!lease.openCalls) lease.openCalls = new Set();
           if (lease.openCalls.size < MAX_OPEN_CALLS) lease.openCalls.add(String(p.callId));
@@ -545,6 +563,7 @@
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
             manual: lease.manual === true,   // a RUN NOW press (handleCronRun's lease), never the scheduled fire: it uses up no one-shot and no repeat count (markRun)
             manualAt: lease.manual === true ? lease.startedAt : undefined,   // …and WHEN it was pressed: whether a one-shot's time had come is judged at the press, not when the press's run ended
+            changed: (lease.changing && lease.changing.length) ? Array.from(new Set(lease.changing.map(function (c) { return c.name; }))).slice(0, MAX_REFUSED_TOOLS) : undefined,   // what a retry would do again (replaySafe): markRun holds the retry
             monitorHash: ok ? state.monitorHash : undefined,
             idempotencyScope: lease.scope || undefined   // kept on the record while this occurrence still has retries (GHSA-2hpj #9)
           }, { now: at, defaultTz: defaultTz, maxConsecutiveFailures: maxConsecutiveFailures });

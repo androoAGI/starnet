@@ -875,6 +875,12 @@
       const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > pressedAt));
       const manual = result.manual === true && !onceOwed;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
+      /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
+         first turn, so it repeats whatever the failed attempt already did: the message goes out twice, the command runs twice.
+         result.changed (cron-driver: the tool calls of this fire that started and are not repeatable) holds it: the fire settles as
+         a failure that says why, counts as one, and the next scheduled occurrence runs as usual. A fire that only read, kept its
+         own checklist or notepad, or made connector calls the idempotency ledger protects still retries exactly as before. */
+      const changed = Array.isArray(result.changed) ? result.changed.map(function (t) { return String(t == null ? '' : t).slice(0, 80); }).filter(Boolean).slice(0, 6) : [];
       const next = Object.assign({}, job);
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
@@ -909,7 +915,12 @@
 
       // transient failure with retries left: back off, stay eligible, do NOT finalize the occurrence (a stop is no failure to retry). A RUN NOW
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
-      if (!ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries) {
+      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries;
+      if (retryDue && changed.length) {
+        next.lastError = String(next.lastError || 'The run failed.') + ' Not retried automatically: this run had already used ' + changed.join(', ') + ', and a retry would do that again.';
+        next.lastRetryHeld = { runId: next.lastRunId != null ? String(next.lastRunId) : null, tools: changed };
+      } else delete next.lastRetryHeld;   // deleted, not nulled: a record that never held a retry is unchanged (as lastHold)
+      if (retryDue && !changed.length) {
         next.retryCount = (job.retryCount || 0) + 1;
         // Preserve the ANCHORED occurrence before rewinding to the backoff instant: planTick advances an
         // interval from its due instant, and anchoring on `now+backoff` phase-shifted the schedule
