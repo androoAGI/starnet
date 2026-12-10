@@ -432,7 +432,7 @@ const Chat = (() => {
       if (paused) {
         // e.g. "paused — waiting for your approval to change notes.md" (the card's own words, never a raw tool id like
         // fs.write — 2026-10-13); a clarify question is an ANSWER, not a grant
-        const t = pend.tool === 'brief.ask' ? 'see the question above' : 'to ' + glance(actionPhrase(pend), 70);
+        const t = pend.tool === 'brief.ask' ? 'see the question above' : 'see the card above';   // SAID ONCE: the card names the action
         if (tool.textContent !== t) tool.textContent = t;
         tool.classList.add('has'); tool.classList.add('paused-note'); tool.classList.remove('wait-note');
       } else {
@@ -3690,7 +3690,8 @@ const Chat = (() => {
   function railChips(rail) { return rail ? Array.from(rail.children).filter(n => n.classList && n.classList.contains('tool-chip')) : []; }
   function syncRail(rail) {
     if (!rail || !rail.classList || !rail.classList.contains('tool-rail')) return;
-    const chips = railChips(rail);
+    const chips = railChips(rail).filter(c => !c.classList.contains('asked'));   // a call its approval card holds is said there
+    rail.classList.toggle('all-asked', !chips.length && railChips(rail).length > 0);
     let sum = rail.querySelector(':scope > .tr-sum');
     if (chips.length < 2) { if (sum) sum.hidden = true; rail.classList.remove('tr-multi'); return; }
     if (!sum) {
@@ -3737,6 +3738,8 @@ const Chat = (() => {
      "the next chip starts a new one"; a call stays pairable until its result lands or the next run
      starts (startPresence clears the map). */
   function endToolRail() { toolRail = null; }
+  // THE ASK IS SAID ON ITS CARD (comms-say-once): the call the card holds leaves the rail until its result lands (foldChipResult)
+  function holdAskedChip(p) { if (!p || p.workerAgentId || p.workerRunId || p.tool === 'brief.ask') return; for (const c of pendingChips.values()) if (c.classList.contains('pending') && !c.classList.contains('asked') && shortName(c.dataset.tool) === shortName(p.tool)) { c.classList.add('asked'); syncRail(c.parentElement); return; } }
   // one delegated toggle handler for the whole log's chips (wired once alongside the copy handler)
   function toggleChip(head) {
     const chip = head && head.closest && head.closest('.tool-chip'); if (!chip) return;
@@ -3818,7 +3821,7 @@ const Chat = (() => {
   const deniedResult = ev => !!(ev && ev.isError && ev.summary === 'denied');
   // fold a tool RESULT into a chip (✓/✗ + duration + result summary). ev: { summary, isError, ms }
   function foldChipResult(chip, ev) {
-    chip.classList.remove('pending');
+    chip.classList.remove('pending', 'asked');
     // A call the Task Brief gate HELD did not run and did not fail: the model settles the brief and makes it again (a new
     // chip). Neutral, never the red ✗ "failed" an error draws (rc walk 2026-10-14) — and never a ✓ either.
     const heldCall = typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(ev);
@@ -5214,7 +5217,7 @@ const Chat = (() => {
     if (isActiveWs(ws)) { permissionRow(ev, ws); syncStatus(); } else backgroundPermissionNotify(ev, ws);
     try { if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } catch (e) { console.warn('[comms] rail refresh after a background ask failed', e); }
     try {
-      Promise.resolve(Harness.consentAck(ev.runId, ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); },
+      Promise.resolve(Harness.consentAck(ev.runId, ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); else consentDeadline(ev); },
         e => consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }));
     } catch (e) { consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }); }
     return true;
@@ -9262,6 +9265,12 @@ const Chat = (() => {
     });
   }
 
+  // WHAT AN UNANSWERED CARD DOES (comms-say-once): the station's own fail-closed deadline (the snapshot's deadlineAt, as the HUD reads it), rounded UP to the minute
+  async function consentDeadline(ev) { if (ev && ev.promptId && ev.tool !== 'brief.ask') try {
+      const snap = await Harness.api.get('/api/state/snapshot'), p = (Array.isArray(snap && snap.prompts) ? snap.prompts : []).find(x => x && String(x.promptId) === String(ev.promptId)), left = p ? Number(p.deadlineAt) - Number(snap.ts) : NaN;
+      const card = log && Array.from(log.querySelectorAll('.cmsg.consent[data-consent-prompt]')).find(n => n.dataset.consentPrompt === String(ev.promptId)), keys = card && card.querySelector('.consent-btns'), line = document.createElement('span'); if (!keys || !(left > 0) || keys.querySelector('.consent-deadline')) return;
+      line.className = 'consent-hint consent-deadline'; line.textContent = 'No answer by ' + new Date(Math.ceil((Date.now() + left) / 60000) * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ': it won\'t run'; keys.appendChild(line);   // in the keys' row: it leaves with them
+    } catch (_) { /* no snapshot: no deadline line, never a number of ours */ } }
   // The sidecar did NOT record that this approval card is on screen: the fail-closed auto-deny timer keeps
   // running against a prompt it cannot prove anyone saw. Keep the card pending (it IS pending) and warn the
   // Commander to answer now rather than let it silently deny.
@@ -12079,7 +12088,7 @@ const Chat = (() => {
         // a background stream fires the global clickable toast + rail marker (backgroundPermissionNotify). Both
         // paths then ACK the sidecar (consentAck) that the prompt is human-visible, earning the paused run its
         // one bounded extension of the fail-closed auto-deny timer.
-        onPermission: ev => { Channels.setPending(ws.id, { ...pendingFrom(ev, ws) }, Date.now()); walkToDesk(); if (isActiveWs(ws)) { breakLive(); permissionRow(ev, ws); renderPresence(); } else { backgroundPermissionNotify(ev, ws); } try { Promise.resolve(Harness.consentAck(Channels.runIdOf(ws.id), ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); }, e => consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) })); } catch (e) { consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }); } },
+        onPermission: ev => { Channels.setPending(ws.id, { ...pendingFrom(ev, ws) }, Date.now()); walkToDesk(); if (isActiveWs(ws)) { breakLive(); permissionRow(ev, ws); holdAskedChip(ev); renderPresence(); } else { backgroundPermissionNotify(ev, ws); } try { Promise.resolve(Harness.consentAck(Channels.runIdOf(ws.id), ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); else consentDeadline(ev); }, e => consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) })); } catch (e) { consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }); } },
         // the lead's team.summon tool asked the station to create a worker: run the REAL summon (App.summonForRequest
         // → the Recruitment Bay's own summonAgent), then ack with the new id so the lead can delegate to it. The id
         // resolves only after the roster POST lands (App awaits it), so the lead's next team.dispatch finds the worker.

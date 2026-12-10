@@ -80,7 +80,7 @@ const fetchDown = async () => { throw new TypeError('Failed to fetch'); };
   A.ok(/status\(isBusy\(\) \? 'stopping… not confirmed' : 'online'\)/.test(failed), 'the status stays in the stopping family while the run is still busy');
 
   /* ---- chat.js consent ack: a failed ack is surfaced, the card stays pending ---- */
-  A.ok(/Promise\.resolve\(Harness\.consentAck\(Channels\.runIdOf\(ws\.id\), ev\.promptId\)\)\.then\(v => \{ if \(!\(v && v\.ok\)\) consentAckFailed\(ws, ev, v\); \}/.test(chatSrc), 'the onPermission ack checks ok and routes a failure to consentAckFailed');
+  A.ok(/Promise\.resolve\(Harness\.consentAck\(Channels\.runIdOf\(ws\.id\), ev\.promptId\)\)\.then\(v => \{ if \(!\(v && v\.ok\)\) consentAckFailed\(ws, ev, v\); else consentDeadline\(ev\); \}/.test(chatSrc), 'the onPermission ack checks ok and routes a failure to consentAckFailed (an earned ack then words the card\'s deadline: comms-say-once)');
   const ackFailed = A.fnBody(chatSrc, 'function consentAckFailed');
   A.ok(/auto-denies on a timer/.test(ackFailed), 'the warning tells the Commander why it matters (the fail-closed timer is still running)');
   A.ok(!/clearPending|Channels\.setPending/.test(ackFailed), 'the pending card is left pending — it IS pending');

@@ -113,7 +113,7 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   const ctx = vm.createContext({ document, log, JSON, Array, Map, Set, Math, Number, String, Object, ToolWords, autoscroll() {}, clearEmptyState() {}, activeWs: { id: 'ws1' }, App: { agentName: () => '' } });
   const code = A.fnBody(src, 'function brief(s)') + '\n' + A.fnBody(src, 'function fmtMs(ms)') + '\n'
     + slice('  let toolRail = null;', '  // a clickable COMMS row for a file the agent produced')
-    + '\n;this.__t = { toolChip, resolveChip, toolRailOf, syncRail, endToolRail, toolSaid };';
+    + '\n;this.__t = { toolChip, resolveChip, toolRailOf, syncRail, endToolRail, holdAskedChip, toolSaid };';
   vm.runInContext(code, ctx);
   const T = ctx.__t;
   const head = c => ['.tc-glyph', '.tc-name', '.tc-args', '.tc-stat'].map(k => { const n = c.querySelector(k); return n ? n.textContent : ''; });
@@ -149,27 +149,67 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   A.eq(head(f2), ['▸', 'Write', 'out.md', 'denied'], 'a denied write reads "Write … denied", never "Wrote"');
   A.eq(read(f1.parentElement), ['✓', '2 steps', 'Read, Write', '1 failed'], 'nothing ran: the burst names its calls and counts, never a tally of work done');
 
+  // the approval card holds its call: the rail does not say it a second time, and its result brings it back
+  T.endToolRail();
+  T.toolChip({ callId: 'v6', name: 'fs_read', argsSummary: '{"path":"a.md"}' });
+  T.resolveChip({ callId: 'v6', summary: 'ok', isError: false, ms: 3 });
+  const w = T.toolChip({ callId: 'v7', name: 'fs_write', argsSummary: '{"path":"report.md"}' });
+  T.holdAskedChip({ tool: 'fs.write', workerRunId: 'w1' });
+  A.ok(!w.classList.contains('asked'), 'a worker\'s ask is answered on the worker\'s row: the lead\'s chip stays');
+  T.holdAskedChip({ tool: 'fs.write', promptId: 'p1' });
+  A.ok(w.classList.contains('asked'), 'the call its approval card holds leaves the rail');
+  A.eq(read(w.parentElement), null, 'one call left in view keeps its own row: no summary line names the held write');
+  T.resolveChip({ callId: 'v7', summary: 'wrote', isError: false, ms: 12 });
+  A.ok(!w.classList.contains('asked') && !w.classList.contains('pending'), 'its result brings it back');
+  A.eq(read(w.parentElement), ['✓', '', 'Read 1 file, wrote 1 file', '15ms'], '…and the burst counts it');
+  T.endToolRail();
+  const solo = T.toolChip({ callId: 'v8', name: 'shell_exec', argsSummary: '{"command":"npm test"}' });
+  T.holdAskedChip({ tool: 'shell.exec', promptId: 'p2' });
+  A.ok(solo.parentElement.classList.contains('all-asked'), 'a rail that holds only the asked call goes with it');
+  T.resolveChip({ callId: 'v8', summary: 'denied', isError: true });
+  A.ok(!solo.parentElement.classList.contains('all-asked'), 'and comes back with its result');
   A.eq(read(T.toolRailOf([{ name: 'fs_list', args: '{"path":"."}', done: true, ms: 10 }, { name: 'fs_read', args: '{"path":"x"}', done: false }])), ['▸', '2 steps', 'Reading x', ''], 'the group chat speaks the same verbs');
 }
 
-/* ── 1c. ONE FILE, ONE ROW (comms-say-once-1210) ── */
+/* ── 1c. ONE FILE, ONE ROW; THE DEADLINE BY THE STATION'S CLOCK (comms-say-once-1210) ── */
 {
   const log = reset();
   const link = new El('a'); link.className = 'deliverable-link';
   link.after = n => { const p = link.parentElement; p.children.splice(p.children.indexOf(link) + 1, 0, n); n.parentElement = p; };
   const rowEl = new El('div'); rowEl.className = 'cmsg agent tool deliverable'; rowEl.dataset.saved = 'notes.md'; rowEl.appendChild(link); log.appendChild(rowEl);
-  const ctx = vm.createContext({ document, log, Array, String, Number, Math, Date });
-  vm.runInContext(A.fnBody(src, 'function fmtBytes(n)') + '\n' + A.fnBody(src, 'function savedOnce(a)') + '\n;this.__t = { savedOnce };', ctx);
+  const keys = new El('span'); keys.className = 'consent-btns';
+  const card = new El('div'); card.className = 'cmsg agent tool consent'; card.dataset.consentPrompt = 'p9'; card.appendChild(keys); log.appendChild(card);
+  let snap = { ts: 1000, prompts: [{ promptId: 'p9', deadlineAt: 1000 + 125000 }] };
+  const ctx = vm.createContext({ document, log, Array, String, Number, Math, Date, Harness: { api: { get: async () => snap } } });
+  vm.runInContext(A.fnBody(src, 'function fmtBytes(n)') + '\n' + A.fnBody(src, 'function savedOnce(a)') + '\n' + A.fnBody(src, 'async function consentDeadline(ev)') + '\n;this.__t = { savedOnce, consentDeadline };', ctx);
   const T = ctx.__t;
   A.eq([T.savedOnce({ kind: 'file', path: 'notes.md', bytes: 64 }), rowEl.textContent], [true, ' · 64 B'], 'one saved file: its size joins its row');
   A.eq([T.savedOnce({ kind: 'file', path: 'notes.md', bytes: 64 }), rowEl.querySelectorAll('.deliv-size').length], [true, 1], 'said once, however often asked');
   A.eq(T.savedOnce({ kind: 'file', path: 'other.md', bytes: 9 }), false, 'a file with no row on screen keeps its card');
+  globalThis.__sayOnceAsync = (async () => {   // A.report waits for it (it exits the process)
+    const before = Date.now();
+    await T.consentDeadline({ promptId: 'p9', tool: 'fs.write' });
+    const line = keys.querySelector('.consent-deadline');
+    const at = t => new Date(Math.ceil((t + 125000) / 60000) * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    A.ok(!!line && [at(before), at(Date.now())].includes(line.textContent.replace(/^No answer by (.*): it won't run$/, '$1')),
+      'the card says what an unanswered ask does, by the station\'s own deadline rounded up to the minute (got ' + (line && line.textContent) + ')');
+    await T.consentDeadline({ promptId: 'p9', tool: 'fs.write' });
+    A.eq(keys.querySelectorAll('.consent-deadline').length, 1, 'said once');
+    keys.children = []; snap = { ts: 1000, prompts: [{ promptId: 'p9' }] };
+    await T.consentDeadline({ promptId: 'p9', tool: 'fs.write' });
+    A.eq(keys.querySelector('.consent-deadline'), null, 'a station that names no deadline gets no line: never a number of ours');
+    snap = { ts: 1000, prompts: [{ promptId: 'p9', deadlineAt: 99999 }] };
+    await T.consentDeadline({ promptId: 'p9', tool: 'brief.ask' });
+    A.eq(keys.querySelector('.consent-deadline'), null, 'a question is not an approval: no "won\'t run" line');
+  })().catch(e => { console.log('FAIL: 1c threw — ' + (e && e.stack || e)); process.exitCode = 1; });
 
   // the wiring around them (source locks)
   const rr = A.fnBody(src, 'async function renderRunRecap(ws, runId, durMs)');
   A.ok(/if \(oc && oc\.ok && arts\.length === 1 && arts\[0\]\.kind === 'file' && deliverableAlreadyShown\(runId, arts\[0\]\.path\) && savedOnce\(arts\[0\]\)\) return footCost\(entry, runId\);/.test(rr)
     && rr.indexOf('savedOnce(') < rr.indexOf('recapCard('), 'a clean run with one saved file already on screen gets no delivered card');
   A.ok(/r\.d\.dataset\.saved = String\(title\)/.test(A.fnBody(src, 'function deliverableLine(title, agentId, projectRoot)')), 'the "▤ saved" row is findable by its path');
+  A.eq(src.split('if (!(v && v.ok)) consentAckFailed(ws, ev, v); else consentDeadline(ev); }').length - 1, 2, 'both acked cards (the live run\'s and a background worker\'s) get their deadline after the ack earns its extension');
+  A.ok(/permissionRow\(ev, ws\); holdAskedChip\(ev\);/.test(src), 'the live approval card holds its call\'s chip');
   for (const page of ['frontend/index.html', 'website/app/index.html']) {
     const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
     const tw = html.indexOf('<script src="app/toolwords.js"></script>'), ch = html.indexOf('<script src="app/chat.js"></script>');

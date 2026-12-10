@@ -312,6 +312,8 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .tr-sum .tr-stat { flex: 0 0 auto; margin-left: auto; color: var(--ph-dim); font-size: 11px; opacity: .85; font-variant-numeric: tabular-nums; }
 .tr-sum .tr-stat:empty { display: none; }
 .tr-sum .tr-count:empty { display: none; }   /* a finished burst's verbs carry its count: "Read 3 files, listed 2 folders" */
+/* SAID ONCE (comms-say-once): the call an approval card holds is said on the card, not in the rail; it comes back with its result */
+.tool-rail > .tool-chip.asked, .tool-rail.all-asked { display: none; }
 /* one saved file: its size joins its "▤ saved" row (no delivered card under it) */
 .cmsg.deliverable .deliv-size { color: var(--ph-dim); }
 .tr-sum .tr-exp { flex: 0 0 auto; width: 6px; height: 6px; margin: 0 3px 2px 2px; border-right: 2px solid rgba(var(--ph-rgb), .5); border-bottom: 2px solid rgba(var(--ph-rgb), .5); transform: rotate(-45deg); transition: transform var(--t-fast) var(--ease-soft); }
