@@ -164,6 +164,45 @@ if (slim) {
 A.ok(/html:not\(\.hud-mode\) body\.vx:not\(\.hud-mode\) #screen-game #topbar \.tb-stats \{\s*margin-block:\s*3px;\s*\}/.test(layoutCss),
   'the slim rail trims the readout well\'s margin so the well keeps its height');
 
+// ---- 1d. A LAPTOP KEEPS TIGHT PANELS ------------------------------------------------------
+// Andrew's yes to "tighten the insides of the panels on laptops" (2026-12-10): css/laptop.css trims the CREW rail, COMMS
+// and every window's title bar and console rail on the SAME query the slim frame uses. Guarded: it is linked between
+// phone.css and vector.css, holds nothing outside that one query (a desk-sized window, a phone and the HUD never take
+// it), every rule opens on the station screen and keeps the HUD out, it sets places only (never a font-size, so TEXT
+// SIZE keeps the words), and it never pins a length a script writes (the composer's height, a window's size).
+const laptopCss = read('frontend', 'css', 'laptop.css');
+const sheetOrder = [...fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"?]+)/g)].map(m => m[1]);
+const iLap = sheetOrder.indexOf('css/laptop.css');
+A.ok(iLap >= 0, 'index.html links css/laptop.css');
+A.ok(iLap > sheetOrder.indexOf('css/phone.css') && iLap < sheetOrder.indexOf('css/vector.css'), 'laptop.css loads after phone.css and before vector.css (vector stays last)');
+const LAPTOP_Q = '@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {';
+const lapAt = laptopCss.indexOf(LAPTOP_Q);
+A.ok(lapAt >= 0, 'laptop.css opens on the slim frame\'s own query');
+A.ok(layoutCss.includes(LAPTOP_Q), 'the slim frame and the tight panels switch on one query');
+A.eq(laptopCss.slice(0, Math.max(0, lapAt)).trim(), '', 'laptop.css holds nothing before its query');
+A.eq((laptopCss.match(/@media/g) || []).length, 1, 'laptop.css is one query, nothing else');
+const lapBody = lapAt >= 0 ? laptopCss.slice(lapAt + LAPTOP_Q.length) : '';
+A.eq(lapBody.slice(lapBody.lastIndexOf('}') + 1).trim(), '', 'laptop.css holds nothing after its query');
+const lapRules = [...lapBody.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), decl: m[2] }));
+A.ok(lapRules.length >= 20, 'laptop.css tightens the rail, COMMS and the windows (' + lapRules.length + ' rules)');
+const LAP_OPEN = 'html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game ';
+A.eq(lapRules.filter(r => !r.sel.startsWith(LAP_OPEN)).map(r => r.sel), [], 'every laptop rule opens on the station screen and keeps the HUD out');
+A.eq(lapRules.filter(r => /font-size|font-family|letter-spacing|display\s*:|visibility|content\s*:/.test(r.decl)).map(r => r.sel), [],
+  'laptop.css sets places only: no type, nothing hidden, nothing added');
+A.eq(lapRules.filter(r => /#chat-input\b|#stage|\.term(?:[:.][^ ]*)?\s*$/.test(r.sel) && /(?:^|[\s;])(?:width|height)\s*:/.test(r.decl)).map(r => r.sel), [],
+  'laptop.css never pins a length a script writes (the composer, the station view, a window\'s own box)');
+for (const [sel, label] of [[':is(#left, #chat-panel) > h3', 'the two panel heads'], ['#left #crew .crew-row', 'the crew card'],
+  ['#left #ws-rail-search #ws-search', 'the session finder'], ['#left :is(#workstreams, #projects) .ws-row', 'the session rows'],
+  ['#chat-panel #comms-idbar', 'the COMMS identity strip'], ['#chat-panel #chat-inputrow .chat-editline', 'the composer'],
+  ['#terms .term:not(.pw) .term-head', 'a window\'s title bar'], ['#terms .term .con-rail-item:not(.con-toptab)', 'a console rail row']]) {
+  A.ok(lapRules.some(r => r.sel === LAP_OPEN + sel), 'laptop.css tightens ' + label);
+}
+// The CREW head centres its label by a line box as tall as the head: the two numbers move together.
+const headH = /height:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + ':is(#left, #chat-panel) > h3') || { decl: '' }).decl);
+const headLh = /line-height:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + '#left > h3') || { decl: '' }).decl);
+A.ok(headH && headLh && headH[1] === headLh[1], 'the CREW head\'s line box follows its height (the label stays centred)');
+A.ok(headH && +headH[1] >= 30 && +headH[1] < 42, 'the laptop panel head is shorter than the desk\'s 42px and still holds its 28px knobs');
+
 // ---- the two screen-space glass layers ---------------------------------------------------
 // marketplace.css's own comment names body::after as its source of truth ("retune both together"),
 // so they are gated together by that same rule.
