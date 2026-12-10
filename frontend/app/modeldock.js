@@ -26,12 +26,13 @@ const ModelDock = (() => {
     cerebras: ['llama-4-scout-17b-16e-instruct', 'llama3.1-8b', 'qwen-3-coder-480b']
   };
   // OpenRouter fallback seed — real slugs only (shown labelled "(catalog offline)" when the live fetch fails).
+  // 2026-12-10: Gemini 2.5 Pro and Grok 4 had left the catalog; their current lines take their places.
   const OPENROUTER_FALLBACK = [
     'anthropic/claude-opus-4.8',
     'anthropic/claude-sonnet-5',
     'openai/gpt-5',
-    'google/gemini-2.5-pro',
-    'x-ai/grok-4'
+    'google/gemini-4-carbon',
+    'x-ai/grok-4.7'
   ];
   const EFFORTS = [
     { id: 'none', label: 'OFF', title: 'Reasoning off' },
