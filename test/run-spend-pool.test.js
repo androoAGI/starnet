@@ -520,7 +520,7 @@ try {
       const ctxMgr = makeContext({ contextLimit: replay.contextLimit('replay/model') || 131072 });
       const res = await runAgentLoop({ messages: msgs, provider, emit, cost: makeCostEngine({ priceOf: replay.priceOf }),
         model: 'replay/model', agentId: o.agentId, runId: o.runId, limits: { maxCostUsd: capUsd, maxIters: 6, grace: false }, signal: o.signal,
-        budget: { check: (spent, nextCallUsd) => pool.admit(o.runId, spent, nextCallUsd) },
+        budget: { check: (spent, nextCallUsd) => pool.admit(o.runId, spent, nextCallUsd), family: () => pool.status().members },
         context: ctxMgr, approxTokens: ctxMgr.estimateMessages(msgs), contextLimit: replay.contextLimit('replay/model'),
         tools: o.tools || [], dispatch: o.dispatch, capCtx: { canRun: () => true, canUse: () => ({ ok: true }), agentId: o.agentId, room: 'office' } });
       pool.settle(o.runId, res.usd);

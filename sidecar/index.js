@@ -24526,7 +24526,9 @@ async function runOnceCore(o) {
   // bill — the model's output ceiling or a reported window's room — at catalog prices): the pool reserves it while the
   // call is in flight.
   const runBudget = { check: (spentThisRun, nextCallUsd) => governor.admit('run', { providerId: activeProviderId, account: cliAccount, agentId, runId, spentUsd: spentThisRun, emit, receiptMeta: runReceiptMeta, attended: spendAttended(),
-    pool: { admit: () => spendPool.admit(runId, spentThisRun, nextCallUsd), withdraw: () => spendPool.withdraw(runId) } }) };
+    pool: { admit: () => spendPool.admit(runId, spentThisRun, nextCallUsd), withdraw: () => spendPool.withdraw(runId) } }),
+    // how many runs share this run's PER RUN cap: with workers the pool decides each call; alone, loop.js projects its next call
+    family: () => { try { return Number(spendPool.status().members) || 1; } catch (e) { failNote('run.budget.family', e); return 1; } } };
   // A SIGN-IN THE RUN MOVES TO IS ASKED BEFORE ITS FIRST CALL (release audit 11-28; placed after the lines the parity test lifts).
   // The governor classes a Claude Code call by the account about to make it (account: cliAccount above). The account the run
   // starts on was asked before the loop; one it rotates to at a usage limit may have no answer yet, and no answer is metered, so

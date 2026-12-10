@@ -1,0 +1,111 @@
+/* node test/run-cap-projection.test.js — the PER RUN $ cap stops BEFORE a main call projected to pass it (support 12-10:
+   a routine with a $2.00 PER RUN cap was let through at $1.53 and its next call cost $0.66, ending at $2.19; the per-run
+   check ran only between calls). The projection is REALISTIC (sidecar/run-call-projection.js: the prompt at the last
+   call's cached share + the longest answer so far, floored by the last call's cost), never the worst-case max-output
+   bound (loop.js callBoundUsd: $1.60–$3.84 a call on GPT-5.5 / Opus, which would end a $2.00 run after one turn), and
+   never refuses a run's first call. */
+'use strict';
+const assert = require('node:assert/strict');
+const { runAgentLoop } = require('../sidecar/loop.js');
+const { makeCostEngine } = require('../sidecar/cost.js');
+const P = require('../sidecar/run-call-projection.js');
+
+// StarNet-credit GPT-5.5 as the catalog serves it (margin included): $7.50/M in, $0.75/M cached read, $45/M out
+const PRICE = { in: 7.5, out: 45, cache: { read: 0.1, write: 1 } };
+const costEngine = () => makeCostEngine({ priceOf: () => PRICE });
+const noopTool = [{ type: 'function', function: { name: 'noop', parameters: { type: 'object', properties: {} } } }];
+
+/* a metered provider: every call asks for one more tool call and reports the dollars the proxy debited (usage.cost),
+   as the StarNet proxy does. calls[i] = { usd, in, out, cached } per call; the last repeats. */
+function meteredProvider(calls, { outputLimit = 128000, contextLimit = 400000 } = {}) {
+  const p = { n: 0, priceOf: () => PRICE, outputLimit: () => outputLimit, contextLimit: () => contextLimit };
+  p.stream = async function* () {
+    const c = calls[Math.min(p.n, calls.length - 1)]; p.n++;
+    yield { type: 'tool_start', index: 0, id: 'c' + p.n, name: 'noop' };
+    yield { type: 'tool_args', index: 0, chunk: '{}' };
+    yield { type: 'usage', usage: { prompt_tokens: c.in, completion_tokens: c.out, total_tokens: c.in + c.out, cost: c.usd, prompt_tokens_details: { cached_tokens: c.cached || 0 } } };
+    yield { type: 'done', finishReason: 'tool_calls' };
+  };
+  return p;
+}
+async function runLoop(p, limits) {
+  const evs = [];
+  const res = await runAgentLoop({
+    messages: [{ role: 'user', content: 'x' }], provider: p, emit: (name, payload) => evs.push({ name, payload }),
+    cost: costEngine(), dispatch: async () => ({ ok: true, content: 'ok' }), tools: noopTool,
+    model: 'gpt-5.5', agentId: 'a', runId: 'r1',
+    limits: Object.assign({ maxCostUsd: Infinity, grace: false, maxIters: 20 }, limits), clock: { now: () => 0 }, sleep: async () => {}, random: () => 0.5
+  });
+  const spent = evs.filter(e => e.name === 'agent.cost').reduce((s, e) => s + (e.payload.usd || 0), 0);
+  return { res, spent, calls: p.n, end: (evs.find(e => e.name === 'agent.run.end') || {}).payload || {} };
+}
+
+(async () => {
+  // ── the measure itself (pure) ──
+  {
+    const est = makeCostEngine({ priceOf: () => PRICE }).estimate;
+    const s = P.freshState();
+    assert.equal(P.projectUsd({ state: s, promptTokens: 80000, model: 'm', estimate: est }), 0, 'nothing booked: no projection (the first call is never refused)');
+    P.noteCall(s, { usd: 0.10, tokensIn: 40000, tokensOut: 300, cachedTokens: 30000 });
+    P.noteCall(s, { usd: 0.05, tokensIn: 42000, tokensOut: 800, cachedTokens: 31500 });
+    assert.equal(s.calls, 2); assert.equal(s.longestOut, 800, 'the longest answer of the run is kept');
+    assert.equal(s.cacheShare, 0.75, 'the cached share is the LAST call\'s');
+    // 60,000 prompt at 75% cached: 15,000 x 7.5 + 45,000 x 0.75 = 112,500 + 33,750 = $0.14625; + 800 x 45/M = $0.036
+    const v = P.projectUsd({ state: s, promptTokens: 60000, model: 'm', estimate: est });
+    assert.ok(Math.abs(v - 0.18225) < 1e-9, 'prompt at the cached share + the longest answer, priced by the catalog: ' + v);
+    assert.equal(P.projectUsd({ state: s, promptTokens: 1000, model: 'm', estimate: est }), 0.05, 'never below what the last call cost');
+    assert.equal(P.projectUsd({ state: s, promptTokens: 1000, model: 'm', estimate: () => { throw new Error('x'); }, failNote: () => {} }), 0.05, 'an estimator that throws leaves the floor');
+    P.noteCall(s, { usd: 0, tokensIn: 0, tokensOut: 0 });
+    assert.equal(s.calls, 2, 'an attempt that billed nothing teaches nothing');
+  }
+
+  // ── a run that would pass its cap stops BEFORE the call, never after ──
+  {
+    // steady $0.45 calls under a $2.00 cap: the old between-calls check let the 5th go out and ended at $2.25
+    const call = { usd: 0.45, in: 20000, out: 400, cached: 0 };
+    const r = await runLoop(meteredProvider([call]), { maxCostUsd: 2 });
+    assert.equal(r.res.reason, 'budget', 'the run ends on the spend cap');
+    assert.equal(r.calls, 4, 'four calls went out; the fifth was projected past the cap and never sent');
+    assert.ok(r.spent <= 2 + 1e-9, 'the run never passed its $2.00 cap: spent $' + r.spent.toFixed(2));
+    assert.equal(r.end.budgetScope, 'run'); assert.equal(r.end.budgetCapUsd, 2);
+    assert.equal(r.end.budgetProjected, true, 'the stop says "stopped before", never "hit"');
+  }
+
+  // ── the first call is never refused on a measure ──
+  {
+    const r = await runLoop(meteredProvider([{ usd: 0.30, in: 20000, out: 400 }]), { maxCostUsd: 0.10 });
+    assert.equal(r.calls, 1, 'the first call went out even though it alone cost more than the cap');
+    assert.equal(r.res.reason, 'budget');
+    assert.notEqual(r.end.budgetProjected, true, 'a cap really reached is a hit, not a projection');
+  }
+
+  // ── not the worst case: a model whose max-output bound alone is above the cap still runs turn after turn ──
+  {
+    // 128,000 output tokens x $45/M = $5.76 a call worst case, against a $2.00 cap; real calls cost $0.05
+    const r = await runLoop(meteredProvider([{ usd: 0.05, in: 20000, out: 300, cached: 18000 }]), { maxCostUsd: 2, maxIters: 10 });
+    assert.equal(r.res.reason, 'max_iters', 'the run used its turns: the worst-case bound never stopped it');
+    assert.equal(r.calls, 10);
+  }
+
+  // ── a run with workers is left to its spend pool (run-spend-pool.js decides the family's calls) ──
+  {
+    const p = meteredProvider([{ usd: 0.45, in: 20000, out: 400 }]);
+    const evs = [];
+    const res = await runAgentLoop({
+      messages: [{ role: 'user', content: 'x' }], provider: p, emit: (n, pl) => evs.push({ n, pl }), cost: costEngine(),
+      dispatch: async () => ({ ok: true, content: 'ok' }), tools: noopTool, model: 'gpt-5.5', agentId: 'a', runId: 'lead',
+      budget: { check: () => null, family: () => 3 },
+      limits: { maxCostUsd: 2, grace: false, maxIters: 20 }, clock: { now: () => 0 }, sleep: async () => {}, random: () => 0.5
+    });
+    assert.equal(p.n, 5, 'in a family the loop does not project: its own between-calls stop ends it after the fifth call');
+    assert.equal(res.reason, 'budget');
+  }
+
+  // ── an uncapped run is untouched ──
+  {
+    const r = await runLoop(meteredProvider([{ usd: 0.45, in: 20000, out: 400 }]), { maxIters: 6 });
+    assert.equal(r.res.reason, 'max_iters'); assert.equal(r.calls, 6, 'no cap, no projection');
+  }
+
+  console.log('run-cap-projection: OK');
+})().catch(e => { console.error(e); process.exit(1); });

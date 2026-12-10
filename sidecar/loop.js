@@ -28,6 +28,8 @@
   // THE ONE HISTORY-EDIT RESOLVER (W1.7): the request view that strips only the thinking an edit invalidated, and the
   // elision stub that keeps a handle. Node-only like fidelity: absent, requests go out as before and nothing folds.
   const HistoryEdit = (typeof require === 'function') ? require('./history-edit.js') : null;
+  // the per-run $ stop's realistic next-call measure (support 12-10); null in a page: no projection, the old between-calls stop
+  const RunCallProjection = (typeof require === 'function') ? require('./run-call-projection.js') : ((typeof globalThis !== 'undefined' && globalThis.SK && globalThis.SK.runCallProjection) || null);
   const SteeringMessage = (typeof require === 'function') ? require('../frontend/app/steering-message.js') : null;
   // the per-run <run_context> note's predicate (providers/provider.js owns the fence) — compaction pins that note
   const isRunContextNote = (typeof require === 'function') ? require('./providers/provider.js').isRunContextNote : null;
@@ -1763,6 +1765,8 @@
     let subscriptionModel = '';
     // what the last sign-in attempt read and counted, and the longest answer one gave: the measure of the next call
     let subscriptionCacheShare = 0, subscriptionLastCount = 0, subscriptionLongestOut = 0, subscriptionLastAttempt = false;
+    // the run's MAIN calls as booked (last cost, cached share, longest answer): the per-run $ stop's projection (run-call-projection.js)
+    const runCallShape = RunCallProjection ? RunCallProjection.freshState() : null;
     /* THE FAMILY'S SIGN-IN CEILING (support 11-23): o.signinPool is the host's view of the run family's pool
        (run-spend-pool.js signinAdmit), bound to this run: admit(used, next) before a sign-in call, booked(used) after
        one, settle(used) at the end. Absent = this run's own ceiling alone (every direct caller). */
@@ -2149,7 +2153,7 @@
     // retry/compress/fallback re-entry (which used to reset `usage = null` and lose it). The provider bills a
     // cancelled or retried attempt too (Anthropic's message_start already carries input_tokens), so a stopped
     // 150k-prompt turn must land in the ledger rather than book $0. Null usage books nothing.
-    function bookUsage(u, modelId, attemptCost) {
+    function bookUsage(u, modelId, attemptCost, aux) {
       const engine = attemptCost || cost;
       // classified by the route it ran on, BEFORE a provider fallback's classifier takes over for that route's own attempts
       const cls = (u && engine) ? attemptClass(u) : '';
@@ -2161,6 +2165,7 @@
       spentCachedTokens += Math.min(c.cachedTokens || 0, c.tokensIn || 0);
       noteUnpriced(modelId, c);
       noteSubscription(modelId, u, c, cls);
+      if (runCallShape && aux !== true) RunCallProjection.noteCall(runCallShape, c);   // a compaction attempt is not the run's next call
       emit('agent.cost', {
         agentId, runId, usd: c.usd || 0, tokensIn: c.tokensIn || 0, tokensOut: c.tokensOut || 0,
         reasoningTokens: c.reasoningTokens || 0, cachedTokens: c.cachedTokens || 0, model: modelId, reconciled: true
@@ -2594,7 +2599,7 @@
       const settleAttempt = attempt => {
         ownsAttemptAccounting = true;
         if (attempt.usageMissing) compactionUsageMissing = true;
-        return bookUsage(attempt.usage, attempt.model, attempt.cost);
+        return bookUsage(attempt.usage, attempt.model, attempt.cost, true);
       };
       const beforeAttempt = async attempt => {
         if (compactionSpendStop) return false;
@@ -2754,11 +2759,32 @@
         return callBoundUsd(p, req.model, attempt.cost, prompt, window, Number(req.maxTokens) || 0);
       } catch (e) { failNote('loop.budget.compactionCallUsd', e); return 0; }
     }
+    // how many runs share this run's PER RUN cap (the host's spend pool); 1 when nothing says
+    function runFamilySize() {
+      if (!budget || typeof budget.family !== 'function') return 1;
+      try { return Number(budget.family()) || 1; } catch (e) { failNote('loop.budget.family', e); return 1; }
+    }
+    // the per-run $ stop's measure of the next MAIN call: realistic, never the worst case above (run-call-projection.js)
+    function nextRunCallUsd() {
+      if (!runCallShape) return 0;
+      let prompt = 0;
+      try { prompt = Math.max(rulerTokens(messages), approxTokens); } catch (e) { failNote('loop.budget.runProjection', e); }
+      return RunCallProjection.projectUsd({ state: runCallShape, promptTokens: prompt, model, failNote,
+        estimate: (cost && typeof cost.estimate === 'function') ? cost.estimate : null });
+    }
     emit('agent.run.start', { agentId, runId, trigger, model });
     // Reconcile each attempt before enforcing the same spending limits again. Retries and
     // post-compaction calls are paid work too, even when the turn counter does not advance.
     function stopForSpend(callBound = nextCallUsd, signinNext = nextSubscriptionTokens) {
       if (spentUsd >= maxCostUsd) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd });   // per-RUN hard ceiling
+      /* ...and BEFORE a main call projected to pass it (support 12-10: $1.53 of a $2.00 cap, then one $0.66 call). Main
+         calls only (callBound is nextCallUsd; a compaction attempt hands its own), never the run's first (nothing booked:
+         the projection reads 0), and budgetProjected so the stop line says "stopped before", never "hit". A run with workers
+         is left to its spend pool (budget.family > 1: run-spend-pool.js admits, reserves and holds the family's calls). */
+      if (callBound === nextCallUsd && maxCostUsd < Infinity && spentUsd > 0 && runFamilySize() < 2) {
+        const next = nextRunCallUsd();
+        if (next > 0 && spentUsd + next > maxCostUsd) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd, budgetProjected: true });
+      }
       // per-RUN token ceiling for turns nothing could price (the $ ceiling above is blind to them — see maxUnpricedTokens)
       if (unpricedTokens >= maxUnpricedTokens) {
         return end('budget', { budgetScope: 'run', unpricedModel: unpricedModel || model, unpricedTokens, unpricedCapTokens: maxUnpricedTokens });
@@ -3382,6 +3408,7 @@
       spentCachedTokens += Math.min(final.cachedTokens || 0, final.tokensIn || 0);
       noteUnpriced(model, final);
       noteSubscription(model, usage, final);
+      if (runCallShape) RunCallProjection.noteCall(runCallShape, final);
       // the call is over whatever it booked (a call with no usage, a metered fallback): its family reservation ends here,
       // before any tool runs, so a worker this turn starts never waits on it
       if (signinPool && typeof signinPool.booked === 'function') { try { signinPool.booked(subscriptionTokens); } catch (e) { failNote('loop.signinPool.booked', e); } }

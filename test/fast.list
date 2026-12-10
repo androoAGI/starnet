@@ -71,6 +71,7 @@ test/ledger.aux-receipt.test.js
 test/logbound.test.js
 test/budget.test.js
 test/budget-caps.test.js
+test/run-cap-projection.test.js
 test/budget-stop-door.test.js
 test/unknown-spend-state.test.js
 test/spend-strict-unknown.test.js
