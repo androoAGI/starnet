@@ -4085,7 +4085,7 @@ const Chat = (() => {
   function inRoot(projectRoot, p) { return projectRoot && !/^([A-Za-z]:[\\/]|[\\/])/.test(String(p)) ? String(projectRoot).replace(/[\\/]+$/, '') + '/' + p : p; }
   function deliverableLine(title, agentId, projectRoot) {
     noteDeliveryLanding();
-    const r = row('agent'); r.d.classList.add('tool'); r.d.classList.add('deliverable');
+    const r = row('agent'); r.d.classList.add('tool'); r.d.classList.add('deliverable'); r.d.dataset.saved = String(title);   // the run's end finds its row (savedOnce)
     r.body.appendChild(document.createTextNode('▤ saved '));
     const a = document.createElement('a');
     wireFileOpen(a, title, agentId, projectRoot);
@@ -4339,6 +4339,12 @@ const Chat = (() => {
     autoscroll();
   }
 
+  // ONE SAVED FILE IS SAID ONCE (comms-say-once): no delivered card under its "▤ saved" row — the size joins that row, the cost joins the footer
+  function savedOnce(a) {
+    const n = log && Array.from(log.querySelectorAll('.cmsg.deliverable[data-saved]')).reverse().find(x => x.dataset.saved === String(a.path || '')), link = n && n.querySelector('.deliverable-link');
+    if (link && typeof a.bytes === 'number' && a.bytes >= 0 && !n.querySelector('.deliv-size')) { const z = document.createElement('span'); z.className = 'deliv-size'; z.textContent = ' · ' + fmtBytes(a.bytes); link.after(z); } return !!link;
+  }
+  function footCost(entry, runId) { const c = fmtRecapCost(entry), card = log && Array.from(log.querySelectorAll('.comms-presence.resolved[data-run-id]')).find(x => x.dataset.runId === runId), sum = card && card.querySelector('.cp-sum'); if (c && sum && sum.textContent.indexOf(c) < 0) sum.textContent += ' · ' + c; }
   async function renderRunRecap(ws, runId, durMs) {
     try {
       const agentId = ws.agentId || 'agent';
@@ -4354,9 +4360,8 @@ const Chat = (() => {
       const arts = Array.isArray(entry.artifacts) ? entry.artifacts : [];   // a legacy row fails open to []
       if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked') : entry.reason === 'done')) return;
       if (!isActiveWs(ws)) return;   // the work-log register renders on the on-screen stream only, same as tool lines
-      // POST-RUN DEDUPE: this recap card IS the run's ledger — its foot carries cost · duration · model and its
-      // rows carry the artifacts. So the resolved presence line above it should stop repeating those numbers:
-      // collapse it to just its terse status label (■ RUN COMPLETE), letting the recap own the metrics.
+      if (oc && oc.ok && arts.length === 1 && arts[0].kind === 'file' && deliverableAlreadyShown(runId, arts[0].path) && savedOnce(arts[0])) return footCost(entry, runId);   // ONE FILE: its row above says it
+      // POST-RUN DEDUPE: the recap card is the run's ledger; the line above keeps its label (■ RUN COMPLETE)
       foldPresenceIntoRecap();
       recapCard(entry, arts, agentId, durMs, runId);
     } catch (_) { /* the recap is best-effort — it must never disturb the turn teardown */ }

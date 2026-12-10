@@ -152,9 +152,24 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   A.eq(read(T.toolRailOf([{ name: 'fs_list', args: '{"path":"."}', done: true, ms: 10 }, { name: 'fs_read', args: '{"path":"x"}', done: false }])), ['▸', '2 steps', 'Reading x', ''], 'the group chat speaks the same verbs');
 }
 
-/* ── 1c. THE PAGES LOAD THE MODULE (comms-say-once-1210) ── */
+/* ── 1c. ONE FILE, ONE ROW (comms-say-once-1210) ── */
 {
+  const log = reset();
+  const link = new El('a'); link.className = 'deliverable-link';
+  link.after = n => { const p = link.parentElement; p.children.splice(p.children.indexOf(link) + 1, 0, n); n.parentElement = p; };
+  const rowEl = new El('div'); rowEl.className = 'cmsg agent tool deliverable'; rowEl.dataset.saved = 'notes.md'; rowEl.appendChild(link); log.appendChild(rowEl);
+  const ctx = vm.createContext({ document, log, Array, String, Number, Math, Date });
+  vm.runInContext(A.fnBody(src, 'function fmtBytes(n)') + '\n' + A.fnBody(src, 'function savedOnce(a)') + '\n;this.__t = { savedOnce };', ctx);
+  const T = ctx.__t;
+  A.eq([T.savedOnce({ kind: 'file', path: 'notes.md', bytes: 64 }), rowEl.textContent], [true, ' · 64 B'], 'one saved file: its size joins its row');
+  A.eq([T.savedOnce({ kind: 'file', path: 'notes.md', bytes: 64 }), rowEl.querySelectorAll('.deliv-size').length], [true, 1], 'said once, however often asked');
+  A.eq(T.savedOnce({ kind: 'file', path: 'other.md', bytes: 9 }), false, 'a file with no row on screen keeps its card');
 
+  // the wiring around them (source locks)
+  const rr = A.fnBody(src, 'async function renderRunRecap(ws, runId, durMs)');
+  A.ok(/if \(oc && oc\.ok && arts\.length === 1 && arts\[0\]\.kind === 'file' && deliverableAlreadyShown\(runId, arts\[0\]\.path\) && savedOnce\(arts\[0\]\)\) return footCost\(entry, runId\);/.test(rr)
+    && rr.indexOf('savedOnce(') < rr.indexOf('recapCard('), 'a clean run with one saved file already on screen gets no delivered card');
+  A.ok(/r\.d\.dataset\.saved = String\(title\)/.test(A.fnBody(src, 'function deliverableLine(title, agentId, projectRoot)')), 'the "▤ saved" row is findable by its path');
   for (const page of ['frontend/index.html', 'website/app/index.html']) {
     const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
     const tw = html.indexOf('<script src="app/toolwords.js"></script>'), ch = html.indexOf('<script src="app/chat.js"></script>');
