@@ -5,7 +5,7 @@
 const fs=require('fs'),vm=require('vm'),A=require('./_assert');
 const WM=require('../frontend/app/worldmodel'),PropAnchor=require('../frontend/app/propanchor');
 const source=fs.readFileSync(require.resolve('../frontend/app/world.js'),'utf8');
-const helperNames=['isWorkstationProp','deskPropFor','deskSeat','seatCx','seatCy','seatFoot','bodyAtWorkstationSeat','workstationOccupied','workstationLit'];
+const helperNames=['isWorkstationProp','deskPropFor','deskSeat','paintedSeatEntry','deskTurns','paintedSeat','seatCx','seatCy','seatFoot','bodyAtWorkstationSeat','workstationOccupied','workstationLit'];
 const helpers=helperNames.map(name=>{
  const fn=A.fnBody(source,'function '+name+'(');
  A.ok(fn.length>30&&fn.length<2400,name+' is a bounded executable seam');

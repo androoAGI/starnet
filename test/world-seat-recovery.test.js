@@ -38,24 +38,27 @@ if(src.includes('function invalidateRefitLeisure(')){
 /* Remastered workstation art, approach, fractional seating and save coordinates agree. */
 {
  const PA=require('../frontend/app/propanchor');
- const helper=['seatCx','seatCy','deskSeat','seatFoot'].map(fn).join('\n');
+ const helper=['seatCx','seatCy','deskSeat','paintedSeatEntry','deskTurns','paintedSeat','seatFoot'].map(fn).join('\n');
  const seats=(clean,walkable=()=>true,facings=()=>[0,1,2,3])=>Function('PropAnchor','geo','IndustrialTextures','PropSprites',
   'const T=12,blocked=new Set();'+helper+';return {deskSeat,seatFoot};')(PA,{walkable},{isRemaster:()=>clean},{facings});
  const rt=seats(true);
- const expected=[['north',6,6],['east',4,6],['south',6,4],['west',6,6]];
+ /* A TURNED DESK'S SITTER SITS IN THE CHAIR ITS ART PAINTS (12-09: it floated a tile off it in mid-air).
+    Foot points are the painted chair's floor point in desk pixels (a desk at 5,5 starts at pixel 60,60).
+    The unturned desk keeps its drawn chair on the south tile. */
+ const expected=[['north',6,6,[78,83]],['east',4,7,[61,97]],['north',6,6,[78,73]],['west',6,7,[71,97]]];
  for(let r=0;r<4;r++){
   const prop={t:'desk',id:'desk',x:5,y:5,w:r%2?1:3,h:r%2?3:1,r};
-  const a=rt.deskSeat(prop),e=expected[r];
-  A.eq([a.face,a.tx,a.ty],e,'remastered desk r='+r+' approaches its authored front');
-  A.eq(a.cx,a.tx,'odd-sized desk r='+r+' keeps a centred horizontal anchor');
-  if(r%2)A.eq(a.cy,6,'side-facing three-tile desk centres its chair along depth');
+  const a=rt.deskSeat(prop),e=expected[r],foot=rt.seatFoot(a);
+  A.eq([a.face,a.tx,a.ty],e.slice(0,3),'remastered desk r='+r+' walks up beside its chair and faces its screens');
+  A.eq([Math.round(foot.x),Math.round(foot.y)],e[3],'remastered desk r='+r+' seats the body on its chair');
+  if(r)A.ok(foot.y>(prop.y+prop.h)*12,'remastered desk r='+r+' sorts the sitter after the desk art, in the chair');
  }
  const side={t:'desk2',x:5,y:5,w:1,h:2,r:3};
  const centred=rt.deskSeat(side);
- A.eq([centred.tx,centred.ty,centred.cx,centred.cy],[6,6,6,5.5],'even-depth side desk keeps a walkable whole tile and fractional chair centre');
- A.eq(rt.seatFoot(centred),{x:78,y:77},'body foot shares the chair fractional y anchor');
+ A.eq([centred.tx,centred.ty,centred.face],[4,6,'east'],'desk2 turned east works from the side its keyboard is drawn on');
+ A.eq((f=>[Math.round(f.x),Math.round(f.y)])(rt.seatFoot(centred)),[55,86],'desk2 side sitter sits beside the desk, knees under its edge');
  const offcentre=seats(true,(x,y)=>x===6&&y===5).deskSeat({...side,h:4});
- A.eq(offcentre.cy,5,'blocked central approach never pulls a chair away from its reachable edge tile');
+ A.eq([offcentre.tx,offcentre.ty,Math.round(rt.seatFoot(offcentre).y)],[6,5,86],'a walled-off chair side still seats the body in its chair, reached from an open side');
  for(const clean of [false,true]){
   const legacy=seats(clean,()=>true,()=>[0]).deskSeat(side);
   A.eq([legacy.tx,legacy.ty,legacy.face,legacy.cy],[5,7,'north',undefined],(clean?'unavailable view':'classic mode')+' ignores an unsupported saved remaster rotation');
@@ -65,10 +68,10 @@ if(src.includes('function invalidateRefitLeisure(')){
  const heroSeat=Function('PropAnchor','geo','IndustrialTextures','PropSprites','home',
   'const T=12,agent={id:"agent"},deskPropFor=()=>home;let blocked,desk,seat,deskPropId,deskFace;'+helper+'\n'+fn('placeDesk')+';placeDesk();return {seat,deskFace};')
   (PA,{walkable:()=>true},{isRemaster:()=>true},{facings:()=>[0,1,2,3]},side);
- A.eq([heroSeat.seat.cy,heroSeat.deskFace],[5.5,'west'],'hero desk adoption preserves fractional y and assigned facing');
- const newBody={px:78,py:83};let largestStep=0;
+ A.eq([heroSeat.seat.cy,heroSeat.deskFace],[6.25,'east'],'hero desk adoption preserves fractional y and assigned facing');
+ const newBody={px:54,py:83};let largestStep=0;
  for(let i=0;i<200&&!newBody.sitting;i++){const y=newBody.py;step(newBody,centred,16,20000+i*16);largestStep=Math.max(largestStep,Math.abs(newBody.py-y));}
- A.eq([newBody.px,newBody.py,newBody.dir],[78,77,'west'],'crew settles onto the same side chair centre and facing');
+ A.eq([Math.round(newBody.px),Math.round(newBody.py),newBody.dir],[55,86,'east'],'crew settles onto the same side chair centre and facing');
  A.ok(newBody.sitting&&largestStep<1.1,'fractional side centring walks smoothly without a half-tile jump');
  const chairDraw=(clean,face)=>{
   let painted=null;const ps={has:()=>true,setCtx:()=>{},setNow:()=>{}};
