@@ -143,6 +143,7 @@
       const classify = function billingClassOfAttempt(usage) { return billingClassOf({ providerId, profile, usage, managed }); };
       classify.cls = billingClassOf({ providerId, profile, managed });   // the route's payer before any call (runRowClass)
       classify.perCall = perCallRoute(profile);
+      classify.providerId = String(providerId || '');   // the route it speaks for: a $ stop names whose key pays (loop.js budgetProvider)
       return classify;
     }
     /* issue #105: the background token ceiling is PER ROUTE and route-level. A local model draws on no allowance; a plan

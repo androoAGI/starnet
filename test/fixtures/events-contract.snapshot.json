@@ -57,6 +57,8 @@
     "properties": [
       "agentId",
       "budgetCapUsd",
+      "budgetPayer",
+      "budgetProvider",
       "budgetScope",
       "failureCode",
       "finishReason",
