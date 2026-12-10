@@ -106,6 +106,62 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   A.ok(/runRails\.filter\(r => r && r\.isConnected && railChips\(r\)\.length > 0\)/.test(rp) && /n \+ railChips\(r\)\.length/.test(rp), 'resolvePresence folds rails by their chips');
 }
 
+/* ── 1b. SAID ONCE, IN VERBS (comms-say-once-1210): the same chip and rail code with app/toolwords.js loaded ── */
+{
+  const log = reset();
+  const ToolWords = require('../frontend/app/toolwords.js');
+  const ctx = vm.createContext({ document, log, JSON, Array, Map, Set, Math, Number, String, Object, ToolWords, autoscroll() {}, clearEmptyState() {}, activeWs: { id: 'ws1' }, App: { agentName: () => '' } });
+  const code = A.fnBody(src, 'function brief(s)') + '\n' + A.fnBody(src, 'function fmtMs(ms)') + '\n'
+    + slice('  let toolRail = null;', '  // a clickable COMMS row for a file the agent produced')
+    + '\n;this.__t = { toolChip, resolveChip, toolRailOf, syncRail, endToolRail, toolSaid };';
+  vm.runInContext(code, ctx);
+  const T = ctx.__t;
+  const head = c => ['.tc-glyph', '.tc-name', '.tc-args', '.tc-stat'].map(k => { const n = c.querySelector(k); return n ? n.textContent : ''; });
+  const read = rail => { const s = rail.querySelector(':scope > .tr-sum'); return s && !s.hidden ? ['.tr-glyph', '.tr-count', '.tr-names', '.tr-stat'].map(k => s.querySelector(k).textContent) : null; };
+
+  // one call: a verb and its file, the tool id one click in
+  const c1 = T.toolChip({ callId: 'v1', name: 'fs_read', argsSummary: '{"path":"notes.md"}' });
+  A.eq(head(c1), ['▸', 'Reading', 'notes.md', ''], 'a running call reads as its verb and its file');
+  T.resolveChip({ callId: 'v1', summary: 'ok', isError: false, ms: 200 });
+  A.eq(head(c1), ['✓', 'Read', 'notes.md', '200ms'], 'once it ran: the past tense and its time');
+  A.eq(c1.querySelector('.tc-d-args').textContent, 'fs.read {"path":"notes.md"}', 'the raw tool id and its arguments stay one click in');
+  const u = T.toolChip({ callId: 'v2', name: 'station.build', argsSummary: '{"query":"bug"}' });
+  A.eq(head(u).slice(1, 3), ['station.build', 'bug'], 'a tool the module does not word keeps its id');
+  T.resolveChip({ callId: 'v2', summary: 'ok', isError: false, ms: 10 });
+  A.eq(head(u)[1], 'station.build', '…once it ran too');
+  A.eq(T.toolSaid('fs_list', '{"path":"."}', 'live'), 'Listing the workspace', 'the presence line words the running call the same way');
+  A.eq(T.toolSaid('brief.proceed', '', 'live'), 'brief.proceed', '…and keeps an unworded tool\'s id');
+
+  // a burst: the call it is on, then what ran, counted by kind
+  const rail = c1.parentElement;
+  T.toolChip({ callId: 'v3', name: 'fs_list', argsSummary: '{"path":"."}' });
+  A.eq(read(rail), ['▸', '3 steps', 'Listing the workspace', ''], 'a running burst names the call it is on, in words');
+  T.resolveChip({ callId: 'v3', summary: 'ok', isError: false, ms: 20 });
+  A.eq(read(rail), ['✓', '', 'Read 1 file, listed 1 folder, +1 more', '230ms'], 'a finished burst says what ran (its verbs carry the count) and its time');
+
+  // what failed or did not run is never counted as done
+  T.endToolRail();
+  const f1 = T.toolChip({ callId: 'v4', name: 'fs_read', argsSummary: '{"path":"gone.md"}' });
+  const f2 = T.toolChip({ callId: 'v5', name: 'fs_write', argsSummary: '{"path":"out.md"}' });
+  T.resolveChip({ callId: 'v4', summary: 'ENOENT', isError: true, ms: 5 });
+  T.resolveChip({ callId: 'v5', summary: 'denied', isError: true, ms: 0 });
+  A.eq(head(f1), ['✗', 'Read', 'gone.md', '5ms'], 'a failed read: the red ✗ beside the plain verb');
+  A.eq(head(f2), ['▸', 'Write', 'out.md', 'denied'], 'a denied write reads "Write … denied", never "Wrote"');
+  A.eq(read(f1.parentElement), ['✓', '2 steps', 'Read, Write', '1 failed'], 'nothing ran: the burst names its calls and counts, never a tally of work done');
+
+  A.eq(read(T.toolRailOf([{ name: 'fs_list', args: '{"path":"."}', done: true, ms: 10 }, { name: 'fs_read', args: '{"path":"x"}', done: false }])), ['▸', '2 steps', 'Reading x', ''], 'the group chat speaks the same verbs');
+}
+
+/* ── 1c. THE PAGES LOAD THE MODULE (comms-say-once-1210) ── */
+{
+
+  for (const page of ['frontend/index.html', 'website/app/index.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
+    const tw = html.indexOf('<script src="app/toolwords.js"></script>'), ch = html.indexOf('<script src="app/chat.js"></script>');
+    A.ok(tw > 0 && ch > tw, page + ' loads app/toolwords.js before chat.js');
+  }
+}
+
 /* ── 2. ONE QUEST LINE PER MOMENT, ABOVE THE LIVE CARD ── */
 {
   const log = reset();
@@ -180,4 +236,4 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   A.ok(/const out = await TurnMerge\.reconcile\(ws\.history,/.test(readBack) && /const merged = out\.rows;/.test(readBack) && /const next = placeSteerNotes\(merged\);/.test(readBack), 'reading the conversation back places notes on the authoritative shared merge');
 }
 
-A.report('comms-flow.test');
+Promise.resolve(globalThis.__sayOnceAsync).then(() => A.report('comms-flow.test'));
