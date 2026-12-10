@@ -115,7 +115,7 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     A.eq([j.retryCount, j.lastStatus, j.consecutiveFailures, j.enabled], [0, 'error', 1, true], 'a fire that already sent something is NOT retried: it settles as one failure and the routine stays on');
     A.eq(Date.parse(j.nextRunAt), firedAt + HOUR, 'its next run is the next scheduled one, not a retry rung');
     A.ok(j.lastRunAt != null, 'the occurrence is finalized');
-    A.ok(/openrouter http 503/.test(j.lastError) && /Not retried automatically: this run had already used channel_send, fs_write, and a retry would do that again\./.test(j.lastError), 'the record says what failed and why it was not retried: ' + j.lastError);
+    A.eq(j.lastError, 'openrouter http 503. Not retried automatically: this run had already used channel_send, fs_write, and a retry would do that again.', 'the record says what failed and, as its own sentence, why it was not retried');
     A.eq(j.lastRetryHeld, { runId: run.o.runId, tools: ['channel_send', 'fs_write'] }, 'and carries the tools, each once');
     A.ok(j.finalization && /Not retried automatically/.test(String(j.finalization.error)), 'the failure notice the Commander gets says it too');
     // nothing fires on what would have been the retry rungs
