@@ -52,6 +52,11 @@ Depending on what you set up, that provider is one of:
 - Grok via sign-in (`api.x.ai` / `auth.x.ai`)
 - Kimi for Coding via sign-in (`api.kimi.com` / `auth.kimi.com`, or `api.kimi.ai` /
   `auth.kimi.ai` for a Global account)
+- Google Antigravity, through **your own installed `agy` command** (a crew member whose brain is
+  ANTIGRAVITY). StarNet starts agy on your computer and sends it the task; agy talks to Google with
+  its own sign-in, which StarNet never reads, stores or sends anywhere. agy's own files, commands and
+  web use are agy's, under Google's terms; StarNet starts it without your StarNet keys in its
+  environment, and asks you before agy acts unless you gave that agent FULL ACCESS.
 - or another OpenAI-compatible provider you point it at (xAI, Groq, Mistral, DeepSeek,
   Together, Fireworks, Perplexity, Cerebras).
 
