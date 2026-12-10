@@ -23193,7 +23193,9 @@ async function runOnceCore(o) {
     let usage = null;
     try {
       let out = '';
-      for await (const ev of auxVisionProvider.stream({ model, messages: (req && req.messages) || [], signal: callSignal, stream: true })) {
+      // runId: run attribution on the managed route (support 12-10: these calls reached the cloud ledger as spend of no run);
+      // the adapter sends it only to our own proxy (registry runIdHeader), never to a third party
+      for await (const ev of auxVisionProvider.stream({ model, messages: (req && req.messages) || [], signal: callSignal, stream: true, runId })) {
         if (ev && ev.type === 'text' && ev.delta) out += ev.delta;
         else if (ev && ev.type === 'usage') usage = ev.usage;   // read to the end: a provider's usage can arrive after its done
       }
@@ -23211,6 +23213,7 @@ async function runOnceCore(o) {
     getToken: studioRoute.protocol === 'codex-responses' ? ensureCodexAccessToken : undefined,
     renewToken: studioRoute.protocol === 'codex-responses' ? forceRefreshCodexAccessToken : undefined } : null, keyGone: toolKeyGone(studioRoute, 'the STUDIO image route'),
     fsp, pathMod: path, root: WORKSPACES, imageModel: String(ENV('IMAGE_MODEL') || '').trim() || undefined, auxVision: auxVisionCall, signal, onUsage: recordMediaUsage, spendStop: mediaSpend, spendEnd: mediaSpend.end,
+    runId,   // x-starnet-run-id on the managed route's image/vision posts (image.js starnetRunId; support 12-10)
     // vision-input 2026-10-23: the run's own model is the studio route's vision model only while its catalog does not call
     // it text-only; on false, image.js asks its default vision model instead of sending the picture to a model that
     // answers 404 "No endpoints found that support image input" on every image_analyze / browser.vision call. `m` is the
