@@ -13,6 +13,7 @@
      5. the page's fetch wrapper (harness.js deskConfirmation, lifted and run) confirms once and replays with the proof,
         hands a "no" back untouched, and never replays a desktop challenge without the shell. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -419,11 +420,11 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   A.eq(respond.CODES.desk_confirm_required, 403, 'desk_confirm_required is a named 403');
   A.eq(respond.CODES.desk_only, 403, 'desk_only is a named 403');
   A.eq(respond.CODES.desk_locked, 403, 'desk_locked is a named 403');
-  const rs = read('src-tauri/src/main.rs');
+  const rs = readTauriSource();
   const cmd = A.fnBody(rs, 'async fn starnet_desk_confirm(');
   A.ok(/desk_confirm_words_ok\(&id, &title, &summary, &verb\)\?;\s*if !confirm_host_launch\(&app, &title, &summary, &verb\)/.test(cmd), 'the shell checks the words, then shows them in its blocking native dialog');
   A.ok(/post_sidecar_json\(&state, "\/api\/desk\/approve"/.test(cmd), '…and only then reports the yes with its IPC token');
-  A.ok(/starnet_reveal_path,\s*starnet_desk_confirm,/.test(rs), 'the command is registered');
+  A.ok(/(?:commands_artifacts::)?starnet_reveal_path,\s*(?:commands_artifacts::)?starnet_desk_confirm,/.test(rs), 'the command is registered');
 
   // ---- 5. the page's fetch wrapper ----
   const harness = read('frontend/app/harness.js');

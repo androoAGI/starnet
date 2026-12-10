@@ -7,17 +7,19 @@
       first answers, passes other fetches straight through, rejects an aborted wait at once, and becomes the old
       pass-through after the first answer; and the page's init() awaits the same promise before Harness.init. */
 'use strict';
+const { readTauriSource, readTauriMain } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '..');
-const mainRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+const mainOnly = readTauriMain();
+const mainRs = readTauriSource();
 const appJs = fs.readFileSync(path.join(root, 'frontend', 'app', 'app.js'), 'utf8');
 
 // ---- 1. setup order ----
-const setup = mainRs.slice(mainRs.indexOf('\nfn main() {'));
+const setup = mainOnly.slice(mainOnly.indexOf('\nfn main() {'));
 const startAt = setup.indexOf('start_engine_beside_window(app.handle().clone(), launched_for_terminal);');
 const windowAt = setup.indexOf('build_main_window(app.handle(), None)');
 A.ok(startAt > 0, 'setup starts the engine through start_engine_beside_window');

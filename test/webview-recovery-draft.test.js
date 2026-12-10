@@ -168,7 +168,8 @@ for (const tree of ['frontend/app']) {
 }
 
 // 6. one mark, host and page
-const recovery = read('src-tauri/src/webview_recovery.rs'), main = read('src-tauri/src/main.rs');
+const { readTauriSource } = require('./helpers/tauri-source.js');
+const recovery = read('src-tauri/src/webview_recovery.rs'), main = readTauriSource();
 const hostMark = /pub\(crate\) const RECOVERED_FRAGMENT: &str = "([^"]+)";/.exec(recovery);
 const pageMark = /WEBVIEW_RECOVERED_FRAGMENT = '([^']+)'/.exec(read('frontend/app/app.js'));
 A.ok(hostMark && pageMark && hostMark[1] === pageMark[1], 'the host marks its reload with the word the page reads');

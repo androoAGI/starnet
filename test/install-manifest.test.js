@@ -18,6 +18,7 @@
      W5 the rules crate compiles the module by path at src-tauri's pins, and fast-gate runs it and requires the class
         tests. (W6, the release train refusing an exe without a complete manifest, is in release-train-provenance.) */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
@@ -34,7 +35,7 @@ const ordered = (src, marks, msg) => {
   const conf = JSON.parse(read('src-tauri/tauri.conf.json'));
   const moduleRs = read('src-tauri/src/install_manifest.rs');
   const buildRs = read('src-tauri/build.rs');
-  const mainRs = read('src-tauri/src/main.rs');
+  const mainRs = readTauriSource();
   const cargoToml = read('src-tauri/Cargo.toml');
 
   // ---- W1: one map, one code-file set ----

@@ -3,12 +3,13 @@
    WebView2 CDP. Tauri's explicit environment options otherwise swallow the ambient
    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS variable. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+const main = readTauriSource();
 const config = fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8');
 
 A.ok(/cfg\(windows\)[\s\S]{0,900}std::env::var\("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"\)/.test(main),
