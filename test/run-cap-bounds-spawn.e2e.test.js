@@ -109,6 +109,8 @@ function startMock() {
     assert.equal(r1.lead.reason, 'budget', 'the lead stops at its PER RUN cap, not "done" past it (got ' + r1.lead.reason + ')');
     assert.equal(r1.lead.budgetScope, 'run', 'the stop names the per-RUN cap');
     assert.equal(r1.lead.budgetCapUsd, CAP_USD, 'the stop carries the $0.05 cap the Commander set');
+    assert.equal(r1.lead.budgetPayer, 'metered', 'the stop says the run pays with the Commander\'s own key (refusal-payer 12-10)');
+    assert.equal(r1.lead.budgetProvider, 'openrouter', 'and names that key\'s provider');
     assert.ok(r1.workers.some(w => w.reason === 'budget'), 'the workers past the cap stop with reason budget: ' + JSON.stringify(r1.workers.map(w => w.reason)));
     assert.ok(r1.workers.filter(w => w.reason === 'budget').every(w => w.budgetScope === 'run' && w.budgetCapUsd === CAP_USD), 'a stopped worker names the lead run\'s $0.05 cap');
     const st = await fixture.json('GET', '/api/budget/status');

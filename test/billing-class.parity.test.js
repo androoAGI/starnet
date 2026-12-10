@@ -158,6 +158,7 @@ const loopPart = (async () => {
       'a key run stopped by its $ cap says it pays with the Commander\'s own key, on the route it ran on');
     const plain = await drive(toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 })), {}, { maxCostUsd: 0.025 });
     A.eq([plain.r.reason, 'budgetPayer' in plain.end, 'budgetProvider' in plain.end], ['budget', false, false], 'with no classifier the stop names no payer (never a guess)');
+    A.eq([keyRun.r.budgetPayer, keyRun.r.budgetProvider, 'budgetPayer' in plain.r], ['metered', 'openrouter', false], 'the loop\'s return carries the payer too (routines, loops and background summaries read it)');
     const plan = await drive(toolProvider(CODEX_USAGE), { billingClassOf: classifierOf('codex') });
     A.eq([plan.r.reason, 'budgetPayer' in plan.end], ['budget', false], 'a sign-in plan\'s token stop names no dollar payer');
   }

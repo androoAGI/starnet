@@ -251,15 +251,17 @@ async function acpLeadOnly() {
   A.eq(Friendly.payerWords('metered', 'my-custom-endpoint'), 'your own API key', 'an unknown provider is still the Commander\'s own key');
   A.eq([Friendly.payerWords('subscription', 'codex'), Friendly.payerWords('local', 'ollama'), Friendly.payerWords(undefined, '')], ['', '', ''], 'a plan, a local model or an unsaid payer names nothing');
   const withFriendly = new Function('Friendly', lineSrc + '\nreturn budgetStopLine;')(Friendly);
-  A.eq(withFriendly('run', 2, false, null, null, false, { cls: 'managed', provider: 'starnet' }), 'hit the $2 per-run spend cap (this run pays with StarNet credits) — raise it in SETTINGS › USAGE', 'COMMS: a credits run names StarNet credits');
-  A.eq(withFriendly('day', 25, false, null, null, false, { cls: 'metered', provider: 'openrouter' }), 'hit the $25 daily spend cap (this run pays with your OpenRouter key) — raise or remove it in SETTINGS › USAGE', 'COMMS: a key run names the key');
-  A.eq(withFriendly('run', 0.5, false, null, null, true, { cls: 'managed' }), 'stopped before it would pass the $0.50 per-run spend cap (this run pays with StarNet credits) — raise it in SETTINGS › USAGE', 'COMMS: a projected stop names the payer too');
-  A.ok(!/pays with/.test(withFriendly('run', 3, true, null, null, false, { cls: 'managed' })), 'COMMS: a balance stop already names the StarNet balance');
+  A.eq(withFriendly('run', 2, false, null, null, false, { cls: 'managed', provider: 'starnet' }), 'hit the $2 per-run spend cap (StarNet credits) — raise it in SETTINGS › USAGE', 'COMMS: a credits run names StarNet credits');
+  A.eq(withFriendly('day', 25, false, null, null, false, { cls: 'metered', provider: 'openrouter' }), 'hit the $25 daily spend cap (your OpenRouter key) — raise or remove it in SETTINGS › USAGE', 'COMMS: a key run names the key');
+  A.eq(withFriendly('run', 0.5, false, null, null, true, { cls: 'managed' }), 'stopped before it would pass the $0.50 per-run spend cap (StarNet credits) — raise it in SETTINGS › USAGE', 'COMMS: a projected stop names the payer too');
+  const toast = s => (s.length > 56 ? s.slice(0, 53) + '…' : s);   // chat.js brief(): the left-side toast's cut
+  A.ok(toast(withFriendly('run', 0.05, false, null, null, false, { cls: 'metered', provider: 'openrouter' })).includes('(your OpenRouter key)') && toast(withFriendly('run', 100, false, null, null, false, { cls: 'managed' })).includes('(StarNet credits)'), 'the toast keeps the payer whole');
+  A.ok(!/StarNet credits\)/.test(withFriendly('run', 3, true, null, null, false, { cls: 'managed' })), 'COMMS: a balance stop already names the StarNet balance');
   A.eq(withFriendly('agent', 12.5, false, null, null, false, null), budgetStopLine('agent', 12.5), 'COMMS: no payer reads exactly as before');
   A.ok(DOOR && withFriendly('global', 100, false, null, null, false, { cls: 'metered', provider: 'anthropic' }).endsWith(DOOR), 'COMMS: the door still ends the line');
   const { endNote } = require('../sidecar/channels/hub.js');
-  A.eq(endNote('budget', { budgetScope: 'run', budgetCapUsd: 2, budgetPayer: 'managed', budgetProvider: 'starnet' }), '\n\n(hit the $2 per-run spend cap (this run pays with StarNet credits) — raise it in the app under SETTINGS › USAGE.)', 'channels: the same words');
-  A.eq(endNote('budget', { budgetScope: 'day', budgetCapUsd: 25, budgetPayer: 'metered', budgetProvider: 'openai' }), '\n\n(hit the $25 daily spend cap (this run pays with your OpenAI key) — raise or remove it in the app under SETTINGS › USAGE.)', 'channels: a key run names the key');
+  A.eq(endNote('budget', { budgetScope: 'run', budgetCapUsd: 2, budgetPayer: 'managed', budgetProvider: 'starnet' }), '\n\n(hit the $2 per-run spend cap (StarNet credits) — raise it in the app under SETTINGS › USAGE.)', 'channels: the same words');
+  A.eq(endNote('budget', { budgetScope: 'day', budgetCapUsd: 25, budgetPayer: 'metered', budgetProvider: 'openai' }), '\n\n(hit the $25 daily spend cap (your OpenAI key) — raise or remove it in the app under SETTINGS › USAGE.)', 'channels: a key run names the key');
   A.eq(endNote('budget', { budgetScope: 'day', budgetCapUsd: 25 }), '\n\n(hit the $25 daily spend cap — raise or remove it in the app under SETTINGS › USAGE.)', 'channels: no payer reads exactly as before');
   const harness = read('frontend/app/harness.js');
   A.ok(/budgetPayer = \(payload\.budgetPayer === 'managed' \|\| payload\.budgetPayer === 'metered'\)/.test(harness) && (harness.match(/budgetProjected, budgetPayer \}/g) || []).length === 2, 'the page carries the payer from agent.run.end to COMMS');
