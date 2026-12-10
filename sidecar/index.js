@@ -451,12 +451,7 @@ function updateHolding() {
   try { return !!(updatePreparation && (updatePreparation.isFrozen() || updatePreparation.isDraining())); }
   catch (_) { return false; }   // the barrier is declared further down: nothing is held before it exists
 }
-// The channel OUTBOX holds only under the hard barrier (the process may be replaced any moment then), never during a
-// graceful drain: a live run's replies keep reaching its chat while the drain waits for that run to finish.
-// (updateHolding() first: it alone may read the barrier before its declaration further down; true means it exists.)
-function updateOutboxHeld() {
-  return updateWritesFrozen || (updateHolding() && updatePreparation.isFrozen());
-}
+function updateOutboxHeld() { return updateWritesFrozen || (updateHolding() && updatePreparation.isFrozen()); }   // the channel OUTBOX holds on the hard barrier only, never during a graceful drain (a live run's replies keep reaching its chat); updateHolding() first: only it may read the barrier before its declaration
 const { makeKeyedMutex, readJsonResilient, writeJsonResilient, makeDurableJsonStore, saveJsonVerified } = require('./durable-store.js'); // P1/P2: per-key serialized + last-known-good-recoverable single-file JSON stores
 const { makeDomainStore } = require('./domain-store.js'); // normalized/versioned policy for ordinary non-secret singleton state
 const { makeWidgetTools } = require('./tools/builtin/widgets.js'); // WIDGET RAILS Phase 2: widget.set — agent-fed readouts for the chrome rails (polled via GET /api/widgets)
@@ -13764,8 +13759,7 @@ updatePreparation = makeUpdatePreparation({
   holdsStationData: () => stationLife.holdsStationData(),   // with no station data and no page journal: no recovery point
   onFreeze: () => { updateWritesFrozen = true; }, onThaw: () => { updateWritesFrozen = false; },
   // EVERY live run, not only the browser registry (B10): see updateLiveRunCount / updateAbortLiveRuns
-  liveRuns: () => updateLiveRunCount(),
-  liveRunList: () => runTable.live(),   // what a graceful drain names and lets finish (update-preparation.js THE GRACEFUL DRAIN)
+  liveRuns: () => updateLiveRunCount(), liveRunList: () => runTable.live(),   // liveRunList: what a graceful drain names and lets finish
   abortRuns: () => updateAbortLiveRuns(),
   appVersion: () => { try { return computeVersionSurface().appVersion || computeVersionSurface().harness || 'unknown'; } catch (_) { return 'unknown'; } }
 });
