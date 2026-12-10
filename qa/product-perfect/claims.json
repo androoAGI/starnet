@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "45aee511e90361e23537b2e62fd0cc23abd1d934",
-    "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
+    "sourceCommit": "731da4016c05b51c7fc75f5d2be524563f7c4bc8",
+    "pathSetSha256": "ed4e0a940c9c54feb1394d1c099425640e05e7721d138b91400fae69a54c695f",
     "files": [
       {
         "path": "INSTALL.md",
@@ -178,8 +178,8 @@
       },
       {
         "path": "frontend/app/autopilot.js",
-        "bytes": 63579,
-        "sha256": "d3a7914a80b15b59cf99be271f9f176b0f91c70f8360efb575a510efa23cb108"
+        "bytes": 63851,
+        "sha256": "9535870b082cf779fb044f5f5bc1aef7bb64932adfca2637c0e71115e0a1fa95"
       },
       {
         "path": "frontend/app/autopilotstore.js",
@@ -190,6 +190,11 @@
         "path": "frontend/app/autosessions.js",
         "bytes": 48943,
         "sha256": "01ac898e0524db705d27c5b54c3325b5ecf416f30d0059673de65064fe04a499"
+      },
+      {
+        "path": "frontend/app/awaywords.js",
+        "bytes": 3579,
+        "sha256": "8d1c6d24dd3162a57fdaf94923f09133e03f28def70a8bac892936889f292c5a"
       },
       {
         "path": "frontend/app/backdrop-bake-worker.js",
@@ -263,8 +268,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 984753,
-        "sha256": "8e507d791c03192982b82700a59b4e0be395429d1361dcd4dd5e7cd30baf7b34"
+        "bytes": 983404,
+        "sha256": "54d4351e71425def9085ebf7b3575846a3a404b77b18546a2af4ffbf38cd2bbe"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -1633,8 +1638,8 @@
       },
       {
         "path": "frontend/css/beat-cards.css",
-        "bytes": 43058,
-        "sha256": "ccfa4c5f1a2fcdf5d808e40bd2df20c12c4389cb4dc750e45b02c18351aff795"
+        "bytes": 46521,
+        "sha256": "5dbfdac7d081b988128c433e9f8dff33e00176d0c780af2b7b0b0609c8d7b1ca"
       },
       {
         "path": "frontend/css/cabinet-clean.css",
@@ -1958,8 +1963,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105444,
-        "sha256": "1531e9fd861b4b0d64abc361aa881195317a415769cf66ad6d12ffd6aad626ec"
+        "bytes": 105551,
+        "sha256": "8f3176f0120518fc2510e45d92f518a70386e8f5be9797b74c027776fb0dad10"
       },
       {
         "path": "frontend/js/arcade.js",
