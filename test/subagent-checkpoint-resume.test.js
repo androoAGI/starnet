@@ -149,24 +149,51 @@ const PLAN = {
     } finally { try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {} }
   }
 
-  // 5. the host side (index.js, read as text)
+  // 5. the host side: sidecar/worker-continuation.js driven with fakes, and its wiring in index.js (read as text)
+  const { makeWorkerContinuation } = require('../sidecar/worker-continuation.js');
+  const RunOutcome = require('../frontend/app/runoutcome.js');
+  function host(over) {
+    const log = [];
+    const o = Object.assign({
+      on: () => true, inspect: id => ({ runId: id, status: 'resumable', meta: { agentId: 'researcher' } }), isLive: () => false,
+      wasContinuation: () => false, canSafelyResume: () => true, automaticPlan: () => ({ messages: [], blockedFingerprints: [], context: 'c' }),
+      prepareContinuation: (id, x) => { log.push(['prepare', id, x.mode, x.operator]); return { runId: id }; }, token: () => 'tok',
+      consume: (req, agentId, cont) => { log.push(['consume', req.sourceRunId, agentId, cont]); return { ok: true, plan: { sourceRunId: req.sourceRunId, continuationId: req.continuationId } }; },
+      settle: (plan, runId, reason) => log.push(['settle', runId, reason]), ownsRun: id => id === 'owned-run', RunOutcome,
+      failNote: () => {}, newId: () => 'n1', now: () => 5
+    }, over || {});
+    return { wc: makeWorkerContinuation(o), log };
+  }
+  let h = host();
+  let out = h.wc.prepare('src', 'researcher', 'cont');
+  A.ok(out.ok && out.plan.sourceRunId === 'src', 'a safe crashed journal is prepared and consumed');
+  A.eq(h.log.map(x => x[0]), ['prepare', 'consume'], 'prepare then consume, as the page continuation');
+  A.eq([h.log[0][2], h.log[0][3], h.log[1][3]], ['automatic', 'subagent', 'cont'], 'automatic mode, operator subagent, consumed for the continuing run');
+  for (const [label, over, why] of [
+    ['a journal whose run is still live here', { isLive: () => true }, /still settling/],
+    ['an interrupted continuation (11-20: one automatic retry per chain)', { wasContinuation: () => true }, /interrupted again/],
+    ['a checkpoint not provably safe', { canSafelyResume: () => false }, /not provably safe/],
+    ['another agent\'s checkpoint', { inspect: id => ({ runId: id, meta: { agentId: 'other' } }) }, /another agent/],
+    ['no journal at all', { inspect: () => { throw new Error('missing'); } }, /no checkpoint/]
+  ]) {
+    h = host(over); out = h.wc.prepare('src', 'researcher', 'cont');
+    A.ok(!out.ok && why.test(out.why), label + ' is refused (' + out.why + ')');
+    A.eq(h.log.length, 0, label + ': refused before the journal is touched');
+  }
+  h = host(); h.wc.settle({}, 'cont', null); h.wc.settle({}, 'cont', { reason: 'done', finishReason: 'stop' }); h.wc.settle({}, 'cont', { reason: 'done', finishReason: 'length' });
+  A.eq(h.log.map(x => x[2]), ['error', 'done', RunOutcome.resolve({ reason: 'done', finishReason: 'length' }).outcome], 'settle: no result = error; a cut-short done settles as its outcome');
+  A.eq([host().wc.isWorkerRun({ runId: 'owned-run' }), host().wc.isWorkerRun({ runId: 'page-run' })], [true, false], 'one owner: only a run the subagent manager owns');
+  A.eq(host({ on: () => false }).wc.isWorkerRun({ runId: 'owned-run' }), false, 'OFF, the page keeps every run it had');
+  A.eq(Object.keys(host({ on: () => false }).wc.deps()), [], 'OFF, the orchestration deps carry no workerContinuation key at all');
+  A.eq(Object.keys(host().wc.deps()), ['workerContinuation'], 'ON, they carry it');
   const index = readSidecarIndex();
-  A.ok(/function workerCheckpointResumeOn\(\) \{ return \/\^\(1\|true\|yes\|on\)\$\/i\.test\(String\(ENV\('WORKER_CHECKPOINT_RESUME'\)/.test(index), 'the switch is STARNET_WORKER_CHECKPOINT_RESUME and is off unless set');
-  A.ok(/\.\.\.\(workerCheckpointResumeOn\(\) \? \{ workerContinuation: /.test(index), 'OFF, the orchestration deps carry no workerContinuation key at all');
-  const prep = index.slice(index.indexOf('function prepareWorkerContinuation('), index.indexOf('function settleWorkerContinuation('));
-  A.ok(prep.length > 0, 'prepareWorkerContinuation exists');
-  A.ok(/runRecoveryWasContinuation\(current\)\) return \{ ok: false/.test(prep), 'an interrupted continuation is never continued on its own (11-20: one automatic retry per chain)');
-  A.ok(/!canSafelyResumeRunRecovery\(current\)\) return \{ ok: false/.test(prep), 'only a checkpoint the host proves safe');
-  A.ok(/mode: 'automatic'/.test(prep) && /consumeRunRecoveryContinuation\(/.test(prep), 'prepared and consumed through the same journal steps as the page continuation');
-  A.ok(prep.indexOf('runRecoveryWasContinuation') < prep.indexOf('prepareContinuation'), 'every refusal comes before the journal is touched');
-  A.ok(/runJournal\.isOwned\(sid\) \|\| activeRunContinuations\.has\(sid\) \|\| runTable\.owned\(sid\)/.test(prep) && prep.indexOf('isOwned(sid)') < prep.indexOf('prepareContinuation'), 'a journal whose run is still live here is never continued (only a crashed one)');
-  const owner = index.slice(index.indexOf('function runRecoveryIsWorkerRun('), index.indexOf('function runRecoveryIsWorkerRun(') + 600);
-  A.ok(/if \(!workerCheckpointResumeOn\(\)/.test(owner), 'OFF, the page keeps every run it had (the one-owner rule needs the lead able to continue it)');
-  A.ok(/subagents\.ownsRun\(String\(r\.runId\)\)/.test(owner), 'only the current generation of a background worker belongs to the lead (a foreground dispatch has no team.resume)');
-  A.ok(/canAutoContinue: !runRecoveryIsWorkerRun\(r\) && canAutoContinueRunRecovery\(r\)/.test(index), 'the listing never offers a worker run for automatic continuation');
-  A.ok(/canAskToContinue: !runRecoveryIsWorkerRun\(r\) && canAskToContinueRunRecovery\(r\)/.test(index), 'nor for the ask-again question');
+  A.ok(/on: \(\) => \/\^\(1\|true\|yes\|on\)\$\/i\.test\(String\(ENV\('WORKER_CHECKPOINT_RESUME'\)/.test(index), 'the switch is STARNET_WORKER_CHECKPOINT_RESUME and is off unless set');
+  A.ok(/isLive: id => runJournal\.isOwned\(id\) \|\| activeRunContinuations\.has\(id\) \|\| runTable\.owned\(id\)/.test(index), 'live means the journal is still owned here, or a continuation or run is still running');
+  A.ok(/ownsRun: id => subagents\.ownsRun\(id\)/.test(index), 'the owner is the subagent manager');
+  A.ok(/\.\.\.WorkerContinuation\.deps\(\),/.test(index), 'the orchestration deps spread WorkerContinuation.deps()');
+  A.ok(/canAutoContinue: !WorkerContinuation\.isWorkerRun\(r\) && canAutoContinueRunRecovery\(r\)/.test(index), 'the listing never offers a worker run for automatic continuation');
+  A.ok(/canAskToContinue: !WorkerContinuation\.isWorkerRun\(r\) && canAskToContinueRunRecovery\(r\)/.test(index), 'nor for the ask-again question');
   A.ok(/parentRunId: String\(\(r\.meta && r\.meta\.parentRunId\) \|\| ''\),   \/\/ additive/.test(index), 'the listing names the worker run\'s lead run (additive)');
-  A.ok(/if \(automatic && runRecoveryIsWorkerRun\(current\)\) \{\s*return json\(409/.test(index), 'the continue route refuses an automatic continuation of a worker run');
-
+  A.ok(/if \(automatic && WorkerContinuation\.isWorkerRun\(current\)\) return json\(409/.test(index), 'the continue route refuses an automatic continuation of a worker run');
   A.report('subagent-checkpoint-resume');
 })().catch(e => { console.error(e); process.exitCode = 1; });

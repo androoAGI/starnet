@@ -18,8 +18,8 @@ const registry = require('../frontend/app/provider-registry.js');
 
 A.ok(/commanderAsked: true/.test(harness) && /prepareAutomaticRecovery\(row, opts\)/.test(harness), 'the client sends the Commander\'s yes only when the caller passes it');
 A.ok(/automatic && runRecoveryWasContinuation\(current\) && body\.commanderAsked !== true/.test(index), 'the continue route refuses an automatic retry of an interrupted continuation without the yes');
-// (subagent-crash-resume) a delegated worker's run is offered for neither: its lead resumes it (runRecoveryIsWorkerRun)
-A.ok(/canAutoContinue: (!runRecoveryIsWorkerRun\(r\) && )?canAutoContinueRunRecovery\(r\)/.test(index) && /canAskToContinue: (!runRecoveryIsWorkerRun\(r\) && )?canAskToContinueRunRecovery\(r\)/.test(index), 'the recovery listing names both states');
+// (subagent-crash-resume) a recorded worker run is offered for neither: its lead resumes it (WorkerContinuation.isWorkerRun)
+A.ok(/canAutoContinue: (!WorkerContinuation\.isWorkerRun\(r\) && )?canAutoContinueRunRecovery\(r\)/.test(index) && /canAskToContinue: (!WorkerContinuation\.isWorkerRun\(r\) && )?canAskToContinueRunRecovery\(r\)/.test(index), 'the recovery listing names both states');
 
 function make(rows, over) {
   const o = over || {};
