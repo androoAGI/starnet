@@ -37,6 +37,12 @@ const STOP_REASON = { end_turn: 'done', cancelled: 'cancelled', refusal: 'refusa
 const QUOTA_RE = /quota|rate.?limit|resource.?exhausted|usage limit|weekly limit|5.?hour limit|\b429\b/i;
 const SIGNED_OUT_RE = /authentication required|not (?:logged|signed) in|log ?in with google|unauthenticated/i;
 
+// what an agy tool kind asks of the Commander, in StarNet's consent scopes: looking is a read, running a program is execute,
+// everything else (an edit, a delete, a move, a fetch, an unknown kind) is a write
+function scopeOfKind(kind) {
+  return (kind === 'read' || kind === 'search' || kind === 'think') ? 'read' : kind === 'execute' ? 'execute' : 'write';
+}
+
 function lastUserText(messages) {
   const list = Array.isArray(messages) ? messages : [];
   for (let i = list.length - 1; i >= 0; i--) {
@@ -179,7 +185,10 @@ function makeAgyRunner(opts) {
           const raw = tc.rawInput == null ? '' : (typeof tc.rawInput === 'string' ? tc.rawInput : JSON.stringify(tc.rawInput));
           let word = 'deny';
           try {
-            word = await o.ask({ tool: Acp._internals.toolName(tc), scope: 'write', argsSummary: ('Antigravity wants to: ' + title + (raw ? ' — ' + raw : '')).slice(0, 600), fresh: true });
+            const kind = String(tc.kind || 'other');
+            const locations = (Array.isArray(tc.locations) ? tc.locations : []).map(l => String((l && l.path) || '')).filter(Boolean).slice(0, 20);
+            word = await o.ask({ tool: Acp._internals.toolName(tc), scope: scopeOfKind(kind), kind, title, locations, input: tc.rawInput == null ? null : tc.rawInput,
+              argsSummary: ('Antigravity wants to: ' + title + (raw ? ' — ' + raw : '')).slice(0, 600), fresh: true });
           } catch (e) { failNote('agy.ask', e); word = 'deny'; }
           const approve = word === 'once' || word === 'session' || word === 'always' || word === 'full';
           return approve && by.once ? { optionId: by.once } : deny;
@@ -242,4 +251,4 @@ function makeAgyRunner(opts) {
   };
 }
 
-module.exports = { makeAgyRunner, lastUserText };
+module.exports = { scopeOfKind, makeAgyRunner, lastUserText };

@@ -14,6 +14,9 @@
                   session log showed the same window, 10-27):
                     x-codex-primary-used-percent / -window-minutes / -reset-at   (and -secondary-…)
                     x-codex-credits-has-credits / -unlimited / -balance
+     Antigravity  `agy usage --json` (agy 1.5.27, read live 12-09) names quota GROUPS (Gemini models; Claude and GPT
+                  models), each with buckets { id, window: '5h' | 'weekly', remaining_fraction, reset_time ISO }. The
+                  station asks it when the ANTIGRAVITY card checks and after each agy run (sidecar/routes/agy-auth.js).
 
    Nothing here is estimated. A sign-in no call has run on since this store began says nothing (no entry), and every
    entry carries when it was seen, so a reader can say "as of the last run, 2 hours ago".
@@ -21,6 +24,7 @@
    makeSubUsage({ clock?, file?, fs?, path?, saveMs? }) -> {
      observeClaude(account, info)               a rate_limit_event's rate_limit_info ('' or 'primary' = account 1)
      observeHeaders(providerId, account, headers)
+     observeAgy(account, groups)                 host.parseUsage(...).groups (sidecar/agy/host.js)
      wrapFetch(providerId, account, fetch) -> fetch   reads the headers of every response, changes nothing
      get(providerId, account) -> entry | null    { windows: [{ id, label, usedPct|null, resetsAt|null, status, minutes|null }], credits?, seenAt }
                                                   (minutes: the window's length — where it opened is resetsAt minus it)
@@ -138,6 +142,25 @@ function makeSubUsage(opts) {
     put(providerId, account, entry);
   }
 
+  // agy says what is LEFT (a 0–1 fraction) per bucket; the store keeps what is USED, like the others. A bucket that names
+  // no fraction keeps usedPct null (unknown), never 0.
+  const AGY_MINUTES = { '5h': 300, weekly: 10080 };
+  function observeAgy(account, groups) {
+    const windows = [];
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const b of (g && Array.isArray(g.buckets)) ? g.buckets : []) {
+        if (!b || !b.id) continue;
+        const minutes = AGY_MINUTES[b.window] || null;
+        const reset = b.resetAt ? Date.parse(b.resetAt) : NaN;
+        windows.push({ id: String(b.id), label: String(g.name) + ' · ' + (minutes ? windowLabel(minutes) : String(b.window || b.id)),
+          usedPct: typeof b.remaining === 'number' ? Math.round((1 - b.remaining) * 1000) / 10 : null,
+          resetsAt: Number.isFinite(reset) ? reset : null, status: '', minutes });
+      }
+    }
+    if (!windows.length) return;
+    put('antigravity', account, { windows, seenAt: now() });
+  }
+
   function wrapFetch(providerId, account, fetchImpl) {
     if (typeof fetchImpl !== 'function') return fetchImpl;
     return async function (...args) {
@@ -154,13 +177,13 @@ function makeSubUsage(opts) {
     return out;
   }
   function flush() { if (timer) { clearTimeout(timer); timer = null; } persist(); }
-  return { observeClaude, observeHeaders, wrapFetch, get, snapshot, flush };
+  return { observeClaude, observeHeaders, observeAgy, wrapFetch, get, snapshot, flush };
 }
 
 // where a provider's reading comes from — the two observers above, by the provider that said it. A hold that cites a
 // reading names this source with it (W3.1, unattended-admission.js).
 function readingSource(providerId) {
-  return providerId === 'claude-cli' ? 'Claude Code rate_limit_event' : 'x-codex-* response headers';
+  return providerId === 'claude-cli' ? 'Claude Code rate_limit_event' : providerId === 'antigravity' ? 'agy usage' : 'x-codex-* response headers';
 }
 
 module.exports = { makeSubUsage, windowLabel, readingSource };

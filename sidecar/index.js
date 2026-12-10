@@ -14526,7 +14526,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
-const agyAuthRoutes = makeAgyAuthRoutes({ host: agyHost, now: () => Date.now(), respondJson, failNote });
+const agyAuthRoutes = makeAgyAuthRoutes({ host: agyHost, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -26286,12 +26286,24 @@ async function runOnceCore(o) {
       const agyOwner = !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow();
       const agyRoot = o.projectRoot || o.workdir || '';
       const agyFence = (agyOwner && unrestrictedHostNow()) ? { mode: 'host' } : (agyOwner && fullPowerNow() && agyRoot) ? { mode: 'project', dirs: [agyRoot] } : { mode: 'ask' };
-      const agyAsk = (surface === 'interactive' && typeof o.loginPrompt === 'function')
-        ? fields => o.loginPrompt(fields, { timeoutDecision: 'timeout', abortDecision: 'cancelled' }) : null;
+      /* agy's own permission asks. An owner run answers them through THIS run's consent broker (freshConsent: once or deny,
+         never a stored grant), so they follow StarNet's posture: the watched COMMS card, a delegated worker's ask on its
+         lead's card (attributeAsks), FULL ACCESS approving, an unattended run's silence denying. A run that may not skip
+         (outside content, a group or non-owner sender, a remote machine) never meets that bypass: a human card, or deny. */
+      const agyHumanCard = (surface === 'interactive' && typeof o.loginPrompt === 'function')
+        ? fields => o.loginPrompt(Object.assign({}, fields, { fresh: true }), { timeoutDecision: 'timeout', abortDecision: 'cancelled' }) : null;
+      const agyAsk = fields => {
+        if (!agyOwner) return agyHumanCard ? agyHumanCard(fields) : 'deny';
+        const call = { name: fields.tool, args: { request: 'Antigravity wants to: ' + fields.title, files: fields.locations, input: fields.input } };
+        return Promise.resolve(consent(call, { scope: fields.scope, capability: 'antigravity', freshConsent: true }))
+          .then(r => (r && r.allow === true) ? 'once' : (r && r.timedOut) ? 'timeout' : 'deny');
+      };
       let agyCwd = agyRoot;
       if (!agyCwd) { agyCwd = path.join(WORKSPACES, String(agentId)); try { fs.mkdirSync(agyCwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); } }
       result = await agyRunner.run({ agentId, runId, model, trigger, messages: msgs, cwd: agyCwd, fence: agyFence, signal, emit: loopEmit, ask: agyAsk,
         sessionKey: String(agentId) + '|' + String(streamId || 'default') });
+      // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
+      agyAuthRoutes.status(true).catch(e => failNote('agy.usage.after-run', e));
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {

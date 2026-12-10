@@ -58,6 +58,10 @@ async function readStream(res, onEvent) {
     const st = await fx.json('GET', '/api/auth/antigravity/status');
     A.eq([st.status, st.body.installed, st.body.signedIn, st.body.version], [200, true, true, '1.5.27'], 'status reads agy itself: installed, signed in, its version');
     A.eq(st.body.plan.map(g => g.name), ['Gemini Models', 'Claude and GPT models'], "the plan's quota groups come from agy usage");
+    const usage = (await fx.json('GET', '/api/usage/providers')).body.subscriptions;
+    const agyWin = usage && usage.antigravity && usage.antigravity.primary;
+    A.eq(agyWin && agyWin.windows.map(w => [w.label, w.usedPct]), [['Gemini Models · week', 16], ['Gemini Models · 5-hour', 1], ['Claude and GPT models · week', 10], ['Claude and GPT models · 5-hour', 0]],
+      "SETTINGS › USAGE carries agy's own windows, used = 1 - what agy says is left");
     const provider = (await fx.json('GET', '/api/providers')).body.providers.find(p => p.id === 'antigravity');
     A.ok(provider && provider.externalHarness === true, 'the providers list names antigravity an external harness');
 
@@ -87,7 +91,7 @@ async function readStream(res, onEvent) {
         await fx.json('POST', '/api/consent', { runId: ev.payload.runId || runId2, promptId: ev.payload.promptId, decision: 'once' });
       }
     });
-    A.ok(prompted && /Antigravity wants to: Write hello\.txt/.test(prompted.argsSummary), 'agy\'s ask becomes the approval card: ' + JSON.stringify(prompted));
+    A.ok(prompted && /Antigravity wants to: Write hello\.txt/.test(prompted.argsSummary) && /hello\.txt/.test(prompted.argsSummary), 'agy\'s ask becomes the approval card: ' + JSON.stringify(prompted));
     A.ok(prompted && prompted.fresh === true, 'the card is fresh: approve once or deny (agy keeps its own always rules)');
     const tr = events2.find(e => e.name === 'agent.tool_result');
     A.ok(events2.some(e => e.name === 'agent.tool_call' && e.payload.name === 'agy_edit'), 'agy\'s tool shows on the station');

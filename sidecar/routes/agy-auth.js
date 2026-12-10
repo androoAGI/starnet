@@ -8,7 +8,8 @@
      POST /api/auth/antigravity/poll     -> { status: 'pending' | 'connected' | 'error', error? }
      POST /api/auth/antigravity/cancel   -> { ok: true }
 
-   makeAgyAuthRoutes({ host, now, respondJson, failNote, setTimer?, clearTimer?, ttlMs?, cacheMs? })
+   makeAgyAuthRoutes({ host, now, respondJson, failNote, onUsage?, setTimer?, clearTimer?, ttlMs?, cacheMs? })
+   (onUsage(groups): every signed-in `agy usage` answer, for SETTINGS › USAGE — sub-usage.js observeAgy)
      -> { routes, status(force?), shutdown() } */
 'use strict';
 
@@ -31,6 +32,7 @@ function makeAgyAuthRoutes(deps) {
       if (installed) {
         const [version, usage] = await Promise.all([host.version(), host.usage()]);
         out = { installed, version, signedIn: !!usage.signedIn, plan: usage.groups || [], checkedAt: now() };
+        if (usage.signedIn && typeof deps.onUsage === 'function') { try { deps.onUsage(usage.groups || []); } catch (e) { failNote('agy.usage.observe', e); } }
         if (!usage.signedIn && usage.error && !/authentication required|not (?:logged|signed) in/i.test(usage.error)) out.error = String(usage.error).slice(0, 200);
       }
       cached = out; cachedAt = now();

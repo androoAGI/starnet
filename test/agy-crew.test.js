@@ -11,7 +11,8 @@ const path = require('path');
 const A = require('./_assert.js');
 const Acp = require('../sidecar/agy/acp-client.js');
 const { makeAgyHost, fenceFlags, parseUsage } = require('../sidecar/agy/host.js');
-const { makeAgyRunner, lastUserText } = require('../sidecar/agy/runner.js');
+const { makeAgyRunner, lastUserText, scopeOfKind } = require('../sidecar/agy/runner.js');
+const { makeSubUsage, readingSource } = require('../sidecar/sub-usage.js');
 
 const FAKE = path.join(__dirname, 'fixtures', 'fake-agy.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-crew-'));
@@ -196,5 +197,17 @@ const argvLog = path.join(tmp, 'argv.log');
   }
   runner.closeAll();
   A.eq(runner.sessions(), 0, 'closeAll ends every agy');
+  // ---- consent scopes and USAGE windows ----
+  A.eq(['read', 'search', 'think', 'execute', 'edit', 'delete', 'fetch', 'other'].map(scopeOfKind), ['read', 'read', 'read', 'execute', 'write', 'write', 'write', 'write'],
+    'agy kinds map to StarNet consent scopes: looking reads, running executes, everything else writes');
+  const su = makeSubUsage({ clock: { now: () => 7 } });
+  su.observeAgy('', parseUsage(JSON.stringify({ status: 'SUCCESS', command: { data: { groups: [{ name: 'Gemini Models', buckets: [
+    { id: 'g-5h', window: '5h', remaining_fraction: 0.25, reset_time: '2026-12-10T05:00:00Z' }, { id: 'g-w', window: 'weekly' }] }] } } })).groups);
+  const agyEntry = su.get('antigravity', 'primary');
+  A.eq(agyEntry && agyEntry.windows.map(w => [w.label, w.usedPct, w.minutes, w.resetsAt]), [['Gemini Models · 5-hour', 75, 300, Date.parse('2026-12-10T05:00:00Z')], ['Gemini Models · week', null, 10080, null]],
+    'USAGE keeps what agy says: used = 1 - left, an unstated fraction stays unknown (never 0)');
+  A.eq(readingSource('antigravity'), 'agy usage', 'a hold citing the reading names agy usage as its source');
+  su.observeAgy('', []);
+  A.eq(su.get('antigravity', 'primary').seenAt, 7, 'an empty answer keeps the last reading');
   A.report('agy crew (ACP client, host, runner)');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });
