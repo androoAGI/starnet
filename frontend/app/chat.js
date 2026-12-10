@@ -5917,57 +5917,86 @@ const Chat = (() => {
     const r = row('agent'); r.d.classList.add('tool'); r.d.classList.add('turnin'); r.d.classList.add('workshop-return');
     try { r.d.setAttribute('data-wsrun', String(m.runId)); } catch (_) {}   // the re-present dedupe key (above)
 
-    /* ── headline (+ an honest kind chip straight off the validated manifest) ──
-       THE VERB MUST MATCH WHAT THE SHIFT ACTUALLY DID. Every card used to say "built", including the ones that
-       merely wrote a document — and once the headline claims a plan was BUILT, the action offering to build it
-       reads as a contradiction ("it built X… now it will build X?"). Andrew hit exactly that. The verb comes from
-       DECLARED manifest fields (planOnly, kind), never from a guess about the content. */
-    // ONE past-tense word, reused by the headline AND the verification line below — they sat next to each other
-    // saying "wrote:" and "built —" about the same deliverable.
-    const didWord = (m.planOnly === true) ? 'drafted' : (m.kind === 'doc') ? 'written' : (m.kind === 'draft') ? 'drafted' : 'built';
-    const didVerb = (m.planOnly === true) ? 'drafted a plan:'
-      : (m.kind === 'doc') ? 'wrote:'
-      : (m.kind === 'draft') ? 'drafted:'
-      : (m.kind === 'patch') ? 'prepared a patch:'
-      : 'built:';
-    const title = document.createElement('span'); title.className = 'turnin-title';
-    title.textContent = '◈ while you were away — ' + who + ' ' + didVerb + ' ' + String(m.title || 'a deliverable');
+    /* ── headline: NO VERB THE SHIFT DIDN'T DO. A headline that said "built" over a plan made the Build-it key read as a
+       contradiction (Andrew hit it). The headline now names the thing; the kind chip (planOnly / kind, DECLARED manifest
+       fields, never a guess) says what it is. */
+    /* THE CARD READS AT A GLANCE (2026-12-09, Andrew: the old card was "very hideous outdated looking"). It copies the
+       approval card's order: who and what in one small line, the title, ONE plain line of what is ready and what to
+       do next (the agent's own "ready" line), the goal it serves, the honest test state, then the keys; everything
+       else (the full summary, the checks, the files, the reasoning) folds under the keys, one tap away. No
+       uppercase section heads, no bullet walls. */
+    const head = document.createElement('div'); head.className = 'ws-head';
+    const eyebrow = document.createElement('div'); eyebrow.className = 'ws-eyebrow';
+    const whoEl = document.createElement('span'); whoEl.className = 'ws-who'; whoEl.textContent = who;
+    const whenEl = document.createElement('span'); whenEl.className = 'ws-when'; whenEl.textContent = 'while you were away';
+    eyebrow.appendChild(whoEl); eyebrow.appendChild(whenEl);
     // a declared plan is labelled 'plan' — more use than its raw kind ('doc'), which says nothing about the
     // decision in front of the Commander.
     const chipText = (m.planOnly === true) ? 'plan' : ((m.kind && m.kind !== 'other') ? String(m.kind) : '');
     if (chipText) {
       const chip = document.createElement('span'); chip.className = 'ws-kindchip'; chip.textContent = chipText;
-      title.appendChild(chip);
+      eyebrow.appendChild(chip);
     }
-    r.body.appendChild(title);
+    head.appendChild(eyebrow);
+    const title = document.createElement('span'); title.className = 'turnin-title';
+    title.textContent = String(m.title || 'A deliverable');
+    head.appendChild(title);
+
+    // THE LEAD: the agent's one plain line (manifest "ready"); a manifest from before that field leads with its
+    // summary's first sentence instead. The whole summary stays one tap away in "What it did".
+    const summaryFull = String(m.summary || '').replace(/\s+/g, ' ').trim();
+    const firstSentence = (t) => {
+      const mm = /^(.{12,220}?[.!?])(\s|$)/.exec(t);
+      if (mm) return mm[1];
+      if (t.length <= 200) return t;
+      const cut = t.lastIndexOf(' ', 200);
+      return t.slice(0, cut > 80 ? cut : 200).trim() + '…';
+    };
+    const leadText = String(m.ready || '').replace(/\s+/g, ' ').trim() || (summaryFull ? firstSentence(summaryFull) : '');
+    if (leadText) { const lead = document.createElement('div'); lead.className = 'ws-lead'; lead.textContent = leadText; head.appendChild(lead); }
+
+    // THE GOAL IT SERVES: the night focus the build was chosen for (sidecar workshopGoalOf: the Commander's own
+    // goal, quest, project, thread or repeated work). Recorded data only; a build with none simply has no line.
+    const GOAL_WORDS = { goal: 'Toward your goal', northstar: 'Toward your goal', quest: 'Toward your quest', project: 'For your project', thread: 'Picks up', workflow: 'For work you keep repeating' };
+    const goal = (m.goal && String(m.goal.label || '').trim()) ? m.goal : null;
+    if (goal) {
+      const gl = document.createElement('div'); gl.className = 'ws-goal';
+      const gk = document.createElement('span'); gk.className = 'ws-goal-k'; gk.textContent = (GOAL_WORDS[goal.kind] || 'For') + ': ';
+      const gv = document.createElement('span'); gv.className = 'ws-goal-v'; gv.textContent = String(goal.label).replace(/\s+/g, ' ').trim();
+      gl.appendChild(gk); gl.appendChild(gv); head.appendChild(gl);
+    }
 
     // HONEST verification line — proves off the manifest ONLY. Three truthful states:
-    //   1. the manifest recorded verify commands  → "tested — N of M passed" (+ per-command detail in the pane)
-    //   2. the agent flagged things a human must check (notVerified) → say so, don't imply failure
-    //   3. neither                                → "built — no test commands were defined"
-    // NOTE: today's workshop agent cannot run commands (it is told so in workshopPrompt), so a real manifest
-    // carries no verified.commands — the notVerified path is the common case. State 1 is future-proofing for
-    // when a shift can run tests; it never fabricates a result the manifest doesn't hold.
+    //   1. the manifest recorded verify commands  → "Tested: N of M checks passed" (+ per-command detail in a fold)
+    //   2. no recorded test → say exactly that ("No test recorded"), never "it failed" and never "tested"
+    //   3. a plan → nothing is built from it yet
+    // A manifest is the only record of a test: an agent that checked its work without recording the command is
+    // still "no test recorded", because the card cannot prove more than that.
     const ver = document.createElement('span'); ver.className = 'ws-verline';
     const vcmds = (m.verified && Array.isArray(m.verified.commands)) ? m.verified.commands.filter(c => c && c.cmd) : null;
-    const notVer = Array.isArray(m.notVerified) ? m.notVerified.filter(Boolean) : [];
+    const checkItems = (Array.isArray(m.notVerified) ? m.notVerified : []).filter(Boolean)
+      .map(s => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > 200 ? t.slice(0, 200) + '…' : t; })
+      .filter(Boolean);
+    // same verb as the headline, and no "no test recorded" on a deliverable with nothing to run — that
+    // phrase exists for an untested TOOL, and reads as a failure report on a document.
+    const runnable = !(m.planOnly === true || m.kind === 'doc' || m.kind === 'draft');
+    const checksWord = checkItems.length ? (checkItems.length + ' thing' + (checkItems.length > 1 ? 's' : '') + ' to check below') : '';
     if (vcmds && vcmds.length) {
       const passed = vcmds.filter(c => Number(c.exit) === 0).length;
-      ver.textContent = 'tested — ' + passed + ' of ' + vcmds.length + ' command' + (vcmds.length > 1 ? 's' : '') + ' passed';
+      ver.textContent = 'Tested: ' + passed + ' of ' + vcmds.length + ' check' + (vcmds.length > 1 ? 's' : '') + ' passed' + (checksWord ? ' · ' + checksWord : '');
       ver.classList.add(passed === vcmds.length ? 'ok' : 'dim');
-    } else if (notVer.length) {
-      // same verb as the headline, and no "couldn't test here" on a deliverable with nothing to run — that
-      // sentence exists to excuse an untested TOOL, and reads as a failure report on a document.
-      const runnable = !(m.planOnly === true || m.kind === 'doc' || m.kind === 'draft');
-      ver.textContent = didWord + ' — ' + (runnable ? 'the agent couldn’t test here; ' : '')
-        + notVer.length + ' thing' + (notVer.length > 1 ? 's' : '') + ' for you to check';
+    } else if (m.planOnly === true) {
+      ver.textContent = 'A plan: nothing is built from it yet' + (checksWord ? ' · ' + checksWord : '');
       ver.classList.add('dim');
-    } else {
-      ver.textContent = (m.planOnly === true) ? 'drafted — nothing has been built from this yet'
-        : (didWord + ' — no test commands were defined');
+    } else if (runnable) {
+      ver.textContent = 'No test recorded' + (checksWord ? ' · ' + checksWord : '');
+      ver.classList.add('dim');
+    } else if (checksWord) {
+      ver.textContent = checksWord.charAt(0).toUpperCase() + checksWord.slice(1);
       ver.classList.add('dim');
     }
-    r.body.appendChild(ver);
+    if (ver.textContent) head.appendChild(ver);
+    r.body.appendChild(head);
 
     // ── TRY IT FIRST (2026-07-17, deliverable = open-not-read law) — when a web entry exists, the RUN
     // action leads the card: the Commander opens the thing, the prose below is supporting context, not a
@@ -5995,74 +6024,36 @@ const Chat = (() => {
       r.body.appendChild(tryRow);
     }
 
-    // labeled section rows — the premium dossier grammar (gold uppercase micro-label over a bright value),
-    // same ws-k/ws-v vocabulary the old summary pane and the config cards speak.
-    const mkSection = (label, value, cls) => {
-      const d = document.createElement('div'); d.className = 'ws-line ' + cls;
-      const kk = document.createElement('span'); kk.className = 'ws-k'; kk.textContent = label;
-      const vv = document.createElement('span'); vv.className = 'ws-v'; vv.textContent = value;
-      d.appendChild(kk); d.appendChild(vv); r.body.appendChild(d);
+    // ── THE FOLDS — built here, hung under the keys at the end. One disclosure each, sentence-case labels, the same
+    // ▸/▾ marker every COMMS card draws (beat-cards.css).
+    const folds = document.createElement('div'); folds.className = 'ws-folds';
+    const mkFold = (label, cls) => {
+      const d = document.createElement('details'); d.className = 'ws-fold ' + cls;
+      const s = document.createElement('summary'); s.textContent = label;
+      d.appendChild(s);
+      d.addEventListener('toggle', () => { if (d.open) autoscroll(); });
+      folds.appendChild(d);
+      return d;
     };
-    // ── WHAT it did — the agent's plain summary. Both away-work personas (sidecar workshopPrompt +
-    // autopilot buildDoDirectiveV2) now cap this to 2-3 short sentences; a verbose legacy manifest folds
-    // at a sentence boundary behind a one-tap "more" instead of painting a wall of prose. Nothing is
-    // hidden for good — expand shows the agent's full paragraph verbatim.
-    if (m.summary) {
-      const full = String(m.summary).replace(/\s+/g, ' ').trim();
-      if (full && full.length <= 360) mkSection('what it did', full, 'ws-what');
-      else if (full) {
-        const win = full.slice(0, 340);
-        const sentEnd = Math.max(win.lastIndexOf('. '), win.lastIndexOf('! '), win.lastIndexOf('? '));
-        // prefer a sentence boundary; a boundary-free run-on breaks at a WORD boundary with an honest ellipsis
-        const short = sentEnd > 120 ? full.slice(0, sentEnd + 1) : full.slice(0, win.lastIndexOf(' ') > 120 ? win.lastIndexOf(' ') : 300).trim() + '…';
-        const d = document.createElement('div'); d.className = 'ws-line ws-what';
-        const kk = document.createElement('span'); kk.className = 'ws-k'; kk.textContent = 'what it did';
-        const vv = document.createElement('span'); vv.className = 'ws-v'; vv.textContent = short + ' ';
-        const more = document.createElement('button'); more.type = 'button'; more.className = 'ws-more'; more.textContent = '+ more';
-        more.onclick = () => { vv.textContent = full; autoscroll(); };   // one-way expand; replacing textContent drops the button
-        vv.appendChild(more);
-        d.appendChild(kk); d.appendChild(vv); r.body.appendChild(d);
-      }
+    // what it did — the agent's whole summary (when it says more than the lead) + its one how-to-use line. The
+    // how-to-use is left out when a key already IS it: an html entry's Open button, or a patch the station applies.
+    const howOne = String(m.howToUse || '').replace(/\s+/g, ' ').trim();
+    const appliesItself = !!(m.implementPlan && m.implementPlan.action === 'apply');
+    const showHow = !!howOne && !htmlEntry && !appliesItself;
+    if ((summaryFull && summaryFull !== leadText) || showHow) {
+      const f = mkFold('What it did', 'ws-what');
+      if (summaryFull && summaryFull !== leadText) { const p = document.createElement('div'); p.className = 'ws-fold-text'; p.textContent = summaryFull; f.appendChild(p); }
+      if (showHow) { const p = document.createElement('div'); p.className = 'ws-fold-text ws-how'; p.textContent = 'To use it: ' + (howOne.length > 200 ? howOne.slice(0, 200) + '…' : howOne); f.appendChild(p); }
     }
-    // ── why this — server-stamped provenance (workshopBecause): the grounds quote or the Commander's own
-    // ask that queued the build. Real recorded data only; absent → no line. This is the adaptation made
-    // visible: the card says WHY in your terms, not just WHAT in the agent's.
-    if (m.because) {
-      const because = String(m.because).replace(/\s+/g, ' ').trim();
-      if (because) mkSection('why this', because.length > 300 ? because.slice(0, 300) + '…' : because, 'ws-because');
-    }
-    // ── how to use — ONE short line, and ONLY when there is no Open button (an html entry's how-to-use IS
-    // the ▶ Open it action above; repeating "open index.html" under it was dead weight). A verbose legacy
-    // manifest is clamped rather than dumped as a wall of instructions (the old confusing card).
-    if (m.howToUse && !htmlEntry) {
-      const one = String(m.howToUse).replace(/\s+/g, ' ').trim();
-      if (one) mkSection('how to use', one.length > 200 ? one.slice(0, 200) + '…' : one, 'ws-how');
-    }
-    // what a human still needs to check — honest, compact (never implied failure, never hidden). One short
-    // row per item (the old semicolon join painted a wall); past the fourth, items fold behind "+N more".
-    if (Array.isArray(m.notVerified) && m.notVerified.length) {
-      const items = m.notVerified.filter(Boolean)
-        .map(s => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > 200 ? t.slice(0, 200) + '…' : t; })
-        .filter(Boolean);
-      if (items.length === 1) mkSection('check yourself', items[0], 'ws-notver');
-      else if (items.length) {
-        const d = document.createElement('div'); d.className = 'ws-line ws-notver';
-        const kk = document.createElement('span'); kk.className = 'ws-k'; kk.textContent = 'check yourself';
-        const vv = document.createElement('span'); vv.className = 'ws-v';
-        const addItem = (t) => { const li = document.createElement('div'); li.className = 'ws-nvitem'; li.textContent = t; vv.appendChild(li); };
-        items.slice(0, 4).forEach(addItem);
-        if (items.length > 4) {
-          const more = document.createElement('button'); more.type = 'button'; more.className = 'ws-more';
-          more.textContent = '+ ' + (items.length - 4) + ' more';
-          more.onclick = () => { more.remove(); items.slice(4).forEach(addItem); autoscroll(); };
-          vv.appendChild(more);
-        }
-        d.appendChild(kk); d.appendChild(vv); r.body.appendChild(d);
-      }
+    // what a human still needs to check — honest, never implied failure, never hidden: folded, one row each.
+    if (checkItems.length) {
+      const f = mkFold(checkItems.length === 1 ? 'One thing to check' : (checkItems.length + ' things to check'), 'ws-notver');
+      checkItems.forEach(t => { const li = document.createElement('div'); li.className = 'ws-check'; li.textContent = t; f.appendChild(li); });
     }
     // per-command verification detail: the ACTUAL commands run + each one's pass/fail from the manifest
     // (renders only when the manifest actually recorded them — never invents a command or a result).
     if (vcmds && vcmds.length) {
+      const f = mkFold('What it ran', 'ws-ran');
       const vd = document.createElement('div'); vd.className = 'ws-verdetail';
       vcmds.forEach(c => {
         const ok = Number(c.exit) === 0;
@@ -6073,7 +6064,7 @@ const Chat = (() => {
         if (!ok && c.exit != null) { const ex = document.createElement('span'); ex.className = 'ws-vexit'; ex.textContent = 'exit ' + c.exit; line.appendChild(ex); }
         vd.appendChild(line);
       });
-      r.body.appendChild(vd);
+      f.appendChild(vd);
     }
 
     // ── the files — every row's click ACTUALLY WORKS (2026-07-15 UX audit: the old "open in your default
@@ -6081,9 +6072,7 @@ const Chat = (() => {
     //   .html and browser-renderable media → the jailed /workshop-run/ tab (runs/renders read-only);
     //   everything else → the inline reader, right here in the card. No promise the station can't keep.
     const TAB_RE = /\.(html?|png|jpe?g|gif|webp|svg|mp4|webm|mp3|wav|txt|csv|log|json)$/i;
-    const fb = document.createElement('div'); fb.className = 'ws-pane ws-files';
-    const fhead = document.createElement('div'); fhead.className = 'ws-fhead'; fhead.textContent = 'files' + (files.length ? ' · ' + files.length : '');
-    fb.appendChild(fhead);
+    const fb = mkFold(files.length === 1 ? 'The file' : ('Files · ' + files.length), 'ws-files');
     const list = document.createElement('div'); list.className = 'ws-flist';
     const view = document.createElement('pre'); view.className = 'ws-fview'; view.hidden = true;   // hidden until a file is viewed inline
     if (!files.length) { const e = document.createElement('div'); e.className = 'dim'; e.textContent = '(no files listed)'; list.appendChild(e); }
@@ -6114,7 +6103,17 @@ const Chat = (() => {
       list.appendChild(rowEl);
     });
     fb.appendChild(list); fb.appendChild(view);
-    r.body.appendChild(fb);
+    // ── why this one — server-stamped provenance (workshopBecause): the grounds this job was picked on, or the
+    // Commander's own ask. Real recorded data only; absent → no fold. It sits under the goal line, folded, because a
+    // raw evidence quote read as the card's headline reason (Andrew 12-09).
+    if (m.because) {
+      const because = String(m.because).replace(/\s+/g, ' ').trim();
+      if (because) {
+        const f = mkFold('Why it picked this', 'ws-because');
+        const p = document.createElement('div'); p.className = 'ws-fold-text'; p.textContent = because.length > 300 ? because.slice(0, 300) + '…' : because;
+        f.appendChild(p);
+      }
+    }
 
     // ── WHAT IMPLEMENT WILL DO — the server-resolved plan (current blessed roots), stated BEFORE the click.
     // A patch that can't auto-apply is the loudest case: the old card let "files saved" read as an apply.
@@ -6132,7 +6131,9 @@ const Chat = (() => {
         || (m.planOnly === undefined && (m.kind === 'doc' || m.kind === 'other') && !htmlEntry));
     if (plan && plan.action === 'apply') {
       const pl = document.createElement('div'); pl.className = 'ws-line ws-plan';
-      pl.textContent = 'implement → applies this patch to a NEW branch in ' + plan.root + ' (your current branch is untouched)';
+      const rootName = String(plan.root || '').split(/[\\/]/).filter(Boolean).pop() || String(plan.root || '');
+      pl.textContent = 'Apply patch puts it on a new branch in ' + rootName + '. Your current branch stays as it is.';
+      pl.setAttribute('data-tip', String(plan.root || ''));   // the full path, one hover away
       r.body.appendChild(pl);
     } else if (plan && m.kind === 'patch') {
       const pl = document.createElement('div'); pl.className = 'ws-line ws-capture-warn';
@@ -6149,7 +6150,7 @@ const Chat = (() => {
       r.body.appendChild(pl);
     } else if (plan && plan.dest) {
       const pl = document.createElement('div'); pl.className = 'ws-line ws-plan';
-      pl.textContent = 'implement → saves the files to ' + plan.dest;
+      pl.textContent = 'Implement saves the files to ' + plan.dest + '.';
       r.body.appendChild(pl);
     }
 
@@ -6169,7 +6170,16 @@ const Chat = (() => {
     msgInput.setAttribute('aria-label', buildable
       ? 'Optional instruction telling the agent which part of this plan to build'
       : 'Optional message to the agent, sent with your decision');
-    acts.appendChild(msgInput);
+    // a plan's steer is the decision itself, so it stays above the keys; an ordinary card's message is optional and
+    // folds under them with the rest of the detail
+    let noteFold = null;
+    if (buildable) acts.appendChild(msgInput);
+    else {
+      noteFold = document.createElement('details'); noteFold.className = 'ws-fold ws-note';
+      const ns = document.createElement('summary'); ns.textContent = 'Add a note for ' + who;
+      noteFold.appendChild(ns); noteFold.appendChild(msgInput);
+      noteFold.addEventListener('toggle', () => { if (noteFold.open) { autoscroll(); try { msgInput.focus({ preventScroll: true }); } catch (_) {} } });
+    }
 
     let settled = false;
     // settle: flash the outcome on the card, then the card leaves and ONE honest line stays in the feed.
@@ -6180,9 +6190,9 @@ const Chat = (() => {
     // "…is building it now" line it is the outcome of (live DOM check, 2026-08-14).
     const settle = (label, isDeny, destPath) => {
       if (settled) return Promise.resolve(); settled = true;
-      acts.remove();
       const tag = document.createElement('span'); tag.className = 'consent-result' + (isDeny ? ' err' : ''); tag.textContent = label;
-      r.body.appendChild(tag);
+      if (acts.parentNode) acts.parentNode.insertBefore(tag, acts); else r.body.appendChild(tag);
+      acts.remove(); if (noteFold) noteFold.remove();
       return new Promise((resolveSettled) => setTimeout(() => {
         vanish(r.d);
         if (!inOwnSession()) { resolveSettled(); return; }
@@ -6260,7 +6270,8 @@ const Chat = (() => {
     // THE LABEL STATES THE CONSEQUENCE. One word "Implement" covered three different outcomes (apply a patch,
     // save files, run a build), so the button taught the Commander nothing and the explanatory line below had to
     // carry all of it. On a plan the action IS a build — say so.
-    const implLabel = buildable ? 'Build it' : patchSaveOnly ? 'Save patch file' : 'Implement';
+    const applies = !!(plan && plan.action === 'apply');
+    const implLabel = buildable ? 'Build it' : patchSaveOnly ? 'Save patch file' : applies ? 'Apply patch' : 'Implement';
     implBtn.textContent = implLabel;
     implBtn.title = (plan && plan.action === 'apply') ? ('applies this patch to a new branch in ' + plan.root)
       : patchSaveOnly ? 'saves the .patch file only — it will NOT be applied to your project'
@@ -6285,7 +6296,7 @@ const Chat = (() => {
     };
     implBtn.onclick = async () => {
       if (implBtn.disabled) return;
-      implBtn.disabled = true; implBtn.textContent = buildable ? 'building…' : patchSaveOnly ? 'saving…' : 'implementing…';
+      implBtn.disabled = true; implBtn.textContent = buildable ? 'building…' : patchSaveOnly ? 'saving…' : applies ? 'applying…' : 'implementing…';
 
       /* IMPLEMENT-AS-BUILD — a plan is NOT the deliverable, so this path never keeps: no file copy, and NO
          DECISION IS RECORDED YET. That second part is the important one. Keeping first retired the backlog item
@@ -6351,6 +6362,8 @@ const Chat = (() => {
     acts.appendChild(discardBtn);
 
     r.body.appendChild(acts);
+    if (noteFold) folds.appendChild(noteFold);
+    if (folds.childNodes.length) r.body.appendChild(folds);
     autoscroll();
   }
 

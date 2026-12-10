@@ -11415,7 +11415,7 @@ async function runNightshiftActShift(opts) {
   const continueOf = sel.selected.continueOf || null;
   let queued = null;
   try { queued = await workshopStore.queue(agentId, { id: backlogId, title, detail: String(sel.selected.spec || ''), source: 'nightshift', grounds: String(sel.selected.grounds || ''),
-    focusRef: (foc.focus && foc.focus.ref) || '', continuesRunId: (continueOf && continueOf.runId) || undefined, ...quotedFrom }, Date.now()); }
+    focusRef: (foc.focus && foc.focus.ref) || '', goal: workshopGoalOf(foc.focus) || undefined, continuesRunId: (continueOf && continueOf.runId) || undefined, ...quotedFrom }, Date.now()); }
   catch (_) { /* a queue hiccup (e.g. a title the Commander earlier discarded) → stand down honestly */ return { delivered: false, reason: 'queue-refused' }; }
   // a title already lined up (or discarded) is NOT a new item: building anyway produced an orphan run whose
   // markBuilt found no backlog row, so it never reached the desk. Stand down instead of duplicating the work.
@@ -11482,6 +11482,8 @@ async function runNightshiftActShift(opts) {
   recordNightshiftAct(runId, sel.selected.archetype, sel.selected.threadId);   // so a keep/discard verdict feeds the RIGHT archetype into LEARN (+ NS-6: delivers/declines the cited thread)
   // WHY-THIS: the card's provenance line — the grounding-veto-checked GROUNDS quote this job was selected on.
   manifest.because = workshopBecause({ grounds: sel.selected.grounds, detail: sel.selected.spec, title: manifest.title });
+  // THE GOAL IT SERVES: the night's focus (the Commander's goal / quest / project this build was chosen for)
+  { const g = workshopGoalOf(foc.focus); if (g) manifest.goal = g; }
   // FREE = FINISHED (same as runWorkshopShift): a plan is an intermediate step at the top rung, so chain into the
   // build and deliver the thing. A failed chain still delivers the plan — never an empty morning.
   if (planAutoBuildAtFree(manifest)) {
@@ -14490,7 +14492,7 @@ const workshopDeliverablesRoutes = makeWorkshopDeliverablesRoutes({
   getDeliverablePreviewMax: () => DELIVERABLE_PREVIEW_MAX,
   getDeliverableImageMax: () => DELIVERABLE_IMAGE_MAX,
   isBlessedRoot, blessedRoots, findWorkshopRoutine, schedulerState, SchedulerState,
-  getWorkshopShiftSchedule: () => WORKSHOP_SHIFT_SCHEDULE, validateWorkshopManifest, workshopBecause,
+  getWorkshopShiftSchedule: () => WORKSHOP_SHIFT_SCHEDULE, validateWorkshopManifest, workshopBecause, workshopGoal,
   workshopBuiltAtOf, fsJail, runGit, nightpatch, nightshiftDecideLearn,
   pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter, wrapEmitDiag, makeEmitter,
   runWorkshopShift, runImplementBuild
@@ -19665,6 +19667,7 @@ function workshopPrompt(runId, item, ctx) {
     + '  { "v": 1, "runId": "' + runId + '", "agentId": "<your id>", "backlogId": "' + ((item && item.id) || '') + '",\n'
     + '    "title": "<short name>", "kind": "tool|fix|draft|doc|patch|other",\n'
     + Autopilot.planOnlyFieldFor(c.initiative) + '\n'
+    + '    "ready": "<ONE plain line, under 16 words, the Commander reads first: what is ready and the one thing they do next, in their terms (e.g. \\"A faster movement patch for your parkour game. Apply it, then play one run.\\"). No jargon, no file names>",\n'
     + '    "summary": "<2-3 SHORT plain sentences a busy person absorbs in ten seconds: what it IS and what it does for them. NEVER an inventory — no inline lists of categories, failure modes, or counts, and no sentence over ~25 words; the deliverable itself holds the detail>",\n'
     + '    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],\n'
     + '    "howToUse": "<ONE short sentence — at most the single run command. The station already gives the Commander an Open link and one-click actions, so NEVER write multi-step setup or git instructions here>",\n'
@@ -19684,6 +19687,19 @@ function workshopBecause(item) {
   const pick = grounds || detail;
   if (!pick || pick.toLowerCase() === title) return '';   // adds nothing over the headline → omit
   return pick.length > 300 ? pick.slice(0, 300) + '…' : pick;
+}
+// THE GOAL IT SERVES (2026-12-09): the night focus a build was chosen for, as the card names it. A focus is the
+// resolver's pick over the Commander's own goal, quests, north star, projects, threads and repeated work, so this is
+// recorded data, never prose. -> { kind, label } or null (a build queued by hand has no focus: its ask is the why).
+function workshopGoalOf(focus) {
+  const f = focus || null;
+  const label = f ? String(f.label || '').replace(/\s+/g, ' ').trim() : '';
+  if (!label) return null;
+  return { kind: String(f.kind || ''), label: label.slice(0, 160) };
+}
+function workshopGoal(item) {
+  const g = item && item.goal;
+  return (g && String(g.label || '').trim()) ? { kind: String(g.kind || ''), label: String(g.label) } : null;
 }
 
 // validate a run's deliverable.json against the pinned schema v1 AND the real files on disk. Returns the parsed
@@ -19746,6 +19762,9 @@ async function validateWorkshopManifest(agentId, runId) {
     summary: String(man.summary || '').slice(0, 4000),
     files: provenFiles,
     howToUse: String(man.howToUse || '').slice(0, 4000),
+    // THE READY LINE (2026-12-09): the agent's ONE plain line: what is ready and what the Commander does next. The card
+    // leads with it; a manifest from before the field falls back to the summary's first sentence there.
+    ready: String(man.ready || '').replace(/\s+/g, ' ').trim().slice(0, 200),
     notVerified: Array.isArray(man.notVerified) ? man.notVerified.map(s => String(s).slice(0, 500)).slice(0, 40) : [],
     // PLAN-ONLY (2026-08-14): the shift declares that this deliverable DESCRIBES work rather than BEING it (a
     // backlog, spec, or plan). It only decides what the card's Implement action MEANS — build-it-for-real vs
@@ -19848,6 +19867,7 @@ async function runWorkshopShift(agentId, opts) {
   manifest.builtAt = wsBuiltAt;
   // WHY-THIS: the card's provenance line, from the REAL backlog ask that queued this build.
   manifest.because = workshopBecause(item);
+  { const g = workshopGoal(item); if (g) manifest.goal = g; }   // a build queued for a focus names the goal it serves
 
   // FREE = FINISHED: the plan is an intermediate step at the top rung — chain into the build and deliver the
   // THING. markBuilt ran first on purpose, so the plan is a disk-proven source the implement path can read (and
@@ -19943,6 +19963,7 @@ function implementPrompt(runId, source, ctx) {
     + '  { "v": 1, "runId": "' + runId + '", "agentId": "<your id>", "backlogId": "' + String(c.backlogId || '') + '",\n'
     + '    "title": "<short name of the THING YOU BUILT, not the plan>", "kind": "tool|fix|draft|doc|patch|other",\n'
     + '    "planOnly": false,\n'
+    + '    "ready": "<ONE plain line, under 16 words, the Commander reads first: what is ready and the one thing they do next, in their terms (e.g. \\"A faster movement patch for your parkour game. Apply it, then play one run.\\"). No jargon, no file names>",\n'
     + '    "summary": "<2-3 SHORT plain sentences: what you BUILT and what it does for them. Name which part of the plan this covers>",\n'
     + '    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],\n'
     + '    "howToUse": "<ONE short sentence — at most the single run command>",\n'
@@ -20017,6 +20038,7 @@ async function runImplementBuild(agentId, sourceRunId, opts) {
     queued = await workshopStore.queue(id, { id: backlogId, title: title,
       detail: note || ('Build what "' + String(source.title || 'the plan') + '" describes.'),
       source: 'implement',
+      goal: (() => { try { return workshopGoal(workshopStore.itemForRun(id, String(sourceRunId))) || undefined; } catch (_) { return undefined; } })(),   // the plan's goal carries to its build
       grounds: note ? ('you asked for: ' + note) : ('the Commander pressed Implement on "' + String(source.title || 'a plan') + '"') }, Date.now());
   } catch (_) { queued = null; }
   // queue RESOLVES with a reason rather than throwing — a discarded/denylisted id comes back { item: null }.
@@ -20105,6 +20127,7 @@ async function runImplementBuild(agentId, sourceRunId, opts) {
     if (srcArch) recordNightshiftAct(runId, srcArch, srcThread);
   } catch (_) { /* best-effort: the build stands either way, it just teaches nothing */ }
   manifest.because = workshopBecause({ grounds: note ? ('you asked for: ' + note) : ('the Commander pressed Implement on "' + String(source.title || 'a plan') + '"'), title: manifest.title });
+  { const g = workshopGoal(queued && queued.item); if (g) manifest.goal = g; }
   /* RETIRE THE SOURCE PLAN — but ONLY here, where we know a build actually landed. The card deliberately does not
      decide the plan before starting (a keep-then-build retired it even when the build failed, stranding the
      Commander with the card gone and a "press Implement again" that pointed at nothing). A failed build simply
