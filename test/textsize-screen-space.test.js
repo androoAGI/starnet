@@ -165,8 +165,9 @@ A.ok(/html:not\(\.hud-mode\) body\.vx:not\(\.hud-mode\) #screen-game #topbar \.t
   'the slim rail trims the readout well\'s margin so the well keeps its height');
 
 // ---- 1d. A LAPTOP KEEPS TIGHT PANELS ------------------------------------------------------
-// Andrew's yes to "tighten the insides of the panels on laptops" (2026-12-10): css/laptop.css trims the CREW rail, COMMS
-// and every window's title bar and console rail on the SAME query the slim frame uses. Guarded: it is linked between
+// Andrew's yes to "tighten the insides of the panels on laptops" (2026-12-10), then his "this STILL doesnt look
+// proportioned right ... we need to fix the proportions of elements in the UI": css/laptop.css sets the proportions of
+// the CREW rail, COMMS and every window's title bar and console rail on the SAME query the slim frame uses. Guarded: it is linked between
 // phone.css and vector.css, holds nothing outside that one query (a desk-sized window, a phone and the HUD never take
 // it), every rule opens on the station screen and keeps the HUD out, it sets places only (never a font-size, so TEXT
 // SIZE keeps the words), and it never pins a length a script writes (the composer's height, a window's size).
@@ -202,6 +203,29 @@ const headH = /height:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + 
 const headLh = /line-height:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + '#left > h3') || { decl: '' }).decl);
 A.ok(headH && headLh && headH[1] === headLh[1], 'the CREW head\'s line box follows its height (the label stays centred)');
 A.ok(headH && +headH[1] >= 30 && +headH[1] < 42, 'the laptop panel head is shorter than the desk\'s 42px and still holds its 28px knobs');
+// ONE COMMS STRIP: when the panel is wide enough the identity strip rises into the head's capsule. The lift is the
+// head's own height plus its bottom margin, the two halves share the row (the head's right padding and the strip's
+// left margin add to 100%), and it rides the panel's existing size container (vector.css), never a new one.
+const mergeAt = lapBody.indexOf('@container (min-width:');
+A.ok(mergeAt >= 0, 'laptop.css merges the COMMS head and identity strip on a size query of the panel');
+const merge = mergeAt >= 0 ? [...lapBody.slice(mergeAt).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].replace(/^@container[^{]*\{/, '').trim(), decl: m[2] })) : [];
+const mHead = merge.find(r => /#chat-panel > h3$/.test(r.sel)), mBar = merge.find(r => /#chat-panel #comms-idbar$/.test(r.sel));
+A.ok(mHead && mBar, 'the merge moves the head and the identity strip');
+if (mHead && mBar) {
+  const padR = /padding-right:\s*(\d+)%/.exec(mHead.decl), mar = /margin:\s*-(\d+)px\s+0\s+(\d+)px\s+(\d+)%/.exec(mBar.decl);
+  const headMb = /margin-bottom:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + ':is(#left, #chat-panel) > h3') || { decl: '' }).decl);
+  A.ok(padR && mar && +padR[1] + +mar[3] === 100, 'the head and the strip share the row: ' + (padR && padR[1]) + '% + ' + (mar && mar[3]) + '%');
+  A.ok(mar && headH && headMb && +mar[1] === +headH[1] + +headMb[1], 'the strip rises by the head\'s height plus its margin, so the two line up');
+  A.ok(!/z-index/.test(mBar.decl), 'the merged strip takes no z-index (it would trap the agent menu under the transcript)');
+}
+A.ok(!/container(?:-type|-name)?\s*:/.test(laptopCss), 'laptop.css makes no container of its own');
+A.ok(/#screen-game #chat-panel \{ container: vx-comms \/ inline-size; \}/.test(read('frontend', 'css', 'vector.css')), 'the COMMS panel is a size container (vector.css): the merge reads it');
+// the name and its model line share one line, and the model line is the one that gives way
+const model = lapRules.find(r => r.sel === LAP_OPEN + '#chat-panel #comms-idbar .comms-identity .comms-agent-model');
+A.ok(model && /text-overflow:\s*ellipsis/.test(model.decl) && /min-width:\s*0/.test(model.decl), 'the model line gives way with an ellipsis beside the agent\'s name');
+// the composer is a one-line well: only its padding moves, chat.js still sizes the box to its content
+const well = lapRules.find(r => r.sel === LAP_OPEN + '#chat-panel #chat-inputrow .chat-editline #chat-input');
+A.ok(well && /^\s*padding-block:\s*\d+px\s*!important;\s*$/.test(well.decl), 'the composer\'s field gives up padding only (its height stays chat.js\'s)');
 
 // ---- the two screen-space glass layers ---------------------------------------------------
 // marketplace.css's own comment names body::after as its source of truth ("retune both together"),
