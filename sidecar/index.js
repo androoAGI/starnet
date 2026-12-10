@@ -451,6 +451,7 @@ const { makeWidgetTools } = require('./tools/builtin/widgets.js'); // WIDGET RAI
 const MemoryStore = require('./memory-store.js');                                            // durable notebook:/todo:/declined:/minted:/pending: sibling stores
 const { makeMemoryStore, resetAgentMemory, restoreDeclined } = MemoryStore;
 const { makeWorkshopStore } = require('./workshop-store.js'); // durable per-agent away-workshop grant + backlog + discard denylist
+const { workshopBecause, workshopGoalOf, workshopGoal, WORKSHOP_READY_FIELD } = require('./workshop-words.js'); // the away card's recorded words
 const { makeDeliverableStore } = require('./deliverable-store.js'); // durable kept/discarded/failed Workshop lifecycle index
 const { makeSteerBuffers, steerNoteStatus } = require('./steer-buffer.js'); // h1: live-steer buffers + the run-end close (an honest 409 once a run can no longer apply a note)
 const { makeIdempotencyLedger } = require('./idempotency-ledger.js'); // SOP lane: durable connector-WRITE idempotency (no double-send on retry/resume)
@@ -19667,7 +19668,7 @@ function workshopPrompt(runId, item, ctx) {
     + '  { "v": 1, "runId": "' + runId + '", "agentId": "<your id>", "backlogId": "' + ((item && item.id) || '') + '",\n'
     + '    "title": "<short name>", "kind": "tool|fix|draft|doc|patch|other",\n'
     + Autopilot.planOnlyFieldFor(c.initiative) + '\n'
-    + '    "ready": "<ONE plain line, under 16 words, the Commander reads first: what is ready and the one thing they do next, in their terms (e.g. \\"A faster movement patch for your parkour game. Apply it, then play one run.\\"). No jargon, no file names>",\n'
+    + WORKSHOP_READY_FIELD
     + '    "summary": "<2-3 SHORT plain sentences a busy person absorbs in ten seconds: what it IS and what it does for them. NEVER an inventory — no inline lists of categories, failure modes, or counts, and no sentence over ~25 words; the deliverable itself holds the detail>",\n'
     + '    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],\n'
     + '    "howToUse": "<ONE short sentence — at most the single run command. The station already gives the Commander an Open link and one-click actions, so NEVER write multi-step setup or git instructions here>",\n'
@@ -19675,32 +19676,6 @@ function workshopPrompt(runId, item, ctx) {
     + '- The manifest MUST list the real files you wrote (paths relative to "' + dir + '/"). This is required — a shift with no manifest is discarded.';
 }
 
-// WHY-THIS (2026-07-17): the one-line grounding the delivery card shows — WHY the agent built this, from
-// REAL recorded data only: the backlog item's stored grounds quote (night-shift GROUNDS), else the
-// Commander's own ask detail. Never model-authored at delivery time and never synthesized here; empty
-// in → empty out (the card simply omits the line). Truthful telemetry: this is provenance, not prose.
-function workshopBecause(item) {
-  const it = item || {};
-  const grounds = String(it.grounds || '').replace(/\s+/g, ' ').trim();
-  const detail = String(it.detail || '').replace(/\s+/g, ' ').trim();
-  const title = String(it.title || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const pick = grounds || detail;
-  if (!pick || pick.toLowerCase() === title) return '';   // adds nothing over the headline → omit
-  return pick.length > 300 ? pick.slice(0, 300) + '…' : pick;
-}
-// THE GOAL IT SERVES (2026-12-09): the night focus a build was chosen for, as the card names it. A focus is the
-// resolver's pick over the Commander's own goal, quests, north star, projects, threads and repeated work, so this is
-// recorded data, never prose. -> { kind, label } or null (a build queued by hand has no focus: its ask is the why).
-function workshopGoalOf(focus) {
-  const f = focus || null;
-  const label = f ? String(f.label || '').replace(/\s+/g, ' ').trim() : '';
-  if (!label) return null;
-  return { kind: String(f.kind || ''), label: label.slice(0, 160) };
-}
-function workshopGoal(item) {
-  const g = item && item.goal;
-  return (g && String(g.label || '').trim()) ? { kind: String(g.kind || ''), label: String(g.label) } : null;
-}
 
 // validate a run's deliverable.json against the pinned schema v1 AND the real files on disk. Returns the parsed
 // manifest (normalized) on success, or null with a reason logged. Truthful telemetry: workshop.built is emitted
@@ -19762,8 +19737,7 @@ async function validateWorkshopManifest(agentId, runId) {
     summary: String(man.summary || '').slice(0, 4000),
     files: provenFiles,
     howToUse: String(man.howToUse || '').slice(0, 4000),
-    // THE READY LINE (2026-12-09): the agent's ONE plain line: what is ready and what the Commander does next. The card
-    // leads with it; a manifest from before the field falls back to the summary's first sentence there.
+    // THE READY LINE (2026-12-09): the agent's ONE plain line the card leads with (older manifests: the summary's first sentence)
     ready: String(man.ready || '').replace(/\s+/g, ' ').trim().slice(0, 200),
     notVerified: Array.isArray(man.notVerified) ? man.notVerified.map(s => String(s).slice(0, 500)).slice(0, 40) : [],
     // PLAN-ONLY (2026-08-14): the shift declares that this deliverable DESCRIBES work rather than BEING it (a
@@ -19963,7 +19937,7 @@ function implementPrompt(runId, source, ctx) {
     + '  { "v": 1, "runId": "' + runId + '", "agentId": "<your id>", "backlogId": "' + String(c.backlogId || '') + '",\n'
     + '    "title": "<short name of the THING YOU BUILT, not the plan>", "kind": "tool|fix|draft|doc|patch|other",\n'
     + '    "planOnly": false,\n'
-    + '    "ready": "<ONE plain line, under 16 words, the Commander reads first: what is ready and the one thing they do next, in their terms (e.g. \\"A faster movement patch for your parkour game. Apply it, then play one run.\\"). No jargon, no file names>",\n'
+    + WORKSHOP_READY_FIELD
     + '    "summary": "<2-3 SHORT plain sentences: what you BUILT and what it does for them. Name which part of the plan this covers>",\n'
     + '    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],\n'
     + '    "howToUse": "<ONE short sentence — at most the single run command>",\n'

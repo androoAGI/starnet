@@ -5942,60 +5942,23 @@ const Chat = (() => {
     title.textContent = String(m.title || 'A deliverable');
     head.appendChild(title);
 
-    // THE LEAD: the agent's one plain line (manifest "ready"); a manifest from before that field leads with its
-    // summary's first sentence instead. The whole summary stays one tap away in "What it did".
+    // THE LEAD, THE GOAL, THE TEST LINE (AwayWords, frontend/app/awaywords.js): the agent's one plain "ready" line (else
+    // the summary's first sentence); the goal the build was chosen for (sidecar workshopGoalOf, recorded data only); and
+    // the honest test line, proved off the manifest only ("No test recorded" is never "tested" and never "failed").
     const summaryFull = String(m.summary || '').replace(/\s+/g, ' ').trim();
-    const firstSentence = (t) => {
-      const mm = /^(.{12,220}?[.!?])(\s|$)/.exec(t);
-      if (mm) return mm[1];
-      if (t.length <= 200) return t;
-      const cut = t.lastIndexOf(' ', 200);
-      return t.slice(0, cut > 80 ? cut : 200).trim() + '…';
-    };
-    const leadText = String(m.ready || '').replace(/\s+/g, ' ').trim() || (summaryFull ? firstSentence(summaryFull) : '');
+    const leadText = AwayWords.lead(m);
     if (leadText) { const lead = document.createElement('div'); lead.className = 'ws-lead'; lead.textContent = leadText; head.appendChild(lead); }
-
-    // THE GOAL IT SERVES: the night focus the build was chosen for (sidecar workshopGoalOf: the Commander's own
-    // goal, quest, project, thread or repeated work). Recorded data only; a build with none simply has no line.
-    const GOAL_WORDS = { goal: 'Toward your goal', northstar: 'Toward your goal', quest: 'Toward your quest', project: 'For your project', thread: 'Picks up', workflow: 'For work you keep repeating' };
-    const goal = (m.goal && String(m.goal.label || '').trim()) ? m.goal : null;
+    const goal = AwayWords.goal(m);
     if (goal) {
       const gl = document.createElement('div'); gl.className = 'ws-goal';
-      const gk = document.createElement('span'); gk.className = 'ws-goal-k'; gk.textContent = (GOAL_WORDS[goal.kind] || 'For') + ': ';
-      const gv = document.createElement('span'); gv.className = 'ws-goal-v'; gv.textContent = String(goal.label).replace(/\s+/g, ' ').trim();
+      const gk = document.createElement('span'); gk.className = 'ws-goal-k'; gk.textContent = goal.k;
+      const gv = document.createElement('span'); gv.className = 'ws-goal-v'; gv.textContent = goal.v;
       gl.appendChild(gk); gl.appendChild(gv); head.appendChild(gl);
     }
-
-    // HONEST verification line — proves off the manifest ONLY. Three truthful states:
-    //   1. the manifest recorded verify commands  → "Tested: N of M checks passed" (+ per-command detail in a fold)
-    //   2. no recorded test → say exactly that ("No test recorded"), never "it failed" and never "tested"
-    //   3. a plan → nothing is built from it yet
-    // A manifest is the only record of a test: an agent that checked its work without recording the command is
-    // still "no test recorded", because the card cannot prove more than that.
-    const ver = document.createElement('span'); ver.className = 'ws-verline';
     const vcmds = (m.verified && Array.isArray(m.verified.commands)) ? m.verified.commands.filter(c => c && c.cmd) : null;
-    const checkItems = (Array.isArray(m.notVerified) ? m.notVerified : []).filter(Boolean)
-      .map(s => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > 200 ? t.slice(0, 200) + '…' : t; })
-      .filter(Boolean);
-    // same verb as the headline, and no "no test recorded" on a deliverable with nothing to run — that
-    // phrase exists for an untested TOOL, and reads as a failure report on a document.
-    const runnable = !(m.planOnly === true || m.kind === 'doc' || m.kind === 'draft');
-    const checksWord = checkItems.length ? (checkItems.length + ' thing' + (checkItems.length > 1 ? 's' : '') + ' to check below') : '';
-    if (vcmds && vcmds.length) {
-      const passed = vcmds.filter(c => Number(c.exit) === 0).length;
-      ver.textContent = 'Tested: ' + passed + ' of ' + vcmds.length + ' check' + (vcmds.length > 1 ? 's' : '') + ' passed' + (checksWord ? ' · ' + checksWord : '');
-      ver.classList.add(passed === vcmds.length ? 'ok' : 'dim');
-    } else if (m.planOnly === true) {
-      ver.textContent = 'A plan: nothing is built from it yet' + (checksWord ? ' · ' + checksWord : '');
-      ver.classList.add('dim');
-    } else if (runnable) {
-      ver.textContent = 'No test recorded' + (checksWord ? ' · ' + checksWord : '');
-      ver.classList.add('dim');
-    } else if (checksWord) {
-      ver.textContent = checksWord.charAt(0).toUpperCase() + checksWord.slice(1);
-      ver.classList.add('dim');
-    }
-    if (ver.textContent) head.appendChild(ver);
+    const checkItems = AwayWords.checks(m);
+    const vl = AwayWords.verLine(m, checkItems.length);
+    if (vl.text) { const ver = document.createElement('span'); ver.className = 'ws-verline ' + vl.cls; ver.textContent = vl.text; head.appendChild(ver); }
     r.body.appendChild(head);
 
     // ── TRY IT FIRST (2026-07-17, deliverable = open-not-read law) — when a web entry exists, the RUN

@@ -23,10 +23,12 @@ const Autopilot = require('../frontend/app/autopilot.js');
 const AP = Autopilot.Autopilot || Autopilot;
 const dd = AP.buildDoDirectiveV2({ title: 't' }, { runId: 'r', dir: 'workshop/r', backlogId: 'b' });
 A.ok(/"ready": "<ONE plain line/.test(dd), 'W1: the night-shift build directive asks for the ready line');
+const Words = require('../sidecar/workshop-words.js');
+A.ok(/^    "ready": "<ONE plain line, under 16 words/.test(Words.WORKSHOP_READY_FIELD) && /\n$/.test(Words.WORKSHOP_READY_FIELD), 'W1: the ready field line asks for ONE plain line');
 for (const fn of ['workshopPrompt', 'implementPrompt']) {
   const body = sidecarFunctionSource(fn);
   A.ok(body.length > 0, 'W1: ' + fn + ' exists');
-  A.ok(/"ready": "<ONE plain line/.test(body), 'W1: ' + fn + ' asks for the ready line');
+  A.ok(/\+ WORKSHOP_READY_FIELD\n\s*\+ '    "summary":/.test(body), 'W1: ' + fn + ' asks for the ready line, right before the summary');
 }
 const validate = sidecarFunctionSource('validateWorkshopManifest');
 A.ok(/ready: String\(man\.ready \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)\.trim\(\)\.slice\(0, 200\)/.test(validate), 'W1: the validator keeps the ready line, whitespace-folded and capped at 200');
@@ -72,11 +74,26 @@ A.ok(/workshopBecause, workshopGoal,/.test(readSidecarSource()), 'W2: the route 
   /* ---- W3 the card ---- */
   const chat = read('frontend/app/chat.js');
   const card = /function workshopReturn\(m, opts, _try\) \{[\s\S]*?\n  \}\n/.exec(chat)[0];
-  A.ok(/String\(m\.ready \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)\.trim\(\) \|\| \(summaryFull \? firstSentence\(summaryFull\) : ''\)/.test(card), 'W3: the card leads with the ready line, else the summary\'s first sentence');
+  A.ok(/const leadText = AwayWords\.lead\(m\);/.test(card) && /const goal = AwayWords\.goal\(m\);/.test(card) && /AwayWords\.verLine\(m, checkItems\.length\)/.test(card), 'W3: the card takes its lead, goal and test line from AwayWords');
+  const W = require('../frontend/app/awaywords.js');
+  A.eq(W.lead({ ready: '  A faster patch.  Apply it. ', summary: 'Long summary here. More.' }), 'A faster patch. Apply it.', 'W3: the card leads with the ready line');
+  A.eq(W.lead({ summary: 'It makes your runner faster on rooftops. It also tunes the jump.' }), 'It makes your runner faster on rooftops.', 'W3: else the summary\'s first sentence');
+  A.eq(W.lead({}), '', 'W3: nothing to lead with draws nothing');
+  A.eq(W.goal({ goal: { kind: 'goal', label: ' Ship  Rooftop Rush ' } }), { k: 'Toward your goal: ', v: 'Ship Rooftop Rush' }, 'W3: the card names the goal the build serves');
+  A.eq(W.goal({ goal: { kind: 'project', label: 'rooftop-rush' } }).k, 'For your project: ', 'W3: a project focus reads "For your project"');
+  A.eq(W.goal({ goal: { kind: 'odd', label: 'x' } }).k, 'For: ', 'W3: an unknown focus kind still reads plainly');
+  A.eq(W.goal({}), null, 'W3: no goal, no line');
+  A.eq(W.checks({ notVerified: ['  open it ', '', 'y'.repeat(300)] }).map(t => t.length), [7, 201], 'W3: checks fold whitespace, drop blanks, cap at 200');
+  A.eq(W.verLine({ kind: 'patch' }, 5), { text: 'No test recorded · 5 things to check below', cls: 'dim' }, 'W3: an untested build says no test was recorded');
+  A.eq(W.verLine({ kind: 'patch', verified: { commands: [{ cmd: 'a', exit: 0 }, { cmd: 'b', exit: 1 }] } }, 0), { text: 'Tested: 1 of 2 checks passed', cls: 'dim' }, 'W3: a recorded test counts what passed');
+  A.eq(W.verLine({ kind: 'tool', verified: { commands: [{ cmd: 'a', exit: 0 }] } }, 1).cls, 'ok', 'W3: all passed reads ok');
+  A.eq(W.verLine({ planOnly: true }, 0).text, 'A plan: nothing is built from it yet', 'W3: a plan says nothing is built yet');
+  A.eq(W.verLine({ kind: 'doc' }, 1).text, '1 thing to check below', 'W3: a document never says "no test recorded"');
+  A.eq(W.verLine({ kind: 'doc' }, 0).text, '', 'W3: a document with no checks draws no test line');
+  A.ok(/<script src="app\/awaywords\.js"><\/script>[^\n]*\n<script src="app\/chat\.js">/.test(read('frontend/index.html')), 'W3: awaywords.js loads right before chat.js');
   A.ok(/head\.className = 'ws-cardhead'/.test(card) && !/className = 'ws-head'/.test(card), 'W3: the card head has its own class (.ws-head is the window header)');
-  A.ok(/Toward your goal/.test(card) && /m\.goal && String\(m\.goal\.label/.test(card), 'W3: the card names the goal the build serves');
   A.ok(!/className = 'ws-k'/.test(card), 'W3: no uppercase section-label rows');
-  A.ok(!/couldn’t test here/.test(card) && /'No test recorded'/.test(card), 'W3: an untested build says no test was recorded');
+  A.ok(!/couldn’t test here/.test(card), 'W3: the old "couldn’t test here" line is gone');
   A.ok(/mkFold\(checkItems\.length === 1 \? 'One thing to check' : \(checkItems\.length \+ ' things to check'\), 'ws-notver'\)/.test(card), 'W3: the checks fold');
   A.ok(/const whatFold = mkFold\('What it did', 'ws-what'\)/.test(card) && /whatFold\.appendChild\(fb\)/.test(card), 'W3: the summary and the files fold together');
   A.ok(/applies \? 'Apply patch' : 'Implement'/.test(card), 'W3: a patch the station applies is "Apply patch"');
