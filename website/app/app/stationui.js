@@ -7976,10 +7976,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (resetBtn) resetBtn.addEventListener('click', () => post(null, 'reset to environment default'));
   }
 
-  // CLASS TIER MODELS (Class Loadouts S3) — the three tier->model pins the summon path (app.resolveTierModel)
-  // reads. Persisted in localStorage under the SAME key app.js reads (starnet.tierModels.v1) so there's no new
-  // plumbing between the two IIFEs. The selects list every connected provider's models (ModelDock.catalog, the same
-  // list as the bay and dossier pickers); an empty value means "(station default)" — the tier inherits the model dock.
+  // CLASS TIER MODELS (Class Loadouts S3) — the tier->model pins app.resolveTierModel reads, in localStorage under the SAME
+  // key app.js reads (starnet.tierModels.v1). The selects list every connected provider's models (ModelDock.catalog, as the
+  // bay and dossier pickers do); an empty value means "(station default)" — the tier inherits the model dock.
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';
   const TM_TIERS = ['reasoning', 'balanced', 'fast'];
   function readTierModels() {
@@ -7987,11 +7986,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     catch (_) { return {}; }
   }
   function writeTierModels(m) { try { localStorage.setItem(TIER_MODELS_KEY, JSON.stringify(m || {})); } catch (_) {} }
-  // A pin is { model, provider } since 12-08 (the list spans every connected provider; summon runs the recruit there). A bare
-  // string is an older pin from the then-active provider's list: read as a model on the active provider.
-  function tierPinOf(v, active) {
-    const o = (v && typeof v === 'object') ? v : { model: v }, model = String(o.model || '').trim();
-    return model ? { model, provider: String(o.provider || '').trim() || String(active || '') } : null;
+  // map[tier] stays a bare model id (0.16.0 reads it); its provider rides in map.via[tier] while that names the same model (app.tierPinFor).
+  function tierPinOf(map, tier, active) {
+    const v = map[tier], o = (v && typeof v === 'object') ? v : { model: v }, model = String(o.model || '').trim(), via = (map.via && map.via[tier]) || {};
+    return model ? { model, provider: String(o.provider || (via.model === model ? via.provider : '') || '').trim() || String(active || '') } : null;
   }
   function wireTierModels(body) {
     const form = body.querySelector('#tm-form');
@@ -8003,11 +8001,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const MP = typeof ModelPicker !== 'undefined' ? ModelPicker : null;
     const MD = (typeof ModelDock !== 'undefined' && ModelDock && ModelDock.catalog) ? ModelDock : null, selOf = tier => body.querySelector('#tm-' + tier);
     const valueOf = pin => MP ? MP.optionValue({ id: pin.model, provider: pin.provider }) : pin.model;
-    // Catalogue membership is unknown until the request completes. Rebuild the options so a
-    // temporary saved row cannot shadow the real row with the same value on every reopen.
+    // Membership is unknown until the catalog answers: rebuild so a temporary saved row never shadows the real one on reopen.
     const paint = (models, confirmed) => TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel || !MP) return;
-      const pin = tierPinOf(map[tier], active);
+      const pin = tierPinOf(map, tier, active);
       MP.fillOptions(sel, models || [], '(station default)');
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
@@ -8028,7 +8025,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const sel = selOf(tier); if (!sel) return;
       sel.addEventListener('change', () => {
         const pick = MP ? MP.parseValue(String(sel.value || '')) : { model: String(sel.value || '').trim(), provider: '' };
-        if (pick.model) map[tier] = { model: pick.model, provider: pick.provider || active }; else delete map[tier];
+        const via = map.via = (map.via && typeof map.via === 'object') ? map.via : {};
+        if (pick.model) { map[tier] = pick.model; via[tier] = { model: pick.model, provider: pick.provider || active }; } else { delete map[tier]; delete via[tier]; }
         writeTierModels(map); sfx('click');
         setMsg(pick.model ? ('✓ ' + tier.toUpperCase() + '-class agents will summon on ' + pick.model + ' via ' + (pick.provider || active)) : ('✓ ' + tier.toUpperCase() + ' follows the station default'), true);
       });
@@ -8036,7 +8034,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   // VOICE CHAT MODEL — the model a spoken reply runs on. Saves on the change (no SAVE button: the pick IS the verb).
-  // The model list is the ACTIVE provider's live catalog, like the tier pins; a saved model on another provider
+  // The model list is the ACTIVE provider's live catalog; a saved model on another provider
   // stays listed under its own provider so reopening never silently re-points it.
   function wireVoiceChatModel(body) {
     const form = body.querySelector('#vcm-form');

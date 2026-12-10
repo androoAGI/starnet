@@ -185,11 +185,16 @@ function appSection(o) {
   A.eq([summon({ mode: 'off' }, balanced).model, summon({ mode: 'off' }, fast).model], ['claude-opus-5-5', 'claude-opus-5-5'], 'C: off: the copy, exactly as before');
   A.eq(summon({ mode: 'lean', tierPins: { balanced: 'my-own-model' } }, balanced).model, 'my-own-model', 'C: a SETTINGS tier pin still wins');
   // 12-08: a tier pin carries its provider, so a recruit pinned to another provider's model runs on THAT provider
-  const crossPin = summon({ mode: 'off', tierPins: { balanced: { model: 'openai/gpt-6-astra', provider: 'openrouter' } } }, balanced);
+  const via = { balanced: { model: 'openai/gpt-6-astra', provider: 'openrouter' } };
+  const crossPin = summon({ mode: 'off', tierPins: { balanced: 'openai/gpt-6-astra', via } }, balanced);
   A.eq([crossPin.model, crossPin.provider], ['openai/gpt-6-astra', 'openrouter'], 'C: a tier pin from another provider moves the recruit onto that provider');
+  const stalePin = summon({ mode: 'off', tierPins: { balanced: 'my-own-model', via } }, balanced);
+  A.eq([stalePin.model, stalePin.provider], ['my-own-model', 'anthropic'], 'C: a provider recorded for a different model (an older build re-pinned the tier) is ignored');
+  const devPin = summon({ mode: 'off', tierPins: { balanced: { model: 'openai/gpt-6-astra', provider: 'openrouter' } } }, balanced);
+  A.eq([devPin.model, devPin.provider], ['openai/gpt-6-astra', 'openrouter'], 'C: a { model, provider } pin from a 12-08 dev build still applies');
   const oldPin = summon({ mode: 'off', tierPins: { balanced: 'my-own-model' } }, balanced);
   A.eq([oldPin.model, oldPin.provider], ['my-own-model', 'anthropic'], 'C: an older bare-string pin keeps the copied provider, as before');
-  const cardWins = summon({ mode: 'off', tierPins: { balanced: { model: 'openai/gpt-6-astra', provider: 'openrouter' } } }, balanced, { model: 'claude-opus-5-5', provider: 'anthropic', effort: '' });
+  const cardWins = summon({ mode: 'off', tierPins: { balanced: 'openai/gpt-6-astra', via } }, balanced, { model: 'claude-opus-5-5', provider: 'anthropic', effort: '' });
   A.eq([cardWins.model, cardWins.provider], ['claude-opus-5-5', 'anthropic'], 'C: a model picked on the card still beats the tier pin, provider included');
   A.eq(summon({ mode: 'lean' }, balanced, { model: 'claude-opus-5-5', provider: 'anthropic', effort: '' }).model, 'claude-opus-5-5', 'C: a model picked on the card wins');
   A.eq(summon({ mode: 'lean', base: { model: 'openai/gpt-6-astra', provider: 'openrouter' } }, balanced).model, 'openai/gpt-6-astra', 'C: an unknown family keeps today\'s choice');

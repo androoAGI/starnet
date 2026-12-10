@@ -625,7 +625,7 @@ A.ok(/Object\.assign\(\{\}, editing \|\| \{\}/.test(createSeg), 'editing starts 
 A.ok(/TIER_MODELS_KEY = 'starnet\.tierModels\.v1'/.test(app), 'app.js defines the tier->model store key');
 const rtm = app.slice(app.indexOf('function resolveTierModel('), app.indexOf('function resolveTierModel(') + 400);
 // org P22 fix: the read moved into tierModelFor (shared with the Recruitment Bay's MODEL helper); resolveTierModel calls it
-A.ok(/tierModelFor\(tier\)/.test(rtm) && /tierPinFor\(tier\)/.test(A.fnBody(app, 'function tierModelFor(')) && /tierModelMap\(\)\[tier\]/.test(A.fnBody(app, 'function tierPinFor(')), 'resolveTierModel consults the persisted tier->model map (the S1 seam is filled)');
+A.ok(/tierModelFor\(tier\)/.test(rtm) && /tierPinFor\(tier\)/.test(A.fnBody(app, 'function tierModelFor(')) && /tierModelMap\(\)[\s\S]*m\[tier\]/.test(A.fnBody(app, 'function tierPinFor(')), 'resolveTierModel consults the persisted tier->model map (the S1 seam is filled)');
 A.ok(/return baseModel \|\|/.test(rtm), 'an unpinned tier still falls back to the base/station-default model (default unchanged)');
 // the SETTINGS MODELS section adds the CLASS TIER MODELS mapping + wires it to the SAME localStorage key.
 A.ok(/CLASS TIER MODELS/.test(sui), 'SETTINGS surfaces a CLASS TIER MODELS mapping');

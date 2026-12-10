@@ -1160,12 +1160,12 @@ const App = (() => {
       return (m && typeof m === 'object') ? m : {};
     } catch (_) { return {}; }
   }
-  // the SETTINGS › New agent defaults pin for a class tier, or null: the ONE reader summon and the bay's MODEL helper share.
-  // { model, provider } since 12-08; an older bare string has no provider and keeps the provider the recruit copies.
+  // the New agent defaults pin for a tier, or null (summon + the bay's MODEL helper). The model stays a bare string (0.16.0 reads
+  // it on a rollback); its provider (12-08) rides in .via[tier] while .via names that same model, else the recruit keeps its copy.
   function tierPinFor(tier) {
-    const raw = tier && tierModelMap()[tier], v = (raw && typeof raw === 'object') ? raw : { model: raw };
-    const model = String(v.model || '').trim();
-    return model ? { model, provider: String(v.provider || '').trim() || null } : null;
+    const m = tierModelMap(), raw = tier && m[tier], v = (raw && typeof raw === 'object') ? raw : { model: raw };
+    const model = String(v.model || '').trim(), via = (m.via && typeof m.via === 'object' && m.via[tier]) || {};
+    return model ? { model, provider: String(v.provider || (via.model === model ? via.provider : '') || '').trim() || null } : null;
   }
   function tierModelFor(tier) { const pin = tierPinFor(tier); return pin ? pin.model : null; }
   function resolveTierModel(tier, baseModel, baseProvider) {
