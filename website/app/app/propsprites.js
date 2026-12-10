@@ -10985,13 +10985,7 @@ const PropSprites = (() => {
      is floor furniture and does not (arc_microfiche is a reader DESK, comms_inbox is bolted down,
      tank/monstera are explicitly floor pieces). Every prop function anchors to its footprint bottom,
      so a stacked prop needs no art change — draw() lifts the whole origin by SURFACE_RISE. */
-  // These are authored projections, not rotations of a front sprite. Only a fully
-  // loaded remaster advertises them; a missing pack keeps the old facing contract.
-  /* ⛔ THE DESK HAS NO NORTH VIEW (Andrew 12-09: "remove this"). Its back view painted the chair on the
-     SAME side as the monitors' backs: a sitter in it faced the rear of its own screens. Like the booth,
-     deleting the view IS the removal: facings() reads this table, so R cycles S -> W -> E and a saved
-     north desk draws its front. desk2's back view is honest (a console seen from behind, its sitter
-     behind it) and stays. */
+  // Authored projections, not spun fronts, advertised only by a loaded remaster; the desk has NO north view (DeskSeats).
   for (const [id, views] of [['desk', ['e']], ['desk2', ['e', 'n']]]) for (const facing of views) {
     F[id+':'+facing]=(x,y,w,h,f)=>{
       if(remasterStyle() && IndustrialTextures.workstation(ctx,x,y,w,h,facing,{...f,now}))return nativeIs(itWorkstationClock());
@@ -11927,18 +11921,6 @@ const PropSprites = (() => {
      of floating over it — the couch's sort-in-front trick at single-seat scale. The rows repainted here
      are byte-for-byte the same rows F.stool / F.chair already drew (sorted just BEHIND the sitter); a
      divergent copy would ghost a second seat when the body wanders mid-frame. Keep them in lockstep. */
-  // [x, y, w, h] of a turned desk's art that stands in front of its sitter (null: nothing does), in the
-  // desk's own pixels; measured off the art: the desk body past the chair, from just under the sitter's hands
-  // down, so the knees and shins go under the desktop while the hands stay on it
-  function deskSeatFront(t, r) {
-    switch (t + ':' + r) {
-      case 'desk:1': return [2.75, 22.5, 13, 15];     // turned west: the desk the sitter faces east into
-      case 'desk:3': return [-4.75, 22.5, 13, 15];    // turned east: the same, mirrored
-      case 'desk2:1': return [-3, 21, 17.5, 16];      // desk2 side views: the desk over the knees
-      case 'desk2:3': return [-3.5, 21, 17.5, 16];
-      default: return null;
-    }
-  }
   function drawSeatFront(f) {
     const lift = surfaceLift(f);
     const x = f.x * TILE, y = f.y * TILE - lift;
@@ -11950,18 +11932,7 @@ const PropSprites = (() => {
       try { draw(f, false); } finally { ctx.restore(); }
       return;
     }
-    // A TURNED DESK is a sandwich too: its painted chair, the sitter, then the part of the desk in FRONT of
-    // the sitter, redrawn over it: the cabinet a side-on sitter's knees go under, or (turned north) the
-    // chair back that hides a sitter seen from behind, like the unturned desk's own chair does. Rects are
-    // in the desk's own pixels from its top-left tile corner; a mirrored desk mirrors them.
-    if ((f.t === 'desk' || f.t === 'desk2') && f.r && typeof PropRemaster !== 'undefined' && PropRemaster.enabled(f.t)) {
-      const front = deskSeatFront(f.t, (f.r | 0) & 3);
-      if (!front) return;
-      const w = (f.w || 1) * TILE, fx = f.m ? w - front[0] - front[2] : front[0];
-      ctx.save(); ctx.beginPath(); ctx.rect(x + fx, y + front[1], front[2], front[3]); ctx.clip();
-      try { draw(f, false); } finally { ctx.restore(); }
-      return;
-    }
+    if (typeof DeskSeats !== 'undefined' && DeskSeats.drawFront(ctx, f, x, y, TILE, draw)) return;   // a turned desk over its sitter
     if (f.t === 'stool' && typeof PropRemaster !== 'undefined' && PropRemaster.enabled('stool')) {
       // Redraw the same authored near rim around the sitter; the seat anchor is unchanged.
       ctx.save(); ctx.beginPath(); ctx.rect(x+2,y+3,8,3); ctx.clip();
