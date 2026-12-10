@@ -10,8 +10,15 @@
 
      the prompt this boundary sends (the local ruler, the run-start estimate as its floor), its cached share as the
      run's last main call read it, plus the longest answer a main call of this run gave — priced through the run's own
-     cost engine (catalog in/out/cache-read rates; on StarNet credit the catalog already carries the margin) — and never
-     less than what the last main call cost (a steady loop sends a prompt at least that long).
+     cost engine (catalog in/out rates; on StarNet credit the catalog already carries the margin) — and never less than
+     what the last main call cost (a steady loop sends a prompt at least that long).
+
+   THE CACHED RATE IS THE ONE THE ROUTE BILLED. The StarNet credit and OpenRouter catalogs publish an input and an output
+   price but no cache-read price, so the cost engine prices a cached token there at the full input rate (it books the
+   provider's reported cost, so bookings are right; only a projection would be cache-blind and stop a 90%-cached run
+   long before its cap). The rate is learned instead from the run's last main call that read the cache: what it cost,
+   less its fresh input and its output at catalog prices, over its cached tokens at the full rate (0..1). With no such
+   call yet, the cost engine's own rate stands.
 
    0 = no projection: nothing booked yet (THE FIRST CALL IS NEVER REFUSED ON A MEASURE, the sign-in rule's 0.15.5
    lesson), or nothing could price it. What it cannot know: how long the answer will be, or a cache the provider drops
@@ -40,15 +47,28 @@
     s.lastCallUsd = usd;
     s.cacheShare = tokensIn > 0 ? Math.min(1, Math.max(0, num(c.cachedTokens) / tokensIn)) : 0;
     if (tokensOut > s.longestOut) s.longestOut = tokensOut;
+    const cached = Math.min(tokensIn, num(c.cachedTokens));
+    if (cached > 0 && usd > 0) s.cacheSample = { tokensIn, cached, tokensOut, usd };   // what reading the cache really cost
     s.lastCallAt = num(atMs);   // 0 = no clock: the expiry rule stays off
     return s;
   }
-  function freshState() { return { calls: 0, lastCallUsd: 0, cacheShare: 0, longestOut: 0, lastCallAt: 0 }; }
+  function freshState() { return { calls: 0, lastCallUsd: 0, cacheShare: 0, longestOut: 0, lastCallAt: 0, cacheSample: null }; }
 
   // has the prompt cache most likely expired since the last main call? (both times from the caller's clock; unknown = no)
   function cacheLikelyExpired(s, nowMs) {
     const at = num(s && s.lastCallAt), now = num(nowMs);
     return at > 0 && now > 0 && now - at >= CACHE_LIKELY_EXPIRED_MS;
+  }
+  /* the cached-token rate the route billed, as a fraction of the full input rate (0..1), from the run's last call that read
+     the cache; null = nothing to learn from (no such call, or nothing priced it). price(usage) -> dollars, catalog rates. */
+  function learnedCacheRate(sample, price) {
+    if (!sample) return null;
+    const freshIn = price({ prompt_tokens: sample.tokensIn });
+    const perToken = sample.tokensIn > 0 ? freshIn / sample.tokensIn : 0;
+    if (!(perToken > 0)) return null;
+    const out = sample.tokensOut > 0 ? price({ completion_tokens: sample.tokensOut }) : 0;
+    const cachedUsd = sample.usd - (sample.tokensIn - sample.cached) * perToken - out;
+    return Math.min(1, Math.max(0, cachedUsd / (sample.cached * perToken)));
   }
   /* o = { state, promptTokens, model, estimate(usage, model) -> { usd }, nowMs?, failNote? } -> dollars (0 = no projection). */
   function projectUsd(o) {
@@ -58,12 +78,20 @@
     let est = 0;
     if (prompt > 0 && typeof o.estimate === 'function') {
       const share = cacheLikelyExpired(s, o.nowMs) ? 0 : Math.min(1, Math.max(0, Number(s.cacheShare) || 0));
-      const usage = { prompt_tokens: prompt, completion_tokens: Math.ceil(num(s.longestOut)), prompt_tokens_details: { cached_tokens: Math.floor(prompt * share) } };
-      try { const r = o.estimate(usage, o.model); est = num(r && r.usd); }
-      catch (e) { est = 0; if (typeof o.failNote === 'function') o.failNote('loop.budget.runProjection', e); }   // the floor below still stands
+      const longest = Math.ceil(num(s.longestOut));
+      try {
+        const price = usage => { const r = o.estimate(usage, o.model); return num(r && r.usd); };
+        const rate = share > 0 ? learnedCacheRate(s.cacheSample, price) : null;
+        if (rate != null) {
+          const fresh = price({ prompt_tokens: prompt });   // the whole prompt at the full input rate (keeps any long-prompt tier)
+          est = fresh * (1 - share) + fresh * share * rate + (longest > 0 ? price({ completion_tokens: longest }) : 0);
+        } else {
+          est = price({ prompt_tokens: prompt, completion_tokens: longest, prompt_tokens_details: { cached_tokens: Math.floor(prompt * share) } });
+        }
+      } catch (e) { est = 0; if (typeof o.failNote === 'function') o.failNote('loop.budget.runProjection', e); }   // the floor below still stands
     }
     return Math.max(est, num(s.lastCallUsd));
   }
 
-  return { freshState, noteCall, projectUsd, cacheLikelyExpired, CACHE_LIKELY_EXPIRED_MS };
+  return { freshState, noteCall, projectUsd, cacheLikelyExpired, learnedCacheRate, CACHE_LIKELY_EXPIRED_MS };
 });

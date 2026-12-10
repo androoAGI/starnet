@@ -47,23 +47,37 @@ async function runLoop(p, limits) {
     const s = P.freshState();
     assert.equal(P.projectUsd({ state: s, promptTokens: 80000, model: 'm', estimate: est }), 0, 'nothing booked: no projection (the first call is never refused)');
     P.noteCall(s, { usd: 0.10, tokensIn: 40000, tokensOut: 300, cachedTokens: 30000 });
-    P.noteCall(s, { usd: 0.05, tokensIn: 42000, tokensOut: 800, cachedTokens: 31500 });
+    // billed exactly at catalog rates: 10,500 x 7.5 + 31,500 x 0.75 + 800 x 45 = $0.138375
+    P.noteCall(s, { usd: 0.138375, tokensIn: 42000, tokensOut: 800, cachedTokens: 31500 });
     assert.equal(s.calls, 2); assert.equal(s.longestOut, 800, 'the longest answer of the run is kept');
     assert.equal(s.cacheShare, 0.75, 'the cached share is the LAST call\'s');
     // 60,000 prompt at 75% cached: 15,000 x 7.5 + 45,000 x 0.75 = 112,500 + 33,750 = $0.14625; + 800 x 45/M = $0.036
     const v = P.projectUsd({ state: s, promptTokens: 60000, model: 'm', estimate: est });
     assert.ok(Math.abs(v - 0.18225) < 1e-9, 'prompt at the cached share + the longest answer, priced by the catalog: ' + v);
-    assert.equal(P.projectUsd({ state: s, promptTokens: 1000, model: 'm', estimate: est }), 0.05, 'never below what the last call cost');
-    assert.equal(P.projectUsd({ state: s, promptTokens: 1000, model: 'm', estimate: () => { throw new Error('x'); }, failNote: () => {} }), 0.05, 'an estimator that throws leaves the floor');
+    assert.equal(P.projectUsd({ state: s, promptTokens: 1000, model: 'm', estimate: est }), 0.138375, 'never below what the last call cost');
+    assert.equal(P.projectUsd({ state: s, promptTokens: 1000, model: 'm', estimate: () => { throw new Error('x'); }, failNote: () => {} }), 0.138375, 'an estimator that throws leaves the floor');
     P.noteCall(s, { usd: 0, tokensIn: 0, tokensOut: 0 });
     assert.equal(s.calls, 2, 'an attempt that billed nothing teaches nothing');
+  }
+
+  // ── a catalog with NO cache price (StarNet credit, OpenRouter): the rate the route billed is learned, never cache-blind ──
+  {
+    const blind = makeCostEngine({ priceOf: () => ({ in: 7.5, out: 45 }) }).estimate;   // no cache block: cached = full input rate
+    const s = P.freshState();
+    P.noteCall(s, { usd: 0.138375, tokensIn: 42000, tokensOut: 800, cachedTokens: 31500 });   // the route billed its reads at 0.10x
+    assert.ok(Math.abs(P.learnedCacheRate(s.cacheSample, u => blind(u, 'm').usd) - 0.1) < 1e-9, 'the billed read rate is learned: 0.10x');
+    const v = P.projectUsd({ state: s, promptTokens: 60000, model: 'm', estimate: blind });
+    assert.ok(Math.abs(v - 0.18225) < 1e-9, 'priced at the learned 0.10x, not the cache-blind $0.486: ' + v);
+    const miss = P.freshState();
+    P.noteCall(miss, { usd: 0.351, tokensIn: 42000, tokensOut: 800, cachedTokens: 0 });   // no cache read yet: nothing to learn
+    assert.equal(miss.cacheSample, null, 'a call that read no cache teaches no rate');
   }
 
   // ── a cache that most likely expired (5+ minutes since the last main call) is priced as fresh input ──
   {
     const est = makeCostEngine({ priceOf: () => PRICE }).estimate;
     const s = P.freshState();
-    P.noteCall(s, { usd: 0.05, tokensIn: 40000, tokensOut: 200, cachedTokens: 36000 }, 1000000);
+    P.noteCall(s, { usd: 0.066, tokensIn: 40000, tokensOut: 200, cachedTokens: 36000 }, 1000000);   // billed at catalog rates
     const warm = P.projectUsd({ state: s, promptTokens: 40000, model: 'm', estimate: est, nowMs: 1000000 + 4 * 60000 });
     const cold = P.projectUsd({ state: s, promptTokens: 40000, model: 'm', estimate: est, nowMs: 1000000 + 5 * 60000 });
     assert.ok(Math.abs(warm - (4000 * 7.5 + 36000 * 0.75 + 200 * 45) / 1e6) < 1e-9, '4 minutes on: the measured 90% cached share stands: ' + warm);
