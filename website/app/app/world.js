@@ -3823,18 +3823,73 @@ const World = (() => {
   function deskSeat(prop) {
     if (typeof PropAnchor === 'undefined' || !geo || !prop) return null;
     const r = (prop.r | 0) & 3;
-    const remaster = typeof IndustrialTextures !== 'undefined' && IndustrialTextures.isRemaster && IndustrialTextures.isRemaster();
-    const turned = remaster && (prop.t === 'desk' || prop.t === 'desk2') && typeof PropSprites !== 'undefined'
-      && PropSprites.facings && PropSprites.facings(prop.t).includes(r);
+    const turned = deskTurns(prop);
     const effective = !turned && r ? Object.assign({}, prop, { r: 0 }) : prop;
+    const painted = turned && r ? paintedSeat(prop, r) : null;
+    if (painted) {
+      // walk to the side tile beside the painted chair (its own row/column first), then sit ON that chair
+      const want = painted.side === 'west' || painted.side === 'east' ? { ty: Math.floor(painted.cy + 0.5) } : { tx: Math.floor(painted.cx + 0.5) };
+      const tiles = PropAnchor.sideTiles(prop, painted.side).sort((p, q) =>
+        (want.ty != null ? Math.abs(p.ty - want.ty) - Math.abs(q.ty - want.ty) : Math.abs(p.tx - want.tx) - Math.abs(q.tx - want.tx)));
+      const t = tiles.find(t => geo.walkable(t.tx, t.ty, blocked));
+      if (t) return { tx: t.tx, ty: t.ty, face: painted.face, cx: painted.cx, cy: painted.cy };
+    }
     const a = PropAnchor.deriveAnchor(effective, geo, { approach: turned ? 'front' : 'south', sit: true, extra: blocked });
     if (!a) return null;
+    // the chair's own side is walled off: walk up from any open side, but still sit in the painted chair
+    if (painted) return { tx: a.tx, ty: a.ty, face: painted.face, cx: painted.cx, cy: painted.cy };
     const s = { tx: a.tx, ty: a.ty, face: a.face, cx: seatCx(prop, a.tx) };
     if (turned && (a.face === 'east' || a.face === 'west')) {
       s.cx = a.tx;
       s.cy = seatCy(prop, a.ty);
     }
     return s;
+  }
+  /* THE CHAIR A TURNED DESK ALREADY HOLDS. The remastered desk/desk2 side and back views paint their
+     chair INTO the desk art (embeddedSeat), inside the desk's own footprint, so a sitter placed on the
+     tile beside the desk floated a tile off it in mid-air (Andrew, 12-09). Each entry is the painted
+     chair's floor point in the desk's own pixels (x across, y down from its top-left tile corner), the
+     way the sitter faces, and the side it walks up from. fy sits one pixel past the desk's own sort line
+     ((y + h) * T) so the body draws AFTER the desk, in the chair, not under its art.
+     desk2's turned art paints NO chair, and its side views put the keyboard and screen on the side
+     OPPOSITE the turn's name (turned west, it works from the east). So those sitters sit where the art
+     works, on a chair the world draws for them (chair: true), with the knees tucked under the desk edge
+     (fy above the sort line, so the desk draws over them). Turned north, the sitter is behind the
+     console and only the head shows over its back panel. */
+  function paintedSeatEntry(t, r) {
+    switch (t + ':' + r) {
+      case 'desk:1': return { fx: 1, fy: 37, face: 'east', side: 'west' };
+      case 'desk:3': return { fx: 11, fy: 37, face: 'west', side: 'east' };
+      case 'desk:2': return { fx: 18, fy: 13, face: 'north', side: 'south' };
+      case 'desk2:1': return { fx: 17, fy: 26, face: 'west', side: 'east', chair: true };
+      case 'desk2:3': return { fx: -5, fy: 26, face: 'east', side: 'west', chair: true };
+      case 'desk2:2': return { fx: 18, fy: 8, face: 'south', side: 'north' };
+      default: return null;
+    }
+  }
+  // is this desk drawn in its own turned art? (remastered desk/desk2 that has art for its rotation)
+  function deskTurns(prop) {
+    const r = (prop.r | 0) & 3;
+    const remaster = typeof IndustrialTextures !== 'undefined' && IndustrialTextures.isRemaster && IndustrialTextures.isRemaster();
+    return !!(remaster && (prop.t === 'desk' || prop.t === 'desk2') && typeof PropSprites !== 'undefined'
+      && PropSprites.facings && PropSprites.facings(prop.t).includes(r));
+  }
+  // does the world draw this assigned desk's chair? Unturned desks always; turned art only when it paints none
+  function seatChairDrawn(p) {
+    const r = (p.r | 0) & 3, e = r && deskTurns(p) ? paintedSeatEntry(p.t, r) : null;
+    if (e) return !!e.chair;
+    const embedded = typeof PropRemaster !== 'undefined' && PropRemaster.viewGeometry(p.t, ['s', 'w', 'n', 'e'][r])?.spec.embeddedSeat;
+    return !embedded;
+  }
+  function paintedSeat(prop, r) {
+    const e = paintedSeatEntry(prop.t, r);
+    if (!e) return null;
+    const w = (prop.w || 1) * T, flip = !!prop.m && (e.side === 'west' || e.side === 'east');
+    const fx = flip ? w - e.fx : e.fx;
+    const swap = { east: 'west', west: 'east' };
+    // seatFoot() reads (cx + 0.5) * T and cy * T + T - 1, so store the painted floor point in those terms
+    return { cx: prop.x + fx / T - 0.5, cy: prop.y + (e.fy - T + 1) / T,
+      face: flip ? swap[e.face] : e.face, side: flip ? swap[e.side] : e.side };
   }
   // Fractional centres are render/foot anchors only; pathfinding keeps the actual
   // walkable tile. Never centre more than half a tile away from that safe anchor.
@@ -7621,8 +7676,7 @@ const World = (() => {
         // y-sorted at the same fractional anchor as its agent so the body sits in it. Scoped
         // to assigned PCs so a decorative/unmanned console keeps its existing look and the chair only ever
         // appears where an agent will actually sit (chair + sitter stay in lockstep — see stepCrewToSeat).
-        const embeddedSeat=typeof PropRemaster!=='undefined'&&PropRemaster.viewGeometry(p.t,['s','w','n','e'][(p.r|0)&3])?.spec.embeddedSeat;
-        if (p.agentId && isWorkstationProp(p.t) && !embeddedSeat) { const s = deskSeat(p); if (s) items.push({ y: seatFoot(s).y + 1, draw: () => drawSeatChair(s.tx, s.ty, s.cx, s.cy, s.face) }); }
+        if (p.agentId && isWorkstationProp(p.t) && seatChairDrawn(p)) { const s = deskSeat(p); if (s) items.push({ y: seatFoot(s).y + 1, draw: () => drawSeatChair(s.tx, s.ty, s.cx, s.cy, s.face) }); }
       }
     }
     // one chair art everywhere: seats route through the canonical prop renderer (old F_chair = fallback)
