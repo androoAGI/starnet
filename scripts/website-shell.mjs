@@ -23,6 +23,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'website');
 const CHECK = process.argv.includes('--check');
 const V = '20260913-brand-nav';
+// The stylesheets that carry the dashboard look (styles.css as the front page loads it, docs.css, guides.css):
+// bump this when one of them changes so a cached copy is never paired with new rules.
+const LOOK_V = '20261210-dash';
 const ORIGIN = 'https://starnetos.com';
 const GITHUB = 'https://github.com/androoAGI/starnet';
 const RELEASES = 'https://github.com/androoAGI/starnet-releases/releases/latest';
@@ -246,7 +249,7 @@ for (const page of pages) {
     html = html.replace(/\n<script src="[^"]*(?:search-index|search|docs)\.js[^"]*"><\/script>/g, '');
     html = html.replace('</body>', `<script src="${up}search-index.js?v=${V}"></script>\n<script src="${up}search.js?v=${V}"></script>\n<script src="${up}docs.js?v=${V}"></script>\n</body>`);
     // stylesheet cache-bust
-    html = html.replace(/(href="(?:\.\.\/)?(?:docs\.css|guides\.css))\?v=[^"]*"/g, `$1?v=${V}"`);
+    html = html.replace(/(href="(?:\.\.\/)?(?:docs\.css|guides\.css))\?v=[^"]*"/g, `$1?v=${LOOK_V}"`);
     // search index entry
     const main = html.slice(html.indexOf('<main class="docs-main"'), html.indexOf('</main>'));
     const desc = (html.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
@@ -254,7 +257,7 @@ for (const page of pages) {
     const sections = [...main.matchAll(/<h[23][^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/h[23]>([\s\S]*?)(?=<h[23]\b|<nav class="doc-pager"|$)/g)].map(m => ({ id: m[1], t: textOf(m[2]).replace(/^\d+[.\s]*/, ''), b: textOf(m[3]).slice(0, 2400) }));
     index.push({ u: page.replace(/^docs\//, ''), t: entry.title, g: entry.group, k: entry.kind, d: textOf(desc), h: heads, s: sections });
   } else {
-    const styleVersion = page === 'index.html' ? '20261206-phone' : V;
+    const styleVersion = page === 'index.html' ? LOOK_V : V;
     html = html.replace(/(href="(?:\.\.\/)?(?:styles\.css|docs\/docs\.css|\/styles\.css))(?:\?v=[^"]*)?"/, `$1?v=${styleVersion}"`);
     if (LOADS_SITE_JS.includes(page)) {
       html = html.replace(/(<span (?:id="ver-badge"|class="ver")>)v[\d.]+(<\/span>)/g, `$1v${FALLBACK_RELEASE}$2`);

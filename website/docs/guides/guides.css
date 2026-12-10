@@ -2,7 +2,7 @@
    Rule for this area: the SCHEMATIC carries the explanation, the words are the caption.
    Belts actually march and crates actually ride, so the page demonstrates the mechanic
    instead of describing it. Everything degrades to a still frame under reduced-motion. */
-@import url('../docs.css?v=20260913-brand-nav');
+@import url('../docs.css?v=20261210-dash');
 
 /* Guides and reference pages share the docs grid; diagrams adapt inside the article. */
 .buildsteps > li{ grid-template-columns:minmax(0,1fr) minmax(300px,44%); }
@@ -348,3 +348,42 @@ a.quest:hover .q-title{ text-shadow:0 0 12px rgba(255,157,47,.45); }
 .docs-overview .docs-shell{max-width:1380px}
 .fm-hero .d-label text{font-size:13px;letter-spacing:.5px}
 @media(max-width:1000px){.buildsteps>li{grid-template-columns:minmax(0,1fr)}}
+
+/* ============ dashboard look (2026-12-10) ============
+   The field-manual pieces take the same materials as the rest of the docs (see docs.css): every boxed piece is a
+   card on the screen, the dark art panels inside them stay dark, numbers and keycaps are amber keys, and a fault
+   keeps its red. Schematics are untouched. */
+.fm-hero, .quest, .part, .buildsteps > li, .cmp, .recipe, .tip, .trap, .gl, .why, .st, .gc{ border:0; border-radius:10px; background:var(--card); box-shadow:var(--card-sh);
+  -webkit-backdrop-filter:none; backdrop-filter:none; }
+.quest, .recipe, .gc, .buildsteps > li{ overflow:hidden; }
+.fm-hero .fh-kicker{ color:var(--ph); letter-spacing:3px; }
+.fm-hero .fh-sub{ color:var(--ink-d); }
+a.quest:hover{ border:0; box-shadow:var(--card-on-sh); transform:none; }
+.quest .q-thumb, .buildsteps .b-shot, .recipe .r-art, .gc .gc-art{ border-color:var(--hair); background:rgba(0,0,0,.46); }
+.recipe .r-head{ border-bottom-color:var(--hair); }
+.quest .q-title, .buildsteps .b-title, .recipe .r-name, .part .p-name, .why .w-title, .gc .gc-n, .gl .gl-w{ color:var(--title); }
+.tag{ border:0; border-radius:6px; padding:1px 9px; font-size:15px; color:var(--ph-b); background:rgba(0,0,0,.4); box-shadow:inset 0 0 0 1px var(--line); }
+.tag.hot{ color:var(--hi); box-shadow:inset 0 0 0 1px var(--ph); }
+.q-stamp{ border:0; border-radius:6px; background:var(--well); box-shadow:var(--well-sh); }
+/* numbers and keycaps are amber keys */
+.buildsteps > li::before{ border-radius:10px 0 9px 0; color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:inset 0 0 0 1px rgba(0,0,0,.5), inset 0 2px 4px rgba(0,0,0,.35); }
+.st .st-n{ border-radius:7px; color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.key{ border:0; border-radius:5px; padding:0 8px; color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+/* accents keep their meaning: amber = do this, pale = the weak way, red = a fault */
+.cmp{ background:linear-gradient(#0d0b08,#080605); box-shadow:inset 0 0 0 1px var(--line), 0 2px 5px rgba(0,0,0,.55); }
+.cmp.good{ box-shadow:inset 0 0 0 1px var(--line), inset 3px 0 0 var(--ph), 0 2px 5px rgba(0,0,0,.55); }
+.cmp.bad{ box-shadow:inset 0 0 0 1px var(--line), inset 3px 0 0 rgba(236,224,207,.28), 0 2px 5px rgba(0,0,0,.55); }
+.tip{ box-shadow:var(--card-sh), inset 3px 0 0 var(--ph); }
+.trap{ background:linear-gradient(rgba(210,69,47,.13),rgba(210,69,47,.07)); box-shadow:inset 0 0 0 1px rgba(210,69,47,.5), inset 3px 0 0 #d2452f, 0 2px 5px rgba(0,0,0,.55); }
+.fault{ border:0; border-radius:10px; background:linear-gradient(rgba(210,69,47,.11),rgba(210,69,47,.05)); box-shadow:inset 0 0 0 1px rgba(210,69,47,.45), inset 3px 0 0 #d2452f, 0 2px 5px rgba(0,0,0,.55); }
+.fault.blocking{ background:linear-gradient(rgba(210,69,47,.24),rgba(210,69,47,.13)); }
+.fault.blocking .f-code::after{ border-radius:4px; font-size:14px; }
+.why{ box-shadow:var(--card-sh), inset 0 3px 0 var(--ph-d); }
+.docs-main p.lede{ border-left-color:var(--ph); color:var(--ink); }
+/* questions are wells; the open one is ringed */
+.qa{ border:0; border-radius:10px; background:var(--well); box-shadow:var(--well-sh); }
+.qa[open]{ box-shadow:var(--well-sh), 0 0 0 1px var(--ph); }
+.qa > summary{ color:var(--hi); }
+.qa > summary::before{ color:var(--ph); }
+.qa > summary:hover{ background:none; color:#fff; }
+.qa .qa-body{ border-top-color:var(--hair); }
