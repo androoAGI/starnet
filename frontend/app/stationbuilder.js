@@ -1623,6 +1623,8 @@
           if (want !== side) tt = twin;
           r = 0; mirror = false; twinNote = ', facing ' + (want === 1 ? 'west' : 'east');
         }
+        // a couch faces ONE way (north, drawn from behind): aimed at what is not north of it, it would sit with its back to it (Andrew 12-10)
+        if (o.toward != null && DRAWN_FACING[tt] != null) { const d = DRAWN_FACING[tt]; if (r !== d) return refuse('a ' + nm(tt) + ' faces only ' + ['south', 'west', 'north', 'east'][d] + ' (it is drawn from behind): set it ' + ['north', 'east', 'south', 'west'][d] + ' of what it faces, so that faces it'); r = 0; }
         // toward is an aim, not an order: a piece that cannot turn that way (a stool) stands as drawn, and the card says so
         if (o.toward != null && r && ((S.canRotate && !S.canRotate(tt)) || (S.facings && S.facings(tt).indexOf(r) < 0))) { r = 0; twinNote = ' (it does not turn that way, so it stands as drawn)'; }
         if (r && S.canRotate && !S.canRotate(tt)) return refuse('a ' + nm(tt) + ' does not turn');
@@ -4122,7 +4124,9 @@
   }
   function twinOf(S, t) { const tw = /_r$/.test(t) ? t.slice(0, -2) : t + '_r'; return S && S.spec && S.spec(tw) ? tw : null; }
   // which way a placed piece faces (r 0 south, 1 west, 2 north, 3 east): its r, or for a twin its side (flipped by m)
-  function facingOf(S, p) { const side = sideFacing(S, p.t); return side != null ? (p.m ? 4 - side : side) : (p.r | 0) & 3; }
+  // a piece that cannot turn and is NOT drawn facing south: the couch is painted from behind (couch-angle.prompt.txt), so it faces north
+  const DRAWN_FACING = { couch: 2 };
+  function facingOf(S, p) { const side = sideFacing(S, p.t); return side != null ? (p.m ? 4 - side : side) : DRAWN_FACING[p.t] != null && !((p.r | 0) & 3) ? DRAWN_FACING[p.t] : (p.r | 0) & 3; }
   // q stands right beside p along a side (not only a corner touching): the table a chair is pulled up to
   function besideSide(p, q) {
     const pw = p.w || 1, ph = p.h || 1, qw = q.w || 1, qh = q.h || 1;
@@ -4148,6 +4152,11 @@
       out.push('the ' + nm(b.piece.t) + ' at ' + at(b.piece.x, b.piece.y) + ' stands on the seat of the ' + nm(b.desk.t) + ' at ' + at(b.desk.x, b.desk.y) + ': a desk draws its own chair when an agent works it, so ' + (isSeat(b.piece.t) ? 'that makes two chairs. Take it up.' : 'its agent would have nowhere to sit. Move it.'));
     const here = st.props().filter(p => st.roomAt(p.x, p.y) === roomId), S = env && env.PropSprites;
     for (const c of here) {
+      if (DRAWN_FACING[c.t] != null) {   // a couch cannot turn: one with its back to the table beside it has to move
+        const d = facingOf(S, c), near = here.filter(q => q !== c && isTableFor(st, env)(q) && besideSide(c, q) && facingToward(c, q) === ((d + 2) & 3));   // BEHIND it, not a side table at its arm
+        if (near.length) out.push('the ' + nm(c.t) + ' at ' + at(c.x, c.y) + ' faces ' + ['south', 'west', 'north', 'east'][d] + ' (it is drawn from behind), with its back to the ' + nm(near[0].t) + ' beside it: move it to the ' + ['north', 'east', 'south', 'west'][d] + ' side of the ' + nm(near[0].t) + '.');
+        continue;
+      }
       if (!isSeat(c.t) || !(S && S.canRotate && S.canRotate(c.t))) continue;
       const near = here.filter(q => q !== c && isTableFor(st, env)(q) && besideSide(c, q));
       if (!near.length) continue;
@@ -4158,8 +4167,8 @@
     const DIRS = ['south', 'west', 'north', 'east'];
     for (const c of here) {
       const sp = S && S.spec ? S.spec(c.t) : null, kind = sp && sp.use && sp.use.kind;
-      // only where the facing is certain: a chair that turns, or a LEFT/RIGHT twin (the couch is drawn from behind)
-      if (!(kind === 'seat' && S.canRotate && S.canRotate(c.t)) && sideFacing(S, c.t) == null) continue;
+      // only where the facing is certain: a chair that turns, a LEFT/RIGHT twin, or a piece drawn one way (the couch faces north)
+      if (!(kind === 'seat' && S.canRotate && S.canRotate(c.t)) && sideFacing(S, c.t) == null && DRAWN_FACING[c.t] == null) continue;
       const f = facingOf(S, c), w = c.w || 1, h = c.h || 1, front = [];
       if (f === 0) for (let x = c.x; x < c.x + w; x++) front.push([x, c.y + h]); else if (f === 2) for (let x = c.x; x < c.x + w; x++) front.push([x, c.y - 1]);
       else if (f === 1) for (let y = c.y; y < c.y + h; y++) front.push([c.x - 1, y]); else for (let y = c.y; y < c.y + h; y++) front.push([c.x + w, y]);
@@ -4554,7 +4563,7 @@
   function catalogOf(env) {
     const WM = env.WorldModel, S = env.PropSprites, RS = env.RoomStyles;
     const pieces = ((S && S.CATALOG) || []).map(c => { const sp = S.spec(c.id) || {}, rule = (S.ruleFor && S.ruleFor(c.id)) || {}; const o = { t: c.id, name: String(c.label || c.id).toLowerCase(), w: c.w, h: c.h, cat: c.cat };
-      if (rule.mount) o.mount = rule.mount; if (sp.flat) o.flat = true; if (sp.stack) o.onTables = true; if (sp.surface) o.table = true; if (S.canRotate && S.canRotate(c.id)) o.turns = true; if (S.canMirror && S.canMirror(c.id)) o.flips = true; { const sf = sideFacing(S, c.id); if (sf != null) o.faces = sf === 1 ? 'west' : 'east'; } if (c.user) o.yours = true; if (MACHINE_T.test(c.id)) o.machine = true; return o; });
+      if (rule.mount) o.mount = rule.mount; if (sp.flat) o.flat = true; if (sp.stack) o.onTables = true; if (sp.surface) o.table = true; if (S.canRotate && S.canRotate(c.id)) o.turns = true; if (S.canMirror && S.canMirror(c.id)) o.flips = true; { const sf = sideFacing(S, c.id); if (sf != null) o.faces = sf === 1 ? 'west' : 'east'; else if (DRAWN_FACING[c.id] != null) o.faces = ['south', 'west', 'north', 'east'][DRAWN_FACING[c.id]]; } if (c.user) o.yours = true; if (MACHINE_T.test(c.id)) o.machine = true; return o; });
     const K = WM.ROOM_KINDS || {};
     return { pieces, roomTypes: Object.keys(K).filter(k => k !== 'corridor'), floorStyles: Object.keys(WM.FLOOR_STYLES || {}), floorMats: Object.keys(WM.FLOOR_MATERIALS || {}), wallMats: Object.keys(WM.WALL_MATERIALS || {}), hullMats: Object.keys(WM.HULL_MATERIALS || {}),
       roomStyles: RS && RS.ROOM_ORDER ? RS.ROOM_ORDER.slice() : [], bayRoles: Object.keys(WM.BAY_ROLES || {}), lines: catalog(WM).map(l => l.id), lineEdits: env.LineEdit && env.LineEdit.OPS ? Object.keys(env.LineEdit.OPS) : [],
@@ -4566,7 +4575,7 @@
     if (!t.ok) { const h = st.rooms().find(r => r.kind === 'corridor' && norm(r.name) === norm(ref)); if (!h) return t; t = { ok: true, room: h }; }
     const r = t.room, B = bboxOf(r), S = env.PropSprites, g = st.projectGeometry(), belts = st.serialize().belts || {};
     const here = st.props().filter(p => st.roomAt(p.x, p.y) === r.id);
-    const pieces = here.map(p => { const o = { id: p.id, t: p.t, name: pieceName(env, p.t), x: p.x, y: p.y, w: p.w || 1, h: p.h || 1 }; if (p.r) o.r = p.r; if (p.m) o.m = 1; if (sideFacing(S, p.t) != null) o.faces = facingOf(S, p) === 1 ? 'west' : 'east'; if (p.agentId) o.agent = nameOf(env, p.agentId); if (p.role) o.role = p.role; if (p.label) o.label = p.label; if (p.brief) o.brief = String(p.brief).slice(0, 120); if (p.hands) o.hands = p.hands; if (p.sendTo) o.sendTo = p.sendTo; if (p.limits) o.budget = { perDay: p.limits.maxUsdPerDay, perJob: p.limits.maxUsdPerMessage, stages: p.limits.maxHops }; if (p.projectRoot) o.folder = String(p.projectRoot).replace(/\\/g, '/').split('/').pop(); for (const k of ['routes', 'def', 'maxIter', 'when', 'done', 'esc', 'onSpent', 'timeoutMin', 'connectorId', 'pluginId']) if (p[k] != null) o[k] = p[k]; if (p.block === false) o.walkOver = true; return o; });
+    const pieces = here.map(p => { const o = { id: p.id, t: p.t, name: pieceName(env, p.t), x: p.x, y: p.y, w: p.w || 1, h: p.h || 1 }; if (p.r) o.r = p.r; if (p.m) o.m = 1; if (sideFacing(S, p.t) != null) o.faces = facingOf(S, p) === 1 ? 'west' : 'east'; else if (DRAWN_FACING[p.t] != null) o.faces = ['south', 'west', 'north', 'east'][facingOf(S, p)]; if (p.agentId) o.agent = nameOf(env, p.agentId); if (p.role) o.role = p.role; if (p.label) o.label = p.label; if (p.brief) o.brief = String(p.brief).slice(0, 120); if (p.hands) o.hands = p.hands; if (p.sendTo) o.sendTo = p.sendTo; if (p.limits) o.budget = { perDay: p.limits.maxUsdPerDay, perJob: p.limits.maxUsdPerMessage, stages: p.limits.maxHops }; if (p.projectRoot) o.folder = String(p.projectRoot).replace(/\\/g, '/').split('/').pop(); for (const k of ['routes', 'def', 'maxIter', 'when', 'done', 'esc', 'onSpent', 'timeoutMin', 'connectorId', 'pluginId']) if (p[k] != null) o[k] = p[k]; if (p.block === false) o.walkOver = true; return o; });
     const beltList = Object.keys(belts).map(k => { const [x, y] = k.split(',').map(Number); return [x, y, belts[k]]; }).filter(([x, y]) => st.roomAt(x, y) === r.id);
     const doors = doorTiles(st, g, r.id).map(d => [d.x, d.y]);
     const mark = {}; for (const p of here) for (let y = p.y; y < p.y + (p.h || 1); y++) for (let x = p.x; x < p.x + (p.w || 1); x++) mark[x + ',' + y] = MACHINE_T.test(p.t) ? 'M' : p.agentId ? 'A' : p.block === false ? '_' : '#';
