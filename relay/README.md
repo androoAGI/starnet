@@ -271,20 +271,18 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
 | 12-06 | The phone sees and sends pictures |
 | 12-08 | **The app updates itself** on the open that finds a new version (`5fa5f0fd9`); relay deployed as Fly v15 and v16 |
 | 12-09 | Andrew's iPhone shows App version `ZftYs3U4kmLc`, the live build, with no relink. **Reskin to the 0.16 chrome look** (`021187169`), approved by Andrew |
+| 12-09 | Reskin deployed on Andrew's go: Fly **v17**, built from `7b9761661` (app files identical to `021187169`); App version `ud6iH-TR5Zfi` |
 
 ## 12. Where it stands (2026-12-09)
 
-- **Live relay:** Fly v16, built from `5fa5f0fd9` (the self-update fix, the October look).
-- **Lane `agent/remote-reskin-1209` @ `021187169`** (tree `gen-trees\remote-reskin-1209`) holds the self-update fix
-  (merged in from `agent/phone-self-update-1208`) and the reskin. Proven so far:
-  - 11 Remote app tests pass
-  - the bezel loads when the real `server.js` serves the app
-  - shots at 393x852 and 375x667 with mock data
-- **Not done yet**, each step on Andrew's go:
-  1. Deploy the relay from `021187169`, then check that his iPhone switches to the new look with no relink
-     (App version changes).
-  2. Merge the lane into trunk (merge ritual, full fast gate), then `lane.mjs done` for `remote-reskin-1209` and
-     `phone-self-update-1208`. Nothing here is on trunk yet.
-- **Never checked:** the reskin on a real iPhone, the reskin against a real station (only mock data so far), and
-  Android.
+- **Live relay:** Fly v17, built from `7b9761661` on lane `agent/remote-reskin-1209` (tree `gen-treesemote-reskin-1209`):
+  the self-update fix (merged in from `agent/phone-self-update-1208`) and the 0.16 reskin. App version
+  `ud6iH-TR5Zfi`. The previous release, v16, was built from `5fa5f0fd9`, which is the rollback.
+- Proven: 11 Remote app tests pass; the live relay serves the exact `app.css` of the lane; the stations reconnected
+  after the deploy.
+- **Not done yet**, each on Andrew's go: merge the lane into trunk (merge ritual, full fast gate), then
+  `lane.mjs done` for `remote-reskin-1209` and `phone-self-update-1208`. **Nothing here is on trunk yet**, so the
+  live relay is ahead of trunk: never deploy the relay from trunk until the lane is merged.
+- **Never checked:** the reskin on a real iPhone (it should arrive on the next open, App version `ud6iH-TR5Zfi`),
+  the reskin against a real station (only mock data so far), and Android.
 - **Open idea:** the phone follows the desk's theme colour (§8).
