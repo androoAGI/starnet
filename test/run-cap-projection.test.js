@@ -59,6 +59,18 @@ async function runLoop(p, limits) {
     assert.equal(s.calls, 2, 'an attempt that billed nothing teaches nothing');
   }
 
+  // ── a cache that most likely expired (5+ minutes since the last main call) is priced as fresh input ──
+  {
+    const est = makeCostEngine({ priceOf: () => PRICE }).estimate;
+    const s = P.freshState();
+    P.noteCall(s, { usd: 0.05, tokensIn: 40000, tokensOut: 200, cachedTokens: 36000 }, 1000000);
+    const warm = P.projectUsd({ state: s, promptTokens: 40000, model: 'm', estimate: est, nowMs: 1000000 + 4 * 60000 });
+    const cold = P.projectUsd({ state: s, promptTokens: 40000, model: 'm', estimate: est, nowMs: 1000000 + 5 * 60000 });
+    assert.ok(Math.abs(warm - (4000 * 7.5 + 36000 * 0.75 + 200 * 45) / 1e6) < 1e-9, '4 minutes on: the measured 90% cached share stands: ' + warm);
+    assert.ok(Math.abs(cold - (40000 * 7.5 + 200 * 45) / 1e6) < 1e-9, '5 minutes on: the cache most likely expired, the whole prompt is fresh: ' + cold);
+    assert.equal(P.projectUsd({ state: s, promptTokens: 40000, model: 'm', estimate: est }), warm, 'no clock: the rule stays off');
+  }
+
   // ── a run that would pass its cap stops BEFORE the call, never after ──
   {
     // steady $0.45 calls under a $2.00 cap: the old between-calls check let the 5th go out and ended at $2.25
@@ -99,6 +111,27 @@ async function runLoop(p, limits) {
     });
     assert.equal(p.n, 5, 'in a family the loop does not project: its own between-calls stop ends it after the fifth call');
     assert.equal(res.reason, 'budget');
+  }
+
+  // ── in the loop: a tool that ran past the cache's life (a timeout) makes the next call price as fresh input ──
+  {
+    // 50,000-token prompts, 90% cached ($0.077 a call billed); a fresh call would bill $0.393. Cap $0.40.
+    const call = { usd: 0.077, in: 50000, out: 300, cached: 45000 };
+    let t = 0;
+    const run = async (toolMs) => {
+      const p = meteredProvider([call]); const evs = []; t = 0;
+      const res = await runAgentLoop({
+        messages: [{ role: 'user', content: 'x' }], approxTokens: 50000, provider: p, emit: (n, pl) => evs.push({ n, pl }), cost: costEngine(),
+        dispatch: async () => { t += toolMs; return { ok: true, content: 'ok' }; }, tools: noopTool, model: 'gpt-5.5', agentId: 'a', runId: 'r',
+        limits: { maxCostUsd: 0.40, grace: false, maxIters: 3 }, clock: { now: () => 1e6 + t }, sleep: async () => {}, random: () => 0.5
+      });
+      return { res, calls: p.n, end: (evs.find(e => e.n === 'agent.run.end') || {}).pl || {} };
+    };
+    const quick = await run(1000);
+    assert.equal(quick.calls, 3, 'tools that answer in a second: the cache holds, three cheap calls go out');
+    const slow = await run(6 * 60000);
+    assert.equal(slow.calls, 1, 'a tool that took 6 minutes: the next call is priced fresh ($0.077 + ~$0.39 > $0.40) and never sent');
+    assert.equal(slow.end.budgetProjected, true);
   }
 
   // ── an uncapped run is untouched ──

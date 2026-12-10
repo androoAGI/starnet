@@ -8594,7 +8594,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="budget-msg" class="msg"></div>' +
       '<h4 class="ms-h">THE FINE PRINT</h4>' +
       '<div class="mc-hint">Limits apply to recorded agent spending. Changes take effect when you save; unsaved limits follow their environment defaults.</div>' +
-      '<div class="mc-hint"><b>PER RUN</b> is a hard ceiling for a single agent run. The run stops the moment it would exceed this. On a subscription chat this one does not apply, so a paid image there is held only by the other three limits.</div>' +
+      '<div class="mc-hint"><b>PER RUN</b> is the most a single agent run may spend. The run stops before a call that is projected to pass it; that one call can still take it over when it costs more than projected (a dropped prompt cache, an unusually long answer). On a subscription chat this one does not apply, so a paid image there is held only by the other three limits.</div>' +
       '<div class="mc-hint"><b>PER AGENT</b> is a lifetime cap on any one agent’s total spend across all its runs.</div>' +
       '<div class="mc-hint"><b>PER DAY</b> is the total spend across every agent in a rolling 24-hour window.</div>' +
       '<div class="mc-hint"><b>GLOBAL</b> is the all-time ceiling across everything. The last line of defence.</div>' +

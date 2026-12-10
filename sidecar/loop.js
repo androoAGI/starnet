@@ -1767,6 +1767,8 @@
     let subscriptionCacheShare = 0, subscriptionLastCount = 0, subscriptionLongestOut = 0, subscriptionLastAttempt = false;
     // the run's MAIN calls as booked (last cost, cached share, longest answer): the per-run $ stop's projection (run-call-projection.js)
     const runCallShape = RunCallProjection ? RunCallProjection.freshState() : null;
+    // the injected clock for the projection's cache-expiry rule; 0 (rule off) when the caller wired none
+    const projectionNow = () => ((clock && typeof clock.now === 'function') ? waitClock() : 0);
     /* THE FAMILY'S SIGN-IN CEILING (support 11-23): o.signinPool is the host's view of the run family's pool
        (run-spend-pool.js signinAdmit), bound to this run: admit(used, next) before a sign-in call, booked(used) after
        one, settle(used) at the end. Absent = this run's own ceiling alone (every direct caller). */
@@ -2165,7 +2167,7 @@
       spentCachedTokens += Math.min(c.cachedTokens || 0, c.tokensIn || 0);
       noteUnpriced(modelId, c);
       noteSubscription(modelId, u, c, cls);
-      if (runCallShape && aux !== true) RunCallProjection.noteCall(runCallShape, c);   // a compaction attempt is not the run's next call
+      if (runCallShape && aux !== true) RunCallProjection.noteCall(runCallShape, c, projectionNow());   // a compaction attempt is not the run's next call
       emit('agent.cost', {
         agentId, runId, usd: c.usd || 0, tokensIn: c.tokensIn || 0, tokensOut: c.tokensOut || 0,
         reasoningTokens: c.reasoningTokens || 0, cachedTokens: c.cachedTokens || 0, model: modelId, reconciled: true
@@ -2769,7 +2771,7 @@
       if (!runCallShape) return 0;
       let prompt = 0;
       try { prompt = Math.max(rulerTokens(messages), approxTokens); } catch (e) { failNote('loop.budget.runProjection', e); }
-      return RunCallProjection.projectUsd({ state: runCallShape, promptTokens: prompt, model, failNote,
+      return RunCallProjection.projectUsd({ state: runCallShape, promptTokens: prompt, model, failNote, nowMs: projectionNow(),
         estimate: (cost && typeof cost.estimate === 'function') ? cost.estimate : null });
     }
     emit('agent.run.start', { agentId, runId, trigger, model });
@@ -3408,7 +3410,7 @@
       spentCachedTokens += Math.min(final.cachedTokens || 0, final.tokensIn || 0);
       noteUnpriced(model, final);
       noteSubscription(model, usage, final);
-      if (runCallShape) RunCallProjection.noteCall(runCallShape, final);
+      if (runCallShape) RunCallProjection.noteCall(runCallShape, final, projectionNow());
       // the call is over whatever it booked (a call with no usage, a metered fallback): its family reservation ends here,
       // before any tool runs, so a worker this turn starts never waits on it
       if (signinPool && typeof signinPool.booked === 'function') { try { signinPool.booked(subscriptionTokens); } catch (e) { failNote('loop.signinPool.booked', e); } }
