@@ -254,6 +254,12 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
     `no-smooth-infinite-animation` (these four read `app.js` and `app.css`)
   - in `test/http.list`: `remote.relay.e2e`, `remote.e2e`, `remote-desk-live.e2e`, `turn-window.phone.http`,
     `forget.phone.http`
+- **Motion bench** (how smoothly the crew are drawn), kept in `Desktop\gen\.scratchemote-smooth-1209ench\`:
+  `node bench.mjs <path to relay/app> <label>` feeds the app a scripted crew stream with the live relay's timing and
+  records every paint (slides, missing frames, stalls, walk-start speed, full-screen pan fps). `livecheck.mjs <old app>
+  <new app>` does the same against a real seeded station through a local relay (the desk page drawing in headless
+  Chrome, the phone paired and approved through the real flow). Note: a standing agent bobs about a pixel, and the desk
+  itself sometimes moves an agent in its standing drawing, so judge "moving" by speed, not by any change.
 - `phone-layout.test.js` is the OTHER phone surface (`frontend/css/phone.css`), not this app.
 - Some tests pin exact lines of `app.js` and `app.css`: grep `test/` for a line before you change it.
 
@@ -275,7 +281,8 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
 
 ## 12. Where it stands (2026-12-09)
 
-- **Live relay:** Fly v17, built from `7b9761661` on lane `agent/remote-reskin-1209` (tree `gen-treesemote-reskin-1209`):
+- **Live relay:** Fly v17, built from `7b9761661` on lane `agent/remote-reskin-1209` (tree `gen-trees
+emote-reskin-1209`):
   the self-update fix (merged in from `agent/phone-self-update-1208`) and the 0.16 reskin. App version
   `ud6iH-TR5Zfi`. The previous release, v16, was built from `5fa5f0fd9`, which is the rollback.
 - Proven: 11 Remote app tests pass; the live relay serves the exact `app.css` of the lane; the stations reconnected
@@ -285,4 +292,10 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
   live relay is ahead of trunk: never deploy the relay from trunk until the lane is merged.
 - **Never checked:** the reskin on a real iPhone (it should arrive on the next open, App version `ud6iH-TR5Zfi`),
   the reskin against a real station (only mock data so far), and Android.
+- **Lane `agent/remote-smooth-1209`** (on top of the reskin lane): the crew walk smoothly (pose follows playback, no
+  vanishing on a new pose, no creep after a quiet spell, an eased playback delay that never jumps back, every frame
+  while panning, in-order frame opening). Measured: frames sliding without the walk drawing ~258 -> ~21, frames with
+  an agent missing ~47 -> 0, full-screen pan ~34 -> 66 fps (headless); on a real station, stalls while moving 8.4% ->
+  2% of frames. Not deployed, not merged. Left out on purpose: keeping sprites between app opens (touches the pairing
+  store), the desk-side items (hidden desk window, faster wake-up, lighter stills), and the theme colour.
 - **Open idea:** the phone follows the desk's theme colour (§8).
