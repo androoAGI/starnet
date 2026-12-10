@@ -64,50 +64,45 @@ Banned, and what the code must therefore do:
 - `sidecar/providers/claude-cli-login.js` and `sidecar/breakaway.js`: the pattern for launching a CLI's own sign-in (tethered, outside the job).
 - `sidecar/loop.js`: today every run is model turns. The new piece is an **outside-agent run** branch: a crew member whose brain is `agy` hands the whole run to the ACP runner instead of `provider.stream`.
 
-## Slices (each one gated and committed; verify live before the next)
+## Andrew's answers (12-09, merged with Antigravity's plan of the same day)
 
-1. **Detect and sign in.**
-   - Find agy (`agy --version`, minimum 1.5) and its sign-in state. `agy usage` working means signed in. Never read agy's files.
-   - Add an ANTIGRAVITY row where the other sign-ins live, with three states: not installed (link to Google's install page), signed out (SIGN IN runs `agy acp --login`, tethered through breakaway), and signed in.
-2. **ACP client core** (`sidecar/outside/agy-acp-core.js`, pure, tested against a fake agy).
-   - `initialize`, `session/new` (cwd = the agent's workspace, `mcpServers` = the crew MCP), `session/prompt`, `session/cancel`.
-   - Map `session/update` to station events:
-     - message chunk → `agent.token`
-     - `tool_call` → `agent.tool_call`
-     - `tool_call_update` → `agent.tool_result`
-     - plan → the run's step list
-   - Spawn edge in `agy-acp-serve.js`. Stop kills the process tree. One agy process per crew member, kept warm while it has a session.
-3. **Outside-agent run path.**
-   - Crew members with `brain: 'agy'` run through the ACP runner.
-   - Book $0 per run with billing class `subscription`.
-   - A quota-out error is filed as `quota_exhausted` using agy's own text.
-   - When agy is missing or signed out, the run fails honestly and the station never animates work that isn't happening.
-4. **Approvals.**
-   - `session/request_permission` goes to the consent broker and shows the existing approval card with agy's own tool name and diff. Andrew's answer goes back as the ACP option he picked.
-   - Default mode: `default` with `--sandbox`, so agy asks.
-   - **His call:** whether FULL ACCESS maps to `accept-edits` or `--dangerously-skip-permissions`.
-5. **Crew MCP** (a narrow server passed to agy through `session/new`). Tools:
-   - message a crew agent,
-   - hand a task to a crew agent,
-   - read the task board.
+1. **Permissions follow StarNet's existing per-agent reach fence** (FULL POWER = FULL ACCESS):
+   - ASK: agy `default` mode plus `--sandbox`, and every ask goes to the approval card.
+   - FULL ACCESS + TRUSTED PROJECT: `--sandbox` plus `--add-dir <workspace>` and the blessed project folders (`accept-edits` too if agy's sandbox needs a mode).
+   - FULL ACCESS + THIS COMPUTER (`reachesWholeHost`, untainted, not a group): `--dangerously-skip-permissions`, never asks.
+   - Tainted, payload-started or non-owner group runs never skip permissions. Unattended asks deny cleanly.
+2. **Recruit UI: yes.** ANTIGRAVITY is a crew brain choice, with the model list taken live from `agy models`.
+3. **Live test:** one run on a scratch station, only after the fake-agy end-to-end test and both gates are green.
 
-   Everything goes through StarNet's capability gate. It must **never** expose `permissions_respond` or anything else that lets agy approve its own asks, and it gets no channel sends without consent.
-6. **Delegation into agy.** The orchestrator's `team.dispatch` can hand a task to the agy crew member, and its result returns like any worker's.
-7. **USAGE.** Show the agy quota windows from `agy usage --output-format json`, polled with a TTL and never per message.
-8. **Recruit and model pick (NEW UI, needs his yes before building).**
-   - "ANTIGRAVITY" as a brain choice where crew brains are picked today.
-   - The model list comes live from `agy models`.
-   - The crew card shows agy's real mode (ASKS / EDITS / FULL).
-9. **Proof.**
-   - Gates: `fast` and `http`.
-   - A fake-agy end-to-end test.
-   - Then, **on his go**, one live run on his own agy (uses his Google quota): file task, approval card, deny path, USAGE numbers, stop mid-run.
+## Added from Antigravity's plan
 
-## Decisions waiting on Andrew
+- **`externalHarness: true` on the registry profile.** Background and aux passes (reflection, quest refresh, summaries, one-shot model calls) must never pick agy as a bare brain.
+- **Strip StarNet secrets from agy's child env:** provider keys, the station token and `ANTHROPIC_*`/`OPENAI_*` values. agy gets only what it needs to run.
+- **Multi-turn:** one ACP `sessionId` per StarNet stream, sent only the NEW user message (never a replay of StarNet's transcript or tool results), and reset on clear or delete.
+- **Repo seams:**
+  - new auth routes in `sidecar/routes/agy-auth.js`, classified in `route-authority.census`,
+  - the provider id in all three tables (`sidecar/providers/registry.js`, `frontend/app/provider-registry.js`, `src-tauri/src/credentials.rs` `known_provider`),
+  - a `website/app` sync, plus `PRIVACY.md` and `docs/DECISIONS.md` lines,
+  - ambient IO (`spawn`, `env`, `clock`, `fs`) injected for `lint-determinism`.
 
-1. **FULL ACCESS:** does it map to agy `accept-edits` (asks only for terminal commands) or to `--dangerously-skip-permissions` (asks for nothing)? Recommendation: `accept-edits` plus sandbox.
-2. **Recruit UI:** "ANTIGRAVITY" appears as a brain choice where crew brains are picked today. This is new UI, so it needs his yes.
-3. **Live test:** one run on his own agy, which uses his Google plan quota.
+## Phases (each one gated and committed)
+
+1. **Spike and host.**
+   - Pin agy's real ACP handshake live: `initialize` and `session/new` only, with no prompt, so no model call.
+   - `sidecar/agy/host.js`: find the binary (`STARNET_AGY_BIN`), version, `agy models`, `agy usage --json`, and the `agy acp --login` launch through breakaway.
+   - `sidecar/agy/acp-client.js`: a pure JSON-RPC client, tested against a fake agy.
+2. **Run path.**
+   - `sidecar/agy/runner.js` sits under `runOnceCore` for `provider === 'antigravity'`.
+   - Map `session/update` to `agent.token`, `agent.tool_call`, `agent.tool_result`, the `agent.reasoning` flag and `agent.run.end`.
+   - Route `request_permission` to the consent broker and the approval card.
+   - Apply the reach fence, book $0 as `subscription`, file a quota-out as `quota_exhausted`, and make stop kill the process tree.
+   - Add the auth routes and the USAGE quota windows through `sub-usage.js`.
+   - The orchestrator's `team.dispatch` can hand it tasks.
+   - Proved by a fake-agy real-sidecar HTTP test.
+3. **Crew MCP and UI.**
+   - `sidecar/agy/crew-mcp.js` with a per-run scoped token and the tools `crew.list`, `crew.message`, `crew.dispatch` and `station.memory_search`. It NEVER offers `permissions_respond`, and never sends to a channel without consent.
+   - The Settings card (A SUBSCRIPTION YOU HAVE), the recruit/dossier brain choice, the CLI and the website sync.
+4. **Proof.** Targeted tests, then `gate.mjs fast` and `http`, then the scratch-station live run on his go.
 
 ## Not in this lane
 
