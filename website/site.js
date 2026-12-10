@@ -171,7 +171,7 @@
       if(!target) return;
       navigator.clipboard.writeText(target.textContent).then(function(){
         var old = btn.textContent;
-        btn.textContent = '[ COPIED ]';
+        btn.textContent = old.charAt(0) === '[' ? '[ COPIED ]' : 'COPIED';
         setTimeout(function(){ btn.textContent = old; }, 1400);
       });
     });
