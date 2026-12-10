@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3786a16ed72f7a4fc1049825da23cc974afd6c6c",
-    "pathSetSha256": "4df246839293ed370a5abf086ae00f93b39641f95409516afe99859fee720839",
+    "sourceCommit": "45aee511e90361e23537b2e62fd0cc23abd1d934",
+    "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
     "files": [
       {
         "path": "INSTALL.md",
@@ -390,6 +390,11 @@
         "path": "frontend/app/deskscreen.js",
         "bytes": 41125,
         "sha256": "a96d34390ef238db78e3a9f94e4964add2fb464a533bb62342dfe2da954ea44d"
+      },
+      {
+        "path": "frontend/app/deskseats.js",
+        "bytes": 5885,
+        "sha256": "6e98fa9c7f8d4de5d63465201290991f898494e948c9e49142f8f4aa255f267b"
       },
       {
         "path": "frontend/app/diagnostics.js",
@@ -838,8 +843,8 @@
       },
       {
         "path": "frontend/app/projection-prop-effects.js",
-        "bytes": 148969,
-        "sha256": "032dfe654614b9ddde1981fa2e2eb8edc517ab095b6c11e38dade22d3ca1c4d5"
+        "bytes": 148917,
+        "sha256": "11f2d9cc01dc15faa3c9d325d28b0c6b6e2adbd4bafa66a15bd3e645146ad7cb"
       },
       {
         "path": "frontend/app/projects.js",
@@ -853,8 +858,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-data.js",
-        "bytes": 450259,
-        "sha256": "00b0b38a34c70cbc3392473fef0aa1b5fcd8cb833025fceae3708b090161451e"
+        "bytes": 449659,
+        "sha256": "cf2534d42bdd4e788667d3f7865d9fb35d504147b25ef20a21c0787679fd630e"
       },
       {
         "path": "frontend/app/prop-catalog-fixture.js",
@@ -888,8 +893,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 878410,
-        "sha256": "93a2c741e056a1eceba058b5b2d7d25774ea4a0c112b59f58409ada899de8a8e"
+        "bytes": 878528,
+        "sha256": "669975e730561981c28c184116ce33164296c1d3391e69cfd0b56ab2042818ef"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1543,8 +1548,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 992572,
-        "sha256": "b3cf2ce7424fc8a0ebb6021f06e483aef1bc3cfb69564aa9d977eac71d2c1042"
+        "bytes": 993621,
+        "sha256": "5e372052e5eea0f0f187b70d564b967b6c24fcb587f82b2ac37ec1be3f558cc6"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1953,8 +1958,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105303,
-        "sha256": "a5fdc3e80cd79e09422dc8e523179b0537962330f71fdcd0882dafa24bc87973"
+        "bytes": 105444,
+        "sha256": "1531e9fd861b4b0d64abc361aa881195317a415769cf66ad6d12ffd6aad626ec"
       },
       {
         "path": "frontend/js/arcade.js",

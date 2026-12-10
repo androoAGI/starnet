@@ -4,6 +4,7 @@
 const fs=require('fs'),path=require('path'),A=require('./_assert');
 const WM=require('../frontend/app/worldmodel'),PA=require('../frontend/app/propanchor');
 const src=fs.readFileSync(process.env.WORLD_TEST_SOURCE||path.join(__dirname,'../frontend/app/world.js'),'utf8');
+const deskSeatsSrc=fs.readFileSync(path.join(path.dirname(process.env.WORLD_TEST_SOURCE||path.join(__dirname,'../frontend/app/world.js')),'deskseats.js'),'utf8');
 const names=['isWorkstationProp','deskPropFor','deskSeat','seatCx','seatCy','seatFoot','placeDesk','refreshWorkstationSeats','drawSeatChair'];
 const helpers=names.map(n=>{
  const body=A.fnBody(src,'function '+n+'(');
@@ -27,6 +28,7 @@ function setup({r=3,goal='work',sitting=false,failed=false,unloaded=false,baked=
  const runtime=Function('station','geo','agent','crew','IndustrialTextures','PropSprites','PropAnchor','draws','bakedWithArt',`
   const T=12,ctx={},now=0,CRT={};let blocked=new Set(),desk=null,seat=null,deskPropId=null,deskFace='north',bakeDirty=false,redraws=0;
   const redrawNow=()=>{redraws++;},drawLitProp=p=>draws.push(p);
+  ${deskSeatsSrc}
   ${helpers}
   if(geo&&station)placeDesk();
   ${readyHook}
@@ -46,7 +48,7 @@ async function main(){
   await t.finish();
   const after=t.runtime.state(),direct=t.runtime.direct(),chair=t.runtime.chair();
   A.eq(['tx','ty','cx','cy','face'].map(k=>after.seat[k]),['tx','ty','cx','cy','face'].map(k=>direct[k]),'texture activation refreshes cached hero seat to the current authored front');
-  A.eq([after.deskFace,after.seat.face,chair.r],['west','west',1],'saved east-side front and generated chair agree after loading');
+  A.eq([after.deskFace,after.seat.face,chair.r],['east','east',3],'saved east-turned desk2 seats its sitter on the keyboard side, facing east, chair and body agreeing after loading');
   A.eq([chair.x,chair.y],[after.seat.cx,after.seat.cy],'generated chair uses the same fractional side centre');
   A.eq([t.hero.px,t.hero.py],heroXY,'ready callback never teleports the '+(sitting?'seated':'walking')+' hero');
   A.eq([t.hero.target,t.hero.pathPts,t.hero.sitting,t.hero.workRetryAt],[null,null,false,0],'changed workstation seat permits existing work loop to replan');
@@ -63,7 +65,7 @@ async function main(){
  }
  for(const goal of [null,'use','fetch','lounge']){
   const t=setup({goal}),body=JSON.stringify(t.hero),route=t.hero.pathPts;await t.finish();
-  A.eq(t.runtime.state().seat.face,'west','cached home updates during '+goal);
+  A.eq(t.runtime.state().seat.face,'east','cached home updates during '+goal);
   A.eq(JSON.stringify(t.hero),body,'texture readiness preserves all '+goal+' body state');
   A.ok(t.hero.pathPts===route,'texture readiness preserves '+goal+' route identity');
  }
@@ -76,7 +78,7 @@ async function main(){
  A.eq([failed.runtime.state().bakeDirty,failed.runtime.state().redraws],[false,0],'failed pack does not activate a remaster redraw');
  // THE FLOOR IS BAKED ONCE ON OPEN: a floor painted after the pack landed already shows it, so the callback asks for no second bake
  const warm=setup({baked:true});await warm.finish();
- A.eq(warm.runtime.state().seat.face,'west','a floor already painted with the pack still gets its desk front refreshed');
+ A.eq(warm.runtime.state().seat.face,'east','a floor already painted with the pack still gets its desk front refreshed');
  A.eq([warm.runtime.state().bakeDirty,warm.runtime.state().redraws],[false,1],'a floor already painted with the pack is redrawn, never baked a second time');
  const early=setup({unloaded:true});await early.finish();
  A.eq(early.runtime.state().seat,null,'readiness before station load is safe; later placeDesk owns initial seating');

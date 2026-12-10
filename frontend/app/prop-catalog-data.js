@@ -3,9 +3,9 @@
 const PropCatalogData = {
   "version": 1,
   "catalogTypes": 519,
-  "supportedViews": 720,
+  "supportedViews": 719,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "abdbeacf01060f1839f77bd031074ea1e6daeae849bc5d4412766f6915d7e0cd",
+  "sourceSha256": "f9ff25cca3299df44233bbf6d193b92737207211846709705ae1ec1594d36487",
   "categories": [
     {
       "id": "workstation",
@@ -692,35 +692,6 @@ const PropCatalogData = {
       "nativeMirror": true,
       "nativeTurn": false,
       "image": "desk-w.png",
-      "surface": false,
-      "animated": true
-    },
-    {
-      "key": "desk:n",
-      "id": "desk",
-      "face": "n",
-      "r": 2,
-      "label": "DESK",
-      "category": "workstation",
-      "tier": "functional",
-      "footprint": {
-        "w": 3,
-        "h": 1
-      },
-      "bounds": {
-        "x": -2,
-        "y": -11,
-        "width": 40,
-        "height": 23
-      },
-      "placement": "floor",
-      "requiredMount": null,
-      "optionalStack": false,
-      "flat": false,
-      "artFace": "n",
-      "nativeMirror": false,
-      "nativeTurn": false,
-      "image": "desk-n.png",
       "surface": false,
       "animated": true
     },

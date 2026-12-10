@@ -12,9 +12,12 @@ const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
  // Owner accepted these corrected designs; later batches must not replace them.
  const accepted={tv:'6e3e8c7a1b30b32df65141c957373e477b323c575202b4c0598443b47eb3d36c',arcade:'079391010c468d92355bfa220fbb59e9f12f5097a9ee22137f5b442ce84fff01',arcade2:'1cb70eed38b09b9dd7364e83230ce40084547f3dda1f53a7eecba95c27d11449',quarters_pooltable:'6fca3b889d28186dc4cc20bd7634628d3fa06cb4bfb1db226f5d68f8adab872d'};
  for(const [id,sha]of Object.entries(accepted))assert.equal(hash(read(candidate+id+'.png')),sha,id+' accepted artwork preserved');
+ // Views retired from the live set on purpose (the approved sheet keeps them): desk:n faced its chair into its own screens' backs (12-09).
+ const retired=new Set(['desk:n']);
  for(const [id,p]of Object.entries(old.props)){
-  assert.deepEqual(Object.keys(next.props[id].views),Object.keys(p.views));
+  assert.deepEqual(Object.keys(next.props[id].views),Object.keys(p.views).filter(f=>!retired.has(id+':'+f)));
   for(const [f,v]of Object.entries(p.views)){
+   if(retired.has(id+':'+f))continue;
    assert.deepEqual(next.props[id].views[f].footprint,id==='bridge_tacticaltable'&&f==='s'?{w:5,h:3}:v.footprint,id+' footprint');
    if(!changed.has(id+':'+f)){assert.deepEqual(next.props[id].views[f],v,id+' metadata unchanged');assert.deepEqual(read(candidate+v.image),read(base+v.image),id+' image unchanged');}
   }
@@ -22,6 +25,7 @@ const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
  for(const r of receipt.records){
   for(const k of['source','output'])assert.ok(!/^([A-Za-z]:|[\\/])/.test(r[k])&&!r[k].split(/[\\/]/).includes('..'),r.id+' '+k+' names a repo-relative path');
   assert.equal(hash(read(r.source)),r.sourceSha256,r.id+' source receipt');assert.equal(hash(read(r.output)),r.outputSha256,r.id+' export receipt');
+  if(retired.has(r.id+':'+(r.view||'s')))continue; // its export still matches its receipt; the live manifest no longer lists it
   const source=await sharp(read(r.source)).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   const output=await sharp(read(r.output)).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   const v=next.props[r.id].views[r.view||'s'];

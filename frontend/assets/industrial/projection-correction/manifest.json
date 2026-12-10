@@ -424,29 +424,6 @@
           "embeddedSeat": true,
           "screenPower": "occupied"
         },
-        "n": {
-          "image": "desk-n.png",
-          "sourceWidth": 597,
-          "sourceHeight": 469,
-          "footprint": {
-            "w": 3,
-            "h": 1
-          },
-          "bounds": {
-            "x": -2,
-            "y": -19.6981,
-            "width": 40,
-            "height": 31.6981
-          },
-          "mode": "approved",
-          "exposure": 1,
-          "embeddedSeat": true,
-          "contact": {
-            "x": 0.5,
-            "y": 0.997867803837953
-          },
-          "effects": false
-        },
         "e": {
           "image": "desk-e.png",
           "sourceWidth": 138,

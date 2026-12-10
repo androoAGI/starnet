@@ -10985,9 +10985,8 @@ const PropSprites = (() => {
      is floor furniture and does not (arc_microfiche is a reader DESK, comms_inbox is bolted down,
      tank/monstera are explicitly floor pieces). Every prop function anchors to its footprint bottom,
      so a stacked prop needs no art change — draw() lifts the whole origin by SURFACE_RISE. */
-  // These are authored projections, not rotations of a front sprite. Only a fully
-  // loaded remaster advertises them; a missing pack keeps the old facing contract.
-  for (const id of ['desk','desk2']) for (const facing of ['e','n']) {
+  // Authored projections, not spun fronts, advertised only by a loaded remaster; the desk has NO north view (DeskSeats).
+  for (const [id, views] of [['desk', ['e']], ['desk2', ['e', 'n']]]) for (const facing of views) {
     F[id+':'+facing]=(x,y,w,h,f)=>{
       if(remasterStyle() && IndustrialTextures.workstation(ctx,x,y,w,h,facing,{...f,now}))return nativeIs(itWorkstationClock());
       F[id](x,y,w,h,f);
@@ -11933,6 +11932,7 @@ const PropSprites = (() => {
       try { draw(f, false); } finally { ctx.restore(); }
       return;
     }
+    if (typeof DeskSeats !== 'undefined' && DeskSeats.drawFront(ctx, f, x, y, TILE, draw)) return;   // a turned desk over its sitter
     if (f.t === 'stool' && typeof PropRemaster !== 'undefined' && PropRemaster.enabled('stool')) {
       // Redraw the same authored near rim around the sitter; the seat anchor is unchanged.
       ctx.save(); ctx.beginPath(); ctx.rect(x+2,y+3,8,3); ctx.clip();
