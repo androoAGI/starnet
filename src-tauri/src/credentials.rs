@@ -162,6 +162,7 @@ pub(crate) fn known_provider(provider: &str) -> Option<&'static str> {
         "cerebras" => "cerebras",
         "ollama" | "ollama-local" => "ollama",
         "claude-cli" | "claude-code" | "claude-code-cli" => "claude-cli",
+        "antigravity" | "agy" | "google-antigravity" => "antigravity",
         "custom" | "openai-compatible" | "local" | "vllm" | "lmstudio" => "custom",
         _ => return None,
     })

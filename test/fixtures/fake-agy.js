@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+/* test/fixtures/fake-agy.js — a stand-in for Google's `agy` CLI, for StarNet's Antigravity crew tests. Zero network.
+
+   Its initialize / session/new answers are the shapes the real agy 1.5.27 gave on 2026-12-09 (a live handshake, no prompt).
+   Its prompt behaviour is scripted by words in the prompt:
+     "use a tool"   a tool_call, then session/request_permission; the answer decides tool_call_update completed | failed
+     "read only"    a tool_call that completes with no permission ask
+     "think"        an agent_thought_chunk first
+     "wait"         holds the turn until session/cancel, then stopReason cancelled
+     "quota"        answers the prompt with a RESOURCE_EXHAUSTED error
+     "die"          exits mid-turn
+     anything else  one agent_message_chunk echoing the prompt, stopReason end_turn
+   Subcommands: `--version`, `usage --json` (FAKE_AGY_SIGNED_OUT=1 answers signed out), `acp [--login]`.
+   Every argv it was started with is appended to FAKE_AGY_ARGV_LOG when set (one JSON line per start). */
+'use strict';
+const fs = require('fs');
+const argv = process.argv.slice(2);
+if (process.env.FAKE_AGY_ARGV_LOG) {
+  try { fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ argv, cwd: process.cwd(), secretSeen: Object.keys(process.env).filter(k => /KEY|TOKEN|SECRET/i.test(k)) }) + '\n'); } catch (_) { /* a test helper's log */ }
+}
+if (argv[0] === '--version') { process.stdout.write('1.5.27\n'); process.exit(0); }
+if (argv[0] === 'usage') {
+  if (process.env.FAKE_AGY_SIGNED_OUT === '1') { process.stdout.write(JSON.stringify({ status: 'ERROR', error: 'authentication required' }) + '\n'); process.exit(1); }
+  process.stdout.write(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+    { name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.84, reset_time: '2026-12-12T22:33:39Z' }, { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 0.99, reset_time: '2026-12-10T05:57:50Z' }] },
+    { name: 'Claude and GPT models', buckets: [{ id: '3p-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.9, reset_time: '2026-12-10T03:25:15Z' }, { id: '3p-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 1 }] }
+  ] } } }) + '\n');
+  process.exit(0);
+}
+if (argv[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); process.exit(2); }
+if (argv.includes('--login')) { process.stdout.write('Opening your browser to sign in with Google…\n'); setTimeout(() => process.exit(0), 50); return; }
+
+const MODELS = ['gemini-4-neon-high', 'gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'claude-opus-5-5-high'].map(id => ({ modelId: id, name: id }));
+let buf = '', nextReq = 1000, session = '', current = MODELS[0].modelId;
+const waiting = new Map();
+let cancelTurn = null;
+const send = m => process.stdout.write(JSON.stringify(m) + '\n');
+const update = u => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: session, update: u } });
+const ask = (method, params) => new Promise(r => { const id = nextReq++; waiting.set(id, r); send({ jsonrpc: '2.0', id, method, params }); });
+
+async function prompt(id, params) {
+  const text = ((params.prompt || [])[0] || {}).text || '';
+  if (/quota/i.test(text)) return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'RESOURCE_EXHAUSTED: Gemini weekly quota used up' } });
+  if (/\bdie\b/i.test(text)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'starting…' } }); setTimeout(() => process.exit(3), 20); return; }
+  if (/\bthink\b/i.test(text)) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });
+  if (/read only/i.test(text)) {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'call_r1', title: 'Read notes.txt', kind: 'read', status: 'pending', locations: [{ path: 'notes.txt' }] });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_r1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'hello from notes' } }] });
+  }
+  if (/use a tool/i.test(text)) {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'call_e1', title: 'Write hello.txt', kind: 'edit', status: 'pending', locations: [{ path: 'hello.txt' }], rawInput: { path: 'hello.txt', content: 'hi' } });
+    const res = await ask('session/request_permission', { sessionId: session, toolCall: { toolCallId: 'call_e1', title: 'Write hello.txt', kind: 'edit', rawInput: { path: 'hello.txt' } },
+      options: [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' }, { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] });
+    const chosen = res && res.outcome && res.outcome.outcome === 'selected' ? res.outcome.optionId : 'cancelled';
+    if (process.env.FAKE_AGY_ARGV_LOG) fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ permission: chosen }) + '\n');
+    if (chosen === 'allow-once' || chosen === 'allow-always') update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_e1', status: 'completed', content: [{ type: 'diff', path: 'hello.txt', newText: 'hi' }] });
+    else update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_e1', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'denied by the user' } }] });
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: chosen.startsWith('allow') ? 'Wrote hello.txt.' : 'I was not allowed to write hello.txt.' } });
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  }
+  if (/\bwait\b/i.test(text)) {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'call_w1', title: 'Run a long build', kind: 'execute', status: 'in_progress' });
+    cancelTurn = () => send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
+    return;
+  }
+  update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'agy heard: ' } });
+  update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: text + ' [model ' + current + ']' } });
+  send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+}
+
+function onMessage(m) {
+  if (m.id != null && !m.method) { const r = waiting.get(m.id); if (r) { waiting.delete(m.id); r(m.result); } return; }
+  const p = m.params || {};
+  if (m.method === 'initialize') return send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, mcpCapabilities: { http: true }, _meta: { antigravity: { tier: true, autoReview: true } } }, agentInfo: { name: 'Antigravity ACP Server', version: '1.5.27' }, authMethods: [{ id: 'oauth-personal', name: 'Log in with Google' }] } });
+  if (m.method === 'session/new') {
+    if (process.env.FAKE_AGY_SIGNED_OUT === '1') return send({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: 'authentication required' } });
+    session = 'sess-' + (Math.floor(Math.random() * 1e9)).toString(36);
+    return send({ jsonrpc: '2.0', id: m.id, result: { sessionId: session, models: { availableModels: MODELS, currentModelId: current }, modes: { currentModeId: 'default', availableModes: [{ id: 'default' }, { id: 'accept-edits' }, { id: 'auto' }, { id: 'plan' }] }, _meta: { antigravity: { tier: { name: 'Google AI Ultra', id: 'g1-ultra-lite-tier' } } } } });
+  }
+  if (m.method === 'session/set_model') { current = p.modelId; return send({ jsonrpc: '2.0', id: m.id, result: {} }); }
+  if (m.method === 'session/prompt') return void prompt(m.id, p);
+  if (m.method === 'session/cancel') { if (cancelTurn) { const c = cancelTurn; cancelTurn = null; c(); } return; }
+  if (m.id != null) send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'unknown method ' + m.method } });
+}
+process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) onMessage(JSON.parse(line)); } });
+process.stdin.on('end', () => process.exit(0));

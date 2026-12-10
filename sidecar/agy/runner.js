@@ -1,0 +1,245 @@
+/* sidecar/agy/runner.js — one Antigravity crew member's run: hand the Commander's message to the user's own `agy acp`
+   and show what agy does with it.
+
+   THE SHAPE (Antigravity terms §6, Andrew 12-09). Each run is ONE ACP prompt to agy's own agent loop, carrying only the
+   newest user message. agy decides, calls its OWN tools (read, edit, terminal…) and answers; StarNet never strips agy's
+   tools, never sends it a system prompt, a StarNet tool list, a tool result or a replay of StarNet's transcript. One warm
+   agy process and ACP session per conversation (sessionKey), so agy keeps its own context between messages.
+
+   WHAT THE STATION SEES (truthful telemetry: only what agy reported):
+     agent_message_chunk -> agent.token          tool_call -> agent.tool_call (name agy_<kind>, its title as the summary)
+     agent_thought_chunk -> agent.reasoning on   tool_call_update completed|failed -> agent.tool_result
+   Every run emits exactly one agent.run.start and one agent.run.end; a failure also agent.run.error. usd is always 0: the
+   run is on the person's Google plan, and StarNet never invents a token count agy did not report.
+
+   PERMISSIONS (READ THE FENCE). The fence is decided by the run host from StarNet's own posture (index.js agyFenceOf):
+     ask      agy runs in its default mode, sandboxed; each session/request_permission becomes the approval card
+              (a FRESH card: approve once or deny — agy's own "always" rules are never written from a StarNet click)
+     project  FULL ACCESS fenced to a trusted project: sandboxed with the project folders added (host.js fenceFlags)
+     host     FULL ACCESS on THIS COMPUTER (untainted, the owner's own run): agy never asks
+   No `ask` handler (an unattended surface) denies every ask with agy's own reject option. Fail-closed throughout: a thrown
+   handler, a stop or an answer agy did not offer never approves anything.
+
+   makeAgyRunner({ host, acp?, setTimer?, clearTimer?, now?, idleMs? }) -> {
+     run(o) -> Promise<{ reason, text, messages, usd: 0, turns, tokens: 0, model }>
+       o = { agentId, runId, model, trigger, messages, cwd, fence, signal, emit(name, payload), ask?(fields) -> Promise<word>,
+             sessionKey, startExtra? }
+     close(sessionKey)   ends that conversation's agy (a cleared or deleted conversation)
+     closeAll()          the sidecar is exiting
+     sessions() -> number
+   } */
+'use strict';
+const AcpLib = require('./acp-client.js');
+const { fenceMode } = require('./host.js');
+const { note: failNote } = require('../failopen.js');
+
+const STOP_REASON = { end_turn: 'done', cancelled: 'cancelled', refusal: 'refusal', max_tokens: 'max_iters', max_turn_requests: 'max_iters' };
+const QUOTA_RE = /quota|rate.?limit|resource.?exhausted|usage limit|weekly limit|5.?hour limit|\b429\b/i;
+const SIGNED_OUT_RE = /authentication required|not (?:logged|signed) in|log ?in with google|unauthenticated/i;
+
+function lastUserText(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (!m || m.role !== 'user') continue;
+    if (typeof m.content === 'string') return m.content;
+    if (Array.isArray(m.content)) return m.content.map(p => (p && p.type === 'text' && typeof p.text === 'string') ? p.text : '').filter(Boolean).join('\n');
+    return '';
+  }
+  return '';
+}
+
+function makeAgyRunner(opts) {
+  opts = opts || {};
+  const host = opts.host;
+  if (!host) throw new Error('makeAgyRunner: host is required');
+  const Acp = opts.acp || AcpLib;
+  const setTimer = opts.setTimer || setTimeout;
+  const clearTimer = opts.clearTimer || clearTimeout;
+  const now = typeof opts.now === 'function' ? opts.now : () => 0;
+  const idleMs = opts.idleMs || 20 * 60 * 1000;   // an idle conversation's agy is ended; the next message starts a new one
+  const live = new Map();   // sessionKey -> { child, client, sessionId, facts, sig, cwd, idle, handlers }
+
+  function end(key) {
+    const s = live.get(key);
+    if (!s) return;
+    live.delete(key);
+    if (s.idle) { clearTimer(s.idle); s.idle = null; }
+    try { s.client.close('conversation closed'); } catch (e) { failNote('agy.close.client', e); }
+    host.killTree(s.child);
+  }
+  function arm(key, s) {
+    if (s.idle) clearTimer(s.idle);
+    s.idle = setTimer(() => { if (live.get(key) === s) end(key); }, idleMs);
+    if (s.idle && typeof s.idle.unref === 'function') s.idle.unref();
+  }
+
+  async function open(key, fence, cwd) {
+    const sig = fenceMode(fence) + '|' + JSON.stringify((fence && fence.dirs) || []);
+    const had = live.get(key);
+    if (had && had.sig === sig && had.cwd === cwd && !had.dead) return had;
+    if (had) end(key);
+    const child = host.spawnAcp(fence, cwd);
+    const s = { child, sig, cwd, sessionId: '', facts: null, idle: null, dead: false, handlers: null, stderr: '' };
+    s.client = Acp.makeAcpClient({
+      write: line => child.stdin.write(line),
+      onUpdate: params => { if (s.handlers && String(params.sessionId || '') === s.sessionId) s.handlers.update(params.update); },
+      onPermission: params => (s.handlers ? s.handlers.permission(params) : null)
+    });
+    child.stdout.on('data', d => s.client.feed(d));
+    child.stderr.on('data', d => { s.stderr = (s.stderr + String(d)).slice(-2000); });
+    const gone = why => { s.dead = true; s.client.close(why); if (live.get(key) === s) live.delete(key); };
+    child.on('exit', code => gone('agy exited (' + code + ')'));
+    child.on('error', e => gone(String(e && e.message || e)));
+    if (child.stdin && typeof child.stdin.on === 'function') child.stdin.on('error', e => gone(String(e && e.message || e)));
+    live.set(key, s);
+    try {
+      await s.client.call('initialize', {
+        protocolVersion: 1,
+        // StarNet offers agy no file or terminal of its own: agy works with its OWN tools
+        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientInfo: { name: 'starnet', title: 'StarNet', version: '1' }
+      });
+      s.facts = Acp.sessionFacts(await s.client.call('session/new', { cwd, mcpServers: [] }));
+      s.sessionId = s.facts.sessionId;
+      if (!s.sessionId) throw Object.assign(new Error('agy did not open a session'), { code: 'agy_no_session' });
+    } catch (e) {
+      end(key);
+      throw e;
+    }
+    return s;
+  }
+
+  async function pickModel(s, model) {
+    const want = String(model || '').trim();
+    if (!want || want === s.facts.currentModelId) return s.facts.currentModelId;
+    if (!s.facts.models.some(m => m.id === want)) {
+      throw Object.assign(new Error('Antigravity does not offer the model "' + want + '" on this sign-in. It offers: ' + s.facts.models.map(m => m.id).join(', ')), { code: 'agy_model_unavailable' });
+    }
+    await s.client.call('session/set_model', { sessionId: s.sessionId, modelId: want });
+    s.facts.currentModelId = want;
+    return want;
+  }
+
+  const queues = new Map();   // sessionKey -> the tail of that conversation's runs (one message at a time)
+  function run(o) {
+    const key = String(o.sessionKey || (o.agentId + '|default'));
+    const p = (queues.get(key) || Promise.resolve()).then(() => runNow(key, o));
+    const tail = p.then(() => null, () => null);
+    queues.set(key, tail);
+    tail.then(() => { if (queues.get(key) === tail) queues.delete(key); });
+    return p;
+  }
+
+  async function runNow(key, o) {
+    const emit = (name, payload) => { try { o.emit(name, payload); } catch (e) { failNote('agy.emit', e); } };
+    const { agentId, runId } = o;
+    const signal = o.signal || null;
+    let model = String(o.model || '');
+    emit('agent.run.start', Object.assign({ agentId, runId, trigger: o.trigger || 'directive', model: model || 'antigravity' }, o.startExtra || {}));
+    let text = '', reasoningOn = false, reason = 'error', failure = null;
+    const openTools = new Map();   // callId -> started at (injected clock)
+    const closeTool = (callId, ok, summary) => {
+      if (!openTools.has(callId)) return;
+      const started = openTools.get(callId); openTools.delete(callId);
+      emit('agent.tool_result', { agentId, runId, callId, ok, ms: Math.max(0, now() - started), summary: String(summary || '').slice(0, 300), isError: !ok });
+    };
+    const reasoning = on => { if (reasoningOn !== on) { reasoningOn = on; emit('agent.reasoning', { agentId, runId, on }); } };
+    const prompt = lastUserText(o.messages);
+    let s = null;
+    let onAbort = null;
+    try {
+      if (!prompt.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
+      if (signal && signal.aborted) { reason = 'cancelled'; return finish(); }
+      s = await open(key, o.fence, o.cwd);
+      model = await pickModel(s, model);
+      const handlers = {
+        update(u) {
+          for (const a of Acp.mapUpdate(u)) {
+            if (a.kind === 'text') { reasoning(false); text += a.delta; emit('agent.token', { agentId, runId, delta: a.delta }); }
+            else if (a.kind === 'reasoning') reasoning(true);
+            else if (a.kind === 'tool_start') {
+              reasoning(false);
+              if (openTools.has(a.callId)) continue;
+              openTools.set(a.callId, now());
+              const where = a.locations.length ? ' · ' + a.locations.join(', ') : '';
+              emit('agent.tool_call', { agentId, runId, callId: a.callId, name: a.name, argsSummary: (a.title + where).slice(0, 300) });
+            } else if (a.kind === 'tool_update' && (a.status === 'completed' || a.status === 'failed')) {
+              closeTool(a.callId, !a.isError, a.output);
+            }
+          }
+        },
+        async permission(params) {
+          const options = Array.isArray(params.options) ? params.options : [];
+          const by = Acp.optionsByKind(options);
+          const deny = by.deny ? { optionId: by.deny } : null;
+          if ((signal && signal.aborted) || typeof o.ask !== 'function') return deny;   // unattended: agy's own reject
+          const tc = params.toolCall || {};
+          const title = String(tc.title || tc.kind || 'an action').slice(0, 200);
+          const raw = tc.rawInput == null ? '' : (typeof tc.rawInput === 'string' ? tc.rawInput : JSON.stringify(tc.rawInput));
+          let word = 'deny';
+          try {
+            word = await o.ask({ tool: Acp._internals.toolName(tc), scope: 'write', argsSummary: ('Antigravity wants to: ' + title + (raw ? ' — ' + raw : '')).slice(0, 600), fresh: true });
+          } catch (e) { failNote('agy.ask', e); word = 'deny'; }
+          const approve = word === 'once' || word === 'session' || word === 'always' || word === 'full';
+          return approve && by.once ? { optionId: by.once } : deny;
+        }
+      };
+      s.handlers = handlers;
+      if (signal) {
+        onAbort = () => {
+          try { s.client.notify('session/cancel', { sessionId: s.sessionId }); } catch (e) { failNote('agy.cancel', e); }
+          // agy answers a cancel by ending the prompt with stopReason cancelled; one that does not is ended outright
+          const t = setTimer(() => { if (live.get(key) === s) end(key); }, 5000);
+          if (t && typeof t.unref === 'function') t.unref();
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      const res = await s.client.call('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: prompt }] });
+      reason = STOP_REASON[String(res && res.stopReason)] || 'done';
+      if (signal && signal.aborted) reason = 'cancelled';
+    } catch (e) {
+      if (signal && signal.aborted) reason = 'cancelled';
+      else {
+        reason = 'error';
+        const msg = String((e && e.message) || e);
+        const said = (s && s.stderr) ? ' ' + s.stderr.trim().split(/\r?\n/).slice(-1)[0] : '';
+        const code = (e && e.code === 'agy_not_installed') ? 'agy_not_installed'
+          : (e && e.code === 'agy_model_unavailable') ? 'agy_model_unavailable'
+            : SIGNED_OUT_RE.test(msg + said) ? 'auth'
+              : QUOTA_RE.test(msg + said) ? 'quota_exhausted' : 'agy_failed';
+        const words = code === 'agy_not_installed' ? 'Antigravity (agy) is not installed on this computer. Install it from antigravity.google, then sign in on the ANTIGRAVITY card.'
+          : code === 'auth' ? 'Antigravity is not signed in. Press SIGN IN on the ANTIGRAVITY card (Settings), then send this again.'
+            : code === 'quota_exhausted' ? 'Antigravity says this Google plan is out of quota for now: ' + msg
+              : 'Antigravity stopped: ' + msg;
+        failure = { code, message: words.slice(0, 600), transient: code === 'quota_exhausted' || code === 'agy_failed' };
+      }
+    } finally {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+      if (s) { s.handlers = null; if (live.get(key) === s) arm(key, s); }
+    }
+    return finish();
+
+    function finish() {
+      for (const id of Array.from(openTools.keys())) closeTool(id, false, reason === 'cancelled' ? 'stopped' : 'did not finish');
+      reasoning(false);
+      if (failure) emit('agent.run.error', { agentId, runId, message: failure.message, transient: failure.transient, failureCode: failure.code });
+      const endPayload = { agentId, runId, reason, turns: 1, usd: 0 };
+      if (failure) endPayload.failureCode = failure.code;
+      emit('agent.run.end', endPayload);
+      const messages = (Array.isArray(o.messages) ? o.messages : []).concat(text ? [{ role: 'assistant', content: text }] : []);
+      const out = { reason, text, messages, usd: 0, turns: 1, tokens: 0, model: model || 'antigravity', subscriptionUsed: true };
+      if (failure) { out.failureCode = failure.code; out.error = failure.message; }
+      return out;
+    }
+  }
+
+  return {
+    run,
+    close: key => end(String(key)),
+    closeAll: () => { for (const k of Array.from(live.keys())) end(k); },
+    sessions: () => live.size
+  };
+}
+
+module.exports = { makeAgyRunner, lastUserText };
