@@ -47,8 +47,16 @@ mkdirSync(OUT, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json', '.webp': 'image/webp', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
+/* THE ONE STATION ANSWER THE RECORDING NEEDS (2026-12-08). Boot resumes a saved station only once GET /api/providers
+   says its provider is ready (app.js savedCanResume): with no station behind this static server the boot waited 20 s,
+   then fell to the RESUME screen and the crew never came up. This recorder answers that one read for the seeded
+   OpenRouter provider. Nothing here can run a model: no key exists anywhere and every other /api call still 404s;
+   the chapters are bus events (station-chapters.js), exactly as before. The website itself serves no /api. */
+const PROVIDERS = JSON.stringify({ providers: [{ id: 'openrouter', configured: true, unattendedReady: true,
+  credential: { present: true, status: 'ok' }, endpoint: { configured: true, status: 'ok' }, lastVerified: null, reason: 'recording' }] });
 const srv = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
+  if (p === '/api/providers') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(PROVIDERS); }
   const f = join(STAGED, p);
   if (!f.startsWith(STAGED) || !existsSync(f) || statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': MIME[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f));
