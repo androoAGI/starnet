@@ -2063,7 +2063,11 @@ const App = (() => {
     cerebras: ['llama-4-scout-17b-16e-instruct', 'llama3.1-8b', 'qwen-3-coder-480b'],
     ollama: ['qwen3:8b', 'llama3.1', 'qwen2.5-coder', 'mistral'],
     'claude-cli': ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001'],   // [0] = the default pick; the live catalog adds the rest
-    openrouter: ['gpt-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-5', 'google/gemini-2.5-pro'],
+    // 2026-12-10: every id read off openrouter.ai/api/v1/models that day. It opened with a bare 'gpt-5.5', a slug OpenRouter
+    // does not list (the #93 shape), and it is also the default for a provider with no row of its own (defaultModelFor);
+    // GPT-5.5 stays offered under its catalog id. google/gemini-2.5-pro had left the catalog. Opus 5.5 is left out
+    // on purpose: OpenRouter's deepest pick names it only once a live catalog lists it (modelPicksFor, W3.11).
+    openrouter: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-5.5', 'openai/gpt-5'],
     // #93: STARNET MANAGED's catalog is the routed vendor/model lineup — a bare 'gpt-5.5' (the openrouter row it used
     // to borrow) is "not in the catalog" there and the dock cleared it. Its own list saves a catalog-shaped id.
     // 2026-11-30: the current generation, each id read off the live catalog that day ([0] = MODEL_PICKS.starnet[0]).
@@ -2155,7 +2159,7 @@ const App = (() => {
       const refused = refusedPageLine();
       countEl.textContent = refused ? '(' + refused + ')' : '(catalog offline — type or pick a slug)';
       if (fillable) inp.value = genesisAutoFill = defId || FALLBACK[0];   // default-fill even offline so WAKE works; the Commander can overtype
-      inp.placeholder = 'type a model slug — e.g. ' + (defId || 'gpt-5.5');
+      inp.placeholder = 'type a model slug — e.g. ' + (defId || FALLBACK[0]);
     }
     // the chip row was drawn before this catalog arrived: draw it from the picks the field was just filled from (an
     // offline catalog is an empty list here, so the row is the curated picks as written)

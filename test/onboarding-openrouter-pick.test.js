@@ -121,6 +121,11 @@ if (rule) {
   const F = base ? base.api.FALLBACK_MODELS : {};
   A.eq([F['claude-cli'] && F['claude-cli'][0], F.starnet && F.starnet[0], F.openai && F.openai[0], F.anthropic && F.anthropic[0]],
     ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5', 'gpt-5.5', 'claude-sonnet-5-5'], 'B: the Claude CLI, OpenAI and Anthropic fallbacks are the ones they were; StarNet credit\'s opens with its first pick');
+  // OpenRouter's offline list is also the default of every provider with no row (defaultModelFor): it names only
+  // catalog-shaped vendor/model ids, never a bare slug OpenRouter does not list (it opened with 'gpt-5.5' until 2026-12-10)
+  A.eq(F.openrouter && F.openrouter[0], 'anthropic/claude-sonnet-5.5', 'B: OpenRouter\'s offline list opens with Sonnet 5.5');
+  A.ok(Array.isArray(F.openrouter) && F.openrouter.every(id => /^[a-z0-9-]+\/[a-z0-9.-]+$/.test(id)), 'B: every OpenRouter fallback id is vendor/model: ' + JSON.stringify(F.openrouter));
+  A.ok(app.includes("'type a model slug — e.g. ' + (defId || FALLBACK[0])"), 'B: the offline model field suggests the first fallback id, never a bare gpt-5.5');
   const dock = fs.readFileSync(path.join(ROOT, 'frontend/app/modeldock.js'), 'utf8');
   A.ok(/const CODEX_MODELS = \['gpt-5\.5', /.test(dock), 'B: the Codex lineup still opens with gpt-5.5');
   // the claim in the comment: the newer model lists lower, at the vendor's own rates as the station's price table holds them
