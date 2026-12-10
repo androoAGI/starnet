@@ -805,7 +805,7 @@ body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail-item:not(.con-toptab):is(
 /* the sweep 10-25: ABILITIES' rail (the one with INSTALLED / DISCOVER / CREATE) wrapped SAVED API CONNECTIONS, BUILT-IN
    ABILITIES and CONNECTED SERVICES onto two lines at the 16px floor — 32px more rail holds every label on one; and a
    scrolled rail sliced its top row on the divider: the list's top 8px (its padding at rest) now fades the row away */
-body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail:has(.con-intents) { flex-basis: 222px; }
+body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail:has(.con-intents) { flex-basis: calc(222px * var(--sn-tk, 1)); }
 body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail-list { -webkit-mask-image: linear-gradient(transparent, #000 8px); mask-image: linear-gradient(transparent, #000 8px); }
 
 /* --- weak spots found by the live audit (10-02): tiny type, square boxes, black fields, glyph headers --- */

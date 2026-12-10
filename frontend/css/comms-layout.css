@@ -22,6 +22,22 @@
   }
 }
 
+/* A LAPTOP KEEPS A SLIM FRAME (2026-12-10, the bulky-laptop report). The rails and gutters were drawn for a 1080p desk:
+   64 + 44px of rail and 40px of gutter are a fifth of a 720px-tall laptop window before one row of work shows. On a
+   laptop-sized window (under 880px tall: a 1366x768, 1536x864 or 1440x900 screen less its taskbar; or under 1440px
+   wide) the rails drop to 50 and 40px and the gutters to 5px, which hands 42px of height and 16px of width back to the
+   station, COMMS and every docked window. The art in both rails is centred on their axis, so it re-seats itself.
+   Still cabinet: every px rides --cz. Phones (860px and under) and the folded HUD keep their own grids. */
+@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+  body #screen-game.active {
+    grid-template-rows: calc(50px * var(--cz)) minmax(0, 1fr) calc(40px * var(--cz));
+    padding: calc(5px * var(--cz)) calc(6px * var(--cz)); gap: calc(5px * var(--cz));
+  }
+  /* the readout well keeps its 42px in the 50px rail and gives up margin instead (7px in vector.css, which loads later:
+     the extra :not() out-ranks it). The brand well is already centred on the rail's axis. */
+  html:not(.hud-mode) body.vx:not(.hud-mode) #screen-game #topbar .tb-stats { margin-block: 3px; }
+}
+
 /* One frame around a question, not a card nested inside another padded card. */
 #screen-game #chat-panel .cmsg.nudge:has(.task-conversation) { padding: 10px; }
 #screen-game #chat-panel :is(.cmsg.nudge, .cmsg.consent) .task-conversation {   /* the question card is ONE 5px frame, never a card inside a card */
@@ -69,6 +85,9 @@ body #screen-game.active.comms-expanded {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: calc(64px * var(--cz)) minmax(0, 1fr) minmax(44px, auto);
   grid-template-areas: "top" "chat" "bot";
+}
+@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+  body #screen-game.active.comms-expanded { grid-template-rows: calc(50px * var(--cz)) minmax(0, 1fr) minmax(40px, auto); }   /* the slim laptop rails, in reading focus too */
 }
 body #screen-game.comms-expanded :is(#left, #stage-wrap, #crew-resizer, #comms-resizer, .crew-show) { display: none; }
 body #screen-game.comms-expanded #chat-panel { min-height: 0; }

@@ -44,10 +44,13 @@ const styleCss = read('frontend', 'css', 'style.css');
 const marketCss = read('frontend', 'css', 'marketplace.css');
 
 // ---- 1. stationui publishes the reciprocal beside the zoom it applies ---------------------
-A.ok(/document\.body\.style\.zoom\s*=\s*String\(tz\s*\/\s*100\)/.test(stationui),
-  'stationui still applies TEXT SIZE as a body zoom (this gate is about that zoom)');
-A.ok(/setProperty\(\s*'--sn-unzoom'\s*,\s*String\(100\s*\/\s*tz\)\s*\)/.test(stationui),
-  'stationui publishes --sn-unzoom as the EXACT reciprocal of the applied zoom (100 / tz)');
+// 2026-12-10: the zoom is the LAYOUT's share of the percent (`lz`), not the whole of it — see section 1b.
+A.ok(/document\.body\.style\.zoom\s*=\s*String\(lz\s*\/\s*100\)/.test(stationui),
+  'stationui still applies the layout share of TEXT SIZE as a body zoom (this gate is about that zoom)');
+A.ok(/setProperty\(\s*'--sn-unzoom'\s*,\s*String\(100\s*\/\s*lz\)\s*\)/.test(stationui),
+  'stationui publishes --sn-unzoom as the EXACT reciprocal of the applied zoom (100 / lz)');
+A.ok(/const lz = typeof TextSize !== 'undefined' \? TextSize\.set\(tz\) : tz;/.test(stationui),
+  'the zoom and its reciprocal both read lz, the layout share TextSize.set resolved from tz (the whole percent without the module)');
 A.ok(/removeProperty\(\s*'--sn-unzoom'\s*\)/.test(stationui),
   'stationui removes --sn-unzoom at 100%, so the plain-desktop default leaves no inline style behind');
 // The reciprocal is only correct if it is written from the SAME resolved scale as the zoom. Both
@@ -58,6 +61,108 @@ A.ok(/const tz = resolveTextScale\(s\.textScale\);[\s\S]{0,2000}?'--sn-unzoom'/.
 // ...and `body` turns it into the multiplier every hardware length is written against.
 A.ok(/--cz:\s*var\(--sn-unzoom,\s*1\)/.test(styleCss),
   'style.css `body` binds --cz from --sn-unzoom, defaulting to 1 (= the untouched shipped look)');
+
+// ---- 1b. ABOVE 100% THE DIAL IS MOSTLY TYPE (2026-12-10, the bulky-laptop report) ---------
+// Andrew: "users just want to see the text a bit bigger, but … it oversizes certain parts. Even when on large, it
+// should apply mainly to text." A body zoom grows every padding, key, icon, portrait and row by the same percent as
+// the words: measured at 1366x768, SETTINGS showed 7 sections at LARGE and 6 at X-LARGE where STANDARD shows 9. So above 100 the layout
+// takes a minor share of the growth (as zoom) and the glyphs take the rest through font-size-adjust, which scales what
+// a font draws and no box. Guarded: the split itself, its three edges, and the three style rules that carry it.
+const textsizePath = path.join(root, 'frontend', 'app', 'textsize.js');
+const textsizeJs = read('frontend', 'app', 'textsize.js');
+// The module remembers whether the engine has font-size-adjust, so each case loads its own copy.
+const loadTextSize = (supports) => {
+  const had = Object.prototype.hasOwnProperty.call(global, 'CSS'), prev = global.CSS;
+  global.CSS = { supports: (prop) => supports && prop === 'font-size-adjust' };
+  delete require.cache[require.resolve(textsizePath)];
+  try { const api = require(textsizePath); api.split(115); return api; }
+  finally { delete require.cache[require.resolve(textsizePath)]; if (had) global.CSS = prev; else delete global.CSS; }
+};
+{
+  const on = loadTextSize(true);
+  A.ok(on.LAYOUT_SHARE > 0 && on.LAYOUT_SHARE <= 0.5, 'the layout takes a MINOR share of the growth (mainly text): ' + on.LAYOUT_SHARE);
+  A.eq(on.VT323_ASPECT, 0.4, 'font-size-adjust is written against VT323\'s measured x-height ratio');
+  for (const tz of [110, 115, 130, 145, 150]) {
+    const r = on.split(tz);
+    A.ok(r.layout > 100 && r.layout < tz, tz + '%: the layout grows, but by less than the dial (' + r.layout + ')');
+    A.ok(Math.abs(r.layout / 100 * r.type - tz / 100) < 1e-9, tz + '%: layout share x glyph share is exactly the percent on the chip');
+    A.ok((r.layout - 100) <= (tz - 100) * 0.5 + 1e-9, tz + '%: the frame takes at most half the growth');
+  }
+  // at or below 100 nothing changes: COMPACT is chosen FOR the smaller frame, and 100 leaves no trace
+  for (const tz of [90, 100]) { const r = on.split(tz); A.eq(r.layout, tz, tz + '%: the whole percent stays layout'); A.eq(r.type, 1, tz + '%: no glyph share'); }
+  // an engine without font-size-adjust keeps the whole percent as zoom (the behaviour before this change), never a smaller face
+  const off = loadTextSize(false);
+  for (const tz of [115, 145]) { const r = off.split(tz); A.eq(r.layout, tz, 'no font-size-adjust: ' + tz + '% stays a whole zoom'); A.eq(r.type, 1, 'no font-size-adjust: no glyph share'); }
+
+  // set(tz) writes the glyph share beside the zoom, on <body>, and returns the layout share stationui zooms by
+  const drive = (api, tz, seed) => {
+    const props = new Map(seed || []);
+    const had = Object.prototype.hasOwnProperty.call(global, 'document'), prev = global.document;
+    global.document = { body: { style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } } };
+    try { return { layout: api.set(tz), props }; }
+    finally { if (had) global.document = prev; else delete global.document; }
+  };
+  const big = drive(on, 130);
+  A.eq(big.layout, 109, 'X-LARGE: the layout zooms 109%, not 130%');
+  A.ok(Math.abs(Number(big.props.get('--sn-tk')) - 130 / 109) < 1e-3, 'X-LARGE: --sn-tk is the glyph factor (' + big.props.get('--sn-tk') + ')');
+  A.ok(Math.abs(Number(big.props.get('--sn-type')) - 0.4 * 130 / 109) < 1e-3, 'X-LARGE: --sn-type is that factor times the x-height ratio (' + big.props.get('--sn-type') + ')');
+  const back = drive(on, 100, [['--sn-type', '0.4771'], ['--sn-tk', '1.1927']]);
+  A.eq(back.layout, 100, 'STANDARD: no zoom share');
+  A.ok(!back.props.has('--sn-type') && !back.props.has('--sn-tk'), 'STANDARD removes both tokens (100% leaves no inline style)');
+  const plain = drive(off, 130);
+  A.eq(plain.layout, 130, 'no font-size-adjust: set() hands the whole percent back as the zoom');
+  A.ok(!plain.props.has('--sn-type') && !plain.props.has('--sn-tk'), 'no font-size-adjust: no glyph tokens are written');
+}
+// The tokens are written on <body> beside the zoom (panel-brightness.test keeps stationui off <html>'s inline style;
+// this keeps the module off it too), and style.css reads them where they are written.
+A.ok(/st = document\.body\.style/.test(textsizeJs) && !/documentElement/.test(textsizeJs),
+  'textsize.js writes its tokens on <body>, never on <html>');
+A.ok(!/--sn-type|--sn-tk/.test(stationui), 'stationui leaves the glyph tokens to textsize.js (one writer)');
+A.ok(/(?:^|\})\s*body\s*\{\s*font-size-adjust:\s*var\(--sn-type,\s*none\)\s*!important;\s*\}/m.test(styleCss),
+  'style.css applies the glyph share on <body>, defaulting to none (= the shipped faces)');
+// The module has to exist before stationui applies the saved settings at boot, or the first paint is a whole zoom.
+{
+  const index = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');
+  const at = index.indexOf('<script src="app/textsize.js"></script>'), ui = index.indexOf('<script src="app/stationui.js"></script>');
+  A.ok(at >= 0 && ui > at, 'index.html loads app/textsize.js before app/stationui.js');
+}
+// The `font` shorthand resets font-size-adjust (every key and field), so it must be handed back to everything.
+A.ok(/\*,\s*\*::before,\s*\*::after\s*\{\s*font-size-adjust:\s*inherit\s*!important;\s*\}/.test(styleCss),
+  'every element and pseudo-element inherits the glyph share, or keys and fields (font shorthand) keep the old size');
+// ...except the cabinet: the same blocks app.css counter-zooms keep their engraved labels at the size they were cut.
+const typeOff = /([^{}]*)\{\s*font-size-adjust:\s*none\s*!important;\s*\}/.exec(styleCss);
+A.ok(typeOff, 'style.css keeps the cabinet labels out of the glyph share');
+for (const sel of ['#topbar', '#bottombar', '#logo', '#left > h3', '#chat-panel > h3', '.ws-head']) {
+  A.ok(typeOff && typeOff[1].includes(sel), sel + ' is cabinet: its labels do not grow with TEXT SIZE');
+}
+
+// A box whose WIDTH is cut to its words has to follow the glyph share, or the bigger words run off it (measured at
+// 1366x720 X-LARGE: the COMMANDER DOSSIER rail read "AGENT BRIEFIN"). textsize.js publishes the share as a plain factor.
+A.ok(/\.con-rail\s*\{[^{}]*flex:\s*0 0 calc\(190px \* var\(--sn-tk,\s*1\)\)/.test(read('frontend', 'css', 'app.css')),
+  'a console window\'s section rail widens with the glyph share (its labels are one line)');
+
+// ---- 1c. A LAPTOP KEEPS A SLIM FRAME ------------------------------------------------------
+// "try to maintain a minimal frame for maximum space": on a laptop-sized window the rails and gutters give room back.
+// Guarded: the rule exists, is laptop-only (never phones), and every px in it still rides the cabinet multiplier.
+const layoutCss = read('frontend', 'css', 'comms-layout.css');
+const slim = /@media \(min-width: 861px\) and \(max-height: 880px\), \(min-width: 861px\) and \(max-width: 1440px\) \{\s*body #screen-game\.active \{([^{}]*)\}/.exec(layoutCss);
+A.ok(slim, 'comms-layout.css slims the frame on a laptop-sized window, above the phone layouts');
+if (slim) {
+  for (const prop of ['grid-template-rows', 'padding', 'gap']) {
+    const m = new RegExp(prop + ':([^;]*);').exec(slim[1]);
+    A.ok(m, 'the slim frame declares ' + prop);
+    if (!m) continue;
+    const bare = (m[1].replace(/calc\(\s*\d+(?:\.\d+)?px\s*\*\s*var\(--cz\)\s*\)/g, ' ').match(/\b\d+(?:\.\d+)?px\b/g) || []).filter(v => parseFloat(v) !== 0);
+    A.eq(bare, [], 'slim frame ' + prop + ' is cabinet: every px rides --cz');
+  }
+  const rows = (/grid-template-rows:([^;]*);/.exec(slim[1]) || [, ''])[1].match(/calc\(\s*(\d+)px/g) || [];
+  const px = rows.map(r => parseInt(r.replace(/\D+/g, ''), 10));
+  A.ok(px.length === 2 && px[0] < 64 && px[1] < 44, 'the slim rails are slimmer than the desk rails (64 / 44): ' + px.join(' / '));
+  A.ok(px[0] >= 48 && px[1] >= 38, 'the slim rails still hold their 42px readout well and 34px dock keys: ' + px.join(' / '));
+}
+// The 42px readout well only fits the 50px rail if it gives up margin: the rule has to out-rank vector.css's 7px.
+A.ok(/html:not\(\.hud-mode\) body\.vx:not\(\.hud-mode\) #screen-game #topbar \.tb-stats \{\s*margin-block:\s*3px;\s*\}/.test(layoutCss),
+  'the slim rail trims the readout well\'s margin so the well keeps its height');
 
 // ---- the two screen-space glass layers ---------------------------------------------------
 // marketplace.css's own comment names body::after as its source of truth ("retune both together"),

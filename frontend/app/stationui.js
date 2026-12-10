@@ -165,10 +165,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (roomLightingTimer) clearTimeout(roomLightingTimer);
     roomLightingTimer = setTimeout(() => { roomLightingTimer = 0; applyRoomLighting(read()); }, 150);
   }
-  // TEXT SIZE steps (percent → chip label; 0 = AUTO, the default). Applied as a body zoom in
-  // applySettings(): zoom scales layout too, so every hard-px face (COMMS included) grows together —
-  // a root font-size can't reach the ~800 px-sized declarations. world.js resize() reads the same
-  // zoom back so the station canvas re-renders at true device resolution instead of upscaling soft.
+  // TEXT SIZE steps (percent → chip label; 0 = AUTO, the default): the size the words read at. applySettings() applies
+  // it as a body zoom for the layout (all of it up to 100%, a share of the growth above) plus a glyph share (textsize.js).
+  // world.js resize() reads the zoom back so the station canvas re-renders at true device resolution instead of upscaling soft.
   const TEXT_SCALES = [[0, 'AUTO'], [90, 'COMPACT'], [100, 'STANDARD'], [115, 'LARGE'], [130, 'X-LARGE'], [145, 'HUGE']];
   // AUTO: smaller physical screens read at a gently larger face out of the box. screen.width is CSS px
   // (already reflects OS display scaling), so a 13–15" laptop lands at 1280–1536 and a desktop monitor
@@ -461,8 +460,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // Removed (not '1') at 100% so the plain-desktop default leaves no inline style behind.
     const tz = resolveTextScale(s.textScale);
     const priorZoom = document.body.style.zoom || '';
-    if (tz === 100) document.body.style.removeProperty('zoom');
-    else document.body.style.zoom = String(tz / 100);
+    const lz = typeof TextSize !== 'undefined' ? TextSize.set(tz) : tz;   // the LAYOUT's share; TextSize publishes the glyphs' share beside it
+    if (lz === 100) document.body.style.removeProperty('zoom');
+    else document.body.style.zoom = String(lz / 100);
     // ...but TEXT SIZE is a TYPE dial, not a magnifying glass. body's zoom multiplies into every
     // descendant, so the whole CABINET used to swell with the text: at HUGE the crew rail went
     // 232→336px and COMMS 360→522px, which squeezed the station view 1279→995px — asking for
@@ -473,8 +473,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // `.mkt-scrim::after`) and the cabinet geometry (app.css `#screen-game.active`, the topbar/dock/
     // header slabs). Removed at 100% for the same reason `zoom` is: the plain-desktop default
     // leaves no inline style behind, so an untouched station is byte-for-byte the shipped look.
-    if (tz === 100) document.body.style.removeProperty('--sn-unzoom');
-    else document.body.style.setProperty('--sn-unzoom', String(100 / tz));
+    if (lz === 100) document.body.style.removeProperty('--sn-unzoom');
+    else document.body.style.setProperty('--sn-unzoom', String(100 / lz));
     // a zoom change rescales every open window's visual footprint without firing a window resize —
     // re-clamp them into the new local viewport (same pass the resize listener runs) or a window
     // sized/parked at one scale can hang past the frame at another.
@@ -8702,9 +8702,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }).join('')) +
       '</div>' +
       '<h4 class="ms-h">DISPLAY</h4>' +
-      // TEXT SIZE — the laptop-readability dial (2026-07-19): scales every panel, window and COMMS
-      // face together; the station view re-renders sharp at the new scale (world.js resize).
-      '<div class="set-row"><span class="dim">TEXT SIZE — AUTO matches this screen; scales all panels &amp; COMMS, the station view stays crisp</span></div>' +
+      // TEXT SIZE — the laptop-readability dial (2026-07-19): every panel, window and COMMS face reads at the
+      // chosen percent; above 100 it is the words that grow, not the boxes around them (textsize.js).
+      '<div class="set-row"><span class="dim">TEXT SIZE — AUTO matches this screen; bigger sizes grow the words, the frame stays slim</span></div>' +
       '<div class="set-themes" id="set-textsize">' +
       TEXT_SCALES.map(([v, name]) => {
         const cur = Number(s.textScale) || 0;
