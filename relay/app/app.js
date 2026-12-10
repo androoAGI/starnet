@@ -74,6 +74,18 @@
 
   /* ---------- helpers ---------- */
   const TARGET_KEY = 'starnet.remote.target';
+  /* COLOUR (Andrew 12-09: "a setting to change the theme in settings of the remote"). The desk's six phosphor themes, the same
+     names and the same palettes (frontend/css/style.css body.theme-*, copied into app.css). Kept on this phone only: the station
+     does not send its own theme. Approve stays green and deny red in every theme; only the phosphor and its gold change. */
+  const THEMES = [['amber', '#030201'], ['green', '#010503'], ['blue', '#010305'], ['purple', '#040208'], ['red', '#080201'], ['white', '#030403']];
+  const THEME_KEY = 'starnet.remote.theme';
+  function themeNow() { let t = ''; try { t = localStorage.getItem(THEME_KEY) || ''; } catch (_) {} return THEMES.some(x => x[0] === t) ? t : 'amber'; }
+  function applyTheme(t) {
+    for (const [n] of THEMES) document.body.classList.toggle('theme-' + n, n === t && n !== 'amber');
+    const meta = document.querySelector('meta[name="theme-color"]'), row = THEMES.find(x => x[0] === t);
+    if (meta && row) meta.setAttribute('content', row[1]);
+  }
+  applyTheme(themeNow());
   function setTarget(id) { S.target = id; try { localStorage.setItem(TARGET_KEY, id); } catch (_) {} }
   function ago(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
@@ -1431,6 +1443,15 @@
       }
       rs.appendChild(l); v.appendChild(rs);
     }
+    const cs = section('Colour'), keys = el('div', 'themes'), cur = themeNow();
+    for (const [n] of THEMES) {
+      const k = el('button', 'btn theme-key' + (n === cur ? ' on' : '')); k.type = 'button';
+      k.setAttribute('aria-pressed', n === cur ? 'true' : 'false');
+      k.appendChild(el('i', 'sw sw-' + n)); k.appendChild(el('span', null, n));
+      k.onclick = () => { try { localStorage.setItem(THEME_KEY, n); } catch (_) {} applyTheme(n); render(true); };
+      keys.appendChild(k);
+    }
+    cs.appendChild(keys); v.appendChild(cs);
     const s = section('This phone'), card = el('div', 'glass pad');
     const r = S.rec && S.rec.station;
     const lines = [

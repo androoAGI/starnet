@@ -10,6 +10,18 @@
   --ph-rgb: 255, 170, 51; --ph-bright-rgb: 255, 228, 180; --gold-rgb: 255, 211, 74; --ok-rgb: 123, 200, 138; --bad-rgb: 255, 92, 77;
   color-scheme: dark;
 }
+/* THE DESK'S THEMES (frontend/css/style.css body.theme-*, the same palettes), picked in SETTINGS › COLOUR. Amber is :root above.
+   Only the palette changes: --ok and --bad (approve, deny, link lamps) are the same in every theme. */
+body.theme-green { --ph: #3dff70; --ph-bright: #ccffdb; --ph-dim: #1fae4e; --ink: #021407; --bg: #010503; --panel: rgba(2, 16, 8, 0.92); --panel2: #041c0d;
+  --warn: #ffb641; --text: #8fe3ac; --gold: #d8f25a; --ph-rgb: 61, 255, 112; --ph-bright-rgb: 204, 255, 219; --gold-rgb: 216, 242, 90; }
+body.theme-blue { --ph: #46c8ff; --ph-bright: #c8efff; --ph-dim: #1e87ba; --ink: #021320; --bg: #010305; --panel: rgba(2, 12, 20, 0.92); --panel2: #051826;
+  --warn: #ffc861; --text: #97d5ee; --gold: #5ce8c8; --ph-rgb: 70, 200, 255; --ph-bright-rgb: 200, 239, 255; --gold-rgb: 92, 232, 200; }
+body.theme-purple { --ph: #b46bff; --ph-bright: #e6d4ff; --ph-dim: #7d3fc4; --ink: #120720; --bg: #040208; --panel: rgba(10, 4, 20, 0.92); --panel2: #150a26;
+  --warn: #ffb84a; --text: #c8a9ee; --gold: #f07ae0; --ph-rgb: 180, 107, 255; --ph-bright-rgb: 230, 212, 255; --gold-rgb: 240, 122, 224; }
+body.theme-red { --ph: #ff4136; --ph-bright: #ffc9c2; --ph-dim: #b3271c; --ink: #1f0603; --bg: #080201; --panel: rgba(18, 4, 3, 0.92); --panel2: #1a0705;
+  --warn: #ffd24a; --text: #f0a89f; --gold: #ffab4a; --ph-rgb: 255, 65, 54; --ph-bright-rgb: 255, 201, 194; --gold-rgb: 255, 171, 74; }
+body.theme-white { --ph: #e8f0e8; --ph-bright: #ffffff; --ph-dim: #97a397; --ink: #0c0f0c; --bg: #030403; --panel: rgba(10, 12, 10, 0.92); --panel2: #131713;
+  --warn: #ffc247; --text: #d2dcd2; --gold: #ffe9a3; --ph-rgb: 232, 240, 232; --ph-bright-rgb: 255, 255, 255; --gold-rgb: 255, 233, 163; }
 body {
   --gd-edge: rgba(var(--ph-rgb), .24);
   --gd-light: rgba(var(--ph-bright-rgb), .13);
@@ -611,3 +623,12 @@ textarea:focus, input:focus { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .95), in
   .lamp { padding: 0 7px; letter-spacing: .6px; }
   main { padding: 12px 9px 16px; }
 }
+
+/* SETTINGS › COLOUR: three keys a row, each a lamp in its theme's phosphor and the name; the chosen key is pressed and lit */
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.theme-key { display: flex; align-items: center; justify-content: flex-start; gap: 9px; min-height: 46px; padding: 8px 12px; }
+.theme-key .sw { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px #050608, 0 0 0 2px #6b7480; }
+.theme-key.on { color: #020604; background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); }
+.theme-key.on .sw { background: #020604; box-shadow: 0 0 0 2px rgba(2, 6, 4, .35); }
+.sw-amber { background: #ffaa33; } .sw-green { background: #3dff70; } .sw-blue { background: #46c8ff; }
+.sw-purple { background: #b46bff; } .sw-red { background: #ff4136; } .sw-white { background: #e8f0e8; }

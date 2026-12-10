@@ -254,7 +254,8 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
     `no-smooth-infinite-animation` (these four read `app.js` and `app.css`)
   - in `test/http.list`: `remote.relay.e2e`, `remote.e2e`, `remote-desk-live.e2e`, `turn-window.phone.http`,
     `forget.phone.http`
-- **Motion bench** (how smoothly the crew are drawn), kept in `Desktop\gen\.scratchemote-smooth-1209ench\`:
+- **Motion bench** (how smoothly the crew are drawn), kept in `Desktop\gen\.scratch
+emote-smooth-1209ench\`:
   `node bench.mjs <path to relay/app> <label>` feeds the app a scripted crew stream with the live relay's timing and
   records every paint (slides, missing frames, stalls, walk-start speed, full-screen pan fps). `livecheck.mjs <old app>
   <new app>` does the same against a real seeded station through a local relay (the desk page drawing in headless
@@ -298,4 +299,6 @@ emote-reskin-1209`):
   an agent missing ~47 -> 0, full-screen pan ~34 -> 66 fps (headless); on a real station, stalls while moving 8.4% ->
   2% of frames. Not deployed, not merged. Left out on purpose: keeping sprites between app opens (touches the pairing
   store), the desk-side items (hidden desk window, faster wake-up, lighter stills), and the theme colour.
-- **Open idea:** the phone follows the desk's theme colour (§8).
+- **Colour setting** (same lane, Andrew 12-09): SETTINGS › COLOUR on the phone picks one of the desk's six themes (amber, green,
+  blue, purple, red, white; the same palettes as `frontend/css/style.css`), kept on the phone only. Approve/deny stay green/red.
+- **Open idea:** the phone follows the desk's theme colour by itself (needs the station to send it, §8).
