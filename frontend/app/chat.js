@@ -658,15 +658,15 @@ const Chat = (() => {
     const label = look.word;
     const bits = [];
     if (dur) bits.push(dur);
-    if (typeof opts.steps === 'number' && opts.steps > 0) bits.push(opts.steps + (opts.steps === 1 ? ' step' : ' steps'));
-    if (typeof opts.cost === 'number' && opts.cost > 0) bits.push(U.usd(opts.cost));
     // TWO-TIER TRANSCRIPT: the run's tool rails FOLD under this resolved line so the machinery recedes
     // and the speech stays contiguous. The rails are MOVED, never deleted — the full work log is one
     // click away (truthful telemetry intact, just collapsed).
     const rails = runRails.filter(r => r && r.isConnected && railChips(r).length > 0);
     runRails = [];
     const tools = rails.reduce((n, r) => n + railChips(r).length, 0);   // the chips only: a folded rail's summary row is not a tool
-    if (tools > 0) bits.push(tools + (tools === 1 ? ' tool' : ' tools'));
+    card.dataset.chips = String(tools);   // the fold holds this run's calls (hydrateRunTelemetry lists them once); cost and model are in it too
+    const did = typeof ToolWords === 'undefined' ? '' : ToolWords.did(rails.flatMap(railChips).map(c => ({ name: c.dataset.tool, state: c.classList.contains('ok') ? 'ok' : c.classList.contains('err') ? 'err' : /held|denied/.test(c.className) ? 'skip' : '' })));
+    if (did) bits.push(did);
     card.textContent = '';
     const sum = document.createElement('span'); sum.className = 'cp-sum';
     sum.textContent = label + (bits.length ? ' · ' + bits.join(' · ') : '');
@@ -4266,7 +4266,7 @@ const Chat = (() => {
     // SAY IT ONCE (10-19): the RUN COMPLETE footer right above already tells this run's honest time and its model (its
     // telemetry hydrates before this card): the foot keeps what the footer does not say, the cost ("907ms" over "922ms")
     const said = !!(log && Array.from(log.querySelectorAll('.comms-presence.resolved[data-run-id]')).some(c => c.dataset.runId === runId && c.dataset.telemetry === '1'));
-    foot.textContent = [fmtRecapCost(entry), !said && durMs > 0 ? fmtMs(durMs) : '', !said && entry.model && entry.model !== '(unknown)' ? entry.model : ''].filter(Boolean).join(' · ');
+    foot.textContent = [!said ? fmtRecapCost(entry) : '', !said && durMs > 0 ? fmtMs(durMs) : '', !said && entry.model && entry.model !== '(unknown)' ? entry.model : ''].filter(Boolean).join(' · ');
     if (foot.textContent) r.body.appendChild(foot);
     autoscroll();
   }
@@ -4274,24 +4274,25 @@ const Chat = (() => {
   function runCallCount(entry) {
     return Array.isArray(entry && entry.toolTrace) ? entry.toolTrace.length : Math.max(0, Number(entry && entry.toolsOk) || 0);
   }
-  /* SAY IT ONCE. When this run's tool CHIPS are in the fold, the LEAD block keeps only its header (who, model, effort, time,
-     calls: what the chips do not carry); a fold without chips keeps the full listing. WORKER blocks keep their rows: a
-     worker's calls drew no chips here. DOM-only: a reload rebuilds the chips, not this. */
+  /* SAY IT ONCE. The fold holds this run's tool CHIPS, so the LEAD block keeps only its header (who, model, effort, time,
+     steps, cost: what the chips do not carry). It read the fold before the steady view moved the rails into it, and so listed
+     every call twice; the footer's count of the chips it folds (data-chips) settles that. WORKER rows stay, in the chips' verbs. */
   // who ran a recorded run, by NAME (the record holds the id: the hero's is "agent")
   const runWho = id => (id && typeof App !== 'undefined' && App.agentName && App.agentName(id)) || id || '';
   function telemetryRun(entry, role, skipTools) {
     const wrap = document.createElement('div'); wrap.className = 'rt-run';
     const calls = runCallCount(entry);
     const head = document.createElement('div'); head.className = 'rt-run-head';
-    head.textContent = [role, runWho(entry.agentId), entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : '', Number(entry.durationMs) > 0 ? fmtMs(Number(entry.durationMs)) : '', Number(entry.waitedMs) > 0 ? fmtMs(Number(entry.waitedMs)) + ' waiting on you' : '', calls + (calls === 1 ? ' call' : ' calls')].filter(Boolean).join(' · ');
+    head.textContent = [role, runWho(entry.agentId), entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : '', Number(entry.durationMs) > 0 ? fmtMs(Number(entry.durationMs)) : '', Number(entry.waitedMs) > 0 ? fmtMs(Number(entry.waitedMs)) + ' waiting on you' : '', calls + (calls === 1 ? ' step' : ' steps'), fmtRecapCost(entry)].filter(Boolean).join(' · ');
     wrap.appendChild(head);
     for (const t of (skipTools ? [] : (Array.isArray(entry.toolTrace) ? entry.toolTrace : []))) {
       // a call the Task Brief held did not run: "not run yet", never "failed" (TaskIntent.GATE_HELD on its record)
       const held = typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t);
       const denied = !held && deniedResult(t);   // an approval not given: "denied", never "failed" (deniedResult above)
       const line = document.createElement('div'); line.className = 'rt-tool' + (held ? ' held' : denied ? ' denied' : t.isError ? ' err' : '');
-      line.textContent = '↳ ' + String(t.name || 'unknown') + ' · ' + fmtMs(Math.max(0, Number(t.ms) || 0)) + ' · ' + (held ? 'not run yet' : denied ? 'denied' : t.isError ? 'failed' : 'ok');
-      if (t.summary) line.title = String(t.summary);
+      const said = typeof ToolWords !== 'undefined' ? ToolWords.verb(t.name, t.isError ? 'base' : 'done') : null;   // the chips' verb; the tool id on hover
+      line.textContent = '↳ ' + (said || String(t.name || 'unknown')) + ' · ' + fmtMs(Math.max(0, Number(t.ms) || 0)) + ' · ' + (held ? 'not run yet' : denied ? 'denied' : t.isError ? 'failed' : 'ok');
+      if (t.summary || said) line.title = [said ? String(t.name) : '', String(t.summary || '')].filter(Boolean).join(' — ');
       wrap.appendChild(line);
     }
     return wrap;
@@ -4314,10 +4315,10 @@ const Chat = (() => {
         bits.push(fmtMs(honest));
         if (wall - honest > 1500) bits.push(fmtMs(wall - honest) + ' waiting on you');
       } else if (wall > 0) bits.push(fmtMs(wall));
-      bits.push(leadCalls + ' tool ' + (leadCalls === 1 ? 'call' : 'calls'));   // the LEAD's tool calls (runCallCount = toolTrace) — not model calls
-      if (children.length) bits.push(workerCalls + ' worker ' + (workerCalls === 1 ? 'call' : 'calls'));
-      const identity = [entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : ''].filter(Boolean).join(' ');
-      if (identity) bits.push(identity);
+      const trace = Array.isArray(entry.toolTrace) ? entry.toolTrace : null, notRun = t => (typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t)) || deniedResult(t);
+      const did = trace && typeof ToolWords !== 'undefined' ? ToolWords.did(trace.map(t => ({ name: t.name, state: !t.isError ? 'ok' : notRun(t) ? 'skip' : 'err' }))) : leadCalls ? leadCalls + (leadCalls === 1 ? ' step' : ' steps') : '';   // the LEAD's tool calls, in the chips' words
+      if (did) bits.push(did);
+      if (children.length) bits.push(workerCalls + ' worker ' + (workerCalls === 1 ? 'step' : 'steps'));   // model, effort and cost: the fold's lead line
       sum.textContent = label + (bits.length ? ' · ' + bits.join(' · ') : '');
     }
     let fold = card.nextElementSibling;
@@ -4328,7 +4329,7 @@ const Chat = (() => {
     const old = fold.querySelector('.run-telemetry'); if (old) old.remove();
     const detail = document.createElement('div'); detail.className = 'run-telemetry';
     // chips for THIS run already in the fold? then the lead's per-tool rows would just repeat them.
-    const hasChips = !!fold.querySelector('.tool-chip');
+    const hasChips = Number(card.dataset.chips) > 0 || !!fold.querySelector('.tool-chip');
     // the lead's line tells the footer's time (its record's durationMs is the wall clock, the approval waits inside it)
     const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: wall - honest > 1500 ? wall - honest : 0 }) : entry;
     detail.appendChild(telemetryRun(leadRow, 'lead', hasChips));
@@ -4342,12 +4343,11 @@ const Chat = (() => {
     autoscroll();
   }
 
-  // ONE SAVED FILE IS SAID ONCE (comms-say-once): no delivered card under its "▤ saved" row — the size joins that row, the cost joins the footer
+  // ONE SAVED FILE IS SAID ONCE (comms-say-once): no delivered card under its "▤ saved" row — the size joins that row, the cost is in the footer's fold
   function savedOnce(a) {
     const n = log && Array.from(log.querySelectorAll('.cmsg.deliverable[data-saved]')).reverse().find(x => x.dataset.saved === String(a.path || '')), link = n && n.querySelector('.deliverable-link');
     if (link && typeof a.bytes === 'number' && a.bytes >= 0 && !n.querySelector('.deliv-size')) { const z = document.createElement('span'); z.className = 'deliv-size'; z.textContent = ' · ' + fmtBytes(a.bytes); link.after(z); } return !!link;
   }
-  function footCost(entry, runId) { const c = fmtRecapCost(entry), card = log && Array.from(log.querySelectorAll('.comms-presence.resolved[data-run-id]')).find(x => x.dataset.runId === runId), sum = card && card.querySelector('.cp-sum'); if (c && sum && sum.textContent.indexOf(c) < 0) sum.textContent += ' · ' + c; }
   async function renderRunRecap(ws, runId, durMs) {
     try {
       const agentId = ws.agentId || 'agent';
@@ -4363,7 +4363,7 @@ const Chat = (() => {
       const arts = Array.isArray(entry.artifacts) ? entry.artifacts : [];   // a legacy row fails open to []
       if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked') : entry.reason === 'done')) return;
       if (!isActiveWs(ws)) return;   // the work-log register renders on the on-screen stream only, same as tool lines
-      if (oc && oc.ok && arts.length === 1 && arts[0].kind === 'file' && deliverableAlreadyShown(runId, arts[0].path) && savedOnce(arts[0])) return footCost(entry, runId);   // ONE FILE: its row above says it
+      if (oc && oc.ok && arts.length === 1 && arts[0].kind === 'file' && deliverableAlreadyShown(runId, arts[0].path) && savedOnce(arts[0])) return;   // ONE FILE: its row above says it
       // POST-RUN DEDUPE: the recap card is the run's ledger; the line above keeps its label (■ RUN COMPLETE)
       foldPresenceIntoRecap();
       recapCard(entry, arts, agentId, durMs, runId);

@@ -205,11 +205,15 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
 
   // the wiring around them (source locks)
   const rr = A.fnBody(src, 'async function renderRunRecap(ws, runId, durMs)');
-  A.ok(/if \(oc && oc\.ok && arts\.length === 1 && arts\[0\]\.kind === 'file' && deliverableAlreadyShown\(runId, arts\[0\]\.path\) && savedOnce\(arts\[0\]\)\) return footCost\(entry, runId\);/.test(rr)
+  A.ok(/if \(oc && oc\.ok && arts\.length === 1 && arts\[0\]\.kind === 'file' && deliverableAlreadyShown\(runId, arts\[0\]\.path\) && savedOnce\(arts\[0\]\)\) return;/.test(rr)
     && rr.indexOf('savedOnce(') < rr.indexOf('recapCard('), 'a clean run with one saved file already on screen gets no delivered card');
   A.ok(/r\.d\.dataset\.saved = String\(title\)/.test(A.fnBody(src, 'function deliverableLine(title, agentId, projectRoot)')), 'the "▤ saved" row is findable by its path');
   A.eq(src.split('if (!(v && v.ok)) consentAckFailed(ws, ev, v); else consentDeadline(ev); }').length - 1, 2, 'both acked cards (the live run\'s and a background worker\'s) get their deadline after the ack earns its extension');
   A.ok(/permissionRow\(ev, ws\); holdAskedChip\(ev\);/.test(src), 'the live approval card holds its call\'s chip');
+  const rp = A.fnBody(src, 'function resolvePresence(ws, opts)'), ht = A.fnBody(src, 'function hydrateRunTelemetry(ws, entry, runId)');
+  A.ok(/card\.dataset\.chips = String\(tools\)/.test(rp) && /ToolWords\.did\(/.test(rp) && !/opts\.cost/.test(rp) && !/' tools'/.test(rp), 'the footer says what ran in the chips\' words, once; no cost or tool count of its own');
+  A.ok(/const hasChips = Number\(card\.dataset\.chips\) > 0/.test(ht), 'the fold lists the lead\'s calls once: chips the steady view has not moved yet still count');
+  A.ok(!/entry\.model/.test(ht.slice(ht.indexOf('if (sum)'), ht.indexOf('let fold'))), 'the model is not on the footer: the fold\'s run line carries it with the cost');
   for (const page of ['frontend/index.html', 'website/app/index.html']) {
     const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
     const tw = html.indexOf('<script src="app/toolwords.js"></script>'), ch = html.indexOf('<script src="app/chat.js"></script>');
