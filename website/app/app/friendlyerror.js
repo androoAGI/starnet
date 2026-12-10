@@ -1350,7 +1350,7 @@
   }
   function payerClause(payer, providerId) {
     const w = payerWords(payer, providerId);
-    return w ? ' (this run pays with ' + w + ')' : '';
+    return w ? ' (' + w + ')' : '';   // short so the 56-char toast (chat.js brief) keeps it whole
   }
 
   return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
