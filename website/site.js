@@ -42,7 +42,7 @@
       var tier = a.getAttribute('data-tier');
       if(!CREDITS.live){
         // Only the buttons that promise a transaction get defused; in-page nav stays usable.
-        if(tier || a.hasAttribute('data-account')){ a.textContent = '[ SOON ]'; a.href = '#get'; }
+        if(tier || a.hasAttribute('data-account')){ a.textContent = 'SOON'; a.href = '#get'; }
         return;
       }
       if(tier) a.href = CREDITS.accountUrl + '/account?tier=' + encodeURIComponent(tier);
@@ -122,7 +122,7 @@
      card on EVERY Mac, and an Intel Mac owner who followed it got macOS's "not supported on this type of Mac" (customer
      report, 2026-11-08). The chip is now named only when the browser really says it (SNPlatform.detect); a Mac whose chip
      stays unknown gets both Mac cards marked alike and the About This Mac check, never a guess.
-     The hero CTA stays a plain [ DOWNLOAD ] (Andrew 2026-07-20); this only marks the download cards. */
+     The hero CTA stays a plain DOWNLOAD (Andrew 2026-07-20); this only marks the download cards. */
   var SNP = window.SNPlatform;
   if(SNP && document.querySelector('.dl-card')){
     SNP.detect(navigator, document).then(function(r){

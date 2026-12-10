@@ -90,7 +90,7 @@ const EDITS = [
   },
   {
     file: 'website/site.js',
-    what: 'CREDITS.live = true — buy buttons point at the account service instead of reading [ SOON ]',
+    what: 'CREDITS.live = true — buy buttons point at the account service instead of reading SOON',
     // Scoped to the CREDITS block: `live:` is a common enough key that a bare replace could hit
     // something else in this file later.
     done: (s) => /var CREDITS = \{\s*live: true,/.test(s),
