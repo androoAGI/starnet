@@ -129,7 +129,7 @@ body #chat-panel .workshop-return .ws-plan {
 }
 /* The away-work card (2026-12-09): one head block (who · when · kind, the title, ONE plain lead line, the goal it serves,
    the honest test state), then the keys, then sentence-case folds. No uppercase section heads, no bullet walls. */
-body #chat-panel .workshop-return .ws-head { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+body #chat-panel .workshop-return .ws-cardhead { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 body #chat-panel .workshop-return .ws-eyebrow {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
   font-size: var(--sn-type-meta) !important; line-height: 1.35; letter-spacing: .3px; color: var(--text);
@@ -164,6 +164,14 @@ body #chat-panel .workshop-return .ws-check {
 }
 body #chat-panel .workshop-return .ws-check + .ws-check { margin-top: 4px; }
 body #chat-panel .workshop-return .ws-fold .ws-flist { display: flex; flex-direction: column; }
+body #chat-panel .workshop-return .ws-fold .ws-files { margin-top: 8px; }
+body #chat-panel .workshop-return .ws-fold-text.ws-because { font-style: normal; }
+body #chat-panel .workshop-return .ws-because-k { color: var(--ph); }
+/* what the key will do: one quiet line over the keys, not a boxed callout (the keys are the loud part) */
+body #chat-panel .workshop-return .ws-plan.ws-line {
+  padding: 0; border: 0; background: none; border-radius: 0;
+  font-size: var(--sn-type-control) !important; line-height: 1.45; color: var(--text); text-wrap: pretty;
+}
 body #chat-panel .workshop-return .ws-fold.ws-note .ws-msg { margin: 2px 0 0; }
 @media (max-width: 520px) {
   body #chat-panel .cmsg:is(.turnin,.nudge,.consent) { padding: 12px; }

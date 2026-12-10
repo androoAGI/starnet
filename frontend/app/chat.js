@@ -5925,7 +5925,7 @@ const Chat = (() => {
        do next (the agent's own "ready" line), the goal it serves, the honest test state, then the keys; everything
        else (the full summary, the checks, the files, the reasoning) folds under the keys, one tap away. No
        uppercase section heads, no bullet walls. */
-    const head = document.createElement('div'); head.className = 'ws-head';
+    const head = document.createElement('div'); head.className = 'ws-cardhead';
     const eyebrow = document.createElement('div'); eyebrow.className = 'ws-eyebrow';
     const whoEl = document.createElement('span'); whoEl.className = 'ws-who'; whoEl.textContent = who;
     const whenEl = document.createElement('span'); whenEl.className = 'ws-when'; whenEl.textContent = 'while you were away';
@@ -6040,10 +6040,19 @@ const Chat = (() => {
     const howOne = String(m.howToUse || '').replace(/\s+/g, ' ').trim();
     const appliesItself = !!(m.implementPlan && m.implementPlan.action === 'apply');
     const showHow = !!howOne && !htmlEntry && !appliesItself;
-    if ((summaryFull && summaryFull !== leadText) || showHow) {
-      const f = mkFold('What it did', 'ws-what');
-      if (summaryFull && summaryFull !== leadText) { const p = document.createElement('div'); p.className = 'ws-fold-text'; p.textContent = summaryFull; f.appendChild(p); }
-      if (showHow) { const p = document.createElement('div'); p.className = 'ws-fold-text ws-how'; p.textContent = 'To use it: ' + (howOne.length > 200 ? howOne.slice(0, 200) + '…' : howOne); f.appendChild(p); }
+    // ONE fold holds the rest of the story: the summary, how to use it, why it was picked, and the files themselves
+    const whatFold = mkFold('What it did', 'ws-what');
+    if (summaryFull && summaryFull !== leadText) { const p = document.createElement('div'); p.className = 'ws-fold-text'; p.textContent = summaryFull; whatFold.appendChild(p); }
+    if (showHow) { const p = document.createElement('div'); p.className = 'ws-fold-text ws-how'; p.textContent = 'To use it: ' + (howOne.length > 200 ? howOne.slice(0, 200) + '…' : howOne); whatFold.appendChild(p); }
+    // ── why it picked this — server-stamped provenance (workshopBecause): the grounds this job was picked on, or the
+    // Commander's own ask. Real recorded data only; absent → no line. It sits in the fold, under the goal line, because
+    // a raw evidence quote read as the card's headline reason (Andrew 12-09).
+    const because = String(m.because || '').replace(/\s+/g, ' ').trim();
+    if (because) {
+      const p = document.createElement('div'); p.className = 'ws-fold-text ws-because';
+      const k = document.createElement('span'); k.className = 'ws-because-k'; k.textContent = 'Picked from: ';
+      p.appendChild(k); p.appendChild(document.createTextNode(because.length > 300 ? because.slice(0, 300) + '…' : because));
+      whatFold.appendChild(p);
     }
     // what a human still needs to check — honest, never implied failure, never hidden: folded, one row each.
     if (checkItems.length) {
@@ -6072,7 +6081,8 @@ const Chat = (() => {
     //   .html and browser-renderable media → the jailed /workshop-run/ tab (runs/renders read-only);
     //   everything else → the inline reader, right here in the card. No promise the station can't keep.
     const TAB_RE = /\.(html?|png|jpe?g|gif|webp|svg|mp4|webm|mp3|wav|txt|csv|log|json)$/i;
-    const fb = mkFold(files.length === 1 ? 'The file' : ('Files · ' + files.length), 'ws-files');
+    const fb = document.createElement('div'); fb.className = 'ws-files';
+    whatFold.appendChild(fb);
     const list = document.createElement('div'); list.className = 'ws-flist';
     const view = document.createElement('pre'); view.className = 'ws-fview'; view.hidden = true;   // hidden until a file is viewed inline
     if (!files.length) { const e = document.createElement('div'); e.className = 'dim'; e.textContent = '(no files listed)'; list.appendChild(e); }
@@ -6103,17 +6113,6 @@ const Chat = (() => {
       list.appendChild(rowEl);
     });
     fb.appendChild(list); fb.appendChild(view);
-    // ── why this one — server-stamped provenance (workshopBecause): the grounds this job was picked on, or the
-    // Commander's own ask. Real recorded data only; absent → no fold. It sits under the goal line, folded, because a
-    // raw evidence quote read as the card's headline reason (Andrew 12-09).
-    if (m.because) {
-      const because = String(m.because).replace(/\s+/g, ' ').trim();
-      if (because) {
-        const f = mkFold('Why it picked this', 'ws-because');
-        const p = document.createElement('div'); p.className = 'ws-fold-text'; p.textContent = because.length > 300 ? because.slice(0, 300) + '…' : because;
-        f.appendChild(p);
-      }
-    }
 
     // ── WHAT IMPLEMENT WILL DO — the server-resolved plan (current blessed roots), stated BEFORE the click.
     // A patch that can't auto-apply is the loudest case: the old card let "files saved" read as an apply.
