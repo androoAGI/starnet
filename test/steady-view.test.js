@@ -438,8 +438,12 @@ const lift = (header, ctx, name) => {
   A.ok(i('const liveRoom = steady ? steady.room(card) : 0;') > 0 && i('const liveRoom = steady ? steady.room(card) : 0;') < i("card.classList.remove('cp-live');"),
     'the live card\'s room is measured before it resolves');
   A.ok(i('if (steady) steady.keep(card, liveRoom);') > i("card.appendChild(sum);"), 'the resolved footer goes on taking that room once its summary is written');
-  A.ok(/const compact = \(\) => \{\s*if \(steady\) steady\.release\(\);[\s\S]*rails\.forEach\(r => fold\.appendChild\(r\)\)[\s\S]*foldBriefCards\(spent\);\s*settleSummaryUnderReply\(card\);\s*\};/.test(rp),
+  A.ok(/const compact = \(\) => \{\s*if \(steady\) steady\.release\(\);[\s\S]*rails\.forEach\(r => fold\.insertBefore\(r, fold\.querySelector\(':scope > \.run-telemetry'\)\)\)[\s\S]*foldBriefCards\(spent\);\s*settleSummaryUnderReply\(card\);\s*\};/.test(rp),
     'the compaction = the held room back, the rail fold, the spent read\'s fold and the footer settling under the reply');
+  // ONE FOLD PER RUN (comms-say-once-1210): when the run's numbers landed first, their fold (the one the click opens) takes the calls
+  A.ok(/const had = card\.nextElementSibling && card\.nextElementSibling\.classList\.contains\('run-fold'\) \? card\.nextElementSibling : null, fold = had \|\| document\.createElement\('div'\);/.test(rp)
+    && /if \(!had\) \{ fold\.className = 'run-fold'; fold\.hidden = true;/.test(rp) && /if \(!card\.querySelector\('\.cp-chev'\)\) \{/.test(rp),
+    'one fold per run and one chevron: a footer hydrated before the compaction never gets a second, unopenable fold');
   A.ok(/steadyShrink\(runStretch\(card\)\.concat\(rails, spent\.map\(c => c\.node\)\), compact\);\s*autoscroll\(\);\s*\}$/.test(rp),
     'resolvePresence hands the compaction to the steady view, never applies it under the reader');
   A.ok(!/\n    settleSummaryUnderReply\(card\);|\n    foldBriefCards\(\);/.test(rp), 'no compaction step runs outside it');

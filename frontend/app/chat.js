@@ -682,11 +682,11 @@ const Chat = (() => {
     const compact = () => {
       if (steady) steady.release();
       if (rails.length && card.parentNode) {
-        const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸';
-        card.appendChild(chev);
-        const fold = document.createElement('div'); fold.className = 'run-fold'; fold.hidden = true;
-        rails.forEach(r => fold.appendChild(r));
-        card.parentNode.insertBefore(fold, card.nextSibling);
+        if (!card.querySelector('.cp-chev')) { const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸'; card.appendChild(chev); }
+        // ONE FOLD PER RUN: the run's numbers may have landed first (hydrateRunTelemetry made the fold and bound the click to it)
+        const had = card.nextElementSibling && card.nextElementSibling.classList.contains('run-fold') ? card.nextElementSibling : null, fold = had || document.createElement('div');
+        if (!had) { fold.className = 'run-fold'; fold.hidden = true; card.parentNode.insertBefore(fold, card.nextSibling); }
+        rails.forEach(r => fold.insertBefore(r, fold.querySelector(':scope > .run-telemetry')));   // the calls, then the lead's numbers
         bindPresenceFold(card, fold);
         // A FAILED run keeps its fold CLOSED like any other (2026-07-31). The old rule auto-expanded
         // every chip "for honesty" — but the failure's evidence is already IN the transcript (the ⚠ error
