@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "978101af9f0f17a40d40d5170965438854e6d4f5",
+    "sourceCommit": "3786a16ed72f7a4fc1049825da23cc974afd6c6c",
     "pathSetSha256": "4df246839293ed370a5abf086ae00f93b39641f95409516afe99859fee720839",
     "files": [
       {
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542501,
-        "sha256": "e94ba95bb6208939862415c2c6e7893d3f6071e31324d2a20a39c4e9bced9cb9"
+        "bytes": 542731,
+        "sha256": "bc28d3213521d88ea81c57d4edd5970feceee4c9a36d30cf52ab2494e2e19547"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -708,8 +708,8 @@
       },
       {
         "path": "frontend/app/modelpicker.js",
-        "bytes": 13707,
-        "sha256": "7c32930bbb079de98eb1553c8ad96a8a4e348febf58e6acab8875b7f1beda233"
+        "bytes": 14545,
+        "sha256": "708065bd57d13c69d7182885cb1e098c54bd1a7669ec8ac4b8c7b20229da9445"
       },
       {
         "path": "frontend/app/navdock.js",
@@ -1243,8 +1243,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1053030,
-        "sha256": "26909dce55d919baf02d22d9bdcc4e9acb84d01f9acdf703b2adf1ee11456f74"
+        "bytes": 1053648,
+        "sha256": "98ce4457abfd95ae90c55778443f0253de4547a15aefaf2ee1a5aedd9aaccf5d"
       },
       {
         "path": "frontend/app/steadyview.js",
