@@ -164,7 +164,7 @@
       nextRunAt: nextFireAt,
       nextFireAt,
       held: scheduler && Scheduler ? Scheduler.holdOf(scheduler) : undefined,
-      lastRunAt: job.lastRunAt,
+      lastRunAt: job.lastRunAt || job.lastPressAt || null,   // lastPressAt: a RUN NOW on a one-shot still owed its own fire
       // a fire someone STOPPED is 'stopped' (review r7), never 'error' — an older record kept 'error' beside its outcome 'stopped', and a
       // record a pre-lane station settled kept it beside the stop's own end word 'cancelled', with no outcome at all (review 9.3)
       lastStatus: (job.lastStatus === 'error' && (job.lastOutcome === 'stopped' || (!job.lastOutcome && job.lastReason === 'cancelled'))) ? 'stopped' : job.lastStatus,

@@ -859,6 +859,14 @@
          pausedAtStart and deliveriesHeld lets it go. Only a fire the routine was paused WHILE it ran waits. */
       const askedWhilePaused = pausedByYou && result.pausedAtStart === true;
       const isOnce = !!(job.schedule && job.schedule.kind === 'once');
+      /* RUN NOW IS AN EXTRA RUN, NOT THE SCHEDULED ONE (2026-12-10). A press by hand (result.manual: handleCronRun's lease, handed on
+         by finishFire) settled exactly like the routine's own fire: a one-shot still waiting for its time was switched off with its
+         time erased (the press silently cancelled it), and a routine with a repeat limit lost one of its counted runs. A press now
+         leaves the schedule as it found it: a one-shot stays whatever it was (waiting, paused or finished) and no repeat is counted.
+         It also takes no automatic retry on those two kinds: the retry is a scheduled fire, which would use the occurrence up after
+         all; the failure is in front of the person who pressed, and the press can be made again. */
+      const manual = result.manual === true;
+      const counted = isOnce || (job.repeat && job.repeat.times != null);
       const next = Object.assign({}, job);
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
@@ -893,7 +901,7 @@
 
       // transient failure with retries left: back off, stay eligible, do NOT finalize the occurrence (a stop is no failure to retry). A RUN NOW
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
-      if (!ok && !stopped && result.transient && !askedWhilePaused && (job.retryCount || 0) < maxRetries) {
+      if (!ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries) {
         next.retryCount = (job.retryCount || 0) + 1;
         // Preserve the ANCHORED occurrence before rewinding to the backoff instant: planTick advances an
         // interval from its due instant, and anchoring on `now+backoff` phase-shifted the schedule
@@ -934,9 +942,16 @@
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
       next.lastRunAt = iso(now);
-      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + 1 });
+      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
 
+      if (manual && isOnce) {
+        // enabled, nextRunAt and state are the one-shot's own: the press changed none of them (header). A one-shot's lastRunAt is the
+        // scheduler's "its own fire happened" mark (planTick, nextFireAt, resumeJob all refuse a once-job that has one), so a press on
+        // a one-shot still owed its fire is recorded as lastPressAt instead; the views show it as the last run (index.js, routine.list).
+        if (!job.lastRunAt) { next.lastRunAt = null; next.lastPressAt = iso(now); }
+        return next;
+      }
       if (isOnce || exhausted) {
         next.enabled = false;
         next.nextRunAt = null;

@@ -543,6 +543,7 @@
             line: state.line || null,   // the work line's stop facts (stopped / unapproved / partial), null on a clean or no line
             refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
+            manual: lease.manual === true,   // a RUN NOW press (handleCronRun's lease), never the scheduled fire: it uses up no one-shot and no repeat count (markRun)
             monitorHash: ok ? state.monitorHash : undefined,
             idempotencyScope: lease.scope || undefined   // kept on the record while this occurrence still has retries (GHSA-2hpj #9)
           }, { now: at, defaultTz: defaultTz, maxConsecutiveFailures: maxConsecutiveFailures });

@@ -336,6 +336,103 @@ const iso = ms => new Date(ms).toISOString();
     A.eq(fired.length, 0, 'a crash-restart sees the FRESH durable heartbeat and does NOT re-fire the long one-shot (exactly-once across restart)');
   }
 
+  /* ---- RUN NOW IS AN EXTRA RUN, NOT THE SCHEDULED ONE (2026-12-10) ----
+     A press by hand settles through the same driver with the lease handleCronRun writes (manual: true). It used to settle exactly
+     like the one-shot's own fire: enabled false, nextRunAt null, so pressing RUN NOW on a one-shot still waiting for its time
+     silently cancelled it, and a routine with a repeat limit lost one of its counted runs. Real driver + real store. */
+  {
+    const rig = (jobs) => {
+      let store = jobs.slice();
+      const clock = makeClock(T0);
+      const fired = [];
+      const driver = makeCronDriver({
+        getJobs: () => store, setJobs: (j) => { store = j; return true; },
+        runOnce: () => new Promise(() => {}),
+        emit: (name, payload) => { if (name === 'cron.fire') fired.push(payload.jobId); },
+        newId: () => 'rid-' + fired.length, newAbort: () => new AbortController(), now: () => clock.now(),
+        getKey: () => 'sk', defaultModel: 'm', maxRunMs: MAX_RUN, deliverResult: () => ({ ok: true })
+      });
+      const press = (id, runId, state) => {
+        driver.leases.set(id, { runId, startedAt: clock.now(), heartbeatAt: clock.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: false });
+        driver.settleRun(id, runId, state, null);
+        driver.leases.delete(id);   // handleCronRun's finally releases the press's lease
+      };
+      return { driver, clock, fired, press, job: id => cronStore.getJob(store, id) };
+    };
+    const HOUR = 60 * MIN;
+    const once = (id) => cronStore.makeJob({ id, prompt: 'p', schedule: cron.parseSchedule('in 2h', T0) }, { id, now: T0 });
+
+    // (a) a one-shot still waiting for its time: the press runs, and the one-shot is still armed for its own time
+    {
+      const r = rig([once('wait')]);
+      const dueAt = r.job('wait').nextRunAt;
+      r.clock.advance(10 * MIN);
+      r.press('wait', 'press-1', { reason: 'done', buf: 'pressed by hand' });
+      const j = r.job('wait');
+      A.eq([j.enabled, j.nextRunAt, j.state], [true, dueAt, 'scheduled'], 'RUN NOW leaves a waiting one-shot armed for its own time');
+      A.eq([j.lastStatus, j.lastRunId], ['ok', 'press-1'], 'and the press is on its record as a real run');
+      A.eq([j.lastRunAt, j.lastPressAt], [null, iso(T0 + 10 * MIN)], 'recorded as a press: lastRunAt stays the mark of the one-shot\'s own fire');
+      A.eq((j.repeat && j.repeat.completed) || 0, 0, 'the press counted no completed run');
+      r.clock.set(Date.parse(dueAt));
+      r.driver.applyTick(r.clock.now());
+      A.eq(r.fired, ['wait'], 'the one-shot still fires at the time it was scheduled for');
+    }
+
+    // (b) the same press failing with a retryable error: no retry ladder rides the one-shot's schedule, it stays armed
+    {
+      const r = rig([once('blip')]);
+      const dueAt = r.job('blip').nextRunAt;
+      r.press('blip', 'press-2', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      const j = r.job('blip');
+      A.eq([j.enabled, j.nextRunAt, j.retryCount || 0], [true, dueAt, 0], 'a failed press takes no automatic retry on a one-shot and moves its time nowhere');
+      A.eq(j.lastStatus, 'error', 'the failure is on the record');
+    }
+
+    // (c) a one-shot that already finished: a press re-runs it and leaves it finished
+    {
+      const done = Object.assign(once('done'), { enabled: false, nextRunAt: null, state: 'completed', lastRunAt: iso(T0 - HOUR), repeat: { times: null, completed: 1 } });
+      const r = rig([done]);
+      r.press('done', 'press-3', { reason: 'done', buf: 'again' });
+      const j = r.job('done');
+      A.eq([j.enabled, j.nextRunAt, j.state, j.repeat.completed], [false, null, 'completed', 1], 'a press on a finished one-shot leaves it finished and counts nothing');
+    }
+
+    // (d) the one-shot's OWN fire is unchanged: it completes and switches off
+    {
+      const r = rig([once('own')]);
+      r.clock.set(Date.parse(r.job('own').nextRunAt));
+      r.driver.applyTick(r.clock.now());
+      r.driver.settleRun('own', r.driver.leases.get('own').runId, { reason: 'done', buf: 'scheduled' }, null);
+      const j = r.job('own');
+      A.eq([j.enabled, j.nextRunAt, j.state], [false, null, 'completed'], 'the scheduled fire still completes a one-shot');
+    }
+
+    // (e) a repeat limit counts scheduled fires only: a press never uses one up; (f) an uncounted recurring routine keeps its retry
+    {
+      const limited = Object.assign(cronStore.makeJob({ id: 'rep', prompt: 'p', schedule: cron.parseSchedule('every 1h', T0) }, { id: 'rep', now: T0 }), { repeat: { times: 2, completed: 1 } });
+      const plain = cronStore.makeJob({ id: 'plain', prompt: 'p', schedule: cron.parseSchedule('every 1h', T0) }, { id: 'plain', now: T0 });
+      const r = rig([limited, plain]);
+      r.press('rep', 'press-4', { reason: 'done', buf: 'by hand' });
+      A.eq([r.job('rep').repeat.completed, r.job('rep').enabled], [1, true], 'RUN NOW does not count toward a repeat limit');
+      r.press('rep', 'press-5', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      A.eq([r.job('rep').retryCount || 0, r.job('rep').repeat.completed, r.job('rep').enabled], [0, 1, true], 'nor does a failed press start a retry that would');
+      r.clock.set(Date.parse(r.job('rep').nextRunAt));
+      r.driver.applyTick(r.clock.now());
+      r.driver.settleRun('rep', r.driver.leases.get('rep').runId, { reason: 'done', buf: 'scheduled' }, null);
+      A.eq([r.job('rep').repeat.completed, r.job('rep').enabled], [2, false], 'the scheduled fire still counts, and the limit still ends the routine');
+      r.press('plain', 'press-6', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      A.eq(r.job('plain').retryCount, 1, 'a press on an ordinary recurring routine keeps its automatic retry, as before');
+    }
+
+    // (g) both RUN NOW leases say the fire was pressed by hand, and the settlement hands that on
+    {
+      const { readSidecarSource } = require('./helpers/source');
+      const block = (() => { const s = readSidecarSource(); const a = s.search(/async function handleCronRun\(/); return s.slice(a, a + s.slice(a).search(/\/\* POST \/api\/checkpoint\/restore/)); })();
+      A.eq((block.match(/cronDriver\.leases\.set\(job\.id, \{[^\n]*manual: true/g) || []).length, 2, 'both RUN NOW leases (the command routine and the model run) carry manual: true');
+      A.ok(/manual: lease\.manual === true/.test(realFs.readFileSync(path.resolve(__dirname, '..', 'sidecar', 'cron-driver.js'), 'utf8')), 'the driver hands the lease\'s manual mark to markRun');
+    }
+  }
+
   // tidy up (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 
