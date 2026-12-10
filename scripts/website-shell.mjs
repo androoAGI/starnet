@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'website');
 const CHECK = process.argv.includes('--check');
 const V = '20260913-brand-nav';
-// The stylesheets that carry the dashboard look (styles.css as the front page loads it, docs.css, guides.css):
+// The stylesheets that carry the dashboard look (styles.css, docs.css, guides.css, market.css, maps.css):
 // bump this when one of them changes so a cached copy is never paired with new rules.
 const LOOK_V = '20261210-dash';
 const ORIGIN = 'https://starnetos.com';
@@ -257,8 +257,12 @@ for (const page of pages) {
     const sections = [...main.matchAll(/<h[23][^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/h[23]>([\s\S]*?)(?=<h[23]\b|<nav class="doc-pager"|$)/g)].map(m => ({ id: m[1], t: textOf(m[2]).replace(/^\d+[.\s]*/, ''), b: textOf(m[3]).slice(0, 2400) }));
     index.push({ u: page.replace(/^docs\//, ''), t: entry.title, g: entry.group, k: entry.kind, d: textOf(desc), h: heads, s: sections });
   } else {
-    const styleVersion = page === 'index.html' ? LOOK_V : V;
-    html = html.replace(/(href="(?:\.\.\/)?(?:styles\.css|docs\/docs\.css|\/styles\.css))(?:\?v=[^"]*)?"/, `$1?v=${styleVersion}"`);
+    html = html.replace(/(href="(?:\.\.\/)?(?:styles\.css|docs\/docs\.css|\/styles\.css))(?:\?v=[^"]*)?"/, `$1?v=${LOOK_V}"`);
+    html = html.replace(/(href="(?:market|maps)\.css)\?v=[^"]*"/g, `$1?v=${LOOK_V}"`);
+    // the body class that opts the page into the dashboard look (styles.css "dashboard hardware"):
+    // legal pages are documents and wear the docs console; pricing, skills, maps and 404 wear the open deck
+    const look = page.startsWith('legal/') ? 'docs-page' : page === '404.html' ? 'not-found-page deck' : page === 'index.html' ? '' : 'deck';
+    if (look) html = html.replace(/<body[^>]*>/, `<body class="${look}">`);
     if (LOADS_SITE_JS.includes(page)) {
       html = html.replace(/(<span (?:id="ver-badge"|class="ver")>)v[\d.]+(<\/span>)/g, `$1v${FALLBACK_RELEASE}$2`);
       html = html.replace(/(src="site\.js\?v=)[^"]+/, `$1${V}`);
