@@ -399,6 +399,7 @@ test/deliverable-rows.e2e.test.js
 test/retry-by-turn.http.test.js
 test/retract.http.test.js
 test/turn-id.recovery.http.test.js
+test/subagent-checkpoint-resume.http.test.js
 test/directive-capture.e2e.test.js
 test/turn-identity.property.http.test.js
 test/turn-identity.property.shadow-18426.http.test.js
