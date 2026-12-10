@@ -4,7 +4,8 @@
 const fs=require('fs'),path=require('path'),A=require('./_assert');
 const WM=require('../frontend/app/worldmodel'),PA=require('../frontend/app/propanchor');
 const src=fs.readFileSync(process.env.WORLD_TEST_SOURCE||path.join(__dirname,'../frontend/app/world.js'),'utf8');
-const names=['isWorkstationProp','deskPropFor','deskSeat','paintedSeatEntry','deskTurns','paintedSeat','seatCx','seatCy','seatFoot','placeDesk','refreshWorkstationSeats','drawSeatChair'];
+const deskSeatsSrc=fs.readFileSync(path.join(path.dirname(process.env.WORLD_TEST_SOURCE||path.join(__dirname,'../frontend/app/world.js')),'deskseats.js'),'utf8');
+const names=['isWorkstationProp','deskPropFor','deskSeat','seatCx','seatCy','seatFoot','placeDesk','refreshWorkstationSeats','drawSeatChair'];
 const helpers=names.map(n=>{
  const body=A.fnBody(src,'function '+n+'(');
  A.ok(body.length>30&&body.length<3500,n+' has a bounded executable source slice');
@@ -27,6 +28,7 @@ function setup({r=3,goal='work',sitting=false,failed=false,unloaded=false,baked=
  const runtime=Function('station','geo','agent','crew','IndustrialTextures','PropSprites','PropAnchor','draws','bakedWithArt',`
   const T=12,ctx={},now=0,CRT={};let blocked=new Set(),desk=null,seat=null,deskPropId=null,deskFace='north',bakeDirty=false,redraws=0;
   const redrawNow=()=>{redraws++;},drawLitProp=p=>draws.push(p);
+  ${deskSeatsSrc}
   ${helpers}
   if(geo&&station)placeDesk();
   ${readyHook}

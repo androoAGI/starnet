@@ -5,7 +5,8 @@
 const fs=require('fs'),vm=require('vm'),A=require('./_assert');
 const WM=require('../frontend/app/worldmodel'),PropAnchor=require('../frontend/app/propanchor');
 const source=fs.readFileSync(require.resolve('../frontend/app/world.js'),'utf8');
-const helperNames=['isWorkstationProp','deskPropFor','deskSeat','paintedSeatEntry','deskTurns','paintedSeat','seatCx','seatCy','seatFoot','bodyAtWorkstationSeat','workstationOccupied','workstationLit'];
+const deskSeatsSrc=fs.readFileSync(require.resolve('../frontend/app/deskseats.js'),'utf8');
+const helperNames=['isWorkstationProp','deskPropFor','deskSeat','seatCx','seatCy','seatFoot','bodyAtWorkstationSeat','workstationOccupied','workstationLit'];
 const helpers=helperNames.map(name=>{
  const fn=A.fnBody(source,'function '+name+'(');
  A.ok(fn.length>30&&fn.length<2400,name+' is a bounded executable seam');
@@ -30,7 +31,7 @@ for(const r of [0,1,2,3]) for(const width of [2,3]) {
  const hero={id:'hero',unplaced:false,sitting:true,state:'idle',working:false,target:null};
  const worker={agentId:'worker',id:'worker',sitting:true,state:'idle',working:false};
  const runtime=Function('station','geo','agent','crew','PropSprites','PropAnchor','IndustrialTextures',
-  'const T=12,blocked=new Set();let compute=true;const computeOkFor=()=>compute;\n'+helpers+
+  'const T=12,blocked=new Set();let compute=true;const computeOkFor=()=>compute;\n'+deskSeatsSrc+'\n'+helpers+
   '\nreturn {seat:deskSeat,foot:seatFoot,occupied:workstationOccupied,lit:workstationLit,at:bodyAtWorkstationSeat,gate:v=>compute=v};')
   (station,geo,hero,[worker],props,PropAnchor,textures);
  const foot=runtime.foot(runtime.seat(p));Object.assign(hero,{px:foot.x,py:foot.y});

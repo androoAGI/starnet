@@ -329,24 +329,6 @@
     },
     {
       "id": "desk",
-      "view": "n",
-      "classification": "none",
-      "reason": "Accepted workstation screen/occupancy renderer remains authoritative, including compact native fallback and separately authored facings. No added effects.",
-      "inCurrentDemo": true,
-      "image": "frontend/assets/industrial/projection-correction/desk-n.png",
-      "sourceWidth": 597,
-      "sourceHeight": 469,
-      "sha256": "aba5a15e71fff142c85a8350b1247593b1f0ce26a754d96ff5f15a071988de54",
-      "regions": [],
-      "evidence": [
-        "frontend/app/propsprites.js:1357",
-        "frontend/app/propsprites.js:11296",
-        "frontend/app/propremaster.js:285"
-      ],
-      "frameBounds": null
-    },
-    {
-      "id": "desk",
       "view": "e",
       "classification": "none",
       "reason": "Accepted workstation screen/occupancy renderer remains authoritative, including compact native fallback and separately authored facings. No added effects.",

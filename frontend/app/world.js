@@ -3823,9 +3823,9 @@ const World = (() => {
   function deskSeat(prop) {
     if (typeof PropAnchor === 'undefined' || !geo || !prop) return null;
     const r = (prop.r | 0) & 3;
-    const turned = deskTurns(prop);
+    const turned = DeskSeats.turns(prop);
     const effective = !turned && r ? Object.assign({}, prop, { r: 0 }) : prop;
-    const painted = turned && r ? paintedSeat(prop, r) : null;
+    const painted = turned && r ? DeskSeats.seat(prop, r, T) : null;
     if (painted) {
       // walk to the side tile beside the painted chair (its own row/column first), then sit ON that chair
       const want = painted.side === 'west' || painted.side === 'east' ? { ty: Math.floor(painted.cy + 0.5) } : { tx: Math.floor(painted.cx + 0.5) };
@@ -3836,67 +3836,13 @@ const World = (() => {
     }
     const a = PropAnchor.deriveAnchor(effective, geo, { approach: turned ? 'front' : 'south', sit: true, extra: blocked });
     if (!a) return null;
-    // the chair's own side is walled off: walk up from any open side, but still sit in the painted chair
-    if (painted) return Object.assign({ tx: a.tx, ty: a.ty }, painted);
+    if (painted) return Object.assign({ tx: a.tx, ty: a.ty }, painted);   // chair side walled off: still sit in it
     const s = { tx: a.tx, ty: a.ty, face: a.face, cx: seatCx(prop, a.tx) };
     if (turned && (a.face === 'east' || a.face === 'west')) {
       s.cx = a.tx;
       s.cy = seatCy(prop, a.ty);
     }
     return s;
-  }
-  /* THE CHAIR A TURNED DESK ALREADY HOLDS. The remastered desk/desk2 side and back views paint their
-     chair INTO the desk art (embeddedSeat), inside the desk's own footprint, so a sitter placed on the
-     tile beside the desk floated a tile off it in mid-air (Andrew, 12-09). Each entry is the sitter's
-     body anchor (the px/py the body draws from) in the desk's own pixels (x across, y down from its
-     top-left tile corner), the way it faces, and the side it walks up from. Measured off the art and the
-     workstation sit pose, which draws 7 px up from its anchor with its seat (butt) 12.5 px and its back
-     4.25 px from the anchor: so the body's back rests on the painted chair back's front edge and its
-     seat on the cushion top. fy also sits past the desk's own sort line ((y + h) * T), so the body draws
-     after the desk; the desk part in front of the sitter is redrawn over it (PropSprites.drawSeatFront).
-     desk2's turned art paints NO chair, and its side views put the keyboard and screen on the side
-     OPPOSITE the turn's name (turned west, it works from the east). So those sitters sit where the art
-     works, on a chair the world draws for them: cdx/cdy place that chair's tile corner from the body
-     anchor so its cushion top meets the seat and its back meets the body's back. Turned north, the
-     sitter is behind the console and only the head shows over its back panel. */
-  function paintedSeatEntry(t, r) {
-    switch (t + ':' + r) {
-      case 'desk:1': return { fx: 4.75, fy: 38.25, face: 'east', side: 'west' };
-      case 'desk:3': return { fx: 6.25, fy: 38.25, face: 'west', side: 'east' };
-      case 'desk2:1': return { fx: 15, fy: 37.5, face: 'west', side: 'east', chair: true, cdx: -3, cdy: -15.75 };
-      case 'desk2:3': return { fx: -4, fy: 37.5, face: 'east', side: 'west', chair: true, cdx: -9, cdy: -15.75 };
-      case 'desk2:2': return { fx: 18, fy: 8, face: 'south', side: 'north' };
-      default: return null;
-    }
-  }
-  // is this desk drawn in its own turned art? (remastered desk/desk2 that has art for its rotation)
-  function deskTurns(prop) {
-    const r = (prop.r | 0) & 3;
-    const remaster = typeof IndustrialTextures !== 'undefined' && IndustrialTextures.isRemaster && IndustrialTextures.isRemaster();
-    return !!(remaster && (prop.t === 'desk' || prop.t === 'desk2') && typeof PropSprites !== 'undefined'
-      && PropSprites.facings && PropSprites.facings(prop.t).includes(r));
-  }
-  // does the world draw this assigned desk's chair? Unturned desks always; turned art only when it paints none
-  function seatChairDrawn(p) {
-    const r = (p.r | 0) & 3, e = r && deskTurns(p) ? paintedSeatEntry(p.t, r) : null;
-    if (e) return !!e.chair;
-    const embedded = typeof PropRemaster !== 'undefined' && PropRemaster.viewGeometry(p.t, ['s', 'w', 'n', 'e'][r])?.spec.embeddedSeat;
-    return !embedded;
-  }
-  function paintedSeat(prop, r) {
-    const e = paintedSeatEntry(prop.t, r);
-    if (!e) return null;
-    const w = (prop.w || 1) * T, flip = !!prop.m && (e.side === 'west' || e.side === 'east');
-    const fx = flip ? w - e.fx : e.fx;
-    const swap = { east: 'west', west: 'east' };
-    // seatFoot() reads (cx + 0.5) * T and cy * T + T - 1, so store the body anchor in those terms
-    const out = { cx: prop.x + fx / T - 0.5, cy: prop.y + (e.fy - T + 1) / T,
-      face: flip ? swap[e.face] : e.face, side: flip ? swap[e.side] : e.side };
-    if (e.chair) {   // the drawn chair's tile corner, from the body anchor (a mirror flips it about its centre)
-      const ax = prop.x * T + fx, ay = prop.y * T + e.fy, dx = flip ? -e.cdx - T : e.cdx;
-      out.chx = (ax + dx) / T; out.chy = (ay + e.cdy) / T;
-    }
-    return out;
   }
   // Fractional centres are render/foot anchors only; pathfinding keeps the actual
   // walkable tile. Never centre more than half a tile away from that safe anchor.
@@ -7683,14 +7629,12 @@ const World = (() => {
         // y-sorted at the same fractional anchor as its agent so the body sits in it. Scoped
         // to assigned PCs so a decorative/unmanned console keeps its existing look and the chair only ever
         // appears where an agent will actually sit (chair + sitter stay in lockstep — see stepCrewToSeat).
-        // (a turned desk2 places its own chair beside the desk: drawn UNDER its sitter, who sits on the cushion
-        // in profile, never behind the chair as the south-facing seat's back hides its sitter)
-        if (p.agentId && isWorkstationProp(p.t) && seatChairDrawn(p)) { const s = deskSeat(p); if (s) items.push(s.chx != null
+        // (a turned desk2's own chair beside it draws UNDER its sitter, who sits on the cushion in profile)
+        if (p.agentId && isWorkstationProp(p.t) && DeskSeats.chairDrawn(p)) { const s = deskSeat(p); if (s) items.push(s.chx != null
           ? { y: seatFoot(s).y - 0.25, draw: () => drawSeatChair(s.tx, s.ty, s.chx, s.chy, s.face) }
           : { y: seatFoot(s).y + 1, draw: () => drawSeatChair(s.tx, s.ty, s.cx, s.cy, s.face) }); }
-        // a TURNED desk with its agent seated redraws the part of its art in front of the sitter (the desk over
-        // the knees, the chair back over a back) after the body, so the agent sits IN the desk, not pasted on it
-        if (p.agentId && ((p.r | 0) & 3) && deskTurns(p) && PropSprites.drawSeatFront && workstationOccupied(p)) {
+        // a TURNED desk with its agent seated redraws the desk in front of the sitter after the body (DeskSeats)
+        if (p.agentId && ((p.r | 0) & 3) && DeskSeats.turns(p) && PropSprites.drawSeatFront && workstationOccupied(p)) {
           const s = deskSeat(p);
           if (s) items.push({ y: seatFoot(s).y + 1.5, draw: () => { if (propOnScreen(dp)) PropSprites.drawSeatFront(dp); } });
         }

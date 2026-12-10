@@ -1,6 +1,8 @@
 'use strict';
 const fs=require('fs'),path=require('path'),A=require('./_assert');
 const src=fs.readFileSync(process.env.WORLD_TEST_SOURCE || path.join(__dirname,'../frontend/app/world.js'),'utf8');
+// the turned-desk seat table and math (DeskSeats) sit beside world.js; evaluated with the same stubbed globals
+const deskSeatsSrc=fs.readFileSync(path.join(path.dirname(process.env.WORLD_TEST_SOURCE || path.join(__dirname,'../frontend/app/world.js')),'deskseats.js'),'utf8');
 const fn=name=>A.fnBody(src,'function '+name+'(');
 const WM=require('../frontend/app/worldmodel');
 const footOf=(x,y)=>({x:x*12+6,y:y*12+11}),tileOf=(x,y)=>({x:Math.floor(x/12),y:Math.floor(y/12)});
@@ -38,7 +40,7 @@ if(src.includes('function invalidateRefitLeisure(')){
 /* Remastered workstation art, approach, fractional seating and save coordinates agree. */
 {
  const PA=require('../frontend/app/propanchor');
- const helper=['seatCx','seatCy','deskSeat','paintedSeatEntry','deskTurns','paintedSeat','seatFoot'].map(fn).join('\n');
+ const helper=deskSeatsSrc+'\n'+['seatCx','seatCy','deskSeat','seatFoot'].map(fn).join('\n');
  const seats=(clean,walkable=()=>true,facings=()=>[0,1,2,3])=>Function('PropAnchor','geo','IndustrialTextures','PropSprites',
   'const T=12,blocked=new Set();'+helper+';return {deskSeat,seatFoot};')(PA,{walkable},{isRemaster:()=>clean},{facings});
  const rt=seats(true);
