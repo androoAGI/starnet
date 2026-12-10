@@ -3180,12 +3180,11 @@ fn stop_station(state: &AppState, how: StopHow, why: &str) -> Option<u32> {
     Some(pid)
 }
 
-/// Bounded drain, then stop: flip `shutting_down` so the guardian never respawns, ask the sidecar to halt all
-/// in-flight work (bounded), let it shut down cleanly, then terminate the child. The halt gives unattended runs a
-/// clean stop before the process dies; the kill guarantees no orphan sidecar outlives an explicit Quit.
+/// Bounded drain, then stop: flip `shutting_down` so the guardian never respawns, let the sidecar shut down cleanly
+/// (its graceful shutdown aborts and books every live run), then terminate the child. A QUIT IS NOT AN E-STOP: it used
+/// to POST /api/halt first, which saved a lasting halt, so the next launch came up with automation stopped.
 fn drain_and_kill_sidecar(state: &AppState) {
     state.shutting_down.store(true, Ordering::SeqCst);
-    post_sidecar_halt(state, Duration::from_secs(3));
     stop_sidecar_gracefully(state);
 }
 

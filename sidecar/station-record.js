@@ -106,8 +106,8 @@ const MAX_DERIVED_FROM = 8;
 
 // The desktop migration transaction seals even an empty first-run generation with a receipt. The receipt is
 // bookkeeping, not user state; any files it actually migrated are scanned independently below.
-// E-STOP/scheduler bookkeeping is INFRA, never evidence: the desktop shell fires POST /api/halt on EVERY
-// clean quit, which durably writes loops.halt.json + nightshift.state.json (+ cron.halt.json when armed)
+// E-STOP/scheduler bookkeeping is INFRA, never evidence: through v0.16.0 the desktop shell fired POST /api/halt on EVERY
+// clean quit (the tray's Pause Automation still does), which durably writes loops.halt.json + nightshift.state.json (+ cron.halt.json when armed)
 // even on a station that was never created — so a fresh install that was merely opened and closed once
 // carried "prior station evidence" and stranded on the recovery gate forever (2026-08-25). A file the
 // sidecar can write WITHOUT a Commander having created a station must never count as a prior station.

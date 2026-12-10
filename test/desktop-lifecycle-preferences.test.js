@@ -45,6 +45,11 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   A.ok(/close_to_tray\s*=\s*lifecycle_preferences_snapshot\(st\)\.close_to_tray[\s\S]{0,500}?if close_to_tray[\s\S]{0,500}?stay_resident_or_quit[\s\S]{0,120}?return;/.test(main), 'stored close-to-tray choice keeps the supervised process alive before armed-work probing — via the revealable-residency invariant');
   A.ok(/fn stay_resident_or_quit[\s\S]{0,800}?close_exit_pending\.store\(false[\s\S]{0,800}?get_webview_window\("main"\)[\s\S]{0,2000}?drain_and_kill_sidecar[\s\S]{0,200}?app\.exit\(0\)/.test(main), 'every stay-resident decision clears the exit veto and full-quits if the main window is gone (no unrevealable background process)');
   A.ok(/"lifecycle_quit"[\s\S]{0,400}?drain_and_kill_sidecar/.test(main), 'explicit tray Quit still drains and stops the sidecar');
+  // A QUIT IS NOT AN E-STOP (2026-12-10): the quit path sends no POST /api/halt (it saved a halt that outlived the restart);
+  // the tray's Pause Automation is still the E-STOP.
+  const drain = (/fn drain_and_kill_sidecar\(state: &AppState\) \{([\s\S]*?)\n\}/.exec(main) || [])[1] || '';
+  A.ok(/stop_sidecar_gracefully\(state\)/.test(drain) && !/post_sidecar_halt/.test(drain), 'a quit shuts the station down cleanly and sends no E-STOP');
+  A.ok(/"lifecycle_pause"[\s\S]{0,400}?post_sidecar_halt/.test(main), 'the tray\'s Pause Automation still sends the E-STOP');
   A.ok(/#\[cfg\(unix\)\][\s\S]*?fn terminate_sidecar_child[\s\S]*?SIGTERM[\s\S]*?child\.kill\(\)/.test(main), 'Unix Quit gives the owned sidecar a graceful stop before the force-kill fallback');
   A.ok(/#\[cfg\(target_os = "macos"\)\][\s\S]*?fn reap_orphan_sidecars[\s\S]*?proc_listallpids[\s\S]*?mac_process_image_path\(pid\)[\s\S]*?SIGTERM[\s\S]*?SIGKILL/.test(main), 'macOS boot reaps only processes proven to use the exact bundled Node image');
   A.ok(/save_verified[\s\S]*read_exact\(path\)/.test(prefs), 'native preferences require exact read-back before success');

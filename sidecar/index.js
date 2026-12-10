@@ -15207,8 +15207,8 @@ function gracefulShutdown(signal, code) {
   // before exit. The one RUNNING is said as interrupted at the next boot (LineJobs.boot). A hard kill skips this path entirely.
   // { close: true } closes admission as well (wave 2 repair): hub-driven jobs keep running through the ~3 s shutdown window, and a
   // hand-off one of them sends meanwhile is refused with the same reason on both lines, never queued into memory that exits.
-  // (The desktop Quit and window-close POST /api/halt FIRST — src-tauri drain_and_kill_sidecar — so there the waiting hand-offs
-  // were already said as "automation is stopped (E-STOP)"; this path is what SIGTERM/SIGINT, IPC and /api/lifecycle/quit alone get.)
+  // (The desktop Quit and window-close take this path too since 12-10: they no longer POST /api/halt first. A quit is not an E-STOP.)
+  try { disarmLoops(); if (triggerPollTimer) { clearInterval(triggerPollTimer); triggerPollTimer = null; } } catch (e) { failNote('shutdown.timers', e); }   // no goal-loop iteration or folder scan starts inside the shutdown window (the E-STOP a quit used to send stopped both)
   try { if (handoffRunner) handoffRunner.haltAll('the station stopped before this hand-off ran — send the job again', { close: true }); } catch (e) { failNote('shutdown.handoffs', e); }
   try { if (typeof cronTimer !== 'undefined' && cronTimer) { clearInterval(cronTimer); } } catch (_) {}
   try { if (typeof nightshiftTimer !== 'undefined' && nightshiftTimer) { clearInterval(nightshiftTimer); } } catch (_) {}   // NS-1: stop the night-shift ticker on shutdown
