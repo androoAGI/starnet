@@ -378,7 +378,8 @@
       if (S.tab === 'sessions') activitySoonish();
       return;
     }
-    if (e.type === 'view.crew') { if (S.view) { S.crewPaused = !!e.paused; applyCrew(e.bodies, e.at); paintHero(); } return; }
+    // crew positions arrive about five times a second: the label over the picture changes only when the desk's window is hidden or shown again
+    if (e.type === 'view.crew') { if (S.view) { const was = S.crewPaused; S.crewPaused = !!e.paused; applyCrew(e.bodies, e.at); if (was !== S.crewPaused) paintHero(); } return; }
     if (e.type === 'station' && e.name === 'agent.tool_call' && e.payload && e.payload.runId && e.payload.name) {
       S.stepOf.set(String(e.payload.runId), String(e.payload.name));
       if (S.stepOf.size > 200) S.stepOf.delete(S.stepOf.keys().next().value);
@@ -396,6 +397,7 @@
      places, a few times a second, and each one glides to its next position between updates, so they move smoothly.
      A still with the crew baked in (an older desk page) gets nothing drawn on top of it. */
   const scene = { base: null, crew: new Map(), tracks: new Map(), raf: 0, last: 0 };
+  const CREW_BEAT = 200;   // how often the desk sends where the crew are while anyone moves (frontend/app/remoteview.js CREW_MS)
   const TRACK_FPS = { walk: 10, type: 6, talk: 6, drink: 4 };   // tracks the phone animates on its own between updates
   const trackKey = (key) => String(key || '').replace('.blink.', '.rot.');   // a blink is too short to sample: show the pose
   function track(key) {
@@ -420,9 +422,27 @@
      How far behind adapts to the link: on the live relay the points also came in BURSTS (0.8-1 s of nothing, then
      three or four at once, every few seconds, from the internet path — a local relay showed none), so the delay
      follows how late points actually run (95th percentile + a margin): about 0.2 s on a clean link, up to 0.8 s on a
-     choppy one, rising at once and settling back slowly. Replayed on recorded live-relay points: lurches while
-     walking fell from 14-19 per walk to 1. */
-  const clockMap = { offs: [], late: [], playout: 240 };
+     choppy one. Replayed on recorded live-relay points: lurches while walking fell from 14-19 per walk to 1.
+     The delay moves GRADUALLY (easePlayout): it used to rise in one step, which threw the picture back in time, so after
+     a burst a walker jumped backwards and walked the same stretch again. Now a rise plays the crew at half speed until
+     the delay is reached, and a fall at 1.1x: always forwards, never a jump. */
+  const clockMap = { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity };
+  function easePlayout(now) {
+    const m = clockMap, dt = now - m.at;
+    m.at = now;
+    if (!(dt > 0)) return;
+    if (dt > 250) m.playout = m.want;   // nothing was being drawn: no motion to keep smooth
+    else { const d = m.want - m.playout; m.playout += d > 0 ? Math.min(d, dt * 0.5) : Math.max(d, -dt * 0.1); }
+    // a walker whose newest point is mid-walk: wait there for the rest instead of running past it (the late points
+    // would otherwise land behind the moment being drawn, and the walker would skip ahead); the delay then eases back
+    let wait = Infinity;
+    for (const c of scene.crew.values()) {
+      const s = c.samples, n = s.length;
+      if (n > 1 && isWalk(s[n - 1].key) && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y)) wait = Math.min(wait, s[n - 1].t);
+    }
+    const rt = Math.max(m.rt, Math.min(now - m.playout, wait));   // and the moment being drawn never goes back in time
+    m.playout = now - rt; m.rt = rt;
+  }
   function phoneTimeOf(at) {
     const arrival = performance.now();
     if (!(at > 0)) return arrival;
@@ -431,48 +451,64 @@
     const off = Math.min.apply(null, m.offs);
     m.late.push(arrival - at - off); if (m.late.length > 40) m.late.shift();
     const l = m.late.slice().sort((a, b) => a - b), want = Math.max(160, Math.min(800, (l[Math.floor((l.length - 1) * 0.95)] || 0) + 80));
-    m.playout = want > m.playout ? want : m.playout + (want - m.playout) * 0.05;
+    m.want = want;
     return at + off;
   }
+  /* WHERE AND HOW a crew member is drawn at phone time `now`: a little in the past (clockMap.playout), between the two real
+     samples around that moment, wearing the drawing the desk showed at that SAME moment (walk, sit, a facing). The newest
+     drawing used to show at once while the body was still being played toward it, so an agent stopped walking and slid
+     the last stretch. A stretch that moves wears whichever end of it is a walking drawing; one that stands never does. */
+  const isWalk = (key) => String(key || '').split('.')[1] === 'walk';
   function rectAt(c, now) {
     const s = c.samples, rt = now - clockMap.playout;
     if (rt <= s[0].t) return s[0];
     for (let i = 1; i < s.length; i++) {
       if (s[i].t >= rt) {
-        const a = s[i - 1], b = s[i], f = (rt - a.t) / Math.max(1, b.t - a.t);
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: b.w, h: b.h };
+        const a = s[i - 1], b = s[i], f = (rt - a.t) / Math.max(1, b.t - a.t), moves = a.x !== b.x || a.y !== b.y;
+        const p = moves ? (isWalk(a.key) || !isWalk(b.key) ? a : b) : (isWalk(a.key) ? b : a);
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: b.w, h: b.h, key: p.key, idx: p.idx };
       }
     }
     return s[s.length - 1];
   }
-  // still between two points it has not reached yet?
-  const gliding = (c, now) => { const s = c.samples, n = s.length; return n > 1 && now - clockMap.playout < s[n - 1].t && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y); };
+  // still on the way somewhere (the place being drawn is not yet the newest place the station reported)?
+  function gliding(c, now) {
+    const s = c.samples, last = s[s.length - 1];
+    if (s.length < 2 || now - clockMap.playout >= last.t) return false;
+    const r = rectAt(c, now);
+    return r.x !== last.x || r.y !== last.y;
+  }
   function applyCrew(list, at) {
     const now = performance.now(), seen = new Set(), t = phoneTimeOf(at);
     for (const b of list || []) {
       if (!b || !b.agentId || !b.key) continue;
       seen.add(b.agentId);
-      const to = { t, x: b.x, y: b.y, w: b.w, h: b.h };
+      const to = { t, x: b.x, y: b.y, w: b.w, h: b.h, key: b.key, idx: b.idx };
       let c = scene.crew.get(b.agentId);
-      if (!c) { c = { samples: [to], key: b.key, keyAt: now, idx0: b.idx, idx: b.idx }; scene.crew.set(b.agentId, c); }
+      if (!c) { c = { samples: [to], key: b.key, drawKey: '', drawAt: now, idx0: 0, img: null }; scene.crew.set(b.agentId, c); }
       else {
         const last = c.samples[c.samples.length - 1];
         // a jump across the station (a room change, a reconnect) is a cut, not a glide
         if (t <= last.t || Math.hypot(to.x - last.x, to.y - last.y) > Math.max(6, to.h) * 4) c.samples = [to];
-        else { c.samples.push(to); while (c.samples.length > 2 && c.samples[1].t < now - clockMap.playout - 1500) c.samples.shift(); }
+        else {
+          /* The desk sends where the crew are every CREW_BEAT ms, but stays quiet while nobody moves (one reminder every
+             2 s). So after a quiet spell the last point can be 2 s old, and a walk drawn from it crept for 2 s. The quiet
+             itself says they stood there until the beat before this one: keep them standing until then. */
+          if (t - last.t > CREW_BEAT * 2 && (to.x !== last.x || to.y !== last.y)) c.samples.push(Object.assign({}, last, { t: t - CREW_BEAT }));
+          c.samples.push(to); while (c.samples.length > 2 && c.samples[1].t < now - clockMap.playout - 1500) c.samples.shift(); }
       }
-      if (c.key !== b.key) { c.key = b.key; c.keyAt = now; c.idx0 = b.idx; }
-      c.idx = b.idx;
-      track(c.key);
+      c.key = b.key;
+      track(b.key);   // fetched as it arrives, so it is usually here by the time playback reaches it
     }
     for (const id of [...scene.crew.keys()]) if (!seen.has(id)) scene.crew.delete(id);
     kick();
   }
-  function frameOf(c, t, now) {
+  // the drawing for state r: an animated track runs on this phone's clock from when it started showing; a still one is the desk's frame
+  function frameOf(c, t, now, r) {
     const n = t.frames.length;
     if (n < 2) return t.frames[0];
-    const fps = TRACK_FPS[String(c.key).split('.')[1]];
-    const i = fps ? c.idx0 + Math.floor((now - c.keyAt) / (1000 / fps)) : c.idx;
+    const fps = TRACK_FPS[String(r.key).split('.')[1]];
+    const i = fps ? c.idx0 + Math.floor((now - c.drawAt) / (1000 / fps)) : r.idx;
     return t.frames[((i % n) + n) % n];
   }
   // one picture onto one canvas: k = picture px -> CSS px, (ox, oy) = where the picture's corner sits, in CSS px
@@ -490,8 +526,11 @@
     const now = performance.now();
     const list = [...scene.crew.values()].map(c => [c, rectAt(c, now)]).sort((a, b) => (a[1].y + a[1].h) - (b[1].y + b[1].h));
     for (const [c, r] of list) {
-      const t = scene.tracks.get(trackKey(c.key));
-      if (t && t.frames && t.frames.length) g.drawImage(frameOf(c, t, now), r.x, r.y, r.w, r.h);
+      if (r.key !== c.drawKey) { c.drawKey = r.key; c.drawAt = now; c.idx0 = r.idx || 0; }
+      const t = scene.tracks.get(trackKey(r.key));
+      let img = t && t.frames && t.frames.length ? frameOf(c, t, now, r) : null;
+      if (img) c.img = img; else img = c.img;   // a drawing still on its way: keep the last one shown, never draw them gone
+      if (img) g.drawImage(img, r.x, r.y, r.w, r.h);
     }
   }
   /* FRAMING. A small station fits the card whole. A big one (a picture spanning far more floor than a phone card
@@ -519,35 +558,42 @@
   }
   function heroCrop() {
     const t = cropTarget(), c = scene.crop;
-    if (!c || !bigStation()) { scene.crop = t; return t; }
-    const e = 0.08, d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.w - c.w);
+    if (!c || !bigStation()) { scene.crop = t; scene.cropAt = 0; return t; }
+    // the same glide whatever the display's frame rate: 8% of the way every 33 ms, as it always moved
+    const now = performance.now(), dt = Math.min(100, Math.max(0, now - (scene.cropAt || now))); scene.cropAt = now;
+    const e = 1 - Math.pow(0.92, dt / 33.3), d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.w - c.w);
     scene.cropMoving = d > 0.5;
+    if (!scene.cropMoving) scene.cropAt = 0;   // at rest: the next glide starts from its first frame, not from a stale clock
     if (scene.cropMoving) scene.crop = { x: c.x + (t.x - c.x) * e, y: c.y + (t.y - c.y) * e, w: c.w + (t.w - c.w) * e, h: c.h + (t.h - c.h) * e };
     return scene.crop;
   }
   // is anything on the picture moving? (a glide in progress, a walking/typing crew member, a drifting frame, a finger)
   function animating(now) {
-    if (scene.cropMoving || viewer.pts.size) return 33;
+    if (scene.cropMoving || viewer.pts.size) return 16;   // a finger on the picture or the frame gliding: every display frame
     let need = 0;
     for (const c of scene.crew.values()) {
       if (gliding(c, now)) return 16;   // someone is crossing the room: every display frame
-      const fps = TRACK_FPS[String(c.key).split('.')[1]];
+      const fps = TRACK_FPS[String(c.drawKey || c.key).split('.')[1]];
       if (fps) need = Math.max(need, fps);
+      if (now - clockMap.playout < c.samples[c.samples.length - 1].t) need = Math.max(need, 10);   // a pose change still to play
     }
     return need ? Math.max(33, Math.round(1000 / need)) : 0;
   }
   function loop(ts) {
     scene.raf = 0;
+    easePlayout(performance.now());
     const viewOn = !$('viewer').hidden && S.view && scene.base;
     const heroOn = !viewOn && S.view && scene.base && hero.root.isConnected && !hero.frame.hidden;
     if (!viewOn && !heroOn) return;
     const every = animating(performance.now());
-    if (document.visibilityState === 'visible' && (scene.dirty || ts - scene.last >= (every || 33))) {
-      scene.last = ts; scene.dirty = false;
+    // a body that was moving on the last frame and has now stopped is drawn at once: the step that lands it is never skipped.
+    // (2 ms of slack: a 60 Hz display's frames are not all a whole 16 ms apart)
+    if (document.visibilityState === 'visible' && (scene.dirty || (scene.moving && every !== 16) || ts - scene.last >= (every || 33) - 2)) {
+      scene.last = ts; scene.dirty = false; scene.moving = every === 16;
       if (viewOn) { viewerClamp(); paintCanvas(viewer.cv, window.innerWidth, window.innerHeight, viewer.k, viewer.x, viewer.y); }
       else { const c = heroCrop(), w = hero.frame.clientWidth, k = w / c.w; paintCanvas(hero.cv, w, hero.frame.clientHeight, k, -c.x * k, -c.y * k); }
     }
-    if (every || scene.dirty) scene.raf = requestAnimationFrame(loop);   // nothing moving: stop until something changes
+    if (every || scene.dirty || scene.moving) scene.raf = requestAnimationFrame(loop);   // nothing moving: stop until something changes
   }
   function kick() { scene.dirty = true; if (!scene.raf) scene.raf = requestAnimationFrame(loop); }
 
