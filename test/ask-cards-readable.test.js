@@ -200,6 +200,13 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
     // the reader scrolled away from the held card: answering it never yanks them
     log.scrollTop = 200; rc.releaseCard(second);
     A.ok(log.scrollTop === 200 && rc.read().heldCard === null, 'a reader who scrolled away is left where they are');
+    // …but scrolling DOWN through a card taller than COMMS to reach its keys is not scrolling away (Andrew 12-08: the NEW
+    // MESSAGES pill sat over the reply after a tall build card was approved)
+    vm.runInContext('stick = true', rc);
+    const huge = card(300, 600); rc.revealCard(huge);
+    A.ok(rc.read().heldCard === huge && log.scrollTop === 292, 'a card taller than COMMS is held from its top');
+    log.scrollTop = 500; pills.length = 0; rc.releaseCard(huge);
+    A.ok(rc.read().stick === true && log.scrollTop === 700 && pills.includes('hide') && !pills.includes('show'), 'answered after scrolling down to its keys: the transcript follows the run again, no pill');
     // a card from ANOTHER session (no longer in this log) settles without moving the transcript being read
     const other = card(600); rc.read(); log.scrollTop = 0; rc.stick = true; vm.runInContext('stick = true', rc); rc.revealCard(other); inLog.delete(other); log.scrollTop = 300; rc.releaseCard(other);
     A.ok(log.scrollTop === 300 && rc.read().heldCard === null, 'answering a card of another session never moves the one on screen');

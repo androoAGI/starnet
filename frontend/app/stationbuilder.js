@@ -1899,8 +1899,8 @@
       shown = list.slice(0, 25).map(x => x.t).concat(named.map(x => x.t), over.length ? ['… and ' + over.length + ' more edits that change what stands (' + Object.keys(counts).map(k => counts[k] + ' ' + k).join(', ') + ')'] : [],
         rest.length > keep.length ? ['… and ' + (rest.length - keep.length) + ' more edits that add or name pieces'] : []);
     }
-    const summary = 'BUILD MODE, ' + ops.length + (ops.length === 1 ? ' edit' : ' edits') + ', in order: ' + shown.join('; ') + '.' + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.';
-    return { ok: true, plan: { floorSig: sigOf(doc), resultSig: sigOf(probe.serialize()), spec: { kind: 'refit', ops: clone(ops), res: clone(resolved) }, summary, notes: warn, steps: [], line: null, where: 'a refit of ' + ops.length + (ops.length === 1 ? ' edit' : ' edits'), rooms: [],
+    const summary = 'BUILD MODE, ' + ops.length + (ops.length === 1 ? ' edit' : ' edits') + ', in order: ' + shown.join('; ') + '.' + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.'; const RW = typeof RefitWords !== 'undefined' ? RefitWords : typeof require === 'function' ? require('./refitwords.js') : null;   // the approval card's words (12-08): edits counted by kind, then folded one per line
+    return { ok: true, plan: { floorSig: sigOf(doc), resultSig: sigOf(probe.serialize()), spec: { kind: 'refit', ops: clone(ops), res: clone(resolved) }, summary, headline: RW ? RW.headline(ops, list) + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.' : null, edits: RW && ops.length > 3 ? shown : [], notes: warn, steps: [], line: null, where: 'a refit of ' + ops.length + (ops.length === 1 ? ' edit' : ' edits'), rooms: [],
       preview: previewOf(WM, doc, probe.serialize(), [], null) } };
   }
 
@@ -1942,7 +1942,7 @@
       }
       const pl = planRefit(doc, ops, env);
       if (pl.ok && pl.plan.spec) pl.plan.spec.stationPlan = Object.assign({}, (doc.meta || {}).stationPlan, { theme: id });
-      if (pl.ok) pl.plan.summary = 'Dress the whole station in the ' + th.name.toUpperCase() + ' palette (' + th.about + '): the floor, walls and hull of ' + roomsDressed + ' rooms and their hallways. Nothing that stands in them moves.';
+      if (pl.ok) pl.plan.summary = pl.plan.headline = 'Dress the whole station in the ' + th.name.toUpperCase() + ' palette (' + th.about + '): the floor, walls and hull of ' + roomsDressed + ' rooms and their hallways. Nothing that stands in them moves.';
       return pl;
     }
     const live = WM.create(clone(doc)), main = mainRoom(live), spawnId = (live.serialize().meta || {}).spawnRoomId, before = floorFacts(live, P), RS = env.RoomStyles;

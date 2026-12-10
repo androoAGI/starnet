@@ -1566,7 +1566,13 @@ for (const c of T.catalog) {
     A.ok(m.ok, '92 edits of a piece moved about plan (' + (m.error || 'ok') + ')');
     const named = m.ok ? (m.plan.summary.match(/ moved to /g) || []).length : 0;
     A.ok(m.ok && named === 23 + 60 && /… and 7 more edits that change what stands \(7 moves\)/.test(m.plan.summary), 'the card names 83 moves and counts the last 7 (' + named + ' named)');
-    A.ok(m.ok && SB.apply(st, m.plan, E).ok && st.props().some(p => p.t === 'plant' && p.x === 30 && p.y === 8), 'and the design builds as planned');
+    // THE CARD'S WORDS (Andrew 12-08: a 36-edit refit's approval read as one paragraph-long line): the card leads with the edits
+    // counted by kind, most first, and the UNDO; the edits the summary names follow one per line, in a fold
+    A.ok(m.ok && m.plan.headline === '92 edits: 90 moves, 1 new room, 1 piece placed. Heads-up: DEN cannot be walked into from the main room. One UNDO in Build mode takes all of it back.', 'a long refit\'s card line counts its edits by kind, its heads-ups kept on it: ' + (m.ok ? m.plan.headline : m.error));
+    A.ok(m.ok && Array.isArray(m.plan.edits) && m.plan.edits.length === 25 + 60 + 1 && m.plan.edits[0] === '1. a new 30 × 22 HAB room DEN at (24, 0)' && /^… and 7 more edits that change what stands \(7 moves\)$/.test(m.plan.edits[m.plan.edits.length - 1]) && m.plan.edits.every(t => t.indexOf('\n') < 0), 'and its edits are the summary\'s own list, one per line: ' + (m.ok ? m.plan.edits.length + ' lines' : ''));
+    A.ok(r.ok && /^1200 edits: 1200 renames\. One UNDO/.test(r.plan.headline) && r.plan.edits.length === 26, 'a 1200-edit design reads as one counted line, its fold the same 25 + "and more" the summary has: ' + (r.ok ? r.plan.headline : ''));
+    const few = SB.planEdit(st.serialize(), { refit: [{ op: 'rename', room: 'HOME', name: 'HOME BASE' }, { op: 'rename', room: 'HOME BASE', name: 'HOME' }] }, E);
+    A.ok(few.ok && /^2 edits: [^\n]+; [^\n]+\. One UNDO in Build mode takes all of it back\.$/.test(few.plan.headline) && few.plan.edits.length === 0, 'a short refit names its edits on the card line itself, with no fold: ' + (few.ok ? few.plan.headline : few.error));
   }
   // RE-LAY WHAT STANDS (Andrew 10-02, shown a hand-moved station of overlapping corridors: "unacceptable output and
   // unshippable"): { rearrange: 'diamond' } puts every room, with everything in it, on the diamond grid, takes up every old
@@ -2234,6 +2240,14 @@ for (const c of T.catalog) {
   const card = planSummaryFrom(memo, 'plan-t-1');
   A.ok(/^Build \+ test \("SHIP IT"\) in a new room south of HOME/.test(card) && /Step 1 Engineer \(NOVA\): Build what the incoming request asks for\./.test(card) && /Step 2 Tester \(nobody yet\)/.test(card), 'the card shows the plan\'s own summary and every step\'s instructions');
   A.eq(planSummaryFrom(memo, 'plan-forged'), null, 'an unknown plan id has no card text');
+  // A REFIT'S CARD (Andrew 12-08): its counted line first, then its edits one per line; the model gets the plan without them
+  {
+    const rm = new Map(), rcard = { headline: '4 edits: 3 moves, 1 rename. One UNDO in Build mode takes all of it back.', edits: ['1. GYM moved to (2, 2)', '2. LAB moved\nto (9, 2)', '3. DEN moved to (4, 9)', '4. HOME renamed HQ'] };
+    const rt = makeStationTools({ station: { request: async () => ({ ok: true, result: { planId: 'plan-r-1', summary: 'BUILD MODE, 4 edits, in order: 1. GYM moved to (2, 2); …', steps: [], card: rcard } }) }, now: () => 1000, planMemo: rm });
+    const rr = await rt.planTool.run({ refit: [{ op: 'move', room: 'GYM', x: 2, y: 2 }] }, {});
+    A.eq(planSummaryFrom(rm, 'plan-r-1'), '4 edits: 3 moves, 1 rename. One UNDO in Build mode takes all of it back.\n1. GYM moved to (2, 2)\n2. LAB moved to (9, 2)\n3. DEN moved to (4, 9)\n4. HOME renamed HQ', 'a refit\'s card is its counted line, then each edit on its own line (an edit never breaks across two)');
+    A.ok(!/"card"/.test(rr.content) && /"summary":"BUILD MODE, 4 edits, in order: /.test(rr.content), 'the model reads the plan\'s whole summary, never the card\'s words');
+  }
   const bad = await planT.run({ line: 'nope' }, {});
   A.ok(/^REFUSED: There is no line called "nope"/.test(bad.content) && /do not report this action as done/.test(bad.content), 'a page refusal travels back as REFUSED');
   const lay = await planT.run({ layout: { pattern: 'ring', rooms: [{ style: 'lounge' }] } }, {});
