@@ -43,9 +43,11 @@ if(src.includes('function invalidateRefitLeisure(')){
   'const T=12,blocked=new Set();'+helper+';return {deskSeat,seatFoot};')(PA,{walkable},{isRemaster:()=>clean},{facings});
  const rt=seats(true);
  /* A TURNED DESK'S SITTER SITS IN THE CHAIR ITS ART PAINTS (12-09: it floated a tile off it in mid-air).
-    Foot points are the painted chair's floor point in desk pixels (a desk at 5,5 starts at pixel 60,60).
-    The unturned desk keeps its drawn chair on the south tile. */
- const expected=[['north',6,6,[78,83]],['east',4,7,[61,97]],['north',6,6,[78,73]],['west',6,7,[71,97]]];
+    Body anchors are measured off the art in desk pixels (a desk at 5,5 starts at pixel 60,60): the sit
+    pose's back on the chair back's front edge, its seat on the cushion top (12-09 second pass: the first
+    put it 4 px into the chair back and 5 px over the drawn chair's seat). The unturned desk keeps its drawn
+    chair on the south tile. */
+ const expected=[['north',6,6,[78,83]],['east',4,7,[65,98]],['north',6,6,[78,73]],['west',6,7,[66,98]]];
  for(let r=0;r<4;r++){
   const prop={t:'desk',id:'desk',x:5,y:5,w:r%2?1:3,h:r%2?3:1,r};
   const a=rt.deskSeat(prop),e=expected[r],foot=rt.seatFoot(a);
@@ -56,9 +58,12 @@ if(src.includes('function invalidateRefitLeisure(')){
  const side={t:'desk2',x:5,y:5,w:1,h:2,r:3};
  const centred=rt.deskSeat(side);
  A.eq([centred.tx,centred.ty,centred.face],[4,6,'east'],'desk2 turned east works from the side its keyboard is drawn on');
- A.eq((f=>[Math.round(f.x),Math.round(f.y)])(rt.seatFoot(centred)),[55,86],'desk2 side sitter sits beside the desk, knees under its edge');
+ A.eq((f=>[Math.round(f.x),Math.round(f.y)])(rt.seatFoot(centred)),[56,98],'desk2 side sitter sits beside the desk, knees under its edge');
+ A.eq([centred.chx*12,centred.chy*12],[47,81.75],'desk2 side chair puts its cushion top under the seat and its back against the body');
+ A.ok(rt.seatFoot(centred).y>(side.y+side.h)*12,'desk2 side sitter (and its chair) sort after the desk');
+ A.eq(rt.deskSeat({...side,r:1}).chx*12,60+15-3,'desk2 turned west puts the chair east of the desk, behind a west-facing sitter');
  const offcentre=seats(true,(x,y)=>x===6&&y===5).deskSeat({...side,h:4});
- A.eq([offcentre.tx,offcentre.ty,Math.round(rt.seatFoot(offcentre).y)],[6,5,86],'a walled-off chair side still seats the body in its chair, reached from an open side');
+ A.eq([offcentre.tx,offcentre.ty,Math.round(rt.seatFoot(offcentre).y)],[6,5,98],'a walled-off chair side still seats the body in its chair, reached from an open side');
  for(const clean of [false,true]){
   const legacy=seats(clean,()=>true,()=>[0]).deskSeat(side);
   A.eq([legacy.tx,legacy.ty,legacy.face,legacy.cy],[5,7,'north',undefined],(clean?'unavailable view':'classic mode')+' ignores an unsupported saved remaster rotation');
@@ -68,10 +73,10 @@ if(src.includes('function invalidateRefitLeisure(')){
  const heroSeat=Function('PropAnchor','geo','IndustrialTextures','PropSprites','home',
   'const T=12,agent={id:"agent"},deskPropFor=()=>home;let blocked,desk,seat,deskPropId,deskFace;'+helper+'\n'+fn('placeDesk')+';placeDesk();return {seat,deskFace};')
   (PA,{walkable:()=>true},{isRemaster:()=>true},{facings:()=>[0,1,2,3]},side);
- A.eq([heroSeat.seat.cy,heroSeat.deskFace],[6.25,'east'],'hero desk adoption preserves fractional y and assigned facing');
+ A.eq([heroSeat.seat.cy,heroSeat.deskFace],[5+26.5/12,'east'],'hero desk adoption preserves fractional y and assigned facing');
  const newBody={px:54,py:83};let largestStep=0;
  for(let i=0;i<200&&!newBody.sitting;i++){const y=newBody.py;step(newBody,centred,16,20000+i*16);largestStep=Math.max(largestStep,Math.abs(newBody.py-y));}
- A.eq([Math.round(newBody.px),Math.round(newBody.py),newBody.dir],[55,86,'east'],'crew settles onto the same side chair centre and facing');
+ A.eq([Math.round(newBody.px),Math.round(newBody.py),newBody.dir],[56,98,'east'],'crew settles onto the same side chair centre and facing');
  A.ok(newBody.sitting&&largestStep<1.1,'fractional side centring walks smoothly without a half-tile jump');
  const chairDraw=(clean,face)=>{
   let painted=null;const ps={has:()=>true,setCtx:()=>{},setNow:()=>{}};
