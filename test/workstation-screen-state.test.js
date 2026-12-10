@@ -65,7 +65,7 @@ for(const id of ['desk','desk2']) for(const r of [0,1,2,3]) for(const m of [fals
   A.ok(call,'authoritative raster receives state '+id+'/'+r+'/'+m);
   A.eq([call.state.occupied,call.state.work,call.state.still,call.state.now],
    [state.occupied,state.work,state.still,1050],'independent occupancy/work/motion reach every source view');
-  A.eq(call.facing,r===2?'n':r===0?'s':'e','source facing follows existing projection');
+  A.eq(call.facing,r===2?(id==='desk'?'s':'n'):r===0?'s':'e','source facing follows existing projection (the desk has no back view: a saved north desk draws its front)');
   const light=props.lightOf(p,state.work,state.still,{occupied:state.occupied});
   if(!state.occupied||r===2)A.eq(light,null,'empty and rear-facing screen emits nothing');
   else {A.ok(light&&light.a>0,'occupied visible screen emits cyan');A.eq(light.c,[70,185,200],'bounce matches authored phosphor');}

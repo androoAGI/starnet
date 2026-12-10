@@ -193,18 +193,6 @@
         "height": 190
       }
     },
-    "desk:n": {
-      "image": "desk-n.png",
-      "width": 597,
-      "height": 469,
-      "sha256": "aba5a15e71fff142c85a8350b1247593b1f0ce26a754d96ff5f15a071988de54",
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "width": 597,
-        "height": 469
-      }
-    },
     "desk:e": {
       "image": "desk-e.png",
       "width": 138,

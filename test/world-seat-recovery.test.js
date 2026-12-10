@@ -47,14 +47,18 @@ if(src.includes('function invalidateRefitLeisure(')){
     pose's back on the chair back's front edge, its seat on the cushion top (12-09 second pass: the first
     put it 4 px into the chair back and 5 px over the drawn chair's seat). The unturned desk keeps its drawn
     chair on the south tile. */
- const expected=[['north',6,6,[78,83]],['east',4,7,[65,98]],['north',6,6,[78,73]],['west',6,7,[66,98]]];
- for(let r=0;r<4;r++){
+ const expected=[['north',6,6,[78,83]],['east',4,7,[65,98]],null,['west',6,7,[66,98]]];
+ for(const r of [0,1,3]){
   const prop={t:'desk',id:'desk',x:5,y:5,w:r%2?1:3,h:r%2?3:1,r};
   const a=rt.deskSeat(prop),e=expected[r],foot=rt.seatFoot(a);
   A.eq([a.face,a.tx,a.ty],e.slice(0,3),'remastered desk r='+r+' walks up beside its chair and faces its screens');
   A.eq([Math.round(foot.x),Math.round(foot.y)],e[3],'remastered desk r='+r+' seats the body on its chair');
   if(r)A.ok(foot.y>(prop.y+prop.h)*12,'remastered desk r='+r+' sorts the sitter after the desk art, in the chair');
  }
+ // the desk has NO north view (12-09: its chair faced the backs of its screens): a desk saved facing north
+ // draws its front, so its sitter takes the front's south chair
+ const savedNorth=seats(true,()=>true,()=>[0,1,3]).deskSeat({t:'desk',id:'desk',x:5,y:5,w:3,h:1,r:2});
+ A.eq([savedNorth.face,savedNorth.tx,savedNorth.ty],['north',6,6],'a saved north desk seats its sitter at the front it draws');
  const side={t:'desk2',x:5,y:5,w:1,h:2,r:3};
  const centred=rt.deskSeat(side);
  A.eq([centred.tx,centred.ty,centred.face],[4,6,'east'],'desk2 turned east works from the side its keyboard is drawn on');

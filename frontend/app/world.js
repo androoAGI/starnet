@@ -3863,7 +3863,6 @@ const World = (() => {
     switch (t + ':' + r) {
       case 'desk:1': return { fx: 4.75, fy: 38.25, face: 'east', side: 'west' };
       case 'desk:3': return { fx: 6.25, fy: 38.25, face: 'west', side: 'east' };
-      case 'desk:2': return { fx: 18, fy: 13, face: 'north', side: 'south' };
       case 'desk2:1': return { fx: 15, fy: 37.5, face: 'west', side: 'east', chair: true, cdx: -3, cdy: -15.75 };
       case 'desk2:3': return { fx: -4, fy: 37.5, face: 'east', side: 'west', chair: true, cdx: -9, cdy: -15.75 };
       case 'desk2:2': return { fx: 18, fy: 8, face: 'south', side: 'north' };
