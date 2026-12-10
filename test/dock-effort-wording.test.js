@@ -84,7 +84,7 @@ A.ok(providers.length >= 15 && providers.indexOf('codex') >= 0 && providers.inde
     A.eq(noted, reaches ? ['xhigh', 'max'] : [], p + ': ' + (reaches ? 'xhigh and max, and no other level, say they use more' : 'the dial never reaches a run here, so no level claims to use more'));
     for (const l of noted) A.ok(gloss(l, p).indexOf(OWN[l] + USAGE_NOTE) === 0, p + ' ' + l + ': the level\'s own words, then the usage note: ' + JSON.stringify(gloss(l, p)));
   }
-  A.eq(providers.filter(p => !registry.effortDialReachesRuns(p)), ['claude-cli'], 'the one route whose runs are never given the dial is the Claude CLI');
+  A.eq(providers.filter(p => !registry.effortDialReachesRuns(p)), ['claude-cli', 'antigravity'], 'the routes whose runs are never given the dial: the Claude CLI and Antigravity (agy picks its own effort over ACP)');
   A.eq(gloss('xhigh', 'openrouter'), 'very deep reasoning — uses noticeably more of your usage', 'xhigh, where the dial reaches');
   A.eq(gloss('max', 'codex'), 'maximum reasoning — slowest, most thorough — uses noticeably more of your usage', 'max, where the dial reaches');
   A.eq([gloss('xhigh', 'claude-cli'), gloss('max', 'claude-cli')], [OWN.xhigh, OWN.max], 'Claude CLI: no usage claim (its runs get no effort)');

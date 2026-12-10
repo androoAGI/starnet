@@ -46,14 +46,14 @@ const argvLog = path.join(tmp, 'argv.log');
   }
   // ---- mapUpdate ----
   {
-    A.eq(Acp.mapUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } }), [{ kind: 'text', delta: 'hi' }], 'message chunk -> text');
-    A.eq(Acp.mapUpdate({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'secret thoughts' } }), [{ kind: 'reasoning', on: true }], 'a thought is a flag, never its text');
+    A.eq(Acp.mapUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } }), [{ type: 'text', delta: 'hi' }], 'message chunk -> text');
+    A.eq(Acp.mapUpdate({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'secret thoughts' } }), [{ type: 'reasoning', on: true }], 'a thought is a flag, never its text');
     const t = Acp.mapUpdate({ sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Edit a.js', kind: 'edit', locations: [{ path: 'a.js' }], rawInput: { x: 1 } });
     A.eq(t[0].name, 'agy_edit', "agy's tools show as agy_<kind>, never a StarNet tool name");
     A.eq(t[0].locations, ['a.js'], 'locations ride along');
-    A.eq(Acp.mapUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'boom' } }] })[0], { kind: 'tool_update', callId: 'c1', status: 'failed', output: 'boom', isError: true }, 'a failed tool update');
+    A.eq(Acp.mapUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'boom' } }] })[0], { type: 'tool_update', callId: 'c1', status: 'failed', output: 'boom', isError: true }, 'a failed tool update');
     A.eq(Acp.mapUpdate({ sessionUpdate: 'available_commands_update' }), [], 'unknown updates are ignored');
-    A.eq(Acp.mapUpdate({ session_update: 'agent_message_chunk', content: 'x' }), [{ kind: 'text', delta: 'x' }], 'snake_case keys agy mirrors are read');
+    A.eq(Acp.mapUpdate({ session_update: 'agent_message_chunk', content: 'x' }), [{ type: 'text', delta: 'x' }], 'snake_case keys agy mirrors are read');
   }
   // ---- host: the fence as flags, usage, env ----
   {

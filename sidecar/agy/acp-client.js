@@ -30,12 +30,12 @@
      sessionFacts(result)               session/new's result -> { sessionId, models, currentModelId, modes, currentModeId, tier }
 
    Station actions (mapUpdate):
-     { kind: 'text', delta }                          agent_message_chunk
-     { kind: 'reasoning', on: true }                  agent_thought_chunk (a FLAG: StarNet's contract carries no thought text)
-     { kind: 'tool_start', callId, name, title, input, locations }   tool_call
-     { kind: 'tool_update', callId, status, output, isError }         tool_call_update (status completed | failed ends it)
-     { kind: 'plan', entries: [{ content, status }] } plan
-     { kind: 'mode', modeId }                         current_mode_update
+     { type: 'text', delta }                          agent_message_chunk
+     { type: 'reasoning', on: true }                  agent_thought_chunk (a FLAG: StarNet's contract carries no thought text)
+     { type: 'tool_start', callId, name, title, input, locations }   tool_call
+     { type: 'tool_update', callId, status, output, isError }         tool_call_update (status completed | failed ends it)
+     { type: 'plan', entries: [{ content, status }] } plan
+     { type: 'mode', modeId }                         current_mode_update
 
    PURE: no fs, no clock, no spawn. The process edge lives in host.js; the run wiring in runner.js. */
 'use strict';
@@ -155,14 +155,14 @@
   function mapUpdate(update) {
     const u = obj(update);
     const kind = str(pick(u, 'sessionUpdate', 'session_update'));
-    if (kind === 'agent_message_chunk') { const t = textOf(u.content); return t ? [{ kind: 'text', delta: t }] : []; }
-    if (kind === 'agent_thought_chunk') return [{ kind: 'reasoning', on: true }];
+    if (kind === 'agent_message_chunk') { const t = textOf(u.content); return t ? [{ type: 'text', delta: t }] : []; }
+    if (kind === 'agent_thought_chunk') return [{ type: 'reasoning', on: true }];
     if (kind === 'tool_call') {
       const callId = str(pick(u, 'toolCallId', 'tool_call_id'));
       if (!callId) return [];
       const title = str(u.title);
       const input = pick(u, 'rawInput', 'raw_input');
-      const out = [{ kind: 'tool_start', callId, name: toolName(u), title, input: input === undefined ? null : input,
+      const out = [{ type: 'tool_start', callId, name: toolName(u), title, input: input === undefined ? null : input,
         locations: (Array.isArray(u.locations) ? u.locations : []).map(l => str(obj(l).path)).filter(Boolean).slice(0, 8) }];
       const st = str(u.status);
       if (st === 'completed' || st === 'failed') out.push(toolUpdate(callId, u));
@@ -174,9 +174,9 @@
     }
     if (kind === 'plan') {
       const entries = (Array.isArray(u.entries) ? u.entries : []).map(e => ({ content: str(obj(e).content).slice(0, 300), status: str(obj(e).status) || 'pending' })).slice(0, 40);
-      return [{ kind: 'plan', entries }];
+      return [{ type: 'plan', entries }];
     }
-    if (kind === 'current_mode_update') return [{ kind: 'mode', modeId: str(pick(u, 'currentModeId', 'current_mode_id')) }];
+    if (kind === 'current_mode_update') return [{ type: 'mode', modeId: str(pick(u, 'currentModeId', 'current_mode_id')) }];
     return [];
   }
 
@@ -184,7 +184,7 @@
     const status = str(u.status);
     const raw = pick(u, 'rawOutput', 'raw_output');
     const output = textOf(u.content) || (raw == null ? '' : (typeof raw === 'string' ? raw : JSON.stringify(raw)));
-    return { kind: 'tool_update', callId, status, output: output.slice(0, 4000), isError: status === 'failed' };
+    return { type: 'tool_update', callId, status, output: output.slice(0, 4000), isError: status === 'failed' };
   }
 
   /* A tool's NAME on the station: StarNet's tool names match ^[a-zA-Z0-9_-]{1,64}$, so agy's tools show as agy_<kind>

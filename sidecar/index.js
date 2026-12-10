@@ -14427,11 +14427,6 @@ const { makeLoopsRoutes } = require('./routes/loops.js');
 const { makeRemoteRoutes } = require('./routes/remote.js');
 const { makeHooksPluginsRoutes } = require('./routes/hooks-plugins.js');
 const { makeQuestsRoutes } = require('./routes/quests.js');
-const { makeAgyAuthRoutes } = require('./routes/agy-auth.js');
-/* ANTIGRAVITY CREW MEMBER (sidecar/agy/, Andrew 12-09): the user's own `agy` over ACP. agyHost finds and asks agy; agyRunner
-   runs an antigravity crew member's whole run (runOnceCore EXTERNAL HARNESS); the routes are the ANTIGRAVITY card's. */
-const agyHost = require('./agy/host.js').makeAgyHost();
-const agyRunner = require('./agy/runner.js').makeAgyRunner({ host: agyHost, now: () => Date.now() });
 
 sidecarCtx
   .provide({
@@ -14526,7 +14521,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
-const agyAuthRoutes = makeAgyAuthRoutes({ host: agyHost, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });
+const agyCrew = require('./agy/crew.js').makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -14698,7 +14693,7 @@ const ROUTES = [
   { m: 'POST', exact: '/api/credits/link/poll', h: handleCreditsLinkPoll },     // poll once; on confirm persists the token + configures credits live
   { m: 'POST', exact: '/api/credits/unlink', h: handleCreditsUnlink },          // forget the linked device, revert credits to inert
   ...userPropsRoutes.routes,         // player-made props (sidecar/routes/userprops.js)
-  ...agyAuthRoutes.routes,           // the ANTIGRAVITY card: agy installed / signed in / plan left, SIGN IN (sidecar/routes/agy-auth.js)
+  ...agyCrew.routes,                 // the ANTIGRAVITY card: agy installed / signed in / plan left, SIGN IN (sidecar/routes/agy-auth.js)
   ...remoteRoutes.routes,            // StarNet Remote devices, pairing, view mirror (sidecar/routes/remote.js)
   { m: 'POST', exact: '/api/budget/caps', h: handleBudgetCaps },
   { m: 'POST', exact: '/api/budget/resume', h: handleBudgetResume },
@@ -15230,8 +15225,8 @@ function gracefulShutdown(signal, code) {
   try { if (typeof lspManager !== 'undefined' && lspManager && lspManager.closeAll) Promise.resolve(lspManager.closeAll()).catch(() => {}); } catch (_) {}   // reap detected language-server children
   try { if (typeof subagents !== 'undefined' && subagents && subagents.interruptAll) subagents.interruptAll(); } catch (_) {}   // stop watchable background workers
   try { if (typeof connectors !== 'undefined' && connectors && connectors.close) Promise.resolve(connectors.close()).catch(() => {}); } catch (_) {}   // close MCP connectors (stdio children get taskkill/SIGTERM)
-  try { shutdownClaudeCliLogins(); } catch (e) { failNote('claudecli.login.shutdown', e); }
-  try { agyAuthRoutes.shutdown(); agyRunner.closeAll(); } catch (e) { failNote('agy.shutdown', e); }   // no agy sign-in or crew session outlives the station   // a half-finished `claude auth login` never outlives the station
+  try { shutdownClaudeCliLogins(); } catch (e) { failNote('claudecli.login.shutdown', e); }   // a half-finished `claude auth login` never outlives the station
+  try { agyCrew.shutdown(); } catch (e) { failNote('agy.shutdown', e); }   // no agy sign-in or crew session outlives the station
   try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.shutdown', e); }   // no Google sign-in listener outlives the station
   // a git describe in flight never outlives the station: the exit below waits for the kill to land (win32: taskkill /T
   // answered; a station that exits first ends that taskkill, and git's own children live on), inside afterBrowser's bound
@@ -26276,34 +26271,10 @@ async function runOnceCore(o) {
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});
       result = {reason:'done', turns:0, usd:0, messages:msgs.concat([{role:'assistant', content:text}])};
-    } else if (primaryProfile && primaryProfile.externalHarness) {
-      /* EXTERNAL HARNESS (Antigravity, sidecar/agy/runner.js): the whole run is ONE prompt to the user's own agy, which works
-         with its OWN tools. StarNet's loop, tools, system prompt and transcript never reach it (Antigravity terms §6: never
-         "a raw model proxy for an external agent loop"). The reach fence is StarNet's own posture (Andrew 12-09): host-wide
-         FULL ACCESS = agy never asks; FULL ACCESS fenced to a project = agy sandboxed with that folder; anything else, and any
-         run outside content started, a group, a non-owner sender or a remote machine = ASK. Asks ride the watched surface's
-         approval card; an unattended run has none, so agy's every ask is denied. */
-      const agyOwner = !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow();
-      const agyRoot = o.projectRoot || o.workdir || '';
-      const agyFence = (agyOwner && unrestrictedHostNow()) ? { mode: 'host' } : (agyOwner && fullPowerNow() && agyRoot) ? { mode: 'project', dirs: [agyRoot] } : { mode: 'ask' };
-      /* agy's own permission asks. An owner run answers them through THIS run's consent broker (freshConsent: once or deny,
-         never a stored grant), so they follow StarNet's posture: the watched COMMS card, a delegated worker's ask on its
-         lead's card (attributeAsks), FULL ACCESS approving, an unattended run's silence denying. A run that may not skip
-         (outside content, a group or non-owner sender, a remote machine) never meets that bypass: a human card, or deny. */
-      const agyHumanCard = (surface === 'interactive' && typeof o.loginPrompt === 'function')
-        ? fields => o.loginPrompt(Object.assign({}, fields, { fresh: true }), { timeoutDecision: 'timeout', abortDecision: 'cancelled' }) : null;
-      const agyAsk = fields => {
-        if (!agyOwner) return agyHumanCard ? agyHumanCard(fields) : 'deny';
-        const call = { name: fields.tool, args: { request: 'Antigravity wants to: ' + fields.title, files: fields.locations, input: fields.input } };
-        return Promise.resolve(consent(call, { scope: fields.scope, capability: 'antigravity', freshConsent: true }))
-          .then(r => (r && r.allow === true) ? 'once' : (r && r.timedOut) ? 'timeout' : 'deny');
-      };
-      let agyCwd = agyRoot;
-      if (!agyCwd) { agyCwd = path.join(WORKSPACES, String(agentId)); try { fs.mkdirSync(agyCwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); } }
-      result = await agyRunner.run({ agentId, runId, model, trigger, messages: msgs, cwd: agyCwd, fence: agyFence, signal, emit: loopEmit, ask: agyAsk,
-        sessionKey: String(agentId) + '|' + String(streamId || 'default') });
-      // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
-      agyAuthRoutes.status(true).catch(e => failNote('agy.usage.after-run', e));
+    } else if (primaryProfile && primaryProfile.externalHarness) {   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
+      result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent,
+        owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(),
+        humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null });
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {
@@ -26768,7 +26739,7 @@ async function runOnceCore(o) {
   // reflection/study/scout/skill auxiliary model calls; those are separate work, complicate auditability, and
   // could outlive the one-shot continuation response.
   // an EXTERNAL HARNESS run (Antigravity) feeds no learning pass: every one would call the route as a bare model (§6)
-  const _externalHarnessRun = !!(primaryProfile && primaryProfile.externalHarness);
+  const _externalHarnessRun = !!(result && result.externalHarness);   // an Antigravity run feeds no learning pass (sidecar/agy/crew.js)
   const _auxDone = !!(!o.recovery && result && _leadOc.ok && _qualifies && !signal.aborted && !_externalHarnessRun);   // SUCCEEDED only: a clarification (asked) learns nothing and ships nothing
   // FAILURE REVIEW's mirror gate: fires ONLY on the failure OUTCOMES worth a lesson (Failreview.reviewableOutcome: failed ·
   // refused · step_limit · out_of_budget), on real TASK work (isTask, never internal self-talk), never on a recovery

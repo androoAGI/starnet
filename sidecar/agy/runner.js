@@ -32,6 +32,7 @@
 const AcpLib = require('./acp-client.js');
 const { fenceMode } = require('./host.js');
 const { note: failNote } = require('../failopen.js');
+const UserText = require('../../frontend/app/usertext.js');   // the one flattener of a message's text parts (LEARNING policy)
 
 const STOP_REASON = { end_turn: 'done', cancelled: 'cancelled', refusal: 'refusal', max_tokens: 'max_iters', max_turn_requests: 'max_iters' };
 const QUOTA_RE = /quota|rate.?limit|resource.?exhausted|usage limit|weekly limit|5.?hour limit|\b429\b/i;
@@ -43,17 +44,8 @@ function scopeOfKind(kind) {
   return (kind === 'read' || kind === 'search' || kind === 'think') ? 'read' : kind === 'execute' ? 'execute' : 'write';
 }
 
-function lastUserText(messages) {
-  const list = Array.isArray(messages) ? messages : [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const m = list[i];
-    if (!m || m.role !== 'user') continue;
-    if (typeof m.content === 'string') return m.content;
-    if (Array.isArray(m.content)) return m.content.map(p => (p && p.type === 'text' && typeof p.text === 'string') ? p.text : '').filter(Boolean).join('\n');
-    return '';
-  }
-  return '';
-}
+// the words agy is asked to work on: the newest user turn, its typed text parts joined by line (the LEARNING policy)
+function lastUserText(messages) { return UserText.latest(messages, UserText.LEARNING); }
 
 function makeAgyRunner(opts) {
   opts = opts || {};
@@ -161,17 +153,17 @@ function makeAgyRunner(opts) {
       model = await pickModel(s, model);
       const handlers = {
         update(u) {
-          for (const a of Acp.mapUpdate(u)) {
-            if (a.kind === 'text') { reasoning(false); text += a.delta; emit('agent.token', { agentId, runId, delta: a.delta }); }
-            else if (a.kind === 'reasoning') reasoning(true);
-            else if (a.kind === 'tool_start') {
+          for (const ev of Acp.mapUpdate(u)) {
+            if (ev.type === 'text') { reasoning(false); text += ev.delta; emit('agent.token', { agentId, runId, delta: ev.delta }); }
+            else if (ev.type === 'reasoning') reasoning(true);
+            else if (ev.type === 'tool_start') {
               reasoning(false);
-              if (openTools.has(a.callId)) continue;
-              openTools.set(a.callId, now());
-              const where = a.locations.length ? ' · ' + a.locations.join(', ') : '';
-              emit('agent.tool_call', { agentId, runId, callId: a.callId, name: a.name, argsSummary: (a.title + where).slice(0, 300) });
-            } else if (a.kind === 'tool_update' && (a.status === 'completed' || a.status === 'failed')) {
-              closeTool(a.callId, !a.isError, a.output);
+              if (openTools.has(ev.callId)) continue;
+              openTools.set(ev.callId, now());
+              const where = ev.locations.length ? ' · ' + ev.locations.join(', ') : '';
+              emit('agent.tool_call', { agentId, runId, callId: ev.callId, name: ev.name, argsSummary: (ev.title + where).slice(0, 300) });
+            } else if (ev.type === 'tool_update' && (ev.status === 'completed' || ev.status === 'failed')) {
+              closeTool(ev.callId, !ev.isError, ev.output);
             }
           }
         },
