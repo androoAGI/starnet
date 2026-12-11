@@ -226,6 +226,15 @@ A.ok(model && /text-overflow:\s*ellipsis/.test(model.decl) && /min-width:\s*0/.t
 // the composer is a one-line well: only its padding moves, chat.js still sizes the box to its content
 const well = lapRules.find(r => r.sel === LAP_OPEN + '#chat-panel #chat-inputrow .chat-editline #chat-input');
 A.ok(well && /^\s*padding-block:\s*\d+px\s*!important;\s*$/.test(well.decl), 'the composer\'s field gives up padding only (its height stays chat.js\'s)');
+// a portrait shrinks WHOLE: vector.css draws the crew lens's sprite at a fixed scale inside the well, so a smaller width or
+// height only crops the face tighter (Andrew 12-10: "weirdly zoom ... it just gives less space within"). zoom is the one knob
+const portraits = lapRules.filter(r => /-portrait(?:\s+img)?$/.test(r.sel));
+A.ok(portraits.length >= 3, 'laptop.css sizes the crew portrait and both COMMS portraits (' + portraits.length + ')');
+A.eq(portraits.filter(r => /(?:^|[\s;])(?:max-|min-)?(?:width|height)\s*:|--pf|object-|transform/.test(r.decl) || /img$/.test(r.sel)).map(r => r.sel), [],
+  'a laptop portrait never gets a new box, a new sprite scale or an image rule of its own');
+A.eq(portraits.filter(r => !/zoom:\s*\.\d+\s*!important/.test(r.decl)).map(r => r.sel), [], 'every laptop portrait is the drawn portrait, zoomed down whole');
+A.ok(/#crew \.crew-portrait img \{[^}]*object-fit:\s*none[^}]*transform:\s*scale\(var\(--pf\)\)/.test(read('frontend', 'css', 'vector.css')),
+  'the crew lens still draws its sprite at a fixed scale (if that changes, the laptop portrait rule can be rethought)');
 
 // ---- the two screen-space glass layers ---------------------------------------------------
 // marketplace.css's own comment names body::after as its source of truth ("retune both together"),

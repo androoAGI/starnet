@@ -32,7 +32,9 @@
   /* ---- CREW rail ---- */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew { padding-block: 2px !important; margin-top: 2px !important; margin-bottom: 3px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew .crew-row { padding-block: 3px !important; }
-  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew .crew-row .crew-portrait { width: 38px !important; height: 38px !important; margin-right: 3px !important; }
+  /* a portrait is a drawn part (ring, glass, lamp, sprite at a fixed scale): a smaller width only shrinks the well and
+     crops the face tighter, so it shrinks WHOLE with zoom. Two thirds keeps the lens sprite on whole screen pixels */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew .crew-row .crew-portrait { zoom: .6667 !important; margin-right: 5px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left .ws-head { padding-block: 0 2px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left .ws-head .ws-view { padding-block: 2px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left .ws-head .ws-view .ws-tab { height: 24px !important; min-height: 0 !important; }
@@ -43,9 +45,8 @@
 
   /* ---- COMMS: who is on the line, as one slim strip ---- */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { padding-block: 3px !important; min-height: 0 !important; gap: 8px !important; }
-  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { width: 24px !important; height: 26px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { zoom: .5 !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar > button { width: 24px !important; height: 24px !important; min-height: 0 !important; padding: 3px !important; }
-  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait img { height: 22px !important; width: auto !important; }
   /* the name and its model line share one line: the name keeps its width, the model line gives way with an ellipsis */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-identity { flex-direction: row !important; align-items: center !important; gap: 8px !important; min-width: 0 !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-identity .comms-agent-wrap { flex: 0 1 auto !important; width: auto !important; min-width: 0 !important; }
@@ -81,7 +82,6 @@
     html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel > h3 { padding-right: 57% !important; }
     html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { margin: -35px 0 3px 43% !important; height: 32px !important; padding-block: 0 !important; padding-left: 0 !important; padding-right: 26px !important; }
     /* inside the capsule the portrait well is a little smaller than the capsule's own height */
-    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { width: 18px !important; height: 20px !important; }
-    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait img { height: 16px !important; }
+    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { zoom: .46 !important; }
   }
 }
