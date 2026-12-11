@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d730bc0b2c2e39a08004b3e18ef3242933d556b1",
-    "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
+    "sourceCommit": "c7d8ec7c2907384e19e05991eddd392ee8e08f50",
+    "pathSetSha256": "1d3302fc49bfc09b923bc31365393837dd4d074ef9d30d3d8280aeada5ff932d",
     "files": [
       {
         "path": "INSTALL.md",
@@ -263,8 +263,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 985036,
-        "sha256": "7030d6f00d2268f048347964de58a922093af82acdfaeb8c04cfb95fd33a7074"
+        "bytes": 988297,
+        "sha256": "f259dcd42f401f427fe7bb7805c242f749f6b037b94f59f1d1a2b4cbab30503d"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -493,8 +493,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 124633,
-        "sha256": "08859b3c17963348becc473f6f5a2fa51441cb693bf1c0b832f2d8ffa170560d"
+        "bytes": 125371,
+        "sha256": "e6567a781a8379cc77e4a0c3fb0094155125bbddce3b58818d0f87ef01ed7c11"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -548,8 +548,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 175108,
-        "sha256": "0f9e22a8fb98db6a305b55c4fc3bdf441a8acdc39c6bb3412df2ed6395652306"
+        "bytes": 175234,
+        "sha256": "b3092b0b9a501eae206153bc311f9e14be42544020d3a5c29ddaa4a2f940feac"
       },
       {
         "path": "frontend/app/hint.js",
@@ -1183,8 +1183,8 @@
       },
       {
         "path": "frontend/app/slaglog.js",
-        "bytes": 13162,
-        "sha256": "d719a6379111fbfb1dd1719be695bec11a6724daade5d883b591ccf35ba73d24"
+        "bytes": 13322,
+        "sha256": "fcd0f8566d97b9705e0e72e0e1083b27d51c9d5b46162831b5046ec5d0d419fd"
       },
       {
         "path": "frontend/app/spacebg.js",
@@ -1248,8 +1248,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1053725,
-        "sha256": "c900ef4b266a2da85fa2375fbda85186970229a3c4aa0494fcc726162fb73b3a"
+        "bytes": 1053988,
+        "sha256": "f7e628f72858b4ab70f0b79ea5245dcc50fd50541407052dd908679318c89f8b"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1302,6 +1302,11 @@
         "sha256": "8eed8dc65eaaccfc2bc8d241a5077950904e0bfa15c1b6c3a2ca0f8cac6fbc6a"
       },
       {
+        "path": "frontend/app/textsize.js",
+        "bytes": 3069,
+        "sha256": "56ad309a8cd674fa9b3dd77a3d1d47668b85cd2ccd34083573ab7e018abbca30"
+      },
+      {
         "path": "frontend/app/threadstore.js",
         "bytes": 8896,
         "sha256": "674a1a1877c83997d797a5f8ae53016c2f772c26ec47488ef0ec3af4b1bd6142"
@@ -1320,6 +1325,11 @@
         "path": "frontend/app/tooltip.js",
         "bytes": 10632,
         "sha256": "431f7096df9adadf61a475b7965036a3fcab9e149634525a52e80ee5535a225c"
+      },
+      {
+        "path": "frontend/app/toolwords.js",
+        "bytes": 6700,
+        "sha256": "224dfbc18634bc241455d964af7ef57a53bac77e9f200c5dc933ed647f3636cb"
       },
       {
         "path": "frontend/app/topbar.js",
@@ -1383,8 +1393,8 @@
       },
       {
         "path": "frontend/app/updates.js",
-        "bytes": 36552,
-        "sha256": "aa7cef3904a1803899504eb30d2bafd8436cb2bf33ae066a99754e07ae56bb1e"
+        "bytes": 45984,
+        "sha256": "b31af3d374a08307128f91e8de28af1a4fbf9b485b18de799c7b4dede4901cfd"
       },
       {
         "path": "frontend/app/userprops.js",
@@ -1623,8 +1633,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 442043,
-        "sha256": "0e00eed70ea839fe3610b93693f1edbcb1560c634f7c35cd499c778633afdfad"
+        "bytes": 442163,
+        "sha256": "3fdf219c13b92ce654a182070cf9587a45184ebd0d3d00f1abf08aa84bb6be6b"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1658,13 +1668,13 @@
       },
       {
         "path": "frontend/css/comms-layout.css",
-        "bytes": 4667,
-        "sha256": "f5449510affdff647d07bff085b1104759e5d950cbdbc536f7471f754e219da5"
+        "bytes": 6354,
+        "sha256": "5cb6ad059e08e0481ab97a4526813c29f131df53efe2befea23a7f74e3dc7895"
       },
       {
         "path": "frontend/css/comms.css",
-        "bytes": 63370,
-        "sha256": "af4c93ebd01e01894663136c6ea0b989fdc76be7cbf989aa10a890e368675b10"
+        "bytes": 63843,
+        "sha256": "4f72fad5a773a3cd6804ab1c0aff7bef3ad8cb6055ccfeec70703ea6b851d8c2"
       },
       {
         "path": "frontend/css/crew-glass.css",
@@ -1737,6 +1747,11 @@
         "sha256": "4166b1b64a5c9d8df1d38f0c2d62c0600dd44f25837cecb57a8df71d6ab38b6f"
       },
       {
+        "path": "frontend/css/laptop.css",
+        "bytes": 15018,
+        "sha256": "b1b82d861af3dd086df2c97cc3dda99aeb94d092c0bf687a4d7489b0eae9635d"
+      },
+      {
         "path": "frontend/css/linewatch.css",
         "bytes": 4651,
         "sha256": "105d573bee7c2f2995afe2b674f785f6cee2df824de1967dd492f8a10ba17e0c"
@@ -1788,8 +1803,8 @@
       },
       {
         "path": "frontend/css/pipglass.css",
-        "bytes": 217076,
-        "sha256": "2f9a74b002b61240bb6c505a2ca0e241ce8de8720f5a0ceb95d952797303dbd8"
+        "bytes": 217100,
+        "sha256": "184b4f366c70abe7b0a0126ef4f48a04c2dd56bfc66d27412d6f7aed2115cffd"
       },
       {
         "path": "frontend/css/plugins.css",
@@ -1848,8 +1863,8 @@
       },
       {
         "path": "frontend/css/style.css",
-        "bytes": 105174,
-        "sha256": "ce9be793f210700cad25596c5a39a50284bf86ab61174c4809ce37da88e9e622"
+        "bytes": 106672,
+        "sha256": "0f13d524d024c15f458d65fc48ea04d16a42ccb688d66914b37f996ece80ca16"
       },
       {
         "path": "frontend/css/tasks.css",
@@ -1958,8 +1973,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105444,
-        "sha256": "1531e9fd861b4b0d64abc361aa881195317a415769cf66ad6d12ffd6aad626ec"
+        "bytes": 105964,
+        "sha256": "17398188ba715b8ac81cd5870f18c754f08233b99d6d8ed8c1f80c84020a3ee0"
       },
       {
         "path": "frontend/js/arcade.js",
