@@ -278,25 +278,27 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
 | 12-08 | **The app updates itself** on the open that finds a new version (`5fa5f0fd9`); relay deployed as Fly v15 and v16 |
 | 12-09 | Andrew's iPhone shows App version `ZftYs3U4kmLc`, the live build, with no relink. **Reskin to the 0.16 chrome look** (`021187169`), approved by Andrew |
 | 12-09 | Reskin deployed on Andrew's go: Fly **v17**, built from `7b9761661` (app files identical to `021187169`); App version `ud6iH-TR5Zfi` |
+| 12-11 | Smooth crew walking + SETTINGS › COLOUR deployed on Andrew's go: Fly **v18**, built from `389be0596` (lane `agent/remote-smooth-1209`); App version `gK2VqP2kjQS-` |
 
-## 12. Where it stands (2026-12-09)
+## 12. Where it stands (2026-12-11)
 
-- **Live relay:** Fly v17, built from `7b9761661` on lane `agent/remote-reskin-1209` (tree `gen-trees\remote-reskin-1209`):
-  the self-update fix (merged in from `agent/phone-self-update-1208`) and the 0.16 reskin. App version
-  `ud6iH-TR5Zfi`. The previous release, v16, was built from `5fa5f0fd9`, which is the rollback.
-- Proven: 11 Remote app tests pass; the live relay serves the exact `app.css` of the lane; the stations reconnected
-  after the deploy.
-- **Not done yet**, each on Andrew's go: merge the lane into trunk (merge ritual, full fast gate), then
-  `lane.mjs done` for `remote-reskin-1209` and `phone-self-update-1208`. **Nothing here is on trunk yet**, so the
-  live relay is ahead of trunk: never deploy the relay from trunk until the lane is merged.
-- **Never checked:** the reskin on a real iPhone (it should arrive on the next open, App version `ud6iH-TR5Zfi`),
-  the reskin against a real station (only mock data so far), and Android.
+- **Live relay:** Fly v18, built from `389be0596` on lane `agent/remote-smooth-1209` (tree `gen-trees\remote-smooth-1209`,
+  on top of `agent/remote-reskin-1209`): smooth crew walking, the 12-10 review fixes and SETTINGS › COLOUR. App version
+  `gK2VqP2kjQS-`. The previous release, v17, was built from `7b9761661`, which is the rollback. After the deploy the
+  live `app.js`, `app.css` and `index.html` match the lane byte for byte and `/healthz` showed 407 stations back.
+- Proven: the 53 fast + 3 http Remote tests pass on `389be0596`; the walk was measured against a real station (12-10).
+- **Not done yet**, each on Andrew's go: merge `agent/remote-reskin-1209` and then `agent/remote-smooth-1209` into
+  trunk (merge ritual, full fast gate), then `lane.mjs done` for `remote-reskin-1209`, `remote-smooth-1209` and
+  `phone-self-update-1208`. **Nothing here is on trunk yet**, so the live relay is ahead of trunk: never deploy the
+  relay from trunk until both lanes are merged.
+- **Never checked:** the walk and the colour picker on a real iPhone (they arrive on the next open, App version
+  `gK2VqP2kjQS-`), and Android.
 - **Lane `agent/remote-smooth-1209`** (on top of the reskin lane): the crew walk smoothly (pose follows playback, no
   vanishing on a new pose, no creep after a quiet spell, an eased playback delay that never jumps back, every frame
   while panning, in-order frame opening). Measured: frames sliding without the walk drawing ~258 -> ~21, frames with
   an agent missing ~47 -> 0, full-screen pan ~34 -> 66 fps (headless); on a real station, stalls while moving 8.4% ->
-  2% of frames. Not deployed, not merged. Left out on purpose: keeping sprites between app opens (touches the pairing
-  store), the desk-side items (hidden desk window, faster wake-up, lighter stills), and the theme colour.
+  2% of frames. Deployed as Fly v18 (12-11), not merged. Left out on purpose: keeping sprites between app opens (touches the pairing
+  store), the desk-side items (hidden desk window, faster wake-up, lighter stills), and the phone following the desk's colour by itself.
 - **Colour setting** (same lane, Andrew 12-09): SETTINGS › COLOUR on the phone picks one of the desk's six themes (amber, green,
   blue, purple, red, white; the same palettes as `frontend/css/style.css`), kept on the phone only. Approve/deny stay green/red.
 - **Open idea:** the phone follows the desk's theme colour by itself (needs the station to send it, §8).
