@@ -233,7 +233,8 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
   for (const st of ['awaiting your answer…', 'awaiting your context…', 'awaiting your approval…']) { sc.status(st); A.ok(statusEl._cls.has('status-approval'), st + ': hidden in the COMMS header (the card and the presence line say it)'); }
 
   /* ---- C. the presence line + LET'S SHAPE THIS ---- */
-  A.ok(/pend\.tool === 'brief\.ask' \? 'see the question above' : 'to ' \+ glance\(actionPhrase\(pend\), 70\)/.test(chat) && !/waiting for you to approve ' \+ shortName/.test(chat), 'the paused line names the request in the card\'s words, never a raw tool id');
+  // SAID ONCE (comms-say-once-1210): the card names the action; the paused line points at it and never repeats it, nor a raw tool id
+  A.ok(/pend\.tool === 'brief\.ask' \? 'see the question above' : 'see the card above'/.test(chat) && !/waiting for you to approve ' \+ shortName/.test(chat) && !/'to ' \+ glance\(actionPhrase\(pend\)/.test(chat), 'the paused line points at the card, never repeats its action or a raw tool id');
   const tc = read('frontend/app/taskconversation.js');
   A.ok(/fold\('tc-why',q\.asker \? 'Why '\+q\.asker\+' is asking'/.test(tc) && /fold\('tc-draft',q\.asker \? 'See the draft '\+q\.asker\+' suggests'/.test(tc), 'LET\'S SHAPE THIS folds its reason and its draft, named like every other card');
   A.ok(/:is\(\.cmsg\.nudge, \.cmsg\.consent\) \.task-conversation \{/.test(read('frontend/css/comms-layout.css')), 'the conversation card is ONE frame inside the decision card, never a card inside a card');

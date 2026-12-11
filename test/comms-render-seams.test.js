@@ -118,6 +118,7 @@ const { makeStationControlTools } = require('../sidecar/tools/builtin/station-co
     grab(/function foldChipResult\(chip, ev\) \{[\s\S]*?\n  \}/, 'foldChipResult'),
     grab(/function runCallCount\(entry\) \{[\s\S]*?\n  \}/, 'runCallCount'),
     grab(/const runWho = id => [^\n]*\n/, 'the run head\'s agent name'),   // telemetryRun's head names its agent (10-18)
+    grab(/function fmtRecapCost\(entry\) \{[\s\S]*?\n  \}/, 'the run head\'s cost (comms-say-once: cost and model live in the fold)'),
     grab(/function telemetryRun\(entry, role, skipTools\) \{[\s\S]*?\n  \}/, 'telemetryRun')
   ].join('\n');
   const el = () => {
@@ -127,7 +128,7 @@ const { makeStationControlTools } = require('../sidecar/tools/builtin/station-co
       appendChild: k => { kids.push(k); return k; } };
   };
   const chip = () => { const c = el(), parts = { '.tc-glyph': el(), '.tc-stat': el(), '.tc-detail': el() }; c.querySelector = s => parts[s] || null; c.parts = parts; return c; };
-  const ctx = { document: { createElement: el }, TaskIntent, fmtMs: ms => ms + 'ms', cap: s => String(s) };
+  const ctx = { document: { createElement: el }, TaskIntent, fmtMs: ms => ms + 'ms', cap: s => String(s), U: { usd: v => '$' + v } };
   vm.createContext(ctx);
   vm.runInContext(src + '\nthis.fold = foldChipResult; this.tele = telemetryRun;', ctx);
   const fold = ev => { const c = chip(); ctx.fold(c, ev); return { cls: Array.from(c.cls), glyph: c.parts['.tc-glyph'].textContent, stat: c.parts['.tc-stat'].textContent, res: c.parts['.tc-detail'].kids[0] }; };

@@ -371,7 +371,7 @@ const Chat = (() => {
      start, updates IN PLACE via the elapsed tick (no transcript spam), and on run end resolves into a
      compact one-line summary (■ RUN COMPLETE · 2:14 [· N steps][· $x]); on error it resolves red. Truthful
      telemetry only: turns/cost are shown ONLY when a real value is handed in, never invented. */
-  let presenceCurTool = null;   // the DISPLAYED stream's latest un-resolved tool name (or null)
+  let presenceCurTool = null, presenceCurArgs = '';   // the DISPLAYED stream's latest un-resolved tool name (or null) and its arguments
   function presenceCard() {
     if (!log) return null;
     let card = log.querySelector('#comms-presence');
@@ -432,13 +432,13 @@ const Chat = (() => {
       if (paused) {
         // e.g. "paused — waiting for your approval to change notes.md" (the card's own words, never a raw tool id like
         // fs.write — 2026-10-13); a clarify question is an ANSWER, not a grant
-        const t = pend.tool === 'brief.ask' ? 'see the question above' : 'to ' + glance(actionPhrase(pend), 70);
+        const t = pend.tool === 'brief.ask' ? 'see the question above' : 'see the card above';   // SAID ONCE: the card names the action
         if (tool.textContent !== t) tool.textContent = t;
         tool.classList.add('has'); tool.classList.add('paused-note'); tool.classList.remove('wait-note');
       } else {
         tool.classList.remove('paused-note');
         // the running tool wins; with none, the sidecar's own word on a slow/retrying model call (LIVE WAIT LINE)
-        const t = presenceCurTool ? shortName(presenceCurTool) : waitNoteText(presenceWaitNote());
+        const t = presenceCurTool ? toolSaid(presenceCurTool, presenceCurArgs, 'live') : waitNoteText(presenceWaitNote());
         if (tool.textContent !== t) paintToolLine(tool, t, presenceCurTool ? null : presenceWaitNote());
         tool.classList.toggle('has', !!t);
         tool.classList.toggle('wait-note', !presenceCurTool && !!t);   // the wait line WRAPS: its numbers never clip
@@ -457,7 +457,7 @@ const Chat = (() => {
     pendingChips.clear();
     if (isActiveWs(ws)) { renderPresence(); ensureElapsedTimer(); }   // the elapsed tick also drives the presence update
   }
-  function presenceToolCall(ws, name) { presenceCurTool = name || null; if (isActiveWs(ws)) renderPresence(); }
+  function presenceToolCall(ws, name, args) { presenceCurTool = name || null; presenceCurArgs = args || ''; if (isActiveWs(ws)) renderPresence(); }
   function presenceToolResult(ws) { presenceCurTool = null; if (isActiveWs(ws)) renderPresence(); }
   /* LIVE WAIT LINE (2026-09-23, live-events lane). The retry ladder (~105 s) and a slow model (up to minutes before a
      first byte) used to leave this card reading THINKING and nothing else. The sidecar now says so itself —
@@ -658,15 +658,15 @@ const Chat = (() => {
     const label = look.word;
     const bits = [];
     if (dur) bits.push(dur);
-    if (typeof opts.steps === 'number' && opts.steps > 0) bits.push(opts.steps + (opts.steps === 1 ? ' step' : ' steps'));
-    if (typeof opts.cost === 'number' && opts.cost > 0) bits.push(U.usd(opts.cost));
     // TWO-TIER TRANSCRIPT: the run's tool rails FOLD under this resolved line so the machinery recedes
     // and the speech stays contiguous. The rails are MOVED, never deleted — the full work log is one
     // click away (truthful telemetry intact, just collapsed).
     const rails = runRails.filter(r => r && r.isConnected && railChips(r).length > 0);
     runRails = [];
     const tools = rails.reduce((n, r) => n + railChips(r).length, 0);   // the chips only: a folded rail's summary row is not a tool
-    if (tools > 0) bits.push(tools + (tools === 1 ? ' tool' : ' tools'));
+    card.dataset.chips = String(tools);   // the fold holds this run's calls (hydrateRunTelemetry lists them once); cost and model are in it too
+    const did = typeof ToolWords === 'undefined' ? '' : ToolWords.did(rails.flatMap(railChips).map(c => ({ name: c.dataset.tool, state: c.classList.contains('ok') ? 'ok' : c.classList.contains('err') ? 'err' : /held|denied/.test(c.className) ? 'skip' : '' })));
+    if (did) bits.push(did);
     card.textContent = '';
     const sum = document.createElement('span'); sum.className = 'cp-sum';
     sum.textContent = label + (bits.length ? ' · ' + bits.join(' · ') : '');
@@ -682,11 +682,11 @@ const Chat = (() => {
     const compact = () => {
       if (steady) steady.release();
       if (rails.length && card.parentNode) {
-        const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸';
-        card.appendChild(chev);
-        const fold = document.createElement('div'); fold.className = 'run-fold'; fold.hidden = true;
-        rails.forEach(r => fold.appendChild(r));
-        card.parentNode.insertBefore(fold, card.nextSibling);
+        if (!card.querySelector('.cp-chev')) { const chev = document.createElement('span'); chev.className = 'cp-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '▸'; card.appendChild(chev); }
+        // ONE FOLD PER RUN: the run's numbers may have landed first (hydrateRunTelemetry made the fold and bound the click to it)
+        const had = card.nextElementSibling && card.nextElementSibling.classList.contains('run-fold') ? card.nextElementSibling : null, fold = had || document.createElement('div');
+        if (!had) { fold.className = 'run-fold'; fold.hidden = true; card.parentNode.insertBefore(fold, card.nextSibling); }
+        rails.forEach(r => fold.insertBefore(r, fold.querySelector(':scope > .run-telemetry')));   // the calls, then the lead's numbers
         bindPresenceFold(card, fold);
         // A FAILED run keeps its fold CLOSED like any other (2026-07-31). The old rule auto-expanded
         // every chip "for honesty" — but the failure's evidence is already IN the transcript (the ⚠ error
@@ -751,9 +751,7 @@ const Chat = (() => {
       if (prose(n) && prose(p) && headOf(n) && headOf(n) === headOf(p)) n.classList.add('ts-repeat');
     }
   }
-  // POST-RUN DEDUPE: when a recap card is about to render (it owns cost · duration · model + the artifact list),
-  // strip the metrics from the already-resolved presence line above it so the two don't print the same numbers.
-  // Keeps just the terse status label (the part before the first ' · '). No-op if there's no resolved card.
+  // POST-RUN DEDUPE: a recap card about to render owns the numbers: the resolved line above keeps its label (before the first ' · ')
   function foldPresenceIntoRecap() {
     const card = log && log.querySelector('#comms-presence.resolved');
     if (!card) return;
@@ -3614,12 +3612,8 @@ const Chat = (() => {
     if (pm) return pm[1] + ' › ' + pm[2];
     return s.replace(/^mcp__/, '').replace(/_/g, '.');   // mcp__x__y → x.y, readable
   };
-  // A1: skill-flavored tool beats. The skill.* tools ride the ordinary agent.tool_call chip, but a raw
-  // "skill.view {name:…}" reads as noise. Re-label them in the agent's own voice so the Commander SEES the
-  // agent consulting/writing its skillbase — pure rendering over the existing event (no new bus traffic).
-  //   skill.view  → consulting skill: <name>      skill.list   → scanning skill index
-  //   skill.manage(create/edit/patch) → wrote skill <name> → SKILLS menu   (write actions only)
-  // Returns { label, glyph } to override the chip head, or null for a non-skill / read-shaped call.
+  // A1: skill.* calls in the agent's own voice ("consulting skill: x", "scanning skill index", "wrote skill x → SKILLS menu"):
+  // { label, glyph } for the chip head, or null for any other call.
   function skillFlavor(ev) {
     const canon = shortName(ev && ev.name);   // skill_view / skill.view → skill.view
     if (canon.indexOf('skill.') !== 0) return null;
@@ -3641,12 +3635,8 @@ const Chat = (() => {
     }
     return null;
   }
-  /* THE CHIP HEAD IS A LABEL, NOT A DUMP. It used to print `brief(argsSummary)` — the raw JSON the tool was
-     called with, truncated at 56 characters, so a file write read
-     `fs.write {"path":"q3-summary.md","content":"# Q3 summary\n\nTh…`: cut mid-token, mid-escape, and with the
-     one word that matters (the filename) buried behind punctuation. This lifts the SALIENT argument instead.
-     Nothing is hidden — the complete arguments are still one click away in .tc-d-args, verbatim. Purely a
-     display digest: it never invents a value, and an unrecognised shape falls back to the old brief(). */
+  /* THE CHIP HEAD IS A LABEL, NOT A DUMP: the SALIENT argument (the file, the query), never the capped raw JSON cut mid-token. The
+     whole arguments stay one click away in .tc-d-args; it never invents a value, and an unknown shape falls back to brief(). */
   const ARG_KEYS = ['path', 'file', 'filename', 'query', 'q', 'url', 'pattern', 'name', 'target', 'title', 'command', 'cmd', 'text', 'id'];
   /* SCAN, DON'T PARSE. The sidecar CAPS argsSummary (80 chars on the wire today), so what arrives is
      usually a truncated JSON prefix that no parser will accept — `JSON.parse` throwing is the common case,
@@ -3684,6 +3674,8 @@ const Chat = (() => {
     if (pairs.size === 1) { const v = pairs.values().next().value; if (v) return brief(v); }
     return brief(raw);                                   // unrecognised shape → exactly the old behaviour
   }
+  // A CALL SAID AS A VERB (app/toolwords.js): "Reading notes.md" / "Read notes.md"; a tool ToolWords does not word keeps its id ("github.search x")
+  function toolSaid(name, argsSummary, state) { const v = typeof ToolWords !== 'undefined' ? ToolWords.verb(name, state) : null, d = argDigest(argsSummary, name); return v ? (v + ' ' + ToolWords.target(name, d)).trim() : shortName(name) + (d ? ' ' + d : ''); }
   function ensureToolRail() {
     if (toolRail && toolRail.isConnected) return toolRail;
     clearEmptyState();
@@ -3692,15 +3684,14 @@ const Chat = (() => {
     log.appendChild(toolRail); autoscroll();
     return toolRail;
   }
-  /* ONE LINE PER BURST OF WORK (Andrew 10-26: "SO many tool calls clutter up the chat and they never disappear"). A rail of
-     two or more calls shows ONE summary row until it is opened: the call it is on while it runs ("▸ 4 steps · fs.read
-     notes.md"), what it used once it is done ("✓ 5 steps · fs.list, fs.read  0.2s"). A single call keeps its own row. Every
-     chip stays in its rail, unchanged: one click on the summary lists them all, and the run-end fold still moves the
-     rails under RUN COMPLETE. Nothing is hidden that a click cannot show; the summary only reads the chips' own state. */
+  /* ONE LINE PER BURST OF WORK (Andrew 10-26). A rail of two or more calls shows ONE summary row until opened: the call it is on
+     ("▸ 4 steps · Reading notes.md"), then what ran, in verbs ("✓ Read 3 files, listed 2 folders  0.2s"). A single call keeps its
+     row; one click lists every chip; the summary only reads the chips' own state. */
   function railChips(rail) { return rail ? Array.from(rail.children).filter(n => n.classList && n.classList.contains('tool-chip')) : []; }
   function syncRail(rail) {
     if (!rail || !rail.classList || !rail.classList.contains('tool-rail')) return;
-    const chips = railChips(rail);
+    const chips = railChips(rail).filter(c => !c.classList.contains('asked'));   // a call its approval card holds is said there
+    rail.classList.toggle('all-asked', !chips.length && railChips(rail).length > 0);
     let sum = rail.querySelector(':scope > .tr-sum');
     if (chips.length < 2) { if (sum) sum.hidden = true; rail.classList.remove('tr-multi'); return; }
     if (!sum) {
@@ -3721,18 +3712,18 @@ const Chat = (() => {
     sum.classList.toggle('pending', !!live); sum.classList.toggle('err', allFailed); sum.classList.toggle('mixed', !live && errs > 0 && !allFailed);
     sum.classList.toggle('ok', !live && !errs);
     sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : '✓';
-    sum.querySelector('.tr-count').textContent = chips.length + ' steps';
-    let names = '', stat = '';
+    let names = '', stat = '', count = chips.length + ' steps';
     if (live) {
       names = text(live, '.tc-name') + (text(live, '.tc-args') ? ' ' + text(live, '.tc-args') : '');
       stat = text(live, '.tc-stat');   // a browser call's "Waiting for browser session…" still shows while the rail is folded
     } else {
-      const seen = [];
+      const seen = [], ran = typeof ToolWords !== 'undefined' ? ToolWords.tally(chips.filter(c => c.classList.contains('ok')).map(c => c.dataset.tool || '')) : '';
       for (const c of chips) { const n = text(c, '.tc-name'); if (n && seen.indexOf(n) < 0) seen.push(n); }
-      names = seen.join(', ');
+      names = ran || seen.join(', '); if (ran) count = '';   // "Read 2 files, listed 1 folder" says its own count
       const ms = chips.reduce((t, c) => t + (Number(c.dataset && c.dataset.ms) || 0), 0);
       stat = errs ? errs + ' failed' : ms ? fmtMs(ms) : '';
     }
+    sum.querySelector('.tr-count').textContent = count;
     sum.querySelector('.tr-names').textContent = names;
     sum.querySelector('.tr-stat').textContent = stat;
     sum.setAttribute('aria-label', chips.length + ' steps' + (names ? ': ' + names : '') + (stat ? ', ' + stat : ''));
@@ -3747,6 +3738,8 @@ const Chat = (() => {
      "the next chip starts a new one"; a call stays pairable until its result lands or the next run
      starts (startPresence clears the map). */
   function endToolRail() { toolRail = null; }
+  // THE ASK IS SAID ON ITS CARD (comms-say-once): the call the card holds leaves the rail until its result lands (foldChipResult)
+  function holdAskedChip(p) { if (!p || p.workerAgentId || p.workerRunId || p.tool === 'brief.ask') return; for (const c of pendingChips.values()) if (c.classList.contains('pending') && !c.classList.contains('asked') && shortName(c.dataset.tool) === shortName(p.tool)) { c.classList.add('asked'); syncRail(c.parentElement); return; } }
   // one delegated toggle handler for the whole log's chips (wired once alongside the copy handler)
   function toggleChip(head) {
     const chip = head && head.closest && head.closest('.tool-chip'); if (!chip) return;
@@ -3764,10 +3757,12 @@ const Chat = (() => {
     const head = document.createElement('button'); head.type = 'button'; head.className = 'tc-head';
     head.setAttribute('aria-expanded', 'false');   // the head IS the disclosure control (detail = its region)
     const glyph = document.createElement('span'); glyph.className = 'tc-glyph'; glyph.textContent = flav ? flav.glyph : '▸';
-    const nm = document.createElement('span'); nm.className = 'tc-name'; nm.textContent = flav ? flav.label : shortName(ev.name);
+    const said = !flav && typeof ToolWords !== 'undefined' ? ToolWords.verb(ev.name, 'live') : null;   // "Reading" — the head turns "Read" when it ran
+    const nm = document.createElement('span'); nm.className = 'tc-name'; nm.textContent = flav ? flav.label : said || shortName(ev.name);
+    if (ev.name) chip.dataset.tool = String(ev.name);   // the rail's folded line counts the calls by kind (ToolWords.tally)
     // for a flavored skill chip the human phrase already carries the skill name, so the raw args stay in the
     // expand detail only (kept below) — the chip head is clean.
-    const args = document.createElement('span'); args.className = 'tc-args'; args.textContent = flav ? '' : argDigest(ev.argsSummary, ev.name);
+    const args = document.createElement('span'); args.className = 'tc-args'; args.textContent = flav ? '' : said ? ToolWords.target(ev.name, argDigest(ev.argsSummary, ev.name)) : argDigest(ev.argsSummary, ev.name);
     const stat = document.createElement('span'); stat.className = 'tc-stat'; stat.textContent = '';   // filled by resolveChip
     const exp = document.createElement('span'); exp.className = 'tc-exp'; exp.setAttribute('aria-hidden', 'true'); exp.textContent = '▸';   // disclosure chevron (rotates when open)
     head.appendChild(glyph); head.appendChild(nm); if (args.textContent) head.appendChild(args); head.appendChild(stat); head.appendChild(exp);
@@ -3777,9 +3772,9 @@ const Chat = (() => {
        "full" arguments — it was showing a JSON prefix chopped mid-token, which reads as a malformed call
        the agent supposedly made. Say when the record is cut instead of letting the reader assume it isn't. */
     const argsCut = !!(ev.argsSummary && !(function () { try { JSON.parse(ev.argsSummary); return true; } catch (_) { return false; } })());
-    dArgs.textContent = ev.argsSummary
+    dArgs.textContent = (said ? shortName(ev.name) + ' ' : '') + (ev.argsSummary   // a worded chip keeps its tool id here, one click in
       ? (cap(ev.argsSummary) + (argsCut ? '  … (arguments truncated in the run record)' : ''))
-      : '(no arguments)';
+      : '(no arguments)');
     detail.appendChild(dArgs);
     chip.appendChild(head); chip.appendChild(detail);
     return chip;
@@ -3826,13 +3821,15 @@ const Chat = (() => {
   const deniedResult = ev => !!(ev && ev.isError && ev.summary === 'denied');
   // fold a tool RESULT into a chip (✓/✗ + duration + result summary). ev: { summary, isError, ms }
   function foldChipResult(chip, ev) {
-    chip.classList.remove('pending');
+    chip.classList.remove('pending', 'asked');
     // A call the Task Brief gate HELD did not run and did not fail: the model settles the brief and makes it again (a new
     // chip). Neutral, never the red ✗ "failed" an error draws (rc walk 2026-10-14) — and never a ✓ either.
     const heldCall = typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(ev);
     const deniedCall = !heldCall && deniedResult(ev);   // not approved, so not run: the same neutral, saying "denied"
     chip.classList.add(heldCall ? 'held' : deniedCall ? 'denied' : ev.isError ? 'err' : 'ok');
     const glyph = chip.querySelector('.tc-glyph'); if (glyph) glyph.textContent = (heldCall || deniedCall) ? '▸' : ev.isError ? '✗' : '✓';
+    const said = chip.dataset && chip.dataset.tool && !chip.classList.contains('skill') && typeof ToolWords !== 'undefined' ? ToolWords.verb(chip.dataset.tool, heldCall || deniedCall || ev.isError ? 'base' : 'done') : null;
+    const nm = said && chip.querySelector('.tc-name'); if (nm) nm.textContent = said;   // "Read notes.md" once it ran; "Write notes.md · denied" when it did not
     const stat = chip.querySelector('.tc-stat');
     if (stat) stat.textContent = heldCall ? 'not run yet' : deniedCall ? 'denied' : ev.ms ? fmtMs(ev.ms) : (ev.isError ? 'failed' : '');
     if (chip.dataset && ev.ms > 0) chip.dataset.ms = String(ev.ms);   // the rail's folded summary adds these up
@@ -4091,7 +4088,7 @@ const Chat = (() => {
   function inRoot(projectRoot, p) { return projectRoot && !/^([A-Za-z]:[\\/]|[\\/])/.test(String(p)) ? String(projectRoot).replace(/[\\/]+$/, '') + '/' + p : p; }
   function deliverableLine(title, agentId, projectRoot) {
     noteDeliveryLanding();
-    const r = row('agent'); r.d.classList.add('tool'); r.d.classList.add('deliverable');
+    const r = row('agent'); r.d.classList.add('tool'); r.d.classList.add('deliverable'); r.d.dataset.saved = String(title);   // the run's end finds its row (savedOnce)
     r.body.appendChild(document.createTextNode('▤ saved '));
     const a = document.createElement('a');
     wireFileOpen(a, title, agentId, projectRoot);
@@ -4269,7 +4266,7 @@ const Chat = (() => {
     // SAY IT ONCE (10-19): the RUN COMPLETE footer right above already tells this run's honest time and its model (its
     // telemetry hydrates before this card): the foot keeps what the footer does not say, the cost ("907ms" over "922ms")
     const said = !!(log && Array.from(log.querySelectorAll('.comms-presence.resolved[data-run-id]')).some(c => c.dataset.runId === runId && c.dataset.telemetry === '1'));
-    foot.textContent = [fmtRecapCost(entry), !said && durMs > 0 ? fmtMs(durMs) : '', !said && entry.model && entry.model !== '(unknown)' ? entry.model : ''].filter(Boolean).join(' · ');
+    foot.textContent = [!said ? fmtRecapCost(entry) : '', !said && durMs > 0 ? fmtMs(durMs) : '', !said && entry.model && entry.model !== '(unknown)' ? entry.model : ''].filter(Boolean).join(' · ');
     if (foot.textContent) r.body.appendChild(foot);
     autoscroll();
   }
@@ -4277,32 +4274,25 @@ const Chat = (() => {
   function runCallCount(entry) {
     return Array.isArray(entry && entry.toolTrace) ? entry.toolTrace.length : Math.max(0, Number(entry && entry.toolsOk) || 0);
   }
-  /* SAY IT ONCE. The fold already holds this run's tool CHIPS — the same calls, with their arguments, their
-     result summaries and an expand. Emitting the persisted ↳ rows next to them listed every call a second
-     time, in a third vocabulary (the persisted `fs_write` beside the chip's `fs.write`), so a one-call run
-     read as a busy machine log. When chips are present the LEAD block keeps only its header — the identity,
-     duration and call count, which the chips genuinely do not carry. WORKER blocks always keep their rows:
-     a dispatched worker's calls never produced chips on this stream, so those lines are the only record of
-     them. The suppression is conditioned on chips ACTUALLY being in this fold rather than assumed: today
-     hydrateRunTelemetry only ever runs at run end on the displayed stream, so in practice the lead rows are
-     always the duplicate — but a fold without chips still gets the full listing rather than losing the
-     record. (Do not read this as a reload guarantee: the fold and its telemetry are DOM-only and do not
-     survive a reload or a stream switch at all — replayChannel rebuilds the chips, nothing rebuilds these.) */
+  /* SAY IT ONCE. The fold holds this run's tool CHIPS, so the LEAD block keeps only its header (who, model, effort, time,
+     steps, cost: what the chips do not carry). It read the fold before the steady view moved the rails into it, and so listed
+     every call twice; the footer's count of the chips it folds (data-chips) settles that. WORKER rows stay, in the chips' verbs. */
   // who ran a recorded run, by NAME (the record holds the id: the hero's is "agent")
   const runWho = id => (id && typeof App !== 'undefined' && App.agentName && App.agentName(id)) || id || '';
   function telemetryRun(entry, role, skipTools) {
     const wrap = document.createElement('div'); wrap.className = 'rt-run';
     const calls = runCallCount(entry);
     const head = document.createElement('div'); head.className = 'rt-run-head';
-    head.textContent = [role, runWho(entry.agentId), entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : '', Number(entry.durationMs) > 0 ? fmtMs(Number(entry.durationMs)) : '', Number(entry.waitedMs) > 0 ? fmtMs(Number(entry.waitedMs)) + ' waiting on you' : '', calls + (calls === 1 ? ' call' : ' calls')].filter(Boolean).join(' · ');
+    head.textContent = [role, runWho(entry.agentId), entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : '', Number(entry.durationMs) > 0 ? fmtMs(Number(entry.durationMs)) : '', Number(entry.waitedMs) > 0 ? fmtMs(Number(entry.waitedMs)) + ' waiting on you' : '', calls + (calls === 1 ? ' step' : ' steps'), fmtRecapCost(entry)].filter(Boolean).join(' · ');
     wrap.appendChild(head);
     for (const t of (skipTools ? [] : (Array.isArray(entry.toolTrace) ? entry.toolTrace : []))) {
       // a call the Task Brief held did not run: "not run yet", never "failed" (TaskIntent.GATE_HELD on its record)
       const held = typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t);
       const denied = !held && deniedResult(t);   // an approval not given: "denied", never "failed" (deniedResult above)
       const line = document.createElement('div'); line.className = 'rt-tool' + (held ? ' held' : denied ? ' denied' : t.isError ? ' err' : '');
-      line.textContent = '↳ ' + String(t.name || 'unknown') + ' · ' + fmtMs(Math.max(0, Number(t.ms) || 0)) + ' · ' + (held ? 'not run yet' : denied ? 'denied' : t.isError ? 'failed' : 'ok');
-      if (t.summary) line.title = String(t.summary);
+      const said = typeof ToolWords !== 'undefined' ? ToolWords.verb(t.name, t.isError ? 'base' : 'done') : null;   // the chips' verb; the tool id on hover
+      line.textContent = '↳ ' + (said || String(t.name || 'unknown')) + ' · ' + fmtMs(Math.max(0, Number(t.ms) || 0)) + ' · ' + (held ? 'not run yet' : denied ? 'denied' : t.isError ? 'failed' : 'ok');
+      if (t.summary || said) line.title = [said ? String(t.name) : '', String(t.summary || '')].filter(Boolean).join(' — ');
       wrap.appendChild(line);
     }
     return wrap;
@@ -4325,10 +4315,10 @@ const Chat = (() => {
         bits.push(fmtMs(honest));
         if (wall - honest > 1500) bits.push(fmtMs(wall - honest) + ' waiting on you');
       } else if (wall > 0) bits.push(fmtMs(wall));
-      bits.push(leadCalls + ' tool ' + (leadCalls === 1 ? 'call' : 'calls'));   // the LEAD's tool calls (runCallCount = toolTrace) — not model calls
-      if (children.length) bits.push(workerCalls + ' worker ' + (workerCalls === 1 ? 'call' : 'calls'));
-      const identity = [entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : ''].filter(Boolean).join(' ');
-      if (identity) bits.push(identity);
+      const trace = Array.isArray(entry.toolTrace) ? entry.toolTrace : null, notRun = t => (typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t)) || deniedResult(t);
+      const did = trace && typeof ToolWords !== 'undefined' ? ToolWords.did(trace.map(t => ({ name: t.name, state: !t.isError ? 'ok' : notRun(t) ? 'skip' : 'err' }))) : leadCalls ? leadCalls + (leadCalls === 1 ? ' step' : ' steps') : '';   // the LEAD's tool calls, in the chips' words
+      if (did) bits.push(did);
+      if (children.length) bits.push(workerCalls + ' worker ' + (workerCalls === 1 ? 'step' : 'steps'));   // model, effort and cost: the fold's lead line
       sum.textContent = label + (bits.length ? ' · ' + bits.join(' · ') : '');
     }
     let fold = card.nextElementSibling;
@@ -4339,7 +4329,7 @@ const Chat = (() => {
     const old = fold.querySelector('.run-telemetry'); if (old) old.remove();
     const detail = document.createElement('div'); detail.className = 'run-telemetry';
     // chips for THIS run already in the fold? then the lead's per-tool rows would just repeat them.
-    const hasChips = !!fold.querySelector('.tool-chip');
+    const hasChips = Number(card.dataset.chips) > 0 || !!fold.querySelector('.tool-chip');
     // the lead's line tells the footer's time (its record's durationMs is the wall clock, the approval waits inside it)
     const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: wall - honest > 1500 ? wall - honest : 0 }) : entry;
     detail.appendChild(telemetryRun(leadRow, 'lead', hasChips));
@@ -4353,6 +4343,11 @@ const Chat = (() => {
     autoscroll();
   }
 
+  // ONE SAVED FILE IS SAID ONCE (comms-say-once): no delivered card under its "▤ saved" row — the size joins that row, the cost is in the footer's fold
+  function savedOnce(a) {
+    const n = log && Array.from(log.querySelectorAll('.cmsg.deliverable[data-saved]')).reverse().find(x => x.dataset.saved === String(a.path || '')), link = n && n.querySelector('.deliverable-link');
+    if (link && typeof a.bytes === 'number' && a.bytes >= 0 && !n.querySelector('.deliv-size')) { const z = document.createElement('span'); z.className = 'deliv-size'; z.textContent = ' · ' + fmtBytes(a.bytes); link.after(z); } return !!link;
+  }
   async function renderRunRecap(ws, runId, durMs) {
     try {
       const agentId = ws.agentId || 'agent';
@@ -4368,9 +4363,8 @@ const Chat = (() => {
       const arts = Array.isArray(entry.artifacts) ? entry.artifacts : [];   // a legacy row fails open to []
       if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked') : entry.reason === 'done')) return;
       if (!isActiveWs(ws)) return;   // the work-log register renders on the on-screen stream only, same as tool lines
-      // POST-RUN DEDUPE: this recap card IS the run's ledger — its foot carries cost · duration · model and its
-      // rows carry the artifacts. So the resolved presence line above it should stop repeating those numbers:
-      // collapse it to just its terse status label (■ RUN COMPLETE), letting the recap own the metrics.
+      if (oc && oc.ok && arts.length === 1 && arts[0].kind === 'file' && deliverableAlreadyShown(runId, arts[0].path) && savedOnce(arts[0])) return;   // ONE FILE: its row above says it
+      // POST-RUN DEDUPE: the recap card is the run's ledger; the line above keeps its label (■ RUN COMPLETE)
       foldPresenceIntoRecap();
       recapCard(entry, arts, agentId, durMs, runId);
     } catch (_) { /* the recap is best-effort — it must never disturb the turn teardown */ }
@@ -5223,7 +5217,7 @@ const Chat = (() => {
     if (isActiveWs(ws)) { permissionRow(ev, ws); syncStatus(); } else backgroundPermissionNotify(ev, ws);
     try { if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } catch (e) { console.warn('[comms] rail refresh after a background ask failed', e); }
     try {
-      Promise.resolve(Harness.consentAck(ev.runId, ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); },
+      Promise.resolve(Harness.consentAck(ev.runId, ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); else consentDeadline(ev); },
         e => consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }));
     } catch (e) { consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }); }
     return true;
@@ -9271,6 +9265,12 @@ const Chat = (() => {
     });
   }
 
+  // WHAT AN UNANSWERED CARD DOES (comms-say-once): the station's own fail-closed deadline (the snapshot's deadlineAt, as the HUD reads it), rounded UP to the minute
+  async function consentDeadline(ev) { if (ev && ev.promptId && ev.tool !== 'brief.ask') try {
+      const snap = await Harness.api.get('/api/state/snapshot'), p = (Array.isArray(snap && snap.prompts) ? snap.prompts : []).find(x => x && String(x.promptId) === String(ev.promptId)), left = p ? Number(p.deadlineAt) - Number(snap.ts) : NaN;
+      const card = log && Array.from(log.querySelectorAll('.cmsg.consent[data-consent-prompt]')).find(n => n.dataset.consentPrompt === String(ev.promptId)), keys = card && card.querySelector('.consent-btns'), line = document.createElement('span'); if (!keys || !(left > 0) || keys.querySelector('.consent-deadline')) return;
+      line.className = 'consent-hint consent-deadline'; line.textContent = 'No answer by ' + new Date(Math.ceil((Date.now() + left) / 60000) * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ': it won\'t run'; keys.appendChild(line);   // in the keys' row: it leaves with them
+    } catch (_) { /* no snapshot: no deadline line, never a number of ours */ } }
   // The sidecar did NOT record that this approval card is on screen: the fail-closed auto-deny timer keeps
   // running against a prompt it cannot prove anyone saw. Keep the card pending (it IS pending) and warn the
   // Commander to answer now rather than let it silently deny.
@@ -12049,7 +12049,7 @@ const Chat = (() => {
         // copy here double-counted worksignalstore's EWMA (recruiter signal) + printed duplicate ticker lines, and
         // its name-only `{ name }` variant was schema-invalid. The world/worksignal/quest listeners consume the
         // harness emit; this handler owns the transcript chips + desk walk + presence only.
-        onToolCall: ev => { callNames[ev.callId] = ev.name; Channels.addToolCall(ws.id, { callId: ev.callId, name: ev.name, argsSummary: ev.argsSummary }); walkToDesk(); presenceToolCall(ws, ev.name); if (skillFlavor(ev)) recentInRunSkill = Date.now(); if (isActiveWs(ws)) { if (activeLiveRow && activeLiveRow.breakSeg) activeLiveRow.breakSeg(); toolChip(ev); } },
+        onToolCall: ev => { callNames[ev.callId] = ev.name; Channels.addToolCall(ws.id, { callId: ev.callId, name: ev.name, argsSummary: ev.argsSummary }); walkToDesk(); presenceToolCall(ws, ev.name, ev.argsSummary); if (skillFlavor(ev)) recentInRunSkill = Date.now(); if (isActiveWs(ws)) { if (activeLiveRow && activeLiveRow.breakSeg) activeLiveRow.breakSeg(); toolChip(ev); } },
         // Re-emit the hero's tool RESULT onto U.bus so the world's per-prop capability surge fires on the REAL
         // outcome. (The station SSE tee DOES carry tool_result now, but outcome-only and without `summary` —
         // sse.js:runTeeView — so the in-band stream stays the richest source for the page that started the run.)
@@ -12088,7 +12088,7 @@ const Chat = (() => {
         // a background stream fires the global clickable toast + rail marker (backgroundPermissionNotify). Both
         // paths then ACK the sidecar (consentAck) that the prompt is human-visible, earning the paused run its
         // one bounded extension of the fail-closed auto-deny timer.
-        onPermission: ev => { Channels.setPending(ws.id, { ...pendingFrom(ev, ws) }, Date.now()); walkToDesk(); if (isActiveWs(ws)) { breakLive(); permissionRow(ev, ws); renderPresence(); } else { backgroundPermissionNotify(ev, ws); } try { Promise.resolve(Harness.consentAck(Channels.runIdOf(ws.id), ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); }, e => consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) })); } catch (e) { consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }); } },
+        onPermission: ev => { Channels.setPending(ws.id, { ...pendingFrom(ev, ws) }, Date.now()); walkToDesk(); if (isActiveWs(ws)) { breakLive(); permissionRow(ev, ws); holdAskedChip(ev); renderPresence(); } else { backgroundPermissionNotify(ev, ws); } try { Promise.resolve(Harness.consentAck(Channels.runIdOf(ws.id), ev.promptId)).then(v => { if (!(v && v.ok)) consentAckFailed(ws, ev, v); else consentDeadline(ev); }, e => consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) })); } catch (e) { consentAckFailed(ws, ev, { ok: false, error: (e && e.message) || String(e) }); } },
         // the lead's team.summon tool asked the station to create a worker: run the REAL summon (App.summonForRequest
         // → the Recruitment Bay's own summonAgent), then ack with the new id so the lead can delegate to it. The id
         // resolves only after the roster POST lands (App awaits it), so the lead's next team.dispatch finds the worker.

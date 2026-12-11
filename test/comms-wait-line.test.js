@@ -106,8 +106,8 @@ for (const [evs, lead] of [
 
 /* ---------- 3. wiring (source lock) ---------- */
 const rp = A.fnBody(src, 'function renderPresence(');
-A.ok(/presenceCurTool\s*\?\s*shortName\(presenceCurTool\)\s*:\s*waitNoteText\(presenceWaitNote\(\)\)/.test(rp),
-  'the presence card .cp-tool slot shows the running tool, else the wait line');
+A.ok(/presenceCurTool\s*\?\s*toolSaid\(presenceCurTool, presenceCurArgs, 'live'\)\s*:\s*waitNoteText\(presenceWaitNote\(\)\)/.test(rp),
+  'the presence card .cp-tool slot shows the running tool (in words: "Reading notes.md", comms-say-once), else the wait line');
 A.ok(/paused[\s\S]*waitNoteText/.test(rp), 'an approval pause still outranks the wait line');
 A.ok(/classList\.toggle\('wait-note',\s*!presenceCurTool\s*&&\s*!!t\)/.test(rp), 'the wait line (never a tool name) takes the wrapping .wait-note class');
 A.ok(/paused-note'\);\s*tool\.classList\.remove\('wait-note'\)/.test(rp), 'a pause drops .wait-note');

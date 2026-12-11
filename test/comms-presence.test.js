@@ -91,7 +91,8 @@ A.ok(/catch\s*\(e\)[\s\S]{0,1500}persistPartial\(ws,\s*acc\)[\s\S]{0,900}error:\
 /* ---------- 7. persisted hierarchy replaces the lead-only tool illusion ---------- */
 A.ok(/card\.dataset\.runId\s*=\s*presenceRunId/.test(src), 'resolved presence is joined to its durable run row by runId');
 A.ok(/function\s+hydrateRunTelemetry[\s\S]{0,2200}entry\.children/.test(src), 'run completion hydrates lead + worker hierarchy from persisted rows');
-A.ok(/workerCalls[\s\S]{0,800}reasoningEffort/.test(src), 'summary exposes worker call count plus actual model/effort');
+// comms-say-once-1210 (Andrew's go 12-10: "model + cost inside the fold"): the footer keeps the worker steps; model, effort and cost are the fold's run line
+A.ok(/bits\.push\(workerCalls \+ ' worker '/.test(src) && /head\.textContent = \[role, runWho\(entry\.agentId\), entry\.model[^\n]*reasoningEffort[^\n]*fmtRecapCost\(entry\)\]/.test(src), 'the footer counts worker steps; the fold\'s run line carries the actual model/effort and cost');
 // read inside telemetryRun's own body (it ends on its two-space closing brace): a fixed character window broke when two
 // lanes each grew the function's head line (10-21: 1,155 → 1,384 characters before the tool line)
 const telemetryRunBody = (/function\s+telemetryRun\([\s\S]*?\n  \}\n/.exec(src) || [''])[0];
