@@ -99,6 +99,12 @@ function makeUpdatePreparation(deps) {
   const newId = typeof d.newId === 'function' ? d.newId : function () { return String(now()); };
   const sleep = typeof d.sleep === 'function' ? d.sleep : function (ms) { return new Promise(resolve => setTimeout(resolve, ms)); };
   const liveRuns = typeof d.liveRuns === 'function' ? d.liveRuns : function () { return 0; };
+  // the rows behind that count the host can name ({ runId, agentId, source, startedAt, state, lineId?, delegated? }):
+  // what a drain says it waits on, and the run ids it lets finish
+  const liveRunList = typeof d.liveRunList === 'function' ? d.liveRunList : function () { return []; };
+  const drainPollMs = Number.isFinite(d.drainPollMs) && d.drainPollMs > 0 ? d.drainPollMs : 250;
+  const drainSettleMs = Number.isFinite(d.drainSettleMs) && d.drainSettleMs >= 0 ? d.drainSettleMs : 3000;
+  const drainLeaseMs = Number.isFinite(d.drainLeaseMs) && d.drainLeaseMs > 0 ? d.drainLeaseMs : 60000;
   const abortRuns = typeof d.abortRuns === 'function' ? d.abortRuns : function () {};
   const appVersion = typeof d.appVersion === 'function' ? d.appVersion : function () { return 'unknown'; };
   const onFreeze = typeof d.onFreeze === 'function' ? d.onFreeze : function () {};
@@ -119,6 +125,22 @@ function makeUpdatePreparation(deps) {
   let receipt = null;
   let generation = 0;   // bumped by every prepare and every cancel: a prepare whose generation moved on was cancelled
   let backingUp = false;   // the barrier is up for a recovery bundle: it comes down by itself, unlike a prepare's
+  /* THE GRACEFUL DRAIN (0.16.1). prepare({ waitForRuns: true }) with runs live no longer refuses UPDATE_RUNS_ACTIVE: it
+     raises a SOFT barrier and returns at once. While `draining` is set:
+       - no NEW run starts (refusesRun: the host's run admission asks it), and the background launchers stand down
+         (isDraining feeds the host's updateHolding); a run that was live when the drain began, a turn already queued
+         behind one, a worker it delegates (parentRunId) and the next stage of a line it was walking still run, so the
+         live work finishes the way it would have without an update;
+       - HTTP writes stay OPEN: a live run's permission answer, a STOP, the page's saves, the run's own finalizers;
+       - status() names what it waits on (liveRuns rows + the count), and each status read renews the drain's lease.
+     Once the station has been quiet (no live run, no in-flight write) for drainSettleMs, the drain hands over to the
+     same capture an immediate prepare runs (drain before freeze, freeze, capture, read back, receipt) and status
+     reports the receipt (ready). cancel() ends the drain at any point and thaws everything; prepare({ force: true })
+     during a drain aborts the live runs (INSTALL ANYWAY) and the drain then captures once they have settled. A drain
+     nobody reads for drainLeaseMs (the window that asked was closed or reloaded) cancels itself: the station never
+     stays half-frozen for an update no one is waiting to install. Its end is kept in lastDrain for the page to read. */
+  let draining = null;   // { id, startedAt, targetVersion, browserStore, forced, admitted, lines, quietSince, watchedAt }
+  let lastDrain = null;  // { id, outcome: 'captured' | 'failed' | 'cancelled' | 'abandoned', code?, error?, at }
 
   function isControl(url) {
     const bare = String(url || '').split('?')[0];
@@ -128,7 +150,11 @@ function makeUpdatePreparation(deps) {
   function beginRequest(method, url) {
     const verb = String(method || '').toUpperCase();
     if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS' || isControl(url)) return { ok: true, tracked: false, release: function () {} };
-    if (frozen) return { ok: false, tracked: false, code: 'UPDATE_MUTATIONS_FROZEN' };
+    // a refusal still carries release(): serveTriggerHook releases its ticket in a finally, refused or not
+    if (frozen) return { ok: false, tracked: false, code: 'UPDATE_MUTATIONS_FROZEN', release: function () {} };
+    // a line-trigger webhook only ever starts new work: during a drain it is told to retry (its 423), never accepted
+    // into a durable job the drain would then refuse to run
+    if (draining && /^\/api\/hooks\//.test(String(url || ''))) return { ok: false, tracked: false, code: 'UPDATE_DRAINING', release: function () {} };
     activeMutations++;
     let released = false;
     return { ok: true, tracked: true, release: function () {
@@ -174,15 +200,38 @@ function makeUpdatePreparation(deps) {
     const o = opts || {};
     if (frozen && receipt) return { ok: true, frozen: true, receipt: receipt, reused: true };
     if (frozen) return { ok: false, frozen: true, code: 'UPDATE_PREPARATION_IN_PROGRESS' };
+    if (draining) return drainAgain(o);
+    // the page asked to WAIT for live runs: a soft barrier now, the capture once the station is quiet (THE GRACEFUL DRAIN)
+    if (o.waitForRuns === true && !o.force && Number(liveRuns()) > 0) return startDrain(o);
     frozen = true;   // the HTTP + new-run barrier: nothing NEW starts from here
     const gen = ++generation;
-    const stillOurs = () => {
-      if (gen !== generation) throw Object.assign(new Error('the update was cancelled'), { code: 'UPDATE_PREPARATION_CANCELLED' });
-    };
     try {
       const live = Number(liveRuns());
       if (live > 0 && !o.force) throw Object.assign(new Error('agent runs are still active'), { code: 'UPDATE_RUNS_ACTIVE' });
       if (live > 0) abortRuns();   // INSTALL ANYWAY
+      return await freezeAndCapture(o, gen, live);
+    } catch (e) {
+      return prepareFailed(e, gen);
+    }
+  }
+
+  // a prepare's failure: the barrier comes down, unless a cancel already took it (or a newer prepare now owns it)
+  function prepareFailed(e, gen) {
+    // cancelled mid-drain: cancel() already thawed, and the barrier may now belong to a NEWER prepare — never touch it
+    if (gen !== generation) return { ok: false, frozen: frozen, code: 'UPDATE_PREPARATION_CANCELLED', error: 'the update was cancelled' };
+    frozen = false;
+    receipt = null;
+    try { onThaw(); } catch (_) {}
+    return { ok: false, frozen: false, code: (e && e.code) || 'UPDATE_SNAPSHOT_FAILED', error: (e && e.message) || String(e) };
+  }
+
+  // the hard barrier is already up (frozen) under generation `gen`: drain what is in flight, freeze durable writes,
+  // capture, read back, write the receipt. Throws on any unproven step; the caller brings the barrier down.
+  async function freezeAndCapture(o, gen, live) {
+    const stillOurs = () => {
+      if (gen !== generation) throw Object.assign(new Error('the update was cancelled'), { code: 'UPDATE_PREPARATION_CANCELLED' });
+    };
+    {
       // DRAIN BEFORE FREEZE, on every path: a run's finalizer (aborted or not) and an in-flight mutation (a /v1 run is
       // only a mutation) book their spend through the freezing writer. Freezing first made that write throw and
       // stranded the settlement receipt across the upgrade ("Spend history is unavailable" on the next boot).
@@ -252,14 +301,113 @@ function makeUpdatePreparation(deps) {
       // only now that this recovery point is verified on disk do the older ones go
       const pruned = pruneSnapshots({ fs: fs, path: path, dir: dir, keep: keepSnapshots, protect: [bundleFile] });
       return { ok: true, frozen: true, receipt: nextReceipt, pruned: pruned.removed.length };
-    } catch (e) {
-      // cancelled mid-drain: cancel() already thawed, and the barrier may now belong to a NEWER prepare — never touch it
-      if (gen !== generation) return { ok: false, frozen: frozen, code: 'UPDATE_PREPARATION_CANCELLED', error: 'the update was cancelled' };
-      frozen = false;
-      receipt = null;
-      try { onThaw(); } catch (_) {}
-      return { ok: false, frozen: false, code: (e && e.code) || 'UPDATE_SNAPSHOT_FAILED', error: (e && e.message) || String(e) };
     }
+  }
+
+  // the live runs the host can name, in a fixed shape (a host that cannot list them yields [] and a note, never a throw)
+  function listLive() {
+    let rows;
+    try { rows = liveRunList(); } catch (e) { failNote('update-preparation.live-list', e); rows = []; }
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(r => r && typeof r === 'object').slice(0, 50).map(r => {
+      const row = { runId: String(r.runId || ''), agentId: String(r.agentId || 'agent'), source: String(r.source || ''),
+        startedAt: Number.isFinite(r.startedAt) ? r.startedAt : null, state: String(r.state || '') };
+      if (r.lineId) row.lineId = String(r.lineId);
+      if (r.delegated) row.delegated = true;
+      if (r.internal) row.internal = true;
+      return row;
+    });
+  }
+  function drainView(dr) {
+    return { id: dr.id, startedAt: dr.startedAt, targetVersion: dr.targetVersion, forced: dr.forced,
+      quietSince: dr.quietSince || null, settleMs: drainSettleMs, leaseMs: drainLeaseMs };
+  }
+  function drainReply(dr) {
+    return { ok: true, frozen: false, draining: true, drain: drainView(dr), liveRuns: listLive(), liveRunCount: Number(liveRuns()) || 0 };
+  }
+
+  function startDrain(o) {
+    const gen = ++generation;
+    const rows = listLive();
+    const t = Number(now());
+    const dr = {
+      id: gen, startedAt: t, targetVersion: String(o.targetVersion || ''),
+      browserStore: o.browserStore && typeof o.browserStore === 'object' ? o.browserStore : {},
+      forced: false, quietSince: 0, watchedAt: t,
+      // what may still run: the runs live now, then whatever they delegate or the lines they walk go on to start
+      admitted: new Set(rows.map(r => r.runId).filter(Boolean)),
+      lines: new Set(rows.map(r => r.lineId).filter(Boolean))
+    };
+    draining = dr;
+    lastDrain = null;
+    Promise.resolve().then(() => runDrain(dr)).catch(e => failNote('update-preparation.drain', e));
+    return drainReply(dr);
+  }
+
+  // a prepare while a drain is waiting: INSTALL ANYWAY aborts the live runs (the drain captures once they settled);
+  // another WAIT refreshes the window state the capture will carry; a plain prepare is told a drain is in the way
+  function drainAgain(o) {
+    const dr = draining;
+    if (o.force === true) {
+      dr.forced = true;
+      dr.quietSince = 0;
+      abortRuns();
+      return drainReply(dr);
+    }
+    if (o.waitForRuns === true) {
+      if (o.browserStore && typeof o.browserStore === 'object') dr.browserStore = o.browserStore;
+      dr.watchedAt = Number(now());
+      return drainReply(dr);
+    }
+    return Object.assign(drainReply(dr), { ok: false, code: 'UPDATE_DRAINING', error: 'an update is already waiting for live runs to finish' });
+  }
+
+  async function runDrain(dr) {
+    while (draining === dr) {
+      if (Number(now()) - dr.watchedAt > drainLeaseMs) {
+        // nobody is reading this drain any more: end it as a cancel would, and say why
+        generation++;
+        draining = null;
+        lastDrain = { id: dr.id, outcome: 'abandoned', at: Number(now()) };
+        try { onThaw(); } catch (e) { failNote('update-preparation.drain-thaw', e); }
+        return;
+      }
+      if (Number(liveRuns()) === 0 && activeMutations === 0) {
+        if (!dr.quietSince) dr.quietSince = Number(now());
+        if (Number(now()) - dr.quietSince >= drainSettleMs) break;
+      } else dr.quietSince = 0;
+      await sleep(drainPollMs);
+    }
+    if (draining !== dr) return;   // cancelled (cancel() recorded it) while it slept
+    // QUIET: the hard barrier goes up in the same tick the soft one comes down, so nothing starts between them
+    draining = null;
+    frozen = true;
+    try {
+      await freezeAndCapture({ targetVersion: dr.targetVersion, browserStore: dr.browserStore, timeoutMs: 8000 }, dr.id, 0);
+      lastDrain = { id: dr.id, outcome: 'captured', at: Number(now()) };
+    } catch (e) {
+      const r = prepareFailed(e, dr.id);
+      lastDrain = r.code === 'UPDATE_PREPARATION_CANCELLED'
+        ? { id: dr.id, outcome: 'cancelled', at: Number(now()) }
+        : { id: dr.id, outcome: 'failed', code: r.code, error: r.error, at: Number(now()) };
+    }
+  }
+
+  /* The host's run admission asks this before a run starts (runOnceCore): null = it may run, else { code, message }.
+     Under the hard barrier nothing starts. During a drain only the live work finishing may: a run admitted before the
+     drain began (a queued turn included), a worker one of those delegates, and the next stage of a line one was walking;
+     each run let through joins that set, so its own workers and stages may run too. */
+  function refusesRun(opts) {
+    if (frozen) return { code: 'UPDATE_MUTATIONS_FROZEN', message: 'StarNet is frozen at a verified pre-update recovery point.' };
+    const dr = draining;
+    if (!dr) return null;
+    const r = opts && typeof opts === 'object' ? opts : {};
+    const id = String(r.runId || ''), parent = String(r.parentRunId || ''), line = String(r.lineId || '');
+    if ((id && dr.admitted.has(id)) || (parent && dr.admitted.has(parent)) || (line && dr.lines.has(line))) {
+      if (id) dr.admitted.add(id);
+      return null;
+    }
+    return { code: 'UPDATE_DRAINING', message: 'StarNet is letting live runs finish before it installs an update, so no new run starts now. New runs start after the update, or as soon as the update is cancelled.' };
   }
 
   /* THE RECOVERY BUNDLE A PERSON ASKS FOR (#119, SETTINGS > APP & BACKUP). The same barrier as an update (drain, freeze,
@@ -271,6 +419,7 @@ function makeUpdatePreparation(deps) {
   async function createBackup(opts) {
     const o = opts || {};
     if (frozen) return { ok: false, frozen: true, code: receipt ? 'UPDATE_PREPARED' : 'RECOVERY_BARRIER_BUSY', error: 'An update or another backup is using the station right now. Try again when it has finished.' };
+    if (draining) return { ok: false, frozen: false, code: 'UPDATE_DRAINING', error: 'An update is waiting for live runs to finish. Try again when it has finished or has been cancelled.' };
     if (!o.dir) return { ok: false, frozen: false, code: 'BACKUP_NO_FOLDER', error: 'no folder to save the bundle into' };
     frozen = true;
     backingUp = true;
@@ -343,15 +492,29 @@ function makeUpdatePreparation(deps) {
     }
   }
 
-  function cancel() { generation++; frozen = false; receipt = null; try { onThaw(); } catch (_) {} return { ok: true, frozen: false }; }
-  function status() { return { frozen: frozen, activeMutations: activeMutations, completedMutations: completedMutations, receipt: receipt }; }
+  function cancel() {
+    const dr = draining;
+    generation++; frozen = false; receipt = null; draining = null;
+    if (dr) lastDrain = { id: dr.id, outcome: 'cancelled', at: Number(now()) };
+    try { onThaw(); } catch (_) {}
+    return { ok: true, frozen: false, draining: false };
+  }
+  // what the barrier is doing now; a read while a drain waits renews its lease (the window is still watching)
+  function status() {
+    const out = { frozen: frozen, activeMutations: activeMutations, completedMutations: completedMutations, receipt: receipt,
+      draining: !!draining, ready: !!(frozen && receipt), liveRuns: listLive(), liveRunCount: Number(liveRuns()) || 0 };
+    if (draining) { draining.watchedAt = Number(now()); out.drain = drainView(draining); }
+    if (lastDrain) out.lastDrain = Object.assign({}, lastDrain);
+    return out;
+  }
 
   // the boot-time pass (index.js): the live receipt's bundle, if any, is never a candidate
   function pruneOld() {
     return pruneSnapshots({ fs: fs, path: path, dir: snapshotsDir, keep: keepSnapshots, protect: receipt && receipt.snapshot ? [receipt.snapshot.file] : [] });
   }
 
-  return { beginRequest: beginRequest, prepare: prepare, createBackup: createBackup, cancel: cancel, status: status, pruneSnapshots: pruneOld, isFrozen: function () { return frozen; }, isBackingUp: function () { return backingUp; } };
+  return { beginRequest: beginRequest, prepare: prepare, createBackup: createBackup, cancel: cancel, status: status, pruneSnapshots: pruneOld, refusesRun: refusesRun,
+    isFrozen: function () { return frozen; }, isDraining: function () { return !!draining; }, isBackingUp: function () { return backingUp; } };
 }
 
 module.exports = { makeUpdatePreparation: makeUpdatePreparation, SNAPSHOT_BUDGET_BYTES: SNAPSHOT_BUDGET_BYTES, KEEP_SNAPSHOTS: KEEP_SNAPSHOTS, pruneSnapshots: pruneSnapshots, sweepBackupTemps: sweepBackupTemps };
