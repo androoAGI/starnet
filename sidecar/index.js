@@ -21855,7 +21855,7 @@ async function handleRun(req, res) {
         // additive: the run that holds the answer slot + the conversation that handed the work off (a page that never
         // saw this lead's stream, or reloaded since, files the ask under that conversation and answers with this runId)
         if (detached) Object.assign(row, { background: true, runId, streamId: streamId || '' });
-        if (fields && fields.outsideContent === true) row.outsideContent = true;   // additive: the card offers no Always (promptConsent)
+        if (fields && fields.outsideContent === true) row.outsideContent = true; if (fields && fields.outsideContent === true && fields.outsideSource) row.outsideSource = String(fields.outsideSource).slice(0, 180);   // additive: the card offers no Always and names what set it (promptConsent, #214)
         say('permission.prompt', row);
         observer.publish('permission.prompt', row, { runId, agentId, streamId: streamId || '' });   // a watching terminal sees the ask too
         // STARNET REMOTE: index the prompt so a paired phone can answer it too. A phone answer resolves the same
@@ -21908,7 +21908,7 @@ async function handleRun(req, res) {
     // ask.outsideContent: the post-taint one-call confirmation (dispatch, TAINT ENFORCEMENT), where an Always answer approves
     // this call only; the card says so instead of offering Always (customer report 11-08: Gmail asked again for every email)
     const outsideContent = !!(ask && ask.outsideContent === true) && !(tool && tool.freshConsent === true);
-    return askHuman({ tool: call.name, scope: (tool && tool.scope) || 'write', argsSummary: consentSummary(call, { streamId }), argsFull: consentArgsFull(call), fresh: !!(tool && tool.freshConsent === true), outsideContent, exactCommand: isExactCommand(tool) }, { timeoutDecision: 'timeout', abortDecision: 'cancelled' });
+    return askHuman({ tool: call.name, scope: (tool && tool.scope) || 'write', argsSummary: consentSummary(call, { streamId }), argsFull: consentArgsFull(call), fresh: !!(tool && tool.freshConsent === true), outsideContent, outsideSource: outsideContent && ask && ask.outsideSource ? String(ask.outsideSource).slice(0, 180) : '', exactCommand: isExactCommand(tool) }, { timeoutDecision: 'timeout', abortDecision: 'cancelled' });
   }
   // NS-5: the "work in <root>? always/once/no" channel — the SAME permission.prompt mechanism, so the browser's
   // existing consent card answers it (Always = record a standing path grant; Approve once = this access only;
@@ -24757,7 +24757,7 @@ async function runOnceCore(o) {
       if (heldFirst) return toolBudgetStopFor(c) || heldFirst;
       let decision = 'deny', humanAnswered = false;
       // a delegated worker's post-taint / connector confirmation names the worker too (the page answers it on its row)
-      const askEffect = () => effectPrompt(c, liveTool, { outsideContent: true });   // the card says Always cannot carry past this boundary
+      const askEffect = () => effectPrompt(c, liveTool, { outsideContent: true, outsideSource: taintSource ? String(taintSource).slice(0, 180) : '' });   // the card says Always cannot carry past this boundary and names what set it (#214)
       try { decision = await (o.delegatedBy ? askedBy.run({ agentId, runId, streamId: streamId || '', signal }, askEffect) : askEffect()); humanAnswered = true; } catch (_) {}
       postTaint = revokedByTaint.boundary(liveTool, {
         taintedBy: taintSource, surface: effectSurface, hasPrompt: true, decision,

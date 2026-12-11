@@ -4929,7 +4929,7 @@ const Chat = (() => {
       // a command: its card offers no Always (GHSA-2hpj #4), and no "This session" for one too long to show whole (final
       // review B8), also after a reload
       ev.exactCommand === true ? { exactCommand: true } : {}, ev.tooLongForSession === true ? { tooLongForSession: true } : {},
-      ev.outsideContent === true ? { outsideContent: true } : {});
+      ev.outsideContent === true ? (ev.outsideSource ? { outsideContent: true, outsideSource: String(ev.outsideSource) } : { outsideContent: true }) : {});
   }
   // who is asking: a delegated worker's ask names the worker (the sidecar stamps workerAgentId), never the lead
   function askerName(p, ws) {
@@ -5079,7 +5079,7 @@ const Chat = (() => {
       mk('Full access', 'full', 'danger', '✓ full access', false, 'Give ' + agentName + ' full access: it stops asking before most actions, until you change it back');
       mk('Deny', 'deny', 'deny', '✕ denied', true);
       const why = document.createElement('span'); why.className = 'consent-hint';
-      why.textContent = 'This chat has read outside content (an email, a web page or a connector result), so StarNet asks before each ' + toolWordsOf(String(p.tool || '')) + ' here, and Always cannot skip that';
+      why.textContent = p.outsideSource ? (/taint unverifiable|taint check failed/.test(p.outsideSource) ? 'StarNet could not verify earlier context (' + p.outsideSource + '), so it asks before each ' : 'This run carries outside content (' + p.outsideSource + '), so StarNet asks before each ') + toolWordsOf(String(p.tool || '')) + ' here, and Always cannot skip that' : 'This chat has read outside content (an email, a web page or a connector result), so StarNet asks before each ' + toolWordsOf(String(p.tool || '')) + ' here, and Always cannot skip that';
       btns.appendChild(why);
     } else {
       const agentName = (p && p.workerAgentId) ? askerName(p, ws) : name;
