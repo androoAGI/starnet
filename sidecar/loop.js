@@ -1763,6 +1763,7 @@
     let subscriptionModel = '';
     // what the last sign-in attempt read and counted, and the longest answer one gave: the measure of the next call
     let subscriptionCacheShare = 0, subscriptionLastCount = 0, subscriptionLongestOut = 0, subscriptionLastAttempt = false;
+    const runProjection = (typeof require === 'function') ? require('./run-call-projection.js').forRun({ now: () => ((clock && typeof clock.now === 'function') ? waitClock() : 0), family: () => (budget && typeof budget.family === 'function' ? budget.family() : 1), failNote }) : null;   // the run's MAIN calls as booked: the per-run $ stop's projection
     /* THE FAMILY'S SIGN-IN CEILING (support 11-23): o.signinPool is the host's view of the run family's pool
        (run-spend-pool.js signinAdmit), bound to this run: admit(used, next) before a sign-in call, booked(used) after
        one, settle(used) at the end. Absent = this run's own ceiling alone (every direct caller). */
@@ -2149,7 +2150,7 @@
     // retry/compress/fallback re-entry (which used to reset `usage = null` and lose it). The provider bills a
     // cancelled or retried attempt too (Anthropic's message_start already carries input_tokens), so a stopped
     // 150k-prompt turn must land in the ledger rather than book $0. Null usage books nothing.
-    function bookUsage(u, modelId, attemptCost) {
+    function bookUsage(u, modelId, attemptCost, aux) {
       const engine = attemptCost || cost;
       // classified by the route it ran on, BEFORE a provider fallback's classifier takes over for that route's own attempts
       const cls = (u && engine) ? attemptClass(u) : '';
@@ -2161,6 +2162,7 @@
       spentCachedTokens += Math.min(c.cachedTokens || 0, c.tokensIn || 0);
       noteUnpriced(modelId, c);
       noteSubscription(modelId, u, c, cls);
+      if (runProjection && aux !== true) runProjection.note(c);   // a compaction attempt is not the run's next call
       emit('agent.cost', {
         agentId, runId, usd: c.usd || 0, tokensIn: c.tokensIn || 0, tokensOut: c.tokensOut || 0,
         reasoningTokens: c.reasoningTokens || 0, cachedTokens: c.cachedTokens || 0, model: modelId, reconciled: true
@@ -2594,7 +2596,7 @@
       const settleAttempt = attempt => {
         ownsAttemptAccounting = true;
         if (attempt.usageMissing) compactionUsageMissing = true;
-        return bookUsage(attempt.usage, attempt.model, attempt.cost);
+        return bookUsage(attempt.usage, attempt.model, attempt.cost, true);
       };
       const beforeAttempt = async attempt => {
         if (compactionSpendStop) return false;
@@ -2759,6 +2761,7 @@
     // post-compaction calls are paid work too, even when the turn counter does not advance.
     function stopForSpend(callBound = nextCallUsd, signinNext = nextSubscriptionTokens) {
       if (spentUsd >= maxCostUsd) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd });   // per-RUN hard ceiling
+      if (runProjection && callBound === nextCallUsd && runProjection.wouldStop({ spentUsd, capUsd: maxCostUsd, model, promptTokens: () => Math.max(rulerTokens(messages), approxTokens), estimate: (cost && typeof cost.estimate === 'function') ? cost.estimate : null })) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd, budgetProjected: true });   // ...and BEFORE a MAIN call projected to pass it (support 12-10), never on the worst case
       // per-RUN token ceiling for turns nothing could price (the $ ceiling above is blind to them — see maxUnpricedTokens)
       if (unpricedTokens >= maxUnpricedTokens) {
         return end('budget', { budgetScope: 'run', unpricedModel: unpricedModel || model, unpricedTokens, unpricedCapTokens: maxUnpricedTokens });
@@ -3382,6 +3385,7 @@
       spentCachedTokens += Math.min(final.cachedTokens || 0, final.tokensIn || 0);
       noteUnpriced(model, final);
       noteSubscription(model, usage, final);
+      if (runProjection) runProjection.note(final);
       // the call is over whatever it booked (a call with no usage, a metered fallback): its family reservation ends here,
       // before any tool runs, so a worker this turn starts never waits on it
       if (signinPool && typeof signinPool.booked === 'function') { try { signinPool.booked(subscriptionTokens); } catch (e) { failNote('loop.signinPool.booked', e); } }

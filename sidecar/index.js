@@ -23167,7 +23167,7 @@ async function runOnceCore(o) {
     let usage = null;
     try {
       let out = '';
-      for await (const ev of auxVisionProvider.stream({ model, messages: (req && req.messages) || [], signal: callSignal, stream: true })) {
+      for await (const ev of auxVisionProvider.stream({ model, messages: (req && req.messages) || [], signal: callSignal, stream: true, runId })) {   // runId: our own proxy only (support 12-10)
         if (ev && ev.type === 'text' && ev.delta) out += ev.delta;
         else if (ev && ev.type === 'usage') usage = ev.usage;   // read to the end: a provider's usage can arrive after its done
       }
@@ -23184,7 +23184,7 @@ async function runOnceCore(o) {
   const imageTools = makeImageTools({ openrouter: studioRoute.ok ? { apiKey: studioRoute.key, model, baseUrl: studioRoute.baseUrl, provider: studioRoute.provider, protocol: studioRoute.protocol,
     getToken: studioRoute.protocol === 'codex-responses' ? ensureCodexAccessToken : undefined,
     renewToken: studioRoute.protocol === 'codex-responses' ? forceRefreshCodexAccessToken : undefined } : null, keyGone: toolKeyGone(studioRoute, 'the STUDIO image route'),
-    fsp, pathMod: path, root: WORKSPACES, imageModel: String(ENV('IMAGE_MODEL') || '').trim() || undefined, auxVision: auxVisionCall, signal, onUsage: recordMediaUsage, spendStop: mediaSpend, spendEnd: mediaSpend.end,
+    fsp, pathMod: path, root: WORKSPACES, imageModel: String(ENV('IMAGE_MODEL') || '').trim() || undefined, auxVision: auxVisionCall, signal, onUsage: recordMediaUsage, spendStop: mediaSpend, spendEnd: mediaSpend.end, runId,   // runId: x-starnet-run-id on our own proxy (support 12-10)
     // vision-input 2026-10-23: the run's own model is the studio route's vision model only while its catalog does not call
     // it text-only; on false, image.js asks its default vision model instead of sending the picture to a model that
     // answers 404 "No endpoints found that support image input" on every image_analyze / browser.vision call. `m` is the
@@ -24502,6 +24502,7 @@ async function runOnceCore(o) {
   // call is in flight.
   const runBudget = { check: (spentThisRun, nextCallUsd) => governor.admit('run', { providerId: activeProviderId, account: cliAccount, agentId, runId, spentUsd: spentThisRun, emit, receiptMeta: runReceiptMeta, attended: spendAttended(),
     pool: { admit: () => spendPool.admit(runId, spentThisRun, nextCallUsd), withdraw: () => spendPool.withdraw(runId) } }) };
+  runBudget.family = () => { try { return Number(spendPool.status().members) || 1; } catch (e) { failNote('run.budget.family', e); return 1; } };   // runs sharing this PER RUN cap (own statement: billing-class.parity lifts the object above to its closing line)
   // A SIGN-IN THE RUN MOVES TO IS ASKED BEFORE ITS FIRST CALL (release audit 11-28; placed after the lines the parity test lifts).
   // The governor classes a Claude Code call by the account about to make it (account: cliAccount above). The account the run
   // starts on was asked before the loop; one it rotates to at a usage limit may have no answer yet, and no answer is metered, so

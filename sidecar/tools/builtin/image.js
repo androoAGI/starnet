@@ -510,13 +510,19 @@
       try { why = String(deps.keyGone() || ''); } catch (e) { require('../../failopen.js').note('image.key-gone', e); }
       if (why) throw new Error(why);
     }
+    /* RUN ATTRIBUTION on the managed route (support 12-10): the StarNet proxy ties each debit to the run that spent it by
+       x-starnet-run-id (providers/registry.js runIdHeader). Image and vision posts went out without it, so the cloud ledger
+       showed a run's image_analyze calls as spend of no run. Our own proxy only: a run id never goes to a third party. */
+    const starnetRunId = (or.provider === 'starnet' && deps.runId != null) ? String(deps.runId).replace(/[^\x21-\x7e]/g, '').slice(0, 128) : '';
     async function orPost(body, timeoutMs, parentSignal) {
       checkCancelled(parentSignal);
       if (!apiKey) throw new Error('STUDIO image generation is unavailable: no media connection is configured. Open SETTINGS and connect an OpenRouter API key for image generation, or link this station to your StarNet account, then retry; no image was produced.');
       keyStillHeld();
+      const headers = { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://starnet.local', 'X-Title': 'STARNET' };
+      if (starnetRunId) headers['x-starnet-run-id'] = starnetRunId;
       const res = await withTimeout(signal => doFetch(orUrl, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://starnet.local', 'X-Title': 'STARNET' },
+        headers,
         body: JSON.stringify(body),
         signal
       }).then(async r => {
@@ -984,12 +990,29 @@
     //      so a dead/broke key degrades to the model the user is already paying for, not to a key demand.
     // Only when BOTH routes are absent/fail does this throw — with an error naming what actually happened.
     function clip(text) { return text.length > ANALYZE_RETURN_CHARS ? text.slice(0, ANALYZE_RETURN_CHARS) + '\n…[truncated]' : text; }
-    async function analyzeViaAux(content) {
+    async function analyzeViaAuxRoute(content) {
       const text = String(await auxVision({ messages: [{ role: 'user', content }], timeoutMs: ANALYZE_TIMEOUT_MS }) || '').trim();
       if (!text) throw new Error('the session model returned no text for the image — it may not support vision');
       return text;
     }
-    async function analyzeImageUrl(url, question, modelOverride) {
+    /* A VISION CALL ASKS BEFORE IT SPENDS, like a generation (support 12-10: image_analyze / browser.vision went out on the
+       run's own paid model with no check at all, so a run at its PER RUN cap could keep paying for pictures). The same
+       spendStop (spend.js makeMediaSpendCheck: the run's cap, its family's pool, the day/global limits), answered by
+       spendEnd however the call ends. A vision answer is text, never an image of unknown cost: it reports unknown 0. */
+    async function analyzeImageUrl(url, question, modelOverride, call) {
+      if (!(protocol === 'openrouter-chat' && !!apiKey) && !auxVision) throw new Error('no vision route available — no OpenRouter API key is connected and no session provider is wired');
+      const stop = spendStop ? await spendStop({ signal: call && call.signal, holdTimeout: call && call.holdTimeout }) : '';
+      if (stop) {
+        const why = typeof stop === 'string' ? stop : stop.why;
+        const todo = typeof stop === 'string' ? 'The Commander can change the limit in SETTINGS › USAGE.' : stop.todo;
+        throw new Error('the image was not analyzed: ' + why + '. Nothing was sent and nothing was charged.' + (todo ? ' ' + todo : ''));
+      }
+      const scope = { charges: [], counted: !!spendStop, aux: false };
+      try { return await callScope.run(scope, () => analyzeImageUrlPaid(url, question, modelOverride, scope)); }
+      finally { if (scope.counted && spendEnd) spendEnd({ unknown: 0, charged: scope.charges.length > 0 || scope.aux }); }
+    }
+    async function analyzeImageUrlPaid(url, question, modelOverride, scope) {
+      const analyzeViaAux = content => { scope.aux = true; return analyzeViaAuxRoute(content); };   // the session route books in the host
       const model = String(modelOverride || visionModelNow());
       const q = String(question || '').trim() || 'Describe this image in detail.';
       const content = [
@@ -1032,7 +1055,7 @@
       run: async (args, ctx) => {
         const aid = (ctx && ctx.agentId) || 'agent';
         const url = await imageToUrl(aid, args.image, ctx);
-        const full = await analyzeImageUrl(url, args.prompt, args.model);
+        const full = await analyzeImageUrl(url, args.prompt, args.model, { signal: ctx && ctx.signal, holdTimeout: ctx && ctx.holdTimeout });
         const out = clip(full);
         return { content: out, fullContent: out === full ? undefined : full, summary: 'analyzed image (' + full.length + ' chars)' };
       }

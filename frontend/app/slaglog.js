@@ -89,11 +89,12 @@
           return { reason, title: 'hit the token ceiling for a model with no price',
             cause: 'The run reached the token ceiling StarNet puts on a model it has no price for before it delivered.',
             fix: 'Raise UNPRICED MODEL TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling), or pick a priced model.' };
-        // PROJECTED (agent.run.end budgetProjected): a run and the workers it started share one PER RUN cap, and this
-        // run stopped BEFORE it — calls still in flight had taken what was left. It hit no cap (d3a76db3)
+        // PROJECTED (agent.run.end budgetProjected): the run stopped BEFORE a call that would pass its PER RUN cap. It hit no cap.
+        // Alone, its loop projected the next call (loop.js stopForSpend, support 12-10); with workers, calls already running
+        // under the same cap had taken what was left (d3a76db3). The cause names both, so it is true for either.
         if (ctx.projected === true)
           return { reason, title: 'stopped before the budget cap',
-            cause: 'The run stopped before its next call: calls already running under the same PER RUN cap (its run and the workers that run started) had taken what was left.',
+            cause: 'The run stopped before its next call, because that call was projected to pass the PER RUN limit (counting any calls its workers already had running under the same limit).',
             fix: ctx.atBalance === true ? 'Add credits under SETTINGS → AI & MODELS to keep going, or split the work into smaller work-items.' : 'Raise PER RUN in SETTINGS › USAGE, or split the work into smaller work-items.' };
         // a StarNet run whose ceiling was the WALLET (agent.run.end budgetCapIsBalance — admission clamped it to the
         // reported balance): raising a budget buys nothing there, and COMMS already says "add credits" for the same stop

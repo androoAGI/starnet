@@ -71,6 +71,7 @@ test/ledger.aux-receipt.test.js
 test/logbound.test.js
 test/budget.test.js
 test/budget-caps.test.js
+test/run-cap-projection.test.js
 test/budget-stop-door.test.js
 test/unknown-spend-state.test.js
 test/spend-strict-unknown.test.js
@@ -1913,6 +1914,7 @@ test/one-gutter.test.js
 test/curved-dashboard.test.js
 test/dockglow-seen.test.js
 test/vision-input.test.js
+test/vision-run-attribution.test.js
 # Previously on no list, so never run (gate-seams 2026-10-27; test/test-list-completeness.test.js keeps it that way).
 test/approved-sheet-assets.test.js
 test/authored-furniture-motion.test.js
