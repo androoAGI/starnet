@@ -1,0 +1,66 @@
+/* ROOM SCOPE (roomscope.js) — matte station room-filter pills on the CREW rail (hidden on 1-room stations). */
+.room-scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb), .2));
+  flex: none;
+}
+.room-scope-bar[hidden] { display: none !important; }
+
+.rs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--gd-edge, rgba(var(--ph-rgb), .24));
+  background: rgba(0, 0, 0, .28);
+  color: var(--ph-dim);
+  font: 14px/1.1 'VT323', monospace;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.rs-pill:hover {
+  border-color: rgba(var(--ph-rgb), .55);
+  background: rgba(var(--ph-rgb), .1);
+  color: var(--text);
+}
+.rs-pill.on {
+  border-color: var(--ph);
+  background: rgba(var(--ph-rgb), .18);
+  color: var(--ph-bright);
+}
+.rs-pname {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-pcnt {
+  font-size: 13px;
+  opacity: .75;
+}
+
+/* subtle Overseer pin tag when Station Overseer lives in another room */
+.rs-ovr-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--ph-rgb), .42);
+  background: rgba(var(--ph-rgb), .12);
+  color: var(--ph);
+  font-size: 13px;
+  letter-spacing: .8px;
+  vertical-align: middle;
+}
+html body #crew .crew-row[hidden] {
+  display: none !important;
+}
+#crew .crew-row[data-rs-overseer="1"] {
+  order: -1;
+}
