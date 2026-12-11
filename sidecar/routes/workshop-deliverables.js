@@ -9,7 +9,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
     workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
     deliverableStore, deliverableRows, lifecycleRow, getDeliverablePreviewMax, getDeliverableImageMax,
     isBlessedRoot, blessedRoots, findWorkshopRoutine, schedulerState, SchedulerState,
-    getWorkshopShiftSchedule, validateWorkshopManifest, workshopBecause, workshopBuiltAtOf,
+    getWorkshopShiftSchedule, validateWorkshopManifest, workshopBecause, workshopGoal, workshopBuiltAtOf,
     fsJail, runGit, nightpatch, nightshiftDecideLearn,
     pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter, wrapEmitDiag, makeEmitter,
     runWorkshopShift, runImplementBuild
@@ -231,6 +231,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       if (!man) continue;
       try { man.implementPlan = workshopImplementPlan(man); } catch (e) { failNote('workshop.pending.plan', e); }
       try { man.because = workshopBecause(it); } catch (e) { failNote('workshop.pending.because', e); }
+      try { const g = workshopGoal ? workshopGoal(it) : null; if (g) man.goal = g; } catch (e) { failNote('workshop.pending.goal', e); }   // the goal this build serves
       man.builtAt = workshopBuiltAtOf(it);
       out.push(man);
     }

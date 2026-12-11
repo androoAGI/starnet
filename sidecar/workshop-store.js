@@ -157,6 +157,11 @@ function makeWorkshopStore(deps) {
       // so later nights can scope "already built" to the same focus and see the iteration chain. Additive; optional.
       if (it.focusRef != null && String(it.focusRef).trim()) stored.focusRef = String(it.focusRef).slice(0, 500);
       if (it.continuesRunId != null && /^[A-Za-z0-9_-]{1,80}$/.test(String(it.continuesRunId))) stored.continuesRunId = String(it.continuesRunId);
+      // THE GOAL IT SERVES (2026-12-09): the night focus this build was chosen for, as { kind, label } (the focus
+      // resolver's own record), so the delivery card can say which of the Commander's goals the work moves. Additive; optional.
+      if (it.goal && typeof it.goal === 'object' && String(it.goal.label || '').trim()) {
+        stored.goal = { kind: String(it.goal.kind || '').slice(0, 20), label: String(it.goal.label).replace(/\s+/g, ' ').trim().slice(0, 160) };
+      }
       Object.assign(stored, stampOf(it));   // the sessions the idea was composed from: the forget registry drops a job that quotes a deleted one
       rec.backlog.push(stored);
       while (rec.backlog.length > BACKLOG_CAP) rec.backlog.shift();
