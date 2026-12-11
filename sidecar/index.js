@@ -14521,6 +14521,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
+const agyCrew = require('./agy/crew.js').makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -14691,7 +14692,7 @@ const ROUTES = [
   { m: 'POST', exact: '/api/credits/link/start', h: handleCreditsLinkStart },   // begin a pairing: returns a STAR-XXXX code + verifyUrl
   { m: 'POST', exact: '/api/credits/link/poll', h: handleCreditsLinkPoll },     // poll once; on confirm persists the token + configures credits live
   { m: 'POST', exact: '/api/credits/unlink', h: handleCreditsUnlink },          // forget the linked device, revert credits to inert
-  ...userPropsRoutes.routes,         // player-made props (sidecar/routes/userprops.js)
+  ...userPropsRoutes.routes, ...agyCrew.routes,   // player-made props (sidecar/routes/userprops.js) · the ANTIGRAVITY card: agy installed / signed in / plan left, SIGN IN (sidecar/routes/agy-auth.js)
   ...remoteRoutes.routes,            // StarNet Remote devices, pairing, view mirror (sidecar/routes/remote.js)
   { m: 'POST', exact: '/api/budget/caps', h: handleBudgetCaps },
   { m: 'POST', exact: '/api/budget/resume', h: handleBudgetResume },
@@ -15223,7 +15224,7 @@ function gracefulShutdown(signal, code) {
   try { if (typeof lspManager !== 'undefined' && lspManager && lspManager.closeAll) Promise.resolve(lspManager.closeAll()).catch(() => {}); } catch (_) {}   // reap detected language-server children
   try { if (typeof subagents !== 'undefined' && subagents && subagents.interruptAll) subagents.interruptAll(); } catch (_) {}   // stop watchable background workers
   try { if (typeof connectors !== 'undefined' && connectors && connectors.close) Promise.resolve(connectors.close()).catch(() => {}); } catch (_) {}   // close MCP connectors (stdio children get taskkill/SIGTERM)
-  try { shutdownClaudeCliLogins(); } catch (e) { failNote('claudecli.login.shutdown', e); }   // a half-finished `claude auth login` never outlives the station
+  try { shutdownClaudeCliLogins(); } catch (e) { failNote('claudecli.login.shutdown', e); } try { agyCrew.shutdown(); } catch (e) { failNote('agy.shutdown', e); }   // a half-finished `claude auth login`, agy sign-in or agy crew session never outlives the station
   try { closeGeminiSignInListeners(); } catch (e) { failNote('gemini-oauth.shutdown', e); }   // no Google sign-in listener outlives the station
   // a git describe in flight never outlives the station: the exit below waits for the kill to land (win32: taskkill /T
   // answered; a station that exits first ends that taskkill, and git's own children live on), inside afterBrowser's bound
@@ -26268,6 +26269,7 @@ async function runOnceCore(o) {
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});
       result = {reason:'done', turns:0, usd:0, messages:msgs.concat([{role:'assistant', content:text}])};
+    } else if (primaryProfile && primaryProfile.externalHarness) { result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {
@@ -26728,18 +26730,16 @@ async function runOnceCore(o) {
   // outcome sink's endedOutcomes): an error the run raised outranks the provider's cut, which outranks the end word. Every aux
   // gate and every aux input below reads it, never the bare end word.
   const _leadOc = leadOutcome();
-  // A recovery continuation is a narrowly authorized completion of the interrupted run. Do not fan it out into
-  // reflection/study/scout/skill auxiliary model calls; those are separate work, complicate auditability, and
-  // could outlive the one-shot continuation response.
-  const _auxDone = !!(!o.recovery && result && _leadOc.ok && _qualifies && !signal.aborted);   // SUCCEEDED only: a clarification (asked) learns nothing and ships nothing
-  // FAILURE REVIEW's mirror gate: fires ONLY on the failure OUTCOMES worth a lesson (Failreview.reviewableOutcome: failed ·
-  // refused · step_limit · out_of_budget), on real TASK work (isTask, never internal self-talk), never on a recovery
-  // continuation or an aborted stream. Never on a run that succeeded, stopped, asked or came back empty — and never on a
-  // reply the provider CUT short (cut_short): it is unfinished work, which no learning pass reads (learning-eligibility.js,
-  // rel#7: a truncated run teaches nothing), though its packet is parked for a Commander's verdict below. Mutually exclusive
-  // with _auxDone BY CONSTRUCTION (one outcome is succeeded or it isn't), so the governor never arbitrates between
-  // reflection and failure-review on one run.
-  const _auxFail = !!(!o.recovery && result && Failreview.reviewableOutcome(_leadOc.outcome) && isTask && !internal && !signal.aborted);
+  // A recovery continuation is a narrowly authorized completion of the interrupted run. Do not fan it out into reflection/study/scout/skill
+  // auxiliary model calls; those are separate work, complicate auditability, and could outlive the one-shot continuation response. Nor an
+  // EXTERNAL HARNESS run (Antigravity, result.externalHarness): every learning pass would call its route as a bare model (§6, sidecar/agy/crew.js).
+  const _auxDone = !!(!o.recovery && result && _leadOc.ok && _qualifies && !signal.aborted && !(result && result.externalHarness));   // SUCCEEDED only: a clarification (asked) learns nothing and ships nothing
+  // FAILURE REVIEW's mirror gate: fires ONLY on the failure OUTCOMES worth a lesson (Failreview.reviewableOutcome: failed · refused · step_limit ·
+  // out_of_budget), on real TASK work (isTask, never internal self-talk), never on a recovery continuation or an aborted stream. Never on a run that
+  // succeeded, stopped, asked or came back empty — and never on a reply the provider CUT short (cut_short): it is unfinished work, which no learning
+  // pass reads (learning-eligibility.js, rel#7: a truncated run teaches nothing), though its packet is parked for a Commander's verdict below. Mutually
+  // exclusive with _auxDone BY CONSTRUCTION (one outcome is succeeded or it isn't), so the governor never arbitrates between reflection and failure-review on one run.
+  const _auxFail = !!(!o.recovery && result && Failreview.reviewableOutcome(_leadOc.outcome) && isTask && !internal && !signal.aborted && !(result && result.externalHarness));
   const _auxNow = Date.now();       // one clock read for the scout cadence fold + curator-due check below
   // the run's own model: the one-shot passes' family anchor and their one retry (W3.5, oneShotPlan); _auxModel = the aux tier, else it
   const _auxRunModel = _auxDone ? resolveEffectiveModel({ result, requestedModel: o.model, usingCodex, codexDefaultModel: CODEX_DEFAULT_MODEL, defaultModel: CRON_DEFAULT_MODEL }) : '';

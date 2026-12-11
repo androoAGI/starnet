@@ -109,7 +109,7 @@ class SidecarFixture {
     // operator's choice outright (scripts/run-test-list.mjs buildStepEnv does the same for every gate step). It is set after
     // the test's own env: many tests blank every STARNET_/SKYNET_ variable they find (their hermeticEnv), the gate's included;
     // a test that wants the station's own rule passes '0'.
-    const quiet = { SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: path.join(this.profile, 'fixture-cli-absent.cmd') };
+    const quiet = { SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: path.join(this.profile, 'fixture-cli-absent.cmd'), STARNET_AGY_BIN: path.join(this.profile, 'fixture-agy-absent.cmd') };
     const env = Object.assign({}, process.env, hermeticProfile, quiet, this.env, extraEnv || {}, {
       SKYNET_PORT: String(this.port),
       STARNET_PORT: String(this.port),

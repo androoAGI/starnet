@@ -1,0 +1,123 @@
+'use strict';
+/* node test/agy-crew.http.test.js — an Antigravity crew member through a REAL sidecar (POST /api/run on provider antigravity),
+   driving test/fixtures/fake-agy.js as the user's agy. Zero network, zero model calls.
+
+   Proves on the real run host: the run is handed whole to agy (one ACP prompt, StarNet's loop never runs), its events reach the
+   stream in order, the run books $0 as a plan run, agy's permission ask becomes the COMMS approval card and the card's answer
+   reaches agy, a Stop cancels agy, the ANTIGRAVITY card's status reads agy's own answers, and agy inherits no station secret. */
+const A = require('./_assert.js');
+const fs = require('node:fs'), path = require('node:path');
+const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
+const Reg = require('../frontend/app/provider-registry.js');
+
+const FAKE = path.join(__dirname, 'fixtures', 'fake-agy.js');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function readStream(res, onEvent) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  const events = [];
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      const ev = JSON.parse(line);
+      events.push(ev);
+      if (onEvent) await onEvent(ev);
+    }
+  }
+  return events;
+}
+
+(async () => {
+  const env = { STARNET_DEFAULT_MODEL: '', SKYNET_DEFAULT_MODEL: '', STARNET_CRON_ENABLED: '0', SKYNET_CRON_ENABLED: '0',
+    SKYNET_AUX_BUDGET: '0', SKYNET_SKILL_REVIEW: '0', SKYNET_SKILL_CURATOR: '0', SKYNET_QUEST_REFRESH: '0' };
+  for (const profile of Reg.listProviderProfiles({ public: false })) for (const name of [...(profile.keyEnv || []), ...(profile.baseUrlEnv || [])]) {
+    env[name] = ''; env['STARNET_' + name] = ''; env['SKYNET_' + name] = '';
+  }
+  const fx = SidecarFixture.create({ prefix: 'agy-crew-http-', env });
+  const argvLog = path.join(fx.workspace, 'agy-argv.log');
+  fx.env.STARNET_AGY_BIN = FAKE;
+  fx.env.FAKE_AGY_ARGV_LOG = argvLog;
+  fx.env.OPENAI_API_KEY = 'sk-station-held-should-not-reach-agy';
+  const preload = path.join(fx.workspace, 'no-network.cjs');
+  fs.writeFileSync(preload, "global.fetch = async () => { throw new Error('fixture forbids network: agy runs locally'); };\n");
+  fx.env.NODE_OPTIONS = '--require ' + JSON.stringify(preload);
+  const starts = () => (fs.existsSync(argvLog) ? fs.readFileSync(argvLog, 'utf8') : '').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  const run = (text, extra) => fx.request('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({
+    provider: 'antigravity', model: 'gemini-4-neon-high', agentId: 'agent', isTask: true, reflect: false, streamId: 's-agy-1',
+    messages: [{ role: 'system', content: 'StarNet persona and tool list that must never reach agy' }, { role: 'user', content: text }] }, extra || {})) });
+  try {
+    await fx.start();
+    // ---- the ANTIGRAVITY card ----
+    const st = await fx.json('GET', '/api/auth/antigravity/status');
+    A.eq([st.status, st.body.installed, st.body.signedIn, st.body.version], [200, true, true, '1.5.27'], 'status reads agy itself: installed, signed in, its version');
+    A.eq(st.body.plan.map(g => g.name), ['Gemini Models', 'Claude and GPT models'], "the plan's quota groups come from agy usage");
+    const usage = (await fx.json('GET', '/api/usage/providers')).body.subscriptions;
+    const agyWin = usage && usage.antigravity && usage.antigravity.primary;
+    A.eq(agyWin && agyWin.windows.map(w => [w.label, w.usedPct]), [['Gemini Models · week', 16], ['Gemini Models · 5-hour', 1], ['Claude and GPT models · week', 10], ['Claude and GPT models · 5-hour', 0]],
+      "SETTINGS › USAGE carries agy's own windows, used = 1 - what agy says is left");
+    const provider = (await fx.json('GET', '/api/providers')).body.providers.find(p => p.id === 'antigravity');
+    A.ok(provider && provider.externalHarness === true, 'the providers list names antigravity an external harness');
+
+    // ---- a plain message ----
+    const res = await run('hello agy');
+    A.eq(res.status, 200, 'the run is admitted');
+    const events = await readStream(res);
+    const names = events.map(e => e.name);
+    const reply = events.filter(e => e.name === 'agent.token').map(e => e.payload.delta).join('');
+    A.ok(/agy heard: hello agy/.test(reply), 'the reply streams from agy: ' + reply);
+    A.ok(!/persona|tool list/.test(reply), 'StarNet system text never reached agy');
+    const end = events.filter(e => e.name === 'agent.run.end').pop();
+    A.eq(end && [end.payload.reason, end.payload.usd], ['done', 0], 'the run ends done at $0');
+    A.eq(names.filter(n => n === 'agent.run.start').length, 1, 'one run.start');
+    const acp = starts().filter(x => x.argv && x.argv[0] === 'acp');
+    A.eq(acp.length, 1, 'one agy process for the conversation');
+    A.ok(acp[0].argv.includes('--sandbox') && !acp[0].argv.includes('--dangerously-skip-permissions'), 'a default agent runs agy sandboxed and asking: ' + JSON.stringify(acp[0].argv));
+    A.eq(acp[0].secretSeen, [], 'agy inherits no key or token from the station env');
+
+    // ---- the approval card round trip ----
+    let prompted = null, runId2 = '';
+    const res2 = await run('please use a tool');
+    const events2 = await readStream(res2, async ev => {
+      if (ev.name === 'agent.run.start' && !runId2) runId2 = ev.payload.runId;
+      if (ev.name === 'permission.prompt' && !prompted) {
+        prompted = ev.payload;
+        await fx.json('POST', '/api/consent', { runId: ev.payload.runId || runId2, promptId: ev.payload.promptId, decision: 'once' });
+      }
+    });
+    A.ok(prompted && /Antigravity wants to: Write hello\.txt/.test(prompted.argsSummary) && /hello\.txt/.test(prompted.argsSummary), 'agy\'s ask becomes the approval card: ' + JSON.stringify(prompted));
+    A.ok(prompted && prompted.fresh === true, 'the card is fresh: approve once or deny (agy keeps its own always rules)');
+    const tr = events2.find(e => e.name === 'agent.tool_result');
+    A.ok(events2.some(e => e.name === 'agent.tool_call' && e.payload.name === 'agy_edit'), 'agy\'s tool shows on the station');
+    A.ok(/"permission":"allow-once"/.test(fs.readFileSync(argvLog, 'utf8')), 'the card\'s ONCE reached agy as allow-once');
+    A.ok(tr && tr.payload.ok === true, 'the approved agy tool completed');
+    A.ok(/Wrote hello\.txt/.test(events2.filter(e => e.name === 'agent.token').map(e => e.payload.delta).join('')), 'agy reports the approved write');
+
+    // ---- Stop ----
+    const ac = new AbortController();
+    const res3 = await fx.request('/api/run', { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      provider: 'antigravity', model: 'gemini-4-neon-high', agentId: 'agent', isTask: true, reflect: false, streamId: 's-agy-2', messages: [{ role: 'user', content: 'wait for the build' }] }) });
+    let sawTool = false;
+    const p3 = readStream(res3, async ev => { if (ev.name === 'agent.tool_call') sawTool = true; }).catch(() => null);
+    for (let i = 0; i < 100 && !sawTool; i++) await delay(50);
+    A.ok(sawTool, 'the long agy step showed before the stop');
+    ac.abort();
+    await p3;
+    await delay(1500);
+    const cancelled = await fx.json('GET', '/api/runs?limit=5').catch(() => null);
+    A.ok(!!cancelled, 'the station still answers after a stopped agy run');
+
+    // ---- unknown model ----
+    const res4 = await run('hi', { model: 'not-an-agy-model', streamId: 's-agy-3' });
+    const ev4 = await readStream(res4);
+    const err4 = ev4.find(e => e.name === 'agent.run.error');
+    A.ok(err4 && /does not offer the model/.test(err4.payload.message), 'a model agy does not offer is named, not faked');
+  } finally { await fx.dispose(); }
+  A.report('agy-crew.http');
+})().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

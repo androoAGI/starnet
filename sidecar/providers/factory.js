@@ -337,6 +337,7 @@
         compactTools: claudeCliSwitch('compactTools') === true,
         reasoningEffort: opts.reasoningEffort, effortPicked: opts.effortPicked === true, effortMode: claudeCliSwitch('effortMode') });
     }
+    if (profile.adapter === 'agy') return externalHarnessAdapter(profile);
     throw new Error('provider adapter is not wired: ' + profile.adapter);
   }
 
@@ -346,6 +347,28 @@
   if (init.requestScrub) attachRequestScrub(init.requestScrub);
   if (init.usageReceipts) attachUsageReceipts(init.usageReceipts);
   if (init.claudeCli) attachClaudeCli(init.claudeCli);
+
+  /* AN EXTERNAL HARNESS IS NOT A MODEL (Antigravity terms §6: never "a raw model proxy for an external agent loop").
+     The run host hands an antigravity crew member's whole run to sidecar/agy/runner.js; this adapter only answers the
+     metadata the host reads on the way (catalog, prices, limits). Its stream() refuses, so a pass that would call the
+     route as a bare brain (reflection, a title, a summary fold) fails loudly instead of quietly proxying agy. */
+  function externalHarnessAdapter(profile) {
+    const models = (profile.staticModels || []).map(m => Object.assign({ pricing: { prompt: '0', completion: '0' } }, m));
+    const ctx = id => { const m = models.find(x => x.id === String(id || '')); return (m && m.context_length) || 1000000; };
+    return {
+      externalHarness: true,
+      async *stream() {   // eslint-disable-line require-yield
+        throw Object.assign(new Error(profile.name + ' runs as a crew member with its own tools; it is never called as a bare model'), { code: 'external_harness', status: 400 });
+      },
+      listModels: async () => models.map(m => Object.assign({}, m)),
+      verifyCredential: async () => ({ ok: true, credentialVerified: false, status: 'external_harness', reachable: true }),
+      contextLimit: ctx,
+      outputLimit: () => 0,
+      priceOf: () => ({ in: 0, out: 0 }),
+      supportsTools: () => true,
+      release() {}
+    };
+  }
 
   return {
     selectProvider,

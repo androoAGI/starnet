@@ -85,7 +85,10 @@ const STUBS = {
   // a local child, not HTTP: a fake `claude` (claude-cli.js runs the cli.js beside a .cmd shim as `node cli.js`, on every
   // platform) whose result line carries the thinking count the CLI reports, after the run's rate_limit_event
   'claude-cli': { provider: 'claude-cli', cli: true, window: 2,
-    want: { uncachedIn: 10, cacheRead: 9000, cacheWrite: 500, out: 157, reasoning: 108 } }
+    want: { uncachedIn: 10, cacheRead: 9000, cacheWrite: 500, out: 157, reasoning: 108 } },
+  // an EXTERNAL HARNESS (Antigravity): never a model call. Its run goes to sidecar/agy/runner.js (the user's own agy, $0,
+  // its plan reading from `agy usage`); a pass that tries to stream it as a bare brain is refused before any token moves.
+  agy: { provider: 'antigravity', externalHarness: true }
 };
 
 const FAKE_CLI = `'use strict';
@@ -199,6 +202,14 @@ function catalogOnly(src, at, name) {
         A.ok(!!stub, 'adapter kind "' + kind + '" has a stub here (a new adapter must prove its calls get a receipt)');
         if (!stub) continue;
         sink.clear();
+        if (stub.externalHarness) {
+          let refused = null;
+          try { await collect(factory.selectProvider({ provider: stub.provider, clock }), { model: 'fixture-model', messages: [{ role: 'user', content: PROMPT }], runId: 'run-' + kind, preStreamRetries: 0 }); }
+          catch (e) { refused = e; }
+          A.eq(refused && refused.code, 'external_harness', kind + ': an external harness is never streamed as a bare model');
+          A.ok(sink.records().every(r => r.end !== 'done' && !r.out), kind + ': ...so no receipt ever claims a reply it never gave: ' + JSON.stringify(sink.records()));
+          continue;
+        }
         const fetch = stub.cli ? undefined : fakeFetch(stub.reply);
         const p = factory.selectProvider(Object.assign({ provider: stub.provider, fetch, clock }, stub.opts || {}));
         let evs = [], error = null;

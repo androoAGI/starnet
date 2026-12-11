@@ -548,6 +548,42 @@
       order: 58
     },
     {
+      // ANTIGRAVITY — the user's own installed Google Antigravity CLI (`agy`) as a CREW MEMBER, never a model in StarNet's
+      // loop. sidecar/agy/runner.js hands each COMMS message to `agy acp` as ONE prompt to agy's own agent loop, which does
+      // the work with agy's OWN tools; StarNet shows the steps and answers agy's permission asks on its approval card.
+      // Antigravity terms §6 permit exactly that (ACP, a subagent of another harness) and ban using agy "as a raw model proxy
+      // for an external agent loop": externalHarness marks the route so no background pass (reflection, study, skill review,
+      // a one-shot title) ever calls it as a brain — its adapter has no stream() a pass could use (factory.js). No key: agy
+      // signs itself in and keeps its own sign-in; StarNet never reads it. Runs on the person's Google plan: $0 per call.
+      id: 'antigravity',
+      aliases: ['agy', 'google-antigravity'],
+      name: 'Antigravity',
+      label: 'ANTIGRAVITY',
+      endpoint: 'local `agy` command',
+      blurb: 'your Google Antigravity sign-in',
+      live: true,
+      adapter: 'agy',
+      apiMode: 'agy_acp',
+      authType: 'none',
+      keyRequired: false,
+      modelsRequireAuth: false,
+      effortDialReachesRuns: false,
+      unmetered: true,
+      credentialPool: false,
+      externalHarness: true,
+      supportsTools: true,
+      supportsReasoning: true,
+      // agy's own ACP model ids (session/new availableModels, agy 1.5.27): the fallback roster; agy's live list wins
+      staticModels: [
+        { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)', context_length: 1000000, supportsTools: true, supportsReasoning: true },
+        { id: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)', context_length: 1000000, supportsTools: true, supportsReasoning: true },
+        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', context_length: 1000000, supportsTools: true, supportsReasoning: true },
+        { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 (High) via Antigravity', context_length: 200000, supportsTools: true, supportsReasoning: true },
+        { id: 'claude-sonnet-5-5-high', name: 'Claude Sonnet 5.5 (High) via Antigravity', context_length: 200000, supportsTools: true, supportsReasoning: true }
+      ],
+      order: 59
+    },
+    {
       id: 'ollama',
       aliases: ['ollama-local'],
       name: 'Ollama',
@@ -719,7 +755,9 @@
       unmetered: !!profile.unmetered,
       supportsTools: profile.supportsTools,
       supportsReasoning: profile.supportsReasoning,
-      credentialPool: !!profile.credentialPool
+      credentialPool: !!profile.credentialPool,
+      // additive, present only on an external harness (antigravity): the page never offers it as a bare model
+      ...(profile.externalHarness ? { externalHarness: true } : {})
     };
   }
   function listProviderProfiles(opts) {

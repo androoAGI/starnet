@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8cb1480e8625ff11722a0149f9cf9d1b7bb4e7b8",
+    "sourceCommit": "d730bc0b2c2e39a08004b3e18ef3242933d556b1",
     "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
     "files": [
       {
@@ -28,8 +28,8 @@
       },
       {
         "path": "PRIVACY.md",
-        "bytes": 17449,
-        "sha256": "4dff9c88b7acfda1401209f159599d1fa00c9c1345d6dd2f93c8cb4d370f5681"
+        "bytes": 17926,
+        "sha256": "72480fa32e17c5056350d980d11a1b2a5204a6c445099aeafabf1395ad297375"
       },
       {
         "path": "README.md",
@@ -913,8 +913,8 @@
       },
       {
         "path": "frontend/app/provider-registry.js",
-        "bytes": 34676,
-        "sha256": "949a72097233c1b2b72e4e249aaa76787787048264015d346a078bd633680e73"
+        "bytes": 37193,
+        "sha256": "8ee32754f2e1c6866f790829aaf5e3e69ba528c99f10c34549342ec54fd03fa8"
       },
       {
         "path": "frontend/app/qr.js",

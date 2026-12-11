@@ -83,7 +83,8 @@
     o = o || {};
     const profile = o.profile || null, usage = o.usage || null;
     if (usage && usage.subscription === true) return 'subscription';   // the adapter says this call drew on a sign-in
-    if (profile && profile.unmetered) return profile.authType === 'none' ? 'local' : 'subscription';
+    // an external harness (Antigravity) needs no key from StarNet, yet every call draws on the person's own sign-in plan
+    if (profile && profile.unmetered) return (profile.authType === 'none' && !profile.externalHarness) ? 'local' : 'subscription';
     return o.managed ? 'managed' : 'metered';
   }
   // every payer a route's calls can have: its class before any call, and a sign-in for a per-call route
