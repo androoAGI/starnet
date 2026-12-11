@@ -119,4 +119,36 @@ A.eq(D._handoffOf('mira'), null, 'HAND BACK clears it');
 
 A.eq(D._deskTitle('nova'), "NOVA'S DESK", 'the window is titled by whose desk it is');
 A.eq(D._deskTitle(''), "AGENT'S DESK", '…never blank');
+
+// ---- Lane 1: truthful "where was I" strip (settled brief, files touched, step N of M, zero invented telemetry) ----
+{
+  const runSteps = [
+    { callId: 'b1', name: 'brief_proceed', args: { objective: 'Exponential retry + disabled checkout CTA' }, result: 'ok', isError: false, done: true },
+    { callId: 'w1', name: 'fs_write', args: { path: 'src/checkout/retry.ts', content: 'export const x = 1;' }, result: 'wrote', isError: false, done: true },
+    { callId: 'w2', name: 'fs_edit', args: { path: 'src/checkout/retry.ts', find: '1', replace: '2' }, result: 'edited', isError: false, done: true },
+    { callId: 'w3', name: 'fs_patch', args: { patch: '*** Begin Patch\n*** Update File: src/checkout/CheckoutCard.tsx\n*** Add File: waitlist/index.html\n*** End Patch' }, result: 'patched', isError: false, done: true },
+    { callId: 'w4', name: 'fs_write', args: { path: 'failed.ts', content: 'x' }, result: 'denied', isError: true, done: true },
+    { callId: 'w5', name: 'fs_write', args: { path: 'held.ts', content: 'x' }, result: '', isError: false, held: true, done: true },
+    { callId: 'w6', name: 'fs_write', args: { path: 'in-flight.ts', content: 'x' }, result: null, isError: false, done: false },
+  ];
+  const brief = D._briefOf(runSteps, { last: { title: 'Fallback title' } });
+  A.eq(brief.source, 'brief', 'completed brief.proceed wins over fallback title');
+  A.eq(brief.text, 'Exponential retry + disabled checkout CTA', 'settled objective extracted verbatim');
+  const fallbackBrief = D._briefOf([], { last: { title: 'Checkout Retry' } });
+  A.eq(fallbackBrief, { text: 'Checkout Retry', source: 'last' }, 'falls back to ended run title when no brief.proceed exists');
+  A.eq(D._briefOf([], {}), { text: '', source: '' }, 'empty when nothing is proven (never guesses)');
+
+  const files = D._filesTouchedOf(runSteps);
+  A.eq(files.map(f => f.path), ['src/checkout/retry.ts', 'src/checkout/CheckoutCard.tsx', 'waitlist/index.html'], 'only completed non-errored non-held writes/edits/patches count as touched files');
+  A.eq(files[0].stepIdx, 2, 'deduplicated file carries the LATEST step index that touched it');
+  A.eq(files[2].html, true, 'HTML files are flagged for OPEN PAGE');
+
+  const hdr = D._benchHeaderHtml('WORKING · 12s', brief, files, runSteps, 3, 0.11);
+  A.ok(hdr.includes('STEP 4 OF 7'), 'header strip shows proven STEP N OF M');
+  A.ok(hdr.includes('3 FILES TOUCHED'), 'header strip shows proven files touched count');
+  A.ok(hdr.includes('Exponential retry + disabled checkout CTA'), 'header strip shows settled brief');
+  A.ok(hdr.includes('data-a="jump" data-idx="2"'), 'touched file chips jump to their latest step');
+  A.ok(!/TESTS PASS|\+\d+\s*\/\s*-\d+/i.test(hdr), 'never invents line-diff or test-pass telemetry');
+}
+
 A.report();
