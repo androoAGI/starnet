@@ -20,7 +20,7 @@ const A = require('./_assert.js');
 const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const bounded = (body, src, what) => { A.ok(body.length > 40 && body.length < src.length / 4, what + ': the slice is found and bounded (' + body.length + ' chars)'); return body; };
 
-for (const dir of ['frontend/app/', 'website/app/app/']) {
+for (const dir of ['frontend/app/']) {
   // ---- E1: the page's effort read takes its default from the provider whose slot it reads -----------------------------------
   const harness = read(dir + 'harness.js');
   const fns = ['  function defaultReasoningEffortForProvider(provider)', '  function normalizeReasoningEffort(value)', '  const getReasoningEffort = provider =>']

@@ -137,11 +137,6 @@ function fakeStack(tools) {
   A.ok(/id="mc-agent"/.test(station) && /\/api\/execution-profiles/.test(station), 'stdio must bind to a live Safe Cell agent');
   A.ok(/tp === 'stdio' && stdioAgents\.length === 0/.test(station), 'ADD is disabled when no isolated agent is available');
   A.ok(/payload\.agentId = agentId/.test(station) && /payload\.command = command/.test(station), 'stdio owner and command reach the connector API');
-  // the web build ships the same panel — a fix that lands in only one copy is a fix half the users never get
-  const webStation = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'windows', 'connectors.js'), 'utf8');
-  A.ok(/id="mc-command"/.test(webStation) && /id="mc-agent"/.test(webStation), 'web build carries the same isolated stdio form');
-  A.ok(/function readJSON/.test(webStation) && /offline: true/.test(webStation) && /offline: false/.test(webStation),
-    'web build carries the same read-honesty fix — a one-copy fix is one half the users never get');
   A.ok(/id="mc-headers"/.test(station), 'http custom-headers input present');
   A.ok(/id="mc-timeout"/.test(station), 'per-connector timeout input present');
 
@@ -235,8 +230,6 @@ function fakeStack(tools) {
   A.ok(/Authorization: Bearer &hellip;/.test(station), 'ordinary token connectors retain the Bearer-auth explanation');
   A.ok(/Array\.isArray\(e\.presets\)/.test(station) && /PRESETS ·/.test(station),
     'a catalog entry can expose named presets without multiplying duplicate cards');
-  A.ok(/Array\.isArray\(e\.presets\)/.test(webStation) && /PRESETS ·/.test(webStation),
-    'web build carries the same preset rendering');
   // truthful telemetry: ADDED state comes from the backend `installed` flag, and live state is re-read after add
   const renderCatalog = require('node:vm').runInNewContext('(' + station.slice(station.indexOf('function ccCard('), station.indexOf('    function ccGroupHTML')) + ')', {
     CC_CHIP: { none: ['', 'no setup', 'green'] }, esc: x => String(x == null ? '' : x), ccSeal: () => '', location: { port: '8787' }
@@ -358,7 +351,7 @@ function fakeStack(tools) {
   A.ok(switchRow.includes('data-act="resign"') && switchRow.includes('⏼ SIGN IN') && switchRow.includes('only after you approve'),
     'a saved-token row on a now-OAuth catalog service offers a sign-in that keeps the token until approval');
   A.ok(!renderService({id:'docs',enabled:true,state:'up',hasToken:true,url:'https://example.test'},0).includes('data-act="resign"'), 'an ordinary token row offers no sign-in');
-  for (const src of [station, webStation]) {
+  for (const src of [station]) {
     A.ok(/const c = found && found\.oauth \? found : null;/.test(A.fnBody(src, 'async function ccSignIn(')),
       'the sign-in poll counts only an OAuth row as signed in (a saved-token row is already up before consent)');
   }

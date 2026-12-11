@@ -103,7 +103,6 @@ const projectbless = require('../sidecar/projectbless.js');
   const CHAT = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
   A.ok(/\} else if \(p\.tool === 'station\.power' \|\| p\.tool === 'plugin\.submit' \|\| p\.fresh === true(?: \|\| [^{\n]*)?\) \{/.test(CHAT), 'the page offers a fresh card only Approve once and Deny');
   A.ok(/ev\.fresh === true \? \{ fresh: true \} : \{\}/.test(CHAT) && /ev\.file \? \{ file: ev\.file, taintedBy:/.test(CHAT), 'and a card drawn again keeps both');
-  A.eq(fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'chat.js'), 'utf8'), CHAT, 'chat.js is mirrored into website/app');
   A.ok(/if \(t === 'path\.trust' && ev\.file\) return 'change ' \+ ev\.file/.test(CHAT) && /this run read ' \+ \(ev\.taintedBy \|\| 'outside content'\)/.test(CHAT),
     'the card reads "change <file> ... (this run read <source> ...)"');
 

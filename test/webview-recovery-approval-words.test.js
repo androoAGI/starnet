@@ -42,7 +42,7 @@ A.ok(/data-setup-step="identity"[^>]*>Your Overseer</.test(html), 'the identity 
 A.ok(/<label>Working style /.test(html), 'its approval picker is labelled "Working style"');
 A.ok(/id: 'ask',\s+label: 'ASK FOR APPROVAL'/.test(appSrc) && /id: 'full', label: 'FULL POWER'/.test(appSrc), 'the two cards read ASK FOR APPROVAL and FULL POWER');
 
-for (const tree of ['frontend/app', 'website/app/app']) {
+for (const tree of ['frontend/app']) {
   const src = read(tree + '/app.js'), t = tree + ': ';
   for (const recovered of [true, false]) {
     const said = restoreMessage(src, recovered), r = t + (recovered ? 'host recovery' : 'plain stop') + ': ';

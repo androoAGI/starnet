@@ -110,11 +110,4 @@ A.ok(providers.length >= 15 && providers.indexOf('codex') >= 0 && providers.inde
   A.ok(!/medium: 'balanced reasoning — the default'/.test(dock), 'medium\'s own words no longer carry the marker');
 }
 
-/* ---- E. THE WEBSITE MIRROR ------------------------------------------------------------------------------------------- */
-{
-  const a = fs.readFileSync(path.join(ROOT, 'frontend/app/modeldock.js'));
-  const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/modeldock.js')); } catch (_) { return null; } })();
-  A.ok(!!b && a.equals(b), 'website/app/app/modeldock.js is byte-identical to frontend/app/modeldock.js');
-}
-
 A.report('dock-effort-wording.test');

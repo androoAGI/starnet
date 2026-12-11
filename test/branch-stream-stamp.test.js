@@ -27,7 +27,7 @@ function station() {
 }
 
 (async () => {
-  for (const root of ['frontend/app', 'website/app/app']) {
+  for (const root of ['frontend/app']) {
     const t = root + ': ';
     const T = Rig.tree(root), st = station(), tp = Rig.transport(st.routes);
     // the source session as a page held it: rows numbered by the station, some of them WITHOUT a streamId (the shape that broke),

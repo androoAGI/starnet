@@ -39,16 +39,4 @@ A.ok(!/guide\.addEventListener\('toggle'/.test(ui),
   'programmatic guide.open changes cannot consume the human-override flag');
 A.ok(/dataset\.foldWired/.test(ui), 'the summary listener is installed once, not on every paint');
 
-// ---- D. website/app is a generated mirror and must carry the same fix ----
-{
-  const mirror = path.join(root, 'website', 'app', 'app', 'windows', 'messaging.js');
-  const m = fs.readFileSync(mirror, 'utf8');
-  A.ok(/<details class="ch-setup" open data-autofold="1">/.test(m),
-    'the website/app mirror carries the open SETUP GUIDE (run npm run sync:website)');
-  A.ok(/dataset\.autofold === '1'\) guide\.open = !configured/.test(m),
-    'the website/app mirror carries the reversible configured-keyed auto-fold');
-  A.ok(/summary\.addEventListener\('click'/.test(m),
-    'the website/app mirror preserves the human-only override seam');
-}
-
 A.report();

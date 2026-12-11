@@ -240,3 +240,9 @@ dev/.shots-*/
 .dev-workspaces*/
 .wrangler/
 /output/
+
+# website/app/ is staged directly from frontend/ by scripts/stage-website-deploy.mjs (Wave 1A).
+# Only the two embed-only assets stay tracked in git.
+/website/app/*
+!/website/app/demo-boot.js
+!/website/app/demo.css

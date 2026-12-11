@@ -206,7 +206,6 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
     const card = chat.slice(chat.indexOf("    } else if (p.tool === 'station.power' || p.tool === 'plugin.submit'"), chat.indexOf('    appendConsentDetails(r.body, p, \'plan\');'));
     A.ok(card.length > 0, 'the card branch is found');
     A.ok(/const command = isCommandAsk\(p\);/.test(card) && /if \(!command\) mk\('Always'/.test(card) && /labels\.session = '✓ approved for this session \(this exact command\)'/.test(card), 'the default card drops Always for a command and settles a session answer in its words');
-    A.eq(read('website/app/app/chat.js'), chat, 'the website embed carries the same card');
 
     // final review B7: the real card, rendered. A command offers "This session" (the station confirms it at the desk); a fresh
     // card, a card naming outside content, and a command too long to show whole in that confirmation (B8) never do

@@ -190,8 +190,5 @@ if (rule) {
   A.ok(/buildModelPicks\(list, tiers\);/.test(loadSrc), 'D: ...and redraws the chip row from that catalog');
   A.ok(/modelPicksFor\(pickedProvider, catalog, tiers\)\.forEach\(/.test(chipsSrc), 'D: the chip row reads the same rule');
   A.ok(!/roster|agent\.model|Harness\.setModel|localStorage/.test(ruleSrc), 'D: the rule reads no saved model and writes nothing');
-  const a = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'));
-  const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/app.js')); } catch (_) { return null; } })();
-  A.ok(!!b && a.equals(b), 'D: website/app/app/app.js is byte-identical to frontend/app/app.js');
   A.report('onboarding-openrouter-pick.test');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

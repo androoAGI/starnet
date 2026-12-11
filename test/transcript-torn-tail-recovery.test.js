@@ -24,7 +24,7 @@ const A = require('./_assert.js');
 const Rig = require('./helpers/seal-rig.js');
 const Store = require('../sidecar/transcriptstore.js'), History = require('../sidecar/transcript-history.js');
 
-const ROOTS = ['frontend/app', 'website/app/app'];
+const ROOTS = ['frontend/app'];
 const SEGMENT = 900;
 const TORN_RE = /^segment-(\d{6})\.jsonl\.torn-(\d+)-([0-9a-f]{12})$/;
 const temp = path.resolve(os.tmpdir()), base = fs.mkdtempSync(path.join(temp, 'torn-tail-recovery-'));

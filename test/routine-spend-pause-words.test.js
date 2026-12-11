@@ -24,7 +24,7 @@ const sliceListener = (src, head) => {
 };
 const SPEND = 'spend_history_unavailable';
 
-for (const tree of ['frontend/app', 'website/app/app']) {
+for (const tree of ['frontend/app']) {
   const t = tree + ': ';
   // ---- 1. the HUD toast ----
   {

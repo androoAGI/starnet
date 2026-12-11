@@ -27,8 +27,6 @@ const root = path.resolve(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const motion = read('frontend', 'css', 'motion.css');
 const ui = read('frontend', 'app', 'stationui.js');
-const motionMirror = read('website', 'app', 'css', 'motion.css');
-const uiMirror = read('website', 'app', 'app', 'stationui.js');
 
 // pull the #toast-stack rule body out of the sheet by exact selector
 function ruleFor(css, selector) {
@@ -84,12 +82,6 @@ A.ok(/function reseatToasts\(\)[^\n]*const st = document\.getElementById\('toast
   'reseatToasts() re-seats a card that is already on screen (and skips the layout read while the rack is empty: the next card seats at emit)');
 A.ok(/addEventListener\('resize'[\s\S]{0,900}reseatToasts\(\)/.test(ui),
   'the resize path calls it (a TEXT SIZE flip dispatches a synthetic resize, so that is covered too)');
-
-// ---- 4 · the downloadable website mirror carries the same seat ---------------------------
-const rackMirror = ruleFor(motionMirror, '#toast-stack');
-A.ok(rackMirror && /left:\s*var\(--toast-x/.test(rackMirror) && /bottom:\s*var\(--toast-b/.test(rackMirror),
-  'the website mirror carries the measured anchor too');
-A.ok(/function seatToastRack\(/.test(uiMirror), 'the website mirror carries the positioner too');
 
 // the 4-docks hint shows ONCE per page: a flicker effect toggles #screen-game's class every 7 s, and the class observer
 // re-showed it all session (live walkthrough 2026-10-13)

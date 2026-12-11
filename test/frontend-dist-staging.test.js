@@ -44,17 +44,17 @@ const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   A.ok(!missingCrate.enabled && missingCrate.status.failed.includes('calibration/crate'), 'regression probe catches the original installer-wide fallback');
 
   // ---- 1. the rule: everything ships except industrial subfolders the runtime never loads from ----
-  A.eq(KEEP_INDUSTRIAL.slice().sort(), ['approved-sheet', 'calibration', 'complete-sheet', 'projection-correction', 'remaster'], 'the kept industrial folders are exactly the runtime roots');
+  A.eq(KEEP_INDUSTRIAL.slice().sort(), ['calibration', 'complete-sheet', 'projection-correction', 'remaster'], 'the kept industrial folders are exactly the runtime roots');
   for (const p of ['index.html', 'app/chat.js', 'css/app.css', 'assets/sprites/manifest.json', 'assets/brand/starnet-logo.png', 'assets/fonts/vt323.woff2', 'assets/sfx/click.wav', 'prop-catalog-review.html']) {
     A.ok(shouldStage(p), 'ships verbatim: ' + p);
   }
   for (const p of ['assets/industrial/shell.png', 'assets/industrial/wall-acoustic.png', 'assets/industrial/floor-lunar.png', 'assets/industrial/SHELL-MATERIALS.md']) {
     A.ok(shouldStage(p), 'root-level industrial texture ships: ' + p);
   }
-  for (const p of ['assets/industrial/projection-correction/manifest.json', 'assets/industrial/projection-correction/runtime-geometry.json', 'assets/industrial/remaster/walls/viewport.png', 'assets/industrial/complete-sheet/sheet.png', 'assets/industrial/approved-sheet/manifest.json']) {
+  for (const p of ['assets/industrial/projection-correction/manifest.json', 'assets/industrial/projection-correction/runtime-geometry.json', 'assets/industrial/remaster/walls/viewport.png', 'assets/industrial/complete-sheet/sheet.png']) {
     A.ok(shouldStage(p), 'runtime industrial folder ships: ' + p);
   }
-  for (const p of ['assets/industrial/batch03/crew/sidetable.png', 'assets/industrial/props-v3/lowtable.png', 'assets/industrial/batch02/x.png', 'assets/industrial/props-v2/x.png', 'assets/industrial/camera-audit/x.png', 'assets/industrial/catalog-crew/x.png', 'assets/industrial/scale-calibration/x.png', 'assets/industrial/parallel-0914/x.png']) {
+  for (const p of ['assets/industrial/approved-sheet/manifest.json', 'assets/industrial/approved-sheet/desk.png', 'assets/industrial/batch03/crew/sidetable.png', 'assets/industrial/props-v3/lowtable.png', 'assets/industrial/batch02/x.png', 'assets/industrial/props-v2/x.png', 'assets/industrial/camera-audit/x.png', 'assets/industrial/catalog-crew/x.png', 'assets/industrial/scale-calibration/x.png', 'assets/industrial/parallel-0914/x.png']) {
     A.ok(!shouldStage(p), 'review/source art is dropped from the bundle: ' + p);
   }
   A.ok(shouldStage('assets\\industrial\\remaster\\floors\\hex.png'), 'Windows separators are normalized');
