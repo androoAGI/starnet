@@ -466,12 +466,34 @@ const iso = ms => new Date(ms).toISOString();
       A.eq([k.retryCount, k.occurrenceScope, k.retryAnchorAt, k.nextRunAt], [1, 'scope-lim-1', new Date(T0 + HOUR).toISOString(), new Date(T0 + 50 * MIN + 90000).toISOString()], 'and a routine between retries keeps its retry exactly as it was');
     }
 
+    // (k) OWED IS JUDGED AT THE PRESS: pressed five minutes before its time, the run ends a minute after it. The press was an extra
+    // run, so the one-shot is still owed its own fire, however the press ended. Judged at the end, a press that was stopped (STOP,
+    // the page closing, a quit) or failed across that instant finished the one-shot for good without its fire ever running.
+    {
+      for (const [how, state] of [['stopped', { reason: 'cancelled' }], ['failed', { reason: 'error', errMsg: 'bad request' }], ['done', { reason: 'done', buf: 'pressed early' }]]) {
+        const r = rig([once('span')]);
+        const dueAt = r.job('span').nextRunAt;
+        r.clock.advance(2 * HOUR - 5 * MIN);
+        r.driver.leases.set('span', { runId: 'press-k', startedAt: r.clock.now(), heartbeatAt: r.clock.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: false });
+        r.clock.advance(6 * MIN);                       // its time passes while the press runs
+        A.eq(r.driver.applyTick(r.clock.now()).fired, 0, 'the press\'s lease holds the scheduled fire back (' + how + ')');
+        r.driver.settleRun('span', 'press-k', state, null);
+        r.driver.leases.delete('span');
+        const j = r.job('span');
+        A.eq([j.enabled, j.nextRunAt, j.lastRunAt], [true, dueAt, null], 'a press made before its time that ends after it (' + how + ') leaves the one-shot owed its own fire');
+        r.driver.applyTick(r.clock.now());
+        A.eq(r.fired.filter(id => id === 'span').length, 1, 'which then runs on the next tick');
+      }
+    }
+
     // (g) both RUN NOW leases say the fire was pressed by hand, and the settlement hands that on
     {
       const { readSidecarSource } = require('./helpers/source');
       const block = (() => { const s = readSidecarSource(); const a = s.search(/async function handleCronRun\(/); return s.slice(a, a + s.slice(a).search(/\/\* POST \/api\/checkpoint\/restore/)); })();
       A.eq((block.match(/cronDriver\.leases\.set\(job\.id, \{[^\n]*manual: true/g) || []).length, 2, 'both RUN NOW leases (the command routine and the model run) carry manual: true');
       A.ok(/manual: lease\.manual === true/.test(realFs.readFileSync(path.resolve(__dirname, '..', 'sidecar', 'cron-driver.js'), 'utf8')), 'the driver hands the lease\'s manual mark to markRun');
+      A.ok(/manualAt: lease\.manual === true \? lease\.startedAt : undefined/.test(realFs.readFileSync(path.resolve(__dirname, '..', 'sidecar', 'cron-driver.js'), 'utf8')), 'with the instant of the press');
+      A.eq((block.match(/cronDriver\.leases\.set\(job\.id, \{[^\n]*startedAt:[^\n]*manual: true|cronDriver\.leases\.set\(job\.id, \{[^\n]*manual: true[^\n]*startedAt:/g) || []).length, 2, 'and both press leases carry startedAt');
     }
   }
 

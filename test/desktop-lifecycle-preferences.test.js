@@ -81,7 +81,14 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     A.ok(/for \(const c of Array\.from\(stationOneShots\)\) c\.abort\(\)/.test(body), 'a station one-shot call in flight is aborted');
     A.ok(/if \(overseerTimer\) clearInterval\(overseerTimer\)/.test(body), 'the overseer timer comes down');
     A.ok(!/saveCronHalted\(true\)|saveLoopsHalted\(true\)|engageHalt\(/.test(body), 'and no lasting halt is written by a shutdown');
-    A.ok(/overseer\.paused\(\) \|\| _shuttingDown\) return;/.test(src), 'a review tick already due starts nothing while the station closes');
+    A.ok(/overseer\.paused\(\) \|\| \(typeof _shuttingDown !== 'undefined' && _shuttingDown\)\) return;/.test(src), 'a review tick already due starts nothing while the station closes (typeof-guarded: tests lift tickOverseer into a sandbox)');
+    // each statement stands in front of any comment on its own line, whatever the comment's shape (the stripping above knows only two)
+    const whole = src.slice(a, src.indexOf("runTable.stopAll('shutdown')", a));
+    for (const stmt of ["loopDriver.abortAllLeases('StarNet closed while this pass ran')", 'groupSessions.close()', 'for (const c of Array.from(stationOneShots)) c.abort()', 'if (overseerTimer) clearInterval(overseerTimer)']) {
+      const line = whole.split('\n').find(l => l.indexOf(stmt) >= 0) || '';
+      const before = line.slice(0, line.indexOf(stmt)).replace(/'[^']*'/g, "''");
+      A.ok(line && before.indexOf('//') < 0 && before.indexOf('/*') < 0, 'no comment opens before `' + stmt.slice(0, 40) + '` on its line');
+    }
     A.ok(/const triggerRunner = makeTriggerRunner\(\{[\s\S]{0,2500}?closing: \(\) => _shuttingDown === true,/.test(src), 'line triggers are told the station is closing');
   }
 

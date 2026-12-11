@@ -7627,7 +7627,7 @@ function delegatedReportPrompt(live, waiting, followUp) {
       stillWorking: waiting.map(w => ({ name: nameOf(w.agentId), agentId: w.agentId, objective: w.prompt, status: w.status })) });
 }
 async function tickOverseer() {
-  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused() || _shuttingDown) return;
+  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused() || (typeof _shuttingDown !== 'undefined' && _shuttingDown)) return;
   overseerTickRunning = true;
   try {
     overseer.collect(subagents.list());

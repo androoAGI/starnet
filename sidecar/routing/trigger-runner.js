@@ -122,6 +122,9 @@ function makeTriggerRunner(deps) {
   }
   /* an honest, de-duplicated failure note on the trigger (the UI shows lastError). Same message twice = one write. */
   function recordError(id, msg) {
+    // while the station closes nothing is saved as the trigger's standing error: the note would outlive the quit and read, at the
+    // next start, as a problem the trigger has (the caller still gets the words, and a dropped job is settled with them)
+    if (closing()) return;
     const t = get(id); if (!t) return;
     const m = String(msg || 'failed').slice(0, 400);
     if (t.lastError === m) return;

@@ -544,6 +544,7 @@
             refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
             manual: lease.manual === true,   // a RUN NOW press (handleCronRun's lease), never the scheduled fire: it uses up no one-shot and no repeat count (markRun)
+            manualAt: lease.manual === true ? lease.startedAt : undefined,   // …and WHEN it was pressed: whether a one-shot's time had come is judged at the press, not when the press's run ended
             monitorHash: ok ? state.monitorHash : undefined,
             idempotencyScope: lease.scope || undefined   // kept on the record while this occurrence still has retries (GHSA-2hpj #9)
           }, { now: at, defaultTz: defaultTz, maxConsecutiveFailures: maxConsecutiveFailures });

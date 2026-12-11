@@ -868,7 +868,11 @@
          THE ONE PRESS THAT IS THE ROUTINE'S OWN RUN (review round 1): a one-shot whose time has already come (it fell due while
          scheduling was stopped or held, or it is waiting between retries) and has not run yet. Pressing RUN NOW on that is how a
          person gets it done, so the press settles as its fire; leaving it armed ran its work a second time on resume. */
-      const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > now));
+      // Judged at the PRESS (result.manualAt, the press lease's start), never at this settlement: a press made five minutes before the
+      // one-shot's time whose run ends a minute after it is still an extra run. Judged at the end, a press that was stopped or
+      // failed across that instant finished the one-shot for good, unrun (review of the round 1 fix).
+      const pressedAt = Number.isFinite(result.manualAt) ? Number(result.manualAt) : now;
+      const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > pressedAt));
       const manual = result.manual === true && !onceOwed;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       const next = Object.assign({}, job);
