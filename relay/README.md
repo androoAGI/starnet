@@ -254,8 +254,7 @@ to `status`, set `--ph` from it, and keep the hard-coded green and red for Once 
     `no-smooth-infinite-animation` (these four read `app.js` and `app.css`)
   - in `test/http.list`: `remote.relay.e2e`, `remote.e2e`, `remote-desk-live.e2e`, `turn-window.phone.http`,
     `forget.phone.http`
-- **Motion bench** (how smoothly the crew are drawn), kept in `Desktop\gen\.scratch
-emote-smooth-1209ench\`:
+- **Motion bench** (how smoothly the crew are drawn), kept in `Desktop\gen\.scratch\remote-smooth-1209\bench\`:
   `node bench.mjs <path to relay/app> <label>` feeds the app a scripted crew stream with the live relay's timing and
   records every paint (slides, missing frames, stalls, walk-start speed, full-screen pan fps). `livecheck.mjs <old app>
   <new app>` does the same against a real seeded station through a local relay (the desk page drawing in headless
@@ -282,8 +281,7 @@ emote-smooth-1209ench\`:
 
 ## 12. Where it stands (2026-12-09)
 
-- **Live relay:** Fly v17, built from `7b9761661` on lane `agent/remote-reskin-1209` (tree `gen-trees
-emote-reskin-1209`):
+- **Live relay:** Fly v17, built from `7b9761661` on lane `agent/remote-reskin-1209` (tree `gen-trees\remote-reskin-1209`):
   the self-update fix (merged in from `agent/phone-self-update-1208`) and the 0.16 reskin. App version
   `ud6iH-TR5Zfi`. The previous release, v16, was built from `5fa5f0fd9`, which is the rollback.
 - Proven: 11 Remote app tests pass; the live relay serves the exact `app.css` of the lane; the stations reconnected

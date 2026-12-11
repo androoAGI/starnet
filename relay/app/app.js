@@ -301,7 +301,7 @@
     c.onEvent(onEvent);
     c.onStatus((s, detail) => {
       if (c !== S.client) return;
-      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; }
+      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; resetClock(); }
       else if (s === 'closed') {
         const code = detail && detail.code;
         S.linkState = code === 4401 ? 'removed' : (code === 4404 ? 'offline' : (S.lastOkAt ? 'offline' : 'connecting'));
@@ -436,15 +436,27 @@
      follows how late points actually run (95th percentile + a margin): about 0.2 s on a clean link, up to 0.8 s on a
      choppy one. Replayed on recorded live-relay points: lurches while walking fell from 14-19 per walk to 1.
      The delay moves GRADUALLY (easePlayout): it used to rise in one step, which threw the picture back in time, so after
-     a burst a walker jumped backwards and walked the same stretch again. Now a rise plays the crew at half speed until
-     the delay is reached, and a fall at 1.1x: always forwards, never a jump. */
+     a burst a walker jumped backwards and walked the same stretch again. Now a rise plays the crew at 0.8x until the delay is
+     reached (half speed showed as slow motion; 12-10 bench: half-speed frames 124 -> 70), and a fall at 1.1x (1.25x when far
+     behind): always forwards, never a jump. */
   const clockMap = { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity };
+  /* HOW FAR BEHIND AT MOST. Waiting for a walker's next point (below) holds the drawn moment, so a link that went quiet
+     mid-walk (a stall, a hidden desk, the phone locked) would hold it forever and every agent would freeze, then crawl back
+     at 1.1x for as long as the stall lasted (review 12-10). The drawn moment is never more than PLAYOUT_MAX behind: past
+     that the walker simply stands where it was last seen until news comes. */
+  const PLAYOUT_MAX = 1200;
+  /* A fresh start for the clock: the phone coming back to the front (an iPhone's clock stops while it is locked, the
+     station's does not) or a new link. Each agent keeps only where it was last seen, so nothing waits on old points. */
+  function resetClock() {
+    Object.assign(clockMap, { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity });
+    for (const c of scene.crew.values()) if (c.samples.length > 1) c.samples = [c.samples[c.samples.length - 1]];
+  }
   function easePlayout(now) {
     const m = clockMap, dt = now - m.at;
     m.at = now;
     if (!(dt > 0)) return;
     if (dt > 250) m.playout = m.want;   // nothing was being drawn: no motion to keep smooth
-    else { const d = m.want - m.playout; m.playout += d > 0 ? Math.min(d, dt * 0.5) : Math.max(d, -dt * 0.1); }
+    else { const d = m.want - m.playout; m.playout += d > 0 ? Math.min(d, dt * 0.2) : Math.max(d, -dt * (d < -300 ? 0.25 : 0.1)); }
     // a walker whose newest point is mid-walk: wait there for the rest instead of running past it (the late points
     // would otherwise land behind the moment being drawn, and the walker would skip ahead); the delay then eases back
     let wait = Infinity;
@@ -452,7 +464,7 @@
       const s = c.samples, n = s.length;
       if (n > 1 && isWalk(s[n - 1].key) && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y)) wait = Math.min(wait, s[n - 1].t);
     }
-    const rt = Math.max(m.rt, Math.min(now - m.playout, wait));   // and the moment being drawn never goes back in time
+    const rt = Math.max(m.rt, now - PLAYOUT_MAX, Math.min(now - m.playout, wait));   // and the moment being drawn never goes back in time
     m.playout = now - rt; m.rt = rt;
   }
   function phoneTimeOf(at) {
@@ -910,7 +922,10 @@
     $('compose-attach').disabled = S.linkState !== 'open' || !target;
     v.dataset.key = key;
     if (picSeen) picSeen.disconnect();   // the old nodes go; the new view's pictures observe themselves again
-    v.replaceChildren();
+    /* The station picture stays in place while the station screen redraws (every 10 s and on most news): taking its canvas
+       out and putting it back makes a phone rebuild the canvas's layer each time. */
+    if (key === 'station' && prevKey === 'station' && S.linkState !== 'removed' && hero.root.parentNode === v) { for (const n of [...v.childNodes]) if (n !== hero.root) n.remove(); }
+    else v.replaceChildren();
     if (S.linkState === 'removed') v.appendChild(removedCard());
     else if (S.file) renderFile(v);
     else if (S.thread) renderThread(v);
@@ -1090,9 +1105,11 @@
   }
 
   function renderStation(v) {
-    staleNote(v);
+    const kept = hero.root.parentNode === v, pre = document.createDocumentFragment();
+    staleNote(pre);
+    v.insertBefore(pre, kept ? hero.root : null);
     paintHero();
-    v.appendChild(hero.root);
+    if (!kept) v.appendChild(hero.root);
     if (S.approvals.length) {
       const s = section('Needs you · ' + S.approvals.length, true);
       for (const a of S.approvals) s.appendChild(askCard(a));
@@ -1733,6 +1750,7 @@
      fresh one at once (no back-off: the person is looking right now). Same when the phone gets signal back. */
   async function resume() {
     if (!S.rec || document.visibilityState !== 'visible') return;
+    resetClock();
     if (S.linkState !== 'open') { if (S.linkState !== 'removed') connect(); return; }
     const c = S.client;
     try { await c.call('ping', {}, 2500); if (c === S.client) { S.lastOkAt = Date.now(); refreshAll(); } }
