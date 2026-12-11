@@ -192,10 +192,8 @@
 /* Full-screen blend-mode scanline drift + flicker are the costliest paints on a phone GPU: hold them still. */
 @media (max-width:760px), (hover:none){ .home .crt-scan, .home .crt-flicker{ animation:none; } }
 @media (max-width:760px){
-  /* styles.css turns the scrolled topbar transparent on phones, so content scrolled under the
-     sticky bar read through it. Keep it solid, and tuck the nav row while scrolling down. */
-  .home .topbar.scrolled{ background:rgba(10,8,6,.95); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); box-shadow:0 1px 0 var(--line), 0 10px 30px rgba(0,0,0,.45); }
-  .home .topbar .topnav{ max-height:44px; overflow:hidden; transition:max-height .25s ease, opacity .2s ease, margin .25s ease; }
+  /* the nav row tucks away while scrolling down (the bar itself is the chrome bar in styles.css) */
+  .home .topbar .topnav{ max-height:44px; overflow-x:auto; overflow-y:hidden; transition:max-height .25s ease, opacity .2s ease, margin .25s ease; }
   .home .topbar.tuck .topnav{ max-height:0; opacity:0; margin-top:-14px; pointer-events:none; }
 }
 @media (max-width:620px){
@@ -294,22 +292,285 @@
   .home .truths p, .home .mf-proofs li, .home .faq details p, .home .trace-head p{ font-size:18px; }
 }
 
-/* ---------- shorter page (2026-10-19): one-line manifesto, comparison, models line ---------- */
+/* ---------- shorter page (2026-10-19): one-line manifesto, models line ---------- */
 .home .manifesto-short{ padding:clamp(70px,11vh,120px) clamp(20px,5vw,56px) clamp(10px,3vh,30px); }
 .home .manifesto-short .mf-line{ font-size:clamp(36px,5.4vw,76px); }
-.cmp-wrap{ max-width:1060px; margin:0 auto; }
-.cmp{ width:100%; border-collapse:collapse; border:1px solid var(--line); background:rgba(8,6,4,.7); box-shadow:0 30px 90px rgba(0,0,0,.45); }
-.cmp th, .cmp td{ padding:13px 18px; border-bottom:1px solid var(--line); text-align:center; font:400 19px 'VT323',monospace; letter-spacing:1px; color:rgba(236,224,207,.7); }
-.cmp thead th{ font-size:17px; letter-spacing:2.5px; color:var(--amber-d); background:#0c0a07; }
-.cmp tbody th{ text-align:left; color:#e2d9c9; letter-spacing:.5px; }
-.cmp .cmp-us{ color:#ffe2b0; background:rgba(255,157,47,.07); text-shadow:0 0 10px rgba(255,157,47,.45); }
-.cmp thead .cmp-us{ color:var(--amber); }
-.cmp td:not(.cmp-us){ color:rgba(236,224,207,.55); }
-.cmp .cmp-edge th{ color:var(--amber-b); }
-.cmp tr:last-child th, .cmp tr:last-child td{ border-bottom:0; }
-.cmp-note{ margin:12px 2px 0; font:400 15px/1.4 'VT323',monospace; letter-spacing:.6px; color:rgba(236,224,207,.42); }
 .home .dl-models{ margin:-6px 0 22px; font:400 18px/1.4 'VT323',monospace; letter-spacing:.5px; color:rgba(236,224,207,.6); }
+
+/* ---------- phone fit (2026-12-06) ----------
+   On a phone the hero hugs its copy instead of filling the screen, so the station (the thing that makes
+   StarNet different) starts right after it; tabs become numbers (the panel title names the chapter);
+   the install command fits 375px without clipping. */
 @media (max-width:620px){
-  .cmp th, .cmp td{ padding:10px 8px; font-size:16px; letter-spacing:.3px; }
-  .cmp thead th{ font-size:13px; letter-spacing:1px; }
+  .home .hero{ min-height:0; padding-top:30px; padding-bottom:112px; }
+  .home .hero .grid-floor{ height:92px; }
+  .home .horizon{ bottom:92px; }
+  .home .hero-scroll{ display:none; }
+  .home .tagline, .home .subline{ text-wrap:balance; }
+  .home .hero-eyebrow{ margin-bottom:16px; }
+  .home .subline{ font-size:18px; line-height:1.35; margin-bottom:22px; }
+  .home .hero .cta-row .btn{ padding:10px 18px; }
+  .home #station{ padding-top:56px; }
+
+  .source-run{ padding:14px; }
+  .source-run code{ white-space:pre-wrap; overflow-wrap:anywhere; font-size:17px; }
+  .home .footer{ padding-bottom:84px; }
+}
+.dl-phone{ display:none; }
+@media (hover:none) and (pointer:coarse), (max-width:620px){
+  .home .dl-phone{ display:block; margin:0 0 22px; padding:14px 16px; border:1px solid var(--amber-d); background:rgba(255,157,47,.06);
+    font:400 19px/1.4 'VT323',monospace; letter-spacing:.4px; color:#e2d9c9; }
+  .dl-phone strong{ font-weight:400; color:var(--amber-b); letter-spacing:1.5px; }
+}
+
+/* ---------- the station window (2026-12-06) ----------
+   One matte glass window instead of four layers of chrome: a slim status bar, the real-renderer clip,
+   a side panel whose log sits in an inset well, and the chapters as a progress stepper along the bottom.
+   The replay disclaimer is one line under the window. Markup: index.html #station; script: station-demo.js. */
+.home .crew-monitor{
+  position:relative; max-width:1180px; border-radius:16px; overflow:hidden;
+  border:1px solid rgba(255,186,110,.2);
+  background:linear-gradient(180deg, rgba(30,23,16,.78), rgba(12,10,8,.86));
+  -webkit-backdrop-filter:blur(16px) saturate(1.15); backdrop-filter:blur(16px) saturate(1.15);
+  box-shadow:inset 0 1px 0 rgba(255,226,176,.07), 0 0 0 1px rgba(0,0,0,.5),
+    0 50px 120px -30px rgba(255,120,20,.34), 0 70px 160px rgba(0,0,0,.72) !important;
+}
+.home .crew-monitor::after{ content:''; position:absolute; left:8%; right:8%; top:0; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, rgba(255,196,120,.55), transparent); }
+.cm-bar{ display:flex; align-items:center; gap:10px; height:46px; padding:0 20px; border-bottom:1px solid rgba(255,186,110,.12);
+  font:400 16px 'VT323',monospace; letter-spacing:3px; color:#ffc46b; background:rgba(0,0,0,.18); }
+.cm-dot{ width:8px; height:8px; border-radius:50%; background:#ff5a3c; box-shadow:0 0 0 3px rgba(255,90,60,.16), 0 0 10px #ff5a3c; animation:sc-twinkle 1.6s ease-in-out infinite; }
+.cm-sep{ color:rgba(255,196,107,.3); }
+.cm-bar-r{ margin-left:auto; color:rgba(236,224,207,.38); letter-spacing:2px; }
+
+.home .crew-monitor .demo-body{ grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr); background:none; }
+.home .crew-monitor .stage-clip{ border-right:1px solid rgba(255,186,110,.12); background-color:#050403; }
+.home .crew-monitor .stage-clip video{ filter:brightness(1.12) contrast(1.06) saturate(1.08); }
+.home .crew-monitor .stage-clip::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:2;
+  box-shadow:inset 0 0 60px rgba(0,0,0,.55); }
+
+.home .crew-monitor .trace{ padding:28px 26px 22px; background:linear-gradient(180deg, rgba(255,157,47,.04), transparent 40%); }
+.home .crew-monitor .trace::after{ display:none; }
+.home .crew-monitor .trace-head{ padding-bottom:0; border-bottom:0; }
+.trace-kick{ display:block; margin-bottom:10px; font:400 15px 'VT323',monospace; letter-spacing:3px; color:rgba(255,157,47,.62); }
+.home .crew-monitor .trace-head h3{ margin:0 0 12px; font-size:38px; line-height:1; letter-spacing:2.5px; color:#ffe2b0;
+  text-shadow:0 0 18px rgba(255,157,47,.55), 0 0 2px rgba(255,243,220,.6); }
+.home .crew-monitor .trace-head p{ font-size:20px; line-height:1.38; color:#d8cfbf; }
+.trace-well{ position:relative; display:flex; flex-direction:column; flex:1 1 0; min-height:210px; margin-top:20px; padding:10px 14px 12px;
+  border:1px solid rgba(255,186,110,.12); border-radius:10px; background:rgba(0,0,0,.42);
+  box-shadow:inset 0 2px 14px rgba(0,0,0,.5); }
+.trace-well-h{ font:400 13px 'VT323',monospace; letter-spacing:3px; color:rgba(236,224,207,.3); padding-bottom:6px; border-bottom:1px solid rgba(255,186,110,.08); }
+.home .crew-monitor .trace-log{ flex:1 1 0; min-height:0; margin:6px 0 0; font-size:18px; }
+.home .crew-monitor .trace-link{ margin-top:18px; font-size:21px; }
+
+/* chapters: a progress stepper along the bottom of the window */
+.home .crew-monitor .demo-tabs{ display:grid; grid-template-columns:repeat(5,1fr); overflow:visible; border-bottom:0;
+  border-top:1px solid rgba(255,186,110,.12); background:rgba(0,0,0,.22); }
+.home .crew-monitor .ctab{ flex-direction:column; align-items:flex-start; gap:4px; padding:18px 20px 16px; border:0; border-left:1px solid rgba(255,186,110,.08);
+  background:none; font-size:19px; letter-spacing:1.5px; color:rgba(236,224,207,.45); white-space:normal; transition:color .2s, background .2s; }
+.home .crew-monitor .ctab:first-child{ border-left:0; }
+.home .crew-monitor .ctab:hover{ color:#ffc46b; background:rgba(255,157,47,.04); }
+.home .crew-monitor .ctab[aria-selected="true"]{ color:#ffe2b0; background:linear-gradient(180deg, rgba(255,157,47,.1), transparent 80%); border-bottom:0; }
+.home .crew-monitor .ct-n{ font-size:15px; letter-spacing:2.5px; color:rgba(255,157,47,.4); }
+.home .crew-monitor .ctab[aria-selected="true"] .ct-n{ color:var(--amber); }
+.home .crew-monitor .ct-bar{ left:0; right:0; top:-1px; bottom:auto; height:2px; opacity:1; background:transparent; }
+.home .crew-monitor .ctab[aria-selected="true"] .ct-bar{ background:rgba(255,157,47,.14); }
+.home .crew-monitor .ct-bar::after{ box-shadow:0 0 12px var(--amber), 0 0 2px #ffe2b0; }
+
+.cm-caption{ max-width:1180px; margin:18px auto 0; text-align:center; font:400 16px/1.4 'VT323',monospace; letter-spacing:1px; color:rgba(236,224,207,.4); }
+
+@media (max-width:1000px){
+  .home .crew-monitor .demo-body{ grid-template-columns:1fr; }
+  .home .crew-monitor .stage-clip{ border-right:0; border-bottom:1px solid rgba(255,186,110,.12); }
+  .trace-well{ flex:none; height:200px; min-height:0; }
+  .home .crew-monitor .ctab{ padding:14px 14px 12px; font-size:17px; }
+}
+@media (max-width:620px){
+  .home .crew-monitor{ border-radius:12px; }
+  .cm-bar{ height:40px; padding:0 14px; font-size:14px; letter-spacing:2px; }
+  .cm-bar-r{ display:none; }
+  .home .crew-monitor .trace{ padding:20px 16px 16px; }
+  .home .crew-monitor .trace-head h3{ font-size:30px; }
+  .home .crew-monitor .trace-head p{ font-size:18px; }
+  .trace-well{ height:180px; padding:8px 10px 10px; }
+  .home .crew-monitor .trace-log{ font-size:16px; }
+  .home .crew-monitor .ctab{ align-items:center; padding:13px 0 12px; }
+  .home .crew-monitor .ct-n{ font-size:19px; letter-spacing:1px; }
+  .home .crew-monitor .ct-t{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .cm-caption{ font-size:15px; padding:0 6px; }
+}
+.home .crew-monitor .trace-log{ -webkit-mask-image:linear-gradient(to bottom, transparent, #000 16%); mask-image:linear-gradient(to bottom, transparent, #000 16%); }
+.home .crew-monitor .ct-t{ letter-spacing:1px; white-space:nowrap; }
+@media (max-width:1240px){ .home .crew-monitor .ct-t{ white-space:normal; } }
+@media (max-width:760px){ .home .topbar.tuck .topnav{ padding-top:0; padding-bottom:0; margin-top:-8px; } }
+
+/* ============ dashboard look (2026-12-10): OPEN DECK ============
+   The homepage wears the station dashboard hardware Andrew approved on the account portal the same day, in the
+   "open deck" arrangement he picked for the front page: no chassis and nothing boxed. The page is the dark station
+   edge to edge; the hardware is only the things you touch or watch: the floating chrome bar, the keys, the chrome
+   title tabs, the wells and cards, and ONE metal-rimmed screen (the station window). No bottom bar (his call 12-10).
+   The material tokens and the top bar live in styles.css ("dashboard hardware"), shared with the docs.
+   This block only restyles. Markup, scripts and words are unchanged, and everything above still supplies the
+   layout and the motion. */
+.home{
+  /* the names the rules above were written against, pointed at the dashboard palette */
+  --amber:var(--ph); --amber-b:var(--ph-b); --amber-d:var(--ph-d); --ink:var(--text); --ink-d:var(--copy-2);
+  --line:rgba(var(--ph-rgb),.32); --panel:rgba(var(--ph-rgb),.07); --bg:#070605;
+}
+body.home{ color:var(--text); text-shadow:var(--soft);
+  background:radial-gradient(70% 560px at 50% 0,rgba(var(--ph-rgb),.07),rgba(0,0,0,0) 70%) no-repeat, linear-gradient(#0b0a08,#060504 900px); background-color:#060504; }
+.home .crt-scan, .home .crt-vignette, .home .crt-flicker, .home .tick, .home .scroll-prog{ display:none; }
+
+/* ---- the chrome bar floats as a full capsule a little off the top edge (styles.css hangs it on the other pages) ---- */
+.home .topbar, .home .topbar.scrolled{ top:8px; margin:8px 14px 0; border:1px solid #000; border-radius:32px; }
+@media (max-width:760px){ .home .topbar, .home .topbar.scrolled{ top:6px; margin:6px 6px 0; border-radius:22px; } }
+
+/* ---- nothing is boxed: the hero and the sections sit on the dark ground ---- */
+.home .hero{ min-height:calc(100vh - 82px); min-height:calc(100svh - 82px); }
+.home .section, .home .manifesto{ max-width:1240px; }
+.home .section, .home .section + .section, .home #station{ padding:clamp(56px,9vh,100px) clamp(18px,3vw,32px) 0; }
+.home .manifesto-short{ padding:clamp(84px,14vh,150px) clamp(18px,3vw,32px) clamp(10px,3vh,30px); }
+
+/* ---- the hero ---- */
+.home .hero-eyebrow{ gap:9px; padding:4px 14px 4px 11px; border:0; border-radius:8px; -webkit-backdrop-filter:none; backdrop-filter:none;
+  font-size:15px; letter-spacing:2.5px; color:var(--ph-b); background:var(--well); box-shadow:var(--well-sh); }
+.home .pip{ width:10px; height:10px; border-radius:50%; background:var(--lamp); box-shadow:var(--lamp-sh); animation:none; }
+.home .tagline{ color:var(--title); text-shadow:var(--lit); }
+.home .subline{ color:var(--text); }
+.home .hero-meta{ color:var(--copy-2); }
+.home .hero-scroll{ color:var(--ph-d); text-shadow:none; }
+
+/* ---- keys: the amber one is the one to press ---- */
+.home .btn{ display:inline-flex; align-items:center; justify-content:center; min-height:50px; padding:10px 28px; border:0; border-radius:9px; overflow:visible;
+  font-size:22px; letter-spacing:1.5px; text-transform:uppercase; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.home .btn::before{ display:none; }
+.home .btn:hover{ color:#fff; background:var(--dark-key); box-shadow:var(--dark-key-sh); filter:brightness(1.16); }
+.home .btn-primary, .home .btn-primary:hover{ color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.home .btn-primary:hover{ filter:brightness(1.08); }
+.home .btn-hot{ animation:none; }
+.home .btn-small{ min-height:34px; padding:5px 14px; border-radius:8px; font-size:17px; }
+.home .to-top{ border:0; border-radius:8px; padding:7px 12px; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.home .to-top:hover{ color:#fff; filter:brightness(1.16); }
+
+/* ---- a section's head: the chrome title tab with its amber lamp, then a lit hairline running out to the note ---- */
+.home .section-head{ align-items:center; flex-wrap:nowrap; gap:10px 16px; border-bottom:0; padding-bottom:0; margin-bottom:26px; }
+.home .section-no{ display:none; }
+.home .section-head::after, .home .section-head.in::after{ display:block; position:static; order:2; flex:1 1 30px; width:auto; height:1px;
+  background:linear-gradient(90deg,rgba(var(--ph-rgb),.6),rgba(var(--ph-rgb),.1)); box-shadow:none; transition:none; }
+.home .section-head h2{ position:relative; display:flex; align-items:center; min-height:38px; padding:4px 22px 4px 38px; border-radius:19px 8px 8px 19px;
+  font-size:24px; line-height:1.1; letter-spacing:3px; color:#061008; text-shadow:0 1px 0 rgba(255,255,255,.55); background:var(--cap); box-shadow:var(--cap-sh); }
+.home .section-head h2::before{ content:''; position:absolute; left:13px; top:50%; width:14px; height:14px; margin-top:-7px; border-radius:50%;
+  background:var(--lamp); box-shadow:var(--lamp-sh); }
+.home [data-scramble] .scr-dim{ color:rgba(6,16,8,.45); }
+.home .section-tag{ order:3; margin-left:0; white-space:nowrap; color:var(--ph-d); }
+
+/* ---- 01 the station window: the one screen on the page, set in the metal rim; its chapters a row of keys ---- */
+.home .monitor-stage{ perspective:none; }
+.home .monitor{ transform:none; will-change:auto; }
+.home .crew-monitor{ max-width:none; border:6px solid transparent; border-radius:16px; -webkit-backdrop-filter:none; backdrop-filter:none;
+  background:linear-gradient(#0d0b08,#060504) padding-box, var(--rim) border-box;
+  box-shadow:var(--screen-sh), 0 40px 90px -30px rgba(var(--ph-rgb),.28) !important; }
+.home .crew-monitor::after{ display:none; }
+.home .cm-bar{ color:var(--ph-b); border-bottom-color:rgba(var(--ph-rgb),.22); background:linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,0)); }
+.home .cm-sep{ color:var(--ph-d); }
+.home .cm-bar-r{ color:var(--copy-2); }
+.home .crew-monitor .stage-clip{ border-color:rgba(var(--ph-rgb),.22); }
+.home .crew-monitor .trace{ background:none; }
+.home .trace-kick{ color:var(--ph-d); }
+.home .crew-monitor .trace-head h3{ color:var(--title); text-shadow:var(--lit); }
+.home .crew-monitor .trace-head p{ color:var(--text); }
+.home .trace-well{ border:0; background:var(--well); box-shadow:var(--well-sh); }
+.home .trace-well-h{ font-size:14px; color:var(--ph-d); border-bottom-color:rgba(var(--ph-rgb),.18); }
+.home .crew-monitor .trace-link{ display:inline-flex; align-items:center; min-height:36px; margin-top:16px; padding:4px 16px; border:0; border-radius:8px;
+  font-size:18px; letter-spacing:1.5px; text-transform:uppercase; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.home .crew-monitor .trace-link:hover{ letter-spacing:1.5px; color:#fff; filter:brightness(1.16); }
+.home .crew-monitor .demo-tabs{ gap:2px; margin:12px; padding:4px; border:0; border-radius:15px; background:var(--track); box-shadow:var(--track-sh); }
+.home .crew-monitor .ctab{ flex-direction:row; align-items:center; gap:10px; min-height:44px; padding:6px 16px; border:0; border-radius:4px;
+  font-size:18px; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.home .crew-monitor .ctab:first-child{ border-radius:11px 4px 4px 11px; }
+.home .crew-monitor .ctab:last-child{ border-radius:4px 11px 11px 4px; }
+.home .crew-monitor .ctab:hover{ color:#fff; background:var(--dark-key); filter:brightness(1.16); }
+.home .crew-monitor .ctab[aria-selected="true"]{ color:var(--on-ph); text-shadow:none; filter:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.home .crew-monitor .ct-n{ color:var(--ph-d); }
+.home .crew-monitor .ctab[aria-selected="true"] .ct-n{ color:rgba(2,6,4,.62); }
+.home .crew-monitor .ct-bar{ left:12px; right:12px; top:auto; bottom:4px; height:3px; border-radius:2px; background:transparent; }
+.home .crew-monitor .ctab[aria-selected="true"] .ct-bar{ background:rgba(2,6,4,.2); }
+.home .crew-monitor .ct-bar::after{ border-radius:2px; background:#1a0f04; box-shadow:none; }
+.home .cm-caption{ max-width:none; color:var(--copy-2); }
+.home .truths{ max-width:none; gap:14px; margin-top:22px; }
+.home .truths li{ padding:16px 18px 15px; border-radius:10px; background:var(--card); box-shadow:var(--card-sh); }
+.home .truths li::before, .home .truths li::after{ display:none; }
+.home .t-k{ color:var(--hi); text-shadow:var(--lit); }
+.home .truths p{ color:var(--text); }
+
+/* ---- the manifesto line: one big readout on the dark ---- */
+.home .mf-kicker{ color:var(--ph-d); }
+.home .mf-line .w{ color:rgba(var(--ph-rgb),.16); }
+.home .mf-line .w.lit{ color:var(--ph-b); text-shadow:var(--lit); }
+.home .mf-line .w.hot{ color:var(--title); text-shadow:0 0 14px rgba(var(--ph-rgb),.6); }
+
+/* ---- 02 download ---- */
+.home .boot-steps{ gap:10px; margin-bottom:22px; }
+.home .boot-steps li, .home .boot-steps li + li{ border:0; border-radius:10px; padding:12px 16px; color:var(--hi); background:var(--well); box-shadow:var(--well-sh); }
+.home .boot-steps li + li::before{ display:none; }
+.home .boot-steps li span{ border-radius:8px; color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.home .dl-sub, .home .dl-models{ max-width:900px; font-size:19px; line-height:1.4; color:var(--text); }
+.home .dl-sub{ margin-bottom:8px; }
+.home .dl-models{ margin:0 0 22px; color:var(--copy-2); }
+.home .dl-note, .home .source-run-note, .home .dl-honesty, .home .dl-which, .home .source-run-head{ color:var(--copy-2); }
+/* when this computer's installer is known, it is the one amber key; the others step back to dark keys */
+.home .dl-grid:has(.detected, .check-chip) .dl-card:not(.detected):not(.check-chip) .dl-btn{ color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.home .dl-grid:has(.detected, .check-chip) .dl-card:not(.detected):not(.check-chip) .dl-btn:hover{ color:#fff; filter:brightness(1.16); }
+.home .dl-grid{ gap:14px; }
+.home .dl-card, .home .dl-card.detected, .home .dl-card.check-chip{ position:relative; border:0; border-radius:10px; padding:20px 20px 18px; animation:none;
+  background:var(--card); box-shadow:var(--card-sh); }
+.home .dl-card:hover{ transform:none; box-shadow:var(--card-sh); }
+.home .dl-card.detected, .home .dl-card.check-chip, .home .dl-card.detected:hover, .home .dl-card.check-chip:hover{ box-shadow:var(--card-on-sh); }
+.home .dl-card.detected::after{ display:none; }
+.home .dl-card.detected::before, .home .dl-card.check-chip::before{ top:-12px; right:14px; padding:2px 11px; border-radius:7px; font-size:14px; letter-spacing:1.6px;
+  color:var(--ph-b); background:var(--well); box-shadow:var(--well-sh); }
+.home .dl-card.detected::before{ content:'DETECTED'; }
+.home .dl-card.check-chip::before{ content:'MAC: CHECK CHIP'; }
+.home .dl-os{ color:var(--title); text-shadow:var(--lit); }
+.home .dl-req{ font-size:16px; color:var(--ph-d); }
+.home .source-run{ border:0; border-radius:10px; background:var(--well); box-shadow:var(--well-sh); }
+.home .dl-honesty{ border-left:0; padding-left:0; }
+.home .dl-phone{ border:0; border-radius:10px; color:var(--text); background:var(--card); box-shadow:var(--card-sh); }
+
+/* ---- 03 FAQ: each question is a well; the open one is ringed ---- */
+.home .faq{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:start; }
+.home .faq details{ margin:0; border:0; border-radius:10px; background:var(--well); box-shadow:var(--well-sh); }
+.home .faq details[open]{ box-shadow:var(--well-sh), 0 0 0 1px var(--ph); }
+.home .faq summary{ color:var(--hi); }
+.home .faq summary::before{ margin-right:8px; color:var(--ph); }
+.home .faq details p{ color:var(--text); }
+@media (max-width:900px){ .home .faq{ grid-template-columns:1fr; } }
+@media (min-width:901px){ .home .faq details:last-child:nth-child(odd){ grid-column:1 / -1; } }
+
+/* ---- the footer: no bar. Plain lines on the dark under the last section ---- */
+.home .footer{ margin-top:clamp(56px,9vh,100px); padding:30px 20px 40px; border-top:0; text-shadow:none; }
+.home .footer-line{ color:var(--copy-2); }
+.home .footer-links a, .home .footer-fine a{ color:var(--ph-d); }
+.home .footer-links a:hover, .home .footer-fine a:hover{ color:var(--ph-b); }
+.home .footer-fine{ color:rgba(238,200,143,.5); }
+
+/* ---- narrower screens ---- */
+@media (max-width:1000px){ .home .crew-monitor .ctab{ padding:6px 10px; font-size:17px; } }
+@media (max-width:760px){
+  .home .section, .home .section + .section, .home #station{ padding:44px 14px 0; }
+  .home .manifesto-short{ padding:64px 18px 10px; }
+  .home .section-head{ margin-bottom:16px; }
+  .home .section-head h2{ min-height:32px; padding:3px 16px 3px 32px; font-size:20px; letter-spacing:2px; }
+  .home .section-head h2::before{ left:11px; width:12px; height:12px; margin-top:-6px; }
+  .home .crew-monitor{ border-width:4px; border-radius:14px; }
+  .home .crew-monitor .demo-tabs{ margin:8px; }
+}
+@media (max-width:620px){
+  .home .hero{ min-height:0; }
+  .home .section-head{ flex-wrap:wrap; }
+  .home .section-tag{ white-space:normal; }
+  .home .btn{ min-height:46px; padding:8px 20px; font-size:20px; }
+  .home .btn-small{ min-height:34px; padding:5px 14px; font-size:17px; }
+  .home .crew-monitor .ctab{ justify-content:center; padding:6px 0; }
+  .home .footer{ padding-bottom:84px; }
 }

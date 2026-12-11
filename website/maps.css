@@ -16,3 +16,13 @@
 .mp-card h4{ margin:0; font-weight:400; font-size:21px; line-height:1.15; letter-spacing:1.2px; color:var(--amber-b); text-shadow:0 0 8px rgba(255,157,47,.3); }
 .mp-holds{ margin:0; font-size:15px; letter-spacing:.6px; color:var(--amber-d); }
 .mp-body .mk-dl-row{ margin-top:auto; }
+
+/* ============ dashboard look (2026-12-10) ============
+   The gallery wears the open deck arrangement (styles.css, body class "deck"): each map is an amber-tinted card with
+   its picture on a dark plate. Restyle only. */
+.deck .mp-grid{ gap:14px; }
+.deck .mp-card, .deck .mp-card:hover{ border:0; border-radius:10px; overflow:hidden; background:var(--card); box-shadow:var(--card-sh); transition:none; }
+.deck .mp-card:hover{ box-shadow:var(--card-on-sh); }
+.deck .mp-art{ border-bottom-color:rgba(var(--ph-rgb),.3); background:#050403; }
+.deck .mp-card h4{ color:var(--title); text-shadow:var(--lit); }
+.deck .mp-holds{ color:var(--ph-d); }
