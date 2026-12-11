@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ae67034345b615b069f0aefcb10633d0afcc8351",
-    "pathSetSha256": "8b7cc2d9db9be0ca67909a143ac4452dd8c954ef891719b3c93165a43e415fcc",
+    "sourceCommit": "3bf62a1b9479c01f0e92931a008c65f2f3661f20",
+    "pathSetSha256": "ec6c47e983f8cdc33d8616260498afa2dbfcf436105672f7c7d3d449bda569f6",
     "files": [
       {
         "path": "INSTALL.md",
@@ -777,6 +777,11 @@
         "sha256": "7caaf89bea91cf1f618179e79db45d1558ee812adef024c9850ad8d92b460a71"
       },
       {
+        "path": "frontend/app/piecefacing.js",
+        "bytes": 2817,
+        "sha256": "7c1114000b239e9659416b74b3fb2a125588964d817f1d0227019b8930f576d7"
+      },
+      {
         "path": "frontend/app/pipeline.js",
         "bytes": 177501,
         "sha256": "25a1c579f3ca80a06b14123ed0d4880f73fa2cf4613af3a5ced664982ec6e9ea"
@@ -1223,8 +1228,8 @@
       },
       {
         "path": "frontend/app/stationbuilder.js",
-        "bytes": 438478,
-        "sha256": "0f1e5c81ea8675a7ab18cdcaff682401cece069c5d2d1011ad1f859e04b08046"
+        "bytes": 436565,
+        "sha256": "d48beb2a9562507d9dbff1c27425e0e57e82d871b4abbd3838764a3925b0ea2d"
       },
       {
         "path": "frontend/app/stationcommands.js",
@@ -1963,8 +1968,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105592,
-        "sha256": "33319b9d64f64b86fc6388bd42e880a5aee584e37158ab832e7a17e95304c8c3"
+        "bytes": 105706,
+        "sha256": "2d98a6a1ce25d7d465f426c2a346fb71df52f4abaee25c44c590690a63faae71"
       },
       {
         "path": "frontend/js/arcade.js",
