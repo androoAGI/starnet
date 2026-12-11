@@ -1710,6 +1710,32 @@ for (const c of T.catalog) {
     const atTable = chairs.filter(c => tables.some(t => beside(c, t)));
     A.ok(atTable.length >= 2 && atTable.every(c => tables.some(t => beside(c, t) && toward(c, t) === ((c.r | 0) & 3))), 'every chair at the mirrored table faces it (' + atTable.map(c => c.x + ',' + c.y + ' r' + (c.r | 0)).join(' ') + ')');
   }
+  // THE COUCH FACES NORTH (it is painted from behind; Andrew 12-10, two lounges an agent laid out with the couch north of its
+  // coffee table, its back to it): toward a table south of it is refused with where to stand, south of the table it is
+  // placed as drawn, the catalog and the room detail say it faces north, and one already standing backwards is seen
+  {
+    const st = fresh(), before = snap(st);
+    const base = SB.planEdit(st.serialize(), { refit: [{ op: 'hall', x: 18, y: 4, w: 6, h: 3 }, { op: 'room', name: 'Den', kind: 'hab', x: 24, y: 0, w: 18, h: 11 }, { op: 'place', t: 'longtable', x: 31, y: 5, as: 'T' }] }, E);
+    A.ok(base.ok && SB.apply(st, base.plan, E).ok, 'a den with a table (' + (base.error || 'ok') + ')');
+    const table = st.props().find(p => p.t === 'longtable');
+    const back = SB.planEdit(st.serialize(), { refit: [{ op: 'place', t: 'couch', x: 31, y: 4, toward: table.id }] }, E);
+    A.ok(!back.ok && /faces only north \(it is drawn from behind\): set it south of what it faces/.test(back.error || ''), 'a couch aimed at a table SOUTH of it is refused, and told where to stand: ' + (back.error || 'it was placed'));
+    const good = SB.planEdit(st.serialize(), { refit: [{ op: 'place', t: 'couch', x: 31, y: 6, toward: table.id }] }, E);
+    A.ok(good.ok && SB.apply(st, good.plan, E).ok, 'a couch south of the table, aimed at it, is placed (' + (good.error || 'ok') + ')');
+    const c = st.props().find(p => p.t === 'couch');
+    A.ok(c && !c.r && !c.m && !/stands as drawn/.test(good.plan.summary), 'as drawn (no r, no flip), and the card does not call it a miss: ' + (good.ok ? good.plan.summary.slice(0, 200) : ''));
+    const cat = SB.mapOf(st.serialize(), E, { catalog: true }), row = cat.ok && (cat.map.pieces || (cat.map.catalog || {}).pieces || []).find(p => p.t === 'couch');
+    A.ok(row && row.faces === 'north', 'the catalog says the couch faces north (' + (row && row.faces) + ')');
+    A.ok(((SB.mapOf(st.serialize(), E, { room: 'Den' }).map || {}).pieces || []).find(p => p.t === 'couch').faces === 'north', 'and so does the room detail');
+    A.ok(!((SB.mapOf(st.serialize(), E, { room: 'Den' }).map || {}).issues || []).some(x => /couch/.test(x)), 'a couch facing its table raises no issue');
+    // one placed north of the table without an aim (as an older plan did) is seen, with where it has to go
+    const plain = SB.planEdit(st.serialize(), { refit: [{ op: 'place', t: 'couch', x: 31, y: 4 }] }, E);
+    A.ok(plain.ok && SB.apply(st, plain.plan, E).ok, 'a couch set north of the table with no aim');
+    const iss = (SB.mapOf(st.serialize(), E, { room: 'Den' }).map || {}).issues || [];
+    A.ok(iss.some(x => /^the couch at \(31, 4\) faces north \(it is drawn from behind\), with its back to the .+ beside it: move it to the south side/.test(x)), 'station.map { room } sees the couch with its back to the table: ' + JSON.stringify(iss));
+    for (let i = 0; i < 20 && snap(st) !== before && st.canUndo(); i++) st.undo();
+    A.eq(snap(st), before, 'undo takes it all back');
+  }
   // LEFT AND RIGHT TWINS (a recliner is drawn facing west, recliner_r east; "recliner ‹ left" read as "the one for the left
   // side" put both backwards, in the lounge, cozy and library styles too): toward or a west/east r picks the twin that faces
   // that way, rotate flips one, the catalog and the room detail say which way each faces, and one facing a wall is seen
