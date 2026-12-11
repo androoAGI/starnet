@@ -208,7 +208,8 @@ const path = require('node:path');
     box = await evalJS(cdp, BOX);
     check('send: the hand-off stepped aside for the Commander’s own turn', !box.panel, JSON.stringify(box));
     check('send: a task sent from COMMS completes the hand-off (handoffPending false)', box.pending === false, JSON.stringify(box));
-    for (let i = 0; i < 60 && mock.turns.length === turnsBefore; i++) await sleep(250);
+    // wait for the TASK's own turn: the quest-master refresh can reach the mock first on a slow box (12-11 gate race)
+    for (let i = 0; i < 80 && !mock.turns.slice(turnsBefore).some(t => t.indexOf('three oldest emails') >= 0); i++) await sleep(250);
     check('send: the task reached the model (a real run)', mock.turns.slice(turnsBefore).some(t => t.indexOf('three oldest emails') >= 0), JSON.stringify(mock.turns.slice(-3).map(t => t.slice(0, 120))));
     for (let i = 0; i < 80 && await evalJS(cdp, 'Chat.isBusy && Chat.isBusy()'); i++) await sleep(250);
     check('reload 2: the station is back', await reloadStation(cdp));
