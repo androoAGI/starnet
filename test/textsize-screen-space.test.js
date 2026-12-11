@@ -247,6 +247,22 @@ const station = (declOf('#topbar #tb-station .tb-lbl') + declOf('#topbar #tb-sta
 A.ok(station.length === 2 && station.reduce((n, d) => n + parseInt(d.replace(/\D+/g, ''), 10), 0) <= wellH - 2, 'the two commander lines fit inside the well');
 const cells = num(/min-width:\s*(\d+)px/, declOf('#topbar #tb-station .tb-xp'));
 A.ok((cells + 2) % 9 === 0 && cells < 70, 'the level bar ends on a whole cell (9px pitch, 2px gap) and is shorter than the desk\'s 70px: ' + cells);
+// the dock keys (Andrew 12-10: "the bottom left buttons are also overly sized, need slight condension"): shorter than the
+// desk's 34px, their seat (5px a side, vector.css) inside the 40px rail, and the smaller LED pocket keeps the LED's own
+// centre (vector.css: 9px + 3px in from the key's end, 13px + 3px on SYSTEM) with air before the legend
+const keyDecl = declOf('#bottombar .bb-group > .bb-grp');
+const keyH = num(/(?:^|[\s;])height:\s*(\d+)px/, keyDecl);
+const slimBot = ((/grid-template-rows:([^;]*);/.exec(slim ? slim[1] : '') || [, ''])[1].match(/calc\(\s*(\d+)px/g) || []).map(r => parseInt(r.replace(/\D+/g, ''), 10))[1];
+A.ok(keyH >= 26 && keyH < 34 && keyH + 10 <= slimBot, 'a laptop dock key is shorter than the desk\'s 34px and its seat fits the slim dock rail: ' + keyH + ' / ' + slimBot);
+const keyR = num(/padding-inline:\s*\d+px\s+(\d+)px/, keyDecl);
+const pocket = declOf('#bottombar .bb-group > .bb-grp::before');
+const pR = num(/right:\s*(\d+)px/, pocket), pW = num(/(?:^|[\s;])width:\s*(\d+)px/, pocket);
+A.eq(pR + pW / 2, 12, 'the smaller LED pocket keeps the LED\'s centre (12px in from the key\'s end)');
+A.ok(keyR - (pR + pW) >= 3, 'the legend ends at least 3px before the LED pocket: ' + (keyR - (pR + pW)));
+const sysR = num(/padding-right:\s*(\d+)px/, declOf('#bottombar .bb-group[data-group="system"] > .bb-grp'));
+const sysPR = num(/right:\s*(\d+)px/, declOf('#bottombar .bb-group[data-group="system"] > .bb-grp::before'));
+A.eq(sysPR + pW / 2, 16, 'SYSTEM\'s pocket keeps its LED\'s centre (16px in)');
+A.ok(sysR - (sysPR + pW) >= 3, 'SYSTEM\'s legend ends at least 3px before its pocket: ' + (sysR - (sysPR + pW)));
 // a portrait shrinks WHOLE: vector.css draws the crew lens's sprite at a fixed scale inside the well, so a smaller width or
 // height only crops the face tighter (Andrew 12-10: "weirdly zoom ... it just gives less space within"). zoom is the one knob
 const portraits = lapRules.filter(r => /-portrait(?:\s+img)?$/.test(r.sel));

@@ -92,6 +92,17 @@
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-status .tb-connection .tb-link-copy { gap: 7px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-status .tb-connection #save-dot { margin-left: 4px !important; }
 
+  /* ---- the dock keys: shorter and narrower in the 40px rail, same legend ----
+     Andrew 12-10: "the bottom left buttons are also overly sized, need slight condension". A key was 34px tall (its
+     seat 44px, past the 40px rail) with 13px / 22px of side air. Here it is 28px (seat 38px, inside the rail) and the
+     air is 9px before the glyph and 21px after the legend: the LED pocket is 10px (was 12) round the same LED centre, 4px
+     clear of the legend. */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group > .bb-grp { height: 28px !important; padding-inline: 9px 21px !important; gap: 6px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="crew"] > .bb-grp { padding-left: 13px !important; border-radius: 14px 8px 8px 14px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="system"] > .bb-grp { padding-right: 25px !important; border-radius: 8px 14px 14px 8px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group > .bb-grp::before { right: 7px !important; width: 10px !important; height: 10px !important; margin-top: -5px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="system"] > .bb-grp::before { right: 11px !important; }
+
   /* ---- COMMS wide enough for both: the head and the identity strip are ONE row ----
      The head keeps the left of its capsule (COMMS and the session's name); the identity strip rises into the right
      of it. Under 440px of panel the two stay stacked, each on its own slim row. The panel is already a size
