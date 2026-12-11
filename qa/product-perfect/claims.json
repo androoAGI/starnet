@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "206859e519465823426542ab0e18de480ed77bca",
+    "sourceCommit": "d130e295b58df344b6108cf0e3e0126b4a0d20ca",
     "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
     "files": [
       {
@@ -493,8 +493,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 124892,
-        "sha256": "ba8a017cf1740a900514ea210ba33af7d8b8170a044d0c451a07d558216b74fd"
+        "bytes": 125371,
+        "sha256": "e6567a781a8379cc77e4a0c3fb0094155125bbddce3b58818d0f87ef01ed7c11"
       },
       {
         "path": "frontend/app/fullscreen.js",
