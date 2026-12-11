@@ -107,6 +107,8 @@ function makeAgyHost(opts) {
       if (SECRET_NAME_RE.test(k) || HOOK_NAME_RE.test(k) || childEnvLib.STATION_NAME_RE.test(k)) continue;
       if (src[k] != null) out[k] = String(src[k]);
     }
+    // a session StarNet started never swaps its own binary mid-run (agy's troubleshooting docs: "true"); the person's terminal agy still updates
+    out.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
     return out;
   }
   function run(args, timeoutMs) {
