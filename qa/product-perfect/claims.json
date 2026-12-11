@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d730bc0b2c2e39a08004b3e18ef3242933d556b1",
-    "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
+    "sourceCommit": "74101a05a558bc3f47c75b5248d282e742f61ec9",
+    "pathSetSha256": "50ea6d48eb809bb2f402da996806c2bfb9c77a87e82c4f233961771943fbc2b3",
     "files": [
       {
         "path": "INSTALL.md",
@@ -1212,9 +1212,24 @@
         "sha256": "8e819a2b84631857a1c970013e103e29951f8f3c7188082c03bd9dbb8b51eca9"
       },
       {
+        "path": "frontend/app/stationbake-deck.js",
+        "bytes": 60337,
+        "sha256": "767a69e673e9b8bcb7da8cfcd64c2ee656214edd04196cf017ada55d1e2d784b"
+      },
+      {
+        "path": "frontend/app/stationbake-hull.js",
+        "bytes": 89023,
+        "sha256": "408f46fc82774d6b72b15c984f036745645408eb85deadc0d90c50095349b54b"
+      },
+      {
+        "path": "frontend/app/stationbake-wallcraft.js",
+        "bytes": 43695,
+        "sha256": "da0e246f850ee79b8a6da4ec30a8edb9e747255cc6295eca6ded25a5be1ab9a5"
+      },
+      {
         "path": "frontend/app/stationbake.js",
-        "bytes": 394052,
-        "sha256": "31842456b55f1ad2d2f25b677498cbbbf8b6ef1ec919a40d5422ae2b56008990"
+        "bytes": 206053,
+        "sha256": "bbdb64b3478351bdb41580b2c2570265a60c8149e11d05fee7b1f1112722b8e8"
       },
       {
         "path": "frontend/app/stationbuilder.js",
@@ -1958,8 +1973,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105444,
-        "sha256": "1531e9fd861b4b0d64abc361aa881195317a415769cf66ad6d12ffd6aad626ec"
+        "bytes": 105593,
+        "sha256": "d1b90529ff86899fa745d7d8f55ad3302faa8669708e7a6bddc98e6d8ad55075"
       },
       {
         "path": "frontend/js/arcade.js",
@@ -2013,8 +2028,8 @@
       },
       {
         "path": "frontend/prop-catalog-review.html",
-        "bytes": 5215,
-        "sha256": "946afca03aa2c0848b88411759279ae54ca1fd8e3d1276ad2bcfeed367faf1ed"
+        "bytes": 5361,
+        "sha256": "d59e9ba7cadd82c885735711e02721233d5b979a43db9ee5cbf342a55e42740f"
       },
       {
         "path": "frontend/prop-motion-calibration.html",
@@ -2028,8 +2043,8 @@
       },
       {
         "path": "frontend/prop-room-review.html",
-        "bytes": 1866,
-        "sha256": "9b16a2b44beb68a14e6e485654251723e81c0646a37a5577742c2f014c4948b8"
+        "bytes": 2012,
+        "sha256": "7fa46dd3d8f07e52b7d1bf5091b4815c4e01757acd47d537caefd81d4b126bde"
       },
       {
         "path": "frontend/prop-scale-review.html",
