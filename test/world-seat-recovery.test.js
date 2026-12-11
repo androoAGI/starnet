@@ -122,24 +122,25 @@ if(src.includes('function invalidateRefitLeisure(')){
  const run=remaster=>Function('PropRemaster','geo',`
  const self={},T=12,U={irnd:()=>0},occupiedSeats=new Set(),blocked=new Set(),SEAT_NB=[[0,1]],sideSeat=()=>null;
  const releaseSeat=()=>{},tileInZone=()=>true,setPathTo=()=>{self.target={};return true;},arrive=()=>{};
- ${src.match(/  const remasteredCouch = [^\n]+/)[0]}
+ ${require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/seatviews.js'), 'utf8')}
  ${fn('planCouchSit')}
  const p={id:'c',t:'couch',x:4,y:5,w:5,h:1};planCouchSit(0,p,null,'north',{});return self;
  `)(remaster,{walkable:()=>true});
  const native=run({enabled:()=>false}),authored=run({enabled:()=>true,viewGeometry:()=>({spec:{seatLift:6}})});
  A.eq(authored.pendSeat.py,native.pendSeat.py,'authored couch retains its floor/sort anchor');
  A.eq(authored.pendSeat.px,native.pendSeat.px,'authored couch retains its cushion claim');
- A.eq(authored.pendSeat.lift,2,'layered couch anchors the sitter on the cushion');
+ A.eq(authored.pendSeat.lift,4,'the painted couch (a back view) lifts its sitter so head and shoulders clear its near back');
+ A.eq(authored.useFace,'north','the painted couch is drawn from behind: its sitter faces north, never backwards against it');
  A.eq(native.pendSeat.lift,0,'classic couch retains its original perch');
 }
 // Rotated booth cushions run along depth, and mirrored views face their real front.
 {
  const PA=require('../frontend/app/propanchor');
- const run=Function('PropAnchor','p','slot',`
+ const run=Function('PropAnchor','p','slot','PropRemaster',`
  const self={},T=12,U={irnd:()=>slot},occupiedSeats=new Set(),blocked=new Set(),SEAT_NB=[[0,1],[1,0]],sideSeat=()=>null;
  const releaseSeat=()=>{},tileInZone=()=>true,setPathTo=()=>{self.target={};return true;},arrive=()=>{};
  const geo={walkable:()=>true};
- ${src.match(/  const remasteredCouch = [^\n]+/)[0]}
+ ${require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/seatviews.js'), 'utf8')}
  ${fn('planCouchSit')}
  planCouchSit(0,p,null,'north',{});return self;`);
  for(const r of [1,3])for(const m of [false,true])for(const slot of [0,1]) {
@@ -147,6 +148,9 @@ if(src.includes('function invalidateRefitLeisure(')){
    A.eq(b.useFace,PA.frontOf(p),'rotated/mirrored booth faces its authored front');
    A.eq(b.pendSeat.px,54,'vertical booth stays on its cushion column');
    A.eq(b.pendSeat.py,(6+slot)*12-2,'vertical booth reserves the matching depth cushion');
+   const pb=run(PA,p,slot,{enabled:()=>true});   // the painted booth side view (SeatViews): the sitter drops onto its cushion
+   A.eq(pb.useFace,PA.frontOf(p),'the painted side view faces its real front too ('+r+(m?' m':'')+')');
+   A.eq(pb.pendSeat.py,(6+slot)*12+1,'and sits 3 px lower, on the cushion rather than perched on its far end');
  }
 }
 A.report('world-seat-recovery');
