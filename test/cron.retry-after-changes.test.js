@@ -5,7 +5,8 @@
    twice). The rule (sidecar/replay-safety.js): a fire that started a call which is not repeatable gets no automatic retry.
 
    Three layers, all headless:
-     1. replay-safety.js over the REAL declared tool catalogue: what counts as repeatable, and that unknown names do not;
+     1. replay-safety.js over the REAL declared tool catalogue and the REAL connector verb classifier: what counts as
+        repeatable, and that unknown names do not;
      2. the REAL driver + store: which fires still retry, which are held, what the record then says;
      3. the host wiring in sidecar/index.js (read as text). */
 'use strict';
@@ -16,15 +17,22 @@ const cronStore = require('../sidecar/cron-store.js');
 const { makeCronDriver } = require('../sidecar/cron-driver.js');
 const { makeReplaySafety, REPEATABLE_WRITES } = require('../sidecar/replay-safety.js');
 const { buildCatalog } = require('../sidecar/tools/catalog.js');
+const { connectorOf } = require('../sidecar/idempotency-ledger.js');
+const LoopInternals = require('../sidecar/loop.js')._internals;
 const { readSidecarSource } = require('./helpers/source');
 
 const T0 = 1700000000000, MIN = 60000, HOUR = 60 * MIN;
-const iso = ms => new Date(ms).toISOString();
 const flush = () => new Promise(r => setImmediate(() => setImmediate(r)));
 
-// the connector half as the host wires it: an observation, a write the ledger dedupes, or neither (a command execution)
-const connectorRole = n => /__(get|list|read|search)_/.test(n) ? 'observe' : /__(run_command|exec)$/.test(n) ? '' : 'write';
-const safety = makeReplaySafety({ buildCatalog, connectorRole });
+// the connector half as the host wires it: the loop's own verb classifier (what idempotencyLedger.isObserve answers with), the
+// ledger's connector-id parser, and a connector manager whose servers declare these tools read-only
+const DECLARED_READ_ONLY = { 'crm/get_invoice': 1, 'crm/list_invoices': 1, 'stripe/confirm_payment_intent': 1, 'crm/create_invoice': 1 };
+const connectorDeps = {
+  connectorObserves: n => LoopInternals.vosExternalRole(n) === 'observe',
+  connectorOf,
+  connectorToolInfo: (id, tool) => (id === 'down' ? null : { name: tool, readOnlyHint: DECLARED_READ_ONLY[id + '/' + tool] === 1 })
+};
+const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
 
 (async function () {
 
@@ -34,18 +42,31 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     A.eq([R('fs.read'), R('fs_read'), R('web_search'), R('web_fetch'), R('browser_snapshot'), R('routine_list')], [true, true, true, true, true, true], 'reading is repeatable, by dotted and by wire name');
     A.eq([R('fs_write'), R('fs_append'), R('fs_edit'), R('shell_exec'), R('code_run'), R('channel_send'), R('web_request'), R('image_generate'), R('routine_create'), R('browser_click'), R('team_dispatch')],
       [false, false, false, false, false, false, false, false, false, false, false], 'writing, running, sending, spending and clicking are not');
-    A.eq([R('todo'), R('deliverable_note'), R('routine.notepad'), R('routine_notepad')], [true, true, true, true], 'the run\'s own checklist and receipt, and the routine\'s own notepad, are');
+    A.eq([R('todo'), R('deliverable_note')], [true, true], 'the run\'s own checklist and receipt are');
+    A.eq([R('routine_notepad', '{"action":"read"}'), R('routine.notepad', '{ "action" : "read" }'), R('routine_notepad', '{"action":"write","text":"last seen 41"}'), R('routine_notepad'), R('routine_notepad', '{"text":"action read"}')],
+      [true, true, false, false, false], 'the routine\'s notepad is repeatable only when the call reads it: a write changes what the retry would read back');
     A.eq([R('plugin_weather_post'), R('no.such.tool'), R(''), R(null), R(undefined)], [false, false, false, false, false], 'a name nobody declared may have changed something');
-    A.eq([R('mcp__crm__get_invoice'), R('mcp__crm__create_invoice'), R('mcp__box__run_command')], [true, true, false], 'a connector read and a ledger-protected connector write are repeatable; a connector command is not');
-    A.eq(makeReplaySafety({ buildCatalog }).repeatable('mcp__crm__create_invoice'), false, 'with no ledger answering for it, a connector call is not');
 
-    // census: the write-scope exceptions are exactly the three bookkeeping tools, and each is a real declared write tool
+    // connectors: BOTH the verb classifier and the server's own declaration must say it reads
+    A.eq([R('mcp__crm__get_invoice'), R('mcp__crm__list_invoices')], [true, true], 'a connector read the server also declares read-only is repeatable');
+    A.eq(LoopInternals.vosExternalRole('mcp__stripe__confirm_payment_intent'), 'observe', '(the verb classifier alone calls confirm_payment_intent an observation: review round 1)');
+    A.eq([R('mcp__github__update_status'), R('mcp__slack__set_status'), R('mcp__shop__check_out'), R('mcp__pg__query'), R('mcp__jira__get_and_close_issue')], [false, false, false, false, false],
+      'a mutating connector tool whose name merely reads like an observation is NOT repeatable: its server never declared it read-only');
+    A.eq(R('mcp__crm__create_invoice'), false, 'nor is a tool a server declares read-only against its own verb (both must agree)');
+    A.eq([R('mcp__gmail__send_email'), R('mcp__box__run_command'), R('mcp__x__bash')], [false, false, false], 'a connector write is never repeatable: the ledger only stops byte-identical arguments, and a retry writes its own');
+    A.eq(R('mcp__down__get_invoice'), false, 'a connector that is not up answers for nothing');
+    A.eq(makeReplaySafety({ buildCatalog }).repeatable('mcp__crm__get_invoice'), false, 'with no connector lookup wired, no connector call is');
+    let noted = 0;
+    A.eq([makeReplaySafety({ buildCatalog, connectorObserves: () => true, connectorOf, connectorToolInfo: () => { throw new Error('manager down'); }, onError: () => { noted++; } }).repeatable('mcp__crm__get_invoice'), noted], [false, 1], 'a lookup that throws is a no, and is noted');
+
+    // census: the write-scope exceptions are exactly the two bookkeeping tools, and each is a real declared write tool
     const reg = buildCatalog();
     for (const name of Object.keys(REPEATABLE_WRITES)) {
       const t = reg.get(name);
       A.ok(t && t.scope === 'write' && t.impact === 'none' && !t.requiresConsent, name + ' is a declared write tool with no outside effect and no consent prompt');
     }
-    A.eq(Object.keys(REPEATABLE_WRITES).sort(), ['deliverable_note', 'routine.notepad', 'todo'], 'the exception list is these three and no more (a new one is a decision, not a drift)');
+    A.eq(Object.keys(REPEATABLE_WRITES).sort(), ['deliverable_note', 'todo'], 'the exception list is these two and no more (a new one is a decision, not a drift)');
+    A.ok(reg.get('routine.notepad') && reg.get('routine.notepad').scope === 'write', 'routine.notepad is still the declared write tool the read-only-by-arguments rule names');
     const wrongly = reg.list().filter(t => t.scope !== 'read' && !REPEATABLE_WRITES[t.name] && R(t.name)).map(t => t.name);
     A.eq(wrongly, [], 'no other write or execute tool is repeatable');
     const reads = reg.list().filter(t => t.scope === 'read');
@@ -66,7 +87,7 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     const runs = [];
     let n = 0;
     const driver = makeCronDriver(Object.assign({
-      getJobs: () => store, setJobs: (j) => { store = j; return true; },
+      getJobs: () => store, setJobs: (j) => { if (opts.persistFails && opts.persistFails()) return false; store = j; return true; },
       runOnce: (o) => new Promise((resolve, reject) => { runs.push({ o, resolve, reject }); }),
       emit: () => {}, warn: () => {},
       newId: () => 'rid-' + (++n), newAbort: () => new AbortController(), now: () => clock.now(),
@@ -86,6 +107,7 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
   };
   const hourly = (id) => cronStore.makeJob({ id, prompt: 'p', schedule: cron.parseSchedule('every 1h', T0) }, { id, now: T0 });
   const due = (r, id) => r.clock.set(Date.parse(r.job(id).nextRunAt));
+  const heldTools = j => (j.lastRetryHeld || {}).tools;
 
   // (a) a fire that only READ fails with a retryable error: retried exactly as before
   {
@@ -93,6 +115,8 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     const run = r.fire();
     r.call(run, 'web_search'); r.result(run);
     r.call(run, 'todo', 'c2'); r.result(run, 'c2');
+    r.call(run, 'routine_notepad', 'c3', { argsSummary: '{"action":"read"}' }); r.result(run, 'c3');
+    r.call(run, 'mcp__crm__get_invoice', 'c4'); r.result(run, 'c4');
     await r.failTransient(run);
     const j = r.job('reads');
     A.eq([j.retryCount, j.state, j.lastRunAt], [1, 'error', null], 'a fire that only read (and kept its checklist) still takes its automatic retry');
@@ -110,12 +134,13 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     r.call(run, 'channel_send', 'c2'); r.result(run, 'c2');
     r.call(run, 'fs_write', 'c3'); r.result(run, 'c3');
     r.call(run, 'channel_send', 'c4'); r.result(run, 'c4');
+    r.clock.advance(10 * MIN);   // the run took ten minutes before its provider gave out
     await r.failTransient(run, 'openrouter http 503');
     const j = r.job('sent');
     A.eq([j.retryCount, j.lastStatus, j.consecutiveFailures, j.enabled], [0, 'error', 1, true], 'a fire that already sent something is NOT retried: it settles as one failure and the routine stays on');
-    A.eq(Date.parse(j.nextRunAt), firedAt + HOUR, 'its next run is the next scheduled one, not a retry rung');
+    A.eq(Date.parse(j.nextRunAt), firedAt + HOUR, 'its next run is the next one on the schedule\'s own grid: not a retry rung, and not an hour after the ten-minute run ended');
     A.ok(j.lastRunAt != null, 'the occurrence is finalized');
-    A.eq(j.lastError, 'openrouter http 503. Not retried automatically: this run had already used channel_send, fs_write, and a retry would do that again.', 'the record says what failed and, as its own sentence, why it was not retried');
+    A.eq(j.lastError, 'openrouter http 503. Not retried automatically: this run had already started channel_send, fs_write, and a retry would do that again.', 'the record says what failed and, as its own sentence, why it was not retried');
     A.eq(j.lastRetryHeld, { runId: run.o.runId, tools: ['channel_send', 'fs_write'] }, 'and carries the tools, each once');
     A.ok(j.finalization && /Not retried automatically/.test(String(j.finalization.error)), 'the failure notice the Commander gets says it too');
     // nothing fires on what would have been the retry rungs
@@ -130,20 +155,47 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     A.eq([r.job('sent').lastStatus, r.job('sent').lastRetryHeld, r.job('sent').consecutiveFailures], ['ok', undefined, 0], 'and a clean run clears the mark and the streak');
   }
 
-  // (c) a call a gate REFUSED never ran: the fire still retries
+  // (c) a call the host answered WITHOUT running it changed nothing: the fire still retries
   {
-    const r = rig([hourly('refused')]); due(r, 'refused');
-    const run = r.fire();
-    r.call(run, 'shell_exec'); r.result(run, 'c1', { ok: false, isError: true, summary: 'denied' });
-    await r.failTransient(run);
-    A.eq([r.job('refused').retryCount, r.job('refused').lastRetryHeld], [1, undefined], 'a refused call changed nothing, so the retry stands');
-    // …but the same call id used again for a call that did run is its own call
-    const r2 = rig([hourly('reused')]); due(r2, 'reused');
+    const stamps = [['denied', true], ['withheld', true], ['unknown-tool', true], ['workspace-busy', true], ['tool-budget', true], ['loop-break', true], ['recovery-replay-blocked', true], ['held-uncertain', true], ['idempotent-replay', false]];
+    for (const [summary, isError] of stamps) {
+      const r = rig([hourly('nr')]); due(r, 'nr');
+      const run = r.fire();
+      r.call(run, summary === 'unknown-tool' ? 'send_slack' : 'shell_exec'); r.result(run, 'c1', { ok: !isError, isError, summary });
+      await r.failTransient(run);
+      A.eq([r.job('nr').retryCount, r.job('nr').lastRetryHeld], [1, undefined], 'a call answered "' + summary + '" never ran, so the retry stands and the record names nothing');
+    }
+    // a plain tool error is NOT proof it did nothing
+    const e = rig([hourly('err')]); due(e, 'err');
+    const er = e.fire();
+    e.call(er, 'shell_exec'); e.result(er, 'c1', { ok: false, isError: true, summary: 'error' });
+    await e.failTransient(er);
+    A.eq([e.job('err').retryCount, heldTools(e.job('err'))], [0, ['shell_exec']], 'a call that ran and errored may have changed something: held');
+  }
+
+  // (c2) call ids repeat across turns on some providers (call_0 every turn): a result only answers the call still open
+  {
+    // the command ran as call_0 in turn 1; turn 2's READ, also call_0, is refused: the command must stay on the list (review round 1)
+    const r = rig([hourly('reuse1')]); due(r, 'reuse1');
+    const a = r.fire();
+    r.call(a, 'shell_exec', 'call_0'); r.result(a, 'call_0');
+    r.call(a, 'web_fetch', 'call_0'); r.result(a, 'call_0', { ok: false, isError: true, summary: 'direct-domain-local' });
+    await r.failTransient(a);
+    A.eq([r.job('reuse1').retryCount, heldTools(r.job('reuse1'))], [0, ['shell_exec']], 'a refused read that reuses the id of a command that ran never takes the command back');
+    // the same with a refused non-repeatable call
+    const r2 = rig([hourly('reuse2')]); due(r2, 'reuse2');
     const b = r2.fire();
-    r2.call(b, 'shell_exec', 'c0'); r2.result(b, 'c0');
-    r2.call(b, 'shell_exec', 'c0'); r2.result(b, 'c0', { ok: false, isError: true, summary: 'denied' });
+    r2.call(b, 'shell_exec', 'call_0'); r2.result(b, 'call_0');
+    r2.call(b, 'fs_write', 'call_0'); r2.result(b, 'call_0', { ok: false, isError: true, summary: 'denied' });
     await r2.failTransient(b);
-    A.eq([r2.job('reused').retryCount, (r2.job('reused').lastRetryHeld || {}).tools], [0, ['shell_exec']], 'a later refused call with a reused id never takes back one that ran');
+    A.eq([r2.job('reuse2').retryCount, heldTools(r2.job('reuse2'))], [0, ['shell_exec']], 'and a refused write takes back only itself');
+    // a hop's result never answers the lead's call of the same id
+    const r3 = rig([hourly('reuse3')]); due(r3, 'reuse3');
+    const c = r3.fire();
+    r3.call(c, 'shell_exec', 'call_0');
+    c.o.emit('agent.tool_result', { runId: 'hop-2', callId: 'call_0', ok: false, isError: true, summary: 'denied' });
+    await r3.failTransient(c);
+    A.eq(heldTools(r3.job('reuse3')), ['shell_exec'], 'nor does another run\'s result answer this run\'s open call');
   }
 
   // (d) a one-shot that changed something and failed: it ends failed, visibly, instead of running its work again
@@ -172,19 +224,20 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     r.driver.applyTick(r.clock.now());
     await flush();
     const h = r.job('hung'), hr = r.job('hungread');
-    A.eq([h.lastReason, h.retryCount, (h.lastRetryHeld || {}).tools], ['stale-lock-reclaimed', 0, ['shell_exec']], 'a run reclaimed while a command was open is not started again on a retry rung');
+    A.eq([h.lastReason, h.retryCount, heldTools(h)], ['stale-lock-reclaimed', 0, ['shell_exec']], 'a run reclaimed while a command was open is not started again on a retry rung');
+    A.ok(/had already started shell_exec/.test(h.lastError), 'and the words say "started": nobody saw that command finish');
     A.eq([hr.lastReason, hr.retryCount, hr.lastRetryHeld], ['stale-lock-reclaimed', 1, undefined], 'a run reclaimed inside a read still is');
   }
 
-  // (f) connector calls: a ledger-protected write keeps the retry, a connector command does not
+  // (f) connector calls through the driver: a write and a look-alike "observation" hold the retry
   {
-    const r = rig([hourly('crm'), hourly('box')]); due(r, 'crm');
+    const r = rig([hourly('crm'), hourly('pay')]); due(r, 'crm');
     r.driver.applyTick(r.clock.now());
     const [a, b] = r.runs;
-    r.call(a, 'mcp__crm__create_invoice'); r.result(a);
-    r.call(b, 'mcp__box__run_command'); r.result(b);
+    r.call(a, 'mcp__gmail__send_email'); r.result(a);
+    r.call(b, 'mcp__github__update_status'); r.result(b);
     await r.failTransient(a); await r.failTransient(b);
-    A.eq([r.job('crm').retryCount, r.job('box').retryCount], [1, 0], 'a connector write the ledger dedupes keeps the retry (it is not sent twice); a connector command does not');
+    A.eq([heldTools(r.job('crm')), heldTools(r.job('pay'))], [['mcp__gmail__send_email'], ['mcp__github__update_status']], 'a connector write and a mutating "status" call both hold the retry');
   }
 
   // (g) a work line hop's call and a delegated worker's step count too: a retry replays the whole fire
@@ -195,8 +248,9 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     a.o.emit('agent.tool_call', { runId: 'hop-run-2', callId: 'h1', name: 'fs_write' });
     a.o.emit('agent.tool_result', { runId: 'hop-run-2', callId: 'h1', ok: true });
     b.o.emit('crew.tool_step', { runId: 'worker-1', parentRunId: b.o.runId, callId: 'w1', name: 'shell_exec', phase: 'call' });
+    b.o.emit('crew.tool_step', { runId: 'worker-1', parentRunId: b.o.runId, callId: 'w1', name: 'shell_exec', phase: 'result', ok: false, isError: true });
     await r.failTransient(a); await r.failTransient(b);
-    A.eq([(r.job('hop').lastRetryHeld || {}).tools, (r.job('crew').lastRetryHeld || {}).tools], [['fs_write'], ['shell_exec']], 'a hop\'s write and a worker\'s command hold the retry as the lead\'s own would');
+    A.eq([heldTools(r.job('hop')), heldTools(r.job('crew'))], [['fs_write'], ['shell_exec']], 'a hop\'s write and a worker\'s command hold the retry as the lead\'s own would (a worker step\'s result carries no stamp, so it is never taken back)');
   }
 
   // (h) the second attempt of one occurrence: the first only read (retried), the retry then changed something (held)
@@ -213,8 +267,8 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     r.call(run2, 'channel_send'); r.result(run2);
     await r.failTransient(run2);
     const j = r.job('twice');
-    A.eq([j.retryCount, j.retryAnchorAt, j.occurrenceScope, (j.lastRetryHeld || {}).tools], [0, null, null, ['channel_send']], 'attempt 2 sent something: the occurrence ends there, its retry state cleared');
-    A.eq(Date.parse(j.nextRunAt) > firedAt + 90000 + 1, true, 'and the routine goes back to its schedule');
+    A.eq([j.retryCount, j.retryAnchorAt, j.occurrenceScope, heldTools(j)], [0, null, null, ['channel_send']], 'attempt 2 sent something: the occurrence ends there, its retry state cleared');
+    A.eq(Date.parse(j.nextRunAt), firedAt + HOUR, 'and the routine is back on its own grid (the anchor the retry kept), not shifted by the retry');
   }
 
   // (i) a terminal (non-retryable) failure after changes is unchanged: no retry was due, so nothing is said about one
@@ -236,7 +290,21 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     A.eq([r.job('old').retryCount, r.job('old').lastRetryHeld], [1, undefined], 'with no rule injected a fire that sent something still retries (the old behaviour, byte for byte)');
   }
 
-  // (k) markRun alone: the rule is the record's, whoever settles (RUN NOW settles through the same call)
+  // (k) a settlement that could not be saved is retried from its receipt, and still holds the retry
+  {
+    let failing = false;
+    const r = rig([hourly('disk')], { persistFails: () => failing }); due(r, 'disk');
+    const run = r.fire();
+    r.call(run, 'fs_write'); r.result(run);
+    failing = true;
+    await r.failTransient(run);
+    A.eq(r.job('disk').lastRunId == null || r.job('disk').lastStatus !== 'error', true, 'the settlement did not reach the store');
+    failing = false;
+    r.driver.applyTick(r.clock.now()); await flush();
+    A.eq([r.job('disk').retryCount, heldTools(r.job('disk'))], [0, ['fs_write']], 'the retried settlement still knows what the run had started');
+  }
+
+  // (l) markRun alone: the rule is the record's, whoever settles (RUN NOW settles through the same call)
   {
     const base = hourly('pure');
     const held = cronStore.getJob(cronStore.markRun([base], 'pure', { runId: 'r1', status: 'error', reason: 'error', error: 'net', transient: true, changed: ['fs_write', '', null, 'x'.repeat(200)] }, { now: T0 + 5 }), 'pure');
@@ -245,13 +313,24 @@ const safety = makeReplaySafety({ buildCatalog, connectorRole });
     A.eq(free.retryCount, 1, 'an empty list holds nothing');
     const okRun = cronStore.getJob(cronStore.markRun([Object.assign({}, base, { lastRetryHeld: { runId: 'r0', tools: ['fs_write'] } })], 'pure', { runId: 'r2', status: 'ok', reason: 'done', output: 'fine', changed: ['fs_write'] }, { now: T0 + 5 }), 'pure');
     A.eq([okRun.lastStatus, okRun.lastRetryHeld], ['ok', undefined], 'a run that succeeded is never "held", whatever it changed, and an old mark is dropped');
+    const dots = cronStore.getJob(cronStore.markRun([base], 'pure', { runId: 'r1', status: 'error', reason: 'error', error: 'the stream stopped…', transient: true, changed: ['fs_write'] }, { now: T0 + 5 }), 'pure');
+    A.ok(/stopped… Not retried automatically/.test(dots.lastError), 'an error that ends in an ellipsis gets no extra full stop');
+    // clearing a blocked config clears the error, and the mark that explained it
+    const blocked = Object.assign({}, held, { blockedConfig: { reason: 'no key' }, state: 'blocked_config' });
+    const clearedJob = cronStore.getJob(cronStore.clearBlockedConfig([blocked], 'pure'), 'pure');
+    A.eq([clearedJob.lastError, clearedJob.lastRetryHeld], [null, undefined], 'clearBlockedConfig drops the held-retry mark with the error');
+    // the auto-pause still counts a held fire as one failure (five in a row pause an hourly routine, as five failures always did)
+    let jobs = [base];
+    for (let k = 0; k < 5; k++) jobs = cronStore.markRun(jobs, 'pure', { runId: 'h' + k, status: 'error', reason: 'error', error: 'net', transient: true, changed: ['fs_write'] }, { now: T0 + k * HOUR });
+    A.eq([cronStore.getJob(jobs, 'pure').enabled, cronStore.getJob(jobs, 'pure').disabledReason], [false, 'consecutive-failures'], 'five held fires in a row pause the routine like any five failures');
   }
 
-  /* ---- 3. the host wires the rule from the real catalogue and the real ledger, with its off switch ---- */
+  /* ---- 3. the host wires the rule from the real catalogue, the real classifier and the real connector manager, with its off switch ---- */
   {
     const src = readSidecarSource();
     A.ok(/replaySafe: ENV\('ROUTINE_RETRY_AFTER_CHANGES'\) === '1' \? null : require\('\.\/replay-safety\.js'\)\.makeReplaySafety\(\{ buildCatalog: \(\) => ToolCatalog\.buildCatalog\(\)/.test(src), 'the routine driver gets replaySafe from the declared catalogue (off only by STARNET_ROUTINE_RETRY_AFTER_CHANGES=1)');
-    A.ok(/connectorRole: \(n\) => idempotencyLedger\.isObserve\(n\) \? 'observe' : idempotencyLedger\.isWrite\(n\) \? 'write' : ''/.test(src), 'and the connector half from the idempotency ledger\'s own classifier');
+    A.ok(/connectorObserves: \(n\) => idempotencyLedger\.isObserve\(n\), connectorOf: \(n\) => idempotencyLedger\.connectorOf\(n\), connectorToolInfo: \(id, tool\) => connectors\.toolInfo\(id, tool\)/.test(src), 'and the connector half from the ledger\'s classifier AND the connector manager\'s declared read-only hint');
+    A.ok(/classify: LoopInternals\.vosExternalRole/.test(src), 'that classifier is the loop\'s verb classifier this test drives');
   }
 
   A.report('cron.retry-after-changes');

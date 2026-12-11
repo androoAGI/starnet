@@ -34,6 +34,7 @@
        lastFire,                                                      // the last FIRE's receipt { runId, outcome, failureCode, reason } (lastFireOf)
        fireReceipts,                                                  // the receipts of recent fires that did not succeed, newest last (firesOf / fireOf)
        lastRefused,                                                   // the last fire's calls a gate refused or withheld { runId, count, tools } (markRun); absent = none
+       lastRetryHeld,                                                 // the last fire was owed a retry and got none: it had started calls a retry would repeat { runId, tools } (markRun); absent = none
        fireClaim, lastFireAttemptAt, heartbeatAt,                      // G4.5 claim + NS-0 in-flight liveness heartbeat
        skills, script, workdir, contextFrom,                          // record-the-field, defer-the-consumer
        meta }                                                         // ADDITIVE provenance bag (e.g. {recipeId}); null when absent
@@ -707,7 +708,9 @@
   function clearBlockedConfig(jobs, id) {
     return mapJob(jobs, id, (job) => {
       if (!job.blockedConfig && job.state !== 'blocked_config') return job;
-      return Object.assign({}, job, { blockedConfig: null, state: job.enabled ? 'scheduled' : 'paused', lastError: null });
+      const cleared = Object.assign({}, job, { blockedConfig: null, state: job.enabled ? 'scheduled' : 'paused', lastError: null });
+      delete cleared.lastRetryHeld;   // it explained the error just cleared
+      return cleared;
     });
   }
 
@@ -918,7 +921,7 @@
       const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries;
       if (retryDue && changed.length) {
         const said = String(next.lastError || 'The run failed').trim();
-        next.lastError = said + (/[.!?]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already used ' + changed.join(', ') + ', and a retry would do that again.';
+        next.lastError = said + (/[.!?\u2026]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already started ' + changed.join(', ') + ', and a retry would do that again.';
         next.lastRetryHeld = { runId: next.lastRunId != null ? String(next.lastRunId) : null, tools: changed };
       } else delete next.lastRetryHeld;   // deleted, not nulled: a record that never held a retry is unchanged (as lastHold)
       if (retryDue && !changed.length) {
@@ -1005,7 +1008,10 @@
         // a failed extra run (RUN NOW on a repeat-limited routine) takes no retry and leaves the routine's next time where it was:
         // re-arming from `now` moved an interval routine later by however long before its time the press was made
         const keeps = (manual && counted) ? Date.parse(job.nextRunAt || '') : NaN;
-        next.nextRunAt = (keeps > now) ? job.nextRunAt : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
+        // A HELD RETRY ENDS THE OCCURRENCE ON THE SCHEDULE'S OWN GRID: planTick advanced nextRunAt before the run (kept as retryAnchorAt
+        // once a retry rewound it), and re-arming from `now` moved an interval routine later by the length of the failed run.
+        const anchor = next.lastRetryHeld ? Date.parse(job.retryAnchorAt || job.nextRunAt || '') : NaN;
+        next.nextRunAt = (keeps > now) ? job.nextRunAt : (anchor > now) ? iso(anchor) : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }
       return next;

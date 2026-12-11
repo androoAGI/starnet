@@ -128,6 +128,11 @@
      read, a skip). The stamps are sidecar/skillreview.js HELD_OR_REFUSED's; test/routine-refused.test.js fails on one nobody sorted. */
   const NOT_ALLOWED = /^(?:denied|capdenied|user-control-denied|code-nested-denied|withheld|hook-blocked|untrusted-content-lockout|direct-domain-local|direct-domain-target-only)$/;
   const notAllowed = r => !!(r && r.isError && NOT_ALLOWED.test(String(r.summary == null ? '' : r.summary)));
+  // …and the wider set a held retry reads (replaySafe): the host answered the call WITHOUT running it. A gate's refusal (above), a
+  // name no tool has, a spent worker budget, a busy workspace, the loop guard, a skipped batch member, and the two ledger answers
+  // (a recorded result replayed, an uncertain write held): none of them did anything this attempt.
+  const NEVER_RAN = /^(?:unknown-tool|tool-budget|workspace-busy|loop-break|skipped|recovery-replay-blocked|idempotent-replay|held-uncertain)$/;
+  const neverRan = r => notAllowed(r) || !!(r && NEVER_RAN.test(String(r.summary == null ? '' : r.summary)));
   const MAX_REFUSED_TOOLS = 6;   // the distinct tool names a fire's record keeps (the count is of every such call)
   const iso = cron._internals.iso;   // ms(arg) -> ISO; deterministic (the lint bans only the zero-arg new Date)
   // B4 redacted-egress: the SAME structural redaction the channel tee applies, so both autonomous lanes
@@ -451,15 +456,23 @@
         const p = payload || {};
         const lead = !p.runId || String(p.runId) === String(runId);
         // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's, a work line hop's and a delegated worker's alike, since a
-        // retry replays the whole fire. A call a gate refused never ran, so its entry is taken back when its result says so.
+        // retry replays the whole fire. A call the host answered without running (neverRan) is taken back when its result says so.
+        // A result closes the entry that is still OPEN for its run + call id and no other: providers reuse ids across turns
+        // (call_0 every turn), so the refused read of turn 2 must never take back the command that ran as call_0 in turn 1
+        // (review round 1). Past the cap nothing more is listed, and nothing is taken back either: the fire stays held.
         if (replaySafe) {
           const isCall = (name === 'agent.tool_call' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'call' && p.callId != null);
-          if (isCall && !replaySafe(String(p.name || ''))) {
+          const isResult = (name === 'agent.tool_result' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'result' && p.callId != null);
+          if (isCall && !replaySafe(String(p.name || ''), p.argsSummary)) {
             if (!lease.changing) lease.changing = [];
-            if (lease.changing.length < MAX_OPEN_CALLS) lease.changing.push({ id: String(p.callId), run: String(p.runId || ''), name: String(p.name || 'unknown').slice(0, 80) });
-          } else if (name === 'agent.tool_result' && p.callId != null && lease.changing && notAllowed(p)) {
+            if (lease.changing.length < MAX_OPEN_CALLS) lease.changing.push({ id: String(p.callId), run: String(p.runId || ''), name: String(p.name || 'unknown').slice(0, 80), open: true });
+            else lease.changingFull = true;
+          } else if (isResult && lease.changing) {
             for (let i = lease.changing.length - 1; i >= 0; i--) {
-              if (lease.changing[i].id === String(p.callId) && lease.changing[i].run === String(p.runId || '')) { lease.changing.splice(i, 1); break; }
+              const c = lease.changing[i];
+              if (!c.open || c.id !== String(p.callId) || c.run !== String(p.runId || '')) continue;
+              if (name === 'agent.tool_result' && neverRan(p) && !lease.changingFull) lease.changing.splice(i, 1); else c.open = false;
+              break;
             }
           }
         }

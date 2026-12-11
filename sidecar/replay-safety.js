@@ -3,39 +3,45 @@
    THE GAP. A scheduled run that ends in a retryable failure (the provider stayed unreachable past the run's own
    in-run ladder, a reclaimed stale lease) is retried by the scheduler: 90 s, 4.5 min, 13.5 min later the SAME
    occurrence fires again. That retry is a new run from turn 0. Whatever the failed attempt had already done, it
-   does again: the message is sent twice, the command runs twice, the file is appended twice. The only work a
-   retry does not repeat is a custom-connector write, which the idempotency ledger remembers per occurrence
-   (idempotency-ledger.js, cron-store occurrenceScope).
+   does again: the message is sent twice, the command runs twice, the file is appended twice. The idempotency
+   ledger (idempotency-ledger.js) only stops a connector write whose arguments are byte-identical, and a retry is a
+   fresh model run that writes its arguments anew.
 
    THE RULE. The fire's lease records every tool call that STARTED and is not repeatable (cron-driver
    noteLeaseEvent); a fire that recorded one gets no automatic retry (cron-store markRun): it settles as a failure
    that says so, and the next scheduled occurrence runs as usual. A call is REPEATABLE when doing it a second time
    cannot change anything more:
      - a host tool declared scope 'read' (the declared catalogue, tools/catalog.js: the same declaration the run uses);
-     - one of the few write-scope host tools whose whole effect is the run's or the routine's own bookkeeping;
-     - a custom-connector call the idempotency ledger already protects on a retry of the same occurrence: an
-       observation, or a write (a write that succeeded is answered from the ledger, one that may have landed is held
-       until a read verified it). A connector's command execution is NOT protected (the ledger never records it).
+     - todo and deliverable_note, whose whole effect is the run's own checklist and receipt;
+     - routine.notepad when the call READS the notepad (its arguments say action "read"; a write changes what the
+       retry would then read back, so it is not repeatable);
+     - a custom-connector call only when BOTH readings agree it reads: the host's verb classifier says "observe" AND
+       the connector's own server declares the tool read-only. Either one alone is a guess (review round 1:
+       update_status, confirm_payment_intent and check_out all read as "observe" by verb).
    Anything else is not repeatable, and so is every name this module does not know (a plugin's tool, a tool added
-   without a declaration): unknown means "it may have changed something".
+   without a declaration, a connector that is not up): unknown means "it may have changed something".
 
-   Pure: no clock, no fs. makeReplaySafety({ buildCatalog, connectorRole?, onError? }) -> { repeatable(name) } */
+   Pure: no clock, no fs.
+   makeReplaySafety({ buildCatalog, connectorObserves?, connectorOf?, connectorToolInfo?, onError? }) -> { repeatable(name, argsSummary?) } */
 'use strict';
 
-// write-scope host tools that only touch the run's own checklist / receipt or the routine's own notepad
-const REPEATABLE_WRITES = { 'todo': 1, 'deliverable_note': 1, 'routine.notepad': 1 };
+// write-scope host tools that only touch the run's own checklist / receipt
+const REPEATABLE_WRITES = { 'todo': 1, 'deliverable_note': 1 };
 const CONNECTOR_RE = /^mcp__.+__.+$/i;
+const NOTEPAD_READ_RE = /"action"\s*:\s*"read"/;
 const wireOf = n => String(n).replace(/\./g, '_');
 
 function makeReplaySafety(deps) {
   const d = deps || {};
   const buildCatalog = typeof d.buildCatalog === 'function' ? d.buildCatalog : null;
-  // 'observe' | 'write' (a write the ledger dedupes) | '' (anything else, command execution included)
-  const connectorRole = typeof d.connectorRole === 'function' ? d.connectorRole : function () { return ''; };
+  const connectorObserves = typeof d.connectorObserves === 'function' ? d.connectorObserves : null;   // (wireName) -> the verb classifier says it observes
+  const connectorOf = typeof d.connectorOf === 'function' ? d.connectorOf : null;                     // (wireName) -> connector id
+  const connectorToolInfo = typeof d.connectorToolInfo === 'function' ? d.connectorToolInfo : null;   // (id, tool) -> { readOnlyHint } | null
   const onError = typeof d.onError === 'function' ? d.onError : function () {};
+  const note = function (e) { try { onError(e); } catch (e2) { void e2; /* the note itself failed: the answer stays the closed one */ } };
   let table = null;
 
-  // name (dotted and wire form) -> true when repeatable. Built once, on first use: the catalogue is the declarations, not a run.
+  // name (dotted and wire form) -> 'read' | 'bookkeeping' | 'notepad' | 'changes'. Built once, on first use: the catalogue is the declarations, not a run.
   function names() {
     if (table) return table;
     const m = new Map();
@@ -44,24 +50,38 @@ function makeReplaySafety(deps) {
       const reg = buildCatalog();
       for (const t of reg.list()) {
         if (!t || !t.name) continue;
-        const ok = t.scope === 'read' || REPEATABLE_WRITES[t.name] === 1;
-        m.set(String(t.name), ok);
-        m.set(wireOf(t.name), ok);
+        const kind = t.scope === 'read' ? 'read' : REPEATABLE_WRITES[t.name] === 1 ? 'bookkeeping' : t.name === 'routine.notepad' ? 'notepad' : 'changes';
+        m.set(String(t.name), kind);
+        m.set(wireOf(t.name), kind);
       }
     } catch (e) {
       // no catalogue = nothing is known to be repeatable (fail closed), and not cached: the next call tries again
-      try { onError(e); } catch (e2) { /* the note itself failed: the answer below is still the closed one */ void e2; }
+      note(e);
       return new Map();
     }
     table = m;
     return m;
   }
 
-  function repeatable(name) {
+  function connectorReads(n) {
+    if (!connectorObserves || !connectorOf || !connectorToolInfo) return false;
+    try {
+      if (connectorObserves(n) !== true) return false;
+      const id = String(connectorOf(n) || '');
+      if (!id) return false;
+      const info = connectorToolInfo(id, n.slice(n.lastIndexOf('__') + 2));
+      return !!(info && info.readOnlyHint === true);
+    } catch (e) { note(e); return false; }
+  }
+
+  function repeatable(name, argsSummary) {
     const n = String(name == null ? '' : name);
     if (!n) return false;
-    if (CONNECTOR_RE.test(n)) { const role = connectorRole(n); return role === 'observe' || role === 'write'; }
-    return names().get(n) === true;
+    if (CONNECTOR_RE.test(n)) return connectorReads(n);
+    const kind = names().get(n);
+    if (kind === 'read' || kind === 'bookkeeping') return true;
+    if (kind === 'notepad') return NOTEPAD_READ_RE.test(String(argsSummary == null ? '' : argsSummary));
+    return false;
   }
 
   return { repeatable: repeatable };
