@@ -122,7 +122,7 @@
     const option = (id, title, value) => '<option value="' + esc(id) + '"' + (value === id ? ' selected' : '') + '>' + esc(title) + '</option>';
     const agent = env.crew.find(a => a.id === d.agentId);
     const node = (type, title, sub, aid) => '<span class="wf-node">' + art(type, aid) + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta">' + esc(sub) + '</span></span>';
-    const map = [node('intake', 'INBOX', d.suggested.input), node('bay', agent ? name(agent.id) : 'CHOOSE', 'Runs task', agent && agent.id), node('outbox', 'OUTBOX', d.suggested.output)]
+    const map = [node('intake', 'INBOX', d.suggested.input), node('bay', agent ? name(agent.id) : 'CHOOSE', 'Workflow bay', agent && agent.id), node('outbox', 'OUTBOX', d.suggested.output)]
       .join('<span class="wf-belt"><span class="rail"></span></span>');
     const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '">' + label + '</button>';
     const plan = d.plan, rs = rooms(st);
@@ -131,14 +131,14 @@
       + '<div class="wfw-mapwrap"><div class="wf-strip wfw-map">' + map + '</div></div>';
     const cancel = button('cancel', 'CANCEL');
     if (plan) return top + '<div class="repeat-review"><div data-floor-preview></div><div><h3>' + esc(plan.spec.room ? plan.where : (rs.find(r => r.id === d.roomId) || {}).name || plan.where) + '</h3>'
-      + '<p class="wfw-note">Placement starts no job or schedule. Existing channels may use this bay’s instructions and example.</p>'
+      + '<p class="wfw-note">No job runs on placement. Connected channels can use the instructions and example.</p>'
       + '<div class="wf-row">' + (plan.ready && agent ? button('place', 'PLACE WORKFLOW', true) : '') + button('edit', 'EDIT') + cancel + '</div></div></div>'
       + (!agent || !plan.ready ? '<div role="alert" class="warn">' + esc(!agent ? 'Choose an available specialist.' : plan.blocking.join(' · ')) + '</div>' : '')
       + '<div class="wfw-note">Standing instructions for ' + esc(name(d.agentId)) + '</div><div class="repeat-task">' + esc(plan.spec.steps[0].brief) + '</div></section>';
     const agentList = (agent ? '' : option('', 'Choose an agent', '')) + env.crew.map(a => option(a.id, name(a.id), d.agentId)).join('');
     const roomList = (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
       + rs.map(r => option(r.id, r.name, d.roomId)).join('') + option('', 'Add a new room', d.roomId);
-    const start = d.fromComposer ? '<p class="wfw-note repeat-start">Start each job by sending a brief to the inbox. Placing it adds no automatic trigger.</p>' : '';
+    const start = d.fromComposer ? '<p class="wfw-note repeat-start">Send a brief to start each job. No automatic trigger is added.</p>' : '';
     return top + start + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'
       + '<label>Specialist<select id="repeat-agentId" class="wfw-field">' + agentList + '</select></label>'
       + '<label>Room<select id="repeat-roomId" class="wfw-field">' + roomList + '</select></label></div>'
@@ -158,6 +158,7 @@
       const field = body.querySelector('#repeat-' + key);
       if (field) field.addEventListener(field.tagName === 'SELECT' ? 'change' : 'input', () => {
         d[key] = field.value;
+        d.edited = true;
         if (key === 'agentId') ui.paint();
       });
     }

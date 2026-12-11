@@ -80,6 +80,26 @@ assert.deepEqual(Desk._destination({ ...v, last: job }, () => ws), { label: 'OPE
 assert.equal(Desk._destination({ ...v, last: job, live: { wsId: ws.id } }, () => ws).label, 'OPEN CHAT');
 assert.equal(Desk._destination({ ...v, last: job, unseen: {} }, () => ws).runId, undefined);
 const workflows = require('../frontend/app/windows/workflows');
+
+// A single specialist keeps the same identity after placement. A user naming
+// the bay overrides the template, and only a real lamp can say who is working.
+const one = { key: 'single', name: 'Client waitlists', ready: { ready: true }, flow: { order: ['bay'] },
+  steps: [{ id: 'bay', n: 1, role: 'GENERALIST', agentId: 'luna', desk: true }] };
+const page = () => workflows._pageHTML({ lines: [one] });
+Object.assign(workflows._state, { view: 'line', line: one.key, job: null, jobs: [], out: { line: one.key, text: 'New brief', phase: 'post' } });
+global.World = { bayLive: () => ({ state: 'working', agentId: 'luna' }) };
+assert.match(page(), /wf-nname">LUNA<\/span><span class="wf-nmeta">Workflow bay/);
+assert.doesNotMatch(page(), /GENERALIST|is working|READY TO RUN/);
+assert.match(page(), /WATCH ON FLOOR/);
+workflows._state.out.phase = 'run';
+assert.match(page(), /Step 1 of 1 · LUNA is working/);
+one.steps[0].label = 'Art direction';
+assert.match(page(), /Step 1 of 1 · Art direction · LUNA is working/);
+assert.match(page(), /wf-nname">Art direction/);
+global.World.bayLive = () => null;
+assert.doesNotMatch(page(), /is working/);
+delete global.World;
+workflows._state.out = null;
 const line = { key: 'saved', ready: { ready: true } };
 const closedJob = { line: line.key, id: 'older', name: 'A past job', status: 'delivered', text: 'First brief', output: 'First delivery' };
 Object.assign(workflows._state, { view: 'line', line: line.key, job: closedJob, jobs: [{ id: 'new', status: 'running', line: line.key }] });

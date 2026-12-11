@@ -97,7 +97,9 @@ const WorkflowsWindow = (() => {
   }
   const lineOf = (f, key) => (f && f.lines.find(l => l.key === key)) || null;
   // a line's route in words: the hover tip of its row (the description lives in the tip, never as a sentence under the name)
-  const routeTip = l => 'INBOX → ' + l.steps.map(s => (s.label || s.role || 'STEP ' + s.n) + (s.agentId ? ' · ' + NAME(s.agentId) : ' · no agent yet')).join(' → ') + (l.loops ? ' (with a review loop)' : '') + ' → OUTBOX' + ((l.sendNames || []).length ? ' → ' + l.sendNames.join(' / ') : '');
+  // GENERALIST is the one-bay template’s default role. A custom label always wins.
+  const agentFirst = s => !s.label && s.role === 'GENERALIST' && !!s.agentId;
+  const routeTip = l => 'INBOX → ' + l.steps.map(s => (agentFirst(s) ? 'BAY ' + s.n : s.label || s.role || 'STEP ' + s.n) + (s.agentId ? ' · ' + NAME(s.agentId) : ' · no agent yet')).join(' → ') + (l.loops ? ' (with a review loop)' : '') + ' → OUTBOX' + ((l.sendNames || []).length ? ' → ' + l.sendNames.join(' / ') : '');
 
   /* ---------- the jobs: the server's records ---------- */
   function loadJobs() {
@@ -218,13 +220,20 @@ const WorkflowsWindow = (() => {
   function liveNow(line) {
     const order = (line && line.flow && line.flow.order) || [];
     const lamp = id => (typeof World !== 'undefined' && World.bayLive) ? World.bayLive(id) : null;
-    if (!order.length || typeof World === 'undefined' || !World.bayLive) return { id: null, text: 'The job is riding the line…' };
+    const sending = S.out && S.out.line === line.key;
+    if (sending && S.out.phase === 'post') return { id: null, text: 'Checking the floor before sending…' };
+    const waiting = { id: null, text: sending ? 'Waiting for the station to report progress…' : 'Waiting for a step update…' };
+    if (!order.length || typeof World === 'undefined' || !World.bayLive) return waiting;
     const at = st => { for (let i = 0; i < order.length; i++) { const s = lamp(order[i]); if (s && s.state === st) return { i, s, id: order[i] }; } return null; };
     const w = at('working');
-    if (w) { const st = line.steps[w.i] || {}; return { id: w.id, text: 'Now: step ' + (w.i + 1) + ' of ' + order.length + ' · ' + (st.label || st.role || 'STEP') + ' · ' + NAME(w.s.agentId || st.agentId) + ' is working' + (w.s.forMs != null ? ' · ' + secs(w.s.forMs) : '') }; }
-    const q = at('waiting');
-    if (q) { const st = line.steps[q.i] || {}; return { id: null, text: 'Next: step ' + (q.i + 1) + ' of ' + order.length + ' · ' + (st.label || st.role || 'STEP') + ' · waiting for ' + NAME(st.agentId) }; }
-    return { id: null, text: S.out && S.out.phase === 'post' ? 'Sending the job into the line…' : 'Handing the job on…' };
+    const q = w || at('waiting');
+    if (!q) return waiting;
+    const st = line.steps[q.i] || {}, task = agentFirst(st) ? '' : st.label || st.role || 'STEP';
+    const who = q.s.agentId || st.agentId;
+    const prefix = 'Step ' + (q.i + 1) + ' of ' + order.length + (task ? ' · ' + task : '') + ' · ';
+    const label = w ? (who ? NAME(who) + ' is working' : 'Working') + (q.s.forMs != null ? ' · ' + secs(q.s.forMs) : '')
+      : who ? 'Waiting for ' + NAME(who) : 'Waiting';
+    return { id: w ? w.id : null, text: prefix + label };
   }
   function tickLive() {
     if (!alive() || !(S.out || runningJob())) { if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; } return; }
@@ -680,10 +689,12 @@ const WorkflowsWindow = (() => {
     const join = '<span class="wf-belt"><span class="rail"></span></span>';
     const tiles = ['<span class="wf-node" data-tip="INBOX: you send jobs in here.">' + art('intake') + '<span class="wf-nname">INBOX</span><span class="wf-nmeta">jobs go in</span><span class="dot ok"></span></span>'];
     for (const s of l.steps) {
-      const okay = !!s.agentId && s.desk;
-      tiles.push('<button type="button" class="wf-node' + (S.step === s.id ? ' sel' : '') + (workingId === s.id ? ' working' : '') + '" data-step="' + esc(s.id) + '" aria-pressed="' + (S.step === s.id) + '" data-tip="' + esc('Step ' + s.n + ((s.label || s.role) ? ' · ' + (s.label || s.role) : '') + (s.agentId ? ' · ' + NAME(s.agentId) : '') + (s.brief ? ': ' + s.brief.slice(0, 220) : '')) + '">'
+      const okay = !!s.agentId && s.desk, task = agentFirst(s) ? '' : s.label || s.role;
+      const title = task || (s.agentId ? NAME(s.agentId) : 'BAY ' + s.n);
+      const caption = !s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : task ? NAME(s.agentId) : 'Workflow bay';
+      tiles.push('<button type="button" class="wf-node' + (S.step === s.id ? ' sel' : '') + (workingId === s.id ? ' working' : '') + '" data-step="' + esc(s.id) + '" aria-pressed="' + (S.step === s.id) + '" data-tip="' + esc('Step ' + s.n + (task ? ' · ' + task : '') + (s.agentId ? ' · ' + NAME(s.agentId) : '') + (s.brief ? ': ' + s.brief.slice(0, 220) : '')) + '">'
         + '<span class="wf-nbadge' + (okay ? ' ok' : '') + '">' + s.n + '</span>' + art('bay', s.agentId)
-        + '<span class="wf-nname">' + esc(s.label || s.role || 'STEP ' + s.n) + '</span><span class="wf-nmeta' + (okay ? '' : ' warn') + '">' + esc(!s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : NAME(s.agentId)) + '</span><span class="dot' + (okay ? ' ok' : '') + '"></span></button>');
+        + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta' + (okay ? '' : ' warn') + '">' + esc(caption) + '</span><span class="dot' + (okay ? ' ok' : '') + '"></span></button>');
     }
     tiles.push('<span class="wf-node" data-tip="OUTBOX: the finished result lands here.">' + art('outbox') + '<span class="wf-nname">OUTBOX</span><span class="wf-nmeta">' + esc((l.sendNames || []).length ? 'sends on to ' + l.sendNames.join(' / ') : 'results out') + '</span><span class="dot ok"></span></span>');
     return '<div class="wfw-mapwrap"><div class="wf-strip wfw-map' + (l.ready.ready ? ' live' : '') + '">' + tiles.join(join) + '</div></div>';
@@ -691,7 +702,7 @@ const WorkflowsWindow = (() => {
   // a step, opened: who does it (one click changes it) and what it does (edited in the full editor)
   function stepHTML(l, s) {
     const crew = roster();
-    return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ((s.label || s.role) ? ' · ' + esc(s.label || s.role) : '') + '</h3>'
+    return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(agentFirst(s) ? NAME(s.agentId) : s.label || s.role || 'Bay') + '</h3>'
       + '<div class="wfw-k">Who does it?</div><div class="wfw-agents">' + crew.map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') + '" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">'
         + thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('') + '</div>'
       + (s.agentId && !s.desk ? '<div class="wf-row"><span class="wfw-bad">' + esc(NAME(s.agentId)) + ' needs a desk to work this step.</span><button type="button" class="bb sm refit-primary" data-desk="' + esc(s.id) + '">⊕ GIVE ' + esc(NAME(s.agentId)) + ' A DESK</button></div>' : '')
@@ -782,13 +793,14 @@ const WorkflowsWindow = (() => {
       + '</div></section>';
   }
   function runningHTML(l, rec) {
-    const text = S.out ? S.out.text : (rec && rec.text) || '';
+    const mine = !!S.out && S.out.line === l.key;
+    const text = mine ? S.out.text : (rec && rec.text) || '';
     const now = liveNow(l);
-    const mine = !!S.out;
-    return '<section class="wfw-sec wfw-run"><h3>Working on it</h3><div class="wfw-you"><span class="wfw-k">You sent</span><div class="wfw-quote">' + esc(text) + '</div></div>'
+    return '<section class="wfw-sec wfw-run"><h3>Job progress</h3><div class="wfw-you"><span class="wfw-k">You sent</span><div class="wfw-quote">' + esc(text) + '</div></div>'
       + '<p class="wfw-live" id="wfw-live" role="status">' + esc(now.text) + '</p>'
       + '<div class="wf-row"><button type="button" class="bb" data-act="stop"' + ((mine && (S.out.phase !== 'run' || S.out.stopping)) ? ' disabled' : '') + '>' + (mine && S.out.stopping ? 'STOPPING…' : '■ STOP') + '</button>'
-      + '<span class="wfw-note">The result shows here when the last step is done. You can close this window — the job keeps going.</span></div></section>';
+      + '<button type="button" class="bb sm" data-act="locate">WATCH ON FLOOR</button></div>'
+      + '<span class="wfw-note">You can follow this job on the floor and return here for the result.</span></section>';
   }
   /* a job another line handed on, working right now (SEND TO): the job as it first arrived and where it came from — never "You
      sent", never the sample's STOP (it is not the sample: E-STOP stops it); this line can still be sent a job of its own */
@@ -1051,8 +1063,8 @@ const WorkflowsWindow = (() => {
     else if (S.job && S.job.line === l.key) main = resultHTML(l, S.job);
     else main = (runningHandoff(l.key) ? handoffRunningHTML(l, runningHandoff(l.key)) : '') + composeHTML(l);
     return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button><h2 class="wfw-title">' + esc(l.name) + '</h2>'
-      + '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span><span class="wfw-grow"></span>'
-      + '<button type="button" class="bb sm" data-act="locate">SHOW ON FLOOR</button>'
+      + (riding ? '' : '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span>') + '<span class="wfw-grow"></span>'
+      + (riding ? '' : '<button type="button" class="bb sm" data-act="locate">SHOW ON FLOOR</button>')
       + '<button type="button" class="bb sm" data-act="edit" data-tip="The full editor: the line on the floor, each step’s instructions, what starts it automatically, its budget.">EDIT WORKFLOW</button></header>'
       + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '') + main;
   }
@@ -1155,6 +1167,10 @@ const WorkflowsWindow = (() => {
   }
   function open(view, from) {
     const ui = UI(); if (!ui || !ui.openTerm) return;
+    if (view && view.view === 'repeat' && S.view === 'repeat' && S.repeat && (S.repeat.edited || S.repeat.plan)) {
+      notify('Kept your open workflow draft. Place or cancel it before starting another.');
+      view = null;
+    }
     if (view && view.view !== 'repeat') S.repeat = null;
     if (view) Object.assign(S, view);
     if (alive()) paint();
