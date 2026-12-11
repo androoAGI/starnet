@@ -493,7 +493,7 @@ for (const raw of [
   // xAI rejected the key (400) / has no credits (403): say so, not "no model is connected"
   const rejected = friendlyError(Object.assign(new Error('openai-compatible http 400 - {"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}'), { status: 400 }));
   A.eq(rejected.kind, 'auth', 'xAI bad key -> auth');
-  A.ok(/rejected the API key/i.test(rejected.userMessage), 'a rejected key is described as rejected (got: ' + rejected.userMessage + ')');
+  A.ok(/rejected (?:the|your) API key/i.test(rejected.userMessage), 'a rejected key is described as rejected (got: ' + rejected.userMessage + ')');
   const broke = friendlyError(Object.assign(new Error('openai-compatible http 403 - {"code":"The caller does not have permission to execute the specified operation","error":"Your newly created team doesn\'t have any credits yet. You can purchase credits on https://console.x.ai/team/x."}'), { status: 403 }));
   A.eq(broke.kind, 'billing', 'xAI no credits -> billing');
   A.ok(/out of credit/i.test(broke.userMessage), 'the billing copy says the account is out of credit');
@@ -832,6 +832,24 @@ const wrongServerCase = (async () => {
     ['billing', 'billing'], 'insufficient_quota 429 is still billing');
   A.eq([friendlyError(Object.assign(new Error('codex http 429 — The usage limit has been reached'), { status: 429 })).kind, BROWSER('codex http 429 — The usage limit has been reached', 429).kind],
     ['quota_exhausted', 'quota_exhausted'], 'usage_limit_reached 429 is still quota_exhausted');
+}
+
+// WHOSE ACCOUNT IS OUT OF CREDIT (prerun-refusals lane, Andrew 12-11): a key on the generic adapter ('openai-compatible http 402')
+// names the run's own route (agent.run.end failureProvider) instead of 'your provider'; the error's own words still win, and a
+// plan, StarNet or an unnamed route never borrows a name
+{
+  const generic = 'openai-compatible http 402 - Insufficient credits';
+  const say = p => friendlyError(generic, 402, { provider: p }).userMessage;
+  A.eq(say('openai'), 'Your OpenAI account is out of credit — top it up, then try again.', 'an OpenAI key names OpenAI');
+  A.eq(say('xai'), 'Your xAI account is out of credit — top it up, then try again.', 'an xAI key names xAI');
+  A.eq([say(''), say('custom'), say('starnet'), say('codex')].every(m => /^Your provider account is out of credit/.test(m)), true, 'no route, a custom endpoint, StarNet or a plan keeps the neutral words');
+  A.ok(/^Your OpenRouter account/.test(friendlyError('openrouter http 402 - Insufficient credits', 402, { provider: 'openai' }).userMessage), 'the words the error carries beat the route hint');
+  const rej = p => friendlyError('openai-compatible http 401 - Incorrect API key provided', 401, { provider: p }).userMessage;
+  A.ok(/^xAI rejected your API key — check it/.test(rej('xai')) && /^OpenAI rejected your API key/.test(rej('openai')), 'a rejected key names its provider');
+  A.ok([rej(''), rej('custom'), rej('starnet')].every(m => /^The provider rejected the API key/.test(m)), 'an unnamed route keeps the neutral words');
+  const fs5 = require('fs'), path5 = require('path'), chat = fs5.readFileSync(path5.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+  const harness = fs5.readFileSync(path5.join(__dirname, '..', 'frontend', 'app', 'harness.js'), 'utf8');
+  A.ok(/code: errorCode, provider: errorProvider \}/.test(chat) && /if \(payload\.failureProvider\) errorProvider = /.test(harness), 'COMMS hands the run\'s route to the words');
 }
 
 wrongServerCase.then(() => A.report('friendlyerror.test'), e => { A.ok(false, 'the wrong-server case threw: ' + (e && e.stack)); A.report('friendlyerror.test'); });

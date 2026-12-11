@@ -83,6 +83,9 @@
       // the payer next to the cap. Absent on a plan, a local model, or a route whose payer only a call decides.
       budgetPayer: { enum: ['managed', 'metered'] },
       budgetProvider: str,
+      // ADDITIVE (optional, 2026-12-11, prerun-refusals lane): an error end names the route its failing call ran on (its
+      // classifier's provider id), so an 'out of credit' refusal names whose account it was instead of 'your provider'
+      failureProvider: str,
       // ADDITIVE (optional, 2026-10-29, typed-outcomes lane, owner review requested): HOW the run ended, as ONE code every
       // surface reads (frontend/app/runoutcome.js resolves it from reason + finishReason + failureCode), and — for a
       // failed or refused run — WHY, as the classifier's or the loop's own code (rate_limit, template_refusal,

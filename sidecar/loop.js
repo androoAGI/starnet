@@ -2215,7 +2215,7 @@
       if (cut) endPayload.finishReason = cut;
       // TYPED OUTCOMES (additive): a failed run's end names its code, the one the run row records — the host's outcome sink
       // stamps the outcome from it (frontend/app/runoutcome.js), so no reader re-derives the failure from the error's words
-      if (reason === 'error' && extra && extra.failureCode) endPayload.failureCode = String(extra.failureCode).slice(0, 80);
+      if (reason === 'error' && extra && extra.failureCode) endPayload.failureCode = String(extra.failureCode).slice(0, 80); if (reason === 'error' && billingClassOf && billingClassOf.providerId) endPayload.failureProvider = String(billingClassOf.providerId).slice(0, 40);   // the route the failing call ran on: a refusal names whose account it was (friendlyerror.js billing)
       // Budget-stop legibility: a 'budget' stop names WHICH cap fired (scope + the effective $ cap), ADDITIVELY, on both the event
       // and the return — the frontend renders "hit the $X per-run spend cap → BUDGET settings" instead of an unexplained stop. Scope is
       // gated to the schema enum so a bad caller can't push an out-of-contract payload; both fields are simply absent on every other reason (old payloads stay valid).

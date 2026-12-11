@@ -409,6 +409,13 @@
       + (provider === 'codex' ? ' (a few hours for the short window, up to a week for the weekly one)' : ', not in seconds')
       + '. ' + said + 'To keep working now, switch to another provider or key under SETTINGS → AI & MODELS.';
   }
+  /* WHOSE KEY (prerun-refusals lane, 2026-12-11): the provider an out-of-credit or rejected-key refusal is about: the
+     error's own words first, else the run's route (agent.run.end failureProvider, passed as opts.provider) when it is a
+     named wallet provider. StarNet credits, a sign-in plan and an unnamed endpoint never borrow a name. */
+  function keyRoute(raw, opts) {
+    const route = String((opts && opts.provider) || '').toLowerCase();
+    return providerFromRaw(raw) || (PROVIDER_PROSE[route] && route !== 'starnet' && SUBSCRIPTION_IDS.indexOf(route) < 0 ? route : null);
+  }
   function providerFromRaw(raw) {
     const low = String(raw || '').toLowerCase();
     // (the ChatGPT adapter signs its failures 'codex http <status> — …': sidecar/providers/codex.js)
@@ -1089,9 +1096,10 @@
         // holds for an expired token (401) and a refused account (403) alike
         userMessage = 'ChatGPT refused this sign-in — reconnect it (or add a provider key instead).';
       } else if (!/sidecar http|chatgpt|codex/.test(low) && (REJECTED_KEY_RE.test(low) || /\bhttp (?:400|401|403)\b/.test(low))) {
-        userMessage = 'The provider rejected the API key — check it, or paste a new one under SETTINGS → AI & MODELS.';
+        const who = PROVIDER_PROSE[keyRoute(raw, opts)];   // whose key: 'xAI rejected your API key'
+        userMessage = (who ? who + ' rejected your API key' : 'The provider rejected the API key') + ' — check it, or paste a new one under SETTINGS → AI & MODELS.';
       }
-      return { userMessage: userMessage, kind: kind, retryable: k.retryable, action: k.action, provider: providerFromRaw(raw), raw: raw };
+      return { userMessage: userMessage, kind: kind, retryable: k.retryable, action: k.action, provider: keyRoute(raw, opts), raw: raw };
     }
     /* an UPSTREAM provider's 403 (xai-403-1023): the router (StarNet Cloud or OpenRouter) passed the request on, so the
        account and credits checks were met, and the provider behind it refused this request (xAI's safety check answers
@@ -1109,7 +1117,7 @@
     // billing: name the account that is out of credit when the error proves which provider it was (org P03) — a wallet
     // provider only: a sign-in subscription was turned into quota_exhausted above
     if (kind === 'billing') {
-      const provider = providerFromRaw(raw);
+      const provider = keyRoute(raw, opts);
       // OpenRouter's per-KEY credit limit: the key and the account may both be fine — the limit set on the key is the lever
       const nm = PROVIDER_PROSE[provider] || 'provider';
       const userMessage = /key limit exceeded/.test(raw.toLowerCase())
