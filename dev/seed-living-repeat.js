@@ -40,9 +40,13 @@ async function mockProvider() {
       const example = raw.includes('warm ivory background') && raw.includes('Style example only.');
       const bakery = /sunrise bakery/i.test(raw);
       console.log('[demo provider] received style example = ' + example + ', received sample bakery brief = ' + bakery);
-      const content = '[Scripted demo] ' + (example && bakery
-        ? 'Sunrise Bakery · Fresh from the oven. Get the first batch announcement. Pair an email field with one amber “Save my spot” button on an ivory page.'
-        : 'This station uses a local test provider. Try a workflow for Sunrise Bakery using LUNA’s coffee shop example.');
+      const flowers = /meadow (?:flowers|florist)/i.test(raw);
+      const email = /welcome email|draft an email for each new/i.test(raw);
+      const content = '[Scripted demo]\n' + (email
+        ? 'Subject: Welcome to the studio\n\nThanks for joining us. Tell us what you’re planning and we’ll help you get started.'
+        : example && flowers ? 'Meadow Flowers · First pick of the spring blooms. Add your email to reserve a place. Use an amber “Join the flower list” button on warm ivory.'
+        : example && bakery ? 'Sunrise Bakery · Fresh from the oven. Get the first batch announcement. Pair an email field with one amber “Save my spot” button on an ivory page.'
+        : 'This station uses a local test provider. Try Sunrise Bakery or Meadow Flowers in LUNA’s waitlist workflow, or ask for a welcome email.');
       if (!body.stream) {
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }));

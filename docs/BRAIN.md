@@ -36,6 +36,11 @@ Start with a named specialist. Typing “do this for every new client” in COMM
 finished reply in that chat. Enter still sends a normal message. Review leaves the message in place and
 checks the source run before opening the preview. A new client is a brief you send to the inbox.
 The station can only start automatically when a real trigger has been configured.
+
+Use the original task and its output to suggest editable defaults. A renamed chat must not change the task.
+If exactly one ready line in the room already uses the same specialist, instructions and example, offer to
+open it or make a copy. Recheck the floor on click. After a successful delivery, New Job starts with an
+empty brief unless the Commander has written a new draft. Send It Again uses the recorded job.
 Only offer room-wide assignment when dispatch, motion, cost and the delivered result agree on the worker.
 A completed job must reopen by its own identity, even when two jobs share a channel.
 

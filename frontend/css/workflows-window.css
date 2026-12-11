@@ -184,6 +184,7 @@ textarea.wfw-field { min-height: 76px; }
 /* The draft and the floor preview live in the same docked Workflows window. */
 .wfw-repeat { min-width: 0; overflow-wrap: anywhere; }
 .wfw-repeat .repeat-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr)); gap: 10px; }
+.wfw-repeat .repeat-details { display: grid; gap: 10px; min-width: 0; }
 .wfw-repeat label { display: grid; gap: 5px; min-width: 0; color: var(--ph); }
 .wfw-repeat select { color-scheme: dark; }
 .wfw-repeat option { color: var(--ph-bright); background: #131922; }
@@ -194,6 +195,12 @@ textarea.wfw-field { min-height: 76px; }
 .wfw-repeat .repeat-review > div { flex: 1 1 210px; min-width: 0; }
 .wfw-repeat .repeat-review [data-floor-preview] { flex: 1 1 180px; max-width: 310px; }
 .wfw-repeat .repeat-review > div + div { flex: 1.25 1 250px; }
+.wfw-repeat .repeat-actions {
+  position: sticky; bottom: 0; z-index: 2; padding: 8px 0 6px; border-top: 1px solid var(--wf-edge);
+  background: var(--refit-glass), var(--refit-sheet, var(--panel)); backdrop-filter: blur(18px);
+}
+.wfw-repeat .repeat-actions .bb { padding-inline: 9px; }
+.wfw-repeat :is(input,textarea,select) { scroll-margin-bottom: 62px; }
 .wfw-repeat .repeat-task { white-space: pre-wrap; line-height: 1.35; }
 .cmsg.agent .cmsg-repeat { display: block; margin: 5px 0 1px; color: var(--ph); border: 1px solid rgba(var(--ph-rgb),.26); border-radius: 5px; background: rgba(var(--ph-rgb),.055); font: 16px/1.2 'VT323', monospace; padding: 3px 9px; cursor: pointer; }
 .cmsg.agent:has(~ .cmsg.agent .cmsg-repeat):not(:hover,:focus-within) > .cmsg-repeat { position: absolute; opacity: 0; pointer-events: none; }

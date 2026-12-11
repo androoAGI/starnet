@@ -87,6 +87,7 @@ const WorkflowsWindow = (() => {
       // its name: the first NAMED INBOX's own words (the compiled record's name), else the floor's LINE <letter> (worldmodel.lineName)
       const named = (c.intakes || []).map(id => st.propById(id)).find(p => p && typeof p.label === 'string' && p.label.trim());
       lines.push({ key: c.key, name: named ? named.label.trim() : ((st.lineName && st.lineName(c.key)) || (st.lineLetter ? 'LINE ' + st.lineLetter(intake.id) : 'LINE ' + c.key)), intakeId: c.intakes[0], flow, ready, steps,
+        single: c.intakes.length === 1 && c.bays.length === 1 && c.outboxes.length === 1 && !(flow.gates || []).length,
         loops: (flow.gates || []).some(g => g.kind === 'loop'), outbox: flow.outbox && flow.outbox.propId, outboxes: (c.outboxes || []).slice(), sends: Object.values(plan.sendTo || {}).filter(s => s.fromLine === c.key) });
     });
     for (const l of lines) { l.sendNames = [...new Set(l.sends.map(s => { const to = lines.find(x => x.key === s.toLine); return Pp.lineWord(to && to.name, (st.lineName && st.lineName(s.toLine)) || 'ANOTHER LINE'); }))]; l.sendsAll = l.outboxes.length > 0 && l.outboxes.length <= l.sends.length; }
@@ -179,7 +180,8 @@ const WorkflowsWindow = (() => {
   function send(line, text, retryOf) {
     if (S.out || runningJob()) return;
     sfx('click');
-    S.out = { line: line.key, text, retryOf: retryOf || null, phase: 'post', at: Date.now() };
+    const draft = retryOf ? null : S.draft['job:' + line.key];
+    S.out = { line: line.key, text, draft, retryOf: retryOf || null, phase: 'post', at: Date.now() };
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
     paint(); startLive();
     planGate().then(gate => {
@@ -192,7 +194,12 @@ const WorkflowsWindow = (() => {
   }
   function settle(line, j, status) {
     // THE OUTBOX IS TOLD (the panel's rule): a job that delivered clean is folded into the OUTBOX's ledger
-    if (j && j.ok && j.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(j.delivered).ok : j.delivered.reason === 'done')) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {} }
+    if (j && j.ok && j.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(j.delivered).ok : j.delivered.reason === 'done')) {
+      // A confirmed delivery consumes only its own unchanged submission. A retry reads the job record, never the next draft.
+      const key = 'job:' + line.key, sent = S.out;
+      if (sent && sent.line === line.key && sent.draft && sent.draft.trim() === sent.text && S.draft[key] === sent.draft) delete S.draft[key];
+      try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
+    }
     S.out = null;
     if (j && j.jobId) {
       sfx(j.ok ? 'chime' : 'bad');
@@ -437,7 +444,10 @@ const WorkflowsWindow = (() => {
     return (artCache[id] = url);
   }
   // the job box's example, by what the first step does (never a blank box: an example says what kind of job this line takes)
+  const guidance = l => typeof RepeatWork !== 'undefined' && RepeatWork.guidance ? RepeatWork.guidance(l) : null;
   function exampleJob(line) {
+    const preset = guidance(line);
+    if (preset) return preset.hint;
     const r = ((line && line.steps[0]) || {}).role || '';
     return ({ RESEARCHER: 'e.g. the three biggest AI stories this week, kept short', WRITER: 'e.g. a friendly 150-word welcome email for new customers',
       ENGINEER: 'e.g. a script that renames my photos by the date they were taken', BUILDER: 'e.g. a script that renames my photos by the date they were taken',
@@ -555,7 +565,13 @@ const WorkflowsWindow = (() => {
   }
   function repeatWire() {
     RepeatWork.wire(body, S.repeat, {
-      context: repeatContext,
+      context: repeatContext, floor,
+      reuse: line => {
+        const roomId = S.repeat.roomId;
+        S.repeat = null;
+        if (typeof RoomScope !== 'undefined' && RoomScope.rooms().length > 1) RoomScope.setRoom(roomId, { pan: true });
+        openLine(line.key, true);
+      },
       paint: target => { if (target) S.scrollTo = target; paint(); },
       cancel: () => { S.view = 'list'; S.repeat = null; paint(); },
       placed: result => {
@@ -563,7 +579,7 @@ const WorkflowsWindow = (() => {
         syncSoon();
         if (typeof RoomScope !== 'undefined' && RoomScope.rooms().length > 1 && result.roomIds.length)
           RoomScope.setRoom(result.roomIds[0], { pan: true });
-        openLine(result.lineKey);
+        openLine(result.lineKey, true);
         notify('Workflow placed. Send a new brief when you’re ready.');
       }
     });
@@ -586,7 +602,7 @@ const WorkflowsWindow = (() => {
   function pageHTML(f) {
     if (S.view === 'repeat' && S.repeat) {
       const ctx = repeatContext();
-      return RepeatWork.html(S.repeat, ctx.st, ctx.env, { esc, art: machineArt, name: NAME });
+      return RepeatWork.html(S.repeat, ctx.st, ctx.env, { esc, art: machineArt, name: NAME, lines: f.lines });
     }
     const strays = heldStrays(f);
     if (S.view === 'line' && S.job && S.job.line === S.line && !isHeld(S.job) && S.job.status !== 'running') {
@@ -685,18 +701,18 @@ const WorkflowsWindow = (() => {
     const u = still(t); return '<span class="wf-nart">' + (u ? '<img class="wf-mthumb" alt="" src="' + u + '">' : '') + (aid ? thumb(aid, 28, 36, 'wf-nthumb') : '') + '</span>';
   }
   function mapHTML(l, workingId) {
-    const art = machineArt;
+    const art = machineArt, preset = guidance(l);
     const join = '<span class="wf-belt"><span class="rail"></span></span>';
-    const tiles = ['<span class="wf-node" data-tip="INBOX: you send jobs in here.">' + art('intake') + '<span class="wf-nname">INBOX</span><span class="wf-nmeta">jobs go in</span><span class="dot ok"></span></span>'];
+    const tiles = ['<span class="wf-node" data-tip="INBOX: you send jobs in here.">' + art('intake') + '<span class="wf-nname">INBOX</span><span class="wf-nmeta">' + esc(preset ? preset.input : 'jobs go in') + '</span><span class="dot ok"></span></span>'];
     for (const s of l.steps) {
       const okay = !!s.agentId && s.desk, task = agentFirst(s) ? '' : s.label || s.role;
       const title = task || (s.agentId ? NAME(s.agentId) : 'BAY ' + s.n);
       const caption = !s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : task ? NAME(s.agentId) : 'Workflow bay';
-      tiles.push('<button type="button" class="wf-node' + (S.step === s.id ? ' sel' : '') + (workingId === s.id ? ' working' : '') + '" data-step="' + esc(s.id) + '" aria-pressed="' + (S.step === s.id) + '" data-tip="' + esc('Step ' + s.n + (task ? ' · ' + task : '') + (s.agentId ? ' · ' + NAME(s.agentId) : '') + (s.brief ? ': ' + s.brief.slice(0, 220) : '')) + '">'
+      tiles.push('<button type="button" class="wf-node' + (S.step === s.id ? ' sel' : '') + (workingId === s.id ? ' working' : '') + '" data-step="' + esc(s.id) + '" aria-pressed="' + (S.step === s.id) + '" data-tip="' + esc('Step ' + s.n + (task ? ' · ' + task : '') + (s.agentId ? ' · ' + NAME(s.agentId) : '') + (s.brief ? ': ' + (preset ? preset.task : s.brief).slice(0, 220) : '')) + '">'
         + '<span class="wf-nbadge' + (okay ? ' ok' : '') + '">' + s.n + '</span>' + art('bay', s.agentId)
         + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta' + (okay ? '' : ' warn') + '">' + esc(caption) + '</span><span class="dot' + (okay ? ' ok' : '') + '"></span></button>');
     }
-    tiles.push('<span class="wf-node" data-tip="OUTBOX: the finished result lands here.">' + art('outbox') + '<span class="wf-nname">OUTBOX</span><span class="wf-nmeta">' + esc((l.sendNames || []).length ? 'sends on to ' + l.sendNames.join(' / ') : 'results out') + '</span><span class="dot ok"></span></span>');
+    tiles.push('<span class="wf-node" data-tip="OUTBOX: the finished result lands here.">' + art('outbox') + '<span class="wf-nname">OUTBOX</span><span class="wf-nmeta">' + esc((l.sendNames || []).length ? 'sends on to ' + l.sendNames.join(' / ') : preset ? preset.output : 'results out') + '</span><span class="dot ok"></span></span>');
     return '<div class="wfw-mapwrap"><div class="wf-strip wfw-map' + (l.ready.ready ? ' live' : '') + '">' + tiles.join(join) + '</div></div>';
   }
   // a step, opened: who does it (one click changes it) and what it does (edited in the full editor)
@@ -744,8 +760,10 @@ const WorkflowsWindow = (() => {
   function composeHTML(l) {
     // one job runs at a time (the station's rule): the one this window sent counts before the server's list shows it
     const busy = runningJob() || (S.out ? { line: S.out.line, name: (lineOf(floor(), S.out.line) || {}).name } : null), other = busy && busy.line !== l.key;
-    return '<section class="wfw-sec wfw-send"><h3>Send a job</h3>'
-      + '<textarea id="wfw-job" class="wfw-field" rows="3" maxlength="2000" aria-label="The job for this workflow" placeholder="' + esc(exampleJob(l)) + '">' + esc(S.draft['job:' + l.key] || '') + '</textarea>'
+    const preset = guidance(l);
+    const heading = preset && preset.kind !== 'brief' ? 'New ' + preset.input.toLowerCase() + ' for ' + NAME(l.steps[0].agentId) : 'Send a job';
+    return '<section class="wfw-sec wfw-send"><h3>' + esc(heading) + '</h3>'
+      + '<textarea id="wfw-job" class="wfw-field" rows="' + (preset ? 2 : 3) + '" maxlength="2000" aria-label="The job for this workflow" placeholder="' + esc(exampleJob(l)) + '">' + esc(S.draft['job:' + l.key] || '') + '</textarea>'
       + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="send"' + (busy ? ' disabled' : '') + '>▶ SEND A JOB</button>'
       + '<span class="wfw-note">' + (other ? 'Another workflow (' + esc(busy.name || 'a line') + ') is working on a job — one job runs at a time.' : 'Real agents do the work, at real cost. The result comes back here, lands in this line’s OUTBOX and is also filed in DELIVERABLES.' + ((l.sendNames || []).length ? ' Then it ' + (l.sendsAll ? 'rides on' : 'can ride on') + ' to ' + esc(l.sendNames.join(' / ')) + ' — its crew, at its cost.' : '')) + '</span></div>'
       + (S.msg ? '<p class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + (S.msg.bad ? '✕ ' : '') + esc(S.msg.text) + '</p>' : '')
@@ -1122,8 +1140,8 @@ const WorkflowsWindow = (() => {
       const c = S.job && S.job.continuation, d = c && c.decisions.find(x => x.token === c.activeDecision);
       if (d) decide(S.job, d.action, { action: d.action, token: d.token, revision: d.revision, note: d.note });
     });
-    on('[data-act="newjob"]', () => { sfx('click'); S.job = null; S.fix = null; S.msg = null; paint(); focusIn('#wfw-job'); });
-    on('[data-act="again"]', () => { const l = line(); if (!l || !S.job || S.job.from) return; S.draft['job:' + l.key] = S.job.text; send(l, S.job.text, S.job.id); });
+    on('[data-act="newjob"]', () => { sfx('click'); S.job = null; S.fix = null; S.msg = null; S.step = null; S.scrollTo = '.wfw-send'; paint(); focusIn('#wfw-job'); });
+    on('[data-act="again"]', () => { const l = line(); if (!l || !S.job || S.job.from) return; send(l, S.job.text, S.job.id); });
     on('[data-act="rerun"]', () => { const l = line(); if (!l || !S.job || S.job.from) return; send(l, S.job.text, S.job.id); });
     on('[data-act="needs"]', () => { if (!S.job) return; sfx('click'); if (S.fix && S.fix.jobId === S.job.id) S.fix.open = !S.fix.open; else S.fix = { jobId: S.job.id, open: true, state: 'idle', fixes: [] }; paint(); if (S.fix.open) focusIn('#wfw-fix-in'); });
     on('[data-act="suggest"]', () => { if (!S.job) return; askFixes(S.job, line(), String(S.draft['fix:' + S.job.id] || '').trim()); });
@@ -1135,10 +1153,12 @@ const WorkflowsWindow = (() => {
     // each step's reply, read when its row is opened (and the result's own words drawn as COMMS draws them)
     body.querySelectorAll('.wfw-steps').forEach(d => d.addEventListener('toggle', () => { if (d.open && S.job) (S.job.runs || []).forEach(r => readStep(r, S.job.streamId)); }));
   }
-  function openLine(key) {
+  function openLine(key, showBrief) {
     S.view = 'line'; S.line = key; S.job = null; S.fix = null; S.msg = null; S.step = null;
+    if (showBrief) S.scrollTo = '.wfw-mapwrap';
     paint();
     pollStarts();
+    if (showBrief) return focusIn('#wfw-job');
     const sc = body && (body.closest('.term-body') || body); if (sc) sc.scrollTop = 0;
   }
   function stopTimers() {
