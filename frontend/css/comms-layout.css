@@ -33,9 +33,10 @@
     grid-template-rows: calc(50px * var(--cz)) minmax(0, 1fr) calc(40px * var(--cz));
     padding: calc(5px * var(--cz)) calc(6px * var(--cz)); gap: calc(5px * var(--cz));
   }
-  /* the readout well keeps its 42px in the 50px rail and gives up margin instead (7px in vector.css, which loads later:
-     the extra :not() out-ranks it). The brand well is already centred on the rail's axis. */
-  html:not(.hud-mode) body.vx:not(.hud-mode) #screen-game #topbar .tb-stats { margin-block: 3px; }
+  /* the two wells in the top rail (readout, brand) are sized for this rail in css/laptop.css, on this same query */
+  /* ...and the rail carries the 24px mark at every laptop width. style.css gives it only under 1480px wide, so a
+     1536-wide laptop kept the 30px desk mark, rim to rim in a 36px well. The mark is a <body> child: no #screen-game here */
+  #logo .logo-img { height: 24px; }
 }
 
 /* One frame around a question, not a card nested inside another padded card. */

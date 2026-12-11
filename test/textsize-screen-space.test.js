@@ -158,11 +158,11 @@ if (slim) {
   const rows = (/grid-template-rows:([^;]*);/.exec(slim[1]) || [, ''])[1].match(/calc\(\s*(\d+)px/g) || [];
   const px = rows.map(r => parseInt(r.replace(/\D+/g, ''), 10));
   A.ok(px.length === 2 && px[0] < 64 && px[1] < 44, 'the slim rails are slimmer than the desk rails (64 / 44): ' + px.join(' / '));
-  A.ok(px[0] >= 48 && px[1] >= 38, 'the slim rails still hold their 42px readout well and 34px dock keys: ' + px.join(' / '));
+  A.ok(px[0] >= 48 && px[1] >= 38, 'the slim rails still hold a 36px readout well and 34px dock keys: ' + px.join(' / '));
 }
-// The 42px readout well only fits the 50px rail if it gives up margin: the rule has to out-rank vector.css's 7px.
-A.ok(/html:not\(\.hud-mode\) body\.vx:not\(\.hud-mode\) #screen-game #topbar \.tb-stats \{\s*margin-block:\s*3px;\s*\}/.test(layoutCss),
-  'the slim rail trims the readout well\'s margin so the well keeps its height');
+// The readout well is sized for the slim rail in css/laptop.css (section 1d checks it adds up to the rail): the slim-frame
+// block itself no longer touches the well, or the two files would fight over one margin.
+A.ok(!/#topbar \.tb-stats/.test(layoutCss), 'comms-layout.css leaves the readout well to laptop.css');
 
 // ---- 1d. A LAPTOP KEEPS TIGHT PANELS ------------------------------------------------------
 // Andrew's yes to "tighten the insides of the panels on laptops" (2026-12-10), then his "this STILL doesnt look
@@ -226,6 +226,27 @@ A.ok(model && /text-overflow:\s*ellipsis/.test(model.decl) && /min-width:\s*0/.t
 // the composer is a one-line well: only its padding moves, chat.js still sizes the box to its content
 const well = lapRules.find(r => r.sel === LAP_OPEN + '#chat-panel #chat-inputrow .chat-editline #chat-input');
 A.ok(well && /^\s*padding-block:\s*\d+px\s*!important;\s*$/.test(well.decl), 'the composer\'s field gives up padding only (its height stays chat.js\'s)');
+// the top rail's two wells (Andrew 12-10: "commander level and uplink, it doesnt fit really well ... the starnet logo ...
+// they are simply too long"): one height, centred in the slim rail, the brand well cut around the mark's own axis
+const declOf = (sel) => (lapRules.find(r => r.sel === LAP_OPEN + sel) || { decl: '' }).decl;
+const num = (re, decl) => { const m = re.exec(decl); return m ? parseFloat(m[1]) : NaN; };
+const wellH = num(/(?:^|[\s;])height:\s*(\d+)px/, declOf('#topbar .tb-stats'));
+const wellM = num(/margin-block:\s*(\d+)px/, declOf('#topbar .tb-stats'));
+const slimTop = num(/grid-template-rows:\s*calc\(\s*(\d+)px/, slim ? slim[1] : '');
+A.ok(wellH >= 34 && wellH < 42, 'the laptop readout well is shorter than the desk\'s 42px and still holds two lines: ' + wellH);
+A.eq(wellH + 2 * wellM, slimTop, 'the readout well and its two margins are exactly the slim top rail');
+const brand = declOf('#topbar > #logo-anchor::before');
+A.eq(num(/(?:^|[\s;])height:\s*(\d+)px/, brand), wellH, 'the brand well is as tall as the readout well');
+A.eq(num(/top:\s*-(\d+)px/, brand) * 2, wellH, 'the brand well is centred on the mark\'s axis (top = minus half its height)');
+const over = num(/left:\s*-(\d+)px/, brand);
+A.ok(over === num(/right:\s*-(\d+)px/, brand) && over >= 8 && over < 18, 'the brand well overhangs the mark evenly and by less than the desk\'s 18px: ' + over);
+A.eq(num(/padding-left:\s*(\d+)px/, declOf('#topbar')), 18 + over, 'the top rail\'s left padding keeps the brand well 18px off the rail\'s end');
+const markH = num(/#logo \.logo-img \{\s*height:\s*(\d+)px;\s*\}/, layoutCss.slice(layoutCss.indexOf('@media (min-width: 861px) and (max-height: 880px)')));
+A.ok(markH >= 24 && markH <= wellH - 10, 'the slim rail carries a mark with air above and below it in the brand well (never under the 24px floor): ' + markH);
+const station = (declOf('#topbar #tb-station .tb-lbl') + declOf('#topbar #tb-station .tb-val')).match(/line-height:\s*(\d+)px/g) || [];
+A.ok(station.length === 2 && station.reduce((n, d) => n + parseInt(d.replace(/\D+/g, ''), 10), 0) <= wellH - 2, 'the two commander lines fit inside the well');
+const cells = num(/min-width:\s*(\d+)px/, declOf('#topbar #tb-station .tb-xp'));
+A.ok((cells + 2) % 9 === 0 && cells < 70, 'the level bar ends on a whole cell (9px pitch, 2px gap) and is shorter than the desk\'s 70px: ' + cells);
 // a portrait shrinks WHOLE: vector.css draws the crew lens's sprite at a fixed scale inside the well, so a smaller width or
 // height only crops the face tighter (Andrew 12-10: "weirdly zoom ... it just gives less space within"). zoom is the one knob
 const portraits = lapRules.filter(r => /-portrait(?:\s+img)?$/.test(r.sel));
