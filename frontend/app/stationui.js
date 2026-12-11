@@ -2049,8 +2049,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const row = e.closest('.crew-row');
         row.classList.toggle('selected', a.id === focusedId);
         row.classList.toggle('filtering', !!railFilter && a.id === railFilter);
-        const hide = (!!crewQuery && !String(a.name || a.id).toLowerCase().includes(crewQuery) && !String(a.id).toLowerCase().includes(crewQuery))
-          || (typeof RoomScope !== 'undefined' && RoomScope.showsAgent && !RoomScope.showsAgent(a.id));
+        const hide = (!!crewQuery && !String(a.name || a.id).toLowerCase().includes(crewQuery) && !String(a.id).toLowerCase().includes(crewQuery)) || (typeof RoomScope !== 'undefined' && RoomScope.showsAgent && !RoomScope.showsAgent(a.id));
         if (row.hidden !== hide) row.hidden = hide;
         if (!row.hidden) visible++;
       }

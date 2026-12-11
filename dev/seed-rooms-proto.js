@@ -10,7 +10,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const SCRATCH = path.join(__dirname, '.scratch-proto-rooms');
+const SCRATCH = path.join(REPO, '.scratch', 'deskscreen-bench-1211', 'proto-rooms');
 const ENV_DEV = path.join(__dirname, '.env.dev');
 const SIDECAR = path.join(REPO, 'sidecar', 'index.js');
 const WorldModel = require(path.join(REPO, 'frontend', 'app', 'worldmodel.js'));

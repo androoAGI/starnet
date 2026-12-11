@@ -1430,22 +1430,9 @@ const World = (() => {
   // does this agent crew MORE than one bay? (the nameplate + dock-glow rules only change when it does)
   function multiDock(aid) { const ds = routingPlan && routingPlan.docksOfAgent && routingPlan.docksOfAgent[aid]; return !!(ds && ds.length > 1); }
   function assignedConveyorTile(aid, dockId) {
-    if (!geo || !geo.props || !aid) return null;
-    const bay = (dockId && geo.props.find(p => p.t === 'bay' && p.id === dockId)) || homeBayOf(aid);
-    if (!bay) return null;
-    const bw = bay.w || 1, bh = bay.h || 1;
-    // prefer standing immediately south of the bay facing north (matches workstation readability)
-    const order = [];
-    for (let xx = bay.x; xx < bay.x + bw; xx++) order.push([xx, bay.y + bh, 'north']);
-    for (let yy = bay.y - 1; yy <= bay.y + bh; yy++)
-      for (let xx = bay.x - 1; xx <= bay.x + bw; xx++) {
-        if (xx >= bay.x && xx < bay.x + bw && yy >= bay.y && yy < bay.y + bh) continue;
-        const face = yy >= bay.y + bh ? 'north' : yy < bay.y ? 'south' : xx < bay.x ? 'east' : 'west';
-        order.push([xx, yy, face]);
-      }
-    for (const [xx, yy, face] of order) {
-      if (geo.walkable(xx, yy, blocked)) return { x: xx, y: yy, face };
-    }
+    if (typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile) return RoomScope.conveyorApproachTile(geo, blocked, aid, dockId, homeBayOf(aid));
+    const bay = geo && geo.props && aid && ((dockId && geo.props.find(p => p.t === 'bay' && p.id === dockId)) || homeBayOf(aid)); if (!bay) return null;
+    for (let yy = bay.y - 1; yy <= bay.y + (bay.h || 1); yy++) for (let xx = bay.x - 1; xx <= bay.x + (bay.w || 1); xx++) if (!(xx >= bay.x && xx < bay.x + (bay.w || 1) && yy >= bay.y && yy < bay.y + (bay.h || 1)) && geo.walkable(xx, yy, blocked)) return { x: xx, y: yy };
     return null;
   }
 
@@ -1759,13 +1746,7 @@ const World = (() => {
       // a NO-FEED intake's nag says CLICK — the click opens the CHANNELS panel (the fix is wiring a feed)
       const inf = intakeFeedAt(wp);
       if (inf && onIntakeFeed) { onIntakeFeed(inf.id); return; }
-      // ROOM SCOPE: clicking open floor inside a named room focuses that room (2+ rooms only); clicking empty space resets to ALL
-      if (onRoomClick && station && station.rooms && station.rooms().filter(r => r && r.kind !== 'corridor').length >= 2) {
-        const rid = roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T));
-        const rm = rid && station.roomById ? station.roomById(rid) : null;
-        if (rid && rm && rm.kind !== 'corridor') onRoomClick(rid);
-        else if (!rid && focusRoomId) onRoomClick(null);
-      }
+      if (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.pickFloorRoom) { const r = RoomScope.pickFloorRoom(station, roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T)), focusRoomId); if (r !== undefined) onRoomClick(r); }
     });
     cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
 
@@ -3749,14 +3730,9 @@ const World = (() => {
       if (crewIsAwaiting(b)) { b.working = false; b.sitting = false; b.target = null; b.pathPts = null; b.goal = 'awaiting'; b.state = 'idle'; continue; }
       if (b.working) {                                 // conveyor job -> walk up to BAY tile; COMMS/ad-hoc job -> sit at personal desk
         const conv = b.taskViaConveyor ? assignedConveyorTile(b.agentId, b.conveyorDockId) : null;
-        if (conv) {
-          stepCrewToSeat(b, { tx: conv.x, ty: conv.y, face: conv.face || 'north' }, dt, now);
-          b.sitting = false;   // standing at the walk-up conveyor bay, not seated at personal desk
-        } else {
-          const dp = deskPropFor(b.agentId), s = dp ? deskSeat(dp) : null;
-          if (s) stepCrewToSeat(b, s, dt, now);
-          else { b.pathPts = null; b.target = null; b.state = 'idle'; b.sitting = false; }
-        }
+        const dp = !conv && deskPropFor(b.agentId), s = conv ? { tx: conv.x, ty: conv.y, face: conv.face || 'north' } : (dp ? deskSeat(dp) : null);
+        if (s) { stepCrewToSeat(b, s, dt, now); if (conv) b.sitting = false; }
+        else { b.pathPts = null; b.target = null; b.state = 'idle'; b.sitting = false; }
         continue;                                      // J4: the working seize sits ABOVE the engine — a task always wins
       }
       // PLACED + NON-WORKING → run the full sentience engine on THIS body, caged to its own zone.
@@ -7773,8 +7749,7 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    drawNavLights(now);   // small running lights on validated exterior armour mounts
-    drawRoomFocus();      // named room plates (2+ rooms) + active room scope highlight/dim
+    drawNavLights(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId);   // running lights + named room scope overlay
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) drawDust(now);
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     drawAwakenLight(now);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
@@ -9615,62 +9590,8 @@ const World = (() => {
   function setOnTrophyCase(fn) { onTrophyCase = fn; }   // G3b: click a placed TROPHY CASE → open the trophy surface
   function setOnPluginTerminal(fn) { onPluginTerminal = fn; }   // click a placed PLUGIN TERMINAL → that plugin's window (or why not)
   function setOnGear(fn) { onGear = fn; }   // STATION GEAR: click an empty desk or a capability prop → the window about it (floorgear.js)
-  let focusRoomId = null, onRoomClick = null;
-  function setOnRoomClick(fn) { onRoomClick = fn; }
-  function setFocusRoom(rid, opts) {
-    focusRoomId = rid || null;
-    motionWake();
-    if (!opts || opts.pan === false || !geo || !cv || !geo.zones) return;
-    if (!focusRoomId) { refit(); return; }
-    const z = geo.zones[focusRoomId];
-    if (!z) return;
-    const cx = ((z.x1 + z.x2 + 1) * 0.5) * T, cy = ((z.y1 + z.y2 + 1) * 0.5) * T;
-    const rw = Math.max(4, (z.x2 - z.x1 + 1)) * T, rh = Math.max(4, (z.y2 - z.y1 + 1)) * T;
-    const wantScale = clampz(Math.min((cv.width * 0.72) / rw, (cv.height * 0.72) / rh), MINZ, Math.min(MAXZ, 2.2));
-    camLock = null;
-    camLerp = {
-      scale: wantScale,
-      panX: cv.width * 0.5 - cx * wantScale,
-      panY: cv.height * 0.5 - cy * wantScale
-    };
-  }
-  function drawRoomFocus() {
-    if (!station || !geo || !geo.zones || !station.rooms) return;
-    const rs = station.rooms().filter(r => r && r.id && r.kind !== 'corridor');
-    if (!rs || rs.length < 2) return;
-    const ph = (typeof getComputedStyle !== 'undefined' && document.body) ? (getComputedStyle(document.body).getPropertyValue('--ph').trim() || '#e8a63e') : '#e8a63e';
-    ctx.save();
-    for (const r of rs) {
-      const z = geo.zones[r.id];
-      if (!z) continue;
-      const x = z.x1 * T, y = z.y1 * T, w = (z.x2 - z.x1 + 1) * T, h = (z.y2 - z.y1 + 1) * T;
-      const isFocus = focusRoomId && r.id === focusRoomId;
-      if (focusRoomId && !isFocus) {
-        ctx.fillStyle = 'rgba(4, 6, 10, 0.36)';
-        ctx.fillRect(x, y, w, h);
-      }
-      if (isFocus) {
-        ctx.strokeStyle = ph;
-        ctx.lineWidth = Math.max(1.5, 2 / (scale || 1));
-        ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-      }
-      // Subtle room nameplate above each named room
-      const label = String(r.name || r.id).toUpperCase();
-      const px = Math.max(10, Math.round(13 / Math.max(0.65, scale || 1)));
-      ctx.font = px + 'px VT323, monospace';
-      const tw = ctx.measureText(label).width + 12, th = px + 6;
-      const lx = x + w * 0.5 - tw * 0.5, ly = y - th - 4;
-      ctx.fillStyle = isFocus ? 'rgba(10, 12, 18, 0.92)' : 'rgba(8, 10, 14, 0.72)';
-      ctx.fillRect(lx, ly, tw, th);
-      ctx.strokeStyle = isFocus ? ph : 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1 / Math.max(0.65, scale || 1);
-      ctx.strokeRect(lx, ly, tw, th);
-      ctx.fillStyle = isFocus ? ph : 'rgba(235, 228, 212, 0.78)';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, x + w * 0.5, ly + th * 0.52);
-    }
-    ctx.restore();
-  }
+  let focusRoomId = null, onRoomClick = null; function setOnRoomClick(fn) { onRoomClick = fn; }
+  function setFocusRoom(rid, opts) { focusRoomId = rid || null; motionWake(); if (!opts || opts.pan === false) return; if (!focusRoomId) { refit(); return; } const tgt = (typeof RoomScope !== 'undefined' && RoomScope.roomCamTarget) ? RoomScope.roomCamTarget(geo, cv, T, clampz, MINZ, MAXZ, focusRoomId) : null; if (tgt) { camLock = null; camLerp = tgt; } }
   function setOnDesk(fn) { onDesk = fn; }   // DESK SCREEN: click an agent's workstation → that agent's live work (deskscreen.js)
   // G2.3 — the live uncollected-crate count (ReturnStore's pending ledger); 0 when the store isn't loaded (headless tests).
   function returnCrates() {
@@ -12125,24 +12046,8 @@ const World = (() => {
     // construction server-initiated (schedule/event/nightshift today) and takes the pose — the old
     // schedule|event whitelist silently dropped trigger 'nightshift', so a self-initiated task ran while the
     // body wandered idle (2026-07-18: the app asserting idle over a provably live run).
-    U.bus.on('agent.run.start', p => {
-      if (p && p.agentId && p.trigger && p.trigger !== 'directive') {
-        serverLit.add(p.agentId);
-        if (agent && p.agentId === agent.id) { agent.taskViaConveyor = true; agent.conveyorDockId = p.dockId || null; }
-        const cb = crew.find(x => x.agentId === p.agentId);
-        if (cb) { cb.taskViaConveyor = true; cb.conveyorDockId = p.dockId || null; }
-        setActivityFor(p.agentId, 'task');
-      }
-    });
-    U.bus.on('agent.run.end', p => {
-      if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) {
-        serverLit.delete(p.agentId);
-        const cb = crew.find(x => x.agentId === p.agentId);
-        if (cb) { cb.taskViaConveyor = false; cb.conveyorDockId = null; }
-        if (agent && p.agentId === agent.id) { agent.taskViaConveyor = false; agent.conveyorDockId = null; }
-        setActivityFor(p.agentId, 'idle');
-      }
-    });
+    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, true); else if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
+    U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, false); setActivityFor(p.agentId, 'idle'); } });
     // M-mem.4 → notification diet (2026-08-18): auto-compaction no longer toasts — it is loop plumbing,
     // not news. The bottom-bar CTX gauge still flashes its mint "compacted" echo (StationUI listens to
     // agent.compact directly), which is the honest, glanceable trace of the same event.

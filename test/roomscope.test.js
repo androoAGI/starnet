@@ -1,35 +1,85 @@
-/* node test/roomscope.test.js — Named Room Scoping (frontend/app/roomscope.js). */
 'use strict';
-const A = require('./_assert.js');
-const RS = require('../frontend/app/roomscope.js');
-const WorldModel = require('../frontend/app/worldmodel.js');
+const assert = require('assert');
+const path = require('path');
+const WorldModel = require(path.resolve(__dirname, '..', 'frontend', 'app', 'worldmodel.js'));
+const Workstreams = require(path.resolve(__dirname, '..', 'frontend', 'app', 'workstreams.js'));
+const RoomScope = require(path.resolve(__dirname, '..', 'frontend', 'app', 'roomscope.js'));
 
+let n = 0;
+function ok(cond, msg) { assert.ok(cond, msg); n++; }
+
+// 1) Build a 2-room station + corridor with agents in distinct rooms
 const st = WorldModel.create();
 const r1 = st.spawnRoomId();
 st.renameRoom(r1, 'MAIN BRIDGE');
-const r2 = st.addRoom({ kind: 'lab', name: 'CODE LAB', rect: { x1: 18, y1: 0, x2: 33, y2: 10 } }).id;
+st.placeHallway({ rect: { x1: 18, y1: 4, x2: 20, y2: 6 } });
+const added = st.addRoom({ kind: 'lab', name: 'CODE LAB', rect: { x1: 21, y1: 0, x2: 34, y2: 10 } });
+ok(added.ok, 'second room created');
+const r2 = added.id;
 
 const d1 = st.addProp({ t: 'desk', x: 8, y: 2 });
+ok(d1.ok, 'main desk placed');
 st.assignDesk(d1.id, 'agent');
-const d2 = st.addProp({ t: 'desk', x: 21, y: 2 });
+
+const d2 = st.addProp({ t: 'desk', x: 24, y: 2 });
+ok(d2.ok, 'code lab desk placed');
 st.assignDesk(d2.id, 'kai');
 
-A.eq(RS._roomOfAgent('agent', st), r1, 'Overseer resolves to MAIN BRIDGE via desk');
-A.eq(RS._roomOfAgent('kai', st), r2, 'KAI resolves to CODE LAB via desk');
+// 2) roomOfAgent resolves agents to their desk's room
+ok(RoomScope._roomOfAgent('agent', st) === r1, 'overseer resolves to MAIN BRIDGE');
+ok(RoomScope._roomOfAgent('kai', st) === r2, 'kai resolves to CODE LAB');
 
-const listed = RS._listRooms(st, ['agent', 'kai']);
-A.eq(listed.length, 2, 'lists both rooms');
-A.eq(listed[0].name, 'MAIN BRIDGE', 'first room is MAIN BRIDGE');
-A.eq(listed[0].crewIds, ['agent'], 'NOVA is in MAIN BRIDGE');
-A.eq(listed[1].name, 'CODE LAB', 'second room is CODE LAB');
-A.eq(listed[1].crewIds, ['kai'], 'KAI is in CODE LAB');
+// 3) listRooms filters out corridors and attaches crew membership cleanly
+const rooms = RoomScope._listRooms(st, ['agent', 'kai']);
+ok(rooms.length === 2, 'lists 2 non-corridor rooms (hallway excluded)');
+const lab = rooms.find(r => r.id === r2);
+ok(lab && lab.name === 'CODE LAB', 'lab named CODE LAB');
+ok(lab.crewIds.includes('kai') && !lab.crewIds.includes('agent'), 'CODE LAB holds only kai');
 
-const validRooms = new Set([r1, r2]);
-const codeCrew = new Set(['kai']);
-A.eq(RS._belongsToRoom({ id: 'w1', roomId: r2, agentId: 'agent' }, r2, { validRooms, roomCrewIds: codeCrew }), true, 'explicit w.roomId wins for matching room');
-A.eq(RS._belongsToRoom({ id: 'w2', roomId: r1, agentId: 'kai' }, r2, { validRooms, roomCrewIds: codeCrew }), false, 'explicit w.roomId excludes other rooms even if agent moved');
-A.eq(RS._belongsToRoom({ id: 'w3', roomId: null, agentId: 'kai' }, r2, { validRooms, roomCrewIds: codeCrew }), true, 'legacy roomId:null falls back to agent room membership');
-A.eq(RS._belongsToRoom({ id: 'w4', roomId: 'r_deleted', agentId: 'kai' }, r2, { validRooms, roomCrewIds: codeCrew }), true, 'deleted roomId falls back safely instead of hiding history');
-A.eq(RS._belongsToRoom({ id: 'w5', roomId: r1, agentId: 'agent' }, null, { validRooms, roomCrewIds: codeCrew }), true, 'ALL mode (null) shows every session');
+// 4) belongsToRoom respects explicit roomId, legacy null roomId, and deleted rooms
+const validRooms = new Set(rooms.map(r => r.id));
+const labCrew = new Set(lab.crewIds);
+ok(RoomScope._belongsToRoom({ id: 'w1', agentId: 'kai', roomId: r2 }, r2, { validRooms, roomCrewIds: labCrew }), 'explicit lab roomId matches lab');
+ok(!RoomScope._belongsToRoom({ id: 'w2', agentId: 'kai', roomId: r1 }, r2, { validRooms, roomCrewIds: labCrew }), 'explicit bridge roomId excluded from lab');
+ok(RoomScope._belongsToRoom({ id: 'w3', agentId: 'kai', roomId: null }, r2, { validRooms, roomCrewIds: labCrew }), 'legacy null roomId falls back to agent room');
+ok(!RoomScope._belongsToRoom({ id: 'w4', agentId: 'agent', roomId: null }, r2, { validRooms, roomCrewIds: labCrew }), 'legacy overseer chat excluded from lab');
+ok(RoomScope._belongsToRoom({ id: 'w5', agentId: 'kai', roomId: 'deleted_room' }, r2, { validRooms, roomCrewIds: labCrew }), 'deleted room falls back to agent current room');
 
-A.report();
+// 5) pickFloorRoom: 1-room station is no-op; 2+ rooms focuses room or resets to ALL on void
+const solo = WorldModel.create();
+ok(RoomScope.pickFloorRoom(solo, solo.spawnRoomId(), null) === undefined, '1-room floor click is a no-op');
+ok(RoomScope.pickFloorRoom(st, r2, null) === r2, 'clicking CODE LAB floor focuses CODE LAB');
+ok(RoomScope.pickFloorRoom(st, null, r2) === null, 'clicking void while focused resets to ALL');
+ok(RoomScope.pickFloorRoom(st, null, null) === undefined, 'clicking void when already ALL is a no-op');
+
+// 6) conveyorApproachTile prefers standing south of the exact dockId facing north
+const bay = st.addProp({ t: 'bay', x: 26, y: 5 });
+ok(bay.ok, 'bay placed in CODE LAB');
+const geo = st.projectGeometry();
+const bayGeo = geo.props.find(p => p.id === bay.id);
+const tile = RoomScope.conveyorApproachTile(geo, new Set(), 'kai', bay.id, null);
+ok(tile && tile.y === bayGeo.y + (bayGeo.h || 1) && tile.face === 'north', 'approach tile sits immediately south of BAY facing north');
+
+// 7) startWorkstream stamps roomId and survives Workstreams serialize -> init round-trip
+RoomScope._reset();
+RoomScope.init({ station: () => st, agentIds: () => ['agent', 'kai'] });
+RoomScope.setRoom(r2, { pan: false });
+ok(RoomScope.activeRoomId() === r2, 'setRoom activates CODE LAB');
+ok(RoomScope.showsAgent('kai') && RoomScope.showsAgent('agent'), 'CODE LAB shows specialist kai + pinned overseer agent');
+ok(!RoomScope.showsAgent('luna'), 'CODE LAB hides agents from other rooms');
+
+Workstreams.init(null);
+const agentsMap = new Map([['agent', { id: 'agent' }], ['kai', { id: 'kai' }]]);
+const started = RoomScope.startWorkstream(Workstreams, agentsMap, null);
+ok(started && started.ws && started.ws.roomId === r2 && started.ws.agentId === 'kai', 'new workstream inside CODE LAB stamps roomId and binds specialist kai');
+const saved = Workstreams.serialize();
+Workstreams.init(JSON.parse(JSON.stringify(saved)));
+const restored = Workstreams.get(started.ws.id);
+ok(restored && restored.roomId === r2 && restored.agentId === 'kai', 'roomId survives Workstreams serialize/init round-trip');
+
+// 8) Deleting the active room clears activeRoom cleanly on sync()
+st.removeRoom(r2);
+RoomScope.sync();
+ok(RoomScope.activeRoomId() === null, 'deleting active room resets scope cleanly to ALL');
+
+console.log(`tests: OK (${n} assertions)`);
