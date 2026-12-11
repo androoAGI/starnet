@@ -21,7 +21,10 @@ for (const role of ['.crew-status','.ws-meta','#ws-kind-filter','.comms-agent-mo
 }
 const station = fs.readFileSync(path.join(root, 'frontend/app/stationui.js'), 'utf8');
 A.ok(/textScale:\s*0/.test(station), 'fresh users keep the existing automatic text-size preference');
-A.ok(/document\.body\.style\.zoom\s*=\s*String\(tz\s*\/\s*100\)/.test(station), 'explicit saved text-size choices keep their existing meaning');
+// 2026-12-10 (Andrew, the bulky-laptop report): a saved percent is still what the WORDS read at, but above 100 the
+// layout zooms by its smaller share (lz, from app/textsize.js) and the glyphs take the rest. At or below 100, lz = tz.
+A.ok(/document\.body\.style\.zoom\s*=\s*String\(lz\s*\/\s*100\)/.test(station) && /TextSize\.set\(tz\) : tz;/.test(station),
+  'explicit saved text-size choices keep their meaning for the words: the layout share of tz is the zoom');
 // Review finding world-render-11: the TEXT SIZE hotkey toast names the key the user pressed (Cmd on a Mac),
 // in plain ASCII (U+2212 is a VT323 fallback glyph).
 {

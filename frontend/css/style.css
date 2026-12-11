@@ -192,6 +192,15 @@ html, body { height: 100%; overflow: hidden; }
 /* undecorated desktop shell: maximize/fullscreen transitions expose the root for a
    frame — paint it tube-black so resizes never flash a white sliver */
 html { background: #030201; }
+/* TEXT SIZE ABOVE 100% IS MOSTLY TYPE. app/textsize.js splits the percent: a small body zoom for the layout and
+   --sn-type for the glyphs (VT323's x-height ratio, 0.4, times the glyphs' share), written on <body> beside the zoom.
+   font-size-adjust scales what a font DRAWS and leaves font-size alone, so no box, padding, key or icon grows with it.
+   It inherits, but the `font` shorthand resets it (303 elements on the station screen: every key and field), so the
+   second rule hands it back to everything; both are !important for that reason only. Unset = none = the shipped faces.
+   The cabinet blocks keep their engraved labels at the size they were cut (the same list app.css counter-zooms). */
+body { font-size-adjust: var(--sn-type, none) !important; }
+*, *::before, *::after { font-size-adjust: inherit !important; }
+#topbar, #bottombar, #logo, #left > h3, #chat-panel > h3, .ws-head { font-size-adjust: none !important; }
 body {
   /* THE CABINET MULTIPLIER. TEXT SIZE is a `zoom` on this element (stationui.js applySettings), so
      every length below it is multiplied by that zoom. --cz turns a DESIGNED px back into a local px
