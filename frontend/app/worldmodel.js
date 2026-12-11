@@ -1792,6 +1792,7 @@ const WorldModel = (() => {
       const prop = { id, t, x, y, w, h };
       if (opts.block === false) prop.block = false;
       if (typeof opts.agentId === 'string' && opts.agentId) prop.agentId = opts.agentId;   // a BAY binds a belt endpoint to an agent
+      if (t === 'bay' && typeof opts.deskId === 'string' && propById(opts.deskId)) prop.deskId = opts.deskId;
       const r0 = cleanRot(opts.r); if (r0) prop.r = r0;    // orientation: omitted when facing south (the default)
       if (opts.m) prop.m = 1;                              // mirrored handedness
       applyJunctionCfg(prop, opts);   // a FILTER/MERGER carries its routes/def/bufferSize (inert on other props)
@@ -1801,7 +1802,6 @@ const WorldModel = (() => {
       emit([{ x1: x, y1: y, x2: x + w - 1, y2: y + h - 1 }].concat(sealRoomRects([prop])), { staticBakeUnchanged: t !== 'airlock' });
       return { ok: true, id };
     }
-
     /* turn a PLACED prop a quarter turn (default clockwise). Whether a turn RESIZES the prop is the
        renderer's knowledge, not the model's — a floor decal and a table genuinely re-tile (their
        footprint IS their picture), while an upright cabinet keeps its box (its second tile is
@@ -1812,6 +1812,7 @@ const WorldModel = (() => {
     function rotateProp(id, turns, box) {
       const p = propById(id);
       if (!p) return fail('NOT_FOUND', 'no such prop');
+      if (deskMate(p)) return fail('DOCKED', 'Remove the conveyor port before turning the workstation.');
       const t = cleanRot(turns == null ? 1 : turns);
       if (!t) return { ok: true };                       // a full turn is a no-op: don't burn an undo slot
       const nw = Math.max(1, (box && box.w | 0) || p.w), nh = Math.max(1, (box && box.h | 0) || p.h);
@@ -1827,7 +1828,6 @@ const WorldModel = (() => {
       emit([before, propFootprint(p)], { staticBakeUnchanged: p.t !== 'airlock' });
       return { ok: true, r: nr };
     }
-
     /* set a PLACED prop's facing outright (the builder walks the prop's OWN honest facing list, so it
        computes the next facing and hands it here rather than blind-adding 1). */
     function faceProp(id, r, box) {
@@ -1835,7 +1835,6 @@ const WorldModel = (() => {
       if (!p) return fail('NOT_FOUND', 'no such prop');
       return rotateProp(id, cleanRot(cleanRot(r) - (p.r | 0)), box);
     }
-
     /* flip a PLACED prop's handedness. Never changes the footprint, so unlike a turn it cannot fail. */
     function mirrorProp(id) {
       const p = propById(id);
@@ -1845,18 +1844,17 @@ const WorldModel = (() => {
       emit([propFootprint(p)], { staticBakeUnchanged: p.t !== 'airlock' });
       return { ok: true, m: p.m ? 1 : 0 };
     }
-
     function removeProp(id) {
       const i = doc.props.findIndex(p => p.id === id);
       if (i < 0) return fail('NOT_FOUND', 'no such prop');
       snapshot();
-      const p = doc.props[i];
+      const p = doc.props[i], paired = deskMate(p);
+      if (paired && paired.deskId) delete paired.deskId;
       doc.props.splice(i, 1);
       if (p.t === 'intake') pruneSendTo();   // an OUTBOX that sent work to this INBOX now sends it nowhere (one undo with the delete)
       emit([propFootprint(p)].concat(sealRoomRects([p])), { staticBakeUnchanged: p.t !== 'airlock' });
       return { ok: true };
     }
-
     // A move keeps the route, not merely the visible pieces. Check the compiler with temporary
     // crew on empty bays as well: an unsafe floor must not wait until hiring to reveal its cycle.
     function moveRouting() {
@@ -1904,10 +1902,21 @@ const WorldModel = (() => {
     }
     // the plan and palette the station was laid out in, so what is added later can follow them. Advice to the builder: nothing on the floor reads it
     function setStationPlan(v) { doc.meta.stationPlan = v ? clone(v) : undefined; if (!v) delete doc.meta.stationPlan; return { ok: true }; }
+    // A docked desk and port travel together. A hand-drawn adjacent BAY has no deskId.
+    function deskMate(p) {
+      if (!p || !p.agentId || p.r || p.w !== 2 || p.h !== 1) return null;
+      const port = p.t === 'bay' ? p : /^(desk|desk2)$/.test(p.t) && doc.props.find(q => q.deskId === p.id);
+      const desk = port && port.deskId && propById(port.deskId);
+      if (!desk || !/^(desk|desk2)$/.test(desk.t) || port.t !== 'bay' || port.agentId !== desk.agentId ||
+          port.r || desk.r || port.w !== 2 || desk.w !== 2 || port.h !== 1 || desk.h !== 1 ||
+          port.x !== desk.x || port.y + 1 !== desk.y || roomAt(port.x, port.y) !== roomAt(desk.x, desk.y)) return null;
+      return p === port ? desk : port;
+    }
     function moveProp(id, dTx, dTy, o) {
       const p = propById(id);
       if (!p) return fail('NOT_FOUND', 'no such prop');
       if (!dTx && !dTy) return { ok: true };
+      if (deskMate(p)) return moveProps([id], dTx, dTy, o);
       const nx = p.x + dTx, ny = p.y + dTy;
       const v = checkProp({ x1: nx, y1: ny, x2: nx + p.w - 1, y2: ny + p.h - 1 }, id, p.t);
       if (!v.ok) return v;
@@ -1934,13 +1943,11 @@ const WorldModel = (() => {
       return { ok: true, relaid: r.relaid, lost: r.lost };   // (lost is always empty here now: a lost link refused above)
       }, 'MOVE');
     }
-    /* MOVE SEVERAL PIECES AS ONE (Build Mode's group move, sweep 2026-10-02): every member shifts by (dTx, dTy) at once, then
-       each is checked against the floor where it lands, and the belt links of every member are lifted first and re-laid once,
-       after ALL have moved. Members never block each other: the group moves rigidly, so what overlapped before (a lamp on its
-       table) overlaps the same way after. Member by member, a table was refused by its own lamp, and a link re-laid against a
-       neighbour that had not moved yet was lost, depending on the order. One undo; refused, nothing changes. */
+    // Lift links once and validate the group as a rigid whole. Reconnect after every member has moved.
     function moveProps(ids, dTx, dTy, o) {
-      const ps = Array.from(new Set(ids || [])).map(propById).filter(Boolean);
+      const group = new Set(ids || []);
+      for (const id of group) { const mate = deskMate(propById(id)); if (mate) group.add(mate.id); }
+      const ps = Array.from(group).map(propById).filter(Boolean);
       if (!ps.length) return fail('NOT_FOUND', 'no such prop');
       if (!dTx && !dTy) return { ok: true };
       // the route can only change when a conveyor piece moves (the links and the compiler read LINK_MACHINES and belts only):
@@ -1961,6 +1968,7 @@ const WorldModel = (() => {
         for (const q of ps) { q.x += dTx; q.y += dTy; }
         dropRoomIdx();
         for (const q of ps) {
+          if (q.deskId && set.has(q.deskId) && roomAt(q.x, q.y) !== roomAt(q.x, q.y + 1)) return fail('DOCKED', 'Keep the whole workstation in one room.');
           const v = checkProp(propFootprint(q), q.id, q.t, set);
           if (!v.ok) return Object.assign({}, v, { prop: q.id });
           dirty.push(propFootprint(q));
@@ -2038,7 +2046,6 @@ const WorldModel = (() => {
         if (esc) J.esc = esc.dir;
       }
     }
-
     /* ---------- belt mutations ----------
        A belt tile must sit on a deck and not on a blocking prop. Belts are 1×1, keyed by tile;
        setBelt overwrites the direction in place (re-laying over a belt just re-aims it). */
@@ -2373,6 +2380,7 @@ const WorldModel = (() => {
       const first = graph.nodes.find(n => propById(n.id));
       const line = first ? lineOf(first.id) : { ids: [], links: [] };
       if (!line) return fail('NOT_LINKED', 'this line is not on a floor that builds by links');
+      if (line.ids.some(id => deskMate(propById(id)))) return fail('DOCKED', 'Move the workstation as a unit or remove its port before tidying.');
       const oldLinkIds = new Set(line.links.map(l => l.id));
       // a NEW labelled INBOX (a shelf line laid out to fit) is numbered past a name another line already shows — judged on the floor
       // before the edit, the line's own INBOXes excepted (wave 2, worldmodel-07)
@@ -4292,6 +4300,7 @@ const WorldModel = (() => {
       for (const p of doc.props) {
         const lx = p.x - ox, ly = p.y - oy, w = p.w || 1, h = p.h || 1;
         const lp = { id: p.id, t: p.t, x: lx, y: ly, w, h, block: p.block !== false, agentId: p.agentId || null };
+        if (p.deskId && deskMate(p)) lp.deskId = p.deskId;
         if (p.r) lp.r = p.r; if (p.m) lp.m = 1;   // orientation -> PropSprites.draw (turned/flipped art) + PropAnchor (which side is its front); w,h above are already the effective box
         if (p.role) lp.role = p.role;   // a role-carrying dock's placard/nag copy (guided workflows)
         // a bound bay's CAPABILITY room (desk room first, else this bay's room) -> the compiler's SPLIT_CREW advice
@@ -4602,6 +4611,8 @@ const WorldModel = (() => {
       const aid = String(agentId || '').trim();
       if (aid && !AID_RE.test(aid)) return fail('BAD_AGENT', 'agentId must match ' + AID_RE);
       snapshot();
+      const mate = deskMate(p);
+      if (mate && aid !== p.agentId) delete (p.deskId ? p : mate).deskId;
       if (aid) p.agentId = aid; else delete p.agentId;   // empty string unbinds
       emit([{ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }], { staticBakeUnchanged: true });
       return { ok: true, id: propId, agentId: aid || null };
@@ -4870,13 +4881,8 @@ const WorldModel = (() => {
       if (desk) { const r = roomAt(desk.x, desk.y); if (r) return r; }
       return roomAt(bay.x, bay.y);
     }
-    // Phase B5: the capability objectTypes (CAP_REGISTRY) granted by the cap-props sharing the agent's
-    // CAPABILITY room (agentRoomId — desk room first, bay room as fallback; see the remote-bay ruling above) —
-    // exactly what the sidecar feeds resolveTools, so each agent's tools are what you placed in its room. Deduped.
-    // PER-AGENT PC (the true rule): COMPUTE is granted by a computer prop DEDICATED to this agent — one BOUND to
-    // it (agentId match), or (back-compat) an UNBOUND computer when the room holds a single agent. So a SHARED
-    // room (3-4 agents passing work) demands a distinct PC per agent, while a solo room still runs unbound. Every
-    // OTHER cap (cabinet/dish/notebook/connector) stays room-based — a shared room's files/web/memory are shared.
+    // Tool capabilities come from the desk room, falling back to the dock room. Computers belong to their
+    // assigned agent. Only a solo agent may use an unbound computer. Other room tools are shared.
     function bayObjects(agentId, dockId) {
       const room = agentRoomId(agentId, dockId);
       if (!room) return [];
@@ -4916,7 +4922,6 @@ const WorldModel = (() => {
       }
       return out;
     }
-
     /* THE OVERSEER'S DESK, MADE REAL. Historically the hero's starter desk was a SYNTHETIC render in
        world.js — drawn and walk-blocking, but absent from doc.props. That was an object=capability lie
        with real teeth: bayObjects() truthfully found no computer in the room, so a bay placed beside the
@@ -4984,9 +4989,7 @@ const WorldModel = (() => {
       const dty = Math.min(r.y1 + 1, r.y2 - 1);
       let spot = (canPlaceProp('desk', dtx, dty, 2, 1).ok && deskSeatFree(dtx, dty, 2)) ? { x: dtx, y: dty } : null;
       if (!spot) spot = deskSpotIn(r);
-      // CREW SEEDING: the spawn room fills up once several summoned specialists each own a desk. A crowded
-      // spawn room must not strand the next one deskless while the rest of the station stands empty, so
-      // fall through to every OTHER room (spawn room stays first — the hero's seed never moves).
+      // Prefer the spawn room. Search the others when it fills up.
       if (!spot) {
         for (const id of doc.order) {
           if (id === doc.meta.spawnRoomId) continue;
@@ -5000,12 +5003,7 @@ const WorldModel = (() => {
       const bound = assignPropAgent(res.id, aid);
       return bound.ok ? Object.assign({}, bound, { x: spot.x, y: spot.y, roomId: roomAt(spot.x, spot.y) }) : bound;
     }
-    /* ONE DESK PER AGENT (2026-10-08). world.js seats an agent at the FIRST workstation bound to it (deskPropFor, by
-       capForProp === 'computer'), so binding a second one must take the agent off the others — otherwise the binding
-       reports success while the agent keeps walking to its old desk. BUILD MODE's WHO SITS HERE chips (build.js) and the
-       overseer's station-control 'agent' op (stationbuilder.js) both bind through here: one transaction, one UNDO. A
-       non-workstation prop (a bay) binds exactly as assignPropAgent does, and '' empties just this prop. `released`
-       names the desks the agent left, so a caller can say so instead of implying nothing else moved. */
+    // One desk per agent. Release the old seats atomically so the first bound computer remains the real home.
     function assignDesk(propId, agentId) {
       const p = doc.props.find(q => q.id === propId);
       if (!p) return fail('NOT_FOUND', 'no such prop');
@@ -5027,7 +5025,7 @@ const WorldModel = (() => {
     return {
       // reads
       doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
-      props, propById, propAt, belts, beltAt,
+      props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
       matOfRoom: id => matOfRoom(doc.rooms[id]),   // the room's effective deck material (for the palette's active state)
       wallMatOfRoom: id => wallMatOfRoom(doc.rooms[id]),
@@ -5135,7 +5133,7 @@ const WorldModel = (() => {
     // lookup is installed (i.e. a real client with the catalog); plain node tests keep every prop.
     if (propRules) doc.props = doc.props.filter(p => !(p && typeof p.t === 'string') || !!propRules(p.t));
     doc.props = doc.props.filter(p => p && typeof p === 'object' && typeof p.t === 'string')
-      .map(p => { const o = { id: p.id || null, t: p.t, x: p.x | 0, y: p.y | 0, w: Math.max(1, p.w | 0 || 1), h: Math.max(1, p.h | 0 || 1) }; if (p.block === false && !LEGACY_WALKABLE_DOCKS[p.t]) o.block = false; if (typeof p.agentId === 'string' && p.agentId) o.agentId = p.agentId; const r0 = cleanRot(p.r); if (r0) o.r = r0; if (p.m) o.m = 1; if (typeof p.role === 'string' && p.role) o.role = p.role.slice(0, 24); if (typeof p.brief === 'string' && p.brief.trim()) o.brief = p.brief.slice(0, 2000); if (p.t === 'bay' && typeof p.hands === 'string' && p.hands.trim()) o.hands = p.hands.slice(0, 160); if (typeof p.label === 'string' && p.label.trim()) o.label = p.label.slice(0, 48); if (p.t === 'outbox' && typeof p.sendTo === 'string' && p.sendTo.trim()) o.sendTo = p.sendTo.trim().slice(0, 64); if (p.t === 'intake' && validLineId(p.lineId)) o.lineId = p.lineId; if (p.t === 'intake' && typeof p.projectRoot === 'string' && p.projectRoot.trim()) o.projectRoot = p.projectRoot.trim().slice(0, 4096); if (p.t === 'intake' && p.limits && typeof p.limits === 'object') { const nl = normalizeLimits(p.limits); if (nl) o.limits = { maxHops: nl.maxHops, maxUsdPerMessage: nl.maxUsdPerMessage, maxUsdPerDay: nl.maxUsdPerDay }; } applyJunctionCfg(o, p); if (cleanDoor(p.door)) o.door = p.door; if (typeof p.connectorId === 'string' && p.connectorId.trim()) o.connectorId = p.connectorId.trim(); if (p.t === 'plugin_terminal' && typeof p.pluginId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.pluginId.trim())) o.pluginId = p.pluginId.trim(); return o; });
+      .map(p => { const o = { id: p.id || null, t: p.t, x: p.x | 0, y: p.y | 0, w: Math.max(1, p.w | 0 || 1), h: Math.max(1, p.h | 0 || 1) }; if (p.block === false && !LEGACY_WALKABLE_DOCKS[p.t]) o.block = false; if (typeof p.agentId === 'string' && p.agentId) o.agentId = p.agentId; const r0 = cleanRot(p.r); if (r0) o.r = r0; if (p.m) o.m = 1; if (typeof p.role === 'string' && p.role) o.role = p.role.slice(0, 24); if (typeof p.brief === 'string' && p.brief.trim()) o.brief = p.brief.slice(0, 2000); if (p.t === 'bay' && typeof p.deskId === 'string' && p.deskId) o.deskId = p.deskId; if (p.t === 'bay' && typeof p.hands === 'string' && p.hands.trim()) o.hands = p.hands.slice(0, 160); if (typeof p.label === 'string' && p.label.trim()) o.label = p.label.slice(0, 48); if (p.t === 'outbox' && typeof p.sendTo === 'string' && p.sendTo.trim()) o.sendTo = p.sendTo.trim().slice(0, 64); if (p.t === 'intake' && validLineId(p.lineId)) o.lineId = p.lineId; if (p.t === 'intake' && typeof p.projectRoot === 'string' && p.projectRoot.trim()) o.projectRoot = p.projectRoot.trim().slice(0, 4096); if (p.t === 'intake' && p.limits && typeof p.limits === 'object') { const nl = normalizeLimits(p.limits); if (nl) o.limits = { maxHops: nl.maxHops, maxUsdPerMessage: nl.maxUsdPerMessage, maxUsdPerDay: nl.maxUsdPerDay }; } applyJunctionCfg(o, p); if (cleanDoor(p.door)) o.door = p.door; if (typeof p.connectorId === 'string' && p.connectorId.trim()) o.connectorId = p.connectorId.trim(); if (p.t === 'plugin_terminal' && typeof p.pluginId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.pluginId.trim())) o.pluginId = p.pluginId.trim(); return o; });
     // Explicit, pack-owned shrinking only. Keep the rendered centre and floor line;
     // never enlarge obstacles or reinterpret a custom saved size. Idempotent on reload.
     for (const p of doc.props) {

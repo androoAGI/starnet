@@ -1,9 +1,9 @@
 /* Floor search for a reviewed one-specialist workflow. No writes to the
    live model until placement. Keep positions out of model-facing requests. */
 (function (root, factory) {
-  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
-  else root.RepeatSpace = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('./workstation'));
+  else root.RepeatSpace = factory(root.Workstation);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Station) {
   'use strict';
   const width = r => r.x2 - r.x1 + 1;
   const height = r => r.y2 - r.y1 + 1;
@@ -12,14 +12,14 @@
 
   // Reserve whole rows, even over the gaps in the belt. Leave three tiles
   // around existing lines for their labels, seats and a walking aisle.
-  function clearance(st, doc, id) {
+  function clearance(st, doc, id, desk) {
     const keep = new Set(), pieces = [], belts = [];
     function reserve(x, y, w, h, gap) {
       for (let j = y - gap; j < y + h + gap; j++)
         for (let i = x - gap; i < x + w + gap; i++) keep.add(key(i, j));
     }
     for (const p of doc.props) {
-      if (st.roomAt(p.x, p.y) !== id) continue;
+      if ((desk && p.id === desk.id) || st.roomAt(p.x, p.y) !== id) continue;
       const { x, y, w = 1, h = 1 } = p;
       pieces.push({ x, y, w, h });
       reserve(x, y, w, h, /^(intake|bay|outbox|filter|merger|splitter|joiner|loop)$/.test(p.t) ? 3 : 2);
@@ -53,7 +53,7 @@
 
   // Score complete footprints once. A placement may extend one exposed
   // edge of a rectangle. Never square off a shaped room or fill a courtyard.
-  function candidates(st, room, bp, keep) {
+  function candidates(st, room, bp, keep, desk) {
     const groups = new Map();
     for (const old of room.rects) {
       const grow = room.rects.length === 1;
@@ -87,7 +87,9 @@
           const candidate = groups.get(group);
           if (!candidate) continue;
           const r = side ? candidate.growth.after : old;
-          const score = Math.abs(2 * x + bp.w - 1 - r.x1 - r.x2) + Math.abs(2 * y + bp.h - 1 - r.y1 - r.y2);
+          // Keep a usable desk where it is. Otherwise minimize the reviewed move.
+          const distance = desk ? Math.abs(x + 5 - desk.x) + Math.abs(y + 1 - desk.y) : 0;
+          const score = distance * 100 + Math.abs(2 * x + bp.w - 1 - r.x1 - r.x2) + Math.abs(2 * y + bp.h - 1 - r.y1 - r.y2);
           const spots = candidate.spots;
           if (spots.length < 8 || score < spots[7].score) {
             spots.push({ x, y, score });
@@ -103,16 +105,19 @@
   // Constrain only the planner's private probes to the centered short list.
   // canPlaceBlueprint, the actual stamp, routing checks and apply all still
   // run on the real WorldModel. No global or live station method is replaced.
-  function planAt(doc, request, env, spots) {
+  function planAt(doc, request, env, spots, desk) {
     const WM = env.WorldModel;
     const allowed = new Set(spots.map(p => key(p.x, p.y)));
-    const WorldModel = { ...WM, create(copy) {
+    const WorldModel = { ...WM, assembleWorkstation: Station.stamp, create(copy) {
       const probe = WM.create(copy);
       return { ...probe, canPlaceBlueprint(id, x, y) {
-        return allowed.has(key(x, y)) ? probe.canPlaceBlueprint(id, x, y) : { ok: false };
+        if (!allowed.has(key(x, y))) return { ok: false };
+        // The full-size shelf machine overlaps the computer by design.
+        // stamp() checks the actual two footprints and links on the probe.
+        return desk ? { ok: true } : probe.canPlaceBlueprint(id, x, y);
       } };
     } };
-    return env.builder.plan(doc, request, { ...env, WorldModel });
+    return env.builder.plan(doc, request, { ...env, WorldModel, workstationDesk: desk && desk.id });
   }
 
   function plan(st, room, req, env, fixed) {
@@ -125,10 +130,11 @@
     if (st.rooms().filter(r => r.kind !== 'corridor' && norm(r.name) === norm(room.name)).length !== 1)
       return { ok: false, error: 'Give this room a unique name or choose another room.' };
     const bp = builder.resolveLine(WM, req.line);
-    const { keep, pieces, belts } = clearance(st, doc, room.id);
+    const desk = bp.id === 'front_desk' && Station.available(st, req.steps[0].agent, room.id);
+    const { keep, pieces, belts } = clearance(st, doc, room.id, desk);
     const request = { ...req, where: room.name };
     const tried = new Map();
-    for (const { growth, spots } of candidates(st, room, bp, keep)) {
+    for (const { growth, spots } of candidates(st, room, bp, keep, desk)) {
       let floor = doc;
       if (growth) {
         const attempts = tried.get(growth.side) || 0;
@@ -145,9 +151,15 @@
       // The builder checks routes and connected machines. If the nearest
       // spot fails those checks, try nearby positions before adding floor.
       const best = spots.filter(p => p.score === spots[0].score);
-      let result = planAt(floor, request, env, best);
-      if (!result.ok && best.length < spots.length) result = planAt(floor, request, env, spots.slice(best.length));
+      let result = planAt(floor, request, env, best, desk);
+      if (!result.ok && best.length < spots.length) result = planAt(floor, request, env, spots.slice(best.length), desk);
       if (!result.ok) continue;
+      if (desk) {
+        const spec = result.plan.spec;
+        if (spec.deskId !== desk.id || spec.roomId !== room.id) continue;
+        const x = spec.ox + 5, y = spec.oy + 1;
+        result.plan.preview.workstation = { x, y, t: desk.t, fromX: desk.x, fromY: desk.y, moved: x !== desk.x || y !== desk.y };
+      }
       result.plan.growth = growth;
       result.plan.preview.context = { pieces, belts, strip: growth && growth.strip };
       return result;
@@ -166,11 +178,12 @@
         const resized = env.builder.apply(st, line.growth.plan, env);
         if (!resized.ok) return resized;
       }
-      const built = env.builder.apply(st, line, env);
+      const context = line.spec.deskId ? { ...env, WorldModel: { ...env.WorldModel, assembleWorkstation: Station.stamp } } : env;
+      const built = env.builder.apply(st, line, context);
       if (built.ok && (!built.ready || !built.lineKey || !built.roomIds[0] || (!line.spec.room && built.roomIds[0] !== line.spec.roomId)))
         return { ok: false, error: 'The workflow no longer fits here. Preview again.' };
       return built;
     }, 'WORKFLOW');
   }
-  return { plan, place, size };
+  return { plan, place, size, available: Station.available };
 });

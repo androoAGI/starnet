@@ -163,7 +163,8 @@
     if (o) for (const pid of b.ids) {
       const p = probe.propById(pid);
       if (!p || p.block === false) continue;
-      if (!g.path(o.x - g.origin.tx, o.y - g.origin.ty, p.x - g.origin.tx, p.y + p.h - g.origin.ty)) return refuse('a machine there could not be walked up to');
+      const front = spec.deskId && p.t === 'bay' ? probe.propById(spec.deskId) : p;
+      if (!g.path(o.x - g.origin.tx, o.y - g.origin.ty, front.x - g.origin.tx, front.y + front.h - g.origin.ty)) return refuse('a machine there could not be walked up to');
     }
     return { ok: true, probe, ids: b.ids };
   }
@@ -278,7 +279,8 @@
       const r = st.addRoom({ kind: spec.room.kind, name: spec.room.name, rect: spec.room.rect });
       if (!r || !r.ok) return refuse('the room could not be added there' + (r && r.msg ? ' (' + r.msg + ')' : ''));
     }
-    const s = st.stampBlueprint(bp.id, spec.ox, spec.oy, spec.opts || {});
+    const s = spec.deskId ? (WM.assembleWorkstation && WM.assembleWorkstation(st, spec, bp))
+      : st.stampBlueprint(bp.id, spec.ox, spec.oy, spec.opts || {});
     if (!s || !s.ok) return refuse('the line could not be placed there' + (s && s.msg ? ' (' + s.msg + ')' : ''));
     for (const d of spec.desks || []) { const r = st.addProp({ t: d.t, x: d.x, y: d.y, w: d.w, h: d.h, r: 0, block: true }); if (!r || !r.ok) return refuse('a desk could not be placed by the line'); }
     // A shelf blueprint is one compiled line, even two_doors with its two entrances. The first
@@ -671,6 +673,7 @@
           if (!staysInside(x, y) || !live.canPlaceBlueprint(bp.id, x, y).ok) continue;
           if (++tries > MAX_TRIES_IN_ROOM) continue outer;
           const s = Object.assign({}, base, { room: null, roomId: target.id, ox: x, oy: y });
+          if (env.workstationDesk && bp.id === 'front_desk') s.deskId = env.workstationDesk;
           const t = tryPlacement(doc, bp, s, env, before);
           if (t.ok) { placed = t; spec = s; break outer; }
         }
