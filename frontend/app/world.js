@@ -1742,7 +1742,7 @@ const World = (() => {
       // Checked first: when the NO-FEED nag is also up (which needs the same live line), the card carries the
       // CHANNELS door itself, so the nag's promised click-through is never lost — see intakeSampleAt.
       const ismp = intakeSampleAt(wp);
-      if (ismp && onIntakeSample) { onIntakeSample({ propId: ismp.id, fed: feedState.known ? !!feedState.fed : null, schedOff: !!(feedState.known && !feedState.fed && schedOffFor(ismp.id)) }); return; }
+      if (ismp && onIntakeSample) { onIntakeSample({ propId: ismp.id, onMachine: wp.y >= ismp.y * T, fed: feedState.known ? !!feedState.fed : null, schedOff: !!(feedState.known && !feedState.fed && schedOffFor(ismp.id)) }); return; }
       // a NO-FEED intake's nag says CLICK — the click opens the CHANNELS panel (the fix is wiring a feed)
       const inf = intakeFeedAt(wp);
       if (inf && onIntakeFeed) { onIntakeFeed(inf.id); return; }
@@ -10786,14 +10786,14 @@ const World = (() => {
     const rr = room && room.rects.find(q => tx + ox >= q.x1 && tx + ox <= q.x2 && ty + oy >= q.y1 && ty + oy <= q.y2);
     return rr ? { x: (rr.x1 - ox) * T + 2, y: (rr.y1 - oy) * T + 2, w: (rr.x2 - rr.x1 + 1) * T - 4, h: (rr.y2 - rr.y1 + 1) * T - 4 } : null;
   }
-  // the INBOX plate: ONE short line of the line's counts at rest (hover the INBOX for the whole reading), only once the
-  // server has answered for this line. Laid out so it never covers a bay's name plate/lamp, a routing callout or
+  // The INBOX plate names a focused workflow. Counts appear only after the server answers for this line.
+  // Hover for its whole reading. Laid out so it never covers a bay's name plate/lamp, a routing callout or
   // another line's plate (one voice per anchor) — a plate with no clear spot is not drawn; the hover glance still is.
   const lwPlateW = new Map();
   let lwPlateMemo = null, lwPlateKey = null;
   function lwPlateBoxes() {
-    if (!lineStats.known || !routingPlan || !Array.isArray(routingPlan.lines) || !geo || !geo.props || typeof LineWatch === 'undefined') return [];
-    const key = [routingPlan, lineStats, routingNags, geo];
+    if ((!lineStats.known && !focusRoomId) || !routingPlan || !Array.isArray(routingPlan.lines) || !geo || !geo.props || typeof LineWatch === 'undefined') return [];
+    const key = [routingPlan, lineStats, routingNags, geo, focusRoomId];
     if (lwPlateKey && lwPlateKey.every((v, i) => v === key[i])) return lwPlateMemo;
     const out = [], taken = [];
     const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -10803,13 +10803,15 @@ const World = (() => {
     ctx.save();
     ctx.font = "5.5px 'VT323','Courier New',monospace";
     for (const l of routingPlan.lines) {
-      const s = lineStats.byLine[l.lineId]; if (!s) continue;
+      const s = lineStats.known ? lineStats.byLine[l.lineId] : null;
       const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); if (!ip) continue;
-      const lines = LineWatch.plateLines(s); if (!lines) continue;
+      const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s);
+      const lines = focusRoomId && l.name && roomOfLocalTile(ip.x, ip.y) === focusRoomId && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate
+        ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width) : reading;
+      if (!lines) continue;
       let tw = lwPlateW.get(lines[0]);
       if (tw == null) { tw = ctx.measureText(lines[0]).width; if (lwPlateW.size > 64) lwPlateW.clear(); lwPlateW.set(lines[0], tw); }
       const w = tw + 6, h = 8, cx = (ip.x + (ip.w || 1) / 2) * T;
-      const room = lwRoomBox(ip.x, ip.y);
       const clampX = x => room ? Math.max(room.x, Math.min(room.x + room.w - w, x)) : x;   // an INBOX at a wall must not hang into the void
       // only spots that stay ON the INBOX's column: a plate drifting across the floor would read as another line's
       // numbers. Above it, above its callout, one row higher; else right under it — centred, or flush to either side.
@@ -10821,7 +10823,7 @@ const World = (() => {
         for (const x of xs) { const b = { x, y, w, h }; if (!taken.some(t => hit(t, b))) { box = b; break; } }
         if (box) break;
       }
-      const entry = { lineId: l.lineId, ip, s, lines, box };
+      const entry = { lineId: l.lineId, ip, s: s || {}, lines, box };
       if (box) taken.push(box);
       out.push(entry);
     }
@@ -10971,7 +10973,6 @@ const World = (() => {
       ctx.restore();
     }
   }
-  // hover: an INBOX (or its plate) with a server reading → the whole reading as one glance line
   function lwPlateAt(wp) {
     for (const p of lwPlateBoxes()) {
       const ip = p.ip, b = p.box;

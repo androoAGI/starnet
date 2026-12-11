@@ -132,6 +132,20 @@
     return { scale: wantScale, panX: cv.width * 0.5 - cx * wantScale, panY: cv.height * 0.5 - cy * wantScale };
   }
 
+  // Reuse the INBOX plate's collision and hover layout. Its title comes
+  // from the named intake, its counters only from a real server reading.
+  function inboxPlate(name, stats, lines, room, measure) {
+    const title = String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!title || !room) return lines;
+    const chars = Array.from(title);
+    const label = chars.length > 24 ? chars.slice(0, 18).join('') + '…' + chars.slice(-5).join('') : title;
+    const idle = stats && stats.runs === 0 && stats.shipped === 0 && !stats.shippedAtLeast &&
+      !stats.tests && !stats.failed && !stats.unfinished;
+    const text = lines && !idle ? label + ' · ' + lines[0] : label;
+    if (measure(text) + 6 > room.w) return lines;
+    return [text, lines ? lines[1] : '', lines ? lines[2] : title];
+  }
+
   // A temporary locator, not run status. Match the actual props of the chosen workflow.
   let locator = null;
   function showLine(line) {
@@ -456,7 +470,7 @@
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,
-    drawRoomFocus, drawLocator, showLine, bayLinkOrigin,
+    drawRoomFocus, drawLocator, showLine, bayLinkOrigin, inboxPlate,
     markConveyorRun,
     _roomOfAgent: roomOfAgent,
     _listRooms: listRooms,

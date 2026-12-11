@@ -72,6 +72,78 @@ assert.ok(result.ok, result.error);
 assert.ok(result.plan.preview.rooms.length >= 4);
 assert.ok(result.plan.ready);
 assert.equal(snap(), before, 'preview or rejection never moves the floor');
+// A valid stamp at the old desks is still a bad placement. Preview must make
+// space without changing a tile. Keep a three-tile aisle, plus room for the crew.
+assert.ok(result.plan.growth, 'a crowded Design Deck needs space before a second line');
+assert.equal(result.plan.spec.roomId, rooms.r3);
+assert.equal(result.plan.spec.ox, 3, 'center the row in the room');
+assert.equal(result.plan.spec.oy, 26);
+assert.deepEqual(result.plan.growth.after, { x1: 0, y1: 14, x2: 17, y2: 29 });
+assert.deepEqual(result.plan.preview.rooms.find(r => r.mine).rects, [result.plan.growth.after]);
+// Even after a legal resize a failed stamp must leave the old station
+// exactly as it was. The same holds for an edited or out-of-date preview.
+{
+  const original = JSON.parse(before);
+  const probe = env.WorldModel.create(JSON.parse(before));
+  const runPlan = (over, testEnv = env) => Repeat.place({ ...d, plan: result.plan, ...over }, probe, testEnv);
+  for (const patch of [{ fixedRoom: true }, { roomId: rooms.r1 }, { name: 'Revised' }, { agentId: 'orion' }, { example: 'new' }])
+    assert.equal(runPlan(patch).ok, false);
+  let sawResize = false;
+  const builder = { ...env.builder, apply: (s, plan, context) => {
+    if (plan.spec.kind === 'refit') return env.builder.apply(s, plan, context);
+    sawResize = s.roomById(rooms.r3).rects[0].y2 === 29;
+    return { ok: false, error: 'refuse the second edit' };
+  } };
+  assert.ok(!runPlan({}, { ...env, builder }).ok && sawResize);
+  assert.deepEqual(probe.serialize(), original);
+  assert.ok(probe.renameRoom(rooms.r1, 'OTHER').ok);
+  const stale = probe.serialize();
+  assert.equal(runPlan({}).ok, false);
+  assert.deepEqual(probe.serialize(), stale);
+  assert.ok(probe.undo().ok);
+  assert.deepEqual(probe.serialize(), original);
+  assert.ok(runPlan({}).ok);
+  const grown = probe.serialize();
+  for (const p of original.props) assert.deepEqual(probe.propById(p.id), p);
+  for (const [k, v] of Object.entries(original.belts)) assert.equal(grown.belts[k], v);
+  const doors = model => {
+    const g = model.projectGeometry();
+    return g.doorDefs.map(d => d.map((v, i) => v + (i % 2 ? g.origin.ty : g.origin.tx)));
+  };
+  assert.deepEqual(doors(probe), doors(env.WorldModel.create(original)));
+  assert.ok(probe.undo().ok);
+  assert.deepEqual(probe.serialize(), original);
+  assert.ok(probe.redo().ok);
+  assert.deepEqual(probe.serialize(), grown);
+
+  // Stop expanding an increasingly long room. Preserve a fixed choice.
+  const next = Repeat.preview(d, probe, env);
+  assert.ok(next.plan.growth && Repeat.place({ ...d, plan: next.plan }, probe, env).ok);
+  const long = probe.serialize();
+  assert.equal(Repeat.preview({ ...d, fixedRoom: true }, probe, env).ok, false);
+  const separate = Repeat.preview(d, probe, env);
+  assert.ok(separate.ok && separate.plan.spec.room && separate.plan.spec.hall);
+  assert.equal(separate.plan.spec.placed.target, 'DESIGN DECK');
+  assert.deepEqual(probe.serialize(), long);
+  assert.ok(Repeat.place({ ...d, plan: separate.plan }, probe, env).ok);
+  assert.ok(probe.undo().ok);
+  assert.deepEqual(probe.serialize(), long);
+}
+
+{
+  const roomy = env.WorldModel.create(JSON.parse(before));
+  assert.ok(roomy.resizeRoom(rooms.r3, { x1: 0, y1: 14, x2: 17, y2: 30 }).ok);
+  const enough = Repeat.preview(d, roomy, env);
+  assert.ok(enough.ok && !enough.plan.growth && !enough.plan.spec.room);
+  assert.equal(enough.plan.spec.oy, 26);
+  assert.ok(roomy.renameRoom(rooms.r2, 'Design-Deck').ok);
+  assert.match(Repeat.preview(d, roomy, env).error, /unique/);
+  const tight = env.WorldModel.create(JSON.parse(before));
+  assert.ok(tight.addRoom({ kind: 'hab', name: 'Below', rect: { x1: 0, y1: 30, x2: 17, y2: 40 } }).ok);
+  const boxed = Repeat.preview(d, tight, env);
+  assert.ok(boxed.ok && boxed.plan.spec.room, 'growing into a new seam would cut extra doors');
+  assert.equal(Repeat.preview({ ...d, fixedRoom: true }, tight, env).ok, false);
+}
 d.plan = result.plan;
 assert.ok(!Repeat.place({ ...d }, st, { ...env, crew: [] }).ok);
 assert.equal(snap(), before);
@@ -131,6 +203,17 @@ const fake = { esc: s => String(s).replace(/</g, '&lt;'), name: id => id, art: (
 const html = Repeat.html({ ...d, example: '</textarea><script>alert(1)</script>' }, st, env, fake);
 assert.ok(!html.includes('<script>') && !html.includes('PLACE WORKFLOW'));
 assert.ok(Repeat.html({ ...d, plan: result.plan }, st, env, fake).includes('PLACE WORKFLOW'));
+
+// The same two people can share a room with several jobs. Only verified
+// counters accompany the name, and hover keeps the complete original reading.
+const { inboxPlate } = require('../frontend/app/roomscope');
+const LW = require('../frontend/app/linewatch');
+const plate = stats => inboxPlate('Client waitlists', stats, LW.plateLines(stats), { w: 180 }, text => text.length * 2);
+assert.equal(plate(null)[0], 'CLIENT WAITLISTS');
+assert.equal(plate({ runs: 0, shipped: 0 })[0], 'CLIENT WAITLISTS');
+assert.match(plate({ runs: 0, shipped: null })[0], /\? SHIPPED/);
+assert.match(plate({ runs: 1, shipped: 1 })[0], /^CLIENT WAITLISTS · 1 RUN · 1 SHIPPED/);
+assert.match(plate({ runs: 0, shipped: 0 })[2], /0 RUNS/);
 
 const ws = { id: run.streamId, agentId: 'luna' };
 const v = { aid: 'luna', last: run };

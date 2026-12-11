@@ -177,10 +177,18 @@ const WorkflowsWindow = (() => {
       return null;
     }, () => ({ refuse: 'the job was not sent: the line could not be saved to the station' }));
   }
-  function send(line, text, retryOf) {
+  // A refused retry can be corrected in an empty inbox. Never replace a
+  // different client's unfinished draft, even with an identical saved brief.
+  function sendAgain(l) {
+    if (S.out || runningJob() || (l && S.job && l.key !== S.job.line)) return;
+    const key = l && 'job:' + l.key, restore = S.draft[key] == null;
+    if (!l || !S.job || S.job.from) return; S.draft[key] ??= S.job.text;
+    send(l, S.job.text, S.job.id, restore);
+  }
+  function send(line, text, retryOf, restored) {
     if (S.out || runningJob()) return;
     sfx('click');
-    const draft = retryOf ? null : S.draft['job:' + line.key];
+    const draft = retryOf && !restored ? null : S.draft['job:' + line.key];
     S.out = { line: line.key, text, draft, retryOf: retryOf || null, phase: 'post', at: Date.now() };
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
     paint(); startLive();
@@ -762,7 +770,7 @@ const WorkflowsWindow = (() => {
     const busy = runningJob() || (S.out ? { line: S.out.line, name: (lineOf(floor(), S.out.line) || {}).name } : null), other = busy && busy.line !== l.key;
     const preset = guidance(l);
     const heading = preset && preset.kind !== 'brief' ? 'New ' + preset.input.toLowerCase() + ' for ' + NAME(l.steps[0].agentId) : 'Send a job';
-    return '<section class="wfw-sec wfw-send"><h3>' + esc(heading) + '</h3>'
+    return '<section class="wfw-sec wfw-send"><h3>' + esc(heading) + (l.single && l.name ? ' · ' + esc(l.name) : '') + '</h3>'
       + '<textarea id="wfw-job" class="wfw-field" rows="' + (preset ? 2 : 3) + '" maxlength="2000" aria-label="The job for this workflow" placeholder="' + esc(exampleJob(l)) + '">' + esc(S.draft['job:' + l.key] || '') + '</textarea>'
       + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="send"' + (busy ? ' disabled' : '') + '>▶ SEND A JOB</button>'
       + '<span class="wfw-note">' + (other ? 'Another workflow (' + esc(busy.name || 'a line') + ') is working on a job — one job runs at a time.' : 'Real agents do the work, at real cost. The result comes back here, lands in this line’s OUTBOX and is also filed in DELIVERABLES.' + ((l.sendNames || []).length ? ' Then it ' + (l.sendsAll ? 'rides on' : 'can ride on') + ' to ' + esc(l.sendNames.join(' / ')) + ' — its crew, at its cost.' : '')) + '</span></div>'
@@ -1141,8 +1149,7 @@ const WorkflowsWindow = (() => {
       if (d) decide(S.job, d.action, { action: d.action, token: d.token, revision: d.revision, note: d.note });
     });
     on('[data-act="newjob"]', () => { sfx('click'); S.job = null; S.fix = null; S.msg = null; S.step = null; S.scrollTo = '.wfw-send'; paint(); focusIn('#wfw-job'); });
-    on('[data-act="again"]', () => { const l = line(); if (!l || !S.job || S.job.from) return; send(l, S.job.text, S.job.id); });
-    on('[data-act="rerun"]', () => { const l = line(); if (!l || !S.job || S.job.from) return; send(l, S.job.text, S.job.id); });
+    on('[data-act="again"], [data-act="rerun"]', () => sendAgain(line()));
     on('[data-act="needs"]', () => { if (!S.job) return; sfx('click'); if (S.fix && S.fix.jobId === S.job.id) S.fix.open = !S.fix.open; else S.fix = { jobId: S.job.id, open: true, state: 'idle', fixes: [] }; paint(); if (S.fix.open) focusIn('#wfw-fix-in'); });
     on('[data-act="suggest"]', () => { if (!S.job) return; askFixes(S.job, line(), String(S.draft['fix:' + S.job.id] || '').trim()); });
     on('[data-fix-use]', n => { if (S.job) useFix(S.job, +n.dataset.fixUse, false); });
@@ -1219,6 +1226,26 @@ const WorkflowsWindow = (() => {
       return openJob(hit.id, from);
     }, () => false);
   }
+  // In a focused room the machine opens its own job. A saved Build test,
+  // schedule repair and the feed callout keep the original COMMS actions.
+  function openInbox(opts) {
+    const roomId = typeof RoomScope !== 'undefined' && RoomScope.activeRoomId();
+    if (!roomId || !opts.onMachine || opts.schedOff || !UI() || !UI().openTerm) return false;
+    const f = floor(), inbox = f && f.st.propById(opts.propId);
+    if (!inbox || inbox.t !== 'intake' || f.st.roomAt(inbox.x, inbox.y) !== roomId) return false;
+    const line = f.lines.find(l => l.intakeId === inbox.id);
+    if (!line || !line.single || !line.ready.ready || !inbox.label) return false;
+    const build = B();
+    if (build && build.testJobForProp && build.testJobForProp(inbox.id)?.text) return false;
+    if (S.view === 'repeat' && S.repeat) {
+      notify('Finish or cancel the open workflow draft first.');
+      open();
+      return true;
+    }
+    open({ view: 'line', line: line.key, job: null, step: null, fix: null, msg: null, scrollTo: '.wfw-mapwrap' });
+    focusIn('#wfw-job');
+    return true;
+  }
   /* THE FLOOR OUTBOX IS ITS OWN LINE'S (Andrew 10-03: "the outbox should only show output of the specific conveyor system, it
      should never link back to deliverables"): clicking an OUTBOX on the floor opens the workflow that ships into it — its newest
      finished result first (NEW JOB + its last jobs one key away), or the job riding it right now. Never DELIVERABLES, never another
@@ -1289,7 +1316,7 @@ const WorkflowsWindow = (() => {
     }
     schedule();
   };
-  return { open, refresh, openLine: key => open({ view: 'line', line: key, job: null }), openNew: () => open({ view: 'new' }), openByStream, openJob, openOutbox, showJob, startLines,
-    _state: S, _body: () => body, _floor: floor, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
+  return { open, refresh, openLine: key => open({ view: 'line', line: key, job: null }), openNew: () => open({ view: 'new' }), openByStream, openJob, openInbox, openOutbox, showJob, startLines,
+    _state: S, _body: () => body, _floor: floor, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

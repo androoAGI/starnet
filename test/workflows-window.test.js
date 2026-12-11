@@ -46,6 +46,32 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   const WW = ctx.module.exports, S = WW._state;
   A.ok(registered.workflows && registered.workflows.t === 'WORKFLOWS' && registered.workflows.o.className === 'wfw-win', 'it is a station window: StationUI.registerWindow(\'workflows\', \'WORKFLOWS\', …) — the dock raises it from the bottom like every other');
 
+  // The focused room's physical inbox opens a fresh job on that exact
+  // line, even if both rows share a specialist. No clicks post a sample.
+  {
+    const demo = require('../dev/seed-living-repeat').fixture();
+    const testFloor = WM.create(demo.save.doc.station);
+    const repeat = require('../frontend/app/repeatwork');
+    const d = repeat.draft({ ...demo.run, status: 'produced', output: demo.run.deliveryText, ask: demo.run.title }, demo.rooms.r3, { kind: 'client' });
+    const env = { WorldModel: WM, Pipeline: P, WorkflowLine: WL, crew: demo.save.doc.agents, heroId: 'agent', builder: require('../frontend/app/stationbuilder') };
+    d.plan = repeat.preview(d, testFloor, env).plan;
+    const added = repeat.place(d, testFloor, env);
+    const local = vm.createContext({ ...ctx, U: { ...ctx.U, bus: { on() {} } }, module: { exports: {} }, App: { station: () => testFloor }, RepeatWork: repeat,
+      StationUI: { openTerm: () => {}, h: { present: env.crew } }, RoomScope: { activeRoomId: () => demo.rooms.r3 },
+      Build: { ...ctx.Build }, fetch: () => { throw Error('opening an inbox cannot send'); } });
+    vm.runInContext(src, local, { filename: 'workflows.js' });
+    const win = local.module.exports, opts = { propId: added.intakeId, onMachine: true };
+    const first = win._floor().lines.find(l => l.key !== added.lineKey);
+    A.ok(win.openInbox({ ...opts, propId: first.intakeId }) && win._state.line === first.key, 'upper inbox opens Design Line');
+    A.ok(win.openInbox(opts) && win._state.line === added.lineKey && !win._state.out, 'lower inbox opens Client waitlists');
+    A.ok(!win.openInbox({ ...opts, onMachine: false }) && !win.openInbox({ ...opts, schedOff: true }), 'keep feed and schedule controls');
+    local.Build.testJobForProp = () => ({ text: 'saved test' });
+    A.ok(!win.openInbox(opts), 'a saved test keeps the sample card');
+    local.Build.testJobForProp = () => null;
+    local.RoomScope.activeRoomId = () => demo.rooms.r2;
+    A.ok(!win.openInbox(opts), 'another room does not take the click');
+  }
+
   /* ---------- 1. a fresh one-agent station: a workflow in three clicks, no Build Mode ---------- */
   A.ok(WW._floor().lines.length === 0, 'a fresh station has no workflows (the window opens on "Make your first workflow")');
   WW._pick('research_line');
@@ -87,6 +113,18 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   A.ok(folded.length === 1 && folded[0].runId === 'r2', 'a clean delivery is folded into the OUTBOX');
   A.ok(S.out === null && S.job && S.job.id === job.id && S.job.status === 'delivered', 'the result shown is the job\'s server record');
   A.ok(!S.draft[jobKey], 'after delivery a new job starts fresh, without the prior client’s brief');
+  S.job = { ...job, from: { line: 'another' } };
+  WW._sendAgain(WW._floor().lines[0]);
+  A.ok(!S.out && !S.draft[jobKey], 'a handed-on job never enters the retry box');
+  S.job = job;
+  WW._sendAgain(WW._floor().lines[0]);
+  A.eq(S.draft[jobKey], job.text, 'empty inbox retains the retry until delivery');
+  for (let i = 0; i < 8; i++) await tick();
+  A.ok(!S.draft[jobKey], 'successful retry leaves a clean inbox');
+  S.draft[jobKey] = job.text;
+  WW._sendAgain(WW._floor().lines[0]);
+  for (let i = 0; i < 8; i++) await tick();
+  A.eq(S.draft[jobKey], job.text, 'even an identical existing draft belongs to the user');
   S.draft[jobKey] = 'another brief';
   WW._send(WW._floor().lines[0], job.text, job.id);
   for (let i = 0; i < 8; i++) await tick();
@@ -98,6 +136,11 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   A.eq(S.draft[jobKey], 'a new draft written while sending', 'late delivery never clears newer edits');
   // a refusal: nothing went down the line — the window says why and shows no job
   replyFor = url => /\/api\/routing\/sample$/.test(url) ? { __status: 409, ok: false, error: 'a sample job is already riding the line (started 4s ago) — wait for it to deliver.' } : { ok: true, jobs: [] };
+  S.job = job;
+  delete S.draft[jobKey];
+  WW._sendAgain(WW._floor().lines[0]);
+  for (let i = 0; i < 8; i++) await tick();
+  A.ok(!S.out && S.msg && S.msg.bad && S.draft[jobKey] === job.text, 'a refused retry stays available for correction');
   S.job = null;
   S.draft[jobKey] = 'again';
   WW._send(WW._floor().lines[0], 'again', null);
