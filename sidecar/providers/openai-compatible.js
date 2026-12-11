@@ -299,19 +299,22 @@
     const text = eb.text;
     const bodyStalled = eb.stalled;
     const e = data && data.error;
-    const message = safeErrorField((e && e.message) || (data && data.message) || text || res.statusText || ('HTTP ' + res.status), 500)
+    // xAI sends a flat envelope { code: 'resource-exhausted', error: 'Too many requests…' } where `error` is a string
+    // and `code` lives at top level: unwrap it so diagnostics keep the full sentence + code instead of raw JSON syntax.
+    const errObj = (e && typeof e === 'object') ? e : null;
+    const message = safeErrorField((typeof e === 'string' ? e : (errObj && errObj.message)) || (data && data.message) || text || res.statusText || ('HTTP ' + res.status), 500)
       + (bodyStalled ? ' (error body did not finish)' : '');
-    const type = safeErrorField(e && e.type, 80);
-    const code = safeErrorField(e && e.code, 80);
+    const type = safeErrorField((errObj && errObj.type) || (data && data.type), 80);
+    const code = safeErrorField((errObj && errObj.code) || (data && data.code), 80);
     // OpenRouter places provider identity in metadata; raw metadata is deliberately ignored because it may
     // contain provider payloads or user content. The managed proxy promotes only this allowlisted field.
-    const providerName = safeErrorField((e && e.provider) || (e && e.metadata && (e.metadata.provider_name || e.metadata.provider)), 100);
+    const providerName = safeErrorField((errObj && errObj.provider) || (errObj && errObj.metadata && (errObj.metadata.provider_name || errObj.metadata.provider)), 100);
     const requestId = safeErrorField(
-      (e && (e.request_id || e.requestId)) || (data && (data.request_id || data.requestId)) ||
+      (errObj && (errObj.request_id || errObj.requestId)) || (data && (data.request_id || data.requestId)) ||
       responseHeader(res, ['x-starnet-request-id', 'x-request-id', 'x-openrouter-request-id', 'request-id']),
       120
     );
-    const upstreamRequestId = safeErrorField(e && e.upstream_request_id, 120);
+    const upstreamRequestId = safeErrorField(errObj && errObj.upstream_request_id, 120);
     const facts = [];
     if (requestId) facts.push('request ' + requestId);
     if (upstreamRequestId) facts.push('upstream ' + upstreamRequestId);
