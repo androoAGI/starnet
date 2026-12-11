@@ -681,6 +681,14 @@
     <div id="chat-log" class="scrolly" role="log" aria-live="polite" aria-label="Conversation transcript"></div>
     <!-- TYPE-AHEAD: follow-ups typed while the agent is working queue here as pills, auto-sent in order (chat.js) -->
     <div id="chat-queued" class="chat-queued" aria-live="polite"></div>
+    <aside id="repeat-offer" aria-label="Suggested workflow" hidden>
+      <div class="repeat-path" aria-live="polite">
+        <span data-repeat-title></span>
+        <span data-repeat-detail></span>
+      </div>
+      <button type="button" data-repeat-review>Review workflow</button>
+      <button type="button" data-repeat-dismiss aria-label="Dismiss workflow suggestion">×</button>
+    </aside>
     <div id="chat-inputrow">
       <!-- SLASH COMMANDS: a leading "/" opens this filterable palette of turn controls + the recipe library (chat.js) -->
       <div id="chat-slash" class="chat-slash" role="listbox" aria-label="Commands" hidden></div>
@@ -1021,6 +1029,7 @@
 <script src="app/windows/rewind.js"></script><!-- RESTORE dossier lane — per-agent workspace checkpoints, two-step confirmed restore (mounts in the AGENTS dossier) -->
 <script src="app/windows/outbox.js"></script><!-- OUTBOX — FINISHED WORK: uncollected finished runs, readable + rateable accordion -->
 <script src="app/repeatwork.js"></script>
+<script src="app/repeatintent.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->
 <script src="app/windows/automation.js"></script><!-- AUTOMATION — the merged ROUTINES+LOOPS console window; owns the window slot + the lane registry the next two files register into -->
 <script src="app/schedpicker.js"></script><!-- the WHEN builder (cadence keys + day chips + clock) the ROUTINES lane mounts; types a real schedule into the same text input the form always posted -->

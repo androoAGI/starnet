@@ -16,15 +16,30 @@
       && (excerpt(row) || (row.files || []).some(f => f.openUrl)));
   }
 
-  function draft(row, roomId) {
-    if (!eligible(row)) return null;
-    const example = excerpt(row);
+  // These are editable suggestions. A client's arrival is not an event the station can observe.
+  // Keep examples and old client identifiers out of the task itself.
+  function defaultsFor(row, intent) {
     const web = /\.html?$/i.test(row.main || '') || (row.files || []).some(f => /\.html?$/i.test(f.path || ''));
+    const waitlist = /\bwaitlist\b/i.test(row.title || '') && /\b(page|email|waitlist|sign[- ]?up)\b/i.test(excerpt(row));
+    const kind = intent && intent.kind || 'brief';
+    const subject = kind === 'brief' ? 'brief' : kind + ' brief';
+    const result = waitlist ? 'waitlist' : web ? 'web page' : 'result';
+    const label = kind[0].toUpperCase() + kind.slice(1);
+    const name = kind !== 'brief' ? label + (waitlist ? ' waitlists' : web ? ' pages' : ' requests')
+      : waitlist ? 'Waitlist designs' : web ? 'Client pages' : clean(row.title).slice(0, 48);
+    const task = waitlist ? 'Design a waitlist page for each new ' + subject + '. Write a headline and one call to action. Keep the sign-up form easy to use on mobile.'
+      : web ? 'Build a new web page for each ' + subject + '. Use the new copy and branding. Check the page on desktop and mobile.'
+      : 'Create a fresh result for each ' + subject + '. Use the new brief for all names, facts and details.';
+    return { name, task, input: kind === 'brief' ? 'New brief' : label + ' brief', output: 'New ' + result, kind };
+  }
+
+  function draft(row, roomId, intent) {
+    if (!eligible(row)) return null;
+    const example = excerpt(row), suggested = defaultsFor(row, intent);
     return {
       runId: row.runId, author: row.agentId, title: clean(row.title) || 'Chat result',
-      agentId: row.agentId, roomId: roomId || '', name: web ? 'Client pages' : clean(row.title).slice(0, 48),
-      brief: web ? 'Build a new web page from each incoming brief. Use the new client’s copy and branding. Check the page on desktop and mobile.'
-        : 'Create a fresh result for each brief. Use the new brief for all names, facts and client details.',
+      agentId: row.agentId, roomId: roomId || '', name: suggested.name, brief: suggested.task,
+      suggested, fromComposer: !!intent,
       example: example.slice(0, 1000), trimmed: example.length > 1000, plan: null, error: ''
     };
   }
@@ -58,19 +73,30 @@
     return env.builder.apply(st, plan, env);
   }
 
-  function open(row, from) {
+  function open(row, from, intent) {
     if (!eligible(row) || typeof WorkflowsWindow === 'undefined') return false;
     const room = typeof RoomScope !== 'undefined' && (RoomScope.roomOfAgent(row.agentId) || RoomScope.activeRoomId());
-    WorkflowsWindow.open({ view: 'repeat', repeat: draft(row, room), job: null, line: null, step: null, msg: null, scrollTo: '.wfw-repeat' }, from);
+    WorkflowsWindow.open({ view: 'repeat', repeat: draft(row, room, intent), job: null, line: null, step: null, msg: null, scrollTo: '.wfw-repeat' }, from);
     return true;
   }
 
-  function chatResult(entry, source) {
+  function chatResult(entry, source, suggested) {
     if (!entry || entry.runId !== source.runId || entry.streamId !== source.streamId || entry.agentId !== source.agentId ||
         entry.internal || entry.stepTest || entry.lineId || !source.text ||
         !(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(entry).ok : entry.reason === 'done')) return null;
+    const proof = entry.completionEvidence;
+    if (proof && (proof.contract || proof.contractErrors && proof.contractErrors.length) && proof.completionVerdict !== 'completed_verified') return null;
+    if (suggested && (entry.clarifying || entry.delegatedBy || entry.ownerDirective !== true || entry.surface !== 'interactive')) return null;
     return { runId: entry.runId, agentId: entry.agentId, title: source.title || entry.title, output: source.text,
       status: 'produced', files: entry.artifacts || [] };
+  }
+  async function readChat(source, suggested) {
+    const base = window.__STARNET_API__ || '';
+    const res = await fetch(base + '/api/runs?agent=' + encodeURIComponent(source.agentId) + '&runId=' + encodeURIComponent(source.runId), { cache: 'no-store' });
+    if (!res.ok) throw new Error('run unavailable');
+    const data = await res.json();
+    const hits = (data.runs || []).filter(r => r.runId === source.runId);
+    return hits.length === 1 ? chatResult(hits[0], source, suggested) : null;
   }
   // Only fetch on a deliberate click. An unverified, missing or switched run never borrows another turn.
   function chatButton(el, ws, turn, text) {
@@ -82,10 +108,7 @@
     b.onclick = async () => {
       b.disabled = true;
       try {
-        const base = window.__STARNET_API__ || '';
-        const res = await fetch(base + '/api/runs?agent=' + encodeURIComponent(source.agentId) + '&runId=' + encodeURIComponent(source.runId), { cache: 'no-store' });
-        const data = res.ok && await res.json();
-        const row = chatResult(data && (data.runs || []).find(r => r.runId === source.runId), source);
+        const row = await readChat(source, false);
         if (!b.isConnected || Workstreams.activeId() !== source.streamId) return;
         if (!open(row)) StationUI.notify('Could not verify this completed reply. Pick a finished result in Deliverables.', 'warn');
       } catch (_) { StationUI.notify('Could not load this run. Try again.', 'warn'); }
@@ -99,7 +122,7 @@
     const option = (id, title, value) => '<option value="' + esc(id) + '"' + (value === id ? ' selected' : '') + '>' + esc(title) + '</option>';
     const agent = env.crew.find(a => a.id === d.agentId);
     const node = (type, title, sub, aid) => '<span class="wf-node">' + art(type, aid) + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta">' + esc(sub) + '</span></span>';
-    const map = [node('intake', 'INBOX', 'New brief'), node('bay', agent ? name(agent.id) : 'CHOOSE', 'Runs task', agent && agent.id), node('outbox', 'OUTBOX', 'New result')]
+    const map = [node('intake', 'INBOX', d.suggested.input), node('bay', agent ? name(agent.id) : 'CHOOSE', 'Runs task', agent && agent.id), node('outbox', 'OUTBOX', d.suggested.output)]
       .join('<span class="wf-belt"><span class="rail"></span></span>');
     const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '">' + label + '</button>';
     const plan = d.plan, rs = rooms(st);
@@ -115,7 +138,8 @@
     const agentList = (agent ? '' : option('', 'Choose an agent', '')) + env.crew.map(a => option(a.id, name(a.id), d.agentId)).join('');
     const roomList = (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
       + rs.map(r => option(r.id, r.name, d.roomId)).join('') + option('', 'Add a new room', d.roomId);
-    return top + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'
+    const start = d.fromComposer ? '<p class="wfw-note repeat-start">Start each job by sending a brief to the inbox. Placing it adds no automatic trigger.</p>' : '';
+    return top + start + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'
       + '<label>Specialist<select id="repeat-agentId" class="wfw-field">' + agentList + '</select></label>'
       + '<label>Room<select id="repeat-roomId" class="wfw-field">' + roomList + '</select></label></div>'
       + '<label>What should happen each time?<textarea id="repeat-brief" class="wfw-field" rows="2">' + esc(d.brief) + '</textarea></label>'
@@ -159,5 +183,5 @@
       };
     });
   }
-  return { draft, eligible, instructions, preview, place, chatButton, chatResult, open, html, wire };
+  return { draft, eligible, instructions, preview, place, chatButton, chatResult, readChat, open, html, wire };
 });

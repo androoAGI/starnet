@@ -16,7 +16,7 @@ function fixture() {
   reply.content = 'Use a warm ivory background, one dark espresso headline and a single amber button. Lead with a short invitation. Keep the email field and “Join the waitlist” together above the fold on mobile.';
   reply.sourceRunId = runId;
   ws.runIds = [runId];
-  const run = { runId, agentId: ws.agentId, streamId: ws.id, trigger: 'directive', ts: reply.ts, endedAt: reply.ts, reason: 'done',
+  const run = { runId, agentId: ws.agentId, streamId: ws.id, trigger: 'directive', surface: 'interactive', ownerDirective: true, ts: reply.ts, endedAt: reply.ts, reason: 'done',
     title: ws.history[0].content, deliveryText: reply.content, artifacts: [],
     deliverable: { title: ws.title, kind: 'text', summary: 'Sample visual direction for a waitlist page.' } };
   return { ...world, run };

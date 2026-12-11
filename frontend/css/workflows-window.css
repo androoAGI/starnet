@@ -199,3 +199,22 @@ textarea.wfw-field { min-height: 76px; }
 .wfw-repeat .wfw-mapwrap { margin: 0; }
 .wfw-repeat .wfw-map { padding-block: 5px; }
 .wfw-repeat .repeat-review .wfw-note { margin: 6px 0 10px; }
+
+/* A local suggestion between the transcript and composer. Never covers the edit line. */
+#repeat-offer {
+  flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px;
+  margin: 4px 10px 6px; padding: 8px 9px; border-left: 2px solid var(--ph);
+  background: rgba(var(--ph-rgb), .055); color: var(--ph); font: 16px/1.2 'VT323', monospace;
+}
+#repeat-offer[hidden] { display: none; }
+#repeat-offer .repeat-path { flex: 1 1 182px; min-width: 0; overflow-wrap: anywhere; }
+#repeat-offer [data-repeat-title] { display: block; color: var(--ph-bright); }
+#repeat-offer [data-repeat-detail] { display: block; font-size: 15px; color: var(--text); }
+#repeat-offer button {
+  appearance: none; border: 1px solid rgba(var(--ph-rgb), .45); border-radius: 4px;
+  font: inherit; background: rgba(var(--ph-rgb), .07); color: var(--ph-bright); padding: 4px 8px; cursor: pointer;
+}
+#repeat-offer [data-repeat-dismiss] { margin-left: auto; font-size: 20px; line-height: 1; background: transparent; border-color: transparent; }
+#repeat-offer button:is(:hover,:focus-visible) { border-color: var(--ph-bright); background: rgba(var(--ph-rgb), .18); }
+#repeat-offer button:disabled { opacity: .65; cursor: progress; }
+.wfw-repeat .repeat-start { margin: 0; padding: 5px 10px; border-left: 2px solid var(--ph); color: var(--text); }

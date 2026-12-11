@@ -1602,12 +1602,13 @@ const Chat = (() => {
         stopActive('esc');   // the card then says STOPPED BY YOU (ESC) — an Esc stop must never read as the run quitting
       }
     };
-    // SLASH PALETTE: a leading "/" opens the command menu and filters it live as you type past it.
-    // Once-guarded like every other wiring in this block: Chat.init re-runs per session entry
-    // (DISCONNECT -> resume), and #chat-input is a persistent node — an unguarded addEventListener
-    // stacked one more handler per re-entry.
+    // The composer survives reconnects. Bind the palette and optional workflow suggestion once.
     if (!input.__inputWired) {
       input.__inputWired = true;
+      if (typeof RepeatIntent !== 'undefined') RepeatIntent.bind(input, () => {
+        if (!activeWs || pendingAtts.length || queued.get(activeWs.id)?.length || historyLoads.get(activeWs)?.ready !== true || activeChoiceRows.size || askWaiting() || skillBeatBusy()) return null;
+        return { ws: activeWs, focus: focusVersion };
+      });
       input.addEventListener('input', () => { autoGrowInput(); warmChat(); histIdx = -1; const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });   // real typing exits history-recall mode
     }
     const stopBtn = el('chat-stop'); if (stopBtn) stopBtn.onclick = stopActive;
@@ -1615,9 +1616,7 @@ const Chat = (() => {
     wireComposerAttachments();   // ATTACHMENTS: paperclip · paste · drag-drop -> stage files in the composer
   }
 
-  // THE ONE SEND PATH — shared by Enter and the SEND chip. Handles: attachment-only sends, session history recall,
-  // typo'd/unknown slash commands (a LOCAL system line, never a paid model turn), type-ahead queueing while busy,
-  // and settling in-flight uploads so a staged file is never silently dropped.
+  // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
     const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
@@ -1909,6 +1908,7 @@ const Chat = (() => {
   }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
+    if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
     attachStrip.textContent = '';
     if (!pendingAtts.length) { attachStrip.hidden = true; return; }
@@ -2015,6 +2015,7 @@ const Chat = (() => {
   function autoGrowInput() {
     if (!input) return;
     updateCharCount();
+    if (!input.value && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!input.value) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
     if (typeof requestAnimationFrame !== 'function') { _measureGrow(); return; }
     if (!_growRaf) _growRaf = requestAnimationFrame(_measureGrow);
@@ -2440,6 +2441,7 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this session opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens'
     });
+    read.ready = reachable;   // The promise outlives the read.
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
     const appendOnly = !readBack && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
@@ -2503,12 +2505,11 @@ const Chat = (() => {
     revealKey = '';   // a reveal into this conversation runs after load(); this only drops a stale one
     const nextWs = ws || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const prevWs = activeWs;
-    if (activeWs?.id !== nextWs?.id) focusVersion++;
+    if (activeWs?.id !== nextWs?.id) { focusVersion++; if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
     activeWs = nextWs;
     paintTitle();
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
-    // ANOTHER CONVERSATION IS ON SCREEN (gh#158): an offer panel over COMMS (the first-task hand-off included) steps aside,
-    // unanswered, so COMMS shows the conversation now open and its message box. A re-sync of the same one never does.
+    // Only a switch steps an offer aside. Re-syncing the same conversation never does.
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
     noteContinuity(activeWs, 'session-selected');
     heldCard = null; heldQueue.length = 0;
@@ -7278,7 +7279,7 @@ const Chat = (() => {
     if (Dialogue.preempt) return !!Dialogue.preempt(why);
     return !!(Dialogue.stepAside && Dialogue.stepAside(why));
   }
-  function noteAskLanding() { return stepOfferAside('ask'); }
+  function noteAskLanding() { if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); return stepOfferAside('ask'); }
   /* A TASK THE COMMANDER TYPED COMPLETES A PENDING FIRST-TASK HAND-OFF (gh#158), on the composer paths that never reach send()'s
      own check: a group conversation (GroupChat.sendText) and the busy type-ahead queue. Same classifier as send() (the agent's
      last reply as context), and PitchStore.noteCommsTask keeps the first task pending on a station that cannot run it. */
@@ -10282,6 +10283,7 @@ const Chat = (() => {
   // show the Stop control + the queued pills for whatever stream is on screen. Called from syncStatus (covers
   // switch + turn-end) and at send() start (status goes 'thinking…' without a syncStatus).
   function updateControls() {
+    if (typeof RepeatIntent !== 'undefined') RepeatIntent.sync();
     const stop = el('chat-stop');
     if (stop) {
       stop.hidden = !isBusy();

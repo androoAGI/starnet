@@ -32,7 +32,10 @@ Show the inbox for each new client brief, LUNA at the bay with editable instruct
 and the outbox where each result lands. Preview the actual placement before changing the floor. Keep the
 original conversation intact. Placing a line, sending its first job and enabling a schedule are separate choices.
 
-Start with a named specialist. A later request in chat to repeat this work should offer the same preview.
+Start with a named specialist. Typing “do this for every new client” in COMMS offers a review of the last
+finished reply in that chat. Enter still sends a normal message. Review leaves the message in place and
+checks the source run before opening the preview. A new client is a brief you send to the inbox.
+The station can only start automatically when a real trigger has been configured.
 Only offer room-wide assignment when dispatch, motion, cost and the delivered result agree on the worker.
 A completed job must reopen by its own identity, even when two jobs share a channel.
 
