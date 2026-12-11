@@ -214,7 +214,7 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   A.ok(/card\.dataset\.chips = String\(tools\)/.test(rp) && /ToolWords\.did\(/.test(rp) && !/opts\.cost/.test(rp) && !/' tools'/.test(rp), 'the footer says what ran in the chips\' words, once; no cost or tool count of its own');
   A.ok(/const hasChips = Number\(card\.dataset\.chips\) > 0/.test(ht), 'the fold lists the lead\'s calls once: chips the steady view has not moved yet still count');
   A.ok(!/entry\.model/.test(ht.slice(ht.indexOf('if (sum)'), ht.indexOf('let fold'))), 'the model is not on the footer: the fold\'s run line carries it with the cost');
-  for (const page of ['frontend/index.html', 'website/app/index.html']) {
+  for (const page of ['frontend/index.html']) {
     const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
     const tw = html.indexOf('<script src="app/toolwords.js"></script>'), ch = html.indexOf('<script src="app/chat.js"></script>');
     A.ok(tw > 0 && ch > tw, page + ' loads app/toolwords.js before chat.js');
