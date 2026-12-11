@@ -1109,7 +1109,8 @@
     // billing: name the account that is out of credit when the error proves which provider it was (org P03) — a wallet
     // provider only: a sign-in subscription was turned into quota_exhausted above
     if (kind === 'billing') {
-      const provider = providerFromRaw(raw);
+      const route = String((opts && opts.provider) || '').toLowerCase();   // the run's own route (agent.run.end failureProvider) when the words name none
+      const provider = providerFromRaw(raw) || (PROVIDER_PROSE[route] && route !== 'starnet' && SUBSCRIPTION_IDS.indexOf(route) < 0 ? route : null);
       // OpenRouter's per-KEY credit limit: the key and the account may both be fine — the limit set on the key is the lever
       const nm = PROVIDER_PROSE[provider] || 'provider';
       const userMessage = /key limit exceeded/.test(raw.toLowerCase())

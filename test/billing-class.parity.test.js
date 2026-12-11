@@ -162,6 +162,15 @@ const loopPart = (async () => {
     const plan = await drive(toolProvider(CODEX_USAGE), { billingClassOf: classifierOf('codex') });
     A.eq([plan.r.reason, 'budgetPayer' in plan.end], ['budget', false], 'a sign-in plan\'s token stop names no dollar payer');
   }
+  // WHOSE ACCOUNT REFUSED (prerun-refusals lane, Andrew 12-11): an error end names the route its failing call ran on
+  {
+    const broke = { calls: () => 0, priceOf: () => null, contextLimit: () => 0, supportsTools: () => true,
+      stream: async function* () { throw Object.assign(new Error('openai-compatible http 402 - Insufficient credits'), { status: 402 }); } };
+    const keyed = await drive(broke, { billingClassOf: classifierOf('openai') });
+    A.eq([keyed.r.reason, keyed.end.failureProvider], ['error', 'openai'], 'a key route that runs out of credit names its route on the end');
+    const bare = await drive(broke, {});
+    A.eq([bare.r.reason, 'failureProvider' in bare.end], ['error', false], 'with no classifier the end names no route (never a guess)');
+  }
   // no classifier (every other caller): the legacy rule, and the result is unchanged
   {
     const p = toolProvider(CODEX_USAGE);

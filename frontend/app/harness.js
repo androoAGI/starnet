@@ -1740,7 +1740,7 @@ const Harness = (() => {
     let subscriptionModel = null, subscriptionCapTokens = 0;
     // TYPED OUTCOMES (additive): the station's own code for how the lead's run ended, and why it failed — COMMS maps the
     // code to words through one table (friendlyerror.js) instead of re-reading the error's text
-    let errorCode = '', outcome = '';
+    let errorCode = '', outcome = '', errorProvider = '';
     let sawLeadEnd = false;
 
     try {
@@ -1850,7 +1850,7 @@ const Harness = (() => {
               subscriptionCapTokens = Number(payload.subscriptionCapTokens) || 0;
               // the station's stamp, else the same rule over this end's own fields (an older station stamps none)
               outcome = payload.outcome ? String(payload.outcome) : ((typeof RunOutcome !== 'undefined' && RunOutcome.ofEnd) ? RunOutcome.ofEnd(payload).outcome : '');
-              if (!errorCode && payload.failureCode) errorCode = String(payload.failureCode);
+              if (!errorCode && payload.failureCode) errorCode = String(payload.failureCode); if (payload.failureProvider) errorProvider = String(payload.failureProvider).slice(0, 40);
             }
             break;   // the lead's own end, not a forwarded worker's
         }
@@ -1869,7 +1869,7 @@ const Harness = (() => {
     if (!sawLeadEnd && !errMsg) throw transportLoss(new Error('Reply stream disconnected before completion was confirmed.'), 'eof');
     // surface the error to the caller (do NOT swallow it just because some text streamed first) —
     // a network/fetch failure still throws below; this is for in-band run errors / capdenied.
-    if (errMsg) return { text: full, usage: lastUsage, runId, error: errMsg, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
+    if (errMsg) return { text: full, usage: lastUsage, runId, error: errMsg, errorCode, errorProvider, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
     return { text: full, usage: lastUsage, runId, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
   }
 

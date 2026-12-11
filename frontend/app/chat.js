@@ -12018,7 +12018,7 @@ const Chat = (() => {
       // TURN IDENTITY: the ids this send names (a recovery continuation names none: it answers its source's turn)
       const turnIds = plan.post;
       let thisTurnId = turnIds.turnId || '';
-      const { text: reply, error, errorCode, endReason, finishReason, outcome: runOutcome, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer } = await Harness.chat({
+      const { text: reply, error, errorCode, errorProvider, endReason, finishReason, outcome: runOutcome, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer } = await Harness.chat({
         system: sys, messages: plan.messages, agentId: ws.agentId || 'agent', isTask, recurring, signal: ac.signal, streamId: ws.id,
         // a SPOKEN reply may run on SETTINGS › Models › VOICE CHAT MODEL — never a live call's delegated work, which the
         // live voice layer already answers fast and hands to the agent's own model on purpose
@@ -12110,7 +12110,7 @@ const Chat = (() => {
         // it was alive serving this request. Matters because a forwarded upstream stream failure reads as
         // `terminated`/`premature close`, so this path used to tell healthy users to restart. (2026-07-29)
         // TYPED OUTCOMES: the station's own code for the failure (errorCode) picks the words; the text ladder only reads an error that names none
-        const v =(typeof Friendly !== 'undefined') ? Friendly.friendlyError(error, null, { engineAlive: true, code: errorCode }) : { userMessage: error, retryable: true, action: null, raw: error };
+        const v =(typeof Friendly !== 'undefined') ? Friendly.friendlyError(error, null, { engineAlive: true, code: errorCode, provider: errorProvider }) : { userMessage: error, retryable: true, action: null, raw: error };
         // A mutex race can still happen after the local preflight. The sidecar is authoritative, but this is an
         // availability state — not an assistant turn. Undo the optimistic user row, restore its directive to the
         // composer, and let the existing run remain the only durable conversation activity.

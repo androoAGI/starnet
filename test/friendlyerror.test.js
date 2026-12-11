@@ -834,4 +834,19 @@ const wrongServerCase = (async () => {
     ['quota_exhausted', 'quota_exhausted'], 'usage_limit_reached 429 is still quota_exhausted');
 }
 
+// WHOSE ACCOUNT IS OUT OF CREDIT (prerun-refusals lane, Andrew 12-11): a key on the generic adapter ('openai-compatible http 402')
+// names the run's own route (agent.run.end failureProvider) instead of 'your provider'; the error's own words still win, and a
+// plan, StarNet or an unnamed route never borrows a name
+{
+  const generic = 'openai-compatible http 402 - Insufficient credits';
+  const say = p => friendlyError(generic, 402, { provider: p }).userMessage;
+  A.eq(say('openai'), 'Your OpenAI account is out of credit — top it up, then try again.', 'an OpenAI key names OpenAI');
+  A.eq(say('xai'), 'Your xAI account is out of credit — top it up, then try again.', 'an xAI key names xAI');
+  A.eq([say(''), say('custom'), say('starnet'), say('codex')].every(m => /^Your provider account is out of credit/.test(m)), true, 'no route, a custom endpoint, StarNet or a plan keeps the neutral words');
+  A.ok(/^Your OpenRouter account/.test(friendlyError('openrouter http 402 - Insufficient credits', 402, { provider: 'openai' }).userMessage), 'the words the error carries beat the route hint');
+  const fs5 = require('fs'), path5 = require('path'), chat = fs5.readFileSync(path5.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+  const harness = fs5.readFileSync(path5.join(__dirname, '..', 'frontend', 'app', 'harness.js'), 'utf8');
+  A.ok(/code: errorCode, provider: errorProvider \}/.test(chat) && /if \(payload\.failureProvider\) errorProvider = /.test(harness), 'COMMS hands the run\'s route to the words');
+}
+
 wrongServerCase.then(() => A.report('friendlyerror.test'), e => { A.ok(false, 'the wrong-server case threw: ' + (e && e.stack)); A.report('friendlyerror.test'); });

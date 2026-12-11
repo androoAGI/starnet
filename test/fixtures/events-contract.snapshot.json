@@ -61,6 +61,7 @@
       "budgetProvider",
       "budgetScope",
       "failureCode",
+      "failureProvider",
       "finishReason",
       "outcome",
       "reason",
