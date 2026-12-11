@@ -13,11 +13,17 @@
    cannot change anything more:
      - a host tool declared scope 'read' (the declared catalogue, tools/catalog.js: the same declaration the run uses);
      - todo and deliverable_note, whose whole effect is the run's own checklist and receipt;
-     - routine.notepad when the call READS the notepad (its arguments say action "read"; a write changes what the
-       retry would then read back, so it is not repeatable);
+     - routine.notepad when the call READS the notepad: its arguments, as the run announced them, parse as JSON whose
+       own action is "read" (parsed, as the tool parses them: a duplicate key or a nested "action" cannot pass a write
+       off as a read; arguments too long to be announced whole do not parse, and are not repeatable). A write changes
+       what the retry would then read back;
      - a custom-connector call only when BOTH readings agree it reads: the host's verb classifier says "observe" AND
        the connector's own server declares the tool read-only. Either one alone is a guess (review round 1:
-       update_status, confirm_payment_intent and check_out all read as "observe" by verb).
+       update_status, confirm_payment_intent and check_out all read as "observe" by verb). This is deliberately narrow:
+       a hyphenated verb (get-library-docs), a name the host had to shorten, or a server that declares nothing is not
+       repeatable, and a routine that calls one gets no automatic retry.
+   A routine that delegates (team.dispatch, team.spawn) or runs code (code.run) is held at that call, whatever the worker
+   or the code then did: both are execute-scope.
    Anything else is not repeatable, and so is every name this module does not know (a plugin's tool, a tool added
    without a declaration, a connector that is not up): unknown means "it may have changed something".
 
@@ -28,7 +34,12 @@
 // write-scope host tools that only touch the run's own checklist / receipt
 const REPEATABLE_WRITES = { 'todo': 1, 'deliverable_note': 1 };
 const CONNECTOR_RE = /^mcp__.+__.+$/i;
-const NOTEPAD_READ_RE = /"action"\s*:\s*"read"/;
+function notepadReads(argsSummary) {
+  if (typeof argsSummary !== 'string' || !argsSummary) return false;
+  let args = null;
+  try { args = JSON.parse(argsSummary); } catch (e) { void e; return false; /* not whole JSON (clipped, or not JSON at all): not known to be a read */ }
+  return !!args && typeof args === 'object' && !Array.isArray(args) && args.action === 'read';
+}
 const wireOf = n => String(n).replace(/\./g, '_');
 
 function makeReplaySafety(deps) {
@@ -80,7 +91,7 @@ function makeReplaySafety(deps) {
     if (CONNECTOR_RE.test(n)) return connectorReads(n);
     const kind = names().get(n);
     if (kind === 'read' || kind === 'bookkeeping') return true;
-    if (kind === 'notepad') return NOTEPAD_READ_RE.test(String(argsSummary == null ? '' : argsSummary));
+    if (kind === 'notepad') return notepadReads(argsSummary);
     return false;
   }
 

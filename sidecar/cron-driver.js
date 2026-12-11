@@ -129,9 +129,12 @@
   const NOT_ALLOWED = /^(?:denied|capdenied|user-control-denied|code-nested-denied|withheld|hook-blocked|untrusted-content-lockout|direct-domain-local|direct-domain-target-only)$/;
   const notAllowed = r => !!(r && r.isError && NOT_ALLOWED.test(String(r.summary == null ? '' : r.summary)));
   // …and the wider set a held retry reads (replaySafe): the host answered the call WITHOUT running it. A gate's refusal (above), a
-  // name no tool has, a spent worker budget, a busy workspace, the loop guard, a skipped batch member, and the two ledger answers
-  // (a recorded result replayed, an uncertain write held): none of them did anything this attempt.
-  const NEVER_RAN = /^(?:unknown-tool|tool-budget|workspace-busy|loop-break|skipped|recovery-replay-blocked|idempotent-replay|held-uncertain)$/;
+  // name no tool has, a spent worker budget, a busy workspace, the loop guard, a batch member the host skipped after it was
+  // announced ('skipped — terminal evidence', 'skipped — cancelled', 'skipped - cancelled': loop.js, tools/registry.js), an
+  // approval withdrawn before anyone answered ('cancelled'), a result-repair turn ('output-only'), and the two ledger answers (a
+  // recorded result replayed, an uncertain write held): none of them did anything this attempt. A worker's step result carries
+  // no stamp at all, and a schema or parse reject is stamped 'error' like a call that ran and failed: both stay on the list.
+  const NEVER_RAN = /^(?:unknown-tool|tool-budget|workspace-busy|loop-break|skipped\b.*|cancelled|output-only|recovery-replay-blocked|idempotent-replay|held-uncertain)$/;
   const neverRan = r => notAllowed(r) || !!(r && NEVER_RAN.test(String(r.summary == null ? '' : r.summary)));
   const MAX_REFUSED_TOOLS = 6;   // the distinct tool names a fire's record keeps (the count is of every such call)
   const iso = cron._internals.iso;   // ms(arg) -> ISO; deterministic (the lint bans only the zero-arg new Date)

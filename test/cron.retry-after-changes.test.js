@@ -45,6 +45,11 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
     A.eq([R('todo'), R('deliverable_note')], [true, true], 'the run\'s own checklist and receipt are');
     A.eq([R('routine_notepad', '{"action":"read"}'), R('routine.notepad', '{ "action" : "read" }'), R('routine_notepad', '{"action":"write","text":"last seen 41"}'), R('routine_notepad'), R('routine_notepad', '{"text":"action read"}')],
       [true, true, false, false, false], 'the routine\'s notepad is repeatable only when the call reads it: a write changes what the retry would read back');
+    // the action is PARSED as the tool parses it (review round 2): the last duplicate key wins, a nested "action" is not the call's own,
+    // and arguments too long to have been announced whole are not known to be a read
+    A.eq([R('routine_notepad', '{"action":"read","action":"write","text":"x"}'), R('routine_notepad', '{"text":"x","meta":{"action":"read"},"action":"write"}'), R('routine_notepad', '{"meta":{"action":"read"}}'),
+      R('routine_notepad', '{"action":"read","text":"' + 'x'.repeat(80)), R('routine_notepad', '["action","read"]'), R('routine_notepad', { action: 'read' })],
+      [false, false, false, false, false, false], 'a write cannot pass as a read through a duplicate key, a nested object, clipped arguments or a non-string');
     A.eq([R('plugin_weather_post'), R('no.such.tool'), R(''), R(null), R(undefined)], [false, false, false, false, false], 'a name nobody declared may have changed something');
 
     // connectors: BOTH the verb classifier and the server's own declaration must say it reads
@@ -157,7 +162,9 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
 
   // (c) a call the host answered WITHOUT running it changed nothing: the fire still retries
   {
-    const stamps = [['denied', true], ['withheld', true], ['unknown-tool', true], ['workspace-busy', true], ['tool-budget', true], ['loop-break', true], ['recovery-replay-blocked', true], ['held-uncertain', true], ['idempotent-replay', false]];
+    // each stamp as its producer writes it: the skipped ones carry their reason after the word (loop.js emits an em dash, the registry a hyphen)
+    const stamps = [['denied', true], ['withheld', true], ['unknown-tool', true], ['workspace-busy', true], ['tool-budget', true], ['loop-break', true], ['recovery-replay-blocked', true], ['held-uncertain', true], ['idempotent-replay', false],
+      ['skipped — terminal evidence', true], ['skipped — cancelled', true], ['skipped - cancelled', true], ['cancelled', true], ['output-only', true]];
     for (const [summary, isError] of stamps) {
       const r = rig([hourly('nr')]); due(r, 'nr');
       const run = r.fire();
@@ -171,6 +178,30 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
     e.call(er, 'shell_exec'); e.result(er, 'c1', { ok: false, isError: true, summary: 'error' });
     await e.failTransient(er);
     A.eq([e.job('err').retryCount, heldTools(e.job('err'))], [0, ['shell_exec']], 'a call that ran and errored may have changed something: held');
+    // the host's own sequential batch: the first call proves the request dead, the second is announced and answered "skipped"
+    const s = rig([hourly('seq')]); due(s, 'seq');
+    const sr = s.fire();
+    s.call(sr, 'web_fetch', 'b0'); s.result(sr, 'b0', { ok: false, isError: true, summary: 'error' });
+    s.call(sr, 'web_request', 'b1'); s.result(sr, 'b1', { ok: false, isError: true, summary: 'skipped — terminal evidence' });
+    await s.failTransient(sr);
+    A.eq([s.job('seq').retryCount, s.job('seq').lastRetryHeld], [1, undefined], 'a batch member the host skipped after proving the request dead never ran: the record does not say it started');
+    // a look-alike stamp is not a skip
+    const k = rig([hourly('look')]); due(k, 'look');
+    const kr = k.fire();
+    k.call(kr, 'shell_exec'); k.result(kr, 'c1', { ok: false, isError: true, summary: 'skippedish' });
+    await k.failTransient(kr);
+    A.eq(heldTools(k.job('look')), ['shell_exec'], 'only the word "skipped" itself, with or without its reason, takes a call back');
+  }
+
+  // (c3) past the cap nothing more is listed and nothing is taken back: the fire stays held
+  {
+    const r = rig([hourly('cap')]); due(r, 'cap');
+    const run = r.fire();
+    for (let i = 0; i < 64; i++) r.call(run, 'fs_write', 'w' + i);
+    r.call(run, 'shell_exec', 'over');                                  // the 65th: not listed
+    for (let i = 0; i < 64; i++) r.result(run, 'w' + i, { ok: false, isError: true, summary: 'denied' });   // …and every listed one is then refused
+    await r.failTransient(run);
+    A.eq([r.job('cap').retryCount, heldTools(r.job('cap'))], [0, ['fs_write']], 'once the list overflowed, refusals take nothing back: an unlisted call may have run, so the fire is held');
   }
 
   // (c2) call ids repeat across turns on some providers (call_0 every turn): a result only answers the call still open
@@ -271,6 +302,43 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
     A.eq(Date.parse(j.nextRunAt), firedAt + HOUR, 'and the routine is back on its own grid (the anchor the retry kept), not shifted by the retry');
   }
 
+  // (h2) a short interval whose retries outlast it: the anchor is already behind, so the routine takes the instant the scheduler
+  // advanced to when this attempt fired, which is on the grid (review round 2: it re-armed from "now" and left the grid for good)
+  {
+    const five = cronStore.makeJob({ id: 'five', prompt: 'p', schedule: cron.parseSchedule('every 5m', T0) }, { id: 'five', now: T0 });
+    const r = rig([five]); due(r, 'five');
+    const g0 = r.clock.now();                                // the grid: g0, g0+5m, g0+10m …
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const run = r.fire();
+      r.call(run, 'web_search'); r.result(run);
+      await r.failTransient(run);
+      A.eq(r.job('five').retryCount, attempt, 'attempt ' + attempt + ' only read: retried');
+      r.clock.set(Date.parse(r.job('five').nextRunAt));
+    }
+    A.ok(r.clock.now() > g0 + 5 * MIN, 'the third attempt fires after the anchor (the next grid instant at the first fire) has passed');
+    const run3 = r.fire();
+    A.eq(r.runs.length, 3, 'it fires');
+    r.call(run3, 'channel_send'); r.result(run3);
+    r.clock.advance(30000);
+    await r.failTransient(run3);
+    const j = r.job('five');
+    const off = (Date.parse(j.nextRunAt) - g0) % (5 * MIN);
+    A.eq([heldTools(j), off, Date.parse(j.nextRunAt) > r.clock.now()], [['channel_send'], 0, true], 'the held fire leaves the routine on its five-minute grid, at an instant still ahead');
+  }
+
+  // (h3) a clock-time routine (cron kind) that is held keeps its own next time
+  {
+    const daily = cronStore.makeJob({ id: 'daily', prompt: 'p', schedule: cron.parseSchedule('0 9 * * *', T0) }, { id: 'daily', now: T0 });
+    A.eq(daily.schedule.kind, 'cron', '(a five-field expression is a clock-time schedule)');
+    const r = rig([daily]); due(r, 'daily');
+    const firedAt = r.clock.now();
+    const run = r.fire();
+    r.call(run, 'channel_send'); r.result(run);
+    r.clock.advance(20 * MIN);
+    await r.failTransient(run);
+    A.eq([heldTools(r.job('daily')), Date.parse(r.job('daily').nextRunAt) - firedAt], [['channel_send'], 24 * HOUR], 'a held 09:00 routine is due at 09:00 the next day');
+  }
+
   // (i) a terminal (non-retryable) failure after changes is unchanged: no retry was due, so nothing is said about one
   {
     const r = rig([hourly('term')]); due(r, 'term');
@@ -307,6 +375,10 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
   // (l) markRun alone: the rule is the record's, whoever settles (RUN NOW settles through the same call)
   {
     const base = hourly('pure');
+    const pressed = cronStore.getJob(cronStore.markRun([base], 'pure', { runId: 'p1', status: 'error', reason: 'error', error: 'net', transient: true, manual: true, changed: ['channel_send'] }, { now: T0 + 5 }), 'pure');
+    A.eq([pressed.retryCount, pressed.lastRetryHeld && pressed.lastRetryHeld.tools, pressed.nextRunAt], [0, ['channel_send'], base.nextRunAt], 'a RUN NOW press that sent something and failed is not retried either, and the routine keeps its own next time');
+    const pressedRead = cronStore.getJob(cronStore.markRun([base], 'pure', { runId: 'p2', status: 'error', reason: 'error', error: 'net', transient: true, manual: true }, { now: T0 + 5 }), 'pure');
+    A.eq(pressedRead.retryCount, 1, 'while a press that only read keeps the retry an ordinary routine always had');
     const held = cronStore.getJob(cronStore.markRun([base], 'pure', { runId: 'r1', status: 'error', reason: 'error', error: 'net', transient: true, changed: ['fs_write', '', null, 'x'.repeat(200)] }, { now: T0 + 5 }), 'pure');
     A.eq([held.retryCount, held.lastRetryHeld.tools.length, held.lastRetryHeld.tools[1].length], [0, 2, 80], 'markRun holds the retry on result.changed, dropping empty names and clipping long ones');
     const free = cronStore.getJob(cronStore.markRun([base], 'pure', { runId: 'r1', status: 'error', reason: 'error', error: 'net', transient: true, changed: [] }, { now: T0 + 5 }), 'pure');

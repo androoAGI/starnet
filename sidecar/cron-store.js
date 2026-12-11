@@ -881,8 +881,8 @@
       /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
          first turn, so it repeats whatever the failed attempt already did: the message goes out twice, the command runs twice.
          result.changed (cron-driver: the tool calls of this fire that started and are not repeatable) holds it: the fire settles as
-         a failure that says why, counts as one, and the next scheduled occurrence runs as usual. A fire that only read, kept its
-         own checklist or notepad, or made connector calls the idempotency ledger protects still retries exactly as before. */
+         a failure that says why, counts as one, and the next scheduled occurrence runs as usual. A fire that only read (and kept
+         its own checklist) still retries exactly as before. */
       const changed = Array.isArray(result.changed) ? result.changed.map(function (t) { return String(t == null ? '' : t).slice(0, 80); }).filter(Boolean).slice(0, 6) : [];
       const next = Object.assign({}, job);
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
@@ -1010,8 +1010,10 @@
         const keeps = (manual && counted) ? Date.parse(job.nextRunAt || '') : NaN;
         // A HELD RETRY ENDS THE OCCURRENCE ON THE SCHEDULE'S OWN GRID: planTick advanced nextRunAt before the run (kept as retryAnchorAt
         // once a retry rewound it), and re-arming from `now` moved an interval routine later by the length of the failed run.
-        const anchor = next.lastRetryHeld ? Date.parse(job.retryAnchorAt || job.nextRunAt || '') : NaN;
-        next.nextRunAt = (keeps > now) ? job.nextRunAt : (anchor > now) ? iso(anchor) : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
+        // The earliest of the two that is still ahead: after several retries the anchor may already be behind (a short interval),
+        // while nextRunAt holds the instant planTick advanced to when THIS attempt fired, which is on the grid (review round 2).
+        const ahead = next.lastRetryHeld ? [Date.parse(job.retryAnchorAt || ''), Date.parse(job.nextRunAt || '')].filter(function (t) { return t > now; }) : [];
+        next.nextRunAt = (keeps > now) ? job.nextRunAt : ahead.length ? iso(Math.min.apply(null, ahead)) : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }
       return next;
