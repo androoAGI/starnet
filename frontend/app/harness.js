@@ -1731,6 +1731,7 @@ const Harness = (() => {
     let budgetScope = null, budgetCapUsd = null;   // additive: WHICH spend cap ended a 'budget' run (+ its $ cap)
     let budgetCapIsBalance = false;   // additive: that per-run ceiling was the StarNet balance (sidecar admission clamp)
     let budgetProjected = false;   // additive: the run stopped BEFORE that cap (its family's calls in flight took what was left)
+    let budgetPayer = null;   // additive: WHO PAYS for that run ({ cls: 'managed'|'metered', provider }), absent when the station did not say
     // additive: a 'budget' stop at the per-run TOKEN ceiling for a model with no known price (loop.js maxUnpricedTokens).
     // The $ cap never governed it, so COMMS must name the real limit instead of "raise your spend cap".
     let unpricedModel = null, unpricedCapTokens = 0;
@@ -1842,6 +1843,7 @@ const Harness = (() => {
               budgetCapUsd = (typeof payload.budgetCapUsd === 'number' && isFinite(payload.budgetCapUsd)) ? payload.budgetCapUsd : null;
               budgetCapIsBalance = payload.budgetCapIsBalance === true;
               budgetProjected = payload.budgetProjected === true;
+              budgetPayer = (payload.budgetPayer === 'managed' || payload.budgetPayer === 'metered') ? { cls: payload.budgetPayer, provider: payload.budgetProvider ? String(payload.budgetProvider) : '' } : null;
               unpricedModel = payload.unpricedModel ? String(payload.unpricedModel) : null;
               unpricedCapTokens = Number(payload.unpricedCapTokens) || 0;
               subscriptionModel = payload.subscriptionModel ? String(payload.subscriptionModel) : null;
@@ -1867,8 +1869,8 @@ const Harness = (() => {
     if (!sawLeadEnd && !errMsg) throw transportLoss(new Error('Reply stream disconnected before completion was confirmed.'), 'eof');
     // surface the error to the caller (do NOT swallow it just because some text streamed first) —
     // a network/fetch failure still throws below; this is for in-band run errors / capdenied.
-    if (errMsg) return { text: full, usage: lastUsage, runId, error: errMsg, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected };
-    return { text: full, usage: lastUsage, runId, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected };
+    if (errMsg) return { text: full, usage: lastUsage, runId, error: errMsg, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
+    return { text: full, usage: lastUsage, runId, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
   }
 
   /* Read-only fetch of an agent's notebook (its memory.md) from the sidecar. The agent writes these notes

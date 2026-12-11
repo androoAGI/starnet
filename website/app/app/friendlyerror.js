@@ -1337,7 +1337,23 @@
     }
   }
 
+  /* WHO PAYS, in words (2026-12-10, refusal-payer lane): a spend-cap stop says whose money the run spends next to the cap
+     that fired, from the additive agent.run.end budgetPayer / budgetProvider the loop stamps (billing-class.js names the
+     payer). 'managed' = StarNet credits; 'metered' = the Commander's own key, named when the provider is known. Anything
+     else (a plan, a local model, an older station) is '' — never a guessed payer. COMMS (chat.js budgetStopLine) and the
+     channels (sidecar/channels/hub.js budgetNote) both read this one copy. */
+  function payerWords(payer, providerId) {
+    if (payer === 'managed') return 'StarNet credits';
+    if (payer !== 'metered') return '';
+    const nm = PROVIDER_PROSE[String(providerId || '').toLowerCase()];
+    return nm && nm !== 'StarNet' ? 'your ' + nm + ' key' : 'your own API key';
+  }
+  function payerClause(payer, providerId) {
+    const w = payerWords(payer, providerId);
+    return w ? ' (' + w + ')' : '';   // short so the 56-char toast (chat.js brief) keeps it whole
+  }
+
   return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
-    CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND,
+    CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND, payerWords, payerClause,
     _internals: { providerFromRaw, kindFromRaw, isTransportLoss, isTransportThrow, isUpstreamFetchFailure, isUserAbort, REASON_TO_KIND, capFromRaw, capdeniedMessage, codexConnected, transportMessage, stationSentence } };
 });

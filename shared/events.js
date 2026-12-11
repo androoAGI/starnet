@@ -78,6 +78,11 @@
       // instead of an unexplained stop. Present ONLY when reason === 'budget'; old payloads stay valid.
       budgetScope: { enum: ['run', 'agent', 'day', 'global'] },
       budgetCapUsd: num,
+      // ADDITIVE (optional, 2026-12-10, refusal-payer lane, Andrew's go): WHO PAYS for the run a $ cap stopped — 'managed'
+      // (StarNet credits) or 'metered' (the Commander's own key on budgetProvider, a provider id) — so every stop line names
+      // the payer next to the cap. Absent on a plan, a local model, or a route whose payer only a call decides.
+      budgetPayer: { enum: ['managed', 'metered'] },
+      budgetProvider: str,
       // ADDITIVE (optional, 2026-10-29, typed-outcomes lane, owner review requested): HOW the run ended, as ONE code every
       // surface reads (frontend/app/runoutcome.js resolves it from reason + finishReason + failureCode), and — for a
       // failed or refused run — WHY, as the classifier's or the loop's own code (rate_limit, template_refusal,

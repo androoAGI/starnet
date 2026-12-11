@@ -77,6 +77,8 @@ const CALL_USD = 0.75;   // what the relay charges per completion in this fixtur
     assert.equal(r.end.reason, 'budget', 'the run stops at the per-run ceiling with reason budget (got ' + r.end.reason + ')');
     assert.equal(r.end.budgetScope, 'run', 'the stop names the per-RUN cap');
     assert.equal(r.end.budgetCapUsd, 2, 'the stop carries the $2 cap it hit, so the chat line can say so');
+    assert.equal(r.end.budgetPayer, 'managed', 'the stop says the run pays with StarNet credits (refusal-payer 12-10)');
+    assert.equal(r.end.budgetProvider, 'starnet', 'and on the StarNet route');
     assert.equal(r.end.budgetCapIsBalance, undefined, 'a $2 ceiling under a $10 wallet is a cap, not the balance');
     assert.ok(charged <= 2 + CALL_USD + 1e-9, 'total charged stays within the cap plus one in-flight completion (charged $' + charged + ' over ' + chatCalls + ' calls)');
     assert.ok(balance >= 10 - 2 - CALL_USD - 1e-9, 'most of the wallet is left ($' + balance + ')');
