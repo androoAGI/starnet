@@ -103,6 +103,17 @@
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group > .bb-grp::before { right: 7px !important; width: 10px !important; height: 10px !important; margin-top: -5px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="system"] > .bb-grp::before { right: 11px !important; }
 
+  /* ---- a docked window: the section rail is cut to its words, the dossier's tabs stay on one row ----
+     Andrew 12-10: "make sure everything fits better but still remains compact but also readable". In a 615px window
+     the section rail (SETTINGS, YOU, CONNECT, the dossier) took 209px for labels of at most 14 letters, and the page
+     beside it wrapped its first line after a few words; the dossier's CONFIG tab fell alone onto a second row. Here the
+     rail is 160px of glyph-scaled width (was 190, app.css; both ride --sn-tk so the words still fit at every TEXT SIZE)
+     and the dossier's tabs give up side air, so five fit one row. If the words grow past the row the tabs still wrap,
+     never cut. The window's own box is the script's: untouched. */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-rail:not(:has(.con-intents)) { flex-basis: calc(160px * var(--sn-tk, 1)) !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term.dossier .con-toptabs { gap: 3px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term.dossier .con-toptabs > .con-toptab { flex: 1 1 auto !important; padding-inline: 7px !important; }
+
   /* ---- COMMS wide enough for both: the head and the identity strip are ONE row ----
      The head keeps the left of its capsule (COMMS and the session's name); the identity strip rises into the right
      of it. Under 440px of panel the two stay stacked, each on its own slim row. The panel is already a size

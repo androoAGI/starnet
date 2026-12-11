@@ -516,4 +516,20 @@ const mkt = rulesFor(marketCss, '.mkt').join('\n');
 A.ok(/width:\s*100%/.test(mkt) && /min-height:\s*0/.test(mkt), 'the inner catalog fits its resizable parent');
 A.ok(!/\.mkt-scrim\s*::after/.test(marketCss), 'no extra scanline layer doubles the shared window glass');
 
+// A docked window on a laptop: the section rail is cut to its words (glyph-scaled, so TEXT SIZE still fits them),
+// and the dossier's five tabs give up side air to share one row. Wrapping stays allowed; nothing is cut.
+{
+  const railR = lapRules.find((r) => /\.con-rail:not\(:has\(\.con-intents\)\)\s*$/.test(r.sel));
+  A.ok(railR, 'laptop.css narrows the docked window\'s section rail');
+  const basis = railR && /flex-basis:\s*calc\((\d+)px\s*\*\s*var\(--sn-tk,\s*1\)\)\s*!important/.exec(railR.decl);
+  A.ok(basis, 'the laptop rail still rides the glyph share of TEXT SIZE (--sn-tk)');
+  const baseRail = /\.con-rail\s*\{[^}]*flex:\s*0 0 calc\((\d+)px\s*\*\s*var\(--sn-tk/.exec(read('frontend', 'css', 'app.css'));
+  A.ok(baseRail, 'app.css keeps the desk rail width');
+  if (basis && baseRail) A.ok(+basis[1] < +baseRail[1] && +basis[1] >= 150, 'the laptop rail is narrower than the desk one, never under 150px (' + basis[1] + ' vs ' + baseRail[1] + ')');
+  A.ok(railR && !/\b(?:width|max-width|min-width)\s*:/.test(railR.decl), 'the rail sets its basis only (no width cap that could cut a label)');
+  const tabR = lapRules.find((r) => /\.term\.dossier \.con-toptabs > \.con-toptab\s*$/.test(r.sel));
+  A.ok(tabR && /padding-inline:\s*\d+px\s*!important/.test(tabR.decl), 'the dossier tabs give up side air on a laptop');
+  A.ok(tabR && !/flex-wrap|overflow|text-overflow|white-space/.test(tabR.decl), 'the dossier tabs may still wrap, never clip');
+}
+
 A.report('textsize-screen-space.test');
