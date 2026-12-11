@@ -9,8 +9,14 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, isAbsolute } from 'node:path';
 import { findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
 
-const sharedSource = ['frontend/js/util.js', 'frontend/app/worldmodel.js', 'frontend/app/worldsurface.js']
-  .map(path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')).join('\n');
+const sharedSource = [
+  'frontend/js/util.js',
+  'frontend/app/worldmodel.js',
+  'frontend/app/worldsurface.js',
+  'frontend/app/stationbake-deck.js',
+  'frontend/app/stationbake-wallcraft.js',
+  'frontend/app/stationbake-hull.js'
+].map(path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')).join('\n');
 const source = readFileSync(new URL('../frontend/app/stationbake.js', import.meta.url), 'utf8');
 const lip = /\/\/ NORTH-LIP-CROWN-BEGIN[\s\S]*?\/\/ NORTH-LIP-CROWN-END/g;
 assert.equal([...source.matchAll(lip)].length, 1, 'one bounded lip repair provides the controlled reference');
