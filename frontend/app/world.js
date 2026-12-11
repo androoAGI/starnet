@@ -1429,16 +1429,10 @@ const World = (() => {
   }
   // does this agent crew MORE than one bay? (the nameplate + dock-glow rules only change when it does)
   function multiDock(aid) { const ds = routingPlan && routingPlan.docksOfAgent && routingPlan.docksOfAgent[aid]; return !!(ds && ds.length > 1); }
-  function assignedConveyorTile(aid) {
-    if (!geo || !geo.props || !aid) return null;
-    const bay = homeBayOf(aid);
-    if (!bay) return null;
-    const bw = bay.w || 1, bh = bay.h || 1;
-    for (let yy = bay.y - 1; yy <= bay.y + bh; yy++)
-      for (let xx = bay.x - 1; xx <= bay.x + bw; xx++) {
-        if (xx >= bay.x && xx < bay.x + bw && yy >= bay.y && yy < bay.y + bh) continue;   // skip the footprint itself
-        if (geo.walkable(xx, yy, blocked)) return { x: xx, y: yy };
-      }
+  function assignedConveyorTile(aid, dockId) {
+    if (typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile) return RoomScope.conveyorApproachTile(geo, blocked, aid, dockId, homeBayOf(aid));
+    const bay = geo && geo.props && aid && ((dockId && geo.props.find(p => p.t === 'bay' && p.id === dockId)) || homeBayOf(aid)); if (!bay) return null;
+    for (let yy = bay.y - 1; yy <= bay.y + (bay.h || 1); yy++) for (let xx = bay.x - 1; xx <= bay.x + (bay.w || 1); xx++) if (!(xx >= bay.x && xx < bay.x + (bay.w || 1) && yy >= bay.y && yy < bay.y + (bay.h || 1)) && geo.walkable(xx, yy, blocked)) return { x: xx, y: yy };
     return null;
   }
 
@@ -1751,7 +1745,8 @@ const World = (() => {
       if (ismp && onIntakeSample) { onIntakeSample({ propId: ismp.id, fed: feedState.known ? !!feedState.fed : null, schedOff: !!(feedState.known && !feedState.fed && schedOffFor(ismp.id)) }); return; }
       // a NO-FEED intake's nag says CLICK — the click opens the CHANNELS panel (the fix is wiring a feed)
       const inf = intakeFeedAt(wp);
-      if (inf && onIntakeFeed) onIntakeFeed(inf.id);
+      if (inf && onIntakeFeed) { onIntakeFeed(inf.id); return; }
+      if (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.pickFloorRoom) { const r = RoomScope.pickFloorRoom(station, roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T)), focusRoomId); if (r !== undefined) onRoomClick(r); }
     });
     cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
 
@@ -3733,9 +3728,10 @@ const World = (() => {
       if (b.unplaced) continue;
       containBody(b, now);   // never step (or render) a body that is off the floor
       if (crewIsAwaiting(b)) { b.working = false; b.sitting = false; b.target = null; b.pathPts = null; b.goal = 'awaiting'; b.state = 'idle'; continue; }
-      if (b.working) {                                 // running → sit at its desk if it has one, else stand where work is delivered
-        const dp = deskPropFor(b.agentId), s = dp ? deskSeat(dp) : null;
-        if (s) stepCrewToSeat(b, s, dt, now);
+      if (b.working) {                                 // conveyor job -> walk up to BAY tile; COMMS/ad-hoc job -> sit at personal desk
+        const conv = b.taskViaConveyor ? assignedConveyorTile(b.agentId, b.conveyorDockId) : null;
+        const dp = !conv && deskPropFor(b.agentId), s = conv ? { tx: conv.x, ty: conv.y, face: conv.face || 'north' } : (dp ? deskSeat(dp) : null);
+        if (s) { stepCrewToSeat(b, s, dt, now); if (conv) b.sitting = false; }
         else { b.pathPts = null; b.target = null; b.state = 'idle'; b.sitting = false; }
         continue;                                      // J4: the working seize sits ABOVE the engine — a task always wins
       }
@@ -7751,7 +7747,7 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    drawNavLights(now);   // small running lights on validated exterior armour mounts
+    drawNavLights(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId);   // running lights + named room scope overlay
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) drawDust(now);
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     drawAwakenLight(now);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
@@ -9592,6 +9588,8 @@ const World = (() => {
   function setOnTrophyCase(fn) { onTrophyCase = fn; }   // G3b: click a placed TROPHY CASE → open the trophy surface
   function setOnPluginTerminal(fn) { onPluginTerminal = fn; }   // click a placed PLUGIN TERMINAL → that plugin's window (or why not)
   function setOnGear(fn) { onGear = fn; }   // STATION GEAR: click an empty desk or a capability prop → the window about it (floorgear.js)
+  let focusRoomId = null, onRoomClick = null; function setOnRoomClick(fn) { onRoomClick = fn; }
+  function setFocusRoom(rid, opts) { focusRoomId = rid || null; motionWake(); if (!opts || opts.pan === false) return; if (!focusRoomId) { refit(); return; } const tgt = (typeof RoomScope !== 'undefined' && RoomScope.roomCamTarget) ? RoomScope.roomCamTarget(geo, cv, T, clampz, MINZ, MAXZ, focusRoomId) : null; if (tgt) { camLock = null; camLerp = tgt; } }
   function setOnDesk(fn) { onDesk = fn; }   // DESK SCREEN: click an agent's workstation → that agent's live work (deskscreen.js)
   // G2.3 — the live uncollected-crate count (ReturnStore's pending ledger); 0 when the store isn't loaded (headless tests).
   function returnCrates() {
@@ -11543,6 +11541,8 @@ const World = (() => {
     }
     const b = crew.find(x => x.agentId === agentId);
     if (!b) return;                                                       // not yet spawned (e.g. summon mid-flight) — nothing to animate
+    // In-place casual "hello" while working a walk-up conveyor BAY: keep working at the BAY instead of teleporting back to desk
+    if (kind === 'talk' && b.working && b.taskViaConveyor) { b.dir = 'south'; return; }
     const working = (kind === 'task' || kind === 'thinking');
     b.working = working; b.sitting = false; b.dir = working ? 'north' : 'south';   // face away = "at work"; stepCrew seats it at its desk if it has one, else it stands here
     b.workRetryAt = 0;
@@ -12044,8 +12044,8 @@ const World = (() => {
     // construction server-initiated (schedule/event/nightshift today) and takes the pose — the old
     // schedule|event whitelist silently dropped trigger 'nightshift', so a self-initiated task ran while the
     // body wandered idle (2026-07-18: the app asserting idle over a provably live run).
-    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
-    U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); setActivityFor(p.agentId, 'idle'); } });
+    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, true); else if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
+    U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, false); setActivityFor(p.agentId, 'idle'); } });
     // M-mem.4 → notification diet (2026-08-18): auto-compaction no longer toasts — it is loop plumbing,
     // not news. The bottom-bar CTX gauge still flashes its mint "compacted" echo (StationUI listens to
     // agent.compact directly), which is the honest, glanceable trace of the same event.
@@ -12783,7 +12783,7 @@ const World = (() => {
        floor to the router. `station: false` = no floor loaded (nothing is known). */
     planStatus: () => Object.assign({ station: !!station, pending: !!(station && (geoDirty || !geo)),
       errors: (routingPlan && routingPlan.errors ? routingPlan.errors : []).filter(e => !e.warn), hash: routingPlan ? routingPlan.hash : null }, planPoster.state()),
-    loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, igniteSpark, armKindle, kindleHold, camPushIn, camCreep, camPunch, camPullBack, awakenTurn, truthPulse, beginFlood, collapseFlood, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnDesk, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
+    loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, igniteSpark, armKindle, kindleHold, camPushIn, camCreep, camPunch, camPullBack, awakenTurn, truthPulse, beginFlood, collapseFlood, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnDesk, setOnRoomClick, setFocusRoom, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
     // AGENT GROWTH: XpStore pushes pre-computed Xp.compute() snapshots here; pulseLevelUp fires
     // the addressed body's gold ring. The colony headline is the top-bar STATION chip.
     setXp: (agentId, a) => {

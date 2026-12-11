@@ -181,6 +181,61 @@ const DeskScreen = (() => {
     return { text: (TRIGGER[rec.trigger] || 'Started outside this window') + ' — the task text lands in the record when the run ends', known: false };
   }
 
+  /* ---------------- truthful "where was I" bench read-outs (pure, host-proven only) ---------------- */
+  const HTML_RE = /\.html?$/i;
+  const PATCH_FILE_RE = /^\*\*\*\s+(?:Add|Update|Delete|Move to)\s+File:\s*(.+)$/gm;
+  const FILE_MUT_RE = /^fs[._](write|append|edit|patch)$/;
+  const BRIEF_PROCEED_RE = /^brief[._]proceed$/;
+  const baseName = p => { const s = String(p || '').replace(/[\\/]+$/, ''); const parts = s.split(/[\\/]/); return parts[parts.length - 1] || s; };
+
+  // settled brief from an observed brief.proceed call in the transcript, else the known task prompt or ended run title.
+  function briefOf(list, v) {
+    for (let i = (Array.isArray(list) ? list.length : 0) - 1; i >= 0; i--) {
+      const s = list[i];
+      if (!s || !s.done || s.isError || s.held || !BRIEF_PROCEED_RE.test(String(s.name || ''))) continue;
+      const t = pick(s.args || {}, ['objective', 'summary', 'goal', 'deliverable']);
+      if (t) return { text: t, source: 'brief' };
+    }
+    if (v && v.live) {
+      const t = taskOf(v.live);
+      if (t && t.known && t.text) return { text: t.text, source: 'task' };
+    }
+    if (v && v.last && v.last.title) return { text: String(v.last.title), source: 'last' };
+    return { text: '', source: '' };
+  }
+
+  // deduplicated list of files provably written/edited/patched by completed non-errored steps, ordered by first touch,
+  // carrying the LATEST step index that touched each file so clicking a chip jumps straight to that screen.
+  function filesTouchedOf(list) {
+    const out = [], byKey = new Map();
+    const record = (rawPath, stepIdx) => {
+      const p = String(rawPath || '').trim();
+      if (!p) return;
+      const key = p.replace(/\\/g, '/').toLowerCase();
+      const prev = byKey.get(key);
+      if (prev) { prev.stepIdx = stepIdx; prev.path = p; return; }
+      const item = { path: p, name: baseName(p), stepIdx, html: HTML_RE.test(p) };
+      byKey.set(key, item);
+      out.push(item);
+    };
+    const arr = Array.isArray(list) ? list : [];
+    for (let i = 0; i < arr.length; i++) {
+      const s = arr[i];
+      if (!s || !s.done || s.isError || s.held) continue;
+      const n = String(s.name || '');
+      if (!FILE_MUT_RE.test(n)) continue;
+      const a = s.args || {};
+      if (/patch$/.test(n)) {
+        const patch = String(a.patch || '');
+        let m; PATCH_FILE_RE.lastIndex = 0;
+        while ((m = PATCH_FILE_RE.exec(patch))) record(m[1], i);
+      } else {
+        record(pick(a, ['path', 'file', 'filename']), i);
+      }
+    }
+    return out;
+  }
+
   /* ---------------- the agent's screen ----------------
      Every tool step is an app on the agent's computer. The run transcript holds each step's FULL arguments (the
      assistant tool-call turn is checkpointed BEFORE the tool runs) and its full result (checkpointed after), so the
@@ -336,7 +391,22 @@ const DeskScreen = (() => {
     return list;
   }
 
-  function screenHtml(s, idx, total, v) {
+  function stepRailHtml(list, idx) {
+    if (!Array.isArray(list) || list.length < 2) return '';
+    // cap rendered chips on long runs to the window around idx so the rail stays scannable at a glance
+    const cap = 10, start = Math.max(0, Math.min(list.length - cap, idx - Math.floor(cap / 2))), end = Math.min(list.length, start + cap);
+    let h = '<div class="ds-rail" role="tablist" aria-label="Run steps">';
+    if (start > 0) h += '<span class="ds-rail-more">+' + start + '</span>';
+    for (let i = start; i < end; i++) {
+      const s = list[i], app = appOf(s.name), st = !s.done ? 'run' : s.held ? 'held' : s.isError ? 'bad' : 'ok';
+      h += '<button type="button" class="bb xs ds-chip' + (i === idx ? ' is-cur' : '') + '" data-a="jump" data-idx="' + i + '" data-s="' + st + '" aria-selected="' + (i === idx ? 'true' : 'false') + '">'
+        + (i + 1) + ' ' + esc(app) + '</button>';
+    }
+    if (end < list.length) h += '<span class="ds-rail-more">+' + (list.length - end) + '</span>';
+    return h + '</div>';
+  }
+
+  function screenHtml(s, idx, total, v, list) {
     const sc = screenOf(s);
     const body = sc.kind === 'code'
       ? '<ol class="ds-code">' + (sc.body ? sc.body.split('\n').map(l => '<li>' + (esc(l) || ' ') + '</li>').join('') : '<li class="ds-dim">(empty)</li>') + '</ol>'
@@ -351,16 +421,41 @@ const DeskScreen = (() => {
       + '<span class="ds-pager"><button type="button" class="bb xs" data-a="prev"' + (idx <= 0 ? ' disabled' : '') + ' aria-label="Previous screen">‹</button>'
       + '<span class="ds-pos">' + (idx + 1) + '/' + total + '</span>'
       + '<button type="button" class="bb xs" data-a="next"' + (idx >= total - 1 ? ' disabled' : '') + ' aria-label="Next screen">›</button></span></div>'
+      + stepRailHtml(list, idx)
       + (sc.note ? '<div class="ds-status">' + esc(sc.note) + '</div>' : '')
       + partial + '<div class="ds-view">' + body + '</div></div>';
   }
 
   // CONNECTED WINDOWS (feature-detected, so this file stands alone): the BROWSER window renders a page the agent
   // wrote; the STEP-IN window is where you take the agent's browser when it asks for a human (login, 2FA, CAPTCHA).
-  const HTML_RE = /\.html?$/i;
   function canOpenPage(s, sc) {
     return sc.app === 'EDITOR' && sc.kind === 'code' && s.done && !s.isError && HTML_RE.test(sc.target || '')
       && typeof OutputBrowser !== 'undefined' && typeof OutputBrowser.open === 'function';
+  }
+  function hasOutputBrowser() { return typeof OutputBrowser !== 'undefined' && typeof OutputBrowser.open === 'function'; }
+
+  function benchHeaderHtml(label, brief, files, list, idx, cost) {
+    const facts = [];
+    if (list.length) facts.push('STEP ' + (idx + 1) + ' OF ' + list.length);
+    if (files.length) facts.push(files.length + (files.length === 1 ? ' FILE TOUCHED' : ' FILES TOUCHED'));
+    if (cost > 0) facts.push(money(cost));
+    const htmlFile = hasOutputBrowser() ? files.find(f => f.html) : null;
+    let h = '<div class="ds-strip-row"><span class="ds-lamp" aria-hidden="true"></span><span class="ds-st">' + esc(label) + '</span>'
+      + (facts.length ? '<span class="ds-facts">' + esc(facts.join(' · ')) + '</span>' : '')
+      + (htmlFile ? '<button type="button" class="bb xs ds-openpage" data-a="page" data-path="' + esc(htmlFile.path) + '">OPEN PAGE</button>' : '')
+      + '</div>';
+    if (brief.text) {
+      const prefix = brief.source === 'brief' ? 'BRIEF' : brief.source === 'last' ? 'LAST JOB' : 'TASK';
+      h += '<div class="ds-brief"><span class="ds-brief-k">' + prefix + '</span><span class="ds-brief-v">' + esc(clip(brief.text, 160)) + '</span></div>';
+    }
+    if (files.length) {
+      const cap = 6, shown = files.slice(0, cap), extra = files.length - shown.length;
+      h += '<div class="ds-files" aria-label="Files touched">'
+        + shown.map(f => '<button type="button" class="bb xs ds-file' + (f.stepIdx === idx ? ' is-cur' : '') + '" data-a="jump" data-idx="' + f.stepIdx + '" data-tip="' + esc(f.path) + '">' + esc(clip(f.name, 28)) + '</button>').join('')
+        + (extra > 0 ? '<span class="ds-file-more">+' + extra + ' more</span>' : '')
+        + '</div>';
+    }
+    return h;
   }
   function handoffOf(aid) {
     let h = handoffs.get(aid) || null;
@@ -380,16 +475,19 @@ const DeskScreen = (() => {
     const body = cur && cur.body;
     if (!body || !body.isConnected) return;
     const v = view(), strip = body.querySelector('.ds-strip'), main = body.querySelector('.ds-main');
-    let state, label, html;
+    let state, label, html, cost = 0;
     const list = screensFor(v);
     if (v.src) pollScreens(v.src, v.live ? v.live.steps.length + ':' + v.live.steps.filter(s => s.done).length : 'end');
     const idx = !list.length ? -1 : (pos < 0 || pos >= list.length) ? list.length - 1 : pos;
+    const brief = briefOf(list, v);
+    const files = filesTouchedOf(list);
     if (v.live) {
       state = v.ask ? 'ask' : 'running';
-      label = (v.ask ? 'NEEDS YOUR OK' : 'WORKING') + ' · ' + dur(v.now - v.live.startedAt) + (v.live.usd > 0 ? ' · ' + money(v.live.usd) : '');
+      cost = v.live.usd > 0 ? v.live.usd : 0;
+      label = (v.ask ? 'NEEDS YOUR OK' : 'WORKING') + ' · ' + dur(v.now - v.live.startedAt);
       const writingNow = v.live.text.trim() && (!list.length || list[list.length - 1].done) && pos < 0;
       if (writingNow) html = '<div class="ds-app" data-app="writing" data-s="run"><div class="ds-bar"><span class="ds-appname">WRITING</span><span class="ds-target">its reply</span></div><pre class="ds-page">' + esc(v.live.text.trim()) + '</pre></div>';
-      else if (idx >= 0) html = screenHtml(list[idx], idx, list.length, v);
+      else if (idx >= 0) html = screenHtml(list[idx], idx, list.length, v, list);
       else html = '<div class="ds-off"><span>Thinking…</span><small>Nothing is open on its screen yet.</small></div>';
       const ho = handoffOf(v.aid);
       if (ho) { state = 'ask'; label = (ho.state === 'taken' ? 'YOU HAVE ITS BROWSER' : 'NEEDS YOU') + ' · ' + dur(v.now - v.live.startedAt); html = handoffHtml(ho, v.name) + html; }
@@ -406,9 +504,9 @@ const DeskScreen = (() => {
       if (v.last) {
         const lastRead = lastRunRead(v.last);
         state = lastRead.state;
+        cost = (typeof v.last.usd === 'number' && isFinite(v.last.usd) && v.last.usd > 0) ? v.last.usd : (ended && ended.usd > 0 ? ended.usd : 0);
         label = lastRead.word + ' · last screen ' + ago(v.last.endedAt || v.last.ts, v.now);
-        html = '<p class="ds-job">Last job: ' + esc(clip(v.last.title || 'Untitled run', 160)) + '</p>'
-          + (idx >= 0 ? screenHtml(list[idx], idx, list.length, v)
+        html = (idx >= 0 ? screenHtml(list[idx], idx, list.length, v, list)
             : '<div class="ds-off"><span>' + (scr.key === (v.src && v.src.runId) ? 'Screen off' : 'Loading…') + '</span><small>' + (scr.key === (v.src && v.src.runId) ? 'That job used no tools. Its reply is in COMMS.' : '') + '</small></div>');
       } else if (hist) {
         state = 'idle'; label = 'IDLE';
@@ -416,7 +514,7 @@ const DeskScreen = (() => {
       } else { state = 'idle'; label = 'IDLE'; html = '<div class="ds-off"><span>Loading…</span></div>'; }
     }
     body.querySelector('.ds-screen').setAttribute('data-state', state);
-    const stripHtml = '<span class="ds-lamp" aria-hidden="true"></span><span class="ds-st">' + esc(label) + '</span>';
+    const stripHtml = benchHeaderHtml(label, brief, files, list, idx >= 0 ? idx : 0, cost);
     if (strip.__html !== stripHtml) { strip.innerHTML = stripHtml; strip.__html = stripHtml; }
     if (main.__html !== html) {
       // keep the reader's place inside the screen: follow new output only when they were already at the bottom
@@ -424,7 +522,7 @@ const DeskScreen = (() => {
       const sameScreen = main.__screen === (idx + ':' + (v.src && v.src.runId));
       main.innerHTML = html; main.__html = html; main.__screen = idx + ':' + (v.src && v.src.runId);
       const nv = main.querySelector('.ds-view, .ds-page');
-      if (nv) nv.scrollTop = sameScreen ? (atEnd && v.live ? nv.scrollHeight : top) : (v.live ? nv.scrollHeight : 0);
+      if (nv) nv.scrollTop = sameScreen ? (atEnd && v.live ? nv.scrollHeight : top) : (v.live && pos < 0 ? nv.scrollHeight : 0);
     }
     const liveRid = v.live && v.live.runId;
     body.querySelector('.ds-steer').hidden = !liveRid;
@@ -484,17 +582,28 @@ const DeskScreen = (() => {
     // STATION GEAR, the same crew list an empty desk shows. Shown only when the agent really has a desk on the floor.
     const deskOf = () => { const st = (typeof App !== 'undefined' && App.station) ? App.station() : null; return st ? (st.props().find(p => st.capForProp(p.t) === 'computer' && p.agentId === aid) || null) : null; };
     body.querySelector('[data-a="who"]').hidden = !(typeof FloorGear !== 'undefined' && deskOf());
-    body.querySelector('.ds-main').addEventListener('click', e => {
+    const handleAction = e => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       const act = b.getAttribute('data-a');
       if (act === 'page') { if (typeof OutputBrowser !== 'undefined') OutputBrowser.open({ agentId: aid, path: b.getAttribute('data-path') || '' }); return; }
       if (act === 'stepin') { if (typeof StepIn !== 'undefined') StepIn.open(b.getAttribute('data-id') || ''); return; }
       const v = view(), n = screensFor(v).length; if (!n) return;
+      if (act === 'jump') {
+        const target = parseInt(b.getAttribute('data-idx'), 10);
+        if (!Number.isFinite(target)) return;
+        const clamped = Math.max(0, Math.min(n - 1, target));
+        pos = clamped >= n - 1 ? -1 : clamped;
+        paint();
+        return;
+      }
+      if (act !== 'prev' && act !== 'next') return;
       const at = (pos < 0 || pos >= n) ? n - 1 : pos;
-      const next = b.getAttribute('data-a') === 'prev' ? Math.max(0, at - 1) : Math.min(n - 1, at + 1);
+      const next = act === 'prev' ? Math.max(0, at - 1) : Math.min(n - 1, at + 1);
       pos = next >= n - 1 ? -1 : next;   // stepping onto the newest screen resumes following it
       paint();
-    });
+    };
+    body.querySelector('.ds-strip').addEventListener('click', handleAction);
+    body.querySelector('.ds-main').addEventListener('click', handleAction);
     body.querySelector('.ds-foot').addEventListener('click', e => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       if (b.getAttribute('data-a') === 'who') { const p = deskOf(); if (p && typeof FloorGear !== 'undefined') FloorGear.open(p.id); else b.hidden = true; return; }
@@ -549,6 +658,7 @@ const DeskScreen = (() => {
   return { init, open, isOpen, text, agentOfOpen, parseScreens, _deskTitle: deskTitle,
     _fold: fold, _currentOf: currentOf, _lastEndedOf: lastEndedOf, _argDigest: argDigest, _taskOf: taskOf, _liveRowsFor: liveRowsFor,
     _parseScreens: parseScreens, _screenOf: screenOf, _lastRunRead: lastRunRead,
+    _briefOf: briefOf, _filesTouchedOf: filesTouchedOf, _benchHeaderHtml: benchHeaderHtml,
     _handoffOf: aid => handoffs.get(aid) || null,
     _reset: () => { runs.clear(); byAgent.clear(); asks.clear(); handoffs.clear(); } };
 })();

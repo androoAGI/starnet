@@ -47,6 +47,7 @@
 <link rel="stylesheet" href="css/refit-easy.css"><!-- BUILD MODE, easier + more fun (2026-10-01): the library shows its props, the selection card, the editor keys' look -->
 <link rel="stylesheet" href="css/linewatch.css"><!-- LINE WATCH: the crate-inspect card on the live floor + the Workflow panel's TODAY row -->
 <link rel="stylesheet" href="css/deskscreen.css"><!-- DESK SCREEN: click an agent's workstation → its live work -->
+<link rel="stylesheet" href="css/roomscope.css"><!-- ROOM SCOPE: click a named room → filter CREW + SESSIONS to that room -->
 <link rel="stylesheet" href="css/workflow-panel.css"><!-- the DOCKED Workflow panel of BUILD MODE (workflowpanel.js) — rides the refit glass tokens -->
 <link rel="stylesheet" href="css/workflows-window.css"><!-- WORK › WORKFLOWS (windows/workflows.js): the Workflow panel glass, restated on its own docked window -->
 <link rel="stylesheet" href="css/deliverables-glass.css"><!-- MY WORK › DELIVERABLES: the current glass on its keys, fields and lead line -->
@@ -609,6 +610,7 @@
     <!-- The head carried an "N AGENTS" count that #crew-sum already implied one panel lower
          ("0 WORKING / 2 IDLE" totals the same roster and says more). Dropped 2026-07-27 — one fact, one place. -->
     <h3>CREW<span class="crew-h3-right"><button id="crew-search-toggle" class="crew-hide" type="button" title="Find an agent" aria-label="Find an agent" aria-expanded="false" aria-controls="crew-search-wrap">⌕</button><button id="crew-hide" class="crew-hide" type="button" title="Hide the crew rail" aria-label="Hide the crew rail" aria-expanded="true">◂</button></span></h3>
+    <div id="room-scope-bar" class="room-scope-bar" role="tablist" aria-label="Station rooms" hidden></div>
     <div id="crew-search-wrap" class="crew-search-wrap" hidden>
       <input id="crew-search" type="search" placeholder="Find an agent" aria-label="Find an agent by name" autocomplete="off" aria-controls="crew">
       <button id="crew-search-close" type="button" aria-label="Close agent search" title="Close agent search">✕</button>
@@ -887,6 +889,7 @@
 <script src="app/linewatch.js"></script><!-- LINE WATCH (pure): bay status lamps, the crate card resolver, per-line plate text -->
 <script src="app/cratecard.js"></script><!-- LINE WATCH: the crate-inspect station card (DOM) -->
 <script src="app/deskscreen.js"></script><!-- DESK SCREEN: an agent's live work on its workstation (DOM + bus fold) -->
+<script src="app/roomscope.js"></script><!-- ROOM SCOPE: click a named room -> filter CREW + SESSIONS to that room -->
 <script src="app/floorgear.js"></script><!-- STATION GEAR: click an empty desk, a bay or a machine: who is here, what it does, why not -->
 <script src="app/slaglog.js"></script>
 <script src="app/xp.js"></script>

@@ -428,7 +428,7 @@
     opts = opts || {};
     // create() always mints a 'todo' record, so make()'s lane-inference would read it as a task — pass an
     // EXPLICIT kind so a freshly-created stream is 'chat' UNLESS the caller is a board directive (kind:'task').
-    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
+    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, roomId: opts.roomId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
     if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat

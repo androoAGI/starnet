@@ -4181,6 +4181,7 @@ const App = (() => {
       });
       World.setOnDesk(o => DeskScreen.open(o.agentId));
     }
+    if (typeof RoomScope !== 'undefined') RoomScope.init({ station: () => station, agentIds: () => Array.from(agents.keys()), renderRail, getAgentFilter: () => railAgentFilter, clearAgentFilter: () => { railAgentFilter = null; }, world: typeof World !== 'undefined' ? World : null });
     if (typeof FloorGear !== 'undefined') FloorGear.init();   // STATION GEAR: an empty desk, a bay or a machine answers a click with its own window
     if (World.setOnBayAssign) World.setOnBayAssign(pid => { if (typeof FloorGear !== 'undefined') FloorGear.open(pid); else if (typeof Build !== 'undefined' && Build.openAssign) Build.openAssign(pid); });   // belt legibility: click an unbound BAY's "NO AGENT" nag → BUILD MODE opens straight into its agent picker
     if (World.setOnIntakeFeed) World.setOnIntakeFeed(() => { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('messaging'); });   // belt legibility: click a starved INTAKE's "NO FEED" nag → the CHANNELS panel (wire a real feed)
@@ -5125,10 +5126,10 @@ const App = (() => {
     const restoreFocus = !!(oldFocus && ul.contains(oldFocus));
     if (oldFocus && oldFocus.dataset.id) railFocusId = oldFocus.dataset.id;
     const pending = railPendingIds();
-    syncRailAttention(pending);
+    syncRailAttention(pending); if (typeof RoomScope !== 'undefined' && RoomScope.sync) RoomScope.sync();
     if (railAgentFilter && !agents.has(railAgentFilter)) railAgentFilter = null;   // that agent left the station
     const allRows = Workstreams.list({ includeArchived: true }).filter(w =>
-      (!railAgentFilter || railHasAgent(w, railAgentFilter))
+      (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w)) && (!railAgentFilter || railHasAgent(w, railAgentFilter))
       && (!w.archived || railShowArchived || pending.has(w.id)));
     syncRailAgentChip(allRows.length);
     const grouped = Workstreams.railGroups(allRows, { view: railKind, activeId, expanded: [...railExpanded], urgent: allRows.filter(w => railRowState(w).busy || pending.has(w.id)).map(w => w.id) });
@@ -5326,13 +5327,10 @@ const App = (() => {
   function openWorkstream(id) { switchWorkstream(id); }
   function newWorkstream() {
     yieldCommsToPick();   // + NEW over an untouched blank reuses the session on screen (startSession): still the Commander's pick
-    let ws = Workstreams.startSession();
-    // + NEW while the rail shows one agent's sessions starts a session WITH that agent: a blank line is
-    // rebound (no transcript to corrupt); the General home stream never is, so that case mints a fresh one.
-    const f = railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null;
-    if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
-      ws = Workstreams.create(null, { agentId: f });
-    }
+    const picked = (typeof RoomScope !== 'undefined' && RoomScope.startWorkstream) ? RoomScope.startWorkstream(Workstreams, agents, railAgentFilter) : null;
+    let ws = picked ? picked.ws : Workstreams.startSession();
+    const f = picked ? picked.focusId : (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null);
+    if (!picked && f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) ws = Workstreams.create(null, { agentId: f });
     if (f && ws) { focusAgent(f); if (typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
