@@ -625,14 +625,14 @@ A.ok(/Object\.assign\(\{\}, editing \|\| \{\}/.test(createSeg), 'editing starts 
 A.ok(/TIER_MODELS_KEY = 'starnet\.tierModels\.v1'/.test(app), 'app.js defines the tier->model store key');
 const rtm = app.slice(app.indexOf('function resolveTierModel('), app.indexOf('function resolveTierModel(') + 400);
 // org P22 fix: the read moved into tierModelFor (shared with the Recruitment Bay's MODEL helper); resolveTierModel calls it
-A.ok(/tierModelFor\(tier\)/.test(rtm) && /tierModelMap\(\)\[tier\]/.test(A.fnBody(app, 'function tierModelFor(')), 'resolveTierModel consults the persisted tier->model map (the S1 seam is filled)');
+A.ok(/tierModelFor\(tier\)/.test(rtm) && /tierPinFor\(tier\)/.test(A.fnBody(app, 'function tierModelFor(')) && /tierModelMap\(\)[\s\S]*m\[tier\]/.test(A.fnBody(app, 'function tierPinFor(')), 'resolveTierModel consults the persisted tier->model map (the S1 seam is filled)');
 A.ok(/return baseModel \|\|/.test(rtm), 'an unpinned tier still falls back to the base/station-default model (default unchanged)');
 // the SETTINGS MODELS section adds the CLASS TIER MODELS mapping + wires it to the SAME localStorage key.
 A.ok(/CLASS TIER MODELS/.test(sui), 'SETTINGS surfaces a CLASS TIER MODELS mapping');
 A.ok(/TIER_MODELS_KEY = 'starnet\.tierModels\.v1'/.test(sui), 'the settings writer uses the SAME key app.js reads (no new plumbing)');
 A.ok(/function wireTierModels\(body\)/.test(sui) && /wireTierModels\(host\)/.test(sui), 'the tier-model picker is wired into buildSettings');
-// Tier choices follow the active provider. The fallback chain retains its OpenRouter accessor.
-A.ok(/Harness\.api\.get\('\/api\/models\/' \+ encodeURIComponent\(provider\)/.test(sui.slice(sui.indexOf('function wireTierModels'))), 'the tier-model selects use the active provider catalog');
+// 12-08 (Andrew): tier choices list EVERY connected provider (the bay/dossier catalog), not only the active one.
+A.ok(/MD\.catalog\(/.test(sui.slice(sui.indexOf('function wireTierModels'), sui.indexOf('  // P1-8 NOTIFICATION'))), 'the tier-model selects use the all-provider ModelDock catalog');
 A.ok(/function openRouterCatalog\(\)[\s\S]{0,400}models\/openrouter/.test(sui), 'and that shared accessor is the live /api/models/openrouter catalog');
 const tmSeg = sui.slice(sui.indexOf('function wireTierModels'), sui.indexOf('  // P1-8 NOTIFICATION'));
 A.ok(/writeTierModels\(map\)/.test(tmSeg), 'a tier-model pick persists to the store on change');

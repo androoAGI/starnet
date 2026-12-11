@@ -23434,6 +23434,7 @@ async function runOnceCore(o) {
       ? (wo) => runOnce((wo && wo.key === runKey && wo.provider && normalizeProvider(wo.provider) === providerId) ? Object.assign({}, wo, { keyInRequest: true }) : wo)
       : runOnce,
     roster: () => agentRoster, key: runKey, model, provider: providerId, baseUrl, reasoningEffort, subagents,
+    ...WorkerContinuation.deps(),   // a resumed background worker continues from its journal's checkpoint when the host proves that safe (default OFF)
     finalizeDispatchDelivery: (id, envelope) => dispatchDeliveryStore.finalizeDispatchDelivery(dispatchDeliveryDeps, id, envelope),
     runRecord: (id) => runView('orchestration', runStore.latest(id)),   // team.subagents {runId}: verify a foreground dispatch against run history (#57)
     // THE HAND-OFF: where a worker's saved files really are (existing files only), and the lead's right to read them.
@@ -31195,6 +31196,9 @@ function canSafelyResumeRunRecovery(r) {
 }
 function canAutoContinueRunRecovery(r) { return !runRecoveryWasContinuation(r) && canSafelyResumeRunRecovery(r); }
 function canAskToContinueRunRecovery(r) { return runRecoveryWasContinuation(r) && canSafelyResumeRunRecovery(r); }
+// a crashed background worker continues from its journal checkpoint, and its run has one owner: see sidecar/worker-continuation.js
+const WorkerContinuation = require('./worker-continuation.js').makeWorkerContinuation({ on: () => /^(1|true|yes|on)$/i.test(String(ENV('WORKER_CHECKPOINT_RESUME') || '').trim()), inspect: inspectRunRecovery, isLive: id => runJournal.isOwned(id) || activeRunContinuations.has(id) || runTable.owned(id) || transcriptLiveRuns.has(id), wasContinuation: runRecoveryWasContinuation, canSafelyResume: canSafelyResumeRunRecovery, automaticPlan: r => RunRecovery.automaticContinuationPlan(r),
+  prepareContinuation: (id, o) => markRunRecoveryForensic(runJournal.prepareContinuation(id, o)), token: runContinuationToken, consume: consumeRunRecoveryContinuation, settle: settleRunRecoveryContinuation, ownsRun: id => subagents.ownsRun(id), RunOutcome, failNote, newId: () => crypto.randomUUID(), now: () => Date.now() });
 function runRecoveryOperationalState(r) {
   if (!r) return 'failed_actionable';
   const c = r.continuation;
@@ -31237,9 +31241,10 @@ function runRecoveryDto(r) {
     forensicOnly: !!r.forensicOnly,
     canResolve: r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
     canContinue: canContinueRunRecovery(r),
-    canAutoContinue: canAutoContinueRunRecovery(r),
-    canAskToContinue: canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
+    canAutoContinue: !WorkerContinuation.isWorkerRun(r) && canAutoContinueRunRecovery(r),
+    canAskToContinue: !WorkerContinuation.isWorkerRun(r) && canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
     recoveryOf: String((r.meta && r.meta.recoveryOf) || ''),   // additive: the interrupted run this one was continuing
+    parentRunId: String((r.meta && r.meta.parentRunId) || ''),   // additive: set = a delegated worker's run (WorkerContinuation.isWorkerRun)
     operationalState: runRecoveryOperationalState(r),
     resolution: r.resolution ? {
       resolutionId: String(r.resolution.resolutionId || ''),
@@ -31375,6 +31380,7 @@ async function handleRunRecoveryContinue(req, res) {
   catch (_) { return json(404, { error: 'recovery not found' }); }
   if (String((current.meta && current.meta.agentId) || '') !== agentId) return respondFail(res, 403, 'wrong_owner', 'forbidden');
   // an interrupted continuation is resumed again only on the Commander's yes (canAskToContinueRunRecovery)
+  if (automatic && WorkerContinuation.isWorkerRun(current)) return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true });
   if (automatic && runRecoveryWasContinuation(current) && body.commanderAsked !== true) {
     return json(409, { error: 'This run was interrupted again while it was being recovered, so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
   }

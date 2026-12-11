@@ -170,6 +170,7 @@
         steerHistory: Array.isArray(r.steerHistory) ? r.steerHistory.slice(-40) : [],
         attempts: r.attempts || 0, startedAt: r.startedAt || 0, updatedAt: r.updatedAt || 0,
         completedAt: r.completedAt || 0, canInterrupt: !!controllers.get(r.id), canResume: !!r.canResume,
+        ...(r.resumedFrom ? { resumedFrom: r.resumedFrom } : {}),   // additive, only on a resumed generation: 'checkpoint' | 'start'
         working: r.status === 'running' && !!controllers.get(r.id) && r.confirmedAt > 0,
         events: Array.isArray(r.events) ? r.events.slice(-50) : []
       };
@@ -342,7 +343,8 @@
         finalization: null
       };
       const i = oldIndex;
-      if (i >= 0) records[i] = Object.assign({}, records[i], rec);
+      // a new generation never carries the previous one's resumedFrom (it reports its own when it settles; review 12-09)
+      if (i >= 0) { records[i] = Object.assign({}, records[i], rec); if (records[i].resumedFrom) delete records[i].resumedFrom; }
       else records.push(rec);
       save();
       publishTask(rec, 'running');
@@ -414,6 +416,8 @@
           completedAt: now(),
           canResume: status !== 'done'
         };
+        // a resumed generation says whether it continued from its checkpoint or restarted from the brief (orchestration resumeRunnerFor)
+        if (result && (result.resumedFrom === 'checkpoint' || result.resumedFrom === 'start')) fields.resumedFrom = result.resumedFrom;
         fields.finalization = { id: rec.runId + ':final', state: 'pending', destination: destinationOf(rec),
           result: fields.result, usd: fields.usd, committedAt: now() };
         const done = patch(rec.id, fields, true);
@@ -596,6 +600,9 @@
       return out;
     }
 
+    // does a worker generation own this run id? (index.js runRecoveryIsWorkerRun: the one-owner rule for the recovery listing)
+    function ownsRun(runId) { const id = String(runId || ''); return !!id && records.some(r => r && r.runId === id); }
+
     function resume(id, runner, meta) {
       id = safeId(id, 'subagent id');
       const rec = get(id);
@@ -604,13 +611,16 @@
       if (rec.status === 'done') return { ok: false, error: 'subagent already completed' };
       // The new generation follows the run that resumed it (meta.parentRunId), never the run that started the old one.
       const parentRunId = meta && meta.parentRunId ? String(meta.parentRunId) : '';
-      const started = start(Object.assign({}, rec, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }), runner);
+      // the run this generation follows: its journal is where a resume can continue from (orchestration resumeRunnerFor)
+      const resumedFromRunId = String(rec.runId || '');
+      const started = start(Object.assign({}, rec, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }),
+        function (h) { return runner(Object.assign({}, h, { resumedFromRunId: resumedFromRunId })); });
       return { ok: true, record: started };
     }
 
     load();
     reconcileFinalizations();
-    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, flush: flush,
+    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, ownsRun: ownsRun, flush: flush,
       reconcileFinalizations: reconcileFinalizations, cancelChildren: cancelChildren, checkStalls: checkStalls,
       stallPolicy: function () { return { stallMs: stallMs, inToolStallMs: inToolStallMs }; },
       _internals: { records: function () { return records; }, controllers: controllers, load: load, save: save, appendEvent: appendEvent, publishFinalization: publishFinalization, drainSteer: drainSteer } };
