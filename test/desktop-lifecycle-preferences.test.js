@@ -67,5 +67,23 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   A.ok(/let _ = win\.hide\(\);\s*set_webview_on_screen\(&win, false\)/.test(main), 'close-to-tray marks the page hidden so rendering pauses');
   A.ok(/fn show_main_window[\s\S]{0,300}?set_webview_on_screen\(&win, true\)/.test(main) && /reveal it\s*let _ = win\.unminimize\(\);\s*set_webview_on_screen\(&win, true\)/.test(main), 'every tray/relaunch reveal marks the page visible again');
   A.ok(/WindowEvent::Resized\(_\)[\s\S]{0,200}?sync_webview_on_screen/.test(main) && /PageLoadEvent::Finished[\s\S]{0,1200}?sync_webview_on_screen\(&window\)/.test(main), 'minimize/restore and a load into a hidden window re-sync page visibility');
+  // A QUIT STOPS WHAT ITS OLD E-STOP STOPPED, WITHOUT THE LASTING HALT (review round 1): the sidecar's own shutdown ends a goal-loop
+  // pass as cancelled, closes group chats, aborts station one-shot calls, stops the overseer, and line triggers read the flag.
+  {
+    const { readSidecarSource } = require('./helpers/source');
+    const src = readSidecarSource();
+    const a = src.indexOf('function gracefulShutdown(');
+    // CODE only: each line's trailing comment is cut first, so a statement that slid behind a `//` (it did once, and ran nothing) fails here
+    const body = src.slice(a, src.indexOf("runTable.stopAll('shutdown')", a)).split('\n').map(line => line.replace(/\s\/\/ .*$/, '').replace(/\/\*.*?\*\//g, '')).join('\n');
+    A.ok(a > 0 && body.length > 200 && body.length < 12000, 'gracefulShutdown is readable up to the kill of every admitted run');
+    A.ok(/loopDriver\.abortAllLeases\('StarNet closed while this pass ran'\)/.test(body), 'a goal-loop pass in flight is settled cancelled BEFORE the runs are killed (left running, the next start paused the loop)');
+    A.ok(/groupSessions\.close\(\)/.test(body), 'group chats start no next turn');
+    A.ok(/for \(const c of Array\.from\(stationOneShots\)\) c\.abort\(\)/.test(body), 'a station one-shot call in flight is aborted');
+    A.ok(/if \(overseerTimer\) clearInterval\(overseerTimer\)/.test(body), 'the overseer timer comes down');
+    A.ok(!/saveCronHalted\(true\)|saveLoopsHalted\(true\)|engageHalt\(/.test(body), 'and no lasting halt is written by a shutdown');
+    A.ok(/overseer\.paused\(\) \|\| _shuttingDown\) return;/.test(src), 'a review tick already due starts nothing while the station closes');
+    A.ok(/const triggerRunner = makeTriggerRunner\(\{[\s\S]{0,2500}?closing: \(\) => _shuttingDown === true,/.test(src), 'line triggers are told the station is closing');
+  }
+
   A.report('desktop-lifecycle-preferences');
 })().catch(error => { console.error(error); process.exit(1); });

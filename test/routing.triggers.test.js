@@ -268,6 +268,29 @@ const { makeFolderWatcher, makeFolderPolicy } = require('../sidecar/routing/trig
     A.ok(dropped.indexOf('1 waiting item was dropped before running: ' + HELD) === 0, 'it was dropped with the hold\'s words on the record: ' + dropped);
   }
 
+  /* THE STATION IS CLOSING (deps.closing, 2026-12-10): a quit is no E-STOP, so halted() stays false, yet nothing new may start in
+     the shutdown window: the fire in flight is being stopped, and the item waiting behind it would start a run the exit kills a
+     moment later with its spend unbooked. It is refused / dropped with words that say so, and never reaches the hub. */
+  {
+    let closing = false;
+    const RC = mk({ closing: () => closing });
+    const cc = RC.create({ kind: 'webhook', lineId: 'L1', name: 'closing', maxPerHour: 100 }, { secretHash: T.hashSecret('c') });
+    hubMode = 'ok';
+    const before = hubCalls.length;
+    const pair = [RC.enqueue(cc.trigger.id, { text: 'in flight at the quit' }), RC.enqueue(cc.trigger.id, { text: 'waiting at the quit' })];
+    A.ok(pair.every(x => x.ok), 'two items are admitted while the station is open');
+    closing = true;
+    await new Promise(r => setTimeout(r, 60));
+    A.eq(hubCalls.length, before + 1, 'the one in flight ran; the one waiting never reached the hub once the station was closing');
+    const said = RC.view(cc.trigger.id).lastError || '';
+    A.ok(/^1 waiting item was dropped before running: StarNet was closing/.test(said), 'it was dropped with words that say the station was closing, not E-STOP: ' + said);
+    A.ok(!/E-STOP|fault/.test(said), 'and names neither an E-STOP nor a fault');
+    const late = RC.enqueue(cc.trigger.id, { text: 'a webhook that arrives during the quit' });
+    A.ok(!late.ok && late.code === 'refused' && /StarNet was closing/.test(late.error), 'a fire that arrives while closing is refused the same way: ' + JSON.stringify(late));
+    A.ok(!RC.canAccept(cc.trigger.id).ok, 'and a folder poll leaves its file where it is, to fire at the next start');
+    A.eq(hubCalls.length, before + 1, 'nothing more reached the hub');
+  }
+
   /* ---- 9. folder trigger end to end through the runner + restart no-refire ---- */
   const fdir = path.join(root, 'fdrop'); fs.mkdirSync(fdir);
   fs.writeFileSync(path.join(fdir, 'before.txt'), 'was here before arming');

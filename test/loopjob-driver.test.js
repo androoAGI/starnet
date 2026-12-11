@@ -61,7 +61,8 @@ function world(opts) {
     maxParallel: opts.maxParallel,
     maxRunMs: opts.maxRunMs,
     tickMs: opts.tickMs,
-    toolStaleMs: opts.toolStaleMs
+    toolStaleMs: opts.toolStaleMs,
+    afterRunMs: opts.afterRunMs
   };
 
   const drv = makeLoopDriver(deps);
@@ -887,6 +888,46 @@ function world(opts) {
     w.tick(T0);
     A.eq(w.drv.abortAllLeases(), 1, 'E-STOP stops the live pass');
     A.eq([w.loop().iterations[0].outcome, w.loop().failStreak, w.calls[0].signal.aborted], ['cancelled', 0, true], 'as cancelled, costing no failure');
+  }
+
+  {
+    // (g) the pass's run has ENDED and the host's check is running (no events): that step has its own window, never shorter
+    // than the longest check a loop may set. At the 60 s floor the sweep stopped a pass whose 2 min check was still running,
+    // and the next pass started beside it in the same folder (review round 1).
+    const w = world({ maxRunMs: MIN }); w.seed({});
+    w.tick(T0);
+    w.calls[0].emit('agent.run.end', { runId: w.calls[0].runId, reason: 'done' });
+    A.eq([w.tick(T0 + 2 * MIN).fired, w.drv.leases.size, w.calls[0].signal.aborted], [0, 1, false], 'two minutes after its run ended (window 1 min) the pass is still checking: not stopped');
+    A.eq([w.tick(T0 + 11 * MIN).fired, w.drv.leases.size], [0, 1], 'nor at eleven minutes, the longest check plus a minute');
+    w.tick(T0 + 11 * MIN + 1);
+    A.eq([w.drv.leases.size, w.loop().iterations[0].outcome], [0, 'failed'], 'past that it is stuck in the host step and is stopped like any stuck pass');
+    // a host with a long window keeps the longer of the two
+    const w2 = world({ maxRunMs: 30 * MIN }); w2.seed({});
+    w2.tick(T0);
+    w2.calls[0].emit('agent.run.end', { runId: w2.calls[0].runId, reason: 'done' });
+    A.eq([w2.tick(T0 + 30 * MIN).fired, w2.drv.leases.size], [0, 1], 'with the default 30 min window the check step keeps the 30 min');
+    w2.tick(T0 + 30 * MIN + 1);
+    A.eq(w2.drv.leases.size, 0, 'and is stopped past it');
+    // a worker's run ending is not the pass's own run ending
+    const w3 = world({ maxRunMs: MIN }); w3.seed({});
+    w3.tick(T0);
+    w3.calls[0].emit('agent.run.end', { runId: 'worker-9', reason: 'done' });
+    w3.tick(T0 + MIN + 1);
+    A.eq(w3.drv.leases.size, 0, 'a worker\'s run end opens no check window: the silent pass is stopped at the run window');
+  }
+  {
+    // (h) a quit stops the live pass as CANCELLED with its own words (index.js gracefulShutdown): left 'running', the loop was
+    // paused as interrupted at the next start
+    const w = world({ maxRunMs: 10 * MIN }); w.seed({});
+    w.tick(T0);
+    A.eq(w.drv.abortAllLeases('StarNet closed while this pass ran'), 1, 'the shutdown stop reaches the live pass');
+    const l = w.loop();
+    A.eq([l.iterations[0].outcome, l.failStreak, l.enabled !== false, l.fireClaim], ['cancelled', 0, true, null], 'it settles cancelled: no failure counted, the loop still on, its claim cleared');
+    A.ok(/StarNet closed while this pass ran/.test(l.iterations[0].error), 'and the record says the station closed, not E-STOP: ' + l.iterations[0].error);
+    // a fresh driver over the same store (the next start) finds nothing to park, and the loop runs
+    const next = world({ loops: w.loops, maxRunMs: 10 * MIN });
+    A.eq(next.tick(T0 + 20 * MIN).fired, 1, 'at the next start the loop fires again on its own');
+    A.ok(next.loop().enabled !== false && next.loop().state !== 'paused', 'and was not parked as interrupted');
   }
 
   A.report('loopjob-driver (LOOP tick driver)');

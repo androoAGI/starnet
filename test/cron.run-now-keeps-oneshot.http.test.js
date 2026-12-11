@@ -49,13 +49,10 @@ const { seedActiveStation } = require('./helpers/station.js');
     // 3. a repeat limit counts scheduled fires only
     const rep = await st.call(st.CLIENT, 'POST', '/api/cron', { name: 'Three times', prompt: 'Say what you see.', schedule: 'every 6h', repeat: { times: 3 }, agentId: 'agent', model: 'test/model', provider: 'openrouter' });
     A.eq(rep.status, 200, 'a routine with a repeat limit is saved');
-    if (rep.body.job.repeat && rep.body.job.repeat.times === 3) {
-      await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: rep.body.job.id });
-      const r = await settled(rep.body.job.id);
-      A.eq([(r.repeat && r.repeat.completed) || 0, r.enabled], [0, true], 'RUN NOW counts nothing toward the repeat limit');
-    } else {
-      console.log('  (note) POST /api/cron did not take repeat.times on create here; the repeat rule is proven on the real store in test/cron.oneshot.test.js');
-    }
+    A.eq(rep.body.job.repeat && rep.body.job.repeat.times, 3, 'and its limit of three is on the saved record');
+    await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: rep.body.job.id });
+    const r = await settled(rep.body.job.id);
+    A.eq([(r.repeat && r.repeat.completed) || 0, r.enabled], [0, true], 'RUN NOW counts nothing toward the repeat limit');
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2000) : ''));
   } finally {

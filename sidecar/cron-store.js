@@ -864,8 +864,12 @@
          time erased (the press silently cancelled it), and a routine with a repeat limit lost one of its counted runs. A press now
          leaves the schedule as it found it: a one-shot stays whatever it was (waiting, paused or finished) and no repeat is counted.
          It also takes no automatic retry on those two kinds: the retry is a scheduled fire, which would use the occurrence up after
-         all; the failure is in front of the person who pressed, and the press can be made again. */
-      const manual = result.manual === true;
+         all; the failure is in front of the person who pressed, and the press can be made again.
+         THE ONE PRESS THAT IS THE ROUTINE'S OWN RUN (review round 1): a one-shot whose time has already come (it fell due while
+         scheduling was stopped or held, or it is waiting between retries) and has not run yet. Pressing RUN NOW on that is how a
+         person gets it done, so the press settles as its fire; leaving it armed ran its work a second time on resume. */
+      const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > now));
+      const manual = result.manual === true && !onceOwed;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       const next = Object.assign({}, job);
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
@@ -935,9 +939,11 @@
         destination: String(job.deliver || 'local'), committedAt: iso(now), attempts: 0
       };
       if (askedWhilePaused) next.finalization.pausedAtStart = true;   // a RUN NOW pressed on the paused routine: its result goes out (header)
-      next.retryCount = 0;
-      next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
-      next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      if (!(manual && counted)) {   // an extra run (RUN NOW, above) settles no occurrence: a retry the routine was between keeps its count, anchor and scope
+        next.retryCount = 0;
+        next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
+        next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      }
       // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it. A stop and a
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
@@ -980,7 +986,10 @@
           // ENABLE is on the routine's row in AUTOMATE › SCHEDULES (windows/routines.js); ROUTINES is no door any more
           + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from AUTOMATE › SCHEDULES.';
       } else {
-        next.nextRunAt = armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt;  // re-arm defensively
+        // a failed extra run (RUN NOW on a repeat-limited routine) takes no retry and leaves the routine's next time where it was:
+        // re-arming from `now` moved an interval routine later by however long before its time the press was made
+        const keeps = (manual && counted) ? Date.parse(job.nextRunAt || '') : NaN;
+        next.nextRunAt = (keeps > now) ? job.nextRunAt : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }
       return next;

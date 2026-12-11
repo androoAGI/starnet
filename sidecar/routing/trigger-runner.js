@@ -69,6 +69,9 @@ function makeTriggerRunner(deps) {
   const lineRunner = d.lineRunner || makeLineRunner({ runOnce: async () => {}, now, newId, emit, label: d.label });
   const bumpQueue = typeof d.bumpQueue === 'function' ? d.bumpQueue : function () { return 0; };
   const halted = typeof d.halted === 'function' ? d.halted : function () { return false; };
+  // the station is shutting down (a quit is no E-STOP, so halted() stays false): the fire in flight is being stopped, and the
+  // item waiting behind it must not start a run the exit would kill a moment later with its spend unbooked
+  const closing = typeof d.closing === 'function' ? d.closing : function () { return false; };
   // the halt is the station's own process-fault containment, not the Commander's E-STOP: only the words differ (see handoff-runner)
   const faulted = typeof d.faulted === 'function' ? d.faulted : function () { return false; };
   const dayCap = typeof d.dayCap === 'function' ? d.dayCap : function () { return { cap: null, spent: 0 }; };
@@ -128,6 +131,7 @@ function makeTriggerRunner(deps) {
 
   /* ---- preflight: can THIS line take work right now? (no side effects) ---- */
   function preflight(t) {
+    if (closing()) return 'StarNet was closing, and nothing new starts while it shuts down';
     if (halted()) return faulted() ? 'the station hit an internal fault and stopped its background work — restart StarNet and this trigger fires again' : 'automation is stopped (E-STOP) — resume it and this trigger fires again';
     const heldWhy = heldOf();
     if (heldWhy) return heldWhy;   // the saved floor cannot be proved right now: nothing fires from a guess about it

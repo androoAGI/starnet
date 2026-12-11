@@ -424,6 +424,48 @@ const iso = ms => new Date(ms).toISOString();
       A.eq(r.job('plain').retryCount, 1, 'a press on an ordinary recurring routine keeps its automatic retry, as before');
     }
 
+    // (h) THE PRESS THAT IS THE ONE-SHOT'S OWN RUN (review round 1): its time came while scheduling was stopped, and the Commander
+    // pressed RUN NOW to get it done. Left armed, it ran its work a second time the moment scheduling resumed.
+    {
+      const r = rig([once('due'), once('duefail')]);
+      r.clock.advance(2 * HOUR + 5 * MIN);            // five minutes past its time, and no tick has run (E-STOP, the unattended hold)
+      r.press('due', 'press-h1', { reason: 'done', buf: 'pressed after its time' });
+      const j = r.job('due');
+      A.eq([j.enabled, j.nextRunAt, j.state, j.repeat.completed, j.lastPressAt], [false, null, 'completed', 1, undefined], 'a press on a one-shot whose time has come IS its run: it finishes like its own fire');
+      A.ok(j.lastRunAt != null, 'with the run recorded as its run');
+      r.press('duefail', 'press-h2', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      const f = r.job('duefail');
+      A.eq([f.enabled, f.retryCount, f.lastRunAt], [true, 1, null], 'and one that fails that way takes the one-shot\'s own retry');
+      r.driver.applyTick(r.clock.now());
+      A.eq(r.fired.indexOf('due'), -1, 'the finished one never fires again when scheduling resumes');
+    }
+
+    // (i) a press while a one-shot waits between retries is that occurrence too: it keeps the occurrence's scope instead of wiping it
+    {
+      const base = once('retrying');
+      const mid = Object.assign({}, base, { retryCount: 1, retryAnchorAt: base.nextRunAt, occurrenceScope: 'scope-own-1', nextRunAt: new Date(T0 + 2 * HOUR + 90000).toISOString() });
+      const r = rig([mid, Object.assign({}, mid, { id: 'retryok' })]);
+      r.clock.advance(2 * HOUR + 30000);              // inside the 90 s backoff
+      r.press('retrying', 'press-i1', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      const j = r.job('retrying');
+      A.eq([j.retryCount, j.occurrenceScope, j.retryAnchorAt, j.enabled], [2, 'scope-own-1', base.nextRunAt, true], 'a failed press between retries is the next attempt of the same occurrence: count up, scope and anchor kept');
+      r.press('retryok', 'press-i2', { reason: 'done', buf: 'done by hand' });
+      A.eq([r.job('retryok').enabled, r.job('retryok').state], [false, 'completed'], 'and a press that succeeds finishes the one-shot, so the pending retry never runs it again');
+    }
+
+    // (j) a failed press on a repeat-limited interval routine leaves its next time, and a retry it was between, where they were
+    {
+      const mk = (id) => cronStore.makeJob({ id, prompt: 'p', schedule: cron.parseSchedule('every 1h', T0), repeat: { times: 3 } }, { id, now: T0 });
+      const r = rig([mk('lim'), Object.assign({}, mk('limretry'), { retryCount: 1, retryAnchorAt: new Date(T0 + HOUR).toISOString(), occurrenceScope: 'scope-lim-1', nextRunAt: new Date(T0 + 50 * MIN + 90000).toISOString() })]);
+      const dueAt = r.job('lim').nextRunAt;
+      r.clock.advance(50 * MIN);                      // ten minutes before its time
+      r.press('lim', 'press-j1', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      A.eq([r.job('lim').nextRunAt, r.job('lim').retryCount, r.job('lim').repeat.completed], [dueAt, 0, 0], 'a failed press ten minutes early leaves the routine due at its own time (it was moved to fifty minutes past the press)');
+      r.press('limretry', 'press-j2', { reason: 'error', errMsg: 'provider unreachable', transient: true });
+      const k = r.job('limretry');
+      A.eq([k.retryCount, k.occurrenceScope, k.retryAnchorAt, k.nextRunAt], [1, 'scope-lim-1', new Date(T0 + HOUR).toISOString(), new Date(T0 + 50 * MIN + 90000).toISOString()], 'and a routine between retries keeps its retry exactly as it was');
+    }
+
     // (g) both RUN NOW leases say the fire was pressed by hand, and the settlement hands that on
     {
       const { readSidecarSource } = require('./helpers/source');

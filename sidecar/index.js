@@ -7627,7 +7627,7 @@ function delegatedReportPrompt(live, waiting, followUp) {
       stillWorking: waiting.map(w => ({ name: nameOf(w.agentId), agentId: w.agentId, objective: w.prompt, status: w.status })) });
 }
 async function tickOverseer() {
-  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused()) return;
+  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused() || _shuttingDown) return;
   overseerTickRunning = true;
   try {
     overseer.collect(subagents.list());
@@ -15208,7 +15208,7 @@ function gracefulShutdown(signal, code) {
   // { close: true } closes admission as well (wave 2 repair): hub-driven jobs keep running through the ~3 s shutdown window, and a
   // hand-off one of them sends meanwhile is refused with the same reason on both lines, never queued into memory that exits.
   // (The desktop Quit and window-close take this path too since 12-10: they no longer POST /api/halt first. A quit is not an E-STOP.)
-  try { disarmLoops(); if (triggerPollTimer) { clearInterval(triggerPollTimer); triggerPollTimer = null; } } catch (e) { failNote('shutdown.timers', e); }   // no goal-loop iteration or folder scan starts inside the shutdown window (the E-STOP a quit used to send stopped both)
+  try { disarmLoops(); if (triggerPollTimer) { clearInterval(triggerPollTimer); triggerPollTimer = null; } if (overseerTimer) clearInterval(overseerTimer); } catch (e) { failNote('shutdown.timers', e); } try { loopDriver.abortAllLeases('StarNet closed while this pass ran'); } catch (e) { failNote('shutdown.loops', e); } try { groupSessions.close(); } catch (e) { failNote('shutdown.groups', e); } try { for (const c of Array.from(stationOneShots)) c.abort(); } catch (e) { failNote('shutdown.oneshots', e); }   // no goal-loop iteration, folder scan or overseer review starts inside the shutdown window (the E-STOP a quit used to send stopped them); and the rest of what that E-STOP did, without its lasting halt: a goal-loop pass in flight settles CANCELLED now (left 'running' it was paused as interrupted at the next start), group chats start no next turn, a station one-shot call in flight is aborted; line triggers read _shuttingDown (closing)
   try { if (handoffRunner) handoffRunner.haltAll('the station stopped before this hand-off ran — send the job again', { close: true }); } catch (e) { failNote('shutdown.handoffs', e); }
   try { if (typeof cronTimer !== 'undefined' && cronTimer) { clearInterval(cronTimer); } } catch (_) {}
   try { if (typeof nightshiftTimer !== 'undefined' && nightshiftTimer) { clearInterval(nightshiftTimer); } } catch (_) {}   // NS-1: stop the night-shift ticker on shutdown
@@ -16095,7 +16095,7 @@ const triggerRunner = makeTriggerRunner({
     return { cap: lim.maxUsdPerDay, spent: lineSpend.spentToday(lineId) };
   },
   // the durable automation E-STOP, OR a process fault that quiesced this torn process (no new fire may start)
-  halted: () => cronHalted === true || processFaultQuiesced === true,
+  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true,
   // the halt is the station's own fault containment (never the Commander's E-STOP, which wins when both are set): only the words differ
   faulted: () => processFaultQuiesced === true && cronHalted !== true,
   runsFor: (streamId) => (runStore.list(null, { streamId: streamId, limit: 200 }) || []).filter(r => r && String(r.streamId || '') === streamId)
