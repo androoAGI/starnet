@@ -37,7 +37,7 @@ function makeScoutDiscoveryRoutes(deps) {
 
   async function handleScoutTelemetry(req, res) {
     let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     if (!personalizationStore.read().enabled) return json(200, { ok: true, stored: false, reason: 'personalization-paused' });
     const id = String(body.id || '').slice(0, 60);
     if (body.kind === 'recipe.launch' && id) {
@@ -71,7 +71,7 @@ function makeScoutDiscoveryRoutes(deps) {
     const decision = body.decision === 'accept' ? 'accept' : (body.decision === 'dismiss' ? 'dismiss' : '');
     const scoutState = getScoutState();
     const item = scoutState.staged.find(it => it.id === id) || null;
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     if (!decision) return json(400, { ok: false, error: 'decision must be accept|dismiss' });
     if (!item) return json(200, { ok: false, error: 'unknown id' });
     let next = decision === 'accept' ? Scout.accept(scoutState, id, { now: now() }) : Scout.dismiss(scoutState, id, { now: now() });
@@ -109,7 +109,7 @@ function makeScoutDiscoveryRoutes(deps) {
 
   async function handleDiscoveryDecide(req, res) {
     let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     const id = String(body.id || '');
     const decision = ['validate', 'accept', 'dismiss'].includes(body.decision) ? body.decision : '';
     if (!decision) return json(400, { ok: false, error: 'decision must be validate|accept|dismiss' });
@@ -176,7 +176,7 @@ function makeScoutDiscoveryRoutes(deps) {
   }
 
   async function handleDiscoveryScan(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     if (envDiscoveryFlag() === '0') return json(200, { ok: false, reason: 'disabled' });
     if (!personalizationStore.read().enabled) return json(200, { ok: false, reason: 'personalization-paused' });
     if (getDiscoveringNow()) return json(200, { ok: false, reason: 'busy' });
