@@ -23,7 +23,9 @@
        a hyphenated verb (get-library-docs), a name the host had to shorten, or a server that declares nothing is not
        repeatable, and a routine that calls one gets no automatic retry.
    A routine that delegates (team.dispatch, team.spawn) or runs code (code.run) is held at that call, whatever the worker
-   or the code then did: both are execute-scope.
+   or the code then did: both are execute-scope. A routine's own pre-check script (job.script) is a command too, run by
+   the host before the first model turn and outside the tool loop: the driver counts it from the moment it starts
+   (cron-driver 'routine.script.start'), without asking this module.
    Anything else is not repeatable, and so is every name this module does not know (a plugin's tool, a tool added
    without a declaration, a connector that is not up): unknown means "it may have changed something".
 

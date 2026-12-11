@@ -271,6 +271,31 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
     A.eq([heldTools(r.job('crm')), heldTools(r.job('pay'))], [['mcp__gmail__send_email'], ['mcp__github__update_status']], 'a connector write and a mutating "status" call both hold the retry');
   }
 
+  // (f2) THE ROUTINE'S OWN SCRIPT: the host runs it before the first model turn, outside the tool loop, so no tool call says it ran.
+  // The run host says when it starts (o.onCronScriptStart); from then on a retry would run the script a second time.
+  {
+    const scripted = Object.assign({}, hourly('scr'), { script: 'check.sh' });
+    const r = rig([scripted, Object.assign({}, scripted, { id: 'scrnot' }), hourly('noscr')]); due(r, 'scr');
+    r.driver.applyTick(r.clock.now());
+    const [a, b, c] = r.runs;
+    A.eq([a.o.cronScript, typeof a.o.onCronScriptStart, c.o.cronScript], ['check.sh', 'function', null], 'the run is handed the script and the hook that says it started');
+    a.o.onCronScriptStart(); a.o.onCronScriptStart();     // the script started (said twice: counted once); then the provider failed before any tool call
+    await r.failTransient(a);
+    // the same routine, but the run failed BEFORE its script was reached (the hook never fired)
+    await r.failTransient(b);
+    await r.failTransient(c);
+    const j = r.job('scr');
+    A.eq([j.retryCount, heldTools(j)], [0, ['its pre-check script']], 'a fire whose script had started is not fired again');
+    A.ok(/had already started its pre-check script, and a retry would do that again\.$/.test(j.lastError), 'and the record reads as a sentence: ' + j.lastError);
+    A.eq([r.job('scrnot').retryCount, r.job('scrnot').lastRetryHeld], [1, undefined], 'a fire that failed before its script started still retries');
+    A.eq([r.job('noscr').retryCount, r.job('noscr').lastRetryHeld], [1, undefined], 'as does a routine with no script');
+    // with no rule injected the hook is harmless
+    const old = rig([Object.assign({}, scripted, { id: 'scrold' })], { noRule: true }); due(old, 'scrold');
+    const o1 = old.fire(); o1.o.onCronScriptStart();
+    await old.failTransient(o1);
+    A.eq(old.job('scrold').retryCount, 1, 'and with the rule off a scripted fire retries as it always did');
+  }
+
   // (g) a work line hop's call and a delegated worker's step count too: a retry replays the whole fire
   {
     const r = rig([hourly('hop'), hourly('crew')]); due(r, 'hop');
@@ -403,6 +428,39 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
     A.ok(/replaySafe: ENV\('ROUTINE_RETRY_AFTER_CHANGES'\) === '1' \? null : require\('\.\/replay-safety\.js'\)\.makeReplaySafety\(\{ buildCatalog: \(\) => ToolCatalog\.buildCatalog\(\)/.test(src), 'the routine driver gets replaySafe from the declared catalogue (off only by STARNET_ROUTINE_RETRY_AFTER_CHANGES=1)');
     A.ok(/connectorObserves: \(n\) => idempotencyLedger\.isObserve\(n\), connectorOf: \(n\) => idempotencyLedger\.connectorOf\(n\), connectorToolInfo: \(id, tool\) => connectors\.toolInfo\(id, tool\)/.test(src), 'and the connector half from the ledger\'s classifier AND the connector manager\'s declared read-only hint');
     A.ok(/classify: LoopInternals\.vosExternalRole/.test(src), 'that classifier is the loop\'s verb classifier this test drives');
+
+    // the script hook, RUN (not matched): the real executeCronScript, lifted with stand-in dependencies, calls onStart exactly when
+    // the script is about to run, and never for a script it refuses to run
+    const { sidecarFunctionSource } = require('./helpers/source');
+    const fnSrc = sidecarFunctionSource('executeCronScript');
+    A.ok(fnSrc.length > 400, 'executeCronScript is liftable');
+    const order = [];
+    const mkExec = (over) => {
+      const deps = Object.assign({
+        authoritySeal: { held: '' }, cronScriptStale: () => false, cronScriptSpec: () => ({ cmd: 'sh check.sh', cwd: '.' }),
+        cronScriptTool: { run: async () => { order.push('tool'); return { content: 'new item\n[exit 0]' }; } },
+        cronDriverMod: { clipScriptError: m => String(m) }
+      }, over || {});
+      const names = Object.keys(deps);
+      return new Function(...names, "'use strict';\n" + fnSrc + '\nreturn executeCronScript;')(...names.map(n => deps[n]));
+    };
+    const job = () => ({ id: 'run-1', agentId: 'agent', script: 'check.sh', onStart: () => order.push('start') });
+    const ran = await mkExec()(job(), null);
+    A.eq([order.slice(), ran && ran.output], [['start', 'tool'], 'new item'], 'the hook fires once, BEFORE the script runs');
+    order.length = 0;
+    await mkExec({ cronScriptStale: () => true })(job(), null).then(() => order.push('no-throw'), () => order.push('refused'));
+    A.eq(order.slice(), ['refused'], 'a script that changed since it was allowed does not run, and the hook says nothing');
+    order.length = 0;
+    await mkExec({ authoritySeal: { held: 'The station is sealed.' } })(job(), null).then(() => order.push('no-throw'), () => order.push('refused'));
+    A.eq(order.slice(), ['refused'], 'nor does a script held by the seal');
+    order.length = 0;
+    A.eq([await mkExec({ cronScriptSpec: () => null })(job(), null), order.slice()], [null, []], 'nor a routine that has no script to run');
+    order.length = 0;
+    await mkExec()({ id: 'run-2', agentId: 'agent', script: 'check.sh' }, null);
+    A.eq(order.slice(), ['tool'], 'a caller that passes no hook (any run that is not a routine fire) is unchanged');
+    // …and both runOnce callers hand the hook on to it
+    A.ok(/executeCronScript\(\{ id: runId, agentId, script: o\.cronScript, scriptDigest: o\.cronScriptDigest \|\| null, onStart: o\.onCronScriptStart,/.test(src), 'the run host hands the caller\'s hook to the script runner');
+    A.ok(/cronScript: job\.script \|\| null, onCronScriptStart: \(\) => cronDriver\.noteLeaseEvent\(job\.id, runId, 'routine\.script\.start', \{\}\),/.test(src), 'RUN NOW\'s run says so on its lease too');
   }
 
   A.report('cron.retry-after-changes');

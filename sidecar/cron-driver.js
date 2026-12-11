@@ -464,6 +464,13 @@
         // (call_0 every turn), so the refused read of turn 2 must never take back the command that ran as call_0 in turn 1
         // (review round 1). Past the cap nothing more is listed, and nothing is taken back either: the fire stays held.
         if (replaySafe) {
+          // THE ROUTINE'S OWN SCRIPT (job.script) is a command the host runs before the first model turn, outside the tool loop: it
+          // emits no tool call, so the run host says when it STARTS (o.onCronScriptStart -> 'routine.script.start'). A retry runs
+          // it again, and a script that moves a cursor ("print what is new since last time") then tells the retry nothing is new.
+          if (name === 'routine.script.start' && !(lease.changing || []).some(function (c) { return c.id === 'cron-script'; })) {
+            if (!lease.changing) lease.changing = [];
+            lease.changing.unshift({ id: 'cron-script', run: String(runId), name: 'its pre-check script', open: false });
+          }
           const isCall = (name === 'agent.tool_call' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'call' && p.callId != null);
           const isResult = (name === 'agent.tool_result' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'result' && p.callId != null);
           if (isCall && !replaySafe(String(p.name || ''), p.argsSummary)) {
@@ -886,6 +893,7 @@
           preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [],
           requiredPreloads: true,
           cronScript: job.script || null,
+          onCronScriptStart: function () { noteLeaseEvent(job.id, runId, 'routine.script.start', {}); },   // the held retry counts the script once it has started (noteLeaseEvent)
           cronScriptDigest: job.scriptDigest || null,   // the bytes its grants were allowed for (index.js cronScriptDigest, review2 #3)
           cronGrantDrive: job.grantDrive || null,   // the model its grants were given for (index.js routineDriveFor, final review #2)
           scriptTimeoutMs: job.scriptTimeoutMs,

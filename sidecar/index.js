@@ -7500,7 +7500,7 @@ async function executeCronScript(job, signal) {
   }
   const spec = cronScriptSpec(job);
   if (!spec) return null;
-  let r;
+  let r; if (typeof job.onStart === 'function') job.onStart();   // the script is about to run: the fire's lease counts it (cron-driver 'routine.script.start')
   try {
     r = await cronScriptTool.run({ cmd: spec.cmd, cwd: spec.cwd, timeoutMs: Math.min(120000, Math.max(1000, Number(job.scriptTimeoutMs) || 30000)) }, { agentId: job.agentId, runId: job.id, callId: 'cron-script', signal, surface: 'autonomous', emit: () => {} });
   } catch (e) {
@@ -19500,7 +19500,7 @@ async function handleCronRun(req, res) {
       unattendedGrants: Array.isArray(job.unattendedGrants) ? job.unattendedGrants.slice() : [],
       // SOP recipes: Run Now is held to the same host-checked acceptance contract as the scheduled fire.
       postconditions: (job.meta && job.meta.postconditions != null) ? job.meta.postconditions : undefined,
-      preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [], requiredPreloads: true, cronScript: job.script || null, cronScriptDigest: job.scriptDigest || null,
+      preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [], requiredPreloads: true, cronScript: job.script || null, onCronScriptStart: () => cronDriver.noteLeaseEvent(job.id, runId, 'routine.script.start', {}), cronScriptDigest: job.scriptDigest || null,
       cronGrantDrive: job.grantDrive || null,   // the model its grants were given for (routineDriveFor, final review #2)
       scriptTimeoutMs: job.scriptTimeoutMs,
       // dockId comes from the crate above (placeCronWorkitem resolves job.dockId, else the agent's entry bay), exactly
@@ -22806,7 +22806,7 @@ async function runOnceCore(o) {
   // it and COMMS words it through FriendlyError.CODE_TO_KIND: a host refusal never reads as the sink's generic run_failure
   if (o.cronScript) {
     let checked;
-    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
+    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
     catch (e) {
       refuse({ message: (e && e.message) || String(e), failureCode: 'routine_script_failed' }, o.noAgent ? '' : model);
       return;
