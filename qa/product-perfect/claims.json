@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8cb1480e8625ff11722a0149f9cf9d1b7bb4e7b8",
-    "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
+    "sourceCommit": "ae67034345b615b069f0aefcb10633d0afcc8351",
+    "pathSetSha256": "8b7cc2d9db9be0ca67909a143ac4452dd8c954ef891719b3c93165a43e415fcc",
     "files": [
       {
         "path": "INSTALL.md",
@@ -893,8 +893,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 878528,
-        "sha256": "669975e730561981c28c184116ce33164296c1d3391e69cfd0b56ab2042818ef"
+        "bytes": 878422,
+        "sha256": "6fe06ac5aff9bcd414549326b9c9ce26c3435c02b500f380d104651dcfc6e427"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1142,6 +1142,11 @@
         "sha256": "54855ebb954a0673357686d88a65b46001c711d69f6182933d00513cd63e5072"
       },
       {
+        "path": "frontend/app/seatviews.js",
+        "bytes": 3925,
+        "sha256": "5a0d3ff8cd9d36bec9df5bafc3fee88ca42bb2489a2bbc5d94faeba5a959098d"
+      },
+      {
         "path": "frontend/app/seedcredit.js",
         "bytes": 4962,
         "sha256": "5a586801329597d3b1d231a0b08f4c7e4e82949fc9baa03cbc9edfbff238c3c8"
@@ -1218,8 +1223,8 @@
       },
       {
         "path": "frontend/app/stationbuilder.js",
-        "bytes": 436878,
-        "sha256": "3a59991f88e7a6dfa53d8b7d02eccd0843a800754a8b535e85ba72b1321690e8"
+        "bytes": 438478,
+        "sha256": "0f1e5c81ea8675a7ab18cdcaff682401cece069c5d2d1011ad1f859e04b08046"
       },
       {
         "path": "frontend/app/stationcommands.js",
@@ -1548,8 +1553,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 993621,
-        "sha256": "5e372052e5eea0f0f187b70d564b967b6c24fcb587f82b2ac37ec1be3f558cc6"
+        "bytes": 993310,
+        "sha256": "4b35f17a0040d6575a98e1f8c93746cc8cc221ed0bdc8b8afb2946ce8e3c04d0"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1958,8 +1963,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105444,
-        "sha256": "1531e9fd861b4b0d64abc361aa881195317a415769cf66ad6d12ffd6aad626ec"
+        "bytes": 105592,
+        "sha256": "33319b9d64f64b86fc6388bd42e880a5aee584e37158ab832e7a17e95304c8c3"
       },
       {
         "path": "frontend/js/arcade.js",
