@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { buildStation } = require('./seed-rooms-proto');
 
-function fixture() {
+function fixture({ prewired = true } = {}) {
   const world = buildStation('test/model');
   // The old four-room sketch uses one tile per object. Rebuild this demo's
   // connections against the same footprints people actually place in Build.
@@ -19,11 +19,30 @@ function fixture() {
     p.h = spec.h;
   }
   floor.belts = {};
+  if (!prewired) {
+    floor.links = [];
+    const welcome = world.save.doc.workstreams.find(w => w.title === 'General')?.history?.[1];
+    if (welcome) welcome.content = 'All four rooms are online. Open DESIGN DECK and choose Coffee Shop Waitlist to try turning LUNA’s reply into a workflow at her desk.';
+    floor.props = floor.props.filter(p => !['intake', 'bay', 'outbox'].includes(p.t));
+    for (const p of floor.props) {
+      if (p.agentId === 'luna') Object.assign(p, { x: 8, y: 18 });
+      if (p.agentId === 'orion') Object.assign(p, { x: 8, y: 23 });
+    }
+  }
   const st = WM.create(floor);
-  const line = ['intake', 'bay', 'outbox'].map(t => st.props().find(p => p.t === t).id);
-  for (const [a, b] of [[0, 1], [1, 2]]) {
-    const connected = st.connectBelt(line[a], line[b]);
-    if (!connected.ok) throw Error(connected.msg || connected.error);
+  if (!prewired) {
+    for (const [t, x, y] of [['plant', 0, 15], ['plant', 17, 15], ['plant', 0, 23], ['plant', 17, 23],
+      ['deck_light', 0, 20], ['deck_light', 17, 20], ['deck_light', 4, 14], ['deck_light', 13, 14]]) {
+      const a = st.addProp({ t, x, y, block: t === 'plant' });
+      if (!a.ok) throw Error(a.msg);
+    }
+  }
+  if (prewired) {
+    const line = ['intake', 'bay', 'outbox'].map(t => st.props().find(p => p.t === t).id);
+    for (const [a, b] of [[0, 1], [1, 2]]) {
+      const connected = st.connectBelt(line[a], line[b]);
+      if (!connected.ok) throw Error(connected.msg || connected.error);
+    }
   }
   world.save.doc.station = st.serialize();
   const ws = world.save.doc.workstreams.find(w => w.id === 'ws_design_waitlist');
@@ -76,7 +95,7 @@ async function mockProvider() {
         send({ delta: { content } });
         send({ delta: {}, finish_reason: 'stop' });
         res.end('data: [DONE]\n\n');
-      }, 4300);
+      }, 11000);   // allow time to watch the crew walk across the room in this scripted demo
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -90,7 +109,7 @@ async function start() {
   const home = fs.mkdtempSync(path.join(base, 'demo-'));
   const data = path.join(home, 'workspaces');
   fs.mkdirSync(data);
-  const { save, roster, run } = fixture();
+  const { save, roster, run } = fixture({ prewired: false });
   for (const [name, obj] of Object.entries({ 'agent.save.json': save, 'agent.roster.json': roster,
     '_commander.dossier.json': { version: 1, name: 'Commander', notes: '' }, 'runs.jsonl': run })) {
     fs.writeFileSync(path.join(data, name), JSON.stringify(obj) + '\n');

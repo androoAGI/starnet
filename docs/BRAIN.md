@@ -24,18 +24,30 @@ telemetry**: the UI never asserts anything the harness can't prove.
 
 ## Living station direction · from a result to a workflow
 
-Keep CREW and COMMS in reach. A room narrows the view. A desk shows the work a person actually did.
-A conveyor makes a process visible. The connection between them starts with a result the Commander likes.
+Keep CREW and COMMS in reach. A room narrows the view. Each specialist has one personal workstation.
+Ask LUNA a question and she walks to that desk. Her answer stays in COMMS, even while a conveyor is
+connected. A job from an inbox uses the same seat and sends its result to the outbox. A personal
+conversation must never take a queued job, light a production lamp or put a crate on a belt.
 
 For example, after LUNA designs a waitlist page, the Commander can turn that result into a workflow.
-Show the inbox for each new client brief, LUNA at the bay with editable instructions and a reviewed example,
-and the outbox where each result lands. Preview the actual placement before changing the floor. Keep the
-original conversation intact. Placing a line, sending its first job and enabling a schedule are separate choices.
+Preview highlights her desk, the proposed inbox, both belts and the outbox. Review the instructions
+and example before placement. Keep the original conversation intact. Placing a line, sending its first
+job and enabling a schedule are separate choices.
 
-Keep the room easy to read as it grows. Find a clear row near the specialist first. Protect desks,
-walkways and doors. If it needs more floor, show the exact extension or a separate room in Preview.
-Only Place changes the station. One Undo restores the previous floor. In room view, label each named
+The first version connects an unlinked, forward-facing desk or desk2 in its own room. The saved
+computer still owns the chair and tools. A half-depth port behind it owns the route and instructions.
+Move them together and reconnect both belts. Removing the line leaves the desk. Existing independent
+bays keep their jobs. A delivered text packet needs an exact terminal receipt. File and tool shipments
+retain their own counting rules. Only observed pending jobs count toward the queue.
+
+Keep the room easy to read as it grows. Prefer a clear row through the existing desk. If it has to
+move, preview the original and proposed positions. Protect walkways and doors. If more floor is
+needed, show the exact extension or a separate room in Preview. Only Place changes the station. One Undo restores the previous floor. In room view, label each named
 workflow at its inbox. Click the inbox to send a new brief and the outbox to read the result.
+
+Next, let several named tasks share one set of ports. A job should keep its chosen instructions,
+destination and project through retries. Preserve the default for automated work. Shared room dispatch
+comes after named workstations and must show the actual specialist who accepted each job.
 
 Start with a named specialist. Typing “do this for every new client” in COMMS offers a review of the last
 finished reply in that chat. Enter still sends a normal message. Review leaves the message in place and
