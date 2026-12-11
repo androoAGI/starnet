@@ -7543,7 +7543,7 @@ const World = (() => {
           }
           continue;
         }
-        const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p);
+        const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && (p.deskId ? watch && watch.status(p.id, lwNow()).state === 'working' : bayLit(p, now))) || workstationLit(p);
         const work = harnessWork || leisureProps.has(p.id);
         // G0.2/G0.3 live desk truth: a LIT assigned workstation carries its agent's real activity heat
         // (token/tool-driven, heatFor) + a task-progress fraction ONLY when a real one was published
@@ -7602,7 +7602,11 @@ const World = (() => {
         // a prop lit only by a crewmate's leisure use: PropSprites reports its art loop as AMBIENT, never motion (copy-on-write:
         // the station's own prop record is never written)
         if (work && !harnessWork) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { leisureUse: true });
-        items.push({ y: sy, draw: () => { if (propOnScreen(dp)) drawLitProp(dp, work, live); } });
+        items.push({ y: sy, draw: () => {
+          if (!propOnScreen(dp)) return;
+          if (dp.deskId && typeof Workstation !== 'undefined') Workstation.drawPort(ctx, dp, T, watch && watch.status(dp.id, lwNow()));
+          else drawLitProp(dp, work, live);
+        } });
         if (PropSprites.lightOf) {
           const lt = PropSprites.lightOf(dp, work, reduceMotion(), live);
           if (lt) propLights.push(Object.assign({}, lt, { originX: (p.x + (p.w || 1) / 2) * T, originY: (p.y + (p.h || 1) / 2) * T }));
@@ -9293,12 +9297,11 @@ const World = (() => {
         out.push({ x: b.x, y: b.y, w: b.w || 1, h: b.h || 1, label: 'NO COMPUTE — ADD A PC', warn: true });
       }
     }
-    // (b) a COMPLETE line with nothing wired to feed it: no channel configured and no armed routine means no
-    //     crate will EVER enter the intake. Claimed only once the server actually answered (feedState.known) —
-    //     never a nag on ignorance. The click-through opens the CHANNELS panel (onIntakeFeed).
+    // Keep missing-feed advice on ordinary lines. An attached workstation accepts jobs directly.
     if (feedState.known && !feedState.fed && beltLiveSet && Object.keys(beltLiveSet).length) {
       for (const p of geo.props) {
         if (p.t !== 'intake' || knownFedLines()[routingPlan.lineOfProp[p.id]]) continue;
+        if (!schedOffFor(p.id) && typeof Workstation !== 'undefined' && Workstation.single(routingPlan, geo, p.id)) continue;
         feedNagIds.add(p.id);
         out.push({ x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, label: schedOffFor(p.id) ? 'SCHEDULE OFF — CLICK' : 'NO FEED — CLICK', warn: true });
         feedNagOn = true;
@@ -9738,6 +9741,7 @@ const World = (() => {
   function deskAt(wp) {
     if (!geo || !geo.props) return null;
     for (const p of geo.props) {
+      if (p.deskId && bodyForAgent(p.agentId) && wp.x >= p.x*T && wp.x < (p.x+p.w)*T && wp.y >= p.y*T-4 && wp.y < (p.y+p.h)*T) return { agentId: p.agentId, propId: p.deskId };
       if (!p.agentId || !isWorkstationProp(p.t) || !bodyForAgent(p.agentId)) continue;
       const s = specOf(p.t) || {};
       const x0 = p.x * T, y0 = p.y * T - 6;
@@ -10133,13 +10137,11 @@ const World = (() => {
     beltTileSet = new Set(((geo && geo.belts) || []).map(b => b.x + ',' + b.y));
     routeTagCache = null; hoverBeltTile = null; selectedRoutingTile = null;   // the floor changed — cached positions and answers are stale
     routingNags = buildRoutingNags();
-    /* GHOST PROJECTION (Phase 3): re-derive its route data from the SAME plan + geometry this
-       recompile produced. The live world runs it too (not just BUILD MODE): between BUILD MODE sessions this
-       is the view the user stares at their half-built line in, and the existing nags say what's
-       broken while the ghost shows what the line WOULD do — same local frame, offset {0,0}. */
+    // Reserve practice crates for conventional lines. A linked desk shows only actual traffic.
     if (typeof GhostLine !== 'undefined' && typeof Pipeline !== 'undefined' && Pipeline.lineComponents && geo) {
       ghost = ghost || GhostLine.create();
-      ghost.setContext({ plan: routingPlan, comps: Pipeline.lineComponents(geo), offset: { tx: 0, ty: 0 } });
+      const comps = Pipeline.lineComponents(geo).filter(c => typeof Workstation === 'undefined' || !Workstation.single(routingPlan, geo, c.intakes?.[0]));
+      ghost.setContext({ plan: routingPlan, comps, offset: { tx: 0, ty: 0 } });
     }
     // B5: enrich each bay with the capability objectTypes in its room, so the sidecar can isolate that agent's
     // tools to exactly what the floor placed there (the bay->agent binding decides WHO; the room decides WHAT).
@@ -10342,11 +10344,7 @@ const World = (() => {
   // a real inbound message arrived — drop a box at the INTAKE so it rides the belts to the desk. The box carries
   // a CONTENT TAG (the same getTag the sidecar routes by) so a FILTER junction visibly sorts it toward the
   // matching agent's bay — frontend sort == backend dispatch.
-  /* WHOSE WORK IS THIS? (work belongs to a line, 2026-08-07 — Andrew's ruling.) A work-item that entered
-     through a LINE'S OWN TRIGGER carries that line's `lineId` on its crate; a direct order (a COMMS
-     directive, an ad-hoc job) carries none. The floor keeps the last answer per dock so the SHIP decision
-     below can tell the two apart. Truthful telemetry cuts both ways: never draw a workflow that
-     didn't run, never hide a run that did. */
+  // Personal COMMS skips the conveyor. A routed job can name a real dock even without a lineId.
   /* OVERLAP-SAFE (2026-08-11 audit #5): liveRunsByAgent means one dock can have SEVERAL runs in
      flight, so a single latched value per agentId is a lie under overlap — the newest work-item
      overwrote whose-line-is-this for a run that started earlier. Each dock now keeps a bounded FIFO
@@ -10403,10 +10401,10 @@ const World = (() => {
     // LINE WATCH (registered after this) keeps the crate's title; a line no longer on the floor keeps the sidecar's words.
     if (p.kind === 'handoff' && p.fromLine) { const nm = lineNameOf(p.fromLine); if (nm) p.preview = ('FROM ' + nm).slice(0, 40); }
     if (!convey) return;
+    if (p.kind === 'directive') return;   // personal COMMS never feeds the conveyor
     // tag the box with its content kind (the same getTag the sidecar routes by) so a FILTER sorts it visibly
     if (p.agentId) {
       const q = dockLineWork.get(p.agentId) || [];
-      // a direct order queues lineId NULL — "this one is nobody's line"; dockId = the bay it landed at (or null)
       q.push({ workitemId: p.workitemId ? String(p.workitemId) : null, lineId: p.lineId ? String(p.lineId) : null, dockId: p.dockId ? String(p.dockId) : null });
       if (q.length > 8) q.shift();                          // bounded like every floor latch
       dockLineWork.set(p.agentId, q);
@@ -10421,8 +10419,6 @@ const World = (() => {
     // SEND TO: the next line's work arrives as the sending line's product, carried over from that line's OUTBOX (drawSendCrates)
     if (p.kind === 'handoff' && placeSendCrate(p)) return;
     // WHERE does this work ENTER the floor? (multi-network law, 2026-07-05 — Andrew's two-room bug):
-    //  • a COMMS directive is a DIRECT order to a specific agent — it skips the station doors entirely and
-    //    lands at that agent's BAY (the model sentence: "COMMS orders skip the ride in");
     //  • addressed channel/cron work enters through the INBOX whose line actually REACHES its agent's dock
     //    (Pipeline.sourceFor — each room's INBOX feeds its own network, never another room's outbox);
     //  • unaddressed work takes the first INBOX (unchanged);
@@ -10449,12 +10445,8 @@ const World = (() => {
       if (from && from.tile) { convey.enqueueAt(from.tile.x, from.tile.y, p); return; }
       dockArrival(p); return;                                       // no drawn lane between them — land it at the dock
     }
-    let t = null;
-    if (p.kind !== 'directive') {
-      t = (p.agentId && routingPlan && typeof Pipeline !== 'undefined' && Pipeline.sourceFor)
-        ? Pipeline.sourceFor(routingPlan, p.agentId, p.dockId || undefined)   // the door that leads to THIS bay
-        : intakeTile();
-    }
+    const t = (p.agentId && routingPlan && typeof Pipeline !== 'undefined' && Pipeline.sourceFor)
+      ? Pipeline.sourceFor(routingPlan, p.agentId, p.dockId || undefined) : intakeTile();
     if (t) convey.enqueueAt(t.x, t.y, p);
     else dockArrival(p);
     // ANTICIPATE: an idle agent senses work on the line and perks up toward the door it ACTUALLY entered
@@ -10613,6 +10605,10 @@ const World = (() => {
     for (const d of routingPlan.dockBays) {
       if (!d.agentId || !propOnScreen(d)) continue;
       const s = w.status(d.propId, t);
+      if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.deskId && p.id === d.propId && roomOfLocalTile(p.x, p.y) === focusRoomId)) {
+        const note = Workstation.portNote(w, d.propId, s.state, t);
+        if (note && (s.state !== 'idle' || !bayLit(d, now))) screenTag(note.text, note.color, (d.x + 1) * T, (d.y + 3.2) * T, true);
+      }
       const b = bayPlateBox(d);
       const hx = b.left + b.width - 7.5, hy = b.top - 2.4;   // the housing sits on the plate's top rail, right end
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -10807,7 +10803,7 @@ const World = (() => {
       const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); if (!ip) continue;
       const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s);
       const lines = focusRoomId && l.name && roomOfLocalTile(ip.x, ip.y) === focusRoomId && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate
-        ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width) : reading;
+        ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width, typeof Workstation !== 'undefined' && Workstation.single(routingPlan, geo, ip.id)) : reading;
       if (!lines) continue;
       let tw = lwPlateW.get(lines[0]);
       if (tw == null) { tw = ctx.measureText(lines[0]).width; if (lwPlateW.size > 64) lwPlateW.clear(); lwPlateW.set(lines[0], tw); }
@@ -10973,6 +10969,7 @@ const World = (() => {
       ctx.restore();
     }
   }
+  // hover: an INBOX (or its plate) shows the full line reading
   function lwPlateAt(wp) {
     for (const p of lwPlateBoxes()) {
       const ip = p.ip, b = p.box;
@@ -11031,8 +11028,7 @@ const World = (() => {
      2026-07-05): reason 'done' alone is NOT success — a run that ends by politely explaining it couldn't
      do the job is 'done' too. A crate (and the SHIPPED count) requires PROVEN work: ≥1 successful tool
      result or a produced deliverable during the run, tracked from the same bus events the tickers ride.
-     The single crate source stays agent.run.end (no double-crate from workitem.delivered); no lane → no
-     riding crate (the pallet + counter still tell the server's truth). */
+     Only agent.run.end issues product. A workstation can also carry a text receipt as data. */
   /* Keyed per RUN, not per agent (overlap-safe, 2026-08-11 audit #5): every runtime event carries
      runId, so two overlapping runs at one dock each keep their own proven-work tally — the old
      per-agent slot let run 2's start wipe run 1's tools, and run 1's end delete run 2's tally, so a
@@ -11245,6 +11241,7 @@ const World = (() => {
     // LineWatch pairs starts to their exact placement. Two runs by one agent can finish out of order;
     // use that recorded bay/line, falling back to the legacy queue only when no run record exists.
     const work = dockWorkForRun(p);
+    if (!work || !(work.dockId || work.lineId)) return;
     const runDock = work && work.dockId ? work.dockId : null;
     if (work && !lineOfWork(work)) {
       dockLineTakeMatching(cAid, work);
@@ -11278,8 +11275,8 @@ const World = (() => {
     // LINE WATCH: the bay this dead run was AT is known from its confirmed start (linewatch pairing); the oldest
     // placement entry is the fallback (it can be a stale entry left by an earlier failed run)
     const lr = (watch && run && run.runId) ? watch.run(run.runId) : null;
-    const w0 = dockWorkPeek(aid);
-    const w = (lr && lr.dockId) ? { dockId: lr.dockId, lineId: lr.lineId } : w0;
+    const w = lr || dockWorkPeek(aid);
+    if (!w || !(w.dockId || w.lineId)) return;
     const t = outboundBeltTile(aid, w && w.dockId ? w.dockId : null);
     const clean = s => String(s || '').replace(/\bspend\b/ig, 'run resources').replace(/\bdollars?\b/ig, 'limits');
     if (t) convey.enqueueAt(t.x, t.y, { outbound: true, box: 'slag', postmortem: (diag && (clean(diag.title) + ' - ' + clean(diag.fix))) || 'unproductive run',
@@ -11684,9 +11681,7 @@ const World = (() => {
     if (p.outbound) {
       lastOutboxFlash = fnow;   // box reached the OUTBOX -> flash the chute
       noteOutboxSink(bx.x, bx.y);   // SEND TO: a hand-off held for this OUTBOX's crate may fly now
-      // A CRATE SINKING HERE IS A PICTURE, NOT A RECORD (2026-10-12): a direct COMMS order to the agent crewing a line's last BAY
-      // rides a crate down that line's belt too, so it books nothing — no FIRST SHIP, and the finish-the-line card stays. Both
-      // answer to the sidecar's shipment record instead (noteFirstShip, from the executor's terminal receipt).
+      // A crate sinking here is a picture. Only a recorded line result counts as shipped.
       // slag is NOT a satisfying delivery — skip the relaxed exhale; the post-mortem already fired at run.end
       if (p.box !== 'slag' && agent && !agent.unplaced && activity === 'idle') {   // EXHALE: watch the reply leave, satisfied, then relax (downtime clock resets)
         const ob = geo && geo.props && geo.props.find(q => q.t === 'outbox');
@@ -11923,7 +11918,11 @@ const World = (() => {
     for (const n of ['workitem.placed', 'workitem.superseded', 'agent.run.start', 'agent.cost', 'agent.run.error', 'agent.run.end']) U.bus.on(n, p => watchEvent(n, p));
     // Ordinary stage deliveries do not spawn duplicates. The executor's exact terminal receipt
     // releases productive work held for a JOINER-capable line, once the job reached its OUTBOX.
-    U.bus.on('workitem.delivered', p => { releaseJoinedProduct(p); noteFirstShip(p); });
+    U.bus.on('workitem.delivered', p => {
+      releaseJoinedProduct(p); noteFirstShip(p);
+      const packet = typeof Workstation !== 'undefined' && Workstation.delivered(p, routingPlan, geo, watch, shippedRunIds);
+      if (packet) { dockLineTakeMatching(packet.agentId, watch.run(packet.runId)); emitProductCrate(packet.agentId, packet, packet.dockId); }
+    });
     U.bus.on('workitem.superseded', p => { if (p && p.workitemId && convey) convey.dropWorkitem(p.workitemId); });
     // queue.status drives BOTH the numeric backpressure gauge (chanQueues) and the FloorStats backlog fold.
     U.bus.on('queue.status', p => { if (p && p.queueId != null) chanQueues.set(p.queueId, Math.max(0, p.depth | 0)); if (floor) floor.onEvent('queue.status', p); });

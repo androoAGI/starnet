@@ -93,7 +93,7 @@
   function conveyorApproachTile(geo, blocked, aid, dockId, fallbackBay) {
     if (!geo || !geo.props || !aid) return null;
     const bay = dockId ? geo.props.find(p => p.t === 'bay' && p.id === dockId && p.agentId === aid) : fallbackBay;
-    if (!bay) return null;
+    if (!bay || bay.deskId) return null;   // the normal desk path seats the agent at a linked workstation
     const bw = bay.w || 1, bh = bay.h || 1;
     const order = [];
     for (let xx = bay.x; xx < bay.x + bw; xx++) order.push([xx, bay.y + bh, 'north']);
@@ -134,21 +134,22 @@
 
   // Reuse the INBOX plate's collision and hover layout. Its title comes
   // from the named intake, its counters only from a real server reading.
-  function inboxPlate(name, stats, lines, room, measure) {
+  function inboxPlate(name, stats, lines, room, measure, linked) {
     const title = String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
     if (!title || !room) return lines;
     const chars = Array.from(title);
     const label = chars.length > 24 ? chars.slice(0, 18).join('') + '…' + chars.slice(-5).join('') : title;
     const idle = stats && stats.runs === 0 && stats.shipped === 0 && !stats.shippedAtLeast &&
       !stats.tests && !stats.failed && !stats.unfinished;
-    const text = lines && !idle ? label + ' · ' + lines[0] : label;
+    const compact = linked && stats && !stats.shipped && !stats.shippedAtLeast && !stats.tests && !stats.failed && !stats.unfinished;
+    const text = lines && !idle ? label + ' · ' + (compact ? stats.runs + (stats.runs === 1 ? ' RUN' : ' RUNS') : lines[0]) : label;
     if (measure(text) + 6 > room.w) return lines;
-    return [text, lines ? lines[1] : '', lines ? lines[2] : title];
+    return [text, lines ? lines[1] : '', lines ? (compact ? lines[0] : lines[2]) : title];
   }
 
   // A temporary locator, not run status. Match the actual props of the chosen workflow.
   let locator = null;
-  function showLine(line) {
+  function showLine(line, watching) {
     const st = currentStation();
     const inbox = st && line && st.propById(line.intakeId);
     if (!inbox || typeof World === 'undefined') return false;
@@ -156,10 +157,11 @@
     if (!room) return false;
     if (rooms().length > 1) setRoom(room, { pan: true });
     else if (World.frameReviewRoom) World.frameReviewRoom(room);
+    if (watching && line.steps.some(s => s.workstation)) { locator = null; return true; }
     const ids = new Map([[inbox.id, 'INBOX']]);
     for (const s of line.steps) {
       const name = s.agentId && typeof App !== 'undefined' && App.agentName && App.agentName(s.agentId);
-      ids.set(s.id, name && name.length <= 9 ? 'BAY · ' + name.toUpperCase() : 'BAY ' + s.n);
+      ids.set(s.id, s.workstation ? (name || 'WORKSTATION').toUpperCase() : name && name.length <= 9 ? 'BAY · ' + name.toUpperCase() : 'BAY ' + s.n);
     }
     for (const id of line.outboxes) ids.set(id, 'OUTBOX');
     const selection = locator = { st, ids };
@@ -179,10 +181,11 @@
     for (const p of geo.props) {
       const text = locator.ids.get(p.id);
       if (!text) continue;
-      const x = p.x * T, y = p.y * T, w = (p.w || 1) * T, h = (p.h || 1) * T;
+      const x = p.x * T, y = p.y * T, w = (p.w || 1) * T, h = (p.deskId ? 2 : p.h || 1) * T;
       const width = ctx.measureText(text).width + 10 * pixel, mid = x + w / 2;
       ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 2 * pixel;
       ctx.strokeRect(x - 2 * pixel, y - 2 * pixel, w + 4 * pixel, h + 4 * pixel);
+      if (p.deskId) continue;   // the workstation already wears its operator’s live name
       ctx.fillStyle = '#101319'; ctx.fillRect(mid - width / 2, y + h - 17 * pixel, width, 17 * pixel);
       ctx.fillStyle = '#ffd98a'; ctx.fillText(text, mid, y + h - 8 * pixel);
     }
@@ -191,7 +194,7 @@
 
   function bayLinkOrigin(geo, T, link) {
     const bay = geo && geo.props && geo.props.find(p => p.t === 'bay' && p.id === link.fromBayId);
-    if (!bay || bay.agentId !== link.toId) return null;
+    if (!bay || bay.deskId || bay.agentId !== link.toId) return null;
     return { px: (bay.x + (bay.w || 1) / 2) * T, py: (bay.y + (bay.h || 1) / 2) * T };
   }
 

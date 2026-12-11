@@ -83,7 +83,7 @@ const WorkflowsWindow = (() => {
       let flow, ready;
       try { flow = Wl.lineFlow(plan, c, Pp, geo.props); ready = Wl.readiness(flow, c, { hasCompute, errors: plan.errors || [], labelOf, isCrew, briefOf }); } catch (e) { return; }
       const intake = st.propById(c.intakes[0]) || {};
-      const steps = flow.order.map((pid, k) => { const p = st.propById(pid) || {}; return { id: pid, n: k + 1, label: p.label || '', role: p.role || '', agentId: p.agentId || '', brief: p.brief || '', hands: p.hands || '', desk: hasCompute(p.agentId, pid) }; });
+      const steps = flow.order.map((pid, k) => { const p = st.propById(pid) || {}; return { id: pid, n: k + 1, label: p.label || '', role: p.role || '', agentId: p.agentId || '', brief: p.brief || '', hands: p.hands || '', workstation: p.deskId && st.deskMate && st.deskMate(p), desk: hasCompute(p.agentId, pid) }; });
       // its name: the first NAMED INBOX's own words (the compiled record's name), else the floor's LINE <letter> (worldmodel.lineName)
       const named = (c.intakes || []).map(id => st.propById(id)).find(p => p && typeof p.label === 'string' && p.label.trim());
       lines.push({ key: c.key, name: named ? named.label.trim() : ((st.lineName && st.lineName(c.key)) || (st.lineLetter ? 'LINE ' + st.lineLetter(intake.id) : 'LINE ' + c.key)), intakeId: c.intakes[0], flow, ready, steps,
@@ -100,7 +100,7 @@ const WorkflowsWindow = (() => {
   // a line's route in words: the hover tip of its row (the description lives in the tip, never as a sentence under the name)
   // GENERALIST is the one-bay template’s default role. A custom label always wins.
   const agentFirst = s => !s.label && s.role === 'GENERALIST' && !!s.agentId;
-  const routeTip = l => 'INBOX → ' + l.steps.map(s => (agentFirst(s) ? 'BAY ' + s.n : s.label || s.role || 'STEP ' + s.n) + (s.agentId ? ' · ' + NAME(s.agentId) : ' · no agent yet')).join(' → ') + (l.loops ? ' (with a review loop)' : '') + ' → OUTBOX' + ((l.sendNames || []).length ? ' → ' + l.sendNames.join(' / ') : '');
+  const routeTip = l => 'INBOX → ' + l.steps.map(s => (s.workstation ? 'WORKSTATION' : agentFirst(s) ? 'BAY ' + s.n : s.label || s.role || 'STEP ' + s.n) + (s.agentId ? ' · ' + NAME(s.agentId) : ' · no agent yet')).join(' → ') + (l.loops ? ' (with a review loop)' : '') + ' → OUTBOX' + ((l.sendNames || []).length ? ' → ' + l.sendNames.join(' / ') : '');
 
   /* ---------- the jobs: the server's records ---------- */
   function loadJobs() {
@@ -715,9 +715,9 @@ const WorkflowsWindow = (() => {
     for (const s of l.steps) {
       const okay = !!s.agentId && s.desk, task = agentFirst(s) ? '' : s.label || s.role;
       const title = task || (s.agentId ? NAME(s.agentId) : 'BAY ' + s.n);
-      const caption = !s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : task ? NAME(s.agentId) : 'Workflow bay';
+      const caption = !s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : task ? NAME(s.agentId) : s.workstation ? 'Workstation' : 'Workflow bay';
       tiles.push('<button type="button" class="wf-node' + (S.step === s.id ? ' sel' : '') + (workingId === s.id ? ' working' : '') + '" data-step="' + esc(s.id) + '" aria-pressed="' + (S.step === s.id) + '" data-tip="' + esc('Step ' + s.n + (task ? ' · ' + task : '') + (s.agentId ? ' · ' + NAME(s.agentId) : '') + (s.brief ? ': ' + (preset ? preset.task : s.brief).slice(0, 220) : '')) + '">'
-        + '<span class="wf-nbadge' + (okay ? ' ok' : '') + '">' + s.n + '</span>' + art('bay', s.agentId)
+        + '<span class="wf-nbadge' + (okay ? ' ok' : '') + '">' + s.n + '</span>' + art(s.workstation ? s.workstation.t : 'bay', s.agentId)
         + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta' + (okay ? '' : ' warn') + '">' + esc(caption) + '</span><span class="dot' + (okay ? ' ok' : '') + '"></span></button>');
     }
     tiles.push('<span class="wf-node" data-tip="OUTBOX: the finished result lands here.">' + art('outbox') + '<span class="wf-nname">OUTBOX</span><span class="wf-nmeta">' + esc((l.sendNames || []).length ? 'sends on to ' + l.sendNames.join(' / ') : preset ? preset.output : 'results out') + '</span><span class="dot ok"></span></span>');
@@ -825,7 +825,7 @@ const WorkflowsWindow = (() => {
     return '<section class="wfw-sec wfw-run"><h3>Job progress</h3><div class="wfw-you"><span class="wfw-k">You sent</span><div class="wfw-quote">' + esc(text) + '</div></div>'
       + '<p class="wfw-live" id="wfw-live" role="status">' + esc(now.text) + '</p>'
       + '<div class="wf-row"><button type="button" class="bb" data-act="stop"' + ((mine && (S.out.phase !== 'run' || S.out.stopping)) ? ' disabled' : '') + '>' + (mine && S.out.stopping ? 'STOPPING…' : '■ STOP') + '</button>'
-      + '<button type="button" class="bb sm" data-act="locate">WATCH ON FLOOR</button></div>'
+      + '<button type="button" class="bb sm" data-act="locate" data-watching="true">WATCH ON FLOOR</button></div>'
       + '<span class="wfw-note">You can follow this job on the floor and return here for the result.</span></section>';
   }
   /* a job another line handed on, working right now (SEND TO): the job as it first arrived and where it came from — never "You
@@ -1111,9 +1111,9 @@ const WorkflowsWindow = (() => {
     on('[data-run]', n => { sfx('click'); openLine(n.dataset.run); focusIn('#wfw-job'); });
     on('[data-setup]', n => { sfx('click'); openLine(n.dataset.setup); });
     on('[data-act="new"]', () => { sfx('click'); S.view = 'new'; S.pick = null; S.drafting = null; S.made = null; paint(); focusIn('#wfw-describe'); });
-    on('[data-act="locate"]', () => {
+    on('[data-act="locate"]', el => {
       const win = body.closest('.term');
-      if (typeof RoomScope === 'undefined' || !RoomScope.showLine(line())) return notify('Could not locate this workflow on the floor.', 'warn');
+      if (typeof RoomScope === 'undefined' || !RoomScope.showLine(line(), el?.dataset?.watching === 'true')) return notify('Could not locate this workflow on the floor.', 'warn');
       if (win && win._minimize) win._minimize();
     });
     on('[data-act="back"]', () => { sfx('click'); S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });

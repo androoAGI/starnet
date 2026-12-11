@@ -207,11 +207,11 @@
     if (plan.spec.room) return '<h3>New room · ' + esc(plan.spec.room.name) + '</h3>'
       + '<p class="wfw-note">Add ' + esc(plan.where) + '.</p>';
     const g = plan.growth;
-    if (!g) return '<h3>' + esc(room.name) + '</h3><p class="wfw-note">Fits on the existing floor.</p>';
+    if (!g) return '<h3>' + esc(room.name) + '</h3>' + (plan.spec.deskId ? '' : '<p class="wfw-note">Fits on the existing floor.</p>');
     const unit = g.rows ? 'row' : 'column';
     return '<h3>' + esc(room.name) + ' · ' + Space.size(g.before) + ' → ' + Space.size(g.after) + '</h3>'
       + '<p class="wfw-note repeat-space">Extend ' + g.n + ' ' + unit + (g.n === 1 ? '' : 's') + ' ' + g.side
-      + ' for a clear aisle. Existing desks and lines stay put.</p>';
+      + ' for a clear aisle.' + (plan.spec.deskId ? '' : ' Existing desks and lines stay put.') + '</p>';
   }
 
   function html(d, st, env, ui) {
@@ -221,7 +221,9 @@
     const node = (type, title, sub, aid) => '<span class="wf-node">' + art(type, aid) + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta">' + esc(sub) + '</span></span>';
     const same = agent && matchingLine(d, st, ui.lines);
     const display = same && guidance(same) || (d.brief === d.suggested.task ? d.suggested : defaultsFor('generic', d.suggested.kind));
-    const map = [node('intake', 'INBOX', display.input), node('bay', agent ? name(agent.id) : 'CHOOSE', 'Workflow bay', agent && agent.id), node('outbox', 'OUTBOX', display.output)]
+    const linked = d.plan ? d.plan.preview.workstation : same ? same.steps[0].workstation
+      : agent && st.capForProp && Space.available(st, agent.id, d.roomId);
+    const map = [node('intake', 'INBOX', display.input), node(linked ? linked.t : 'bay', agent ? name(agent.id) : 'CHOOSE', linked ? 'Workstation' : 'Workflow bay', agent && agent.id), node('outbox', 'OUTBOX', display.output)]
       .join('<span class="wf-belt"><span class="rail"></span></span>');
     const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '">' + label + '</button>';
     const plan = d.plan, rs = rooms(st);
@@ -233,9 +235,13 @@
       + esc(rs.find(r => r.id === d.roomId)?.name || 'this room') + '.</p><div class="wf-row" data-existing-key="' + esc(same.key)
       + '" data-existing-name="' + esc(same.name) + '" data-existing-kind="' + esc(display.kind) + '" data-existing-bay="' + esc(same.steps[0].id) + '">'
       + button('existing', 'OPEN WORKFLOW', true) + button('copy', 'MAKE A COPY') + cancel + '</div></section>';
-    if (plan) return top + '<div class="repeat-review"><div data-floor-preview></div><div>' + placement(plan, rs.find(r => r.id === d.roomId) || { name: plan.where }, esc)
-      + '<p class="wfw-note">No job runs on placement. Connected channels can use the instructions and example.</p>'
+    const useDesk = linked && plan ? '<p class="wfw-note repeat-space">' +
+      (linked.moved ? 'Move ' : 'Connect ') + esc(name(d.agentId)) + '’s desk' +
+      (linked.moved ? ' to the highlighted spot and connect it.' : ' where it stands.') +
+      ' Chat stays in COMMS. Only jobs use the belt.</p>' : '';
+    if (plan) return top + '<div class="repeat-review"><div data-floor-preview></div><div>' + placement(plan, rs.find(r => r.id === d.roomId) || { name: plan.where }, esc) + useDesk
       + '<div class="wf-row">' + (plan.ready && agent ? button('place', 'PLACE WORKFLOW', true) : '') + button('edit', 'EDIT') + cancel + '</div></div></div>'
+      + '<p class="wfw-note">No job runs on placement. Connected channels can use the instructions and example.</p>'
       + (!agent || !plan.ready ? '<div role="alert" class="warn">' + esc(!agent ? 'Choose an available specialist.' : plan.blocking.join(' · ')) + '</div>' : '')
       + '<div class="wfw-note">Standing instructions for ' + esc(name(d.agentId)) + '</div><div class="repeat-task">' + esc(plan.spec.steps[0].brief) + '</div></section>';
     const agentList = (agent ? '' : option('', 'Choose an agent', '')) + env.crew.map(a => option(a.id, name(a.id), d.agentId)).join('');
@@ -244,13 +250,13 @@
     const roomList = (home ? option('@auto', 'Auto · ' + home.name, selected) : '')
       + (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
       + rs.map(r => option(r.id, r.name, selected)).join('') + option('', 'Add a new room', selected);
-    const start = '<p class="wfw-note repeat-start">' + (clean(d.example) ? (d.trimmed ? 'The first 1,000 characters become the example. ' : 'The bay saves the style example. ') : '') + 'Send a brief to start each job.</p>';
+    const start = '<p class="wfw-note repeat-start">' + (clean(d.example) ? (d.trimmed ? 'The first 1,000 characters become the example. ' : 'The workflow saves the style example. ') : '') + 'Send a brief to start each job.</p>';
     return top + start + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'
       + '<label>Specialist<select id="repeat-agentId" class="wfw-field">' + agentList + '</select></label>'
       + '<label>Room<select id="repeat-roomId" class="wfw-field">' + roomList + '</select></label></div>'
       + '<div class="repeat-details"' + (d.details ? '' : ' hidden') + '><label>What should happen each time?<textarea id="repeat-brief" class="wfw-field" rows="2">' + esc(d.brief) + '</textarea></label>'
       + '<label>Style reference · ' + (d.trimmed ? 'first 1,000 characters' : 'editable text') + '<textarea id="repeat-example" rows="3" class="wfw-field" placeholder="Describe the details to repeat.">' + esc(d.example) + '</textarea></label>'
-      + '<div class="wfw-note">The bay saves this text for future jobs. Remove private details or clear the example. Files stay in the original project.</div></div>'
+      + '<div class="wfw-note">The workflow saves this text for future jobs. Remove private details or clear the example. Files stay in the original project.</div></div>'
       + (d.error ? '<div role="alert" class="warn">' + esc(d.error) + '</div>' : '')
       + '<div class="wf-row repeat-actions">' + button('preview', 'PREVIEW ON FLOOR', true) + button('details', d.details ? 'BACK TO SETUP' : 'EDIT TASK &amp; EXAMPLE') + cancel + '</div></section>';
   }
@@ -269,7 +275,11 @@
         } else d[key] = field.value;
         d.edited = true;
         if (key === 'example') d.trimmed = false;
-        if (key === 'agentId') ui.paint();
+        if (key === 'agentId' && typeof RoomScope !== 'undefined' && RoomScope.roomOfAgent) {
+          const home = RoomScope.roomOfAgent(d.agentId);
+          if (home) { d.homeId = home; if (!d.fixedRoom) d.roomId = home; }
+        }
+        if (key === 'agentId' || key === 'roomId') ui.paint();
       });
     }
     body.querySelectorAll('[data-repeat-action]').forEach(b => {
