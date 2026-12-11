@@ -3568,7 +3568,7 @@ const RAISED = { agentId: 'agent', runId: 'r-raised', reason: 'done', outcome: '
       }
       // THE ELSE-IF CHAIN under it (the stop line, the cut reply, the unproven work, the background notice), sliced with the same four facts
       const c0 = chat.indexOf("        if (endReason && endReason !== 'done' && endReason !== 'clarifying' && !taskQuestion) {"), c1 = chat.indexOf('        // a CLEAN end that hit an unwired connector mid-run');
-      const env = { unpricedModel: '', unpricedCapTokens: 0, subscriptionModel: '', subscriptionCapTokens: 0, budgetScope: 'run', budgetCapUsd: 1, budgetCapIsBalance: false, budgetProjected: false,
+      const env = { unpricedModel: '', unpricedCapTokens: 0, subscriptionModel: '', subscriptionCapTokens: 0, budgetScope: 'run', budgetCapUsd: 1, budgetCapIsBalance: false, budgetProjected: false, budgetPayer: null,
         stopSource: new Map(), runPressedEstop: false, callNames: {}, budgetStopLine: () => 'hit a spending limit', stoppedByLine: () => 'stopped by you', Friendly: { stopLine: r => 'ended: ' + r },
         breakLive() {}, markStoppedTurn() {}, replyText: 'Which file should I edit?', noteStopReason() {}, thisRunId: 'r1', offerUnpricedDoor() {}, offerBudgetDoor() {}, offerTryAgain() {},
         brief: x => String(x), whoOf: () => 'ROOK', sessionNote: () => '', notedRuns: new Set(), effectVerdict: 'no_observed_effects', RunOutcome };
@@ -3732,7 +3732,7 @@ const RAISED = { agentId: 'agent', runId: 'r-raised', reason: 'done', outcome: '
       const pre = ['        const chipOc = runOutcome ||', '        const endWord = '].map(lineAt);
       const c0 = chat.indexOf("        if (endReason && endReason !== 'done' && endReason !== 'clarifying' && !taskQuestion) {"), c1 = chat.indexOf("        } else if (chipOc === 'cut_short') {", c0);
       const block = c0 >= 0 && c1 > c0 ? chat.slice(c0, c1) + '        }\n' : '';
-      const env = { unpricedModel: '', unpricedCapTokens: 0, subscriptionModel: '', subscriptionCapTokens: 0, budgetScope: 'run', budgetCapUsd: 1, budgetCapIsBalance: false, budgetProjected: false,
+      const env = { unpricedModel: '', unpricedCapTokens: 0, subscriptionModel: '', subscriptionCapTokens: 0, budgetScope: 'run', budgetCapUsd: 1, budgetCapIsBalance: false, budgetProjected: false, budgetPayer: null,
         stopSource: new Map(), interrupted: new Set(), runPressedEstop: false, callNames: {}, budgetStopLine: () => 'hit a spending limit', stoppedByLine: () => 'stopped by you', Friendly: Fr,
         breakLive() {}, markStoppedTurn() {}, replyText: 'partial', noteStopReason() {}, thisRunId: 'r1', offerUnpricedDoor() {}, offerBudgetDoor() {}, offerTryAgain() {},
         brief: x => String(x), whoOf: () => 'ROOK', sessionNote: () => '', taskQuestion: null, ws: { id: 'w' }, RunOutcome, presenceStoppedBy: null, goalStall: null };
@@ -4116,7 +4116,7 @@ const RAISED = { agentId: 'agent', runId: 'r-raised', reason: 'done', outcome: '
       const pre = ['        const chipOc = runOutcome ||', '        const endWord = ', '        const cutShort = finishReason ===', '        const postconditionUnmet = '].map(lineAt);
       const c0 = chat.indexOf("        if (endReason && endReason !== 'done' && endReason !== 'clarifying' && !taskQuestion) {"), c1 = chat.indexOf('        // a CLEAN end that hit an unwired connector mid-run');
       const helper = functionSourceIn(chat, 'endLogLine') || '';
-      const env = { unpricedModel: '', unpricedCapTokens: 0, subscriptionModel: '', subscriptionCapTokens: 0, budgetScope: 'run', budgetCapUsd: 1, budgetCapIsBalance: false, budgetProjected: false,
+      const env = { unpricedModel: '', unpricedCapTokens: 0, subscriptionModel: '', subscriptionCapTokens: 0, budgetScope: 'run', budgetCapUsd: 1, budgetCapIsBalance: false, budgetProjected: false, budgetPayer: null,
         stopSource: new Map(), runPressedEstop: false, callNames: {}, budgetStopLine: () => 'hit the $1 per-run spend cap', stoppedByLine: () => 'stopped by you', Friendly: Fr,
         breakLive() {}, markStoppedTurn() {}, replyText: 'partial', noteStopReason() {}, thisRunId: 'r1', offerUnpricedDoor() {}, offerBudgetDoor() {}, offerTryAgain() {},
         brief: x => String(x), whoOf: () => 'ROOK', sessionNote: () => '', notedRuns: new Set(), effectVerdict: 'no_observed_effects', RunOutcome };

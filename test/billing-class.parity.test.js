@@ -151,6 +151,17 @@ const loopPart = (async () => {
     const back = await drive(plan2, { billingClassOf: classifierOf('codex'), fallbacks: [{ provider: key2, providerId: 'openrouter', model: 'o/m', billingClassOf: classifierOf('openrouter') }] }, { maxSubscriptionTokens: 60000 });
     A.eq([back.r.reason, back.r.billingClasses], ['max_iters', ['subscription', 'metered']], 'a plan run that falls back onto a key: the plan\'s failed attempt is a sign-in attempt, the key\'s are metered');
   }
+  // WHO PAYS (refusal-payer lane, Andrew 12-10): a $ stop names the route's payer from its classifier, never a guess
+  {
+    const keyRun = await drive(toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 })), { billingClassOf: classifierOf('openrouter') }, { maxCostUsd: 0.025 });
+    A.eq([keyRun.r.reason, keyRun.end.budgetScope, keyRun.end.budgetPayer, keyRun.end.budgetProvider], ['budget', 'run', 'metered', 'openrouter'],
+      'a key run stopped by its $ cap says it pays with the Commander\'s own key, on the route it ran on');
+    const plain = await drive(toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 })), {}, { maxCostUsd: 0.025 });
+    A.eq([plain.r.reason, 'budgetPayer' in plain.end, 'budgetProvider' in plain.end], ['budget', false, false], 'with no classifier the stop names no payer (never a guess)');
+    A.eq([keyRun.r.budgetPayer, keyRun.r.budgetProvider, 'budgetPayer' in plain.r], ['metered', 'openrouter', false], 'the loop\'s return carries the payer too (routines, loops and background summaries read it)');
+    const plan = await drive(toolProvider(CODEX_USAGE), { billingClassOf: classifierOf('codex') });
+    A.eq([plan.r.reason, 'budgetPayer' in plan.end], ['budget', false], 'a sign-in plan\'s token stop names no dollar payer');
+  }
   // no classifier (every other caller): the legacy rule, and the result is unchanged
   {
     const p = toolProvider(CODEX_USAGE);

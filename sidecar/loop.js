@@ -2214,13 +2214,13 @@
       // TYPED OUTCOMES (additive): a failed run's end names its code, the one the run row records — the host's outcome sink
       // stamps the outcome from it (frontend/app/runoutcome.js), so no reader re-derives the failure from the error's words
       if (reason === 'error' && extra && extra.failureCode) endPayload.failureCode = String(extra.failureCode).slice(0, 80);
-      // Budget-stop legibility: a 'budget' stop names WHICH cap fired (scope + the effective $ cap), ADDITIVELY,
-      // on both the event and the return — the frontend renders "hit the $X per-run spend cap → BUDGET settings"
-      // instead of an unexplained stop. Scope is gated to the schema enum so a bad caller can't push an
-      // out-of-contract payload; both fields are simply absent on every other reason (old payloads stay valid).
+      // Budget-stop legibility: a 'budget' stop names WHICH cap fired (scope + the effective $ cap), ADDITIVELY, on both the event
+      // and the return — the frontend renders "hit the $X per-run spend cap → BUDGET settings" instead of an unexplained stop. Scope is
+      // gated to the schema enum so a bad caller can't push an out-of-contract payload; both fields are simply absent on every other reason (old payloads stay valid).
       const bs = extra && extra.budgetScope;
       if (reason === 'budget' && (bs === 'run' || bs === 'agent' || bs === 'day' || bs === 'global')) {
         endPayload.budgetScope = bs;
+        { const bc = billingClassOf, pay = (bc && !bc.perCall) ? bc.cls : billingClasses[billingClasses.length - 1]; if (pay === 'managed' || pay === 'metered') { endPayload.budgetPayer = pay; if (bc && bc.providerId) endPayload.budgetProvider = String(bc.providerId).slice(0, 40); } }   // WHO PAYS (additive): the route's payer as its classifier names it (billing-class.js), so the stop line says StarNet credits or the Commander's own key; a plan, a local model or a route not yet decided by a call names none
         if (typeof extra.budgetCapUsd === 'number' && isFinite(extra.budgetCapUsd)) endPayload.budgetCapUsd = extra.budgetCapUsd;
         // PROJECTED (additive, present only when true): the run family's spend pool stopped this run BEFORE the cap,
         // because calls still in flight already take what is left — every stop line says "before it would pass the $X
@@ -2248,7 +2248,7 @@
       if (cut) out.finishReason = cut;
       if (subscriptionTokens > 0) out.subscriptionUsed = true;   // a nested loop's aux row names the $0 route it drew on (issue #105)
       if (typeof o.billingClassOf === 'function') out.billingClasses = billingClasses.slice();   // the host's row says what the attempts were
-      if (endPayload.budgetScope) { out.budgetScope = endPayload.budgetScope; if (endPayload.budgetCapUsd != null) out.budgetCapUsd = endPayload.budgetCapUsd; if (endPayload.budgetProjected) out.budgetProjected = true; }
+      if (endPayload.budgetScope) { out.budgetScope = endPayload.budgetScope; if (endPayload.budgetCapUsd != null) out.budgetCapUsd = endPayload.budgetCapUsd; if (endPayload.budgetProjected) out.budgetProjected = true; if (endPayload.budgetPayer) { out.budgetPayer = endPayload.budgetPayer; if (endPayload.budgetProvider) out.budgetProvider = endPayload.budgetProvider; } }
       if (endPayload.unpricedModel) {
         out.unpricedModel = endPayload.unpricedModel; out.unpricedTokens = endPayload.unpricedTokens; out.unpricedCapTokens = endPayload.unpricedCapTokens;
         out.budgetNote = 'stopped: ' + endPayload.unpricedTokens.toLocaleString('en-US') + ' tokens on unpriced model ' + endPayload.unpricedModel + ' reached the ' + endPayload.unpricedCapTokens.toLocaleString('en-US') + '-token ceiling (no published rate - SETTINGS > APP & BACKUP > Runtime limits > UNPRICED MODEL TOKEN CEILING, or STARNET_MAX_UNPRICED_TOKENS, or a price in SKYNET_MODEL_PRICES)';

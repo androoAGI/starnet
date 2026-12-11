@@ -22,7 +22,7 @@ A.ok(/\{ id: 'budget', label: 'USAGE'/.test(station) && /<h4 class="ms-h">Spendi
 // ---- COMMS: the stop line ----
 const chat = read('frontend/app/chat.js');
 const lineSrc = A.fnBody(chat, 'function budgetStopLine(');
-A.ok(lineSrc.length > 50 && lineSrc.length < 4000, 'budgetStopLine exists and is bounded');   // grew past 3,000 with the projected-stop line (d3a76db3)
+A.ok(lineSrc.length > 50 && lineSrc.length < 4800, 'budgetStopLine exists and is bounded');   // grew past 3,000 with the projected-stop line (d3a76db3), past 4,000 with who pays (refusal-payer 12-10)
 const budgetStopLine = new Function(lineSrc + '\nreturn budgetStopLine;')();
 for (const [scope, cap, want] of [
   ['run', 5, /^hit the \$5 per-run spend cap — raise it in /],
@@ -79,8 +79,8 @@ for (const [scope, cap, want] of [
   } finally { globalThis.StationUI = prevUI; }
   // the flag rides from the stream to the stop line and the door
   const harness = read('frontend/app/harness.js');
-  A.ok(/budgetCapIsBalance = payload\.budgetCapIsBalance === true;/.test(harness) && /budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected \};\n    return \{ text: full,[^\n]*budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected \};/.test(harness), 'Harness.chat latches the lead end\'s budgetCapIsBalance (and the unpriced ceiling, and budgetProjected) and returns them');
-  A.ok(/budgetStopLine\(budgetScope, budgetCapUsd, budgetCapIsBalance, unpriced, subscription, budgetProjected\)/.test(chat) && /offerBudgetDoor\(budgetCapIsBalance\)/.test(chat), 'COMMS passes it to the stop line and the door');
+  A.ok(/budgetCapIsBalance = payload\.budgetCapIsBalance === true;/.test(harness) && /budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer \};\n    return \{ text: full,[^\n]*budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer \};/.test(harness), 'Harness.chat latches the lead end\'s budgetCapIsBalance (and the unpriced ceiling, and budgetProjected) and returns them');
+  A.ok(/budgetStopLine\(budgetScope, budgetCapUsd, budgetCapIsBalance, unpriced, subscription, budgetProjected, budgetPayer\)/.test(chat) && /offerBudgetDoor\(budgetCapIsBalance\)/.test(chat), 'COMMS passes it to the stop line and the door');
 }
 
 // ---- a PROJECTED per-run stop (bug d3a76db3 review): the run and its workers share one PER RUN cap, and the run
@@ -99,7 +99,7 @@ for (const [scope, cap, want] of [
   A.eq(endNote('budget', { budgetScope: 'run', budgetCapUsd: 0.5, budgetProjected: true }), '\n\n(stopped before it would pass the $0.50 per-run spend cap — raise it in the app under SETTINGS › USAGE.)', 'channels: a projected stop names the cap it stopped short of');
   A.ok(/stopped before it would spend more than the \$3 left on your StarNet balance/.test(endNote('budget', { budgetScope: 'run', budgetCapUsd: 3, budgetCapIsBalance: true, budgetProjected: true })), 'channels: a projected stop at the balance names the balance');
   const hubSrc = read('sidecar/channels/hub.js');
-  A.ok(/state\.budgetProjected = p\.budgetProjected === true;/.test(hubSrc) && /budgetNote\(st\.budgetScope, st\.budgetCapUsd, !!st\.budgetCapIsBalance, st\.budgetProjected === true\)/.test(hubSrc), 'channels: the run end\'s budgetProjected is latched and reaches the note');
+  A.ok(/state\.budgetProjected = p\.budgetProjected === true;/.test(hubSrc) && /budgetNote\(st\.budgetScope, st\.budgetCapUsd, !!st\.budgetCapIsBalance, st\.budgetProjected === true, st\.budgetPayer, st\.budgetProvider\)/.test(hubSrc), 'channels: the run end\'s budgetProjected is latched and reaches the note');
   const acp = require('../sidecar/acp/core.js')._internals;
   A.ok(/stopped before it would pass its per-run spend cap/.test(acp.endNote('budget', false, true)), 'ACP: a projected stop says it stopped before its cap');
   A.ok(/StarNet balance/.test(acp.endNote('budget', true, true)) && !/used what was left/.test(acp.endNote('budget', true, true)), 'ACP: a projected balance stop never says the balance was used up');
@@ -242,6 +242,30 @@ async function acpLeadOnly() {
   A.ok(/stopped before it would pass its per-run spend cap/.test(projected) && !/hit a spend cap/.test(projected), 'the lead\'s projected stop reaches the editor as "stopped before": ' + JSON.stringify(projected.slice(-160)));
   const workerProjected = await turn([['agent.run.start', { runId: 'lead' }], ['agent.run.start', { runId: 'w1' }], ['agent.run.end', { runId: 'w1', reason: 'budget', budgetScope: 'run', budgetProjected: true }], ['agent.run.end', { runId: 'lead', reason: 'budget', budgetScope: 'run', budgetCapUsd: 3 }]]);
   A.ok(/hit a spend cap/.test(workerProjected) && !/stopped before/.test(workerProjected), 'a worker\'s projected stop never speaks for the lead: ' + JSON.stringify(workerProjected.slice(-160)));
+}
+// ---- WHO PAYS (refusal-payer lane, Andrew 12-10): a $ stop names whose money the run spends, next to the cap that fired ----
+{
+  const Friendly = require('../frontend/app/friendlyerror.js');
+  A.eq(Friendly.payerWords('managed', 'starnet'), 'StarNet credits', 'StarNet credits are named as such');
+  A.eq(Friendly.payerWords('metered', 'openrouter'), 'your OpenRouter key', 'a known provider names its key');
+  A.eq(Friendly.payerWords('metered', 'my-custom-endpoint'), 'your own API key', 'an unknown provider is still the Commander\'s own key');
+  A.eq([Friendly.payerWords('subscription', 'codex'), Friendly.payerWords('local', 'ollama'), Friendly.payerWords(undefined, '')], ['', '', ''], 'a plan, a local model or an unsaid payer names nothing');
+  const withFriendly = new Function('Friendly', lineSrc + '\nreturn budgetStopLine;')(Friendly);
+  A.eq(withFriendly('run', 2, false, null, null, false, { cls: 'managed', provider: 'starnet' }), 'hit the $2 per-run spend cap (StarNet credits) — raise it in SETTINGS › USAGE', 'COMMS: a credits run names StarNet credits');
+  A.eq(withFriendly('day', 25, false, null, null, false, { cls: 'metered', provider: 'openrouter' }), 'hit the $25 daily spend cap (your OpenRouter key) — raise or remove it in SETTINGS › USAGE', 'COMMS: a key run names the key');
+  A.eq(withFriendly('run', 0.5, false, null, null, true, { cls: 'managed' }), 'stopped before it would pass the $0.50 per-run spend cap (StarNet credits) — raise it in SETTINGS › USAGE', 'COMMS: a projected stop names the payer too');
+  const toast = s => (s.length > 56 ? s.slice(0, 53) + '…' : s);   // chat.js brief(): the left-side toast's cut
+  A.ok(toast(withFriendly('run', 0.05, false, null, null, false, { cls: 'metered', provider: 'openrouter' })).includes('(your OpenRouter key)') && toast(withFriendly('run', 100, false, null, null, false, { cls: 'managed' })).includes('(StarNet credits)'), 'the toast keeps the payer whole');
+  A.ok(!/StarNet credits\)/.test(withFriendly('run', 3, true, null, null, false, { cls: 'managed' })), 'COMMS: a balance stop already names the StarNet balance');
+  A.eq(withFriendly('agent', 12.5, false, null, null, false, null), budgetStopLine('agent', 12.5), 'COMMS: no payer reads exactly as before');
+  A.ok(DOOR && withFriendly('global', 100, false, null, null, false, { cls: 'metered', provider: 'anthropic' }).endsWith(DOOR), 'COMMS: the door still ends the line');
+  const { endNote } = require('../sidecar/channels/hub.js');
+  A.eq(endNote('budget', { budgetScope: 'run', budgetCapUsd: 2, budgetPayer: 'managed', budgetProvider: 'starnet' }), '\n\n(hit the $2 per-run spend cap (StarNet credits) — raise it in the app under SETTINGS › USAGE.)', 'channels: the same words');
+  A.eq(endNote('budget', { budgetScope: 'day', budgetCapUsd: 25, budgetPayer: 'metered', budgetProvider: 'openai' }), '\n\n(hit the $25 daily spend cap (your OpenAI key) — raise or remove it in the app under SETTINGS › USAGE.)', 'channels: a key run names the key');
+  A.eq(endNote('budget', { budgetScope: 'day', budgetCapUsd: 25 }), '\n\n(hit the $25 daily spend cap — raise or remove it in the app under SETTINGS › USAGE.)', 'channels: no payer reads exactly as before');
+  const harness = read('frontend/app/harness.js');
+  A.ok(/budgetPayer = \(payload\.budgetPayer === 'managed' \|\| payload\.budgetPayer === 'metered'\)/.test(harness) && (harness.match(/budgetProjected, budgetPayer \}/g) || []).length === 2, 'the page carries the payer from agent.run.end to COMMS');
+  A.ok(/budgetStopLine\(budgetScope, budgetCapUsd, budgetCapIsBalance, unpriced, subscription, budgetProjected, budgetPayer\)/.test(chat), 'COMMS hands the payer to its stop line');
 }
 // ---- /usage ----
 (async () => {
