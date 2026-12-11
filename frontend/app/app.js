@@ -5319,7 +5319,7 @@ const App = (() => {
     if (railAgentFilter && !railHasAgent(ws, railAgentFilter)) { railAgentFilter = null; if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew(); }
     SFX.click();
     focusAgent(ws.agentId || 'agent');   // the focused agent follows the stream's binding (multi-agent COMMS)
-    if (typeof World !== 'undefined' && World.lockBody && !(typeof RoomScope !== 'undefined' && RoomScope.activeRoomId() && ws.agentId === 'agent')) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
+    if (typeof World !== 'undefined' && World.lockBody && !(typeof RoomScope !== 'undefined' && RoomScope.activeRoomId())) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
     Chat.load(ws); refreshUsage(); renderRail(); persist();
     if (typeof StationCommands !== 'undefined' && StationCommands.reconcile) StationCommands.reconcile(id);
     if (railView === 'projects') renderProjects();   // keep the entered-project selection truthful
@@ -5333,7 +5333,7 @@ const App = (() => {
     if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
       ws = Workstreams.create(null, { agentId: f });
     }
-    if (f && ws) { focusAgent(f); if (typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
+    if (f && ws) { focusAgent(f); if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
   /* Rail search + per-session export — what survived the SESSION TOOLS window (retired 2026-07-17).

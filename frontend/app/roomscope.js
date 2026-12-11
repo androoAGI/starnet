@@ -92,7 +92,7 @@
   // Prefers standing south of the BAY facing north for workstation readability.
   function conveyorApproachTile(geo, blocked, aid, dockId, fallbackBay) {
     if (!geo || !geo.props || !aid) return null;
-    const bay = (dockId && geo.props.find(p => p.t === 'bay' && p.id === dockId)) || fallbackBay;
+    const bay = dockId ? geo.props.find(p => p.t === 'bay' && p.id === dockId && p.agentId === aid) : fallbackBay;
     if (!bay) return null;
     const bw = bay.w || 1, bh = bay.h || 1;
     const order = [];
@@ -130,6 +130,55 @@
     const rw = Math.max(4, (z.x2 - z.x1 + 1)) * T, rh = Math.max(4, (z.y2 - z.y1 + 1)) * T;
     const wantScale = clampz(Math.min((cv.width * 0.72) / rw, (cv.height * 0.72) / rh), MINZ, Math.min(MAXZ, 2.2));
     return { scale: wantScale, panX: cv.width * 0.5 - cx * wantScale, panY: cv.height * 0.5 - cy * wantScale };
+  }
+
+  // A temporary locator, not run status. Match the actual props of the chosen workflow.
+  let locator = null;
+  function showLine(line) {
+    const st = currentStation();
+    const inbox = st && line && st.propById(line.intakeId);
+    if (!inbox || typeof World === 'undefined') return false;
+    const room = st.roomAt(inbox.x, inbox.y);
+    if (!room) return false;
+    if (rooms().length > 1) setRoom(room, { pan: true });
+    else if (World.frameReviewRoom) World.frameReviewRoom(room);
+    const ids = new Map([[inbox.id, 'INBOX']]);
+    for (const s of line.steps) {
+      const name = s.agentId && typeof App !== 'undefined' && App.agentName && App.agentName(s.agentId);
+      ids.set(s.id, name && name.length <= 9 ? 'BAY · ' + name.toUpperCase() : 'BAY ' + s.n);
+    }
+    for (const id of line.outboxes) ids.set(id, 'OUTBOX');
+    const selection = locator = { st, ids };
+    setTimeout(() => {
+      if (locator !== selection) return;
+      locator = null;
+      if (World.setFocusRoom) World.setFocusRoom(activeRoom, { pan: false });
+    }, 6500);
+    return true;
+  }
+  function drawLocator(ctx, station, geo, T, scale) {
+    if (!locator || locator.st !== station || !geo || !geo.props) return;
+    ctx.save();
+    const pixel = 1 / Math.max(0.5, scale || 1);
+    ctx.font = Math.round(15 * pixel) + 'px VT323, monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const p of geo.props) {
+      const text = locator.ids.get(p.id);
+      if (!text) continue;
+      const x = p.x * T, y = p.y * T, w = (p.w || 1) * T, h = (p.h || 1) * T;
+      const width = ctx.measureText(text).width + 10 * pixel, mid = x + w / 2;
+      ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 2 * pixel;
+      ctx.strokeRect(x - 2 * pixel, y - 2 * pixel, w + 4 * pixel, h + 4 * pixel);
+      ctx.fillStyle = '#101319'; ctx.fillRect(mid - width / 2, y + h - 17 * pixel, width, 17 * pixel);
+      ctx.fillStyle = '#ffd98a'; ctx.fillText(text, mid, y + h - 8 * pixel);
+    }
+    ctx.restore();
+  }
+
+  function bayLinkOrigin(geo, T, link) {
+    const bay = geo && geo.props && geo.props.find(p => p.t === 'bay' && p.id === link.fromBayId);
+    if (!bay || bay.agentId !== link.toId) return null;
+    return { px: (bay.x + (bay.w || 1) / 2) * T, py: (bay.y + (bay.h || 1) / 2) * T };
   }
 
   // Canvas helper (extracted from world.js): draw room nameplates (2+ rooms) + active room scope highlight/dim.
@@ -172,10 +221,14 @@
   }
 
   // Helper (extracted from world.js): stamp/clear walk-up conveyor bay tracking on hero + crew bodies.
-  function markConveyorRun(p, agent, crew, active) {
+  function markConveyorRun(p, agent, crew, active, links) {
     if (!p || !p.agentId) return;
     const dock = active ? (p.dockId || null) : null;
     active = !!dock;
+    if (dock && links) {
+      const now = performance.now();
+      links.push({ fromBayId: dock, toId: p.agentId, t0: now, tEnd: now + 900, endCol: '#e8a63e' });
+    }
     if (agent && p.agentId === agent.id) { agent.taskViaConveyor = !!active; agent.conveyorDockId = dock; }
     const cb = Array.isArray(crew) ? crew.find(x => x && x.agentId === p.agentId) : null;
     if (cb) { cb.taskViaConveyor = !!active; cb.conveyorDockId = dock; }
@@ -289,6 +342,11 @@
         + '<span class="rs-pname">' + esc(r.name) + '</span>'
         + (r.crewIds.length ? '<span class="rs-pcnt">' + r.crewIds.length + '</span>' : '')
         + '</button>').join('');
+    bar.onwheel = ev => {
+      if (bar.scrollWidth <= bar.clientWidth || !ev.deltaY || ev.ctrlKey) return;
+      bar.scrollLeft += ev.deltaY;
+      ev.preventDefault();
+    };
     bar.querySelectorAll('.rs-pill').forEach(btn => {
       btn.onclick = () => {
         if (typeof SFX !== 'undefined' && SFX.click) SFX.click();
@@ -296,7 +354,7 @@
       };
     });
     const selected = bar.querySelector('.rs-pill.on');
-    if (selected && selected.scrollIntoView) selected.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    if (selected && selected.scrollIntoView) selected.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
 
   let lastFocus = null;
@@ -314,6 +372,7 @@
     watchStation();
     const rs = rooms();
     const next = roomId && rs.some(r => r.id === roomId) ? String(roomId) : null;
+    if (next !== activeRoom) locator = null;
     lastFocus = activeRoom = next;
     // Clear single-agent filter when switching to a room that agent doesn't live in
     if (next && hooks.getAgentFilter && hooks.clearAgentFilter) {
@@ -397,11 +456,11 @@
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,
-    drawRoomFocus,
+    drawRoomFocus, drawLocator, showLine, bayLinkOrigin,
     markConveyorRun,
     _roomOfAgent: roomOfAgent,
     _listRooms: listRooms,
     _belongsToRoom: belongsToRoom,
-    _reset: () => { activeRoom = null; lastSig = ''; watchedStation = null; if (unsubStation) { try { unsubStation(); } catch (_) {} unsubStation = null; } }
+    _reset: () => { locator = lastFocus = activeRoom = null; lastSig = ''; watchedStation = null; if (unsubStation) { try { unsubStation(); } catch (_) {} unsubStation = null; } }
   };
 });

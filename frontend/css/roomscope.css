@@ -80,5 +80,6 @@ body.hud-mode .room-scope-bar {
     padding: 3px 6px 4px;
   }
   .room-scope-bar::-webkit-scrollbar { display: none; }
-  .rs-pill { flex: none; padding: 1px 6px; }
+  .rs-pill { flex: none; padding: 1px 6px; scroll-margin-left: 34px; }
+  .rs-pill[data-room-id=""] { position: sticky; left: 0; z-index: 1; background: #131517; }
 }

@@ -55,10 +55,15 @@ ok(RoomScope.pickFloorRoom(st, null, null) === undefined, 'clicking void when al
 // 6) conveyorApproachTile prefers standing south of the exact dockId facing north
 const bay = st.addProp({ t: 'bay', x: 26, y: 5 });
 ok(bay.ok, 'bay placed in CODE LAB');
+ok(st.assignPropAgent(bay.id, 'kai').ok, 'KAI is assigned to the dock before a crate can call them');
 const geo = st.projectGeometry();
 const bayGeo = geo.props.find(p => p.id === bay.id);
 const tile = RoomScope.conveyorApproachTile(geo, new Set(), 'kai', bay.id, null);
 ok(tile && tile.y === bayGeo.y + (bayGeo.h || 1) && tile.face === 'north', 'approach tile sits immediately south of BAY facing north');
+
+ok(RoomScope.conveyorApproachTile(geo, new Set(), 'kai', 'gone', bay) === null, 'a removed dock does not send the agent to a different line');
+ok(!RoomScope.bayLinkOrigin(geo, 16, { fromBayId: bay.id, toId: 'luna' }), 'never link a bay to the wrong worker');
+ok(!!RoomScope.bayLinkOrigin(geo, 16, { fromBayId: bay.id, toId: 'kai' }), 'a real dock can point to its worker');
 
 // 7) startWorkstream stamps roomId and survives Workstreams serialize -> init round-trip
 RoomScope._reset();

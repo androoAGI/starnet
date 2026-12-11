@@ -2548,7 +2548,7 @@ const World = (() => {
   // already comfortably on-screen and not tiny, so it never fights a deliberate pan/zoom. Self-cancels on
   // manual input (wheel/drag clear camLerp). Called from chat.js when a spoken turn begins.
   function focusAgent(opts) {
-    if (!agent || agent.unplaced || !cache) return;
+    if ((focusRoomId && opts && opts.soft) || !agent || agent.unplaced || !cache) return;
     opts = opts || {};
     const sx = agent.px * scale + panX, sy = agent.py * scale + panY;
     const margin = 48;
@@ -2561,7 +2561,7 @@ const World = (() => {
   // frame the camera on ANY body (hero or a summoned crew member) — used when COMMS focus switches agents.
   function focusBody(id) {
     const b = bodyForAgent(id) || agent;
-    if (!b || b.unplaced || !cache) return;
+    if (focusRoomId || !b || b.unplaced || !cache) return;
     const bx = (b.seated ? b.seatPx : b.px), by = (b.seated ? b.seatPy : b.py);
     const target = clampz(Math.max(scale, 3), MINZ, MAXZ);
     camLerp = { scale: target, panX: cv.width / 2 - bx * target, panY: cv.height * 0.56 - by * target };
@@ -2611,7 +2611,7 @@ const World = (() => {
     if (camLock && camLock.source !== 'cine') return;                             // an explicit session lock owns the camera
     // NOTE: no document.hidden gate — the rAF loop already pauses in hidden tabs, and embedded webviews
     // (the preview harness, some Tauri states) report hidden while still rendering, which would dead-gate this.
-    if (camAnim || awakeFrozen || !cache || reduceMotion() || now - camUserAt < cineIdleMs) {
+    if ((typeof focusRoomId !== 'undefined' && focusRoomId) || camAnim || awakeFrozen || !cache || reduceMotion() || now - camUserAt < cineIdleMs) {
       if (camLock) camLock = null;                                                // conditions lapsed mid-shot → release; the manual camera resumes untouched
       return;
     }
@@ -7066,7 +7066,7 @@ const World = (() => {
       // THEN to the workstation. Only when the work actually rode a belt (taskViaConveyor) AND this agent owns a
       // reachable bay; otherwise straight to the seat (in-app chat is byte-identical — no detour).
       else if (agent.goal === 'summon' && now >= agent.thinkUntil) {
-        const conv = agent.taskViaConveyor ? assignedConveyorTile(agent.id) : null;
+        const conv = agent.taskViaConveyor ? assignedConveyorTile(agent.id, agent.conveyorDockId) : null;
         if (conv && setPathTo({ x: conv.x, y: conv.y })) agent.goal = 'fetch'; else goToSeat(now);
       }
       // reached the conveyor → now head to the workstation and work
@@ -7788,7 +7788,7 @@ const World = (() => {
     }
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
-    drawLinePlates(now);  // LINE WATCH: each line's numbers at its INBOX (server truth)
+    drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)
     drawCrateGlance(now); // LINE WATCH: hover a crate → what it is + CLICK
@@ -11614,7 +11614,7 @@ const World = (() => {
     const GROW = 450, PULSE = 900, BACK = 900, FADE = 700;
     for (let i = summonLinks.length - 1; i >= 0; i--) {
       const k = summonLinks[i];
-      const from = k.fromId ? (bodyForAgent(k.fromId) || agent) : agent, to = bodyForAgent(k.toId);
+      const from = k.fromBayId ? RoomScope.bayLinkOrigin(geo, T, k) : k.fromId ? (bodyForAgent(k.fromId) || agent) : agent, to = bodyForAgent(k.toId);
       const age = now - k.t0, endAge = k.tEnd ? now - k.tEnd : 0;
       if (!from || !to || (k.tEnd && endAge > BACK + FADE)) { summonLinks.splice(i, 1); continue; }
       if (!k.tEnd && age > 5000 && !runStartByAgent.has(k.toId)) k.tEnd = now;   // the worker is no longer running: never a line to nothing
@@ -12044,7 +12044,7 @@ const World = (() => {
     // construction server-initiated (schedule/event/nightshift today) and takes the pose — the old
     // schedule|event whitelist silently dropped trigger 'nightshift', so a self-initiated task ran while the
     // body wandered idle (2026-07-18: the app asserting idle over a provably live run).
-    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, true); else if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
+    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, true, summonLinks); else if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
     U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, false); setActivityFor(p.agentId, 'idle'); } });
     // M-mem.4 → notification diet (2026-08-18): auto-compaction no longer toasts — it is loop plumbing,
     // not news. The bottom-bar CTX gauge still flashes its mint "compacted" echo (StationUI listens to
