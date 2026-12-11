@@ -72,12 +72,13 @@ body.hud-mode .room-scope-bar {
   padding: 3px 6px 5px;
   gap: 3px;
 }
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-height: 840px) {
   .room-scope-bar {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    padding: 3px 6px 4px;
   }
   .room-scope-bar::-webkit-scrollbar { display: none; }
-  .rs-pill { flex: none; }
+  .rs-pill { flex: none; padding: 1px 6px; }
 }

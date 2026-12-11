@@ -857,7 +857,6 @@ const App = (() => {
     else if (wirePinOwner && Harness.setModel) Harness.setModel('');
     wirePinOwner = (w.model && w.owner && w.owner !== 'agent') ? String(w.owner) : '';
     if (w.provider && Harness.setProv) Harness.setProv(w.provider);
-    // the focused agent's own effort, else NONE (the provider default): the per-provider slot must not keep the effort of
     // the agent focused before (a pinned agent with no effort never borrows another's — the one effort rule, run-wire.js)
     if (w.effort && Harness.setReasoningEffort) Harness.setReasoningEffort(w.effort);
     else if (!w.effort && Harness.clearReasoningEffort) Harness.clearReasoningEffort(w.provider);
@@ -4181,7 +4180,7 @@ const App = (() => {
       });
       World.setOnDesk(o => DeskScreen.open(o.agentId));
     }
-    if (typeof RoomScope !== 'undefined') RoomScope.init({ station: () => station, agentIds: () => Array.from(agents.keys()), renderRail, getAgentFilter: () => railAgentFilter, clearAgentFilter: () => { railAgentFilter = null; }, world: typeof World !== 'undefined' ? World : null });
+    if (typeof RoomScope !== 'undefined') RoomScope.init({ station: () => station, agentIds: () => Array.from(agents.keys()), renderRail: () => { renderRail(); renderSessionSearch(); }, getAgentFilter: () => railAgentFilter, clearAgentFilter: () => { railAgentFilter = null; }, world: typeof World !== 'undefined' ? World : null });
     if (typeof FloorGear !== 'undefined') FloorGear.init();   // STATION GEAR: an empty desk, a bay or a machine answers a click with its own window
     if (World.setOnBayAssign) World.setOnBayAssign(pid => { if (typeof FloorGear !== 'undefined') FloorGear.open(pid); else if (typeof Build !== 'undefined' && Build.openAssign) Build.openAssign(pid); });   // belt legibility: click an unbound BAY's "NO AGENT" nag → BUILD MODE opens straight into its agent picker
     if (World.setOnIntakeFeed) World.setOnIntakeFeed(() => { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('messaging'); });   // belt legibility: click a starved INTAKE's "NO FEED" nag → the CHANNELS panel (wire a real feed)
@@ -4828,6 +4827,7 @@ const App = (() => {
     id = id && agents.has(String(id)) ? String(id) : null;
     if (id && id === railAgentFilter) id = null;   // the same crew row again = back to every session
     railAgentFilter = id;
+    if (id === 'agent' && typeof RoomScope !== 'undefined' && RoomScope.activeRoomId()) openWorkstream(Workstreams.generalId());
     if (id && railView !== 'sessions') setRailView('sessions', { keepAgentFilter: true });
     renderSessionSearch();   // a typed search re-scopes to (or back out of) the chosen agent
     renderRail();
@@ -5319,18 +5319,20 @@ const App = (() => {
     if (railAgentFilter && !railHasAgent(ws, railAgentFilter)) { railAgentFilter = null; if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew(); }
     SFX.click();
     focusAgent(ws.agentId || 'agent');   // the focused agent follows the stream's binding (multi-agent COMMS)
-    if (typeof World !== 'undefined' && World.lockBody) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
+    if (typeof World !== 'undefined' && World.lockBody && !(typeof RoomScope !== 'undefined' && RoomScope.activeRoomId() && ws.agentId === 'agent')) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
     Chat.load(ws); refreshUsage(); renderRail(); persist();
     if (typeof StationCommands !== 'undefined' && StationCommands.reconcile) StationCommands.reconcile(id);
     if (railView === 'projects') renderProjects();   // keep the entered-project selection truthful
   }
   function openWorkstream(id) { switchWorkstream(id); }
   function newWorkstream() {
-    yieldCommsToPick();   // + NEW over an untouched blank reuses the session on screen (startSession): still the Commander's pick
-    const picked = (typeof RoomScope !== 'undefined' && RoomScope.startWorkstream) ? RoomScope.startWorkstream(Workstreams, agents, railAgentFilter) : null;
-    let ws = picked ? picked.ws : Workstreams.startSession();
-    const f = picked ? picked.focusId : (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null);
-    if (!picked && f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) ws = Workstreams.create(null, { agentId: f });
+    yieldCommsToPick();
+    const opts = typeof RoomScope !== 'undefined' ? RoomScope.sessionOptions(railAgentFilter) : {};
+    let ws = Workstreams.startSession(opts);
+    const f = opts.agentId || (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null);
+    if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
+      ws = Workstreams.create(null, { agentId: f });
+    }
     if (f && ws) { focusAgent(f); if (typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
@@ -5366,7 +5368,7 @@ const App = (() => {
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
     if (!q) return;
     // narrowed to one agent, search stays inside that agent's sessions (the chip above still names it)
-    const hits = Workstreams.search(q).filter(hit => { if (!railAgentFilter) return true; const w = Workstreams.get(hit.id); return !!(w && railHasAgent(w, railAgentFilter)); });
+    const hits = Workstreams.search(q).filter(hit => { if (!railAgentFilter) return true; const w = Workstreams.get(hit.id); return !!(w && railHasAgent(w, railAgentFilter)); }).filter(hit => typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(Workstreams.get(hit.id)));
     for (const hit of hits) {
       const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id;
       // a delegated worker's words are found in its CONVERSATION: say whose work it was, and open it unfolded there

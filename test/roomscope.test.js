@@ -69,12 +69,17 @@ ok(RoomScope.showsAgent('kai') && RoomScope.showsAgent('agent'), 'CODE LAB shows
 ok(!RoomScope.showsAgent('luna'), 'CODE LAB hides agents from other rooms');
 
 Workstreams.init(null);
-const agentsMap = new Map([['agent', { id: 'agent' }], ['kai', { id: 'kai' }]]);
-const started = RoomScope.startWorkstream(Workstreams, agentsMap, null);
-ok(started && started.ws && started.ws.roomId === r2 && started.ws.agentId === 'kai', 'new workstream inside CODE LAB stamps roomId and binds specialist kai');
+const started = Workstreams.startSession(RoomScope.sessionOptions(null));
+ok(started && started.roomId === r2 && started.agentId === 'kai', 'new workstream inside CODE LAB stamps roomId and binds specialist kai');
+ok(Workstreams.startSession(RoomScope.sessionOptions(null)) === started, 'a second click reuses the same blank');
+const worker = { id: 'kai' };
+RoomScope.markConveyorRun({ agentId: 'kai', trigger: 'schedule' }, worker, [], true);
+ok(!worker.taskViaConveyor, 'a schedule without a dock never pulls a worker to a bay');
+RoomScope.markConveyorRun({ agentId: 'kai', dockId: bay.id }, worker, [], true);
+ok(worker.taskViaConveyor && worker.conveyorDockId === bay.id, 'an assigned dock draws its real worker');
 const saved = Workstreams.serialize();
 Workstreams.init(JSON.parse(JSON.stringify(saved)));
-const restored = Workstreams.get(started.ws.id);
+const restored = Workstreams.get(started.id);
 ok(restored && restored.roomId === r2 && restored.agentId === 'kai', 'roomId survives Workstreams serialize/init round-trip');
 
 // 8) Deleting the active room clears activeRoom cleanly on sync()

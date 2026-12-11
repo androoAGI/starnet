@@ -175,6 +175,7 @@
   function markConveyorRun(p, agent, crew, active) {
     if (!p || !p.agentId) return;
     const dock = active ? (p.dockId || null) : null;
+    active = !!dock;
     if (agent && p.agentId === agent.id) { agent.taskViaConveyor = !!active; agent.conveyorDockId = dock; }
     const cb = Array.isArray(crew) ? crew.find(x => x && x.agentId === p.agentId) : null;
     if (cb) { cb.taskViaConveyor = !!active; cb.conveyorDockId = dock; }
@@ -218,6 +219,8 @@
 
   function matchesWorkstream(w) {
     if (!activeRoom) return true;
+    // An explicit click on the pinned overseer opens their station-wide chats without losing the room.
+    if (hooks.getAgentFilter && hooks.getAgentFilter() === 'agent') return true;
     const rs = rooms();
     const validRooms = new Set(rs.map(r => r.id));
     const cur = rs.find(r => r.id === activeRoom);
@@ -292,15 +295,18 @@
         setRoom(btn.dataset.roomId || null, { pan: true });
       };
     });
+    const selected = bar.querySelector('.rs-pill.on');
+    if (selected && selected.scrollIntoView) selected.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }
 
+  let lastFocus = null;
   function sync() {
     watchStation();
     const rs = rooms();
     if (activeRoom && !rs.some(r => r.id === activeRoom)) activeRoom = null;
     renderBar(rs);
     applyCrewFilter(rs);
-    if (typeof World !== 'undefined' && World.setFocusRoom) World.setFocusRoom(activeRoom, { pan: false });
+    if (typeof World !== 'undefined' && World.setFocusRoom && lastFocus !== activeRoom) { lastFocus = activeRoom; World.setFocusRoom(activeRoom, { pan: false }); }
   }
 
   function setRoom(roomId, opts) {
@@ -308,13 +314,12 @@
     watchStation();
     const rs = rooms();
     const next = roomId && rs.some(r => r.id === roomId) ? String(roomId) : null;
-    const changed = next !== activeRoom;
-    activeRoom = next;
+    lastFocus = activeRoom = next;
     // Clear single-agent filter when switching to a room that agent doesn't live in
     if (next && hooks.getAgentFilter && hooks.clearAgentFilter) {
       const af = hooks.getAgentFilter();
       const cur = rs.find(r => r.id === next);
-      if (af && cur && !cur.crewIds.includes(af) && af !== 'agent') hooks.clearAgentFilter();
+      if (af && cur && !cur.crewIds.includes(af)) hooks.clearAgentFilter();
     }
     renderBar(rs);
     applyCrewFilter(rs);
@@ -322,7 +327,6 @@
     if (typeof World !== 'undefined' && World.setFocusRoom) World.setFocusRoom(activeRoom, { pan: opts.pan !== false });
     if (hooks.renderRail) hooks.renderRail();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('resize'));
-    if (changed && typeof U !== 'undefined' && U.bus) U.bus.emit('room.scope', { roomId: activeRoom });
     return activeRoom;
   }
 
@@ -333,14 +337,9 @@
     return spec || cur.crewIds[0];
   }
 
-  // Helper (extracted from app.js): create or bind a new workstream respecting active room scope + agent filter.
-  function startWorkstream(Workstreams, agents, railAgentFilter) {
-    const f = (railAgentFilter && agents && agents.has(railAgentFilter)) ? railAgentFilter : preferredAgentForActiveRoom();
-    let ws = activeRoom ? Workstreams.create(null, { agentId: f || 'agent', roomId: activeRoom }) : Workstreams.startSession();
-    if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
-      ws = Workstreams.create(null, { agentId: f, roomId: activeRoom || null });
-    }
-    return { ws, focusId: f };
+  function sessionOptions(filter) {
+    if (!activeRoom) return {};
+    return { roomId: activeRoom, agentId: filter || preferredAgentForActiveRoom() || 'agent' };
   }
 
   function observeCrewDom() {
@@ -394,7 +393,7 @@
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom,
     belongsToRoom: matchesWorkstream,
-    startWorkstream,
+    sessionOptions,
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,

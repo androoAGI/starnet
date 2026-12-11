@@ -22,6 +22,20 @@ telemetry**: the UI never asserts anything the harness can't prove.
   `src-tauri/Cargo.lock`. `release:bump` moves all five together; release preflight and CI must prove
   their agreement before an artifact is named or tagged.
 
+## Living station direction · from a result to a workflow
+
+Keep CREW and COMMS in reach. A room narrows the view. A desk shows the work a person actually did.
+A conveyor makes a process visible. The connection between them starts with a result the Commander likes.
+
+For example, after LUNA designs a waitlist page, the Commander can turn that result into a workflow.
+Show the inbox for each new client brief, LUNA at the bay with editable instructions and a reviewed example,
+and the outbox where each result lands. Preview the actual placement before changing the floor. Keep the
+original conversation intact. Placing a line, sending its first job and enabling a schedule are separate choices.
+
+Start with a named specialist. A later request in chat to repeat this work should offer the same preview.
+Only offer room-wide assignment when dispatch, motion, cost and the delivered result agree on the worker.
+A completed job must reopen by its own identity, even when two jobs share a channel.
+
 ## Customer and owner bug fixes
 
 Check [qa/BUGS.md](../qa/BUGS.md) before fixing a reported bug. Create or update its durable
