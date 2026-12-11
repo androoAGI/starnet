@@ -132,8 +132,8 @@
   // name no tool has, a spent worker budget, a busy workspace, the loop guard, a batch member the host skipped after it was
   // announced ('skipped — terminal evidence', 'skipped — cancelled', 'skipped - cancelled': loop.js, tools/registry.js), an
   // approval withdrawn before anyone answered ('cancelled'), a result-repair turn ('output-only'), and the two ledger answers (a
-  // recorded result replayed, an uncertain write held): none of them did anything this attempt. A worker's step result carries
-  // no stamp at all, and a schema or parse reject is stamped 'error' like a call that ran and failed: both stay on the list.
+  // recorded result replayed, an uncertain write held): none of them did anything this attempt. A schema or parse reject is
+  // stamped 'error' like a call that ran and failed, so it stays on the list.
   const NEVER_RAN = /^(?:unknown-tool|tool-budget|workspace-busy|loop-break|skipped\b.*|cancelled|output-only|recovery-replay-blocked|idempotent-replay|held-uncertain)$/;
   const neverRan = r => notAllowed(r) || !!(r && NEVER_RAN.test(String(r.summary == null ? '' : r.summary)));
   const MAX_REFUSED_TOOLS = 6;   // the distinct tool names a fire's record keeps (the count is of every such call)
@@ -458,7 +458,7 @@
         if (!lease || lease.runId !== runId) return;
         const p = payload || {};
         const lead = !p.runId || String(p.runId) === String(runId);
-        // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's, a work line hop's and a delegated worker's alike, since a
+        // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's and a work line hop's alike, since a
         // retry replays the whole fire. A call the host answered without running (neverRan) is taken back when its result says so.
         // A result closes the entry that is still OPEN for its run + call id and no other: providers reuse ids across turns
         // (call_0 every turn), so the refused read of turn 2 must never take back the command that ran as call_0 in turn 1
@@ -471,8 +471,10 @@
             if (!lease.changing) lease.changing = [];
             lease.changing.unshift({ id: 'cron-script', run: String(runId), name: 'its pre-check script', open: false });
           }
-          const isCall = (name === 'agent.tool_call' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'call' && p.callId != null);
-          const isResult = (name === 'agent.tool_result' && p.callId != null) || (name === 'crew.tool_step' && p.phase === 'result' && p.callId != null);
+          // (a delegated worker's own steps are not read here: the delegation is itself an execute-scope call of the lead's, already
+          // listed, and this driver names no worker-step event: test/summon-lines)
+          const isCall = name === 'agent.tool_call' && p.callId != null;
+          const isResult = name === 'agent.tool_result' && p.callId != null;
           if (isCall && !replaySafe(String(p.name || ''), p.argsSummary)) {
             if (!lease.changing) lease.changing = [];
             if (lease.changing.length < MAX_OPEN_CALLS) lease.changing.push({ id: String(p.callId), run: String(p.runId || ''), name: String(p.name || 'unknown').slice(0, 80), open: true });
@@ -481,7 +483,7 @@
             for (let i = lease.changing.length - 1; i >= 0; i--) {
               const c = lease.changing[i];
               if (!c.open || c.id !== String(p.callId) || c.run !== String(p.runId || '')) continue;
-              if (name === 'agent.tool_result' && neverRan(p) && !lease.changingFull) lease.changing.splice(i, 1); else c.open = false;
+              if (neverRan(p) && !lease.changingFull) lease.changing.splice(i, 1); else c.open = false;
               break;
             }
           }

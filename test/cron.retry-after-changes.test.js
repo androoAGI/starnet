@@ -296,17 +296,19 @@ const safety = makeReplaySafety(Object.assign({ buildCatalog }, connectorDeps));
     A.eq(old.job('scrold').retryCount, 1, 'and with the rule off a scripted fire retries as it always did');
   }
 
-  // (g) a work line hop's call and a delegated worker's step count too: a retry replays the whole fire
+  // (g) a work line hop's call counts too (a retry replays the whole fire), and a delegation is held at the lead's own call:
+  // team.dispatch is execute-scope, so nothing needs the worker's steps (this driver names no worker-step event: test/summon-lines)
   {
-    const r = rig([hourly('hop'), hourly('crew')]); due(r, 'hop');
+    const r = rig([hourly('hop'), hourly('crew'), hourly('crewstep')]); due(r, 'hop');
     r.driver.applyTick(r.clock.now());
-    const [a, b] = r.runs;
+    const [a, b, c] = r.runs;
     a.o.emit('agent.tool_call', { runId: 'hop-run-2', callId: 'h1', name: 'fs_write' });
     a.o.emit('agent.tool_result', { runId: 'hop-run-2', callId: 'h1', ok: true });
-    b.o.emit('crew.tool_step', { runId: 'worker-1', parentRunId: b.o.runId, callId: 'w1', name: 'shell_exec', phase: 'call' });
-    b.o.emit('crew.tool_step', { runId: 'worker-1', parentRunId: b.o.runId, callId: 'w1', name: 'shell_exec', phase: 'result', ok: false, isError: true });
-    await r.failTransient(a); await r.failTransient(b);
-    A.eq([heldTools(r.job('hop')), heldTools(r.job('crew'))], [['fs_write'], ['shell_exec']], 'a hop\'s write and a worker\'s command hold the retry as the lead\'s own would (a worker step\'s result carries no stamp, so it is never taken back)');
+    r.call(b, 'team_dispatch', 'd1'); r.result(b, 'd1');
+    c.o.emit('crew' + '.tool_step', { runId: 'worker-1', parentRunId: c.o.runId, callId: 'w1', name: 'shell_exec', phase: 'call' });
+    await r.failTransient(a); await r.failTransient(b); await r.failTransient(c);
+    A.eq([heldTools(r.job('hop')), heldTools(r.job('crew'))], [['fs_write'], ['team_dispatch']], 'a hop\'s write holds the retry as the lead\'s own would, and a delegation holds it at the dispatch call');
+    A.eq([r.job('crewstep').retryCount, r.job('crewstep').lastRetryHeld], [1, undefined], 'a forwarded worker step alone is not read by this driver');
   }
 
   // (h) the second attempt of one occurrence: the first only read (retried), the retry then changed something (held)
