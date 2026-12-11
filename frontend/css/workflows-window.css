@@ -227,4 +227,5 @@ textarea.wfw-field { min-height: 76px; }
 #repeat-offer [data-repeat-dismiss] { margin-left: auto; font-size: 20px; line-height: 1; background: transparent; border-color: transparent; }
 #repeat-offer button:is(:hover,:focus-visible) { border-color: var(--ph-bright); background: rgba(var(--ph-rgb), .18); }
 #repeat-offer button:disabled { opacity: .65; cursor: progress; }
+.wfw-repeat .repeat-review .repeat-space { color: var(--text); }
 .wfw-repeat .repeat-start { margin: 0; padding: 5px 10px; border-left: 2px solid var(--ph); color: var(--text); }

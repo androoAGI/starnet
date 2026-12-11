@@ -1,9 +1,9 @@
 /* Turn one specific piece of work into a proposed one-specialist conveyor.
    Selection and review are local. Only place() can change a station, via the normal builder transaction. */
 (function (root, factory) {
-  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
-  else root.RepeatWork = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('./repeatspace'));
+  else root.RepeatWork = factory(root.RepeatSpace);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Space) {
   'use strict';
 
   const fail = error => ({ ok: false, error });
@@ -102,7 +102,7 @@
     const example = excerpt(row), suggested = defaultsFor(formatOf(row), intent && kinds.includes(intent.kind) ? intent.kind : 'brief');
     return {
       runId: row.runId, author: row.agentId, title: clean(row.title) || 'Chat result',
-      agentId: row.agentId, roomId: roomId || '', name: suggested.name, brief: suggested.task,
+      agentId: row.agentId, homeId: roomId || '', roomId: roomId || '', name: suggested.name, brief: suggested.task,
       suggested, fromComposer: !!intent,
       example: example.slice(0, 1000), trimmed: example.length > 1000, plan: null, error: ''
     };
@@ -114,6 +114,7 @@
       ? exampleMark + clean(d.example).split('\n').map(s => '> ' + s).join('\n')
       : '');
   }
+  const selection = d => JSON.stringify([d.roomId, d.homeId, !!d.fixedRoom, d.agentId, d.name, instructions(d)]);
   function preview(d, st, env) {
     if (!env.crew.some(a => a.id === d.agentId)) return fail('Choose an agent who is still on your crew.');
     if (!clean(d.name) || !clean(d.brief)) return fail('Give this workflow a name and a task for each job.');
@@ -121,20 +122,23 @@
     if (task.length > 2000) return fail('Shorten the task or example by ' + (task.length - 2000) + ' characters.');
     const room = rooms(st).find(r => r.id === d.roomId);
     if (d.roomId && (!room || !clean(room.name) || /^(a )?new( room)?$/i.test(clean(room.name)))) return fail('Choose a named room or add a new one.');
-    const r = env.builder.plan(st.serialize(), { line: 'front_desk', name: d.name, where: room ? room.name : 'new room',
-      steps: [{ step: 1, agent: d.agentId, instructions: task }] }, env);
+    const fixed = d.fixedRoom || d.roomId !== d.homeId;
+    const r = Space.plan(st, room, { line: 'front_desk', name: d.name,
+      steps: [{ step: 1, agent: d.agentId, instructions: task }] }, env, fixed);
     if (!r.ok) return r;
     const step = r.plan.spec.steps[0];
-    if (!step || step.agentId !== d.agentId || step.brief !== task || !!r.plan.spec.room !== !room)
+    if (!step || step.agentId !== d.agentId || step.brief !== task ||
+        (r.plan.spec.room ? room && fixed : !room || r.plan.spec.roomId !== room.id))
       return fail('The plan changed the assignment, room or task. Review these choices again.');
+    r.plan.selection = selection(d);
     return r;
   }
   function place(d, st, env) {
     const plan = d.plan;
-    if (!plan || !plan.ready || !env.crew.some(a => a.id === plan.spec.steps[0].agentId)) return fail('Check the specialist and preview the workflow again.');
+    if (!plan || !plan.ready || plan.selection !== selection(d) || !env.crew.some(a => a.id === plan.spec.steps[0].agentId)) return fail('Check the specialist and preview the workflow again.');
     // apply validates the floor fingerprint. Never silently re-plan a moved line under a confirmation.
     d.plan = null;
-    return env.builder.apply(st, plan, env);
+    return Space.place(st, plan, env);
   }
 
   // A match is evidence of the same setup, not a permanent link to a chat.
@@ -199,6 +203,17 @@
     el.appendChild(b);
   }
 
+  function placement(plan, room, esc) {
+    if (plan.spec.room) return '<h3>New room · ' + esc(plan.spec.room.name) + '</h3>'
+      + '<p class="wfw-note">Add ' + esc(plan.where) + '.</p>';
+    const g = plan.growth;
+    if (!g) return '<h3>' + esc(room.name) + '</h3><p class="wfw-note">Fits on the existing floor.</p>';
+    const unit = g.rows ? 'row' : 'column';
+    return '<h3>' + esc(room.name) + ' · ' + Space.size(g.before) + ' → ' + Space.size(g.after) + '</h3>'
+      + '<p class="wfw-note repeat-space">Extend ' + g.n + ' ' + unit + (g.n === 1 ? '' : 's') + ' ' + g.side
+      + ' for a clear aisle. Existing desks and lines stay put.</p>';
+  }
+
   function html(d, st, env, ui) {
     const { esc, art, name } = ui;
     const option = (id, title, value) => '<option value="' + esc(id) + '"' + (value === id ? ' selected' : '') + '>' + esc(title) + '</option>';
@@ -218,14 +233,17 @@
       + esc(rs.find(r => r.id === d.roomId)?.name || 'this room') + '.</p><div class="wf-row" data-existing-key="' + esc(same.key)
       + '" data-existing-name="' + esc(same.name) + '" data-existing-kind="' + esc(display.kind) + '" data-existing-bay="' + esc(same.steps[0].id) + '">'
       + button('existing', 'OPEN WORKFLOW', true) + button('copy', 'MAKE A COPY') + cancel + '</div></section>';
-    if (plan) return top + '<div class="repeat-review"><div data-floor-preview></div><div><h3>' + esc(plan.spec.room ? plan.where : (rs.find(r => r.id === d.roomId) || {}).name || plan.where) + '</h3>'
+    if (plan) return top + '<div class="repeat-review"><div data-floor-preview></div><div>' + placement(plan, rs.find(r => r.id === d.roomId) || { name: plan.where }, esc)
       + '<p class="wfw-note">No job runs on placement. Connected channels can use the instructions and example.</p>'
       + '<div class="wf-row">' + (plan.ready && agent ? button('place', 'PLACE WORKFLOW', true) : '') + button('edit', 'EDIT') + cancel + '</div></div></div>'
       + (!agent || !plan.ready ? '<div role="alert" class="warn">' + esc(!agent ? 'Choose an available specialist.' : plan.blocking.join(' · ')) + '</div>' : '')
       + '<div class="wfw-note">Standing instructions for ' + esc(name(d.agentId)) + '</div><div class="repeat-task">' + esc(plan.spec.steps[0].brief) + '</div></section>';
     const agentList = (agent ? '' : option('', 'Choose an agent', '')) + env.crew.map(a => option(a.id, name(a.id), d.agentId)).join('');
-    const roomList = (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
-      + rs.map(r => option(r.id, r.name, d.roomId)).join('') + option('', 'Add a new room', d.roomId);
+    const home = rs.find(r => r.id === d.homeId);
+    const selected = home && !d.fixedRoom && d.roomId === d.homeId ? '@auto' : d.roomId;
+    const roomList = (home ? option('@auto', 'Auto · ' + home.name, selected) : '')
+      + (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
+      + rs.map(r => option(r.id, r.name, selected)).join('') + option('', 'Add a new room', selected);
     const start = '<p class="wfw-note repeat-start">' + (clean(d.example) ? (d.trimmed ? 'The first 1,000 characters become the example. ' : 'The bay saves the style example. ') : '') + 'Send a brief to start each job.</p>';
     return top + start + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'
       + '<label>Specialist<select id="repeat-agentId" class="wfw-field">' + agentList + '</select></label>'
@@ -245,7 +263,10 @@
     for (const key of ['name', 'agentId', 'roomId', 'brief', 'example']) {
       const field = body.querySelector('#repeat-' + key);
       if (field) field.addEventListener(field.tagName === 'SELECT' ? 'change' : 'input', () => {
-        d[key] = field.value;
+        if (key === 'roomId') {
+          d.fixedRoom = field.value !== '@auto';
+          d.roomId = d.fixedRoom ? field.value : d.homeId;
+        } else d[key] = field.value;
         d.edited = true;
         if (key === 'example') d.trimmed = false;
         if (key === 'agentId') ui.paint();

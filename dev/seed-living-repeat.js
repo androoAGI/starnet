@@ -8,6 +8,24 @@ const { buildStation } = require('./seed-rooms-proto');
 
 function fixture() {
   const world = buildStation('test/model');
+  // The old four-room sketch uses one tile per object. Rebuild this demo's
+  // connections against the same footprints people actually place in Build.
+  const WM = require('../frontend/app/worldmodel');
+  const sprites = require('../frontend/app/propsprites');
+  const floor = world.save.doc.station;
+  for (const p of floor.props) {
+    const spec = sprites.spec(p.t);
+    p.w = spec.w;
+    p.h = spec.h;
+  }
+  floor.belts = {};
+  const st = WM.create(floor);
+  const line = ['intake', 'bay', 'outbox'].map(t => st.props().find(p => p.t === t).id);
+  for (const [a, b] of [[0, 1], [1, 2]]) {
+    const connected = st.connectBelt(line[a], line[b]);
+    if (!connected.ok) throw Error(connected.msg || connected.error);
+  }
+  world.save.doc.station = st.serialize();
   const ws = world.save.doc.workstreams.find(w => w.id === 'ws_design_waitlist');
   const reply = ws.history[1];
   const runId = 'fixture_waitlist_01';

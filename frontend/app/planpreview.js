@@ -46,6 +46,23 @@ const PlanPreview = (() => {
       }
     }
     ctx.globalAlpha = 1;
+    // A reviewed workflow can include a room extension. Draw only the
+    // old footprints in that room and tint the exact strip to be added.
+    if (pv.context) {
+      const { pieces, belts, strip } = pv.context;
+      if (strip) {
+        const x = X(strip.x1), y = Y(strip.y1);
+        const w = (strip.x2 - strip.x1 + 1) * s, h = (strip.y2 - strip.y1 + 1) * s;
+        ctx.fillStyle = accent; ctx.globalAlpha = 0.18;
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = accent; ctx.setLineDash([3, 2]);
+        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.setLineDash([]);
+      }
+      ctx.fillStyle = '#9ba8ad'; ctx.globalAlpha = 0.7;
+      for (const b of belts) ctx.fillRect(X(b.x), Y(b.y), s, s);
+      for (const p of pieces) ctx.fillRect(X(p.x), Y(p.y), p.w * s, p.h * s);
+      ctx.globalAlpha = 1;
+    }
     for (const b of pv.belts || []) { ctx.fillStyle = '#b6a375'; ctx.fillRect(X(b.x), Y(b.y), Math.max(1, s), Math.max(1, s)); }
     for (const p of pv.props || []) { ctx.fillStyle = p.cap ? '#d2b276' : p.machine ? '#b6a375' : '#6d957e'; ctx.fillRect(X(p.x), Y(p.y), Math.max(2, p.w * s), Math.max(2, p.h * s)); }
     // the zones: a dashed outline in the accent, numbered in its corner
