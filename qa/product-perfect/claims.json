@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8cb1480e8625ff11722a0149f9cf9d1b7bb4e7b8",
-    "pathSetSha256": "f95e31cb2ac8b3cddd1e4fc8c0dddde95dc4142d5733b88d5fd90806d3acb2d8",
+    "sourceCommit": "5abac3921c302ed28e5024d1bb2684c390d6a73a",
+    "pathSetSha256": "2f3f80f1b7e4ef4d170517530287de3426bbfc2f31ea486e5f5b55a672a4371f",
     "files": [
       {
         "path": "INSTALL.md",
@@ -1248,8 +1248,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1053725,
-        "sha256": "c900ef4b266a2da85fa2375fbda85186970229a3c4aa0494fcc726162fb73b3a"
+        "bytes": 1053854,
+        "sha256": "003b5a2f0b078b370f1d6531369d5bf49052c1bbb757e3b97fedfb14554ee76a"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1300,6 +1300,11 @@
         "path": "frontend/app/testapi.js",
         "bytes": 9221,
         "sha256": "8eed8dc65eaaccfc2bc8d241a5077950904e0bfa15c1b6c3a2ca0f8cac6fbc6a"
+      },
+      {
+        "path": "frontend/app/textsize.js",
+        "bytes": 3069,
+        "sha256": "56ad309a8cd674fa9b3dd77a3d1d47668b85cd2ccd34083573ab7e018abbca30"
       },
       {
         "path": "frontend/app/threadstore.js",
@@ -1623,8 +1628,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 442043,
-        "sha256": "0e00eed70ea839fe3610b93693f1edbcb1560c634f7c35cd499c778633afdfad"
+        "bytes": 442163,
+        "sha256": "3fdf219c13b92ce654a182070cf9587a45184ebd0d3d00f1abf08aa84bb6be6b"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1658,8 +1663,8 @@
       },
       {
         "path": "frontend/css/comms-layout.css",
-        "bytes": 4667,
-        "sha256": "f5449510affdff647d07bff085b1104759e5d950cbdbc536f7471f754e219da5"
+        "bytes": 6354,
+        "sha256": "5cb6ad059e08e0481ab97a4526813c29f131df53efe2befea23a7f74e3dc7895"
       },
       {
         "path": "frontend/css/comms.css",
@@ -1737,6 +1742,11 @@
         "sha256": "4166b1b64a5c9d8df1d38f0c2d62c0600dd44f25837cecb57a8df71d6ab38b6f"
       },
       {
+        "path": "frontend/css/laptop.css",
+        "bytes": 15018,
+        "sha256": "b1b82d861af3dd086df2c97cc3dda99aeb94d092c0bf687a4d7489b0eae9635d"
+      },
+      {
         "path": "frontend/css/linewatch.css",
         "bytes": 4651,
         "sha256": "105d573bee7c2f2995afe2b674f785f6cee2df824de1967dd492f8a10ba17e0c"
@@ -1788,8 +1798,8 @@
       },
       {
         "path": "frontend/css/pipglass.css",
-        "bytes": 217076,
-        "sha256": "2f9a74b002b61240bb6c505a2ca0e241ce8de8720f5a0ceb95d952797303dbd8"
+        "bytes": 217100,
+        "sha256": "184b4f366c70abe7b0a0126ef4f48a04c2dd56bfc66d27412d6f7aed2115cffd"
       },
       {
         "path": "frontend/css/plugins.css",
@@ -1848,8 +1858,8 @@
       },
       {
         "path": "frontend/css/style.css",
-        "bytes": 105174,
-        "sha256": "ce9be793f210700cad25596c5a39a50284bf86ab61174c4809ce37da88e9e622"
+        "bytes": 106111,
+        "sha256": "22002db75b8c3bcfc6766276cbb9fa4d9ac2d21d2ee14b51c9ef7eb13533b667"
       },
       {
         "path": "frontend/css/tasks.css",
@@ -1958,8 +1968,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 105444,
-        "sha256": "1531e9fd861b4b0d64abc361aa881195317a415769cf66ad6d12ffd6aad626ec"
+        "bytes": 105817,
+        "sha256": "efb5e33aa56f784e62e9545dfa660c493578c0dc18852613bfdfb5abb59f8bc8"
       },
       {
         "path": "frontend/js/arcade.js",
