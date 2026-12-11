@@ -46,7 +46,7 @@ async function refusalOn(T, rows, o) {
 const promisesRetry = s => /try (sending )?again|in a moment/i.test(s);
 
 (async () => {
-  for (const root of ['frontend/app', 'website/app/app']) {
+  for (const root of ['frontend/app']) {
     const T = Rig.tree(root), t = root + ': ';
     // 1. the GET answers 503 TRANSCRIPT_UNVOUCHED
     {

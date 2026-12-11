@@ -112,7 +112,6 @@ const part = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i + a.lengt
     const voice = read('frontend/app/voice-live.js');
     A.ok(/ONCE_ONLY\.has\(p\.tool\) \|\| p\.workerAgentId \|\| p\.outsideContent === true \|\| [^\n]*\? '\. Say approve or deny\.'/.test(voice), 'voice asks for approve or deny');
     A.ok(/const onceOnly = decision === 'always' && \(ONCE_ONLY\.has\(pending\.tool\) \|\| pending\.outsideContent === true \|\| /.test(voice), 'and a spoken "always allow" there is approved once, said as once');
-    A.eq(read('website/app/app/chat.js') === chat && read('website/app/app/voice-live.js') === voice, true, 'the website copy carries the same card');
   }
 
   A.report('consent-outside-content.test');

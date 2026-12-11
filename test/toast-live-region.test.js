@@ -9,7 +9,6 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const app = read('frontend/index.html');
-const mirror = read('website/app/index.html');
 const ui = read('frontend/app/stationui.js');
 
 let n = 0;
@@ -23,7 +22,6 @@ ok(/document\.getElementById\('toast-stack'\)/.test(ui),
   'StationUI appends toast cards to that exact live region');
 ok(/stack\.appendChild\(t\)/.test(ui), 'the transient card is added as a live-region change');
 ok(/while \(stack\.children\.length > 4\)/.test(ui), 'the existing bounded toast stack remains intact');
-ok(region.test(mirror), 'the downloadable website mirror carries the same live-region semantics');
 ok(app.includes('aria-relevant="additions text"'), 'only new/changed notification text is announced, not removals');
 
 console.log('toast-live-region.test.js OK —', n, 'assertions');

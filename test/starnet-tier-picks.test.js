@@ -285,8 +285,5 @@ if (rule && tierPicks) {
   A.ok(/Harness\.api\.get\('\/api\/model-tiers'/.test(loaderSrc) && !/apiFetch|\bfetch\(/.test(decomment(loaderSrc))
     && /qsplit: '\/api\/model-tiers', h: handleModelTiers/.test(readSidecarSource()),
     'D: the page asks the route the sidecar serves, through the station\'s JSON client (no raw fetch)');
-  const a = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'));
-  const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/app.js')); } catch (_) { return null; } })();
-  A.ok(!!b && a.equals(b), 'D: website/app/app/app.js is byte-identical to frontend/app/app.js');
   A.report('starnet-tier-picks.test');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

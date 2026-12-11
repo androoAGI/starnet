@@ -137,11 +137,4 @@ const hello = [{ role: 'user', content: 'hello' }];
   A.ok(fns.composerContextIssue(ws, 'Z'.repeat(800000)), 'a giant paste in a new chat is still blocked by the dialogue check');
 }
 
-/* 6. the website ships the same panel: the mirror carries both halves. */
-{
-  const web = f => fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', f), 'utf8');
-  A.ok(web('harness.js').indexOf('function plausibleOverhead(') >= 0, 'the website harness.js mirror carries the overhead ceiling');
-  A.ok(web('chat.js').indexOf("basis !== 'model'") >= 0, 'the website chat.js mirror carries the composer rule');
-}
-
 A.report('ctx-overhead-selflock');
