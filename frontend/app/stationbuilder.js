@@ -28,6 +28,7 @@
   const MIN_W = 12, MIN_H = 7, MAX_TRIES_IN_ROOM = 600;
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const clone = o => JSON.parse(JSON.stringify(o));
+  const { facingToward, sideFacing, twinOf, DRAWN_FACING, facingOf, besideSide } = typeof PieceFacing !== 'undefined' ? PieceFacing : require('./piecefacing.js');   // which way a piece faces (moved out 12-11)
   const refuse = (error, extra) => Object.assign({ ok: false, error }, extra || {});
   const titleCase = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   /* a ROOM's name: 24 characters at most, cut at a word (rc walk 10-14: a line named "Launch Post Draft & Review" got the room
@@ -4106,33 +4107,6 @@
     return out;
   }
   const isSeatPiece = env => t => { const sp = env && env.PropSprites && env.PropSprites.spec ? env.PropSprites.spec(t) : null; return !!(sp && sp.use && sp.use.kind === 'seat'); };
-  // which way a piece at p faces toward target q (r: 0 south, 1 west, 2 north, 3 east)
-  function facingToward(p, q) {
-    const pw = p.w || 1, ph = p.h || 1, qw = q.w || 1, qh = q.h || 1;
-    const dx = (q.x + qw / 2) - (p.x + pw / 2), dy = (q.y + qh / 2) - (p.y + ph / 2);
-    // beside a side (a chair along a long table): face straight into that side, never along the table
-    const overX = p.x < q.x + qw && q.x < p.x + pw, overY = p.y < q.y + qh && q.y < p.y + ph;
-    if (overX && !overY) return dy > 0 ? 0 : 2;
-    if (overY && !overX) return dx > 0 ? 3 : 1;
-    return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
-  }
-  // a piece drawn facing one way that ships as a LEFT (‹) and a RIGHT (›) entry (recliner / recliner_r, telescope, camera
-  // rig, bench press …): 1 when it faces west, 3 east, else null; and its twin
-  function sideFacing(S, t) {
-    const c = S && S.CATALOG ? S.CATALOG.find(p => p.id === t) : null, l = c ? String(c.label || '') : '';
-    return !c || !twinOf(S, t) ? null : /‹/.test(l) ? 1 : /›/.test(l) ? 3 : null;
-  }
-  function twinOf(S, t) { const tw = /_r$/.test(t) ? t.slice(0, -2) : t + '_r'; return S && S.spec && S.spec(tw) ? tw : null; }
-  // which way a placed piece faces (r 0 south, 1 west, 2 north, 3 east): its r, or for a twin its side (flipped by m)
-  // a piece that cannot turn and is NOT drawn facing south: the couch is painted from behind (couch-angle.prompt.txt), so it faces north
-  const DRAWN_FACING = { couch: 2 };
-  function facingOf(S, p) { const side = sideFacing(S, p.t); return side != null ? (p.m ? 4 - side : side) : DRAWN_FACING[p.t] != null && !((p.r | 0) & 3) ? DRAWN_FACING[p.t] : (p.r | 0) & 3; }
-  // q stands right beside p along a side (not only a corner touching): the table a chair is pulled up to
-  function besideSide(p, q) {
-    const pw = p.w || 1, ph = p.h || 1, qw = q.w || 1, qh = q.h || 1;
-    const overX = p.x < q.x + qw && q.x < p.x + pw, overY = p.y < q.y + qh && q.y < p.y + ph;
-    return (overX && (p.y + ph === q.y || q.y + qh === p.y)) || (overY && (p.x + pw === q.x || q.x + qw === p.x));
-  }
   const isTableFor = (st, env) => q => { const sp = env && env.PropSprites && env.PropSprites.spec ? env.PropSprites.spec(q.t) : null; return !!((sp && sp.surface) || isWorkstation(st, q.t)); };
   // a seat right beside a table or desk and turned away from every one of them: turn it toward the first it can face
   function faceItsTable(st, env, id) {
