@@ -74,6 +74,18 @@
 
   /* ---------- helpers ---------- */
   const TARGET_KEY = 'starnet.remote.target';
+  /* COLOUR (Andrew 12-09: "a setting to change the theme in settings of the remote"). The desk's six phosphor themes, the same
+     names and the same palettes (frontend/css/style.css body.theme-*, copied into app.css). Kept on this phone only: the station
+     does not send its own theme. Approve stays green and deny red in every theme; only the phosphor and its gold change. */
+  const THEMES = [['amber', '#030201'], ['green', '#010503'], ['blue', '#010305'], ['purple', '#040208'], ['red', '#080201'], ['white', '#030403']];
+  const THEME_KEY = 'starnet.remote.theme';
+  function themeNow() { let t = ''; try { t = localStorage.getItem(THEME_KEY) || ''; } catch (_) {} return THEMES.some(x => x[0] === t) ? t : 'amber'; }
+  function applyTheme(t) {
+    for (const [n] of THEMES) document.body.classList.toggle('theme-' + n, n === t && n !== 'amber');
+    const meta = document.querySelector('meta[name="theme-color"]'), row = THEMES.find(x => x[0] === t);
+    if (meta && row) meta.setAttribute('content', row[1]);
+  }
+  applyTheme(themeNow());
   function setTarget(id) { S.target = id; try { localStorage.setItem(TARGET_KEY, id); } catch (_) {} }
   function ago(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
@@ -289,7 +301,7 @@
     c.onEvent(onEvent);
     c.onStatus((s, detail) => {
       if (c !== S.client) return;
-      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; }
+      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; resetClock(); }
       else if (s === 'closed') {
         const code = detail && detail.code;
         S.linkState = code === 4401 ? 'removed' : (code === 4404 ? 'offline' : (S.lastOkAt ? 'offline' : 'connecting'));
@@ -378,7 +390,8 @@
       if (S.tab === 'sessions') activitySoonish();
       return;
     }
-    if (e.type === 'view.crew') { if (S.view) { S.crewPaused = !!e.paused; applyCrew(e.bodies, e.at); paintHero(); } return; }
+    // crew positions arrive about five times a second: the label over the picture changes only when the desk's window is hidden or shown again
+    if (e.type === 'view.crew') { if (S.view) { const was = S.crewPaused; S.crewPaused = !!e.paused; applyCrew(e.bodies, e.at); if (was !== S.crewPaused) paintHero(); } return; }
     if (e.type === 'station' && e.name === 'agent.tool_call' && e.payload && e.payload.runId && e.payload.name) {
       S.stepOf.set(String(e.payload.runId), String(e.payload.name));
       if (S.stepOf.size > 200) S.stepOf.delete(S.stepOf.keys().next().value);
@@ -396,6 +409,7 @@
      places, a few times a second, and each one glides to its next position between updates, so they move smoothly.
      A still with the crew baked in (an older desk page) gets nothing drawn on top of it. */
   const scene = { base: null, crew: new Map(), tracks: new Map(), raf: 0, last: 0 };
+  const CREW_BEAT = 200;   // how often the desk sends where the crew are while anyone moves (frontend/app/remoteview.js CREW_MS)
   const TRACK_FPS = { walk: 10, type: 6, talk: 6, drink: 4 };   // tracks the phone animates on its own between updates
   const trackKey = (key) => String(key || '').replace('.blink.', '.rot.');   // a blink is too short to sample: show the pose
   function track(key) {
@@ -420,9 +434,39 @@
      How far behind adapts to the link: on the live relay the points also came in BURSTS (0.8-1 s of nothing, then
      three or four at once, every few seconds, from the internet path — a local relay showed none), so the delay
      follows how late points actually run (95th percentile + a margin): about 0.2 s on a clean link, up to 0.8 s on a
-     choppy one, rising at once and settling back slowly. Replayed on recorded live-relay points: lurches while
-     walking fell from 14-19 per walk to 1. */
-  const clockMap = { offs: [], late: [], playout: 240 };
+     choppy one. Replayed on recorded live-relay points: lurches while walking fell from 14-19 per walk to 1.
+     The delay moves GRADUALLY (easePlayout): it used to rise in one step, which threw the picture back in time, so after
+     a burst a walker jumped backwards and walked the same stretch again. Now a rise plays the crew at 0.8x until the delay is
+     reached (half speed showed as slow motion; 12-10 bench: half-speed frames 124 -> 70), and a fall at 1.1x (1.25x when far
+     behind): always forwards, never a jump. */
+  const clockMap = { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity };
+  /* HOW FAR BEHIND AT MOST. Waiting for a walker's next point (below) holds the drawn moment, so a link that went quiet
+     mid-walk (a stall, a hidden desk, the phone locked) would hold it forever and every agent would freeze, then crawl back
+     at 1.1x for as long as the stall lasted (review 12-10). The drawn moment is never more than PLAYOUT_MAX behind: past
+     that the walker simply stands where it was last seen until news comes. */
+  const PLAYOUT_MAX = 1200;
+  /* A fresh start for the clock: the phone coming back to the front (an iPhone's clock stops while it is locked, the
+     station's does not) or a new link. Each agent keeps only where it was last seen, so nothing waits on old points. */
+  function resetClock() {
+    Object.assign(clockMap, { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity });
+    for (const c of scene.crew.values()) if (c.samples.length > 1) c.samples = [c.samples[c.samples.length - 1]];
+  }
+  function easePlayout(now) {
+    const m = clockMap, dt = now - m.at;
+    m.at = now;
+    if (!(dt > 0)) return;
+    if (dt > 250) m.playout = m.want;   // nothing was being drawn: no motion to keep smooth
+    else { const d = m.want - m.playout; m.playout += d > 0 ? Math.min(d, dt * 0.2) : Math.max(d, -dt * (d < -300 ? 0.25 : 0.1)); }
+    // a walker whose newest point is mid-walk: wait there for the rest instead of running past it (the late points
+    // would otherwise land behind the moment being drawn, and the walker would skip ahead); the delay then eases back
+    let wait = Infinity;
+    for (const c of scene.crew.values()) {
+      const s = c.samples, n = s.length;
+      if (n > 1 && isWalk(s[n - 1].key) && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y)) wait = Math.min(wait, s[n - 1].t);
+    }
+    const rt = Math.max(m.rt, now - PLAYOUT_MAX, Math.min(now - m.playout, wait));   // and the moment being drawn never goes back in time
+    m.playout = now - rt; m.rt = rt;
+  }
   function phoneTimeOf(at) {
     const arrival = performance.now();
     if (!(at > 0)) return arrival;
@@ -431,48 +475,64 @@
     const off = Math.min.apply(null, m.offs);
     m.late.push(arrival - at - off); if (m.late.length > 40) m.late.shift();
     const l = m.late.slice().sort((a, b) => a - b), want = Math.max(160, Math.min(800, (l[Math.floor((l.length - 1) * 0.95)] || 0) + 80));
-    m.playout = want > m.playout ? want : m.playout + (want - m.playout) * 0.05;
+    m.want = want;
     return at + off;
   }
+  /* WHERE AND HOW a crew member is drawn at phone time `now`: a little in the past (clockMap.playout), between the two real
+     samples around that moment, wearing the drawing the desk showed at that SAME moment (walk, sit, a facing). The newest
+     drawing used to show at once while the body was still being played toward it, so an agent stopped walking and slid
+     the last stretch. A stretch that moves wears whichever end of it is a walking drawing; one that stands never does. */
+  const isWalk = (key) => String(key || '').split('.')[1] === 'walk';
   function rectAt(c, now) {
     const s = c.samples, rt = now - clockMap.playout;
     if (rt <= s[0].t) return s[0];
     for (let i = 1; i < s.length; i++) {
       if (s[i].t >= rt) {
-        const a = s[i - 1], b = s[i], f = (rt - a.t) / Math.max(1, b.t - a.t);
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: b.w, h: b.h };
+        const a = s[i - 1], b = s[i], f = (rt - a.t) / Math.max(1, b.t - a.t), moves = a.x !== b.x || a.y !== b.y;
+        const p = moves ? (isWalk(a.key) || !isWalk(b.key) ? a : b) : (isWalk(a.key) ? b : a);
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: b.w, h: b.h, key: p.key, idx: p.idx };
       }
     }
     return s[s.length - 1];
   }
-  // still between two points it has not reached yet?
-  const gliding = (c, now) => { const s = c.samples, n = s.length; return n > 1 && now - clockMap.playout < s[n - 1].t && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y); };
+  // still on the way somewhere (the place being drawn is not yet the newest place the station reported)?
+  function gliding(c, now) {
+    const s = c.samples, last = s[s.length - 1];
+    if (s.length < 2 || now - clockMap.playout >= last.t) return false;
+    const r = rectAt(c, now);
+    return r.x !== last.x || r.y !== last.y;
+  }
   function applyCrew(list, at) {
     const now = performance.now(), seen = new Set(), t = phoneTimeOf(at);
     for (const b of list || []) {
       if (!b || !b.agentId || !b.key) continue;
       seen.add(b.agentId);
-      const to = { t, x: b.x, y: b.y, w: b.w, h: b.h };
+      const to = { t, x: b.x, y: b.y, w: b.w, h: b.h, key: b.key, idx: b.idx };
       let c = scene.crew.get(b.agentId);
-      if (!c) { c = { samples: [to], key: b.key, keyAt: now, idx0: b.idx, idx: b.idx }; scene.crew.set(b.agentId, c); }
+      if (!c) { c = { samples: [to], key: b.key, drawKey: '', drawAt: now, idx0: 0, img: null }; scene.crew.set(b.agentId, c); }
       else {
         const last = c.samples[c.samples.length - 1];
         // a jump across the station (a room change, a reconnect) is a cut, not a glide
         if (t <= last.t || Math.hypot(to.x - last.x, to.y - last.y) > Math.max(6, to.h) * 4) c.samples = [to];
-        else { c.samples.push(to); while (c.samples.length > 2 && c.samples[1].t < now - clockMap.playout - 1500) c.samples.shift(); }
+        else {
+          /* The desk sends where the crew are every CREW_BEAT ms, but stays quiet while nobody moves (one reminder every
+             2 s). So after a quiet spell the last point can be 2 s old, and a walk drawn from it crept for 2 s. The quiet
+             itself says they stood there until the beat before this one: keep them standing until then. */
+          if (t - last.t > CREW_BEAT * 2 && (to.x !== last.x || to.y !== last.y)) c.samples.push(Object.assign({}, last, { t: t - CREW_BEAT }));
+          c.samples.push(to); while (c.samples.length > 2 && c.samples[1].t < now - clockMap.playout - 1500) c.samples.shift(); }
       }
-      if (c.key !== b.key) { c.key = b.key; c.keyAt = now; c.idx0 = b.idx; }
-      c.idx = b.idx;
-      track(c.key);
+      c.key = b.key;
+      track(b.key);   // fetched as it arrives, so it is usually here by the time playback reaches it
     }
     for (const id of [...scene.crew.keys()]) if (!seen.has(id)) scene.crew.delete(id);
     kick();
   }
-  function frameOf(c, t, now) {
+  // the drawing for state r: an animated track runs on this phone's clock from when it started showing; a still one is the desk's frame
+  function frameOf(c, t, now, r) {
     const n = t.frames.length;
     if (n < 2) return t.frames[0];
-    const fps = TRACK_FPS[String(c.key).split('.')[1]];
-    const i = fps ? c.idx0 + Math.floor((now - c.keyAt) / (1000 / fps)) : c.idx;
+    const fps = TRACK_FPS[String(r.key).split('.')[1]];
+    const i = fps ? c.idx0 + Math.floor((now - c.drawAt) / (1000 / fps)) : r.idx;
     return t.frames[((i % n) + n) % n];
   }
   // one picture onto one canvas: k = picture px -> CSS px, (ox, oy) = where the picture's corner sits, in CSS px
@@ -490,8 +550,11 @@
     const now = performance.now();
     const list = [...scene.crew.values()].map(c => [c, rectAt(c, now)]).sort((a, b) => (a[1].y + a[1].h) - (b[1].y + b[1].h));
     for (const [c, r] of list) {
-      const t = scene.tracks.get(trackKey(c.key));
-      if (t && t.frames && t.frames.length) g.drawImage(frameOf(c, t, now), r.x, r.y, r.w, r.h);
+      if (r.key !== c.drawKey) { c.drawKey = r.key; c.drawAt = now; c.idx0 = r.idx || 0; }
+      const t = scene.tracks.get(trackKey(r.key));
+      let img = t && t.frames && t.frames.length ? frameOf(c, t, now, r) : null;
+      if (img) c.img = img; else img = c.img;   // a drawing still on its way: keep the last one shown, never draw them gone
+      if (img) g.drawImage(img, r.x, r.y, r.w, r.h);
     }
   }
   /* FRAMING. A small station fits the card whole. A big one (a picture spanning far more floor than a phone card
@@ -519,35 +582,42 @@
   }
   function heroCrop() {
     const t = cropTarget(), c = scene.crop;
-    if (!c || !bigStation()) { scene.crop = t; return t; }
-    const e = 0.08, d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.w - c.w);
+    if (!c || !bigStation()) { scene.crop = t; scene.cropAt = 0; return t; }
+    // the same glide whatever the display's frame rate: 8% of the way every 33 ms, as it always moved
+    const now = performance.now(), dt = Math.min(100, Math.max(0, now - (scene.cropAt || now))); scene.cropAt = now;
+    const e = 1 - Math.pow(0.92, dt / 33.3), d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.w - c.w);
     scene.cropMoving = d > 0.5;
+    if (!scene.cropMoving) scene.cropAt = 0;   // at rest: the next glide starts from its first frame, not from a stale clock
     if (scene.cropMoving) scene.crop = { x: c.x + (t.x - c.x) * e, y: c.y + (t.y - c.y) * e, w: c.w + (t.w - c.w) * e, h: c.h + (t.h - c.h) * e };
     return scene.crop;
   }
   // is anything on the picture moving? (a glide in progress, a walking/typing crew member, a drifting frame, a finger)
   function animating(now) {
-    if (scene.cropMoving || viewer.pts.size) return 33;
+    if (scene.cropMoving || viewer.pts.size) return 16;   // a finger on the picture or the frame gliding: every display frame
     let need = 0;
     for (const c of scene.crew.values()) {
       if (gliding(c, now)) return 16;   // someone is crossing the room: every display frame
-      const fps = TRACK_FPS[String(c.key).split('.')[1]];
+      const fps = TRACK_FPS[String(c.drawKey || c.key).split('.')[1]];
       if (fps) need = Math.max(need, fps);
+      if (now - clockMap.playout < c.samples[c.samples.length - 1].t) need = Math.max(need, 10);   // a pose change still to play
     }
     return need ? Math.max(33, Math.round(1000 / need)) : 0;
   }
   function loop(ts) {
     scene.raf = 0;
+    easePlayout(performance.now());
     const viewOn = !$('viewer').hidden && S.view && scene.base;
     const heroOn = !viewOn && S.view && scene.base && hero.root.isConnected && !hero.frame.hidden;
     if (!viewOn && !heroOn) return;
     const every = animating(performance.now());
-    if (document.visibilityState === 'visible' && (scene.dirty || ts - scene.last >= (every || 33))) {
-      scene.last = ts; scene.dirty = false;
+    // a body that was moving on the last frame and has now stopped is drawn at once: the step that lands it is never skipped.
+    // (2 ms of slack: a 60 Hz display's frames are not all a whole 16 ms apart)
+    if (document.visibilityState === 'visible' && (scene.dirty || (scene.moving && every !== 16) || ts - scene.last >= (every || 33) - 2)) {
+      scene.last = ts; scene.dirty = false; scene.moving = every === 16;
       if (viewOn) { viewerClamp(); paintCanvas(viewer.cv, window.innerWidth, window.innerHeight, viewer.k, viewer.x, viewer.y); }
       else { const c = heroCrop(), w = hero.frame.clientWidth, k = w / c.w; paintCanvas(hero.cv, w, hero.frame.clientHeight, k, -c.x * k, -c.y * k); }
     }
-    if (every || scene.dirty) scene.raf = requestAnimationFrame(loop);   // nothing moving: stop until something changes
+    if (every || scene.dirty || scene.moving) scene.raf = requestAnimationFrame(loop);   // nothing moving: stop until something changes
   }
   function kick() { scene.dirty = true; if (!scene.raf) scene.raf = requestAnimationFrame(loop); }
 
@@ -852,7 +922,10 @@
     $('compose-attach').disabled = S.linkState !== 'open' || !target;
     v.dataset.key = key;
     if (picSeen) picSeen.disconnect();   // the old nodes go; the new view's pictures observe themselves again
-    v.replaceChildren();
+    /* The station picture stays in place while the station screen redraws (every 10 s and on most news): taking its canvas
+       out and putting it back makes a phone rebuild the canvas's layer each time. */
+    if (key === 'station' && prevKey === 'station' && S.linkState !== 'removed' && hero.root.parentNode === v) { for (const n of [...v.childNodes]) if (n !== hero.root) n.remove(); }
+    else v.replaceChildren();
     if (S.linkState === 'removed') v.appendChild(removedCard());
     else if (S.file) renderFile(v);
     else if (S.thread) renderThread(v);
@@ -874,7 +947,7 @@
   function removedCard() {
     const box = el('div', 'ask');
     box.appendChild(el('div', 'who', 'This phone was removed'));
-    box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS → DEVICES on your desktop.'));
+    box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS › REMOTE on your desktop.'));
     const b = el('button', 'btn', 'Pair again'); b.type = 'button';
     b.onclick = async () => { await RemoteStore.forget(); location.reload(); };
     const row = el('div', 'btns'); row.appendChild(b); box.appendChild(row);
@@ -1032,9 +1105,11 @@
   }
 
   function renderStation(v) {
-    staleNote(v);
+    const kept = hero.root.parentNode === v, pre = document.createDocumentFragment();
+    staleNote(pre);
+    v.insertBefore(pre, kept ? hero.root : null);
     paintHero();
-    v.appendChild(hero.root);
+    if (!kept) v.appendChild(hero.root);
     if (S.approvals.length) {
       const s = section('Needs you · ' + S.approvals.length, true);
       for (const a of S.approvals) s.appendChild(askCard(a));
@@ -1385,6 +1460,15 @@
       }
       rs.appendChild(l); v.appendChild(rs);
     }
+    const cs = section('Colour'), keys = el('div', 'themes'), cur = themeNow();
+    for (const [n] of THEMES) {
+      const k = el('button', 'btn theme-key' + (n === cur ? ' on' : '')); k.type = 'button';
+      k.setAttribute('aria-pressed', n === cur ? 'true' : 'false');
+      k.appendChild(el('i', 'sw sw-' + n)); k.appendChild(el('span', null, n));
+      k.onclick = () => { try { localStorage.setItem(THEME_KEY, n); } catch (_) {} applyTheme(n); render(true); };
+      keys.appendChild(k);
+    }
+    cs.appendChild(keys); v.appendChild(cs);
     const s = section('This phone'), card = el('div', 'glass pad');
     const r = S.rec && S.rec.station;
     const lines = [
@@ -1392,6 +1476,7 @@
       ['Phone name', (r && r.name) || '—'],
       ['Phone code', (r && r.fingerprint) || '—'],
       ['Relay', (r && r.relay) || '—'],
+      ['App version', S.appBuild || '—'],
       ['Link', S.linkState === 'open' ? 'linked' + (S.latency != null ? ', ' + S.latency + ' ms' : '') : S.linkState]
     ];
     const kvs = el('div');
@@ -1527,7 +1612,9 @@
     } catch (e) { toast(e.message, true); }
     finally { S.sending = false; $('compose-send').disabled = S.linkState !== 'open'; $('compose-attach').disabled = S.linkState !== 'open'; paintStaged(); }
   }
-  function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; }
+  // the message box is kept for this tab as it is typed, so a reload into a new app version never loses it
+  const COMPOSE_KEY = 'starnet-remote-compose';
+  function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; try { if (ta.value) sessionStorage.setItem(COMPOSE_KEY, ta.value); else sessionStorage.removeItem(COMPOSE_KEY); } catch (_) {} }
 
   /* ---------- pairing ---------- */
   const DECK = ['bar', 'view', 'tabs'];
@@ -1574,7 +1661,7 @@
   function friendlyPairError(e) {
     const m = String((e && e.message) || e || '');
     if (/expired|already used/i.test(m)) return 'That pairing link was already used or ran out. On your desktop press PAIR A PHONE again and use the new one.';
-    if (/already paired/i.test(m)) return 'This phone is already paired. If it lost its pairing, remove it on the desktop (SETTINGS → DEVICES) and pair again.';
+    if (/already paired/i.test(m)) return 'This phone is already paired. If it lost its pairing, remove it on the desktop (SETTINGS › REMOTE) and pair again.';
     return m || 'Pairing did not work. Press PAIR A PHONE on your desktop for a fresh link.';
   }
   async function pasteAndPair() {
@@ -1648,6 +1735,7 @@
   $('compose-to').onclick = openSheet;
   $('sheet-scrim').onclick = closeSheet;
   $('compose-text').addEventListener('input', autosize);
+  try { const kept = sessionStorage.getItem(COMPOSE_KEY); if (kept && !$('compose-text').value) { $('compose-text').value = kept; autosize(); } } catch (_) {}
   $('compose-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); } });
   $('back').onclick = () => {
     const wasThread = !!S.thread;
@@ -1662,6 +1750,7 @@
      fresh one at once (no back-off: the person is looking right now). Same when the phone gets signal back. */
   async function resume() {
     if (!S.rec || document.visibilityState !== 'visible') return;
+    resetClock();
     if (S.linkState !== 'open') { if (S.linkState !== 'removed') connect(); return; }
     const c = S.client;
     try { await c.call('ping', {}, 2500); if (c === S.client) { S.lastOkAt = Date.now(); refreshAll(); } }
@@ -1671,7 +1760,37 @@
   window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
   window.addEventListener('online', () => { if (S.rec && S.linkState !== 'open' && S.linkState !== 'removed') { S.retryMs = 1000; connect(); } });
 
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* A NEW VERSION ON THE OPEN THAT FINDS IT. The app runs from the phone's own copy (sw.js), and a home-screen app
+     on a phone is mostly RESUMED, not reloaded, so the browser's own update check (on a fresh page load only) could
+     leave a paired phone on an old app for days. So: look for a new version every time the app comes to the front
+     (at most once a minute). When a new version takes over, sw.js reloads this window into it; if this browser
+     cannot do that from the worker, the page reloads itself a moment later. Never on the first install (nothing
+     older was running). Nobody re-pairs: the pairing lives in the phone's storage, which an update does not touch,
+     and a half-written message survives the reload (the message box is kept for this tab as it is typed). */
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    const sw = navigator.serviceWorker;
+    let ranOlder = !!sw.controller, lastCheck = 0;
+    sw.addEventListener('controllerchange', () => {
+      if (!ranOlder) { ranOlder = true; return; }
+      setTimeout(() => location.reload(), 1500);   // the worker's own reload normally lands first and this never runs
+    });
+    sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      const check = () => {
+        if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60000) return;
+        lastCheck = Date.now(); reg.update().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+      window.addEventListener('online', check);
+    }).catch(() => {});
+    // which app this page is, read from the copy that served it (shown in SETTINGS › This phone)
+    sw.ready.then(() => {
+      if (!sw.controller) return;
+      const ch = new MessageChannel();
+      ch.port1.onmessage = (e) => { if (e.data && e.data.build) { S.appBuild = String(e.data.build); if (S.page === 'settings') render(true); } };
+      sw.controller.postMessage({ type: 'build' }, [ch.port2]);
+    }).catch(() => {});
+  }
   if (!window.isSecureContext || !(window.crypto && crypto.subtle)) {
     showSetup(false);
     $('setup-howto').replaceChildren(el('p', 'err-line', 'This page must be opened over HTTPS. Open the pairing link your desktop shows.'));

@@ -219,6 +219,21 @@ function wsClose(url) {
     await waitUntil(() => events.length > 0, 3000, 'event over the relay');
     A.eq(events[0], { type: 'hello.phone', n: 7 }, 'a station event arrives sealed and opens on the phone');
 
+    // events reach the app in the order the station sent them, even when opening one takes longer than the next (opening
+    // is async: a crew position handed over after a newer one snapped a walker back)
+    {
+      const subtle = globalThis.crypto.subtle, orig = subtle.decrypt;
+      let k = 0;
+      subtle.decrypt = function (...a) { const wait = (k++ % 3) === 0 ? 40 : 0; return new Promise(r => setTimeout(r, wait)).then(() => orig.apply(subtle, a)); };
+      try {
+        events.length = 0;
+        for (let n = 0; n < 24; n++) sessions.broadcast({ type: 'order.check', n });
+        await waitUntil(() => events.length >= 24, 5000, 'the burst of events');
+        await sleep(100);
+        A.eq(events.map(e => e.n), Array.from({ length: 24 }, (_, n) => n), 'a burst of events opens in the order it was sent, each once');
+      } finally { subtle.decrypt = orig; }
+    }
+
     const decided = [];
     const done = approvals.add({ runId: 'rR', promptId: 'pR', agentId: 'forge', surface: 'remote', tool: 'shell.exec', argsSummary: 'npm test', finish: (d) => decided.push(d) });
     A.eq((await c.call('approvals')).data.length, 1, 'the approval is listed over the relay');

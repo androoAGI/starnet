@@ -282,7 +282,16 @@
       return st.opening;
     }
 
-    async function onFrame(m) {
+    /* Frames are opened ONE AT A TIME per kind, in the order they arrived. Opening is asynchronous (WebCrypto), and two
+       in flight at once could finish out of order: an older crew position handed over after a newer one (the walker
+       snapped back), and the newest sequence number overwritten by an older one. */
+    let evChain = Promise.resolve(), resChain = Promise.resolve();
+    function onFrame(m) {
+      if (m && m.t === 'ev') return (evChain = evChain.then(() => openFrame(m), () => openFrame(m)));
+      if (m && m.t === 'res') return (resChain = resChain.then(() => openFrame(m), () => openFrame(m)));
+      return openFrame(m);
+    }
+    async function openFrame(m) {
       if (!m) return;
       if (m.t === 'res' && m.frame) {
         const f = m.frame;
