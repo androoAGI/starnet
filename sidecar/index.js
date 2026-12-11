@@ -13778,9 +13778,8 @@ const server = http.createServer((req, res) => {
   // openai-compat's own routes), while `/` inlines the per-launch API token — a rebound page could read the secret
   // the token layer exists to protect, plus /workshop-run/ bytes and the pre-gate fault line. Every legitimate
   // caller (browser, Tauri webview, tests, the desktop shell) addresses 127.0.0.1/localhost, so this costs nothing.
-  // ONE exemption: a line-trigger webhook POST /api/hooks/trg_… may arrive through a tunnel the Commander set up
-  // (cloudflared/ngrok forward the PUBLIC Host). It is fenced by its own per-trigger secret and returns no token.
-  const triggerHook = req.method === 'POST' ? TRIGGER_HOOK_RX.exec(String(req.url || '')) : null;
+  // ONE exemption: a line-trigger webhook (fire or owned-job cancel) may arrive through a tunnel (public Host); its per-trigger secret is the fence.
+  const triggerHook = matchTriggerHook(req.method, req.url);
   if (!triggerHook && !isAllowedHost(req.headers.host)) return refuseAtGate(req, res, 'forbidden host');
   // Once an uncaught exception has made this process's in-memory state unprovable, the server becomes a recovery
   // shell. Static GET/HEAD keeps the already-installed UI reloadable; health + authenticated diagnostics explain
@@ -13790,10 +13789,8 @@ const server = http.createServer((req, res) => {
   // /v1/* (external-harness OpenAI API) + /health are their OWN seam: intercept BEFORE the /api launch-token
   // machinery (they must NOT require the page token, and openai-compat applies its own bearer auth + Host pin).
   if (openaiCompat.handle(req, res)) return;
-  // LINE TRIGGER WEBHOOKS (2026-09-23): an outside caller has no launch token, so POST /api/hooks/trg_<id> is answered
-  // HERE, before the /api gate, and ONLY for that exact shape — its own per-trigger secret is the fence (serveTriggerHook).
-  // Any other method or path on /api/hooks still meets the full host/origin/token gate below.
-  if (triggerHook) return serveTriggerHook(req, res, triggerHook[1]);
+  // LINE TRIGGER WEBHOOKS (2026-09-23): external callers hold the trigger secret, not the launch token; only exact fire/cancel shapes enter serveTriggerHook.
+  if (triggerHook) return serveTriggerHook(req, res, triggerHook.triggerId, triggerHook.jobId);
   const isApi = String(req.url || '').indexOf('/api/') === 0 || req.url === '/api';
   if (isApi) {
     // Desktop serves the frontend from a Tauri app origin, while browser mode is same-origin loopback.
@@ -13915,7 +13912,7 @@ const GENERIC_CHANNEL_RX = {
 // STEP-THROUGH TEST (declared ahead of ROUTES and the E-STOP quiesce, which both read them): the /:id[/verb]
 // route family, and the lazy engine singleton (one per station, built on first use — a restart reloads its file).
 // LINE TRIGGERS (2026-09-23): the webhook ingress + per-trigger CRUD paths (declared before ROUTES reads them)
-const TRIGGER_HOOK_RX = /^\/api\/hooks\/(trg_[a-z0-9]{8,24})(?:\?.*)?$/;
+const { TRIGGER_HOOK_RX, matchTriggerHook, cancelTriggerJob } = require('./routing/trigger-cancel.js');
 const TRIGGER_ID_RX = /^\/api\/routing\/triggers\/(trg_[a-z0-9]{8,24})(\/secret)?(?:\?.*)?$/;
 const LINE_JOB_RX = /^\/api\/line-jobs\/(job-[a-z0-9]{8,24})(\/note|\/decision|\/stop)?(?:\?.*)?$/;   // WORKFLOWS: one job record (GET) / a change made because of it (POST …/note) / a person's word on a held job (POST …/decision) / STOP (DELETE, or POST …/stop)
 const STEPTEST_RX = /^\/api\/routing\/steptest\/([A-Za-z0-9_-]{1,80})(?:\/(continue|rerun|rewind|stop|pause))?(?:\?.*)?$/;
@@ -16350,17 +16347,18 @@ function triggerHookKey(req) {
   if (i < 0) return '';
   try { return String(new URLSearchParams(u.slice(i + 1)).get('key') || ''); } catch (_) { return ''; }
 }
-/* POST /api/hooks/:id — the WEBHOOK ingress. Its secret is checked before the body and before any reservation.
-   A 202 names a durable LineJob; it is acceptance, not completion. Idempotency-Key is scoped per trigger with
-   the existing 24-hour completed-receipt window. Unfinished reservations never expire or automatically rerun.
-   A restart interrupts queued/running jobs; replay returns their identity, never permission to spend again. */
-async function serveTriggerHook(req, res, id) {
+/* POST /api/hooks/:id (fire) · DELETE /api/hooks/:id/jobs/:jobId · POST /api/hooks/:id/jobs/:jobId/(cancel|stop).
+   Secret is checked before body/reservation/job lookup; 202 names a durable LineJob, cancel only stops owned jobs. */
+async function serveTriggerHook(req, res, id, cancelJobId) {
   const ticket = updatePreparation.beginRequest(req.method, req.url);
   try {
     if (!ticket.ok) return triggerJson(res, 423, { ok: false, error: 'StarNet is frozen for an update — retry shortly' });
     const t = triggerRunner.get(id);
-    if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) {
-      return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
+    if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
+    if (cancelJobId) {
+      if (req.method === 'POST') { try { await readBody(req, 1 << 12, res); } catch (_) { return; } }
+      const c = cancelTriggerJob({ triggerId: id, jobId: cancelJobId, getJob: jid => LineJobs.get(lineJobs, jid), storageIssue: () => !!lineJobsStorageIssue, lineRunner, lineResume, isStuck: LineResume.stuck, failNote });
+      return triggerJson(res, c.status, c.body);
     }
     const suppliedKey = req.headers['idempotency-key'];
     if (suppliedKey != null && (typeof suppliedKey !== 'string' || !suppliedKey.trim() || suppliedKey.length > 256 || /[\x00-\x1f\x7f]/.test(suppliedKey))) {
