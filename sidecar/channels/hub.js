@@ -2441,9 +2441,12 @@
         // user's message was NOT lost silently; they can simply resend. Any other error surfaces its own message.
         // a harness-authored stop (loop guard, loop breaker, unkept promise…) leads with what happened + what to do
         const explained = StopReason.explainStop ? StopReason.explainStop(state.errMsg) : null;
+        // a money or key refusal (out of credit, a rejected key) in the words COMMS uses, naming whose account (failureProvider)
+        const fe = (!explained && Friendly && Friendly.friendlyError) ? Friendly.friendlyError(state.errMsg, null, { code: (state.end && state.end.failureCode) || '', provider: (state.end && state.end.failureProvider) || '' }) : null;
+        const moneyOrKey = !!(fe && (fe.kind === 'billing' || fe.kind === 'auth') && fe.userMessage);
         reply = isSupersedeRaceRefusal(state.transient, state.errMsg)
           ? '⚠ Still busy finishing your last message — please send that again in a moment.'
-          : '⚠ ' + (explained ? explained.text : state.errMsg);
+          : '⚠ ' + (explained ? explained.text : moneyOrKey ? fe.userMessage : state.errMsg);
       } else if (!String(state.buf || '').trim() && (state.reason === 'empty' || !state.reason)) {
         // NOTHING came back. "(no reply)\n\n(stopped: empty)" read as a silent stop; say what happened and the way on.
         // the shared sentence (stop-reason.js) knows whether tools already ran — a file may be written even though the reply is empty
