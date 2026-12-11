@@ -40,7 +40,8 @@ const WorkflowsWindow = (() => {
 
   /* ---------- state ---------- */
   const S = {
-    view: 'list',       // 'list' | 'new' | 'line'
+    view: 'list',       // 'list' | 'new' | 'line' | 'repeat'
+    repeat: null,       // editable reference and its uncommitted station plan
     line: null,         // the line the 'line' view shows (its key: the line's oldest machine's prop id)
     step: null,         // the step (BAY prop id) opened under the line's diagram
     jobs: null,         // every recent job record summary, newest first (GET /api/line-jobs) — null until read
@@ -527,7 +528,7 @@ const WorkflowsWindow = (() => {
        (Andrew 10-03, openOutbox below). */
     const doors = f && f.lines.length && S.view === 'list' && typeof EasyWork !== 'undefined' ? EasyWork.doors(['schedules:workflows', 'deliverables:workflows']) : '';
     body.innerHTML = '<div class="wfw">' + html + doors + '</div>';
-    wire(f);
+    if (f && S.view === 'repeat' && S.repeat) repeatWire(); else wire(f);
     if (doors) EasyWork.wireDoors(body);
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
@@ -537,9 +538,52 @@ const WorkflowsWindow = (() => {
     if (S.out || runningJob()) { startLive(); tickLive(); }
   }
 
-  // which page the window shows: a new workflow, one workflow's line view, the page of a hold whose workflow is gone, or the list
+  function repeatContext() {
+    const build = B();
+    return { st: stationOf(), busy: !!(build && build.isOpen && build.isOpen()), env: {
+      builder: StationBuilder, WorldModel, WorkflowLine: W(), Pipeline: P(), crew: roster(), heroId: 'agent'
+    } };
+  }
+  function repeatWire() {
+    RepeatWork.wire(body, S.repeat, {
+      context: repeatContext,
+      paint: target => { if (target) S.scrollTo = target; paint(); },
+      cancel: () => { S.view = 'list'; S.repeat = null; paint(); },
+      placed: result => {
+        S.repeat = null;
+        syncSoon();
+        if (typeof RoomScope !== 'undefined' && RoomScope.rooms().length > 1 && result.roomIds.length)
+          RoomScope.setRoom(result.roomIds[0], { pan: true });
+        openLine(result.lineKey);
+        notify('Workflow placed. Send a new brief when you’re ready.');
+      }
+    });
+  }
+  // A recorded result still belongs to its own run even when its old line is gone, unready or busy.
+  // Offer no step controls against a different floor.
+  function savedResult(job, line) {
+    const work = workOf(job.output);
+    const why = !line ? 'This workflow is no longer on the floor.' : !line.ready.ready
+      ? 'The workflow now needs setup.' : 'Another job is using this workflow.';
+    return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button>'
+      + '<h2 class="wfw-title">' + esc(job.name || 'Saved job') + '</h2></header>'
+      + '<section class="wfw-sec wfw-result"><div class="wfw-note">' + esc(why) + ' Showing the recorded job.</div>'
+      + '<h3>' + esc(jobOutcome(job).replace(/_/g, ' ').toUpperCase()) + '</h3>'
+      + '<div class="wfw-quote">' + esc(job.text || '') + '</div>'
+      + work.notes.map(t => '<p class="wfw-why">' + esc(t) + '</p>').join('')
+      + '<div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || job.error || 'No recorded output.') + '"></div></section>';
+  }
+
   function pageHTML(f) {
+    if (S.view === 'repeat' && S.repeat) {
+      const ctx = repeatContext();
+      return RepeatWork.html(S.repeat, ctx.st, ctx.env, { esc, art: machineArt, name: NAME });
+    }
     const strays = heldStrays(f);
+    if (S.view === 'line' && S.job && S.job.line === S.line && !isHeld(S.job) && S.job.status !== 'running') {
+      const current = lineOf(f, S.line), running = runningJob();
+      if (!current || !current.ready.ready || (S.out && S.out.line === S.line) || (running && running.line === S.line && running.id !== S.job.id)) return savedResult(S.job, current);
+    }
     if (S.view === 'new' || (!f.lines.length && S.view !== 'line' && !strays.length)) return newHTML(f);
     if (S.view === 'line' && lineOf(f, S.line)) return lineHTML(f, lineOf(f, S.line));
     if (S.view === 'line' && S.job && isHeld(S.job) && S.job.line === S.line) return strayHTML(S.job);
@@ -627,9 +671,12 @@ const WorkflowsWindow = (() => {
   }
 
   /* ONE WORKFLOW: its line (the floor's own machines), then — setup, the job box, the job riding, or the job's result */
-  function mapHTML(l, workingId) {
+  function machineArt(t, aid) {
     const still = t => (B() && B().machineStill) ? B().machineStill(t) : '';
-    const art = (t, aid) => { const u = still(t); return '<span class="wf-nart">' + (u ? '<img class="wf-mthumb" alt="" src="' + u + '">' : '') + (aid ? thumb(aid, 28, 36, 'wf-nthumb') : '') + '</span>'; };
+    const u = still(t); return '<span class="wf-nart">' + (u ? '<img class="wf-mthumb" alt="" src="' + u + '">' : '') + (aid ? thumb(aid, 28, 36, 'wf-nthumb') : '') + '</span>';
+  }
+  function mapHTML(l, workingId) {
+    const art = machineArt;
     const join = '<span class="wf-belt"><span class="rail"></span></span>';
     const tiles = ['<span class="wf-node" data-tip="INBOX: you send jobs in here.">' + art('intake') + '<span class="wf-nname">INBOX</span><span class="wf-nmeta">jobs go in</span><span class="dot ok"></span></span>'];
     for (const s of l.steps) {
@@ -1005,6 +1052,7 @@ const WorkflowsWindow = (() => {
     else main = (runningHandoff(l.key) ? handoffRunningHTML(l, runningHandoff(l.key)) : '') + composeHTML(l);
     return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button><h2 class="wfw-title">' + esc(l.name) + '</h2>'
       + '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span><span class="wfw-grow"></span>'
+      + '<button type="button" class="bb sm" data-act="locate">SHOW ON FLOOR</button>'
       + '<button type="button" class="bb sm" data-act="edit" data-tip="The full editor: the line on the floor, each step’s instructions, what starts it automatically, its budget.">EDIT WORKFLOW</button></header>'
       + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '') + main;
   }
@@ -1025,6 +1073,11 @@ const WorkflowsWindow = (() => {
     on('[data-run]', n => { sfx('click'); openLine(n.dataset.run); focusIn('#wfw-job'); });
     on('[data-setup]', n => { sfx('click'); openLine(n.dataset.setup); });
     on('[data-act="new"]', () => { sfx('click'); S.view = 'new'; S.pick = null; S.drafting = null; S.made = null; paint(); focusIn('#wfw-describe'); });
+    on('[data-act="locate"]', () => {
+      const win = body.closest('.term');
+      if (typeof RoomScope === 'undefined' || !RoomScope.showLine(line())) return notify('Could not locate this workflow on the floor.', 'warn');
+      if (win && win._minimize) win._minimize();
+    });
     on('[data-act="back"]', () => { sfx('click'); S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });
     on('[data-act="more"]', () => { sfx('click'); if (B() && B().openWorkflows) B().openWorkflows(); });
     on('[data-act="edit"]', () => { const l = line(); if (!l) return; sfx('click'); if (B() && B().editLine) B().editLine(l.intakeId); });
@@ -1102,6 +1155,7 @@ const WorkflowsWindow = (() => {
   }
   function open(view, from) {
     const ui = UI(); if (!ui || !ui.openTerm) return;
+    if (view && view.view !== 'repeat') S.repeat = null;
     if (view) Object.assign(S, view);
     if (alive()) paint();
     if (S.view === 'line') pollStarts();
@@ -1147,7 +1201,7 @@ const WorkflowsWindow = (() => {
   /* CLOSED MEANS LET GO (night-leak, 2026-10-15): `body` is module state, so a closed WORKFLOWS window stayed reachable through it
      (and through every module closure that shares this scope, the bus handlers below included) until the next open. Closing drops
      the body and the floor subscription; every reader already treats a null body as closed (alive()). */
-  function closed() { body = null; stopTimers(); }
+  function closed() { body = null; stopTimers(); if (S.view === 'repeat') S.view = 'list'; S.repeat = null; }
   if (UI() && UI().registerWindow) UI().registerWindow('workflows', 'WORKFLOWS', build, { className: 'wfw-win', onClose: closed });
   /* SEND TO (2026-10-10): a job another line handed on runs in the background — no window posted it, so nothing folded its
      delivered run into DELIVERABLES › TO REVIEW, and the receiving line's result never reached the Commander's review pile. The

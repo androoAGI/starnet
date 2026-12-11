@@ -1769,6 +1769,7 @@ test/line-stats.test.js
 test/linewatch.test.js
 test/deskscreen.test.js
 test/roomscope.test.js
+test/repeat-work.test.js
 test/agent-skin-thumbs.test.js
 test/estop-sample-hub.test.js
 test/estop-stop-handles.test.js

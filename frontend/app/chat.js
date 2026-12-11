@@ -8950,6 +8950,7 @@ const Chat = (() => {
         if (!parts[pi].trim()) continue;
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
         if (m.error) r.d.classList.add('err');
+        else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
@@ -9115,9 +9116,10 @@ const Chat = (() => {
         if (typeof Fork !== 'undefined' && Fork.stripMarkers) { raw = Fork.stripMarkers(raw); flushProse(); }
         else if (typeof TaskIntent !== 'undefined' && TaskIntent.strip) { raw = TaskIntent.strip(raw); flushProse(); }
       },
-      // the run's last paragraph closes: its caret goes (a run that is over is not typing), and STEADY VIEW holds the line it
-      // took at the transcript's end until the run compacts (`steady` is undeclared in the sandboxes that lift this function)
-      done() { if (typeof steady !== 'undefined' && steady && seg) steady.closing(seg.d, closeSeg); else closeSeg(); },
+      done(result) {
+        if (result && seg && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(seg.d, result.ws, result, shownProse(true));
+        if (typeof steady !== 'undefined' && steady && seg) steady.closing(seg.d, closeSeg); else closeSeg();
+      },
       // m = the plain-language headline to LEAD with; rawDetail (optional) = the original technical text, kept
       // accessible as a dim sub-line + a title tooltip so debugging info isn't lost, just de-emphasized.
       error(m, rawDetail) {
@@ -12281,7 +12283,7 @@ const Chat = (() => {
               .catch(() => {});
           }, 1500);
         }
-        if (isActiveWs(ws) && activeLiveRow) activeLiveRow.done();
+        if (isActiveWs(ws) && activeLiveRow) activeLiveRow.done(chipOc === 'succeeded' && !cutShort && !taskQuestion && !postconditionUnmet ? { ws, sourceRunId: thisRunId } : null);
         if (isActiveWs(ws) && taskQuestion) presentTaskQuestion(ws, Object.assign({ runId: thisRunId }, taskQuestion));   // enriches with the stored recommendation, then renders
         // Belt-and-braces (live-caught 2026-07-16): a run can end 'clarifying' with the marker unparseable
         // client-side (e.g. a malformed/glued reply line) while the DURABLE brief holds the real validated
@@ -12320,9 +12322,6 @@ const Chat = (() => {
         if (isActiveWs(ws)) resolvePresence(ws, { outcome: chipOc, endReason: endWord, cutShort: cutShort, verificationRequired: postconditionUnmet, steps: runToolsOk, cost: runCost, stoppedBy: presenceStoppedBy });
         // WORK VISIBILITY: a passive recap of what this run PRODUCED, fetched from the run's recorded
         // artifacts ledger. A report, not an ask — it never claims the post-run beat slot. Fire-and-forget.
-        // DURATION HONESTY (2026-07-19): the recap's "RUN COMPLETE · M:SS" reads Channels.elapsedOf — the
-        // same confirmed-start, approval-pauses-excluded clock the live COMMS timer shows — never the raw
-        // send-click→teardown span (which silently counted connect latency + time paused waiting on YOU).
         // Read before the finally's Channels.end tears the channel down; 0/absent → the old span fallback.
         if (thisRunId) {
           const honestMs = (typeof Channels !== 'undefined' && Channels.elapsedOf) ? Channels.elapsedOf(ws.id, Date.now()) : 0;

@@ -434,9 +434,24 @@ const DeskScreen = (() => {
   }
   function hasOutputBrowser() { return typeof OutputBrowser !== 'undefined' && typeof OutputBrowser.open === 'function'; }
 
-  function benchHeaderHtml(label, brief, files, list, idx, cost) {
+  // Only the run in this desk can identify its destination. A channel can carry multiple jobs.
+  function destination(v, lookup) {
+    const active = v.live || v.unseen;
+    const row = active || v.last;
+    const stream = row && (row.wsId || row.streamId);
+    if (!active && row && row.lineId && row.runId && stream) return { label: 'OPEN JOB', stream, runId: row.runId };
+    const ws = stream && lookup(stream);
+    if (ws && ws.agentId === v.aid && !ws.automation && !ws.worker) return { label: 'OPEN CHAT', stream };
+    return { label: active ? 'OPEN AGENT CHAT' : 'GIVE IT A TASK' };
+  }
+  function currentDestination(v) {
+    return destination(v, id => typeof Workstreams !== 'undefined' && Workstreams.get(id));
+  }
+
+  function benchHeaderHtml(label, brief, files, list, idx, cost, live) {
     const facts = [];
-    if (list.length) facts.push('STEP ' + (idx + 1) + ' OF ' + list.length);
+    if (live && list.length) facts.push((idx + 1) + ' / ' + list.length + ' SEEN SO FAR');
+    else if (list.length) facts.push('STEP ' + (idx + 1) + ' OF ' + list.length);
     if (files.length) facts.push(files.length + (files.length === 1 ? ' FILE TOUCHED' : ' FILES TOUCHED'));
     if (cost > 0) facts.push(money(cost));
     const htmlFile = hasOutputBrowser() ? files.find(f => f.html) : null;
@@ -514,7 +529,7 @@ const DeskScreen = (() => {
       } else { state = 'idle'; label = 'IDLE'; html = '<div class="ds-off"><span>Loading…</span></div>'; }
     }
     body.querySelector('.ds-screen').setAttribute('data-state', state);
-    const stripHtml = benchHeaderHtml(label, brief, files, list, idx >= 0 ? idx : 0, cost);
+    const stripHtml = benchHeaderHtml(label, brief, files, list, idx >= 0 ? idx : 0, cost, v.live);
     if (strip.__html !== stripHtml) { strip.innerHTML = stripHtml; strip.__html = stripHtml; }
     if (main.__html !== html) {
       // keep the reader's place inside the screen: follow new output only when they were already at the bottom
@@ -528,7 +543,9 @@ const DeskScreen = (() => {
     body.querySelector('.ds-steer').hidden = !liveRid;
     body.querySelector('.ds-in').placeholder = 'Tell ' + v.name + ' something mid-run…';
     body.querySelector('.ds-stop').hidden = !liveRid;
-    body.querySelector('[data-a="chat"]').textContent = v.live || v.unseen ? 'OPEN CHAT' : 'GIVE IT A TASK';
+    const action = body.querySelector('[data-a="chat"]');
+    action.deskTarget = currentDestination(v);
+    action.textContent = action.deskTarget.label;
     const note = [stopNote, steerNote].filter(Boolean).join(' ');
     const n = body.querySelector('.ds-note'); if (n.textContent !== note) n.textContent = note;
   }
@@ -608,7 +625,15 @@ const DeskScreen = (() => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       if (b.getAttribute('data-a') === 'who') { const p = deskOf(); if (p && typeof FloorGear !== 'undefined') FloorGear.open(p.id); else b.hidden = true; return; }
       if (b.getAttribute('data-a') !== 'chat') return;
-      const v = view(); if (doors.openChat) doors.openChat(aid, v.live && v.live.wsId);
+      const target = b.deskTarget;
+      if (!target) return;
+      if (target.runId) {
+        b.disabled = true;
+        const miss = () => { if (typeof StationUI !== 'undefined') StationUI.notify('Could not find this exact job in Workflows.', 'warn'); };
+        WorkflowsWindow.openByStream(target.stream, null, target.runId).then(ok => { if (!ok) miss(); }, miss).finally(() => { b.disabled = false; });
+      } else if (target.stream && (typeof Workstreams === 'undefined' || !Workstreams.get(target.stream) || Workstreams.get(target.stream).agentId !== aid)) {
+        StationUI.notify('The original chat is no longer available.', 'warn');
+      } else if (doors.openChat) doors.openChat(aid, target.stream);
     });
     const stop = body.querySelector('.ds-stop');
     const doStop = () => {
@@ -658,7 +683,7 @@ const DeskScreen = (() => {
   return { init, open, isOpen, text, agentOfOpen, parseScreens, _deskTitle: deskTitle,
     _fold: fold, _currentOf: currentOf, _lastEndedOf: lastEndedOf, _argDigest: argDigest, _taskOf: taskOf, _liveRowsFor: liveRowsFor,
     _parseScreens: parseScreens, _screenOf: screenOf, _lastRunRead: lastRunRead,
-    _briefOf: briefOf, _filesTouchedOf: filesTouchedOf, _benchHeaderHtml: benchHeaderHtml,
+    _destination: destination, _briefOf: briefOf, _filesTouchedOf: filesTouchedOf, _benchHeaderHtml: benchHeaderHtml,
     _handoffOf: aid => handoffs.get(aid) || null,
     _reset: () => { runs.clear(); byAgent.clear(); asks.clear(); handoffs.clear(); } };
 })();

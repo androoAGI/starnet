@@ -1,0 +1,92 @@
+/* Offline playtest. Start with node dev/seed-living-repeat.js. No provider credentials are inherited.
+   A fresh folder per launch prevents collisions with a real station or another agent's prototype. */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { buildStation } = require('./seed-rooms-proto');
+
+function fixture() {
+  const world = buildStation('test/model');
+  const ws = world.save.doc.workstreams.find(w => w.id === 'ws_design_waitlist');
+  const reply = ws.history[1];
+  const runId = 'fixture_waitlist_01';
+  ws.title = 'Coffee Shop Waitlist · demo';
+  ws.history[0].content = 'Design a reusable visual direction for a coffee shop waitlist page.';
+  reply.content = 'Use a warm ivory background, one dark espresso headline and a single amber button. Lead with a short invitation. Keep the email field and “Join the waitlist” together above the fold on mobile.';
+  reply.sourceRunId = runId;
+  ws.runIds = [runId];
+  const run = { runId, agentId: ws.agentId, streamId: ws.id, trigger: 'directive', ts: reply.ts, endedAt: reply.ts, reason: 'done',
+    title: ws.history[0].content, deliveryText: reply.content, artifacts: [],
+    deliverable: { title: ws.title, kind: 'text', summary: 'Sample visual direction for a waitlist page.' } };
+  return { ...world, run };
+}
+
+// A loopback fixture lets the actual station route a job without an account or a paid model.
+// Print only the two evidence flags, never the user's brief or prompt.
+async function mockProvider() {
+  const server = require('node:http').createServer((req, res) => {
+    if (req.url.includes('/models')) {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ data: [{ id: 'test/model', name: 'Demo · scripted replies', context_length: 32000,
+        pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] }] }));
+    }
+    if (!req.url.includes('/chat/completions')) { res.writeHead(404); return res.end(); }
+    let raw = '';
+    req.on('data', data => { raw += data; });
+    req.on('end', () => {
+      let body;
+      try { body = JSON.parse(raw); } catch (_) { res.writeHead(400); return res.end(); }
+      const example = raw.includes('warm ivory background') && raw.includes('Style example only.');
+      const bakery = /sunrise bakery/i.test(raw);
+      console.log('[demo provider] received style example = ' + example + ', received sample bakery brief = ' + bakery);
+      const content = '[Scripted demo] ' + (example && bakery
+        ? 'Sunrise Bakery · Fresh from the oven. Get the first batch announcement. Pair an email field with one amber “Save my spot” button on an ivory page.'
+        : 'This station uses a local test provider. Try a workflow for Sunrise Bakery using LUNA’s coffee shop example.');
+      if (!body.stream) {
+        res.setHeader('Content-Type', 'application/json');
+        return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }));
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.flushHeaders();
+      const send = choice => res.write('data: ' + JSON.stringify({ choices: [choice] }) + '\n\n');
+      setTimeout(() => {
+        send({ delta: { content } });
+        send({ delta: {}, finish_reason: 'stop' });
+        res.end('data: [DONE]\n\n');
+      }, 4300);
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return server;
+}
+
+async function start() {
+  const root = path.resolve(__dirname, '..');
+  const base = path.join(root, '.scratch', 'living-repeat-1211');
+  fs.mkdirSync(base, { recursive: true });
+  const home = fs.mkdtempSync(path.join(base, 'demo-'));
+  const data = path.join(home, 'workspaces');
+  fs.mkdirSync(data);
+  const { save, roster, run } = fixture();
+  for (const [name, obj] of Object.entries({ 'agent.save.json': save, 'agent.roster.json': roster,
+    '_commander.dossier.json': { version: 1, name: 'Commander', notes: '' }, 'runs.jsonl': run })) {
+    fs.writeFileSync(path.join(data, name), JSON.stringify(obj) + '\n');
+  }
+  // Browsers also cache a station by origin. Never reuse another seed’s fixed port.
+  const socket = require('node:net').createServer();
+  await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
+  const port = String(socket.address().port);
+  await new Promise(resolve => socket.close(resolve));
+  const server = await mockProvider();
+  const env = { SKYNET_OPENROUTER_BASE: 'http://127.0.0.1:' + server.address().port + '/api/v1', SKYNET_OPENROUTER_KEY: 'sk-or-v1-mock',
+    PORT: port, SKYNET_PORT: port, SKYNET_DEV: '1', SKYNET_DEFAULT_MODEL: save.doc.agent.model,
+    SKYNET_WORKSPACES: data, USERPROFILE: home, HOME: home, APPDATA: home, LOCALAPPDATA: home, XDG_DATA_HOME: home };
+  for (const k of ['SystemRoot', 'WINDIR', 'Path', 'PATH', 'TEMP', 'TMP', 'COMSPEC']) if (process.env[k]) env[k] = process.env[k];
+  console.log('Demo data in ' + home);
+  console.log('Open http://127.0.0.1:' + port + ' · Design Deck → Coffee Shop Waitlist · demo → Make workflow');
+  const child = spawn(process.execPath, [path.join(root, 'sidecar', 'index.js')], { cwd: root, env, stdio: 'inherit' });
+  child.on('exit', code => { server.close(); process.exitCode = code || 0; });
+}
+if (require.main === module) start();
+module.exports = { fixture };
