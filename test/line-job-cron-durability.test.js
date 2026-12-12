@@ -76,6 +76,8 @@ async function main() {
   {
     const r = rig(); r.finishFault(true); r.tick(T0 + 60000); await r.complete();
     A.eq(r.runs.length, 1, 'fixture bought one real driver run');
+    const crate = r.events.find(e => e.name === 'workitem.placed' && e.payload.kind === 'cron');
+    A.eq(crate?.payload.jobId, r.jobs().jobs[0].id, 'scheduled crate identifies its exact durable line job, even before settlement');
     A.eq(r.jobs().jobs[0] && r.jobs().jobs[0].status, 'running', 'refused finish leaves the previous durable job state');
     A.eq(r.events.filter(e => e.name === 'cron.result').length, 0, 'failed finish publishes no routine result');
     A.eq(r.events.filter(e => e.name === 'workitem.delivered').length, 0, 'failed finish publishes no OUTBOX crate');
