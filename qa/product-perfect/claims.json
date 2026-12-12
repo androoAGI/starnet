@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1b78d09d0d3721016a02424aaaeb53a18ce15ed1",
-    "pathSetSha256": "aa525176ff873a705b533423c731460b2ab959f3443ab57732d214a2d55308bd",
+    "sourceCommit": "010ca8deac26b5ed3652d4f10178b8be8031b5cc",
+    "pathSetSha256": "c19e4287feaddba2ba3948eb630f4ad9f4fca5388c8fa671e8df5534cc2f0339",
     "files": [
       {
         "path": "INSTALL.md",
@@ -615,6 +615,11 @@
         "path": "frontend/app/keycta.js",
         "bytes": 15501,
         "sha256": "7e81eeb754923b3bcdafba2eb2130000ffa4c5eb7c456907f929cd76d7ffb83c"
+      },
+      {
+        "path": "frontend/app/laneloader.js",
+        "bytes": 6476,
+        "sha256": "97818f7c7ee5dbcc206e3dd1b46d87f276529d01ac0edcf6b308a1e965b81697"
       },
       {
         "path": "frontend/app/launchmemory.js",
@@ -1220,6 +1225,11 @@
         "path": "frontend/app/starterstore.js",
         "bytes": 9124,
         "sha256": "8e819a2b84631857a1c970013e103e29951f8f3c7188082c03bd9dbb8b51eca9"
+      },
+      {
+        "path": "frontend/app/statebus.js",
+        "bytes": 10129,
+        "sha256": "98b1ed7a640287c16edcdbbf4805d57dc38350465a9d8d99a92560f0d2fe4359"
       },
       {
         "path": "frontend/app/stationbake.js",
@@ -1983,8 +1993,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 106226,
-        "sha256": "e4183629280568cf9d392a0be6d6d6c1d168c9069527c6e096e93f6b1f44ef9a"
+        "bytes": 106574,
+        "sha256": "888108948d717b7218d7836bc389fa116df7385b2b6a440a7926eb3b927a34b6"
       },
       {
         "path": "frontend/js/arcade.js",
