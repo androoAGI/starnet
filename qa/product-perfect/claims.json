@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d78362a80083b1415af6213e6ac68b0ea7cd21a7",
+    "sourceCommit": "6af8e139a71a83d254266b0136875446a7d10fef",
     "pathSetSha256": "2799c1ccd5b45c9d48d23239a56006a6dbddd6d1e0519ed5d2d5a925dee499fa",
     "files": [
       {
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542731,
-        "sha256": "bc28d3213521d88ea81c57d4edd5970feceee4c9a36d30cf52ab2494e2e19547"
+        "bytes": 542885,
+        "sha256": "7ac73199969d6a0ab999b8b1c521a2ab7652b6d9c6a2b680d95aeccc85ea7aac"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -713,8 +713,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 59139,
-        "sha256": "bd4103309cee51bc8affb8c46faeae1b080dd5d7ca11e28c7a549351d49cf2f1"
+        "bytes": 59246,
+        "sha256": "ed9b1592f9f52356bb388591d260e2e962c5f82797a97198ea03e5a2b458d130"
       },
       {
         "path": "frontend/app/modelpicker.js",
