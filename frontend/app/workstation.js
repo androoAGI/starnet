@@ -90,28 +90,5 @@
     return { text: 'TEXT DELIVERED', color: '#85dcd0' };
   }
 
-  // Low side couplers sit behind the existing CRT. The desk screen belongs
-  // to its occupant. The edge lamps read only this port's observed line work.
-  function drawPort(ctx, p, T, status) {
-    const state = status && status.state;
-    const lamp = state === 'working' ? '#77ebcf' : state === 'waiting' || state === 'paused' ? '#ffc25a'
-      : state === 'failed' || state === 'unfinished' ? '#ff8665' : '#738189';
-    ctx.save();
-    ctx.translate(p.x * T, p.y * T);
-    ctx.scale(T / 12, T / 12);
-    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
-    rect(0, 2, 24, 11, '#10171e');
-    rect(1, 3, 22, 7, '#3d4b54');
-    rect(2, 4, 20, 6, '#24313a');
-    for (const x of [0, 20]) {
-      rect(x, 3, 4, 8, '#10161d');
-      rect(x, 3, 4, 1, '#83929b');
-      rect(x, 5, 4, 1, lamp);
-      rect(x, 7, 4, 1, lamp);
-      rect(x + 1, 10, 2, 2, '#d79643');
-    }
-    ctx.restore();
-  }
-
-  return { available, stamp, single, delivered, portNote, drawPort };
+  return { available, stamp, single, delivered, portNote };
 });

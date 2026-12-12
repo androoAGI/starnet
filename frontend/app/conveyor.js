@@ -181,7 +181,8 @@ const Conveyor = (() => {
     const rr = new Map();                                  // per-junction round-robin counter (deterministic splitter routing)
     const mergeFx = [];                                    // {x, y, t0} — a crate crossing a MERGE junction pulses the tile
 
-    function reset() { boxes = []; pending.length = 0; rr.clear(); mergeFx.length = 0; }
+    const carried = new Map();   // only the last painted offset, for crate picking
+    function reset() { carried.clear(); boxes = []; pending.length = 0; rr.clear(); mergeFx.length = 0; }
 
     /* FRAME SHIFT (origin-move truth, 2026-08-11): world.js hands us belts in its LOCAL tile frame
        (origin = station bounds − margin), so a floor edit that grows the bounds on the north/west
@@ -193,6 +194,7 @@ const Conveyor = (() => {
        items, splitter round-robin keys, and the merge pulses. Callers in a fixed frame never call this. */
     function shiftFrame(dtx, dty) {
       if (!dtx && !dty) return;
+      carried.clear();
       for (const bx of boxes) {
         bx.x += dtx; bx.y += dty;
         if (bx.spawnTile) { const s = bx.spawnTile.split(','); bx.spawnTile = key(+s[0] + dtx, +s[1] + dty); }
@@ -423,6 +425,7 @@ const Conveyor = (() => {
             // the tile as taken (via leaderDist's next-tile branch) and holds at its lane head instead.
             const ob = tileMap.get(key(bx.x, bx.y)); if (ob) { const oi = ob.indexOf(bx); if (oi >= 0) ob.splice(oi, 1); }
             bx.x = nx; bx.y = ny; bx.dir = nd; bx.prog -= 1;
+            bx.leftSource = true;   // returning on a loop must never repeat the original arm transfer
             const nk = key(nx, ny); (tileMap.get(nk) || tileMap.set(nk, []).get(nk)).push(bx);
           }
           else {                                                              // rode off the open end → deliver, then sink
@@ -706,17 +709,23 @@ const Conveyor = (() => {
     }
 
     /* ---------- box art ---------- */
-    function drawBoxes(ctx, nowMs, T) {
+    function drawBoxes(ctx, nowMs, T, lift) {
+      carried.clear();
       if (!boxes.length) return;
       _ctx = ctx; _now = nowMs;
       const order = boxes.slice().sort((a, b) => boxPix(a, T).py - boxPix(b, T).py);  // painter's y-sort
       for (const bx of order) {
         const base = boxPix(bx, T), m = boxMotion(bx, nowMs);
         if (m.alpha <= 0) continue;
-        const cx = Math.round(base.cx + m.lx), py = Math.round(base.py + m.bob + m.ly), h32 = U.hash('' + bx.id);
+        const h32 = U.hash('' + bx.id);
+        let cx = Math.round(base.cx + m.lx), py = Math.round(base.py + m.bob + m.ly);
         // a GHOST projection casts no contact shadow and wears no work tag — nothing about it may
         // read as a real crate (ghostline.js rides these on its own dedicated engine)
         const isGhost = !!(bx.payload && bx.payload.ghost);
+        if (lift && !isGhost && !bx.sink && !bx.leftSource) {
+          const pose = lift(bx, cx, py);
+          if (pose) { cx = pose.x; py = pose.y; carried.set(bx.id, pose); }
+        }
         // bob-coupled contact shadow (drawn first, under the box)
         const sa = (0.30 - 0.12 * m.lift) * m.shadowMul;
         if (sa > 0 && !isGhost) { ctx.globalAlpha = sa * m.alpha; const sw = 9 + Math.round(m.lift * 2); px(cx - (sw >> 1), Math.round(base.py) + 3, sw, 2, '#05080a'); }
@@ -740,6 +749,7 @@ const Conveyor = (() => {
 
     return {
       tick, drawBelts, drawBoxes, reset, enqueueAt, dropWorkitem, shiftFrame,
+      carriedAt: id => carried.get(id),
       boxCount: () => boxes.length,
       peekBoxes: () => boxes.map(b => ({ id: b.id, x: b.x, y: b.y, dir: b.dir, sink: b.sink, prog: b.prog, payload: b.payload || null }))
     };

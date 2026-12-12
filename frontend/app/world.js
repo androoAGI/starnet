@@ -7505,7 +7505,7 @@ const World = (() => {
     }
 
     const items = [], decals = [], propLights = [], bayLabels = [];   // decals = the flat floor pass, painted under every item (see isFlatProp) · propLights = this frame's emissive sources
-    // placeable props (furniture) — drawn over the bake, y-sorted with agents, under the lightmap
+    const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T, routingPlan);
     if (geo && geo.props && geo.props.length && typeof PropSprites !== 'undefined') {
       PropSprites.setCtx(ctx); PropSprites.setNow(now);
       if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(geo.props);
@@ -7543,7 +7543,7 @@ const World = (() => {
           }
           continue;
         }
-        const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && (p.deskId ? watch && watch.status(p.id, lwNow()).state === 'working' : bayLit(p, now))) || workstationLit(p);
+        const harnessWork = (p.t === 'outbox' && outboxLit) || (p.t === 'bay' && bayLit(p, now)) || workstationLit(p);
         const work = harnessWork || leisureProps.has(p.id);
         // G0.2/G0.3 live desk truth: a LIT assigned workstation carries its agent's real activity heat
         // (token/tool-driven, heatFor) + a task-progress fraction ONLY when a real one was published
@@ -7574,9 +7574,7 @@ const World = (() => {
         // middle of the chair instead of being buried under all 19px of it (SIDE_SEAT).
         const sitterSide = sitter ? (SeatViews.entry(p) || sideSeat(p)) : null;   // a painted seat view (SeatViews) sorts behind its sitter too
         let sy = sitter ? sitter.seatPy + (sitterUse && sitterUse.kind === 'couch' && !sitterSide ? 1 : -1) : (p.y + (p.h || 1)) * T;
-        // MOUNT LIFT, resolved per FRAME rather than stored on the prop: a table-top prop only rides the
-        // table while the table is actually under it. Reclaim the table and the prop drops back to the
-        // deck instead of floating — which is why no saved station ever needs migrating for this.
+        // Resolve the mount every frame so reclaiming the table drops its objects to the deck.
         const mounted = (station && station.mountOf) ? station.mountOf(p) : null;
         let dp = mounted ? Object.assign({}, p, { mount: mounted }) : p;
         // A far-row child on a deep table must sort after the WHOLE host, not just its own row.
@@ -7584,14 +7582,13 @@ const World = (() => {
           const placement = PropSprites.surfacePlacement ? PropSprites.surfacePlacement(dp) : null;
           sy = placement && placement.authored && Number.isFinite(placement.sortY) ? placement.sortY : sy + 0.5;
         }
-        // a bound BAY's gantry plate carries its agent's NAME, resolved live from the body roster each
-        // frame (never persisted — the doc keeps only agentId, so renames and reassignment stay truthful)
+        // A bound bay reads the live roster, including renames and reassignments.
         if (p.t === 'bay' && p.agentId) {
           const db = bodyForAgent(p.agentId);
           // (multi-bay) the agent's OTHER bays say where its body lives: "NAME ↔ home"
           const away = multiDock(p.agentId) && routingPlan.entryDock && routingPlan.entryDock[p.agentId] !== p.id;
           if (db && db.name) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: db.name + (away ? ' ↔ home' : '') });
-          if (propOnScreen(dp)) bayLabels.push(dp);
+          if (propOnScreen(dp)) bayLabels.push(rig ? WorkstationArt.label(dp, T) : dp);
         }
         // a prop that wears a small state tag under it ("1 pending", "3 quests") is told its room's extent, so the tag never runs
         // past the hull into space (review 10-14)
@@ -7604,7 +7601,7 @@ const World = (() => {
         if (work && !harnessWork) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { leisureUse: true });
         items.push({ y: sy, draw: () => {
           if (!propOnScreen(dp)) return;
-          if (dp.deskId && typeof Workstation !== 'undefined') Workstation.drawPort(ctx, dp, T, watch && watch.status(dp.id, lwNow()));
+          if (dp.deskId && rig) rig.mount(dp, watch && watch.status(dp.id, lwNow()));
           else drawLitProp(dp, work, live);
         } });
         if (PropSprites.lightOf) {
@@ -7719,7 +7716,8 @@ const World = (() => {
     } finally { if (strainBodies) SPRITES.setStrained(false); }
     // a LAYOUT-ONLY still (a community map's picture) shows the station as built: none of this station's live work
     const liveWork = !(stillPass && stillPass.layoutOnly);
-    if (convey && liveWork) convey.drawBoxes(ctx, now, T);   // boxes ride on top of the belts
+    if (convey && liveWork) convey.drawBoxes(ctx, now, T, rig && !reduceMotion() ? rig.lift : null);
+    if (rig) rig.parked();
     if (ghost && liveWork) {
       // the projection + its WOULD-captions (NAG_FONT size). A caption never prints over a line's plate (2026-09-28 retest:
       // the dock caption moved UNDER its tile — the plates own the space above docks — where an INBOX plate can sit). The
@@ -8899,7 +8897,8 @@ const World = (() => {
       const tagText = task || what;
       const chars = full ? ACT_PLATE_W : Math.min(ACT_TAG_W, nm.length + 2 + tagText.length + 1);
       const w = cw * chars + PAD * 2 + (full ? 0 : 4), H = LH * rows + 2, hx = bodyPosX(b);
-      const top = (b.visTopPy != null ? b.visTopPy : bodyPosY(b) - 18) - 3;
+      let top = (b.visTopPy != null ? b.visTopPy : bodyPosY(b) - 18) - 3;
+      if (typeof WorkstationArt !== 'undefined') top = WorkstationArt.above(geo, aid, T, hx, top);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
       const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
       const hits = (x, y) => placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
@@ -9051,11 +9050,11 @@ const World = (() => {
     // keep the HERO's caption up while it's still SPEAKING (a streamed neural reply can outlast the bubble's
     // fixed timer) — so the on-screen line and the voice stay in phase. Crew bodies just follow the timer.
     const speakingNow = (who === agent) && typeof Voice !== 'undefined' && Voice.isSpeaking && Voice.isSpeaking();
-    // W6: nothing REAL to say ⇒ fall through to the peer-chatter bubble (which draws only during an
-    // actual conversation, and nothing otherwise). One function, one bubble: a real line always wins
-    // the anchor, and the two can never stack over one head.
+    // One anchor per agent. Real speech takes precedence over peer chatter.
     if (!s.text || (s.until < now && !speakingNow)) { drawChatterBubble(now, who); return; }
 
+    const operator = who === agent ? who.id : who.agentId;
+    if (s.text === 'working…' && PLATES_ON && plateByAgent.has(operator) && runStartByAgent.has(operator) && geo?.props?.some(p => p.deskId && p.agentId === operator)) return;
     // draw in SCREEN space (mirrors drawNameplate): pixel-snapped, unsmoothed VT323 that reads cleanly at any
     // zoom, then it rides the same barrel-curve/scanline pass the rest of the feed does. All geometry is CSS px.
     ctx.save();
@@ -9096,10 +9095,9 @@ const World = (() => {
     const bh = lines.length * lh + padY * 2 + labelH;
 
     // anchor centered above the head, crisp + clamped to the canvas (same body->screen math as the nameplate)
-    const ax = (bodyPosX(who) * scale + panX) / dpr, ay = (bodyPosY(who) * scale + panY) / dpr;
-    // anchor off the sprite's ACTUAL drawn head-top when known (set each frame in drawAgent);
-    // the old fixed 15-world-px estimate undershot real skins and parked the bubble on the face
-    const topY = (who.visTopPy != null) ? (who.visTopPy * scale + panY) / dpr : ay - 15 * scale / dpr;
+    const ax = (bodyPosX(who) * scale + panX) / dpr;
+    const head = who.visTopPy ?? bodyPosY(who) - 15;
+    const topY = ((typeof WorkstationArt !== 'undefined' ? WorkstationArt.above(geo, operator, T, bodyPosX(who), head) : head) * scale + panY) / dpr;
     const cx = Math.round(Math.max(bw / 2 + 4, Math.min(Wc - bw / 2 - 4, ax)));
     const bx = Math.round(cx - bw / 2);
     const by = Math.round(Math.max(4, Math.min(Hc - bh - tailH - 4, topY - 6 - tailH - bh)));
@@ -9741,7 +9739,7 @@ const World = (() => {
   function deskAt(wp) {
     if (!geo || !geo.props) return null;
     for (const p of geo.props) {
-      if (p.deskId && bodyForAgent(p.agentId) && wp.x >= p.x*T && wp.x < (p.x+p.w)*T && wp.y >= p.y*T-4 && wp.y < (p.y+p.h)*T) return { agentId: p.agentId, propId: p.deskId };
+      if (p.deskId && bodyForAgent(p.agentId) && wp.x >= p.x*T && wp.x < (p.x+p.w)*T && wp.y >= p.y*T-8-(typeof WorkstationArt !== 'undefined' ? WorkstationArt.RISE : 0) && wp.y < (p.y+p.h)*T) return { agentId: p.agentId, propId: p.deskId };
       if (!p.agentId || !isWorkstationProp(p.t) || !bodyForAgent(p.agentId)) continue;
       const s = specOf(p.t) || {};
       const x0 = p.x * T, y0 = p.y * T - 6;
@@ -10591,7 +10589,8 @@ const World = (() => {
   // the name plate drawBayNames paints over a bound bay: centred on the bay's crown, 11 tall
   function bayPlateBox(d) {
     const width = Math.max(12, (d.w || 1) * T - 1), cx = (d.x + (d.w || 1) / 2) * T;
-    return { left: cx - width / 2, top: d.y * T + 1 - 5.5, width, h: 11, cx };
+    const rise = typeof WorkstationArt !== 'undefined' ? WorkstationArt.rise(geo, d) : 0;
+    return { left: cx - width / 2, top: d.y * T + 1 - 5.5 - rise, width, h: 11, cx, rise };
   }
   // review 9.3: UNFINISHED (a refusal, a spend cap, a step limit the bay holds) is the warn lamp, steady — FAILED's red blink is a failure's alone
   const LAMP = { idle: '#2e443b', working: '#ffb23e', waiting: '#cdb46a', failed: '#ff4a3d', unfinished: '#ffe97a', paused: '#62d6e3' };
@@ -10632,7 +10631,7 @@ const World = (() => {
     if (!routingPlan || !routingPlan.dockBays) return null;
     for (const d of routingPlan.dockBays) {
       if (!d.agentId) continue;
-      const x0 = d.x * T, y0 = d.y * T - 8, x1 = (d.x + (d.w || 1)) * T, y1 = (d.y + (d.h || 1)) * T;
+      const x0 = d.x * T, y0 = d.y * T - 8 - bayPlateBox(d).rise, x1 = (d.x + (d.w || 1)) * T, y1 = (d.y + (d.h || 1)) * T;
       if (wp.x >= x0 && wp.x < x1 && wp.y >= y0 && wp.y < y1) return d;
     }
     return null;
@@ -10667,7 +10666,7 @@ const World = (() => {
     if (routingNags && routingNags.some(n => n.x === hoverBay.x && n.y === hoverBay.y)) return;
     const g = bayGlanceText(hoverBay); if (!g) return;
     const b = bayPlateBox(hoverBay);
-    screenTag(g.text, g.col, b.cx, b.top + b.h + 1, true);   // BELOW the plate: the space above belongs to nags + the INBOX plate
+    screenTag(g.text, g.col, b.cx, b.rise ? b.top - 4 : b.top + b.h + 1, !b.rise);
   }
   function screenTag(text, col, wx, wy, below) {
     const dpr = window.devicePixelRatio || 1;
@@ -10692,8 +10691,8 @@ const World = (() => {
     let best = null, bd = 7.5;
     for (const bx of convey.peekBoxes()) {
       if (!bx.payload || bx.payload.ghost || bx.sink > 0) continue;
-      const v = CRATE_DIRV[bx.dir] || [0, 0];
-      const cx = (bx.x + 0.5) * T + (bx.prog - 0.5) * T * v[0], cy = (bx.y + 0.5) * T + (bx.prog - 0.5) * T * v[1] - 1;
+      const v = CRATE_DIRV[bx.dir] || [0, 0], pose = convey.carriedAt?.(bx.id);
+      const cx = pose ? pose.x : (bx.x + 0.5) * T + (bx.prog - 0.5) * T * v[0], cy = pose ? pose.y - 1 : (bx.y + 0.5) * T + (bx.prog - 0.5) * T * v[1] - 1;
       const dd = Math.hypot(wp.x - cx, wp.y - cy);
       if (dd < bd) { bd = dd; best = Object.assign({ cx, cy }, bx); }
     }
@@ -11668,6 +11667,7 @@ const World = (() => {
   // is a BAY prop's bound agent actively working (so the bay lights up)?
   function bayLit(p, now) {
     if (!p.agentId) return false;
+    if (p.deskId) return !!watch && watch.status(p.id, lwNow()).state === 'working';   // personal chat lights only the screen
     // (multi-bay) an agent crewing several bays lights the bay its CURRENT work is at — never all of them
     if (multiDock(p.agentId)) { const d = activeDock.get(p.agentId) || (routingPlan.entryDock && routingPlan.entryDock[p.agentId]); if (d && d !== p.id) return false; }
     if (agent && p.agentId === agent.id) return !!agent.working;
