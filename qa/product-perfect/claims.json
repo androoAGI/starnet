@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1b78d09d0d3721016a02424aaaeb53a18ce15ed1",
-    "pathSetSha256": "aa525176ff873a705b533423c731460b2ab959f3443ab57732d214a2d55308bd",
+    "sourceCommit": "be7df19c6a26c0da56407b4b25bf730578fa1b86",
+    "pathSetSha256": "4d063fa2e1ed49fd9189dcef3d3c5c44c9d24f8541713fc1f643bd8f6ce45bb8",
     "files": [
       {
         "path": "INSTALL.md",
@@ -897,9 +897,29 @@
         "sha256": "23dc2c251b45aa7158cc50a6daf2fb903c705bf513999c70f4c66b864dc62654"
       },
       {
+        "path": "frontend/app/propsprites-decor.js",
+        "bytes": 146368,
+        "sha256": "a92e240c0fe4e325f1a2d5575e9458ba9befa55a68cff722194bc13c6c768e86"
+      },
+      {
+        "path": "frontend/app/propsprites-furniture.js",
+        "bytes": 229043,
+        "sha256": "c10442454b413124d280526bbbc899bddafeefeb6ad1f68fc6371f990d4a1a99"
+      },
+      {
+        "path": "frontend/app/propsprites-rooms.js",
+        "bytes": 176964,
+        "sha256": "4b0ec101ea8537611a0a64c9d331e5621053cbac79d91ee3dce4c4816067cf82"
+      },
+      {
+        "path": "frontend/app/propsprites-work.js",
+        "bytes": 141230,
+        "sha256": "7eac8b137e64773dd12385e40d1a60781c85111f1e7190032afd42f5e09a9e3b"
+      },
+      {
         "path": "frontend/app/propsprites.js",
-        "bytes": 878422,
-        "sha256": "6fe06ac5aff9bcd414549326b9c9ce26c3435c02b500f380d104651dcfc6e427"
+        "bytes": 213823,
+        "sha256": "72b6830cfbf641119a3d24d22904b07e9201a31ab54ba00e1a2615bffd21df30"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1613,8 +1633,8 @@
       },
       {
         "path": "frontend/approved-prop-check.html",
-        "bytes": 3962,
-        "sha256": "cf9940f3d15777c5604905720f504efdb8e0ec1ff321767377daac3a2a78b3e0"
+        "bytes": 4157,
+        "sha256": "bebfd6a269c0b60d7b72c29f8a92f46943f3feff91802f512f8a46927d4b1987"
       },
       {
         "path": "frontend/assets/industrial/shell-clean-preview.html",
@@ -1633,8 +1653,8 @@
       },
       {
         "path": "frontend/authored-machine-review.html",
-        "bytes": 2128,
-        "sha256": "d4c24d6e3642d8ced027a9b9748bd5e42bccaac5439ab3f5697280717fb1724a"
+        "bytes": 2323,
+        "sha256": "3ff6628faf8ce2bea3808d23bca97f72dcd5ad3d8d7648db33fd2e989c051a21"
       },
       {
         "path": "frontend/css/agent-dossier.css",
@@ -1983,8 +2003,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 106226,
-        "sha256": "e4183629280568cf9d392a0be6d6d6c1d168c9069527c6e096e93f6b1f44ef9a"
+        "bytes": 106421,
+        "sha256": "a7fb4b4050be96748a2174125186f8194df9e1dd5d17bd6d4f57deb51c4f58ea"
       },
       {
         "path": "frontend/js/arcade.js",
@@ -2023,8 +2043,8 @@
       },
       {
         "path": "frontend/prop-atlas.html",
-        "bytes": 2951,
-        "sha256": "11f2f227318976f63194613f04d0b4d8aea400d28eae96134ef661968227f2e9"
+        "bytes": 3146,
+        "sha256": "a79db4950afe5843cb0e8d611047526e12d5d49a2a5832b2e78699737e3b993f"
       },
       {
         "path": "frontend/prop-batch-review.html",
@@ -2038,8 +2058,8 @@
       },
       {
         "path": "frontend/prop-catalog-review.html",
-        "bytes": 5215,
-        "sha256": "946afca03aa2c0848b88411759279ae54ca1fd8e3d1276ad2bcfeed367faf1ed"
+        "bytes": 5410,
+        "sha256": "969905876b4dda3db3dd56a60490b614858406bfad536b0a26d0daccde7a02a8"
       },
       {
         "path": "frontend/prop-motion-calibration.html",
@@ -2053,8 +2073,8 @@
       },
       {
         "path": "frontend/prop-room-review.html",
-        "bytes": 1866,
-        "sha256": "9b16a2b44beb68a14e6e485654251723e81c0646a37a5577742c2f014c4948b8"
+        "bytes": 2061,
+        "sha256": "136b61662c01006287a8c88e20f595a2daeb0547fde10fa6dc0ebfb84f76c8fa"
       },
       {
         "path": "frontend/prop-scale-review.html",
