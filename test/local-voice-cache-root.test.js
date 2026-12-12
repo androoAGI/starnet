@@ -1,4 +1,5 @@
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 /* node test/local-voice-cache-root.test.js — the voice-model cache never resolves inside the install folder, and a
    cache that is already on disk is moved or reused, never downloaded again.
 
@@ -352,7 +353,7 @@ const DOORS = [
   /* The one wire the crate cannot compile: ERASE's targets come from the tested function, and the hand-copied mirror of
      the sidecar's rule is gone. The docs name the new place and the old one, because a manual wipe follows them. */
   {
-    const main = fs.readFileSync(path.join(REPO, 'src-tauri', 'src', 'main.rs'), 'utf8');
+    const main = readTauriSource();
     const erase = fs.readFileSync(path.join(REPO, 'src-tauri', 'src', 'erase_all.rs'), 'utf8');
     const privacy = fs.readFileSync(path.join(REPO, 'PRIVACY.md'), 'utf8');
     const trouble = fs.readFileSync(path.join(REPO, 'website', 'docs', 'troubleshooting.html'), 'utf8');

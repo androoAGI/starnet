@@ -7,6 +7,7 @@
      · the desktop wiring: module, managed state, commands, the tray's HUD Mode / Open StarNet paths,
        and the HUD's restore floor mirroring the main window's builder. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const { readSidecarSource, sidecarFunctionSource } = require('./helpers/source');
 const fs = require('fs');
 const path = require('path');
@@ -700,7 +701,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
 
 // ---- desktop wiring ----
 {
-  const main = read('src-tauri/src/main.rs');
+  const main = readTauriSource();
   const hud = read('src-tauri/src/hud_mode.rs');
   A.ok(/\nmod hud_mode;\n/.test(main), 'hud_mode module is declared');
   A.ok(/app\.manage\(hud_mode::HudState::default\(\)\);/.test(main), 'HUD state is managed');

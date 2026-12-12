@@ -1,10 +1,11 @@
 /* node test/desktop-fresh-start-contract.test.js — packaged Mac/Windows unreachable escape wiring. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const main = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+const main = readTauriSource();
 const native = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'fresh_start.rs'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'frontend', 'app', 'app.js'), 'utf8');

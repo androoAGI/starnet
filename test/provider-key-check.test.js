@@ -9,6 +9,7 @@
      · the sidecar logs a key-free line for a failed validate/probe and for every refused API call (once per cause)
      · Settings shows the probe's reason under NOT VERIFIED / CHECK FAILED. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const { readSidecarSource, functionSourceIn } = require('./helpers/source');
 const A = require('./_assert.js');
 const fs = require('fs');
@@ -84,7 +85,7 @@ A.ok(/const candidate = cleanKey\(key\);/.test(harness), 'validateAndSetKey stor
   const sCheck = vpair.indexOf('engineCredential.keyCharProblem(key)'), sAdapter = vpair.indexOf('selectProvider(');
   A.ok(sCheck > 0 && sAdapter > sCheck, 'verifyProviderPair refuses it before any adapter is built');
   // the desktop store (src-tauri main.rs) refuses it before the keychain is touched
-  const rs = read('src-tauri', 'src', 'main.rs');
+  const rs = readTauriSource();
   const store = A.fnBody(rs, 'fn harness_store_provider_key(');
   A.ok(store.indexOf('key_char_refusal') > 0 && store.indexOf('key_char_refusal') < store.indexOf('set_password('), 'the keychain store refuses it before it writes');
   const storePool = A.fnBody(rs, 'fn harness_store_provider_key_pool(');

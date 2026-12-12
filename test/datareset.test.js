@@ -3,6 +3,7 @@
    page side: the typed+armed confirmation reaches the native command, the window cannot write the OLD station into
    the fresh one while it erases, and every line the UI shows is backed by the shell's receipt. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -118,7 +119,7 @@ function fakeWindow() {
   /* ---- wiring contract (static): what the page depends on exists, and the native erase is guarded ---- */
   {
     const root = path.join(__dirname, '..');
-    const main = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+    const main = readTauriSource();
     const erase = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'erase_all.rs'), 'utf8');
     const ui = fs.readFileSync(path.join(root, 'frontend', 'app', 'stationui.js'), 'utf8');
     const html = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');

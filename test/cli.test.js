@@ -7,6 +7,7 @@
    desktop can resume (and that the station record counts both as proof of a station) · the JSON receipt shape.
    Part of test:fast. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const core = require('../bin/lib/cli-core.js');
 const StationRecord = require('../sidecar/station-record.js');
@@ -136,7 +137,7 @@ const StationRecord = require('../sidecar/station-record.js');
   A.eq(J('', 4242), null, 'an empty log says nothing');
   A.eq(J(null, 4242), null, 'null-safe');
   // the app still writes those words: rewording a line there would leave every join here unconfirmed
-  const mainRs = require('fs').readFileSync(require('path').join(__dirname, '..', 'src-tauri', 'src', 'main.rs'), 'utf8');
+  const mainRs = readTauriSource();
   for (const line of [started, joined, starting, closing, notTracked]) {
     const shape = line.replace('4242', '{pid}').replace(/ — .*$/, '');
     A.ok(mainRs.indexOf(shape) >= 0, 'main.rs still writes: ' + shape);

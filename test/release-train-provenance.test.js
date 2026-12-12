@@ -16,6 +16,7 @@
        (a drift between them would make the gate compare mismatched strings).
    Pure text/structural check — no node_modules, no YAML parser (js-yaml isn't a dep). */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'release-train.yml'), 'utf8');
 const buildRs = fs.readFileSync(path.join(root, 'src-tauri', 'build.rs'), 'utf8');
-const mainRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+const mainRs = readTauriSource();
 const tauriConf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 
 function rustStringArray(name) {

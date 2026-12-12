@@ -14,13 +14,14 @@
    `--starnet-breakaway` mode, checked before anything else of the app starts). These are source locks, each sliced to
    the one Rust function it is about; the Rust tests prove the behaviour. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const main = read('src-tauri/src/main.rs');
+const main = readTauriSource();
 const startup = read('src-tauri/src/sidecar_startup.rs');
 const job = read('src-tauri/src/process_job.rs');
 const cargo = read('src-tauri/Cargo.toml');
@@ -74,7 +75,7 @@ A.ok(/stop_sidecar_gracefully\(st\)/.test(rustFn(main, 'starnet_erase_everything
 const update = rustFn(main, 'starnet_update_check');
 A.ok(/on_before_exit\(move \|\| \{[\s\S]*?shutting_down\.store\(true[\s\S]*?stop_sidecar_gracefully\(state\.inner\(\)\)/.test(update), 'the updater stops the station through the routine before NSIS runs');
 A.ok(!/kill_sidecar\(\)/.test(update), 'and never with a bare kill');
-A.ok(/fn quit_was_accepted/.test(main) && /quit_was_accepted\(&buf\[\.\.n\]\)/.test(rustFn(main, 'post_sidecar_quit')), 'the ask only waits for a sidecar that accepted');
+A.ok(/fn quit_was_accepted/.test(main) && /quit_was_accepted\(&(?:buf\[\.\.n\]|response)\)/.test(rustFn(main, 'post_sidecar_quit')), 'the ask only waits for a sidecar that accepted');
 
 // ---- the sidecar knows its owner and the breakaway door ----
 const command = rustFn(main, 'sidecar_command');
@@ -87,10 +88,13 @@ A.ok(/CREATE_BREAKAWAY_FROM_JOB/.test(rustFn(job, 'breakaway_command')) && /raw_
   'the launcher breaks away, and still runs the program when an outer job refuses');
 
 // ---- every reaper skip is logged ----
-const reapWin = main.slice(main.indexOf('#[cfg(windows)]\nfn reap_orphan_sidecars'), main.indexOf('#[cfg(target_os = "macos")]\nfn mac_process_image_path'));
+const reapWinStart = main.search(/#\[cfg\(windows\)\]\s*(?:pub\(crate\)\s+)?fn reap_orphan_sidecars/);
+const reapMacImgStart = main.search(/#\[cfg\(target_os = "macos"\)\]\s*(?:pub\(crate\)\s+)?fn mac_process_image_path/);
+const reapWin = reapWinStart >= 0 && reapMacImgStart > reapWinStart ? main.slice(reapWinStart, reapMacImgStart) : '';
 A.ok(/sidecar_reap::kept_reason\(/.test(reapWin), 'Windows: every process the reap spares is logged with why');
 A.ok(/skipped orphan pid=\{pid\} — could not open it/.test(reapWin) && /skipped pid=\{pid\} — it no longer runs the bundled node/.test(reapWin), 'Windows: an orphan the reap could not end is logged');
-const reapMac = rustFn(main, 'reap_orphan_sidecars', main.indexOf('#[cfg(target_os = "macos")]\nfn reap_orphan_sidecars'));
+const reapMacStart = main.search(/#\[cfg\(target_os = "macos"\)\]\s*(?:pub\(crate\)\s+)?fn reap_orphan_sidecars/);
+const reapMac = reapMacStart >= 0 ? rustFn(main, 'reap_orphan_sidecars', reapMacStart) : '';
 A.ok(/sidecar_reap::kept_reason\(/.test(reapMac) && /skipped orphan pid=\{pid\}/.test(reapMac), 'macOS: the same');
 // …and a candidate the LISTING could not inspect (open refused, image unreadable) is logged too, never dropped silently
 const reapLib = read('src-tauri/src/sidecar_reap.rs');
