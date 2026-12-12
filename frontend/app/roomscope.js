@@ -210,6 +210,9 @@
   // Reuse the INBOX plate's collision and hover layout. Its title comes
   // from the named intake, its counters only from a real server reading.
   function directIntake(plan, geo, id) {
+    const l = plan?.lines?.find(l => l.intakes?.length === 1 && l.intakes[0] === id);
+    if (l?.name && l.outboxes?.length === 1 && l.stages > 0 && l.propIds?.length === l.stages + 2 &&
+        geo?.props?.filter(p => p.t === 'bay' && l.propIds.includes(p.id) && p.agentId && p.brief && p.role === 'GENERALIST').length === l.stages) return true;
     return (typeof Workstation !== 'undefined' && Workstation.single(plan, geo, id)) ||
       (typeof CrewJob !== 'undefined' && CrewJob.manual(plan, geo, id));
   }
@@ -235,7 +238,8 @@
     const room = st.roomAt(inbox.x, inbox.y);
     if (!room) return false;
     if (rooms().length > 1) setRoom(room, { pan: true });
-    else if (World.frameReviewRoom) World.frameReviewRoom(room);
+    if (typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.stripOpen?.()) World.frameReviewRoom?.(room);
+    else if (rooms().length === 1 && World.frameReviewRoom) World.frameReviewRoom(room);
     if (watching && (line.steps.length > 1 || line.steps.some(s => s.workstation))) { locator = null; return true; }
     const ids = new Map([[inbox.id, 'INBOX']]);
     for (const s of line.steps) {

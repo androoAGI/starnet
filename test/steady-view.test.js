@@ -459,7 +459,7 @@ const lift = (header, ctx, name) => {
   A.ok(/if \(steady\) steady\.flush\(\);\s*vanishNow\+\+;\s*try \{ if \(ws\) retirePriorRatings\(ws\.id\); \} finally \{ vanishNow--; \}/.test(sft),
     'settleForTurn flushes, then retires the rating row instantly (vanishNow), always releasing the flag');
   const sa = A.fnBody(chat, '  function streamingAgent(whoName, whoAgentId, runRoot) {');
-  A.ok(/done\(\) \{ if \(typeof steady !== 'undefined' && steady && seg\) steady\.closing\(seg\.d, closeSeg\); else closeSeg\(\); \}/.test(sa),
+  A.ok(/done\(result\) \{\s+if \(result && seg && typeof RepeatWork !== 'undefined'\) RepeatWork\.chatButton\([^\n]+;\s+if \(typeof steady !== 'undefined' && steady && seg\) steady\.closing\(seg\.d, closeSeg\); else closeSeg\(\);\s+\}/.test(sa),
     'the run\'s last paragraph closes through steady.closing (its caret\'s line is held), guarded for the sandboxes that lift streamingAgent');
   A.ok(/function autoscroll\(\) \{(\s*\/\/[^\n]*)*\s*if \(steady\) steady\.absorbSoon\(refollow\);/.test(chat), 'every follow books held room for the row that landed under it (absorbed at the next frame, a follower re-pinned right behind it)');
   const rf = A.fnBody(chat, '  function refollow() {');

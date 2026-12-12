@@ -144,6 +144,7 @@ function census() {
      say: the control's success words. EVERY occurrence of them in the control's window must sit on a line where the resolved
           `ok` comes first (`ok ? …`, `if (ok) …`, `painter(btn, ok)`), so no path says them without the clipboard's yes.  */
   const CONTROLS = [
+    ['app/workhome.js', 'U.copyText(text).then(ok => {', "'COPIED'"],
     ['app/app.js', 'U.copyText(cmd).then(done);', "'✓ COPIED'"],                                                     // COPY INSTALL COMMAND (Claude CLI)
     ['app/app.js', 'Diag.copy({ notify: false, context: { kind: diagnosis.code', "'✓ RECOVERY DETAILS COPIED'"],        // unreachable gate: recovery details
     ['app/chat.js', "if (codeEl) copyText(codeEl.textContent || '').then(ok => showCopyResult(codeBtn, ok));", 'showCopyResult(codeBtn, ok)'],   // workflow-panel markdown code copy

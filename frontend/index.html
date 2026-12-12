@@ -49,6 +49,7 @@
 <link rel="stylesheet" href="css/deskscreen.css"><!-- DESK SCREEN: click an agent's workstation → its live work -->
 <link rel="stylesheet" href="css/roomscope.css"><!-- ROOM SCOPE: click a named room → filter CREW + SESSIONS to that room -->
 <link rel="stylesheet" href="css/workflow-panel.css"><!-- the DOCKED Workflow panel of BUILD MODE (workflowpanel.js) — rides the refit glass tokens -->
+<link rel="stylesheet" href="css/workflow-strip.css">
 <link rel="stylesheet" href="css/workflows-window.css"><!-- WORK › WORKFLOWS (windows/workflows.js): the Workflow panel glass, restated on its own docked window -->
 <link rel="stylesheet" href="css/deliverables-glass.css"><!-- MY WORK › DELIVERABLES: the current glass on its keys, fields and lead line -->
 <link rel="stylesheet" href="css/utility-menus.css?v=1">
@@ -682,16 +683,7 @@
     <div id="chat-log" class="scrolly" role="log" aria-live="polite" aria-label="Conversation transcript"></div>
     <!-- TYPE-AHEAD: follow-ups typed while the agent is working queue here as pills, auto-sent in order (chat.js) -->
     <div id="chat-queued" class="chat-queued" aria-live="polite"></div>
-    <aside id="chat-team-run" class="cj-host" aria-label="Team progress and reply" hidden></aside>
-    <aside id="chat-team" class="cj-host" aria-label="Team task" hidden></aside>
-    <aside id="repeat-offer" aria-label="Suggested workflow" hidden>
-      <div class="repeat-path" aria-live="polite">
-        <span data-repeat-title></span>
-        <span data-repeat-detail></span>
-      </div>
-      <button type="button" data-repeat-review>Review workflow</button>
-      <button type="button" data-repeat-dismiss aria-label="Dismiss workflow suggestion">×</button>
-    </aside>
+    <!-- Workflows begin in Work or on a completed chat reply. -->
     <div id="chat-inputrow">
       <!-- SLASH COMMANDS: a leading "/" opens this filterable palette of turn controls + the recipe library (chat.js) -->
       <div id="chat-slash" class="chat-slash" role="listbox" aria-label="Commands" hidden></div>
@@ -774,7 +766,7 @@
       </div>
     </div>
     <div class="bb-group" data-group="work">
-      <button class="bb-grp" data-hint="work" title="Ask for work and read the results"><span class="bb-gi">▤</span>WORK</button>
+      <button class="bb-grp" data-hint="work" title="Room workflows and results"><span class="bb-gi">▤</span>WORK</button>
       <button class="wh-tools" type="button" aria-label="More work tools" aria-haspopup="menu" aria-expanded="false" title="Tasks, library, automation and quests">▾</button>
       <div class="bb-menu" role="menu">
         <!-- ONE MENU (front doors, 2026-10-01): the WORK dock is three doors. MY WORK = one window with tabs TASKS ·
@@ -1037,9 +1029,10 @@
 <script src="app/windows/outbox.js"></script><!-- OUTBOX — FINISHED WORK: uncollected finished runs, readable + rateable accordion -->
 <script src="app/repeatspace.js"></script>
 <script src="app/repeatwork.js"></script>
-<script src="app/repeatintent.js"></script>
 <script src="app/crewjob.js"></script>
 <script src="app/workhome.js"></script>
+<script src="app/stripmodel.js"></script>
+<script src="app/workflowstrip.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->
 <script src="app/windows/automation.js"></script><!-- AUTOMATION — the merged ROUTINES+LOOPS console window; owns the window slot + the lane registry the next two files register into -->
 <script src="app/schedpicker.js"></script><!-- the WHEN builder (cadence keys + day chips + clock) the ROUTINES lane mounts; types a real schedule into the same text input the form always posted -->

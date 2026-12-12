@@ -232,6 +232,7 @@
   function open(row, from, intent) {
     if (!eligible(row) || typeof WorkflowsWindow === 'undefined') return false;
     const room = typeof RoomScope !== 'undefined' && (RoomScope.roomOfAgent(row.agentId) || RoomScope.activeRoomId());
+    if (WorkflowsWindow.fromReply) return WorkflowsWindow.fromReply(row, room, from);
     WorkflowsWindow.open({ view: 'repeat', repeat: draft(row, room, intent), job: null, line: null, step: null, msg: null, scrollTo: '.wfw-repeat' }, from);
     return true;
   }
@@ -260,7 +261,7 @@
     if (!ws || !turn || !turn.sourceRunId || turn.error || turn.stopped || !clean(text) || ws.conversationMode === 'group' || ws.automation) return;
     const source = { streamId: ws.id, runId: turn.sourceRunId, agentId: turn.agentId || ws.agentId || 'agent', title: ws.title, text };
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'cmsg-repeat'; b.textContent = 'Repeat this';
+    b.type = 'button'; b.className = 'cmsg-repeat'; b.textContent = 'Turn into workflow';
     b.setAttribute('data-tip', 'Review this reply as an example for future jobs.');
     b.onclick = async () => {
       b.disabled = true;

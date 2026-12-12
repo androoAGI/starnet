@@ -1792,6 +1792,7 @@ test/linejobs.test.js
 test/line-job-reader-identity.test.js
 test/linedraft.test.js
 test/workflows-window.test.js
+test/workflow-strip.test.js
 test/build-mode-easy.test.js
 test/build-hand.test.js
 test/refit-firstride-stale.test.js

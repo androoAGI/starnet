@@ -1,5 +1,4 @@
-/* The Work dock's everyday view. Read the same records as the Library. Only
-   supplement those with proved, visible chat turns. No separate work store. */
+/* Room results. Show the same records as the Library and confirmed chat replies. */
 const WorkHome = (() => {
   'use strict';
   const compact = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -41,7 +40,7 @@ const WorkHome = (() => {
     const { esc, name, thumb, ago, getJSON, paint, active, demo, roster, notify } = ui;
     const drafts = new Map(), preview = {};
     const clearPreview = () => { if (typeof Deliverables !== 'undefined') Deliverables.revokePreview?.(preview); };
-    let records = [], rooms = new Map(), error = '', loading = false, seq = 0, reader, tab = 'results', shown = 5;
+    let records = [], rooms = new Map(), error = '', loading = false, seq = 0, reader, shown = 5;
     let rendered;
     const scope = () => typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj?.() || null;
     const ws = id => id && typeof Workstreams !== 'undefined' && Workstreams.get(id);
@@ -87,60 +86,38 @@ const WorkHome = (() => {
         if (!f.openUrl || typeof Deliverables === 'undefined') return '<div>' + title + ' · unavailable</div>';
         return '<div><a class="wf-link" data-file="' + i + '" href="' + esc(Deliverables.openHref(f)) + '" target="_blank" rel="noopener">Open ' + title + '</a></div>';
       }).join('');
-      return '<section class="wh wh-reader" data-i="0"><div class="wh-bar">' + key('back', '‹ Work') + '<span>' + esc(byline(r)) + '</span></div>'
+      return '<section class="wh wh-reader" data-i="0"><div class="wh-bar">' + key('back', '‹ Results') + '<span>' + esc(byline(r)) + '</span></div>'
         + '<h2>' + esc(title(r)) + '</h2>'
         + (body ? '<div class="wh-answer">' + esc(body) + '</div>' : '<p>' + esc(r.summary || (files.length ? 'See the attached files.' : 'No text saved for this result.')) + '</p>')
         + (files.length ? '<div class="wh-files">' + attachments + '<div class="deliverable-preview" data-preview aria-live="polite"></div></div>' : '')
         + '<div class="wf-row">' + (body ? key('copy', 'COPY TEXT', 'bb sm') : '')
-        + (typeof RepeatWork !== 'undefined' && RepeatWork.eligible(r) ? key('repeat', 'REPEAT THIS', 'bb sm') : '')
+        + (typeof RepeatWork !== 'undefined' && RepeatWork.eligible(r) ? key('repeat', 'TURN INTO WORKFLOW', 'bb sm') : '')
         + (r.jobId ? key('details', 'OPEN JOB', 'bb sm') : r.status === 'chat' ? key('chat', 'OPEN CHAT', 'bb sm') : '')
         + (files.length || (!r.jobId && r.status !== 'chat') ? key('files', r.status === 'pending' ? 'REVIEW IN LIBRARY' : 'OPEN IN LIBRARY', 'bb sm') : '') + '</div></section>';
     }
-    const timed = d => d.timed ?? !!ui.time(d.text);
-    const hint = d => timed(d) ? ui.time(d.text) || 'Choose a time in the preview.' : demo ? 'Offline preview · Samples only' : 'Run once, or include a day and time.';
+
     function html(f) {
       clearPreview();
-      const room = scope(), draft = current(), filtered = f.lines.filter(l => !room || room.id === l.roomId);
+      const room = scope(), filtered = f.lines.filter(l => !room || room.id === l.roomId);
       const list = records.filter(r => inRoom(r, room, filtered, streamRoom));
       if (reader && reader.room === roomKey() && inRoom(reader.item, room, filtered, streamRoom)) return readHTML(reader.item);
       reader = null;
-      const crew = roster().filter(a => !room || room.crewIds.includes(a.id));
-      const aid = draft.aid || ui.defaultAgent() || crew[0]?.id || '';
-      const valid = crew.some(a => a.id === aid);
-      const options = crew.map(a => '<option value="' + esc(a.id) + '"' + (aid === a.id ? ' selected' : '') + '>' + esc(name(a.id)) + '</option>').join('');
-      const choice = '<select id="wh-agent" aria-label="Who should do this?">' + (valid ? '' : '<option value="">Choose an agent</option>') + options + '</select>';
-      const lineTitle = l => [l.ready.ready ? '' : 'Needs setup', l.steps.map(s => s.agentId && name(s.agentId)).filter(Boolean).join(' → '),
-        (ui.starts(l) || '').replace(/^by hand only$/, 'On request').replace(/^by hand · /, '')].filter(Boolean).join(' · ');
+
       const entry = (action, i, agent, heading, meta, preview) => '<button type="button" class="wh-entry" data-wh="' + action + '" data-index="' + i + '">'
         + (agent ? thumb(agent, 32, 40, 'wfw-av') : '<span>▤</span>') + '<span class="wh-col"><small>' + esc(meta) + '</small><strong>' + esc(heading) + '</strong>'
         + (preview ? '<span>' + esc(compact(preview).slice(0, 140)) + '</span>' : '') + '</span><b aria-hidden="true">›</b></button>';
-      const results = tab === 'results';
+
       const recent = list.slice(0, shown).map((r, i) => entry('read', i, r.agentId, title(r), byline(r), output(r) || r.summary || (r.files?.length ? 'View files' : ''))).join('');
-      const lines = filtered.map((l, i) => entry('line', i, l.steps[0]?.agentId, l.name, lineTitle(l))).join('');
-      const tabs = (id, title) => '<button type="button" aria-pressed="' + (tab === id) + '" data-wh="' + id + '">' + title + '</button>';
-      rendered = { list, filtered, draft, aid, room: roomKey() };
-      return '<section class="wh"><div class="wh-bar"><span>' + esc(room?.name || 'All rooms') + '</span>' + key('advanced', 'Advanced tools ›') + '</div>'
-        + '<div class="wh-compose"><label for="wh-request">What do you need?</label>'
-        + '<textarea rows="2" maxlength="2000" class="wfw-field" id="wh-request" placeholder="Find the latest AI news every weekday at 8:30 AM.">' + esc(draft.text) + '</textarea>'
-        + '<div class="cj-host" data-work-team hidden></div>'
-        + '<div class="wh-send">' + (valid ? thumb(aid, 28, 35, 'wfw-av') : '') + choice
-        + '<button id="wh-timing" type="button" data-wh="timing" aria-pressed="' + timed(draft) + '">' + (timed(draft) ? '✓ Repeat' : 'Repeat') + '</button>'
-        + '<button type="button" id="wh-review" class="bb refit-primary" data-wh="review"' + (!valid || !draft.text.trim() ? ' disabled' : '') + '>REVIEW ›</button></div>'
-        + (!crew.length ? '<p>This room has no agents. Choose a room with a crew or return to All rooms.</p>' : '')
-        + '<div class="wh-help"><span id="wh-hint">' + esc(hint(draft)) + '</span>'
-        + (demo ? '<button type="button" class="wf-link" data-wh="sample"' + (draft.text.trim() ? ' hidden' : '') + '>Try a team task</button>' : '') + '</div></div>'
-        + ui.progress(filtered)
-        + '<div class="wh-tabs">' + tabs('results', 'Results') + tabs('lines', 'Workflows' + (filtered.length ? ' · ' + filtered.length : '')) + '</div>'
-        + (results ? (error ? '<p role="status">Couldn’t read ' + esc(error) + '. ' + key('refresh', 'Retry') + '</p>' : '')
-          + (recent || (error ? '' : '<p class="wh-empty">' + (loading ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
-          + (list.length > shown ? key('more', 'Show more') : '')
-          : lines || '<p class="wh-empty">Type a task above to set up your first workflow.</p>')
-        + '<div class="wh-bar wh-foot">' + (results ? key('library', 'All files &amp; results ›') : key('timers', 'Manage schedules ›')) + key('refresh', 'Refresh') + '</div></section>';
+      rendered = { list, room: roomKey() };
+      return '<section class="wh"><div class="wh-bar">' + key('workflows', '‹ Workflows') + '<span>' + esc(room?.name || 'All rooms') + ' · Results</span></div>'
+        + (error ? '<p role="status">Couldn’t read ' + esc(error) + '. ' + key('refresh', 'Retry') + '</p>' : '')
+        + (recent || (error ? '' : '<p class="wh-empty">' + (loading ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
+        + (list.length > shown ? key('more', 'Show more') : '')
+        + '<div class="wh-bar wh-foot">' + key('library', 'All files &amp; results ›') + key('refresh', 'Refresh') + '</div></section>';
     }
     function wire(body) {
-      const { list, filtered, draft, aid, room } = rendered;
-      const field = body.querySelector('#wh-request'), agent = body.querySelector('#wh-agent');
-      if (reader && !field) {
+      const { list, room } = rendered;
+      if (reader) {
         const r = reader.item, answer = body.querySelector('.wh-answer');
         body.querySelectorAll('.wh-files a[data-file]').forEach(a => {
           a.onclick = ev => Deliverables.handleOpenClick(ev, [r], preview, msg => notify(msg));
@@ -150,40 +127,11 @@ const WorkHome = (() => {
           if (files) { answer.classList.add('wf-md'); Chat.renderProse(answer, output(r), { files }); }
         }
       }
-      let team;
-      if (field) {
-        field.oninput = () => {
-          if (draft.text !== field.value && draft.timed === false) delete draft.timed;
-          draft.text = field.value; draft.aid = agent.value;
-          body.querySelector('#wh-review').disabled = !draft.text.trim() || !agent.value;
-          body.querySelector('#wh-hint').textContent = hint(draft);
-          if (demo) body.querySelector('[data-wh="sample"]').hidden = !!draft.text.trim();
-          const repeat = body.querySelector('#wh-timing');
-          repeat.setAttribute('aria-pressed', timed(draft)); repeat.textContent = timed(draft) ? '✓ Repeat' : 'Repeat';
-        };
-        team = ui.bindTeam?.(body.querySelector('[data-work-team]'), field, () => ({ key: room, aid: agent.value }), null, draft);
-        field.onkeydown = ev => {
-          if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
-            ev.preventDefault(); if (!team?.review()) body.querySelector('#wh-review').click();
-          }
-        };
-        agent.onchange = () => { draft.aid = agent.value; paint(); };
-      }
+
       body.querySelectorAll('[data-wh]').forEach(b => { b.onclick = async () => {
         if (room !== roomKey() || !active()) return;
         const act = b.dataset.wh, i = +b.dataset.index, item = reader?.item;
-        if (act === 'timing') {
-          draft.timed = !timed(draft); field.oninput(); field.focus(); return;
-        }
-        if (act === 'review' && team?.review()) return;
-        if (act === 'review') return ui.review(aid, draft.text.trim(), room, filtered, draft.timed);
-        if (act === 'sample') {
-          if (field.value.trim()) { field.select(); return; }
-          delete draft.timed; field.value = team ? CrewJob.example : ui.sample;
-          field.dispatchEvent(new Event('input', { bubbles: true })); field.focus(); team?.review(); return;
-        }
-        if (act === 'line' || act === 'progress') return ui.line(filtered[i]);
-        if (act === 'advanced') return ui.advanced();
+        if (act === 'workflows') return WorkflowsWindow.openHome();
         if (act === 'refresh') return ui.refresh();
         if (act === 'timers') return ui.window('schedules');
         if (act === 'library') return ui.window('deliverables');
@@ -191,25 +139,29 @@ const WorkHome = (() => {
         if (act === 'repeat') return RepeatWork.open(item);
         if (act === 'chat') return ui.chat(item);
         if (act === 'details') return ui.job(item, () => reader?.item === item && roomKey() === room);
-        if (act === 'copy') {
-          try { await navigator.clipboard.writeText(output(item)); b.textContent = 'COPIED'; }
-          catch (_) { notify('Select the result text to copy it.', 'warn'); }
-          return;
-        }
+        if (act === 'copy') return copy(output(item), b);
+        if (act === 'read' && ui.result?.(list[i])) return;
         if (act === 'read') reader = { item: list[i], room };
         if (act === 'back') reader = null;
         if (act === 'more') shown += 5;
-        if (act === 'lines' || act === 'results') tab = act;
+
         paint();
         if (act === 'read' || act === 'back') ui.top();
       }; });
     }
     function reset() {
       clearPreview();
-      seq++; loading = false; records = []; reader = rendered = null; error = ''; tab = 'results'; shown = 5;
+      seq++; loading = false; records = []; reader = rendered = null; error = ''; shown = 5;
     }
     return { html, wire, refresh, reset, current, roomKey, clearPreview };
   }
-  return { create, rows, inRoom, reusable };
+  function copy(text, b) {
+    if (!text) return;
+    return U.copyText(text).then(ok => {
+      if (ok) b.textContent = 'COPIED';
+      else b.textContent = 'Select text to copy';
+    });
+  }
+  return { create, rows, inRoom, reusable, copy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkHome;

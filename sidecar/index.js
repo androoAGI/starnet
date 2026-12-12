@@ -15874,7 +15874,7 @@ async function runSampleJob(readArgs) {
           workitemId = crypto.randomUUID();
           sampleInFlight.workitemId = workitemId;
           const depth = bumpQueue(agentId, +1);
-          chanEmit('workitem.placed', { workitemId, queueId: agentId, agentId, kind: 'sample', sample: true, lineId: sampleResolved.lineId || undefined, dockId: sampleResolved.dockId || undefined, preview: text.replace(/\s+/g, ' ').slice(0, 40), queueDepth: depth, ts: Date.now() });
+          chanEmit('workitem.placed', { workitemId, queueId: agentId, agentId, kind: 'sample', sample: true, jobId: sampleInFlight.jobId || undefined, streamId, lineId: sampleResolved.lineId || undefined, dockId: sampleResolved.dockId || undefined, preview: text.replace(/\s+/g, ' ').slice(0, 40), queueDepth: depth, ts: Date.now() });
           chanEmit('queue.status', { queueId: agentId, depth, maxCapacity: QUEUE_CAP, nextAdvanceAt: 0 });
         }
       }

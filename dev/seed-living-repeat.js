@@ -22,7 +22,7 @@ function fixture({ prewired = true } = {}) {
   if (!prewired) {
     floor.links = [];
     const welcome = world.save.doc.workstreams.find(w => w.title === 'General')?.history?.[1];
-    if (welcome) welcome.content = 'Describe what you need here. Try the team task below to watch Orion write and Luna edit.';
+    if (welcome) welcome.content = 'Chat with me here. Open Work to give Orion and Luna a workflow.';
     floor.props = floor.props.filter(p => !['intake', 'bay', 'outbox'].includes(p.t));
     for (const p of floor.props) {
       if (p.agentId === 'luna') Object.assign(p, { x: 8, y: 18 });

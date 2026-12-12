@@ -190,10 +190,7 @@ const CrewJob = (() => {
         node.textContent = answer;
         if (typeof Chat !== 'undefined' && Chat.renderProse) Chat.renderProse(node, answer);
         const b = area.querySelector('[data-copy]');
-        b.onclick = async () => {
-          try { await navigator.clipboard.writeText(answer); b.textContent = 'Copied'; }
-          catch (_) { b.textContent = 'Select the text to copy'; }
-        };
+        b.onclick = () => WorkHome.copy(answer, b);
       }
       area.querySelector('[data-open]').onclick = () => {
         if (record) return openJob(id);

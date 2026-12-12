@@ -1691,7 +1691,7 @@ const World = (() => {
       hoverPlate = (hit || hoverOutbox || hoverCrate || hoverBay) ? null : lwPlateAt(wp);   // LINE WATCH: an INBOX's whole reading
       hoverCap = (hit || hoverOutbox || hoverCrate || hoverBay || hoverPlate) ? null : capPropAt(wp);   // ORG P33: a capability prop's GLANCE nameplate; its click opens STATION GEAR (Andrew's pick, 2026-12-06)
       hoverDesk = onDesk && !hit && !hoverCap && !hoverBay && !hoverOutbox && !hoverCrate && !hoverPlate ? deskAt(wp) : null;
-      cv.style.cursor = (hit || hoverOutbox || hoverCrate || (hoverBay && failedBayAt(wp)) || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
+      cv.style.cursor = (hit || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
     });
     cv.addEventListener('mouseup', ev => {
       if (kindleArmed) { kindleHolding = false; return; }   // releasing during the kindle lets the spark ebb
@@ -1732,7 +1732,8 @@ const World = (() => {
       const pt = pluginTerminalAt(wp);
       if (pt && onPluginTerminal) { onPluginTerminal(pt); return; }
       // DESK SCREEN: an agent's workstation opens THAT agent's work — live steps while it runs, its last job at rest
-      const dk = onDesk ? deskAt(wp) : null;
+      const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp) || dk;
+      if (machine && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openMachine?.(machine.propId || machine.id)) return;
       if (dk) { onDesk({ agentId: dk.agentId, propId: dk.propId, clientX: ev.clientX, clientY: ev.clientY }); return; }
       // STATION GEAR: a desk nobody sits at, or a machine that grants a power, opens the window about it (floorgear.js)
       const gp = onGear ? capPropAt(wp) : null;
@@ -1740,9 +1741,7 @@ const World = (() => {
       // an UNBOUND bay's nag says CLICK — the click opens the assign flow (BUILD MODE bay picker), closing the loop
       const ub = unboundBayAt(wp);
       if (ub && onBayAssign) { onBayAssign(ub.id); return; }
-      // an INBOX on a COMPLETE line offers the sample-job card (PROOF: run one real job through the line).
-      // Checked first: when the NO-FEED nag is also up (which needs the same live line), the card carries the
-      // CHANNELS door itself, so the nag's promised click-through is never lost — see intakeSampleAt.
+      // A connected inbox opens the workflow before any feed setup.
       const ismp = intakeSampleAt(wp);
       if (ismp && onIntakeSample) { onIntakeSample({ propId: ismp.id, onMachine: wp.y >= ismp.y * T, fed: feedState.known ? !!feedState.fed : null, schedOff: !!(feedState.known && !feedState.fed && schedOffFor(ismp.id)) }); return; }
       // a NO-FEED intake's nag says CLICK — the click opens the CHANNELS panel (the fix is wiring a feed)
@@ -2766,6 +2765,7 @@ const World = (() => {
   }
   // Room framing for the local composition review; no simulation/geometry edit.
   function frameReviewRoom(id){
+    const strip=typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();
     if(!cache||!geo||!station||!cv)return false;
     const room=id&&station.serialize().rooms[id];
     if(id&&!room)return false;
@@ -2776,8 +2776,8 @@ const World = (() => {
       const y1=Math.min(...r.map(v=>v.y1)),y2=Math.max(...r.map(v=>v.y2))+1;
       const left=(x1-geo.origin.tx)*T-10,top=(y1-geo.origin.ty)*T-StationBake.WALL.up-8;
       const w=(x2-x1)*T+20,h=(y2-y1)*T+StationBake.WALL.up+StationBake.WALL.skirt+16;
-      scale=clampz(Math.min(cv.width*.86/w,cv.height*.72/h),MINZ,MAXZ);
-      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*.56-(top+h/2)*scale;
+      scale=clampz(Math.min(cv.width*.86/w,cv.height*(strip ? .51 : .72)/h),MINZ,MAXZ);
+      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*(strip ? .285 : .56)-(top+h/2)*scale;
     }
     return true;
   }
