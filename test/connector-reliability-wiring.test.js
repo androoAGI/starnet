@@ -1,10 +1,11 @@
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const { readSidecarSource } = require('./helpers/source');
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
-const rust = read('src-tauri/src/main.rs') + '\n' + read('src-tauri/src/credentials.rs');
+const rust = readTauriSource() + '\n' + read('src-tauri/src/credentials.rs');
 const host = readSidecarSource();
 const harness = read('frontend/app/harness.js');
 const settings = read('frontend/app/stationui.js');

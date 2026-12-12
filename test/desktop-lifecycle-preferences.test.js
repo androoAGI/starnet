@@ -3,6 +3,7 @@
    controls, writes are read back rather than assumed, startup visibility obeys the stored choice, close-to-tray
    bypasses the armed-work-only quit decision, and explicit tray Quit remains present. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +33,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   const browser = await Lifecycle.status({ win: {} });
   A.eq(browser, { supervised: false, armed: false, reasons: [], startMinimized: false, closeToTray: false }, 'browser preview claims no native background preferences');
 
-  const main = read('src-tauri/src/main.rs');
+  const main = readTauriSource();
   const prefs = read('src-tauri/src/lifecycle_preferences.rs');
   const settings = read('frontend/app/stationui.js');
   A.ok(/mod lifecycle_preferences;/.test(main), 'desktop shell owns one focused lifecycle-preference module');
@@ -50,7 +51,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   A.ok(/save_verified[\s\S]*read_exact\(path\)/.test(prefs), 'native preferences require exact read-back before success');
   A.ok(/id="set-start-minimized"/.test(settings) && /Lifecycle\.setStartMinimized/.test(settings), 'Settings renders and wires START MINIMIZED TO TRAY');
   A.ok(/id="set-close-to-tray"/.test(settings) && /Lifecycle\.setCloseToTray/.test(settings), 'Settings renders and wires CLOSE WINDOW TO TRAY');
-  A.ok(/close_exit_pending\.store\(true[\s\S]*RunEvent::ExitRequested\s*\{\s*api,\s*code[\s\S]*close_exit_pending\.swap\(false[\s\S]*api\.prevent_exit\(\)/.test(main), 'only a paired main-window close prevents event-loop exit while the close worker decides');
+  A.ok(/close_exit_pending\.store\(true/.test(main) && /RunEvent::ExitRequested\s*\{\s*api,\s*code[\s\S]*close_exit_pending\.swap\(false[\s\S]*api\.prevent_exit\(\)/.test(main), 'only a paired main-window close prevents event-loop exit while the close worker decides');
 
   A.ok(/if !spawn_sidecar_with_retry\((?:app\.handle\(\),\s*|&app,\s*)?&state\) \{[\s\S]{0,300}?kill_sidecar\(\)[\s\S]{0,300}?std::process::exit\(0\)[\s\S]{0,600}?spawn_guardian\(/.test(main), 'startup Cancel stops the sidecar and exits cleanly before the guardian starts');
   A.ok(!/if !spawn_sidecar_with_retry\((?:app\.handle\(\),\s*|&app,\s*)?&state\) \{\s*return Err/.test(main), 'startup Cancel never returns a setup Err (release panic=abort turns it into a crash)');

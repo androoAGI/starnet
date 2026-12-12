@@ -52,10 +52,13 @@ function fixture(file) {
     cv.getContext = () => g;
     return cv;
   };
-  const context = { module: { exports: {} }, document: { createElement: makeCanvas },
+  const context = vm.createContext({ module: { exports: {} }, document: { createElement: makeCanvas },
     U: { hash: () => 42, shade: color => color },
-    console: { warn: (...args) => warnings.push(args.join(' ')) } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context, { filename: file });
+    console: { warn: (...args) => warnings.push(args.join(' ')) } });
+  for (const part of ['frontend/app/stationbake-deck.js', 'frontend/app/stationbake-wallcraft.js', 'frontend/app/stationbake-hull.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', part), 'utf8'), context, { filename: part });
+  }
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context, { filename: file });
   const api = context.module.exports;
   const COLS = 12, ROWS = 6, zoneGrid = new Array(COLS * ROWS).fill(null);
   const r = { z: 'r1', x1: 2, y1: 2, x2: 7, y2: 3 };

@@ -227,7 +227,8 @@ try {
 
   /* ---- G3: the shell's migration and ERASE EVERYTHING list never gains an MSIX root (source lock) ---- */
   {
-    const rs = fs.readFileSync(path.join(__dirname, '..', 'src-tauri', 'src', 'main.rs'), 'utf8');
+    const { readTauriSource } = require('./helpers/tauri-source.js');
+    const rs = readTauriSource();
     const start = rs.search(/fn\s+legacy_workspace_paths\s*\(/);
     const end = start >= 0 ? rs.indexOf('\n}\n', start) : -1;
     const body = start >= 0 && end > start ? rs.slice(start, end) : '';

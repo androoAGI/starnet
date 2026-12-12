@@ -11,6 +11,7 @@
        and exposes a token-gated /api/channels/token push that never echoes the token.
      • the Rust shell injects SKYNET_<ID>_TOKEN from the keychain, migrates plaintext, and gates the command. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const { readSidecarSource } = require('./helpers/source');
 const A = require('./_assert.js');
 const fs = require('fs');
@@ -319,7 +320,7 @@ const root = path.resolve(__dirname, '..');
 
 // ---- I. Rust shell wiring (static guard on main.rs) ----
 {
-  const mainRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+  const mainRs = readTauriSource();
   const credentialsRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'credentials.rs'), 'utf8');
   const nativeRs = mainRs + '\n' + credentialsRs;
   A.ok(/mod credentials;/.test(mainRs), 'main.rs owns one focused native credential module');
@@ -340,7 +341,7 @@ const root = path.resolve(__dirname, '..');
   A.ok(/strip_prefix\("telegram:"\)/.test(credentialsRs) && /byte\.is_ascii_digit/.test(credentialsRs), 'the dynamic keychain namespace accepts numeric Telegram bot ids only');
   A.ok(/fn migrate_channel_tokens_from_plaintext/.test(credentialsRs), 'credentials.rs migrates plaintext channel tokens into the keychain');
   A.ok(/fn harness_store_channel_token/.test(mainRs) && /fn harness_has_channel_token/.test(mainRs), 'main.rs preserves the store/has channel-token commands');
-  A.ok(/harness_store_channel_token,\s*\n\s*harness_has_channel_token/.test(mainRs), 'both channel-token commands are registered in the invoke handler');
+  A.ok(/(?:commands_keys::)?harness_store_channel_token,\s*\n\s*(?:commands_keys::)?harness_has_channel_token/.test(mainRs), 'both channel-token commands are registered in the invoke handler');
   // the store command must write the keychain (set_password/delete) and push, never return the token
   A.ok(/fn harness_store_channel_token[\s\S]*?set_password[\s\S]*?push_channel_token/.test(mainRs), 'store command writes the keychain then pushes to the sidecar');
   // DURABILITY (Andrew's invariant): the plaintext-token migration only strips the file token AFTER a keychain

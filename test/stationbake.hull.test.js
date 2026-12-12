@@ -144,7 +144,8 @@ A.ok(Math.max(...white.map(c => { const [r, g, b] = chan(c); return 0.299 * r + 
    4882 changed pixels, every one in the 47 rows at the bottom of the room, none anywhere else.
    A source lock, because the headless canvas mock cannot bake a station to measure it (see header).
    If a shell tone is ever needed outside a room again, take it from hullPal(z) — never a constant. */
-const SRC = require('fs').readFileSync(require('path').join(__dirname, '..', 'frontend', 'app', 'stationbake.js'), 'utf8');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
+const SRC = readFrontendFile('frontend/app/stationbake.js') + '\n' + readFrontendFile('frontend/app/stationbake-hull.js');
 const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 A.eq(code.indexOf('wallDk'), -1, 'the global shell tone `wallDk` is gone from the code entirely');
 A.eq(code.indexOf('#28241b'), -1, 'the chamfer hull rim no longer hard-codes the pre-axis arc tone');
@@ -308,7 +309,7 @@ for (const mat of ['truss', 'louver', 'ceramic']) {
    incremental re-clad, both 0 across nine simultaneous skins) — a real canvas is required, which the
    headless mock cannot provide, so what is locked here is that the pass exists and that the
    ownership mask, not the composite order, is what separates the groups. */
-const HULLSRC = require('fs').readFileSync(require('path').join(__dirname, '..', 'frontend', 'app', 'stationbake.js'), 'utf8');
+const HULLSRC = SRC;
 A.ok(/nearest footprint above/i.test(HULLSRC), 'the skirt ownership pass is present');
 A.ok(/destination-in/.test(HULLSRC.slice(HULLSRC.indexOf('function bakeHullExtrusion'))),
   'each hull group is cut back to the pixels it owns before compositing');
