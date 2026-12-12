@@ -21,7 +21,8 @@ const noop=()=>{};
 const painter=new Proxy({globalAlpha:1,createLinearGradient:()=>({addColorStop:noop}),measureText:()=>({width:1})},
  {get:(o,k)=>k in o?o[k]:noop});
 const env={module:{exports:{}},IndustrialTextures:textures,console};
-vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/propsprites.js'),'utf8'),env);
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+vm.runInNewContext(readPropSpritesSource(),env);
 const props=env.module.exports;
 props.setCtx(painter);WM.setPropRules(props.spec);
 for(const r of [0,1,2,3]) for(const width of [2,3]) {

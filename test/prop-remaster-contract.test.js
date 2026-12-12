@@ -47,7 +47,8 @@ const remaster={ready:Promise.resolve(),revision:()=>0,enabled:()=>mode,
  draw(ctx,id,view,x,y,w,h,state,native){if(!mode)return false;calls.push({id,view,x,y,w,h,state,native});return true;}};
 function load(extra){
  const env={module:{exports:{}},U,window,document,IndustrialTextures:textures,...extra};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../frontend/app/propsprites.js'),'utf8'),env);return env.module.exports;
+ const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+ vm.runInNewContext(readPropSpritesSource(),env);return env.module.exports;
 }
 const original=load({}),ps=load({PropRemaster:remaster});ps.setCtx(painter);ps.setNow(1000);
 for(const c of ps.CATALOG){

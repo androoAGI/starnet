@@ -44,7 +44,8 @@ A.ok(/setOnTrophyCase/.test(appSrc) && /openTerm\('trophies'\)/.test(appSrc), 'a
 A.ok(/SeedReuseStore\.init/.test(appSrc), 'app.js arms the seed-reuse aggregate store');
 A.ok(/SeedReuseStore\.reset/.test(appSrc), '…and resets it on new-hero (a fresh Commander inherits no tool-usage tally)');
 
-const psSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/propsprites.js'), 'utf8');
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+const psSrc = readPropSpritesSource();
 A.ok(/setTrophyCount/.test(psSrc) && /F\.trophycase\s*=/.test(psSrc), 'propsprites carries the trophy feed + the case sprite');
 
 const uiSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/trophies.js'), 'utf8');   // TROPHY window extracted from stationui.js (BUILDERS split)

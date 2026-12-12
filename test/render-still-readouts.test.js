@@ -147,7 +147,8 @@ seeded(() => {
 }
 
 // ---- 2. PropSprites ------------------------------------------------------------------------------------------------
-const psSrc = read('frontend/app/propsprites.js');
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+const psSrc = readPropSpritesSource();
 const utilSrc = read('frontend/js/util.js');
 const U = new Function(utilSrc + '; return U;')();
 const recorder = () => new Proxy({}, { get: (o, k) => k in o ? o[k] : (k === 'measureText' ? () => ({ width: 0 }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop: noop }) : k === 'getTransform' ? () => ({ a: 1 }) : noop),
