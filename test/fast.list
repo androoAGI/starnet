@@ -1995,3 +1995,4 @@ test/frontend-graph.lint.test.js
 test/app-context.test.js
 test/http-router.test.js
 test/persist-async-stores.test.js
+test/savestore-async.test.js

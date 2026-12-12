@@ -6,11 +6,14 @@
    that move: a durable mirror of the save envelope on the sidecar's own disk (the app-data dir that
    survives a browser wipe). The frontend keeps localStorage as a fast cache and writes through to here.
 
-     makeSaveStore({ fs, pathMod, root, clock, resetAt?, onFounded?, inflate? }) -> {
+     makeSaveStore({ fs, fsp?, pathMod, root, clock, resetAt?, onFounded?, inflate? }) -> {
        load(agentId)        -> doc | undefined        // the stored save envelope; undefined if none/corrupt
        stamp(agentId)       -> string                 // one stat: moves on every save/outside edit; '' = unknown
        loadStamped(agentId) -> { doc, stamp }         // load()'s doc + the pre-read stamp ('' unless a clean read)
        save(agentId, doc, {compareRevision?}) -> { ok, conflict?, reset?, reseeded?, seeded?, revision?, updatedAt }
+       saveAsync(agentId, doc, {compareRevision?}) -> Promise<{ ok, conflict?, reset?, reseeded?, seeded?, revision?, updatedAt }>
+       pendingSaves(agentId?) -> number               // count of in-flight saveAsync calls (for one agent or all)
+       flushSaves(agentId?)   -> Promise<void>        // resolves once queued saveAsync calls have settled
        inflate              -> the host's (streamId, rows) -> rows | null that reads a history's packed runs out of the transcript
                                (sidecar/save-inflate.js), or null: the restore handlers pass it to save-restore.js, which is pure
        scrubKept(ids) / expireKept(agentId) / expireAllKept()   // the file kept at the v7 upgrade follows deletes and goes after 30 days (below)
@@ -44,6 +47,7 @@
   function makeSaveStore(deps) {
     const d = deps || {};
     const fs = d.fs;
+    const fsp = d.fsp || (fs && fs.promises) || null;
     const pathMod = d.pathMod;
     const rootDir = d.root;
     const clock = d.clock;
@@ -53,11 +57,13 @@
     if (!rootDir) throw new Error('makeSaveStore: a root dir is required');
     if (!clock || typeof clock.now !== 'function') throw new Error('makeSaveStore: an injected clock is required');
 
+    const canAsyncWrite = !!(fsp && typeof fsp.rename === 'function' && (typeof fsp.open === 'function' || typeof fsp.writeFile === 'function'));
     let tmpSeq = 0;   // deterministic process-unique suffix: a conflict snapshot's name for a window without an id
     let writes = 0;   // main-file saves made by this process: part of stamp(), so an in-process save always moves it
     const recoveredMissing = new Set();
     const settledBy = new Map();   // agentId -> { receipt, files: Map(name -> 'mtimeMs:size') }: the boot offer's settled memo (settleConflicts)
     const lastWritten = new Map();   // file -> { stamp, updatedAt, revision, replayAt, seededRevision } of this process's own last write (see save())
+    const inFlightSaves = new Map(); // agentId -> { tail: Promise, count: number }: per-agentId async save serialization queue
 
     /* Rejected-save snapshots are recoveries, not history: every stale client (a reopened tab, a flaky beacon)
        used to add one forever (audit 2026-09-25 #18). Keep the newest CONFLICT_KEEP per agent — the file just
@@ -102,6 +108,13 @@
       return removed;
     }
     function ensureRoot() { try { if (fs.mkdirSync) fs.mkdirSync(rootDir, { recursive: true }); } catch (_) {} }
+    async function ensureRootAsync() {
+      if (fsp && typeof fsp.mkdir === 'function') {
+        try { await fsp.mkdir(rootDir, { recursive: true }); return; }
+        catch (e) { if (!e || e.code !== 'EEXIST') failNote('savestore.mkdirAsync', e); return; }
+      }
+      ensureRoot();
+    }
     function saveFile(agentId) {
       if (!AID_RE.test(String(agentId))) throw new Error('bad save agentId: ' + agentId);
       return pathMod.join(rootDir, agentId + '.save.json');
@@ -118,7 +131,7 @@
     }
     // THE FILES' ONE OWNER is sidecar/persist: the tagged read, the first-free quarantine and the atomic, durable replace
     const persist = require('./persist/index.js');
-    const { refreshBackup } = require('./persist/replace.js');
+    const { refreshBackup, refreshBackupAsync } = require('./persist/replace.js');
     // reads + parses a save file path (persist's readOne), returning a TAGGED result so callers can tell a genuinely-absent
     // file from one that EXISTS but couldn't be READ (locked/EBUSY/EACCES on Windows) versus one that read but has GARBAGE
     // bytes. The distinction is load-bearing for the anti-clobber gate. The agentId grammar is validated by the caller via
@@ -209,6 +222,10 @@
     function writeDurable(file, data) {
       persist.writeAtomic({ fs: fs, path: pathMod }, file, data);
     }
+    async function writeDurableAsync(file, data) {
+      if (!canAsyncWrite) { writeDurable(file, data); return; }
+      await persist.writeAtomicAsync({ fs: fs, fsp: fsp, path: pathMod }, file, data);
+    }
     /* THE RESET GENERATION (bug 5c019483 against #101's erase authority). ERASE EVERYTHING and START FRESH, through either
        door, leave a clean generation whose station record (station-record.js) carries the reset's time: the record module
        reads both doors' markers in every dialect with its one parser, and a marker it cannot read is bounded by the time
@@ -276,10 +293,19 @@
     // a window's whole save kept beside the station file as <agent>.save-conflict-<its _saveClient>.json (the newest few
     // kept: pruneConflicts). Returns the file name. A refused save keeps its snapshot this way, and so does a merge that
     // did not take a window's own changes (POST /api/save/adopt).
-    function preserveCopy(agentId, doc) {
+    function conflictCopyName(agentId, doc) {
       const client = /^[A-Za-z0-9_-]{1,80}$/.test(String(doc && doc._saveClient || '')) ? doc._saveClient : clock.now() + '-' + (++tmpSeq);
-      const name = String(agentId) + '.save-conflict-' + client + '.json';
+      return String(agentId) + '.save-conflict-' + client + '.json';
+    }
+    function preserveCopy(agentId, doc) {
+      const name = conflictCopyName(agentId, doc);
       writeAtomic(pathMod.join(rootDir, name), doc);
+      pruneConflicts(String(agentId), name);
+      return name;
+    }
+    async function preserveCopyAsync(agentId, doc) {
+      const name = conflictCopyName(agentId, doc);
+      await writeAtomicAsync(pathMod.join(rootDir, name), doc);
       pruneConflicts(String(agentId), name);
       return name;
     }
@@ -303,6 +329,11 @@
     function writeAtomic(file, value, prior) {
       ensureRoot();
       persist.replaceJson({ fs: fs, path: pathMod }, file, value, { prior: prior });
+    }
+    async function writeAtomicAsync(file, value, prior) {
+      if (!canAsyncWrite) { writeAtomic(file, value, prior); return; }
+      await ensureRootAsync();
+      await persist.replaceJsonAsync({ fs: fs, fsp: fsp, path: pathMod }, file, value, { prior: prior });
     }
 
     /* THE LAST FILE AN OLDER BUILD CAN READ (save-history-by-reference). Save v7 lets a session's history name runs of rows the
@@ -334,28 +365,50 @@
       try { fs.statSync(p); return true; } catch (e) { return !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')); }
     }
     // known: this process's memo of its own last write (it knows the version, not the bytes); prev/prevRead: the main save() just read, when it did
-    function keepOlderMain(agentId, file, doc, known, prev, prevRead) {
-      if (!(num(doc.version) >= KEEP_FROM_VERSION)) return;
+    function prepareKeepOlderMain(agentId, file, doc, known, prev, prevRead) {
+      if (!(num(doc.version) >= KEEP_FROM_VERSION)) return null;
       const was = known ? known.version : (prev && prev.doc && typeof prev.doc === 'object' ? num(prev.doc.version) : null);
-      if (was === null || was === undefined || !(was < KEEP_FROM_VERSION)) return;   // no main to keep, or already the new format
+      if (was === null || was === undefined || !(was < KEEP_FROM_VERSION)) return null;   // no main to keep, or already the new format
       const kept = keptFile(agentId);
-      if (exists(kept)) return;                                                     // once: an earlier first replace kept it
+      if (exists(kept)) return null;                                                     // once: an earlier first replace kept it
       let wrapper = prev, good = !!prev && prevRead.status === 'ok';
       if (!wrapper) {                                                               // the memo knows the version, not the bytes: one read
         const r = readTagged(file, true);
         wrapper = (r.status === 'ok' || r.status === 'recovered') ? r.wrapper : undefined;
         good = r.status === 'ok';
       }
-      if (!wrapper || typeof wrapper !== 'object') return;
+      if (!wrapper || typeof wrapper !== 'object') return null;
+      return { kept, wrapper, good };
+    }
+    function keepOlderMain(agentId, file, doc, known, prev, prevRead) {
+      const prep = prepareKeepOlderMain(agentId, file, doc, known, prev, prevRead);
+      if (!prep) return;
       try {
-        writeDurable(kept, JSON.stringify(Object.assign({}, wrapper, { keptAt: num(clock.now()) })));
-        console.log('[savestore] kept the station file from before save v' + KEEP_FROM_VERSION + ' (history by reference) as ' + pathMod.basename(kept)
+        writeDurable(prep.kept, JSON.stringify(Object.assign({}, prep.wrapper, { keptAt: num(clock.now()) })));
+        console.log('[savestore] kept the station file from before save v' + KEEP_FROM_VERSION + ' (history by reference) as ' + pathMod.basename(prep.kept)
           + ' before replacing it: the way back after a downgrade. It follows deletes and goes 30 days after the new format reads back.');
       } catch (e) {
         failNote('savestore.keep-prior', e);
         // the old main has to outlive this replace some other way: as the .bak. A hard link costs no space; a copy may not fit
-        if (good && refreshBackup(fs, pathMod, persist.writeAtomic, file, undefined) === 'failed') throw e;
-        console.warn('[savestore] could not keep ' + pathMod.basename(kept) + ' (' + ((e && (e.code || e.message)) || 'unknown') + '): the station file from before stays as '
+        if (prep.good && refreshBackup(fs, pathMod, persist.writeAtomic, file, undefined) === 'failed') throw e;
+        console.warn('[savestore] could not keep ' + pathMod.basename(prep.kept) + ' (' + ((e && (e.code || e.message)) || 'unknown') + '): the station file from before stays as '
+          + pathMod.basename(file) + '.bak until the next save');
+      }
+    }
+    async function keepOlderMainAsync(agentId, file, doc, known, prev, prevRead) {
+      const prep = prepareKeepOlderMain(agentId, file, doc, known, prev, prevRead);
+      if (!prep) return;
+      try {
+        await writeDurableAsync(prep.kept, JSON.stringify(Object.assign({}, prep.wrapper, { keptAt: num(clock.now()) })));
+        console.log('[savestore] kept the station file from before save v' + KEEP_FROM_VERSION + ' (history by reference) as ' + pathMod.basename(prep.kept)
+          + ' before replacing it: the way back after a downgrade. It follows deletes and goes 30 days after the new format reads back.');
+      } catch (e) {
+        failNote('savestore.keep-prior', e);
+        const bakStatus = canAsyncWrite
+          ? await refreshBackupAsync(fs, fsp, pathMod, persist.writeAtomicAsync, file, undefined)
+          : refreshBackup(fs, pathMod, persist.writeAtomic, file, undefined);
+        if (prep.good && bakStatus === 'failed') throw e;
+        console.warn('[savestore] could not keep ' + pathMod.basename(prep.kept) + ' (' + ((e && (e.code || e.message)) || 'unknown') + '): the station file from before stays as '
           + pathMod.basename(file) + '.bak until the next save');
       }
     }
@@ -374,6 +427,218 @@
       catch (e) { if (!e || e.code !== 'ENOENT') failNote('savestore.kept.read', e); return e && e.code === 'ENOENT' ? undefined : null; }
       try { const w = JSON.parse(text); return w && typeof w === 'object' && !Array.isArray(w) ? w : null; }
       catch (e) { failNote('savestore.kept.parse', e); return null; }
+    }
+
+    // Shared pure decision + commit helpers used by both sync save() and serialized saveAsync().
+    function planSave(agentId, file, doc, options) {
+      const opts = options || {};
+      /* THE MAIN THIS PROCESS JUST WROTE (perf review 10-19: ~3 parses, 3 stringifies and 2 fsyncs of the whole
+         envelope per debounced persist, 121-161 ms at 5.8 MiB). When stamp() still equals the stamp taken right after
+         this process's own last write of this file, the main IS that write — no other save and no outside edit moved
+         it — so the anti-clobber facts it needs (updatedAt, the revision, the stored request's updatedAt) are known
+         without reading and parsing the save again. Only an exact REPLAY can need the stored doc itself (the
+         idempotency compare below), and a replay must carry the stored request's updatedAt: such a request, and any
+         moved stamp, takes the full read exactly as before. */
+      const memo = lastWritten.get(file);
+      const known = (memo && memo.stamp && memo.stamp === stamp(agentId)
+        && !(opts.compareRevision && JSON.stringify(doc.updatedAt) === JSON.stringify(memo.replayAt))) ? memo : null;
+      const prevRead = known ? { status: 'ok' } : readTagged(file, true);
+      // CONSERVATIVE anti-clobber on an UNREADABLE prior: the file EXISTS but a non-ENOENT errno blocked the
+      // read (locked/EBUSY/EACCES), so the bytes are probably a perfectly good — possibly NEWER — save we just
+      // couldn't read this instant. We cannot prove this incoming write isn't a lower-progress overwrite, so we
+      // refuse rather than blow it away (the Windows errno conflation would otherwise treat it as progress=0 and
+      // always accept, silently wiping the record). A genuinely CORRUPT prior (read but garbage) still recovers-
+      // over as before. Report unreadable distinctly so the caller can retry/surface.
+      if (prevRead.status === 'unreadable') {
+        try { console.warn('[savestore] refusing save for ' + String(agentId) + ' — existing record is unreadable (' + ((prevRead.err && prevRead.err.code) || 'EUNKNOWN') + '); not clobbering a possibly-newer save'); } catch (_) {}
+        return { action: 'return', result: { ok: false, stale: true, unreadable: true, updatedAt: 0 } };
+      }
+      // a prior read cleanly ('ok') OR recovered from .bak ('recovered') is an authoritative prior for the
+      // anti-clobber freshness gate — a torn main whose .bak we restored must still not be regressed.
+      const prev = known ? undefined : ((prevRead.status === 'ok' || prevRead.status === 'recovered') ? prevRead.wrapper : undefined);
+      const prevUpdated = known ? known.updatedAt : (prev && typeof prev === 'object' ? num(prev.updatedAt) : 0);
+      const requestUpdatedAt = num(doc.updatedAt);
+      let incomingUpdated = requestUpdatedAt;
+      let seeded = false;   // this write re-seeded an empty station file from a copy (reported, so the page can say so)
+      // the revision this file's lineage was re-seeded at (0 = never): every copy based on a revision below it is from
+      // before the station file went missing. Kept in the wrapper (never the doc), so a restart still knows it.
+      let seededRevision = known ? num(known.seededRevision) : num(prev && prev.seededRevision);
+      // the window (_saveClient) whose copy re-seeded the file, so its own late-acknowledged seed is never blamed on another window
+      let seededClient = known ? known.seededClient : (prev && typeof prev.seededClient === 'string' ? prev.seededClient : undefined);
+      let explicitRestore = false;
+      if (opts.compareRevision) {
+        /* AN EXPLICIT BACKUP RESTORE (backup.js importFile: CloudSave.push(doc, { restore: true }) stamps _saveRestore). The
+           Commander chose to put that station back, so a reset generation's erase authority does not refuse it. A wire flag
+           only: it never reaches the station file. */
+        explicitRestore = doc._saveRestore === true;
+        if (Object.prototype.hasOwnProperty.call(doc, '_saveRestore')) { doc = Object.assign({}, doc); delete doc._saveRestore; }
+        const revision = known ? known.revision : num(prev && prev.doc && prev.doc._saveRevision);
+        const expected = num(doc._saveRevision);
+        // A replay of an acknowledged request (including a beacon racing fetch) is idempotent. The two JSON texts
+        // can only be equal when the request's updatedAt is the stored request's (that key is in both), so that one
+        // scalar is compared first and the two whole-envelope stringifies run only for a real replay candidate.
+        const replayAt = prev ? (prev.requestUpdatedAt == null ? prevUpdated : prev.requestUpdatedAt) : undefined;
+        const same = !known && prev && JSON.stringify(doc.updatedAt) === JSON.stringify(replayAt)
+          && JSON.stringify(Object.assign({}, prev.doc, { updatedAt: replayAt, _saveRevision: expected, _saveDirty: false })) === JSON.stringify(Object.assign({}, doc, { _saveDirty: false }));
+        if (same) return { action: 'return', result: { ok: true, updatedAt: prevUpdated, revision } };
+        /* RE-SEED AN EMPTY STATION FILE (bug 5c019483). A copy based on a revision this file does not hold (a browser
+           save at _saveRevision 23 after the workspace was wiped, moved or reset) used to read the MISSING file as
+           revision 0 and land as a conflict snapshot — never the station — so every autosave was refused. When there is
+           truly nothing here (no main AND no .bak: 'absent'; a locked, corrupt or .bak-recovered prior is not empty)
+           the copy IS the station. A reset generation keeps its erase authority (above).
+           THE SEED REVISION is one no window can hold. A seed at revision 1 made old numbers valid again: a second,
+           stale window of the lost station frozen at R >= 1 (cloudsave keeps its revision after a conflict and stamps
+           every later autosave with it) matched once the seeding window's autosaves reached R, and its stale snapshot
+           replaced the newer station. The seed takes the clock (ms), far above any save count, and never below the
+           copy's own number + 1, so revisions keep only going up and every pre-seed copy stays a conflict. */
+        const absent = prevRead.status === 'absent';
+        const seed = expected !== revision && absent;
+        /* A RESET GENERATION REFUSES EVERY PRE-RESET COPY ON THE EMPTY FILE (review 10-23 #2), not only a seed: a copy at
+           _saveRevision 0 founded before the receipt used to land as an ordinary first save. Only an explicit backup
+           restore (above) or a station founded after the receipt writes the empty file. */
+        const reset = absent && !explicitRestore && resetRefusesSeed(doc);
+        /* THIS WINDOW'S OWN UNACKNOWLEDGED WRITE (support report 2026-10-21). A window gives up on a save after its
+           acknowledgement deadline, but a busy station may still write it. The window keeps the old revision, so
+           its next save arrives "behind" a head it wrote itself and was refused as another window's change. A
+           window's id (_saveClient) is minted per page load, and a window only learns revisions from its own ACKs,
+           so when the head is the write THIS process made for this same id (`known`: nothing moved the file since),
+           every revision since `expected` is this window's own. Accept the save when it is also NEWER than that
+           write's request (a delayed older request never replaces a newer one). A head this process cannot vouch
+           for — an outside edit, a restart — stays a conflict: preserved, and restorable from the station. */
+        /* …AND ACROSS A RESTART (support reports 10-15…10-25: one window, the station "went back"). The memo dies with
+           the process, so a window that wrote the head, lost the ACK and then died (crash, power loss, a killed app)
+           came back as a new window carrying its newer cached save on the old revision — refused, and every save after
+           it refused too. The store's own wrapper now names the revision and window it wrote (`revision`, `client`);
+           while the doc still carries both, the head is provably that window's write. An outside edit that moved the
+           doc's revision or writer is not, and stays a conflict. */
+        // Never across stations: the head and the request must be the same station's founding (agent.createdAt).
+        const head = known ? { client: known.client, at: known.replayAt } : vouchedHead(prevRead, prev, revision);
+        const ownHead = !!head && expected < revision && /^[A-Za-z0-9_-]{1,80}$/.test(String(doc._saveClient || ''))
+          && doc._saveClient === head.client && num(requestUpdatedAt) > num(head.at)
+          && sameFounding(foundedAt(doc), known ? known.founded : foundedAt(prev && prev.doc));
+        if (reset || (expected !== revision && !ownHead && !seed)) {
+          // Keep the rejected snapshot durably as well as the current station. Never silently
+          // merge whole envelopes: removals and roster/config edits have conflicting semantics.
+          const refused = { ok: false, stale: true, conflict: true, revision, recovery: null, updatedAt: prevUpdated };
+          if (reset) refused.reset = true;   // the station file is empty because it was RESET: no other window wrote it
+          else {
+            // this copy is from before the station file was re-seeded: by ANOTHER copy (saved back first, which says nothing
+            // about which of the two holds newer work: the page must not call the station file newer), or by THIS window's
+            // own copy whose acknowledgement it never heard (review 10-23 #6: never blamed on another window)
+            // ownSeed only while the head IS that own write (its writer's _saveClient rides the stored doc): once another window
+            // saved on top of it, this window is simply behind another window's newer save (review 10-23 r2, proofE)
+            if (seededRevision > 0 && expected < seededRevision) {
+              const headClient = known ? known.client : (prev && prev.doc ? prev.doc._saveClient : undefined);
+              if (seededClient && seededClient === doc._saveClient) { if (headClient === doc._saveClient) refused.ownSeed = true; }
+              else refused.reseeded = true;
+            }
+            // a copy from before this computer's station was reset, while the station is from after it: erased work, which a
+            // restore refuses, so the page never offers one (review 10-23 #5)
+            const stationFounded = known ? known.founded : foundedAt(prev && prev.doc);
+            if (erasedWork(foundedAt(doc), stationFounded)) refused.predatesReset = true;
+          }
+          return { action: 'conflict', doc, refused };
+        }
+        seeded = seed;
+        incomingUpdated = Math.max(incomingUpdated, prevUpdated + 1);
+        /* EVERY write to an EMPTY file takes the clock revision (review 10-23 #2), never below the copy's own number + 1. A
+           brand-new station's first save used to restart the line at revision 1, so a stale window of the station that was
+           there before (a reset, a wipe), frozen at revision R, matched once the new station reached R and replaced it. A
+           first save is still not called a re-seed: `seeded`/seededRevision stay the seed path's. */
+        const nextRevision = absent ? Math.max(expected + 1, Math.floor(num(clock.now()))) : revision + 1;
+        if (seed) { seededRevision = nextRevision; seededClient = /^[A-Za-z0-9_-]{1,80}$/.test(String(doc._saveClient || '')) ? doc._saveClient : undefined; }
+        doc = Object.assign({}, doc, { updatedAt: incomingUpdated, _saveRevision: nextRevision, _saveDirty: false });
+      }
+
+      if (!opts.compareRevision && (known || prev) && incomingUpdated < prevUpdated) {
+        return { action: 'return', result: { ok: false, stale: true, updatedAt: prevUpdated } };
+      }
+      // this write may take the station somewhere it was not (see settledMemo): the boot offer's verdicts start over
+      const priorFounded = known ? known.founded : foundedAt(prev && prev.doc);
+      const shouldUnsettle = prevRead.status !== 'ok' || explicitRestore || !sameFounding(priorFounded, foundedAt(doc));
+      const writer = opts.compareRevision && /^[A-Za-z0-9_-]{1,80}$/.test(String(doc._saveClient || '')) ? { revision: num(doc._saveRevision), client: doc._saveClient } : {};
+      return {
+        action: 'write',
+        doc,
+        prev,
+        prevRead,
+        known,
+        shouldUnsettle,
+        writer,
+        meta: {
+          incomingUpdated,
+          requestUpdatedAt,
+          seeded,
+          seededRevision,
+          seededClient,
+          compareRevision: !!opts.compareRevision
+        }
+      };
+    }
+
+    function buildSavePayload(agentId, plan) {
+      const m = plan.meta;
+      return {
+        version: 1,
+        agentId: String(agentId),
+        updatedAt: m.incomingUpdated,
+        savedAt: clock.now(),
+        ...(m.compareRevision ? { requestUpdatedAt: m.requestUpdatedAt } : {}),
+        ...plan.writer,
+        ...(m.compareRevision && m.seededRevision > 0 ? { seededRevision: m.seededRevision } : {}),
+        ...(m.compareRevision && m.seededRevision > 0 && m.seededClient ? { seededClient: m.seededClient } : {}),
+        doc: plan.doc
+      };
+    }
+
+    function handleReplaceError(agentId, e) {
+      // persist refused to replace bytes it could not keep (a bad main that can be neither moved aside nor copied) or
+      // read (a lock that arrived after the read above). Nothing was replaced: the unreadable answer above, which the
+      // page already retries (no new surface). A real write failure (ENOSPC, EPERM) still throws with its errno.
+      if (!e || !/^ESTORE_/.test(String(e.code))) throw e;
+      console.warn('[savestore] refusing save for ' + String(agentId) + ' — ' + e.message);
+      return Object.assign({ ok: false, stale: true, unreadable: true, updatedAt: 0 }, e.code === 'ESTORE_CORRUPT' ? { quarantineFailed: true } : {});
+    }
+
+    function commitSaveResult(agentId, file, plan) {
+      const m = plan.meta;
+      writes++;
+      recoveredMissing.delete(file);   // the main exists again and is this write
+      const after = stamp(agentId);
+      if (after) lastWritten.set(file, {
+        stamp: after,
+        updatedAt: m.incomingUpdated,
+        revision: num(plan.doc._saveRevision),
+        replayAt: m.compareRevision ? m.requestUpdatedAt : m.incomingUpdated,
+        seededRevision: m.compareRevision ? m.seededRevision : 0,
+        seededClient: m.compareRevision && m.seededRevision > 0 ? m.seededClient : undefined,
+        client: plan.doc._saveClient,
+        writer: plan.writer.client || null,
+        founded: foundedAt(plan.doc),
+        version: num(plan.doc.version)
+      });
+      // the write landed: report it for the founding (see onFounded). The hook can never turn a landed save into a failure.
+      if (onFounded) { try { onFounded({ agentId: String(agentId) }); } catch (e) { failNote('savestore.founded', e); } }
+      return { ok: true, updatedAt: m.incomingUpdated, ...(m.compareRevision ? { revision: plan.doc._saveRevision } : {}), ...(m.seeded ? { seeded: true } : {}) };
+    }
+
+    async function runSaveAsync(agentId, file, doc, options) {
+      const plan = planSave(agentId, file, doc, options);
+      if (plan.action === 'return') return plan.result;
+      if (plan.action === 'conflict') {
+        plan.refused.recovery = await preserveCopyAsync(String(agentId), plan.doc);
+        return plan.refused;
+      }
+      if (plan.shouldUnsettle) unsettle(String(agentId));
+      lastWritten.delete(file);
+      await keepOlderMainAsync(String(agentId), file, plan.doc, plan.known, plan.prev, plan.prevRead);
+      const payload = buildSavePayload(agentId, plan);
+      try {
+        await writeAtomicAsync(file, payload, { status: plan.prevRead.status, raw: plan.prevRead.raw });
+      } catch (e) {
+        return handleReplaceError(agentId, e);
+      }
+      return commitSaveResult(agentId, file, plan);
     }
 
     return {
@@ -462,152 +727,73 @@
       save(agentId, doc, options = {}) {
         if (!doc || typeof doc !== 'object') throw new Error('save: a doc object is required');
         const file = saveFile(agentId);   // validates the id (throws on traversal)
-        /* THE MAIN THIS PROCESS JUST WROTE (perf review 10-19: ~3 parses, 3 stringifies and 2 fsyncs of the whole
-           envelope per debounced persist, 121-161 ms at 5.8 MiB). When stamp() still equals the stamp taken right after
-           this process's own last write of this file, the main IS that write — no other save and no outside edit moved
-           it — so the anti-clobber facts it needs (updatedAt, the revision, the stored request's updatedAt) are known
-           without reading and parsing the save again. Only an exact REPLAY can need the stored doc itself (the
-           idempotency compare below), and a replay must carry the stored request's updatedAt: such a request, and any
-           moved stamp, takes the full read exactly as before. */
-        const memo = lastWritten.get(file);
-        const known = (memo && memo.stamp && memo.stamp === stamp(agentId)
-          && !(options.compareRevision && JSON.stringify(doc.updatedAt) === JSON.stringify(memo.replayAt))) ? memo : null;
-        const prevRead = known ? { status: 'ok' } : readTagged(file, true);
-        // CONSERVATIVE anti-clobber on an UNREADABLE prior: the file EXISTS but a non-ENOENT errno blocked the
-        // read (locked/EBUSY/EACCES), so the bytes are probably a perfectly good — possibly NEWER — save we just
-        // couldn't read this instant. We cannot prove this incoming write isn't a lower-progress overwrite, so we
-        // refuse rather than blow it away (the Windows errno conflation would otherwise treat it as progress=0 and
-        // always accept, silently wiping the record). A genuinely CORRUPT prior (read but garbage) still recovers-
-        // over as before. Report unreadable distinctly so the caller can retry/surface.
-        if (prevRead.status === 'unreadable') {
-          try { console.warn('[savestore] refusing save for ' + String(agentId) + ' — existing record is unreadable (' + ((prevRead.err && prevRead.err.code) || 'EUNKNOWN') + '); not clobbering a possibly-newer save'); } catch (_) {}
-          return { ok: false, stale: true, unreadable: true, updatedAt: 0 };
+        const plan = planSave(agentId, file, doc, options);
+        if (plan.action === 'return') return plan.result;
+        if (plan.action === 'conflict') {
+          plan.refused.recovery = preserveCopy(String(agentId), plan.doc);
+          return plan.refused;
         }
-        // a prior read cleanly ('ok') OR recovered from .bak ('recovered') is an authoritative prior for the
-        // anti-clobber freshness gate — a torn main whose .bak we restored must still not be regressed.
-        const prev = known ? undefined : ((prevRead.status === 'ok' || prevRead.status === 'recovered') ? prevRead.wrapper : undefined);
-        const prevUpdated = known ? known.updatedAt : (prev && typeof prev === 'object' ? num(prev.updatedAt) : 0);
-        const requestUpdatedAt = num(doc.updatedAt);
-        let incomingUpdated = requestUpdatedAt;
-        let seeded = false;   // this write re-seeded an empty station file from a copy (reported, so the page can say so)
-        // the revision this file's lineage was re-seeded at (0 = never): every copy based on a revision below it is from
-        // before the station file went missing. Kept in the wrapper (never the doc), so a restart still knows it.
-        let seededRevision = known ? num(known.seededRevision) : num(prev && prev.seededRevision);
-        // the window (_saveClient) whose copy re-seeded the file, so its own late-acknowledged seed is never blamed on another window
-        let seededClient = known ? known.seededClient : (prev && typeof prev.seededClient === 'string' ? prev.seededClient : undefined);
-        let explicitRestore = false;
-        if (options.compareRevision) {
-          /* AN EXPLICIT BACKUP RESTORE (backup.js importFile: CloudSave.push(doc, { restore: true }) stamps _saveRestore). The
-             Commander chose to put that station back, so a reset generation's erase authority does not refuse it. A wire flag
-             only: it never reaches the station file. */
-          explicitRestore = doc._saveRestore === true;
-          if (Object.prototype.hasOwnProperty.call(doc, '_saveRestore')) { doc = Object.assign({}, doc); delete doc._saveRestore; }
-          const revision = known ? known.revision : num(prev && prev.doc && prev.doc._saveRevision);
-          const expected = num(doc._saveRevision);
-          // A replay of an acknowledged request (including a beacon racing fetch) is idempotent. The two JSON texts
-          // can only be equal when the request's updatedAt is the stored request's (that key is in both), so that one
-          // scalar is compared first and the two whole-envelope stringifies run only for a real replay candidate.
-          const replayAt = prev ? (prev.requestUpdatedAt == null ? prevUpdated : prev.requestUpdatedAt) : undefined;
-          const same = !known && prev && JSON.stringify(doc.updatedAt) === JSON.stringify(replayAt)
-            && JSON.stringify(Object.assign({}, prev.doc, { updatedAt: replayAt, _saveRevision: expected, _saveDirty: false })) === JSON.stringify(Object.assign({}, doc, { _saveDirty: false }));
-          if (same) return { ok: true, updatedAt: prevUpdated, revision };
-          /* RE-SEED AN EMPTY STATION FILE (bug 5c019483). A copy based on a revision this file does not hold (a browser
-             save at _saveRevision 23 after the workspace was wiped, moved or reset) used to read the MISSING file as
-             revision 0 and land as a conflict snapshot — never the station — so every autosave was refused. When there is
-             truly nothing here (no main AND no .bak: 'absent'; a locked, corrupt or .bak-recovered prior is not empty)
-             the copy IS the station. A reset generation keeps its erase authority (above).
-             THE SEED REVISION is one no window can hold. A seed at revision 1 made old numbers valid again: a second,
-             stale window of the lost station frozen at R >= 1 (cloudsave keeps its revision after a conflict and stamps
-             every later autosave with it) matched once the seeding window's autosaves reached R, and its stale snapshot
-             replaced the newer station. The seed takes the clock (ms), far above any save count, and never below the
-             copy's own number + 1, so revisions keep only going up and every pre-seed copy stays a conflict. */
-          const absent = prevRead.status === 'absent';
-          const seed = expected !== revision && absent;
-          /* A RESET GENERATION REFUSES EVERY PRE-RESET COPY ON THE EMPTY FILE (review 10-23 #2), not only a seed: a copy at
-             _saveRevision 0 founded before the receipt used to land as an ordinary first save. Only an explicit backup
-             restore (above) or a station founded after the receipt writes the empty file. */
-          const reset = absent && !explicitRestore && resetRefusesSeed(doc);
-          /* THIS WINDOW'S OWN UNACKNOWLEDGED WRITE (support report 2026-10-21). A window gives up on a save after its
-             acknowledgement deadline, but a busy station may still write it. The window keeps the old revision, so
-             its next save arrives "behind" a head it wrote itself and was refused as another window's change. A
-             window's id (_saveClient) is minted per page load, and a window only learns revisions from its own ACKs,
-             so when the head is the write THIS process made for this same id (`known`: nothing moved the file since),
-             every revision since `expected` is this window's own. Accept the save when it is also NEWER than that
-             write's request (a delayed older request never replaces a newer one). A head this process cannot vouch
-             for — an outside edit, a restart — stays a conflict: preserved, and restorable from the station. */
-          /* …AND ACROSS A RESTART (support reports 10-15…10-25: one window, the station "went back"). The memo dies with
-             the process, so a window that wrote the head, lost the ACK and then died (crash, power loss, a killed app)
-             came back as a new window carrying its newer cached save on the old revision — refused, and every save after
-             it refused too. The store's own wrapper now names the revision and window it wrote (`revision`, `client`);
-             while the doc still carries both, the head is provably that window's write. An outside edit that moved the
-             doc's revision or writer is not, and stays a conflict. */
-          // Never across stations: the head and the request must be the same station's founding (agent.createdAt).
-          const head = known ? { client: known.client, at: known.replayAt } : vouchedHead(prevRead, prev, revision);
-          const ownHead = !!head && expected < revision && /^[A-Za-z0-9_-]{1,80}$/.test(String(doc._saveClient || ''))
-            && doc._saveClient === head.client && num(requestUpdatedAt) > num(head.at)
-            && sameFounding(foundedAt(doc), known ? known.founded : foundedAt(prev && prev.doc));
-          if (reset || (expected !== revision && !ownHead && !seed)) {
-            // Keep the rejected snapshot durably as well as the current station. Never silently
-            // merge whole envelopes: removals and roster/config edits have conflicting semantics.
-            const recovery = preserveCopy(String(agentId), doc);
-            const refused = { ok: false, stale: true, conflict: true, revision, recovery, updatedAt: prevUpdated };
-            if (reset) refused.reset = true;   // the station file is empty because it was RESET: no other window wrote it
-            else {
-              // this copy is from before the station file was re-seeded: by ANOTHER copy (saved back first, which says nothing
-              // about which of the two holds newer work: the page must not call the station file newer), or by THIS window's
-              // own copy whose acknowledgement it never heard (review 10-23 #6: never blamed on another window)
-              // ownSeed only while the head IS that own write (its writer's _saveClient rides the stored doc): once another window
-              // saved on top of it, this window is simply behind another window's newer save (review 10-23 r2, proofE)
-              if (seededRevision > 0 && expected < seededRevision) {
-                const headClient = known ? known.client : (prev && prev.doc ? prev.doc._saveClient : undefined);
-                if (seededClient && seededClient === doc._saveClient) { if (headClient === doc._saveClient) refused.ownSeed = true; }
-                else refused.reseeded = true;
-              }
-              // a copy from before this computer's station was reset, while the station is from after it: erased work, which a
-              // restore refuses, so the page never offers one (review 10-23 #5)
-              const stationFounded = known ? known.founded : foundedAt(prev && prev.doc);
-              if (erasedWork(foundedAt(doc), stationFounded)) refused.predatesReset = true;
-            }
-            return refused;
-          }
-          seeded = seed;
-          incomingUpdated = Math.max(incomingUpdated, prevUpdated + 1);
-          /* EVERY write to an EMPTY file takes the clock revision (review 10-23 #2), never below the copy's own number + 1. A
-             brand-new station's first save used to restart the line at revision 1, so a stale window of the station that was
-             there before (a reset, a wipe), frozen at revision R, matched once the new station reached R and replaced it. A
-             first save is still not called a re-seed: `seeded`/seededRevision stay the seed path's. */
-          const nextRevision = absent ? Math.max(expected + 1, Math.floor(num(clock.now()))) : revision + 1;
-          if (seed) { seededRevision = nextRevision; seededClient = /^[A-Za-z0-9_-]{1,80}$/.test(String(doc._saveClient || '')) ? doc._saveClient : undefined; }
-          doc = Object.assign({}, doc, { updatedAt: incomingUpdated, _saveRevision: nextRevision, _saveDirty: false });
-        }
-
-        if (!options.compareRevision && (known || prev) && incomingUpdated < prevUpdated) return { ok: false, stale: true, updatedAt: prevUpdated };
-        // this write may take the station somewhere it was not (see settledMemo): the boot offer's verdicts start over
-        const priorFounded = known ? known.founded : foundedAt(prev && prev.doc);
-        if (prevRead.status !== 'ok' || explicitRestore || !sameFounding(priorFounded, foundedAt(doc))) unsettle(String(agentId));
+        if (plan.shouldUnsettle) unsettle(String(agentId));
         lastWritten.delete(file);
-        keepOlderMain(String(agentId), file, doc, known, prev, prevRead);   // before the first v7 replace; a refusal (the named write failure) is thrown here
-        const writer = options.compareRevision && /^[A-Za-z0-9_-]{1,80}$/.test(String(doc._saveClient || '')) ? { revision: num(doc._saveRevision), client: doc._saveClient } : {};
+        keepOlderMain(String(agentId), file, plan.doc, plan.known, plan.prev, plan.prevRead);   // before the first v7 replace; a refusal (the named write failure) is thrown here
+        const payload = buildSavePayload(agentId, plan);
         try {
-          writeAtomic(file, { version: 1, agentId: String(agentId), updatedAt: incomingUpdated, savedAt: clock.now(), ...(options.compareRevision ? { requestUpdatedAt } : {}), ...writer, ...(options.compareRevision && seededRevision > 0 ? { seededRevision } : {}),
-            ...(options.compareRevision && seededRevision > 0 && seededClient ? { seededClient } : {}), doc: doc },
-            { status: prevRead.status, raw: prevRead.raw });
+          writeAtomic(file, payload, { status: plan.prevRead.status, raw: plan.prevRead.raw });
         } catch (e) {
-          // persist refused to replace bytes it could not keep (a bad main that can be neither moved aside nor copied) or
-          // read (a lock that arrived after the read above). Nothing was replaced: the unreadable answer above, which the
-          // page already retries (no new surface). A real write failure (ENOSPC, EPERM) still throws with its errno.
-          if (!e || !/^ESTORE_/.test(String(e.code))) throw e;
-          console.warn('[savestore] refusing save for ' + String(agentId) + ' — ' + e.message);
-          return Object.assign({ ok: false, stale: true, unreadable: true, updatedAt: 0 }, e.code === 'ESTORE_CORRUPT' ? { quarantineFailed: true } : {});
+          return handleReplaceError(agentId, e);
         }
-        writes++;
-        recoveredMissing.delete(file);   // the main exists again and is this write
-        const after = stamp(agentId);
-        if (after) lastWritten.set(file, { stamp: after, updatedAt: incomingUpdated, revision: num(doc._saveRevision), replayAt: options.compareRevision ? requestUpdatedAt : incomingUpdated, seededRevision: options.compareRevision ? seededRevision : 0,
-          seededClient: options.compareRevision && seededRevision > 0 ? seededClient : undefined, client: doc._saveClient, writer: writer.client || null, founded: foundedAt(doc), version: num(doc.version) });
-        // the write landed: report it for the founding (see onFounded). The hook can never turn a landed save into a failure.
-        if (onFounded) { try { onFounded({ agentId: String(agentId) }); } catch (e) { failNote('savestore.founded', e); } }
-        return { ok: true, updatedAt: incomingUpdated, ...(options.compareRevision ? { revision: doc._saveRevision } : {}), ...(seeded ? { seeded: true } : {}) };
+        return commitSaveResult(agentId, file, plan);
+      },
+
+      // Non-blocking async save path (Wave 2H): runs the exact same anti-clobber, reset-generation,
+      // compareRevision, vouchedHead, conflict-snapshot, founding and lastWritten rules as save(),
+      // serialized per agentId via inFlightSaves and persisted through persist.replaceJsonAsync /
+      // persist.writeAtomicAsync (falling back to sync replaceJson/writeAtomic when fsp is absent).
+      saveAsync(agentId, doc, options = {}) {
+        if (!doc || typeof doc !== 'object') return Promise.reject(new Error('save: a doc object is required'));
+        let file;
+        try { file = saveFile(agentId); }
+        catch (e) { return Promise.reject(e); }
+        const key = String(agentId);
+        let slot = inFlightSaves.get(key);
+        const prev = slot ? slot.tail : Promise.resolve();
+        if (!slot) {
+          slot = { tail: prev, count: 0 };
+          inFlightSaves.set(key, slot);
+        }
+        slot.count++;
+        const run = () => runSaveAsync(key, file, doc, options || {});
+        const result = prev.then(run, run);
+        const settle = () => {
+          slot.count--;
+          if (slot.count <= 0 && inFlightSaves.get(key) === slot) inFlightSaves.delete(key);
+        };
+        const tail = result.then(settle, settle);
+        slot.tail = tail;
+        return result;
+      },
+
+      pendingSaves(agentId) {
+        if (agentId !== undefined) {
+          saveFile(agentId);
+          const slot = inFlightSaves.get(String(agentId));
+          return slot ? slot.count : 0;
+        }
+        let total = 0;
+        for (const slot of inFlightSaves.values()) total += slot.count;
+        return total;
+      },
+
+      async flushSaves(agentId) {
+        if (agentId !== undefined) {
+          saveFile(agentId);
+          const key = String(agentId);
+          while (inFlightSaves.has(key)) await inFlightSaves.get(key).tail;
+          return;
+        }
+        while (inFlightSaves.size > 0) {
+          await Promise.all(Array.from(inFlightSaves.values(), s => s.tail));
+        }
       },
 
       // the persisted quarantine/recovery marker for this agent's save (EL-11 FIX 2/3), or undefined when there
@@ -825,7 +1011,7 @@
         return out;
       },
 
-      _internals: { saveFile, AID_RE, num, readTagged, recoveryFile, keptFile }
+      _internals: { saveFile, AID_RE, num, readTagged, recoveryFile, keptFile, inFlightSaves }
     };
   }
 
