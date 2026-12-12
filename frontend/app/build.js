@@ -1728,31 +1728,30 @@ const Build = (() => {
     return wrap;
   }
   const THUMB_PAD = 7;   // native-px halo so art that overflows the footprint (monitors, masts, shadows) isn't clipped
-  /* A MACHINE'S OWN FLOOR ART, AS A STILL (2026-09-30). The Workflow panel's line diagram shows every part as the machine it is
-     on the floor: the same PropSprites draw the MACHINES shelf tiles and the selected-prop preview use, rendered once per
-     machine at the art's own density and kept as a data URL (an <img> survives the diagram's repaints; a canvas would not).
-     One still per machine, re-made when the remaster's revision moves (a still made before the authored art finished
-     loading is made again after). */
+  // Cache the floor sprite per machine and remaster revision. A paired console has its own silhouette.
   const STILL_PAD = 4;
   const machineStills = {};
-  function machineStill(type) {
+  function machineStill(type) { return renderMachineStill(type, false); }
+  function renderMachineStill(type, paired) {
     if (typeof PropSprites === 'undefined' || typeof document === 'undefined') return '';
     const remaster = typeof PropRemaster !== 'undefined' ? PropRemaster : null;
     const density = remaster && remaster.isProjection() ? 4 : 1;
-    const key = type + '@' + density, rev = remaster && remaster.revision ? remaster.revision() : 0;
+    paired = paired && typeof WorkstationArt !== 'undefined';
+    const key = (paired ? 'paired:' : '') + type + '@' + density, rev = remaster && remaster.revision ? remaster.revision() : 0;
     const had = machineStills[key];
     if (had && had.rev === rev) return had.url;
     let url = '';
     try {
       const c = catalog().find(x => x && x.id === type);
       if (c) {
-        const tile = PropSprites.TILE || 12, nativeW = c.w * tile + STILL_PAD * 2, nativeH = c.h * tile + STILL_PAD * 2;
+        const tile = PropSprites.TILE || 12, nativeW = paired ? 54 : c.w * tile + STILL_PAD * 2, nativeH = paired ? 48 : c.h * tile + STILL_PAD * 2;
         const px = density > 1 ? density : 3;   // pixel-native art is drawn 3x, so the card's 36px image stays crisp
         const off = document.createElement('canvas'); off.width = nativeW * px; off.height = nativeH * px;
         const o = off.getContext('2d');
-        o.scale(px, px); o.imageSmoothingEnabled = false; o.translate(STILL_PAD, STILL_PAD);
+        o.scale(px, px); o.imageSmoothingEnabled = false; o.translate(paired ? 6 : STILL_PAD, paired ? 22 : STILL_PAD);
         PropSprites.setCtx(o); PropSprites.setNow(0);
-        PropSprites.draw({ t: c.id, x: 0, y: 0, w: c.w, h: c.h }, true);
+        if (paired) WorkstationArt.thumbnail(o, PropSprites, c.id);
+        else PropSprites.draw({ t: c.id, x: 0, y: 0, w: c.w, h: c.h }, true);
         url = off.toDataURL('image/png');
       }
     } catch (e) { url = ''; /* no art: the diagram shows the part by name alone */ }
@@ -8163,15 +8162,8 @@ const Build = (() => {
     if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
-    // MOUNT LIFT — resolved per frame through station.mountOf, the SAME seam world.js draws through.
-    // BUILD MODE is where props are actually placed, so a table-top prop that only lifted in the live world
-    // looked, in the one view you judge it from, like it had been dropped INSIDE the table.
-    // Authored mounts sort after their whole host, including children on a deep table's far row.
-    // …resolved ONCE PER EDIT, not per frame: mountOf is O(props) inside the model (a propById find
-    // plus a surface-host scan), so asking it for every prop every frame was O(props²) at 60fps —
-    // and the map+sort it fed allocated two arrays a frame for an order that cannot change without a
-    // station.onChange. The wrapper object for a MOUNTED prop is still built per frame (as before),
-    // so PropSprites keeps reading the live prop, never a snapshot of it.
+    // Share world.js mount order. Cache it per edit to avoid quadratic scans, keeping live prop records.
+    const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T(), valPlan, cacheGeo?.origin);
     /* VIEWPORT CULL. Measured 2026-08-08: on a 337-prop floor the props layer was 28.8ms of a 32ms
        frame — PropSprites renders every prop procedurally, every frame, with no offscreen cache. A
        prop entirely off the glass paints nothing, so the frame owes it nothing; culling changes what
@@ -8205,6 +8197,11 @@ const Build = (() => {
         if (!bayNames) { bayNames = new Map(); for (const a of ((opts && typeof opts.agents === 'function' && opts.agents()) || [])) bayNames.set(a.id, a.name); }
         const nm = bayNames.get(p.agentId);
         if (nm) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: nm });
+        if (p.deskId && rig && station.deskMate(p)) {
+          frameBayLabels.push(WorkstationArt.label(dp, tp));
+          rig.mount(dp);
+          continue;
+        }
         frameBayLabels.push(dp);
       }
       const land = landings.size ? landState(p.id, now) : null;
@@ -8214,6 +8211,7 @@ const Build = (() => {
         try { PropSprites.draw(dp, true); } finally { ctx.restore(); }
       } else PropSprites.draw(dp, true);
     }
+    if (rig) rig.parked();
     drawVanishing(now);
   }
   /* 4 tiles = 48px at TILE 12. The worst upward overshoot in the whole prop catalog is 21px above a
@@ -9955,7 +9953,7 @@ const Build = (() => {
   }
   const api = { init, open, openWorkflows, editLine, testJobForProp, close, toggle, isOpen, requisition, refitNames: guideNames, openAssign, placeDeskFor, noteLineShipped, markLineShipped, lineShipSpent, lineOfAgentInfo, summonForRole, nagLabel: code => VAL_LABEL[code] || code,
     // the WORKFLOWS window speaks the shelf's own words and shows the shelf's own art (one name per line, never a second one)
-    lineWords: () => ({ plain: LINE_PLAIN, purpose: LINE_PURPOSE }), lineSchematic: bp => lineSchematic(bp), machineStill: t => machineStill(t),
+    lineWords: () => ({ plain: LINE_PLAIN, purpose: LINE_PURPOSE }), lineSchematic: bp => lineSchematic(bp), machineStill: renderMachineStill,
     // (org P18) the shelf's FOR YOUR GOAL line, for WORKFLOWS › NEW WORKFLOW to lead with (null when no belief names a shape)
     goalLine: () => { const g = goalLine(); return g ? { id: g.bp.id, why: g.why, quote: g.quote } : null; },
     nagWhy: valWhy };   // nagLabel: the floor's own nag copy for a compiler code (ROUTINES RUN NOW refusal reads it); nagWhy: the full fix sentence the hover card + Workflow panel say (station.layout reads it)

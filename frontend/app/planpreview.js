@@ -25,6 +25,7 @@ const PlanPreview = (() => {
   function boundsOf(pv) {
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     for (const r of pv.rooms) if (!pv.workstation || r.mine) for (const q of r.rects) { x1 = Math.min(x1, q.x1); y1 = Math.min(y1, q.y1); x2 = Math.max(x2, q.x2); y2 = Math.max(y2, q.y2); }
+    if (pv.workstation) y1 = Math.min(y1, pv.workstation.y - 3);   // clear the top of the boom
     return { x1, y1, x2, y2 };
   }
   function heightOf(pv) { const b = boundsOf(pv); return Math.max(H_MIN, Math.min(H_MAX, Math.round((W - 10) * (b.y2 - b.y1 + 1) / (b.x2 - b.x1 + 1)) + 10)); }
@@ -88,6 +89,7 @@ const PlanPreview = (() => {
       box(-.16, -.16, 2.32, 2.32, '#83ebd3');
       box(0, 0, 2, 2, '#112631'); box(.25, .26, 1.5, .84, '#71d5ca');
       box(.42, 1.42, 1.16, .24, '#b9f4e9'); box(.5, 2.38, 1, .58, '#81a6ae');
+      if (typeof WorkstationArt !== 'undefined') WorkstationArt.preview(ctx, x, y, s);
     }
     // the zones: a dashed outline in the accent, numbered in its corner
     (pv.zones || []).forEach((z, i) => {

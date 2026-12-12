@@ -705,7 +705,7 @@ const WorkflowsWindow = (() => {
 
   /* ONE WORKFLOW: its line (the floor's own machines), then — setup, the job box, the job riding, or the job's result */
   function machineArt(t, aid) {
-    const still = t => (B() && B().machineStill) ? B().machineStill(t) : '';
+    const still = t => (B() && B().machineStill) ? B().machineStill(t, t === 'desk' || t === 'desk2') : '';
     const u = still(t); return '<span class="wf-nart">' + (u ? '<img class="wf-mthumb" alt="" src="' + u + '">' : '') + (aid ? thumb(aid, 28, 36, 'wf-nthumb') : '') + '</span>';
   }
   function mapHTML(l, workingId) {
