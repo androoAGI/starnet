@@ -709,23 +709,30 @@ const Conveyor = (() => {
     }
 
     /* ---------- box art ---------- */
-    function drawBoxes(ctx, nowMs, T, lift) {
+    function drawBoxes(ctx, nowMs, T, lift, behind) {
       carried.clear();
-      if (!boxes.length) return;
+      if (!boxes.length) return behind && behind();
       _ctx = ctx; _now = nowMs;
+      // Resolve grips first. Every pedestal, including a retracting arm
+      // and a reduced-motion still, belongs behind the same cargo layer.
+      if (lift) for (const bx of boxes) {
+        if (bx.leftSource || bx.sink || !bx.payload || bx.payload.ghost) continue;
+        const m = boxMotion(bx, nowMs);
+        if (m.alpha <= 0) continue;
+        const base = boxPix(bx, T);
+        const pose = lift(bx, base.cx + m.lx, base.py + m.bob + m.ly);
+        if (pose) carried.set(bx.id, pose);
+      }
+      if (behind) behind();
       const order = boxes.slice().sort((a, b) => boxPix(a, T).py - boxPix(b, T).py);  // painter's y-sort
       for (const bx of order) {
         const base = boxPix(bx, T), m = boxMotion(bx, nowMs);
         if (m.alpha <= 0) continue;
-        const h32 = U.hash('' + bx.id);
-        let cx = Math.round(base.cx + m.lx), py = Math.round(base.py + m.bob + m.ly);
+        const pose = carried.get(bx.id), h32 = U.hash('' + bx.id);
+        const cx = pose ? pose.x : Math.round(base.cx + m.lx), py = pose ? pose.y : Math.round(base.py + m.bob + m.ly);
         // a GHOST projection casts no contact shadow and wears no work tag — nothing about it may
         // read as a real crate (ghostline.js rides these on its own dedicated engine)
         const isGhost = !!(bx.payload && bx.payload.ghost);
-        if (lift && !isGhost && !bx.sink && !bx.leftSource) {
-          const pose = lift(bx, cx, py);
-          if (pose) { cx = pose.x; py = pose.y; carried.set(bx.id, pose); }
-        }
         // bob-coupled contact shadow (drawn first, under the box)
         const sa = (0.30 - 0.12 * m.lift) * m.shadowMul;
         if (sa > 0 && !isGhost) { ctx.globalAlpha = sa * m.alpha; const sw = 9 + Math.round(m.lift * 2); px(cx - (sw >> 1), Math.round(base.py) + 3, sw, 2, '#05080a'); }

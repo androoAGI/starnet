@@ -1,14 +1,12 @@
 /* The workstation surround is painted behind the real monitor. The hoist
    shares a box's draw pass, so it cannot produce cargo or advance a belt. */
 (function (root, factory) {
-  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
-  else root.WorkstationArt = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('./workstationarm'));
+  else root.WorkstationArt = factory(root.WorkstationArm);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Arm) {
   'use strict';
 
   const RISE = 10;
-  const ink = '#0a1019', steel = '#778795', edge = '#ccd6d7', iron = '#344454';
-  const gold = '#ffa724', brass = '#ad5419', sun = '#ffdd83';
   const signal = { working: '#74ffda', waiting: '#ffc25a', paused: '#ffc25a', failed: '#ff8261', unfinished: '#ff8261' };
 
   function label(p, T) {
@@ -31,94 +29,59 @@
     return p ? p.y * T - RISE - 10 : top;
   }
 
-  function surround(r, state) {
-    // Recessed belt sockets, steel outriggers and two supports for the sign.
-    r(0, 2, 24, 11, ink);
-    for (const side of [0, 1]) {
-      const post = side ? 18 : 3;
-      r(post, -5, 3, 10, ink); r(post + 1, -4, 1, 7, steel);
-      const x = side ? 22 : -4;
-      r(x, -1, 6, 21, ink); r(x + 1, 20, 5, 2, ink);
-      r(x + 1, 0, 4, 19, iron); r(x + 1, 0, 4, 1, edge);
-      r(x + 1, 1, 4, 2, steel); r(x + 1, 4, 4, 6, ink);
-      r(x + 1, 5, 4, 1, signal[state] || '#83b7c4');
-      r(x + 1, 8, 4, 1, steel);
-      const shell = side ? 23 : -5;
-      r(shell, 10, 6, 10, ink); r(shell + 1, 9, 5, 12, ink);
-      r(shell + 1, 10, 4, 9, iron); r(shell + 1, 10, 4, 1, edge);
-      r(shell + 1, 11, 4, 2, steel); r(shell + 1, 13, 4, 5, ink);
-      for (let i = 0; i < 4; i++) r(shell + 1 + i, 15 - (i % 3), 1, 2, gold);
-      r(shell + 1, 18, 4, 1, steel); r(shell + 2, 20, 3, 1, iron);
-    }
-  }
-
-  function joint(r, x, y) {
-    // Cut corners, a recessed axle, then a glint on the upper rim.
-    r(x - 3, y - 2, 7, 5, ink); r(x - 2, y - 3, 5, 7, ink);
-    r(x - 2, y - 2, 5, 5, iron); r(x - 2, y - 1, 5, 2, steel);
-    r(x - 1, y - 2, 3, 1, edge); r(x - 2, y - 1, 1, 1, edge);
-    r(x - 1, y - 1, 3, 3, ink); r(x, y, 1, 1, sun);
-  }
-
-  function link(r, x, y, u, v, fore) {
-    // Paint the piston separately on the inside of the elbow. Step along
-    // the long axis, with each cross section lit from the top left.
-    const n = Math.max(Math.abs(u - x), Math.abs(v - y), 1);
-    const along = (i, offset, size, color) => {
-      const a = Math.round(x + (u - x) * i / n), b = Math.round(y + (v - y) * i / n);
-      if (fore) r(a, b + offset, 2, size, color);
-      else r(a + offset, b, size, 2, color);
-    };
-    for (let i = 0; i <= n; i++) along(i, -3, fore ? 7 : 9, ink);
-    for (let i = 0; i <= n; i++) {
-      if (!fore) along(i, 4, 1, i < n / 2 ? steel : edge);
-      along(i, -2, 5, brass);
-      along(i, -2, 3, gold);
-      along(i, -2, 1, sun);
-      if (i === 4 || i === 5) along(i, -2, 5, iron);
-    }
-  }
-
-  function arm(r, x, y, gap) {
-    // A pivot on the rear rail, a swinging boom and a vertical slide.
-    const ex = Math.max(28, x - 9), ey = -18 + Math.round((ex - 28) / 2);
-    const wrist = Math.max(ex + 4, x), slide = Math.min(y - 9, -10);
-    r(20, 5, 10, 3, ink); r(21, 5, 8, 1, steel); r(21, 7, 8, 1, brass);
-    link(r, 25, 3, ex, ey, false);
-    link(r, ex, ey, wrist, slide, true);
-    joint(r, 25, 3); joint(r, ex, ey);
-    // The wrist slides inwards under the boom to collect the package.
-    r(x - 2, slide - 1, wrist - x + 5, y - slide - 3, ink);
-    r(x - 1, slide, wrist - x + 3, 2, steel);
-    r(x - 1, slide, 1, y - slide - 4, edge);
-    r(wrist - 2, slide - 2, 5, 4, ink);
-    r(wrist - 1, slide - 1, 3, 2, steel); r(wrist - 1, slide - 1, 2, 1, edge);
-    r(x - gap, y - 6, gap * 2 + 1, 3, ink);
-    r(x - gap, y - 6, gap * 2 + 1, 1, steel); r(x - 1, y - 5, 3, 1, gold);
-    for (const sign of [-1, 1]) {
-      const a = x + sign * gap;
-      r(a - 1, y - 5, 3, 6, ink); r(a, y - 5, 1, 4, edge);
-      r(a - (sign > 0 ? 1 : 0), y - 1, 2, 1, gold);
-    }
-  }
-
-  const rest = { x: 41, y: -3, gap: 4 };
+  const ready = Arm.ready;
+  const motion = new WeakMap();
+  const mix = (a, b, t) => a + (b - a) * t;
   function ease(t) {
     t = Math.max(0, Math.min(1, t));
     return t * t * (3 - 2 * t);
   }
-  const mix = (a, b, t) => Math.round(a + (b - a) * t);
+  function glide(a, b, t) {
+    return {
+      x: mix(a.x, b.x, t),
+      y: mix(a.y, b.y, t) - 1.8 * Math.sin(t * Math.PI),
+      gap: mix(a.gap, b.gap, t)
+    };
+  }
 
-  // Both editors and the live room use the same idle silhouette. Build
-  // coordinates are station tiles, while the routing plan uses local tiles.
-  function frame(ctx, T, plan, origin) {
+  // Cargo motion follows simulation distance, never a second dispatch
+  // timer. The wrist alone may keep moving after the fingers have let go.
+  function transfer(from, prog, beltX, beltY) {
+    const grip = ease(prog / .21);
+    const carry = ease((prog - .22) / .39);
+    const x = mix(25 + 4 * ease((prog - .16) / .14), beltX, carry);
+    const y = mix(1, beltY, carry) - 2.85 * Math.sin(carry * Math.PI);
+    const pose = glide(from, { x: x + .5, y, gap: 6.45 }, grip);
+    pose.gap -= 1.08 * ease((prog - .15) / .075) * (1 - ease((prog - .595) / .075));
+    return { pose, x, y };
+  }
+
+  // Keep pace with the belt while withdrawing vertically. Swinging home
+  // or closing the jaws before clearing the lid would clip the package.
+  function withdraw(a, b, t) {
+    const raised = ease(t / .32), settle = ease((t - .32) / .68);
+    return {
+      x: mix(a.x, b.x, t),
+      y: mix(a.y, -3.8, raised) + (b.y + 3.8) * settle,
+      gap: mix(Math.max(a.gap, 6.45), b.gap, settle)
+    };
+  }
+
+  function frame(ctx, T, plan, origin, conveyor, now) {
+    // Only the live floor has a motor. A still, thumbnail or editor pass
+    // cannot advance it. Reduced motion discards any outstanding return.
+    let motors;
+    if (conveyor && Number.isFinite(now)) {
+      motors = motion.get(conveyor);
+      if (!motors) motion.set(conveyor, motors = new Map());
+    } else if (conveyor) motion.delete(conveyor);
     const idle = new Map();
-    const r = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
-    function paint(p, draw, ...args) {
+    const seen = motors?.size ? new Set() : null;
+    function paint(p, draw, arg) {
       ctx.save();
       ctx.translate((p.x + (p.west ? p.w : 0)) * T, p.y * T);
       ctx.scale((p.west ? -T : T) / 12, T / 12);
-      draw(r, ...args);
+      draw(ctx, arg);
       ctx.restore();
     }
     function mount(p, status) {
@@ -126,32 +89,47 @@
       const tile = plan?.dockChains?.[p.id]?.tile;
       if (tile && tile.x + (origin?.tx || 0) === p.x - 1 && tile.y + (origin?.ty || 0) === p.y)
         p = { ...p, west: true };
-      paint(p, surround, status && status.state);
-      idle.set(p.id, p);
+      paint(p, Arm.surround, signal[status?.state] || '#83b7c4');
+      seen?.add(p.id);
+      idle.set(p.id, { port: p, aim: status?.state === 'working' ? ready : Arm.rest });
     }
     function lift(bx, cx, py) {
       const data = bx.payload;
       if (!data || data.ghost || (data.box !== 'product' && data.box !== 'data')) return;
       const handoff = data.kind === 'chain';
-      const p = idle.get(handoff ? data.fromDockId : data.outbound && data.dockId);
+      const p = idle.get(handoff ? data.fromDockId : data.outbound && data.dockId)?.port;
       if (!p || p.agentId !== (handoff ? data.fromAgentId : data.agentId) ||
           bx.dir !== (p.west ? 'W' : 'E') || bx.x !== (p.west ? p.x - 1 : p.x + p.w) ||
-          bx.y !== p.y || bx.prog >= 0.82) return;
+          bx.y !== p.y || bx.prog >= .68) return;
       idle.delete(p.id);
-      // Follow the existing crate, including a stalled belt. After touchdown
-      // the box rides unmodified while the fingers spread and retract.
-      const reach = ease(bx.prog / 0.16), t = ease((bx.prog - 0.16) / 0.38);
-      const back = ease((bx.prog - 0.54) / 0.28);
+      const prev = motors?.get(p.id);
+      const from = prev && prev.box === bx.id ? prev.from : prev?.pose || Arm.rest;
       const ox = (p.west ? p.x + p.w : p.x) * T, sign = p.west ? -1 : 1;
-      const x = mix(ox + sign * 25, cx, t);
-      const y = mix(p.y * T + 1, py, t) - Math.round(3 * Math.sin(t * Math.PI));
-      const closed = reach - back;
-      const gap = mix(rest.gap, 6, Math.min(1, closed * 3)) - (bx.prog > 0.12 && bx.prog < 0.53 ? 1 : 0);
-      paint(p, arm, mix(rest.x, (x - ox) * sign, closed), mix(rest.y, y - p.y * T, closed), gap);
-      return { x, y };
+      const { pose, x, y } = transfer(from, bx.prog, (cx - ox) * sign, py - p.y * T);
+      if (p.west) pose.x -= ease(bx.prog / .21);   // the nine-unit crate is centred half a unit east
+      paint(p, Arm.draw, pose);
+      motors?.set(p.id, { box: bx.id, from, pose, lastGrip: now });
+      return { x: ox + sign * x, y: p.y * T + y };
     }
     function parked() {
-      for (const p of idle.values()) paint(p, arm, rest.x, rest.y, rest.gap);
+      let moving = false;
+      for (const { port: p, aim } of idle.values()) {
+        let m = motors?.get(p.id);
+        if (motors && (m || aim !== Arm.rest)) {
+          if (m?.aim !== aim) {
+            const from = m?.pose || Arm.rest;
+            m = { from, pose: from, aim, start: m?.lastGrip ?? now, release: m?.lastGrip != null };
+            motors.set(p.id, m);
+          }
+          const t = (now - m.start) / (aim === ready ? 680 : 480);
+          if (t < 1) { m.pose = m.release ? withdraw(m.from, aim, t) : glide(m.from, aim, ease(t)); moving = true; }
+          else if (aim === Arm.rest) { motors.delete(p.id); m = null; }
+          else m.pose = aim;
+        }
+        paint(p, Arm.draw, m?.pose || Arm.rest);
+      }
+      if (seen) for (const id of motors.keys()) if (!seen.has(id)) motors.delete(id);
+      return moving;
     }
     return { mount, lift, parked };
   }
@@ -159,7 +137,7 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(tile / 12, tile / 12);
-    arm((a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(a, b, w, h); }, rest.x, rest.y, rest.gap);
+    Arm.draw(ctx, Arm.rest);
     ctx.restore();
   }
   function thumbnail(ctx, sprites, type) {
@@ -168,5 +146,5 @@
     sprites.draw({ t: type, x: 0, y: 1, w: 2, h: 1 }, true);
     rig.parked();
   }
-  return { frame, label, rise, above, preview, thumbnail, RISE };
+  return { frame, label, rise, above, preview, thumbnail, transfer, RISE };
 });

@@ -7505,7 +7505,7 @@ const World = (() => {
     }
 
     const items = [], decals = [], propLights = [], bayLabels = [];   // decals = the flat floor pass, painted under every item (see isFlatProp) · propLights = this frame's emissive sources
-    const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T, routingPlan);
+    const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T, routingPlan, null, stillPass ? null : convey, reduceMotion() ? null : now);
     if (geo && geo.props && geo.props.length && typeof PropSprites !== 'undefined') {
       PropSprites.setCtx(ctx); PropSprites.setNow(now);
       if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(geo.props);
@@ -7716,8 +7716,8 @@ const World = (() => {
     } finally { if (strainBodies) SPRITES.setStrained(false); }
     // a LAYOUT-ONLY still (a community map's picture) shows the station as built: none of this station's live work
     const liveWork = !(stillPass && stillPass.layoutOnly);
-    if (convey && liveWork) convey.drawBoxes(ctx, now, T, rig && !reduceMotion() ? rig.lift : null);
-    if (rig) rig.parked();
+    const drawArms = () => { if (rig && rig.parked()) stillMove('prop'); };
+    if (convey && liveWork) convey.drawBoxes(ctx, now, T, rig && !reduceMotion() ? rig.lift : null, drawArms); else drawArms();
     if (ghost && liveWork) {
       // the projection + its WOULD-captions (NAG_FONT size). A caption never prints over a line's plate (2026-09-28 retest:
       // the dock caption moved UNDER its tile — the plates own the space above docks — where an INBOX plate can sit). The
