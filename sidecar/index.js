@@ -25006,12 +25006,12 @@ async function runOnceCore(o) {
         if (verdict !== true) { failNote('turn.quotes.' + verdict, new Error('a read was refused: ' + verdict)); r = TurnDirective.quoteRefusal(r, verdict); }
       }
       if (r && typeof r.content === 'string' && RELAY_TOOL_RE.test(realName)) relayRunQuotes(r);   // a worker's answer is its reads
-      // Persist the full model-visible result before the loop advances to another call/turn. Once dispatch is
-      // durable, any exception before this result boundary means the side effect is unknown and must end the run.
-      if (execution.journalStarted() && !execution.journalFailed()) runJournal.toolResult(runId, {
+      // Persist the model-visible result (and host-minted webProvenance, if any) before advancing; failure ends the run.
+      const webProv = responseProvenance.ledgerEntry(r);
+      if (execution.journalStarted() && !execution.journalFailed()) runJournal.toolResult(runId, Object.assign({
         callId: c.id, ok: !!(r && r.ok), isError: !!(r && r.isError),
         content: r && r.content != null ? r.content : '', summary: r && r.summary ? r.summary : ''
-      });
+      }, webProv ? { webProvenance: webProv } : null));
       if (execution.journalStarted() && !execution.journalFailed()) execution.markToolSettled(c.id);
       // record the SUCCESSFUL write (only successes protect anything); a ledger write failure never fails the run.
       // AWAITED: fire-and-forget left a window where the mutation had executed but its ledger row was still
