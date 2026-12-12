@@ -12,10 +12,10 @@ const FE = path.join(ROOT, 'frontend');
 const html = fs.readFileSync(path.join(FE, 'index.html'), 'utf8');
 
 const scripts = [];
-for (const m of html.matchAll(/<script\s+src="([^"]+)"/g)) scripts.push(m[1].split(/[?#]/)[0]);
+for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) scripts.push(m[1].split(/[?#]/)[0]);
 
 const styles = [];
-for (const m of html.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)) styles.push(m[1].split(/[?#]/)[0]);
+for (const m of html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g)) styles.push(m[1].split(/[?#]/)[0]);
 
 A.ok(scripts.length > 150, 'index.html declares its runtime script graph (' + scripts.length + ' scripts)');
 A.ok(styles.length > 10, 'index.html declares its stylesheet graph (' + styles.length + ' sheets)');
@@ -51,5 +51,21 @@ A.eq(dupStyles, [], 'no duplicate <link rel="stylesheet"> entries in frontend/in
 A.eq(missingScripts, [], 'every <script src> in frontend/index.html exists on disk');
 A.eq(missingStyles, [], 'every <link rel="stylesheet"> in frontend/index.html exists on disk');
 A.eq(badExternal, [], 'no remote or out-of-frontend asset URLs in frontend/index.html');
+
+// Wave 0C load-order locks: StateBus and LaneRegistry must load after js/util.js and before stationui.js / app.js.
+const idxUtil = scripts.indexOf('js/util.js');
+const idxStateBus = scripts.indexOf('app/statebus.js');
+const idxLaneLoader = scripts.indexOf('app/laneloader.js');
+const idxStationUI = scripts.indexOf('app/stationui.js');
+const idxApp = scripts.indexOf('app/app.js');
+
+A.ok(idxUtil >= 0, 'frontend/index.html loads js/util.js');
+A.ok(idxStateBus >= 0, 'frontend/index.html loads app/statebus.js');
+A.ok(idxLaneLoader >= 0, 'frontend/index.html loads app/laneloader.js');
+A.ok(idxStationUI >= 0, 'frontend/index.html loads app/stationui.js');
+A.ok(idxApp >= 0, 'frontend/index.html loads app/app.js');
+A.ok(idxUtil < idxStateBus && idxUtil < idxLaneLoader, 'app/statebus.js and app/laneloader.js load after js/util.js');
+A.ok(idxStateBus < idxStationUI && idxStateBus < idxApp, 'app/statebus.js loads before app/stationui.js and app/app.js');
+A.ok(idxLaneLoader < idxStationUI && idxLaneLoader < idxApp, 'app/laneloader.js loads before app/stationui.js and app/app.js');
 
 A.report('frontend-graph.lint.test');
