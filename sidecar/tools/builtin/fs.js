@@ -1054,7 +1054,7 @@ const { note: failNote } = require('../../failopen');
                   operation: expected ? 'patch-write' : 'patch-delete', path: plan.rel, abs: plan.abs,
                   expected, initial, exclusive,
                   mutate: () => expected
-                    ? (exclusive ? fsp.writeFile(plan.abs, expected, { flag: 'wx' }) : fsp.writeFile(plan.abs, expected))
+                    ? fsp.writeFile(plan.abs, expected, exclusive ? { flag: 'wx' } : undefined)
                     : fsp.rm(plan.abs, { force: true })
                 });
               } catch (err) {
