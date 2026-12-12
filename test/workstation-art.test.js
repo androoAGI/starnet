@@ -30,8 +30,7 @@ function paint(sim, now, motion = true) {
   const frame = Art.frame(ctx, T);
   frame.mount(old); frame.mount(p, { state: 'idle' });
   const before = sim.peekBoxes();
-  sim.drawBoxes(ctx, now, T, motion ? frame.lift : null);
-  frame.parked();
+  sim.drawBoxes(ctx, now, T, motion ? frame.lift : null, frame.parked);
   assert.deepEqual(translations, [[108, 48], [108, 48]], 'one housing and one arm');
   assert.deepEqual(sim.peekBoxes(), before, 'paint cannot move, create or consume cargo');
   return pixels;
@@ -116,3 +115,106 @@ for (let t = 0; t < 3500; t += 32) {
 }
 assert.deepEqual(delivered, ['1', '2']);
 console.log('workstation art: sign, ownership, single transfer, reduced motion, backpressure and delivery passed');
+
+// Exercise the actual projection art at the camera's six-times zoom. The
+// lightweight physics checks above deliberately have no canvas or images.
+const Canvas = require('@napi-rs/canvas');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+async function loadMechanisms(names) {
+  const base = path.dirname(require.resolve('../frontend/app/propremaster'));
+  const root = path.join(base, '../assets/industrial/projection-correction');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
+  const props = Object.fromEntries(names.map(name => [name, manifest.props[name]]));
+  const images = new Map();
+  for (const { views } of Object.values(props)) {
+    const file = views.s.image;
+    images.set(file, await Canvas.loadImage(path.join(root, file)));
+  }
+  class Image {
+    constructor() {
+      const buffer = Canvas.createCanvas(1, 1);
+      Object.defineProperty(buffer, 'src', { set(url) {
+        const im = images.get(path.basename(url));
+        buffer.width = im.width; buffer.height = im.height;
+        buffer.getContext('2d').drawImage(im, 0, 0);
+        queueMicrotask(() => buffer.onload());
+      } });
+      return buffer;
+    }
+  }
+  global.document = { createElement: () => Canvas.createCanvas(1,1), documentElement: { dataset: {} } };
+  const scope = {
+    document, Image, URLSearchParams, location: { search: '' }, module: { exports: {} },
+    IndustrialTextures: { isRemaster: () => true },
+    fetch: async url => ({ ok: true, json: async () => url.endsWith('manifest.json') ?
+      { version: 1, props } : JSON.parse(fs.readFileSync(path.join(root, 'runtime-geometry.json'))) })
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(base, 'propremaster.js'), 'utf8'), scope);
+  global.PropRemaster = scope.module.exports;
+  await PropRemaster.ready;
+  assert.deepEqual(Array.from(PropRemaster.status().failures), []);
+}
+
+(async () => {
+  await loadMechanisms(['robot_arm','weld_robot']);
+  const cv = Canvas.createCanvas(336, 288), ctx = cv.getContext('2d');
+  const engine = Conveyor.create();
+  ctx.setTransform(6, 0, 0, 6, -102 * 6, -24 * 6);
+  function render(time, state = 'idle', reduced = false) {
+    ctx.clearRect(102,24,56,48);
+    const rig = Art.frame(ctx,T,null,null,engine,reduced ? null : time);
+    rig.mount(p, { state });
+    let moving;
+    engine.drawBoxes(ctx,time,T,reduced ? null : rig.lift, () => { moving = rig.parked(); });
+    const pixels = ctx.getImageData(144,0,190,150).data;
+    return { moving, pixels: Buffer.from(pixels) };
+  }
+  const down = render(0);
+  const colors = new Set(new Uint32Array(down.pixels.buffer, down.pixels.byteOffset, down.pixels.length/4));
+  assert.ok(colors.size > 200, 'textured bearings and castings appear at camera resolution');
+  assert.deepEqual(render(500), down, 'personal work leaves the arm parked');
+  assert.equal(render(600, 'working').moving, true);
+  const unfolding = render(905, 'working');
+  const primed = render(1300, 'working');
+  assert.notDeepEqual(unfolding.pixels, down.pixels);
+  assert.notDeepEqual(unfolding.pixels, primed.pixels);
+  assert.equal(primed.moving, false);
+  assert.deepEqual(render(1301, 'working', true), down, 'reduced motion parks the linkage');
+  engine.enqueueAt(11,4,result);
+  engine.tick(16,1400,belt);
+  render(1400);
+  assert.equal(carried(engine), undefined, 'the transparent birth frame does not lift an invisible package');
+  // A released packet crosses the base's projected edge. The first lid
+  // row is seven texels wide even while the arm is returning behind it.
+  const lidWidth = () => {
+    const band = ctx.getImageData(0, 125, 336, 83).data;
+    let longest = 0;
+    for (let y = 0; y < 83; y++) {
+      let run = 0;
+      for (let x = 0; x < 336; x++) {
+        const i = (336 * y + x) * 4;
+        const cyan = band[i] === 80 && band[i+1] === 180 && band[i+2] === 200;
+        run = cyan ? run+1 : 0;
+        longest = Math.max(longest, run);
+      }
+    }
+    return longest;
+  };
+  const frames = [];
+  for (let i=1; i<=9; i++) {
+    const now = 1400 + i*64;
+    engine.tick(64, now, belt);
+    frames.push(render(now));
+    if (i === 7) assert.ok(lidWidth() >= 41, 'the entire released lid passes in front of the arm base');
+  }
+  assert.ok(frames[6].moving, 'the return stroke keeps the renderer awake after release');
+  assert.notDeepEqual(frames[1].pixels, frames[3].pixels, 'wrist moves across low frame rate draws');
+  assert.notDeepEqual(frames[6].pixels, frames[8].pixels, 'open jaws rise before settling');
+  assert.equal(carried(engine), undefined);
+  engine.reset();
+  assert.deepEqual(render(2600), down, 'a full cycle returns to the exact parked image');
+  console.log('workstation arm: real remaster assets, priming, grip, release and return passed');
+})().catch(err => { console.error(err); process.exitCode = 1; });
