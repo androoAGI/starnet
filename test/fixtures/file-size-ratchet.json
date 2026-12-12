@@ -16,7 +16,6 @@
     "frontend/css/vector.css": 4940,
     "frontend/app/stationbuilder.js": 4760,
     "test/outcome-family.census.test.js": 4212,
-    "sidecar/loop.js": 4019,
-    "sidecar/checkpoint-store.js": 4013
+    "sidecar/loop.js": 4019
   }
 }
