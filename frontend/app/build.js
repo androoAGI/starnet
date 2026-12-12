@@ -9926,35 +9926,34 @@ const Build = (() => {
     });
   }
 
-  /* WORK › AUTOMATE › WORKFLOWS (2026-09-27 audit F1): the conveyor builder had no door named for what people come to do. This one opens
-     BUILD MODE on the Conveyors tab and, when the floor already has a line, docks that line's Workflow panel so its sentence and
-     steps are the first thing on screen; with no line yet the CONVEYOR LINES library is what shows. */
+  // Build opens the preset guide for unstaffed lines, otherwise the first line or the conveyor library.
   function openWorkflows() {
-    pendingGroup = 'workflow'; writeLastGroup('workflow');
-    if (!running) open(); else { buildGroup = 'workflow'; selectTool('select'); }
-    if (!running || !station) return;
-    // the panel names the line from the compiled line groups (valComps): compile NOW, or it opens on a bare "single BAY"
-    try { rebake(); } catch (e) { /* the frame loop compiles on its next tick; the panel repaints when it does */ }
-    /* ONE DOOR TO SET UP A PRESET (2026-09-28): while a work preset's line still has a step nobody works, WORKFLOWS opens its
-       setup guide (who works each step + the sample job) — the onboarding pick's closing line points here. Once every
-       step is staffed it opens the Workflow panel as always. */
+    if (!enterConveyors()) return;
     const ex = currentPresetExample();
     if (ex && ex.roles.length && ex.roles.some(r => !r.agentId)) { openPresetExample(); return; }
     const first = station.props().find(p => p.t === 'intake') || station.props().find(p => p.t === 'bay');
     if (first && typeof WorkflowPanel !== 'undefined') { try { openFlowCard(first.id); } catch (e) {} }
     else if (!first) { try { selectTool('line'); } catch (e) {} }
   }
-  /* EDIT WORKFLOW (2026-09-30): the WORKFLOWS window's door into the full editor — BUILD MODE open on the floor with THIS line's own
-     Workflow panel on screen (the diagram, every step's instructions, what starts it, its budget, floor edits). */
-  function editLine(propId) {
+  function enterConveyors(propId) {
     pendingGroup = 'workflow'; writeLastGroup('workflow');
     if (!running) open(); else { buildGroup = 'workflow'; selectTool('select'); }
-    if (!running || !station || !station.propById(propId)) return false;
-    try { rebake(); } catch (e) { /* the frame loop compiles on its next tick; the panel repaints when it does */ }
-    try { openFlowCard(propId); } catch (e) { return false; }
+    if (!running || !station || (propId && !station.propById(propId))) return false;
+    try { rebake(); } catch (e) { /* compile names and groups now or on the next tick */ }
     return true;
   }
-  const api = { init, open, openWorkflows, editLine, testJobForProp, close, toggle, isOpen, requisition, refitNames: guideNames, openAssign, placeDeskFor, noteLineShipped, markLineShipped, lineShipSpent, lineOfAgentInfo, summonForRole, nagLabel: code => VAL_LABEL[code] || code,
+  // Work edits steps in the strip. Layout selects the physical conveyor. Keep the full panel for route settings.
+  function editLineLayout(propId) {
+    if (!propId || !enterConveyors(propId)) return false;
+    focusPropOnFloor(propId);
+    frameLineOnFloor(lineOfProp(propId)?.key);
+    return selectWholeLine(propId, orientEv());
+  }
+  function editLine(propId) {
+    if (!propId || !enterConveyors(propId)) return false;
+    try { openFlowCard(propId); return true; } catch (e) { return false; }
+  }
+  const api = { init, open, openWorkflows, editLine, editLineLayout, testJobForProp, close, toggle, isOpen, requisition, refitNames: guideNames, openAssign, placeDeskFor, noteLineShipped, markLineShipped, lineShipSpent, lineOfAgentInfo, summonForRole, nagLabel: code => VAL_LABEL[code] || code,
     // the WORKFLOWS window speaks the shelf's own words and shows the shelf's own art (one name per line, never a second one)
     lineWords: () => ({ plain: LINE_PLAIN, purpose: LINE_PURPOSE }), lineSchematic: bp => lineSchematic(bp), machineStill: renderMachineStill,
     // (org P18) the shelf's FOR YOUR GOAL line, for WORKFLOWS › NEW WORKFLOW to lead with (null when no belief names a shape)

@@ -73,6 +73,68 @@ for (const [brief,files] of [['Edit this',[]],['Edit this',['draft.txt']],['',[]
 }
 assert.equal(env.Pipeline.receivedText(reply),reply);
 
+
+// A full room must not make Save depend on building a conveyor. Exercise a
+// crowded station, rehydrate its actual serialized data and undo placement.
+function crowdedStation() {
+  const seed=require('../dev/seed-living-repeat').fixture({prewired:false});
+  let station=env.WorldModel.create(seed.save.doc.station);
+  const scope={...env,module:{exports:{}},App:{station:()=>station},StationUI:{h:{present:env.crew}},console};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/windows/workflows'),'utf8'),scope);
+  const lines=()=>scope.module.exports._floor().lines, byKey=(st,k)=>lines().find(l=>l.key===k);
+  const plan={name:'Etsy research',room,tasks:[{aid:'orion',text:'Research wall art.'},{aid:'luna',text:'Suggest three designs.'}]};
+  const place=(d,grow=false)=>M.save(d,station,env,byKey,grow);
+  for (let i=0; i<6 && place({...plan,name:'Existing '+i}).ok; i++) {}
+  assert.ok(lines().length>0);
+  assert.equal(place(plan).ok,false);
+  const previous=lines().map(M.sig);
+  const rects=JSON.stringify(station.roomById(room).rects);
+  const {row}=M.saveDraft(plan,station,'pending-1');
+  assert.ok(M.recorded(station.serialize(),{row}));
+  assert.ok(!M.recorded(station.serialize(),{row:{...row,tasks:row.tasks.slice(1)}}));
+  const resume=p=>({...p,pendingId:p.id,pendingVersion:JSON.stringify(p)});
+  const edited=M.saveDraft({...resume(row),tasks:[row.tasks[0],{aid:'luna',text:'Design three posters.'}]},station).row;
+  assert.equal(M.saveDraft(resume(row),station).ok,false);
+  station=env.WorldModel.create(station.serialize());
+  assert.deepEqual(M.pending(station),[edited]);
+  assert.ok(M.recorded(station.serialize(),{row:edited}));
+  assert.ok(!M.recorded(station.serialize(),{row}));
+  const next=resume(edited);
+  assert.equal(place(resume(row),true).ok,false);
+  assert.ok(M.spaceFor(next,station,env)?.rect);
+  assert.equal(JSON.stringify(station.roomById(room).rects),rects);
+  assert.deepEqual(lines().map(M.sig),previous);
+  const result=place(next,true);
+  assert.ok(result.ok,result.msg);
+  const line=byKey(station,result.key);
+  assert.ok(M.verify(line,room,edited.tasks));
+  assert.deepEqual(M.pending(station),[]);
+  assert.deepEqual(lines().filter(l=>l.key!==result.key).map(M.sig),previous);
+  const record={intakeId:line.intakeId,label:station.propById(line.intakeId).label,outbox:line.outbox,tasks:M.tasksOf(line),prior:row.id};
+  assert.ok(M.recorded(station.serialize(),record));
+  station.undo();
+  assert.ok(!M.recorded(station.serialize(),record));
+  assert.equal(JSON.stringify(station.roomById(room).rects),rects);
+  assert.deepEqual(lines().map(M.sig),previous);
+  assert.deepEqual(M.pending(station),[edited]);
+  const original=require('../dev/seed-living-repeat').fixture({prewired:false}).save.doc.station;
+  assert.ok(station.replaceLayout(original).ok);
+  assert.deepEqual(M.pending(station),[edited],'changing floor plans cannot erase unplaced steps');
+  station.undo();
+  const moved=place({...next,room:seed.rooms.r4});
+  assert.ok(moved.ok,moved.msg);
+  assert.ok(M.verify(byKey(station,moved.key),seed.rooms.r4,edited.tasks));
+  assert.deepEqual(M.pending(station),[]);
+  // Another window saved B while this window placed A. An empty keyed
+  // list is intentional here. Deleting the field would drop both plans.
+  const other={...edited,id:'plan-b'};
+  const merged=require('../sidecar/save-merge').merge3([edited],station.serialize().meta.workflowDrafts,
+    [edited,other],['station','meta','workflowDrafts'],{overrode:[],lost:[]});
+  assert.deepEqual(merged,[other]);
+  console.log('workflow-strip: saved steps survive crowded rooms, edits, reload, expansion, undo and relocation');
+}
+crowdedStation();
+
 // Exercise the controller against the compiled room, not made-up prop IDs.
 // A late read of an earlier job must never replace the selected delivery.
 async function exerciseStrip() {
@@ -86,7 +148,7 @@ async function exerciseStrip() {
   const live=read(st,both.key), final={line:live.key,id:'new',status:'delivered',streamId:'thread',output:'Verified result',
     runs:[{agentId:'sage',runId:'step-two',dockId:live.steps[1].id,reason:'done'}]};
   let jobs=0, sends=0;
-  const ui={S, floor, lineOf:(f,key)=>f.lines.find(l=>l.key===key), alive:()=>true,
+  const ui={S, floor, env:()=>env, lineOf:(f,key)=>f.lines.find(l=>l.key===key), alive:()=>true,
     crew:()=>env.crew, starts:()=>'by hand only', name:id=>id.toUpperCase(), esc:t=>String(t), thumb:()=>'', demo:()=>false,
     paint(){},schedule(){},refresh(){},poll(){},focus(){},locate(){},open:v=>Object.assign(S,v),web:()=>false,plain:t=>t,
     runningJob:()=>false, routine:()=>false,evidence:()=>({}),send(){sends++;},
@@ -114,7 +176,12 @@ async function exerciseStrip() {
   assert.ok(strip.machine(live.steps[1].id));
   await new Promise(setImmediate);
   assert.match(view(),/Step 2 · SAGE/);
-  const node={querySelector:()=>null,isConnected:true};
+  const node={querySelector:()=>null,isConnected:true,contains:()=>true};
+  const click=(controller,attrs)=>{
+    controller.wire({querySelector:()=>node});
+    const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5))};
+    return node.onclick({target:{closest:()=>button}});
+  };
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);
   assert.match(view(),/Correct step/);
@@ -166,6 +233,34 @@ async function exerciseStrip() {
   offline.fresh({aid:'orion',room,text:'Find the latest AI news.'});
   assert.match(offline.html(floor()),/data-strip="run" disabled>Offline only/);
   assert.match(offline.html(floor()),/needs a connected model/);
+  // Save only. No successful notice until the station can read it back.
+  let confirm=false;
+  Object.assign(ui,{building:()=>false,sync(){},
+    confirmWorkflow:async record=>confirm && M.recorded(st.serialize(),record)});
+  offline.fresh({aid:'orion',room,name:'Etsy research',text:'Research wall art.'});
+  const html=()=>offline.html(floor());
+  click(offline,{strip:'save'});
+  assert.match(html(),/Saving to Work/);
+  await new Promise(setImmediate);
+  assert.match(html(),/Save unconfirmed/);
+  assert.doesNotMatch(html(),/✓ Saved/);
+  const etsy=floor().lines.find(l=>l.name==='Etsy research');
+  assert.ok(etsy);
+  confirm=true;
+  await click(offline,{recheck:etsy.key});
+  assert.match(html(),/✓ Saved in DESIGN DECK. Nothing was run/);
+  assert.ok(html().indexOf('Etsy research')<html().indexOf(live.name));
+  click(offline,{route:etsy.key});
+  await new Promise(setImmediate);
+  assert.match(html(),/Layout &amp; history|Layout & history/);
+  assert.doesNotMatch(html(),/>Advanced</);
+  click(offline,{strip:'options'});
+  assert.match(html(),/Run history/);
+  assert.doesNotMatch(html(),/textarea|New workflow/);
+  click(offline,{strip:'options'});
+  assert.match(html(),/Research wall art/);
+  click(offline,{strip:'home'});
+  assert.doesNotMatch(html(),/Nothing was run/);
   assert.equal(sends,0);
   console.log('workflow-strip: directory, exact job and run ownership, machine clicks without dispatch passed');
 }

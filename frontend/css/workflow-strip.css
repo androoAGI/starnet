@@ -67,8 +67,20 @@
 .ws-strip .ws-timer fieldset { min-inline-size: 0; }
 .ws-strip .ws-toolbar, .ws-strip .ws-track, .ws-strip footer { flex: none; }
 .ws-strip :is(input:focus,textarea:focus,select:focus) { border-color: var(--ph-bright); outline: none; }
-.ws-list { display: grid; gap: 5px; }
-.ws-list button { display: grid; text-align: left; grid-template-columns: 34px 1fr minmax(76px, 25%) minmax(80px,auto); padding-block: 7px; }
+.ws-list, .ws-options, .ws-history { display: grid; gap: 6px; align-content: start; grid-auto-rows: max-content; }
+.ws-list, .ws-options { min-height: 0; overflow-y: auto; padding: 2px; }
+.ws-options { gap: 12px; }
+.ws-history button { text-align: left; }
+.ws-strip .ws-list button.ws-recent { border-color: var(--ws-accent); box-shadow: inset 3px 0 var(--ws-accent); }
+.ws-list button.ws-held { display: block; }
+.ws-receipt { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 10px; border-left: 3px solid currentColor;
+  font-size: 17px; background: rgba(var(--ph-rgb), .08); color: var(--ph-bright); }
+.ws-receipt > span { margin-right: auto; }
+.ws-receipt button { flex: none; }
+.ws-strip .ws-receipt[role="alert"] { order: -1; }
+.ws-strip .ws-list button > span:last-child { font-size: 17px; }
+.ws-list > button:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -2px; }
+.ws-list button { display: grid; text-align: left; grid-template-columns: 34px minmax(0,1fr) minmax(88px, 24%) minmax(80px,auto); padding-block: 7px; }
 .ws-list button > span { white-space: normal; overflow-wrap: anywhere; }
 .ws-list button > span:last-child { text-align: right; }
 .ws-list b, .ws-list small { display: block; }

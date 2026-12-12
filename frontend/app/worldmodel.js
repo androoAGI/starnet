@@ -4071,6 +4071,7 @@ const WorldModel = (() => {
       }
       const prepared = next.serialize();
       prepared.meta.createdAt = doc.meta.createdAt;
+      if (doc.meta.workflowDrafts) prepared.meta.workflowDrafts = clone(doc.meta.workflowDrafts); else delete prepared.meta.workflowDrafts;
       snapshot();
       restore(prepared);
       emit([], {global:true});
@@ -5061,6 +5062,7 @@ const WorldModel = (() => {
       },
       // mutations
       addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, paintTiles, renameRoom,
+      setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
       setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint, insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries

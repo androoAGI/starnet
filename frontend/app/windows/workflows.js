@@ -749,7 +749,19 @@ const WorkflowsWindow = (() => {
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, runningJob, canDemo, building: () => !!B()?.isOpen?.(),
       sync: syncSoon, stop, send, locate: l => RoomScope.showLine(l, true),
-      advanced: l => open({ view: l ? 'line' : 'list', line: l?.key, more: !l, job: null, step: null, msg: null }),
+      locateRoute: l => RoomScope.showLine(l, false),
+      layout: l => !!B()?.editLineLayout?.(l.intakeId),
+      held: heldStrays,
+      advanced: l => open({ view: 'line', line: l.key, more: false, job: null, step: null, msg: null }),
+      async confirmWorkflow(record) {
+        // onChange coalesces station edits in a microtask. Flush that edit
+        // before checking the station file, including multi-window merges.
+        await Promise.resolve();
+        if (typeof CloudSave === 'undefined' || !(await CloudSave.flushForUpdate()).ok) return false;
+        const res = await getJSON('/api/save?agent=agent');
+        const doc = res.j?.save?.station;
+        return res.status===200 && !!doc && StripModel.recorded(doc,record);
+      },
       details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
       manage: () => (UI().showTerm || UI().openTerm)('schedules'),
       routine(l) {
@@ -2038,7 +2050,7 @@ const WorkflowsWindow = (() => {
     });
     on('[data-act="team-details"]', () => { if (S.when?.saving) return; S.when = null; S.team = S.port = null; paint(); });
     on('[data-act="home"]', openHome);
-    on('[data-act="back"]', () => { sfx('click'); S.port = null; S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });
+    on('[data-act="back"]', () => { sfx('click'); if (dock()) return strip.home(); S.port = null; S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });
     on('[data-act="more"]', () => { sfx('click'); if (B() && B().openWorkflows) B().openWorkflows(); });
     on('[data-act="edit"]', () => { const l = line(); if (!l) return; sfx('click'); if (B() && B().editLine) B().editLine(l.intakeId); });
     // ⊕ MAKE IT AUTOMATIC (org P15): the full editor on this line's INBOX, scrolled to 'Or start it automatically'

@@ -45,7 +45,75 @@ const StripModel = (() => {
     }
     return '';
   }
-  function save(d, st, env, read) {
+  // Unplaced workflows belong to the station, alongside the floor. Store
+  // only the user's instructions, never UI state, agent output or credentials.
+  const pending = st => {
+    const items = st.doc?.()?.meta?.workflowDrafts;
+    return Array.isArray(items) ? items.filter(p => p && typeof p.id==='string' && typeof p.room==='string' &&
+      typeof p.name==='string' && Array.isArray(p.tasks) && p.tasks.length && p.tasks.length<=6 &&
+      p.tasks.every(t=>t && typeof t.aid==='string' && typeof t.text==='string')) : [];
+  };
+  const entry = (d,id) => ({id, room:d.room, name:d.name.trim() || description(d.tasks),
+    tasks:d.tasks.map(({aid,text})=>({aid,text:text.trim()}))});
+  const currentDraft = (d,st) => !d.pendingId || pending(st).some(p=>
+    p.id===d.pendingId && JSON.stringify(p)===d.pendingVersion);
+  function saveDraft(d, st, id) {
+    if (!currentDraft(d,st)) return fail('The saved draft changed. Reopen it in Work.');
+    const row = entry(d,d.pendingId || id);
+    const rows = pending(st).filter(p=>p.id!==row.id);
+    const saved = st.setWorkflowDrafts([row,...rows]);
+    return saved.ok ? {ok:true,row} : saved;
+  }
+  function recorded(doc, record) {
+    const plans=Array.isArray(doc.meta?.workflowDrafts) ? doc.meta.workflowDrafts : [];
+    if (record.row) return plans.some(p=>p.id===record.row.id && p.room===record.row.room && p.name===record.row.name &&
+      p.tasks?.length===record.row.tasks.length && p.tasks.every((t,i)=>
+        t.aid===record.row.tasks[i].aid && t.text===record.row.tasks[i].text));
+    const props = new Map(doc.props.map(p=>[p.id,p]));
+    const intake=props.get(record.intakeId);
+    return !!intake && (intake.label || '')===record.label && props.has(record.outbox) &&
+      (!record.prior || !plans.some(p=>p.id===record.prior)) &&
+      record.tasks.every(t=>props.get(t.id)?.agentId===t.aid && props.get(t.id).brief===t.text);
+  }
+  function planFor(d, st, env, name) {
+    return env.builder.plan(st.serialize(), { name, where:st.roomById(d.room).name,
+      shape:d.tasks.map(()=>'GENERALIST'), steps:d.tasks.map((t,i)=>({step:i+1, agent:t.aid, instructions:t.text.trim()})) }, env);
+  }
+  // Try a small extension on a copy. Never square off a shaped room, move
+  // another room, or spend a floor edit just to show an option.
+  function spaceFor(d, st, env) {
+    const r=st.roomById(d.room);
+    if (d.key || !r || validate(d,env)) return null;
+    const fits = copy => {
+      const res = planFor(d,copy,env,d.name.trim() || description(d.tasks));
+      const part = res.plan?.spec?.parts?.[0];
+      return res.ok && res.plan.ready && !part?.room && part?.roomId===d.room && part.lines.length===1 &&
+        verify({roomId:d.room,steps:part.lines[0].steps},d.room,d.tasks);
+    };
+    if (fits(st)) return {place:true};
+    if (r.rects?.length!==1) return null;
+    const before=r.rects[0];
+    for (let n=1;n<=4;n++) for (const edge of ['y2','x2','y1','x1']) {
+      const rect={...before,[edge]:before[edge]+(edge.endsWith('1')?-n:n)};
+      if (!st.canPlaceRoom([rect],r.kind,r.id).ok) continue;
+      const probe=env.WorldModel.create(st.serialize());
+      if (probe.resizeRoom(d.room,rect).ok && fits(probe)) return {rect,n};
+    }
+    return null;
+  }
+  function save(d, st, env, read, expand=false) {
+    if (!currentDraft(d,st)) return fail('The saved draft changed. Reopen it in Work.');
+    if (expand) {
+      const space=spaceFor(d,st,env);
+      if (!space) return fail('No clear space here. Choose another room above.');
+      return st.transact(()=>{
+        if (space.rect) {
+          const resized=st.resizeRoom(d.room,space.rect);
+          if (!resized.ok) return resized;
+        }
+        return save(d,st,env,read);
+      },'PLACE WORKFLOW');
+    }
     const error = validate(d, env);
     if (error) return fail(error);
     const room = st.roomById(d.room);
@@ -54,12 +122,11 @@ const StripModel = (() => {
     const prev = d.key && read(st, d.key);
     if (d.key && (!prev || sig(prev) !== d.version)) return fail('This workflow changed. Reopen it before saving.');
     if (prev && (!simple(prev) || prev.steps.some((s,i)=>s.id !== d.tasks[i]?.id)))
-      return fail('Use Advanced to change this route. Your conveyor is unchanged.');
+      return fail('Use the layout editor for this route. Your conveyor is unchanged.');
     if (prev && verify(prev, d.room, d.tasks) && prev.name === name) return {ok:true, key:prev.key};
     let plan;
     if (!prev) {
-      const res = env.builder.plan(st.serialize(), { name, where:room.name,
-        shape:d.tasks.map(()=>'GENERALIST'), steps:d.tasks.map((t,i)=>({step:i+1, agent:t.aid, instructions:t.text.trim()})) }, env);
+      const res = planFor(d,st,env,name);
       if (!res.ok) return fail(res.error || 'No clear path. Choose another room.');
       plan = res.plan;
       const part = plan.spec.parts?.[0];
@@ -106,9 +173,13 @@ const StripModel = (() => {
           (prev && (l.intakeId !== prev.intakeId || l.outbox !== prev.outbox)) ||
           l.steps.some(s => { const p = st.propById(s.id); return !p || st.roomAt(p.x,p.y) !== d.room; }))
         return fail('Couldn’t keep every step connected in this room. The previous layout is intact.');
+      if (d.pendingId) {
+        const cleared=st.setWorkflowDrafts(pending(st).filter(p=>p.id!==d.pendingId));
+        if (!cleared.ok) return cleared;
+      }
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, save };
+  return { simple, sig, target, validate, description, tasksOf, verify, save, pending, saveDraft, spaceFor, recorded };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;
