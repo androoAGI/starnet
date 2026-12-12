@@ -372,13 +372,21 @@ body.vx .wfw-deck h3 { border-bottom: 1px solid var(--vx-line-dim); }
 .wfw-repeat .repeat-review .repeat-space { color: var(--text); }
 .wfw-repeat .repeat-start { margin: 0; padding: 5px 10px; border-left: 2px solid var(--ph); color: var(--text); }
 
-/* Work opens the request and the room's results. The arrow is the full dock menu. */
-#bottombar [data-group="work"] .bb-grp { padding-right: 8px; }
-#bottombar .wh-tools {
-  align-self: stretch; min-width: 26px; font: inherit; font-size: 19px; color: var(--ph);
-  padding: 0 4px; border: 1px solid var(--ph-faint); border-left: 0; background: var(--ui-dock-face); cursor: pointer;
+/* A single split key keeps the existing menu and its keyboard trigger. */
+html body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .bb-grp { padding-right: 48px !important; }
+html body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .bb-grp::before { right: 32px !important; }
+html body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .bb-grp::after { right: 35px !important; }
+#bottombar .bb-group .wh-tools {
+  position: absolute; inset: 4px 1px 4px auto; width: 26px; padding: 0; z-index: 1;
+  display: grid; place-items: center; border: 0; border-left: 1px solid var(--ph-faint);
+  background: transparent; font: inherit; font-size: 17px; color: var(--ph); cursor: pointer;
 }
-#bottombar .wh-tools:is(:hover,:focus-visible,[aria-expanded=true]) { background: var(--ph); color: var(--ink); }
+#bottombar .bb-group .wh-tools:is(:hover,:focus-visible,[aria-expanded=true]) { box-shadow: inset 0 0 0 1px var(--ph); }
+@media (min-width: 901px) {
+  #screen-game.active:not(.comms-expanded) > #nav-coach {
+    position: absolute; grid-area: center; inset: auto 12px 16px; max-width: 470px; box-sizing: border-box;
+  }
+}
 .wh { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .wh :is(.wh-bar,.wh-help,.wh-send,.wh-tabs) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .wh-bar, .wh-help { justify-content: space-between; }

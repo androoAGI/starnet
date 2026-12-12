@@ -76,7 +76,7 @@ const App = (() => {
         bridgeObservedEmpty = null;
         try { if (typeof Topbar !== 'undefined' && Topbar._paintSig) Topbar._paintSig(); } catch (_) {}
         if (typeof Chat !== 'undefined' && Chat.status && !(Chat.isBusy && Chat.isBusy())) Chat.status('online');
-        const pill = el('status-pill'); if (pill) { pill.textContent = 'ONLINE'; pill.className = ''; }
+        const pill = el('status-pill'); if (pill) { const demo = typeof Topbar !== 'undefined' && Topbar.sampleStation?.(); pill.textContent = demo ? 'DEMO' : 'ONLINE'; pill.className = demo ? 'demo' : ''; }
         const empty = document.querySelector('.cmsg-empty-line');
         if (empty && agent) empty.textContent = 'What would you like to work on?';
         return;

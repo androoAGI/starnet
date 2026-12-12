@@ -754,7 +754,7 @@ const WorkflowsWindow = (() => {
       manage: () => (UI().showTerm || UI().openTerm)('schedules'),
       routine(l) {
         const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
-        return jobs?.some(j => j.runsLine && j.dockId === l.steps[0]?.id);
+        return jobs?.some(j => j.runsLine && j.state !== 'completed' && j.dockId === l.steps[0]?.id);
       },
       beginTime(d) {
         const text = d.tasks[0].text.trim();
@@ -1257,8 +1257,8 @@ const WorkflowsWindow = (() => {
   }
   // The single Inbox is both the run and the schedule editor. Only a live,
   // uniquely routed entry can arm a job. Keep the target fixed through async reads.
-  const demoStation = () => typeof window !== 'undefined' &&
-    ['starnet/offline-workstation-demo', 'test/model'].includes(window.__STARNET_DEV__?.model);
+  const demoStation = () => typeof Topbar !== 'undefined' && Topbar.sampleStation ? Topbar.sampleStation() :
+    typeof window !== 'undefined' && ['starnet/offline-workstation-demo', 'test/model'].includes(window.__STARNET_DEV__?.model);
   const demoExample = 'Write a welcome email for Jo at Sunrise Bakery.';
   const canDemo = text => /welcome (?:email|jo)|invite jo|sunrise bakery|meadow (?:flowers|florist)/i.test(text);
   const demoNote = 'Offline preview · Only sample jobs can run.';
@@ -1460,6 +1460,7 @@ const WorkflowsWindow = (() => {
     const timing = typeof CronHuman !== 'undefined' && CronHuman.describeDisplay ? CronHuman.describeDisplay(raw, { tz }) || raw : raw;
     const text = saved.state === 'completed' ? 'The scheduled run finished. Check the Outbox.'
       : off ? 'Saved, but scheduling is paused. Check Work → Automate → Schedules.'
+      : w.strip ? 'Scheduled for ' + NAME(target.agent) + ' · ' + timing
       : 'Scheduled for ' + NAME(target.agent) + ' · ' + timing + ' · Results go to this Outbox.';
     w.saving = false;
     if (w === S.when) {

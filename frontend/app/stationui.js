@@ -562,7 +562,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!linkUp()) return ['STANDBY', 'standby'];   // bridge not yet proven up → STANDBY, never a premature ONLINE
     return act === 'task' ? ['WORKING', 'working']
       : act === 'talk' ? ['THINKING', 'thinking']
-      : ['ONLINE', ''];
+      : typeof Topbar !== 'undefined' && Topbar.sampleStation?.() ? ['DEMO', 'demo'] : ['ONLINE', ''];
   }
 
   /* ============== FLOATING TERMINAL WINDOWS (ported v7 ui.js) ============== */

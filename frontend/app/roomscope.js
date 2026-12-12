@@ -216,16 +216,32 @@
     return (typeof Workstation !== 'undefined' && Workstation.single(plan, geo, id)) ||
       (typeof CrewJob !== 'undefined' && CrewJob.manual(plan, geo, id));
   }
+  // VT323 draws the ellipsis glyph as a bar. Reserve three literal dots and
+  // keep whole words when possible, even when the room or strip narrows.
+  function fitLabel(title, fits, cap = Infinity) {
+    const chars = Array.from(title);
+    if (chars.length <= cap && fits(title)) return title;
+    let low = 0, high = Math.min(cap - 3, chars.length - 1);
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (fits(chars.slice(0, mid).join('').trimEnd() + '...')) low = mid;
+      else high = mid - 1;
+    }
+    if (!low) return '';
+    const prefix = chars.slice(0, low).join('');
+    const whole = chars[low] === ' ' ? prefix : prefix.replace(/\s+\S*$/, '');
+    return whole.trimEnd() + '...';
+  }
   function inboxPlate(name, stats, lines, room, measure, linked) {
     const title = String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
     if (!title || !room) return lines;
-    const chars = Array.from(title);
-    const label = chars.length > 24 ? chars.slice(0, 18).join('') + '…' + chars.slice(-5).join('') : title;
     const idle = stats && stats.runs === 0 && stats.shipped === 0 && !stats.shippedAtLeast &&
       !stats.tests && !stats.failed && !stats.unfinished;
     const compact = linked && stats && !stats.shipped && !stats.shippedAtLeast && !stats.tests && !stats.failed && !stats.unfinished;
-    const text = lines && !idle ? label + ' · ' + (compact ? stats.runs + (stats.runs === 1 ? ' RUN' : ' RUNS') : lines[0]) : label;
-    if (measure(text) + 6 > room.w) return lines;
+    const suffix = lines && !idle ? ' · ' + (compact ? stats.runs + (stats.runs === 1 ? ' RUN' : ' RUNS') : lines[0]) : '';
+    const label = fitLabel(title, text => measure(text + suffix) + 6 <= room.w, 24);
+    if (!label) return lines;
+    const text = label + suffix;
     return [text, lines ? lines[1] : '', lines ? (compact ? lines[0] : lines[2]) : title];
   }
 
@@ -551,7 +567,7 @@
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,
-    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, directIntake,
+    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, fitLabel, directIntake,
     markConveyorRun,
     _roomOfAgent: roomOfAgent,
     _listRooms: listRooms,

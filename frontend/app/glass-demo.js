@@ -103,8 +103,11 @@
     const left = rect(document.querySelector('#left')), right = rect(document.querySelector('#chat-panel'));
     let x = left && left.width ? left.right + 10 : 12;
     let end = right && right.width ? right.left - 10 : innerWidth - 12;
+    // The Work strip follows the rails even where a full sheet would span them.
+    const stage = shown(rect(document.querySelector('#stage-wrap')));
+    const center = stage ? { left: (stage.left + 4)/z, width: (stage.width - 8)/z } : null;
     if (end - x < 520) { x = 12; end = innerWidth - 12; }
-    return { x:x/z, width:(end-x)/z, top:((top ? top.bottom : 0)+10)/z, bottom:((bottom ? bottom.top : innerHeight)-10)/z };
+    return { center, x:x/z, width:(end-x)/z, top:((top ? top.bottom : 0)+10)/z, bottom:((bottom ? bottom.top : innerHeight)-10)/z };
   }
   function seat(w, s, animate = false, measuredBand) {
     if (!w.isConnected || w._closing || s.exiting || w.classList.contains('term-min-hidden') || !s.docked) return;
@@ -116,6 +119,13 @@
     const page = w.classList.contains('browser-win');
     // The WORKFLOWS window is a work surface: the job, the step working on it and the whole result want the room (2026-09-30).
     const work = w.classList.contains('wfw-win');
+    if (work) {
+      const center = b.center && b.center.width >= 310 ? b.center : { left:b.x, width:b.width };
+      for (const [key, value] of Object.entries(center)) {
+        const prop = '--strip-'+key;
+        if (w.style.getPropertyValue(prop) !== value+'px') w.style.setProperty(prop, value+'px');
+      }
+    }
     // The ADD AGENTS picker is a roster you pick from: at 56% its add list showed one agent and a half (walk 10-14 #9).
     // Its two lists keep floors (two agents to add, one member); on a short screen 80% is under them, so it opens as tall as
     // its own overflow says they need (review 10-14: DONE sat 18px under the fold at 1366x768) — still capped by the band.
@@ -242,7 +252,7 @@
     });
   };
   const layout=new ResizeObserver(queueLayout);
-  ['#topbar','#bottombar','#left','#chat-panel'].forEach(sel=>{const el=document.querySelector(sel);if(el)layout.observe(el);});
+  ['#topbar','#bottombar','#left','#chat-panel','#stage-wrap'].forEach(sel=>{const el=document.querySelector(sel);if(el)layout.observe(el);});
   window.addEventListener('resize',queueLayout);
   update();
 })();

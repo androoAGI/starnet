@@ -206,10 +206,20 @@ assert.ok(Repeat.html({ ...d, plan: result.plan }, st, env, fake).includes('PLAC
 
 // The same two people can share a room with several jobs. Only verified
 // counters accompany the name, and hover keeps the complete original reading.
-const { inboxPlate } = require('../frontend/app/roomscope');
+const { inboxPlate, fitLabel } = require('../frontend/app/roomscope');
+assert.equal(fitLabel('Draft a welcome email for Jo', s => s.length <= 24), 'Draft a welcome email...');
+assert.equal(fitLabel('Shorten it to two sentences', s => s.length <= 23), 'Shorten it to two...');
+assert.equal(fitLabel('Shorten it to two sentences', () => true), 'Shorten it to two sentences');
 const LW = require('../frontend/app/linewatch');
 const plate = stats => inboxPlate('Client waitlists', stats, LW.plateLines(stats), { w: 180 }, text => text.length * 2);
 assert.equal(plate(null)[0], 'CLIENT WAITLISTS');
+const longTitle = 'Draft a welcome email for Jo at Sunrise Bakery';
+const measured = text => Array.from(text).length * 2;
+assert.equal(inboxPlate(longTitle, null, null, { w: 144 }, measured, true)[0], 'DRAFT A WELCOME EMAIL...');
+assert.equal(inboxPlate('abcdefghijkl', null, null, { w: 18 }, measured)[0], 'ABC...');
+const narrow = inboxPlate(longTitle, { runs: 3, shipped: 0 }, ['3 RUNS', '', ''], { w: 60 }, measured, true);
+assert.equal(narrow[0], 'DRAFT A WELCOME... · 3 RUNS');
+assert.ok(measured(narrow[0])+6 <= 60);
 assert.equal(plate({ runs: 0, shipped: 0 })[0], 'CLIENT WAITLISTS');
 assert.match(plate({ runs: 0, shipped: null })[0], /\? SHIPPED/);
 assert.match(plate({ runs: 1, shipped: 1 })[0], /^CLIENT WAITLISTS · 1 RUN · 1 SHIPPED/);

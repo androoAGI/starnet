@@ -66,13 +66,20 @@ console.log('workflow-strip: placement, exact floor selection, stale edits, reas
 assert.equal(M.description([{text:'Draft a welcome email for Jo at Sunrise Bakery.'}]), 'Draft a welcome email for Jo at Sunrise Bakery');
 assert.ok(M.description([{text:'Give me a detailed quarter by quarter comparison of these two businesses.'}]).endsWith('…'));
 
+const reply='Subject: Hi\n\nHere is the draft.\n';
+for (const [brief,files] of [['Edit this',[]],['Edit this',['draft.txt']],['',[]]]) {
+  const framed=env.Pipeline.handoffPrompt('Start','orion',reply,1,brief,null,true,files);
+  assert.equal(env.Pipeline.receivedText(framed),reply);
+}
+assert.equal(env.Pipeline.receivedText(reply),reply);
+
 // Exercise the controller against the compiled room, not made-up prop IDs.
 // A late read of an earlier job must never replace the selected delivery.
 async function exerciseStrip() {
   const S={}, active=demo.save.doc.station.rooms[room];
   const roomObj={id:room,name:active.name,crewIds:['orion','luna','sage']};
   const scope={activeRoomObj:()=>roomObj, activeRoomId:()=>room, rooms:()=>[roomObj]};
-  const context={module:{exports:{}}, StripModel:M, RoomScope:scope,
+  const context={module:{exports:{}}, StripModel:M, RoomScope:scope, Pipeline:env.Pipeline,
     RunOutcome:{ofRow:r=>({ok:r.reason==='done'})}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowstrip'),'utf8'),context);
   let resolveOld, old=new Promise(done=>{resolveOld=done;});
@@ -116,10 +123,46 @@ async function exerciseStrip() {
   assert.match(view(),/Step 1 · ORION/);
   assert.equal(sends,0);
   assert.ok(jobs>=2);
+  await new Promise(setImmediate);
+  const event={kind:'cron',lineId:live.key,jobId:'scheduled'};
+  let saved={...final,entry:'schedule',id:event.jobId,status:'running',runs:[],output:''};
+  ui.live=()=>({id:live.steps[0].id,text:'ORION is working'});
+  ui.loadJob=async id=>id===event.jobId?saved:final;
+  strip.loadLine(live,1,true,final.id);
+  await new Promise(setImmediate);
+  strip.placed(event);
+  assert.match(view(),/Verified result/,'keep explicitly selected history');
+  strip.loadLine(live,1,true);
+  await new Promise(setImmediate);
+  S.msg={text:'Scheduled for ORION'};
+  strip.placed({...event,lineId:'another-line'});
+  strip.placed({...event,jobId:undefined});
+  assert.match(view(),/Verified result/);
+  strip.placed(event);
+  assert.doesNotMatch(view(),/Verified result|Scheduled for ORION|data-strip="run"/);
+  await new Promise(setImmediate);
+  assert.equal(strip.watching(),true);
+  assert.match(view(),/ORION is working/);
+  assert.doesNotMatch(view(),/data-strip="stop"/,'manual Stop cannot stop a scheduled run');
+  saved={...saved,status:'delivered',output:'Scheduled delivery'};
+  strip.tick();
+  await new Promise(setImmediate);
+  assert.equal(strip.watching(),false);
+  assert.match(view(),/Scheduled delivery/);
+  assert.match(view(),/data-strip="run"/);
+  strip.placed(event);
+  assert.match(view(),/Scheduled delivery/,'no replay on duplicate crate');
+  assert.equal(sends,0);
   strip.close();
   ui.demo=()=>true;
   ui.canDemo=()=>false;
   const offline=context.module.exports.create(ui);
+  offline.fresh({room});
+  const draftView=offline.html(floor());
+  assert.match(draftView,/data-assign-strip=/);
+  assert.match(draftView,/textarea aria-label="Step purpose"/);
+  assert.match(draftView,/Use sample task/);
+  assert.match(draftView,/aria-pressed="true"/);
   offline.fresh({aid:'orion',room,text:'Find the latest AI news.'});
   assert.match(offline.html(floor()),/data-strip="run" disabled>Offline only/);
   assert.match(offline.html(floor()),/needs a connected model/);

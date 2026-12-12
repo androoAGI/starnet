@@ -12,7 +12,7 @@ const WorkflowStrip = (() => {
     const scope = () => room()?.id || '';
     const current = () => S.view === 'strip' && ui.alive();
     const line = () => d?.key && lineOf(floor(),d.key);
-    const running = () => !!(d?.key && (S.out?.line === d.key || d.job?.status === 'running' ||
+    const running = () => !!(d?.key && (S.out?.line === d.key || d.activeId || d.job?.status === 'running' ||
       S.jobs?.some(j=>j.line === d.key && j.status === 'running')));
     const btn = (act,label,cls='',disabled=false) => '<button type="button" class="'+cls+'" data-strip="'+act+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
     const compact = t => String(t || '').replace(/\s+/g,' ').trim();
@@ -60,14 +60,14 @@ const WorkflowStrip = (() => {
       draft.pinned = !!(scope() || opts.room);
       draft.pick = !opts.aid;
       present(draft,from);
-      if (!draft.pick) ui.focus('#ws-purpose');
+      ui.focus('#ws-purpose');
     }
     function loadLine(l, index, result=false, id) {
       if (!l || S.when?.saving) return;
       const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
       next.i = Math.max(0,Math.min(index || 0,next.tasks.length-1));
-      next.pick = false; next.follow = false;
+      next.pick = false; next.follow = false; next.history = !!id;
       next.mode = result ? 'final' : 'step';
       next.editing = next.expanded = false;
       next.attempt = null;
@@ -109,7 +109,13 @@ const WorkflowStrip = (() => {
         draft.job=null; draft.activeId=null;
         return warn('Couldn’t verify this job. Check its history.');
       }
+      const settled = job.status !== 'running' && (d.activeId === id || (d.job?.id === id && d.job.status === 'running'));
       d.job = job;
+      if (settled) {
+        d.activeId = null;
+        ui.refresh();
+        if (job.entry === 'schedule' || job.entry === 'manual') ui.poll();
+      }
       if (job.status !== 'running' && d.follow) {
         d.follow = false;
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = 'final'; }
@@ -117,6 +123,18 @@ const WorkflowStrip = (() => {
       schedule();
     }
     function placed(p) {
+      // A routine ID also identifies past and future runs. Follow only the
+      // specific job on this crate, leaving edits and historical views alone.
+      if (p?.kind==='cron' && p.jobId && current() && d?.key && p.lineId===d.key &&
+          !S.when && !S.out && !d.dirty && !d.editing && !d.history && !d.activeId &&
+          d.job?.id!==p.jobId && d.job?.status!=='running') {
+        Object.assign(d, {activeId:p.jobId, follow:true, job:null, read:{}, i:0, mode:'step',
+          expanded:false, pick:false, attempt:null, note:'', bad:false});
+        S.msg=null;
+        schedule();
+        readJob(p.jobId);
+        return;
+      }
       if (S.out && p?.kind==='sample' && p.lineId===S.out.line && p.jobId) S.out.jobId=p.jobId;
       if (current() && d?.key && p?.kind==='sample' && p.lineId===d.key && p.jobId && S.out?.line===d.key) {
         d.activeId=p.jobId; readJob(p.jobId);
@@ -151,7 +169,7 @@ const WorkflowStrip = (() => {
         .filter((r,i,all)=>r.dockId===step.id && r.runId && all.findIndex(a=>a.runId===r.runId)===i);
     }
     function status(t,l) {
-      if (d.dirty || !d.key) return t.text.trim() ? 'Draft' : 'Needs a purpose';
+      if (d.dirty || !d.key) return t.text.trim() ? 'Draft' : '';
       if (l && running() && ui.live(l).id === t.id) return '● Working';
       const r = attempts(t)[0];
       if (!r) return running() ? 'Waiting' : '';
@@ -179,7 +197,7 @@ const WorkflowStrip = (() => {
       const row=hits.length===1 ? hits[0] : null;
       const reply=turns.filter(m=>m.role==='assistant' && !m.error && !m.stopped && m.content.trim() && m.content.trim()!=='[SILENT]').at(-1);
       const prompt=turns.find(m=>m.role==='user')?.content || '';
-      const input=prompt.match(/^PIPELINE HANDOFF [^\n]+\n\nThe original request was:\n[\s\S]*?\n\nThe upstream stage \([^\n]*?\) produced:\n([\s\S]*?)\n\nYOUR STANDING BRIEF FOR THIS STATION:/)?.[1] || prompt;
+      const input=Pipeline.receivedText(prompt);
       const output=reply?.content || row?.deliveryText || '';
       d.read[id]={input,output, web:!!(row && ui.evidence(row)?.web), files:Array.isArray(row?.artifacts)?row.artifacts:[],root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
       if (current()) schedule();
@@ -200,10 +218,10 @@ const WorkflowStrip = (() => {
     function cards(l) {
       const live=running(), selected=d.mode!=='final';
       return '<div class="ws-track">'+d.tasks.map((t,i)=>{
-        const label=status(t,l);
+        const label=status(t,l), [state,time]=label.split(' · ');
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+
-          (i===d.i && selected)+'">'+face(t.aid,30)+'<span><b>'+(i+1)+' · '+esc(name(t.aid))+'</b><span>'+esc(compact(t.text)||'Add a purpose')+
-          '</span></span>'+(label?'<small>'+esc(label)+'</small>':'')+'</button>';
+          (i===d.i && selected)+'">'+face(t.aid,25)+'<span class="ws-summary"><b>'+(i+1)+' · '+esc(name(t.aid))+'</b><span class="ws-description">'+esc(compact(t.text)||'Add a purpose')+
+          '</span></span>'+'<small>'+esc(state)+(time?'<span> · '+esc(time)+'</span>':'')+'</small>'+'</button>';
       }).join('<b class="ws-link" aria-hidden="true">→</b>')+
         (d.job && !d.dirty ? btn('final','Result',selected?'':'ws-on'):'')+
         (!live && !d.locked && d.tasks.length<6 ? btn('add','+ Add step','ws-add'):'')+'</div>';
@@ -228,11 +246,11 @@ const WorkflowStrip = (() => {
     function output() {
       const v=content(), r=v.r, fs=d.mode==='input'?[]:v.data?.files||[];
       const author=r && r.agentId ? ' · '+name(r.agentId) : '';
-      return '<div class="ws-output"><div class="ws-actions"><b>'+esc((v.label || 'Output')+author)+'</b>'
+      return '<div class="ws-output"><div class="ws-actions"><b>'+esc(v.label || 'Output')+'<span class="ws-author">'+esc(author)+'</span>'+'</b>'
         +(v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')
         +(r?btn('switch',d.mode==='input'?'Output':'Received'):'')
         +(v.text?btn('copy','Copy')+btn('expand',d.expanded?'Back':'Open'):r && v.data && !v.data.loading ? btn('retry','Retry'):'')
-        +btn('details','Details ›')+'</div>'
+        +'</div>'
         +'<div class="ws-value" tabindex="0">'+esc(v.text || v.empty || '')+'</div>'
         +(fs.length?'<div class="ws-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
@@ -250,15 +268,16 @@ const WorkflowStrip = (() => {
       return '<select aria-label="Workflow room" id="ws-room">'+rooms().map(r=>'<option value="'+esc(r.id)+'"'+(r.id===d.room?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
     }
     function editor(t, live) {
-      if (d.pick && !live) return '<div class="ws-pick"><b>Who should do step '+(d.i+1)+'?</b><div>'+ui.crew().map(a=>
-        '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'">'+face(a.id,25)+esc(name(a.id))+'</button>').join('')+'</div></div>';
-      const editing=!live && !d.locked && (d.editing || d.dirty || !d.key);
+      const picking=d.pick && !live && !d.locked;
+      const choices=picking ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
+        '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'">'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+'</div>' : '';
+      const editing=!live && !d.locked && (picking || d.editing || d.dirty || !d.key);
       const result=!!d.job && !d.dirty && !editing;
       const missing=needsWeb();
-      return '<div class="ws-bottom'+(missing>=0?' ws-with-need':'')+(result?' ws-split':'')+'"><div class="ws-purpose"><div class="ws-actions"><b>Step '+(d.i+1)+' · '+esc(name(t.aid))+'</b>'+
+      return '<div class="ws-bottom'+(missing>=0?' ws-with-need':'')+(result?' ws-split':'')+'"><div class="ws-purpose">'+(choices || '<div class="ws-actions"><b class="ws-step-label">Step '+(d.i+1)+' · '+esc(name(t.aid))+'</b>'+
         (!live && !d.locked ? btn('choose','Change agent')+(editing?'':btn('edit','Edit purpose'))+
           (d.tasks.length>1 && !t.id ? btn('remove','Remove'):''):'')+
-        '</div>'
+        '</div>')
         +(editing?'<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="What should '+esc(name(t.aid))+' do?">'+esc(t.text)+'</textarea>'
           :'<div class="ws-value" tabindex="0">'+esc(t.text || 'No saved purpose')+'</div>')
         +(!live && !d.locked && missing>=0?'<div class="ws-need">Step '+(missing+1)+' needs web access. '+btn('dish',d.key?'+ Place Web dish':'Save & place Web dish')+'</div>':'')
@@ -278,7 +297,8 @@ const WorkflowStrip = (() => {
       const routine=l && ui.routine(l), preview=offlineOnly(d.tasks[0].text);
       const header='<div class="ws-toolbar">'+btn('home','‹ Workflows','',!!S.when?.saving)+roomBox()+
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+esc(M.description(d.tasks))+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'
-        +(timing?'':(live?btn('stop',S.out?.stopping?'Stopping…':'Stop','',!S.out || S.out.phase!=='run'||S.out.stopping):
+        +(timing?'':(live?(S.out?.line===d.key?btn('stop',S.out.stopping?'Stopping…':'Stop','',S.out.phase!=='run'||S.out.stopping):
+          '<span>In progress</span>'):
           (d.locked ? btn('advanced','Advanced ›') :
           btn(routine?'manage':'time',esc(start(l))+(routine?' ›':' ▾'),'ws-clock')+(!d.key || d.dirty || d.editing?btn('save','Save'):'')+
           btn('run',preview?'Offline only':demo()?'▶ Run sample':'▶ Run','ws-primary',preview || !!S.out || !!ui.runningJob()))))+'</div>';
@@ -289,11 +309,12 @@ const WorkflowStrip = (() => {
       const note=S.msg?.text || d.note || webNote || (live ? ui.live(l).text : preview?'You can save this workflow. Running it needs a connected model.':demo()?'Offline preview · Sample jobs only':
         d.dirty && l ? (routine ? 'Changes affect future runs. Check the saved schedule and its request in Schedules.' :
         'Saving changes affects future runs.') : 'Runs may use model credits.');
-      return '<section class="ws-strip">'+header+
+      return '<section class="ws-strip'+(timing?' ws-scheduling':'')+'">'+header+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output(): cards(l) + (d.mode==='final' && d.job && !d.dirty?output():editor(t,live)))
         +'<footer><span role="status" class="'+(d.bad || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(note)+'</span>'
-        +(demo() && !timing && !d.key && !d.pick && !d.tasks[0]?.text && !d.i?btn('fill','Use sample task'):'')
+        +(demo() && !timing && !d.key && !d.tasks[0]?.text && !d.i?btn('fill','Use sample task'):'')
+        +(!timing && d.job && !d.dirty?btn('details','Job details ›'):'')
         +(timing || (d.locked && !live)?'':(d.dirty || !d.key?btn('discard','Discard draft'):btn('advanced','Advanced ›')))+'</footer></section>';
     }
     function changed() {
@@ -302,7 +323,7 @@ const WorkflowStrip = (() => {
     function select(i, pick=false) {
       d.i=i; d.mode='step'; d.expanded=false; d.attempt=null; d.follow=false;
       d.pick=pick; d.editing=false; paint();
-      if (!pick && (!d.key || d.dirty)) ui.focus('#ws-purpose');
+      if (!d.key || d.dirty) ui.focus('#ws-purpose');
     }
     function save() {
       if (running() || d.locked || ui.building()) { warn('Finish editing the room or wait for the current run.'); return null; }
@@ -331,10 +352,26 @@ const WorkflowStrip = (() => {
       const web=needsWeb();
       if (web>=0) { select(web); warn('Place a Web dish before running this task.'); return; }
       const l=save(); if (!l) return;
-      d.job=null; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=d.editing=false;
+      d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=d.editing=false;
       seq++; ui.send(l,text);
     }
+    let measure, cardWidths;
+    function describe(label, task) {
+      const full = compact(task.text) || 'Add a purpose';
+      const tile = label.closest('[data-pos]');
+      const width = label.clientWidth;
+      tile.title = full;
+      tile.setAttribute('aria-label', [tile.querySelector('b').textContent, full, tile.querySelector('small').textContent].join(' ').trim());
+      if (!width) { label.textContent = full; return; }
+      measure ||= document.createElement('canvas').getContext('2d');
+      const style = getComputedStyle(label);
+      measure.font = style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+      const tracking = parseFloat(style.letterSpacing) || 0;
+      label.textContent = RoomScope.fitLabel(full, text =>
+        measure.measureText(text).width + tracking * text.length <= width - 1);
+    }
     function wire(body) {
+      cardWidths?.disconnect();
       const strip=body.querySelector('.ws-strip');
       if (!strip) return;
       const on=(q,fn)=>{const n=strip.querySelector(q); if(n)n.oninput=()=>fn(n);};
@@ -342,18 +379,25 @@ const WorkflowStrip = (() => {
       const valid=()=>current() && d===view && strip.isConnected;
       if (d) {
         const rail=strip.querySelector('.ws-track'), card=strip.querySelector('[data-pos="'+d.i+'"]');
+        if (rail && typeof ResizeObserver !== 'undefined') {
+          cardWidths = new ResizeObserver(entries => {
+            if (!valid()) return;
+            for (const {target} of entries) describe(target, view.tasks[Number(target.closest('[data-pos]').dataset.pos)]);
+          });
+          rail.querySelectorAll('.ws-description').forEach(label=>cardWidths.observe(label));
+        }
         if (rail && card && card.offsetLeft+card.offsetWidth>rail.clientWidth) rail.scrollLeft=card.offsetLeft-8;
         const t=d.tasks[d.i];
         on('#ws-purpose',n=>{
           const webWas=ui.web(t.text), wasOffline=offlineOnly(t.text), pristine=!d.dirty;
           t.text=n.value; changed();
-          const label=strip.querySelector('[data-pos="'+d.i+'"] > span > span');
-          if (label) label.textContent=compact(t.text)||'Add a purpose';
+          const label=strip.querySelector('[data-pos="'+d.i+'"] .ws-description');
           strip.querySelector('#ws-name').placeholder=M.description(d.tasks);
           const sample=strip.querySelector('[data-strip="fill"]');
           if (sample) sample.hidden=!!t.text;
           const hint=strip.querySelector('[data-pos="'+d.i+'"] small');
-          if (hint) hint.textContent=t.text.trim()?'Draft':'Needs a purpose';
+          if (hint) hint.textContent=t.text.trim()?'Draft':'';
+          if (label) describe(label, t);
           if ((!d.i && wasOffline!==offlineOnly(t.text)) || webWas!==ui.web(t.text) || (pristine && d.key) || (!t.text && !sample && demo())) paint();
         });
         on('#ws-name',n=>{const repaint=!d.dirty;d.name=n.value;changed();if(repaint)paint();});
