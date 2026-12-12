@@ -88,6 +88,7 @@ test/configexport.test.js
 test/harness-import.test.js
 test/settings-p1-backend.test.js
 test/concurrency.test.js
+test/concurrency-interactive-slots.test.js
 test/workspace-lease.test.js
 test/workspace-owner.test.js
 test/workspace-safety.test.js
