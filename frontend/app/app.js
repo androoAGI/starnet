@@ -2063,7 +2063,7 @@ const App = (() => {
     cerebras: ['llama-4-scout-17b-16e-instruct', 'llama3.1-8b', 'qwen-3-coder-480b'],
     ollama: ['qwen3:8b', 'llama3.1', 'qwen2.5-coder', 'mistral'],
     'claude-cli': ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001'],   // [0] = the default pick; the live catalog adds the rest
-    openrouter: ['gpt-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-5', 'google/gemini-2.5-pro'],
+    openrouter: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-6.2-astra', 'openai/gpt-5'],   // 12-10 live ids, never a bare slug (#93); Opus 5.5 only via a live catalog (W3.11)
     // #93: STARNET MANAGED's catalog is the routed vendor/model lineup — a bare 'gpt-5.5' (the openrouter row it used
     // to borrow) is "not in the catalog" there and the dock cleared it. Its own list saves a catalog-shaped id.
     // 2026-11-30: the current generation, each id read off the live catalog that day ([0] = MODEL_PICKS.starnet[0]).
@@ -2155,7 +2155,7 @@ const App = (() => {
       const refused = refusedPageLine();
       countEl.textContent = refused ? '(' + refused + ')' : '(catalog offline — type or pick a slug)';
       if (fillable) inp.value = genesisAutoFill = defId || FALLBACK[0];   // default-fill even offline so WAKE works; the Commander can overtype
-      inp.placeholder = 'type a model slug — e.g. ' + (defId || 'gpt-5.5');
+      inp.placeholder = 'type a model slug — e.g. ' + (defId || FALLBACK[0]);
     }
     // the chip row was drawn before this catalog arrived: draw it from the picks the field was just filled from (an
     // offline catalog is an empty list here, so the row is the curated picks as written)
@@ -2193,7 +2193,7 @@ const App = (() => {
       { label: 'Opus 4.8', id: 'anthropic/claude-opus-4.8', tag: 'deepest' },
       { label: 'Sonnet 4.6', id: 'anthropic/claude-sonnet-4.6', tag: 'balanced' },
       { label: 'GPT-5', id: 'openai/gpt-5', tag: '' },
-      { label: 'Gemini 2.5 Pro', id: 'google/gemini-2.5-pro', tag: '' }
+      { label: 'Gemini 4 Carbon', id: 'google/gemini-4-carbon', tag: '' }   // 12-10: Gemini 2.5 Pro left the catalog
     ],
     openai: [
       { label: 'GPT-5.5', id: 'gpt-5.5', tag: 'deepest' },
