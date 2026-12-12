@@ -12,7 +12,7 @@
 
   // Reserve whole rows, even over the gaps in the belt. Leave three tiles
   // around existing lines for their labels, seats and a walking aisle.
-  function clearance(st, doc, id, desk) {
+  function clearance(st, doc, id, desk, smallGear = false) {
     const keep = new Set(), pieces = [], belts = [];
     function reserve(x, y, w, h, gap) {
       for (let j = y - gap; j < y + h + gap; j++)
@@ -22,13 +22,16 @@
       if ((desk && p.id === desk.id) || st.roomAt(p.x, p.y) !== id) continue;
       const { x, y, w = 1, h = 1 } = p;
       pieces.push({ x, y, w, h });
-      reserve(x, y, w, h, /^(intake|bay|outbox|filter|merger|splitter|joiner|loop)$/.test(p.t) ? 3 : 2);
+      if (smallGear) {
+        reserve(x, y, w, h, p.t === 'deck_light' ? 0 : 1);
+        if (st.capForProp(p.t) === 'computer') reserve(x, y, w, h, 2);
+      } else reserve(x, y, w, h, /^(intake|bay|outbox|filter|merger|splitter|joiner|loop)$/.test(p.t) ? 3 : 2);
     }
     for (const k of Object.keys(doc.belts || {})) {
       const [x, y] = k.split(',').map(Number);
       if (st.roomAt(x, y) !== id) continue;
       belts.push({ x, y });
-      reserve(x, y, 1, 1, 3);
+      reserve(x, y, 1, 1, smallGear ? 1 : 3);
     }
     const g = st.projectGeometry();
     for (const [ax, ay, bx, by] of g.doorDefs || []) {
@@ -185,5 +188,21 @@
       return built;
     }, 'WORKFLOW');
   }
-  return { plan, place, size, available: Station.available };
+  // A dish is shared by the desk room. Keep its footprint off chairs, belts
+  // and both sides of doors. No floor edits are made while finding a spot.
+  function webSpot(st, agentId, dockId) {
+    const id = st.agentRoomId(agentId, dockId), room = id && st.roomById(id);
+    if (!room || st.bayObjects(agentId, dockId).includes('dish')) return null;
+    const { keep } = clearance(st, st.doc(), id, null, true);
+    for (const r of room.rects) {
+      for (let y = r.y1; y < r.y2; y++) {
+        for (let x = r.x1; x < r.x2; x++) {
+          if (keep.has(key(x, y)) || keep.has(key(x + 1, y)) || keep.has(key(x, y + 1)) || keep.has(key(x + 1, y + 1))) continue;
+          if (st.canPlaceProp('comms_dish', x, y, 2, 2).ok) return { t: 'comms_dish', x, y, w: 2, h: 2, block: true };
+        }
+      }
+    }
+    return null;
+  }
+  return { plan, place, size, webSpot, available: Station.available };
 });

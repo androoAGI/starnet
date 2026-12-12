@@ -421,6 +421,7 @@ const Build = (() => {
     if (opts.world && opts.world.refit) opts.world.refit();     // recenter the live world on the new build
     if (opts.world && opts.world.start) opts.world.start();     // resume the live sim with the new build
     if (opts.onClose) opts.onClose();
+    if (typeof RoomScope !== 'undefined' && RoomScope.sync) RoomScope.sync();
   }
 
   const toggle = () => (running ? close() : open());
@@ -7838,7 +7839,8 @@ const Build = (() => {
     drawLayer('bayNames', () => {
       if (typeof PropSprites !== 'undefined' && PropSprites.drawBayNames) {
         PropSprites.setCtx(ctx);
-        PropSprites.drawBayNames(frameBayLabels, zoom, window.devicePixelRatio || 1);
+        if (typeof WorkstationArt !== 'undefined') WorkstationArt.drawNames(ctx, PropSprites, frameBayLabels, zoom, window.devicePixelRatio || 1);
+        else PropSprites.drawBayNames(frameBayLabels, zoom, window.devicePixelRatio || 1);
       }
     });
     // the candidate field is an INSTRUMENT — above the light with the crosshair, or the deck swallows it
@@ -8317,14 +8319,15 @@ const Build = (() => {
      over the station — never across the hull into space — and beside the machine its "HERE" names, slid onto the visible
      glass by captionFit. It never covers a bay's name plate either (world.js captionInStation refuses the live floor's plates
      the same way): the gantry plate PropSprites.drawBayNames paints this frame for every bound bay drawProps listed — centred
-     on the bay, straddling its top edge, 11px tall. A spot that fails answers null, so ghostline.js tries the caption's next
+     on the bay, with a smaller inset plate on a paired workstation. A spot that fails answers null, so ghostline.js tries the caption's next
      spot (and with none clear it sits the pass out). */
   function ghostCaptionFit(box, n) {
     const t = T(), b = GhostLine.onStation(box, n, buildRoomBoxes(), t, bx => { captionFit(bx); return true; });
     if (!b) return null;
     for (const p of frameBayLabels) {
-      const w = Math.max(12, (p.w || 1) * t - 1), cx = (p.x + (p.w || 1) / 2) * t, top = p.y * t + 1 - 5.5;
-      if (b.x < cx + w / 2 && b.x + b.w > cx - w / 2 && b.y < top + 11 && b.y + b.h > top) return null;
+      const plate = p.namePlate, cx = (p.x + (p.w || 1) / 2) * t;
+      const w = plate ? plate.width : Math.max(12, (p.w || 1) * t - 1), top = plate ? plate.top : p.y * t + 1 - 5.5;
+      if (b.x < cx + w / 2 && b.x + b.w > cx - w / 2 && b.y < top + (plate ? plate.h : 11) && b.y + b.h > top) return null;
     }
     return b;
   }

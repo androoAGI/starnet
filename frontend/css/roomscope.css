@@ -1,85 +1,21 @@
-/* ROOM SCOPE (roomscope.js) — matte station room-filter pills on the CREW rail (hidden on 1-room stations). */
-.room-scope-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  padding: 4px 8px 6px;
-  border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb), .2));
-  flex: none;
+/* Room selection lives on the floor. The keyboard equivalent appears on focus only. */
+#stage-wrap :is(#room-back, #room-picker) {
+  position: absolute; left: 28px; bottom: 28px; z-index: 4;
+  font: 17px/1 'VT323', monospace; color: var(--ph-bright);
+  border: 1px solid var(--ph-dim); border-radius: 5px;
+  background: rgba(7, 8, 10, .9); min-height: 34px; padding: 5px 12px;
+  cursor: pointer; letter-spacing: 1px;
 }
-.room-scope-bar[hidden] { display: none !important; }
+#stage-wrap #room-picker { bottom: auto; top: 24px; max-width: calc(100% - 48px); color-scheme: dark; }
+#stage-wrap #room-picker:not(:focus) {
+  width: 1px; height: 1px; min-height: 0; padding: 0; border: 0;
+  clip-path: inset(50%); pointer-events: none;
+}
+#stage-wrap #room-back:hover { border-color: var(--ph); }
+#stage-wrap :is(#room-back, #room-picker):focus-visible { outline: 2px solid var(--ph); outline-offset: 3px; }
+#stage-wrap :is(#room-back, #room-picker)[hidden], body.hud-mode #stage-wrap :is(#room-back, #room-picker) { display: none; }
 
-.rs-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  padding: 1px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--gd-edge, rgba(var(--ph-rgb), .24));
-  background: rgba(0, 0, 0, .28);
-  color: var(--ph-dim);
-  font: 14px/1.1 'VT323', monospace;
-  letter-spacing: .8px;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.rs-pill:hover {
-  border-color: rgba(var(--ph-rgb), .55);
-  background: rgba(var(--ph-rgb), .1);
-  color: var(--text);
-}
-.rs-pill.on {
-  border-color: var(--ph);
-  background: rgba(var(--ph-rgb), .18);
-  color: var(--ph-bright);
-}
-.rs-pname {
-  max-width: 112px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rs-pcnt {
-  font-size: 14px;
-  opacity: .75;
-}
-
-/* subtle Overseer pin tag inside .crew-main when Station Overseer lives in another room */
-.rs-ovr-tag {
-  flex: 0 0 auto;
-  margin-left: auto;
-  margin-top: 2px;
-  padding: 0 5px;
-  border-radius: 4px;
-  border: 1px solid rgba(var(--ph-rgb), .42);
-  background: rgba(var(--ph-rgb), .12);
-  color: var(--ph);
-  font: 14px/1.15 'VT323', monospace;
-  letter-spacing: .8px;
-  text-transform: uppercase;
-}
-html body #crew .crew-row[hidden] {
-  display: none !important;
-}
-#crew .crew-row[data-rs-overseer="1"] {
-  order: -1;
-}
-
-/* Compact fit for HUD mode & narrow/laptop screens */
-body.hud-mode .room-scope-bar {
-  padding: 3px 6px 5px;
-  gap: 3px;
-}
-@media (max-width: 900px), (max-height: 840px) {
-  .room-scope-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 3px 6px 4px;
-  }
-  .room-scope-bar::-webkit-scrollbar { display: none; }
-  .rs-pill { flex: none; padding: 1px 6px; scroll-margin-left: 34px; }
-  .rs-pill[data-room-id=""] { position: sticky; left: 0; z-index: 1; background: #131517; }
-}
+/* The station overseer remains available in every room. */
+.rs-ovr-tag { margin-left: auto; color: var(--ph-dim); font: 14px/1.15 'VT323', monospace; letter-spacing: .8px; }
+html body #crew .crew-row[hidden] { display: none !important; }
+#crew .crew-row[data-rs-overseer="1"] { order: -1; }

@@ -6,11 +6,33 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Arm) {
   'use strict';
 
-  const RISE = 10;
+  const RISE = 7, PLATE_SCALE = .76;
   const signal = { working: '#74ffda', waiting: '#ffc25a', paused: '#ffc25a', failed: '#ff8261', unfinished: '#ff8261' };
 
   function label(p, T) {
-    return p.deskId ? Object.assign({}, p, { y: p.y - RISE / T }) : p;
+    return p.deskId ? Object.assign({}, p, { y: p.y - RISE / T, namePlate: nameBox(p, T) }) : p;
+  }
+  // One rectangle for the lamp, editor captions, hover and the painted name.
+  function nameBox(p, T) {
+    const cx = (p.x + p.w / 2) * T, cy = p.y * T + 1 - RISE;
+    const width = (p.w * T - 1) * PLATE_SCALE, h = 11 * PLATE_SCALE;
+    return { cx, cy, left: cx - width / 2, top: cy - h / 2, width, h, rise: RISE };
+  }
+  // Use the same name layout, wrapping, and roster fallback as ordinary
+  // bays. Scale only the paired plate around its raised centre.
+  function drawNames(ctx, sprites, labels, zoom, dpr) {
+    if (!labels.some(p => p.namePlate)) return sprites.drawBayNames(labels, zoom, dpr);
+    for (const p of labels) {
+      if (!p.namePlate) { sprites.drawBayNames([p], zoom, dpr); continue; }
+      const { cx, cy } = p.namePlate;
+      ctx.save();
+      try {
+        ctx.translate(cx, cy);
+        ctx.scale(PLATE_SCALE, PLATE_SCALE);
+        ctx.translate(-cx, -cy);
+        sprites.drawBayNames([p], zoom, dpr);
+      } finally { ctx.restore(); }
+    }
   }
   // Projected prop lists are replaced on a layout edit. Avoid a scan
   // per lamp, caption and hover test on large stations.
@@ -31,6 +53,7 @@
 
   const ready = Arm.ready;
   const motion = new WeakMap();
+  const innerStop = 24.9;   // display edge + finger thickness and running clearance
   const mix = (a, b, t) => a + (b - a) * t;
   function ease(t) {
     t = Math.max(0, Math.min(1, t));
@@ -46,13 +69,22 @@
 
   // Cargo motion follows simulation distance, never a second dispatch
   // timer. The wrist alone may keep moving after the fingers have let go.
-  function transfer(from, prog, beltX, beltY) {
-    const grip = ease(prog / .21);
-    const carry = ease((prog - .22) / .39);
-    const x = mix(25 + 4 * ease((prog - .16) / .14), beltX, carry);
-    const y = mix(1, beltY, carry) - 2.85 * Math.sin(carry * Math.PI);
-    const pose = glide(from, { x: x + .5, y, gap: 6.45 }, grip);
-    pose.gap -= 1.08 * ease((prog - .15) / .075) * (1 - ease((prog - .595) / .075));
+  function transfer(from, prog, beltX, beltY, west = false) {
+    // A nine-unit box is drawn half a unit east of its belt coordinate.
+    // Approach the end of the feed, never the inside of the display.
+    const offset = west ? -.5 : .5;
+    const approach = ease(prog / .28);
+    const feed = ease(prog / .26);
+    const carry = ease((prog - .28) / .35);
+    // Wait for the belt coordinate to catch up to the pickup point.
+    // Otherwise interpolation pulls the package back into the machine.
+    const pickup = 30.5;
+    const wrist = mix(pickup, Math.max(pickup, beltX + offset), carry);
+    const x = mix(25.5, wrist, feed) - offset;
+    const y = mix(mix(2.5, 1, feed), beltY, carry) - 2.6 * Math.sin(carry * Math.PI);
+    const pose = glide(from, { x: wrist, y, gap: 6.45 }, approach);
+    const closed = ease((prog - .19) / .09) * (1 - ease((prog - .595) / .075));
+    pose.gap = Math.min(pose.gap - 1.08 * closed, pose.x - innerStop);
     return { pose, x, y };
   }
 
@@ -60,10 +92,11 @@
   // or closing the jaws before clearing the lid would clip the package.
   function withdraw(a, b, t) {
     const raised = ease(t / .32), settle = ease((t - .32) / .68);
+    const x = mix(a.x, b.x, t);
     return {
-      x: mix(a.x, b.x, t),
+      x,
       y: mix(a.y, -3.8, raised) + (b.y + 3.8) * settle,
-      gap: mix(Math.max(a.gap, 6.45), b.gap, settle)
+      gap: Math.min(mix(Math.max(a.gap, 6.45), b.gap, settle), x - innerStop)
     };
   }
 
@@ -105,8 +138,7 @@
       const prev = motors?.get(p.id);
       const from = prev && prev.box === bx.id ? prev.from : prev?.pose || Arm.rest;
       const ox = (p.west ? p.x + p.w : p.x) * T, sign = p.west ? -1 : 1;
-      const { pose, x, y } = transfer(from, bx.prog, (cx - ox) * sign, py - p.y * T);
-      if (p.west) pose.x -= ease(bx.prog / .21);   // the nine-unit crate is centred half a unit east
+      const { pose, x, y } = transfer(from, bx.prog, (cx - ox) * sign, py - p.y * T, p.west);
       paint(p, Arm.draw, pose);
       motors?.set(p.id, { box: bx.id, from, pose, lastGrip: now });
       return { x: ox + sign * x, y: p.y * T + y };
@@ -146,5 +178,5 @@
     sprites.draw({ t: type, x: 0, y: 1, w: 2, h: 1 }, true);
     rig.parked();
   }
-  return { frame, label, rise, above, preview, thumbnail, transfer, RISE };
+  return { frame, label, drawNames, nameBox, rise, above, preview, thumbnail, transfer, RISE };
 });

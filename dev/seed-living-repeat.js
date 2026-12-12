@@ -22,7 +22,7 @@ function fixture({ prewired = true } = {}) {
   if (!prewired) {
     floor.links = [];
     const welcome = world.save.doc.workstreams.find(w => w.title === 'General')?.history?.[1];
-    if (welcome) welcome.content = 'All four rooms are online. Open DESIGN DECK and choose Coffee Shop Waitlist to try turning LUNA’s reply into a workflow at her desk.';
+    if (welcome) welcome.content = 'Describe what you need here. Try the team task below to watch Orion write and Luna edit.';
     floor.props = floor.props.filter(p => !['intake', 'bay', 'outbox'].includes(p.t));
     for (const p of floor.props) {
       if (p.agentId === 'luna') Object.assign(p, { x: 8, y: 18 });
@@ -65,7 +65,7 @@ async function mockProvider() {
   const server = require('node:http').createServer((req, res) => {
     if (req.url.includes('/models')) {
       res.setHeader('Content-Type', 'application/json');
-      return res.end(JSON.stringify({ data: [{ id: 'test/model', name: 'Demo · scripted replies', context_length: 32000,
+      return res.end(JSON.stringify({ data: [{ id: 'starnet/offline-workstation-demo', name: 'Demo · scripted replies', context_length: 32000,
         pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] }] }));
     }
     if (!req.url.includes('/chat/completions')) { res.writeHead(404); return res.end(); }
@@ -75,15 +75,24 @@ async function mockProvider() {
       let body;
       try { body = JSON.parse(raw); } catch (_) { res.writeHead(400); return res.end(); }
       const example = raw.includes('warm ivory background') && raw.includes('Style example only.');
-      const bakery = /sunrise bakery/i.test(raw);
+      const last = (body.messages || []).filter(m => m.role === 'user').pop();
+      const request = JSON.stringify(last?.content || '');
+      const bakery = /sunrise bakery/i.test(request);
+      const flowers = /meadow (?:flowers|florist)/i.test(request);
+      const email = /welcome (?:email|jo)|invite jo|draft an email for each new/i.test(request);
       console.log('[demo provider] received style example = ' + example + ', received sample bakery brief = ' + bakery);
-      const flowers = /meadow (?:flowers|florist)/i.test(raw);
-      const email = /welcome email|draft an email for each new/i.test(raw);
-      const content = '[Scripted demo]\n' + (email
+      const revision = /shorten it to two sentences|edit the draft for clarity/i.test(raw) && /Thanks for joining us/.test(request);
+      if (revision) console.log('[demo provider] received the first email draft for revision');
+      if (!email && !revision && !(example && (flowers || bakery))) {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: { message: 'Offline demo. This request needs a connected model. No live work was done.' } }));
+      }
+      const content = '[Scripted demo]\n' + (revision
+        ? 'Subject: Welcome to Sunrise Bakery\n\nWelcome, Jo! We’ll let you know when the first batch is ready.'
+        : email
         ? 'Subject: Welcome to the studio\n\nThanks for joining us. Tell us what you’re planning and we’ll help you get started.'
-        : example && flowers ? 'Meadow Flowers · First pick of the spring blooms. Add your email to reserve a place. Use an amber “Join the flower list” button on warm ivory.'
-        : example && bakery ? 'Sunrise Bakery · Fresh from the oven. Get the first batch announcement. Pair an email field with one amber “Save my spot” button on an ivory page.'
-        : 'This station uses a local test provider. Try Sunrise Bakery or Meadow Flowers in LUNA’s waitlist workflow, or ask for a welcome email.');
+        : flowers ? 'Meadow Flowers · First pick of the spring blooms. Add your email to reserve a place. Use an amber “Join the flower list” button on warm ivory.'
+        : 'Sunrise Bakery · Fresh from the oven. Get the first batch announcement. Pair an email field with one amber “Save my spot” button on an ivory page.');
       if (!body.stream) {
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }));
@@ -95,7 +104,7 @@ async function mockProvider() {
         send({ delta: { content } });
         send({ delta: {}, finish_reason: 'stop' });
         res.end('data: [DONE]\n\n');
-      }, 11000);   // allow time to watch the crew walk across the room in this scripted demo
+      }, 7200);   // allow time to watch the crew walk across the room in this scripted demo
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -110,6 +119,8 @@ async function start() {
   const data = path.join(home, 'workspaces');
   fs.mkdirSync(data);
   const { save, roster, run } = fixture({ prewired: false });
+  save.doc.agent.model = 'starnet/offline-workstation-demo';
+  for (const a of [...save.doc.agents, ...roster.agents]) a.model = save.doc.agent.model;
   for (const [name, obj] of Object.entries({ 'agent.save.json': save, 'agent.roster.json': roster,
     '_commander.dossier.json': { version: 1, name: 'Commander', notes: '' }, 'runs.jsonl': run })) {
     fs.writeFileSync(path.join(data, name), JSON.stringify(obj) + '\n');
@@ -125,9 +136,9 @@ async function start() {
     SKYNET_WORKSPACES: data, USERPROFILE: home, HOME: home, APPDATA: home, LOCALAPPDATA: home, XDG_DATA_HOME: home };
   for (const k of ['SystemRoot', 'WINDIR', 'Path', 'PATH', 'TEMP', 'TMP', 'COMSPEC']) if (process.env[k]) env[k] = process.env[k];
   console.log('Demo data in ' + home);
-  console.log('Open http://127.0.0.1:' + port + ' · Design Deck → Coffee Shop Waitlist · demo → Make workflow');
+  console.log('Open http://127.0.0.1:' + port + ' · OFFLINE DEMO ONLY · No live answers or news');
   const child = spawn(process.execPath, [path.join(root, 'sidecar', 'index.js')], { cwd: root, env, stdio: 'inherit' });
   child.on('exit', code => { server.close(); process.exitCode = code || 0; });
 }
 if (require.main === module) start();
-module.exports = { fixture };
+module.exports = { fixture, mockProvider };

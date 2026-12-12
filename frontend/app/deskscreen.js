@@ -525,7 +525,11 @@ const DeskScreen = (() => {
             : '<div class="ds-off"><span>' + (scr.key === (v.src && v.src.runId) ? 'Screen off' : 'Loading…') + '</span><small>' + (scr.key === (v.src && v.src.runId) ? 'That job used no tools. Its reply is in COMMS.' : '') + '</small></div>');
       } else if (hist) {
         state = 'idle'; label = 'IDLE';
-        html = '<div class="ds-off"><span>Screen off</span><small>' + esc(v.name) + ' hasn\'t worked at this desk yet. Give it a task and you\'ll see its screen here.</small></div>';
+        const task = cur.workflow;
+        html = task ? '<div class="ds-off ds-ready"><span>' + (task.intake ? esc(task.name) : 'Work with ' + esc(v.name)) + '</span><small>'
+          + (task.intake ? 'Run or schedule work in the Inbox. Find results in the Outbox.'
+            : 'Chat for a one-time request or set up a task that repeats.') + '</small></div>'
+          : '<div class="ds-off"><span>Screen off</span><small>' + esc(v.name) + ' hasn\'t worked at this desk yet. Give it a task and you\'ll see its screen here.</small></div>';
       } else { state = 'idle'; label = 'IDLE'; html = '<div class="ds-off"><span>Loading…</span></div>'; }
     }
     body.querySelector('.ds-screen').setAttribute('data-state', state);
@@ -535,7 +539,13 @@ const DeskScreen = (() => {
       // keep the reader's place inside the screen: follow new output only when they were already at the bottom
       const prev = main.querySelector('.ds-view, .ds-page'), atEnd = !prev || prev.scrollTop + prev.clientHeight >= prev.scrollHeight - 4, top = prev ? prev.scrollTop : 0;
       const sameScreen = main.__screen === (idx + ':' + (v.src && v.src.runId));
+      // Keep one pair of controls and their keyboard handlers as the desk
+      // moves from first use to live work, then to a finished job.
+      const choices = body.querySelector('.ds-choices');
       main.innerHTML = html; main.__html = html; main.__screen = idx + ':' + (v.src && v.src.runId);
+      const ready = main.querySelector('.ds-ready');
+      if (ready) ready.appendChild(choices);
+      else if (!choices.isConnected) body.querySelector('[data-a="who"]').before(choices);
       const nv = main.querySelector('.ds-view, .ds-page');
       if (nv) nv.scrollTop = sameScreen ? (atEnd && v.live ? nv.scrollHeight : top) : (v.live && pos < 0 ? nv.scrollHeight : 0);
     }
@@ -545,7 +555,7 @@ const DeskScreen = (() => {
     body.querySelector('.ds-stop').hidden = !liveRid;
     const action = body.querySelector('[data-a="chat"]');
     action.deskTarget = currentDestination(v);
-    action.textContent = action.deskTarget.label;
+    action.textContent = cur.workflow && !v.live && !v.unseen && !v.last ? 'OPEN CHAT' : action.deskTarget.label;
     const note = [stopNote, steerNote].filter(Boolean).join(' ');
     const n = body.querySelector('.ds-note'); if (n.textContent !== note) n.textContent = note;
   }
@@ -592,13 +602,30 @@ const DeskScreen = (() => {
       + '<button type="submit" class="bb sm">SEND</button></form><p class="ds-note" role="status"></p>'
       + '<div class="ds-foot">'
       + '<button type="button" class="bb sm ds-stop" data-a="stop" hidden>STOP</button>'
+      + '<div class="ds-choices">'
       + '<button type="button" class="bb sm" data-a="chat">OPEN CHAT</button>'
+      + '<button type="button" class="bb sm" data-a="workflow" hidden></button></div>'
       + '<button type="button" class="bb sm" data-a="who" hidden>CHANGE AGENT</button></div></div>';
     const aid = a.id;
     // CHANGE AGENT (12-06, "click the desk, and assign an agent to it right there"): the desk this agent sits at opens in
     // STATION GEAR, the same crew list an empty desk shows. Shown only when the agent really has a desk on the floor.
     const deskOf = () => { const st = (typeof App !== 'undefined' && App.station) ? App.station() : null; return st ? (st.props().find(p => st.capForProp(p.t) === 'computer' && p.agentId === aid) || null) : null; };
     body.querySelector('[data-a="who"]').hidden = !(typeof FloorGear !== 'undefined' && deskOf());
+    const workflow = body.querySelector('[data-a="workflow"]');
+    const showWorkflow = () => {
+      cur.workflow = typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.deskAction?.(aid);
+      workflow.hidden = !cur.workflow;
+      workflow.textContent = cur.workflow?.label || '';
+    };
+    showWorkflow();
+    workflow.onclick = () => {
+      if (cur?.body !== body || !cur.workflow) return;
+      if (WorkflowsWindow.openDeskAction(cur.workflow)) StationUI.closeTerm('desk');
+      else {
+        showWorkflow(); paint();
+        StationUI.notify('The workstation changed. Check the current assignment.', 'warn');
+      }
+    };
     const handleAction = e => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       const act = b.getAttribute('data-a');
@@ -621,7 +648,7 @@ const DeskScreen = (() => {
     };
     body.querySelector('.ds-strip').addEventListener('click', handleAction);
     body.querySelector('.ds-main').addEventListener('click', handleAction);
-    body.querySelector('.ds-foot').addEventListener('click', e => {
+    body.querySelector('.ds-screen').addEventListener('click', e => {
       const b = e.target.closest('button[data-a]'); if (!b) return;
       if (b.getAttribute('data-a') === 'who') { const p = deskOf(); if (p && typeof FloorGear !== 'undefined') FloorGear.open(p.id); else b.hidden = true; return; }
       if (b.getAttribute('data-a') !== 'chat') return;

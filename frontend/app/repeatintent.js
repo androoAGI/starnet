@@ -1,5 +1,5 @@
-/* An optional local shortcut while writing in COMMS. It owns neither Send nor the
-   draft. The only network operation is reading the exact run on a deliberate click. */
+/* Local suggestions in COMMS. An explicit handoff or cadence has one
+   preview. Just chat restores the ordinary composer and its unchanged draft. */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) module.exports = factory(
     require('./turnkinds'), require('./turnmerge'), require('./repeatwork'));
@@ -43,10 +43,29 @@
       rowId: row.rowId, project: ws.projectRoot, count: ws.history.length };
   }
 
+  // A self-contained timed message needs no earlier reply. Leave attachments,
+  // groups, follow-ups and slash commands to the normal composer.
+  function timedRequest(text) {
+    if (typeof text !== 'string' || text.length > 2000 || /[\r\n]/.test(text) ||
+        !/^\s*(?:(?:can|could|would) you |please )*(find|search|check|summarize|draft|write|prepare|send|give|tell|show|make|review|report|list|look up|research|collect|gather|monitor|track|remind)\b/i.test(text) ||
+        /\b(it|this|that|these|those|above|previous|instead|except|never|do not|don't|don’t)\b/i.test(text)) return false;
+    return !!repeat.requestTiming?.(text);
+  }
   function snapshot(text, read) {
     const intent = recognize(text);
-    if (!intent) return null;
+    const named = !intent && typeof text === 'string' && /^\s*([\w-]+)[:,]\s+(.+)$/i.exec(text);
+    if (!intent && ((/(?:^|\s)@/.test(text)) || !timedRequest(named ? named[2] : text))) return null;
     const context = read();
+    if (!intent) {
+      const w = context?.ws;
+      if (!w?.id || w.conversationMode === 'group' || w.automation || w.worker || w.parentStreamId || w.archived) return null;
+      const matches = named && context.crew?.filter(a =>
+        [a.name, a.id].some(v => v && v.toLowerCase() === named[1].toLowerCase()));
+      if (named && matches?.length !== 1) return null;
+      const agentId = named ? matches[0].id : w.agentId || 'agent';
+      if (typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj?.() && !RoomScope.activeRoomObj().crewIds.includes(agentId)) return null;
+      return { text, ws: w, focus: context.focus, intent: { kind: 'timed' }, source: { streamId: w.id, agentId } };
+    }
     const source = context && sourceOf(context.ws);
     return source && { text, intent, source, ws: context.ws, focus: context.focus };
   }
@@ -58,7 +77,7 @@
 
   // The composer is shared across chats. Only a fresh input event can create a suggestion.
   // Repaints, file staging and focus changes can only invalidate one.
-  function controller(view, read, resolve, open) {
+  function controller(view, read, resolve, open, schedule) {
     let offered = null, dismissed = null;
     function clear() { if (offered) { offered = null; view.hide(); } }
     function current(token) {
@@ -78,6 +97,11 @@
       const token = offered;
       if (!current(token)) { clear(); return; }
       if (token.pending) return;
+      if (token.intent.kind === 'timed') {
+        if (schedule?.(token.source.agentId, token.text.trim())) { dismissed = token; clear(); }
+        else view.error('Finish the open draft in Work before scheduling.');
+        return;
+      }
       token.pending = true;
       view.busy(true);
       try {
@@ -93,10 +117,10 @@
         if (offered === token) { token.pending = false; view.busy(false); sync(); }
       }
     }
-    return { input, clear() { dismissed = null; clear(); }, sync, review, dismiss() { dismissed = offered; clear(); } };
+    return { input, timed: () => !!(offered?.intent.kind === 'timed' && current(offered)), clear() { dismissed = null; clear(); }, sync, review, dismiss() { dismissed = offered; clear(); } };
   }
 
-  let active;
+  let active, team;
   function bind(input, state) {
     const host = document.getElementById('repeat-offer');
     if (!host || !input || active) return;
@@ -107,9 +131,14 @@
       show(token) {
         const name = App.agentName(token.source.agentId);
         const kind = token.intent.kind;
+        const timed = kind === 'timed';
+        review.textContent = timed ? 'Preview schedule' : 'Review workflow';
         const item = kind === 'brief' ? 'New brief' : kind[0].toUpperCase() + kind.slice(1) + ' brief';
-        title.textContent = item + ' → ' + name + ' → Outbox';
-        detail.textContent = 'Use the last reply as an example?';
+        title.textContent = timed ? 'Repeat with ' + name + '?' : item + ' → ' + name + ' → Outbox';
+        host.classList.toggle('scheduled-request', timed);
+        close.textContent = timed ? 'Just chat' : '×';
+        close.setAttribute('aria-label', timed ? 'Just chat' : 'Dismiss workflow suggestion');
+        detail.textContent = timed ? 'Review the time before saving.' : 'Use the last reply as an example?';
         review.disabled = false;
         host.hidden = false;
       },
@@ -119,11 +148,32 @@
     };
     active = controller(view, () => {
       const context = state();
-      return context && context.ws === Workstreams.active() ? context : null;
-    }, source => repeat.readChat(source, true), (row, intent) => repeat.open(row, null, intent));
+      return context && context.ws === Workstreams.active() ? { ...context,
+        crew: typeof WorkflowsWindow !== 'undefined' ? WorkflowsWindow.chatCrew?.() : [] } : null;
+    }, source => repeat.readChat(source, true), (row, intent) => repeat.open(row, null, intent),
+      (aid, text) => typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.reviewChat?.(aid, text));
     input.addEventListener('input', ev => { if (ev.isComposing) active.clear(); else active.input(); });
+    if (typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.bindTeam) {
+      team = WorkflowsWindow.bindTeam(document.getElementById('chat-team'), input, () => {
+        const c = state(), w = c?.ws;
+        if (!w || w !== Workstreams.active() || w.conversationMode === 'group' || w.automation || w.worker || w.archived || w.parentStreamId) return null;
+        return { key: [w.id, c.focus], aid: w.agentId || 'agent', fresh: Array.isArray(w.history) && !w.history.length };
+      }, shown => { if (shown) active.clear(); });
+      // Fast Enter (before the preview debounce) and Send both review a
+      // multi-step request. Launch requires a separate, deliberate action.
+      const reviewTeam = ev => {
+        if (ev.defaultPrevented || ev.isComposing || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey ||
+            (ev.type === 'keydown' && ev.key !== 'Enter')) return;
+        const proposed = team?.review();
+        if (!proposed && !active.timed()) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        if (!proposed && !ev.repeat) active.review();
+      };
+      input.addEventListener('keydown', reviewTeam, true);
+      document.getElementById('chat-send')?.addEventListener('click', reviewTeam, true);
+    }
     review.onclick = active.review;
     close.onclick = () => { active.dismiss(); input.focus(); };
   }
-  return { recognize, sourceOf, controller, bind, clear: () => active && active.clear(), sync: () => active && active.sync() };
+  return { recognize, timedRequest, sourceOf, controller, bind, clear: () => { active?.clear(); team?.clear(); }, sync: () => { active?.sync(); team?.sync(); } };
 });

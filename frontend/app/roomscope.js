@@ -1,8 +1,8 @@
 /* STARNET — roomscope.js : Named Room Scoping & Room-Focus Floor Helpers.
    Activates the dormant Workstreams `roomId` seam (workstreams.js:245) without breaking single-room
    simplicity, the Overseer hierarchy, or bottom-docked windows:
-     • On a 1-room station: the room bar stays hidden (zero Day-1 chrome).
-     • On a 2+ room station: clicking a room on the floor or its pill on the CREW rail narrows the
+     • Single-room stations need no navigation controls.
+     • On larger stations, clicking a room on the floor or its nameplate narrows the
        CREW roster + SESSIONS list to ONLY that room's agents and work, while keeping the Station
        Overseer 1-click pinned at the top with a quiet OVERSEER tag when she lives in another room.
      • Legacy sessions (`roomId == null`) or sessions whose room was deleted stay visible under ALL
@@ -26,7 +26,12 @@
   let unsubStation = null;
   let crewObs = null;
 
-  const esc = s => (typeof U !== 'undefined' && U.esc) ? U.esc(s) : String(s == null ? '' : s);
+  // Hit areas come from the rendered plates in world coordinates, including camera zoom.
+  const signs = [];
+  function signAt(point) {
+    const hit = signs.find(s => point.x >= s.x && point.x <= s.x + s.w && point.y >= s.y && point.y <= s.y + s.h);
+    return hit?.id;
+  }
 
   // Pure helper: resolve which room an agent lives in from station props (desk room first, hero -> spawnRoomId)
   function roomOfAgent(agentId, station) {
@@ -132,8 +137,82 @@
     return { scale: wantScale, panX: cv.width * 0.5 - cx * wantScale, panY: cv.height * 0.5 - cy * wantScale };
   }
 
+  // Floor and hit testing share the same small, zoom-aware plates. Keep
+  // an overview quiet and give a connected desk's built-in name priority.
+  const deskSigns = [];
+  function deskSignAt(point, geo, room) {
+    return deskSigns.find(b => b.geo === geo && b.room === room && point.x >= b.x && point.x <= b.x + b.w &&
+      point.y >= b.y && (point.y <= b.y + b.h || (point.x >= b.left && point.x < b.right && point.y <= b.top)))?.desk;
+  }
+  function drawDeskSigns(ctx, geo, T, zoom, room, bodyOf, hover) {
+    deskSigns.length = 0;
+    if (!geo?.props || !geo.zones) return;
+    const zone = room && geo.zones[room];
+    const overview = !zone && Object.keys(geo.zones).length > 1;
+    if (overview && !hover) return;
+    const px = 1 / Math.max(.6, zoom), h = 19 * px;
+    const overlaps = (x, y, w, b) => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y;
+    ctx.save();
+    ctx.font = Math.round(16 * px) + 'px VT323, monospace';
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    for (const desk of geo.props) {
+      const hot = desk.id === hover;
+      if (!desk.agentId || (desk.t !== 'desk' && desk.t !== 'desk2') || (overview && !hot)) continue;
+      if (zone && (desk.x < zone.x1 || desk.x > zone.x2 || desk.y < zone.y1 || desk.y > zone.y2)) continue;
+      const body = bodyOf(desk.agentId);
+      if (!body?.name || body.working || geo.props.some(p => p.deskId === desk.id)) continue;
+      // The name is already over this operator's active bay. Retain desk
+      // hover, interaction and distant-room labels without a second sign.
+      if (!hot && zone && geo.props.some(p => p.t === 'bay' && p.agentId === desk.agentId &&
+          p.x >= zone.x1 && p.x <= zone.x2 && p.y >= zone.y1 && p.y <= zone.y2)) continue;
+      const name = Array.from(String(body.name).trim().toUpperCase());
+      const label = (name.length > 12 ? name.slice(0, 11).join('') + '…' : name.join('')) + (hot ? ' · OPEN DESK' : ' ›');
+      const w = ctx.measureText(label).width + 12 * px;
+      const cx = (desk.x + desk.w / 2) * T, x = cx - w / 2, y = desk.y * T - T - h;
+      if (deskSigns.some(b => overlaps(x, y, w, b)) || geo.props.some(p => p !== desk &&
+          x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T)) continue;
+      deskSigns.push({ desk, geo, room, x, y, w, h, left: desk.x * T, right: (desk.x + desk.w) * T, top: desk.y * T });
+      ctx.fillStyle = hot ? '#302416' : '#0c1015';
+      ctx.fillRect(x, y, w, h);
+      ctx.lineWidth = px; ctx.strokeStyle = hot ? '#ffcc78' : '#746141';
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = hot ? '#ffe3af' : '#e6c899';
+      ctx.fillText(label, cx, y + h / 2);
+    }
+    ctx.restore();
+  }
+
+  // Label both ends of the paired workstation, leaving the
+  // workflow title, counters, belt and shipping pallet unobstructed.
+  function drawPortNames(ctx, plates, T, scale) {
+    if (scale * T < 18) return;
+    ctx.save();
+    ctx.font = "7px VT323, monospace";
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    function stamp(p, label) {
+      const x = p.x * T + 1, y = (p.y + p.h) * T - 8, w = p.w * T - 2;
+      ctx.fillStyle = '#0b1014'; ctx.fillRect(x, y, w, 7);
+      ctx.fillStyle = '#675a45'; ctx.fillRect(x, y, w, .5);
+      ctx.fillStyle = '#ffe0a2'; ctx.fillText(label, x + w / 2, y + 3.5, w - 1);
+    }
+    for (const plate of plates) {
+      if (!plate.linked || !plate.exit) continue;
+      stamp(plate.ip, 'INBOX');
+      stamp(plate.exit, 'OUTBOX');
+    }
+    ctx.restore();
+  }
+  function inboxSignAt(plates, point) {
+    return plates.find(({ linked, box }) => linked && box && point.x >= box.x && point.x < box.x + box.w &&
+      point.y >= box.y && point.y < box.y + box.h)?.ip;
+  }
+
   // Reuse the INBOX plate's collision and hover layout. Its title comes
   // from the named intake, its counters only from a real server reading.
+  function directIntake(plan, geo, id) {
+    return (typeof Workstation !== 'undefined' && Workstation.single(plan, geo, id)) ||
+      (typeof CrewJob !== 'undefined' && CrewJob.manual(plan, geo, id));
+  }
   function inboxPlate(name, stats, lines, room, measure, linked) {
     const title = String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
     if (!title || !room) return lines;
@@ -157,7 +236,7 @@
     if (!room) return false;
     if (rooms().length > 1) setRoom(room, { pan: true });
     else if (World.frameReviewRoom) World.frameReviewRoom(room);
-    if (watching && line.steps.some(s => s.workstation)) { locator = null; return true; }
+    if (watching && (line.steps.length > 1 || line.steps.some(s => s.workstation))) { locator = null; return true; }
     const ids = new Map([[inbox.id, 'INBOX']]);
     for (const s of line.steps) {
       const name = s.agentId && typeof App !== 'undefined' && App.agentName && App.agentName(s.agentId);
@@ -173,6 +252,7 @@
     return true;
   }
   function drawLocator(ctx, station, geo, T, scale) {
+    if (typeof CrewJob !== 'undefined') CrewJob.drawTeamPreview(ctx, station, geo, T, scale);
     if (!locator || locator.st !== station || !geo || !geo.props) return;
     ctx.save();
     const pixel = 1 / Math.max(0.5, scale || 1);
@@ -200,6 +280,7 @@
 
   // Canvas helper (extracted from world.js): draw room nameplates (2+ rooms) + active room scope highlight/dim.
   function drawRoomFocus(ctx, station, geo, T, scale, focusRoomId) {
+    signs.length = 0;
     if (!ctx || !station || !geo || !geo.zones || !station.rooms) return;
     const rs = station.rooms().filter(r => r && r.id && r.kind !== 'corridor');
     if (!rs || rs.length < 2) return;
@@ -218,13 +299,20 @@
       if (isFocus) {
         ctx.strokeStyle = ph;
         ctx.lineWidth = Math.max(1.5, 2 / (scale || 1));
-        ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+        const len = Math.min(T * .65, w * .15, h * .15);
+        ctx.beginPath();
+        for (const dx of [1, -1]) for (const dy of [1, -1]) {
+          const ax = x + (dx === 1 ? 1 : w - 1), ay = y + (dy === 1 ? 1 : h - 1);
+          ctx.moveTo(ax + len * dx, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + len * dy);
+        }
+        ctx.stroke();
       }
       const label = String(r.name || r.id).toUpperCase();
       const px = Math.max(10, Math.round(13 / Math.max(0.65, scale || 1)));
       ctx.font = px + 'px VT323, monospace';
       const tw = ctx.measureText(label).width + 12, th = px + 6;
       const lx = x + w * 0.5 - tw * 0.5, ly = y - th - 4;
+      signs.push({ id: r.id, x: lx, y: ly, w: tw, h: th });
       ctx.fillStyle = isFocus ? 'rgba(10, 12, 18, 0.92)' : 'rgba(8, 10, 14, 0.72)';
       ctx.fillRect(lx, ly, tw, th);
       ctx.strokeStyle = isFocus ? ph : 'rgba(255, 255, 255, 0.22)';
@@ -261,8 +349,9 @@
     if (st === watchedStation) return;
     if (unsubStation) { try { unsubStation(); } catch (_) {} unsubStation = null; }
     watchedStation = st;
+    signs.length = 0;
     if (st && typeof st.onChange === 'function') {
-      unsubStation = st.onChange(() => { try { sync(); } catch (_) {} });
+      unsubStation = st.onChange(() => { signs.length = 0; try { sync(); } catch (_) {} });
     }
   }
 
@@ -339,47 +428,31 @@
     });
   }
 
-  function renderBar(rs) {
+  // The map is the room picker. A single keyboard stop offers the same rooms without
+  // a second permanent directory. Leave the native selection intact during ordinary rail refreshes.
+  function renderNavigation(rs) {
     if (typeof document === 'undefined') return;
-    const bar = document.getElementById('room-scope-bar');
-    if (!bar) return;
-    // Day-1 beginner law: hide the room strip completely on a 1-room station
-    if (rs.length < 2) {
-      bar.hidden = true;
-      lastSig = '';
-      if (activeRoom) { activeRoom = null; }
-      return;
+    const back = document.getElementById('room-back');
+    const picker = document.getElementById('room-picker');
+    if (!back || !picker) return;
+    back.hidden = !activeRoom;
+    picker.hidden = rs.length < 2;
+    const sig = JSON.stringify(rs.map(r => [r.id, r.name]));
+    if (sig !== lastSig) {
+      lastSig = sig;
+      picker.replaceChildren(new Option('All rooms', ''), ...rs.map(r => new Option(r.name, r.id)));
+      picker.onchange = () => setRoom(picker.value || null, { pan: true });
+      back.onclick = () => setRoom(null, { pan: true });
     }
-    bar.hidden = false;
-    const sig = (activeRoom || '*') + '|' + rs.map(r => r.id + ':' + r.name + ':' + r.crewIds.length).join(',');
-    if (sig === lastSig) return;
-    lastSig = sig;
-    bar.innerHTML = '<button type="button" class="rs-pill' + (!activeRoom ? ' on' : '') + '" role="tab" aria-selected="' + (!activeRoom) + '" data-room-id="">ALL</button>'
-      + rs.map(r => '<button type="button" class="rs-pill' + (activeRoom === r.id ? ' on' : '') + '" role="tab" aria-selected="' + (activeRoom === r.id) + '" data-room-id="' + esc(r.id) + '">'
-        + '<span class="rs-pname">' + esc(r.name) + '</span>'
-        + (r.crewIds.length ? '<span class="rs-pcnt">' + r.crewIds.length + '</span>' : '')
-        + '</button>').join('');
-    bar.onwheel = ev => {
-      if (bar.scrollWidth <= bar.clientWidth || !ev.deltaY || ev.ctrlKey) return;
-      bar.scrollLeft += ev.deltaY;
-      ev.preventDefault();
-    };
-    bar.querySelectorAll('.rs-pill').forEach(btn => {
-      btn.onclick = () => {
-        if (typeof SFX !== 'undefined' && SFX.click) SFX.click();
-        setRoom(btn.dataset.roomId || null, { pan: true });
-      };
-    });
-    const selected = bar.querySelector('.rs-pill.on');
-    if (selected && selected.scrollIntoView) selected.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (picker.value !== (activeRoom || '')) picker.value = activeRoom || '';
   }
 
   let lastFocus = null;
   function sync() {
     watchStation();
     const rs = rooms();
-    if (activeRoom && !rs.some(r => r.id === activeRoom)) activeRoom = null;
-    renderBar(rs);
+    if (activeRoom && (rs.length < 2 || !rs.some(r => r.id === activeRoom))) activeRoom = null;
+    renderNavigation(rs);
     applyCrewFilter(rs);
     if (typeof World !== 'undefined' && World.setFocusRoom && lastFocus !== activeRoom) { lastFocus = activeRoom; World.setFocusRoom(activeRoom, { pan: false }); }
   }
@@ -388,7 +461,7 @@
     opts = opts || {};
     watchStation();
     const rs = rooms();
-    const next = roomId && rs.some(r => r.id === roomId) ? String(roomId) : null;
+    const next = roomId && rs.length > 1 && rs.some(r => r.id === roomId) ? String(roomId) : null;
     if (next !== activeRoom) locator = null;
     lastFocus = activeRoom = next;
     // Clear single-agent filter when switching to a room that agent doesn't live in
@@ -397,11 +470,12 @@
       const cur = rs.find(r => r.id === next);
       if (af && cur && !cur.crewIds.includes(af)) hooks.clearAgentFilter();
     }
-    renderBar(rs);
+    renderNavigation(rs);
     applyCrewFilter(rs);
     if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew();
     if (typeof World !== 'undefined' && World.setFocusRoom) World.setFocusRoom(activeRoom, { pan: opts.pan !== false });
     if (hooks.renderRail) hooks.renderRail();
+    if (typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.roomChanged?.();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('resize'));
     return activeRoom;
   }
@@ -473,11 +547,11 @@
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,
-    drawRoomFocus, drawLocator, showLine, bayLinkOrigin, inboxPlate,
+    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, directIntake,
     markConveyorRun,
     _roomOfAgent: roomOfAgent,
     _listRooms: listRooms,
     _belongsToRoom: belongsToRoom,
-    _reset: () => { locator = lastFocus = activeRoom = null; lastSig = ''; watchedStation = null; if (unsubStation) { try { unsubStation(); } catch (_) {} unsubStation = null; } }
+    _reset: () => { deskSigns.length = signs.length = 0; locator = lastFocus = activeRoom = null; lastSig = ''; watchedStation = null; if (unsubStation) { try { unsubStation(); } catch (_) {} unsubStation = null; } }
   };
 });

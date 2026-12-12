@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const Art = require('../frontend/app/workstationart');
+const Arm = require('../frontend/app/workstationarm');
 global.U = { shade: c => c, hash: () => 1 };
 const Conveyor = require('../frontend/app/conveyor');
 
@@ -10,7 +11,31 @@ const geo = { props: [p, old] };
 const T = 12, row = p.y * T;
 const label = Art.label(p, T);
 assert.equal(label.y * T, row - Art.rise(geo, { propId: 'b' }));
-assert.ok(label.y * T + 6.5 < row, 'sign clears screen');
+const badge = label.namePlate;
+assert.ok(badge.width <= 18 && badge.h <= 8.5 && badge.h >= 8, 'the name fits the low monitor recess');
+assert.equal(badge.cx, (p.x+1)*T);
+assert.ok(badge.top + badge.h < row, 'sign clears screen');
+assert.deepEqual(Art.nameBox({ ...p, propId: 'b' }, T), badge, 'live lamp and build caption use the same rectangle');
+{
+  const sprites = require('../frontend/app/propsprites');
+  const g = require('@napi-rs/canvas').createCanvas(360,260).getContext('2d');
+  const rows = [], boxes = [];
+  g.scale(2,2);
+  g.fillText = s => rows.push(s);
+  g.fillRect = (x,y,w,h) => {
+    const m = g.getTransform();
+    boxes.push([m.a*x+m.e,m.d*y+m.f,w*m.a,h*m.d].map(v=>Math.round(v*100)/100));
+  };
+  sprites.setCtx(g);
+  Art.drawNames(g,sprites,[{...label,dockName:'LUNA'}, {...old,dockName:'NOVA'}],2,1);
+  assert.deepEqual(rows,['LUNA','NOVA']);
+  assert.deepEqual(boxes[0],[badge.left,badge.top,badge.width,badge.h].map(n=>Math.round(n*200)/100));
+  assert.deepEqual(boxes[1],[217,87,46,22], 'ordinary bay geometry is unchanged');
+  rows.length=0;
+  Art.drawNames(g,sprites,[{...label,dockName:'Researcher Two'}],2,1);
+  assert.equal(rows.length,2,'retains long-name wrapping');
+  assert.equal(g.getTransform().a,2,'camera restored after the inset text');
+}
 assert.equal(Art.label(old, T), old);
 assert.equal(Art.rise(geo, { propId: old.id }), 0);
 const chair = (p.x + 1) * T;
@@ -82,11 +107,32 @@ for (const box of ['data', 'product']) {
   rig.mount(p);
   const bx = { payload: result, dir: 'W', x: 8, y: 4, prog: .16 };
   assert.equal(rig.lift({ ...bx, dir: 'E' }, 106, 54), undefined);
-  assert.deepEqual(rig.lift(bx, 106, 54), { x: 107, y: 49 });
+  const grabbed = rig.lift(bx, 106, 54);
+  const mirrored = Art.transfer(Arm.rest, bx.prog, 26, 6, true);
+  assert.deepEqual(grabbed, { x: 132 - mirrored.x, y: 48 + mirrored.y }, 'west hit point follows the painted package');
   rig.parked();
   const editor = Art.frame(ctx, T, plan, { tx: -15, ty: 2 });
   editor.mount({ ...p, x: p.x - 15, y: p.y + 2 });
   editor.parked();
+}
+// Check every stage, including the in-between poses at high frame rates.
+// The feed slides out from behind the monitor before the jaw clamps.
+for (const west of [true, false]) {
+  const offset = west ? -.5 : .5;
+  let last = -Infinity;
+  for (let i = 0; i < 680; i++) {
+    const t = i / 1000;
+    const beltX = 24 + T * t - .6;
+    const { x, y, pose } = Art.transfer(Arm.ready,t,beltX,6,west);
+    assert.ok(x >= last, 'a gripped box never reverses over the feed at '+t);
+    assert.ok(pose.x - pose.gap - 1.22 >= 23.5, 'inner finger clears the display at '+t);
+    if (t >= .3) {
+      assert.ok(Math.abs(pose.x - x - offset) < .001, 'wrist centred on lid');
+      assert.ok(Math.abs(pose.y - y) < .001, 'fingers follow lift height');
+    }
+    if (t >= .67) assert.ok(Math.abs(x-beltX)<.001 && Math.abs(y-6)<.001, 'continuous release');
+    last = x;
+  }
 }
 // Circulating back to the birth coordinates is not a second dispatch.
 {
@@ -173,6 +219,15 @@ async function loadMechanisms(names) {
     return { moving, pixels: Buffer.from(pixels) };
   }
   const down = render(0);
+  // At both exits the arm socket must be part of the console rail. At no
+  // point can a freestanding pedestal sit in the roller bed.
+  const alpha = (x,y) => ctx.getImageData(Math.floor((x+6)*6),Math.floor((y+24)*6),1,1).data[3];
+  for (const x of [3,12,21]) {
+    for (let y=-2; y<=1; y+=.5) assert.ok(alpha(x,y)>240, 'continuous steel under the nameplate at '+x+','+y);
+  }
+  for (const x of [29,30,31]) {
+    for (let y=4; y<=8; y++) assert.equal(alpha(x,y),0,'first roller stays clear of the parked arm');
+  }
   const colors = new Set(new Uint32Array(down.pixels.buffer, down.pixels.byteOffset, down.pixels.length/4));
   assert.ok(colors.size > 200, 'textured bearings and castings appear at camera resolution');
   assert.deepEqual(render(500), down, 'personal work leaves the arm parked');

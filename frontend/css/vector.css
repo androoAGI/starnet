@@ -210,8 +210,7 @@ html body.vx:not(.hud-mode) #screen-game #crew .crew-name { text-shadow: 0 0 7px
 html body.vx:not(.hud-mode) #screen-game #crew :is(.crew-status, .crew-clock) { letter-spacing: 1.5px; }
 
 /* the CREW head's keys (find, fold): square black keys on a dim edge; hover and an open finder light them */
-html body.vx:not(.hud-mode) #screen-game #left > h3 .crew-hide,
-html body.vx:not(.hud-mode) #screen-game #left #crew-search-close {
+html body.vx:not(.hud-mode) #screen-game #left > h3 .crew-hide, html body.vx:not(.hud-mode) #screen-game #left #crew-search-close {
   border-radius: 0; border: 1px solid var(--vx-line-dim); background: rgba(0, 0, 0, .6); color: var(--ph);
   box-shadow: inset 0 0 0 1px #000;
 }
@@ -1875,13 +1874,14 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-hud::after {
   opacity: calc(.8 - var(--vx-dim, 0) * .55);
 }
 /* ---- CINEMA: a silver pill key, like the dock's ---- */
+html body.vx:not(.hud-mode) #screen-game #stage-wrap .room-back,
 html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine {
   border: 0; border-radius: 999px; padding: 4px 14px; height: auto; color: var(--vx-ink2); letter-spacing: 2px;
   text-shadow: 0 1px 0 var(--vx-ink-hi);
   background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #e3e8ee 0, #a9b2bd 45%, #6b747f 80%, #9aa3ae 100%);
   box-shadow: var(--vx-veil), 0 0 0 1px #050608, 0 2px 5px rgba(0, 0, 0, .7), inset 0 -1px 2px rgba(0, 0, 0, .35);
 }
-html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine:is(:hover, :focus-visible) {
+html body.vx:not(.hud-mode) #screen-game #stage-wrap :is(.cam-cine,.room-back):is(:hover, :focus-visible) {
   background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #f4f7fa 0, color-mix(in srgb, var(--vx-core) 40%, #b8c0c9) 45%, color-mix(in srgb, var(--ph) 45%, #59626d) 85%);
 }
 
@@ -2134,7 +2134,7 @@ html body.vx:not(.hud-mode):where(.vx-b) #screen-game :is(#topbar, #bottombar) .
 }
 /* CINEMA: the same silver, a notch calmer than the dock so the stage owns its corner (the dark knob is a layer in its own
    fill: nothing under the station view carries a filter) */
-html body.vx:not(.hud-mode):where(.vx-b) #screen-game #stage-wrap .cam-cine {
+html body.vx:not(.hud-mode):where(.vx-b) #screen-game #stage-wrap :is(.cam-cine,.room-back) {
   background:
     linear-gradient(rgba(3, 4, 6, calc(var(--vx-dim, 0) * .3)), rgba(3, 4, 6, calc(var(--vx-dim, 0) * .3))),
     linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%),
@@ -2336,11 +2336,11 @@ html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel #chat-inputrow #chat-s
 
 /* ---- the stage: hue viewfinder marks, a gel CINEMA key ---- */
 html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-hud::after { --cm: var(--vx-core); opacity: .55; inset: 14px; }
-html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-cine {
+html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap :is(.cam-cine,.room-back) {
   background: var(--vxb-gel); box-shadow: var(--vxb-gel-shadow);
   color: color-mix(in srgb, var(--vx-core) 62%, #fff); text-shadow: 0 0 7px rgba(var(--ph-rgb), .85);
 }
-html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-cine:is(:hover, :focus-visible) { background: var(--vxb-gel-hot); color: #fff; }
+html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap :is(.cam-cine,.room-back):is(:hover, :focus-visible) { background: var(--vxb-gel-hot); color: #fff; }
 
 /* ---- the windows: the same tube, and the window keys are orbs ---- */
 html body.vx:not(.hud-mode).vx-b .term:not(.pw) .term-head :is(.gd-window-button, .term-x) {

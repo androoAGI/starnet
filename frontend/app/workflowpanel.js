@@ -90,7 +90,12 @@ const WorkflowPanel = (() => {
     return W.lineStarts(f, { lt: S.lt, lineKey: S.lineKey, cron: S.cron, chans: S.chans, agents: H.agents(), human: H.human });
   }
   function refreshServerFacts() {
-    api('/api/cron').then(r => { if (r.j && Array.isArray(r.j.jobs)) S.cron = r.j; paint(); }).catch(() => {});
+    const panel = el;
+    api('/api/cron').catch(() => null).then(r => {
+      if (panel !== el) return;
+      if (r?.status === 200 && Array.isArray(r.j?.jobs)) S.cron = r.j;
+      paint(false);
+    });
     api('/api/channels/status').then(r => { if (r.j && typeof r.j === 'object' && r.status === 200) S.chans = r.j; paint(); }).catch(() => {});
     api('/api/projects').then(r => {
       S.projects = (r.status === 200 && r.j && Array.isArray(r.j.projects)) ? { rows: r.j.projects.filter(x => x && x.blessed === true) } : { err: 'Could not load trusted projects.' };
@@ -247,6 +252,23 @@ const WorkflowPanel = (() => {
   function revealStarts() {
     S.revealUntil = Date.now() + 1500;
     return scrollToStarts();
+  }
+  // The physical Inbox and Build use one scheduler contract. The caller owns its
+  // UI state so opening a schedule never mounts, freezes or edits the floor.
+  async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz }) {
+    const unknown = 'Could not confirm the save. Check Schedules before retrying.';
+    try {
+      const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, runsLine: true, arm: true });
+      if (r?.error) return { error: r.error };
+      if (r?.declined) return { error: r.message || 'A routine with this name was deleted. Change its name before trying again.' };
+      if (r?.duplicate) return { error: 'This schedule already exists. Open Schedules to change it.' };
+      if (status !== 200 || !r?.ok || !r.job?.id) return { error: unknown };
+      const rb = await api('/api/cron');
+      const cur = rb.j, saved = Array.isArray(cur?.jobs) && cur.jobs.find(x => x.id === r.job.id);
+      if (rb.status !== 200 || !saved || cur.degraded || saved.agentId !== agentId ||
+          saved.dockId !== dockId || saved.runsLine !== true || saved.prompt !== prompt) return { error: unknown };
+      return { saved, cur, r };
+    } catch (_) { return { error: unknown }; }
   }
   function paintAll(force) {
     const f = flow();
@@ -1107,6 +1129,7 @@ const WorkflowPanel = (() => {
         ? '<div class="wf-warnline trg-armline">Scheduling is ' + (S.cron.halted ? 'STOPPED' : 'OFF') + ' for the whole station, so ' + (routines.filter(r => r.startsLine).length === 1 ? 'this schedule' : 'these schedules') + ' will not run. <button type="button" class="bb sm refit-primary" id="trg-arm">▶ TURN SCHEDULING ON</button></div>' : '')
       + '<div id="trg-form" class="trg-form"' + (S.trgOpen ? '' : ' hidden') + '>'
         + '<label class="trg-form-k" for="trg-prompt">What task should start each run?</label>'
+        + '<p class="wf-help">Each time you choose, the workflow runs this same request. Each run can cost money. Use the INBOX for different requests.</p>'
         // (2026-09-30) a schedule's task starts as the job this line was last sent — "do that every morning" is one click
         + '<textarea id="trg-prompt" data-keep="trgprompt:' + esc(p.id) + '" class="refit-input refit-brief" maxlength="2000" rows="3" placeholder="e.g. Find this week’s AI news and summarize the three biggest stories.">' + esc(S.testJob[S.lineKey] || '') + '</textarea>'
         + '<div class="rt-when trg-when" id="trg-when"><div class="trg-form-k">WHEN SHOULD IT RUN?</div>'
@@ -1465,14 +1488,8 @@ const WorkflowPanel = (() => {
       // No provider: the routine inherits its agent's (or the station default's) model AND provider together, exactly
       // like the ROUTINES window — freezing the dock's current wire here paired one provider with another's model (#24 class).
       // arm:true — the one arm rule, decided server-side (handleCronCreate → armOnSaveIfUnset): on only when never set (org P16)
-      api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, runsLine: true, arm: true }).then(async ({ status, j: r }) => {
-        if (r && r.error) return refuse(r.error);
-        if (r && r.declined) return refuse(r.message || 'this routine name was deleted before — reword the task');
-        if (r && r.duplicate) return refuse('a similar routine already exists' + (r.job && r.job.name ? ' ("' + r.job.name + '")' : '') + ' — reword the task; nothing new was created');
-        if (status !== 200 || !r || r.ok !== true || !r.job || !r.job.id) return refuse('save not confirmed — check AUTOMATION before retrying');
-        const rb = await api('/api/cron');
-        const cur = rb.j, saved = cur && Array.isArray(cur.jobs) && cur.jobs.find(x => x.id === r.job.id);
-        if (!saved || cur.degraded) return refuse('save not confirmed — check AUTOMATION before retrying');
+      saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz }).then(({ error, saved, cur, r }) => {
+        if (error) return refuse(error);
         S.cron = cur; hold(false); H.sfx('chime');
         // what the save did to the switch: the create reply's own verdict (armedNow), checked against the re-read truth
         const sch = (r && r.scheduler) || {}, armedNow = !!(cur.enabled && !cur.halted), armedHere = !!sch.armedNow && armedNow, offByChoice = !armedNow && !cur.halted && !!sch.offByChoice;
@@ -2378,7 +2395,7 @@ const WorkflowPanel = (() => {
     });
   }
 
-  return { open, close, isOpen, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy };
+  return { open, close, isOpen, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowPanel;

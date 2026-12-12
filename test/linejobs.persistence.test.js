@@ -39,6 +39,12 @@ function sandbox(seed, configure) {
     return value;
   };
   proxy.renameSync = (from, to) => {
+    if (path.resolve(String(to)) === file && faults.lock) {
+      faults.from.push(from);
+      if (faults.from.length <= faults.lock.count) {
+        throw Object.assign(new Error('fixture: rename refused'), { code: faults.lock.code, syscall: 'rename', path: from, dest: to });
+      }
+    }
     if (path.resolve(String(to)) === file && faults.mode === 'before-write') { const e = new Error('fixture write refused'); e.code = 'EIO'; throw e; }
     fs.renameSync(from, to);
     if (path.resolve(String(to)) === file) { faults.landed++; if (faults.mode === 'land-readback') faults.readback = true; }
@@ -70,6 +76,32 @@ function sandbox(seed, configure) {
   }
 }
 function withStore(seed, run, configure) { const fx = sandbox(seed, configure); try { run(fx); } finally { fx.close(); } }
+
+// Regression: a short Windows read lock stopped an otherwise finished
+// Orion run. The only safe retry is the same temp replacing the same file.
+for (const code of ['EPERM', 'EBUSY', 'EACCES', 'EIO']) {
+  const retryable = process.platform === 'win32' && code !== 'EIO';
+  for (const count of retryable ? [2, 9] : [1]) withStore([held], fx => {
+    const before = digest(fs.readFileSync(fx.file, 'utf8'));
+    fx.faults.lock = { code, count };
+    fx.faults.from = [];
+    let calls = 0;
+    const r = attempt(() => fx.owner.mutate(state => {
+      calls++;
+      return J.note(state, job.id, { kind: 'example', text: 'one note', at: 200 });
+    }));
+    A.eq([calls, new Set(fx.faults.from).size, fx.faults.from.length], [1, 1, retryable ? Math.min(4, count + 1) : 1],
+      code + ': one mutation, same temp, bounded attempts');
+    A.ok(!fs.existsSync(fx.faults.from[0]), code + ': no temp remains');
+    if (retryable && count === 2) {
+      A.ok(!r.error && fx.owner.status().ready && fx.faults.landed === 1, code + ': released lock, verified once');
+      A.eq(fx.disk().jobs[0].notes.length, 1, code + ': no duplicate after readback');
+    } else {
+      A.ok(r.error && !fx.owner.status().ready && fx.faults.landed === 0, code + ': refusal stays visible');
+      A.eq(digest(fs.readFileSync(fx.file, 'utf8')), before, code + ': previous bytes survive refusal');
+    }
+  });
+}
 
 withStore([held], fx => {
   const before = digest(fs.readFileSync(fx.file, 'utf8'));

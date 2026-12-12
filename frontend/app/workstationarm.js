@@ -8,9 +8,9 @@
   'use strict';
 
   const D = 6;   // same staging density as the projection props
-  const rest = Object.freeze({ x: 41, y: -2.7, gap: 3.1 });
+  const rest = Object.freeze({ x: 37.2, y: -1.35, gap: 2.68 });
   const graphite = '#282425', metal = '#676059', rim = '#beb19c', shadow = '#19191b';
-  const ready = Object.freeze({ x: 36.4, y: -.45, gap: 5.8 });
+  const ready = Object.freeze({ x: 33.1, y: -.45, gap: 5.8 });
   let kit, idle, primed, moving, shell;
 
   function surface(w, h) {
@@ -29,7 +29,6 @@
     const geo = PropRemaster.viewGeometry(id, 's');
     if (!geo || geo.spec.sourceWidth !== width || geo.spec.sourceHeight !== height) return null;
     const g = surface(24, Math.ceil(height / 10));
-    g.filter = 'brightness(1.24)';   // both castings stand in the shadow of the monitor
     if (!PropRemaster.draw(g, id, 's', 0, -geo.box.y, 24, 24, { still: true })) return null;
     return g.canvas;
   }
@@ -76,16 +75,21 @@
     if (kit) {
       g.save(); g.clip();
       if (gold) piece(g, kit.weld, 70, 18, 44, 44, x-radius, y-radius, radius*2, radius*2);
-      else piece(g, kit.weld, 31, 91, 40, 40, x-radius, y-radius, radius*2, radius*2);
+      else piece(g, kit.robot, 64, 27, 48, 51, x-radius, y-radius, radius*2, radius*2);
       g.restore();
       if (radius > 1.5) {
+        if (!gold) {
+          roundCap(g,x,y,radius*.65,'#282424');
+          roundCap(g,x,y-.06,radius*.58,'#736959');
+          roundCap(g,x,y+.08,radius*.45,graphite);
+        }
         // The circlip catches the same overhead light as the desk bezel.
         g.beginPath();
         for (let i = 0; i <= 7; i++) {
           const a = 3.47 + i * .21;
           g.lineTo(x + radius * .9 * Math.cos(a), y + radius * .9 * Math.sin(a));
         }
-        g.strokeStyle = '#e1c998'; g.lineWidth = .2; g.stroke();
+        g.strokeStyle = gold ? '#e1c998' : rim; g.lineWidth = .2; g.stroke();
         roundCap(g, x, y, radius * .28, graphite);
         roundCap(g, x-.06, y-.1, radius * .21, '#827a6a');
         strip(g, x-radius*.13, y-.12, radius*.26, .19, shadow);
@@ -97,37 +101,82 @@
     }
   }
 
-  // The pedestal, shoulder housings and cable supports stay bolted to the
-  // console. The front corners take their warning paint from the same base.
-  function housing(g) {
-    for (const side of [0, 1]) {
-      const x = side ? 22 : -4.6, u = side ? 18.3 : 3.5;
-      plate(g, u, -4.8, 2.2, 8, .45, graphite);
-      strip(g, u + .28, -4, .36, 6, rim); strip(g, u + .7, -4, .86, 6, metal);
-      plate(g, x, -.75, 6.5, 21.8, 1.1, shadow);
-      plate(g, x+.35, -.43, 5.8, 20.8, .8, metal);
-      plate(g, x+.58, -.16, 5.35, 19.8, .6, '#494541');
-      if (kit) piece(g, kit.robot, 7, 251, 217, 45, x+.7, .2, 5, 3);
-      strip(g, x+1.1, .06, 4.1, .25, rim);
-      plate(g, x+.4, 3, 5.7, 6, .5, graphite);
-      plate(g, x+.85, 3.55, 4.65, 2.3, .36, shadow);
-      for (let j = 0; j < 3; j++) strip(g, x+1.15, 6.28+j*.78, 3.9, .38, '#161619');
-      plate(g, x-.35, 9.1, 7.1, 11.5, .95, shadow);
-      plate(g, x+.06, 9.48, 6.22, 10.4, .8, metal);
-      strip(g, x+.6, 9.6, 5, .22, rim);
-      if (kit) {
-        piece(g, kit.robot, 9, 251, 110, 44, x+.48, 10, 5.43, 3.55);
-        piece(g, kit.weld, 7, 175, 94, 42, x+.21, 13.45, 5.9, 3.15);
-      }
-      plate(g, x+.55, 16.9, 5.3, 2.5, .53, graphite);
-      for (const i of [1.3, 5]) hub(g, x+i, 18, .48, false);
+  // A cut edge, a dark return and a worn face. The fascia, belt collars and
+  // saddle share the same stock and overhead key light.
+  function casting(g, x, y, w, h, b) {
+    plate(g, x, y, w, h, b, shadow);
+    plate(g, x+.22, y+.18, w-.44, h-.64, b*.82, metal);
+    plate(g, x+.48, y+.45, w-.96, h-1.23, b*.64, graphite);
+    if (kit) {
+      g.save(); g.clip();
+      piece(g, kit.robot, 10, 248, 204, 45, x, y, w, h);
+      g.fillStyle = 'rgba(21,20,21,.43)'; g.fill();
+      g.restore();
     }
+    strip(g, x+b, y+.2, w-2*b, .22, '#d2c8b4');
+    strip(g, x+b, y+h-.83, w-2*b, .19, '#81796c');
+  }
+  function bolt(g, x, y) {
+    roundCap(g, x,y,.41,shadow);
+    roundCap(g, x,y-.06,.22,rim);
+    strip(g, x-.24,y-.05,.5,.15,graphite);
+  }
+
+  // The back of the console is a single casting. The display fits inside
+  // its upper recess and the real desk obscures the bottom of the skirt.
+  // The shoulder is carried by the right flange, clear of the belt bed.
+  const socket = { x: 24.75, y: -1.5 };
+  function housing(g) {
+    const { x, y } = socket;
+    // Low, inset ID panel. The stepped ends meet the monitor's two clamps.
+    plate(g, -2.5,-3.6,29,21.5,1.7,'rgba(12,11,13,.58)');
+    casting(g,-1.8,-3.86,27.6,10.26,1.3);
+    casting(g,.76,-11.62,22.48,11.95,1.25);
+    plate(g,2.7,-10.64,18.6,9.23,.51,'#111214');
+    for (let i=0; i<3; i++) strip(g,4,-8+i*1.64,16,.53,graphite);
+    casting(g,.14,-1.74,23.72,4.1,.85);
+    for (const a of [2.1,5.6,18.4,21.9]) bolt(g,a,-.48);
+    plate(g,7,-1.12,10,1.61,.26,shadow);
+    for (let i=0; i<12; i++) strip(g,7.53+i*.78,-.98,.29,1,'#625f56');
+    for (const side of [0,1]) {
+      g.save();
+      if (side) { g.translate(24,0); g.scale(-1,1); }
+      // Retaining clips on the outer edge of the inset display.
+      casting(g,.44,-9.89,2.26,7.7,.5);
+      bolt(g,1.57,-8.84); bolt(g,1.57,-3.37);
+      strip(g,1.12,-7.65,.54,3.1,'#b38239');
+      strip(g,1.12,-7.65,.25,1.31,'#dfb366');
+      // A dark throat between two steel rails. Continue the front rail
+      // into the keyboard return instead of straddling the moving rollers.
+      plate(g,-3.26,-.62,5.35,14.7,1.2,shadow);
+      casting(g,-3.48,-1.36,5.8,4.43,.86);
+      bolt(g,-2.25,.32);
+      strip(g,-1.2,.15,2.36,.44,'#947246');
+      strip(g,-2.55,1.72,4.3,.25,'#837869');
+      plate(g,-2.98,3.1,5.24,6.62,.5,'#19191a');
+      for (const a of [-2.26,-.93,.4]) {
+        strip(g,a,3.65,.88,5.57,'#494848');
+        strip(g,a,3.73,.28,5.28,'#79756a');
+      }
+      casting(g,-3.36,9.36,5.84,7.2,1.1);
+      bolt(g,-2.03,10.39);
+      plate(g,-2.89,11.43,3.12,2.38,.38,graphite);
+      strip(g,-2.28,14.32,2.4,.39,'#9a7039');
+      g.restore();
+    }
+    // Shoulder cup and return lip are part of the casting. They stay
+    // fixed in the prop's depth pass even when the jaws reach forward.
+    casting(g,x-3.26,y-3.66,7.82,7.6,1.36);
+    roundCap(g,x,y,3.31,shadow);
+    roundCap(g,x,y,3.08,'#716656');
+    roundCap(g,x,y,2.82,graphite);
+    for (const a of [-2.16,2.16]) bolt(g,x+3.39,y+a);
   }
 
   // Rigid plates follow the bearing axis. Keep the flanks and collar
   // widths fixed when the forearm swings towards the camera.
   function beam(g, x, y, u, v, fore) {
-    const L = Math.hypot(u-x, v-y), w = fore ? 3.65 : 5.25;
+    const L = Math.hypot(u-x, v-y), w = fore ? 3.04 : 4.19;
     g.save(); g.translate(x, y); g.rotate(Math.atan2(v-y, u-x));
     plate(g, -.5, -w/2-.38, L+1, w+1.1, .75, shadow);
     plate(g, 0, -w/2, L, w, .65, metal);
@@ -146,8 +195,8 @@
       strip(g, .6, w/2-.86, L-1.2, .8, '#373537');
       plate(g, 2, -w/2+.61, L-4, w-1.82, .5, graphite);
       if (kit) piece(g, kit.robot, 8, 255, 189, 37, 2.35, -w/2+.84, L-4.7, w-2.32);
-      strip(g, 4.3, -w/2+.64, L-8.6, .17, rim);
-      for (const a of [4, L-4.95]) {
+      strip(g, 3.2, -w/2+.64, L-6.4, .17, rim);
+      for (const a of [2.86, L-3.6]) {
         strip(g, a-.16, -w/2, .97, w, graphite);
         strip(g, a, -w/2, .59, w-.5, '#cf9a47');
         strip(g, a, -w/2, .59, .43, '#ffe19c');
@@ -174,9 +223,11 @@
       const a = x + gap*s;
       if (kit) piece(g, kit.robot, s<0 ? 163 : 189, 119, 23, 49, a-1.22, y-5.82, 2.44, 5.97);
       else plate(g, a-1.1, y-5.9, 2.2, 6, .54, metal);
-      strip(g, a-.56, y-4.54, .25, 2.35, rim);
+      strip(g, a-.74, y-4.6, .31, 2.87, '#dad0b2');
+      strip(g, a+.47, y-4.6, .33, 2.87, '#776c5a');
       strip(g, a-.68, y-1.4, 1.32, .52, '#f5b84a');
       hub(g, a, y-5.7, 1.08, false);
+      bolt(g,a,y-5.7);
     }
     plate(g, x-1.75, y-7.14, 3.5, 2.4, .4, graphite);
     strip(g, x-1, y-6.59, 2, .48, '#dfae58');
@@ -184,28 +235,38 @@
 
   function linkage(g, pose) {
     const { x, y, gap } = pose;
-    const bx = 27, by = 1.6;
-    const angle = .30 + (rest.x - x) * .018 + (y - rest.y) * .026;
-    const ex = bx + Math.sin(angle) * 16.8, wy = y - 8.45;
-    // The shoulder ram extends when the wrist folds under the elbow.
-    // Maintain at least 7.8 units between the projected bearing centres.
-    const clearance = Math.sqrt(Math.max(0, 7.8 ** 2 - (x - ex) ** 2));
-    const ey = Math.min(by - Math.cos(angle) * 16.8, wy - clearance);
-    if (kit) piece(g, kit.weld, 4, 123, 101, 98, 21.9, -.94, 10.6, 9.63);
-    else plate(g, 21.9, -.9, 10.6, 9.65, 1, graphite);
-    // The cable feeds from the back of the plinth, bends around the elbow
-    // and follows the wrist. A thin return piston tracks the lower link.
-    cable(g, bx-2, by, bx-4, by-7, ex-6, ey-4.6, ex, ey-1.25);
-    cable(g, ex, ey-1.25, ex+4, ey-4.1, x+2.5, wy-3.9, x, wy);
-    g.beginPath(); g.moveTo(bx+3.5,by+1); g.lineTo(ex+3.4,ey+.1);
-    g.lineWidth=1.35; g.strokeStyle=shadow; g.stroke();
-    g.lineWidth=.67; g.strokeStyle=rim; g.stroke();
+    const { x: bx, y: by } = socket;
+    // As the tool comes in, the elbow folds back along the side of the
+    // display. Leave a readable angle between the two links at full reach.
+    const reach = Math.min(1, Math.max(0, (x - 27) / 10));
+    const ex = bx + 1.15 + 2.45 * reach;
+    const wy = y - 8.45;
+    const clearance = Math.sqrt(Math.max(0, 6.7 ** 2 - (x - ex) ** 2));
+    const ey = Math.min(-13.8 + .34*(y-rest.y), wy - clearance);
+    // The moving tool shades the receiving rail. The darkest area meets
+    // the tread as the claw descends. Keep this below the package.
+    const fall = Math.max(0,Math.min(1,(y+3)/9));
+    const span = gap+1.9;
+    plate(g,x-span,2.1,span*2,6.8,1.6,'rgba(9,9,12,.15)');
+    for (const a of [x-gap, x+gap]) {
+      plate(g,a-1.6,4.3+fall,3.7,3.1,.8,'rgba(9,9,12,.24)');
+    }
+    // Let the casting cover the bottom of the rotating link. The bearing
+    // turns inside its seat, clear of both the sign and the roller below.
+    g.save();
+    contour(g,[22,-22, 44,-22, 44,by-.1, 22,by-.1]); g.clip();
+    cable(g,bx-1,by,bx-1.7,by-4,ex-4.3,ey-2.1,ex,ey-1.18);
+    g.beginPath(); g.moveTo(bx+2.48,by+1); g.lineTo(ex+2.61,ey+.1);
+    g.lineWidth=1.12; g.strokeStyle=shadow; g.stroke();
+    g.lineWidth=.5; g.strokeStyle=rim; g.stroke();
     beam(g, bx, by, ex, ey, false);
-    hub(g, bx, by, 3.84, false);
+    g.restore();
+    hub(g, bx, by, 2.49, false);
+    cable(g,ex,ey-1.18,ex+3.2,ey-3.78,x+2.3,wy-3.55,x,wy);
     beam(g, ex, ey, x, wy, true);
-    hub(g, ex, ey, 3.17, true);
+    hub(g, ex, ey, 2.45, true);
     fingers(g, x, y, gap);
-    hub(g, x, wy, 2.48, false);
+    hub(g, x, wy, 2, false);
   }
 
   function draw(ctx, pose) {
@@ -229,13 +290,13 @@
     if (typeof document === 'undefined' || !ctx.drawImage) return;
     materials();
     if (!shell) {
-      shell = surface(36,28);
-      shell.translate(6,5);
+      shell = surface(36,36);
+      shell.translate(6,17);
       housing(shell);
     }
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(shell.canvas,-6,-5,36,28);
-    for (const a of [-3.35, 23.25]) strip(ctx,a,4.2,3.8,.72,lamp);
+    ctx.drawImage(shell.canvas,-6,-17,36,36);
+    for (const a of [-2.5, 25]) strip(ctx,a,12.16,1.5,.8,lamp);
   }
   return { draw, surround, rest, ready };
 });

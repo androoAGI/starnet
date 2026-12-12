@@ -131,6 +131,7 @@
     const geometry = {left:b.x+'px',top:(b.bottom-h)+'px',width:b.width+'px',height:h+'px',maxWidth:b.width+'px',maxHeight:available+'px'};
     Object.entries(geometry).forEach(([key,value]) => { if(w.style[key] !== value) w.style[key] = value; });
     w.classList.add('term-moved','gd-docked');
+    if (work) w.classList.toggle('gd-sized', !!s.height || s.expanded);
     paintWindowButton(s.expand, s.expanded ? 'restore' : 'maximize', s.expanded ? 'Restore window size' : 'Maximize window');
     s.expand.setAttribute('aria-expanded',String(s.expanded));
     s.dock.hidden = true;

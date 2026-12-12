@@ -191,7 +191,17 @@ function writeAtomic(deps, file, data) {
       tmpExists = true;
       fs.writeFileSync(tmp, data, { mode });
     }
-    fs.renameSync(tmp, file);               // atomic replace of the real path (never seen half-written)
+    // A Windows reader can temporarily deny replacement. Retry only that
+    // rename of the already flushed temp. Never replay a mutation or unlink
+    // the destination. Keep the synchronous writer's total wait at 70ms.
+    for (let attempt = 0; ; attempt++) {
+      try { fs.renameSync(tmp, file); break; }
+      catch (e) {
+        if (process.platform !== 'win32' || attempt >= 3 || e?.syscall !== 'rename' ||
+            !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 << attempt);
+      }
+    }
   } catch (e) {
     if (tmpExists) removeTemp(fs, tmp);
     throw e;

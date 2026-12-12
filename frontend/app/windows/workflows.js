@@ -50,6 +50,7 @@ const WorkflowsWindow = (() => {
     out: null,          // a job THIS window is sending: { line, text, retryOf, phase: 'post'|'run', stopping }
     msg: null,          // { text, bad } — one line under the job box (a refusal: nothing was sent)
     fix: null,          // NEEDS CHANGES for S.job: { jobId, open, state, complaint, diagnosis, fixes, usd, model, error }
+    when: null, port: null, proof: Object.create(null),
     stepOut: {},        // runId → 'loading' | { output } | { err } — each step's own reply (its run's transcript)
     prev: {},           // jobId → the record it re-ran (LAST TIME, BEFORE YOUR FIX)
     draft: {},          // what is being typed, by field: 'job:<line>', 'fix:<job>', 'describe', 'name'
@@ -86,7 +87,13 @@ const WorkflowsWindow = (() => {
       const steps = flow.order.map((pid, k) => { const p = st.propById(pid) || {}; return { id: pid, n: k + 1, label: p.label || '', role: p.role || '', agentId: p.agentId || '', brief: p.brief || '', hands: p.hands || '', workstation: p.deskId && st.deskMate && st.deskMate(p), desk: hasCompute(p.agentId, pid) }; });
       // its name: the first NAMED INBOX's own words (the compiled record's name), else the floor's LINE <letter> (worldmodel.lineName)
       const named = (c.intakes || []).map(id => st.propById(id)).find(p => p && typeof p.label === 'string' && p.label.trim());
-      lines.push({ key: c.key, name: named ? named.label.trim() : ((st.lineName && st.lineName(c.key)) || (st.lineLetter ? 'LINE ' + st.lineLetter(intake.id) : 'LINE ' + c.key)), intakeId: c.intakes[0], flow, ready, steps,
+      // A line lives at its INBOX, even when a specialist has moved to a different room.
+      const homes = new Set(c.intakes.map(id => {
+        const p = st.propById(id);
+        return p && st.roomAt && st.roomAt(p.x, p.y);
+      }));
+      const roomId = homes.size === 1 ? homes.values().next().value : null;
+      lines.push({ key: c.key, roomId, name: named ? named.label.trim() : ((st.lineName && st.lineName(c.key)) || (st.lineLetter ? 'LINE ' + st.lineLetter(intake.id) : 'LINE ' + c.key)), intakeId: c.intakes[0], flow, ready, steps,
         single: c.intakes.length === 1 && c.bays.length === 1 && c.outboxes.length === 1 && !(flow.gates || []).length,
         loops: (flow.gates || []).some(g => g.kind === 'loop'), outbox: flow.outbox && flow.outbox.propId, outboxes: (c.outboxes || []).slice(), sends: Object.values(plan.sendTo || {}).filter(s => s.fromLine === c.key) });
     });
@@ -109,6 +116,7 @@ const WorkflowsWindow = (() => {
       if (!S.jobsErr) S.jobs = j.jobs;
       // a job this window was following (not one it sent) has settled: its line's view becomes that job's result
       const was = S.watching, now = runningJob();
+      if (onHome() && was && (!now || now.id !== was)) home.refresh();
       S.watching = now ? now.id : null;
       if (was && (!now || now.id !== was) && !S.out && S.view === 'line' && !S.job) {
         const done = (S.jobs || []).find(x => x.id === was);
@@ -126,7 +134,7 @@ const WorkflowsWindow = (() => {
   /* a poll that ENDED with nothing answered (the station down or restarting, a page with no feed API) never leaves STARTS on 'checking…'
      (org wire AUTO-P15-2): S.startsPolled marks that a read was tried, so startsText says what could not be read */
   function pollStarts() {
-    const done = () => { S.startsPolled = true; if (S.view === 'line') schedule(); };
+    const done = () => { S.startsPolled = true; if (S.view === 'line' || onHome()) schedule(); };
     if (typeof World === 'undefined' || !World.pollFeed) { S.startsPolled = true; return; }
     try { Promise.resolve(World.pollFeed()).then(done, done); } catch (e) { done(); }
   }
@@ -143,12 +151,14 @@ const WorkflowsWindow = (() => {
   function loadJob(id) {
     return getJSON('/api/line-jobs/' + encodeURIComponent(id)).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
   }
-  function showJob(id) {
+  function showJob(id, accept) {
     return loadJob(id).then(job => {
+      if (accept && !accept(job)) return false;
       if (!job) { notify('that job’s record could not be read', 'warn'); return false; }
-      S.view = 'line'; S.line = job.line; S.job = job; S.fix = null; S.msg = null; S.scrollTo = '.wfw-result';
+      S.view = 'line'; S.line = job.line; S.job = job; S.fix = null; S.msg = null; S.scrollTo = '.wfw-port-result, .wfw-result';
       if (job.retryOf && !S.prev[job.id]) loadJob(job.retryOf).then(p => { if (p) { S.prev[job.id] = p; schedule(); } });
       (job.runs || []).forEach(r => readStep(r, job.streamId));
+      readEvidence(job);
       schedule();
       return true;
     });
@@ -185,15 +195,28 @@ const WorkflowsWindow = (() => {
     if (!l || !S.job || S.job.from) return; S.draft[key] ??= S.job.text;
     send(l, S.job.text, S.job.id, restore);
   }
-  function send(line, text, retryOf, restored) {
+  function send(line, text, retryOf, restored, receipt) {
     if (S.out || runningJob()) return;
+    if (demoStation() && !canDemo(text)) {
+      S.msg = { bad: true, text: 'This offline station can only show the welcome email and waitlist examples. A connected model is required for other requests.' };
+      S.job = null; paint(); return;
+    }
     sfx('click');
     const draft = retryOf && !restored ? null : S.draft['job:' + line.key];
+    S.review = null;
     S.out = { line: line.key, text, draft, retryOf: retryOf || null, phase: 'post', at: Date.now() };
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
+    const teamProof = (receipt || teamBox(line)) && CrewJob.signature(line);
+    if (receipt) S.out.receipt = receipt;
+    if ((line.single || teamProof) && typeof RoomScope !== 'undefined' && RoomScope.showLine) RoomScope.showLine(line, true);
+    if (receipt) receipt.start();
     paint(); startLive();
     planGate().then(gate => {
       if (gate && gate.refuse) return settle(line, { ok: false, error: gate.refuse }, 409);
+      if (teamProof && CrewJob.signature(lineOf(floor(), line.key)) !== teamProof)
+        return settle(line, { ok: false, error: 'The team changed. Check each step before running.' }, 409);
+      if (line.single && boxTarget(line) && !sameTarget(boxTarget(line), boxTarget(lineOf(floor(), line.key))))
+        return settle(line, { ok: false, error: 'The assignment changed. Check the Inbox before sending.' }, 409);
       if (S.out) S.out.phase = 'run';
       schedule();
       postJSON('/api/routing/sample', Object.assign({ line: line.key, text, name: line.name }, retryOf ? { retryOf } : {}))
@@ -206,12 +229,16 @@ const WorkflowsWindow = (() => {
       // A confirmed delivery consumes only its own unchanged submission. A retry reads the job record, never the next draft.
       const key = 'job:' + line.key, sent = S.out;
       if (sent && sent.line === line.key && sent.draft && sent.draft.trim() === sent.text && S.draft[key] === sent.draft) delete S.draft[key];
-      try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
+      try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
     }
+    const receipt = S.out?.receipt;
     S.out = null;
     if (j && j.jobId) {
+      if (receipt) receipt.finish(j.jobId);
+      if (j.shipped === false && j.shippedWhy === 'no-proven-work') S.proof[j.jobId] = 'text';
       sfx(j.ok ? 'chime' : 'bad');
       loadJobs();
+      if (onHome()) home.refresh();
       // the result opens where the job was sent from; a Commander who moved on finds it in that line's LAST JOBS (and the list row)
       if (S.view === 'line' && S.line === line.key && !S.job) showJob(j.jobId); else schedule();
       return;
@@ -219,6 +246,7 @@ const WorkflowsWindow = (() => {
     // nothing was sent down the line (a refusal): say why, the job text stays in the box
     sfx('bad');
     S.msg = { bad: true, text: (j && j.error) ? String(j.error) : status ? 'the station refused the job (HTTP ' + status + ')' : 'the station could not be reached — is it running?' };
+    if (receipt) receipt.finish(null, S.msg.text);
     loadJobs(); schedule();
   }
   function stop() {
@@ -248,7 +276,7 @@ const WorkflowsWindow = (() => {
     const prefix = 'Step ' + (q.i + 1) + ' of ' + order.length + (task ? ' · ' + task : '') + ' · ';
     const label = w ? (who ? NAME(who) + ' is working' : 'Working') + (q.s.forMs != null ? ' · ' + secs(q.s.forMs) : '')
       : who ? 'Waiting for ' + NAME(who) : 'Waiting';
-    return { id: w ? w.id : null, text: prefix + label };
+    return { id: w ? w.id : null, text: line.single ? label : prefix + label };
   }
   function tickLive() {
     if (!alive() || !(S.out || runningJob())) { if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; } return; }
@@ -256,6 +284,7 @@ const WorkflowsWindow = (() => {
     if (!line || !n) return;
     const now = liveNow(line);
     n.textContent = now.text;
+    body.querySelectorAll('[data-cj-dock]').forEach(t => t.classList.toggle('cj-live', t.dataset.cjDock === now.id));
     body.querySelectorAll('.wfw-map .wf-node[data-step]').forEach(t => t.classList.toggle('working', t.dataset.step === now.id));
   }
   function startLive() { if (!liveTimer) { liveTimer = setInterval(tickLive, 1000); ownTimers(); } }
@@ -524,7 +553,7 @@ const WorkflowsWindow = (() => {
     const f = floor(), made = f && intake ? f.lines.find(l => l.intakeId === intake.id || (l.flow && l.flow.trigger && l.flow.trigger.propId === intake.id)) : null;
     sfx('chime');
     if (made && pk.job) S.draft['job:' + made.key] = pk.job;
-    S.pick = null; S.drafting = null; S.made = null; S.draft.name = ''; S.draft.describe = '';
+    S.pick = null; S.drafting = null; S.quick = null; S.more = false; S.made = null; S.draft.name = ''; S.draft.describe = '';
     S.view = made ? 'line' : 'list'; S.line = made ? made.key : null; S.job = null; S.step = null;
     // said in the window, under the job box — a toast would sit over the SEND key
     S.msg = made ? { text: '✓ ' + shown + ' is on your floor' + (lr && !lr.ok ? ' (not named ' + name + ' — ' + String(lr.short || lr.msg || 'that name was refused').toLowerCase() + ')' : '') + (pk.job ? ', with a first job written for you' : '') + '. Send a job whenever you like.' } : null;
@@ -538,6 +567,22 @@ const WorkflowsWindow = (() => {
   function schedule() { if (paintQueued) return; paintQueued = true; setTimeout(() => { paintQueued = false; paint(); }, 0); }
   function blurIn(q) { const n = body && body.querySelector(q); if (n && document.activeElement === n) n.blur(); }
   function focusIn(q) { setTimeout(() => { const n = body && body.querySelector(q); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (_) {} } }, 0); }
+  // Floor clicks borrow the same window and editor. Keep the floor's name
+  // while inside that port, then restore the host window's own title and tabs.
+  function portChrome() {
+    const win = body.closest('.term'), tabs = win?.querySelector('.fam-tabs');
+    if (!tabs) return;
+    const port = S.view === 'line' && S.port === S.line;
+    const name = S.view === 'home' || (S.view === 'repeat' && S.repeat?.fromHome) ? 'WORK' :
+      S.view === 'repeat' && S.repeat?.fromDesk ? 'AUTOMATE A TASK' :
+      port && (body.querySelector('.wfw-inbox') ? 'INBOX' :
+      body.querySelector('.wfw-ride') ? 'WORKING' : body.querySelector('.wfw-result') ? 'OUTBOX' : '');
+    if (!name && !win.classList.contains('wfw-port')) return;
+    const label = name || tabs.getAttribute('aria-label') || 'AUTOMATE';
+    win.classList.toggle('wfw-port', !!name);
+    for (const n of win.querySelectorAll('.term-title,.term-foot-k')) n.textContent = label;
+    win.querySelector('.term-x')?.setAttribute('aria-label', 'Close ' + label);
+  }
   function paint() {
     if (!alive()) return stopTimers();
     // a field being typed in keeps its cursor through a repaint (the values ride S.draft, so the new field says the same)
@@ -554,8 +599,10 @@ const WorkflowsWindow = (() => {
        (easy-work.js). Never a line's own page: its OUTBOX shows that line's results and does not link back to DELIVERABLES
        (Andrew 10-03, openOutbox below). */
     const doors = f && f.lines.length && S.view === 'list' && typeof EasyWork !== 'undefined' ? EasyWork.doors(['schedules:workflows', 'deliverables:workflows']) : '';
-    body.innerHTML = '<div class="wfw">' + html + doors + '</div>';
-    if (f && S.view === 'repeat' && S.repeat) repeatWire(); else wire(f);
+    body.innerHTML = '<div class="wfw">' + (demoStation() && S.view !== 'home' ? '<div class="wfw-demo">' + demoNote + '</div>' : '') + html + doors + '</div>';
+    portChrome();
+    if (f && S.view === 'home') home.wire(body);
+    else if (f && S.view === 'repeat' && S.repeat) repeatWire(); else wire(f);
     if (doors) EasyWork.wireDoors(body);
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
@@ -565,6 +612,333 @@ const WorkflowsWindow = (() => {
     if (S.out || runningJob()) { startLive(); tickLive(); }
   }
 
+  // Prefer the chosen agent or a specialist seated in the selected room. No billable
+  // suggestion is needed to preview a one-person workflow.
+  function simpleDraft() {
+    if (typeof RepeatWork === 'undefined' || !RepeatWork.fresh || typeof StationBuilder === 'undefined') return null;
+    const crew = roster(), scope = typeof RoomScope !== 'undefined' && RoomScope;
+    const cur = scope && scope.activeRoomObj && scope.activeRoomObj();
+    const chosen = typeof App !== 'undefined' && App.railAgentFilter && App.railAgentFilter();
+    const local = crew.filter(a => !cur || cur.crewIds.includes(a.id));
+    const st = stationOf();
+    const free = a => a.id !== 'agent' && st?.capForProp && RepeatWork.available?.(st, a.id, cur?.id || scope?.roomOfAgent?.(a.id));
+    const a = local.find(a => a.id === chosen) || local.find(free) || local.find(a => a.id !== 'agent') || local[0];
+    const home = (a && scope && scope.roomOfAgent && scope.roomOfAgent(a.id)) || (cur && cur.id) || stationOf()?.spawnRoomId?.() || '';
+    return RepeatWork.fresh(a ? a.id : '', home, cur && cur.id);
+  }
+
+  // Only a unique assigned computer can identify its own setup or Inbox.
+  // Never infer a line from the crew filter, a previous job or the current room.
+  function deskAction(aid) {
+    const st = stationOf();
+    if (!agentOf(aid) || !st?.capForProp || typeof RepeatWork === 'undefined' || typeof StationBuilder === 'undefined') return null;
+    const own = st.props().filter(p => p.agentId === aid && st.capForProp(p.t) === 'computer');
+    if (own.length !== 1) return null;
+    const desk = own[0], room = st.roomAt(desk.x, desk.y);
+    if (!room) return null;
+    const target = { aid, room, id: desk.id, st };
+    if (RepeatWork.available(st, aid, room)?.id === desk.id) return { ...target, label: 'AUTOMATE A TASK' };
+    const mate = st.deskMate?.(desk);
+    if (!mate) return null;
+    const lines = floor()?.lines.filter(l => paired(l) && l.steps[0].id === mate.id &&
+      l.steps[0].agentId === aid && l.steps[0].workstation.id === desk.id);
+    if (lines?.length !== 1) return null;
+    const l = lines[0];
+    return { ...target, label: 'OPEN INBOX', intake: l.intakeId, key: l.key, name: l.name };
+  }
+  function openDeskAction(shown) {
+    const cur = shown && deskAction(shown.aid);
+    if (!cur || !UI()?.openTerm || cur.st !== shown.st || cur.id !== shown.id || cur.room !== shown.room ||
+        cur.intake !== shown.intake || cur.key !== shown.key) return false;
+    if (S.when || S.drafting?.state === 'asking' || (S.view === 'new' && (S.pick || S.quick?.edited))) {
+      notify('Kept your open setup. Finish or cancel it first.');
+      open();
+      return true;
+    }
+    if (keepDraft()) return true;
+    if (cur.intake) return openInbox({ propId: cur.intake, onMachine: true });
+    const draft = RepeatWork.fresh(cur.aid, cur.room, cur.room);
+    draft.fromDesk = { aid: cur.aid, id: cur.id, room: cur.room };
+    startDraft(draft);
+    focusIn('#repeat-brief');
+    return true;
+  }
+
+  // One everyday path. The existing window owns edits, floor transactions,
+  // dispatch and scheduling. WorkHome only holds room drafts and read models.
+  let home;
+  const onHome = () => S.view === 'home' && alive();
+  function refreshHome() {
+    if (!onHome()) return;
+    home.refresh(); loadJobs(); pollStarts();
+  }
+  function homeTime(text) {
+    const clock = suggestedTime(text);
+    return clock && (CronHuman.describeExpr(clock) || 'Review the suggested time') || '';
+  }
+  function homeAction(d) {
+    const text = RepeatWork.firstRequest(d);
+    if (!d.fromHome || !text) return null;
+    if (d.plan?.ready && agentOf(d.agentId) && (d.fromHome.timed ?? !!suggestedTime(text))) {
+      const w = d.clock ||= { text, value: suggestedTime(text), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, setup: true };
+      return { clock: clockHTML(w), web: webRequest(text) };
+    }
+    if (!runningJob() && !S.out && (demoStation() ? canDemo(text) : !webRequest(text))) {
+      return { label: demoStation() ? 'ADD &amp; RUN SAMPLE' : 'ADD &amp; RUN ONCE',
+        note: demoStation() ? 'Adds the conveyor and runs the offline example.' : 'Adds the conveyor and runs once. May cost money.', run: true };
+    }
+    return { label: 'ADD &amp; OPEN INBOX', note: 'Adds the conveyor. Review the request before running.' };
+  }
+  function reviewWork(aid, text, room, lines, timed) {
+    if (!text || !agentOf(aid) || text.length > 2000 || room !== home.roomKey()) return;
+    const st = stationOf(), where = room || RoomScope.roomOfAgent(aid) || st.spawnRoomId?.() || '';
+    const recurring = timed ?? !!suggestedTime(text);
+    const local = lines.filter(l => l.roomId === where);
+    const same = WorkHome.reusable(local, aid, text, boxTarget) ||
+      WorkHome.reusable(local, aid, RepeatWork.inboxTask, boxTarget);
+    if (same) {
+      const l = lineOf(floor(), same.key);
+      if (!sameTarget(boxTarget(same), boxTarget(l)) || l.roomId !== where) return notify('The assignment changed. Check it again.', 'warn');
+      const key = 'job:' + l.key;
+      if (S.draft[key]?.trim() && S.draft[key].trim() !== text) {
+        openBrief(l); notify('Your Inbox draft is still here. The new request is saved in Work.'); return;
+      }
+      const prior = S.draft[key];
+      S.draft[key] = text;
+      Object.assign(home.current(), { text: '', timed: undefined });
+      openBrief(l);
+      S.review = { room, key, prior, text, timed, target: boxTarget(l) };
+      if (recurring) beginSchedule(l, false);
+      return;
+    }
+    const d = RepeatWork.fresh(aid, where, room);
+    d.brief = text; d.edited = true; d.fromHome = { room, text, aid, timed };
+    if (!recurring) {
+      d.manualInbox = true;
+      d.name = [...NAME(aid)].slice(0, 30).join('') + ' Inbox';
+    }
+    const ctx = repeatContext();
+    const result = ctx.busy ? { error: 'Finish editing the floor before placing this workflow.' } : RepeatWork.preview(d, ctx.st, ctx.env);
+    if (result.ok) d.plan = result.plan;
+    else d.error = result.error || 'Check the room and assignment.';
+    startDraft(d);
+  }
+  // Going back from an existing Inbox should restore the Work composer. A
+  // draft that was already at that Inbox stays there, including whitespace.
+  function returnDraft() {
+    const r = S.review;
+    S.review = null;
+    if (!r || S.view !== 'line' || S.job || S.out || S.when?.saving || S.line !== r.target.key ||
+        r.room !== home.roomKey() || home.current().text || !sameTarget(r.target, boxTarget(lineOf(floor(), S.line)))) return false;
+    const value = S.draft[r.key];
+    if (value == null) return false;
+    Object.assign(home.current(), { text: value, timed: value === r.text ? r.timed : undefined, aid: r.target.agent });
+    if (r.prior == null) delete S.draft[r.key]; else S.draft[r.key] = r.prior;
+    return true;
+  }
+  function openHome() {
+    if (typeof WorkHome === 'undefined' || typeof RepeatWork === 'undefined') return open();
+    if (S.when || S.drafting?.state === 'asking' || (S.view === 'new' && (S.pick || S.quick?.edited))) {
+      notify('Your setup is open. Finish it or go back first.'); return open();
+    }
+    returnDraft();
+    if (S.view === 'repeat' && S.repeat?.fromHome) {
+      const d = S.repeat;
+      if (d.fromHome.room === home.roomKey()) Object.assign(home.current(), { text: d.brief, aid: d.agentId });
+      S.repeat = null;
+    }
+    if (keepDraft()) return;
+    const show = key => (UI().showTerm || UI().openTerm)(key);
+    home ||= WorkHome.create({
+      esc, name: NAME, thumb, ago, getJSON, paint, active: onHome, demo: demoStation(), sample: demoExample, roster, notify,
+      top: () => { (body.closest('.term-body') || body).scrollTop = 0; },
+      starts: startsText, plain: text => workOf(text).rest, refresh: refreshHome,
+      defaultAgent: () => simpleDraft()?.agentId,
+      time: homeTime, bindTeam,
+      review: reviewWork, window: key => {
+        show(key);
+        if (key === 'deliverables') {
+          const library = document.getElementById('dl-head')?.closest('.term-body');
+          if (library) { Deliverables.showStatus(library, ''); library.scrollTop = 0; }
+        }
+      },
+      advanced: () => open({ view: 'list', job: null, step: null, more: true, scrollTo: '.wfw' }),
+      line: shown => {
+        const l = lineOf(floor(), shown.key);
+        if (!l || l.roomId !== shown.roomId) return refreshHome();
+        openBrief(l);
+      },
+      progress: lines => lines.map((l, i) => {
+        const j = (S.jobs || []).find(x => x.line === l.key && (x.status === 'running' || x.status === 'held'));
+        if (!j && S.out?.line !== l.key) return '';
+        const label = j?.status === 'held' ? 'Needs you' : j ? 'Working' : 'Sending';
+        return '<button type="button" class="wh-progress" data-wh="progress" data-index="' + i + '">' + label + ' · ' + esc(l.name) + ' ›</button>';
+      }).join(''),
+      files: r => {
+        show('deliverables');
+        const library = document.getElementById('dl-head')?.closest('.term-body');
+        if (r.runId && !Deliverables.showRun(library, r.runId, r.title, r.id)) notify('Opened the full library. Search by title.', 'warn');
+      },
+      chat: async r => {
+        if (typeof ReturnStore === 'undefined' || !await ReturnStore.openWork(r).catch(() => false)) notify('Could not open that conversation.', 'warn');
+      },
+      job: (r, current) => {
+        const token = outboxRead;
+        showJob(r.jobId, j => {
+          if (!onHome() || !current() || token !== outboxRead) return false;
+          if (!j) return true;
+          if (j.id !== r.jobId || j.line !== r.line) return false;
+          S.port = j.line;
+          return true;
+        });
+      }
+    });
+    const wasOpen = alive();
+    if (!home.current().text) home.current().aid = '';
+    home.reset();
+    open({ view: 'home', step: null, job: null, msg: null, more: false, scrollTo: '.wh' });
+    if (wasOpen) loadJobs();
+    home.refresh(); pollStarts(); focusIn('#wh-request');
+  }
+  // One ordered request can come from COMMS or the room's Work box. The
+  // reviewed steps form the job. Only the order persists on the floor.
+  function teamEnv() {
+    return { ...repeatContext().env, LineEdit, LineLayout, RoomStyles, PropSprites };
+  }
+  function teamContext(source, text) {
+    if (!source || typeof CrewJob === 'undefined' || typeof RoomScope === 'undefined' ||
+        typeof StationBuilder === 'undefined' || !stationOf()) return null;
+    const crew = roster(), rooms = RoomScope.rooms(), room = RoomScope.activeRoomObj();
+    if (!rooms.length || crew.length < 2) return null;
+    const timed = !!suggestedTime(text);
+    return { key: JSON.stringify([source.key, room?.id, source.aid]), crew, rooms, fresh: source.fresh, room: room?.id,
+      web: webRequest, lead: source.aid, local: room?.crewIds || [], timed, scheduled: suggestedTime, demo: demoStation(), example: canDemo,
+      prepare: (r, tasks) => {
+        const ctx = repeatContext();
+        if (!ctx.st || ctx.busy) return { error: 'Finish editing the room first.' };
+        if (!r) return { error: 'Choose a room for the team.' };
+        return CrewJob.prepare(floor(), r, tasks, teamEnv());
+      }
+    };
+  }
+  let chatDelivery = null;
+  function launchTeam(o, source) {
+    const f = floor(), p = o.prepared;
+    if (!p || p.error || !f || B()?.isOpen?.()) return 'Check this plan again.';
+    if (S.when || S.repeat?.edited || S.repeat?.plan || S.drafting?.state === 'asking' || S.pick || S.review)
+      return 'A setup is in progress. Finish it or cancel it first.';
+    if (S.out || runningJob()) return 'Wait for the current job to finish.';
+    if (o.tasks.some(t => !agentOf(t.aid))) return 'The crew changed. Check each assignment.';
+    const text = CrewJob.request(o.tasks), timed = suggestedTime(text) || suggestedTime(o.text);
+    const reviewWeb = !demoStation() && webRequest(text);
+    if (!timed && demoStation() && !canDemo(text)) return 'Only the sample runs in this offline station.';
+    let key = p.line;
+    if (key) {
+      if (CrewJob.signature(lineOf(f, key)) !== p.signature) return 'The conveyor changed. Check the assignments again.';
+      if (S.draft['job:' + key]?.trim() && S.draft['job:' + key].trim() !== text) return 'This team has an unfinished request. Open its Inbox first.';
+    } else {
+      // StationBuilder checks the reviewed floor signature and transacts the entire route.
+      const built = StationBuilder.apply(f.st, p.plan, teamEnv());
+      if (!built.ok) return built.error || 'The floor changed. Review the placement again.';
+      key = built.lines?.[0]?.lineId;
+      syncSoon();
+    }
+    const l = lineOf(floor(), key);
+    if (!CrewJob.matches(l, o.tasks, o.room)) return 'Check the saved line in Work. Nothing was sent.';
+    S.draft['job:' + key] = text;
+    const receipt = !timed && !reviewWeb && source && CrewJob.chatReceipt(l, source, {
+      esc, teamFace, liveNow, stop, loadJob, workOf, demoStation, isHeld, open, openJob, openHome,
+      goal: o.text, running: () => S.out, dismiss: token => { if (chatDelivery === token) chatDelivery = null; }
+    });
+    if (receipt) {
+      chatDelivery = receipt;
+      send(l, text, null, false, receipt);
+      return '';
+    }
+    open({ view: 'line', line: key, port: key, team: key, job: null, step: null, fix: null, msg: null, scrollTo: '.wfw' });
+    if (timed) beginSchedule(l, false, timed);
+    else if (!reviewWeb) send(l, text);
+    return '';
+  }
+  function bindTeam(host, field, source, changed, remember) {
+    if (!host || !field || typeof CrewJob === 'undefined') return;
+    const controller = CrewJob.bind(host, field, { esc, thumb, remember, changed, station: stationOf,
+      context: () => teamContext(source(), field.value),
+      launch: o => {
+        const reason = launchTeam(o, remember ? null : source);
+        if (!reason && remember) Object.assign(remember, { text: '', timed: undefined, team: null });
+        return reason;
+      }
+    });
+    if (remember) return controller;
+    return { ...controller, sync() { controller.sync(); chatDelivery?.sync(); } };
+  }
+  function simpleTeam(l) {
+    if (typeof CrewJob === 'undefined' || !l || l.steps.length < 2 || !l.steps.every(s => agentOf(s.agentId))) return false;
+    return CrewJob.matches(l, l.steps.map(s => ({aid:s.agentId})), l.roomId);
+  }
+  function teamBox(line) {
+    return !!(line && S.team === line.key && S.port === line.key && !line.single);
+  }
+  function teamFace(l) {
+    return '<div class="cj-route">' + l.steps.map(s => '<span data-cj-dock="' + esc(s.id) + '">' +
+      thumb(s.agentId, 24, 30, 'wfw-av') + esc(NAME(s.agentId)) + '</span>').join('<b>→</b>') + '</div>';
+  }
+  function teamView(l) {
+    const face = teamFace(l);
+    const settings = '<button class="wf-link" data-act="team-details">Details ›</button>';
+    const bar = '<header class="wh-bar"><button class="wf-link" data-act="home">‹ Work</button>' + settings + '</header>';
+    if (S.job && !S.when && !webRequest(S.job.text || '') && S.job.line === l.key && S.job.status === 'delivered' && !S.job.unapproved && !S.job.continuation) {
+      const work = workOf(S.job.output);
+      if (work.rest && !work.notes.length) return '<section class="wh wh-reader wfw-result wfw-port-result">' + bar + face
+        + '<h2>' + (demoStation() ? 'Offline example' : 'Team reply') + '</h2>'
+        + '<div class="wh-answer" data-md data-md-src="' + esc(work.rest) + '">' + esc(work.rest) + '</div>'
+        + '<div class="wf-row"><button class="bb sm" data-act="copy-result">COPY TEXT</button>'
+        + '<button class="bb sm" data-act="newjob">NEW JOB</button></div></section>';
+    }
+    if (S.job && !S.when) return '';
+    const text = S.when ? S.when.text : S.draft['job:' + l.key] || '';
+    const note = S.msg ? '<p role="status" class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + esc(S.msg.text) + '</p>' : '';
+    return '<section class="wh wfw-inbox">' + bar + face + note
+      + '<label for="wfw-job">What should this team work on?</label><textarea id="wfw-job" class="wfw-field" maxlength="2000">' + esc(text) + '</textarea>'
+      + '<div class="wf-row wfw-web" hidden><span></span><button type="button" class="bb sm" hidden>ADD WEB DISH</button></div>'
+      + (S.when ? clockHTML(S.when) : '<div class="wf-row"><button class="bb refit-primary" data-act="send"' +
+        (S.out || runningJob() || !text.trim() || (demoStation() && !canDemo(text)) ? ' disabled' : '') + '>' +
+        (demoStation() ? 'RUN SAMPLE' : 'RUN TEAM') + '</button><button class="bb" data-act="when">SCHEDULE</button></div>')
+      + (demoStation() ? '' : '<div class="wfw-note">Each step may cost money.</div>') + '</section>';
+  }
+
+  function reviewChat(aid, text) {
+    if (S.when || S.repeat?.edited || S.repeat?.plan || S.drafting || S.pick || !agentOf(aid) || !suggestedTime(text)) return false;
+    const room = RoomScope.activeRoomObj();
+    if (room && !room.crewIds.includes(aid)) return false;
+    const f = floor();
+    if (!f) return false;
+    openHome();
+    if (!onHome()) return false;
+    if (home.current().text.trim() && home.current().text.trim() !== text) {
+      notify('Your Work draft is open. The scheduled request is still in chat.'); return false;
+    }
+    Object.assign(home.current(), { aid, text, timed: true });
+    reviewWork(aid, text, home.roomKey(), f.lines, true);
+    return true;
+  }
+  function roomChanged() {
+    chatDelivery?.sync();
+    if (typeof RepeatIntent !== 'undefined') RepeatIntent.sync?.();
+    if (onHome()) { home.reset(); paint(); refreshHome(); }
+  }
+
+  function openNew() {
+    if (S.view === 'repeat' && S.repeat && (S.repeat.edited || S.repeat.plan)) return open();
+    if (S.drafting?.state === 'asking') return open();
+    startDraft(simpleDraft());
+  }
+  function startDraft(d) {
+    open({ view: d ? 'repeat' : 'new', repeat: d, more: false, quick: null, pick: null, drafting: null, made: null,
+      step: null, job: null, msg: null, scrollTo: d ? '.wfw-repeat' : '.wfw-head' });
+  }
+
   function repeatContext() {
     const build = B();
     return { st: stationOf(), busy: !!(build && build.isOpen && build.isOpen()), env: {
@@ -572,7 +946,13 @@ const WorkflowsWindow = (() => {
     } };
   }
   function repeatWire() {
-    RepeatWork.wire(body, S.repeat, {
+    const draft = S.repeat, w = draft.clock;
+    if (w && body.querySelector('[data-clock]')) {
+      if (!w.reading) { w.reading = true; checkSchedules(w); }
+      mountClock(w, body.querySelector('[data-clock]'));
+    }
+    RepeatWork.wire(body, draft, {
+      allowTime: () => !!(w && ownsClock(w) && w.valid && w.cron && !w.saving && !demoStation() && w.text === draft.brief.trim()),
       context: repeatContext, floor,
       reuse: line => {
         const roomId = S.repeat.roomId;
@@ -581,14 +961,43 @@ const WorkflowsWindow = (() => {
         openLine(line.key, true);
       },
       paint: target => { if (target) S.scrollTo = target; paint(); },
-      cancel: () => { S.view = 'list'; S.repeat = null; paint(); },
+      advanced: () => {
+        S.quick = S.repeat; S.repeat = null; S.more = true; S.view = 'new'; S.scrollTo = '.wfw-head';
+        paint();
+      },
+      cancel: () => {
+        if (S.repeat.fromHome) return openHome();
+        const first = S.repeat.fromDesk || (S.repeat.fresh && !floor()?.lines.length);
+        S.view = 'list'; S.repeat = S.quick = null; S.more = false;
+        if (first && UI()?.closeTerm) UI().closeTerm('workflows');
+        else paint();
+      },
       placed: result => {
-        S.repeat = null;
+        const origin = S.repeat.fromHome, agent = S.repeat.agentId;
+        const reviewed = S.repeat.manualInbox ? RepeatWork.inboxTask : S.repeat.brief.trim();
+        const request = RepeatWork.firstRequest(S.repeat);
+        S.repeat = S.quick = null; S.more = false;
+        if (request) S.draft['job:' + result.lineKey] ??= request;
         syncSoon();
         if (typeof RoomScope !== 'undefined' && RoomScope.rooms().length > 1 && result.roomIds.length)
           RoomScope.setRoom(result.roomIds[0], { pan: true });
-        openLine(result.lineKey, true);
-        notify('Workflow placed. Send a new brief when you’re ready.');
+        openLine(result.lineKey, true, true);
+        const l = lineOf(floor(), result.lineKey), target = boxTarget(l);
+        if (origin && request && home.roomKey() === origin.room && home.current().text.trim() === origin.text)
+          Object.assign(home.current(), { text: '', aid: agent, timed: undefined });
+        if (request && target && target.agent === agent && target.brief === reviewed && S.draft['job:' + result.lineKey] === request) {
+          if (w && result.timed && w.text === request) {
+            // Placement succeeded. Only the reviewed assignment may receive this schedule.
+            // A new room may still need permission or equipment for web access.
+            if (webRequest(request)) return beginSchedule(l, false, w.value);
+            S.when = { text: w.text, value: w.value, tz: w.tz, valid: w.valid, cron: w.cron, target, from: null };
+            return saveTime(S.when);
+          }
+          if (origin?.timed ?? !!suggestedTime(request)) return beginSchedule(l, false);
+          if (origin && result.runOnce && !runningJob() && !S.out) return send(l, request);
+        }
+        if (result.timed) notify('Added the conveyor. Review the assignment before saving a schedule.', 'warn');
+        else if (!request) notify('Add the details for your first job.');
       }
     });
   }
@@ -608,9 +1017,14 @@ const WorkflowsWindow = (() => {
   }
 
   function pageHTML(f) {
+    if (S.view === 'home') return home.html(f);
+    if (!S.more && !S.pick && !S.drafting && (S.view === 'new' || (S.view === 'list' && !f.lines.length && !heldStrays(f).length))) {
+      const d = simpleDraft();
+      if (d) { S.repeat = d; S.view = 'repeat'; }
+    }
     if (S.view === 'repeat' && S.repeat) {
       const ctx = repeatContext();
-      return RepeatWork.html(S.repeat, ctx.st, ctx.env, { esc, art: machineArt, name: NAME, lines: f.lines });
+      return RepeatWork.html(S.repeat, ctx.st, ctx.env, { esc, art: machineArt, name: NAME, lines: f.lines, action: homeAction(S.repeat) });
     }
     const strays = heldStrays(f);
     if (S.view === 'line' && S.job && S.job.line === S.line && !isHeld(S.job) && S.job.status !== 'running') {
@@ -624,21 +1038,39 @@ const WorkflowsWindow = (() => {
     return listHTML(f);
   }
 
+  const paired = l => !!(l && l.single && l.steps.length === 1 && l.steps[0].workstation && l.steps[0].agentId);
+  function groupLines(f, row) {
+    const rooms = f.st && f.st.rooms ? f.st.rooms().filter(r => r && r.kind !== 'corridor') : [];
+    if (rooms.length < 2) return f.lines.map(row).join('');
+    const groups = new Map(rooms.map(r => [r.id, []]));
+    groups.set(null, []);
+    for (const l of f.lines) (groups.get(l.roomId) || groups.get(null)).push(l);
+    return Array.from(groups, ([id, lines]) => {
+      if (!lines.length) return '';
+      const room = id && rooms.find(r => r.id === id);
+      const label = room ? room.name || room.id : 'Station';
+      return '<section class="wfw-deck"><h3><span>' + esc(label) + '</span><span>' + lines.length
+        + (lines.length === 1 ? ' workflow' : ' workflows') + '</span></h3>' + lines.map(row).join('') + '</section>';
+    }).join('');
+  }
+
   /* THE LIST: every workflow, one row each — who works it (their bodies), its name, a short stat, its honest status and ONE key */
   function listHTML(f) {
     const strays = heldStrays(f);
-    const rows = f.lines.map(l => {
+    const rows = groupLines(f, l => {
       const r = l.ready, last = jobsOf(l.key)[0], waiting = jobsOf(l.key).filter(isHeld).length;
       const crew = [...new Set(l.steps.map(s => s.agentId).filter(Boolean))];
-      const stat = l.steps.length + ' step' + (l.steps.length === 1 ? '' : 's') + (last ? ' · last job ' + ago(last.startedAt) + (last.status === 'delivered' ? ' ✓' : last.status === 'running' ? ' · running' : '') : '');
+      const assignment = paired(l) ? NAME(l.steps[0].agentId) + ' · Workstation' : l.single && l.steps[0]?.agentId ? NAME(l.steps[0].agentId) : l.steps.length + ' step' + (l.steps.length === 1 ? '' : 's');
+      const stat = assignment + (last ? ' · last job ' + ago(last.startedAt) + (last.status === 'delivered' ? ' ✓' : last.status === 'running' ? ' · running' : '') : '');
       return '<div class="wfw-row" data-line="' + esc(l.key) + '" role="button" tabindex="0" data-tip="' + esc(routeTip(l)) + '">'
         + '<span class="wfw-crew">' + (crew.length ? crew.slice(0, 3).map(a => thumb(a, 30, 38, 'wfw-av')).join('') : '<span class="wfw-av none">?</span>') + '</span>'
         + '<span class="wfw-rt"><b class="wfw-rname">' + esc(l.name) + '</b><span class="wfw-rstat">' + esc(stat) + (waiting ? ' · <b class="warn">⏸ ' + waiting + ' waiting for you</b>' : '') + '</span></span>'
         + '<span class="wf-pill' + (r.ready ? ' ok' : '') + '">' + esc(r.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span>'
-        + (r.ready ? '<button type="button" class="bb refit-primary" data-run="' + esc(l.key) + '">▶ SEND A JOB</button>'
+        + (r.ready ? (l.single ? '<button type="button" class="bb refit-primary" data-run="' + esc(l.key) + '">OPEN INBOX</button>'
+          : '<button type="button" class="bb refit-primary" data-run="' + esc(l.key) + '">▶ SEND A JOB</button>')
           : '<button type="button" class="bb" data-setup="' + esc(l.key) + '">FINISH SETUP</button>')
         + '</div>';
-    }).join('');
+    });
     return '<header class="wfw-head"><h2 class="wfw-title">Your workflows</h2><span class="wfw-grow"></span><button type="button" class="bb refit-primary" data-act="new">+ NEW WORKFLOW</button></header>'
       + '<div class="wfw-list">' + rows + '</div>'
       + (strays.length ? '<section class="wfw-sec"><h3>Waiting for you</h3><p class="wfw-note">From a workflow that is no longer on your floor — a job like this can only be stopped.</p>' + jobTable(strays) + '</section>' : '');
@@ -668,7 +1100,8 @@ const WorkflowsWindow = (() => {
         + (isGoal ? '<div class="wfw-tgroup">COMMON WORKFLOWS</div>' : '');
     }).join('');
     let h = '<header class="wfw-head">' + (first ? '' : '<button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button>')
-      + '<h2 class="wfw-title">' + (first ? 'Make your first workflow' : 'New workflow') + '</h2></header>'
+      + '<h2 class="wfw-title">' + (first ? 'Make your first workflow' : 'New workflow') + '</h2>'
+      + (S.more ? '<span class="wfw-grow"></span><button type="button" class="bb sm" data-act="simple"' + (dr?.state === 'asking' ? ' disabled' : '') + '>‹ ONE AGENT</button>' : '') + '</header>'
       + (first ? '<p class="wfw-lead">A workflow is a line of agents. Send it a job and each agent does one step.</p>' : '')
       + '<section class="wfw-sec"><h3>What should it make?</h3>'
       + '<textarea id="wfw-describe" class="wfw-field" rows="2" maxlength="600" placeholder="e.g. a weekly digest of AI news for my newsletter">' + esc(S.draft.describe || '') + '</textarea>'
@@ -730,8 +1163,11 @@ const WorkflowsWindow = (() => {
       + '<div class="wfw-k">Who does it?</div><div class="wfw-agents">' + crew.map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') + '" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">'
         + thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('') + '</div>'
       + (s.agentId && !s.desk ? '<div class="wf-row"><span class="wfw-bad">' + esc(NAME(s.agentId)) + ' needs a desk to work this step.</span><button type="button" class="bb sm refit-primary" data-desk="' + esc(s.id) + '">⊕ GIVE ' + esc(NAME(s.agentId)) + ' A DESK</button></div>' : '')
-      + '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief || '(no instructions — it does what the job asks)') + '</div>'
-      + '<div class="wf-row"><span class="wfw-note">Change a step’s instructions with NEEDS CHANGES under a result, or in</span><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div></section>';
+      + (l.single ? '<label for="wfw-task">Instructions for every job on this conveyor</label>'
+        + '<textarea class="wfw-field" id="wfw-task" rows="4" maxlength="2000">' + esc(s.brief) + '</textarea>'
+        + '<div class="wf-row"><button class="bb refit-primary" data-act="save-task">SAVE INSTRUCTIONS</button><button class="bb" data-act="operator">BACK TO INBOX</button></div>'
+        : '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief || '(no instructions — it does what the job asks)') + '</div>'
+        + '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + '</section>';
   }
   function setupHTML(l) {
     const crew = roster(), items = [];
@@ -762,18 +1198,305 @@ const WorkflowsWindow = (() => {
     const jobOf = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
     const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobOf(j).replace(/\s+/g, ' ');
     // a job HELD at a reviewer's gate waits for a person (line-hold lane): not a problem and not delivered — the chip says whose move it is
-    const markOf = j => j.status === 'held' ? '<span class="wfw-st warn">⏸ WAITING FOR YOU</span>' : j.repeats > 1 ? mark(jobOutcome(j)).replace('</span>', ' ×' + esc(j.repeats) + '</span>') : mark(jobOutcome(j));
+    const markOf = j => saveInterrupted(j) ? '<span class="wfw-st warn">INTERRUPTED</span>' : demoResult(j) ? '<span class="wfw-st warn">OFFLINE EXAMPLE</span>' : j.status === 'held' ? '<span class="wfw-st warn">⏸ WAITING FOR YOU</span>' : j.repeats > 1 ? mark(jobOutcome(j)).replace('</span>', ' ×' + esc(j.repeats) + '</span>') : mark(jobOutcome(j));
     return '<div class="wfw-jobs">' + rows.map(j => '<button type="button" class="wfw-jobrow" data-job="' + esc(j.id) + '">' + markOf(j) + '<span class="wfw-jtext">' + esc(said(j).slice(0, 120) || '(no text)') + '</span><span class="wfw-jmeta">' + esc(ago(j.startedAt) + (j.usd ? ' · ' + usd(j.usd) : '')) + '</span></button>').join('') + '</div>';
+  }
+  // The single Inbox is both the run and the schedule editor. Only a live,
+  // uniquely routed entry can arm a job. Keep the target fixed through async reads.
+  const demoStation = () => typeof window !== 'undefined' &&
+    ['starnet/offline-workstation-demo', 'test/model'].includes(window.__STARNET_DEV__?.model);
+  const demoExample = 'Write a welcome email for Jo at Sunrise Bakery.';
+  const canDemo = text => /welcome (?:email|jo)|invite jo|sunrise bakery|meadow (?:flowers|florist)/i.test(text);
+  const demoNote = 'Offline preview · Only sample jobs can run.';
+  const demoResult = j => demoStation() && j?.status === 'delivered';
+  // Equipment follows the actual desk, which may be in a different room from
+  // the conveyor. A suggestion never changes permissions or dispatches a job.
+  const webRequest = text => /\b(news|latest|today['’]s|live data|search the web|browse|look up|online|current events|current prices|web search|headlines|internet)\b|https?:\/\//i.test(text);
+  function webFacts(st, step) {
+    if (!st?.agentRoomId || !step?.agentId) return null;
+    const id = st.agentRoomId(step.agentId, step.id), room = id && st.roomById(id);
+    if (!room) return null;
+    const placed = st.bayObjects(step.agentId, step.id).filter(x => typeof x === 'string');
+    return { id, room: room.name || 'this room', placed, hasDish: placed.includes('dish') };
+  }
+  function wireWeb(l, field, box) {
+    const st = stationOf(), step = l.steps[0], facts = webFacts(st, step);
+    if (!facts || demoStation()) return;
+    let access = null;
+    const update = () => {
+      const relevant = webRequest(field.value + ' ' + step.brief);
+      box.hidden = !relevant;
+      if (!relevant) return;
+      const note = box.querySelector('span'), btn = box.querySelector('button');
+      btn.hidden = true;
+      if (access === 'available') note.textContent = 'Web tools available to ' + NAME(step.agentId) + '.';
+      else if (access === 'off') note.textContent = 'Web tools are off for ' + NAME(step.agentId) + '. Check Abilities before running.';
+      else if (facts.hasDish) note.textContent = 'Web dish in ' + facts.room + (access ? '. Check Abilities for access.' : '.');
+      else {
+        note.textContent = 'No Web dish in ' + facts.room + '. Adding one gives everyone here web tools, subject to their settings.';
+        btn.hidden = false;
+        btn.disabled = !!S.when?.saving;
+      }
+    };
+    field.addEventListener('input', update);
+    update();
+    if (typeof Harness !== 'undefined' && Harness.api?.get && typeof EquipmentHelp !== 'undefined') {
+      Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(step.agentId) + '&placed=' + encodeURIComponent(facts.placed.join(',')))
+        .then(view => { if (box.isConnected) { access = EquipmentHelp.access('dish', view).state; update(); } }, () => {});
+    }
+    box.querySelector('button').onclick = () => {
+      const cur = lineOf(floor(), l.key), owner = cur?.steps[0];
+      if (S.when?.saving || st !== stationOf() || owner?.id !== step.id || owner.agentId !== step.agentId ||
+          webFacts(st, owner)?.id !== facts.id) return notify('The assignment changed. Reopen this Inbox.', 'warn');
+      const spec = RepeatSpace.webSpot(st, owner.agentId, owner.id);
+      if (!spec) return notify('No clear space for a Web dish. Use Build to place it in ' + facts.room + '.', 'warn');
+      const r = st.addProp(spec);
+      if (!r.ok) return notify(r.msg || 'Could not place a dish here.', 'warn');
+      syncSoon(); sfx('click'); paint();
+    };
+  }
+  // A reply reaching an Outbox is not proof of research. Only the exact
+  // run's trace can say which tools succeeded. Never infer that from prose.
+  const saveInterrupted = job => job.status === 'stopped' && job.stop?.code === 'station_fault' &&
+    /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(job.stop.why || job.error || '');
+  function runEvidence(row) {
+    const good = (row.toolTrace || []).filter(t => t.ok === true && !t.isError);
+    // web_fetch can finish successfully with a refusal, and web_search with no hits.
+    // Count only returned results and pages. Never turn a site refusal into a source.
+    const names = [], canon = name => String(name || '').replace(/_/g, '.');
+    let web = false;
+    for (const t of good) {
+      const name = canon(t.name);
+      if (name === 'web.search' || name === 'web.fetch') {
+        if (!(name === 'web.search' ? /^[1-9]\d* result/i : /^[1-9]\d* chars/i).test(t.summary || '')) continue;
+        web = true;
+      }
+      names.push(t.name);
+    }
+    if (row.toolsOk === 0 && !row.artifacts?.length && !good.length) return 'text';
+    return { web, label: names.length ? (typeof ToolWords !== 'undefined' ? ToolWords.tally(names) : names.join(', ')) : '' };
+  }
+  function readEvidence(job) {
+    if ((job.status !== 'delivered' && !saveInterrupted(job)) || job.runs?.length !== 1 || demoStation()) return;
+    const run = job.runs[0];
+    if (!run.runId || !run.agentId) return;
+    getJSON('/api/runs?agent=' + encodeURIComponent(run.agentId) + '&runId=' + encodeURIComponent(run.runId))
+      .then(({ status, j }) => {
+        const row = status === 200 && j?.runs?.find(r => r.runId === run.runId && r.agentId === run.agentId &&
+          r.dockId === run.dockId && r.lineId === job.line);
+        if (!row || S.job?.id !== job.id) return;
+        S.proof[job.id] = runEvidence(row);
+        schedule();
+      }, () => {});
+  }
+  const boxTarget = l => {
+    if (teamBox(l) && l.ready.ready && !l.sends.length && !l.loops && l.steps.length > 1 &&
+        W()?.entryDocksOf(l.flow)?.length === 1 && W().entryDocksOf(l.flow)[0] === l.steps[0].id) {
+      return { key: l.key, dock: l.steps[0].id, agent: l.steps[0].agentId, team: CrewJob.signature(l) };
+    }
+    if (!l?.ready?.ready || !l.single || l.steps.length !== 1 || l.sends?.length) return null;
+    const s = l.steps[0];
+    if (!s.agentId || W()?.entryDocksOf(l.flow)?.[0] !== s.id) return null;
+    return { key: l.key, intake: l.intakeId, dock: s.id, agent: s.agentId, outbox: l.outbox, brief: s.brief, hands: s.hands };
+  };
+  const sameTarget = (a, b) => !!a && !!b && Object.keys(a).every(k => a[k] === b[k]);
+  const scheduleAPI = (p, method, data) => method ? postJSON(p, data) : getJSON(p);
+  // Suggest a wall clock only for an explicit, single cadence at the end
+  // of the request. This never dispatches, rewrites text, or saves a timer.
+  function suggestedTime(text) {
+    if (typeof CronHuman === 'undefined' || !CronHuman.build) return '';
+    const m = typeof RepeatWork !== 'undefined' && RepeatWork.requestTiming?.(text);
+    if (!m) return '';
+    const day = (m[1] || m[0]).toLowerCase();
+    const i = CronHuman.DAY_NAMES.findIndex(n => n.toLowerCase() === day);
+    const days = i >= 0 ? [i] : day.startsWith('weekday') ? [1, 2, 3, 4, 5] : [];
+    const hour = m[2] ? +m[2] % 12 + (m[4].toLowerCase() === 'pm' ? 12 : 0) : 9;
+    return CronHuman.build({ mode: days.length ? 'weekly' : 'daily', days, hour, minute: +(m[3] || 0) });
+  }
+  function beginSchedule(l, fromResult, time) {
+    const target = boxTarget(l), source = fromResult && scheduleSource(l, S.job);
+    if (!target || (fromResult && !source)) return notify('The assignment changed. Check this Inbox again.', 'warn');
+    if (S.when?.saving) return;
+    const w = S.when = { target, value: '', from: source ? S.job.id : null,
+      text: source ? source.text : S.draft['job:' + l.key] || '', tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    w.value = time || suggestedTime(w.text);
+    S.step = null; S.msg = null; S.scrollTo = '.wfw-inbox'; paint();
+    if (!w.text) focusIn('#wfw-job');
+    checkSchedules(w);
+  }
+  function ownsClock(w) {
+    return w.setup ? S.view === 'repeat' && S.repeat?.clock === w && !!S.repeat.plan : S.when === w;
+  }
+  function checkSchedules(w) {
+    getJSON('/api/cron').then(({ status, j }) => {
+      if (!ownsClock(w)) return;
+      if (status !== 200 || !Array.isArray(j?.jobs) || j.degraded) throw Error('unavailable');
+      w.cron = j; updateClock(w);
+    }).catch(() => { w.error = 'Could not check scheduling. Try again in a moment.'; updateClock(w); });
+  }
+  function armNote(c) {
+    if (!c) return 'Checking schedules…';
+    if (c.halted) return 'Emergency stop is on. Saving keeps schedules stopped.';
+    if (c.enabled) return '';
+    if (c.armSet) return 'Scheduling is off. Saving keeps it off until you enable it in Schedules.';
+    return c.jobs?.length ? 'Saving turns on scheduling for this station, including other saved schedules.'
+      : 'Saving turns on scheduling for this station.';
+  }
+  function updateClock(w) {
+    if (!ownsClock(w) || !alive()) return;
+    const card = body.querySelector('[data-clock]');
+    if (!card) return;
+    const note = card.querySelector('[data-clock-note]');
+    note.textContent = w.error || (demoStation() ? 'Preview only. Connect a model in a regular station to save.' : armNote(w.cron));
+    note.classList.toggle('wfw-bad', !!w.error);
+    card.querySelector('[data-act="save-time"]').disabled = !w.cron || !w.valid || !!w.saving || demoStation() || !!w.stale;
+  }
+  function mountClock(w, card) {
+    // An empty weekly selection and partial custom text cannot be rebuilt
+    // from a cron string. Keep the real controls through floor refreshes.
+    if (w.clock && w.clock.querySelector('fieldset').disabled === !!w.saving) {
+      card.replaceWith(w.clock);
+      updateClock(w);
+      return;
+    }
+    w.clock = card;
+    const input = card.querySelector('#wfw-time'), preview = card.querySelector('[data-next]');
+    let timer;
+    const change = () => {
+      clearTimeout(timer);
+      const v = input.value.trim();
+      w.value = v; w.valid = false; updateClock(w);
+      preview.textContent = v ? 'Checking the next run…' : 'Choose a time.';
+      if (!v) return;
+      timer = setTimeout(async () => {
+        if (!ownsClock(w) || !card.isConnected) return;
+        const { status, j } = await postJSON('/api/cron/preview', { schedule: v, tz: w.tz }).catch(() => ({}));
+        if (!ownsClock(w) || !card.isConnected || input.value.trim() !== v) return;
+        w.valid = !!(status === 200 && j?.ok && (j.localNext?.[0] || j.next?.[0]));
+        preview.textContent = w.valid ? 'Next run · ' + (j.localNext?.[0] || new Date(j.next[0]).toLocaleString()) : j?.error || 'Could not verify that time.';
+        updateClock(w);
+      }, 220);
+    };
+    const initial = w.value;
+    input.addEventListener('input', change);
+    const picker = SchedPicker.mount(card.querySelector('.rt-when'), { onChange: () => sfx('click') });
+    if (initial && initial !== input.value) picker.set(initial);
+    change();
+  }
+  async function saveTime(w) {
+    if (!w || w !== S.when || w.saving || !w.cron || !w.valid || demoStation() || w.stale) return;
+    const prompt = w.text.trim(), schedule = w.value, { target, tz } = w;
+    if (!prompt) { w.error = 'Write the job first.'; updateClock(w); focusIn('#wfw-job'); return; }
+    const request = { prompt, schedule, tz, agentId: target.agent, dockId: target.dock, name: prompt.replace(/\s+/g, ' ').slice(0, 64) };
+    w.saving = true; w.error = ''; paint();
+    const refuse = msg => { w.saving = false; w.error = msg; if (S.when === w) paint(); else notify(msg, 'warn'); };
+    const gate = await planGate();
+    const l = lineOf(floor(), target.key);
+    if (gate?.refuse) return refuse(gate.refuse);
+    if (S.when !== w || S.view !== 'line' || S.line !== target.key || !sameTarget(target, boxTarget(l)) ||
+        (w.from && (w.from !== S.job?.id || !scheduleSource(l, S.job)))) {
+      w.stale = true;
+      return refuse('The workflow changed. Reopen its Inbox before saving.');
+    }
+    const result = await WorkflowPanel.saveLineSchedule(scheduleAPI, request);
+    if (result.error) return refuse(result.error);
+    const { saved, cur } = result;
+    const off = !saved.enabled || !cur.enabled || cur.halted;
+    const raw = saved.scheduleDisplay || schedule;
+    const timing = typeof CronHuman !== 'undefined' && CronHuman.describeDisplay ? CronHuman.describeDisplay(raw, { tz }) || raw : raw;
+    const text = saved.state === 'completed' ? 'The scheduled run finished. Check the Outbox.'
+      : off ? 'Saved, but scheduling is paused. Check Work → Automate → Schedules.'
+      : 'Scheduled for ' + NAME(target.agent) + ' · ' + timing + ' · Results go to this Outbox.';
+    w.saving = false;
+    if (w === S.when) {
+      S.when = null; S.review = null;
+      if (S.view === 'line' && S.line === target.key) {
+        S.job = null; S.msg = { text, bad: !!off };
+        if (!w.from && S.draft['job:' + target.key] === w.text) delete S.draft['job:' + target.key];
+      } else notify(text);
+    } else notify(text);
+    pollStarts(); paint();
+  }
+  function clockHTML(w) {
+    const action = w.setup ? 'data-repeat-action="place" data-timed="yes"' : '';
+    const label = w.setup ? webRequest(w.text) ? 'ADD &amp; CHECK WEB ACCESS' : 'ADD &amp; SCHEDULE' : w.saving ? 'SAVING…' : 'SAVE SCHEDULE';
+    const cancel = w.setup ? 'data-repeat-action="cancel"' : 'data-act="cancel-time"';
+    return '<div data-clock><fieldset' + (w.saving ? ' disabled' : '') + '><legend>When should it run?</legend>'
+      + '<div class="rt-when">' + SchedPicker.html({ inputId: 'wfw-time', compact: true, inbox: true }) + '</div>'
+      + '<div data-next role="status"></div><div data-clock-note role="status"></div>'
+      + '<div class="wf-row"><button class="bb refit-primary" type="button" data-act="save-time" ' + action + ' disabled>' + label + '</button>'
+      + '<button class="bb" type="button" ' + cancel + '>CANCEL</button></div></fieldset></div>';
+  }
+  function operatorHTML(s, task) {
+    const options = roster().map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') +
+      '" data-choose="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">' +
+      thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('');
+    return '<section class="wfw-sec wfw-operator-edit">'
+      + '<label for="wfw-task">Instructions for every job</label>'
+      + '<textarea class="wfw-field" id="wfw-task" rows="3" maxlength="2000">' + esc(task) + '</textarea>'
+      + (s.brief.trim() !== task ? '<span class="wfw-note">The saved style example stays attached.</span>' : '')
+      + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="save-task">SAVE INSTRUCTIONS</button>'
+      + '<button type="button" class="bb" data-act="operator">BACK TO INBOX</button></div>'
+      + '<div id="wfw-worker-label">Who handles this conveyor?</div>'
+      + '<div role="group" aria-labelledby="wfw-worker-label" class="wfw-agents" id="wfw-worker" data-owner="' + esc(s.agentId) + '">' + options + '</div>'
+      + '<div class="wfw-bad" data-reassign role="status" hidden></div>'
+      + '<div class="wf-row"><button type="button" class="bb" data-act="change-agent" hidden>CHANGE AGENT</button></div></section>';
+  }
+  function inboxHTML(l) {
+    const s = l.steps[0], who = NAME(s.agentId), w = S.when?.target.key === l.key ? S.when : null;
+    const text = w ? w.text : S.draft['job:' + l.key] || '';
+    const preset = guidance(l), savedTask = typeof RepeatWork !== 'undefined' && RepeatWork.savedTask ? RepeatWork.savedTask(l) : s.brief;
+    const task = typeof RepeatWork !== 'undefined' && savedTask === RepeatWork.inboxTask && s.brief === savedTask ? '' : savedTask;
+    const busy = !!(runningJob() || S.out), changed = w && !sameTarget(w.target, boxTarget(l));
+    const starts = !w && startsText(l);
+    const canTime = boxTarget(l) && typeof SchedPicker !== 'undefined';
+    const message = S.msg ? '<p role="status" class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + esc(S.msg.text) + '</p>' : '';
+    const agent = thumb(s.agentId, 26, 32, 'wfw-av');
+    const label = l.name === who + ' Inbox' ? '' : l.name;
+    const heading = '<header class="wfw-head">' + agent
+      + (w ? '<strong>' + esc(who) + '</strong>' : '<button type="button" class="wf-link wfw-operator" data-act="operator" aria-expanded="' +
+        (S.step === s.id) + '" aria-label="' + esc(who) + ' · Change agent or instructions">' + esc(who) + ' ▾</button>')
+      + (S.port === l.key ? '' : '<span class="wfw-k">INBOX</span>') + '<span class="wfw-line-name">' + esc(label) + '</span>'
+      + (!w ? '<button type="button" class="wf-link" data-act="home">‹ Work</button>' : '') + '</header>';
+    if (changed) return heading + '<p class="wfw-bad">The assignment changed. Review it before saving.</p><button class="bb" data-act="cancel-time">BACK TO INBOX</button>';
+    if (S.step === s.id && !w) return '<section class="wfw-inbox">' + heading + operatorHTML(s, savedTask) + '</section>';
+    const prompt = text && text.trim() === task ? 'Your request' : preset && !text && preset.hint ? preset.hint : 'What should ' + who + ' do' + (w ? ' each time' : '') + '?';
+    const example = demoStation() ? demoExample : preset?.sample;
+    const name = demoStation() ? 'Load sample' : 'Use example';
+    const hint = /\bnews\b/i.test(l.name) ? 'Find the latest news every weekday at 8:30 AM.' : preset?.sample || 'Type your request…';
+    const recent = jobsOf(l.key);
+    return '<section class="wfw-inbox">' + heading + message
+      + '<div class="wfw-send"><label for="wfw-job">' + esc(prompt) + '</label>'
+      + '<textarea id="wfw-job" class="wfw-field" rows="2" maxlength="2000" placeholder="' + esc(hint) + '"' + (w?.saving ? ' disabled' : '') + '>' + esc(text) + '</textarea>'
+      + (task ? '<details class="wfw-task"><summary>Saved instructions <span' + (text.trim() === task ? ' hidden' : '') + '>' + esc(task) + '</span></summary><div>' + esc(task) + '</div>'
+        + (w ? '' : '<button type="button" class="wf-link" data-act="operator">Edit instructions</button>'
+          + (!preset ? ' <button type="button" class="wf-link" data-act="use-task"' + (text ? ' disabled' : '') + '>Use as request</button>' : '')) + '</details>' : '')
+      + '<div class="wf-row wfw-web" hidden><span></span><button type="button" class="bb sm" hidden>ADD WEB DISH</button></div>'
+      + (w ? clockHTML(w) : '<div class="wf-row wfw-send-keys"><button type="button" class="bb refit-primary" data-act="send"' + (busy || !text.trim() || (demoStation() && !canDemo(text)) ? ' disabled' : '') + '>' + (demoStation() ? '▶ RUN SAMPLE' : '▶ RUN NOW') + '</button>'
+        + (canTime ? '<button type="button" class="bb" data-act="when">SCHEDULE</button>' : '')
+        + (example ? '<button type="button" class="wf-link" data-act="sample"' + (text ? ' hidden' : '') + '>' + name + '</button>' : '') + '</div>')
+      + (busy ? '<div class="wfw-note">Another job is running. You can send this one when it finishes.</div>' : '')
+      + (demoStation() ? '' : '<div class="wfw-note">Each run may cost money.' + (l.sendNames?.length ? ' Work can continue to ' + esc(l.sendNames.join(' / ')) + ' at additional cost.' : '') + '</div>') + '</div>'
+      + (w ? '' : '<div class="wfw-bottom">' + (starts && !/^by hand( only)?$/.test(starts) ? '<div class="wfw-timing">' + esc(starts.replace(/^by hand · /, '')) + '</div>' : '')
+        + '<details class="wf-more"><summary>Outbox · ' + (recent.length ? 'Recent jobs' : 'Results appear here') + '</summary>' + jobRows(l) + '</details>'
+        + '<details class="wf-more"><summary>Workflow settings</summary><div class="wf-row">'
+        + '<button class="bb sm" data-act="operator">AGENT &amp; INSTRUCTIONS</button><button class="bb sm" data-act="edit">EDIT WORKFLOW</button>'
+        + '<button class="bb sm" data-act="locate">SHOW ON FLOOR</button></div>' + mapHTML(l, null) + startsHTML(l) + '</details></div>') + '</section>';
   }
   function composeHTML(l) {
     // one job runs at a time (the station's rule): the one this window sent counts before the server's list shows it
     const busy = runningJob() || (S.out ? { line: S.out.line, name: (lineOf(floor(), S.out.line) || {}).name } : null), other = busy && busy.line !== l.key;
     const preset = guidance(l);
-    const heading = preset && preset.kind !== 'brief' ? 'New ' + preset.input.toLowerCase() + ' for ' + NAME(l.steps[0].agentId) : 'Send a job';
-    return '<section class="wfw-sec wfw-send"><h3>' + esc(heading) + (l.single && l.name ? ' · ' + esc(l.name) : '') + '</h3>'
-      + '<textarea id="wfw-job" class="wfw-field" rows="' + (preset ? 2 : 3) + '" maxlength="2000" aria-label="The job for this workflow" placeholder="' + esc(exampleJob(l)) + '">' + esc(S.draft['job:' + l.key] || '') + '</textarea>'
+    const task = !preset && l.single && l.steps.length === 1 && agentFirst(l.steps[0]) &&
+      typeof RepeatWork !== 'undefined' && RepeatWork.savedTask?.(l);
+    const heading = preset?.sample || task ? 'What changes this time?' : preset && preset.kind !== 'brief' ? 'New ' + preset.input.toLowerCase() + ' for ' + NAME(l.steps[0].agentId) : 'Send a job';
+    const help = preset ? '<div class="rw-help"><label for="wfw-job">' + esc(preset.hint.replace(/^e\.g\. /, 'For example, ')) + '</label>'
+      + (preset.sample ? '<button type="button" class="bb sm" data-act="sample"' + (S.draft['job:' + l.key] ? ' disabled' : '') + '>USE EXAMPLE</button>' : '') + '</div>'
+      : task ? '<div class="rw-reminder"><b>Saved task · </b>' + esc(task) + '</div>' : '';
+    return '<section class="wfw-sec wfw-send"><h3>' + esc(heading) + (!task && l.single && l.name ? ' · ' + esc(l.name) : '') + '</h3>'
+      + help + '<textarea id="wfw-job" class="wfw-field" rows="' + (preset || task ? 2 : 3) + '" maxlength="2000" aria-label="The job for this workflow" placeholder="' + esc(preset || task ? 'Add the details for this job…' : exampleJob(l)) + '">' + esc(S.draft['job:' + l.key] || '') + '</textarea>'
       + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="send"' + (busy ? ' disabled' : '') + '>▶ SEND A JOB</button>'
-      + '<span class="wfw-note">' + (other ? 'Another workflow (' + esc(busy.name || 'a line') + ') is working on a job — one job runs at a time.' : 'Real agents do the work, at real cost. The result comes back here, lands in this line’s OUTBOX and is also filed in DELIVERABLES.' + ((l.sendNames || []).length ? ' Then it ' + (l.sendsAll ? 'rides on' : 'can ride on') + ' to ' + esc(l.sendNames.join(' / ')) + ' — its crew, at its cost.' : '')) + '</span></div>'
+      + '<span class="wfw-note">' + (other ? 'Another workflow (' + esc(busy.name || 'a line') + ') is working on a job — one job runs at a time.' : 'Sending runs this job once and can cost money. The result comes back here, lands in this line’s OUTBOX and is also filed in DELIVERABLES.' + ((l.sendNames || []).length ? ' Then it ' + (l.sendsAll ? 'rides on' : 'can ride on') + ' to ' + esc(l.sendNames.join(' / ')) + ' — its crew, at its cost.' : '')) + '</span></div>'
       + (S.msg ? '<p class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + (S.msg.bad ? '✕ ' : '') + esc(S.msg.text) + '</p>' : '')
       + '</section>' + startsHTML(l) + '<section class="wfw-sec"><h3>Last jobs</h3>' + jobRows(l) + '</section>';
   }
@@ -837,8 +1560,19 @@ const WorkflowsWindow = (() => {
       + '<div class="wfw-you"><span class="wfw-k">The job</span><div class="wfw-quote">' + esc(rec.text || '') + '</div></div>'
       + '<p class="wfw-note">The result lands in LAST JOBS and this line’s OUTBOX. E-STOP stops it.</p></section>';
   }
+  function scheduleSource(l, job) {
+    if (!l || !l.single || !l.ready?.ready || l.steps.length !== 1 || l.sends?.length || !job || demoResult(job) || job.line !== l.key ||
+        job.status !== 'delivered' || job.from || job.unapproved || !job.text?.trim() || job.text.length > 2000) return null;
+    const step = l.steps[0];
+    if (!step.agentId || !job.runs?.some(r => r.dockId === step.id && r.agentId === step.agentId)) return null;
+    return { key: l.key, intake: l.intakeId, dock: step.id, agent: step.agentId, text: job.text };
+  }
   function resultHTML(l, job) {
-    const st = stationOf(), runs = (job.runs || []).slice().reverse(), work = workOf(job.output), outcome = jobOutcome(job), ok = outcome === 'delivered';
+    const st = stationOf(), runs = (job.runs || []).slice().reverse(), work = workOf(job.output), outcome = typeof demoResult === 'function' && demoResult(job) ? 'demo' : jobOutcome(job), ok = outcome === 'delivered';
+    const fault = typeof saveInterrupted === 'function' && saveInterrupted(job);
+    const evidence = (ok || fault) && l.single && S.proof?.[job.id], plain = evidence === 'text';
+    const proof = plain ? 'text' : evidence?.label;
+    const webMiss = ok && l.single && typeof webRequest === 'function' && webRequest(job.text) && !evidence?.web;
     const delivered = ok && (job.runs || [])[0];
     // the TO REVIEW row this delivered run still waits on (ReturnStore's ledger) — none once it was rated, or if it was never folded
     const waitRow = delivered && delivered.runId && typeof ReturnStore !== 'undefined' && ReturnStore.pendingRows ? (ReturnStore.pendingRows().find(r => r && r.runId === delivered.runId) || null) : null, waits = !!waitRow;
@@ -859,11 +1593,12 @@ const WorkflowsWindow = (() => {
     // (typed-outcomes) a step's end in words: a 'done' row that did not SUCCEED names its outcome ("ended: the reply was cut short")
     const endOf = r => (r.reason !== 'done' ? (END[r.reason] || String(r.reason || 'did not finish').replace(/_/g, ' ')) : (typeof RunOutcome !== 'undefined' ? 'ended: ' + RunOutcome.line(RunOutcome.ofRow(r)) : 'did not finish'));
     const held = job.status === 'held' && job.continuation && job.continuation.phase === 'held' && job.continuation.hold;   // waiting for a person (line-hold lane)
-    const head = held ? '<b class="warn">⏸ WAITING FOR YOU</b>' : outcome === 'paused' ? '<b>PAUSED</b>' : outcome === 'running' ? '<b>RUNNING</b>' : outcome === 'blocked' ? '<b class="warn">BLOCKED</b>'
-      : ok ? '<b class="ok">✓ DELIVERED</b>' : outcome === 'stopped' ? '<b>■ STOPPED</b>' : outcome === 'interrupted' ? '<b class="warn">⚠ INTERRUPTED</b>' : outcome === 'failed' ? '<b class="warn">✕ IT DIDN’T RUN</b>' : '<b class="warn">⚠ FINISHED WITH A PROBLEM</b>';
+    const head = fault ? '<b class="warn">DELIVERY INTERRUPTED</b>' : held ? '<b class="warn">⏸ WAITING FOR YOU</b>' : outcome === 'paused' ? '<b>PAUSED</b>' : outcome === 'running' ? '<b>RUNNING</b>' : outcome === 'blocked' ? '<b class="warn">BLOCKED</b>'
+      : outcome === 'demo' ? '<b class="warn">OFFLINE EXAMPLE</b>' : webMiss ? '<b class="warn">NO WEB RESULTS VERIFIED</b>' : plain ? '<b>REPLY RECEIVED</b>' : ok && l.single && !proof ? '<b>REPLY RECEIVED</b>' : ok ? '<b class="ok">✓ DELIVERED</b>' : outcome === 'stopped' ? '<b>■ STOPPED</b>' : outcome === 'interrupted' ? '<b class="warn">⚠ INTERRUPTED</b>' : outcome === 'failed' ? '<b class="warn">✕ IT DIDN’T RUN</b>' : '<b class="warn">⚠ FINISHED WITH A PROBLEM</b>';
     const meta = [runs.length + ' step' + (runs.length === 1 ? '' : 's'), usd(job.usd), took].filter(Boolean).join(' · ');
     // a step goes by its NAME first, then its role — the map's word for it (conveyor-ui-15)
-    const why = ok || held ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
+    const why = fault ? 'StarNet couldn’t finish saving the job.' + (work.rest ? ' You can still read the reply below.' : '') + ' Running it again may cost money.'
+      : ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
       : job.stop && job.stop.why ? sentence(job.stop.why, '') : job.status === 'problem' && bad ? (() => { const p = bad.dockId && st ? st.propById(bad.dockId) : null, nm = p && (p.label || p.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + NAME(bad.agentId) + ') ' + endOf(bad) + ', so this job did not finish cleanly. Sending it again often works.'; })()
       // (a stopped record says WHO stopped it — "you stopped this job", E-STOP, or the station's own fault — never "You stopped" for all)
       : job.status === 'stopped' ? sentence(job.error, 'You stopped this job.') + ' What already ran is counted.' : job.status === 'interrupted' ? 'The station stopped while this job was out. Send it again.'
@@ -898,6 +1633,8 @@ const WorkflowsWindow = (() => {
        but the OUTBOX's page holds only this line's work. */
     let h = '<section class="wfw-sec wfw-result"><div class="wfw-rhead">' + head + '<span class="wfw-rmeta">' + esc(meta) + '</span></div>'
       + prov
+      + (proof ? '<div class="wfw-note">' + (plain ? 'No successful tool calls or saved files recorded.' : esc(proof)) + '</div>' : '')
+      + ((webMiss || fault) && !job.from ? '<button type="button" class="bb" data-act="check-web">' + (fault ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
       + (why ? '<p class="wfw-why">' + esc(why) + '</p>' : '')
       + (held ? heldHTML(job) : job.continuation ? unstartedHTML(job) + runningStopHTML(job) : '')
       + work.notes.map(t => '<p class="wfw-why">⚠ ' + esc(t) + '</p>').join('')
@@ -908,16 +1645,20 @@ const WorkflowsWindow = (() => {
       + (hin ? '<div class="wfw-you"><span class="wfw-k">The job</span><div class="wfw-quote">' + esc(hin.original || job.text) + '</div></div>'
           + '<details class="wf-more wfw-handedin"><summary>What ' + esc(lineWord(job.from)) + ' handed in</summary><div class="wf-io" data-md data-md-src="' + esc(hin.output || '(nothing)') + '">' + esc(hin.output || '(nothing)') + '</div></details>'
         : '<div class="wfw-you"><span class="wfw-k">You asked</span><div class="wfw-quote">' + esc(job.text) + '</div></div>')
-      + (ok || work.rest ? '<div class="wfw-k">' + (ok ? 'The result' : 'What came out') + '</div><div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || '(the line delivered an empty reply)') + '">' + esc(work.rest || '(the line delivered an empty reply)') + '</div>' : '')
+      + (ok || work.rest ? '<div class="wfw-k">' + (fault || webMiss || plain ? 'Reply' : ok ? 'The result' : 'What came out') + '</div><div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || '(the line delivered an empty reply)') + '">' + esc(work.rest || '(the line delivered an empty reply)') + '</div>' : '')
       + '<div class="wf-row wfw-acts">'
-      + (ok || work.rest ? '<button type="button" class="bb' + (S.fix && S.fix.jobId === job.id && S.fix.open ? ' active' : '') + '" data-act="needs" aria-expanded="' + !!(S.fix && S.fix.jobId === job.id && S.fix.open) + '">✎ NEEDS CHANGES</button>' : '')
+      + (l.single && work.rest ? '<button type="button" class="bb" data-act="copy-result">COPY TEXT</button>' : '')
+      + (ok && !webMiss && l.single && scheduleSource(l, job) ? '<button type="button" class="bb refit-primary" data-act="schedule-job" data-tip="Choose when to repeat this exact request. Review before saving.">SCHEDULE THIS JOB</button>' : '')
+      + '<button type="button" class="bb" data-act="newjob">+ NEW JOB</button>'
+      + (job.from ? '<span class="wfw-note">To run it again, send ' + esc(lineWord(job.from)) + '’s job again — it hands its result on to this line.</span>' : '') + '</div>'
+      + (fault ? '' : l.single ? '<details class="wf-more"><summary>More actions</summary><div class="wf-row">' : '<div class="wf-row">')
+      + (!fault && (ok || work.rest) ? '<button type="button" class="bb' + (S.fix && S.fix.jobId === job.id && S.fix.open ? ' active' : '') + '" data-act="needs" aria-expanded="' + !!(S.fix && S.fix.jobId === job.id && S.fix.open) + '">✎ NEEDS CHANGES</button>' : '')
       + (ok ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The last step stops copying this result’s format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
         : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
       // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
-      + (job.from ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + '>↻ SEND IT AGAIN</button>')
-      + '<button type="button" class="bb" data-act="newjob">+ NEW JOB</button>'
-      + (job.from ? '<span class="wfw-note">To run it again, send ' + esc(lineWord(job.from)) + '’s job again — it hands its result on to this line.</span>' : '') + '</div>'
+      + (webMiss || fault ? '' : (job.from ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
       + (waits ? '<div class="wfw-rate" data-rate-for="' + esc(waitRow.runId) + '"></div>' : '')
+      + (fault ? '' : l.single ? '</div></details>' : '</div>')
       + (S.fix && S.fix.jobId === job.id && S.fix.open ? fixHTML(job, l) : '')
       + (prev ? '<details class="wf-more wfw-last"><summary>' + ((prev.notes || []).some(n => n.kind === 'fix' || n.kind === 'example') ? 'Last time, before your change' : 'Last time') + '</summary><div class="wf-io" data-md data-md-src="' + esc(workOf(prev.output).rest || '(empty)') + '">' + esc(workOf(prev.output).rest || '(empty)') + '</div></details>' : '')
       + (runs.length ? '<details class="wf-more wfw-steps"><summary>How each step did it</summary><div class="wf-steps">' + steps + '</div></details>' : '')
@@ -1082,11 +1823,27 @@ const WorkflowsWindow = (() => {
     const rec = S.out && S.out.line === l.key ? null : (runningJob() && runningJob().line === l.key ? runningJob() : null);
     const riding = (S.out && S.out.line === l.key) || !!rec;
     const workingId = riding ? liveNow(l).id : null;
+    if ((l.single || teamBox(l)) && riding) return '<div class="wfw-ride wfw-run"><strong>' + (teamBox(l) ? teamFace(l) : esc(l.name))
+      + '</strong><p id="wfw-live" class="wfw-live" role="status">' + esc(liveNow(l).text)
+      + '</p><button type="button" class="bb sm" data-act="stop"' + (S.out && (S.out.phase !== 'run' || S.out.stopping) ? ' disabled' : '') + '>■ STOP</button></div>';
+    if (teamBox(l) && l.ready.ready && !runningHandoff(l.key)) {
+      const simple = teamView(l);
+      if (simple) return simple;
+    }
+    if (l.single && l.ready.ready && (!S.job || S.when?.target.key === l.key) && !runningHandoff(l.key))
+      return inboxHTML(l);
     const step = S.step ? l.steps.find(s => s.id === S.step) : null;
     let main;
     if (!l.ready.ready && !riding) main = setupHTML(l);
     else if (riding) main = runningHTML(l, rec);
-    else if (S.job && S.job.line === l.key) main = resultHTML(l, S.job);
+    else if (S.job && S.job.line === l.key) {
+      main = resultHTML(l, S.job);
+      if (S.port === l.key && l.single && !isHeld(S.job)) return '<div class="wfw-port-result"><header class="wfw-head">'
+        + '<button type="button" class="wf-link" data-act="newjob">‹ Inbox</button><span class="wfw-grow"></span>'
+        + '<strong>' + esc(l.name) + '</strong><button type="button" class="wf-link" data-act="home">Work</button></header>'
+        + main + '<details class="wf-more"><summary>Workflow settings</summary>' + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '')
+        + '<div class="wf-row"><button class="bb sm" data-act="locate">SHOW ON FLOOR</button><button class="bb sm" data-act="edit">EDIT WORKFLOW</button></div></details></div>';
+    }
     else main = (runningHandoff(l.key) ? handoffRunningHTML(l, runningHandoff(l.key)) : '') + composeHTML(l);
     return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button><h2 class="wfw-title">' + esc(l.name) + '</h2>'
       + (riding ? '' : '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span>') + '<span class="wfw-grow"></span>'
@@ -1102,21 +1859,131 @@ const WorkflowsWindow = (() => {
     // drafts: whatever is typed is kept, so a repaint never loses it
     body.querySelectorAll('#wfw-job,#wfw-fix-in,#wfw-describe,#wfw-name,#wfw-decide-note').forEach(n => n.addEventListener('input', () => {
       const k = n.id === 'wfw-job' ? 'job:' + S.line : n.id === 'wfw-fix-in' ? 'fix:' + (S.job && S.job.id) : n.id === 'wfw-decide-note' ? 'decide:' + (S.job && S.job.id) : n.id === 'wfw-describe' ? 'describe' : 'name';
+      if (n.id === 'wfw-job' && S.when) {
+        S.when.text = n.value;
+        if (S.when.from) return;
+      }
       S.draft[k] = n.value;
     }));
     const job = body.querySelector('#wfw-job');
-    if (job) job.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); const b = body.querySelector('[data-act="send"]'); if (b && !b.disabled) b.click(); } });
+    const sample = body.querySelector('[data-act="sample"]'), useTask = body.querySelector('[data-act="use-task"]');
+    const sendButton = body.querySelector('.wfw-inbox [data-act="send"]');
+    const timeKey = body.querySelector('.wfw-inbox [data-act="when"]');
+    const preferSchedule = () => {
+      if (!timeKey || !sendButton || !job) return;
+      const timed = !!suggestedTime(job.value);
+      timeKey.classList.toggle('refit-primary', timed);
+      sendButton.classList.toggle('refit-primary', !timed);
+      timeKey.textContent = timed ? 'REVIEW SCHEDULE' : 'SCHEDULE';
+    };
+    preferSchedule();
+    const savedPreview = body.querySelector('.wfw-task summary span');
+    if (job && (sample || useTask || sendButton || savedPreview)) {
+      job.addEventListener('input', () => {
+        preferSchedule();
+        if (sendButton) sendButton.disabled = !!(runningJob() || S.out || !job.value.trim() || (demoStation() && !canDemo(job.value)));
+        if (savedPreview) savedPreview.hidden = job.value.trim() === savedPreview.textContent;
+        if (sample) sample.hidden = !!job.value;
+        if (useTask) useTask.disabled = !!job.value;
+      });
+      const fill = text => {
+        if (!text || job.value || S.when) return;
+        job.value = text;
+        job.dispatchEvent(new Event('input', { bubbles: true }));
+        job.focus();
+      };
+      if (sample) sample.onclick = () => fill(demoStation() && line()?.single ? demoExample : guidance(line())?.sample);
+      if (useTask) useTask.onclick = () => fill(RepeatWork.savedTask(line()));
+    }
+    if (job) job.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || S.when) return;
+      if (ev.ctrlKey || ev.metaKey || line()?.single) {
+        ev.preventDefault();
+        const b = timeKey && suggestedTime(job.value) ? timeKey : body.querySelector('[data-act="send"]');
+        if (b && !b.disabled) b.click();
+      }
+    });
+    const clock = S.when && body.querySelector('[data-clock]');
+    if (clock) mountClock(S.when, clock);
+    on('[data-act="operator"]', () => {
+      const s = line()?.steps[0];
+      if (s) { S.step = S.step ? null : s.id; S.scrollTo = '.wfw-inbox'; paint(); focusIn(S.step ? '#wfw-task' : '#wfw-job'); }
+    });
+    const worker = body.querySelector('#wfw-worker');
+    if (worker) {
+      const target = line()?.steps[0], button = body.querySelector('[data-act="change-agent"]'), info = body.querySelector('[data-reassign]');
+      let choice = worker.dataset.owner;
+      on('[data-choose]', n => {
+        choice = n.dataset.choose;
+        worker.querySelectorAll('[data-choose]').forEach(item => {
+          const picked = item.dataset.choose === choice;
+          item.classList.toggle('on', picked);
+          item.setAttribute('aria-pressed', String(picked));
+        });
+        info.hidden = button.hidden = choice === worker.dataset.owner;
+        button.textContent = 'ASSIGN TO ' + NAME(choice);
+        info.textContent = (target.workstation ? 'This disconnects ' + NAME(target.agentId) + '’s desk from this conveyor. ' : '') +
+          'Check existing schedules after changing agents.';
+      });
+      button.onclick = () => {
+        const current = line()?.steps[0];
+        if (!current || current.id !== S.step || worker.dataset.owner !== current.agentId || !roster().some(a => a.id === choice))
+          return notify('The assignment changed. Check the Inbox again.', 'warn');
+        if (choice !== current.agentId) assign(current.id, choice);
+      };
+    }
+    on('[data-act="save-task"]', () => {
+      const l = line(), s = l?.steps[0], input = body.querySelector('#wfw-task');
+      const old = l?.single && worker && typeof RepeatWork !== 'undefined' && RepeatWork.savedTask ? RepeatWork.savedTask(l) : s?.brief;
+      if (!input || !l?.single || s.id !== S.step || old !== input.defaultValue) return notify('The instructions changed. Reopen this Inbox.', 'warn');
+      const tail = s.brief.trim().startsWith(old) ? s.brief.trim().slice(old.length) : '';
+      const next = input.value.trim() + tail;
+      if (next.length > 2000) return notify('Shorten the instructions to leave room for the style example.', 'warn');
+      const r = stationOf().setPropBrief(s.id, next);
+      if (!r?.ok) return notify(r?.msg || 'Could not update the task.', 'warn');
+      delete S.draft['task:' + s.id]; S.step = null; syncSoon(); paint();
+    });
+    const web = body.querySelector('.wfw-web');
+    if (web && job) wireWeb(line(), job, web);
+    on('[data-act="check-web"]', () => {
+      const l = line(); if (!l || !S.job) return;
+      S.draft['job:' + l.key] ??= S.job.text;
+      openBrief(l);
+    });
+    on('[data-act="when"]', () => beginSchedule(line(), false));
+    on('[data-act="cancel-time"]', () => {
+      if (S.when?.saving) return;
+      S.when = null;
+      if (returnDraft()) return openHome();
+      paint();
+    });
+    on('[data-act="save-time"]', () => saveTime(S.when));
+    const task = body.querySelector('#wfw-task');
+    if (task) {
+      const key = 'task:' + S.step;
+      task.value = S.draft[key] ?? task.value;
+      task.addEventListener('input', () => { S.draft[key] = task.value; });
+    }
     on('.wfw-row[data-line]', n => { sfx('click'); openLine(n.dataset.line); });
     body.querySelectorAll('.wfw-row[data-line]').forEach(n => n.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openLine(n.dataset.line); } }));
     on('[data-run]', n => { sfx('click'); openLine(n.dataset.run); focusIn('#wfw-job'); });
     on('[data-setup]', n => { sfx('click'); openLine(n.dataset.setup); });
-    on('[data-act="new"]', () => { sfx('click'); S.view = 'new'; S.pick = null; S.drafting = null; S.made = null; paint(); focusIn('#wfw-describe'); });
+    on('[data-act="new"]', () => { sfx('click'); openNew(); });
+    const oneAgent = () => {
+      if (S.drafting?.state === 'asking') return;
+      const d = S.quick || simpleDraft();
+      if (!d) return pickStarter('front_desk');
+      S.repeat = d; S.view = 'repeat'; S.quick = null; S.more = false; S.scrollTo = '.wfw-repeat'; paint();
+    };
+    on('[data-act="simple"]', oneAgent);
     on('[data-act="locate"]', el => {
       const win = body.closest('.term');
       if (typeof RoomScope === 'undefined' || !RoomScope.showLine(line(), el?.dataset?.watching === 'true')) return notify('Could not locate this workflow on the floor.', 'warn');
       if (win && win._minimize) win._minimize();
     });
-    on('[data-act="back"]', () => { sfx('click'); S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });
+    on('[data-act="team-details"]', () => { if (S.when?.saving) return; S.when = null; S.team = S.port = null; paint(); });
+    on('[data-act="home"]', openHome);
+    on('[data-act="back"]', () => { sfx('click'); S.port = null; S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });
     on('[data-act="more"]', () => { sfx('click'); if (B() && B().openWorkflows) B().openWorkflows(); });
     on('[data-act="edit"]', () => { const l = line(); if (!l) return; sfx('click'); if (B() && B().editLine) B().editLine(l.intakeId); });
     // ⊕ MAKE IT AUTOMATIC (org P15): the full editor on this line's INBOX, scrolled to 'Or start it automatically'
@@ -1125,7 +1992,7 @@ const WorkflowsWindow = (() => {
       if (!(B() && B().editLine && B().editLine(l.intakeId))) return;
       if (typeof WorkflowPanel !== 'undefined' && WorkflowPanel.revealStarts) setTimeout(() => { try { WorkflowPanel.revealStarts(); } catch (e) { /* the editor is open on the INBOX either way */ } }, 0);
     });
-    on('[data-starter]', n => pickStarter(n.dataset.starter));
+    on('[data-starter]', n => n.dataset.starter === 'front_desk' ? oneAgent() : pickStarter(n.dataset.starter));
     on('[data-act="draft"]', () => draftIt(String(S.draft.describe || '').trim()));
     on('[data-pick-agent]', n => { if (!S.pick) return; S.pick.agents[+n.dataset.pickAgent] = n.dataset.aid; sfx('click'); schedule(); });
     on('[data-pick-all]', n => { if (!S.pick) return; S.pick.agents = S.pick.agents.map(() => n.dataset.pickAll); sfx('click'); schedule(); });
@@ -1140,6 +2007,12 @@ const WorkflowsWindow = (() => {
       if (!t) { sfx('bad'); notify('write the job first — what should this workflow work on?', 'warn'); n.focus(); return; }
       n.blur(); S.draft['job:' + l.key] = n.value; send(l, t, null);
     });
+    on('[data-act="copy-result"]', async n => {
+      const text = workOf(S.job?.output).rest;
+      if (!text) return;
+      try { await navigator.clipboard.writeText(text); n.textContent = 'COPIED'; }
+      catch (_) { notify('Select the result text to copy it.', 'warn'); }
+    });
     on('[data-act="stop"]', () => stop());
     on('[data-job]', n => { sfx('click'); showJob(n.dataset.job); });
     on('[data-act="decide"]', n => { if (S.job) decide(S.job, n.dataset.decision); });
@@ -1149,6 +2022,7 @@ const WorkflowsWindow = (() => {
       if (d) decide(S.job, d.action, { action: d.action, token: d.token, revision: d.revision, note: d.note });
     });
     on('[data-act="newjob"]', () => { sfx('click'); S.job = null; S.fix = null; S.msg = null; S.step = null; S.scrollTo = '.wfw-send'; paint(); focusIn('#wfw-job'); });
+    on('[data-act="schedule-job"]', () => beginSchedule(line(), true));
     on('[data-act="again"], [data-act="rerun"]', () => sendAgain(line()));
     on('[data-act="needs"]', () => { if (!S.job) return; sfx('click'); if (S.fix && S.fix.jobId === S.job.id) S.fix.open = !S.fix.open; else S.fix = { jobId: S.job.id, open: true, state: 'idle', fixes: [] }; paint(); if (S.fix.open) focusIn('#wfw-fix-in'); });
     on('[data-act="suggest"]', () => { if (!S.job) return; askFixes(S.job, line(), String(S.draft['fix:' + S.job.id] || '').trim()); });
@@ -1160,9 +2034,14 @@ const WorkflowsWindow = (() => {
     // each step's reply, read when its row is opened (and the result's own words drawn as COMMS draws them)
     body.querySelectorAll('.wfw-steps').forEach(d => d.addEventListener('toggle', () => { if (d.open && S.job) (S.job.runs || []).forEach(r => readStep(r, S.job.streamId)); }));
   }
-  function openLine(key, showBrief) {
+  // An OUTBOX lookup can span two reads. A later INBOX or different selection wins.
+  let outboxRead = 0;
+  function openLine(key, showBrief, fromFloor) {
+    outboxRead++;
+    S.port = fromFloor ? key : null;
+    S.when = null;
     S.view = 'line'; S.line = key; S.job = null; S.fix = null; S.msg = null; S.step = null;
-    if (showBrief) S.scrollTo = '.wfw-mapwrap';
+    if (showBrief) S.scrollTo = '.wfw-inbox, .wfw-mapwrap';
     paint();
     pollStarts();
     if (showBrief) return focusIn('#wfw-job');
@@ -1193,13 +2072,17 @@ const WorkflowsWindow = (() => {
     if (S.view === 'line') pollStarts();
   }
   function open(view, from) {
+    if (view && S.when?.saving) return notify('Finishing the schedule save…');
+    if (view) { S.when = null; S.review = null; }
+    outboxRead++;
     const ui = UI(); if (!ui || !ui.openTerm) return;
     if (view && view.view === 'repeat' && S.view === 'repeat' && S.repeat && (S.repeat.edited || S.repeat.plan)) {
       notify('Kept your open workflow draft. Place or cancel it before starting another.');
       view = null;
     }
+    if (view && S.view === 'home' && view.view !== 'home') home?.clearPreview();
     if (view && view.view !== 'repeat') S.repeat = null;
-    if (view) Object.assign(S, view);
+    if (view) Object.assign(S, { port: null, team: null }, view);
     if (alive()) paint();
     if (S.view === 'line') pollStarts();
     // from another work window (the OUTBOX): that window steps aside and this one keeps a ‹ back to it (StationUI.navigateWork)
@@ -1226,45 +2109,73 @@ const WorkflowsWindow = (() => {
       return openJob(hit.id, from);
     }, () => false);
   }
-  // In a focused room the machine opens its own job. A saved Build test,
-  // schedule repair and the feed callout keep the original COMMS actions.
+  // A saved Build test is an editable suggestion. It never changes where the
+  // machine opens and never supersedes an unsent request for this Inbox.
   function openInbox(opts) {
-    const roomId = typeof RoomScope !== 'undefined' && RoomScope.activeRoomId();
-    if (!roomId || !opts.onMachine || opts.schedOff || !UI() || !UI().openTerm) return false;
-    const f = floor(), inbox = f && f.st.propById(opts.propId);
-    if (!inbox || inbox.t !== 'intake' || f.st.roomAt(inbox.x, inbox.y) !== roomId) return false;
+    if (!UI()?.openTerm) return false;
+    const f = floor(), inbox = f?.st.propById(opts.propId);
+    if (!inbox || inbox.t !== 'intake') return false;
     const line = f.lines.find(l => l.intakeId === inbox.id);
-    if (!line || !line.single || !line.ready.ready || !inbox.label) return false;
-    const build = B();
-    if (build && build.testJobForProp && build.testJobForProp(inbox.id)?.text) return false;
-    if (S.view === 'repeat' && S.repeat) {
-      notify('Finish or cancel the open workflow draft first.');
-      open();
-      return true;
-    }
-    open({ view: 'line', line: line.key, job: null, step: null, fix: null, msg: null, scrollTo: '.wfw-mapwrap' });
-    focusIn('#wfw-job');
+    if (!line || (!opts.onMachine && !paired(line))) return false;
+    const test = B()?.testJobForProp?.(inbox.id);
+    if (test?.text && (!test.line || test.line === line.key)) S.draft['job:' + line.key] ??= test.text;
+    return openBrief(line);
+  }
+
+  function keepDraft() {
+    if (S.view !== 'repeat' || !S.repeat || (S.repeat.fresh && !S.repeat.edited && !S.repeat.plan)) return false;
+    notify('Finish or cancel the open workflow draft first.');
+    open();
     return true;
   }
+  function openBrief(line) {
+    if (keepDraft()) return true;
+    open({ view: 'line', line: line.key, port: line.single || simpleTeam(line) ? line.key : null, team: simpleTeam(line) ? line.key : null, job: null, step: null, fix: null, msg: null, scrollTo: '.wfw-inbox, .wfw-mapwrap' });
+    if (line.ready.ready) focusIn('#wfw-job');
+    return true;
+  }
+
   /* THE FLOOR OUTBOX IS ITS OWN LINE'S (Andrew 10-03: "the outbox should only show output of the specific conveyor system, it
      should never link back to deliverables"): clicking an OUTBOX on the floor opens the workflow that ships into it — its newest
      finished result first (NEW JOB + its last jobs one key away), or the job riding it right now. Never DELIVERABLES, never another
      line's work. An OUTBOX on no workflow ships nothing: it says so and shows the workflows (false = the caller had no window to open). */
   function openOutbox(propId) {
+    if (keepDraft()) return true;
     const f = floor();
     const l = f && propId ? f.lines.find(x => x.outbox === propId || (x.outboxes || []).indexOf(propId) >= 0) : null;
     if (!l) { notify('This OUTBOX isn’t at the end of a workflow yet — nothing ships into it. Belt it to a line in Build Mode.', 'warn'); open({ view: 'list', job: null, step: null }); return false; }
-    open({ view: 'line', line: l.key, job: null, step: null, msg: null });
+    open({ view: 'line', line: l.key, port: l.single || simpleTeam(l) ? l.key : null, team: simpleTeam(l) ? l.key : null, job: null, step: null, msg: null });
+    const token = outboxRead;
+    const current = job => token === outboxRead && S.view === 'line' && S.line === l.key && !S.job && (!job || job.line === l.key);
     return getJSON('/api/line-jobs?line=' + encodeURIComponent(l.key) + '&limit=1').then(({ status, j }) => {
       const last = status === 200 && j && Array.isArray(j.jobs) ? j.jobs[0] : null;
-      if (last && last.status !== 'running' && S.view === 'line' && S.line === l.key && !S.job) return showJob(last.id).then(() => true);
+      if (last && last.status !== 'running' && current(last)) return showJob(last.id, current).then(() => true);
       return true;
     }, () => true);
   }
   /* CLOSED MEANS LET GO (night-leak, 2026-10-15): `body` is module state, so a closed WORKFLOWS window stayed reachable through it
      (and through every module closure that shares this scope, the bus handlers below included) until the next open. Closing drops
      the body and the floor subscription; every reader already treats a null body as closed (alive()). */
-  function closed() { body = null; stopTimers(); if (S.view === 'repeat') S.view = 'list'; S.repeat = null; }
+  function closed() {
+    outboxRead++; S.port = null; S.quick = null; S.more = false; body = null; stopTimers();
+    returnDraft();
+    if (!S.when?.saving) S.when = null;
+    // Opening the Work menu should not lead back to an empty job from a different room.
+    // Unsent briefs, a job being watched, and its result keep their place.
+    home?.reset();
+    S.team = null;
+    if (S.view === 'home') S.view = 'list';
+    if (S.view === 'repeat' || (S.view === 'line' && !S.job && !S.out && !S.step && !S.draft['job:' + S.line])) S.view = 'list';
+    S.repeat = null;
+  }
+  if (demoStation() && typeof document !== 'undefined') {
+    const row = document.getElementById?.('chat-inputrow');
+    if (row) {
+      const notice = document.createElement('div');
+      notice.className = 'wfw-demo'; notice.textContent = demoNote;
+      row.before(notice);
+    }
+  }
   if (UI() && UI().registerWindow) UI().registerWindow('workflows', 'WORKFLOWS', build, { className: 'wfw-win', onClose: closed });
   /* SEND TO (2026-10-10): a job another line handed on runs in the background — no window posted it, so nothing folded its
      delivered run into DELIVERABLES › TO REVIEW, and the receiving line's result never reached the Commander's review pile. The
@@ -1316,7 +2227,7 @@ const WorkflowsWindow = (() => {
     }
     schedule();
   };
-  return { open, refresh, openLine: key => open({ view: 'line', line: key, job: null }), openNew: () => open({ view: 'new' }), openByStream, openJob, openInbox, openOutbox, showJob, startLines,
-    _state: S, _body: () => body, _floor: floor, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
+  return { open, openHome, bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openInbox, openOutbox, showJob, startLines,
+    _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

@@ -90,10 +90,70 @@
     const preset = defaultsFor(format, kind);
     knownTasks.set(preset.task, preset);
   }
+  // New workflows start with a task. No chat, sample output or run is invented.
+  const starters = {
+    welcome: { title: 'Welcome email', name: 'Welcome emails', input: 'Who it’s for', output: 'Email draft',
+      task: 'Draft a welcome email for each new customer. Include a subject line and one next step. Leave it unsent for me to read.',
+      hint: 'Who is the email for? What should they do next?',
+      sample: 'Welcome Jo to Sunrise Bakery. Invite Jo to our first tasting on Saturday.' },
+    notes: { title: 'Short summary', name: 'Short summaries', input: 'Your notes', output: 'Summary',
+      task: 'Turn my notes into a short summary. Give me the three most important points. Use only the facts I give you.',
+      hint: 'Paste the notes you want to shorten.',
+      sample: 'The garden club met Monday. We planted 12 trees. Sam will bring seeds on Friday.' },
+    list: { title: 'Checklist', name: 'Checklists', input: 'Your plans', output: 'Checklist',
+      task: 'Turn my plans into a checklist. Put the steps in order and keep each step short.',
+      hint: 'What are you planning? Include any dates and important details.',
+      sample: 'We are having a picnic on Sunday. Invite the neighbors, buy fruit and pack a blanket.' }
+  };
+  for (const [id, preset] of Object.entries(starters)) {
+    preset.kind = 'brief';
+    preset.format = id;
+    knownTasks.set(preset.task, preset);
+  }
+
+  function fresh(agentId, homeId, roomId) {
+    return { fresh: true, agentId, homeId, roomId: roomId || homeId, fixedRoom: !!roomId,
+      name: '', brief: '', example: '', suggested: defaultsFor('generic', 'brief'), plan: null, error: '' };
+  }
+  function chooseTask(d, id) {
+    if (!d.fresh || !Object.hasOwn(starters, id)) return;
+    const next = starters[id];
+    if (!knownTasks.has(clean(d.brief))) d.custom = { brief: d.brief, name: d.name, named: d.named };
+    d.brief = next.task;
+    if (!d.named) d.name = next.name;
+    d.suggested = next;
+    d.edited = true;
+    d.plan = null;
+    d.error = '';
+  }
+  // Only use clear, trailing recurrence phrases for a suggested time and short title.
+  // The full instruction is preserved, including timing and any exceptions.
+  function requestTiming(text) {
+    const m = /\b(?:every (day|morning|weekday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|daily|weekdays)(?: at (1[0-2]|[1-9])(?::([0-5]\d))? *(am|pm))?[.!?]?\s*$/i.exec(text);
+    if (!m || /\b(not|never|except|every|daily|weekdays|instead|at \d)\b/i.test(text.slice(0, m.index))) return null;
+    return m;
+  }
+  function taskName(text) {
+    const full = clean(text).replace(/\s+/g, ' '), timing = requestTiming(full);
+    const title = timing?.index ? full.slice(0, timing.index) : full;
+    const words = title.split(/[.!?]/)[0].trim().replace(/[, ]+$/, '') || 'My workflow';
+    if ([...words].length <= 40) return words;
+    return [...words].slice(0, 39).join('').replace(/\s+\S*$/, '').trim() + '…';
+  }
+
+  function savedTask(line) {
+    return clean(line?.steps?.[0]?.brief).split(exampleMark, 1)[0];
+  }
+  // A task typed into a fresh preview can also be its first request.
+  // A template needs the user's input, and a style reference stays private to the step.
+  function firstRequest(d) {
+    const task = clean(d?.brief);
+    return d?.fresh && !d.example && (d.manualInbox || !knownTasks.has(task)) ? task : '';
+  }
   function guidance(line) {
     const steps = line && line.steps;
     if (!steps || steps.length !== 1 || steps[0].role !== 'GENERALIST' || steps[0].label) return null;
-    const task = clean(steps[0].brief).split(exampleMark, 1)[0];
+    const task = savedTask(line);
     return knownTasks.get(task) || null;
   }
 
@@ -109,16 +169,27 @@
   }
   // Keep the reference separate from the standing task, including after a save. No entire chat, file,
   // folder permissions, tools, automatic triggers or original user request travel with the example.
+  // A manual Inbox belongs to the agent, not to its first request. Keep the
+  // input out of instructions, including after save, reload and another job.
+  const inboxTask = 'Handle the current Inbox request. Use the details in this request only. Return the result to the Outbox.';
   function instructions(d) {
+    if (d.manualInbox) return inboxTask;
     return clean(d.brief) + (clean(d.example)
       ? exampleMark + clean(d.example).split('\n').map(s => '> ' + s).join('\n')
       : '');
   }
-  const selection = d => JSON.stringify([d.roomId, d.homeId, !!d.fixedRoom, d.agentId, d.name, instructions(d)]);
+  const selection = d => JSON.stringify([d.roomId, d.homeId, !!d.fixedRoom, d.agentId, d.name, instructions(d), d.manualInbox ? d.brief : null]);
   function preview(d, st, env) {
     if (!env.crew.some(a => a.id === d.agentId)) return fail('Choose an agent who is still on your crew.');
+    if (d.fresh && !clean(d.brief)) return fail('Pick a task above or write what you want the agent to do each time.');
+    if (d.manualInbox && clean(d.brief).length > 2000) return fail('Shorten the request to 2,000 characters.');
+    if (d.fresh && !clean(d.name)) d.name = taskName(d.brief);
     if (!clean(d.name) || !clean(d.brief)) return fail('Give this workflow a name and a task for each job.');
     const task = instructions(d);
+    const source = d.fromDesk;
+    if (source && d.agentId === source.aid && d.roomId === source.room &&
+        Space.available(st, d.agentId, d.roomId)?.id !== source.id)
+      return fail('This desk changed. Check the agent and room before continuing.');
     if (task.length > 2000) return fail('Shorten the task or example by ' + (task.length - 2000) + ' characters.');
     const room = rooms(st).find(r => r.id === d.roomId);
     if (d.roomId && (!room || !clean(room.name) || /^(a )?new( room)?$/i.test(clean(room.name)))) return fail('Choose a named room or add a new one.');
@@ -189,7 +260,7 @@
     if (!ws || !turn || !turn.sourceRunId || turn.error || turn.stopped || !clean(text) || ws.conversationMode === 'group' || ws.automation) return;
     const source = { streamId: ws.id, runId: turn.sourceRunId, agentId: turn.agentId || ws.agentId || 'agent', title: ws.title, text };
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'cmsg-repeat'; b.textContent = 'Make workflow';
+    b.type = 'button'; b.className = 'cmsg-repeat'; b.textContent = 'Repeat this';
     b.setAttribute('data-tip', 'Review this reply as an example for future jobs.');
     b.onclick = async () => {
       b.disabled = true;
@@ -214,6 +285,28 @@
       + ' for a clear aisle.' + (plan.spec.deskId ? '' : ' Existing desks and lines stay put.') + '</p>';
   }
 
+  function setup(d, agent, agentList, roomList, button, esc, room) {
+    const who = agent ? String(agent.name || agent.id).toUpperCase() : 'your agent';
+    const tasks = Object.entries(starters).map(([id, t]) =>
+      '<button type="button" class="bb sm" data-repeat-action="task" data-task="' + id + '" aria-pressed="' + (d.brief === t.task) + '">' + t.title + '</button>').join('');
+    const custom = d.custom && d.custom.brief && knownTasks.has(d.brief) ? button('custom', 'My own task') : '';
+    const error = d.error ? '<div class="warn" role="alert">' + esc(d.error) + '</div>' : '';
+    const place = room?.name || (d.roomId ? 'Room removed' : 'New room');
+    const edit = d.options || !agent || (d.roomId && !room);
+    return '<section class="wfw-sec wfw-repeat rw-setup">'
+      + '<div class="rw-prompt"><h3 id="rw-question">What should ' + esc(who) + ' do each time?</h3>'
+      + '<textarea id="repeat-brief" aria-labelledby="rw-question" class="wfw-field" rows="3" maxlength="2000" placeholder="For example, find the latest AI news and link to the sources.">' + esc(d.brief) + '</textarea>'
+      + '<div class="wf-row rw-tasks"><span class="wfw-note">Examples</span>' + tasks + custom + '</div></div>'
+      + '<details class="wf-more rw-settings"' + (edit ? ' open' : '') + '>'
+      + '<summary>' + esc(place) + ' <span>Change setup</span></summary>'
+      + '<div class="repeat-fields"><label>Who does it<select id="repeat-agentId" class="wfw-field">' + agentList + '</select></label>'
+      + '<label>Where<select id="repeat-roomId" class="wfw-field">' + roomList + '</select></label>'
+      + '<label>Workflow name<input id="repeat-name" class="wfw-field" maxlength="40" placeholder="Filled in for you" value="' + esc(d.name) + '"></label></div>'
+      + '<div class="wf-row">' + button('advanced', 'More templates &amp; AI setup') + '</div></details>'
+      + error + '<div class="wf-row repeat-actions">' + button('preview', 'PREVIEW ON FLOOR', true) + button('cancel', 'CANCEL')
+      + '<span class="wfw-note">Preview the layout, then choose when to run.</span></div></section>';
+  }
+
   function html(d, st, env, ui) {
     const { esc, art, name } = ui;
     const option = (id, title, value) => '<option value="' + esc(id) + '"' + (value === id ? ' selected' : '') + '>' + esc(title) + '</option>';
@@ -223,12 +316,14 @@
     const display = same && guidance(same) || (d.brief === d.suggested.task ? d.suggested : defaultsFor('generic', d.suggested.kind));
     const linked = d.plan ? d.plan.preview.workstation : same ? same.steps[0].workstation
       : agent && st.capForProp && Space.available(st, agent.id, d.roomId);
-    const map = [node('intake', 'INBOX', display.input), node(linked ? linked.t : 'bay', agent ? name(agent.id) : 'CHOOSE', linked ? 'Workstation' : 'Workflow bay', agent && agent.id), node('outbox', 'OUTBOX', display.output)]
+    const map = d.fresh && !d.plan ? '' : [node('intake', 'INBOX', firstRequest(d) ? 'Your request' : d.fresh && !display.sample ? 'Add details' : display.input),
+      node(linked ? linked.t : 'bay', agent ? name(agent.id) : 'CHOOSE', linked ? 'Workstation' : 'Workflow bay', agent && agent.id),
+      node('outbox', 'OUTBOX', d.fresh && !display.sample ? 'Get the result' : display.output)]
       .join('<span class="wf-belt"><span class="rail"></span></span>');
-    const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '">' + label + '</button>';
+    const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '"' + (key === 'place' && ui.action?.run ? ' data-run-once="yes"' : '') + '>' + label + '</button>';
     const plan = d.plan, rs = rooms(st);
-    const top = '<section class="wfw-sec wfw-repeat"><div class="wfw-head"><h3>' + (plan ? 'Review ' + esc(plan.line.label) : same ? esc(same.name) : 'Make a workflow') + '</h3>'
-      + '<span class="wfw-note">From ' + esc(name(d.author)) + ' · ' + esc(d.title) + '</span></div>'
+    const top = '<section class="wfw-sec wfw-repeat"><div class="wfw-head"><h3>' + (plan ? (d.fromHome ? 'Review your task' : d.fresh ? 'Review layout' : 'Review ' + esc(plan.line.label)) : same ? esc(same.name) : 'Make a workflow') + '</h3>'
+      + (d.fresh ? '<span class="wfw-note">Preview only</span>' : '<span class="wfw-note">From ' + esc(name(d.author)) + ' · ' + esc(d.title) + '</span>') + '</div>'
       + '<div class="wfw-mapwrap"><div class="wf-strip wfw-map">' + map + '</div></div>';
     const cancel = button('cancel', 'CANCEL');
     if (same) return top + '<p class="wfw-note repeat-start">The same specialist, instructions and example are already in '
@@ -238,18 +333,33 @@
     const useDesk = linked && plan ? '<p class="wfw-note repeat-space">' +
       (linked.moved ? 'Move ' : 'Connect ') + esc(name(d.agentId)) + '’s desk' +
       (linked.moved ? ' to the highlighted spot and connect it.' : ' where it stands.') +
-      ' Chat stays in COMMS. Only jobs use the belt.</p>' : '';
+      (d.manualInbox ? ' Future requests can use this Inbox.</p>' : ' Chat stays in COMMS. Only jobs use the belt.</p>') : '';
+    if (plan && ui.action?.clock) {
+      const room = rs.find(r => r.id === d.roomId) || { name: plan.where };
+      const change = plan.spec.room ? 'Add a room and conveyor' : plan.growth ? 'Extend the room and add a conveyor' :
+        linked?.moved ? 'Move the workstation and add a conveyor' : 'Add a conveyor';
+      return '<section class="wfw-repeat wfw-inbox wh-plan"><header class="wfw-head">' + art(linked?.t || 'bay', agent.id)
+        + '<h3>' + esc(name(agent.id)) + ' · ' + esc(plan.spec.room?.name || room.name) + '</h3>' + button('edit', 'EDIT') + '</header>'
+        + '<div class="repeat-task">' + esc(d.brief) + '</div>'
+        + '<details class="wf-more"><summary>' + change + ' · View layout</summary><div class="repeat-review"><div data-floor-preview></div><div>'
+        + placement(plan, room, esc) + useDesk + '</div></div></details>'
+        + (ui.action.web ? '<div class="wfw-note">Check web access after placement, before scheduling.</div>' : '<div class="wfw-note">Each run may cost money. Results appear in Work.</div>')
+        + ui.action.clock + '</section>';
+    }
     if (plan) return top + '<div class="repeat-review"><div data-floor-preview></div><div>' + placement(plan, rs.find(r => r.id === d.roomId) || { name: plan.where }, esc) + useDesk
-      + '<div class="wf-row">' + (plan.ready && agent ? button('place', 'PLACE WORKFLOW', true) : '') + button('edit', 'EDIT') + cancel + '</div></div></div>'
-      + '<p class="wfw-note">No job runs on placement. Connected channels can use the instructions and example.</p>'
+      + '<div class="repeat-task">' + esc(d.brief) + '</div></div></div>'
+      + (clean(d.example) ? '<details class="wf-more" open><summary>Saved style example</summary><div class="repeat-task">' + esc(d.example) + '</div></details>' : '')
+      + (d.fresh ? '' : '<p class="wfw-note">Connected channels can use the instructions and example.</p>')
       + (!agent || !plan.ready ? '<div role="alert" class="warn">' + esc(!agent ? 'Choose an available specialist.' : plan.blocking.join(' · ')) + '</div>' : '')
-      + '<div class="wfw-note">Standing instructions for ' + esc(name(d.agentId)) + '</div><div class="repeat-task">' + esc(plan.spec.steps[0].brief) + '</div></section>';
+      + '<div class="wf-row repeat-actions">' + (plan.ready && agent ? button('place', ui.action?.label || 'PLACE WORKFLOW', true) : '') + button('edit', 'EDIT') + cancel
+      + '<span class="wfw-note">' + (ui.action?.note || 'Places the conveyor. No job runs yet.') + '</span></div></section>';
     const agentList = (agent ? '' : option('', 'Choose an agent', '')) + env.crew.map(a => option(a.id, name(a.id), d.agentId)).join('');
     const home = rs.find(r => r.id === d.homeId);
     const selected = home && !d.fixedRoom && d.roomId === d.homeId ? '@auto' : d.roomId;
     const roomList = (home ? option('@auto', 'Auto · ' + home.name, selected) : '')
       + (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
       + rs.map(r => option(r.id, r.name, selected)).join('') + option('', 'Add a new room', selected);
+    if (d.fresh) return setup(d, agent, agentList, roomList, button, esc, rs.find(r => r.id === d.roomId));
     const start = '<p class="wfw-note repeat-start">' + (clean(d.example) ? (d.trimmed ? 'The first 1,000 characters become the example. ' : 'The workflow saves the style example. ') : '') + 'Send a brief to start each job.</p>';
     return top + start + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'
       + '<label>Specialist<select id="repeat-agentId" class="wfw-field">' + agentList + '</select></label>'
@@ -261,6 +371,8 @@
       + '<div class="wf-row repeat-actions">' + button('preview', 'PREVIEW ON FLOOR', true) + button('details', d.details ? 'BACK TO SETUP' : 'EDIT TASK &amp; EXAMPLE') + cancel + '</div></section>';
   }
   function wire(body, d, ui) {
+    const settings = body.querySelector('.rw-settings');
+    if (settings) settings.ontoggle = () => { if (settings.isConnected) d.options = settings.open; };
     const host = body.querySelector('[data-floor-preview]');
     if (host && d.plan && typeof PlanPreview !== 'undefined') {
       const fig = PlanPreview.el(d.plan.preview);
@@ -274,6 +386,16 @@
           d.roomId = d.fixedRoom ? field.value : d.homeId;
         } else d[key] = field.value;
         d.edited = true;
+        if (d.fresh && key === 'name') d.named = !!clean(d.name);
+        if (d.fresh && key === 'brief') {
+          d.suggested = knownTasks.get(clean(d.brief)) || defaultsFor('generic', 'brief');
+          if (!d.named) {
+            d.name = clean(d.brief) ? taskName(d.brief) : '';
+            const title = body.querySelector('#repeat-name');
+            if (title) title.value = d.name;
+          }
+          body.querySelectorAll('[data-task]').forEach(b => b.setAttribute('aria-pressed', String(d.brief === starters[b.dataset.task].task)));
+        }
         if (key === 'example') d.trimmed = false;
         if (key === 'agentId' && typeof RoomScope !== 'undefined' && RoomScope.roomOfAgent) {
           const home = RoomScope.roomOfAgent(d.agentId);
@@ -288,6 +410,15 @@
         if (!body.contains(b) || !b.isConnected) return;
         if (act === 'cancel') return ui.cancel();
         d.error = '';
+        if (act === 'advanced') return ui.advanced();
+        if (act === 'task' || act === 'custom') {
+          if (act === 'custom') Object.assign(d, d.custom, { suggested: defaultsFor('generic', 'brief') });
+          else chooseTask(d, b.dataset.task);
+          ui.paint();
+          const field = body.querySelector('#repeat-brief');
+          if (field) field.focus({ preventScroll: true });
+          return;
+        }
         if (act === 'details') {
           d.details = !d.details;
           ui.paint(d.details ? '.repeat-details' : '.wfw-repeat');
@@ -310,21 +441,26 @@
             d.brief = d.suggested.task;
             d.name = d.suggested.name;
           }
-        } else if (act === 'edit') d.plan = null;
+        } else if (act === 'edit') {
+          if (d.fromHome) return ui.cancel();
+          d.plan = null; d.clock = null;
+        }
         else if (act === 'preview' || act === 'place') {
+          const timed = b.dataset.timed === 'yes';
+          if (timed && !ui.allowTime?.()) return;
           const ctx = ui.context();
           if (!ctx.st || ctx.busy) d.error = 'Finish editing the floor before placing this workflow.';
           else {
             const result = act === 'preview' ? preview(d, ctx.st, ctx.env) : place(d, ctx.st, ctx.env);
             if (!result.ok) d.error = result.error || 'The floor changed. Please review placement again.';
             else if (act === 'preview') d.plan = result.plan;
-            else return ui.placed(result);
+            else return ui.placed({ ...result, timed, runOnce: b.dataset.runOnce === 'yes' });
           }
-          if (d.error) d.plan = null;
+          if (d.error) { d.plan = null; d.clock = null; }
         }
         ui.paint(d.error ? '[role="alert"]' : '.wfw-repeat');
       };
     });
   }
-  return { draft, eligible, guidance, matchingLine, instructions, preview, place, chatButton, chatResult, readChat, open, html, wire };
+  return { draft, fresh, inboxTask, chooseTask, eligible, guidance, savedTask, firstRequest, requestTiming, available: Space.available, matchingLine, instructions, preview, place, chatButton, chatResult, readChat, open, html, wire };
 });

@@ -610,7 +610,6 @@
     <!-- The head carried an "N AGENTS" count that #crew-sum already implied one panel lower
          ("0 WORKING / 2 IDLE" totals the same roster and says more). Dropped 2026-07-27 — one fact, one place. -->
     <h3>CREW<span class="crew-h3-right"><button id="crew-search-toggle" class="crew-hide" type="button" title="Find an agent" aria-label="Find an agent" aria-expanded="false" aria-controls="crew-search-wrap">⌕</button><button id="crew-hide" class="crew-hide" type="button" title="Hide the crew rail" aria-label="Hide the crew rail" aria-expanded="true">◂</button></span></h3>
-    <div id="room-scope-bar" class="room-scope-bar" role="tablist" aria-label="Station rooms" hidden></div>
     <div id="crew-search-wrap" class="crew-search-wrap" hidden>
       <input id="crew-search" type="search" placeholder="Find an agent" aria-label="Find an agent by name" autocomplete="off" aria-controls="crew">
       <button id="crew-search-close" type="button" aria-label="Close agent search" title="Close agent search">✕</button>
@@ -642,6 +641,8 @@
   <div id="stage-wrap">
     <canvas id="stage" role="img" aria-label="Live view of your agent station" aria-describedby="stage-summary"></canvas>
     <div id="stage-summary" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <select id="room-picker" aria-label="Go to room" hidden></select>
+    <button type="button" id="room-back" class="room-back" hidden data-tip="Show the whole station (Esc)">‹ ALL ROOMS</button>
     <div class="cam-hud">
       <span class="cam-c cam-tl">┌</span><span class="cam-c cam-tr">┐</span>
       <span class="cam-c cam-bl">└</span><span class="cam-c cam-br">┘</span>
@@ -681,6 +682,8 @@
     <div id="chat-log" class="scrolly" role="log" aria-live="polite" aria-label="Conversation transcript"></div>
     <!-- TYPE-AHEAD: follow-ups typed while the agent is working queue here as pills, auto-sent in order (chat.js) -->
     <div id="chat-queued" class="chat-queued" aria-live="polite"></div>
+    <aside id="chat-team-run" class="cj-host" aria-label="Team progress and reply" hidden></aside>
+    <aside id="chat-team" class="cj-host" aria-label="Team task" hidden></aside>
     <aside id="repeat-offer" aria-label="Suggested workflow" hidden>
       <div class="repeat-path" aria-live="polite">
         <span data-repeat-title></span>
@@ -771,7 +774,8 @@
       </div>
     </div>
     <div class="bb-group" data-group="work">
-      <button class="bb-grp" data-hint="work" aria-haspopup="menu" aria-expanded="false" title="The station's work — tasks, recipes, automation, quests"><span class="bb-gi">▤</span>WORK</button>
+      <button class="bb-grp" data-hint="work" title="Ask for work and read the results"><span class="bb-gi">▤</span>WORK</button>
+      <button class="wh-tools" type="button" aria-label="More work tools" aria-haspopup="menu" aria-expanded="false" title="Tasks, library, automation and quests">▾</button>
       <div class="bb-menu" role="menu">
         <!-- ONE MENU (front doors, 2026-10-01): the WORK dock is three doors. MY WORK = one window with tabs TASKS ·
              DELIVERABLES · RECIPES; AUTOMATE = WORKFLOWS · SCHEDULES · GOAL LOOPS · AWAY WORK (stationui.js
@@ -1034,6 +1038,8 @@
 <script src="app/repeatspace.js"></script>
 <script src="app/repeatwork.js"></script>
 <script src="app/repeatintent.js"></script>
+<script src="app/crewjob.js"></script>
+<script src="app/workhome.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->
 <script src="app/windows/automation.js"></script><!-- AUTOMATION — the merged ROUTINES+LOOPS console window; owns the window slot + the lane registry the next two files register into -->
 <script src="app/schedpicker.js"></script><!-- the WHEN builder (cadence keys + day chips + clock) the ROUTINES lane mounts; types a real schedule into the same text input the form always posted -->

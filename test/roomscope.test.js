@@ -52,6 +52,20 @@ ok(RoomScope.pickFloorRoom(st, r2, null) === r2, 'clicking CODE LAB floor focuse
 ok(RoomScope.pickFloorRoom(st, null, r2) === null, 'clicking void while focused resets to ALL');
 ok(RoomScope.pickFloorRoom(st, null, null) === undefined, 'clicking void when already ALL is a no-op');
 
+// Returning to All Rooms while the camera is still moving must cancel that movement.
+{
+  const src = require('fs').readFileSync(path.resolve(__dirname, '..', 'frontend', 'app', 'world.js'), 'utf8');
+  const focus = require('./_fnbody').fnBody(src, 'function setFocusRoom(');
+  let fits = 0;
+  const camera = { focusRoomId: r2, camLerp: { scale: 2 }, camLock: { id: 'kai' }, camUserAt: 0,
+    performance: { now: () => 100 }, refit() { fits++; } };
+  const setFocusRoom = require('vm').runInNewContext(focus + '\nsetFocusRoom', camera);
+  setFocusRoom(r2, { pan: false });
+  ok(camera.camLerp && camera.camLock && fits === 0, 'passive room sync leaves the camera alone');
+  setFocusRoom(null, { pan: true });
+  ok(!camera.camLerp && !camera.camLock && fits === 1 && camera.camUserAt === 100, 'All Rooms cancels the previous zoom and refits the station');
+}
+
 // 6) conveyorApproachTile prefers standing south of the exact dockId facing north
 const bay = st.addProp({ t: 'bay', x: 26, y: 5 });
 ok(bay.ok, 'bay placed in CODE LAB');
@@ -87,9 +101,50 @@ Workstreams.init(JSON.parse(JSON.stringify(saved)));
 const restored = Workstreams.get(started.id);
 ok(restored && restored.roomId === r2 && restored.agentId === 'kai', 'roomId survives Workstreams serialize/init round-trip');
 
+// Painted signs use the same world coordinates as the pointer, even above the room's floor.
+const signs = [];
+const ctx = { save() {}, restore() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+  strokeRect(x, y, w, h) { signs.push({ x: x + w / 2, y: y + h / 2 }); }, measureText(t) { return { width: t.length * 7 }; }, fillText() {} };
+const zones = { [r1]: { x1: 0, y1: 0, x2: 17, y2: 10 }, [r2]: { x1: 21, y1: 0, x2: 34, y2: 10 } };
+RoomScope.drawRoomFocus(ctx, st, { zones }, 16, 1.5, r2);
+ok(RoomScope.signAt(signs[0]) === r1 && RoomScope.signAt(signs[1]) === r2, 'the painted name selects the right room');
+ok(RoomScope.signAt({ x: -20, y: -20 }) === undefined, 'open space outside the room still takes you back');
+RoomScope.drawRoomFocus(ctx, solo, { zones }, 16, 1, null);
+ok(RoomScope.signAt(signs[1]) === undefined, 'old signs cannot select rooms after a station change');
+
+// An idle computer has one named click target. A paired one has its own hardware sign.
+const computer = { t: 'desk', id: 'desk1', x: 24, y: 6, w: 2, h: 1, agentId: 'kai' };
+const layout = { zones, props: [computer] };
+const idleBody = id => ({ name: id });
+RoomScope.drawDeskSigns(ctx, layout, 12, 2, r2, idleBody);
+const plate = signs[signs.length - 1];
+ok(RoomScope.deskSignAt(plate, layout, r2) === computer, 'name and monitor share a computer');
+ok(RoomScope.deskSignAt({ x: plate.x, y: computer.y * 12 - 10 }, layout, r2) === computer, 'the exposed monitor top remains clickable');
+ok(!RoomScope.deskSignAt(plate, layout, r1) && !RoomScope.deskSignAt(plate, { ...layout }, r2), 'old desk plate is inactive after switching floors');
+RoomScope.drawDeskSigns(ctx, layout, 12, 2, null, idleBody);
+ok(!RoomScope.deskSignAt(plate, layout, null), 'no standing desk labels across all rooms');
+RoomScope.drawDeskSigns(ctx, layout, 12, 2, null, idleBody, computer.id);
+ok(RoomScope.deskSignAt(plate, layout, null) === computer, 'hover identifies a desk even on the overview');
+layout.props.push({ deskId: computer.id });
+RoomScope.drawDeskSigns(ctx, layout, 12, 2, r2, idleBody);
+ok(!RoomScope.deskSignAt(plate, layout, r2), 'no second name over a connected workstation');
+
+const labels = [];
+const portPlate = { linked: computer, ip: { t: 'intake', x: 1, y: 1, w: 2, h: 2 },
+  exit: { t: 'outbox', x: 11, y: 1, w: 2, h: 2 }, box: { x: 2, y: 3, w: 48, h: 8 } };
+const portCtx = { ...ctx, fillText(text) { labels.push(text); } };
+RoomScope.drawPortNames(portCtx, [portPlate], 12, 1);
+RoomScope.drawPortNames(portCtx, [{ ...portPlate, linked: null }, { ...portPlate, exit: null }], 12, 2);
+ok(!labels.length, 'no extra lettering on a distant, standalone or broken route');
+RoomScope.drawPortNames(portCtx, [portPlate], 12, 2);
+ok(labels.join(',') === 'INBOX,OUTBOX', 'the two ends match the preview labels');
+ok(RoomScope.inboxSignAt([portPlate], { x: 48, y: 6 }) === portPlate.ip &&
+  !RoomScope.inboxSignAt([portPlate], { x: 51, y: 6 }), 'the whole title opens the correct Inbox, never the space beside it');
+
 // 8) Deleting the active room clears activeRoom cleanly on sync()
 st.removeRoom(r2);
 RoomScope.sync();
 ok(RoomScope.activeRoomId() === null, 'deleting active room resets scope cleanly to ALL');
+ok(!RoomScope.setRoom(r1, { pan: false }) && RoomScope.showsAgent('luna'), 'a sole remaining room never filters out station work');
 
 console.log(`tests: OK (${n} assertions)`);

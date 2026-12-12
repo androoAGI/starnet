@@ -16,6 +16,7 @@
   // the menuitem buttons inside a group's popover (role=menuitem; see index.html .bb-menu)
   // (an item whose station system is not online yet carries data-offline — systems.js — and is skipped too)
   const itemsOf = g => Array.from(g.querySelectorAll('.bb-menu .bb')).filter(item => !item.hidden && !item.hasAttribute('data-offline'));
+  const menuKey = g => g.querySelector('.wh-tools') || g.querySelector('.bb-grp');
 
   /* The four triggers wrap onto different rows on phone-width stations, so a fixed
      left:0 popover cannot be made viewport-safe with one CSS alignment. Clamp the open
@@ -56,7 +57,7 @@
       const wasOpen = g.classList.contains('open');
       g.classList.remove('open');
       const menu = g.querySelector('.bb-menu'); if (menu) menu.inert = true;
-      const t = g.querySelector('.bb-grp');
+      const t = menuKey(g);
       if (t) t.setAttribute('aria-expanded', 'false');
       // a11y: if focus was inside the popover we just closed, hand it back to the trigger
       if (wasOpen && t && g.contains(document.activeElement)) { try { t.focus(); } catch (_) {} }
@@ -72,7 +73,7 @@
     closeAll(g);
     g.classList.toggle('open', willOpen);
     const menu = g.querySelector('.bb-menu'); if (menu) menu.inert = !willOpen;
-    const t = g.querySelector('.bb-grp');
+    const t = menuKey(g);
     if (t) t.setAttribute('aria-expanded', String(willOpen));
     if (willOpen) {
       clampMenu(g);
@@ -150,7 +151,13 @@
   }
 
   groups.forEach(g => {
-    const trigger = g.querySelector('.bb-grp');
+    const primary = g.querySelector('.bb-grp'), trigger = menuKey(g);
+    if (primary && primary !== trigger) primary.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (typeof WorkflowsWindow === 'undefined' || !WorkflowsWindow.openHome) return toggle(g, ev.detail === 0);
+      closeAll(null);
+      WorkflowsWindow.openHome();
+    });
     // ev.detail === 0 ⇒ the click was synthesized by Enter/Space on the trigger (keyboard); > 0 ⇒ real mouse.
     // After a MOUSE toggle, also drop focus from the trigger — otherwise it silently keeps focus and a stray
     // Space/Enter later re-toggles the dock (the same "opens by itself" class of bug, one level up).
@@ -173,11 +180,11 @@
     const sibling = (dir) => { let gi = groups.indexOf(g); for (let k = 0; k < groups.length; k++) { gi = (gi + (dir > 0 ? 1 : groups.length - 1)) % groups.length; if (!groups[gi].hidden) break; } return groups[gi]; };
     g.addEventListener('keydown', ev => {
       const open = g.classList.contains('open');
-      if (!open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && document.activeElement === trigger) {
+      if (!open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && [primary, trigger].includes(document.activeElement)) {
         ev.preventDefault(); toggle(g, true); return;   // keyboard open → toggle() focuses the first item
       }
       // closed trigger: Left/Right walks to the adjacent dock trigger (menubar-style), no popover opened.
-      if (!open && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && document.activeElement === trigger) {
+      if (!open && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && [primary, trigger].includes(document.activeElement)) {
         ev.preventDefault();
         const nt = sibling(ev.key === 'ArrowRight' ? 1 : -1).querySelector('.bb-grp');
         if (nt) { try { nt.focus(); } catch (_) {} }
