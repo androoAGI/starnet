@@ -309,7 +309,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     ctx.World.startFacts = () => ({ cron: null, lt: { triggers: [] }, chans: {} });
     A.eq(WW._startsText(l0), 'by hand · schedules could not be read', 'unread schedules are said unread, never as by hand only');
     ctx.World.startFacts = () => ({ cron: { enabled: true, halted: false, jobs: [job] }, lt: null, chans: null });
-    A.eq(WW._startsText(l0), 'by hand · every 6h · channels and folder/webhook triggers could not be read', 'a known start still shows beside the facts that were not read');
+    A.eq(WW._startsText(l0), 'by hand · every 6h · channels and event triggers could not be read', 'a known start still shows beside the facts that were not read');
     /* (org wire AUTO-P15-1) a start the server HOLDS is a start, held, with the server's reason — never 'by hand only' beside the panel's
        paused trigger; and another line's SEND TO into this one is a start (the panel's ✓ FED, BUILD's FED BY) */
     ctx.World.startFacts = () => ({ cron: { enabled: true, halted: true, jobs: [] }, chans: {},
@@ -333,7 +333,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     S.startsPolled = false;
     A.eq(WW._startsText(l0), null, 'before any read has finished: checking…');
     S.startsPolled = true;
-    A.eq(WW._startsText(l0), 'by hand · schedules, channels and folder/webhook triggers could not be read', 'a read that came back empty says what could not be read');
+    A.eq(WW._startsText(l0), 'by hand · schedules, channels and event triggers could not be read', 'a read that came back empty says what could not be read');
     S.startsPolled = polledWas;
     // org P16's RUN BY reads the same entry the INBOX form's schedule fires at
     const sl = WW.startLines().find(x => x.key === l0.key);

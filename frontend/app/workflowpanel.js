@@ -28,7 +28,7 @@ const WorkflowPanel = (() => {
     hop: null, handoff: null, handoffFor: null, busy: false,
     cron: null, chans: null, trgOpen: false, trgDock: null, drafts: {}, testJob: {}, testMode: null,   // testMode: the TEST view's last-picked mode
     projects: null, projectMsg: null,   // GET /api/projects answer (trusted folders for the INBOX working-folder pick)
-    lt: null, ltSig: null, ltForm: null, ltMsg: null, ltReveal: null, ltTimer: 0,   // LINE TRIGGERS (folder / webhook), server truth + the once-only key
+    lt: null, ltSig: null, ltForm: null, ltMsg: null, ltReveal: null, ltTimer: 0, ltReadError: '',   // live line triggers + the once-only webhook key
     note: null,   // the panel's own answer line ({ t, bad, at, ts }): said under the control that was clicked (note / placeNote)
   };
   const WL = () => (typeof WorkflowLine !== 'undefined' ? WorkflowLine : null);
@@ -234,8 +234,8 @@ const WorkflowPanel = (() => {
      'Or start it automatically' and its 'A schedule' row were hidden. The section now lands just below the map's bottom.) */
   const STARTS_GAP = 8;   // visual px between the pinned map's bottom edge and the section's heading
   function startsScrollBy(secTop, scTop, mapH, z) { return (secTop - scTop - (mapH > 0 ? mapH + STARTS_GAP : 0)) / (z || 1); }
-  function scrollToStarts() {
-    const sc = $('#wf-scroll'), sec = $('#wf-starts'), map = $('#wf-map');
+  function scrollToStarts(target) {
+    const sc = $('#wf-scroll'), sec = target || $('#wf-starts'), map = $('#wf-map');
     if (!sc || !sec) return false;
     // the map covers the scroll's top only while it is actually sticky (.pin on a one-row diagram, and not on a short panel)
     const pinned = !!(map && typeof getComputedStyle === 'function' && getComputedStyle(map).position === 'sticky');
@@ -1037,6 +1037,24 @@ const WorkflowPanel = (() => {
   }
 
   /* ===== THE TRIGGER (INBOX): name lives in the header; here — schedules, channels, the test job, LINE BUDGET ===== */
+  function channelRowsHtml(tr) {
+    return tr.chanRows.map(r => '<div class="trg-row"><span class="trg-state' + (r.connected ? ' on' : '') + '">' + (r.connected ? '●' : '○') + '</span> <b>' + esc(r.label) + '</b>'
+      + '<div class="trg-row-meta">' + (r.answersAs ? 'answers as ' + esc(String(r.answersAs).toUpperCase()) : 'no fixed agent') + ' · '
+      + (r.filtered ? 'message rules apply to this line' : r.feeds === true ? 'a message runs this whole line' : r.feeds === false ? 'not this line’s first step — a message runs only that agent' : 'the floor routes it')
+      + (r.connected ? '' : ' · <span class="trg-warn">not connected</span>') + '</div></div>').join('');
+  }
+  function triggerFeedText(p, tr) {
+    const incoming = Object.values((H.plan() || {}).sendTo || {}).filter(s => s.intakeId === p.id);
+    if (incoming.length) {
+      const incomingNames = incoming.map(s => { const st = H.station(); return (st && st.lineName ? st.lineName(s.fromLine) : null) || 'another line'; });
+      return '✓ FED — ' + [...new Set(incomingNames)].join(' / ') + ' sends its finished work here.';
+    }
+    if (tr.events.length || tr.schedules.length || tr.channels.length) return '✓ FED — this workflow has an automatic start.';
+    if (tr.held && tr.held.length) return 'Waiting for the automatic starts shown above.';
+    if (!S.lt || !S.chans || !S.cron || S.ltReadError) return 'Automatic starts are not yet confirmed.';
+    return (tr.offSchedules || []).length ? 'SCHEDULE OFF — this line’s schedule is saved, but scheduling is off for the whole station. Turn it on above.'
+      : 'No automatic start is active for this workflow.';
+  }
   function paintTrigger(body, f, p) {
     const W = WL(), tr = triggers(f), c = comp();
     const docks = f ? f.order.map(pid => f.docks[pid]).filter(d => d.agentId) : [];
@@ -1066,19 +1084,7 @@ const WorkflowPanel = (() => {
       }).catch(() => { H.sfx('bad'); S.trgMsg = { t: 'sidecar unreachable — scheduling was not changed', bad: true }; paint(true); });
     }; };
     setTimeout(wireArm, 0);
-    const chanRows = (!S.chans || !tr.chanRows.length) ? ''
-      : tr.chanRows.map(r => '<div class="trg-row"><span class="trg-state' + (r.connected ? ' on' : '') + '">' + (r.connected ? '●' : '○') + '</span> <b>' + esc(r.label) + '</b>'
-        + '<div class="trg-row-meta">' + (r.answersAs ? 'answers as ' + esc(String(r.answersAs).toUpperCase()) : 'no fixed agent') + ' · '
-        + (r.feeds === true ? '<b class="wf-okc">a message runs this whole line</b>' : r.feeds === false ? 'not this line’s first step — a message runs only that agent' : 'the floor routes it')
-        + (r.connected ? '' : ' · <span class="trg-warn">not connected</span>') + '</div></div>').join('');
-    const feed = H.feedState(), feedPlan = H.plan() || {};
-    const incoming = Object.values(feedPlan.sendTo || {}).filter(s => s.intakeId === p.id);
-    // the sending line by the one line name (worldmodel.lineName) — never 'LINE p3', the raw key of a line whose BAY went down first
-    const incomingNames = incoming.map(s => { const st = H.station(); return (st && st.lineName ? st.lineName(s.fromLine) : null) || 'another line'; });
-    // a schedule SAVED for this line while scheduling is off is not "nothing wired" (2026-09-28 retest) — the switch is right above
-    const feedTxt = incomingNames.length ? '✓ FED — ' + [...new Set(incomingNames)].join(' / ') + ' sends its finished work here.' : !feed.known ? 'Checking what feeds this floor…' : feed.fed ? '✓ FED — a channel, an armed routine, a watched folder or a webhook is wired to drop work on this floor.'
-      : (tr.offSchedules || []).length ? 'SCHEDULE OFF — this line’s schedule is saved, but scheduling is off for the whole station, so nothing starts it yet. Turn it on above.'
-      : 'NO FEED — nothing is wired to drop work on this floor yet.';
+    const feedTxt = triggerFeedText(p, tr);
     const dockChip = d => '<button type="button" class="bb sm trg-dock' + (d.propId === S.trgDock ? ' active' : '') + '" data-dock="' + esc(d.propId) + '" data-aid="' + esc(d.agentId) + '">' + thumb(d.agentId, 16, 20, 'wf-ithumb') + esc(dockLabel(f, d.propId)) + '</button>';   // the BAY, not just the agent: one agent may crew several (sweep 2026-09-25)
     const dockHint = pid => { const order = docks.map(d => d.propId), i = order.indexOf(pid); if (i <= 0) return 'starts at the first step — the whole line runs, ' + docks.length + ' step' + (docks.length === 1 ? '' : 's');
       return 'skips ' + order.slice(0, i).map(x => dockLabel(f, x)).join(' and ') + ' — the line runs from ' + dockLabel(f, pid) + ' on (' + (docks.length - i) + ' of ' + docks.length + ' steps)'; };
@@ -1124,8 +1130,10 @@ const WorkflowPanel = (() => {
           : (S.cron && S.cron.halted) ? '<div class="wf-help dim">Scheduling is stopped (E-STOP). Saving keeps it stopped — turn scheduling on in AUTOMATE › SCHEDULES.</div>' : '')
         + '<div class="wf-row"><button type="button" class="bb sm refit-primary" id="trg-create"' + (docks.length ? '' : ' disabled') + '>▸ SAVE SCHEDULE</button><button type="button" class="bb sm" id="trg-cancel">CANCEL</button></div>'
         + '</div><div class="wf-help trg-msg' + (S.trgMsg && S.trgMsg.bad ? ' bad' : '') + '" id="trg-msg"' + (S.trgMsg ? '' : ' hidden') + '>' + esc(S.trgMsg ? S.trgMsg.t : '') + '</div></div>'
-      + startHead('A channel message', !S.chans ? 'checking…' : tr.chanRows.length ? '' : 'none connected', 'ch', '<button type="button" class="bb sm" id="trg-chan">CONNECT A CHANNEL ▸</button>')
-      + '<div class="trg-list" id="wf-chans">' + chanRows + '</div></div>'
+      + startHead('A channel message', !S.chans ? 'checking…' : tr.chanRows.length ? '' : 'none connected', 'ch',
+        '<button type="button" class="bb sm" id="trg-chan">CONNECT A CHANNEL ▸</button>' + (S.lineKey && (!S.ltForm || S.ltForm.kind !== 'channel') ? '<button type="button" class="bb sm" id="lt-new-channel">⊕ MESSAGE RULE</button>' : ''))
+      + '<div class="trg-list" id="wf-chans">' + channelRowsHtml(tr) + '</div>'
+      + (S.lineKey ? '<div class="trg-list" id="lt-channels">' + ltListHtml('channel') + '</div>' + (S.ltForm && S.ltForm.kind === 'channel' ? ltFormHtml('channel') : '') : '') + '</div>'
       + (S.lineKey ? ltSectionHtml() : '')
       + '<p class="wf-help dim" id="trg-feed">' + esc(feedTxt) + '</p></section>'
       + projectSectionHtml(p)
@@ -1208,11 +1216,10 @@ const WorkflowPanel = (() => {
       paint();
     });
   }
-  /* ===== LINE TRIGGERS (2026-09-23): "when a file lands in a folder" · "when a webhook is called" =====
+  /* ===== LINE TRIGGERS: channel messages, new mail, files and webhooks =====
      Every row is the SERVER's record (GET /api/routing/triggers): enabled, blockedBy (the same preflight a fire
      runs), fires, lastFiredAt, lastOutcome, lastError. The webhook key is answered ONCE by create/regenerate and
-     lives only in S.ltReveal until the Commander dismisses it or leaves the line — it is never fetched again.
-     Email is not offered: the server reports email.available:false (no mail connector exists). */
+     lives only in S.ltReveal until the Commander dismisses it or leaves the line — it is never fetched again. */
   const ago = iso => { const t = Date.parse(iso || ''); if (!isFinite(t)) return ''; const s = Math.max(0, Math.round((Date.now() - t) / 1000));
     return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 172800 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
   const ltMine = () => (S.lt && Array.isArray(S.lt.triggers) ? S.lt.triggers : []).filter(t => t.lineId === S.lineKey);
@@ -1222,24 +1229,30 @@ const WorkflowPanel = (() => {
      "x ago" text; a changed one patches only the rows that changed (WorkflowLine.rowPatch) plus the head/strip
      sentences that quote the triggers. Only the FIRST answer (the lists still say "reading triggers…") paints. */
   function ltRefresh() {
+    const readError = msg => {
+      S.ltReadError = msg;
+      const n = $('#lt-read-error');
+      if (n) { n.hidden = !msg; n.textContent = msg; }
+    };
+    const failed = () => readError('Could not refresh triggers. Retrying in a few seconds. Any details shown may be out of date.');
     return api('/api/routing/triggers').then(r => {
-      if (!(r.status === 200 && r.j && Array.isArray(r.j.triggers))) return;
+      if (!(r.status === 200 && r.j && Array.isArray(r.j.triggers))) return failed();
+      if (S.ltReadError) readError('');
       const sig = JSON.stringify(r.j);
       if (S.lt && sig === S.ltSig) { ltTickAgo(); return; }
       const first = !S.lt;
       S.lt = r.j; S.ltSig = sig;
       if (first) paint(); else ltPatch();
-    }).catch(() => {});
+    }).catch(failed);
   }
-  const ltRowSig = t => WL().triggerSig(t, S.ltReveal && S.ltReveal.id === t.id ? 'reveal' : null);
+  const ltRowSig = t => WL().triggerSig(t, S.ltReveal && S.ltReveal.id === t.id ? 'reveal' : ltSourceName(t));
   function ltListHtml(kind) {
     return S.lt ? ltMine().filter(t => t.kind === kind).map(ltRowHtml).join('') : '';
   }
   // what a block's header says when its list is empty (the list itself then shows nothing)
-  const ltNote = kind => !S.lt ? 'reading…' : ltMine().some(t => t.kind === kind) ? '' : kind === 'folder' ? 'none watched' : 'none yet';
-  /* WHAT STARTS THE LINE, ONE BLOCK EACH (2026-09-30). A schedule, a channel, a watched folder, a webhook: each is a block
-     whose header row carries its name, what it has ("none yet") and the key that adds one — four headings each with an
-     empty-state sentence and a button under it ran this card to three screens. Rows and the add form open under the header.
+  const ltNote = kind => !S.lt ? 'reading…' : ltMine().some(t => t.kind === kind) ? '' : kind === 'folder' ? 'none watched'
+    : kind === 'email' && !(S.lt.email && S.lt.email.available) ? 'setup needed' : 'none yet';
+  /* Each start gets one block. Rows and the add form open under the header.
      The opening <div class="wf-start"> is closed by the caller, after the block's rows. */
   const startHead = (name, note, id, keys) => '<div class="wf-start"><div class="wf-start-h"><h4>' + name + '</h4><span class="wf-start-n" id="wf-start-n-' + id + '">' + esc(note) + '</span>'
     + (keys ? '<span class="wf-row">' + keys + '</span>' : '') + '</div>';
@@ -1247,12 +1260,22 @@ const WorkflowPanel = (() => {
     if (!el || !H) return;
     const f = flow();
     paintHead(f); paintStrip(f);   // the header + strip quote the live trigger sentences
-    for (const pair of [['#lt-folders', 'folder'], ['#lt-hooks', 'webhook']]) {
+    const channels = $('#wf-chans'), tr = triggers(f), feed = $('#trg-feed');
+    if (feed && prop(S.sel)) {
+      const next = triggerFeedText(prop(S.sel), tr);
+      if (feed.textContent !== next) feed.textContent = next;
+    }
+    if (channels) {
+      const html = channelRowsHtml(tr);
+      if (channels.innerHTML !== html) channels.innerHTML = html;
+    }
+    ltUpdateSource();
+    for (const pair of [['#lt-folders', 'folder', 'fo'], ['#lt-hooks', 'webhook', 'wh'], ['#lt-emails', 'email', 'em'], ['#lt-channels', 'channel']]) {
       const box = $(pair[0]), rowKind = pair[1]; if (!box) continue;
       const list = ltMine().filter(t => t.kind === rowKind);
       const prev = Array.from(box.children).filter(n => n.classList.contains('lt-row')).map(n => [n.dataset.lt, n.dataset.sig]);
       const plan = WL().rowPatch(prev, list.map(t => [t.id, ltRowSig(t)]));
-      const noteEl = $('#wf-start-n-' + (rowKind === 'folder' ? 'fo' : 'wh')); if (noteEl) noteEl.textContent = ltNote(rowKind);
+      const noteEl = pair[2] && $('#wf-start-n-' + pair[2]); if (noteEl) noteEl.textContent = ltNote(rowKind);
       if (plan.all) { box.innerHTML = ltListHtml(rowKind); wireLtRows(box); continue; }
       for (const id of plan.changed) {
         const old = Array.from(box.children).find(n => n.dataset.lt === id), t = list.find(x => x.id === id);
@@ -1268,7 +1291,9 @@ const WorkflowPanel = (() => {
   function ltRowHtml(t) {
     const blocked = t.enabled && t.blockedBy;
     const glyph = !t.enabled ? '○' : blocked ? '◍' : '●';
-    const title = t.kind === 'folder' ? ((t.config && t.config.path) || 'a folder') : (t.name ? '“' + t.name + '”' : '(unnamed)');
+    const cfg = t.config || {}, rules = cfg.conditions || [], source = ltSourceName(t);
+    const title = [t.name ? '“' + t.name + '”' : '', source].filter(Boolean).join(' · ') || '(unnamed)';
+    const mail = t.mailState;
     const lo = t.lastOutcome;
     const last = t.running ? '<b class="wf-okc">running now</b>'
       : t.lastFiredAt ? 'last fired <span class="lt-ago" data-at="' + esc(t.lastFiredAt) + '">' + esc(ago(t.lastFiredAt)) + '</span>' + (lo ? (lo.ok ? ' · <b class="wf-okc">✓ reached the OUTBOX</b>' + (lo.runs ? ' (' + lo.runs + ' run' + (lo.runs === 1 ? '' : 's') + ')' : '')
@@ -1277,13 +1302,18 @@ const WorkflowPanel = (() => {
         // a job someone STOPPED (review r7) is no failure: said as the stop, never the warn "✕ did not finish"
         : lo.stopped ? ' · <span class="dim">■ stopped before it finished</span>' : ' · <span class="trg-warn">✕ did not finish</span>') : '')
       : 'never fired';
-    const state = !t.enabled ? 'paused' : blocked ? '<span class="trg-warn">waiting — ' + esc(t.blockedBy) + '</span>'
-      : t.kind === 'folder' ? 'watching — each new file runs the whole line' : 'listening — each call runs the whole line';
-    let html = '<div class="trg-row lt-row" data-lt="' + esc(t.id) + '" data-sig="' + esc(ltRowSig(t)) + '"><span class="trg-state' + (t.enabled && !blocked ? ' on' : '') + '">' + glyph + '</span> <b>' + (t.kind === 'folder' ? 'FOLDER ' : 'WEBHOOK ') + '</b>' + esc(title)
+    const state = !t.enabled ? 'paused' : blocked ? '<span class="trg-warn">' + (/^waiting\b/i.test(blocked) ? '' : 'waiting — ') + esc(t.blockedBy) + '</span>'
+      : t.kind === 'email' && mail && !mail.ready ? 'waiting for the first mailbox check' : 'enabled';
+    const match = rules.length ? rules.map(c => ltRuleText(t.kind, c)).join(cfg.match === 'any' ? ' OR ' : ' AND ') : 'Every ' + LT_KIND[t.kind].item;
+    let html = '<div class="trg-row lt-row" data-lt="' + esc(t.id) + '" data-sig="' + esc(ltRowSig(t)) + '"><span class="trg-state' + (t.enabled && !blocked ? ' on' : '') + '">' + glyph + '</span> <b>' + LT_KIND[t.kind].label + ' </b>' + esc(title)
       + '<div class="trg-row-meta">' + state + '</div>'
+      + '<div class="trg-row-meta">' + esc(match) + '</div>'
+      + (t.kind === 'channel' && t.enabled ? '<div class="trg-row-meta">First matching rule wins. Other messages on this route are skipped. Pause all its rules to restore chat.</div>' : '')
+      + (mail && mail.lastCheckedAt ? '<div class="trg-row-meta">mail last checked <span class="lt-ago" data-at="' + esc(mail.lastCheckedAt) + '">' + esc(ago(mail.lastCheckedAt)) + '</span></div>' : '')
+      + (mail && mail.error && mail.error !== t.lastError && mail.error !== blocked ? '<div class="trg-row-meta trg-warn">' + esc(mail.error) + '</div>' : '')
       + '<div class="trg-row-meta">fired ' + (t.fires || 0) + '× · ' + last + (t.queued ? ' · ' + t.queued + ' waiting' : '') + ' · at most ' + t.maxPerHour + '/hour</div>'
-      + (t.config && t.config.task ? '<div class="trg-row-meta">task: ' + esc(t.config.task.length > 90 ? t.config.task.slice(0, 88) + '…' : t.config.task) + '</div>' : '')
-      + (t.lastError ? '<div class="trg-row-meta"><span class="trg-warn">last error: ' + esc(t.lastError) + '</span></div>' : '');
+      + (cfg.task ? '<div class="trg-row-meta">Task · ' + esc(cfg.task.length > 90 ? cfg.task.slice(0, 88) + '…' : cfg.task) + '</div>' : '')
+      + (t.lastError && t.lastError !== blocked ? '<div class="trg-row-meta"><span class="trg-warn">Last error · ' + esc(t.lastError) + '</span></div>' : '');
     if (t.kind === 'webhook') {
       html += '<div class="trg-row-meta lt-url">POST <code class="lt-code">' + esc(t.url || '') + '</code> <button type="button" class="bb sm" data-lt-copy="' + esc(t.url || '') + '">COPY URL</button></div>';
       const rv = S.ltReveal && S.ltReveal.id === t.id ? S.ltReveal : null;
@@ -1298,23 +1328,98 @@ const WorkflowPanel = (() => {
       + '<button type="button" class="bb sm" data-lt-act="delete">DELETE</button></div></div>';
     return html;
   }
+  const LT_KIND = {
+    email: { label: 'GMAIL', item: 'new email', fields: { from: 'Sender address', subject: 'Subject', body: 'Body' }, save: 'WATCH GMAIL' },
+    channel: { label: 'MESSAGE', item: 'authorized message', fields: { text: 'Message', senderId: 'Sender ID', chatId: 'Chat ID' }, save: 'ENABLE MESSAGE RULE' },
+    folder: { label: 'FOLDER', item: 'new file', fields: { name: 'File name' }, save: 'WATCH THIS FOLDER' },
+    webhook: { label: 'WEBHOOK', item: 'webhook call', fields: { body: 'Request body', json: 'JSON field' }, save: 'CREATE WEBHOOK' }
+  };
+  const LT_OP = { contains: 'contains', equals: 'equals', startsWith: 'starts with', endsWith: 'ends with', notContains: 'does not contain' };
+  function ltSources(kind) {
+    const data = S.lt || {};
+    const choices = kind === 'email' ? data.email && data.email.accounts : kind === 'channel' ? data.channels : null;
+    return Array.isArray(choices) ? choices : [];
+  }
+  function ltSourceName(t) {
+    const cfg = t.config || {}, source = cfg.accountId || cfg.channel;
+    const found = ltSources(t.kind).find(a => a.id === source);
+    return (found && found.label) || cfg.path || source || '';
+  }
+  function ltRuleText(kind, c) {
+    const field = c.field === 'json' ? c.key : LT_KIND[kind].fields[c.field] || c.field.replace(/^json\./, '');
+    return (field || 'JSON field') + ' ' + LT_OP[c.op] + ' ' + (c.value ? '“' + c.value + '”' : '…');
+  }
+  function ltBlankRule(kind) {
+    return { field: kind === 'email' ? 'subject' : Object.keys(LT_KIND[kind].fields)[0], key: '', op: 'contains', value: '' };
+  }
+  // The draft owns copies of the conditions, never the polled records. A disconnect must never silently change mailboxes.
+  function ltDraft(kind, t) {
+    const cfg = t && t.config || {}, sources = ltSources(kind);
+    const conditions = (cfg.conditions || []).map(c => c.field.startsWith('json.')
+      ? { field: 'json', key: c.field.slice(5), op: c.op, value: c.value } : Object.assign({ key: '' }, c));
+    if (!t && (kind === 'email' || kind === 'channel')) conditions.push(ltBlankRule(kind));
+    return { kind, id: t && t.id, name: t && t.name || '', rate: t ? t.maxPerHour : 20, task: cfg.task || '', path: cfg.path || '',
+      source: cfg.accountId || cfg.channel || (!t && sources.length === 1 ? sources[0].id : ''),
+      match: cfg.match || 'all', conditions, editing: conditions.length ? 0 : -1 };
+  }
+  function ltChoices(group, label, choices, selected) {
+    return '<div class="wf-chips" role="group" aria-label="' + esc(label) + '">' + choices.map(c =>
+      '<button type="button" class="wf-chip" data-lt-choice="' + group + '" data-value="' + esc(c.id) + '" aria-pressed="' + (c.id === selected) + '">' + esc(c.label) + '</button>').join('') + '</div>';
+  }
+  function ltSourceHtml(F) {
+    const email = F.kind === 'email', name = email ? 'Gmail account' : 'Messaging app', choices = ltSources(F.kind);
+    const unavailable = email && S.lt && S.lt.email && !S.lt.email.available;
+    const missing = F.source && !choices.some(c => c.id === F.source);
+    const hint = !S.lt ? 'Reading connections…' : unavailable ? S.lt.email.reason || 'Connect Gmail with an app password.'
+      : missing ? 'The saved connection is unavailable. Choose a connection to continue.'
+      : choices.length ? '' : email ? 'Connect Gmail with an app password.' : 'Connect a channel to this line’s first agent.';
+    return '<div class="trg-form-k">' + name + '</div>' + ltChoices('source', name, choices, F.source)
+      + (hint ? '<div class="wf-help trg-warn">' + esc(hint) + '</div>' : '')
+      + (email && (unavailable || missing || !choices.length) ? '<div class="wf-row"><button type="button" class="bb sm" id="lt-connect-gmail">CONNECT GMAIL ▸</button></div>' : '');
+  }
+  function ltUpdateSource() {
+    const box = $('#lt-source'), F = S.ltForm;
+    if (!box || !F) return;
+    const html = ltSourceHtml(F);
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+  function ltRulesHtml(F) {
+    const spec = LT_KIND[F.kind], rules = F.conditions;
+    const choices = (group, label, items, value) => ltChoices(group, label, Object.keys(items).map(id => ({ id, label: items[id] })), value);
+    const intro = rules.length > 1 ? choices('match', 'When to start', { all: 'Match ALL conditions', any: 'Match ANY condition' }, F.match)
+      : rules.length ? '' : '<p class="wf-help">Every ' + spec.item + ' can start this workflow.</p>';
+    return intro + rules.map((c, i) => {
+      const open = F.editing === i;
+      return '<div class="lt-rule"><div class="lt-rule-head"><button type="button" class="wf-chip" aria-expanded="' + open + '" data-lt-edit="' + i + '">'
+        + esc(ltRuleText(F.kind, c)) + '</button><button type="button" class="bb sm" aria-label="Remove condition ' + (i + 1) + '" data-lt-remove="' + i + '">✕</button></div>'
+        + (open ? choices('field', 'Field to check', spec.fields, c.field)
+          + (c.field === 'json' ? '<input class="refit-input" id="lt-key" data-lt-input="key" maxlength="123" aria-label="JSON field path" placeholder="Field path, e.g. order.status" value="' + esc(c.key) + '">' : '')
+          + choices('op', 'Comparison', LT_OP, c.op)
+          + '<input class="refit-input" id="lt-value" data-lt-input="value" aria-label="Value for condition ' + (i + 1) + '" maxlength="256" placeholder="Text to match" value="' + esc(c.value) + '">' : '') + '</div>';
+    }).join('') + '<div class="wf-row">' + (rules.length < 8 ? '<button type="button" class="bb sm" id="lt-add">⊕ CONDITION</button>' : '8 conditions')
+      + (rules.length ? '<span class="dim">Matches ignore capitalization.</span>' : '') + '</div>';
+  }
   function ltFormHtml(kind) {
-    const F = S.ltForm, editing = !!(F && F.id), cur = editing ? ltMine().find(t => t.id === F.id) : null;
+    const F = S.ltForm, spec = LT_KIND[kind];
     const ceil = (S.lt && S.lt.maxPerHourCeiling) || 120;
-    const val = (k, dflt) => esc(S.drafts['lt:' + k] != null ? S.drafts['lt:' + k] : dflt);
+    const source = kind === 'email' || kind === 'channel';
     return '<div class="trg-form lt-form" id="lt-form">'
-      + (kind === 'folder'
-        ? '<label class="trg-form-k" for="lt-path">Folder to watch (full path)</label>'
-          + '<input id="lt-path" data-keep="lt:path" class="refit-input" type="text" maxlength="1024" spellcheck="false" placeholder="e.g. C:\\Users\\you\\Drops\\invoices" value="' + val('path', cur ? cur.config.path : '') + '" />'
-          + '<p class="wf-help dim">Files placed directly in this folder (not in its subfolders) start the line — once each, after the file finishes writing. Files already there are skipped. It must be inside your home folder or a project you added; system folders are refused.</p>'
-        : '<p class="wf-help dim">You get a web address and a secret key. Anything that POSTs to the address with the key starts the line; the request body becomes the job.</p>')
-      + '<label class="trg-form-k" for="lt-task">What should the line do with ' + (kind === 'folder' ? 'each file' : 'each call') + '? (optional)</label>'
-      + '<textarea id="lt-task" data-keep="lt:task" class="refit-input refit-brief" maxlength="2000" rows="2" placeholder="' + (kind === 'folder' ? 'e.g. Pull out the total and the due date.' : 'e.g. Summarize this order for the team.') + '">' + val('task', cur ? cur.config.task : '') + '</textarea>'
+      + (source ? '<div id="lt-source">' + ltSourceHtml(F) + '</div>' : '')
+      + (kind === 'email' ? '<p class="wf-help">StarNet checks your Gmail Inbox while running and skips existing mail. Matching messages go to your workflow. Use a Gmail app password and your own model provider for every step.</p>'
+        : kind === 'channel' ? '<p class="wf-help">Rules replace chat on this line for all bots on the selected app. The first enabled rule that matches an authorized message runs the workflow. Other messages are skipped. See results in WORKFLOWS. Pause all rules for this app to restore chat.</p>'
+        : kind === 'folder' ? '<label class="trg-form-k" for="lt-path">Folder to watch (full path)</label>'
+          + '<input id="lt-path" data-lt-input="path" class="refit-input" type="text" maxlength="1024" spellcheck="false" placeholder="e.g. C:\\Users\\you\\Drops\\invoices" value="' + esc(F.path) + '" />'
+          + '<p class="wf-help dim">Choose a folder under your home folder or a project you added. StarNet checks new files once they finish writing. Existing files and subfolders are skipped.</p>'
+        : '<p class="wf-help dim">Send a POST with the secret key. A matching request starts the workflow with its body as the job.</p>')
+      + '<div id="lt-rules">' + ltRulesHtml(F) + '</div>'
+      + '<label class="trg-form-k" for="lt-task">What should the workflow do? (optional)</label>'
+      + '<textarea id="lt-task" data-lt-input="task" class="refit-input refit-brief" maxlength="2000" rows="2" placeholder="Summarize the order and flag any missing details.">' + esc(F.task) + '</textarea>'
       + '<label class="trg-form-k" for="lt-name">Name (optional)</label>'
-      + '<input id="lt-name" data-keep="lt:name" class="refit-input" type="text" maxlength="60" placeholder="' + (kind === 'folder' ? 'e.g. Invoices' : 'e.g. New orders') + '" value="' + val('name', cur ? cur.name : '') + '" />'
-      + '<label class="refit-field lb-field" for="lt-rate">at most this many runs an hour'
-      + '<input id="lt-rate" data-keep="lt:rate" class="refit-num lb-num" type="number" min="1" max="' + ceil + '" step="1" value="' + val('rate', cur ? String(cur.maxPerHour) : '20') + '" /></label>'
-      + '<div class="wf-row"><button type="button" class="bb sm refit-primary" id="lt-save">' + (editing ? '▸ SAVE CHANGES' : kind === 'folder' ? '▸ WATCH THIS FOLDER' : '▸ CREATE WEBHOOK') + '</button><button type="button" class="bb sm" id="lt-cancel">CANCEL</button></div></div>';
+      + '<input id="lt-name" data-lt-input="name" class="refit-input" type="text" maxlength="60" placeholder="New orders" value="' + esc(F.name) + '" />'
+      + '<label class="refit-field lb-field" for="lt-rate">Maximum runs per hour'
+      + '<input id="lt-rate" data-lt-input="rate" class="refit-num lb-num" type="number" min="1" max="' + ceil + '" step="1" value="' + esc(F.rate) + '" /></label>'
+      + '<div class="wf-row"><button type="button" class="bb sm refit-primary" id="lt-save"' + (F.saving ? ' disabled' : '') + '>▸ ' + (F.id ? 'SAVE CHANGES' : spec.save) + '</button><button type="button" class="bb sm" id="lt-cancel">CANCEL</button></div>'
+      + ltMessageHtml() + '</div>';
   }
   function ltSectionHtml() {
     const F = S.ltForm;
@@ -1322,16 +1427,28 @@ const WorkflowPanel = (() => {
     const port = (S.lt && /:(\d+)\//.exec(S.lt.hookBase || '')) ? /:(\d+)\//.exec(S.lt.hookBase)[1] : '';
     // where a webhook can be reached from is said where a webhook IS: with one on the line, or while one is being made
     const hooked = (F && F.kind === 'webhook') || ltMine().some(t => t.kind === 'webhook');
-    return startHead('A file lands in a folder', ltNote('folder'), 'fo', F && F.kind === 'folder' ? '' : '<button type="button" class="bb sm" id="lt-new-folder">⊕ WATCH A FOLDER</button>')
+    return '<div id="lt-read-error" class="wf-help bad" role="status"' + (S.ltReadError ? '' : ' hidden') + '>' + esc(S.ltReadError) + '</div>'
+      + startHead('New email', ltNote('email'), 'em', F && F.kind === 'email' ? '' : '<button type="button" class="bb sm" id="lt-new-email">⊕ WATCH GMAIL</button>')
+      + '<div class="trg-list" id="lt-emails">' + rows('email') + '</div>' + (F && F.kind === 'email' ? ltFormHtml('email') : '') + '</div>'
+      + startHead('A file lands in a folder', ltNote('folder'), 'fo', F && F.kind === 'folder' ? '' : '<button type="button" class="bb sm" id="lt-new-folder">⊕ WATCH A FOLDER</button>')
       + '<div class="trg-list" id="lt-folders">' + rows('folder') + '</div>' + (F && F.kind === 'folder' ? ltFormHtml('folder') : '') + '</div>'
       + startHead('A webhook is called', ltNote('webhook'), 'wh', F && F.kind === 'webhook' ? '' : '<button type="button" class="bb sm" id="lt-new-hook">⊕ ADD A WEBHOOK</button>')
       + '<div class="trg-list" id="lt-hooks">' + rows('webhook') + '</div>' + (F && F.kind === 'webhook' ? ltFormHtml('webhook') : '')
       + (hooked ? '<p class="wf-help dim">A webhook address lives on this computer (127.0.0.1' + (port ? ':' + port : '') + '). Nothing outside this machine can reach it unless you set up a tunnel yourself (for example cloudflared or ngrok) pointed at that port.</p>' : '')
-      + '</div>'
-      + '<div class="wf-help trg-msg' + (S.ltMsg && S.ltMsg.bad ? ' bad' : '') + '" id="lt-msg"' + (S.ltMsg ? '' : ' hidden') + '>' + esc(S.ltMsg ? S.ltMsg.t : '') + '</div>';
+      + '</div>' + (F ? '' : ltMessageHtml());
   }
+  const ltMessageHtml = () => '<div class="wf-help trg-msg' + (S.ltMsg && S.ltMsg.bad ? ' bad' : '') + '" id="lt-msg" role="status"' + (S.ltMsg ? '' : ' hidden') + '>' + esc(S.ltMsg ? S.ltMsg.t : '') + '</div>';
   const ltSay = (t, bad) => { S.ltMsg = { t, bad: !!bad }; const m = $('#lt-msg'); if (m) { m.hidden = false; m.classList.toggle('bad', !!bad); m.textContent = t; } };
-  const ltClearForm = () => { for (const k of ['path', 'task', 'name', 'rate']) delete S.drafts['lt:' + k]; S.ltForm = null; };
+  const ltClearForm = () => { S.ltForm = null; S.ltMsg = null; };
+  function ltOpen(kind, t) {
+    H.sfx('click');
+    S.ltMsg = null; S.revealUntil = 0; S.ltForm = ltDraft(kind, t);
+    paint(true);
+    const first = $('#lt-source button') || $('#lt-path') || $('#lt-value') || $('#lt-add');
+    if (first) first.focus({ preventScroll: true });
+    const form = $('#lt-form');
+    if (form) scrollToStarts(form);
+  }
   // a Commander action changed the triggers: re-read, then ONE deliberate repaint (the action's own result)
   const ltAfter = (msg, bad) => { S.ltMsg = msg ? { t: msg, bad: !!bad } : null; return ltRefresh().then(() => H.pollFeed()).then(() => paint(true), () => paint(true)); };
   /* the per-row controls (COPY / PAUSE / EDIT / NEW KEY / DELETE / I SAVED IT) inside `scope` — the whole card on a
@@ -1355,7 +1472,7 @@ const WorkflowPanel = (() => {
         if (act === 'toggle') b.onclick = () => { b.disabled = true; api('/api/routing/triggers/' + encodeURIComponent(id), 'PATCH', { enabled: !t.enabled })
           .then(({ status, j }) => { if (status !== 200 || !j || !j.ok) { H.sfx('bad'); say('✕ ' + ((j && j.error) || 'not changed'), true); b.disabled = false; return; } H.sfx('click'); return after(t.enabled ? '✓ paused' : '✓ resumed' + (t.kind === 'folder' ? ' — files already in the folder are skipped' : '')); })
           .catch(() => { b.disabled = false; say('✕ not changed', true); }); };
-        else if (act === 'edit') b.onclick = () => { H.sfx('click'); clearForm(); S.ltForm = { kind: t.kind, id }; paint(true); };
+        else if (act === 'edit') b.onclick = () => ltOpen(t.kind, t);
         else if (act === 'rekey' && typeof ArmConfirm !== 'undefined') ArmConfirm.wire(b, { armedLabel: 'OLD KEY STOPS — SURE?', onArm: () => H.sfx('bad'),
           onConfirm: () => api('/api/routing/triggers/' + encodeURIComponent(id) + '/secret', 'POST', {}).then(({ status, j }) => {
             if (status !== 200 || !j || !j.secret) { H.sfx('bad'); say('✕ ' + ((j && j.error) || 'no new key'), true); return; }
@@ -1371,31 +1488,98 @@ const WorkflowPanel = (() => {
       });
     });
   }
+  function ltRequest(F) {
+    const cfg = { task: F.task.trim(), match: F.match, conditions: [] }, max = (S.lt && S.lt.maxPerHourCeiling) || 120;
+    const rate = Number(F.rate);
+    if (!Number.isInteger(rate) || rate < 1 || rate > max) return { error: 'Enter a whole number from 1 to ' + max + ' for runs per hour.' };
+    if (F.kind === 'folder') {
+      cfg.path = F.path.trim();
+      if (!cfg.path) return { error: 'Enter the folder to watch.' };
+    } else if (F.kind === 'email' || F.kind === 'channel') {
+      const email = F.kind === 'email';
+      if (email && S.lt && S.lt.email && !S.lt.email.available) return { error: S.lt.email.reason || 'Connect Gmail using an app password first.' };
+      if (!ltSources(F.kind).some(c => c.id === F.source)) return { error: email ? 'Choose an available Gmail account.' : 'Choose a messaging app.' };
+      cfg[email ? 'accountId' : 'channel'] = F.source;
+    }
+    for (const c of F.conditions) {
+      const index = cfg.conditions.length;
+      if (c.field === 'json' && !c.key.trim()) return { error: 'Enter the JSON field path for condition ' + (index + 1) + '.', index };
+      if (!c.value.trim()) return { error: 'Enter text for condition ' + (index + 1) + ' or remove it.', index };
+      cfg.conditions.push({ field: c.field === 'json' ? 'json.' + c.key.trim() : c.field, op: c.op, value: c.value });
+    }
+    return { body: { name: F.name.trim(), config: cfg, maxPerHour: rate } };
+  }
+  function ltShowRules(F) {
+    $('#lt-rules').innerHTML = ltRulesHtml(F);
+    const entry = $('#lt-key') || $('#lt-value') || $('#lt-add');
+    if (entry) entry.focus();
+  }
+  function wireLtEditor(form, F) {
+    // Delegate inside this form so a refreshed list of connections cannot lose a click handler or reset a draft.
+    form.oninput = e => {
+      const n = e.target, key = n.dataset.ltInput;
+      if (key === 'value' || key === 'key') {
+        const c = F.conditions[F.editing];
+        c[key] = n.value;
+        $('[data-lt-edit="' + F.editing + '"]').textContent = ltRuleText(F.kind, c);
+      } else if (key) F[key] = n.value;
+    };
+    form.onclick = e => {
+      const b = e.target, d = b.dataset;
+      if (F.saving || !d) return;
+      if (b.id === 'lt-connect-gmail') {
+        H.sfx('click'); saveOpenFields(); H.openTerm('connectors');
+        if (typeof StationUI !== 'undefined' && StationUI.connectorJump) StationUI.connectorJump('gmail-app-password');
+        return;
+      }
+      if (d.ltChoice === 'source') { F.source = d.value; ltUpdateSource(); }
+      else if (d.ltChoice === 'match') F.match = d.value;
+      else if (d.ltChoice === 'field' || d.ltChoice === 'op') F.conditions[F.editing][d.ltChoice] = d.value;
+      else if (b.id === 'lt-add' && F.conditions.length < 8) F.editing = F.conditions.push(ltBlankRule(F.kind)) - 1;
+      else if (d.ltEdit != null) F.editing = F.editing === +d.ltEdit ? -1 : +d.ltEdit;
+      else if (d.ltRemove != null) {
+        F.conditions.splice(+d.ltRemove, 1);
+        F.editing = Math.min(F.conditions.length - 1, +d.ltRemove);
+      } else return;
+      H.sfx('click');
+      ltShowRules(F);
+    };
+  }
   function wireLineTriggers() {
     const say = ltSay, clearForm = ltClearForm, after = ltAfter;
-    const open = kind => { H.sfx('click'); clearForm(); S.ltForm = { kind, id: null }; S.ltMsg = null; paint(true); const i = $(kind === 'folder' ? '#lt-path' : '#lt-task'); if (i) i.focus(); };
-    const nf = $('#lt-new-folder'); if (nf) nf.onclick = () => open('folder');
-    const nh = $('#lt-new-hook'); if (nh) nh.onclick = () => open('webhook');
+    for (const kind of Object.keys(LT_KIND)) {
+      const add = $('#lt-new-' + (kind === 'webhook' ? 'hook' : kind));
+      if (add) add.onclick = () => ltOpen(kind);
+    }
+    const form = $('#lt-form');
+    if (form) wireLtEditor(form, S.ltForm);
     const cancel = $('#lt-cancel'); if (cancel) cancel.onclick = () => { H.sfx('click'); clearForm(); paint(true); };
     const save = $('#lt-save');
     if (save) save.onclick = () => {
-      const F = S.ltForm; if (!F) return;
-      const path = $('#lt-path') ? $('#lt-path').value.trim() : '';
-      const task = $('#lt-task').value.trim(), name = $('#lt-name').value.trim(), rate = parseInt($('#lt-rate').value, 10);
-      if (F.kind === 'folder' && !path) { H.sfx('bad'); say('enter the folder to watch', true); return; }
+      const F = S.ltForm; if (!F || F.saving) return;
       if (!S.lineKey) { H.sfx('bad'); say('connect this INBOX to a line first', true); return; }
-      const config = F.kind === 'folder' ? { path, task } : { task };
-      const body = { name, config, maxPerHour: isFinite(rate) && rate > 0 ? rate : 20 };
-      save.disabled = true; say('saving…');
+      const { body, error, index } = ltRequest(F);
+      if (error) {
+        if (index != null) { F.editing = index; ltShowRules(F); }
+        H.sfx('bad'); say(error, true); return;
+      }
+      F.saving = save.disabled = true; say('saving…');
+      const failed = reason => {
+        F.saving = false;
+        if (S.ltForm !== F) return;
+        const button = $('#lt-save'); if (button) button.disabled = false;
+        H.sfx('bad'); say('✕ ' + reason, true);
+      };
       const req = F.id ? api('/api/routing/triggers/' + encodeURIComponent(F.id), 'PATCH', body)
         : api('/api/routing/triggers', 'POST', Object.assign({ kind: F.kind, lineId: S.lineKey }, body));
       req.then(({ status, j }) => {
-        save.disabled = false;
-        if (status !== 200 || !j || !j.ok || !j.trigger) { H.sfx('bad'); say('✕ ' + ((j && j.error) || 'not saved'), true); return; }
+        if (status !== 200 || !j || !j.ok || !j.trigger) return failed((j && j.error) || 'not saved');
+        if (S.ltForm !== F) return ltRefresh();
         H.sfx('chime'); clearForm();
         if (j.secret) S.ltReveal = { id: j.trigger.id, secret: j.secret };
-        return after(F.id ? '✓ saved' : F.kind === 'folder' ? '✓ watching ' + j.trigger.config.path + ' — files already there are skipped' : '✓ webhook created — copy the key now, it is shown once');
-      }).catch(() => { save.disabled = false; H.sfx('bad'); say('✕ not saved — check the connection and try again', true); });
+        return after(F.id ? '✓ changes saved' : F.kind === 'folder' ? '✓ folder saved — existing files are skipped' : F.kind === 'webhook'
+          ? '✓ webhook created — copy the key now, it is shown once' : F.kind === 'email' ? '✓ Gmail rule saved' : '✓ message rule saved');
+      }).catch(() => failed('Could not confirm the save. Check the trigger list before trying again.'));
     };
     const card = $('#wf-body'); if (card) wireLtRows(card);
   }
