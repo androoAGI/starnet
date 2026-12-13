@@ -96,9 +96,9 @@ const EasyPlay = (() => {
       ['How much can an agent do without asking me?', 'SYSTEM › SETTINGS › PERMISSIONS decides what runs without asking. FULL POWER covers the whole computer.', { go: 'settings-permissions', label: 'OPEN PERMISSIONS' }]
     ] },
     { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs, connect apps', qa: [
-      ['Where does finished work go?', 'WORK › MY WORK › DELIVERABLES keeps every file and app your agents made. Press OPEN on one.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }],
+      ['Where does finished work go?', 'WORK › RESULTS › FILES & REVIEWS keeps every file and app your agents made. Press OPEN on one.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }],
       ['An agent is waiting on me. Where?', 'NEEDS YOU at the top of SESSIONS lists every job waiting on you. NOTIFICATIONS shows the same list.', { go: 'notifications', label: 'OPEN NOTIFICATIONS' }],
-      ['How do I make a job repeat by itself?', 'Open WORK › AUTOMATE. A routine runs on a schedule. A loop repeats until the job is done.', { go: 'schedules', label: 'OPEN AUTOMATE' }],
+      ['How do I make a job repeat by itself?', 'Open a workflow in WORK. Choose REPEAT to set a schedule or give one agent a goal. Check or pause it in WORK › AUTOMATIONS.', { go: 'workflows', label: 'OPEN WORK' }],
       ['How do I connect my mail, calendar or chat apps?', 'Apps let an agent work with your services. Channels let you message it from another platform. The guide walks you through both.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
     ] },
     { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [

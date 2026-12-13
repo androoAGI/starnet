@@ -234,7 +234,7 @@ const path = require('node:path');
     await sleep(600);
     await evalJS(cdp, `(() => { App.openRecipes(); return true; })()`);   // WORK › MY WORK › RECIPES (stationui FAMILIES)
     const work = await until(cdp, `(() => { const w = document.querySelector('.term.mkt-window'); return w ? { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), intent: (typeof Marketplace !== 'undefined' && Marketplace.currentIntent) ? Marketplace.currentIntent() : null } : null; })()`, 40);
-    check('MY WORK’s door opens the same window as MY WORK (recipes intent)', !!work && /MY WORK/.test(work.title) && work.intent === 'recipes', JSON.stringify(work));
+    check('Templates opens the task library (recipes intent)', !!work && /TASK LIBRARY/.test(work.title) && work.intent === 'recipes', JSON.stringify(work));
 
     const errs = (diagnostics.exceptions || []).filter(e => !/favicon|ERR_ABORTED|net::ERR/i.test(String(e)));
     check('no uncaught page exceptions', errs.length === 0, errs.slice(0, 3).join(' | '));

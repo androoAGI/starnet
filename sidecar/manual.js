@@ -60,15 +60,14 @@ const NAV_SESSIONS =
   '- SESSIONS: every COMMS chat is a session on its rail — pin, rename or archive one with station.control session.* (no ' +
   'session = this one), never a memory note.\n';
 const NAV_AUTOMATION =
-  '- AUTOMATE (dock, WORK group): tabs WORKFLOWS, SCHEDULES (scheduled work), GOAL LOOPS (one objective repeated ' +
-  'until done), AWAY WORK. SCHEDULES creates StarNet routines/cron jobs that wake agents inside the harness. Do not tell the Commander to use OS crontab, ' +
+  '- WORK › AUTOMATIONS manages goals and SCHEDULES. StarNet schedules wake agents in the harness. Do not tell the Commander to use OS crontab, ' +
   'Python background scripts, or Windows Task Scheduler for StarNet routines.\n';
 const NAV_REST =
-  '- MY WORK (dock, in the WORK group): TASKS (the project board; cards are real workstreams, and assigning one opens ' +
-  'COMMS and hands that work to an agent), DELIVERABLES (everything the crew finished, with TO REVIEW on top for ' +
-  'away runs and workflow jobs waiting for the Commander\'s rating — files they made are in the library; chats are rated in COMMS), RECIPES (ready-made jobs).\n' +
-  '- The DOCK (bottom bar) groups: WORK (MY WORK, AUTOMATE, QUESTS) · BUILD (BUILD MODE, CONNECT, NEW APP) · ' +
-  'CREW (AGENTS, RECRUIT, YOU). RECRUIT opens the Recruitment Bay.\n' +
+  '- WORK opens this room’s workflows. NEW WORKFLOW opens the steps. Pick an agent and describe each task. RUN ONCE keeps the result. SAVE keeps the steps. REPEAT schedules the workflow or gives one agent an UNTIL COMPLETE goal. TEMPLATES includes the TASK LIBRARY. ' +
+  'WORK › TASKS opens the project board. Cards are real workstreams and assigning one hands the work to an agent in COMMS. ' +
+  'In WORK choose RESULTS, then FILES & REVIEWS to open DELIVERABLES with TO REVIEW on top for away runs and workflow jobs waiting for the Commander\'s rating. Files are in the library and chats are rated in COMMS.\n' +
+  '- The DOCK (bottom bar) has WORK, BUILD (BUILD MODE, CONNECT, NEW APP) and CREW (AGENTS, RECRUIT, YOU). ' +
+  'Open QUESTS from YOU and AWAY WORK from an agent’s settings. RECRUIT opens the Recruitment Bay.\n' +
   '- CONNECT › ABILITIES (dock, in the BUILD group): **the one place external platforms get connected**, and the home ' +
   'of everything agents can do. One list: APPS (one-click connectors to vetted services), CONNECTED (connected services, ' +
   'any MCP server attached by its address, and API KEYS where a key for any platform is pasted, listed or not), SKILL MARKET ' +
@@ -165,11 +164,11 @@ const CONCEPTS =
   '- WORKFLOWS / LINES (the build library calls them CONVEYOR LINES — "a conveyor" is a line): a line is machines on the floor joined by belts — INTAKE (where work comes in: schedule, chat, watched ' +
   'folder, app), BAY (one step, done by the agent placed there), FILTER (sorts by kind onto belts), MERGER (belts share one), ' +
   'SPLITTER (one belt to several; with a JOINER after it every branch gets a copy), JOINER (waits for every branch, sends one ' +
-  'result), LOOP (sends work back until the reviewer approves), OUTBOX (where the result comes out). SEND TO passes finished work from an OUTBOX to another line’s INBOX, using that line’s own crew and budget; a circle is refused. In station.plan refit, { op: "send", from: outboxId, to: intakeId } sets it and to:null clears it; connect OUTBOX to INBOX does the same. { op: "copy", line, x, y } copies a line (without its folder, triggers or outward SEND TO); { op: "delete", line } removes it. Read station.map { room } for ids and station.layout for sendsWorkTo / getsWorkFromLines. [workflows] has SEND A JOB. ' +
+  'result), LOOP (sends work back until the reviewer approves), OUTBOX (where the result comes out). SEND TO passes finished work from an OUTBOX to another line’s INBOX, using that line’s own crew and budget; a circle is refused. In station.plan refit, { op: "send", from: outboxId, to: intakeId } sets it and to:null clears it; connect OUTBOX to INBOX does the same. { op: "copy", line, x, y } copies a line (without its folder, triggers or outward SEND TO); { op: "delete", line } removes it. Read station.map { room } for ids and station.layout for sendsWorkTo / getsWorkFromLines. [workflows] opens WORK. Choose the line and run once. ' +
   'You: station.layout reads every line; station.test_line sends a real job; station.start_line puts it on a schedule, folder or ' +
   'webhook (or off). Trap: a line on a schedule is a routine, so it does not fire while scheduling is off or halted.\n' +
   '- OUTBOX vs DELIVERABLES vs TO REVIEW: a floor OUTBOX shows ONLY its own line\'s jobs (clicking it opens that line in ' +
-  'WORKFLOWS). Every finished job — a line\'s included — is ALSO a row in MY WORK › DELIVERABLES [deliverables], with its files. ' +
+  'WORK). Every finished job — a line\'s included — is ALSO a row in DELIVERABLES [deliverables], with its files. ' +
   'TO REVIEW [to-review] is the top of DELIVERABLES: away runs and workflow jobs waiting for the Commander\'s rating (files they made are in the library; chats are rated in COMMS, never here), hidden when empty. ' +
   'You: deliverable_note names your own work there; station.control deliverables.cleanup clears discarded/failed records (records only, ' +
   'deliverables.restore undoes it). Trap: never say an OUTBOX holds every result.\n' +
@@ -269,7 +268,7 @@ const SECTIONS = [
   { id: 'about', kind: 'orientation', lead: '', title: 'What this manual is', text: ABOUT },
   { id: 'live-state', kind: 'rule', lead: '', title: 'LIVE HARNESS STATE', text: LIVE_STATE },
   { id: 'navigation', kind: 'reference', lead: '\n', title: 'NAVIGATION', text: NAV_HEAD + NAV_COMMS + NAV_SESSIONS + NAV_AUTOMATION + NAV_REST + NAV_PLACES,
-    summary: 'every window and control, and station.show to open one — COMMS, MY WORK, AUTOMATE, the DOCK, '
+    summary: 'every window and control, and station.show to open one — COMMS, WORK, AUTOMATIONS, the DOCK, '
       + 'ABILITIES, CHANNELS, SETTINGS, BUILD MODE, the Recruitment Bay.' },
   { id: 'props', kind: 'reference', lead: '\n', title: 'OBJECT = CAPABILITY', text: PROPS,
     summary: 'which prop grants which power (WORKSTATION → COMPUTE, DISH → WEB, INTEL CAB → FILES, WORKBENCH → TERMINAL, SERVER CART → MEMORY…).' },

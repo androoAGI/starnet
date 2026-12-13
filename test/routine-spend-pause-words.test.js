@@ -7,7 +7,7 @@
         it now names the spend-check pause, COUNT AS and SETTINGS › USAGE; every other failure reads as before;
      2. the NEEDS YOU routine row's door read "in ROUTINES", a place that is no door any more and not where the row goes: the row
         opens the fire's own session (NeedsYou open -> App.openWorkstream), so it names that session as the SESSIONS rail does,
-        as every other session row does, and never "ROUTINES". The window that re-enables a routine is AUTOMATE › SCHEDULES, the
+        as every other session row does, and never "ROUTINES". The window that re-enables a routine is WORK › AUTOMATIONS › SCHEDULES, the
         label sidecar/cron-store.js's auto-pause note uses, which the AUTOMATE strip shows. Both trees. */
 'use strict';
 const A = require('./_assert.js');
@@ -66,8 +66,8 @@ for (const tree of ['frontend/app']) {
   }
 }
 
-// ---- the window a routine is re-enabled in is AUTOMATE › SCHEDULES, the words the auto-pause note uses ----
-A.ok(/re-enable it from AUTOMATE › SCHEDULES/.test(read('sidecar/cron-store.js')), 'cron-store\'s auto-pause note names AUTOMATE › SCHEDULES');
-A.ok(/label: 'SCHEDULES'/.test(read('frontend/app/stationui.js')), 'and the AUTOMATE strip labels that window SCHEDULES');
+// ---- the window a routine is re-enabled in is WORK › AUTOMATIONS › SCHEDULES, the words the auto-pause note uses ----
+A.ok(/re-enable it from WORK › AUTOMATIONS › SCHEDULES/.test(read('sidecar/cron-store.js')), 'cron-store\'s auto-pause note names WORK › AUTOMATIONS › SCHEDULES');
+A.ok(/btn\('schedules','Schedules ›'\)/.test(read('frontend/app/workactivity.js')) && /routines: 'Schedules'/.test(read('frontend/app/windows/automation.js')), 'Automations links to the Schedules manager by its actual title');
 
 A.report('routine-spend-pause-words.test (B1 carry-overs)');

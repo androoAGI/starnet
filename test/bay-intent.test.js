@@ -51,7 +51,7 @@ if (M.intentOf) {
 if (M.titleFor) {
   A.eq(M.titleFor({ mode: 'pick', summon: true }, 'agents', true), 'RECRUITMENT BAY', 'the recruit door’s bay is the RECRUITMENT BAY');
   A.eq(M.titleFor({ mode: 'deploy' }, 'agents', true), 'CLASSES', 'gh#117: a class list that can only re-spec is never titled RECRUITMENT BAY');
-  A.eq(M.titleFor({ mode: 'deploy' }, 'recipes', true), 'MY WORK', 'the recipe library wears its dock button’s name (LABEL LAW)');
+  A.eq(M.titleFor({ mode: 'deploy' }, 'recipes', true), 'TASK LIBRARY', 'the template library names the tasks it contains');
   A.eq(M.titleFor({ mode: 'deploy', tab: 'recipes' }, 'agents', false), 'CLASSES', 'a recipe door whose library did not load lands on the class list — still never RECRUITMENT BAY');
   A.eq(M.titleFor({ mode: 'pick' }, 'agents', true), 'CLASSES', 'a pick list that does not recruit (no summon) is not the RECRUITMENT BAY either');
 }

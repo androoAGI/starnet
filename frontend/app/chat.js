@@ -10509,7 +10509,7 @@ const Chat = (() => {
        read as a contradiction). */
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
-      systemDoor(set, '▸ AUTOMATE › GOAL LOOPS', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
+      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
     }
     // an untitled session is named from its goal NOW (no-op when it already has a name): the first step may wait on a busy
     // stream or a pending card, and the rail row + COMMS title must never wear the continuation prompt meanwhile
@@ -10789,7 +10789,7 @@ const Chat = (() => {
       const st = localLine('Loop: every ' + cur.label + ', ' + cur.fired + '/' + LOOP_MAX_ITERS + ' runs done'
         + (cur.skipped ? ', ' + cur.skipped + ' tick' + (cur.skipped === 1 ? '' : 's') + ' skipped (a run, a question or another stream had the floor)' : '')
         + ' — "' + String(cur.prompt).slice(0, 60) + '". It stops if you close StarNet; /routine makes it permanent.');
-      automateDoor(st, '▸ AUTOMATE › SCHEDULES › NEW', 'routines-create');   // org P19: the lasting form of a loop is a schedule (its own label: it opens the New schedule form, not the list)
+      automateDoor(st, '▸ NEW SCHEDULE', 'routines-create');   // org P19: the lasting form of a loop is a schedule (its own label: it opens the New schedule form, not the list)
       return st;
     }
 
@@ -11266,7 +11266,7 @@ const Chat = (() => {
   async function cronCommand(args) {
     const raw = String(args || '').trim().toLowerCase();
     // org P19: /cron runs HERE (a client action, not a server 'say'), so its reply carries the SCHEDULES door itself
-    const reply = t => { const n = localLine(t); automateDoor(n, '▸ AUTOMATE › SCHEDULES', 'routines'); return n; };
+    const reply = t => { const n = localLine(t); automateDoor(n, '▸ SCHEDULES', 'routines'); return n; };
     try {
       if (/^(on|enable|enabled|arm)$/.test(raw) || /^(off|disable|disabled|disarm)$/.test(raw)) {
         const want = /^(on|enable|enabled|arm)$/.test(raw);
@@ -11690,7 +11690,7 @@ const Chat = (() => {
   // the server ran /routine or /away and printed its reply: the reply carries the door to the tab that holds that work
   // (/cron is a CLIENT action — cronCommand attaches its own door)
   // (client-side only — sidecar/slash.js and its reply text are unchanged)
-  const SERVER_SLASH_DOORS = { routine: ['▸ AUTOMATE › SCHEDULES', 'routines'], away: ['▸ AUTOMATE › AWAY WORK', 'away'] };
+  const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
     lastSaid = null;

@@ -120,7 +120,7 @@ function boot(opts) {
   for (const p of Places.PLACES) ok(t.description.indexOf(p.id + ' (' + p.words + ')') >= 0, 'the description names ' + p.id + ' in the UI\'s words');
 
   let env = boot(), r = await env.run({ place: 'deliverables' });
-  ok(/^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(r.content), 'a window opens and the answer names it in UI words');
+  ok(/^OPEN on the Commander's screen: DELIVERABLES/.test(r.content), 'a window opens and the answer names it in UI words');
   eq(env.calls, [['term', 'deliverables', undefined]], 'through showTerm, once');
 
   env = boot(); r = await env.run({ place: 'settings-spending' });
@@ -163,7 +163,7 @@ function boot(opts) {
   // a watched run's FIRST call can overtake its own agent.run.start (two connections, no order): the page waits for
   // that confirmation instead of refusing the Commander's own run (station-show.e2e failed 1 in 10 on this, 2026-10-22)
   env = boot({ unconfirmed: true, confirm: 'run1' }); r = await env.run({ place: 'deliverables' });
-  ok(/^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(r.content), 'a first call that beats its run.start still opens: ' + r.content.slice(0, 90));
+  ok(/^OPEN on the Commander's screen: DELIVERABLES/.test(r.content), 'a first call that beats its run.start still opens: ' + r.content.slice(0, 90));
   eq([env.calls, env.bus.count('agent.run.start')], [[['term', 'deliverables', undefined]], 0], 'opened once, and the wait left no listener behind');
   env = boot({ unconfirmed: true, confirm: 'someone-else' }); r = await env.run({ place: 'settings' });
   ok(/^REFUSED: the Commander is not looking at this conversation/.test(r.content) && !env.calls.length, 'the run that confirms is another run: still refused, nothing opened');

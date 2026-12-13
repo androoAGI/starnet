@@ -2,8 +2,8 @@
 
    On a fresh station the dock grows with use (systems.js): AUTOMATE and STEP-IN start hidden (org P10, 2026-10-14: RECRUIT and
    CONNECT — the two doors customers ask for on day one — start online). A line that names a system brings it
-   online — but only COMMS lines did. The awakening ("its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS …") and the quick
-   tour ("open WORK › AUTOMATE › WORKFLOWS", "BUILD › CONNECT › ABILITIES") speak through Dialogue.say / Dialogue.node, so they sent a
+   online — but only COMMS lines did. The awakening ("its line is waiting for a crew: WORK › NEW WORKFLOW …") and the quick
+   tour ("open WORK › NEW WORKFLOW", "BUILD › CONNECT › ABILITIES") speak through Dialogue.say / Dialogue.node, so they sent a
    brand-new Commander to a dock button that was not there. Dialogue now applies the door law to every line it speaks. */
 'use strict';
 const A = require('./_assert.js');
@@ -22,9 +22,9 @@ A.ok(Systems.isOnline('recruit') && Systems.isOnline('connect'), 'org P10: RECRU
 
 // the exact lines the awakening and the tour speak
 const onb = rd('frontend/app/onboarding.js'), tut = rd('frontend/app/tutorial.js');
-const built = 'done. the software studio is built, and its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS walks you through who works each step.';
-A.ok(onb.indexOf("its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS walks you through who works each step.") >= 0, 'fixture: the awakening still says it');
-A.ok(/WORK › AUTOMATE › WORKFLOWS/.test(tut) && /BUILD › CONNECT › ABILITIES/.test(tut), 'fixture: the tour still names both');
+const built = 'done. the software studio is built, and its line is waiting for a crew: open WORK and pick the WORKFLOW to assign each step.';
+A.ok(onb.indexOf("its line is waiting for a crew: open WORK and pick the WORKFLOW to assign each step.") >= 0, 'fixture: the awakening still says it');
+A.ok(/WORK › NEW WORKFLOW/.test(tut) && /BUILD › CONNECT › ABILITIES/.test(tut), 'fixture: the tour still names both');
 Systems.noticeReply(built);
 A.ok(Systems.isOnline('automate'), 'the awakening line brings AUTOMATE online, so the button it names is there');
 Systems.noticeReply('Your agent needs you to sign in — open CREW › STEP-IN to take its browser.');

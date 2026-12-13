@@ -216,7 +216,7 @@
       const r = await post('/api/cron/arm', { enabled: true });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       notify('Scheduling is on: your apps refresh on schedule.');
-    } catch (_) { notify('Could not turn scheduling on — open WORK › AUTOMATE › SCHEDULES to check.', 'warn'); return; }
+    } catch (_) { notify('Could not turn scheduling on — open WORK › AUTOMATIONS › SCHEDULES to check.', 'warn'); return; }
     await load(); paintAll();
   }
   async function removeApp(id) {

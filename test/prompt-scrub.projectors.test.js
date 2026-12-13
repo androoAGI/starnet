@@ -7,7 +7,7 @@
      P1 commander-context compose(): a key in EVERY field it reads (whole, cut by its own clip, or held) never reaches
         the output. A FIELD-COVERAGE GUARD reads compose's source and fails when it reads a field this fixture does not
         seed — so a new field cannot ship unscrubbed and untested.
-     P2 compose() on clean input is byte-identical to the composer before this change (sha256 pinned from 41c298d9a),
+     P2 compose() on clean input matches the reviewed navigation text,
         and a dossier already in the caller's system prompt (raw) is still not repeated.
      P3 contextpack.assemble with NO injected redact scrubs run titles (whole and cut at 120), goal text/next, landed
         titles, beliefs and the track record; station self-talk holding a key still matches its redacted transcript row;
@@ -126,8 +126,8 @@ const SEED = {
     patterns: [{ question: 'Which list?', answer: 'the main list', count: 2 }]
   };
   const out = CommanderContext.compose(CLEAN);
-  A.eq(crypto.createHash('sha256').update(out).digest('hex'), '620ff6a2931f6904855d1c596b2d2ad7aae533e49bbe2d087ce201692d30e557',
-    'P2: clean input composes byte-identically to 41c298d9a (no prompt-cache change on a clean station)');
+  A.eq(crypto.createHash('sha256').update(out).digest('hex'), '3bd6bb8b8564d8a9382d4cf10327ed37b78648ac69787ed03e50dc52c0e2772a',
+    'P2: clean input preserves every byte of the composer with the updated Work directions');
   const raw = 'Runs an agency. Stack key ' + K.OPENAI.value;
   A.ok(CommanderContext.compose({ dossier: raw, existingSystem: 'SYS\n' + raw + '\n' }).indexOf('<commander_context') < 0, 'P2: a raw dossier already in the system prompt is not repeated');
   const own = CommanderContext.compose({ dossier: raw, existingSystem: '' });
