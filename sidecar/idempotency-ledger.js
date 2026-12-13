@@ -41,7 +41,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { makeDurableJsonStore } = require('./durable-store.js');
+const { createJsonStore } = require('./persist/json-store.js');
 const { replayFingerprint } = require('./run-recovery.js');
 
 const FILE = 'connector-writes.ledger.json';
@@ -114,15 +114,17 @@ function makeIdempotencyLedger(deps) {
   const ttlMs = Number(deps.ttlMs) > 0 ? Number(deps.ttlMs) : DEFAULT_TTL_MS;
   const maxRows = Number(deps.maxRows) > 0 ? Math.floor(Number(deps.maxRows)) : DEFAULT_MAX_ROWS;
   const file = path.join(deps.workspaces, FILE);
-  const durable = makeDurableJsonStore({
-    fs, path, fileFor: () => file, writeDurable: deps.writeDurable,
-    onRecover: deps.onRecover, onCorrupt: deps.onCorrupt
+  const normalizeState = s => (s && typeof s === 'object' && s.rows && typeof s.rows === 'object') ? s : { v: 1, rows: {} };
+  const store = createJsonStore({
+    fs, path, file, tag: 'idempotency-ledger',
+    defaults: () => ({ v: 1, rows: {} }),
+    normalize: normalizeState,
+    writeDurable: deps.writeDurable,
+    onRecover: typeof deps.onRecover === 'function' ? (f, r) => deps.onRecover(KEY, f, r) : undefined,
+    onCorrupt: typeof deps.onCorrupt === 'function' ? (f, r) => deps.onCorrupt(KEY, f, r) : undefined
   });
 
-  function state() {
-    const s = durable.get(KEY);
-    return (s && typeof s === 'object' && s.rows && typeof s.rows === 'object') ? s : { v: 1, rows: {} };
-  }
+  function state() { return store.load(); }
   function prune(s, now) {
     const keys = Object.keys(s.rows);
     for (const k of keys) { const e = s.rows[k]; if (!e || !(now - Number(e.at || 0) < ttlMs)) delete s.rows[k]; }
@@ -161,8 +163,7 @@ function makeIdempotencyLedger(deps) {
     };
     // absent status = a SUCCESS (every row written before 2026-09-22 reads exactly as it did)
     if (entry && entry.status === 'uncertain') row.status = 'uncertain';
-    return durable.update(KEY, cur => {
-      const s = (cur && typeof cur === 'object' && cur.rows && typeof cur.rows === 'object') ? cur : { v: 1, rows: {} };
+    return store.update(s => {
       s.rows[String(key)] = row;
       return prune(s, now);
     });
@@ -185,9 +186,7 @@ function makeIdempotencyLedger(deps) {
     if (!held(state()).length) return Promise.resolve(0);
     const now = clock();
     let n = 0;
-    return durable.update(KEY, cur => {
-      const s = (cur && typeof cur === 'object' && cur.rows && typeof cur.rows === 'object') ? cur : null;
-      if (!s) return undefined;
+    return store.update(s => {
       const keys = held(s);
       if (!keys.length) return undefined;
       for (const k of keys) s.rows[k] = Object.assign({}, s.rows[k], { verifiedAt: now });

@@ -5,7 +5,7 @@
    write normalizes, writes durably, then reads back and verifies the decoded value before returning success. */
 'use strict';
 
-const { readJsonResilient, writeJsonResilient } = require('./durable-store.js');
+const { createJsonStore } = require('./persist/json-store.js');
 
 function clone(value) {
   if (value == null || typeof value !== 'object') return value;
@@ -31,6 +31,13 @@ function makeDomainStore(options) {
   const encode = typeof opts.encode === 'function' ? opts.encode : value => ({ value });
   const migrate = typeof opts.migrate === 'function' ? opts.migrate : envelope => envelope;
   const onIssue = typeof opts.onIssue === 'function' ? opts.onIssue : () => {};
+  const store = createJsonStore({
+    fs, path, file, tag: 'domain-store',
+    writeDurable: opts.writeDurable,
+    quarantineOnRead: false,
+    defaults: () => null,
+    normalize: v => v
+  });
 
   function defaultValue() { return normalize(defaults()); }
 
@@ -43,7 +50,7 @@ function makeDomainStore(options) {
   }
 
   function load() {
-    const read = readJsonResilient({ fs }, file);
+    const read = store.readTagged();
     if (read.status === 'absent') return { value: defaultValue(), status: 'absent', version };
     if (read.status !== 'ok' && read.status !== 'recovered') {
       onIssue(read.status, { file, read });
@@ -64,9 +71,8 @@ function makeDomainStore(options) {
     const body = encode(normalized, version);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('domain-store: encode must return an object envelope');
     const envelope = Object.assign({}, body, { version });
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (_) {}
-    writeJsonResilient({ fs, path, writeDurable: opts.writeDurable }, file, envelope);
-    const readBack = readJsonResilient({ fs }, file);
+    store.save(envelope);
+    const readBack = store.readTagged();
     if (readBack.status !== 'ok' && readBack.status !== 'recovered') {
       const error = new Error('domain-store: read-back failed for ' + file + ' (' + readBack.status + ')');
       error.code = 'EDOMAIN_READBACK';

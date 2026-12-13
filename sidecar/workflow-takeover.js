@@ -2,7 +2,7 @@
 
 // Read existing task/run history; never learn a workflow from a prompt counter alone.
 const crypto = require('node:crypto');
-const { makeDurableJsonStore } = require('./durable-store.js');
+const { createJsonStore } = require('./persist/json-store.js');
 const RunOutcome = require('../frontend/app/runoutcome.js');   // TYPED OUTCOMES: an occasion's run is judged by its recorded outcome
 const DAY = 86400000;
 const WINDOW = 60 * DAY;
@@ -285,24 +285,32 @@ function notice(input) {
 }
 
 function makeWorkflowTakeoverStore(deps) {
-  const durable = makeDurableJsonStore({ fs: deps.fs, path: deps.path,
-    fileFor: () => deps.path.join(deps.workspaces, 'workflow-takeovers.json'),
-    writeDurable: deps.writeDurable, onRecover: deps.onRecover, onCorrupt: deps.onCorrupt });
-  const read = () => normalize(durable.get('workflow-takeovers'));
+  const KEY = 'workflow-takeovers';
+  const store = createJsonStore({
+    fs: deps.fs, path: deps.path,
+    file: deps.path.join(deps.workspaces, 'workflow-takeovers.json'),
+    tag: KEY,
+    defaults: () => normalize(null),
+    normalize,
+    writeDurable: deps.writeDurable,
+    onRecover: typeof deps.onRecover === 'function' ? (file, r) => deps.onRecover(KEY, file, r) : undefined,
+    onCorrupt: typeof deps.onCorrupt === 'function' ? (file, r) => deps.onCorrupt(KEY, file, r) : undefined
+  });
+  const read = () => store.load();
   function decide(id, action, now, workCore) {
     if (!/^workflow-[a-f0-9]{24}$/.test(id) || !['shown', 'defer', 'never', 'review'].includes(action)) return Promise.resolve(false);
-    return durable.update('workflow-takeovers', raw => {
-      const s = normalize(raw); let d = s.decisions.find(x => x.id === id);
+    return store.update(s => {
+      let d = s.decisions.find(x => x.id === id);
       if (!d) { d = { id, offers: 0, never: false, until: 0, at: 0, core: null }; s.decisions.push(d); }
       if (workCore) d.core = normCore(workCore);
       if (action === 'shown') { d.offers++; d.until = now + DAY; }
       if (action === 'defer') { d.until = now + 7 * DAY; d.offers = Math.min(d.offers, MAX_OFFERS - 1); }
       if (action === 'review') d.until = now + 7 * DAY;
       if (action === 'never') d.never = true;
-      d.at = now; return normalize(s);
+      d.at = now; return s;
     }).then(() => true);
   }
-  const forget = now => durable.update('workflow-takeovers', () => ({ v: 1, forgottenAt: now, decisions: [] }));
+  const forget = now => store.update(() => ({ v: 1, forgottenAt: now, decisions: [] }));
   return { read, decide, forget };
 }
 module.exports = { signature, core, similar, suggestCadence, candidates, notice, makeWorkflowTakeoverStore, normalize, MIN_GAP };

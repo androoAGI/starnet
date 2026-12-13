@@ -28,7 +28,7 @@
    and goal arc, not per-agent. */
 'use strict';
 
-const { makeDurableJsonStore } = require('./durable-store.js');
+const { createJsonStore } = require('./persist/json-store.js');
 const { scrubStored } = require('./prompt-scrub.js');
 
 const STORE_KEY = 'threads';
@@ -78,19 +78,22 @@ function makeThreadsStore(deps) {
   if (!pathMod || typeof pathMod.join !== 'function') throw new Error('makeThreadsStore: path module required');
   if (!workspaces) throw new Error('makeThreadsStore: workspaces path required');
 
-  const durable = makeDurableJsonStore({
+  const store = createJsonStore({
     fs: deps.fs,
     path: pathMod,
-    fileFor: () => pathMod.join(workspaces, 'threads.json'),
+    file: pathMod.join(workspaces, 'threads.json'),
+    tag: STORE_KEY,
+    defaults: () => normalize(null),
+    normalize,
     writeDurable: deps.writeDurable,
-    onRecover: deps.onRecover,
-    onCorrupt: deps.onCorrupt
+    onRecover: typeof deps.onRecover === 'function' ? (file, r) => deps.onRecover(STORE_KEY, file, r) : undefined,
+    onCorrupt: typeof deps.onCorrupt === 'function' ? (file, r) => deps.onCorrupt(STORE_KEY, file, r) : undefined
   });
   const warn = typeof deps.warn === 'function' ? deps.warn : function () {};
 
   // ---- reads (sync, recovery-aware) ----
   function read() {
-    try { return normalize(durable.get(STORE_KEY)); }
+    try { return store.load(); }
     catch (e) { warn('[threads] read failed:', (e && e.message) || e); return normalize(null); }
   }
 
@@ -150,8 +153,7 @@ function makeThreadsStore(deps) {
     const title = String(it.title || '').slice(0, 200);
     const fp = fingerprint(title);
     let out = { thread: null, reason: 'added' };
-    return durable.update(STORE_KEY, (cur) => {
-      const rec = normalize(cur);
+    return store.update((rec) => {
       if (fp && rec.declined.indexOf(fp) >= 0) { out = { thread: null, reason: 'declined' }; return undefined; }
       if (fp) {
         const dupDeclined = rec.threads.find(t => t.state === 'declined' && fingerprint(t.title) === fp);
@@ -177,8 +179,7 @@ function makeThreadsStore(deps) {
     const key = String(id || '');
     if (!key || !STATES.has(state) || state === 'declined') return Promise.resolve(null);
     let changed = null;
-    return durable.update(STORE_KEY, (cur) => {
-      const rec = normalize(cur);
+    return store.update((rec) => {
       const t = rec.threads.find(x => x.id === key);
       if (!t || t.state === 'declined' || t.state === state) return undefined;   // no-op on unknown / declined / same
       t.state = state; t.updatedAt = Number(now) || t.updatedAt;
@@ -195,8 +196,7 @@ function makeThreadsStore(deps) {
     const key = String(id || '');
     if (!key) return Promise.resolve(null);
     let changed = null;
-    return durable.update(STORE_KEY, (cur) => {
-      const rec = normalize(cur);
+    return store.update((rec) => {
       const t = rec.threads.find(x => x.id === key);
       if (!t) return undefined;
       const fp = fingerprint(t.title);
@@ -214,8 +214,7 @@ function makeThreadsStore(deps) {
   function declineFingerprint(titleOrFp) {
     const use = fingerprint(titleOrFp);
     if (!use) return Promise.resolve();
-    return durable.update(STORE_KEY, (cur) => {
-      const rec = normalize(cur);
+    return store.update((rec) => {
       if (rec.declined.indexOf(use) >= 0) return undefined;
       rec.declined.push(use); while (rec.declined.length > DECLINED_CAP) rec.declined.shift();
       return rec;
@@ -228,8 +227,7 @@ function makeThreadsStore(deps) {
   function forgetSources(match) {
     if (typeof match !== 'function') return Promise.resolve(0);
     let removed = 0;
-    return durable.update(STORE_KEY, (cur) => {
-      const rec = normalize(cur);
+    return store.update((rec) => {
       const kept = rec.threads.filter(t => !(t.sourceRef && match(t.sourceRef)));
       removed = rec.threads.length - kept.length;
       if (!removed) return undefined;
@@ -242,7 +240,8 @@ function makeThreadsStore(deps) {
     read, list, openThreads, promptTitles, isDeclined, knownFingerprints,
     add, pick, deliver, decline, setState, declineFingerprint, forgetSources,
     fingerprint,
-    _durable: durable
+    _store: store,
+    _durable: store
   };
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 
-const { makeDurableJsonStore } = require('./durable-store.js');
+const { createJsonStore } = require('./persist/json-store.js');
 
 const KEY = 'personalization';
 function normalize(raw) {
@@ -16,25 +16,28 @@ function normalize(raw) {
 function makePersonalizationStore(deps) {
   deps = deps || {};
   if (!deps.path || !deps.workspaces) throw new Error('makePersonalizationStore: path + workspaces required');
-  const durable = makeDurableJsonStore({
+  const store = createJsonStore({
     fs: deps.fs, path: deps.path,
-    fileFor: () => deps.path.join(deps.workspaces, 'personalization.json'),
-    writeDurable: deps.writeDurable, onRecover: deps.onRecover, onCorrupt: deps.onCorrupt
+    file: deps.path.join(deps.workspaces, 'personalization.json'),
+    tag: KEY,
+    defaults: () => normalize(null),
+    normalize,
+    writeDurable: deps.writeDurable,
+    onRecover: typeof deps.onRecover === 'function' ? (file, r) => deps.onRecover(KEY, file, r) : undefined,
+    onCorrupt: typeof deps.onCorrupt === 'function' ? (file, r) => deps.onCorrupt(KEY, file, r) : undefined
   });
-  function read() { return normalize(durable.get(KEY)); }
+  function read() { return store.load(); }
   function setEnabled(enabled, now) {
-    let out;
-    return durable.update(KEY, cur => {
-      const s = normalize(cur); s.enabled = enabled !== false; s.updatedAt = Number(now) || 0; s.revision++; out = s; return s;
-    }).then(() => out);
+    return store.update(s => {
+      s.enabled = enabled !== false; s.updatedAt = Number(now) || 0; s.revision++; return s;
+    });
   }
   function markForgotten(now) {
-    let out;
-    return durable.update(KEY, cur => {
-      const s = normalize(cur); s.updatedAt = Number(now) || 0; s.revision++; out = s; return s;
-    }).then(() => out);
+    return store.update(s => {
+      s.updatedAt = Number(now) || 0; s.revision++; return s;
+    });
   }
-  return { read, setEnabled, markForgotten, _durable: durable };
+  return { read, setEnabled, markForgotten, _store: store, _durable: store };
 }
 
 module.exports = { makePersonalizationStore, normalize };

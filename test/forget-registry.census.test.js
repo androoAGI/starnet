@@ -30,8 +30,8 @@ function discover(files) {
   for (const f of files) {
     const base = f.rel.split('/').pop();
     for (const m of f.text.matchAll(/saveResilient\(\s*([A-Z][A-Z0-9_]*_FILE)\b/g)) add(m[1], f.rel + ':' + lineOf(f.text, m.index));
-    if (f.rel === 'sidecar/durable-store.js' || f.rel === 'sidecar/domain-store.js') continue;   // the definitions
-    for (const m of f.text.matchAll(/(makeDurableJsonStore|makeDomainStore)\(\s*\{/g)) {
+    if (f.rel === 'sidecar/durable-store.js' || f.rel === 'sidecar/domain-store.js' || f.rel === 'sidecar/persist/json-store.js') continue;   // the definitions
+    for (const m of f.text.matchAll(/(makeDurableJsonStore|makeDomainStore|createJsonStore)\(\s*\{/g)) {
       const before = f.text.slice(Math.max(0, m.index - 120), m.index);
       const named = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:require\([^)]*\)\.)?$/.exec(before);
       add(f.rel === 'sidecar/index.js' && named ? named[1] : base, f.rel + ':' + lineOf(f.text, m.index));
