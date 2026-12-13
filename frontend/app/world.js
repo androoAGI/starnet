@@ -13125,7 +13125,11 @@ const World = (() => {
         connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal').length : 0,
         // tiles on a COMPLETE intake→bound-bay route (the same energized set the renderer draws) — the
         // st:belt quest completes on THIS, not on belts laid, so it can never reward a dead line.
-        liveRoute: beltLiveSet ? Object.keys(beltLiveSet).length : 0
+        // A saved, fitted route connects real workstations too. Drafts, one-off
+        // handoffs, archived lines and workflows waiting for space do not count.
+        liveRoute: (beltLiveSet ? Object.keys(beltLiveSet).length : 0) ||
+          (d.meta?.workflows?.length && typeof WorkRoutes !== 'undefined' && typeof Pipeline !== 'undefined' &&
+           WorkRoutes.routes(station,Pipeline).some(r=>r.row.mode==='saved' && r.fits) ? 1 : 0)
       };
     },
     // the live station document (read-only) — the station-quest generator reads props[] to detect the

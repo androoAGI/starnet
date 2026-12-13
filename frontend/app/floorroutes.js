@@ -119,6 +119,15 @@ const FloorRoutes = (() => {
     if(!frame || !scene) return;
     const {T,scale,st,show,reduced}=frame, {local}=scene, px=(window.devicePixelRatio||1)/scale;
     frame.labels.length=0;
+    // Desk signs are painted after the conveyor pass. Reserve their strip so
+    // an incoming room name cannot disappear behind the receiving agent.
+    const unit=1/Math.max(.6,scale);
+    const reserved=[];
+    if (chosen && show.some(a=>a.r.row.id===chosen && a.r.ports.length)) for(const p of st.props()) {
+      if(!p.agentId || (p.t!=='desk' && p.t!=='desk2')) continue;
+      const desk=local(p), cx=(desk.x+(p.w||1)/2)*T;
+      reserved.push({x:cx-62*unit,y:desk.y*T-T-19*unit,w:124*unit,h:19*unit});
+    }
     const pt=p=>[(p.x+(p.w||1)/2)*T,(p.y+(p.h||1)/2)*T];
     ctx.save();
     for(const {r,active,pulse} of show) {
@@ -177,8 +186,9 @@ const FloorRoutes = (() => {
         // port before dropping one row. Paint and hit-test the very same box.
         const box={x:0,y:y+T*.55,w:w*px,h:17*px,ids:scene.hits.get(key(local(p)))};
         const gap=3*px;
-        const free=()=>!frame.labels.some(b=>box.x<b.x+b.w+gap && box.x+box.w+gap>b.x &&
-          box.y<b.y+b.h+gap && box.y+box.h+gap>b.y);
+        const overlaps=b=>box.x<b.x+b.w+gap && box.x+box.w+gap>b.x &&
+          box.y<b.y+b.h+gap && box.y+box.h+gap>b.y;
+        const free=()=>!frame.labels.some(overlaps) && !reserved.some(overlaps);
         const side=p.kind==='TO'?-1:1;
         const dx=(14+w/2)*px;
         if (p.other) box.y-=14*px;

@@ -146,6 +146,12 @@ function machineCheck() {
     tags.forEach((a,i)=>{
       for (const b of tags.slice(0,i)) assert.ok(Math.abs(a.x-b.x)>=(a.w+b.w)*px/2 || Math.abs(a.y-b.y)>=17*px,
         a.t+' overlaps '+b.t+' at '+dpr+'/'+scale);
+      const unit=1/Math.max(.6,scale);
+      for (const seat of R.routes(transfer,P)[0].desks) {
+        const center=(seat.x+seat.w/2-origin.tx)*12, bottom=(seat.y-1-origin.ty)*12;
+        assert.ok(a.y>=bottom || a.y+17*px<=bottom-19*unit || Math.abs(a.x-center)>=a.w*px/2+30*unit,
+          a.t+' overlaps '+seat.agentId+' at '+dpr+'/'+scale);
+      }
       assert.ok(f.click({x:a.x,y:a.y+8*px}));
       assert.equal(opened,id+['_in','_out','_d1','_d0'][i]);
     });

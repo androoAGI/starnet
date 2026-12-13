@@ -53,7 +53,7 @@ html body #terms .ezp-card > button.ez-head:focus-visible { outline: 2px solid v
 .ezq-hero::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--gold) 0 62%, rgba(var(--ph-rgb), .25)); pointer-events: none; }
 .ezq-eyebrow { display: block; font-size: 13px; letter-spacing: 1.6px; color: var(--gold); }
 .quests-win .q-journal-header .ezq-title { margin: 2px 0 2px; font-size: 22px; line-height: 1.12; font-weight: normal; letter-spacing: .2px; color: var(--ph-bright); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.ezq-line { margin: 0 0 8px; font-size: 14px; line-height: 1.25; color: var(--ph-dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ezq-line { margin: 0 0 8px; font-size: 14px; line-height: 1.25; color: var(--ph-dim); overflow-wrap: anywhere; max-height: 5em; overflow-y: auto; }
 .ezq-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 9px; }
 .ezq-bar-track { flex: 1 1 0; height: 10px; border: 1px solid rgba(var(--ph-rgb), .4); border-radius: 5px; background: rgba(0, 0, 0, .4); overflow: hidden; }
 .ezq-bar-track > i { display: block; height: 100%; background: var(--gold); }
