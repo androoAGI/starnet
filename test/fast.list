@@ -1993,6 +1993,7 @@ test/easy-usage.test.js
 test/crew-order.test.js
 test/frontend-source-helper.test.js
 test/frontend-graph.lint.test.js
+test/statebus.test.js
 test/app-context.test.js
 test/http-router.test.js
 test/persist-async-stores.test.js
