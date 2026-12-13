@@ -5,6 +5,7 @@ const T = require('../sidecar/routing/triggers.js');
 const E = require('../sidecar/routing/trigger-events.js');
 const Sources = require('../sidecar/routing/trigger-sources.js');
 const { makeTriggerRunner } = require('../sidecar/routing/trigger-runner.js');
+const { makeLineRunner } = require('../sidecar/routing/line-runner.js');
 const { makeGoogleRelayGuard } = require('../sidecar/mcp/google-relay-guard.js');
 const rule = (field, op, value) => ({ field, op, value });
 const matches = (c, event) => E.matches({ conditions: [c] }, event);
@@ -72,5 +73,36 @@ A.eq(calls, 1, 'only the ordinary task reached the provider');
   halt = true;
   A.ok(r.channelTrigger({ ...e, messageId: '3' }).reply.includes('could not start'), 'stop holds matching messages');
   A.eq(r.view(t.id).fires, 1, 'only one admission made work');
+  const channel = { connected: true, agentId: 'bob', bots: [] };
+  const sources = Sources.makeSources({ runner: r, status: () => channel, origin: () => 'two' });
+  A.ok(!sources.view({ ...t }).blockedBy, 'a station channel can route beyond its saved default');
+  channel.connected = false;
+  channel.bots.push({ connected: true, agentId: 'bob' });
+  A.ok(sources.view({ ...t }).blockedBy, 'a dedicated bot on a different line cannot start this one');
+
+  let failRate = false, failOpen = false, runs = 0;
+  const persisted = new Set();
+  const runner = makeLineRunner({ runOnce: async () => {}, now: () => 100, newId: () => 'idretryabc' });
+  const retry = makeTriggerRunner({ plan: () => plan, load: () => ({}), now: () => 100, newId: () => 'idretryabc',
+    save: () => { if (failRate) throw new Error('cannot save allowance'); },
+    hasJob: key => persisted.has(key), lineRunner: { ...runner, open(spec) {
+      if (failOpen) throw new Error('cannot save job');
+      persisted.add(spec.id);
+      return runner.open(spec);
+    } },
+    makeHub: () => ({ onInbound() { runs++; } }) });
+  const trigger = retry.get(retry.create({ ...email, maxPerHour: 1 }).trigger.id);
+  failRate = true;
+  A.eq(retry.admitEvent(trigger, mail).code, 'persist', 'rate storage failure refuses mail');
+  A.eq(persisted.size, 0, 'failed rate storage leaves no duplicate receipt');
+  failRate = false;
+  failOpen = true;
+  A.eq(retry.admitEvent(trigger, mail).code, 'persist', 'job storage failure refuses mail');
+  A.eq(retry.view(trigger.id).firesLastHour, 0, 'pre-dispatch storage refusal returns the allowance');
+  failOpen = false;
+  A.ok(retry.admitEvent(trigger, mail).ok, 'mail is admitted after recovery');
+  A.ok(retry.admitEvent(trigger, mail).duplicate, 'only the durable job consumes the message');
+  await new Promise(resolve => setImmediate(resolve));
+  A.eq(runs, 1, 'one recovered message runs once');
   A.report('routing.trigger-events.test');
 })().catch(e => { console.error(e); process.exitCode = 1; });

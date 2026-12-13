@@ -216,19 +216,33 @@ function makeTriggerRunner(deps) {
     const s = stateOf(id);
     const seenKey = item.seenKey ? String(item.seenKey) : null;   // a folder file: marked fired only when it dispatches
     const queued = { text: String(item.text || ''), preview: String(item.preview || '').slice(0, 40), source: String(item.source || '').slice(0, 200), at: nowMs, seenKey };
+    // A saved message job is also the duplicate receipt. Reserve its allowance first
+    // so a failed rate write cannot consume the message before a job exists.
+    const message = t.kind === 'email' || t.kind === 'channel';
+    const reserve = () => patch(id, () => ({ recent: a.recent }));
+    const refused = { ok: false, code: 'persist', error: 'the fire could not be recorded durably — refused' };
+    if (message && !reserve()) return refused;
     if (item.jobId) {
       if (item.route) queued.route = item.route;
       queued.streamId = 'trigger-' + String(item.jobId).replace(/^job-/, '');
-      queued.job = lineRunner.open({ id: item.jobId, line: t.lineId, entry: 'trigger', text: queued.text,
-        streamId: queued.streamId, at: nowMs, delivery: item.delivery,
-        stopHandle: queueStopOwner(id, s, queued) });
+      try {
+        queued.job = lineRunner.open({ id: item.jobId, line: t.lineId, entry: 'trigger', text: queued.text,
+          streamId: queued.streamId, at: nowMs, delivery: item.delivery,
+          stopHandle: queueStopOwner(id, s, queued) });
+      } catch (e) {
+        if (!message) throw e;
+        // Dispatch never began. If rollback also fails, leave the allowance consumed.
+        patch(id, () => ({ recent: t.recent }));
+        warn('[triggers] could not save the message job');
+        return refused;
+      }
     }
-    if (!patch(id, () => ({ recent: a.recent }))) {
+    if (!message && !reserve()) {
       if (queued.job) {
         try { lineRunner.settle(queued.job, { error: 'The trigger rate admission could not be saved; nothing ran.' }); }
         catch (error) { holdFinish(id, s, queued, queued.job); throw error; }
       }
-      return { ok: false, code: 'persist', error: 'the fire could not be recorded durably — refused' };
+      return refused;
     }
     s.queue.push(queued);
     if (seenKey) s.queuedKeys.add(seenKey);

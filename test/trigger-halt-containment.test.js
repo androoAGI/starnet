@@ -65,7 +65,7 @@ function fixture(failQueue) {
   const context = {
     console: { error: noop, warn: noop }, failNote: (tag, error) => notes.push([tag, error.message]),
     killAll: Halt.killAll, markFaulted: Halt.markFaulted, runTable: table,
-    triggerSources: { closed: false, close() { this.closed = true; } },
+    triggerSources: { closed: false, close() { this.closed = true; }, async poll() { this.halted = context.cronHalted; } },
     triggerRunner: {
       haltAll() { queueCalls++; if (failQueue) throw Object.assign(new Error('fixture queued terminal write refused'), { code: 'EIO' }); return 2; },
       inflights() { mapReads++; return [triggerMap]; }
@@ -124,6 +124,7 @@ for (const kind of ['estop', 'fault']) for (const failQueue of [false, true]) {
     if (kind === 'estop') {
       A.eq(response && response.halted, 6, label + ': counts include exact hub owners, the resumed walk and the fresh independent core');
       A.eq([f.context.cronHalted, f.context.loopsHalted], [true, true], label + ': automation still stands down');
+      A.ok(f.context.triggerSources.halted, label + ': mail sees the stop immediately, even on a quick resume');
       A.ok(response.nightshiftHaltPersisted && response.cronHaltPersisted && response.loopsHaltPersisted,
         label + ': unrelated durable halt receipts retain their established meanings');
     } else {
