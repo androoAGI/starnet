@@ -6053,7 +6053,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // whatever onboarding stored — and REMOVE-ing the last custom key stranded a still-active endpoint with no
       // editor. hasStoredCredential('custom') stays false for it (an endpoint is configuration, not a credential).
       const keylessEp = provider === 'custom' && !!(h.getBaseUrl && h.getBaseUrl('custom'));
-      if (set || keylessEp) out.push({ provider, key: h.getKey ? h.getKey(provider) : '', stored: !!set, baseUrl: h.getBaseUrl ? h.getBaseUrl(provider) : '', model: (h.getModel && h.getModel()) || '', local: provider === 'ollama' || provider === 'claude-cli' });
+      if (set || keylessEp) out.push({ provider, key: h.getKey ? h.getKey(provider) : '', stored: !!set, baseUrl: h.getBaseUrl ? h.getBaseUrl(provider) : '', model: provider === active ? ((h.getModel && h.getModel()) || '') : '', local: provider === 'ollama' || provider === 'claude-cli' });
     }
     addProvider(active);
     if (active !== 'openrouter') addProvider('openrouter');
@@ -6098,10 +6098,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!norm) { sfx('bad'); notify(norm === null ? '✕ that endpoint does not look like a URL' : '✕ enter the endpoint URL (e.g. http://localhost:1234/v1)', 'bad'); if (baseInp) baseInp.focus(); return; }
     if (!h || !h.setBaseUrl) { sfx('bad'); return; }
     const key = keyInp ? keyInp.value.trim() : '';
-    Promise.resolve(h.setBaseUrl(norm, 'custom')).then(res => {
-      warnIfStationLacksKey(res);
-      return key ? Promise.resolve(h.validateAndSetKey ? h.validateAndSetKey(key, 'custom') : h.setKey(key, 'custom')) : null;
-    }).then(() => {
+    const commit = (key && h.validateAndSetKey)
+      ? Promise.resolve(h.validateAndSetKey(key, 'custom', '', norm)).then(warnIfStationLacksKey)
+      : Promise.resolve(h.setBaseUrl(norm, 'custom')).then(res => { warnIfStationLacksKey(res); return key ? Promise.resolve(h.setKey(key, 'custom')).then(warnIfStationLacksKey) : null; });
+    commit.then(() => {
       invalidateProviderHealth('custom');
       const done = (pr) => {
         notify(pr && pr.reachable ? '✓ custom endpoint saved — reachable' + (pr.credentialVerified ? ' · credentials verified' : '') : '✓ custom endpoint saved — not reachable yet' + (pr && pr.error ? ' (' + pr.error + ')' : ''), pr && pr.reachable ? 'good' : 'warn');
@@ -6215,8 +6215,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // ACTIVE/runnable badge logic below is unchanged — that already gates on selected provider + model.
       const connLabel = isOAuthProvider(p.id) ? '● SIGNED IN' : '● KEY SAVED';
       const keyless = p.id === 'ollama' || p.id === 'claude-cli' || (p.id === 'custom' && endpointConfigured && !credentialSaved);
-      const localStat = !endpointConfigured ? '○ NO ENDPOINT' : readiness.endpoint.status === 'unknown' ? '◐ LOCAL ENDPOINT CONFIGURED · UNVERIFIED'
-        : readiness.endpoint.status === 'reachable' ? '● LOCAL ENDPOINT CONFIGURED · REACHABLE' : '○ LOCAL ENDPOINT CONFIGURED · OFFLINE';
+      const remoteKeyless = p.id === 'custom' && keyless && !/^https?:\/\/(?:localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[?::1)(?:[:/]|$)/i.test(String((h && h.getBaseUrl && h.getBaseUrl('custom')) || ''));
+      const localStat = !endpointConfigured ? '○ NO ENDPOINT' : readiness.endpoint.status === 'unknown' ? (remoteKeyless ? '◐ ENDPOINT CONFIGURED · NO KEY' : '◐ LOCAL ENDPOINT CONFIGURED · UNVERIFIED') : readiness.endpoint.status === 'reachable' ? (remoteKeyless ? '◐ ENDPOINT REACHABLE · NO KEY' : '● LOCAL ENDPOINT CONFIGURED · REACHABLE') : (remoteKeyless ? '○ ENDPOINT CONFIGURED · OFFLINE' : '○ LOCAL ENDPOINT CONFIGURED · OFFLINE');
       const keyStat = readiness.credential.status === 'rejected' ? 'KEY REJECTED' + (configured ? ' · ALTERNATE AVAILABLE' : ' — REPLACE KEY')
         : readiness.credential.status === 'verified' && readiness.lastVerified ? connLabel + ' · VERIFIED' : connLabel + ' · UNVERIFIED';
       const isClaude = p.id === 'claude-cli';
