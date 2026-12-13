@@ -46,6 +46,12 @@ const SKIPPED_FILES = new Set([
   'frontend/app/prop-room-review.js'
 ]);
 
+const APP_CSS_FILES = [
+  'frontend/css/app.css',
+  'frontend/css/app-features.css',
+  'frontend/css/app-windows.css'
+];
+
 function isSkippedDir(name) {
   return name === 'node_modules' || name.startsWith('.') || name === 'assets' || name === 'dev';
 }
@@ -168,6 +174,18 @@ function readFrontendDomain(domain, options) {
   return text;
 }
 
+/** Read the modular app*.css family (app.css + app-features.css + app-windows.css) in exact cascade order. */
+function readAppCss() {
+  const key = 'appCss';
+  if (textCache.has(key)) return textCache.get(key);
+  const files = APP_CSS_FILES
+    .filter(rel => existsSync(path.join(ROOT, rel)))
+    .map(rel => ({ rel, text: readFileSync(path.join(ROOT, rel), 'utf8') }));
+  const text = joinFiles(files);
+  textCache.set(key, text);
+  return text;
+}
+
 function escapeRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -218,10 +236,12 @@ function readFrontendFile(rel) {
 }
 
 module.exports = {
+  APP_CSS_FILES,
   frontendSourceFiles,
   frontendCssFiles,
   readFrontendSource,
   readFrontendDomain,
+  readAppCss,
   locateFrontendFunction,
   frontendFunctionSource,
   frontendFileContaining,

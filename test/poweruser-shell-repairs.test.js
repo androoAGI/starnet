@@ -1,12 +1,13 @@
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 const ui = read('frontend/app/stationui.js');
 const app = read('frontend/app/app.js');
-const appCss = read('frontend/css/app.css');
+const appCss = readAppCss();
 const style = read('frontend/css/style.css');
 const deliverables = read('frontend/app/deliverables.js');
 const titlebar = read('frontend/app/titlebar.js');

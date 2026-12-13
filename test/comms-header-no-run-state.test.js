@@ -8,12 +8,13 @@
    visible on purpose (station unreachable, voice errors). */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
-const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+const css = readAppCss();
 const from = chat.indexOf('  function status(s) {');
 const to = chat.indexOf('  // derive the DISPLAYED stream', from);
 A.ok(from > 0 && to > from, 'chat.js still has status()');

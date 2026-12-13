@@ -5,12 +5,13 @@
  * and optional setup switches must wrap instead of disappearing behind a bezel. */
 
 const fs = require('node:fs');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const path = require('node:path');
 const vm = require('node:vm');
 const A = require('./_assert.js');
 
 const root = path.resolve(__dirname, '..');
-const appCss = fs.readFileSync(path.join(root, 'frontend', 'css', 'app.css'), 'utf8');
+const appCss = readAppCss();
 const topCss = fs.readFileSync(path.join(root, 'frontend', 'css', 'topbar.css'), 'utf8');
 const navSrc = fs.readFileSync(path.join(root, 'frontend', 'app', 'navdock.js'), 'utf8');
 

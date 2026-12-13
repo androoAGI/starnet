@@ -7,6 +7,7 @@
    3) SOURCE GUARD: the frontend Budget panel + the /api/budget/caps endpoint + status fields actually exist. */
 'use strict';
 const { readSidecarSource, sidecarTopLevelFunction } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
@@ -118,7 +119,7 @@ const ENV = { perRun: 3, perAgent: 5, perDay: 40, global: 100 };   // a fully-go
 // ---------- 5. SOURCE GUARD: the frontend Budget panel ----------
 {
   const station = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+  const css = readAppCss();
   A.ok(/>Spending limits </.test(station), 'BUDGET section header present in SETTINGS');
   A.ok(/function wireBudget/.test(station) && /wireBudget\(body\)/.test(station), 'wireBudget builder present and called');
   A.ok(/id="bg-perRun"/.test(station) && /id="bg-perAgent"/.test(station) && /id="bg-perDay"/.test(station) && /id="bg-global"/.test(station), 'all four cap inputs present');

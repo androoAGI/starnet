@@ -18,11 +18,12 @@
  */
 
 const fs = require('node:fs');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const path = require('node:path');
 const A = require('./_assert.js');
 
 const root = path.resolve(__dirname, '..');
-const css = fs.readFileSync(path.join(root, 'frontend', 'css', 'app.css'), 'utf8');
+const css = readAppCss();
 
 // ---- the block exists and is findable by name -------------------------------------------
 A.ok(/CONTROL FLOOR/.test(css), 'app.css still carries the CONTROL FLOOR block');

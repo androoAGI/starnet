@@ -44,6 +44,14 @@ A.ok(cssDom.includes('/* ---- frontend/css/app.css ---- */\n') && cssDom.include
   'css domain includes ordered stylesheets');
 A.ok(cssDom.indexOf('/* ---- frontend/css/app.css ---- */') < cssDom.indexOf('/* ---- frontend/css/vector.css ---- */'),
   'css domain preserves index.html cascade order');
+const appCssAll = F.readAppCss();
+A.eq(F.APP_CSS_FILES, ['frontend/css/app.css', 'frontend/css/app-features.css', 'frontend/css/app-windows.css'],
+  'APP_CSS_FILES lists the modular app stylesheets in cascade order');
+A.ok(
+  appCssAll.indexOf('/* ---- frontend/css/app.css ---- */') < appCssAll.indexOf('/* ---- frontend/css/app-features.css ---- */') &&
+  appCssAll.indexOf('/* ---- frontend/css/app-features.css ---- */') < appCssAll.indexOf('/* ---- frontend/css/app-windows.css ---- */'),
+  'readAppCss concatenates app*.css in exact index.html cascade order'
+);
 
 // 3. Function locator & slicer across domains
 const loc = F.locateFrontendFunction('buildSettings', 'stationui');
