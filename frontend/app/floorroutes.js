@@ -118,6 +118,7 @@ const FloorRoutes = (() => {
   function overlay(ctx) {
     if(!frame || !scene) return;
     const {T,scale,st,show,reduced}=frame, {local}=scene, px=(window.devicePixelRatio||1)/scale;
+    frame.labels.length=0;
     const pt=p=>[(p.x+(p.w||1)/2)*T,(p.y+(p.h||1)/2)*T];
     ctx.save();
     for(const {r,active,pulse} of show) {
@@ -170,13 +171,28 @@ const FloorRoutes = (() => {
         const [x,y]=pt(local(p));
         const label=p.other?p.kind+' '+(st.roomById(p.other)?.name||'').toUpperCase():p.kind==='IN'?'INBOX':'OUTBOX';
         ctx.save();
-        const offset=p.other?(p.kind==='TO'?-1:1):0;
-        ctx.translate(x+offset*14*px,y+T*.55); ctx.scale(px,px);
         ctx.textAlign='center';ctx.font='15px VT323, monospace';ctx.textBaseline='top';
         const w=Math.min(156,ctx.measureText(label).width)+8;
-        if (offset) ctx.translate(offset*w*.5,-14);
-        const ids=scene.hits.get(key(local(p)));
-        if(ids) frame.labels.push({x:x+(offset*(14+w*.5)-w/2)*px,y:y+T*.55-(offset?14*px:0),w:w*px,h:17*px,ids});
+        // IN and OUT reserve their space first. Try both sides of a transfer
+        // port before dropping one row. Paint and hit-test the very same box.
+        const box={x:0,y:y+T*.55,w:w*px,h:17*px,ids:scene.hits.get(key(local(p)))};
+        const gap=3*px;
+        const free=()=>!frame.labels.some(b=>box.x<b.x+b.w+gap && box.x+box.w+gap>b.x &&
+          box.y<b.y+b.h+gap && box.y+box.h+gap>b.y);
+        const side=p.kind==='TO'?-1:1;
+        const dx=(14+w/2)*px;
+        if (p.other) box.y-=14*px;
+        for (;;) {
+          box.x=x-box.w/2+(p.other?side*dx:0);
+          if (free()) break;
+          if (p.other) {
+            box.x-=2*side*dx;
+            if (free()) break;
+          }
+          box.y+=box.h+gap;
+        }
+        frame.labels.push(box);
+        ctx.translate(box.x+box.w/2,box.y); ctx.scale(px,px);
         ctx.fillStyle='#0c1015f0';ctx.fillRect(-w/2,0,w,17);
         ctx.fillStyle=color;ctx.fillText(label,0,1,w-8);ctx.restore();
       }

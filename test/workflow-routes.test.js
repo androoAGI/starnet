@@ -128,6 +128,28 @@ function machineCheck() {
   assert.equal(f.click(point(desk)),true);
   assert.equal(opened,desk.id);
   assert.equal(f.click({x:0,y:0}),false);
+  const transfer=fresh();
+  change(transfer,{...plan,tasks:[plan.tasks[0],toRoom.tasks[0]]},'saved');
+  f.highlight(id);
+  let x,y;
+  const tags=[];
+  Object.assign(ink,{rotate(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},strokeRect(){},
+    translate(a,b){x=a;y=b;},measureText:t=>({width:t.length*7}),
+    fillText(t,_,dy,width){tags.push({x,y,w:width+8,t});}});
+  for (const [dpr,scale] of [[1,1],[1,1.5],[2,1],[2,1.5],[2,4]]) {
+    ctx.window={devicePixelRatio:dpr};
+    tags.length=0;
+    f.draw(ink,transfer,{origin},12,scale,0,true);
+    f.overlay(ink);
+    assert.deepEqual(tags.map(p=>p.t),['INBOX','OUTBOX','TO RESEARCH BAY','FROM DESIGN DECK']);
+    const px=dpr/scale;
+    tags.forEach((a,i)=>{
+      for (const b of tags.slice(0,i)) assert.ok(Math.abs(a.x-b.x)>=(a.w+b.w)*px/2 || Math.abs(a.y-b.y)>=17*px,
+        a.t+' overlaps '+b.t+' at '+dpr+'/'+scale);
+      assert.ok(f.click({x:a.x,y:a.y+8*px}));
+      assert.equal(opened,id+['_in','_out','_d1','_d0'][i]);
+    });
+  }
 }
 machineCheck();
 async function scheduleCheck() {
