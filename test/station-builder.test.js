@@ -514,7 +514,8 @@ for (const c of T.catalog) {
   const RS = require('../frontend/app/roomstyles.js'), LL = require('../frontend/app/linelayout.js'), LE = require('../frontend/app/lineedit.js');
   // the page's catalog is the REMASTERED one (a desk is 3 tiles, not 2): every design runs under both
   const vm = require('node:vm'), remasterCtx = { module: { exports: {} }, IndustrialTextures: { enabled: () => true, ready: { then: fn => fn() } } };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/propsprites.js'), 'utf8'), remasterCtx);
+  const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+  vm.runInNewContext(readPropSpritesSource(), remasterCtx);
   const catalogs = [['classic', Sprites], ['remastered', remasterCtx.module.exports]];
   const denv = S => Object.assign({}, env, { StationTemplates: T, PropSprites: S, EquipmentHelp: require('../frontend/app/equipmenthelp.js'), RoomStyles: RS, LineLayout: LL, LineEdit: LE });
   const inside = (p, r) => p.x >= r.x1 && p.y >= r.y1 && p.x + p.w - 1 <= r.x2 && p.y + p.h - 1 <= r.y2;
@@ -1051,7 +1052,8 @@ for (const c of T.catalog) {
 {
   const RS = require('../frontend/app/roomstyles.js'), LL = require('../frontend/app/linelayout.js'), LE = require('../frontend/app/lineedit.js');
   const vm = require('node:vm'), rctx = { module: { exports: {} }, IndustrialTextures: { enabled: () => true, ready: { then: fn => fn() } } };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/propsprites.js'), 'utf8'), rctx);
+  const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+  vm.runInNewContext(readPropSpritesSource(), rctx);
   const catalogs = [['classic', Sprites], ['remastered', rctx.module.exports]];
   const envOf = S => Object.assign({}, env, { StationTemplates: T, PropSprites: S, EquipmentHelp: require('../frontend/app/equipmenthelp.js'), RoomStyles: RS, LineLayout: LL, LineEdit: LE });
   const touch = (p, q) => (p.x1 <= q.x2 && q.x1 <= p.x2 && (p.y2 + 1 === q.y1 || q.y2 + 1 === p.y1)) || (p.y1 <= q.y2 && q.y1 <= p.y2 && (p.x2 + 1 === q.x1 || q.x2 + 1 === p.x1));

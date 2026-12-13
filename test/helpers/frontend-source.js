@@ -217,6 +217,20 @@ function readFrontendFile(rel) {
   throw new Error('readFrontendFile: cannot resolve "' + rel + '" (' + hits.length + ' basename matches)');
 }
 
+const PROPSPRITES_PARTS = [
+  'frontend/app/propsprites-work.js',
+  'frontend/app/propsprites-furniture.js',
+  'frontend/app/propsprites-decor.js',
+  'frontend/app/propsprites-rooms.js'
+];
+
+/** Concatenated PropSprites runtime source in browser load order (painter parts + core shell), for VM tests. */
+function readPropSpritesSource() {
+  return PROPSPRITES_PARTS.concat(['frontend/app/propsprites.js'])
+    .map(rel => readFileSync(path.join(ROOT, rel), 'utf8'))
+    .join('\n');
+}
+
 module.exports = {
   frontendSourceFiles,
   frontendCssFiles,
@@ -226,6 +240,8 @@ module.exports = {
   frontendFunctionSource,
   frontendFileContaining,
   readFrontendFile,
+  PROPSPRITES_PARTS,
+  readPropSpritesSource,
   functionSourceIn,
   liftProp,
   callRegion,
