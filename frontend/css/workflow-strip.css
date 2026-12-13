@@ -177,10 +177,10 @@
   border-color: rgba(var(--ph-rgb),.38);
 }
 .ws-strip #ws-purpose:enabled:not([readonly]):is(:hover,:focus) { border-color: var(--ws-accent); }
-.ws-strip #ws-purpose:has(~ .ws-output) {
+.ws-strip:has(> .ws-output) #ws-purpose {
   flex: none; field-sizing: content; min-height: 38px; max-height: 3.2em;
 }
-.ws-strip #ws-purpose:has(~ .ws-output):focus { max-height: 5em; }
+.ws-strip:has(> .ws-output) #ws-purpose:focus { max-height: 5em; }
 .ws-strip .ws-output {
   display: flex; flex-direction: column; min-width: 0; flex: 1 0 100px; min-height: 0;
   border: 1px solid var(--wf-edge); border-radius: 7px; background: var(--wf-well);

@@ -887,9 +887,7 @@ const FOLD_OK = 'its catch-all is legitimate: ';
    digest. Any edit to an allowlisted map fails here until its row is re-justified; the failure prints the head and digest the map has now. */
 const mapDigest = m => crypto.createHash('sha256').update(m.src.replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 12);
 const mapRowFor = (table, rel, m) => (table[rel] || []).find(([head, digest]) => m.head.trim() === head && mapDigest(m) === digest);
-const OUTCOME_MAPS = {
-  'frontend/app/workactivity.js': [["({done:'Complete',paused:'Paused',stopped:'Stopped',budget:'Daily limit reached',dormant:'Idle',halted:'Emergency stop'})[l.binding||l.state] ||", '2271da04d6fb', 'Goal bindings and pause states from /api/loops, independent of run outcome.']],
-  'frontend/app/workhome.js': [["const label = s => ({ pending: 'Needs review', delivered: 'Delivered', held: 'On hold', running: 'Working', interrupted: 'Interrupted', failed: 'Failed', stopped: 'Stopped', kept: 'Kept', produced: 'Result', chat: 'Reply' })[s] || s || 'Record';", '602c8cd46d8f', 'Work item and delivery review statuses. Run eligibility for replies is checked separately with RunOutcome.ofRow.']],
+const OUTCOME_MAPS = { ...require('./fixtures/work-outcome-maps.json'),
   'sidecar/acp/core.js': [
     ["const STOP_REASON = {", '2dd8f10a79a1', "the ACP protocol's stopReason vocabulary (end_turn · max_tokens · max_turn_requests · refusal · cancelled) is coarser than the run's outcomes by its spec: an editor gets the protocol's word, and the outcome rides beside it in _meta"],
     ["const STOP_REASON_OF = { succeeded: 'end_turn', asked: 'end_turn', step_limit: 'max_turn_requests', stopped: 'cancelled', refused: 'refusal',", 'cd872f8179f7', "the same ACP stopReason map, keyed on the outcome; cut_short is decided apart on the line below it (max_tokens / refusal by finishReason)"]
