@@ -1,0 +1,126 @@
+'use strict';
+const assert=require('node:assert/strict');
+const app=f=>require('../frontend/app/'+f);
+const WM=app('worldmodel'), P=app('pipeline'), R=app('workroutes'), chat=app('chathandoff');
+const {makeRouter}=require('../sidecar/routing/router');
+const demo=require('../dev/seed-living-repeat').fixture({prewired:false});
+const fresh=()=>WM.create(JSON.parse(JSON.stringify(demo.save.doc.station)));
+const st=fresh(), room=demo.rooms.r3, env={WorldModel:WM,Pipeline:P};
+const plan={name:'Etsy',room,tasks:[{aid:'orion',text:'Research Etsy trends.'},{aid:'luna',text:'Design three prints.'}]};
+const id='wf_'+'a'.repeat(24), first=id+'_d0', next=id+'_d1';
+const count=s=>s.props().filter(p=>s.capForProp(p.t)==='computer').length;
+const dispatch=s=>{const r=makeRouter(), result=r.setStation(s.serialize()); assert.ok(result.ok,result.error);return r;};
+const version=row=>({...row,routeVersion:JSON.stringify(row)});
+const change=(s,d,mode,key=id)=>{
+  const a=R.change(s,env,d,mode,key);assert.ok(a.ok,a.msg);assert.ok(R.recorded(s.serialize(),a.row));return a;
+};
+const before=JSON.stringify(st.props()), belts=JSON.stringify(st.doc().belts);
+const installed=change(st,plan,'once');
+assert.equal(R.routes(st,P)[0].fits,false);
+assert.equal(JSON.stringify(st.props()),before);
+assert.equal(JSON.stringify(st.doc().belts),belts);
+const run=dispatch(st);
+assert.equal(run.resolveDock({}),null);
+assert.equal(run.resolveDock({boundAgentId:'orion'}),null);
+assert.equal(run.stageBrief('orion'),null);
+assert.equal(run.stationFor('orion'),null);
+assert.equal(run.stationFor('orion',first).rooms.bay.objects.some(o=>o.objectType==='computer'),true);
+assert.deepEqual(run.resolveDock({lineId:id}),{agentId:'orion',dockId:first});
+assert.equal(run.stageBrief('luna',next),plan.tasks[1].text);
+assert.equal(run.chainStepDock(first,{}),null);
+assert.equal(run.chainStepDock(first,{lineId:'another'}),null);
+assert.deepEqual(run.chainNextDock(first,{lineId:id}),{agentId:'luna',dockId:next});
+assert.deepEqual(run.chainStepDock(first,{lineId:id}),{agentId:'luna',dockId:next});
+const reach={};
+assert.equal(run.chainStepDock(next,{lineId:id,reach}),null);
+assert.equal(reach.outboxId,id+'_out');
+R.finish(st,P,id);
+assert.equal(dispatch(st).resolveDock({lineId:id}),null);
+assert.equal(R.change(st,env,version(installed.row),'saved',id).ok,false);
+const saved=change(st,version(R.rows(st,P)[0]),'saved');
+assert.equal(R.routes(st,P)[0].fits,true);
+assert.equal(R.lines(st,P)[0].steps[0].id,first);
+for(let k=1;k<5;k++) change(st,{...plan,name:'Version '+k},'saved','wf_'+String(k).repeat(24));
+assert.equal(R.routes(st,P).length,5);
+assert.equal(new Set(R.routes(st,P).map(g=>JSON.stringify(g.segments))).size,1);
+assert.equal(JSON.stringify(st.props()),before);
+assert.equal(JSON.stringify(st.doc().belts),belts);
+assert.equal(count(st),6);
+assert.equal(dispatch(st).resolveDock({}),null);
+const toRoom={...plan,tasks:[{aid:'sage',text:'Find Etsy trends.'},plan.tasks[1]]};
+const cross=change(st,{...version(saved.row),...toRoom},'saved');
+const route=R.routes(st,P)[0];
+assert.ok(route.fits);
+assert.notEqual(...route.rooms);
+assert.deepEqual(route.ports.map(p=>p.kind),['IN','OUT','TO','FROM']);
+for(const seg of route.segments) for(const t of seg.tiles) assert.equal(st.roomAt(t.x,t.y),seg.room);
+assert.throws(()=>dispatch(st).dockOf('orion',first),/workflow-changed/);
+const reduced=change(st,{...version(cross.row),tasks:[plan.tasks[1]]},'saved');
+assert.equal(R.routes(st,P)[0].segments.length,0);
+assert.equal(dispatch(st).agentOfDock(next),null);
+change(st,version(reduced.row),'archived');
+assert.equal(dispatch(st).resolveDock({lineId:id}),null);
+assert.throws(()=>dispatch(st).dockOf('luna',first),/workflow-changed/);
+assert.equal(R.routes(st,P)[0].ports.length,0);
+assert.ok(st.undo().ok);
+assert.equal(dispatch(st).resolveDock({lineId:id}).agentId,'luna');
+assert.equal(JSON.stringify(st.props()),before);
+const hist=fresh();
+assert.ok(hist.addProp({t:'plant',x:1,y:17,block:true}).ok);
+change(hist,plan,'once');
+R.finish(hist,P,id);
+assert.ok(hist.undo().ok);
+assert.equal(R.rows(hist,P)[0].mode,'past');
+assert.ok(hist.redo().ok);
+assert.equal(R.rows(hist,P)[0].mode,'past');
+const full=fresh();
+for(const [x,y] of [[7,23],[10,23],[8,22],[9,22],[8,24],[9,24]]) {
+  assert.ok(full.addProp({t:'plant',x,y,block:true}).ok);
+}
+const keep=change(full,plan,'saved');
+assert.equal(keep.grow,null);
+assert.equal(R.routes(full,P)[0].fits,false);
+assert.deepEqual(dispatch(full).chainStepDock(first,{lineId:id}),{agentId:'luna',dockId:next});
+assert.equal(count(full),6);
+const edge=fresh();
+assert.ok(edge.moveProp(R.desk(edge,'orion').id,0,1).ok);
+for(const [x,y] of [[7,24],[10,24],[8,23],[9,23]]) assert.ok(edge.addProp({t:'plant',x,y,block:true}).ok);
+const expanded=change(edge,{...plan,tasks:plan.tasks.slice(0,1)},'saved');
+assert.ok(expanded.grow);
+assert.equal(expanded.grow.n,1);
+assert.equal(R.routes(edge,P)[0].fits,true);
+assert.ok(edge.resizeRoom(expanded.grow.id,expanded.grow.before).ok);
+assert.equal(R.routes(edge,P)[0].fits,false);
+assert.equal(dispatch(edge).resolveDock({lineId:id}).dockId,first);
+const stale=fresh();
+change(stale,plan,'saved');
+assert.ok(stale.removeProp(R.desk(stale,'orion').id).ok);
+assert.equal(R.lines(stale,P)[0].ready.ready,false);
+assert.equal(dispatch(stale).resolveDock({lineId:id}),null);
+assert.deepEqual(dispatch(stale).stationFor('orion',first).rooms.bay.objects,[]);
+const crew=[{id:'orion',name:'Orion'},{id:'luna',name:'Luna'}];
+for (const text of ['Hey Orion, what would Luna think about this?', 'Orion, research this and ask Luna.', 'Find it then Luna might know.', '/research then Luna, design a poster', 'Orion, write to Luna.']) {
+  assert.equal(chat.parse(text,crew,'orion'),null);
+}
+for(const text of ['Orion, research Etsy trends. Luna, turn them into designs.', 'Research Etsy and have Luna design prints.', 'Orion, research Etsy then have Luna create designs.']) {
+  assert.deepEqual(chat.parse(text,crew,'orion').map(t=>t.aid),['orion','luna']);
+}
+assert.equal(chat.parse('Orion, research Etsy. Luna, design posters.',crew.concat({name:'Luna',id:'nova'}),'orion'),null);
+async function scheduleCheck() {
+  const s=fresh();change(s,plan,'saved');
+  const line=R.lines(s,P)[0], router=dispatch(s);
+  assert.deepEqual(app('workflowline').entryDocksOf(line.flow),[first]);
+  let job;
+  const api=async(url,method,data)=>{
+    assert.equal(url,'/api/cron');
+    if(method==='POST') {job={id:'local',...data};return {status:200,j:{ok:true,job}};}
+    return {status:200,j:{jobs:[job]}};
+  };
+  const target={name:'Etsy',prompt:plan.tasks[0].text,schedule:'30 8 * * 1-5',agentId:'orion',dockId:first,tz:'America/New_York'};
+  const {saved}=await app('workflowpanel').saveLineSchedule(api,target);
+  assert.equal(saved.runsLine,true);
+  assert.equal(router.lineOfAgent(saved.agentId,router.dockOf(saved.agentId,saved.dockId)),id);
+  assert.equal(R.rows(s,P).length,1);
+  console.log('workflow-routes: one-off, promotion, desk reuse, transfer, undo, expansion, Work-only, archive, chat and schedule binding passed');
+}
+scheduleCheck().catch(err=>{console.error(err);process.exitCode=1;});

@@ -1269,14 +1269,15 @@ const WorldModel = (() => {
     // links ride the snapshot exactly as the doc holds them (absent / null / a derivation) so an UNDO restores the doc exactly;
     // a restored derivation is a different array, so the link cache re-checks it against the restored belts on the next read
     const snap = () => clone({ rooms: doc.rooms, order: doc.order, meta: doc.meta, _nid: doc._nid, props: doc.props, belts: doc.belts, edges: doc.edges, links: doc.links });
-    // snapshot() runs immediately BEFORE every doc mutation, so dropping the roomAt index here is
-    // what keeps a mid-mutation read honest (it rebuilds against the doc as it currently stands).
-    // `label` (THE HAND, 2026-10-10 — additive): a word for the edit this slot takes back ("BELT", "SPLITTER"), which
-    // undo()/redo() hand back so the floor can say UNDID · BELT where it happened. Absent, the slot names itself by its diff.
+    // A floor undo can remove a conveyor but must not erase run history or revive a completed one-off.
+    function restoreMeta(meta) {
+      if (!Array.isArray(doc.meta.workflows) || !doc.meta.workflows.length) return meta;
+      const runs=doc.meta.workflows.filter(w=>w && (w.mode==='once'||w.mode==='past')), byId=new Map(runs.map(w=>[w.id,w]));
+      const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
+      return {...meta,workflows:kept.concat(runs.filter(w=>!kept.some(v=>v.id===w.id)))};
+    }
     function snapshot(label) { dropRoomIdx(); if (batchDepth) return; const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
-    /* transact(fn) — ONE undo slot for a compound edit, all-or-nothing (workflow panel "+", 2026-09-22).
-       The pre-batch state is snapshotted once; every mutation inside skips its own snapshot (batchDepth);
-       a failed (or throwing) batch restores that state and re-emits, so nothing half-done ever stays. */
+    // One transaction = one undo slot. Failed batches restore the pre-edit station.
     let batchDepth = 0;
     function transact(fn, label) {
       /* A REFUSED batch leaves history exactly as it found it (sweep 2026-10-01): snapshot() clears redo, so a refused
@@ -1303,7 +1304,7 @@ const WorldModel = (() => {
     }
     // undo/redo never restores copies of a player-made prop that was deleted since (its art and catalog row are gone)
     const keepRestored = (p) => !(propRules && p && typeof p.t === 'string' && p.t.startsWith('user_')) || !!propRules(p.t);
-    function restore(s) { dropRoomIdx(); doc.rooms = s.rooms; doc.order = s.order; doc.meta = s.meta; doc._nid = s._nid; doc.props = (s.props || []).filter(keepRestored); doc.belts = s.belts || {}; doc.edges = s.edges || []; if (s.links === undefined) delete doc.links; else doc.links = Array.isArray(s.links) ? s.links : null; }
+    function restore(s) { dropRoomIdx(); doc.rooms = s.rooms; doc.order = s.order; doc.meta = restoreMeta(s.meta); doc._nid = s._nid; doc.props = (s.props || []).filter(keepRestored); doc.belts = s.belts || {}; doc.edges = s.edges || []; if (s.links === undefined) delete doc.links; else doc.links = Array.isArray(s.links) ? s.links : null; }
     /* `global: true` means THIS EDIT CANNOT BE INVALIDATED BY A RECTANGLE — a listener holding a
        tile-cached render must throw the whole cache away, not just the chunks the rects touch.
        Additive: the field is simply absent on every other mutation, and a listener that ignores it
@@ -4071,7 +4072,7 @@ const WorldModel = (() => {
       }
       const prepared = next.serialize();
       prepared.meta.createdAt = doc.meta.createdAt;
-      if (doc.meta.workflowDrafts) prepared.meta.workflowDrafts = clone(doc.meta.workflowDrafts); else delete prepared.meta.workflowDrafts;
+      for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
       snapshot();
       restore(prepared);
       emit([], {global:true});
@@ -4586,7 +4587,7 @@ const WorldModel = (() => {
 
       return {
         TILE, COLS, ROWS, W: COLS * TILE, H: ROWS * TILE + HULL_PAD,
-        origin: { tx: ox, ty: oy },
+        origin: { tx: ox, ty: oy }, workflows: doc.meta.workflows, computerAgents: doc.props.filter(p=>p.agentId && CAP_PROP_MAP[p.t]==='computer').map(p=>p.agentId),
         allRects, zones, ROOM_IDS, isCorridor, chamfers, windows: [], props: propsLocal, belts: beltsLocal, ...(linksLocal ? { links: linksLocal } : {}),
         doorDefs, zoneGrid, idx, canStep, baseColorOf, walkable, path, clearFootSegment, footPoint, blockedTiles,
         nameOf: id => (doc.rooms[id] ? doc.rooms[id].name : ''),
@@ -4877,19 +4878,17 @@ const WorldModel = (() => {
     function agentRoomId(agentId, dockId) {
       const bay = (dockId != null && doc.props.find(p => p.t === 'bay' && p.agentId === agentId && p.id === dockId))
         || doc.props.find(p => p.t === 'bay' && p.agentId === agentId);
-      if (!bay) return null;
-      const desk = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && p.agentId === agentId);
+      const personal=/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId); if (!bay && !personal) return null;
+      const desk = doc.props.find(p => (personal ? CAP_PROP_MAP[p.t] === 'computer' : SEAT_WORKSTATIONS[p.t]) && p.agentId === agentId);
       if (desk) { const r = roomAt(desk.x, desk.y); if (r) return r; }
-      return roomAt(bay.x, bay.y);
+      return !personal && bay ? roomAt(bay.x, bay.y) : null;
     }
     // Tool capabilities come from the desk room, falling back to the dock room. Computers belong to their
     // assigned agent. Only a solo agent may use an unbound computer. Other room tools are shared.
     function bayObjects(agentId, dockId) {
       const room = agentRoomId(agentId, dockId);
       if (!room) return [];
-      // solo = ONE agent resolves its capability room here (remote bays mean the occupant census must count
-      // agents by their CAPABILITY room, not by which room their bay prop happens to stand in). Per BAY
-      // (multi-bay): an agent counts in every room one of its bays resolves to.
+      // Determine occupancy by capability room, including remote bays.
       const owners = {};
       for (const p of doc.props) if (p.t === 'bay' && p.agentId && agentRoomId(p.agentId, p.id) === room) owners[p.agentId] = true;
       const soloRoom = Object.keys(owners).length <= 1;   // one agent in the room -> an unbound PC is unambiguously this agent's
@@ -5060,7 +5059,7 @@ const WorldModel = (() => {
         if (rule.mount !== 'surface' && !rule.stack) return null;
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
-      // mutations
+      setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
       addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
