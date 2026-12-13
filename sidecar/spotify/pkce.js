@@ -9,9 +9,9 @@
    (deterministic), never for randomness here. */
 'use strict';
 (function (root, factory) {
-  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('node:crypto'));
-  else { root.SK = root.SK || {}; (root.SK.spotify = root.SK.spotify || {}).pkce = factory(null); }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (nodeCrypto) {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('../oauth-core.js'));
+  else { root.SK = root.SK || {}; (root.SK.spotify = root.SK.spotify || {}).pkce = factory(root.SK.oauthCore || null); }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (oauthCore) {
   'use strict';
 
   const AUTH_BASE  = 'https://accounts.spotify.com/authorize';
@@ -27,22 +27,19 @@
   ];
 
   function base64url(buf) {
-    return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return oauthCore.base64UrlEncode(buf);
   }
 
   // verifier := base64url(random bytes). Bytes are injected (crypto.randomBytes lives in the ambient root).
   // Spotify requires 43–128 chars; 48 random bytes -> 64 base64url chars.
   function makeVerifier(randomBytes) {
-    if (!randomBytes || !randomBytes.length) throw new Error('makeVerifier needs random bytes');
-    const v = base64url(randomBytes);
-    if (v.length < 43) throw new Error('verifier too short — supply >= 32 random bytes');
-    return v.slice(0, 128);
+    return oauthCore.makePkceVerifier(randomBytes);
   }
 
   // challenge := base64url(SHA256(verifier))  (S256 method)
   function challengeOf(verifier) {
-    if (!nodeCrypto) throw new Error('challengeOf requires node:crypto');
-    return base64url(nodeCrypto.createHash('sha256').update(String(verifier)).digest());
+    if (!oauthCore) throw new Error('challengeOf requires node:crypto');
+    return oauthCore.pkceChallenge(verifier);
   }
 
   function authorizeUrl(o) {
@@ -50,16 +47,15 @@
     if (!o.clientId) throw new Error('authorizeUrl needs clientId');
     if (!o.redirectUri) throw new Error('authorizeUrl needs redirectUri');
     const scope = Array.isArray(o.scope) ? o.scope.join(' ') : String(o.scope || DEFAULT_SCOPES.join(' '));
-    const q = new URLSearchParams({
+    return oauthCore.buildAuthorizeUrl(AUTH_BASE, {
       client_id: o.clientId,
       response_type: 'code',
       redirect_uri: o.redirectUri,
       code_challenge_method: 'S256',
-      code_challenge: o.challenge,
+      code_challenge: o.challenge == null ? '' : o.challenge,
       scope: scope,
       state: o.state || ''
     });
-    return AUTH_BASE + '?' + q.toString();
   }
 
   // application/x-www-form-urlencoded body for the code->token exchange
@@ -86,20 +82,18 @@
 
   // expiresAt is absolute ms; refresh a bit early (skew) so a token never expires mid-request. `now` injected.
   function needsRefresh(expiresAt, now, skewMs) {
-    if (!expiresAt) return true;
-    return now >= (expiresAt - (skewMs == null ? 60000 : skewMs));
+    return oauthCore.isTokenExpiring(expiresAt, now, skewMs);
   }
 
   // turn Spotify's token response (+ the time it was fetched) into our persisted shape. Preserves the prior
   // refresh_token when Spotify omits it on a refresh (it often does — the old one stays valid).
   function tokensFromResponse(resp, fetchedAtMs, priorRefresh) {
-    resp = resp || {};
-    const expiresInMs = (Number(resp.expires_in) || 3600) * 1000;
+    const t = oauthCore.parseTokenResponse(resp, fetchedAtMs, { priorRefresh: priorRefresh || '' });
     return {
-      accessToken: resp.access_token || '',
-      refreshToken: resp.refresh_token || priorRefresh || '',
-      expiresAt: fetchedAtMs + expiresInMs,
-      scope: resp.scope || ''
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      expiresAt: t.expiresAt,
+      scope: t.scope
     };
   }
 

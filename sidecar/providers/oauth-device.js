@@ -31,10 +31,10 @@
    } */
 'use strict';
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module !== 'undefined' && module.exports ? require('../oauth-core.js') : (root.SK && root.SK.oauthCore));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.oauthDevice = api; }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (oauthCore) {
   'use strict';
 
   const POLL_MIN_INTERVAL_S = 1;                 // floor on the device poll cadence (RFC 8628 default is 5)
@@ -69,14 +69,7 @@
 
   // ---- JWT helpers (some access tokens are JWTs carrying `exp`; opaque tokens simply decode to {}) ----
   function decodeJwtClaims(token) {
-    if (typeof token !== 'string' || (token.match(/\./g) || []).length !== 2) return {};
-    let payload = token.split('.')[1] || '';
-    payload += '='.repeat((4 - (payload.length % 4)) % 4);
-    try {
-      const json = Buffer.from(payload, 'base64').toString('utf8');
-      const claims = JSON.parse(json);
-      return (claims && typeof claims === 'object') ? claims : {};
-    } catch (e) { return {}; }
+    return oauthCore.decodeJwtClaims(token);
   }
   function isoToMs(iso) {
     if (typeof iso !== 'string' || !iso.trim()) return 0;
@@ -84,8 +77,7 @@
     return isFinite(t) ? t : 0;
   }
   function isoNow(nowMs) {
-    if (typeof nowMs !== 'number') return '';
-    return new Date(nowMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    return oauthCore.isoNow(nowMs);
   }
 
   function makeDeviceOAuth(config) {
@@ -227,10 +219,11 @@
       let tokens; try { tokens = await resp.json(); } catch (e) {
         throw authError(providerId, 'Token response was not valid JSON.', 'oauth_token_invalid_json', true);
       }
-      const access_token = String(tokens.access_token || '').trim();
-      if (!access_token) throw authError(providerId, 'Token response was missing an access_token.', 'oauth_token_no_access', true);
-      const refresh_token = String(tokens.refresh_token || '').trim();
       const now = typeof nowMs === 'number' ? nowMs : 0;
+      const parsed = oauthCore.parseTokenResponse(tokens, now, { defaultExpiresInSec: 0 });
+      const access_token = parsed.accessToken.trim();
+      if (!access_token) throw authError(providerId, 'Token response was missing an access_token.', 'oauth_token_no_access', true);
+      const refresh_token = parsed.refreshToken.trim();
       let expires_at = 0;
       const expires_in = parseInt(tokens.expires_in, 10);
       if (isFinite(expires_in) && expires_in > 0 && now) expires_at = now + expires_in * 1000;
@@ -252,16 +245,16 @@
       const skewMs = refreshSkewSeconds * 1000;
       const expAt = Number(tokens && tokens.expires_at) || 0;
       if (expAt > 0) {
+        let margin = skewMs;
         if (halfLifeRefresh) {
           const issued = isoToMs(tokens && tokens.last_refresh);
           const lifetime = issued > 0 ? Math.max(0, expAt - issued) : 0;
-          const margin = Math.max(skewMs, lifetime / 2);   // refresh once past 50% of life OR within skew — whichever window is larger
-          return nowMs >= (expAt - margin);
+          margin = Math.max(skewMs, lifetime / 2);   // refresh once past 50% of life OR within skew — whichever window is larger
         }
-        return nowMs >= (expAt - skewMs);
+        return oauthCore.isTokenExpiring(expAt, nowMs, margin);
       }
       const claims = decodeJwtClaims(tokens && tokens.access_token);
-      if (typeof claims.exp === 'number') return claims.exp <= (nowMs / 1000) + refreshSkewSeconds;
+      if (typeof claims.exp === 'number') return oauthCore.isTokenExpiring(claims.exp * 1000, nowMs, skewMs);
       return true;   // opaque token, no expiry hint -> refresh before every run (fail safe)
     }
 

@@ -18,10 +18,10 @@
    terms; the endpoints can change. Everything provider-specific is contained behind this boundary. */
 'use strict';
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module !== 'undefined' && module.exports ? require('../oauth-core.js') : (root.SK && root.SK.oauthCore));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.SK = root.SK || {}; root.SK.providers = root.SK.providers || {}; root.SK.providers.codexAuth = api; }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (oauthCore) {
   'use strict';
 
   // ---- literal constants (must match OpenAI's Codex CLI exactly; see the reference CLI's auth flow) ----
@@ -66,14 +66,7 @@
 
   // ---- JWT helpers: the access_token is a JWT; its `exp` claim drives the refresh decision ----
   function decodeJwtClaims(token) {
-    if (typeof token !== 'string' || (token.match(/\./g) || []).length !== 2) return {};
-    let payload = token.split('.')[1] || '';
-    payload += '='.repeat((4 - (payload.length % 4)) % 4);          // restore base64url padding
-    try {
-      const json = Buffer.from(payload, 'base64').toString('utf8');
-      const claims = JSON.parse(json);
-      return (claims && typeof claims === 'object') ? claims : {};
-    } catch (e) { return {}; }
+    return oauthCore.decodeJwtClaims(token);
   }
   // True when the token is missing/opaque-without-exp is treated as NOT expiring (return false), matching
   // the reference harness: only a present, numeric exp within the skew window forces a refresh. `nowMs` is INJECTED by the
@@ -84,7 +77,8 @@
     const claims = decodeJwtClaims(token);
     const exp = claims.exp;
     if (typeof exp !== 'number') return false;
-    return exp <= (nowMs / 1000) + Math.max(0, skewSeconds == null ? REFRESH_SKEW_SECONDS : skewSeconds);
+    const skewMs = Math.max(0, skewSeconds == null ? REFRESH_SKEW_SECONDS : skewSeconds) * 1000;
+    return oauthCore.isTokenExpiring(exp * 1000, nowMs, skewMs);
   }
 
   // ---- leg 1: request a device/user code ----
@@ -244,8 +238,7 @@
   // `nowMs` is INJECTED by the caller; absent => last_refresh is left blank (unknown) rather than reading
   // an ambient clock in this deterministic backend module. The composition root always passes a real time.
   function isoNow(nowMs) {
-    if (typeof nowMs !== 'number') return '';
-    return new Date(nowMs).toISOString().replace(/\.\d{3}Z$/, 'Z');   // …:56Z (drop millis), matching the reference harness' format
+    return oauthCore.isoNow(nowMs);
   }
 
   return {
