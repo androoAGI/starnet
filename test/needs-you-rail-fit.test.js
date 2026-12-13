@@ -19,6 +19,7 @@
       ends the line, whole;
    5. an agent's builds are one row whose COUNT is never cut. */
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 require('./helpers/frontend-esc.js').installEsc();   // delegated.js / needsyou.js escape with the production U.esc, as in the page (qw36)
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +29,7 @@ const zlib = require('zlib');
 const ROOT = path.join(__dirname, '..');
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const glass = read('frontend/css/pipglass.css');
-const appCss = read('frontend/css/app.css');
+const appCss = readAppCss();
 const stationui = read('frontend/app/stationui.js');
 
 /* ---- the font: every VT323 glyph advances the same width (read from the bundled woff2's hmtx, not assumed) ---- */

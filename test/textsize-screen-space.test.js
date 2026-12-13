@@ -32,6 +32,7 @@
  */
 
 const fs = require('node:fs');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const path = require('node:path');
 const A = require('./_assert.js');
 
@@ -138,7 +139,7 @@ for (const sel of ['#topbar', '#bottombar', '#logo', '#left > h3', '#chat-panel 
 
 // A box whose WIDTH is cut to its words has to follow the glyph share, or the bigger words run off it (measured at
 // 1366x720 X-LARGE: the COMMANDER DOSSIER rail read "AGENT BRIEFIN"). textsize.js publishes the share as a plain factor.
-A.ok(/\.con-rail\s*\{[^{}]*flex:\s*0 0 calc\(190px \* var\(--sn-tk,\s*1\)\)/.test(read('frontend', 'css', 'app.css')),
+A.ok(/\.con-rail\s*\{[^{}]*flex:\s*0 0 calc\(190px \* var\(--sn-tk,\s*1\)\)/.test(readAppCss()),
   'a console window\'s section rail widens with the glyph share (its labels are one line)');
 
 // ---- 1c. A LAPTOP KEEPS A SLIM FRAME ------------------------------------------------------
@@ -328,7 +329,7 @@ for (const layer of LAYERS) {
 }
 
 /* ================= THE CABINET ================= */
-const appCss = read('frontend', 'css', 'app.css');
+const appCss = readAppCss().replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ---- 5. every cabinet DIMENSION is written against the multiplier -------------------------
 // This is the one that keeps the station view whole: the rails, the bar heights and the frame
@@ -523,7 +524,7 @@ A.ok(!/\.mkt-scrim\s*::after/.test(marketCss), 'no extra scanline layer doubles 
   A.ok(railR, 'laptop.css narrows the docked window\'s section rail');
   const basis = railR && /flex-basis:\s*calc\((\d+)px\s*\*\s*var\(--sn-tk,\s*1\)\)\s*!important/.exec(railR.decl);
   A.ok(basis, 'the laptop rail still rides the glyph share of TEXT SIZE (--sn-tk)');
-  const baseRail = /\.con-rail\s*\{[^}]*flex:\s*0 0 calc\((\d+)px\s*\*\s*var\(--sn-tk/.exec(read('frontend', 'css', 'app.css'));
+  const baseRail = /\.con-rail\s*\{[^}]*flex:\s*0 0 calc\((\d+)px\s*\*\s*var\(--sn-tk/.exec(readAppCss());
   A.ok(baseRail, 'app.css keeps the desk rail width');
   if (basis && baseRail) A.ok(+basis[1] < +baseRail[1] && +basis[1] >= 150, 'the laptop rail is narrower than the desk one, never under 150px (' + basis[1] + ' vs ' + baseRail[1] + ')');
   A.ok(railR && !/\b(?:width|max-width|min-width)\s*:/.test(railR.decl), 'the rail sets its basis only (no width cap that could cut a label)');

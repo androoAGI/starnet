@@ -8,6 +8,7 @@
       stay intact. Mirrors the provider-connections-ui source-guard style. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
@@ -121,7 +122,7 @@ function fakeStack(tools) {
   const station = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'connectors.js'), 'utf8');   // CONNECTORS window extracted from stationui.js (BUILDERS split)
   A.ok(/cached:\s*\['var\(--gold\)', '◐ idle · starts on use'\]/.test(station),
     'cached stdio schemas render as idle/starts-on-use, never falsely connected or disabled');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+  const css = readAppCss();
   const idx = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'index.html'), 'utf8');
 
   // the panel is still reachable + Spotify (the pre-existing card) is untouched

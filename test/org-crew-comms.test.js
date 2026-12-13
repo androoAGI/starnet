@@ -9,6 +9,7 @@
      P33 — starter-room machines show what they are: a capability prop raises a GLANCE nameplate on hover; its click opens STATION GEAR (2026-12-06). */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -161,7 +162,7 @@ A.ok(/if \(typeof Chat !== 'undefined' && Chat\.paintTitle\) Chat\.paintTitle\(\
 const PH = read('frontend/app/project-home.js'), HUD = read('frontend/app/hudmode.js');
 A.ok(/owns: \(\) => !!root/.test(PH) && /if \(typeof Chat !== 'undefined' && Chat\.paintTitle\) Chat\.paintTitle\(\); else title\.textContent = 'COMMS';/.test(PH), 'P26: leaving a project home restores the session title');
 A.ok(/S\.titleWas = null;[\s\S]{0,400}Chat\.paintTitle\(\)/.test(HUD) && /if \(S\.titleWas == null\) S\.titleWas = S\.els\.title\.textContent;/.test(HUD), 'P26: the HUD keeps its titleWas save/restore and repaints the open session after');
-const APPCSS = read('frontend/css/app.css');
+const APPCSS = readAppCss();
 A.ok(/#chat-panel h3 #comms-title \{ flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/.test(APPCSS) && /#chat-panel h3 \.h3-right \{[^}]*flex: 0 0 auto;/.test(APPCSS),
   'P26: the title clamps to one line and a fault in #chat-status keeps its width first');
 const HTML = read('frontend/index.html');

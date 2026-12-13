@@ -17,6 +17,7 @@
    in a vm sandbox — behaviour, not prose. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -24,7 +25,7 @@ const vm = require('vm');
 const root = path.join(__dirname, '..');
 const world = fs.readFileSync(path.join(root, 'frontend/app/world.js'), 'utf8');
 const stationui = fs.readFileSync(path.join(root, 'frontend/app/stationui.js'), 'utf8');
-const appCss = fs.readFileSync(path.join(root, 'frontend/css/app.css'), 'utf8');
+const appCss = readAppCss();
 const styleCss = fs.readFileSync(path.join(root, 'frontend/css/style.css'), 'utf8');
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
 

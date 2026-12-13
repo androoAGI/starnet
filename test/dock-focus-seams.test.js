@@ -9,6 +9,7 @@
    station, real mouse input over CDP) is in the lane report. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -16,7 +17,7 @@ const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/
 
 /* ---------- #0: an open dock menu is above every window ---------- */
 {
-  const style = rd('frontend/css/style.css'), app = rd('frontend/css/app.css'), pip = rd('frontend/css/pipglass.css');
+  const style = rd('frontend/css/style.css'), app = readAppCss(), pip = rd('frontend/css/pipglass.css');
   const nav = rd('frontend/app/navdock.js'), html = rd('frontend/index.html'), ui = rd('frontend/app/stationui.js');
   const zOf = body => { const m = /(?:^|;|\s)z-index:\s*(-?\d+)/.exec(body || ''); return m ? Number(m[1]) : null; };
   const rule = (css, sel) => { const re = new RegExp('(?:^|\\n)' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}'); const m = re.exec(css); return m ? m[1] : null; };
@@ -210,7 +211,7 @@ const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/
 
 /* ---------- W10 window sweep: a control past its window, and labels below the station's smallest type ---------- */
 {
-  const app = rd('frontend/css/app.css'), ui = rd('frontend/app/stationui.js'), mp = rd('frontend/app/modelpicker.js');
+  const app = readAppCss(), ui = rd('frontend/app/stationui.js'), mp = rd('frontend/app/modelpicker.js');
   const rule = sel => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(app); return m ? m[1] : null; };
   // AGENT DOSSIER › CONFIG › MODEL: the picker's wrap is an inline-flex box, so in a block cell it sized itself to the longest
   // model name (a 418 px select in a 242 px column) and pushed EFFORT out of the window

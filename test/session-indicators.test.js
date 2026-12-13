@@ -1,6 +1,7 @@
 /* Real channel/session reducers drive the rail projection: no inferred runs or fake unreads. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -169,7 +170,7 @@ A.ok(!context.railRowTip(savedA, row(savedA), true).includes('right-click'), 'pr
 // shrunken chip). The names line above is only half of it: COMPACT hides .ws-agent for every row, so the group line
 // needs its own compact rules. These read the shipped stylesheet's real rules (comments stripped), not prose.
 {
-  const css = fs.readFileSync(path.join(__dirname, '../frontend/css/app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = readAppCss().replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sels: m[1].split(/,(?![^()]*\))/).map(s => s.trim().replace(/\s+/g, ' ')), body: m[2] }));
   const decl = (sel, prop) => {
     let v = null;

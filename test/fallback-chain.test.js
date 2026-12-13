@@ -9,6 +9,7 @@
    4) SOURCE GUARD (frontend): the SETTINGS → MODELS panel exists, is wired, and states the REAL trigger classes. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
@@ -132,7 +133,7 @@ const fc = require('../sidecar/fallbackchain.js');
 // ---------- 5. SOURCE GUARD: the frontend MODELS panel ----------
 {
   const station = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+  const css = readAppCss();
   A.ok(/>FALLBACK MODELS </.test(station) && !/>Backup models </.test(station), 'FALLBACK MODELS section header present in SETTINGS (org P04: not "backup")');
   A.ok(/function wireFallbackChain/.test(station) && /wireFallbackChain\(body\)/.test(station), 'wireFallbackChain builder present and called');
   A.ok(/id="fbc-list"/.test(station) && /id="fbc-add"/.test(station), 'ordered list + add-from-catalog picker present');

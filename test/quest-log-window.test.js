@@ -16,6 +16,7 @@
    shipped source. quests.js IS pure and node-loadable, so its contract is asserted by execution. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -23,7 +24,7 @@ const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const station = read('frontend/app/stationui.js');
 const journey = read('frontend/app/journeystore.js');
 const refresh = read('frontend/app/questrefreshstore.js');
-const css = read('frontend/css/app.css');
+const css = readAppCss();
 const motion = read('frontend/css/motion.css');
 
 // A successful save clears only its submitted fields, including when the store has already
