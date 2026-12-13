@@ -65,6 +65,7 @@ function fixture(failQueue) {
   const context = {
     console: { error: noop, warn: noop }, failNote: (tag, error) => notes.push([tag, error.message]),
     killAll: Halt.killAll, markFaulted: Halt.markFaulted, runTable: table,
+    triggerSources: { closed: false, close() { this.closed = true; } },
     triggerRunner: {
       haltAll() { queueCalls++; if (failQueue) throw Object.assign(new Error('fixture queued terminal write refused'), { code: 'EIO' }); return 2; },
       inflights() { mapReads++; return [triggerMap]; }
@@ -127,6 +128,7 @@ for (const kind of ['estop', 'fault']) for (const failQueue of [false, true]) {
         label + ': unrelated durable halt receipts retain their established meanings');
     } else {
       A.eq(f.cleared, [77], label + ': folder poll is stopped');
+      A.ok(f.context.triggerSources.closed, label + ': an active mailbox check is cancelled');
       A.eq(f.context.quiesceForProcessFault(), false, label + ': repeated fault remains idempotent');
       A.eq(f.counts()[0], 1, label + ': repeated fault does not retry unrelated work');
     }

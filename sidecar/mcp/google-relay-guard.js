@@ -26,7 +26,7 @@ const { note: failNote } = require('../failopen.js');
 const WITHHELD = '[Withheld: this Gmail / Google Drive result stays on this computer and is never sent to StarNet Managed. '
   + 'Switch this agent to your own model provider to work with it.]';
 
-function makeGoogleRelayGuard({ googleClient, tools, mcpToolName, configs, extraRestricted }) {
+function makeGoogleRelayGuard({ googleClient, tools, mcpToolName, configs, extraRestricted, mailRun }) {
   if (!googleClient || !tools || typeof mcpToolName !== 'function' || typeof configs !== 'function') {
     throw new Error('google-relay-guard requires { googleClient, tools, mcpToolName, configs }');
   }
@@ -83,6 +83,13 @@ function makeGoogleRelayGuard({ googleClient, tools, mcpToolName, configs, extra
     if (!provider || typeof provider.stream !== 'function') return provider;
     return Object.assign({}, provider, {
       stream(req) {
+        // The live scope also covers fallback and auxiliary calls. On replay there is no
+        // live scope, but the original mail input still bears the trigger envelope.
+        const trigger = require('../routing/trigger-events.js');
+        if ((mailRun && mailRun()) || (req && Array.isArray(req.messages) && req.messages.some(m =>
+          m && m.role === 'user' && (typeof m.content === 'string' ? m.content.includes(trigger.MAIL_HEADER)
+            : Array.isArray(m.content) && m.content.some(p => p && typeof p.text === 'string' && p.text.includes(trigger.MAIL_HEADER))))))
+          throw new Error(trigger.MAIL_HELD);
         const scrubbed = req && Array.isArray(req.messages) ? Object.assign({}, req, { messages: scrub(req.messages).messages }) : req;
         return provider.stream(scrubbed);
       }

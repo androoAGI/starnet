@@ -6,23 +6,22 @@
    line's own INBOX — the SAME line-scoped, unaddressed dispatch the sample proof uses (index.js composes the
    runner; this file owns only records, validation, admission and the work-item text).
 
-   EMAIL is deliberately NOT a kind here. There is no mail connector or channel in the codebase (Google is
-   deferred pending verification) and IMAP credential handling cannot be proven live in this lane, so the
-   harness offers no email trigger at all rather than a disabled "coming soon" one (truthful telemetry).
+   Gmail and chat rules are checked against the incoming data before a job is opened.
 
    PURE: no fs, no timers, no ambient clock/rng — `now`, ids and secret bytes are injected by the caller, so
    this passes lint-determinism and is unit-testable headless. node:crypto is used only for the deterministic
    sha256 + timingSafeEqual of the webhook secret.
 
    Record (durable, triggers.json):
-     { id, lineId, kind:'folder'|'webhook', name, enabled, config, maxPerHour, createdAt, updatedAt,
+     { id, lineId, kind:'folder'|'webhook'|'email'|'channel', name, enabled, config, maxPerHour, createdAt, updatedAt,
        lastFiredAt, lastError, lastErrorAt, fires, lastOutcome, recent:[ms], secretHash?, secretSetAt? }
    The webhook SECRET itself is never stored — only its sha256. It is shown once at create/regenerate. */
 'use strict';
 const nodeCrypto = require('node:crypto');
 const RunOutcome = require('../../frontend/app/runoutcome.js');
 
-const KINDS = ['folder', 'webhook'];
+const Events = require('./trigger-events.js');
+const KINDS = ['folder', 'webhook', 'email', 'channel'];
 const ID_RE = /^trg_[a-z0-9]{8,24}$/;
 const LINE_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const HOUR_MS = 60 * 60 * 1000;
@@ -50,7 +49,8 @@ function normalizeConfig(kind, c) {
   c = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
   const out = { task: str(c.task, TASK_MAX) };
   if (kind === 'folder') out.path = str(c.path, PATH_MAX);
-  return out;
+  const rules = Events.readConfig(kind, c, false);
+  return rules.error ? null : Object.assign(out, rules.value);
 }
 
 function normalizeOutcome(o) {
@@ -84,6 +84,7 @@ function normalizeTrigger(raw) {
     lastOutcome: normalizeOutcome(raw.lastOutcome),
     recent: (Array.isArray(raw.recent) ? raw.recent : []).map(num).filter(v => v != null).slice(-MAX_PER_HOUR_CEILING)
   };
+  if (!t.config) return null;
   if (kind === 'webhook') {
     const h = str(raw.secretHash, 64).toLowerCase();
     t.secretHash = /^[a-f0-9]{64}$/.test(h) ? h : null;
@@ -129,8 +130,7 @@ function validateInput(body, opts) {
   const f = {};
   if (!partial || b.kind !== undefined) {
     const kind = str(b.kind, 16);
-    if (kind === 'email') return { ok: false, error: 'email triggers are not available: StarNet has no mail connector yet' };
-    if (KINDS.indexOf(kind) < 0) return { ok: false, error: 'kind must be "folder" or "webhook"' };
+    if (!KINDS.includes(kind)) return { ok: false, error: 'Choose a folder, webhook, email or channel message.' };
     f.kind = kind;
   }
   if (!partial || b.lineId !== undefined) {
@@ -155,6 +155,10 @@ function validateInput(body, opts) {
     if (b.config.path !== undefined) f.config.path = str(b.config.path, PATH_MAX);
   }
   if (!partial && f.kind === 'folder' && !(f.config && f.config.path)) return { ok: false, error: 'a folder trigger needs config.path (the folder to watch)' };
+  const kind = f.kind || (opts && opts.kind);
+  const rules = Events.readConfig(kind, b.config || {}, partial);
+  if (rules.error) return { ok: false, error: rules.error };
+  if (f.config) Object.assign(f.config, rules.value);
   return { ok: true, fields: f };
 }
 

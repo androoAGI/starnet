@@ -103,7 +103,7 @@ const originFields = {
     threadId: nullable(reference), boundAgentId: nullable(key) },
   schedule: { kind: x => x === 'schedule', routineId: reference, fireRunId: key, policyDigest: hash },
   manual: { kind: x => x === 'manual', routineId: reference, fireRunId: key, policyDigest: hash },
-  trigger: { kind: x => x === 'trigger', triggerId: reference, triggerKind: oneOf(['webhook', 'folder']),
+  trigger: { kind: x => x === 'trigger', triggerId: reference, triggerKind: oneOf(['webhook', 'folder', 'email', 'channel']),
     reservationId: nullable(hash), fingerprint: nullable(hash), sourceDigest: nullable(hash) },
   sample: { kind: x => x === 'sample' },
   sendto: { kind: x => x === 'sendto', sourceJobId: jobId, sourceLineId: key, sourceOutboxId: key,
