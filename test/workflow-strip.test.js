@@ -292,6 +292,14 @@ async function exerciseStrip() {
     goals:{armed:true,loops:[{id:'3',pendingCount:2,state:'paused'}]}},x=>x);
   assert.deepEqual(rows.map(r=>r.status),['Paused · Review 2','Running','Emergency stop']);
   const home=m('workhome');
+  let openedLibrary;
+  const results=home.create({esc:String,active:()=>true,window:key=>{openedLibrary=key;}});
+  const filesKey = results.html({lines:[]}).match(/data-wh="([^"]+)">Files &amp; reviews/);
+  assert.ok(filesKey,'Results always offers the full file and review library');
+  const fileButton={dataset:{wh:filesKey[1]}};
+  results.wire({querySelectorAll:selector=>selector==='[data-wh]'?[fileButton]:[]});
+  await fileButton.onclick();
+  assert.equal(openedLibrary,'deliverables','Files & reviews opens the existing library without dispatching');
   const combined=home.combined([{jobId:final.id,output:'Delivery'},{runId:'chat-id',status:'chat'}],[final],[live]);
   assert.equal(combined.length,2);
   const withheld=home.combined([{jobId:final.id,output:'unreviewed',files:[{name:'unsafe'}]}],[{...final,unapproved:true}],[live])[0];

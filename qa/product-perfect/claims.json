@@ -2659,8 +2659,8 @@
       "claim": "One coherent visible ledger unifies tasks, deliverables, routines, and past work.",
       "surfaceLocators": [
         {
-          "path": "frontend/app/workhome.js",
-          "needle": "if (act === 'library') return ui.window('deliverables');"
+          "path": "frontend/app/deliverables.js",
+          "needle": "id=\"dl-query\" aria-label=\"Search deliverables\""
         }
       ],
       "authorityChecks": [
@@ -2678,7 +2678,7 @@
       "verdict": "SHIPPED",
       "disposition": "PROVEN",
       "ownerWave": "W4",
-      "qualification": "DELIVERABLES is the coherent artifact/Workshop library; TASKS and ROUTINES remain focused work controls linked from the same WORK dock.",
+      "qualification": "Work opens the workflow list. Results links to the full file and review library. Tasks and Automations keep their own controls.",
       "liveProofRequired": true,
       "liveProof": "PROVEN",
       "refsChecked": [
