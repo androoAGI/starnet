@@ -1677,7 +1677,7 @@ const World = (() => {
       // presence (feeds gaze), not "moving" (which lures THE CHASE). Compared against the PREVIOUS lastCursor.
       if (Math.hypot(wp.x - lastCursor.wx, wp.y - lastCursor.wy) > T * 0.5) cursorMoveT = nowMs;
       lastCursor = { wx: wp.x, wy: wp.y, t: nowMs };   // remember where you are — the agent's sense of your presence (feeds gaze)
-      const hit = agentHit(wp);
+      const hit = typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp) ? null : agentHit(wp);
       // rising edge: the HERO notices the Commander's cursor land on IT and turns to meet you.
       // (crew bodies just raise their nameplate on hover — only the hero self-acknowledges)
       if (agent && hit === agent && hoverAgent !== agent && activity === 'idle' && !agent.working) { setGlance('south', 900, performance.now()); curiositySay(SELF_ACK, 0.3, performance.now()); }
@@ -1702,9 +1702,9 @@ const World = (() => {
       if (!wp) return;
       const selectedNag = (routingNags || []).find(n => wp.x >= n.x * T && wp.x < (n.x + n.w) * T && wp.y >= n.y * T - 10 && wp.y < (n.y + n.h) * T + 2);
       selectedRoutingTile = selectedNag ? selectedNag.x + ',' + selectedNag.y : null;
-      // Every body that raises the agent hover nameplate is also a real dossier target. Pass its stable
-      // roster id through the click seam so a specialist opens ITS dossier instead of falling through or
-      // reusing the Overseer's index. The greeting remains hero-only: crew clicks open a panel, not a hero line.
+      // A moving agent must not intercept the Inbox. Off the route the
+      // same body that raises a nameplate opens its roster dossier.
+      if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;
       const hit = agentHit(wp);
       if (hit) {
         if (hit === agent && activity !== 'task') { agent.dir = 'south'; setGlance('south', 1000, performance.now()); curiositySay(SELF_GREET, 0.8, performance.now()); }   // eye contact for the Commander
@@ -1732,7 +1732,6 @@ const World = (() => {
       // a PLUGIN TERMINAL opens its plugin's window (or, unbound, the place to bind/install one)
       const pt = pluginTerminalAt(wp);
       if (pt && onPluginTerminal) { onPluginTerminal(pt); return; }
-      if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;
       const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp) || dk;
       if (machine && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openMachine?.(machine.propId || machine.id)) return;
       if (dk) { onDesk({ agentId: dk.agentId, propId: dk.propId, clientX: ev.clientX, clientY: ev.clientY }); return; }

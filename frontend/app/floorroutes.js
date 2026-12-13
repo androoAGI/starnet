@@ -32,13 +32,18 @@ const FloorRoutes = (() => {
   const key=p=>p.x+','+p.y;
   function project(list,origin) {
     const local=p=>({...p,x:p.x-origin.tx,y:p.y-origin.ty});
-    const collect=new Map(), ports=new Map(), hits=new Map();
+    const collect=new Map(), ports=new Map(), hits=new Map(), desks=new Map();
     const register=(p,r,i)=>{
       if (!hits.has(key(p))) hits.set(key(p),new Map());
       hits.get(key(p)).set(r.row.id,r.row.id+'_'+i);
     };
     // Shared tiles draw once. A selected route determines their direction.
     for (const r of [...list].sort((a,b)=>Number(a.row.id===chosen)-Number(b.row.id===chosen))) {
+      if (r.row.mode==='saved') for (const p of r.desks) {
+        if(!p) continue;
+        const a=local(p);
+        for(let x=a.x;x<a.x+(p.w||1);x++) for(let y=a.y;y<a.y+(p.h||1);y++) desks.set(x+','+y,p.id);
+      }
       if (!r.fits) continue;
       for(const s of r.segments) for(const t of s.tiles) {
         const p=local(t);
@@ -50,12 +55,13 @@ const FloorRoutes = (() => {
         register(p,r,t.kind==='IN'?'in':t.kind==='OUT'?'out':'d'+(t.i+(t.kind==='TO'?1:-1)));
       }
     }
-    return {list,origin,chosen,hits,ports,belts:Array.from(collect.values()),local};
+    return {list,origin,chosen,hits,ports,desks,belts:Array.from(collect.values()),local};
   }
   function hit(wp) {
     if(!wp || !scene || !frame) return null;
     for(const label of frame.labels) if(wp.x>=label.x && wp.x<=label.x+label.w && wp.y>=label.y && wp.y<=label.y+label.h) return label.ids;
-    const here=scene.hits.get(Math.floor(wp.x/frame.T)+','+Math.floor(wp.y/frame.T));
+    const tile=Math.floor(wp.x/frame.T)+','+Math.floor(wp.y/frame.T);
+    const here=scene.hits.get(tile) || scene.desks.get(tile);
     if(here) return here;
     for(const {x,y,u,v,ids} of frame.links) {
       const dx=u-x,dy=v-y, k=((wp.x-x)*dx+(wp.y-y)*dy)/(dx*dx+dy*dy);
@@ -66,6 +72,7 @@ const FloorRoutes = (() => {
   function click(wp) {
     const ids=hit(wp);
     if (!ids || typeof WorkflowsWindow==='undefined') return false;
+    if (typeof ids==='string') return WorkflowsWindow.openMachine(ids);
     if (ids.size>1 && (highlightOnly || !ids.has(chosen))) return WorkflowsWindow.chooseRoutes(new Map(ids));
     return WorkflowsWindow.openMachine(ids.get(chosen)||ids.values().next().value);
   }

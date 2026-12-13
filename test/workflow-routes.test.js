@@ -106,6 +106,30 @@ for(const text of ['Orion, research Etsy trends. Luna, turn them into designs.',
   assert.deepEqual(chat.parse(text,crew,'orion').map(t=>t.aid),['orion','luna']);
 }
 assert.equal(chat.parse('Orion, research Etsy. Luna, design posters.',crew.concat({name:'Luna',id:'nova'}),'orion'),null);
+// A route uses local canvas coordinates while the station uses world
+// coordinates. A shared port keeps its exact step for every candidate.
+function machineCheck() {
+  const s=fresh(), second='wf_'+'b'.repeat(24);
+  change(s,plan,'saved');change(s,plan,'saved',second);
+  let opened, choices;
+  const ctx={WorkRoutes:R,Pipeline:P,World:{bayLive:()=>null},performance,
+    WorkflowsWindow:{openMachine(id){opened=id;return true;},chooseRoutes(map){choices=map;return true;}},
+    Conveyor:{create:()=>({drawBelts(){}})}};
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/floorroutes'),'utf8');
+  const f=require('node:vm').runInNewContext(code+'\nFloorRoutes',ctx);
+  const ink={save(){},restore(){},translate(){},scale(){},fillRect(){}}, origin={tx:-3,ty:-2};
+  const p=R.routes(s,P)[0].ports.find(p=>p.kind==='IN');
+  f.draw(ink,s,{origin},12,1,0,false);
+  const point=p=>({x:(p.x-origin.tx+.5)*12,y:(p.y-origin.ty+.5)*12});
+  assert.equal(f.click(point(p)),true);
+  assert.equal(choices.get(id),id+'_in');
+  assert.equal(choices.get(second),second+'_in');
+  const desk=R.desk(s,'orion');
+  assert.equal(f.click(point(desk)),true);
+  assert.equal(opened,desk.id);
+  assert.equal(f.click({x:0,y:0}),false);
+}
+machineCheck();
 async function scheduleCheck() {
   const s=fresh();change(s,plan,'saved');
   const line=R.lines(s,P)[0], router=dispatch(s);
