@@ -3,8 +3,14 @@
 'use strict';
 const AgentPortraits = (() => {
   const cache = new Map();
-  function crop(set) {
-    if (cache.has(set)) return cache.get(set);
+  // Mirror the world renderer's leader override for loads and thumbnail keys.
+  const skinId = a => a?.id === 'ULTRON' ? 'ultron' : a?.skin;
+  function finish(set, a) {
+    return typeof DeckSuits !== 'undefined' && DeckSuits.enabled ? DeckSuits.finishId(set, a && a.color) : -1;
+  }
+  function crop(set, variant) {
+    const key = variant < 0 ? set : set + ':' + variant;
+    if (cache.has(key)) return cache.get(key);
     const promise = new Promise(resolve => {
       const source = new Image();
       source.onload = () => {
@@ -17,15 +23,16 @@ const AgentPortraits = (() => {
           left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
         }
         if (right < left) { cv.width = cv.height = 1; resolve(null); return; }
+        if (variant >= 0) DeckSuits.portrait(ctx, set, variant);
         const out = document.createElement('canvas'); out.width = right - left + 1; out.height = bottom - top + 1;
         out.getContext('2d').drawImage(cv, left, top, out.width, out.height, 0, 0, out.width, out.height);
         cv.width = cv.height = 1;
         resolve(out.toDataURL());
       };
-      source.onerror = () => { cache.delete(set); resolve(null); };
+      source.onerror = () => { cache.delete(key); resolve(null); };
       source.src = 'assets/sprites/' + set + '/rot_south.png';
     });
-    cache.set(set, promise); return promise;
+    cache.set(key, promise); return promise;
   }
   function paint(img, agent) {
     if (!img) return;
@@ -33,10 +40,14 @@ const AgentPortraits = (() => {
     const skin = agent && skins && ((agent.id === 'ULTRON' && skins.ultron) || skins[agent.skin] || skins[DATA.DEFAULT_SKIN]);
     const set = skin && skin.set;
     if (!set) { delete img.dataset.portraitSet; img.hidden = true; return; }
-    if (img.dataset.portraitSet === set) return;
+    const variant = finish(set,agent);
+    const finishKey = variant < 0 ? undefined : String(variant);
+    if (img.dataset.portraitSet === set && img.dataset.portraitFinish === finishKey) return;
+    if (variant >= 0) img.dataset.portraitFinish = finishKey;
+    else if (img.dataset.portraitFinish !== undefined) delete img.dataset.portraitFinish;
     img.dataset.portraitSet = set; img.hidden = true;
-    crop(set).then(src => {
-      if (img.dataset.portraitSet !== set || !img.isConnected) return;
+    crop(set,variant).then(src => {
+      if (img.dataset.portraitSet !== set || img.dataset.portraitFinish !== finishKey || !img.isConnected) return;
       if (src) { img.src = src; img.hidden = false; }
       else delete img.dataset.portraitSet;
     });
@@ -51,7 +62,7 @@ const AgentPortraits = (() => {
      the bounds — callers copy what they need before the next call reuses it. */
   let buf = null;
   function renderBody(a, nowMs) {
-    if (!a || typeof SPRITES !== 'object' || !SPRITES || !SPRITES.ready || !SPRITES.isSkinReady(a.skin)) return null;
+    if (!a || typeof SPRITES !== 'object' || !SPRITES || !SPRITES.ready || !SPRITES.isSkinReady(skinId(a))) return null;
     const BW = 220, BH = 220;
     if (!buf) buf = document.createElement('canvas');
     buf.width = BW; buf.height = BH;
@@ -107,7 +118,11 @@ const AgentPortraits = (() => {
   const thumbs = new Map();    // body key @ w×h @ device scale -> PNG data URL
   const pending = new Map();   // body key -> agent (a skin still loading)
   let retryTimer = 0, retries = 0;
-  function bodyKey(a) { return String((a && a.id === 'ULTRON') ? 'ULTRON' : ((a && a.skin) || (typeof DATA !== 'undefined' && DATA.DEFAULT_SKIN) || 'default')).replace(/[^\w.-]/g, '_'); }
+  function bodyKey(a) {
+    const key = String(skinId(a) || (typeof DATA !== 'undefined' && DATA.DEFAULT_SKIN) || 'default').replace(/[^\w.-]/g, '_');
+    const variant = finish(typeof DATA !== 'undefined' && DATA.SKINS?.[key]?.set, a);
+    return variant < 0 ? key : key + '.' + variant;
+  }
   function devScale() {
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const z = (typeof U !== 'undefined' && U.uiZoom) ? U.uiZoom() : 1;
@@ -179,7 +194,8 @@ const AgentPortraits = (() => {
   function want(a) {
     const bk = bodyKey(a);
     if (pending.has(bk)) return;
-    pending.set(bk, { id: a.id, skin: a.skin, color: a.color });
+    a = { id: a.id, skin: skinId(a), color: a.color };
+    pending.set(bk, a);
     if (typeof SPRITES === 'object' && SPRITES && SPRITES.ready && typeof SPRITES.ensureSkin === 'function') {
       SPRITES.ensureSkin(a.skin).then(ok => { if (!ok || !flush(bk)) schedule(); }, schedule);
     } else schedule();
@@ -191,7 +207,7 @@ const AgentPortraits = (() => {
       retryTimer = 0; retries++;
       for (const [bk, a] of Array.from(pending)) {
         if (typeof SPRITES === 'object' && SPRITES && SPRITES.ready) {
-          if (SPRITES.isSkinReady(a.skin)) flush(bk);   // a false here stays pending: the loop below re-arms
+          if (SPRITES.isSkinReady(skinId(a))) flush(bk);   // a false here stays pending: the loop below re-arms
           else SPRITES.ensureSkin(a.skin).then(ok => { if (ok) flush(bk); }, () => {});
         }
       }

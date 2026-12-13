@@ -3293,7 +3293,7 @@ const App = (() => {
       wrap.appendChild(b);
     });
     wrap.onmouseleave = () => { if (stage) stage.show(pickedSkin); };
-    if (typeof SkinStage !== 'undefined') stage = SkinStage.mount(el('skin-stage-img'), el('skin-stage-name'), pickedSkin);
+    if (typeof SkinStage !== 'undefined') stage = SkinStage.mount(el('skin-stage-img'), el('skin-stage-name'), pickedSkin, {root:wrap});
   }
 
   /* ---------- VOICE & MANNER (the create-screen personality system) ----------

@@ -3626,7 +3626,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const cur = (a.skin && typeof DATA !== 'undefined' && DATA.SKINS && DATA.SKINS[a.skin])
       ? a.skin : (typeof DATA !== 'undefined' ? DATA.DEFAULT_SKIN : '');
     const stage = (stageImg && typeof SkinStage !== 'undefined')
-      ? SkinStage.mount(stageImg, body.querySelector('#ag-skin-stage-name'), cur) : null;
+      ? SkinStage.mount(stageImg, body.querySelector('#ag-skin-stage-name'), cur, {root:body.querySelector('.ag-skin-row'), color:a.color, closeUp:true}) : null;
     const skinRow = body.querySelector('.ag-skin-row');
     // hover scrubs the stage so skins can be compared without committing; leaving snaps back to the worn one
     if (skinRow && stage) skinRow.addEventListener('mouseleave', () => stage.show(cur));
@@ -9137,7 +9137,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 else SpaceBG.paintSample(cv.getContext('2d'), cv.width, cv.height, b.dataset.bd, 8000);
               } catch (_) { /* A failed sample never takes the settings pane down. */ }
             }
-            cv.dataset.previewSource = painted ? 'worker' : 'main';
+            cv.dataset.previewSource = !painted ? 'main' : typeof AuroraSky !== 'undefined' && AuroraSky.covers(b.dataset.bd) ? 'image' : 'worker';
           }
           if (queue.length) requestAnimationFrame(step);
         };

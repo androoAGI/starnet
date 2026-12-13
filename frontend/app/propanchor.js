@@ -98,7 +98,76 @@ const PropAnchor = (() => {
     return null;
   }
 
-  return { deriveAnchor, facingToward, sideTiles, centreOut, frontOf, turnSide };
+  // Crew seeding only. The hand builder is free to place or move a desk explicitly.
+  // Keep the middle of a room, the first three steps off each threshold and the
+  // approach to every existing workstation open. All coordinates here are local.
+  function fleetDesk(g, spawn, workstations, canPlace) {
+    const zone = (x,y) => g.zoneGrid[g.idx(x,y)];
+    const saved = new Set(), load = new Map();
+    const reserve = (x,y) => saved.add(g.idx(x,y));
+    for (const [x,y,u,v] of g.doorDefs) {
+      for (let i=0; i<3; ++i) {
+        reserve(x+i*(x-u), y+i*(y-v));
+        reserve(u+i*(u-x), v+i*(v-y));
+      }
+    }
+    for (const p of g.props) {
+      if (!workstations[p.t]) continue;
+      const id = zone(p.x,p.y);
+      if (p.agentId) load.set(id, (load.get(id)||0)+1);
+      // The turned double desk has a keyboard opposite its paint direction.
+      let side = 'south';
+      if (p.t === 'desk' && p.r !== 2) side = frontOf(p);
+      if (p.t === 'desk2') side = frontOf({r:p.r, m:!p.m});
+      for (const tile of sideTiles(p,side)) reserve(tile.tx,tile.ty);
+    }
+
+    const centre = z => [Math.ceil((z.x1+z.x2)/2), Math.ceil((z.y1+z.y2)/2)];
+    const [cx,cy] = centre(g.zones[spawn]);
+    let start, distance = Infinity;
+    for (let y=g.zones[spawn].y1; y<=g.zones[spawn].y2; y++) {
+      for (let x=g.zones[spawn].x1; x<=g.zones[spawn].x2; x++) {
+        const d = Math.abs(cx-x)+Math.abs(cy-y);
+        if (d < distance && zone(x,y)===spawn && g.walkable(x,y)) {
+          distance=d; start=[x,y];
+        }
+      }
+    }
+    if (!start) return null;
+    reserve(...start);
+    const rooms = g.ROOM_IDS.slice().sort((a,b)=>(load.get(a)||0)-(load.get(b)||0));
+    // Preserve the first bank beside the commander, then balance by occupied seats.
+    if ((load.get(spawn)||0)<8) rooms.unshift(...rooms.splice(rooms.indexOf(spawn),1));
+    for (const id of rooms) {
+      const z = g.zones[id], [mx,my] = centre(z);
+      const {tx,ty} = g.origin;
+      const vacant = (x,y) => zone(x,y)===id && !saved.has(g.idx(x,y)) && g.walkable(x,y);
+      // Work from the edges inward. Prefer the original desk position on a new deck.
+      const candidates = [];
+      for (let y=z.y1+1; y<z.y2; ++y) for (let x=z.x1; x<z.x2; ++x) {
+        if (y===my || x===mx || x+1===mx) continue;
+        if (!vacant(x,y) || !vacant(x+1,y) || !vacant(x,y+1) || !vacant(x+1,y+1)) continue;
+        const first = id===spawn && x===mx-1 && y===z.y1+1;
+        const rank = first ? -1 : (y-z.y1)*2 + Math.min(x-z.x1,z.x2-x-1);
+        candidates.push({x,y,rank});
+      }
+      candidates.sort((a,b)=>a.rank-b.rank);
+      for (const {x,y} of candidates) {
+        if (!canPlace(x+tx,y+ty)) continue;
+        const block = new Set([x+','+y,(x+1)+','+y]);
+        const reachable = (a,b) => g.path(x+1,y+1,a,b,block);
+        if (!reachable(x,y+1) || !reachable(...start)) continue;
+        // A route cut by this footprint must cross one of its six neighbours.
+        // Check the boundary, not every pair of destinations in the station.
+        const rim = [[x-1,y],[x+2,y],[x,y-1],[x+1,y-1]];
+        if (rim.some(([a,b])=>g.walkable(a,b) && !reachable(a,b) && g.path(...start,a,b))) continue;
+        return {x:x+tx, y:y+ty};
+      }
+    }
+    return null;
+  }
+
+  return { fleetDesk, deriveAnchor, facingToward, sideTiles, centreOut, frontOf, turnSide };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = PropAnchor;
