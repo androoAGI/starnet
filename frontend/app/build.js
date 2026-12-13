@@ -1396,16 +1396,6 @@ const Build = (() => {
       renderPropGrid();
     } else if (tool === 'paint' || (tool === 'select' && buildGroup === 'surfaces')) {
       if (tool === 'select') pal.addEventListener('click', armPaintFromBrowse, true);   // the same function twice is one listener
-      /* SURFACE — TWO AXES, TWO SECTIONS: the MATERIAL (what the surface is made of) and the HUE
-         (what colour it is). They compose — every material renders in whatever colour is selected
-         — so the Commander picks a room's finish the way you'd pick flooring: the stuff, then the
-         shade. Both sections speak the SAME card language as the prop gallery (a dark inset chip
-         with a phosphor rim). They used to be bare <button>s with only a border declared, which
-         let the UA paint its own grey buttonface + Arial behind every material name — raw HTML
-         chrome sitting inside a CRT panel. Never ship a bare button here. */
-      /* THREE surfaces now, not two (2026-08-05). DECK and WALLS dress the inside of a room; SHELL is
-         what the station shows the sky — and it was the one surface with no palette at all. Same two
-         sections, same card language: adding the axis is a third target, not a third panel. */
       const walls = paintTarget === 'walls', shell = paintTarget === 'hull';
       paletteLabel = shell ? 'SHELL' : walls ? 'WALLS' : 'DECK';
       const styles = station.FLOOR_STYLES || {};
@@ -1426,7 +1416,7 @@ const Build = (() => {
         pal.appendChild(wrap);
       };
 
-      // TARGET — deck or walls. Two surfaces, one palette; reuses the tier-toggle idiom.
+      // The deck and shell both have a second palette for room detailing.
       const tgt = document.createElement('div'); tgt.className = 'refit-tiers';
       tgt.setAttribute('aria-label', 'Surface target');
       [['floor', '▧ DECK'], ['walls', '▤ WALLS'], ['hull', '▥ SHELL']].forEach(([id, label]) => {
@@ -1440,6 +1430,7 @@ const Build = (() => {
         tgt.appendChild(b);
       });
       pal.appendChild(tgt);
+      if (typeof HullPalette === 'undefined' || !HullPalette.panel(pal, paintTarget, cap, () => { renderPalette(); setHint(); sfx('click'); })) {
 
       cap('MATERIAL', (matCatalog[curMat] && matCatalog[curMat].label) || '');
       const matGrid = document.createElement('div'); matGrid.className = 'refit-matgrid';
@@ -1520,6 +1511,7 @@ const Build = (() => {
         hueGrid.appendChild(b);
       });
       pal.appendChild(hueGrid);
+      }
     } else if (tool === 'belt') {
       /* the BELT tool's idle state, in the other tabs' voice — a title and one line, like Rooms' "Make space" (2026-09-30: the
          paragraph that sat here went; the whole gesture is spelled out in the tool help under the palette) */
@@ -2694,6 +2686,7 @@ const Build = (() => {
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
       : paintTarget === 'walls' ? 'click a room to clad its walls'
       : 'click a room to lay this deck · drag to paint tiles';
+    if (tool === 'paint' && typeof HullPalette !== 'undefined') verb = HullPalette.hint(paintTarget) || verb;
     // the PROP hint carries the orientation the next stamp will use, and only advertises the keys
     // this prop actually honours — a prop with one authored facing never mentions R.
     if (tool === 'prop' && !msg) {
@@ -2984,6 +2977,7 @@ const Build = (() => {
       addCard(item, doc, g.querySelector('[data-build-section="' + (item.group === 'work' ? 'work' : 'look') + '"] .station-build-grid'), () => presetPreviewHTML(item, doc));
     }
     wireSharedBuilds(g, status, addCard);
+    if (typeof HullPalette !== 'undefined') HullPalette.preset(g,addCard,sharedBuildCopy);
     wireCommunityMaps(g, status, addCard);
     const shareKey = g.querySelector('[data-share-community]');
     if (shareKey) shareKey.onclick = () => openShareToCommunity(g, status, shareKey);
@@ -5168,7 +5162,7 @@ const Build = (() => {
   function fitCamera() {
     const b = station.bounds(), t = T();
     const wx1 = b.minTx * t, wy1 = b.minTy * t, wx2 = (b.maxTx + 1) * t, wy2 = (b.maxTy + 1) * t;
-    const ww = (wx2 - wx1) + 8 * t, wh = (wy2 - wy1) + 8 * t;
+    const ww = (wx2 - wx1) + 8 * t, wh = (wy2 - wy1) + (typeof HullFittings !== 'undefined' ? 17 : 8) * t;
     const ins = viewInsets();
     const vw = Math.max(1, cv.width - ins.l - ins.r), vh = Math.max(1, cv.height - ins.t - ins.b);
     zoom = clamp(Math.min(vw / ww, vh / wh), MINZ, MAXZ);
@@ -5357,7 +5351,7 @@ const Build = (() => {
       stampLine(w, ev);
       return;
     } else if (tool === 'paint') {
-      const id = station.roomAt(w.tx, w.ty);
+      const id = station.roomAt(w.tx, w.ty) || (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget) && HullPalette.hit(cacheGeo,w)?.id);
       if (!id) { flashTip(ev, 'nothing to paint here'); return; }
       drag = { mode: 'paint', roomId: id, start: w, cur: w, cells: new Set([w.tx + ',' + w.ty]), moved: false, cx: ev.clientX, cy: ev.clientY };   // cx/cy: a jitter is not a brush stroke
     } else if (tool === 'reclaim') {
@@ -6209,7 +6203,7 @@ const Build = (() => {
       RoomStyles: typeof RoomStyles !== 'undefined' ? RoomStyles : null, LineLayout: typeof LineLayout !== 'undefined' ? LineLayout : null,
       LineEdit: typeof LineEdit !== 'undefined' ? LineEdit : null, EquipmentHelp: typeof EquipmentHelp !== 'undefined' ? EquipmentHelp : null, canRecruit: false };
   }
-  const styleLabel = sid => String(((typeof RoomStyles !== 'undefined' && RoomStyles.ROOMS[sid]) || {}).name || sid).replace(/^(a|an) /i, '').toUpperCase();
+  const styleLabel = sid => typeof RoomFinish !== 'undefined' && RoomFinish.presets[sid] ? sid.toUpperCase() : String(((typeof RoomStyles !== 'undefined' && RoomStyles.ROOMS[sid]) || {}).name || sid).replace(/^(a|an) /i, '').toUpperCase();
   // a style's tile shows its signature piece (the feature wall's centre), else its first real piece
   function styleIcon(sid) {
     const rec = RoomStyles.ROOMS[sid] || {}, known = t => t && typeof PropSprites !== 'undefined' && PropSprites.spec && PropSprites.spec(t);
@@ -6223,6 +6217,7 @@ const Build = (() => {
      bring back — is not applied on the first click: the card names what goes and asks once more (roomAsk). */
   function runRoomEdit(req, ev, ask, confirmed) {
     const env = furnishEnv();
+    if (typeof RoomFinish !== 'undefined' && ask?.sid) env.furnishProfile = RoomFinish.interiors.includes(ask.sid) ? ask.sid : 'auto';
     let r;
     try { r = StationBuilder.planEdit(station.serialize(), req, env); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
     if (!r || !r.ok) { sfx('bad'); flashTip(ev, (r && r.error) || 'that does not fit this room'); return null; }
@@ -6248,7 +6243,7 @@ const Build = (() => {
   function furnishRoom(rm, sid, ev, confirmed) {
     if (!rm.name) { sfx('bad'); flashTip(ev, 'name this room first — then FURNISH it'); return; }
     const before = new Set(station.props().map(p => p.id)), was = station.props().filter(p => station.roomAt(p.x, p.y) === rm.id).map(p => Object.assign({}, p));
-    if (!runRoomEdit({ refurnish: { room: rm.name, style: sid } }, ev, { kind: 'furnish', sid }, confirmed)) return;
+    if (!runRoomEdit({ refurnish: { room: rm.name, style: (typeof RoomFinish !== 'undefined' && RoomFinish.presets[sid]?.[0]) || sid } }, ev, { kind: 'furnish', sid }, confirmed)) return;
     furnishOpen = false;
     was.filter(p => !station.propById(p.id)).forEach(p => vanishProp(p));
     landProps(station.props().filter(p => !before.has(p.id)).sort((a, b) => a.y - b.y || a.x - b.x).map(p => p.id), 28);   // the new room drops in, piece by piece
@@ -6387,7 +6382,8 @@ const Build = (() => {
     const actions = host.querySelector('.refit-selection-actions');
     const key = (label, k, fn, cls) => { const el = document.createElement('button'); el.className = 'bb sm refit-sel-act' + (cls ? ' ' + cls : ''); el.type = 'button'; el.innerHTML = '<span>' + esc(label) + '</span>' + (k ? '<kbd>' + esc(k) + '</kbd>' : ''); el.onclick = fn; actions.appendChild(el); return el; };
     if (plain) key('RESIZE', 'edges', () => { sfx('click'); flashTip(orientEv(), 'drag a gold handle on its edge — out to grow it, in to shrink it', true); });
-    key('FLOOR', '3', () => { selectTool('paint'); flashTip(orientEv(), 'pick a finish, then click the room to lay it', true); });
+    key('FLOOR', '3', () => { paintTarget='floor'; if (typeof HullPalette !== 'undefined') HullPalette.open(null); selectTool('paint'); flashTip(orientEv(), 'pick a finish, then click the room to lay it', true); });
+    if (!corridor && typeof HullPalette !== 'undefined') key('EXTERIOR', '', () => { paintTarget='hull'; HullPalette.open('hull'); selectTool('paint'); }, 'refit-room-exterior');
     if (!corridor && plain && furnishReady()) key('FURNISH', '', () => { furnishOpen = !furnishOpen; sfx('click'); renderSelection(); }, 'refit-room-furnish').setAttribute('aria-expanded', String(furnishOpen));
     if (!corridor && furnishReady() && station.props().some(p => station.roomAt(p.x, p.y) === rm.id)) key('CLEAR', '', () => clearRoom(rm, orientEv()));
     const del = key(isSpawn ? 'PROTECTED' : 'DELETE', isSpawn ? '' : 'Del', () => deleteSelectedRoom(orientEv()), 'refit-sel-del');
@@ -6407,12 +6403,13 @@ const Build = (() => {
     // FURNISH: every whole-room style the station builder knows, as tiles — one click lays it (one undo)
     if (furnishOpen && !corridor && plain && furnishReady()) {
       const grid = document.createElement('div'); grid.className = 'refit-furnish-grid'; grid.setAttribute('aria-label', 'Furnish this room as');
-      for (const sid of RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS)) {
-        const rec = RoomStyles.ROOMS[sid]; if (!rec) continue;
+      const presets = typeof RoomFinish !== 'undefined' ? RoomFinish.presets : {};
+      for (const sid of [...Object.keys(presets), ...(RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS))]) {
+        const rec = RoomStyles.ROOMS[presets[sid]?.[0] || sid]; if (!rec) continue;
         const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'refit-furnish-tile'; tile.dataset.style = sid;
-        tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + rec.about);
+        tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + (presets[sid]?.[2] || rec.about));
         const art = document.createElement('span'); art.className = 'refit-furnish-art'; tile.appendChild(art);
-        const icon = styleIcon(sid), sp = propSpec(icon);
+        const icon = presets[sid]?.[1] || styleIcon(sid), sp = propSpec(icon);
         propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 });
         const nm = document.createElement('span'); nm.className = 'refit-furnish-name'; nm.textContent = styleLabel(sid); tile.appendChild(nm);
         tile.onclick = () => furnishRoom(rm, sid, orientEv());
@@ -6682,6 +6679,10 @@ const Build = (() => {
     if(moved && moved.ok){if(selectedPropId!==d.propId||groupIds.length||selectedRoomId)setSelection([d.propId]);else renderSelection();landProps([d.propId]);}
   }
   function commitPaint(d, ev) {
+    if (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget)) {
+      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior fitted' : 'deck detailed');
+      return;
+    }
     // WALLS are a whole-room surface — there's no per-tile wall, so a drag means the same thing
     // as a click here rather than silently doing nothing.
     if (paintTarget === 'walls') {
@@ -7792,15 +7793,7 @@ const Build = (() => {
     if (sceneRenderer) sceneRenderer.begin({ geo: cacheGeo, cache, now, scale: zoom,
       panX: panX + ox * zoom, panY: panY + oy * zoom, width: cv.width, height: cv.height,
       reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches });
-    /* the ground, in world space under the bake — BUILD MODE blits the station at (ox,oy), so the
-       clearing must be placed there too, not at the origin like the live world.
-
-       THE CLEARING'S SIZE COMES FROM THE GEOMETRY, NOT FROM THE BAKE CANVAS. `cache.baseCv` only
-       exists on the WHOLE-CANVAS bake; when StationBake.bakeIncremental is available the cache is
-       CHUNKED and has no baseCv at all, so reading `.width` off it threw a TypeError out of the
-       draw function before a single pixel of ground or station was painted — BUILD MODE went black.
-       The line below it already knew this (it picks drawBase over drawImage(cache.baseCv) for
-       exactly that reason); this call did not. cacheGeo carries COLS/ROWS in tiles on both paths. */
+    // Ground and exterior use geometry bounds on both chunked and whole-canvas bakes.
     if (typeof Terrain !== 'undefined' && Terrain.active()) {
       const bt = (cacheGeo && cacheGeo.TILE) || t;
       const bw = cacheGeo ? cacheGeo.COLS * bt : (cache.baseCv ? cache.baseCv.width : 0);
@@ -7809,8 +7802,14 @@ const Build = (() => {
         { x: ox, y: oy, w: bw, h: bh });
     }
     const drawVisibleRect = visibleBakeRect(cacheGeo);
+    if (typeof HullFittings !== 'undefined') {
+      ctx.save(); ctx.translate(ox,oy);
+      HullFittings.draw(ctx,cacheGeo,zoom,panX+ox*zoom,panY+oy*zoom,cv.width,cv.height,now,typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      ctx.restore();
+    }
     if (StationBake.drawBase) StationBake.drawBase(ctx, cache, ox, oy, drawVisibleRect);
     else ctx.drawImage(cache.baseCv, ox, oy);
+    if (typeof MeridianPlate !== 'undefined') { ctx.save(); ctx.translate(ox,oy); MeridianPlate.floor(ctx,cacheGeo,drawVisibleRect); ctx.restore(); }
     voiceBegin();   // one-voice law: every text layer below REGISTERS; the arbiter paints at the end
     drawLayer('grid', () => drawGrid(t));
     drawLayer('conveyor', () => drawConveyor(now, t));   // belts (floor) → props → boxes ride on top
@@ -8160,7 +8159,7 @@ const Build = (() => {
     framePropLights = [];
     if (typeof PropSprites === 'undefined') return;
     const list = station.props();
-    if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list);
+    if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list,cacheGeo);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
     // MOUNT LIFT — resolved per frame through station.mountOf, the SAME seam world.js draws through.
@@ -9410,6 +9409,8 @@ const Build = (() => {
     ghostBadge(t, lines, ok, bb, checking);
   }
   function drawGhost(t, now) {
+    if (tool === 'paint' && typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget))
+      return HullPalette.ghost(ctx,cacheGeo,drag?.cur || hoverTile,drag?.roomId);
     // paint brush: tint the crossed tiles with the chosen deck colour
     if (drag && drag.mode === 'paint' && paintDragged(drag)) {
       const base = station.FLOOR_STYLES[style] ? station.FLOOR_STYLES[style].base : '#888';

@@ -1119,6 +1119,11 @@ test/steer-rows.test.js
 test/model-ack-honesty.test.js
 test/toolprops.test.js
 test/worldmodel.test.js
+test/room-finish.test.js
+test/aurora-sky.test.js
+test/crew-life.test.js
+test/meridian-plate.test.js
+test/conveyor-art.test.js
 test/path-smoothing.test.js
 test/path-oracle.test.js
 test/run-truth.test.js

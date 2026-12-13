@@ -1,0 +1,130 @@
+/* Extra surface tools share the builder's existing click, undo and save paths. */
+'use strict';
+const HullPalette = (() => {
+  let tab = null, part = 'relay', interior = 'auto';
+  const tools = {auto:'Auto', bare:'Clear', empty:'Remove', turn:'Flip'};
+  const active = target => tab !== null && target === tab;
+  function hint(target) {
+    if (!active(target)) return '';
+    if (tab === 'floor') return 'Click a room to change deck detailing · furniture stays in place';
+    if (part === 'auto') return 'Click a room to restore automatic equipment on all exposed edges';
+    if (part === 'bare') return 'Click a room to clear all exterior equipment';
+    if (part === 'empty' || part === 'turn') return 'Click an exterior piece to ' + (part === 'empty' ? 'remove' : 'flip') + ' it';
+    const edge = {n:'top', x:'left or right', s:'bottom'}[RoomFinish.parts[part][0]];
+    return 'Click near the ' + edge + ' edge of a room · snaps to the closest clear mount';
+  }
+  function button(label, selected, cls, choose) {
+    const b=document.createElement('button');
+    b.type='button'; b.className=cls+(selected?' active':'');
+    b.setAttribute('aria-pressed',String(selected));
+    b.textContent=label; b.onclick=choose;
+    return b;
+  }
+  function panel(pal, target, cap, refresh) {
+    if (target !== 'floor' && target !== 'hull') return false;
+    const deck=target==='floor', tabs=document.createElement('div');
+    tabs.className='refit-tiers';
+    for (const [value,label] of [[null,'FINISH'],[target,deck?'DETAILS':'EQUIPMENT']]) {
+      const b=button(label, value ? active(target) : !active(target), 'bb sm refit-tier', () => { tab=value; refresh(); });
+      b.dataset.finishTab=value||'paint'; tabs.appendChild(b);
+    }
+    pal.appendChild(tabs);
+    if (!active(target)) return false;
+    const group=(caption,items) => {
+      cap(caption);
+      const grid=document.createElement('div'); grid.className='refit-matgrid';
+      grid.setAttribute('aria-label',caption);
+      for (const [key,label] of items) {
+        const b=button('', (deck?interior:part)===key, 'refit-mattile', () => {
+          if (deck) interior=key; else part=key;
+          refresh();
+        });
+        b.dataset[deck?'interior':'fitting']=key;
+        if (!deck && RoomFinish.parts[key]) {
+          const cv=document.createElement('canvas'); cv.width=60; cv.height=30;
+          HullFittings.thumbnail(cv,key); b.appendChild(cv);
+        }
+        const name=document.createElement('span'); name.className='refit-matname'; name.textContent=label;
+        b.appendChild(name); b.title=label; grid.appendChild(b);
+      }
+      pal.appendChild(grid);
+    };
+    if (deck) group('DECK DETAILS', RoomFinish.interiors.map((id,i)=>[id,RoomFinish.decks[i]]));
+    else {
+      group('ROOM & PIECES', Object.entries(tools));
+      for (const [edge,label] of [['n','ROOF'],['x','SIDES'],['s','UNDERSIDE']]) {
+        group(label,Object.entries(RoomFinish.parts).filter(([,p])=>p[0]===edge).map(([key,p])=>[key,p[1]]));
+      }
+    }
+    return true;
+  }
+  function local(G,w) { return [w.tx-G.origin.tx+.5,w.ty-G.origin.ty+.5]; }
+  function hit(G,w) {
+    if (!G||!w||tab!=='hull') return null;
+    const [x,y]=local(G,w);
+    return HullFittings.layout(G).all.find(s=>{
+      const a=s.art;
+      return a && x*12>=a.x && x*12<a.x+a.w && y*12>=a.y && y*12<a.y+a.h;
+    });
+  }
+  function pick(G,id,w) {
+    const [x,y]=local(G,w);
+    let nearest=null,dist=Infinity;
+    for (const s of HullFittings.layout(G).rooms.get(id)||[]) {
+      if (part==='turn'||part==='empty' ? !s.art : !RoomFinish.canMount(part,s.edge)) continue;
+      const a=s.art;
+      const d=a && x*12>=a.x && x*12<a.x+a.w && y*12>=a.y && y*12<a.y+a.h ? 0 : Math.hypot(x-s.px,y-s.py);
+      if (d<dist) { nearest=s; dist=d; }
+    }
+    return nearest;
+  }
+  function apply(station,G,id,w) {
+    if (tab==='floor') return station.setFinish(id,{interior});
+    if (part==='bare'||part==='auto') return station.setFinish(id,{mode:part});
+    const s=pick(G,id,w);
+    if (!s) return {ok:false,error:'NO_MOUNT',msg:'No clear mount here for this piece'};
+    return station.setFinish(id,{edge:s.edge,x:s.x,y:s.y,replace:s.mount,
+      part:part==='turn'?s.part:part,flip:part==='turn'&&!s.flip});
+  }
+  function ghost(ctx,G,w,id) {
+    if (!G||!w) return;
+    const [x,y]=local(G,w);
+    id=id||(x>=0&&x<G.COLS&&y>=0&&y<G.ROWS&&G.zoneGrid[G.idx(Math.floor(x),Math.floor(y))])||hit(G,w)?.id;
+    if (!id||!G.zones[id]||G.isCorridor(id)) return;
+    ctx.save(); ctx.translate(G.origin.tx*12,G.origin.ty*12);
+    const roomWide=tab==='floor'||part==='auto'||part==='bare';
+    const s=!roomWide&&pick(G,id,w);
+    if (s) {
+      const a=part==='empty'?s.art:HullFittings.shape(s,part==='turn'?s.part:part,part==='turn'&&!s.flip);
+      const im=HullFittings.art(a.atlas);
+      if (im?.naturalWidth&&part!=='empty') HullFittings.blit(ctx,a,im,0,true);
+      ctx.strokeStyle=part==='empty'?'#ff8974':'#face80'; ctx.lineWidth=1.5;
+      ctx.strokeRect(a.x,a.y,a.w,a.h);
+    } else {
+      ctx.fillStyle=roomWide?'rgba(248,186,88,.14)':'rgba(250,86,58,.16)';
+      for (const r of G.allRects) if (r.z===id) ctx.fillRect(r.x1*12,r.y1*12,(r.x2-r.x1+1)*12,(r.y2-r.y1+1)*12);
+    }
+    ctx.restore();
+  }
+  // Only load the large layout when someone opens Presets. It goes through the
+  // same cleaner, confirmation and station backup as any imported shared build.
+  async function preset(dialog,addCard,preview) {
+    const grid=dialog.querySelector('[data-build-section="look"] .station-build-grid');
+    if (!grid || typeof BuildShare==='undefined' || typeof fetch!=='function') return;
+    try {
+      const response=await fetch('assets/meridian-works.starnet-build.json');
+      if (!response.ok) throw Error(String(response.status));
+      const file=await response.text(), r=BuildShare.readBuild(file,WorldModel,1);
+      if (!r.ok) throw Error(r.message);
+      if (!grid.isConnected) return;
+      const item={id:'meridian-works',name:r.name,rooms:r.stats.rooms,file,
+        description:'A working deck, lab, infirmary and crew quarters around a central hub. Every room is editable.'};
+      addCard(item,r.doc,grid,()=>preview(r.name,r.stats,r.dropped,''));
+    } catch (error) { console.warn('Meridian Works could not be loaded',error); }
+  }
+  function open(target) {
+    tab=target;
+    if (tab==='hull') part='relay';
+  }
+  return {panel,active,apply,hit,hint,ghost,preset,open};
+})();

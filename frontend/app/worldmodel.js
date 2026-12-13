@@ -15,6 +15,7 @@
 'use strict';
 
 const WorldModel = (() => {
+  const finishes = () => typeof RoomFinish !== 'undefined' ? RoomFinish : typeof require === 'function' ? require('./roomfinish.js') : null;
   /* MOUNT RULES lookup, injected once at module level (NOT per station instance) — a per-instance
      setter would have to be re-armed at every create()/deserialize()/undo-clone site, and the one
      that got missed would silently place wall props in open floor. Null = no rules installed, which
@@ -1629,6 +1630,9 @@ const WorldModel = (() => {
        slot. `{style: 'follow'}` clears back to the material's own default tone; `{style: null}` (or
        omitting it) leaves that axis alone. Picking `station` normalizes the material back to null so
        a doc that was never re-clad serializes exactly as it did before this axis existed. */
+    function setFinish(id, action) {
+      return finishes()?.edit(doc.rooms[id], action, snapshot, emit) || fail('BAD_FINISH', 'No finish available');
+    }
     function setHull(id, opts) {
       const rm = doc.rooms[id];
       if (!rm) return fail('NOT_FOUND', 'no such room');
@@ -1647,15 +1651,7 @@ const WorldModel = (() => {
       snapshot();
       rm.hullStyle = nextStyle;
       rm.hullMat = nextMat;
-      /* ⛔ THE SHELL IS A STATION-WIDE COMPOSITE, SO ITS INVALIDATION CANNOT BE A RECTANGLE.
-         The bake groups footprints by SKIN and resolves every skirt pixel to the nearest footprint
-         above it — both station-global. Re-cladding ONE room therefore changes which group its
-         neighbours belong to and can change what their skirts look like anywhere on the map.
-         Emitting only this room's rects let REFIT (which caches the bake in CHUNKS) re-bake the
-         chunks near the edit and keep every other chunk from the PREVIOUS grouping — so earlier
-         re-clads came back unrendered or wearing the shell they used to have, and it got worse the
-         more rooms you clad (Andrew, 2026-08-06: "the more u add, the more likely the chance one of
-         the previous ones will result unrendered, or appear as the old textures"). */
+      // The skirt groups all rooms by skin. Re-cladding changes the entire composite.
       emit(rm.rects.slice(), { global: true });
       return { ok: true };
     }
@@ -4099,7 +4095,7 @@ const WorldModel = (() => {
         if (!x || !y) roomCame.push(x || y); else roomChanged.push([x, y]);
         for (const r of ((x && x.rects) || []).concat((y && y.rects) || [])) if (at.length < 60) at.push({ x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2 });
       }
-      const ROOM_PART = { name: 'ROOM NAME', floorStyle: 'FLOOR', floorMat: 'FLOOR', floorPaint: 'FLOOR', wallStyle: 'WALLS', wallMat: 'WALLS', hullStyle: 'WALLS', hullMat: 'WALLS' };
+      const ROOM_PART = { name: 'ROOM NAME', floorStyle: 'FLOOR', floorMat: 'FLOOR', floorPaint: 'FLOOR', wallStyle: 'WALLS', wallMat: 'WALLS', hullStyle: 'WALLS', hullMat: 'WALLS', finish: 'FITTINGS' };
       const partOf = ([x, y]) => { const w = new Set(); for (const k of new Set(Object.keys(x).concat(Object.keys(y)))) if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) w.add(ROOM_PART[k] || 'ROOM'); return w.size === 1 ? [...w][0] : 'ROOM'; };
       const roomWord = roomCame.length + roomChanged.length > 1 ? (roomCame.length + roomChanged.length) + ' ROOMS'
         : roomCame.length ? (roomCame[0].kind === 'corridor' ? 'HALLWAY' : 'ROOM')
@@ -4164,7 +4160,7 @@ const WorldModel = (() => {
     const canRedo = () => redoStack.length > 0;
 
     /* ---------- projection → the v7 MAP-shaped geometry the bake consumes ---------- */
-    function projectGeometry(walls = {}) {
+    function projectGeometry(walls = {}, walkOnly = false) {
       const b = bounds();
       const ox = b.minTx - MARGIN, oy = b.minTy - MARGIN;       // world → local offset
       const COLS = (b.maxTx - b.minTx) + 1 + MARGIN * 2;
@@ -4319,7 +4315,7 @@ const WorldModel = (() => {
       for (const k in doc.belts) { const p = k.split(','); beltsLocal.push({ x: +p[0] - ox, y: +p[1] - oy, dir: doc.belts[k] }); }
       // the floor's LINKS, shifted the same way — the compiler reads hookups and FILTER / LOOP ports from them (absent when
       // the floor's links could not be adopted: the compiler then keeps the ring rule, exactly as before links existed)
-      const lk = currentLinks();
+      const lk = walkOnly ? null : currentLinks();
       const linksLocal = lk ? lk.map(l => { const o = { id: l.id, from: l.from, to: l.to, path: l.path.map(t => ({ x: t.x - ox, y: t.y - oy, d: t.d })) }; if (l.ring) o.ring = true; return o; }) : null;
       const walkable = (lx, ly, extra) => {
         if (lx < 0 || ly < 0 || lx >= COLS || ly >= ROWS) return false;
@@ -4589,6 +4585,8 @@ const WorldModel = (() => {
         // the exterior shell: effective material, and the hue to derive its palette from. NULL base
         // is meaningful and must be passed through as null — it means "the shell's own tone", which
         // the bake answers with its literal legacy constants rather than a derived ramp.
+        finishOf: id => doc.rooms[id]?.finish || null,
+        interiorOf: id => doc.rooms[id]?.finish?.interior || 'auto',
         hullMatOf: id => hullMatOfRoom(doc.rooms[id]),
         hullBaseOf: id => { const s = hullStyleOfRoom(doc.rooms[id]); return s ? styleBase(s) : null; },
         FLOOR_STYLES, FLOOR_MATERIALS, WALL_MATERIALS, HULL_MATERIALS
@@ -4940,11 +4938,7 @@ const WorldModel = (() => {
       }
       return false;
     }
-    // Scan one room rect for a 2x1 desk spot, preferring one with a free seat row below it. Returns the
-    // seat-approachable spot when there is one, else the first merely-valid spot, else null. Rows are walked
-    // from y1+1 — the hero's own desk row — so a bank of seeded crew desks lines up WITH the starter desk
-    // instead of tucking under the north wall face the tall-walls bake raises along y1. y1 stays as a last
-    // resort (it is legal deck the Commander can build on) rather than being ruled out.
+    // Legacy scan for a starter room or detached annex. Prefer a free south approach.
     function deskSpotIn(r) {
       let any = null;
       const rows = [];
@@ -4978,20 +4972,22 @@ const WorldModel = (() => {
       const rm = doc.meta.spawnRoomId && doc.rooms[doc.meta.spawnRoomId];
       const r = rm && rm.rects && rm.rects[0];
       if (!r) return fail('NO_SPAWN_ROOM');
-      // the synthetic auto-desk's exact spot (mirrors world.js placeDesk fallback, in world tiles)
-      let dtx = r.x1 + Math.max(1, Math.floor((r.x2 - r.x1) / 2));
-      if (dtx + 1 > r.x2) dtx = Math.max(r.x1, r.x2 - 1);
-      const dty = Math.min(r.y1 + 1, r.y2 - 1);
-      let spot = (canPlaceProp('desk', dtx, dty, 2, 1).ok && deskSeatFree(dtx, dty, 2)) ? { x: dtx, y: dty } : null;
-      if (!spot) spot = deskSpotIn(r);
-      // CREW SEEDING: the spawn room fills up once several summoned specialists each own a desk. A crowded
-      // spawn room must not strand the next one deskless while the rest of the station stands empty, so
-      // fall through to every OTHER room (spawn room stays first — the hero's seed never moves).
-      if (!spot) {
-        for (const id of doc.order) {
-          if (id === doc.meta.spawnRoomId) continue;
-          for (const rect of (doc.rooms[id] && doc.rooms[id].rects) || []) { spot = deskSpotIn(rect); if (spot) break; }
+      // Connected builds share the pathfinder with the renderer. Empty single rooms
+      // and isolated starter annexes keep the original compact seeding behaviour.
+      let A = typeof PropAnchor !== 'undefined' ? PropAnchor : null;
+      if (!A && typeof require === 'function') { try { A = require('./propanchor.js'); } catch (_) {} }
+      const g = A && A.fleetDesk && doc.order.length > 1 ? projectGeometry({},true) : null;
+      let spot;
+      if (g && g.doorDefs.length) {
+        spot = A.fleetDesk(g, rm.id, SEAT_WORKSTATIONS, (x,y)=>canPlaceProp('desk',x,y,2,1).ok);
+      } else {
+        const x = Math.min(r.x2-1, r.x1+Math.max(1,Math.floor((r.x2-r.x1)/2)));
+        const y = Math.min(r.y1+1,r.y2-1);
+        if (canPlaceProp('desk',x,y,2,1).ok && deskSeatFree(x,y,2)) spot = {x,y};
+        for (const id of [rm.id, ...doc.order.filter(k=>k!==rm.id)]) {
           if (spot) break;
+          if (doc.rooms[id].kind === 'corridor') continue;
+          for (const rect of doc.rooms[id].rects) { spot = deskSpotIn(rect); if (spot) break; }
         }
       }
       if (!spot) return fail('NO_ROOM_FOR_DESK');
@@ -5062,7 +5058,7 @@ const WorldModel = (() => {
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
       // mutations
-      addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, paintTiles, renameRoom,
+      addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
       setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint, insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries
@@ -5122,6 +5118,7 @@ const WorldModel = (() => {
       // Insulation belongs inside. Retire old exterior selections without changing interior walls or explicit paint.
       if (rm.hullMat === 'insulation') rm.hullMat = 'thermal';
       if (!HULL_MATERIALS[rm.hullMat]) rm.hullMat = null;
+      if (rm.finish !== undefined) finishes()?.restore(rm);
     }
     // props are additive (v1 docs predate them); make the read paths total over any blob.
     if (!Array.isArray(doc.props)) doc.props = [];
@@ -5173,7 +5170,7 @@ const WorldModel = (() => {
   return {
     TILE, MARGIN, MIN_ROOM, MIN_HALL, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER,
     create: doc => makeStation(doc),
-    deserialize: doc => makeStation(clone(doc)),
+    cleanFinish: value => finishes()?.clean(value), deserialize: doc => makeStation(clone(doc)),
     defaultDoc: freshDoc,
     // Product entry composition. Keep the empty construction document available to
     // importers and layout tools; existing saves never pass through this factory.
