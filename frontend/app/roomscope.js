@@ -232,6 +232,17 @@
     const whole = chars[low] === ' ' ? prefix : prefix.replace(/\s+\S*$/, '');
     return whole.trimEnd() + '...';
   }
+  let labelMeasure;
+  function fitLine(label,full) {
+    const width=label.clientWidth;
+    if (!width) { label.textContent = full; return; }
+    labelMeasure ||= document.createElement('canvas').getContext('2d');
+    const style = getComputedStyle(label);
+    labelMeasure.font = style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+    const tracking = parseFloat(style.letterSpacing) || 0;
+    label.textContent = fitLabel(full, text =>
+      labelMeasure.measureText(text).width + tracking * text.length <= width - 1);
+  }
   function inboxPlate(name, stats, lines, room, measure, linked) {
     const title = String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
     if (!title || !room) return lines;
@@ -568,7 +579,7 @@
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,
-    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, fitLabel, directIntake,
+    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, fitLabel, fitLine, directIntake,
     markConveyorRun,
     _roomOfAgent: roomOfAgent,
     _listRooms: listRooms,

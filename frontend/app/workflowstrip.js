@@ -51,6 +51,7 @@ const WorkflowStrip = (() => {
     function home() {
       if (S.when?.saving) return;
       allRooms=false; matchKeys=null;
+      if(d?.key && receipt?.key===d.key && !receipt.record.grow) receipt=null;
       present(null);
       ui.refresh();
     }
@@ -438,7 +439,8 @@ const WorkflowStrip = (() => {
       const once=auto() && !reusable(l), readyToKeep=once && !!d.job && !d.dirty;
       const when=routine?'Schedule ›':'Repeat…';
       const keep=readyToKeep?'Save workflow':d.dirty && l?'Save changes':'Save';
-      const runLabel=preview?'Offline only':'▶ Run once';
+      const runLabel=preview?'Offline only':l && !once?'▶ Run':'▶ Run once';
+      const ack=!d.dirty && !live && !timing && (checking.get(d.key) || (receipt?.key===d.key && receipt));
       const header='<div class="ws-toolbar">'+btn('home','‹ Work','',!!S.when?.saving)+roomBox()+
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+esc(M.description(d.tasks))+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'
         +(timing?'':(live?(S.out?.line===d.key?btn('stop',S.out.stopping?'Stopping…':'Stop','',S.out.phase!=='run'||S.out.stopping):
@@ -456,7 +458,7 @@ const WorkflowStrip = (() => {
         d.dirty && reusable(l)?'Save changes to update this conveyor.':
         reusable(l)?l.route.fits?journey || 'Saved · Shares the crew’s workstations.':l.ready.ready?'Room full · Runs here without a conveyor.':'Assign each agent a computer in Build.':
         d.job?'Keep these steps to use them again.':'Save keeps the steps. Repeat sets a schedule or goal.';
-      const note=d.bad?d.note:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
+      const note=d.bad?d.note:ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
         S.msg?.text || d.note || webNote || hint || (live ? ui.live(l).text : preview?'You can save this workflow. Running it needs a connected model.':demo()?'Offline preview · Sample jobs only':
@@ -467,13 +469,15 @@ const WorkflowStrip = (() => {
         (d.bad?'<div role="alert" class="ws-receipt ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output(): cards(l) + (d.mode==='final' && d.job && !d.dirty?output():editor(t,live)))
-        +'<footer><span role="status" class="'+(d.bad || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+(d.bad?'':esc(note))+'</span>'
+        +'<footer><span role="status" class="'+(d.bad || ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+(d.bad?'':esc(note))+'</span>'
+        +(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
+          ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')
         +(!timing && !live && !d.key && d.tasks.length===1 && !d.i?btn('templates','Templates'):'')
         +(!timing && d.job && !d.dirty?btn('details','Job details ›'):'')
         +(timing || live || plan?'':(d.dirty || !d.key?btn('discard',d.pendingId || d.key?'Undo changes':'Discard draft'):btn('options',auto()?'Manage':'Layout & history')))+'</footer></section>';
     }
     function changed() {
-      d.dirty=true; d.bad=false; d.note=''; S.msg=null; d.mode='step'; d.expanded=false; d.options=false;
+      receipt=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; d.mode='step'; d.expanded=false; d.options=false;
     }
     function select(i, pick=false) {
       d.i=i; d.mode='step'; d.expanded=false; d.attempt=null; d.follow=false;
@@ -503,8 +507,15 @@ const WorkflowStrip = (() => {
       drafts.delete(d.slot);
       d.dirty=false;
       allRooms=!!scope() && scope()!==roomId;
-      present(null);
-      if (record.workflow) projection()?.highlight(key);
+      // Save in place. Keep the selected step and its editor in view while the
+      // station confirms the write. A legacy unplaced plan has its own view.
+      if (record.row) present(null);
+      else {
+        d.mode='step'; d.expanded=false; d.options=false;
+        page=''; S.msg=null; oldRoom=scope();
+        if (record.workflow) projection()?.focus(line(),d.i);
+        paint();
+      }
       ui.refresh();
       checkReceipt(receipt);
     }
@@ -522,7 +533,6 @@ const WorkflowStrip = (() => {
         const {row,fits}=l.route;
         const message=!fits ? l.ready.ready?'✓ Saved in Work. Run without a conveyor.':'✓ Saved in Work. Assign the missing computer before running.' : d.grow ?
           '✓ Saved. Expanded '+d.grow.name+' by '+d.grow.n+ (d.grow.n===1?' tile.':' tiles.') : '✓ Saved in '+roomName(l.roomId)+'. Nothing was run.';
-        ui.locate(l);
         return saved(l.key,{workflow:row,message,grow:d.grow},l.roomId);
       }
       const before=d.pendingId;
@@ -602,6 +612,7 @@ const WorkflowStrip = (() => {
       if (web>=0) { select(web); warn('Place a Web dish before running this task.'); return; }
       if (auto() && reusable(line()) && d.dirty) return warn('Save changes before running this workflow.');
       const l=save(false,false,true); if (!l) return;
+      receipt=null;
       if (l.route) projection()?.start(l);
       d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=d.editing=false;
       seq++; ui.send(l,text);
@@ -619,20 +630,13 @@ const WorkflowStrip = (() => {
       ui.sync(); receipt=null; undoKey=l.key;
       home();
     }
-    let measure, cardWidths;
+    let cardWidths;
     function describe(label, task) {
       const full = compact(task.text) || 'Describe the task';
       const tile = label.closest('[data-pos]');
-      const width = label.clientWidth;
       tile.title = full;
       tile.setAttribute('aria-label', [tile.querySelector('b').textContent, full, tile.querySelector('small').textContent].join(' ').trim());
-      if (!width) { label.textContent = full; return; }
-      measure ||= document.createElement('canvas').getContext('2d');
-      const style = getComputedStyle(label);
-      measure.font = style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
-      const tracking = parseFloat(style.letterSpacing) || 0;
-      label.textContent = RoomScope.fitLabel(full, text =>
-        measure.measureText(text).width + tracking * text.length <= width - 1);
+      RoomScope.fitLine(label,full);
     }
     function wire(body) {
       cardWidths?.disconnect();
@@ -754,7 +758,8 @@ const WorkflowStrip = (() => {
           const step=d.tasks[d.i];
           page=''; park(); paint();
           if (!step.text.trim()) return warn('Describe the goal in the step first.');
-          return ui.goal(step);
+          return ui.goal({...step,workflow:d.name.trim() || M.description(d.tasks),index:d.i,
+            previous:d.i?name(d.tasks[d.i-1].aid):'',count:d.tasks.length});
         }
         if (a==='advanced' && d.locked && line()) return ui.advanced(line());
         if (a==='archive' && reusable(line()) && !running()) return archive(d);

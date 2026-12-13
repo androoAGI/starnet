@@ -60,7 +60,8 @@ const WorkHome = (() => {
   function create(ui) {
     const { esc, name, thumb, ago, getJSON, paint, active, demo, roster, notify } = ui;
     const drafts = new Map(), preview = {};
-    const clearPreview = () => { if (typeof Deliverables !== 'undefined') Deliverables.revokePreview?.(preview); };
+    let previewWidths;
+    const clearPreview = () => { previewWidths?.disconnect(); if (typeof Deliverables !== 'undefined') Deliverables.revokePreview?.(preview); };
     let records = [], rooms = new Map(), error = '', loading = false, seq = 0, reader, shown = 5;
     let rendered;
     let allRooms = false;
@@ -101,7 +102,14 @@ const WorkHome = (() => {
       r.createdAt && ago(r.createdAt)].filter(Boolean).join(' · ');
     const title = r => compact(r.heading || (r.jobId && r.ask) || r.title || r.ask || 'Untitled result');
     const output = r => r.jobId ? ui.plain(r.output) : r.run?.deliveryText || r.output || '';
-    const key = (action, text, cls = 'wf-link') => '<button type="button" class="' + cls + '" data-wh="' + action + '">' + text + '</button>';
+    const key = (action, text, cls = '') => '<button type="button" class="' + cls + '" data-wh="' + action + '">' + text + '</button>';
+    const toolbar = html => '<div class="ws-strip wh-controls"><div class="ws-toolbar">'+html+'</div></div>';
+    function excerpt(value) {
+      const text=compact(value);
+      if (text.length<=140) return text;
+      const prefix=Array.from(text.slice(0,160)).slice(0,137).join('');
+      return prefix.replace(/\s+\S*$/, '').trimEnd()+'...';
+    }
     function readHTML(r) {
       const body = output(r), files = r.files || [];
       const attachments = files.map((f, i) => {
@@ -109,7 +117,7 @@ const WorkHome = (() => {
         if (!f.openUrl || typeof Deliverables === 'undefined') return '<div>' + title + ' · unavailable</div>';
         return '<div><a class="wf-link" data-file="' + i + '" href="' + esc(Deliverables.openHref(f)) + '" target="_blank" rel="noopener">Open ' + title + '</a></div>';
       }).join('');
-      return '<section class="wh wh-reader" data-i="0"><div class="wh-bar">' + key('back', '‹ Results') + '<span>' + esc(byline(r)) + '</span></div>'
+      return '<section class="wh wh-reader" data-i="0">' + toolbar(key('back', '‹ Results') + '<strong>' + esc(byline(r)) + '</strong>')
         + '<h2>' + esc(title(r)) + '</h2>'
         + (body ? '<div class="wh-answer">' + esc(body) + '</div>' : '<p>' + esc(r.summary || (files.length ? 'See the attached files.' : 'No text saved for this result.')) + '</p>')
         + (files.length ? '<div class="wh-files">' + attachments + '<div class="deliverable-preview" data-preview aria-live="polite"></div></div>' : '')
@@ -128,20 +136,30 @@ const WorkHome = (() => {
 
       const entry = (action, i, agent, heading, meta, preview) => '<button type="button" class="wh-entry" data-wh="' + action + '" data-index="' + i + '">'
         + (agent ? thumb(agent, 32, 40, 'wfw-av') : '<span>▤</span>') + '<span class="wh-col"><small>' + esc(meta) + '</small><strong>' + esc(heading) + '</strong>'
-        + (preview ? '<span>' + esc(compact(preview).slice(0, 140)) + '</span>' : '') + '</span><b aria-hidden="true">›</b></button>';
+        + (preview ? '<span class="wh-excerpt">' + esc(excerpt(preview)) + '</span>' : '') + '</span><b aria-hidden="true">›</b></button>';
 
       const recent = list.slice(0, shown).map((r, i) => entry('read', i, r.agentId, title(r), byline(r), output(r) || r.summary || (r.files?.length ? 'View files' : ''))).join('');
       rendered = { list, room: roomKey() };
-      return '<section class="wh"><div class="wh-bar">' + key('workflows', '‹ Work') + '<span>Results · '+esc(room?.name || 'All rooms')+'</span>'
-        + (activeRoom()?key('scope',allRooms?'This room':'All rooms'):'') + key('library','Files &amp; reviews ›') + '</div>'
-        + (ui.jobsError?.()?'<div role="status">Couldn’t update workflow history. '+key('refresh','Retry')+'</div>':'')
-        + (error ? '<p role="status">Couldn’t read ' + esc(error) + '. ' + key('refresh', 'Retry') + '</p>' : '')
+      return '<section class="wh">' + toolbar(key('workflows', '‹ Work') + '<strong>Results · '+esc(room?.name || 'All rooms')+'</strong>'
+        + (activeRoom()?key('scope',allRooms?'This room':'All rooms'):'') + key('refresh', 'Refresh') + key('library','Files &amp; reviews ›'))
+        + (ui.jobsError?.()?'<div role="status">Couldn’t update workflow history. '+key('refresh','Retry','bb sm')+'</div>':'')
+        + (error ? '<p role="status">Couldn’t read ' + esc(error) + '. ' + key('refresh', 'Retry', 'bb sm') + '</p>' : '')
         + (recent || (error || ui.jobsError?.() ? '' : '<p class="wh-empty">' + (loading ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
-        + (list.length > shown ? key('more', 'Show more') : '')
-        + '<div class="wh-bar wh-foot">' + key('refresh', 'Refresh') + '</div></section>';
+        + (list.length > shown ? key('more', 'Show more', 'bb sm') : '')
+        + '</section>';
     }
     function wire(body) {
       const { list, room } = rendered;
+      if (!reader && typeof ResizeObserver!=='undefined') {
+        const full = new WeakMap();
+        previewWidths = new ResizeObserver(entries => {
+          for (const {target} of entries) if (target.isConnected) RoomScope.fitLine(target,full.get(target));
+        });
+        body.querySelectorAll('.wh-excerpt').forEach(node=>{
+          full.set(node,node.textContent);
+          previewWidths.observe(node);
+        });
+      }
       if (reader) {
         const r = reader.item, answer = body.querySelector('.wh-answer');
         body.querySelectorAll('.wh-files a[data-file]').forEach(a => {

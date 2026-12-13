@@ -244,6 +244,8 @@ async function exerciseStrip() {
     confirmWorkflow:async record=>confirm && M.recorded(st.serialize(),record)});
   offline.fresh({aid:'orion',room,name:'Etsy research',text:'Research wall art.'});
   const html=()=>offline.html(floor());
+  ui.canDemo=()=>true;
+  assert.match(html(),/>▶ Run once</);
   click(offline,{strip:'save'});
   assert.match(html(),/Saving to Work/);
   await new Promise(setImmediate);
@@ -254,7 +256,12 @@ async function exerciseStrip() {
   confirm=true;
   await click(offline,{recheck:etsy.key});
   assert.match(html(),/✓ Saved in DESIGN DECK. Nothing was run/);
-  assert.ok(html().indexOf('Etsy research')<html().indexOf(live.name));
+  assert.match(html(),/value="Etsy research"/);
+  assert.match(html(),/Research wall art/);
+  assert.match(html(),/>▶ Run</);
+  assert.doesNotMatch(html(),/New workflow|Run once/);
+  click(offline,{strip:'home'});
+  assert.ok(html().indexOf('Etsy research')>=0 && html().indexOf('Etsy research')<html().indexOf(live.name));
   click(offline,{route:etsy.key});
   await new Promise(setImmediate);
   assert.match(html(),/Layout &amp; history|Layout & history/);
@@ -278,6 +285,10 @@ async function exerciseStrip() {
   click(offline,{strip:'goal'});
   assert.equal(goal.text,'Design a brief');
   assert.equal(goal.aid,'luna');
+  assert.equal(goal.index,1);
+  assert.equal(goal.previous,'ORION');
+  assert.equal(goal.count,2);
+  assert.ok(goal.workflow);
   assert.equal(sends,0,'template selection, save and goal never dispatch');
   click(offline,{strip:'home'});
   context.WorkActivity=m('workactivity');
