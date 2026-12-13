@@ -6,8 +6,9 @@ const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
 const start = src.indexOf('  function renderReceipts(batch) {');
 A.ok(start > 0, 'chat.js defines renderReceipts');
 const end = src.indexOf('\n  }\n', start) + 4;

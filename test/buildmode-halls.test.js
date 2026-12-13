@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const WM = require('../frontend/app/worldmodel.js');
 const SB = require('../frontend/app/stationbuilder.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 A.ok(typeof SB.strandedHalls === 'function', 'StationBuilder exports strandedHalls');
 
@@ -60,7 +61,7 @@ function fresh() {
 }
 
 // Build Mode runs all four room edits through keepsHalls
-const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+const src = readFrontendFile('frontend/app/build.js');
 A.ok(/function keepsHalls\(op\) \{[\s\S]{0,400}StationBuilder\.strandedHalls\(station\)[\s\S]{0,300}error: 'STRANDS_HALL'/.test(src), 'build.js has the hallway guard');
 for (const [what, re] of [['delete', /keepsHalls\(\(\) => station\.removeRoom\(roomId\)\)/], ['drag move', /keepsHalls\(\(\) => station\.moveRoom\(d\.roomId, s\.dx, s\.dy\)\)/],
   ['nudge', /keepsHalls\(\(\) => station\.moveRoom\(rm\.id, dx, dy\)\)/], ['resize', /keepsHalls\(\(\) => station\.resizeRoom\(rm\.id, nr\)\)/]]) A.ok(re.test(src), 'Build Mode ' + what + ' keeps the hallway rule');

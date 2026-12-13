@@ -12,8 +12,9 @@ const A = require('./_assert.js');
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const harness = fs.readFileSync(path.join(__dirname, '../frontend/app/harness.js'), 'utf8');
-const app = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
+const app = readFrontendFile('frontend/app/app.js');
 function region(source, marker, closing) {
   const start = source.indexOf(marker), end = source.indexOf(closing, start);
   if (start < 0 || end < start) throw Error('Production function not found: ' + marker);

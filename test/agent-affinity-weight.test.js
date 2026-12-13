@@ -17,8 +17,9 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
+const src = readFrontendFile('frontend/app/world.js');
 
 // ---- extract + execute the marked pure block from the real source ----
 const BEGIN = 'BOND-WEIGHT-PURE-BEGIN', END = 'BOND-WEIGHT-PURE-END';

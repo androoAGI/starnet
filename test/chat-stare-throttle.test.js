@@ -26,9 +26,10 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 // ---- extract + execute the marked pure block from the real source ----
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
+const src = readFrontendFile('frontend/app/world.js');
 const BEGIN = 'CHAT-STARE-TRACK-PURE-BEGIN', END = 'CHAT-STARE-TRACK-PURE-END';
 const i0 = src.indexOf(BEGIN), i1 = src.indexOf(END);
 A.ok(i0 >= 0 && i1 > i0, 'world.js carries the CHAT-STARE-TRACK-PURE extraction markers');

@@ -13,8 +13,9 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const world = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
+const world = readFrontendFile('frontend/app/world.js');
 const from = world.indexOf('    if (camLock && !camAnim) {   // FOLLOW-LOCK');
 const to = world.indexOf('    /* THE BACKDROP — what the station floats in');
 A.ok(from > 0 && to > from && to - from < 4000, 'world.js carries the FOLLOW-LOCK + camLerp settle block right before THE BACKDROP');

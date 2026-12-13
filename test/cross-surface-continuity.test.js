@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { makeChannelHub } = require('../sidecar/channels/hub.js');
 const { makeWebhookVerifier } = require('../sidecar/channels/webhook-auth.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 (async () => {
   const records = { chat: { agentId: 'agent', channel: 'telegram', streamId: 'desktop_stream_1' } };
@@ -44,7 +45,7 @@ const { makeWebhookVerifier } = require('../sidecar/channels/webhook-auth.js');
   A.eq(auth.verify({ timestamp: String(now - 120000), nonce: 'nonce_2234567890abcdef', signature: auth.sign(String(now - 120000), 'nonce_2234567890abcdef', body), body }).code, 401, 'stale signed payload is refused');
   A.eq(auth.verify({ timestamp: ts, nonce: 'nonce_3234567890abcdef', signature: '0'.repeat(64), body }).code, 401, 'wrong HMAC is refused');
 
-  const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+  const chat = readFrontendFile('frontend/app/chat.js');
   const index = readSidecarSource();
   A.ok(/TurnMerge\.reconcile\(/.test(chat) && /buckets\.get\(key\)/.test(require('./helpers/turnmerge').source()), 'desktop reconciliation is occurrence-aware');
   const mergeBody = require('./helpers/turnmerge').source('mergeCanonicalHistory');

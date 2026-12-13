@@ -21,6 +21,7 @@ const path = require('path');
 const WM = require('../frontend/app/worldmodel.js');
 const P = require('../frontend/app/pipeline.js');
 const LE = require('../frontend/app/lineedit.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const plan = s => P.compileRoutingPlan(s.projectGeometry());
 const codes = s => plan(s).errors.filter(e => e.code !== 'UNBOUND_BAY').map(e => e.code).sort();
@@ -353,7 +354,7 @@ const lineOfIntake = (s, id) => plan(s).lines.find(l => l.intakes.includes(id));
     A.ok(c.ok && !node(J) && !(node(O) || {}).sendTo, 'old belts from one OUTBOX that reach two INBOXes (one through a SPLITTER) cannot be one SEND TO: the copy sends nowhere, the SPLITTER stays behind');
     A.eq(c.clip.oldBelts, 1, '…and the clip counts the old hand-off it left out (said on the COPY toast and the lead\'s card)');
     A.ok(!c.clip.links.some(l => (node(l.from.node) || {}).t === 'outbox' || (node(l.to.node) || {}).t === 'intake'), '…and carries none of it as a belt');
-    const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8'), sb = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationbuilder.js'), 'utf8');
+    const build = readFrontendFile('frontend/app/build.js'), sb = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationbuilder.js'), 'utf8');
     A.ok(/if \(c\.oldBelts\) notes\.push\(/.test(build) && /if \(c\.clip\.oldBelts\) left\.push\(/.test(sb), 'the COPY toast and the lead\'s copy card say it');
     void Is;
   }
@@ -384,7 +385,7 @@ const lineOfIntake = (s, id) => plan(s).lines.find(l => l.intakes.includes(id));
 }
 /* ---------- F. the build.js wiring (source locks) ---------- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
   const fn = name => { const i = build.indexOf('function ' + name + '('); if (i < 0) return ''; const j = build.indexOf('\n  }\n', i); return build.slice(i, j + 4); };
   A.ok(build.length > 0, 'build.js reads');
   // the box takes belts, memoized per edit + rect (never re-walked per frame)

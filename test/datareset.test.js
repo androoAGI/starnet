@@ -8,6 +8,7 @@ const A = require('./_assert.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const DR = require('../frontend/app/datareset.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 function fakeWindow() {
   const writes = [], beacons = [], fetches = [];
@@ -121,7 +122,7 @@ function fakeWindow() {
     const root = path.join(__dirname, '..');
     const main = readTauriSource();
     const erase = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'erase_all.rs'), 'utf8');
-    const ui = fs.readFileSync(path.join(root, 'frontend', 'app', 'stationui.js'), 'utf8');
+    const ui = readFrontendFile('frontend/app/stationui.js');
     const html = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');
     A.ok(/fn starnet_erase_everything\(/.test(main) && /generate_handler!\[[\s\S]*starnet_erase_everything/.test(main), 'the native erase command exists and is registered');
     A.ok(/confirm\.trim\(\) != "ERASE"/.test(main), 'the native side re-checks the typed word (the page is not the only gate)');

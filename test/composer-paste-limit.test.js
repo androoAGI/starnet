@@ -7,9 +7,10 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const CtxGauge = require('../frontend/app/ctxgauge.js');
 
 const textarea = /<textarea\s+id="chat-input"[^>]*>/i.exec(html);

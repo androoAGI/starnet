@@ -8,8 +8,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
 const vm = require('node:vm');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
 
 // ---- the record every replay depends on: Workstreams files {title, kind, runId, t} on the stream ----
 {

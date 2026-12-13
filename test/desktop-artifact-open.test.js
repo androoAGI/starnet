@@ -10,8 +10,9 @@ const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const rust = readTauriSource();
 const decisions = fs.readFileSync(path.join(__dirname, '../docs/DECISIONS.md'), 'utf8');
 

@@ -2,6 +2,7 @@
 'use strict';
 const A = require('./_assert.js');
 const FreshStart = require('../frontend/app/freshstart.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 function storage(seed) {
   const map = new Map(Object.entries(seed || {}));
@@ -81,7 +82,7 @@ function storage(seed) {
   // ---- the unreachable screen's status line, through its own handler and the real FreshStart ----
   const fs = require('node:fs');
   const path = require('node:path');
-  const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+  const app = readFrontendFile('frontend/app/app.js');
   const from = app.indexOf("const freshBtn = el('btn-unreachable-fresh');");
   const to = app.indexOf('} else if (!core && typeof FreshStart', from);
   A.ok(from > 0 && to > from, 'fixture: the unreachable screen\'s START COMPLETELY FRESH block is found in app.js');

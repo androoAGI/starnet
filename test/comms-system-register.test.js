@@ -12,8 +12,9 @@ const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const GoalLoop = require('../frontend/app/goalloop.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const css = fs.readFileSync(path.join(__dirname, '../frontend/css/comms-convo.css'), 'utf8');
 
 /* ---------- 1. the continuation prompt: wire text unchanged, its goal readable back out ---------- */

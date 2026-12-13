@@ -7,6 +7,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const mem = {};
 global.localStorage = {
@@ -77,7 +78,7 @@ const SECRET_ROWS = {
     eq(localStorage.getItem(key), null, 'incoming credential record ignored: ' + key);
   }
 
-  const appSource = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+  const appSource = readFrontendFile('frontend/app/app.js');
   ok(/r\.records\s*\+\s*' records'/.test(appSource), 'recovery export reports nonsecret records, not all localStorage keys');
   ok(/secrets excluded/i.test(appSource), 'recovery export uses the Settings secret-excluded copy');
 

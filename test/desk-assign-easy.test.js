@@ -11,9 +11,10 @@
 const A = require('assert');
 const fs = require('fs');
 const path = require('path');
-const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
-const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
-const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
+const build = readFrontendFile('frontend/app/build.js');
+const app = readFrontendFile('frontend/app/app.js');
+const chat = readFrontendFile('frontend/app/chat.js');
 const fn = name => { const i = build.indexOf('function ' + name + '('); A.ok(i > 0, name + ' exists'); return build.slice(i, build.indexOf('\n  }\n', i)); };
 
 // 1. the card is the picker

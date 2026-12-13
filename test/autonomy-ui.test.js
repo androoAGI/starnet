@@ -9,8 +9,9 @@ const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const Au = require('../frontend/app/autonomy.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const src = readFrontendFile('frontend/app/stationui.js');
 
 // the dial offers a button for EVERY level on both axes (data-init / data-reach), matching the engine enums — so a
 // new rung added to autonomy.js can't be silently missing from the dial.

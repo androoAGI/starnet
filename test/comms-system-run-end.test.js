@@ -12,11 +12,12 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const root = path.join(__dirname, '..');
-const chat = fs.readFileSync(path.join(root, 'frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const convo = fs.readFileSync(path.join(root, 'frontend/css/comms-convo.css'), 'utf8');
-const ui = fs.readFileSync(path.join(root, 'frontend/app/stationui.js'), 'utf8');
+const ui = readFrontendFile('frontend/app/stationui.js');
 
 /* ---------- 1. the selectors that cost every insert and every class change ---------- */
 const cssDir = path.join(root, 'frontend/css');
