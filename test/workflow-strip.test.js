@@ -146,7 +146,8 @@ async function exerciseStrip() {
   vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowstrip'),'utf8'),context);
   let resolveOld, old=new Promise(done=>{resolveOld=done;});
   const live=read(st,both.key), final={line:live.key,id:'new',status:'delivered',streamId:'thread',output:'Verified result',
-    runs:[{agentId:'sage',runId:'step-two',dockId:live.steps[1].id,reason:'done'}]};
+    runs:[{agentId:'sage',runId:'step-two',dockId:live.steps[1].id,reason:'done'},
+      {agentId:'orion',runId:'step-one',dockId:live.steps[0].id,reason:'done'}]};
   let jobs=0, sends=0;
   const ui={S, floor, env:()=>env, lineOf:(f,key)=>f.lines.find(l=>l.key===key), alive:()=>true,
     crew:()=>env.crew, starts:()=>'by hand only', name:id=>id.toUpperCase(), esc:t=>String(t), thumb:()=>'', demo:()=>false,
@@ -156,7 +157,11 @@ async function exerciseStrip() {
     get:async url=>{
       if (url.includes('line-jobs')) {jobs++;return {status:200,j:{jobs:[final]}};}
       if (url.includes('transcript')) return {status:200,j:{turns:[
+        {role:'user',sourceRunId:'step-two',agentId:'sage',streamId:'thread',content:'Handed over'},
         {role:'assistant',sourceRunId:'other',content:'Wrong job'},
+        {role:'assistant',sourceRunId:'step-one',agentId:'orion',streamId:'thread',content:'Handed over'},
+        {role:'assistant',sourceRunId:'step-one',agentId:'sage',streamId:'thread',content:'Wrong speaker'},
+        {role:'assistant',sourceRunId:'step-one',agentId:'orion',streamId:'other',content:'Wrong session'},
         {role:'assistant',sourceRunId:'step-two',agentId:'orion',content:'Wrong speaker'},
         {role:'assistant',sourceRunId:'step-two',agentId:'sage',streamId:'thread',content:'Correct step'},
         {role:'assistant',sourceRunId:'step-two',agentId:'sage',streamId:'other',content:'Wrong session'}]}};
@@ -179,13 +184,50 @@ async function exerciseStrip() {
   const node={querySelector:()=>null,isConnected:true,contains:()=>true};
   const click=(controller,attrs)=>{
     controller.wire({querySelector:()=>node});
-    const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5))};
+    const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))};
     return node.onclick({target:{closest:()=>button}});
   };
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);
-  assert.match(view(),/Correct step/);
-  assert.doesNotMatch(view(),/Wrong (speaker|job|session)/);
+  assert.match(view(),/Verified result/);
+  assert.doesNotMatch(view(),/Correct step|data-strip="final"|ws-description|ws-author|>Change agent</);
+  assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  const copies=[];
+  context.WorkHome={copy:t=>copies.push(t)};
+  click(strip,{strip:'input'});
+  assert.match(view(),/Handed over/);
+  click(strip,{strip:'copy'});
+  click(strip,{pos:'1'});
+  assert.match(view(),/data-assign-strip="sage"/);
+  click(strip,{assignStrip:'sage'});
+  assert.match(view(),/Handed over/,'keeping the agent must leave the view and run intact');
+  click(strip,{strip:'step'});
+  click(strip,{strip:'copy'});
+  assert.deepEqual(copies,['Handed over','Verified result']);
+  click(strip,{pos:'0'});
+  strip.wire({querySelector:()=>node});
+  await new Promise(setImmediate);
+  assert.match(view(),/Handed over/);
+  assert.doesNotMatch(view(),/Wrong (speaker|job|session)|Correct step|Verified result/);
+  click(strip,{history:'new'});
+  await new Promise(setImmediate);
+  assert.match(view(),/data-pos="1" aria-pressed="true"/);
+  click(strip,{pos:'1'});
+  click(strip,{assignStrip:'luna'});
+  assert.doesNotMatch(view(),/Verified result/);
+  click(strip,{strip:'options'});
+  click(strip,{strip:'discard'});
+  await new Promise(setImmediate);
+  assert.match(view(),/data-pos="1" aria-pressed="true"/);
+  assert.match(view(),/Verified result/);
+  for (const flag of [{unapproved:true},{continuation:true},{status:'held'}]) {
+    ui.loadJob=async()=>({...final,...flag});
+    strip.loadLine(live,0,true,final.id);
+    await new Promise(setImmediate);
+    assert.match(view(),/Needs review/);
+    assert.doesNotMatch(view(),/Verified result|Correct step|data-file-index|data-strip="(retry|copy)"/);
+  }
+  ui.loadJob=async()=>final;
   assert.ok(strip.machine(live.intakeId));
   assert.match(view(),/Step 1 · ORION/);
   assert.equal(sends,0);
@@ -226,7 +268,14 @@ async function exerciseStrip() {
   const offline=context.module.exports.create(ui);
   offline.fresh({room});
   const draftView=offline.html(floor());
-  assert.match(draftView,/data-assign-strip=/);
+  assert.doesNotMatch(draftView,/data-assign-strip=|>Draft<|>Change agent</);
+  assert.match(draftView,/aria-expanded="false"/);
+  assert.match(draftView,/ws-writing/);
+  click(offline,{pos:'0'});
+  assert.match(offline.html(floor()),/data-assign-strip="luna"/);
+  click(offline,{assignStrip:'luna'});
+  assert.match(offline.html(floor()),/Step 1 · LUNA/);
+  assert.doesNotMatch(offline.html(floor()),/data-assign-strip=/);
   assert.match(draftView,/textarea aria-label="Step purpose"/);
   assert.match(draftView,/data-strip="templates"/);
   click(offline,{strip:'templates'});
@@ -236,8 +285,14 @@ async function exerciseStrip() {
   click(offline,{strip:'discard'});
   assert.match(draftView,/aria-pressed="true"/);
   offline.fresh({aid:'orion',room,text:'Find the latest AI news.'});
-  assert.match(offline.html(floor()),/data-strip="run" disabled>Offline only/);
+  assert.doesNotMatch(offline.html(floor()),/data-strip="run"|Offline only/);
+  assert.match(offline.html(floor()),/data-strip="save"/);
   assert.match(offline.html(floor()),/needs a connected model/);
+  offline.fresh({aid:'luna',room,text:'Design a reusable visual direction.',example:'Coffee shop reference'});
+  assert.doesNotMatch(offline.html(floor()),/Coffee shop reference|>Draft<|>Change agent</);
+  click(offline,{strip:'options'});
+  assert.match(offline.html(floor()),/Coffee shop reference/);
+  click(offline,{strip:'discard'});
   // Save only. No successful notice until the station can read it back.
   let confirm=false;
   Object.assign(ui,{building:()=>false,sync(){},
@@ -259,7 +314,7 @@ async function exerciseStrip() {
   assert.match(html(),/value="Etsy research"/);
   assert.match(html(),/Research wall art/);
   assert.match(html(),/>▶ Run</);
-  assert.doesNotMatch(html(),/New workflow|Run once/);
+  assert.doesNotMatch(html(),/New workflow|Run once|ws-writing/);
   click(offline,{strip:'home'});
   assert.ok(html().indexOf('Etsy research')>=0 && html().indexOf('Etsy research')<html().indexOf(live.name));
   click(offline,{route:etsy.key});
