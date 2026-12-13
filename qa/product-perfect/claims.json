@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a8e45edb8557ce9da91af226f7802b82a9a6a676",
+    "sourceCommit": "73b577e0b1634243eb5bb0c19edf2b2ad5fd9909",
     "pathSetSha256": "c01ccad859909bc4b1dcba69a0ee3692130015c80d162fefa4986b18261673a2",
     "files": [
       {
@@ -1558,18 +1558,18 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 114662,
-        "sha256": "c92a2f28ed5ee1858940bc1603d08518ac597a7d042676d43f123f4ae1eb56da"
+        "bytes": 114539,
+        "sha256": "069cd43a6bf593556adfce2c81572090f581f785d9a05f7b290998820662e176"
       },
       {
         "path": "frontend/app/workflowline.js",
-        "bytes": 63958,
-        "sha256": "60a230d1c70744e784c9e5bed7dd399fa7b2d14f9a71f4aaf7beebb2c57eeb4a"
+        "bytes": 64748,
+        "sha256": "b42cd7019d76a7cae4e5c51f48ed288797a69c7e3da0e6bc1680780a49b27f8f"
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 219838,
-        "sha256": "f7e2eca3c691d86879345ab7e43ee9affe8a6170ed7e55fd28bf7cedd1094f85"
+        "bytes": 231008,
+        "sha256": "4361cfeb942525247b11012961a47b40d6fc1af3e860bebb6568df0ddb6209e5"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -1978,8 +1978,8 @@
       },
       {
         "path": "frontend/css/workflow-panel.css",
-        "bytes": 47596,
-        "sha256": "8b2de60c4a6adfef35b99a361fde103508b713ff91839974a80a51e98e1c9a00"
+        "bytes": 48795,
+        "sha256": "ddb2a4f1d52f2acfc64365fd033fc509460ba071712b7fde5fd448dbe11402db"
       },
       {
         "path": "frontend/css/workflows-window.css",
