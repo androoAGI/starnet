@@ -2166,7 +2166,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             (duplicateAgentName(a) ? '<span class="ag-name-id">[' + esc(duplicateAgentName(a)) + ']</span>' : '') +
             '<button class="ag-rename" id="ag-rename-btn" title="rename this agent" aria-label="Rename agent">✎</button>' +
             (lv ? '<span class="ag-lv">Lv ' + lv + '</span>' : '') + '</div>') +
-      '<div class="ag-role-line"><span class="ag-sdot ' + dotCls + '"></span>' + statusText + '</div>' +
+      '<div class="ag-role-line"><span class="ag-sdot ' + dotCls + '"></span>' + statusText +
+      '<button type="button" class="bb xs ag-away" data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK ' + (a.workshop ? 'on' : 'off') + ' ›</button></div>' +
       '<div class="ag-tags">' +
       // the agent's deployed SPECIALTY (set by the Recruitment Bay) — its primary "what it's FOR" identity, shown first.
       ((typeof Specialties !== 'undefined' && a.specialtyId) ? (function () { var s = Specialties.get(a.specialtyId); return s ? '<span class="tag">' + esc(s.emoji + ' ' + s.name) + '</span>' : ''; })() : '') +
@@ -2222,7 +2223,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { lbl: 'PROFILE',   val: prof.label.toLowerCase(),  dim: false,               go: 'ag-execution-card', tip: 'change it in CONFIG › ACCESS' },
       { lbl: 'VOICE',     val: voice || 'station default', dim: !voice,             go: 'ag-voice',          tip: 'opens SETTINGS › LOOK & SOUND › VOICE FOR this agent' },
       { lbl: 'SKILLS',    val: 'its own procedures',       dim: true,               go: 'ag-skills',         tip: 'opens ABILITIES › SKILLS › LEARNED SKILLS for this agent' },
-      { lbl: 'AWAY WORK', val: (a && a.workshop) ? 'on'  : 'off', dim: !(a && a.workshop), go: 'ag-workshop-card',  tip: 'opens this agent’s Away work settings' }
     ];
     return '<div class="ag-setup" role="group" aria-label="How this agent is set up">' +
       rows.map(r =>
@@ -13195,7 +13195,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Reuse the window manager's suspension, never destroy a form to follow a link.
   const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
   let workTrail = [];
-  function navigateWork(from, to, section, back) {
+  function navigateWork(from, to, section, back, workflowName) {
     const alias = TERM_ALIAS[to];
     if (alias) { section = (section && alias.map[section]) || alias.section; to = alias.term; }
     if (!BUILDERS[to]) return;
@@ -13225,7 +13225,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     nav.hidden = workTrail.length < 2;
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
-      const b = mkEl('button', 'work-back', '‹ ' + (WORK_LABELS[previous.key] || previous.key.toUpperCase()));
+      const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
+      const b = mkEl('button', 'work-back', '‹ ' + label);
       b.type = 'button'; b.onclick = () => { workTrail.pop(); navigateWork(to, previous.key, previous.key === 'workflows' ? undefined : previous.section, true); };
       nav.appendChild(b);
     }

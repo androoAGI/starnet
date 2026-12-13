@@ -146,4 +146,17 @@ const T = require('../frontend/app/loop-templates.js');
     'clearing the project path resets the check row; loading appears only in the non-empty-path branch');
 }
 
+// Standalone goals keep the existing choices. Workflow steps need a neutral objective.
+{
+  const t = T.list(true).find(t => t.id === 'step-goal');
+  A.ok(t && !T.list().includes(t), 'a step goal is offered from a workflow');
+  const values = {goal:'Turn the findings into three designs. Use muted blues.'};
+  const spec = T.buildSpec(t, values, {agentId:'luna',perDayUsd:2});
+  A.ok(spec.objective.includes(values.goal) && !/research|pricing/i.test(spec.objective), 'the actual task stays intact without a research directive');
+  A.eq(spec.agentId,'luna','only the selected agent is assigned');
+  A.eq(spec.perDayUsd,2,'daily cap reaches the task');
+  A.eq(spec.gate,'review','review before accepting work');
+  A.ok(spec.queueCap===3 && spec.dryStopAfter===3 && spec.exitOn==='empty-digests' && spec.objective.includes(T.DIGEST_RULE), 'the displayed stop rule matches the loop engine');
+  A.ok(T.readySummary(t, values).some(r=>r.v.includes('3 passes in a row')), 'the summary explains self-reported progress');
+}
 A.report('loop-templates (the shapes a beginner picks)');

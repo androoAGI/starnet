@@ -81,7 +81,9 @@
         (typeof EasyWork !== 'undefined' ? EasyWork.doors(['deliverables:away', 'settings-autonomy:away#auto-initiative']) : '<button class="bb sm" id="auto-initiative">OPEN INITIATIVE SETTINGS</button>');
     }});
     const labels = { routines: 'Schedules', 'routines-create': 'New schedule', loops: 'Until complete', 'loops-start': 'New goal', away: 'Away work' };
+    const fromWorkflow = sections.find(s=>s.id==='loops-start')?.fromWorkflow;
     const hints = { routines: 'Next runs and recent results', 'routines-create': 'Repeat a task at a chosen time', loops: 'Progress and work to review', 'loops-start': 'Work toward a defined stopping point', away: 'Queued work between messages' };
+    if (fromWorkflow) labels['loops-start']='Until complete';
     sections.forEach(sec => { sec.label = labels[sec.id] || sec.label; });
     StationUI.h.mountConsole(body, 'automation', sections, { search: false });
     /* ONE SCREEN PER TAB (2026-11-11, Andrew: "All three"). AUTOMATE's own tabs (SCHEDULES / GOAL LOOPS / AWAY WORK)
@@ -124,7 +126,7 @@
     [['routines', 'routines-create'], ['loops', 'loops-start']].forEach(([list, form]) => {
       [[list, form, '+ '], [form, list, '← ']].forEach(([from, to, mark]) => {
         const head = secOf(from) && secOf(from).querySelector('.con-sec-head');
-        if (!head || !secOf(to)) return;
+        if (!head || !secOf(to) || (fromWorkflow && from==='loops-start')) return;
         const key = document.createElement('button'); key.type = 'button'; key.className = 'bb sm auto-page-key';
         key.dataset.autoGo = to; key.dataset.tip = hints[to] || '';
         key.textContent = mark + String(labels[to] || to).toUpperCase();

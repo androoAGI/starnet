@@ -136,6 +136,10 @@
 .ws-strip .ws-timer [data-next] { color: var(--ph-bright); margin-block: 4px; }
 .ws-strip .ws-timer [data-clock-note] { margin-bottom: 7px; }
 .ws-toolbar strong { text-transform: uppercase; }
+.wh .ws-strip.wh-controls { height: auto; padding-bottom: 2px; }
+.wh .ws-toolbar { flex-wrap: wrap; }
+.wh .ws-toolbar strong { min-width: 95px; flex: 1 0 95px; font-size: 20px; }
+#terms .term.dossier .ag-role-line .ag-away { margin-left: 5px; max-width: 100%; white-space: nowrap; padding: 4px 6px; letter-spacing: normal; font-size: 15px; }
 .ws-strip footer [role="status"] { margin-right: auto; }
 .ws-tile small { grid-column: 3; grid-row: 1; color: var(--ph); font-size: 16px; }
 .ws-strip .ws-active small, .ws-strip .ws-link, .ws-strip .ws-on { color: var(--ws-accent); }
@@ -258,6 +262,45 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 .automation-win .auto-own[hidden] { display: none !important; }
 .automation-win .lp-method > summary { cursor: pointer; color: var(--ph-bright); padding: 6px 0; font-size: 18px; }
 .automation-win .lp-method[open] .lp-shapes { margin-top: 8px; }
+/* Keep the workflow return path docked beside chat. Let explicit sizes and
+   advanced editing use the normal automation window. */
+.term.automation-win.gd-docked:not(.gd-sized):not(:has(.term-head [aria-expanded="true"])):has(.con-sec:not(.con-sec-hidden) .lp-from-step .lp-task-label) {
+  top: auto !important;
+  bottom: calc(100% - var(--term-top) - var(--term-band) + 10px) !important;
+  height: min(468px, calc(var(--term-band) - 20px)) !important;
+  min-height: 0 !important;
+}
+.automation-win .work-path .work-back { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.automation-win .lp-from-step .lp-scope { font-size: 17px; line-height: 1.2; color: var(--ph-bright); }
+.automation-win .lp-from-step #lp-limit { color: var(--bad); }
+.automation-win .lp-from-step .lp-adv { padding: 4px 10px; }
+.automation-win .lp-from-step #lp-form { gap: 8px; }
+.automation-win .lp-from-step .lp-stage { padding-top: 6px; }
+.automation-win .lp-from-step .lp-ready { margin-bottom: 6px; }
+.automation-win .lp-from-step .mc-lbl:has(#lp-cap) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.automation-win .lp-from-step .lp-dir:has(#lp-cap) { flex: 0 0 108px; }
+.automation-win .lp-from-step #lp-cap { min-width: 0; }
+.automation-win .lp-from-step { gap: 4px; }
+.automation-win .lp-from-step #lp-form { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.automation-win .lp-from-step #lp-form > * { grid-column: 1/-1; }
+.automation-win .lp-from-step #lp-form > :is(.lp-adv,.lp-who):not([open]) { grid-column: auto; }
+.automation-win .lp-from-step .lp-who { padding: 4px 10px; border: 1px solid var(--ph-faint); border-radius: 8px; }
+.automation-win .lp-from-step .lp-who > summary { padding: 3px 0; font-size: 15px; cursor: pointer; overflow-wrap: anywhere; }
+.automation-win .lp-from-step .lp-who[open] > summary { margin-bottom: 8px; }
+.automation-win .lp-from-step .lp-stage:has(.lp-brief) { padding-top: 0; border: none; }
+.automation-win .lp-from-step .lp-ready.lp-brief { padding: 4px 0; background: none; border: none; font-size: 16px; line-height: 1.15; }
+.automation-win .lp-from-step #lp-form > .mc-lbl { margin: 0; gap: 4px; }
+.automation-win .lp-from-step #lp-form > .lp-adv { margin: 0; }
+.automation-win .lp-from-step #lp-form textarea.lp-p { min-height: 52px; padding: 6px 9px; }
+.automation-win .lp-from-step #lp-s3:not([hidden]):has(.lp-brief) {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.automation-win .lp-from-step #lp-s3 .lp-brief { flex: 1 0 min(100%, 180px); margin: 0; }
+#terms .automation-win .lp-from-step #lp-s3:has(.lp-brief) #lp-create {
+  width: auto; min-height: 36px; margin: 0; padding: 7px 14px;
+}
+.automation-win .lp-from-step .lp-method > summary { padding: 2px 0; }
+.automation-win .lp-from-step .lp-method:not([open]) { margin: 0; }
 .automation-win .mc-row:focus { outline: 2px solid var(--ph); outline-offset: -2px; }
 .ws-strip > .ws-list, .ws-strip > .ws-choices { flex: 1; }
 .ws-strip .ws-links { margin-top: auto; }

@@ -36,7 +36,8 @@ A.ok(/With one agent a crew-manifest row click opens its dossier; with 2\+ it sh
 /* ---------- P21: the dossier says where each per-agent setting lives ---------- */
 const CONN = read('frontend/app/windows/connectors.js');
 A.ok(!SUI.includes('title="change this in CONFIG"') && /data-goconfig="' \+ r\.go \+ '" data-tip="' \+ esc\(r\.tip\) \+ '"/.test(SUI), 'P21: each BRIEF setup row carries its own data-tip (no native title)');
-A.ok(SUI.includes("tip: 'opens this agent’s Away work settings'"), 'P21: AWAY WORK says it opens this agent’s Away work settings');
+A.ok(SUI.slice(SUI.indexOf('function agHead(a,'),SUI.indexOf('function agSetupStrip(a)')).includes('data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK '),
+  'P21: the agent header opens this agent’s Away work settings above the setup list');
 A.ok(/lbl: 'VOICE',[^\n]*go: 'ag-voice'/.test(SUI) && /lbl: 'SKILLS',[^\n]*go: 'ag-skills'/.test(SUI), 'P21: the BRIEF strip has VOICE and SKILLS rows');
 A.ok(/if \(anchor === 'ag-voice'\) \{ sfx\('click'\); openVoiceFor\(a\.id\); return; \}/.test(SUI) && /openTerm\('settings', 'appearance'\);/.test(SUI) && /pick\.value = agentId; if \(typeof pick\.onchange === 'function'\) pick\.onchange\(\);/.test(SUI),
   'P21: VOICE opens LOOK & SOUND with VOICE FOR preselected on this agent (and refreshes its voice list)');
