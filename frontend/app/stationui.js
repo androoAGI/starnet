@@ -207,13 +207,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return GLASS_STEPS.some(([id]) => id === v) ? v : 'full';
   }
   // SESSION ROWS (value → chip label → tooltip), same shape as GLASS_STEPS. COMPACT is the shipped
-  // one-line rail and stays the DEFAULT: a sidebar that reshapes itself on upgrade is a sidebar the
-  // user has to re-learn for a change they never asked for. INBOX trades roughly two thirds of the
-  // rows in view for the three facts that let you tell sessions apart without opening them.
+  // title-first default. Long titles wrap once, then expand in full on selection.
+  // INBOX adds the agent name and the most recent message.
   // Deliberately NOT surfaced in the rail head: .ws-head is SESSIONS/PROJECTS + NEW by directive, and
   // app.css's own note records that a fourth control there wrapped "+ NEW" out of the molded head.
   const ROW_STEPS = [
-    ['compact', 'COMPACT', 'one line per session — the most sessions in view'],
+    ['compact', 'COMPACT', 'short titles, with the full name on selection'],
     ['inbox', 'INBOX', 'agent name, wrapping title, and the latest message'],
   ];
   function resolveSessionRow(v) { return ROW_STEPS.some(([id]) => id === v) ? v : 'compact'; }

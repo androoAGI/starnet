@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const M = require('../frontend/app/stripmodel');
 const vm = require('node:vm'), fs = require('node:fs');
 const m = f => require('../frontend/app/' + f);
+// Sessions' last reply and Workshop's file list share the ws- prefix. Work
+// must not override either layout, even when its window is closed.
+const stripCSS=fs.readFileSync(require.resolve('../frontend/css/workflow-strip.css'),'utf8');
+assert.doesNotMatch(stripCSS,/\.ws-(?:receipt|files)\b/);
 const demo = require('../dev/seed-living-repeat').fixture({prewired:false});
 const env = {builder:m('stationbuilder'), WorldModel:m('worldmodel'), Pipeline:m('pipeline'), WorkflowLine:m('workflowline'),
   LineLayout:m('linelayout'), LineEdit:m('lineedit'), RoomStyles:m('roomstyles'), PropSprites:m('propsprites'), heroId:'agent', crew:demo.save.doc.agents};

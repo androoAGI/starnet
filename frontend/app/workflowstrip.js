@@ -306,11 +306,11 @@ const WorkflowStrip = (() => {
       const reviews=typeof LoopsReview==='undefined'?0:LoopsReview.waiting().reduce((n,l)=>n+l.count,0);
       const foot=matchKeys?'':'<footer class="ws-links">'+btn('tasks','Tasks'+(planned?' · '+planned+' planned':'')+' ›')+
         btn('activity',reviews?'Automations · Review '+reviews+' ›':'Automations ›',reviews?'ws-review':'')+'</footer>';
-      const notice=rows[0]?.recent ? '<div role="status" class="ws-receipt'+(show.state==='failed'?' ws-warn':'')+'">'+
+      const notice=rows[0]?.recent ? '<div role="status" class="ws-save-notice'+(show.state==='failed'?' ws-warn':'')+'">'+
         '<span>'+esc(show.message)+'</span>'+(show.state==='failed'?'<button data-recheck="'+esc(show.key)+'">Check again</button>':
           show.state==='confirmed' && show.record.row?btn('resolve','Place workflow ›'):
           show.state==='confirmed' && show.record.grow?btn('undo-grow','Undo expansion'):'')+'</div>' : '';
-      const undo=undoKey && !matchKeys ? '<div class="ws-receipt" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
+      const undo=undoKey && !matchKeys ? '<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
       const recent=!matchKeys && S.jobs?.find(j=>{
         const l=lineOf(f,j.line);
         return l?.route && !reusable(l) && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===l.roomId || l.route.rooms.includes(roomId));
@@ -393,7 +393,7 @@ const WorkflowStrip = (() => {
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && !running()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" tabindex="0">'+esc(v.text || v.empty || '')+'</div>'+
-        (fs.length?'<div class="ws-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
+        (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
     function needsWeb() {
       const st=floor()?.st;
@@ -484,7 +484,7 @@ const WorkflowStrip = (() => {
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
       return '<section class="ws-strip'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':'')+'">'+header+
-        (d.bad?'<div role="alert" class="ws-receipt ws-warn">'+esc(note)+'</div>':'')+
+        (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():cards(l)+(d.mode==='final' && d.job && !d.dirty?output():editor(t,live)))+
         (!note || d.bad?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(note)+'</span>'+
