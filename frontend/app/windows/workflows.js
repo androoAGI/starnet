@@ -101,6 +101,7 @@ const WorkflowsWindow = (() => {
     // the lines whose SEND TO feeds this one (org wire AUTO-P15-1): the same sender rule as BUILD's FED BY (Pipeline.lineSenders — a
     // sender counts only if it can run), named the way sendNames are — STARTS says 'when LINE A sends its finished work'
     for (const l of lines) l.senderNames = [...new Set((Pp.lineSenders ? Pp.lineSenders(plan, l.key) : []).map(id => { const from = lines.find(x => x.key === id); return Pp.lineWord(from && from.name, (st.lineName && st.lineName(id)) || 'ANOTHER LINE'); }))];
+    if (typeof WorkRoutes!=='undefined' && Pp.workflowRows && st.setWorkflows) lines.push(...WorkRoutes.lines(st,Pp));
     return { st, lines };
   }
   const lineOf = (f, key) => (f && f.lines.find(l => l.key === key)) || null;
@@ -113,7 +114,7 @@ const WorkflowsWindow = (() => {
   function loadJobs() {
     return getJSON('/api/line-jobs?limit=100').then(({ status, j }) => {
       S.jobsErr = !(status === 200 && j && Array.isArray(j.jobs));
-      if (!S.jobsErr) S.jobs = j.jobs;
+      if (!S.jobsErr) { S.jobs = j.jobs; strip?.reconcile?.(j.jobs); }
       // a job this window was following (not one it sent) has settled: its line's view becomes that job's result
       const was = S.watching, now = runningJob();
       if (onHome() && was && (!now || now.id !== was)) home.refresh();
@@ -197,8 +198,9 @@ const WorkflowsWindow = (() => {
   }
   function send(line, text, retryOf, restored, receipt) {
     if (S.out || runningJob()) return;
+    if (line.route && !line.ready.ready) { S.msg={bad:true,text:'Assign a computer to each agent first.'}; paint(); return; }
     if (demoStation() && !canDemo(text)) {
-      S.msg = { bad: true, text: 'This offline station can only show the welcome email and waitlist examples. A connected model is required for other requests.' };
+      S.msg = { bad: true, text: 'This offline station can run the Etsy, welcome email and waitlist examples. Other tasks need a connected model.' };
       S.job = null; paint(); return;
     }
     sfx('click');
@@ -206,9 +208,9 @@ const WorkflowsWindow = (() => {
     S.review = null;
     S.out = { line: line.key, text, draft, retryOf: retryOf || null, phase: 'post', at: Date.now() };
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
-    const teamProof = (receipt || teamBox(line) || strip?.attached(line.key)) && CrewJob.signature(line);
+    const teamProof = (receipt || line.route || teamBox(line) || strip?.attached(line.key)) && CrewJob.signature(line);
     if (receipt) S.out.receipt = receipt;
-    if ((line.single || teamProof) && typeof RoomScope !== 'undefined' && RoomScope.showLine) RoomScope.showLine(line, true);
+    if ((line.single || teamProof || line.route) && typeof RoomScope !== 'undefined' && RoomScope.showLine) RoomScope.showLine(line, true);
     if (receipt) receipt.start();
     paint(); startLive();
     planGate().then(gate => {
@@ -231,9 +233,10 @@ const WorkflowsWindow = (() => {
       if (sent && sent.line === line.key && sent.draft && sent.draft.trim() === sent.text && S.draft[key] === sent.draft) delete S.draft[key];
       try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
     }
-    const receipt = S.out?.receipt;
+    const receipt = S.out?.receipt, pending=S.out;
     S.out = null;
-    strip?.finish(line.key, j?.jobId);
+    if (j?.jobId || !line.route || (status && status<500)) strip?.finish(line.key, j?.jobId);
+    else strip?.lost?.(line.key,pending?.jobId);
     if (j && j.jobId) {
       if (receipt) receipt.finish(j.jobId);
       if (j.shipped === false && j.shippedWhy === 'no-proven-work') S.proof[j.jobId] = 'text';
@@ -746,6 +749,7 @@ const WorkflowsWindow = (() => {
     if (typeof WorkflowStrip === 'undefined') return null;
     return strip ||= WorkflowStrip.create({
       S, esc, thumb, name: NAME, floor, get: getJSON, open, paint, schedule, lineOf, env: teamEnv, demo: demoStation,
+      routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, runningJob, canDemo, building: () => !!B()?.isOpen?.(),
       sync: syncSoon, stop, send, locate: l => RoomScope.showLine(l, true),
@@ -760,10 +764,18 @@ const WorkflowsWindow = (() => {
         if (typeof CloudSave === 'undefined' || !(await CloudSave.flushForUpdate()).ok) return false;
         const res = await getJSON('/api/save?agent=agent');
         const doc = res.j?.save?.station;
-        return res.status===200 && !!doc && StripModel.recorded(doc,record);
+        return res.status===200 && !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
       },
       details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
       manage: () => (UI().showTerm || UI().openTerm)('schedules'),
+      nextRun(l) {
+        if (!l?.route || typeof World==='undefined') return '';
+        const cron=World.startFacts?.()?.cron;
+        if (!cron?.enabled || cron.halted || cron.degraded) return '';
+        const times=(cron.jobs||[]).filter(j=>j.runsLine && j.enabled && j.state!=='completed' &&
+          j.dockId===l.steps[0]?.id && j.nextRunAt).map(j=>new Date(j.nextRunAt).getTime()).filter(t=>t>Date.now());
+        return times.length?'Next '+new Date(Math.min(...times)).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+      },
       routine(l) {
         const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
         return jobs?.some(j => j.runsLine && j.state !== 'completed' && j.dockId === l.steps[0]?.id);
@@ -1272,7 +1284,7 @@ const WorkflowsWindow = (() => {
   const demoStation = () => typeof Topbar !== 'undefined' && Topbar.sampleStation ? Topbar.sampleStation() :
     typeof window !== 'undefined' && ['starnet/offline-workstation-demo', 'test/model'].includes(window.__STARNET_DEV__?.model);
   const demoExample = 'Write a welcome email for Jo at Sunrise Bakery.';
-  const canDemo = text => /welcome (?:email|jo)|invite jo|sunrise bakery|meadow (?:flowers|florist)/i.test(text);
+  const canDemo = text => /\betsy\b|welcome (?:email|jo)|invite jo|sunrise bakery|meadow (?:flowers|florist)/i.test(text);
   const demoNote = 'Offline preview · Only sample jobs can run.';
   const demoResult = j => demoStation() && j?.status === 'delivered';
   // Equipment follows the actual desk, which may be in a different room from
@@ -1470,8 +1482,8 @@ const WorkflowsWindow = (() => {
     const off = !saved.enabled || !cur.enabled || cur.halted;
     const raw = saved.scheduleDisplay || schedule;
     const timing = typeof CronHuman !== 'undefined' && CronHuman.describeDisplay ? CronHuman.describeDisplay(raw, { tz }) || raw : raw;
-    const text = saved.state === 'completed' ? 'The scheduled run finished. Check the Outbox.'
-      : off ? 'Saved, but scheduling is paused. Check Work → Automate → Schedules.'
+    const text = saved.state === 'completed' ? 'The scheduled run finished. Open Work → Results.'
+      : off ? 'Schedule saved and paused. Open Schedules to resume.'
       : w.strip ? 'Scheduled for ' + NAME(target.agent) + ' · ' + timing
       : 'Scheduled for ' + NAME(target.agent) + ' · ' + timing + ' · Results go to this Outbox.';
     w.saving = false;
@@ -2302,7 +2314,12 @@ const WorkflowsWindow = (() => {
     }
     schedule();
   };
-  return { open, openHome, fromReply, openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openInbox, openOutbox, showJob, startLines,
+  function confirmHandoff(tasks,runNow) {
+    if (!dock() || !Array.isArray(tasks) || !tasks.length || S.when || keepDraft() || B()?.isOpen?.()) return false;
+    strip.fresh({aid:tasks[0].aid,tasks,runNow});
+    return true;
+  }
+  return { open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openInbox, openOutbox, showJob, startLines,
     _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

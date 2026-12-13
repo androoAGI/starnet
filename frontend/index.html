@@ -684,6 +684,7 @@
     <!-- TYPE-AHEAD: follow-ups typed while the agent is working queue here as pills, auto-sent in order (chat.js) -->
     <div id="chat-queued" class="chat-queued" aria-live="polite"></div>
     <!-- Workflows begin in Work or on a completed chat reply. -->
+    <section id="chat-handoff" hidden aria-label="Suggested steps" aria-live="polite"></section>
     <div id="chat-inputrow">
       <!-- SLASH COMMANDS: a leading "/" opens this filterable palette of turn controls + the recipe library (chat.js) -->
       <div id="chat-slash" class="chat-slash" role="listbox" aria-label="Commands" hidden></div>
@@ -1030,7 +1031,10 @@
 <script src="app/repeatspace.js"></script>
 <script src="app/repeatwork.js"></script>
 <script src="app/crewjob.js"></script>
+<script src="app/chathandoff.js"></script>
 <script src="app/workhome.js"></script>
+<script src="app/workroutes.js"></script>
+<script src="app/floorroutes.js"></script>
 <script src="app/stripmodel.js"></script>
 <script src="app/workflowstrip.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->

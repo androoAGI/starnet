@@ -22,7 +22,7 @@ function fixture({ prewired = true } = {}) {
   if (!prewired) {
     floor.links = [];
     const welcome = world.save.doc.workstreams.find(w => w.title === 'General')?.history?.[1];
-    if (welcome) welcome.content = 'Chat with me here. Open Work to give Orion and Luna a workflow.';
+    if (welcome) welcome.content = 'Chat here, or open WORK and try the Etsy example. You can also type “Orion, research Etsy trends. Luna, turn the findings into three designs.”';
     floor.props = floor.props.filter(p => !['intake', 'bay', 'outbox'].includes(p.t));
     for (const p of floor.props) {
       if (p.agentId === 'luna') Object.assign(p, { x: 8, y: 18 });
@@ -83,11 +83,17 @@ async function mockProvider() {
       console.log('[demo provider] received style example = ' + example + ', received sample bakery brief = ' + bakery);
       const revision = /shorten it to two sentences|edit the draft for clarity/i.test(raw) && /Thanks for joining us/.test(request);
       if (revision) console.log('[demo provider] received the first email draft for revision');
-      if (!email && !revision && !(example && (flowers || bakery))) {
+      const findings=/linen, clay and ink/i.test(request);
+      const etsy=/\betsy\b/i.test(request);
+      if (findings) console.log('[demo provider] Design step received the Etsy sample findings');
+      if (!email && !revision && !etsy && !findings && !(example && (flowers || bakery))) {
         res.writeHead(422, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { message: 'Offline demo. This request needs a connected model. No live work was done.' } }));
       }
-      const content = '[Scripted demo]\n' + (revision
+      const content = '[Scripted demo]\n' + (findings
+        ? 'Three printable wall art concepts\n1. Linen horizon with a thin ink shoreline.\n2. Terracotta arches on warm cream.\n3. A botanical triptych in charcoal and clay.'
+        : etsy ? 'Sample Etsy brief for Luna\nPalette: linen, clay and ink. Direction: printable landscape sets, organic shapes and botanical line art. Fictional examples, no live sales data.'
+        : revision
         ? 'Subject: Welcome to Sunrise Bakery\n\nWelcome, Jo! We’ll let you know when the first batch is ready.'
         : email
         ? 'Subject: Welcome to the studio\n\nThanks for joining us. Tell us what you’re planning and we’ll help you get started.'

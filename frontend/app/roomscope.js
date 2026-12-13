@@ -249,6 +249,7 @@
   let locator = null;
   function showLine(line, watching) {
     const st = currentStation();
+    if (line?.route && typeof FloorRoutes!=='undefined') return FloorRoutes.focus(line);
     const inbox = st && line && st.propById(line.intakeId);
     if (!inbox || typeof World === 'undefined') return false;
     const room = st.roomAt(inbox.x, inbox.y);
@@ -350,7 +351,7 @@
     if (!p || !p.agentId) return;
     const dock = active ? (p.dockId || null) : null;
     active = !!dock;
-    if (dock && links) {
+    if (dock && links && !/^wf_[0-9a-f]{24}_d[0-5]$/.test(dock)) {
       const now = performance.now();
       links.push({ fromBayId: dock, toId: p.agentId, t0: now, tEnd: now + 900, endCol: '#e8a63e' });
     }

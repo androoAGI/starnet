@@ -86,7 +86,26 @@
 .ws-list b, .ws-list small { display: block; }
 .ws-list b { font-size: 20px; }
 .ws-list small { color: var(--text); font-size: 17px; }
-.ws-empty { padding: clamp(15px, 5vh, 54px) 8px; text-align: center; }
+.ws-empty { padding: clamp(12px, 3vh, 34px) 8px; text-align: center; }
+.ws-empty .ws-example { display: flex; margin: 12px auto 0; color: var(--ws-accent); }
+.ws-strip .ws-last { display: flex; flex: none; gap: 8px; align-items: center; justify-content: space-between; }
+.ws-last span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-last b { flex: none; color: var(--ws-accent); }
+#chat-handoff:not([hidden]) {
+  display: grid; gap: 5px; padding: 8px; margin: 3px 6px; flex: none;
+  border: 1px solid var(--wf-edge, currentColor); border-left: 3px solid var(--ph-bright);
+  background: var(--vx-well,rgba(10,13,14,.9)); font: 18px/1.05 'VT323', monospace; color: var(--text);
+}
+#chat-handoff strong { color: var(--ph-bright); text-transform: uppercase; overflow-wrap: anywhere; }
+#chat-handoff span { overflow-wrap: anywhere; overflow-y: auto; max-height: 4.4em; }
+#chat-handoff div { display: flex; gap: 4px; flex-wrap: wrap; }
+#chat-handoff button { min-height: 30px; cursor: pointer; font: inherit; color: inherit; flex: auto;
+  border: 1px solid currentColor; border-radius: 4px; padding: 3px 5px; background: transparent; }
+#chat-handoff button:is(:hover,:focus-visible) { color: var(--ph-bright); outline: 1px solid currentColor; }
+#chat-handoff button[data-handoff="run"], #chat-handoff button[data-handoff="run"]:is(:hover,:focus-visible) {
+  color: #15120e; background: var(--ph-bright); text-shadow: none;
+}
+#chat-handoff button[data-handoff="run"]:is(:hover,:focus-visible) { outline: 2px solid var(--ph-bright); }
 .ws-empty b { display: block; margin-bottom: 6px; font-size: 27px; }
 .ws-track { position: relative; overflow-x: auto; padding: 4px 3px; gap: 9px; }
 .ws-track .ws-tile {
@@ -177,7 +196,7 @@
   .ws-strip .ws-pick button { flex: 1 0 auto; padding-inline: 3px; gap: 3px; }
   .ws-strip footer { font-size: 15px; }
   .ws-strip .ws-actions button { padding-inline: 4px; }
-  .ws-strip .ws-value { font-size: 17px; padding: 4px 7px; }
+  .ws-strip .ws-value { font-size: 16px; padding: 3px 7px; line-height: 1; }
 }
 @container workstrip (max-width: 470px) {
   .ws-toolbar, .ws-strip footer { flex-wrap: wrap; }

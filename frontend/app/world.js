@@ -1431,6 +1431,7 @@ const World = (() => {
   // does this agent crew MORE than one bay? (the nameplate + dock-glow rules only change when it does)
   function multiDock(aid) { const ds = routingPlan && routingPlan.docksOfAgent && routingPlan.docksOfAgent[aid]; return !!(ds && ds.length > 1); }
   function assignedConveyorTile(aid, dockId) {
+    if (typeof FloorRoutes!=='undefined' && FloorRoutes.owns(dockId)) return null;
     if (typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile) return RoomScope.conveyorApproachTile(geo, blocked, aid, dockId, homeBayOf(aid));
     const bay = geo && geo.props && aid && ((dockId && geo.props.find(p => p.t === 'bay' && p.id === dockId)) || homeBayOf(aid)); if (!bay) return null;
     for (let yy = bay.y - 1; yy <= bay.y + (bay.h || 1); yy++) for (let xx = bay.x - 1; xx <= bay.x + (bay.w || 1); xx++) if (!(xx >= bay.x && xx < bay.x + (bay.w || 1) && yy >= bay.y && yy < bay.y + (bay.h || 1)) && geo.walkable(xx, yy, blocked)) return { x: xx, y: yy };
@@ -1691,7 +1692,7 @@ const World = (() => {
       hoverPlate = (hit || hoverOutbox || hoverCrate || hoverBay) ? null : lwPlateAt(wp);   // LINE WATCH: an INBOX's whole reading
       hoverCap = (hit || hoverOutbox || hoverCrate || hoverBay || hoverPlate) ? null : capPropAt(wp);   // ORG P33: a capability prop's GLANCE nameplate; its click opens STATION GEAR (Andrew's pick, 2026-12-06)
       hoverDesk = onDesk && !hit && !hoverCap && !hoverBay && !hoverOutbox && !hoverCrate && !hoverPlate ? deskAt(wp) : null;
-      cv.style.cursor = (hit || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
+      cv.style.cursor = (hit || (typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp)) || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
     });
     cv.addEventListener('mouseup', ev => {
       if (kindleArmed) { kindleHolding = false; return; }   // releasing during the kindle lets the spark ebb
@@ -1731,7 +1732,7 @@ const World = (() => {
       // a PLUGIN TERMINAL opens its plugin's window (or, unbound, the place to bind/install one)
       const pt = pluginTerminalAt(wp);
       if (pt && onPluginTerminal) { onPluginTerminal(pt); return; }
-      // DESK SCREEN: an agent's workstation opens THAT agent's work — live steps while it runs, its last job at rest
+      if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;
       const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp) || dk;
       if (machine && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openMachine?.(machine.propId || machine.id)) return;
       if (dk) { onDesk({ agentId: dk.agentId, propId: dk.propId, clientX: ev.clientX, clientY: ev.clientY }); return; }
@@ -7498,6 +7499,7 @@ const World = (() => {
           feed: { known: feedState.known, fed: feedState.fed }, fedLines: knownFedLines() });
       }
       convey.drawBelts(ctx, now, T, geo.belts, beltLiveSet);
+      if (typeof FloorRoutes!=='undefined') FloorRoutes.draw(ctx,station,geo,T,scale,now,reduceMotion());
       if(firstShipPulse) {
         const age=now-firstShipPulse.at;
         if(age>=1500)firstShipPulse=null;
@@ -7778,7 +7780,7 @@ const World = (() => {
     if (arrivalScene) drawArrival(now);
     if (floodAt) drawFlood(now);   // THE FLOOD — the cascade of knowledge streaming in, over the dark room
     if (dawnAt && now - dawnAt < 1300) drawDawnBloom(now);   // the room takes its first breath of light
-    // (the context-window gauge now lives engraved in the bottom bar — StationUI.ctxTick, not the desk)
+    if (liveWork && typeof FloorRoutes!=='undefined') FloorRoutes.overlay(ctx);
     if (overlaysOn) {
     drawRunClocks(now);   // G0.2: the honest elapsed-time tag at every desk with a live run (world-space, over the lightmap)
     drawWorkGlyphs(now);  // stage-ticker STRETCH: the "▸ TOOL" tag at a desk with a real tool in flight (one line below the run clock)
@@ -10193,7 +10195,7 @@ const World = (() => {
     // (it compiles into `bays`), but a LONE dock's brief lives only in dockBays — outside the hash — and
     // editing it must still reach the sidecar's copy or stageBrief() serves a stale duty line.
     return (plan.hash || '') + '|' + (plan.bays || []).map(b => b.agentId + ':' + ((b.objects || []).map(objKey).join(','))).join(';')
-      + '|' + (plan.dockBays || []).map(b => b.propId + ':' + (b.brief || '')).join(';')
+      + '|' + (plan.dockBays || []).map(b => b.workflow ? JSON.stringify([b.propId,b.agentId,b.objects,b.brief]) : b.propId + ':' + (b.brief || '')).join(';')
       // LINE BUDGET rides the key too (2026-08-21): limits live on `lines`, outside plan.hash (policy, not
       // topology — splitter balance must survive a cap edit), but the sidecar's copy must re-read them.
       + '|' + JSON.stringify(plan.lineLimits || {}) + '|' + JSON.stringify((plan.lines || []).map(l => [l.lineId, l.projectRoot || '', l.name || '']))
@@ -10389,10 +10391,7 @@ const World = (() => {
   }
   function intakeMessage(payload) {
     const p = payload || {};
-    /* THE HANDOFF ARRIVED — so the producing dock's own crate must NOT also ship (see shipProductCrate:
-       the wait exists precisely because this may never come). This runs FIRST, ahead of every early
-       return below: cancelling is bookkeeping about a run that already happened, and it must not depend
-       on whether this floor currently has a conveyor to draw the arriving crate on. */
+    // Cancel deferred shipping before any early return, even on a floor with no belts.
     if (p.kind === 'chain' && p.from) cancelDeferredShip(String(p.from));
     // SEND TO: the hand-off crate is titled by the line it came FROM, as the floor names that line — the sidecar knows only a name
     // typed on it, so an unnamed line's work rode in as 'FROM ANOTHER LINE' while its plate said LINE C. Re-worded here, before
@@ -10409,9 +10408,8 @@ const World = (() => {
       if (p.dockId) activeDock.set(p.agentId, String(p.dockId)); else activeDock.delete(p.agentId);
     }
     if (!p.tag && typeof Classify !== 'undefined' && Classify.getTag) p.tag = Classify.getTag(p.preview || p.text || '');
-    // ride inbound work as ORE — a UNIFORM raw chunk: every incoming request is one identical piece of raw
-    // material on the line. We deliberately DON'T size it; product-vs-slag is the rewarded signal,
-    // bound to real outcomes, never to this inbound request. (WIRING_AUDIT P4: lie #5.)
+    if (typeof FloorRoutes!=='undefined' && FloorRoutes.placed(p)) return;
+    // All incoming work starts as the same raw material.
     p.box = 'ore';
     if (p.weight == null) p.weight = 0.3;
     // SEND TO: the next line's work arrives as the sending line's product, carried over from that line's OUTBOX (drawSendCrates)
@@ -10988,6 +10986,7 @@ const World = (() => {
   // The hero ships from its desk (byte-identical); a crew/summoned agent ships from a belt tile beside ITS
   // body; an unknown agent falls back to the hero desk. (WIRING_AUDIT P3: kill the single-hero-desk assumption.)
   function outboundBeltTile(aid, dockId) {
+    if (typeof FloorRoutes!=='undefined' && FloorRoutes.owns(dockId)) return null;
     // 1) the PRODUCING agent's own BAY hookup — finished work leaves from the dock, riding the bay→OUTBOX
     //    lane exactly like a ▸ TEST crate (2026-07-05 fix: the old desk-first order meant a hero with a
     //    belted BAY never shipped a riding crate, because no belt runs to the desk by design).
