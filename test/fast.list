@@ -1372,6 +1372,7 @@ test/mail-parse-redos.test.js
 test/mail-body-extraction.test.js
 test/connector-vault.test.js
 test/mcp.catalog.test.js
+test/oauth-core.test.js
 test/mcp.oauth.test.js
 test/mcp.oauth-fetch.test.js
 test/mcp.oauth-body-close.test.js

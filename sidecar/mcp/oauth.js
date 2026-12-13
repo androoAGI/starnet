@@ -22,9 +22,9 @@
      5. refreshTokens(tokenEndpoint, refreshToken, client credentials, now) -> tokens   (when needsRefresh) */
 'use strict';
 (function (root, factory) {
-  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('node:crypto'), require('../net/safe-egress.js'), require('../failopen.js').note);
-  else { root.SK = root.SK || {}; (root.SK.mcp = root.SK.mcp || {}).oauth = factory(null, null); }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (nodeCrypto, egress, failNote) {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('../oauth-core.js'), require('../net/safe-egress.js'), require('../failopen.js').note);
+  else { root.SK = root.SK || {}; (root.SK.mcp = root.SK.mcp || {}).oauth = factory(root.SK.oauthCore || null, null); }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (oauthCore, egress, failNote) {
   'use strict';
 
   const DEFAULT_TIMEOUT_MS = 15000;
@@ -63,20 +63,13 @@
     }
   }
 
-  function base64url(buf) {
-    return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
+  function base64url(buf) { return oauthCore.base64UrlEncode(buf); }
   // PKCE verifier := base64url(random bytes) (43–128 chars). Bytes are INJECTED (ambient randomness stays in index.js).
-  function makeVerifier(randomBytes) {
-    if (!randomBytes || !randomBytes.length) throw new Error('makeVerifier needs random bytes');
-    const v = base64url(randomBytes);
-    if (v.length < 43) throw new Error('verifier too short — supply >= 32 random bytes');
-    return v.slice(0, 128);
-  }
+  function makeVerifier(randomBytes) { return oauthCore.makePkceVerifier(randomBytes); }
   // challenge := base64url(SHA256(verifier)) (the S256 method every probed server supports).
   function challengeOf(verifier) {
-    if (!nodeCrypto) throw new Error('challengeOf requires node:crypto');
-    return base64url(nodeCrypto.createHash('sha256').update(String(verifier)).digest());
+    if (!oauthCore) throw new Error('challengeOf requires node:crypto');
+    return oauthCore.pkceChallenge(verifier);
   }
 
   // Parse an RFC 9728 pointer out of a `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="…"` header.
@@ -292,43 +285,40 @@
     // the URL the user's browser opens: https, public host, no credentials, no fragment — for every path in
     // (discovered AND catalog staticOauth rows), not only the custom-server one (audit 2026-09-25 #21)
     if (assertEndpoint(o.authorizationEndpoint, 'authorization endpoint').hash) throw new Error('authorization endpoint: url cannot contain a fragment');
-    const q = new URLSearchParams({
+    const params = {
       response_type: 'code',
       client_id: o.clientId,
       redirect_uri: o.redirectUri,
       code_challenge: o.challenge,
       code_challenge_method: 'S256',
       state: o.state || ''
-    });
-    if (o.resource) q.set('resource', o.resource);               // RFC 8707 — bind the token to this MCP server
+    };
+    if (o.resource) params.resource = o.resource;                // RFC 8707 — bind the token to this MCP server
     const scope = Array.isArray(o.scope) ? o.scope.join(' ') : (o.scope || '');
-    if (scope) q.set('scope', scope);
+    if (scope) params.scope = scope;
     // provider-specific authorize params from catalog staticOauth (e.g. Google's access_type=offline +
     // prompt=consent, without which no refresh token is ever issued). Reserved params can't be overridden.
     if (o.extraParams && typeof o.extraParams === 'object') {
       for (const k of Object.keys(o.extraParams)) {
-        if (!q.has(k)) q.set(k, String(o.extraParams[k]));
+        if (!Object.prototype.hasOwnProperty.call(params, k)) params[k] = String(o.extraParams[k]);
       }
     }
-    const sep = o.authorizationEndpoint.indexOf('?') >= 0 ? '&' : '?';
-    return o.authorizationEndpoint + sep + q.toString();
+    return oauthCore.buildAuthorizeUrl(o.authorizationEndpoint, params);
   }
 
   function tokensFromResponse(resp, fetchedAtMs, priorRefresh) {
-    resp = resp || {};
-    const expiresInMs = (Number(resp.expires_in) || 3600) * 1000;
+    const t = oauthCore.parseTokenResponse(resp, fetchedAtMs, { priorRefresh: priorRefresh || '' });
     return {
-      accessToken: resp.access_token || '',
-      refreshToken: resp.refresh_token || priorRefresh || '',
-      expiresAt: fetchedAtMs + expiresInMs,
-      scope: resp.scope || '',
-      tokenType: resp.token_type || 'Bearer'
+      accessToken: t.accessToken,
+      refreshToken: t.refreshToken,
+      expiresAt: t.expiresAt,
+      scope: t.scope,
+      tokenType: t.tokenType
     };
   }
   // refresh a bit early (skew) so a token never expires mid-request. `now` injected.
   function needsRefresh(expiresAt, now, skewMs) {
-    if (!expiresAt) return true;
-    return now >= (expiresAt - (skewMs == null ? 60000 : skewMs));
+    return oauthCore.isTokenExpiring(expiresAt, now, skewMs);
   }
 
   function formEncode(value) {
