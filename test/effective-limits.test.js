@@ -2,6 +2,7 @@
 /* Pure registry readback plus the actual settings renderer. Unknown facts remain unknown; proposed restart
  * values never masquerade as active caps, and a sign-in/local chat does not inherit a dollar-run cap. */
 const assert = require('node:assert/strict');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const R = require('../sidecar/limits-registry.js');
 const active = { maxIters: 0, maxConcurrentAgents: 0, consentTimeoutMs: 120000, cronTickMs: 60000,
@@ -20,7 +21,7 @@ assert.ok(row('perDay').inUse.includes('subscription') && row('perDay').inUse.in
 assert.deepEqual(row('managedPerRun').inUse, ['managed']);
 assert.deepEqual(row('maxSubscriptionTokens').inUse, ['subscription']);
 assert.deepEqual([row('workerUsd').value, row('workerUsd').source], [null, 'unknown'], 'missing enforcing-owner readback is not the catalog default');
-const ui = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const ui = readFrontendFile('frontend/app/stationui.js');
 const from = ui.indexOf('  function effectiveLimitsHtml('), to = ui.indexOf('\n  function wireBudget(', from);
 assert.ok(from >= 0 && to > from, 'actual settings renderer exists');
 const ctx = vm.createContext({ esc: value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]) });

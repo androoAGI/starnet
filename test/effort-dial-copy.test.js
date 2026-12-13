@@ -9,6 +9,7 @@ const path = require('path');
 const vm = require('vm');
 const A = require('./_assert.js');
 const registry = require('../sidecar/providers/registry.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 // ---- the one fact: does the dial reach this route's runs ----
 const reaches = typeof registry.effortDialReachesRuns === 'function' ? registry.effortDialReachesRuns : null;
@@ -24,7 +25,7 @@ const frontendRegistry = fs.readFileSync(path.join(__dirname, '..', 'frontend', 
 A.ok(frontendRegistry === fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'providers', 'registry.js'), 'utf8'), 'the page loads the same registry (npm run sync:website)');
 
 // ---- COMMS (chat.js) ----
-const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
 const parts = ['function effortReachesModel(', 'function reasoningModelNote(', 'function reasoningLevelOf(', 'function reasoningCommand(', 'function fastCommand('].map(h => A.fnBody(src, h));
 parts.forEach((p, i) => A.ok(p.length > 40 && p.length < 4000, 'sliced a whole function #' + i));
 const levels = /const REASONING_LEVELS = \[[^\]]*\];/.exec(src);

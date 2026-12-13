@@ -23,6 +23,7 @@ const shared = require('../shared/specialties.js');
 const S = require('../frontend/app/specialties.js');
 const catalog = require('../sidecar/skills/catalog.js');
 const { CAP_REGISTRY } = require('../sidecar/capability/registry.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 /* ---------- 1. GROUNDED CATALOG: kit + skills are REAL and honestly backed ---------- */
 const CAP_TYPES = new Set(Object.keys(CAP_REGISTRY));
@@ -381,8 +382,8 @@ A.ok(/agentSkills:\s*agentSkills/.test(idx), 'the skill-injection site passes th
 A.ok(/const reasoningEffort = resolveReasoningEffort\(providerId, runWire\.reasoningEffort\);/.test(idx), 'reasoning-effort precedence is the one rule, resolved with the pair (falls back to the roster record: section 5)');
 
 /* ---------- 3. SOURCE-LEVEL: the browser summon path applies the loadout honestly ---------- */
-const app = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
-const build = fs.readFileSync(path.join(__dirname, '../frontend/app/build.js'), 'utf8');
+const app = readFrontendFile('frontend/app/app.js');
+const build = readFrontendFile('frontend/app/build.js');
 
 // summonAgent applies the loadout onto the record (model/effort/skills). Under the shared-gear model it does NOT
 // place any per-agent props — the class's `kit` is shared station gear it draws on under the overseer.
@@ -429,9 +430,9 @@ A.ok(/classes:\s*SPECIALIST_CLASSES/.test(idx), 'the shared class list is inject
 // the STATION has the required shared gear. So the interactive run gates skills on STATION-WIDE gear, not the
 // agent's own (desk-only) room — while TOOL reach stays room-scoped (resolveTools untouched).
 // 4a. the browser sends a station-wide gear list (World.stationCaps) alongside the room-scoped `placed`.
-A.ok(/stationCaps:/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8')),
+A.ok(/stationCaps:/.test(readFrontendFile('frontend/app/world.js')),
   'World exposes stationCaps() — every capability placed anywhere on the station (station-wide shared gear)');
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 A.ok(/stationPlaced:\s*\(typeof World[\s\S]{0,80}World\.stationCaps\(\)/.test(chat),
   'the run sends stationPlaced = World.stationCaps() for SKILL availability (tools stay `placed`/room-scoped)');
 const harness = fs.readFileSync(path.join(__dirname, '../frontend/app/harness.js'), 'utf8');
@@ -500,7 +501,7 @@ for (const c of [{ name: 'Legacy', purpose: 'x' }]) {
    loadout into the saved spec, and resolveTierModel consults the persisted tier->model map.
    ============================================================================================ */
 const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
-const sui = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const sui = readFrontendFile('frontend/app/stationui.js');
 
 /* ---------- S3a'. SPECIALIST ARCHIVE: the bay keeps the deep cuts one click away (never gated) ---------- */
 A.ok(/function archiveSectionHTML\(/.test(mkt), 'the bay has a SPECIALIST ARCHIVE section');

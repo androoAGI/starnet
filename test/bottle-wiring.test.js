@@ -8,9 +8,10 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chatSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
-const appSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
+const chatSrc = readFrontendFile('frontend/app/chat.js');
+const appSrc = readFrontendFile('frontend/app/app.js');
 const htmlSrc = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
 const recipesSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/recipes.js'), 'utf8');
 

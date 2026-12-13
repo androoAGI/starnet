@@ -27,6 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
 const G = require('../sidecar/auxgovernor.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 // ---- the pure pick ----
 A.eq(G.pickAuxEffort(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']), 'none', 'OpenRouter reasoning model: no thinking at all');
@@ -104,10 +105,10 @@ const ap = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'autopi
 A.ok(/buildDoDirective\(sel\.selected, \{ name \}\) \}\], agentId: 'agent', isTask: false, placed: \[\], internal: true, keepEffort: true \}/.test(ap), 'the autopilot DRAFT run is a work product');
 A.ok(/buildCritiqueDirective\(deliverable, sel\.selected, \{ style, standingOrders \}\) \}\], agentId: 'agent', isTask: false, placed: \[\], internal: true, keepEffort: true \}/.test(ap), 'its self-critique (which can rewrite the draft) is a work product');
 A.ok(/buildCandidateDirective\(\{ beliefs, eligible \}\) \}\], agentId: 'agent', isTask: false, placed: \[\], internal: true \}/.test(ap), 'its candidate list stays strict-format self-talk (aux effort)');
-const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+const app = readFrontendFile('frontend/app/app.js');
 A.ok(/content: 'Reply with exactly: OK' \}\], agentId: 'agent', isTask: false, placed: \[\], internal: true, keepEffort: true \}/.test(A.fnBody(app, 'async function preflightWire(')),
   'the WAKE preflight keeps the Commander effort: it proves the path the awakening runs on, not the aux one');
-const chatSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const chatSrc = readFrontendFile('frontend/app/chat.js');
 A.ok(/const usr = GoalLoop\.judgeUser\([^\n]*\n[^\n]*\n\s*const res = await Harness\.chat\(\{ system: sys, [^\n]*internal: true, keepEffort: true \}\);/.test(chatSrc),
   'the goal loop JUDGE keeps the Commander effort (a wrong DONE ends their loop)');
 const goals = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'goalstore.js'), 'utf8');

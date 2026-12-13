@@ -2000,3 +2000,4 @@ test/persist-async-stores.test.js
 test/savestore-async.test.js
 test/env-registry.lint.test.js
 test/scripts-cli.test.js
+test/test-shared-kits.test.js

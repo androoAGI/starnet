@@ -13,9 +13,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const app = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
-const station = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const app = readFrontendFile('frontend/app/app.js');
+const station = readFrontendFile('frontend/app/stationui.js');
 const CrewOrder = require('../frontend/app/crew-order.js');
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
 

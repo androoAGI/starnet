@@ -25,8 +25,9 @@ const vm = require('vm');
 
 const CtxGauge = require('../frontend/app/ctxgauge.js');
 const HistoryFit = require('../frontend/app/historyfit.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const harnessSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'harness.js'), 'utf8');
-const chatSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const chatSrc = readFrontendFile('frontend/app/chat.js');
 
 function region(src, label, startMarker, endMarker) {
   const start = src.indexOf(startMarker);

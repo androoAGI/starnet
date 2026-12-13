@@ -11,6 +11,7 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 /* ---------- 1. source guard: ONE collection pass, ONE arbiter, ONE winner ----------
    The five old agent.run.end offer listeners plus the wireCuriosity if/return ladder are gone: every
@@ -18,7 +19,7 @@ const path = require('path');
    precedence this suite has always protected (suggestion > seed > routine > recruitment > curiosity, one
    beat per task) survives as Recommend.PRIORITY — locked behaviorally in recommend.test.js and asserted
    against the live chat.js wiring here. */
-const chatSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chatSrc = readFrontendFile('frontend/app/chat.js');
 const Recommend = require('../frontend/app/recommend.js');
 const iPass = chatSrc.indexOf('async function recommendPass');
 A.ok(iPass > 0, 'chat.js drives ONE post-run collection pass (the recommendation spine)');

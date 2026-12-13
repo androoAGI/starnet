@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { functionSourceIn } = require('./helpers/source.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 let answer = null;   // what the stubbed station answers next: 'throw' | { status, body } | { status, text }
 const asked = [];
@@ -27,8 +28,8 @@ global.fetch = async (url) => {
 const { AuthStatusRead } = require('../frontend/app/codexsignin.js');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ROOT = path.join(__dirname, '..');
-const appSrc = fs.readFileSync(path.join(ROOT, 'frontend', 'app', 'app.js'), 'utf8');
-const uiSrc = fs.readFileSync(path.join(ROOT, 'frontend', 'app', 'stationui.js'), 'utf8');
+const appSrc = readFrontendFile('frontend/app/app.js');
+const uiSrc = readFrontendFile('frontend/app/stationui.js');
 
 function fakeEl() {
   const cls = new Set();

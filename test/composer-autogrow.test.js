@@ -9,8 +9,9 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const decl = /\n {2}let _growRaf = 0, _growLen = 0, _growNl = 0, _growH = 0;\n/.exec(chat);
 A.ok(decl, 'chat.js declares the composer grow cache');
 const measure = A.fnBody(chat, '  function _measureGrow(');

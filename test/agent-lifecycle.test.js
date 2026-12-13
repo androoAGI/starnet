@@ -6,6 +6,7 @@ const path = require('path');
 const A = require('./_assert.js');
 const { makeWorkspaceLease } = require('../sidecar/workspace-lease.js');
 const { makeAgentLifecycle } = require('../sidecar/agent-lifecycle.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 (async () => {
   let active = 0;
@@ -66,7 +67,7 @@ const { makeAgentLifecycle } = require('../sidecar/agent-lifecycle.js');
     'restore UI blocks a project restore whose path grant is no longer active');
 
   // Browser deletion is server-first: lifecycle refusal and transport failures preserve every local surface.
-  const appSource = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+  const appSource = readFrontendFile('frontend/app/app.js');
   const deleteSource = A.fnBody(appSource, 'function deleteAgent(agentId)');
   A.ok(deleteSource && deleteSource.length < 6000, 'deleteAgent source is extracted exactly');
   A.ok(deleteSource.indexOf("fetch('/api/agent/delete'") < deleteSource.indexOf('agents.delete(id)'),

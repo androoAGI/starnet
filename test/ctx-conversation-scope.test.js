@@ -21,9 +21,10 @@ const path = require('path');
 const vm = require('vm');
 
 const CtxGauge = require('../frontend/app/ctxgauge.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const SRC = path.join(__dirname, '..', 'frontend', 'app', 'harness.js');
 const source = fs.readFileSync(SRC, 'utf8');
-const chatSource = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const chatSource = readFrontendFile('frontend/app/chat.js');
 
 /* ---------- slice the real bodies out of harness.js ---------- */
 
