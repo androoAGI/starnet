@@ -16,7 +16,7 @@
   // the menuitem buttons inside a group's popover (role=menuitem; see index.html .bb-menu)
   // (an item whose station system is not online yet carries data-offline — systems.js — and is skipped too)
   const itemsOf = g => Array.from(g.querySelectorAll('.bb-menu .bb')).filter(item => !item.hidden && !item.hasAttribute('data-offline'));
-  const menuKey = g => g.querySelector('.wh-tools') || g.querySelector('.bb-grp');
+  const menuKey = g => g.querySelector('.bb-grp');
 
   /* The four triggers wrap onto different rows on phone-width stations, so a fixed
      left:0 popover cannot be made viewport-safe with one CSS alignment. Clamp the open
@@ -58,7 +58,7 @@
       g.classList.remove('open');
       const menu = g.querySelector('.bb-menu'); if (menu) menu.inert = true;
       const t = menuKey(g);
-      if (t) t.setAttribute('aria-expanded', 'false');
+      if (t && menu) t.setAttribute('aria-expanded', 'false');
       // a11y: if focus was inside the popover we just closed, hand it back to the trigger
       if (wasOpen && t && g.contains(document.activeElement)) { try { t.focus(); } catch (_) {} }
     });
@@ -69,6 +69,11 @@
   // focus meant any stray Enter/Space afterwards "clicked" TASKS, so the task board popped open
   // seemingly at random. Mouse users keep their focus; keyboard users still land on the first item.
   function toggle(g, viaKeyboard) {
+    if (!g.querySelector('.bb-menu')) {
+      closeAll(null);
+      if (viaKeyboard) menuKey(g)?.focus();
+      return;
+    }
     const willOpen = !g.classList.contains('open');
     closeAll(g);
     g.classList.toggle('open', willOpen);
@@ -151,12 +156,13 @@
   }
 
   groups.forEach(g => {
-    const primary = g.querySelector('.bb-grp'), trigger = menuKey(g);
-    if (primary && primary !== trigger) primary.addEventListener('click', ev => {
+    const primary = menuKey(g), trigger = g.querySelector('.bb-menu') ? primary : null;
+    if (primary && !trigger) primary.addEventListener('click', ev => {
       ev.stopPropagation();
-      if (typeof WorkflowsWindow === 'undefined' || !WorkflowsWindow.openHome) return toggle(g, ev.detail === 0);
       closeAll(null);
-      WorkflowsWindow.openHome();
+      dismissCoach();
+      if (typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.openHome();
+      if (ev.detail) primary.blur();
     });
     // ev.detail === 0 ⇒ the click was synthesized by Enter/Space on the trigger (keyboard); > 0 ⇒ real mouse.
     // After a MOUSE toggle, also drop focus from the trigger — otherwise it silently keeps focus and a stray
@@ -180,7 +186,7 @@
     const sibling = (dir) => { let gi = groups.indexOf(g); for (let k = 0; k < groups.length; k++) { gi = (gi + (dir > 0 ? 1 : groups.length - 1)) % groups.length; if (!groups[gi].hidden) break; } return groups[gi]; };
     g.addEventListener('keydown', ev => {
       const open = g.classList.contains('open');
-      if (!open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && [primary, trigger].includes(document.activeElement)) {
+      if (trigger && !open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && [primary, trigger].includes(document.activeElement)) {
         ev.preventDefault(); toggle(g, true); return;   // keyboard open → toggle() focuses the first item
       }
       // closed trigger: Left/Right walks to the adjacent dock trigger (menubar-style), no popover opened.
@@ -228,7 +234,7 @@
   const sysBadge = document.getElementById('bb-sys-badge');
   function syncGroupState() {
     groups.forEach(g => {
-      const anyOpen = !!g.querySelector('.bb-menu .bb.active');
+      const anyOpen = !!g.querySelector('.bb-menu .bb.active, #bb-work.active');
       g.classList.toggle('has-active', anyOpen);
     });
     if (nfBadge) {

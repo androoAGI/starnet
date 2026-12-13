@@ -33,9 +33,9 @@ const Systems = (() => {
     { id: 'stepin', label: 'STEP-IN', group: 'crew', sel: '.bb[data-term="stepin"]', terms: ['stepin'], words: ['STEP-IN'], how: 'when an agent needs you to take its browser', tip: 'Take an agent’s browser when it needs you to sign in' },
     // ONE MENU (2026-10-01): MY WORK / AUTOMATE / CONNECT are each one dock button over several windows (stationui
     // FAMILIES) — every member window's key is listed in terms, so opening any of them by any door counts.
-    { id: 'mywork', label: 'MY WORK', group: 'work', sel: '#bb-mywork', terms: ['tasks', 'work', 'deliverables', 'outbox'], start: true, tip: 'Tasks, finished work, work to rate, and ready-made jobs' },
-    { id: 'automate', label: 'AUTOMATE', group: 'work', sel: '#bb-automate', terms: ['workflows', 'automation', 'routines', 'loops'], words: ['AUTOMATE', 'AUTOMATION', 'WORKFLOWS', 'WORKFLOW', 'ROUTINE', 'ROUTINES', 'CONVEYOR'], jobs: 3, crew: 2, how: 'when you ask for something on a schedule', tip: 'Workflows, schedules, goal loops and away work' },
-    { id: 'quests', label: 'QUESTS', group: 'work', sel: '.bb[data-term="quests"]', terms: ['quests'], start: true, tip: 'Small steps toward your goals, and your progress' },
+    { id: 'mywork', label: 'WORK', group: 'work', sel: '#bb-work', terms: ['tasks', 'work', 'deliverables', 'outbox'], start: true, tip: 'Tasks, finished work, work to rate, and ready-made jobs' },
+    { id: 'automate', label: 'AUTOMATIONS', group: 'work', terms: ['workflows', 'automation', 'routines', 'loops'], words: ['AUTOMATE', 'AUTOMATION', 'AUTOMATIONS', 'WORKFLOWS', 'WORKFLOW', 'ROUTINE', 'ROUTINES', 'CONVEYOR'], jobs: 3, crew: 2, how: 'when you ask for something on a schedule', tip: 'Check schedules and review work toward a goal' },
+    { id: 'quests', label: 'QUESTS', group: 'crew', terms: ['quests'], start: true, tip: 'Small steps toward your goals, and your progress' },
     { id: 'refit', label: 'BUILD MODE', group: 'build', sel: '#bb-build', start: true, tip: 'Rooms, gear and workflow lines' },
     { id: 'connect', label: 'CONNECT', group: 'build', sel: '#bb-connect', terms: ['connectors', 'skills', 'messaging'], words: ['ABILITIES', 'CHANNELS'], start: true, tip: 'Services your agents use, and where you message them' },
     { id: 'newapp', label: 'NEW APP', group: 'build', sel: '#bb-newapp-build', start: true, tip: 'Describe anything and your crew builds it in its own window' },
@@ -240,6 +240,8 @@ const Systems = (() => {
   function openSystem(id) {
     const s = BY_ID.get(id); if (!s) return;
     opened(id);
+    if (id === 'quests' && typeof StationUI !== 'undefined') return StationUI.openTerm('quests');
+    if (id === 'automate' && typeof WorkflowsWindow !== 'undefined') return WorkflowsWindow.openActivity();
     const b = itemOf(s);
     if (b) { try { b.click(); } catch (_) {} }
   }

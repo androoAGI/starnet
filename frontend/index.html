@@ -767,16 +767,7 @@
       </div>
     </div>
     <div class="bb-group" data-group="work">
-      <button class="bb-grp" data-hint="work" title="Room workflows and results"><span class="bb-gi">▤</span>WORK</button>
-      <button class="wh-tools" type="button" aria-label="More work tools" aria-haspopup="menu" aria-expanded="false" title="Tasks, library, automation and quests">▾</button>
-      <div class="bb-menu" role="menu">
-        <!-- ONE MENU (front doors, 2026-10-01): the WORK dock is three doors. MY WORK = one window with tabs TASKS ·
-             DELIVERABLES · RECIPES; AUTOMATE = WORKFLOWS · SCHEDULES · GOAL LOOPS · AWAY WORK (stationui.js
-             FAMILIES). Each tab is still its own window, so every deep link and slash command lands exactly as before. -->
-        <button class="bb" id="bb-mywork" data-family="mywork" data-hint="mywork"><span class="bb-i">☑</span><span class="bb-tx"><b>MY WORK</b><small>tasks, finished work &amp; ready-made jobs</small></span></button>
-        <button class="bb" id="bb-automate" data-family="automate" data-hint="automate"><span class="bb-i">∞</span><span class="bb-tx"><b>AUTOMATE</b><small>workflows, schedules, loops &amp; away&nbsp;work</small></span></button>
-        <button class="bb" data-term="quests" data-hint="quest"><span class="bb-i">⚑</span><span class="bb-tx"><b>QUESTS</b><small>small steps toward your goals &amp; recorded progress</small></span></button>
-      </div>
+      <button class="bb-grp" id="bb-work" type="button" data-hint="work" title="Room workflows, tasks and results"><span class="bb-gi">▤</span>WORK</button>
     </div>
     <div class="bb-group" data-group="build">
       <button class="bb-grp" data-hint="build" aria-haspopup="menu" aria-expanded="false" title="Shape the station — Build Mode, abilities and channels, new apps"><span class="bb-gi">⚒</span>BUILD</button>
@@ -1036,6 +1027,7 @@
 <script src="app/workroutes.js"></script>
 <script src="app/floorroutes.js"></script>
 <script src="app/stripmodel.js"></script>
+<script src="app/workactivity.js"></script>
 <script src="app/workflowstrip.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->
 <script src="app/windows/automation.js"></script><!-- AUTOMATION — the merged ROUTINES+LOOPS console window; owns the window slot + the lane registry the next two files register into -->

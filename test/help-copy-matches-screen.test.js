@@ -45,8 +45,8 @@ A.ok(/your first agent; it leads and delegates/.test(entry('overseer')) && !/sta
   'the overseer is the first agent that leads and delegates: ' + entry('overseer'));
 A.ok(/CONNECT › ABILITIES/.test(entry('capability')) && !/SKILLS tab/.test(entry('capability')),
   'a capability readout points at ABILITIES, not a SKILLS tab: ' + entry('capability'));
-A.ok(/MY WORK › TASKS/.test(entry('workstream')) && /SESSIONS/.test(entry('workstream')) && !/TASK BOARD/.test(entry('workstream')),
-  'a workstream is a SESSION, and planned ones show on MY WORK › TASKS: ' + entry('workstream'));
+A.ok(/WORK › TASKS/.test(entry('workstream')) && /SESSIONS/.test(entry('workstream')) && !/TASK BOARD/.test(entry('workstream')),
+  'a workstream is a SESSION, and planned ones show on WORK › TASKS: ' + entry('workstream'));
 
 // ---- CONTROLS ----
 const key9 = (build.match(/id: 'line', key: '9', label: '([^']+)'/) || [])[1];
@@ -116,10 +116,10 @@ A.ok(app && !/START FRESH/.test(app.about) && /ERASE EVERYTHING/.test(app.about)
 }
 
 // ---- MY WORK display words; keys unchanged ----
-A.ok(/const WORK_LABELS = \{ tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
+A.ok(/const WORK_LABELS = \{ workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
   'MY WORK\'s trail words read TASKS / AGENT DOSSIER, keyed by the unchanged window ids');
 A.ok(/tasks:\s+\['TASKS',\s+buildTasks,/.test(station) && /agents:\s+\['AGENT DOSSIER',\s+buildAgents,/.test(station), 'window titles: TASKS and AGENT DOSSIER');
-A.ok(/Manage planned tasks under MY WORK › TASKS/.test(station) && !/on the TASK BOARD and saved/.test(station), 'ABOUT names MY WORK › TASKS');
+A.ok(/Manage planned tasks under WORK › TASKS/.test(station) && !/on the TASK BOARD and saved/.test(station), 'ABOUT names WORK › TASKS');
 
 // ---- BROWSER promises only what it offers ----
 A.ok(!/or in your own Chrome/.test(station), 'BROWSER settings never promise "your own Chrome"');

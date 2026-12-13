@@ -36,11 +36,26 @@
   // the one-use approval a desk-confirmed pre-flight hands back for exactly that folder and command (review2 #4), so
   // START asks at the desk once for the try and the loop together
   let checkApproval = null;
+  let fromStep = null;
+  // A goal belongs to one agent and has its own budget and proof. Never dispatch
+  // or schedule a chain here. The user still reviews the real form and presses Start.
+  AutomationWindow.openGoal = step => {
+    if (!step || !H.present.some(a => a.id === step.aid) || H.resumeDraft?.('automation')) return false;
+    fromStep = { text: String(step.text || ''), aid: step.aid };
+    try { H.navigateWork('workflows','automation','loops-start'); }
+    finally { fromStep = null; }
+    return true;
+  };
 
   const T = () => (typeof LoopTemplates !== 'undefined' ? LoopTemplates : null);
 
   function loopsLane(body) {
     const roster = H.present.length ? H.present : [{ id: 'agent', name: 'Agent', color: 'var(--ph)' }];
+    const source = fromStep;
+    if (source) {
+      loopAgentId = source.aid; pickedId = 'research'; pickedDir = '';
+      checkApproval = null; preflightOk = false; dailyCap = 5;
+    }
     if (!roster.some(a => a && a.id === loopAgentId)) loopAgentId = (H.present[H.sel] && H.present[H.sel].id) || roster[0].id || 'agent';
 
     const secActive =
@@ -53,16 +68,17 @@
        have nothing to show until they do (this is a sandbox product; nothing is locked). */
     const secStart =
       '<div class="lp-wiz">' +
-        '<div class="lp-step-h">Choose a kind of loop</div>' +
-        '<div id="lp-shapes" class="lp-shapes"></div>' +
+        (source ? '<details class="lp-method"><summary id="lp-method-title">How to stop</summary>' :
+          '<div class="lp-step-h">How will you know it’s done?</div>') +
+        '<div id="lp-shapes" class="lp-shapes"></div>' + (source ? '</details>' : '') +
         '<div id="lp-s2" class="lp-stage" hidden>' +
-          '<div class="lp-step-h">Your goal</div>' +
+          (source ? '' : '<div class="lp-step-h">Your goal</div>') +
           '<div id="lp-form" class="mc-form"></div>' +
         '</div>' +
         '<div id="lp-s3" class="lp-stage" hidden>' +
           '<div class="lp-step-h">Review and start</div>' +
           '<div id="lp-ready" class="lp-ready"></div>' +
-          '<button class="bb sm lp-go" id="lp-create">✦ START THIS LOOP</button>' +
+          '<button class="bb sm lp-go" id="lp-create">✦ START GOAL</button>' +
         '</div>' +
       '</div>' +
       '<div id="lp-msg" class="msg"></div>';
@@ -72,7 +88,7 @@
     // the querySelector wiring below resolves exactly as it always did.
     const sections = [
       { id: 'loops', label: 'ACTIVE LOOPS', glyph: '∞', desc: 'One job that repeats until its goal is reached.', build: frag(secActive) },
-      { id: 'loops-start', label: 'START A LOOP', glyph: '✦', desc: 'Pick a kind of loop, say the goal, and set when it stops.', build: frag(secStart) }
+      { id: 'loops-start', label: 'START A LOOP', glyph: '✦', desc: 'Choose one agent, when to stop and how much to spend.', build: frag(secStart) }
     ];
     function wire() {
     const listEl = body.querySelector('#lp-list'), gateEl = body.querySelector('#lp-gate');
@@ -493,7 +509,14 @@
             (t.rigor === 'hard' ? '✓ ends on a real check' : '~ ends on its own report') + '</span>' +
         '</button>').join('');
       shapesEl.querySelectorAll('.lp-shape').forEach(b => b.addEventListener('click', () => {
-        pickedId = b.dataset.tpl; sfx('click'); shapeCards(); renderForm();
+        if (pickedId === b.dataset.tpl) return;
+        const purpose = formEl.querySelector('textarea.lp-p');
+        const goal = purpose?.value;
+        const budget = formEl.querySelector('#lp-cap');
+        const edited = purpose?.dataset.dirty || budget?.dataset.dirty;
+        dailyCap = budget?.value ?? dailyCap;
+        pickedId = b.dataset.tpl; sfx('click'); checkApproval = null; shapeCards(); renderForm(goal);
+        if (edited) formEl.querySelector('textarea.lp-p').dataset.dirty='1';
       }));
     }
 
@@ -507,10 +530,15 @@
         '</label>';
     }
 
-    function renderForm() {
+    function renderForm(goal = source?.text) {
       const tpl = T(); if (!tpl) return;
       const t = tpl.get(pickedId); if (!t) return;
       body.querySelector('#lp-s2').hidden = false;
+      if (source) {
+        const summary=body.querySelector('#lp-method-title');
+        summary.textContent='Stop when ' + (t.rigor==='hard'?'the project check passes':t.id==='research'?'research turns up nothing new':'the agent finds no more fixes')+' · Change';
+        summary.parentElement.open=false;
+      }
 
       const projectRow = t.needsProject
         ? '<label class="mc-lbl">Which project? <span style="color:var(--bad)">*</span>' +
@@ -545,6 +573,9 @@
             '<div class="lp-dir"><span class="dim">$</span><input id="lp-cap" class="key-input" type="number" min="0" step="0.5" value="' + esc(String(dailyCap)) + '"></div></label>' +
           '<details class="lp-preview"><summary>Preview the full instructions</summary><pre id="lp-prev"></pre></details>' +
         '</details>';
+      const purpose = formEl.querySelector('textarea.lp-p');
+      if (goal && purpose) purpose.value = goal;
+      if (source) formEl.querySelector('.lp-adv').open = true;
       formEl.querySelectorAll('.rt-agent-btn').forEach(b => b.addEventListener('click', () => {
         loopAgentId = b.dataset.agent || 'agent'; sfx('click');
         formEl.querySelectorAll('.rt-agent-btn').forEach(btn => { const selected = btn === b; btn.classList.toggle('active', selected); btn.setAttribute('aria-pressed', String(selected)); });
@@ -615,7 +646,7 @@
       }
 
       formEl.querySelectorAll('.lp-p').forEach(el => el.addEventListener('input', gate));
-      if (capEl) capEl.addEventListener('input', gate);
+      if (capEl) capEl.addEventListener('input', () => { capEl.dataset.dirty='1'; gate(); });
       gate();
     }
 
@@ -721,7 +752,8 @@
         msgEl.textContent = '';
         notify('loop started — it runs until ' + (t.rigor === 'hard' ? 'your check passes' : 'it stops finding things'), 'good');
         sfx('click');
-        formEl.querySelectorAll('.lp-p').forEach(el => { el.value = ''; });
+        formEl.querySelectorAll('.lp-p').forEach(el => { el.value = ''; delete el.dataset.dirty; });
+        delete formEl.querySelector('#lp-cap').dataset.dirty;
         body.querySelector('#lp-s3').hidden = true;
         consoleSection['automation'] = 'loops';
         const tab = body.querySelector('#con-tab-automation-loops'); if (tab) tab.click();
@@ -770,8 +802,7 @@
   const saveSeen = (s) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-400))); } catch (_) {} };
 
   function paintBadge(n) {
-    // ONE MENU: AUTOMATION is a tab of WORK › AUTOMATE now — the badge rides the AUTOMATE dock button
-    const btn = document.querySelector('#bb-automate') || document.querySelector('.bb[data-term="automation"]');
+    const btn = document.querySelector('#bb-work');
     if (!btn) return;
     let dot = btn.querySelector('.lp-badge');
     if (!n) { if (dot) dot.remove(); return; }

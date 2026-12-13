@@ -372,16 +372,9 @@ body.vx .wfw-deck h3 { border-bottom: 1px solid var(--vx-line-dim); }
 .wfw-repeat .repeat-review .repeat-space { color: var(--text); }
 .wfw-repeat .repeat-start { margin: 0; padding: 5px 10px; border-left: 2px solid var(--ph); color: var(--text); }
 
-/* A single split key keeps the existing menu and its keyboard trigger. */
-html body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .bb-grp { padding-right: 48px !important; }
-html body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .bb-grp::before { right: 32px !important; }
-html body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .bb-grp::after { right: 35px !important; }
-#bottombar .bb-group .wh-tools {
-  position: absolute; inset: 4px 1px 4px auto; width: 26px; padding: 0; z-index: 1;
-  display: grid; place-items: center; border: 0; border-left: 1px solid var(--ph-faint);
-  background: transparent; font: inherit; font-size: 17px; color: var(--ph); cursor: pointer;
-}
-#bottombar .bb-group .wh-tools:is(:hover,:focus-visible,[aria-expanded=true]) { box-shadow: inset 0 0 0 1px var(--ph); }
+/* Work goes straight to the current room. No menu indicator. */
+#bottombar #bb-work.bb-grp::after { content: none !important; }
+#bottombar #bb-work .lp-badge { margin-left: 6px; }
 @media (min-width: 901px) {
   #screen-game.active:not(.comms-expanded) > #nav-coach {
     position: absolute; grid-area: center; inset: auto 12px 16px; max-width: 470px; box-sizing: border-box;

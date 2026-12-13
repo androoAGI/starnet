@@ -2659,8 +2659,8 @@
       "claim": "One coherent visible ledger unifies tasks, deliverables, routines, and past work.",
       "surfaceLocators": [
         {
-          "path": "frontend/app/stationui.js",
-          "needle": "{ id: 'deliverables', k: 'deliverables', label: 'DELIVERABLES'"
+          "path": "frontend/app/workhome.js",
+          "needle": "if (act === 'library') return ui.window('deliverables');"
         }
       ],
       "authorityChecks": [

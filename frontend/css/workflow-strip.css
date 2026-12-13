@@ -39,7 +39,7 @@
 .ws-strip button:disabled { cursor: default; opacity: .55; }
 .ws-strip button:enabled:hover { border-color: var(--ph); background-color: var(--wf-hover); color: var(--ph-bright); }
 .ws-strip button:is([aria-pressed="true"],.ws-on) { border-color: var(--ws-accent); background-color: var(--wf-on); }
-.ws-strip [data-strip="fill"] { color: var(--ws-accent); }
+.ws-strip [data-strip="templates"] { color: var(--ws-accent); }
 .ws-strip .ws-primary { background: rgba(var(--ph-rgb),.16); border-color: var(--ph); color: var(--ph-bright); padding-inline: 13px; font-size: 18px; }
 .ws-strip button.ws-primary:enabled:is(:hover,:focus-visible) { color: var(--ph-bright); background: rgba(var(--ph-rgb),.24); }
 .ws-strip :is(b,strong) { font-weight: normal; color: var(--ph-bright); }
@@ -241,6 +241,26 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
     var(--vx-well);
   box-shadow: var(--vx-well-shadow); padding-inline: 9px 28px;
 }
-html body.vx:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="work"] > .wh-tools {
-  color: var(--vx-ink,var(--ink)); border-left-color: currentColor; text-shadow: none;
+
+/* Secondary actions stay with the work they affect. */
+.ws-strip .ws-links { border-top: 1px solid var(--wf-edge); padding-top: 5px; }
+.ws-strip .ws-links button { font-size: 17px; }
+.ws-strip .ws-links span { color: var(--text); }
+.ws-strip .ws-choices { display: grid; gap: 6px; overflow-y: auto; min-height: 0; padding: 2px; align-content: start; }
+.ws-strip .ws-choices button {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px;
+  white-space: normal; text-align: left; padding: 8px 12px; overflow-wrap: anywhere;
 }
+.ws-strip .ws-choices b { font-size: 20px; }
+.ws-strip .ws-choices small { color: var(--text); font-size: 17px; grid-column: 1; }
+.ws-strip .ws-choices button::after { content: '›'; grid-column: 2; grid-row: 1/3; font-size: 22px; }
+.ws-strip .ws-choices button.ws-review { border-color: var(--ws-accent); }
+.automation-win .auto-own[hidden] { display: none !important; }
+.automation-win .lp-method > summary { cursor: pointer; color: var(--ph-bright); padding: 6px 0; font-size: 18px; }
+.automation-win .lp-method[open] .lp-shapes { margin-top: 8px; }
+.automation-win .mc-row:focus { outline: 2px solid var(--ph); outline-offset: -2px; }
+.ws-strip > .ws-list, .ws-strip > .ws-choices { flex: 1; }
+.ws-strip .ws-links { margin-top: auto; }
+.ws-strip .ws-choices :focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -2px; }
+.ws-strip .ws-links [data-strip=activity] { margin-left: auto; }
+.ws-strip .ws-links [data-strip=activity].ws-review { color: var(--ph-bright); border-color: currentColor; }

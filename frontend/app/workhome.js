@@ -2,7 +2,7 @@
 const WorkHome = (() => {
   'use strict';
   const compact = t => String(t || '').replace(/\s+/g, ' ').trim();
-  const label = s => ({ pending: 'Needs review', failed: 'Failed', stopped: 'Stopped', kept: 'Kept', produced: 'Result', chat: 'Reply' })[s] || s || 'Record';
+  const label = s => ({ pending: 'Needs review', delivered: 'Delivered', held: 'On hold', running: 'Working', interrupted: 'Interrupted', failed: 'Failed', stopped: 'Stopped', kept: 'Kept', produced: 'Result', chat: 'Reply' })[s] || s || 'Record';
   function rows(items, runs, messages, successful) {
     const seen = new Set(items.map(r => r.runId).filter(Boolean));
     const list = items.filter(r => r.status !== 'discarded');
@@ -24,7 +24,7 @@ const WorkHome = (() => {
   }
   function inRoom(row, room, lines, streamRoom) {
     if (!room) return true;
-    if (row.jobId) return !!row.line && lines.some(l => l.key === row.line && l.roomId === room.id);
+    if (row.jobId) return !!row.line && lines.some(l => l.key === row.line && (l.roomId === room.id || l.route?.rooms?.includes(room.id)));
     const home = streamRoom(row);
     return home ? home === room.id : room.crewIds.includes(row.agentId);
   }
@@ -36,13 +36,36 @@ const WorkHome = (() => {
     });
     return matches.length === 1 ? matches[0] : null;
   }
+  // Keep workflow attempts, non-workflow files and chat replies together. The
+  // job id joins a delivery to its actual attempt, even after a rename.
+  function combined(records,jobs,lines) {
+    const byJob = new Map();
+    for (const row of records) if (row.jobId && !byJob.has(row.jobId)) byJob.set(row.jobId,row);
+    const seen = new Set();
+    const merged = [];
+    for (const j of jobs || []) {
+      if (!j?.id || seen.has(j.id)) continue;
+      const line=lines.find(l=>l.key===j.line);
+      const row=byJob.get(j.id);
+      if (!line && !row && !/^wf_[a-f0-9]{24}$/.test(j.line)) continue;
+      seen.add(j.id);
+      const held=j.status==='held'||j.unapproved||j.continuation;
+      const delivered=j.status==='delivered' && !held;
+      merged.push({jobId:j.id,line:j.line,heading:j.name || line?.name || row?.title || 'Earlier workflow',
+        agentId:row?.agentId,status:held?'pending':delivered && row?.status || j.status,createdAt:j.startedAt || row?.createdAt,
+        attempt:true,output:delivered ? row?.output || j.preview : ''});
+    }
+    return merged.concat(records.filter(r=>!seen.has(r.jobId))).sort((a,b)=>+new Date(b.createdAt||0)-new Date(a.createdAt||0));
+  }
   function create(ui) {
     const { esc, name, thumb, ago, getJSON, paint, active, demo, roster, notify } = ui;
     const drafts = new Map(), preview = {};
     const clearPreview = () => { if (typeof Deliverables !== 'undefined') Deliverables.revokePreview?.(preview); };
     let records = [], rooms = new Map(), error = '', loading = false, seq = 0, reader, shown = 5;
     let rendered;
-    const scope = () => typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj?.() || null;
+    let allRooms = false;
+    const activeRoom = () => typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj?.() || null;
+    const scope = () => allRooms ? null : activeRoom();
     const ws = id => id && typeof Workstreams !== 'undefined' && Workstreams.get(id);
     const streamRoom = r => ws(r.streamId || r.run?.streamId)?.roomId || rooms.get(r.runId);
     const roomKey = () => scope()?.id || '';
@@ -74,9 +97,9 @@ const WorkHome = (() => {
       }, r => typeof RunOutcome !== 'undefined' && RunOutcome.ofRow(r).ok);
       paint();
     }
-    const byline = r => [r.agentId && name(r.agentId), demo && r.jobId ? 'Offline example' : label(r.status),
+    const byline = r => [r.agentId && name(r.agentId), demo && r.jobId ? 'Offline example · '+label(r.status) : label(r.status),
       r.createdAt && ago(r.createdAt)].filter(Boolean).join(' · ');
-    const title = r => compact((r.jobId && r.ask) || r.title || r.ask || 'Untitled result');
+    const title = r => compact(r.heading || (r.jobId && r.ask) || r.title || r.ask || 'Untitled result');
     const output = r => r.jobId ? ui.plain(r.output) : r.run?.deliveryText || r.output || '';
     const key = (action, text, cls = 'wf-link') => '<button type="button" class="' + cls + '" data-wh="' + action + '">' + text + '</button>';
     function readHTML(r) {
@@ -98,9 +121,9 @@ const WorkHome = (() => {
 
     function html(f) {
       clearPreview();
-      const room = scope(), filtered = f.lines.filter(l => !room || room.id === l.roomId);
-      const list = records.filter(r => inRoom(r, room, filtered, streamRoom));
-      if (reader && reader.room === roomKey() && inRoom(reader.item, room, filtered, streamRoom)) return readHTML(reader.item);
+      const room = scope();
+      const list = combined(records,ui.jobs?.(),f.lines).filter(r => inRoom(r,room,f.lines,streamRoom));
+      if (reader && reader.room === roomKey() && inRoom(reader.item, room, f.lines, streamRoom)) return readHTML(reader.item);
       reader = null;
 
       const entry = (action, i, agent, heading, meta, preview) => '<button type="button" class="wh-entry" data-wh="' + action + '" data-index="' + i + '">'
@@ -109,11 +132,13 @@ const WorkHome = (() => {
 
       const recent = list.slice(0, shown).map((r, i) => entry('read', i, r.agentId, title(r), byline(r), output(r) || r.summary || (r.files?.length ? 'View files' : ''))).join('');
       rendered = { list, room: roomKey() };
-      return '<section class="wh"><div class="wh-bar">' + key('workflows', '‹ Workflows') + '<span>' + esc(room?.name || 'All rooms') + ' · Results</span></div>'
+      return '<section class="wh"><div class="wh-bar">' + key('workflows', '‹ Work') + '<span>Results · '+esc(room?.name || 'All rooms')+'</span>'
+        + (activeRoom()?key('scope',allRooms?'This room':'All rooms'):'') + key('library','Files &amp; reviews ›') + '</div>'
+        + (ui.jobsError?.()?'<div role="status">Couldn’t update workflow history. '+key('refresh','Retry')+'</div>':'')
         + (error ? '<p role="status">Couldn’t read ' + esc(error) + '. ' + key('refresh', 'Retry') + '</p>' : '')
-        + (recent || (error ? '' : '<p class="wh-empty">' + (loading ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
+        + (recent || (error || ui.jobsError?.() ? '' : '<p class="wh-empty">' + (loading ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
         + (list.length > shown ? key('more', 'Show more') : '')
-        + '<div class="wh-bar wh-foot">' + key('library', 'All files &amp; results ›') + key('refresh', 'Refresh') + '</div></section>';
+        + '<div class="wh-bar wh-foot">' + key('refresh', 'Refresh') + '</div></section>';
     }
     function wire(body) {
       const { list, room } = rendered;
@@ -132,6 +157,7 @@ const WorkHome = (() => {
         if (room !== roomKey() || !active()) return;
         const act = b.dataset.wh, i = +b.dataset.index, item = reader?.item;
         if (act === 'workflows') return WorkflowsWindow.openHome();
+        if (act === 'scope') { allRooms=!allRooms; shown=5; paint(); return; }
         if (act === 'refresh') return ui.refresh();
         if (act === 'timers') return ui.window('schedules');
         if (act === 'library') return ui.window('deliverables');
@@ -141,6 +167,7 @@ const WorkHome = (() => {
         if (act === 'details') return ui.job(item, () => reader?.item === item && roomKey() === room);
         if (act === 'copy') return copy(output(item), b);
         if (act === 'read' && ui.result?.(list[i])) return;
+        if (act === 'read' && list[i]?.attempt && ui.attempt) return ui.attempt(list[i].jobId);
         if (act === 'read') reader = { item: list[i], room };
         if (act === 'back') reader = null;
         if (act === 'more') shown += 5;
@@ -149,7 +176,8 @@ const WorkHome = (() => {
         if (act === 'read' || act === 'back') ui.top();
       }; });
     }
-    function reset() {
+    function reset(all=false) {
+      allRooms=all;
       clearPreview();
       seq++; loading = false; records = []; reader = rendered = null; error = ''; shown = 5;
     }
@@ -162,6 +190,6 @@ const WorkHome = (() => {
       else b.textContent = 'Select text to copy';
     });
   }
-  return { create, rows, inRoom, reusable, copy };
+  return { create, rows, combined, inRoom, reusable, copy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkHome;

@@ -31,7 +31,9 @@ const TERMS = [
   { key: 'updates', title: 'UPDATE CENTER', builder: 'buildUpdates' }
 ];
 for (const t of TERMS) {
-  A.ok(new RegExp('<button class="bb" data-term="' + t.key + '"').test(html),
+  if (t.key==='quests') A.ok(sui.includes("mkEl('button', 'bb sm', 'Quests ›')") &&
+    sui.includes("questsKey.onclick = () => navigateWork('commander','quests')"), 'Commander profile opens the same QUESTS builder');
+  else A.ok(new RegExp('<button class="bb" data-term="' + t.key + '"').test(html),
     'index.html has the ' + t.key.toUpperCase() + ' dock button (.bb[data-term="' + t.key + '"])');
   // BUILDERS[key] = ['TITLE', builderFn, ...] — assert the title + builder are bound to this key.
   const entry = new RegExp(t.key + ':\\s*\\[\\s*\'' + t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\'[\\s\\S]{0,40}?' + t.builder + '\\b');

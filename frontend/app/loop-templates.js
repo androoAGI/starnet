@@ -224,7 +224,7 @@
     }
     lines.push({ k: 'Your part', v: spec.gate === 'auto'
       ? 'Nothing — you gave this loop full access, so it applies its own work. It still stops if it catches itself changing the check.'
-      : 'It stops after each pass and waits for you to approve or reject. Your verdict is what starts the next one, and it spends nothing while it waits.' });
+      : 'Approve or reject each result. The agent can keep working until ' + spec.queueCap + ' results are waiting for review.' });
     lines.push({ k: 'What it costs', v: (extra.perDayUsd ? ('At most $' + Number(extra.perDayUsd).toFixed(2) + ' a day. ') : 'No daily limit set. ') +
       'You can stop it at any time.' });
     return lines;

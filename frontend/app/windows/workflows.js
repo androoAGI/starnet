@@ -577,14 +577,14 @@ const WorkflowsWindow = (() => {
   function portChrome() {
     const win = body.closest('.term'), tabs = win?.querySelector('.fam-tabs');
     win?.classList.toggle('ws-docked', S.view === 'strip' || S.view === 'home');
-    if (!tabs) return;
+    if (!win) return;
     const port = S.view === 'line' && S.port === S.line;
-    const name = S.view === 'strip' ? 'WORKFLOWS' : S.view === 'home' || (S.view === 'repeat' && S.repeat?.fromHome) ? 'WORK' :
+    const name = S.view === 'strip' ? 'WORK' : S.view === 'home' || (S.view === 'repeat' && S.repeat?.fromHome) ? 'WORK' :
       S.view === 'repeat' && S.repeat?.fromDesk ? 'AUTOMATE A TASK' :
       port && (body.querySelector('.wfw-inbox') ? 'INBOX' :
       body.querySelector('.wfw-ride') ? 'WORKING' : body.querySelector('.wfw-result') ? 'OUTBOX' : '');
     if (!name && !win.classList.contains('wfw-port')) return;
-    const label = name || tabs.getAttribute('aria-label') || 'AUTOMATE';
+    const label = name || tabs?.getAttribute('aria-label') || 'WORKFLOWS';
     win.classList.toggle('wfw-port', !!name);
     for (const n of win.querySelectorAll('.term-title,.term-foot-k')) n.textContent = label;
     win.querySelector('.term-x')?.setAttribute('aria-label', 'Close ' + label);
@@ -767,7 +767,11 @@ const WorkflowsWindow = (() => {
         return res.status===200 && !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
       },
       details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
-      manage: () => (UI().showTerm || UI().openTerm)('schedules'),
+      manage: (section='routines',id) => AutomationWindow.manage(section,id),
+      goal: step => AutomationWindow.openGoal(step),
+      tasks: () => H().navigateWork('workflows','tasks'),
+      planned: () => H()?.boardStreams?.() || [],
+      recipes: () => App.openRecipes(),
       nextRun(l) {
         if (!l?.route || typeof World==='undefined') return '';
         const cron=World.startFacts?.()?.cron;
@@ -778,7 +782,7 @@ const WorkflowsWindow = (() => {
       },
       routine(l) {
         const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
-        return jobs?.some(j => j.runsLine && j.state !== 'completed' && j.dockId === l.steps[0]?.id);
+        return jobs?.find(j => j.runsLine && j.state !== 'completed' && j.dockId === l.steps[0]?.id);
       },
       beginTime(d) {
         const text = d.tasks[0].text.trim();
@@ -804,7 +808,7 @@ const WorkflowsWindow = (() => {
     if (!dock()) return openResults();
     if (!S.when?.saving && !keepDraft()) strip.home();
   }
-  function openResults() {
+  function openResults(allRooms=false) {
     if (typeof WorkHome === 'undefined' || typeof RepeatWork === 'undefined') return open();
     if (S.when || S.drafting?.state === 'asking' || (S.view === 'new' && (S.pick || S.quick?.edited))) {
       notify('Your setup is open. Finish it or go back first.'); return open();
@@ -816,15 +820,17 @@ const WorkflowsWindow = (() => {
       S.repeat = null;
     }
     if (keepDraft()) return;
-    const show = key => (UI().showTerm || UI().openTerm)(key);
+    const show = key => H()?.navigateWork ? H().navigateWork('workflows',key) : (UI().showTerm || UI().openTerm)(key);
     home ||= WorkHome.create({
       esc, name: NAME, thumb, ago, getJSON, paint, active: onHome, demo: demoStation(), sample: demoExample, roster, notify,
       top: () => { (body.closest('.term-body') || body).scrollTop = 0; },
       starts: startsText, plain: text => workOf(text).rest, refresh: refreshHome,
+      jobs: () => S.jobs, jobsError: () => S.jobsErr,
+      attempt: id => openJob(id),
       result(r) {
         if (!r?.jobId || !dock()) return false;
         const l = lineOf(floor(), r.line);
-        if (!l || (RoomScope.activeRoomId() && l.roomId !== RoomScope.activeRoomId()) || strip.hasDraft(l.key)) return false;
+        if (!l || strip.hasDraft(l.key)) return false;
         strip.loadLine(l, l.steps.length-1, true, r.jobId);
         return true;
       },
@@ -870,7 +876,7 @@ const WorkflowsWindow = (() => {
     });
     const wasOpen = alive();
     if (!home.current().text) home.current().aid = '';
-    home.reset();
+    home.reset(allRooms===true);
     open({ view: 'home', step: null, job: null, msg: null, more: false, scrollTo: '.wh' });
     if (wasOpen) loadJobs();
     home.refresh(); pollStarts(); focusIn('#wh-request');
@@ -2319,7 +2325,12 @@ const WorkflowsWindow = (() => {
     strip.fresh({aid:tasks[0].aid,tasks,runNow});
     return true;
   }
-  return { open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openInbox, openOutbox, showJob, startLines,
+  function openActivity() {
+    if (!dock() || S.when || keepDraft()) return openHome();
+    strip.home();
+    return strip.monitor();
+  }
+  return { openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openInbox, openOutbox, showJob, startLines,
     _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

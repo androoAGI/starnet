@@ -228,7 +228,12 @@ async function exerciseStrip() {
   const draftView=offline.html(floor());
   assert.match(draftView,/data-assign-strip=/);
   assert.match(draftView,/textarea aria-label="Step purpose"/);
-  assert.match(draftView,/Use sample task/);
+  assert.match(draftView,/data-strip="templates"/);
+  click(offline,{strip:'templates'});
+  assert.match(offline.html(floor()),/Welcome email/);
+  click(offline,{strip:'sample'});
+  assert.match(offline.html(floor()),/Draft a welcome email/);
+  click(offline,{strip:'discard'});
   assert.match(draftView,/aria-pressed="true"/);
   offline.fresh({aid:'orion',room,text:'Find the latest AI news.'});
   assert.match(offline.html(floor()),/data-strip="run" disabled>Offline only/);
@@ -261,6 +266,39 @@ async function exerciseStrip() {
   assert.match(html(),/Research wall art/);
   click(offline,{strip:'home'});
   assert.doesNotMatch(html(),/Nothing was run/);
+  let goal=null,manager=null;
+  ui.goal=t=>{goal=t;};
+  ui.manage=(section,id)=>{manager={section,id};};
+  offline.fresh({room,aid:'orion',tasks:[{aid:'orion',text:'Research markets'},{aid:'luna',text:'Design a brief'}]});
+  click(offline,{pos:'1'});
+  click(offline,{strip:'repeat'});
+  assert.match(html(),/Run all 2 steps/);
+  assert.match(html(),/Until complete · LUNA/);
+  assert.match(html(),/Step 2 only/);
+  click(offline,{strip:'goal'});
+  assert.equal(goal.text,'Design a brief');
+  assert.equal(goal.aid,'luna');
+  assert.equal(sends,0,'template selection, save and goal never dispatch');
+  click(offline,{strip:'home'});
+  context.WorkActivity=m('workactivity');
+  await click(offline,{strip:'activity'});
+  assert.match(html(),/Couldn’t read schedules or goals/);
+  click(offline,{strip:'schedules'});
+  assert.equal(manager.section,'routines');
+  click(offline,{strip:'goals'});
+  assert.equal(manager.section,'loops');
+  const rows=context.WorkActivity.records({cron:{enabled:true,halted:true,jobs:[
+    {id:'1',enabled:true,nextFireAt:Date.now()+999999},{id:'2',enabled:true,inFlight:true}]},
+    goals:{armed:true,loops:[{id:'3',pendingCount:2,state:'paused'}]}},x=>x);
+  assert.deepEqual(rows.map(r=>r.status),['Paused · Review 2','Running','Emergency stop']);
+  const home=m('workhome');
+  const combined=home.combined([{jobId:final.id,output:'Delivery'},{runId:'chat-id',status:'chat'}],[final],[live]);
+  assert.equal(combined.length,2);
+  const withheld=home.combined([{jobId:final.id,output:'unreviewed',files:[{name:'unsafe'}]}],[{...final,unapproved:true}],[live])[0];
+  assert.equal(withheld.status,'pending');
+  assert.ok(!withheld.output && !withheld.files);
+  assert.equal(combined.find(r=>r.jobId===final.id).output,'Delivery');
+  assert.ok(home.inRoom(combined.find(r=>r.jobId),{id:'other'},[{...live,route:{rooms:[room,'other']}}]));
   assert.equal(sends,0);
   console.log('workflow-strip: directory, exact job and run ownership, machine clicks without dispatch passed');
 }
