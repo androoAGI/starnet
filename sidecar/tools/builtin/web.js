@@ -1322,7 +1322,7 @@
         const originOf = (x) => x.protocol + '//' + hostOf(x) + ':' + (x.port || (x.protocol === 'https:' ? '443' : '80'));
         const firstOrigin = originOf(u);
         const isCredential = (k) => secretHeaders.has(k.toLowerCase()) || /^(authorization|cookie|x-api-key)$/i.test(k);
-        let target = dest, res = null, responseUrl = null;   // target: the hop's Destination (one validated DNS answer)
+        let target = dest, res = null, responseUrl = null, redirects = 0;   // target: the hop's Destination (one validated DNS answer)
         for (let hop = 0; hop < 5; hop++) {
           const at = hop === 0 ? u : target.url;   // only the first hop carries an auth.in:"query" key
           const sendHeaders = hop === 0 || originOf(at) === firstOrigin
@@ -1335,6 +1335,7 @@
           responseUrl = at.href;
           if (res.status >= 300 && res.status < 400 && res.loc) {
             target = await redirectTarget(res.loc, at.href);
+            redirects++;
             continue;
           }
           break;
@@ -1381,12 +1382,19 @@
           }
         }
         const fenced = fenceExternal(bodyText || '(empty response body)', label);
-        if (shown === bodyText) return responseProvenance.stamp({ content: cutLine + (note ? '[' + note + ']\n' : '') + fenced, summary: method + ' ' + hostOf(u) + ' ' + res.status }, responseUrl);
+        const provMeta = {
+          method, requestUrl: u.href, responseUrl, status: res.status, redirects,
+          responseSha256: responseProvenance.sha256Hex(bodyText),
+          fencedSha256: responseProvenance.sha256Hex(fenced),
+          responseBytes: Buffer.byteLength(bodyText, 'utf8'),
+          truncated: cutBody, selected: shown !== bodyText
+        };
+        if (shown === bodyText) return responseProvenance.stamp({ content: cutLine + (note ? '[' + note + ']\n' : '') + fenced, summary: method + ' ' + hostOf(u) + ' ' + res.status }, responseUrl, provMeta);
         return responseProvenance.stamp({
           content: cutLine + '[' + note + ']\n' + fenceExternal(shown, label + ' (selected fields)'),
           fullContent: fenced,   // the registry parks this whole body and names the file in the result
           summary: method + ' ' + hostOf(u) + ' ' + res.status + ' (select)'
-        }, responseUrl);
+        }, responseUrl, provMeta);
       }
     };
 
