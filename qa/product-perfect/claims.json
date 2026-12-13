@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4b92bbceb968851cefa226d66bf936d3d7eb4ef6",
+    "sourceCommit": "869d581f8395d725b4d6ca004f24f67937ada37f",
     "pathSetSha256": "2b859338f966195a8c1dd6d2869bad79931b772413e4ae25b0b573e05779ac23",
     "files": [
       {
@@ -268,8 +268,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 986948,
-        "sha256": "c2343e9c0dc539c16d28c8663fbb0227c1b9930968e4532fecec763576b12b34"
+        "bytes": 987385,
+        "sha256": "a99b3a72a3382293aed7bea9eea17bef5d2d38fe0100007459f46eff8ea696fc"
       },
       {
         "path": "frontend/app/chatresize.js",
@@ -553,8 +553,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 175234,
-        "sha256": "b3092b0b9a501eae206153bc311f9e14be42544020d3a5c29ddaa4a2f940feac"
+        "bytes": 175434,
+        "sha256": "f017f0cc93956c159ebe5cf571e40456ff2133bf02e18b36adc241d760191a23"
       },
       {
         "path": "frontend/app/hint.js",
@@ -1308,8 +1308,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1053988,
-        "sha256": "f7e628f72858b4ab70f0b79ea5245dcc50fd50541407052dd908679318c89f8b"
+        "bytes": 1054527,
+        "sha256": "2737b882c3c89f1f0fc4c398a44d8ab722742fbb0eb7e9f4928e96fdbc991709"
       },
       {
         "path": "frontend/app/steadyview.js",
