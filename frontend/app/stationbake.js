@@ -2981,7 +2981,14 @@ const StationBake = (() => {
      doorway and keeps its sill, track, guide ticks and light spill. */
   const seamOpenJoins = geo => [...classifyJoins(geo)].sort();
 
-  return { bake, bakeIncremental, stitchWhole, dirtyChunks, visibleChunks, missingVisibleChunks, drawBase, drawLight, sampleMaterial, sampleWall, sampleHull, seamOpenJoins, wallFloorShadow, CHUNK_PX, LIGHT, WALL, DEPTH, SHAPE, get HULL_EXPOSURE() { return hullLit(); }, hullRampExposure };
+  // A close view reuses the real paint, materials and plate phase without
+  // touching shared bake state, building lights or reading back the hull.
+  function paintDeckDetail(ctx, geo, rect) {
+    if (!nextSurfaces() || geo.TILE !== T || !rect) return false;
+    bakeDeck(ctx, rect, rect, geo);
+    return true;
+  }
+  return { bake, paintDeckDetail, bakeIncremental, stitchWhole, dirtyChunks, visibleChunks, missingVisibleChunks, drawBase, drawLight, sampleMaterial, sampleWall, sampleHull, seamOpenJoins, wallFloorShadow, CHUNK_PX, LIGHT, WALL, DEPTH, SHAPE, get HULL_EXPOSURE() { return hullLit(); }, hullRampExposure };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StationBake;

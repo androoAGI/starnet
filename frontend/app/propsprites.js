@@ -748,6 +748,7 @@ const PropSprites = (() => {
     boltH, seamLit, seamLitV, grain, louvre, chip, shadow2, topFace, frontFace, leg, underAO, rr,
     deckPlate, deckSocket, keyEdge, rimEdge, panelFinish, captiveBolt, equipmentApron,
     bloom, spill, chamf, cable, knurl, dial, codeRow,
+    lineInk(col){ if (_inkTally) inkNote(col); return chromaOf(remasterPaint(_curId,col)); },
     remasterStyle, nativeIs, itWorkstationClock, mirrorTile, mirrorV,
     bunkQuilt: null,
   };
@@ -1845,6 +1846,8 @@ const PropSprites = (() => {
     const lift = surfaceLift(f);
     const X = f.x * TILE, Y = f.y * TILE - lift, W = (f.w || 1) * TILE, H = (f.h || 1) * TILE;
     const o = { x: f.x, work: !!work, agentId: f.agentId || null, dockName: f.dockName || null, door: f.door || null, tagRoom: f.tagRoom || null };
+    o.harnessWork=!!live?.harnessWork;
+    o.kitB=f.t==='desk2';o.panelRole=live?.panelRole;
     o.occupied = live && typeof live.occupied === 'boolean' ? live.occupied : !!work;
     o.still = !!(live && live.still);
     o.scanning = !!(live && live.scanning);
@@ -1871,7 +1874,10 @@ const PropSprites = (() => {
        Two ways a facing gets drawn (viewAt picks): an AUTHORED view, blitted straight into the box
        it was drawn for; or, for a floor DECAL only, the south art under a footprint transform —
        exact 90° turns on integer offsets, so pixel-exact with no resampling or smoothing. */
-    const want = (f.r | 0) & 3;
+    const rack = f.t==='plate_shelf' && typeof PropRemaster!=='undefined' &&
+      PropRemaster.detailFinish && PropRemaster.enabled(f.t,'s');
+    const want = rack ? 0 : (f.r | 0) & 3;
+    if(f.t==='viewport' && companionPanes.has(f.id))o.starPane=true;
     const view = viewAt(f.t, want) || viewAt(f.t, 0) || { fn: fn, mirror: 0, turned: 0 };
     // the user's flip COMPOSES with the view's own (west = east mirrored): flipping a west-facing
     // prop lands back on the east art, which is correct — two mirrors cancel.
@@ -2070,12 +2076,21 @@ const PropSprites = (() => {
     const span=Math.abs(light.dx)+Math.abs(light.dy)||1,sx=Math.round(light.dx),sy=Math.round(light.dy);
     const grey=light.color.reduce((sum,v)=>sum+v,0)/3;
     const tint=light.color.map(v=>Math.round(v*.45+grey*.55));
+    // Fit the existing silhouette response to the surface. A narrow cold
+    // return on glass, a broken specular lip on enamel, a soft diffuse
+    // lobe on cloth. The light key and overlay pool are unchanged.
+    const finish=typeof AuroraSky!=='undefined'&&AuroraSky.patina;
+    const cloth=finish&&/^(?:couch|recliner|recliner_r|booth|chair|dinerchair|podchair|stool)$/.test(f.t);
+    const glass=finish&&f.t==='glasstable';
+    const enamel=finish&&/^(?:quarters_lockerbank|quarters_minifridge|console|consoleL|desk|desk2|bench|rack|rackV|toolbox|safe)$/.test(f.t);
+    const rimGain=glass ? .29 : enamel ? .21 : cloth ? .043 : .105;
+    const faceGain=glass ? .039 : enamel ? .069 : cloth ? .084 : .055;
     for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++) {
       if(!solid(x,y))continue;
       const facing=responseClamp(.5+(((x-cx)/rx)*light.dx+((y-cy)/ry)*light.dy)/(2*span),0,1);
       const rim=light.direction>=0&&!solid(x+sx,y+sy);
       const shadeA=light.strength*.12*Math.pow(1-facing,1.4);
-      const tintA=light.strength*(.055*facing+(rim?.105:0));
+      const tintA=light.strength*(faceGain*facing+(rim?rimGain:0));
       const a=tintA+shadeA*(1-tintA),i=(y*w+x)*4;
       if(!a)continue;
       for(let c=0;c<3;c++)out[i+c]=Math.round((tint[c]*tintA+RESPONSE_SHADE[c]*shadeA*(1-tintA))/a);
@@ -2359,10 +2374,30 @@ const PropSprites = (() => {
   // call the old painter for moving layers; viewAt still owns direction/mirroring.
   let nativeSkinDepth = 0;
   let surfaceMounts=null,surfaceLayout=null;
-  function setSurfaceLayout(layout){
+  // For a run of windows the right pane carries the planetary limb.
+  // World draws lifted copies of these props, so match their stable ids.
+  const companionPanes=new Set();
+  let surfaceGeometry=null;
+  function setSurfaceLayout(layout,geo){
     if(typeof AuthoredSurfaceMounts==='undefined'||typeof PropRemaster==='undefined')return;
     if(!surfaceMounts)surfaceMounts=AuthoredSurfaceMounts.create({viewGeometry:(id,face)=>PropRemaster.viewGeometry(id,face),ruleFor:id=>({...spec(id),canMirror:canMirror(id)})});
-    if(layout!==surfaceLayout){surfaceLayout=layout;surfaceMounts.setLayout(layout);}
+    if(layout!==surfaceLayout || geo!==surfaceGeometry){
+      surfaceGeometry=geo;
+      surfaceLayout=layout;surfaceMounts.setLayout(layout);companionPanes.clear();
+      if(PropRemaster.detailFinish && layout){
+        const rightmost=new Map();
+        // The builder supplies document tiles. World supplies geometry-local tiles.
+        const origin=layout===geo?.props ? null : geo?.origin;
+        for(const p of layout)if(p.t==='viewport' && !p.r && p.id!=null){
+          const zone=geo?.zoneGrid?.[(p.y-(origin?.ty||0))*geo.COLS+p.x-(origin?.tx||0)]??'';
+          const key=zone+'@'+p.y,other=rightmost.get(key);
+          if(!other||other.x<p.x){
+            if(other)companionPanes.add(other.id);
+            rightmost.set(key,p);
+          }else companionPanes.add(p.id);
+        }
+      }
+    }
   }
   function surfaceLift(f){return f.mount==='surface'?(surfaceMounts?surfaceMounts.liftFor(f):SURFACE_RISE):0;}
   function surfacePlacement(f){return f.mount==='surface'&&surfaceMounts?surfaceMounts.placementFor(f):null;}

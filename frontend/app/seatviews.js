@@ -40,12 +40,28 @@ const SeatViews = (() => {
     'recliner:0': { face: 'west', dx: -2, lift: 2, band: [3, 12] },
     'recliner_r:0': { face: 'east', dx: 2, lift: 2, band: [3, 12] },
   };
+  const DECK = {
+    // With the front of a backless bench behind the knees, redrawing
+    // another strip across the shins separates the boots from the legs.
+    'industrial_bench:0': { face: 'south', dy: 3, lift: 1 },
+    'booth:0': { face: 'south', dy: 4, lift: 1 },
+    'stool:0': { lift: 6 }
+  };
   const VIEW = ['s', 'e', 'n', 'e'];   // a west view is the east art mirrored (PropSprites viewAt)
-  function entry(p) {
+  function entry(p,slot=2) {
     if (!p) return null;
-    const r = (p.r | 0) & 3, e = V[p.t + ':' + r];
+    const r = (p.r | 0) & 3, key = p.t + ':' + r;
+    let e = (typeof DeckSuits !== 'undefined' && DeckSuits.enabled && DECK[key]) || V[key];
     if (!e) return null;
     if (typeof PropRemaster === 'undefined' || !PropRemaster.enabled(p.t, VIEW[r])) return null;
+    // The fitted sofa opens onto the coffee table. Its front rail
+    // sits behind the calves. Leave the reference back view unchanged.
+    if(key==='couch:0' && PropRemaster.frontCouch?.())return {face:'south',dx:(slot-2)*((PropRemaster.viewGeometry(p.t)?.box.width||62)*49.5/190-12),dy:2.5,lift:3};
+    if (key==='recliner:0'||key==='recliner_r:0') {
+      // A profile chair's perch follows its fitted centre, then mirrors.
+      const v=PropRemaster.viewGeometry?.(p.t,'s');
+      if(v)e={...e,dx:e.dx+v.box.x+v.box.width/2-v.spec.bounds.x-v.spec.bounds.width/2};
+    }
     if (!p.m) return e;
     const face = e.face === 'east' ? 'west' : e.face === 'west' ? 'east' : e.face;
     return Object.assign({}, e, { face, dx: e.dx ? -e.dx : 0 });

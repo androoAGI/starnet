@@ -47,8 +47,7 @@
   const MAT_NO_WEAR = { tile: 1, grate: 1, turf: 1, ceramic: 1, resin: 1 };   // gloss, open mesh, growth, and a poured or glazed floor take no boot scuffs   // gloss, open mesh and growth don't take boot scuffs
   // the room's deck material — the model's per-room choice when it has one, else the kind default
   // (a station built before the material axis existed has none, and bakes exactly as it always did).
-  const matOf = z => {
-    const G = env.G;
+  const matOf = (z, G = env.G) => {
     const m = G.matOf ? G.matOf(z) : null;
     return (m && MAT_PITCH[m]) ? m : (MAT_BY_KIND[(G.kindOf && G.kindOf(z)) || 'hab'] || 'plate');
   };
@@ -681,10 +680,10 @@
 
   // Finish belongs to the material, not to the room. Keep it inside the tile and
   // anchored to world coordinates so refit swatches and chunked decks agree.
-  function paintDeck(b, mat, base, x, y, X, Y, z, n, fd) {
-    const { G, T } = env;
+  function paintDeck(b, mat, base, x, y, X, Y, z, n, fd, model = env.G) {
+    const { T } = env;
     if (nextSurfaces() || (typeof WorldSurface !== 'undefined' && ['basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat', 'checker'].includes(mat))) {
-      const origin = G && G.origin || { tx: 0, ty: 0 };
+      const origin = model && model.origin || { tx: 0, ty: 0 };
       WorldSurface.paintFloorTile(b, mat, base, X, Y, T, x + origin.tx, y + origin.ty, { detail: fd });
       return;
     }
@@ -740,14 +739,15 @@
     const a = lfv(cx, cy), b2 = lfv(cx + 1, cy), c = lfv(cx, cy + 1), d = lfv(cx + 1, cy + 1);
     return (a + (b2 - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty - 0.5;
   }
-  function bakeDeck(b, r, tiles = r) {
-    const { G, T } = env;
+  function bakeDeck(b, r, tiles = r, closeUp = null) {
+    const model = closeUp || env.G;
+    const { T } = env;
     const px = (x, y, w, h, c) => { b.fillStyle = c; b.fillRect(x, y, w, h); };
     const fd = Math.max(0, DEPTH.floorDetail);
-    const mat = matOf(r.z);
-    const zg = G.zoneGrid, idx = G.idx, COLS = G.COLS, ROWS = G.ROWS;
+    const mat = matOf(r.z, model);
+    const zg = model.zoneGrid, idx = model.idx, COLS = model.COLS, ROWS = model.ROWS;
     const zAt = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? null : zg[idx(x, y)];
-    const doorTo = (x, y, nx, ny) => { const nz = zAt(nx, ny); return nz != null && nz !== r.z && (G.canStep(x, y, nx, ny) || G.canStep(nx, ny, x, y)); };
+    const doorTo = (x, y, nx, ny) => { const nz = zAt(nx, ny); return nz != null && nz !== r.z && (model.canStep(x, y, nx, ny) || model.canStep(nx, ny, x, y)); };
     const wallTo = (x, y, nx, ny) => zAt(nx, ny) !== r.z && !doorTo(x, y, nx, ny);
     // Local repairs retain the room's material and wear geometry while painting
     // only their intersecting tiles, rather than rebuilding the entire room.
@@ -760,16 +760,16 @@
          history on it rather than a fill. World-tile keyed like every other mark (chunk parity), never
          zone keyed (a re-roll at a room join would draw the seam the deck painters were fixed to hide).
          Rides floorDetail, so 0 is still the flat unadorned deck. */
-      const base = nextSurfaces() ? G.baseColorOf(r.z, x, y) : shade(G.baseColorOf(r.z, x, y), lowFreq(x, y) * 0.05 * fd);
+      const base = nextSurfaces() ? model.baseColorOf(r.z, x, y) : shade(model.baseColorOf(r.z, x, y), lowFreq(x, y) * 0.05 * fd);
       const X = x * T, Y = y * T, n = h2(x, y, r.z);
       const sh = d => shade(base, d * fd);
-      paintDeck(b, mat, base, x, y, X, Y, r.z, n, fd);
+      paintDeck(b, mat, base, x, y, X, Y, r.z, n, fd, model);
       if (mat === 'alloy') {
         // A darker painted inset is a recessed finish within the same walkable deck.
         // Edge pixels follow real paint boundaries, never a room-id or camera overlay.
-        const raw = G.baseColorOf(r.z, x, y);
+        const raw = model.baseColorOf(r.z, x, y);
         const luma = hex => { const c = parseInt(hex.slice(1), 16); return ((c >> 16) & 255) * .299 + ((c >> 8) & 255) * .587 + (c & 255) * .114; };
-        const inset = (nx, ny) => zAt(nx, ny) === r.z && luma(G.baseColorOf(r.z, nx, ny)) > luma(raw) + 5;
+        const inset = (nx, ny) => zAt(nx, ny) === r.z && luma(model.baseColorOf(r.z, nx, ny)) > luma(raw) + 5;
         if (inset(x, y - 1)) px(X, Y, T, 2, sh(-0.22));
         if (inset(x - 1, y)) px(X, Y, 2, T, sh(-0.22));
         if (inset(x, y + 1)) { px(X, Y + T - 2, T, 1, sh(-0.2)); px(X, Y + T - 1, T, 1, sh(0.16)); }
@@ -818,6 +818,7 @@
          read as a threshold only while the opening is one: on an open join (two rooms simply
          abutting) they ran the full length of the boundary and became a dashed border line, the
          same drift bakeThreshold had. Same test, same answer — a doorway is a hole in a wall. */
+      if (closeUp) continue;  // the original bake owns the door sill and wall cuts
       const sillTo = (nx, ny, side) => doorTo(x, y, nx, ny) && !isOpenJoin(x, y, side) && !deckContinues(x, y, nx, ny);
       const dN = sillTo(x, y - 1, 'n'), dS = sillTo(x, y + 1, 's'), dW = sillTo(x - 1, y, 'w'), dE = sillTo(x + 1, y, 'e');
       if (dN || dS || dW || dE) {

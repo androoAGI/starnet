@@ -1996,6 +1996,18 @@
       if (x1 - x0 < 2 * c + 2 || y1 - y0 < 2 * c + 2) return nativeIs(Infinity);
       kit.ctx.save();
       const line = (col) => {
+        if (typeof DeckSuits !== 'undefined' && DeckSuits.enabled && typeof AuroraSky !== 'undefined' && AuroraSky.on && kit.ctx.closePath) {
+          // Preserve the inset and the cuts while resolving all four diagonals
+          // at the current camera scale. One stroke replaces the staircase.
+          const l=x0+.5,r=x1+.5,t=y0+.5,b=y1+.5;
+          kit.ctx.beginPath();
+          kit.ctx.moveTo(l+c,t);kit.ctx.lineTo(r-c,t);kit.ctx.lineTo(r,t+c);
+          kit.ctx.lineTo(r,b-c);kit.ctx.lineTo(r-c,b);kit.ctx.lineTo(l+c,b);
+          kit.ctx.lineTo(l,b-c);kit.ctx.lineTo(l,t+c);kit.ctx.closePath();
+          kit.ctx.strokeStyle=kit.lineInk(col);
+          kit.ctx.lineWidth=.91;kit.ctx.lineJoin='bevel';kit.ctx.stroke();
+          return;
+        }
         const r = (rx, ry, rw, rh) => px(rx, ry, rw, rh, col);
         r(x0 + c, y0, x1 - x0 - 2 * c + 1, 1); r(x0 + c, y1, x1 - x0 - 2 * c + 1, 1);
         r(x0, y0 + c, 1, y1 - y0 - 2 * c + 1); r(x1, y0 + c, 1, y1 - y0 - 2 * c + 1);
