@@ -79,6 +79,7 @@ function startMock() {
 // what is on screen: every open window (title, minimized, z) and the active rail/tab item inside each
 const SCREEN = `(() => [...document.querySelectorAll('.term')].filter(w => w.isConnected).map(w => ({
   title: ((w.querySelector('.term-title') || {}).textContent || '').trim(),
+  files: !!w.querySelector('.dlv #dl-list'),
   z: parseInt(w.style.zIndex, 10) || 0, hidden: w.hidden || getComputedStyle(w).display === 'none',
   active: [...w.querySelectorAll('[aria-selected="true"]')].map(x => x.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean) })))()`;
 
@@ -123,7 +124,7 @@ try {
   const R = mock.results;
   check('the model received every result', R.length === mock.script.length, R.length + ' of ' + mock.script.length + (R.length === mock.script.length ? '' : ' :: model saw ' + JSON.stringify(mock.seen.slice(-8)) + ' :: COMMS ' + JSON.stringify(await evalJS(cdp, `(() => ({ busy: !!(Chat.isBusy && Chat.isBusy()), input: (document.getElementById('chat-input') || {}).value, lines: [...document.querySelectorAll('#chat .msg, #chat-log > *')].slice(-4).map(x => x.innerText.slice(0, 120)) }))()`))));
   check('tool_search reveals station_show', /station[._]show/.test(R[0] || ''), (R[0] || '').slice(0, 300));
-  check('shown: MY WORK › DELIVERABLES', /^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(R[1] || ''), (R[1] || '').slice(0, 200));
+  check('shown: DELIVERABLES', /^OPEN on the Commander's screen: DELIVERABLES\b/.test(R[1] || ''), (R[1] || '').slice(0, 200));
   check('shown: SETTINGS › USAGE', /^OPEN on the Commander's screen: SETTINGS › USAGE/.test(R[2] || ''), (R[2] || '').slice(0, 200));
   check('shown: the hero\'s CONFIG (by name, any case)', new RegExp('^OPEN on the Commander\'s screen: CREW › AGENTS › CONFIG for ' + hero).test(R[3] || ''), (R[3] || '').slice(0, 200));
   check('an agent that does not exist is refused with the real crew', /^REFUSED: no agent called "Nobody-Here" \(crew: /.test(R[4] || ''), (R[4] || '').slice(0, 200));
@@ -133,8 +134,8 @@ try {
   await sleep(600);
   const screen = await evalJS(cdp, SCREEN) || [];
   const win = re => screen.find(w => re.test(w.title));
-  // a ONE MENU window is titled by its menu (MY WORK) with the member's tab active
-  const isDlv = w => /^MY WORK/.test(w.title) && w.active.some(t => /^DELIVERABLES/.test(t));
+  // Files & reviews opens a standalone window. Verify its actual list as well as its title.
+  const isDlv = w => w.title === 'DELIVERABLES' && w.files;
   const dlv = screen.find(isDlv), set = win(/^SETTINGS/), dos = win(/DOSSIER/), bay = screen.slice().sort((a, b) => b.z - a.z)[0];
   check('screen: DELIVERABLES is open', !!dlv && !dlv.hidden, JSON.stringify(screen.map(w => w.title)));
   check('screen: SETTINGS is open on USAGE', !!set && set.active.some(t => /USAGE/.test(t)), JSON.stringify(set));
@@ -150,7 +151,7 @@ try {
   const top = ((await evalJS(cdp, SCREEN)) || []).sort((a, b) => b.z - a.z)[0];
   // the answer rides along: a refusal here (the call beat its own run.start to the page, 2026-10-22) names its cause
   check('a buried DELIVERABLES is raised to the top', !!top && isDlv(top), JSON.stringify(top) + ' :: ' + String(mock.results[0] || '').slice(0, 160));
-  const count = ((await evalJS(cdp, SCREEN)) || []).filter(w => /^MY WORK/.test(w.title)).length;
+  const count = ((await evalJS(cdp, SCREEN)) || []).filter(w => w.title === 'DELIVERABLES').length;
   check('raised, not duplicated', count === 1, count + ' DELIVERABLES windows');
 
   // ---- ⛔ a run the Commander is NOT watching (a direct /api/run: a routine, a phone turn) moves nothing ----
