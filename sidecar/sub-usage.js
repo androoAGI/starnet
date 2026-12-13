@@ -35,7 +35,7 @@
    JSON writer (durable + last-known-good). No credential is ever in it — numbers and times only. */
 'use strict';
 
-const { readJsonResilient, writeJsonResilient } = require('./durable-store.js');
+const { createJsonStore } = require('./persist/json-store.js');
 const { note: failNote } = require('./failopen.js');
 
 const LABELS = { five_hour: '5-hour', seven_day: 'week', seven_day_opus: 'week · Opus', seven_day_sonnet: 'week · Sonnet' };
@@ -78,10 +78,17 @@ function makeSubUsage(opts) {
   const now = (o.clock && typeof o.clock.now === 'function') ? () => o.clock.now() : () => 0;
   const saveMs = typeof o.saveMs === 'number' ? o.saveMs : 1000;   // a hard kill (no shutdown hook) loses at most this much
   const store = new Map();   // providerId -> Map(account -> entry)
-  const deps = o.file ? { fs: o.fs || require('fs'), path: o.path || require('path') } : null;
-  if (deps) {
+  const diskStore = o.file ? createJsonStore({
+    fs: o.fs || require('fs'),
+    path: o.path || require('path'),
+    file: o.file,
+    tag: 'subusage',
+    defaults: () => null,
+    normalize: v => v
+  }) : null;
+  if (diskStore) {
     try {
-      const r = readJsonResilient(deps, o.file);
+      const r = diskStore.readTagged();
       const v = r && r.value && r.value.providers;
       if (v && typeof v === 'object') for (const pid of Object.keys(v)) for (const acct of Object.keys(v[pid] || {})) put(pid, acct, withoutPhantoms(v[pid][acct]), true);
     } catch (e) { failNote('subusage.load', e); }   // an unreadable file: start empty — a cache of what providers said, never the only copy of anything
@@ -89,15 +96,15 @@ function makeSubUsage(opts) {
   let timer = null, dirty = false;
   function persist() {
     timer = null;
-    if (!dirty || !deps) return;
+    if (!dirty || !diskStore) return;
     dirty = false;
-    try { deps.fs.mkdirSync(deps.path.dirname(o.file), { recursive: true }); writeJsonResilient(deps, o.file, { v: 1, providers: snapshot() }); } catch (e) { dirty = true; failNote('subusage.save', e); }
+    try { diskStore.save({ v: 1, providers: snapshot() }); } catch (e) { dirty = true; failNote('subusage.save', e); }
   }
   function put(pid, acct, entry, loading) {
     if (!entry || !Array.isArray(entry.windows)) return;
     if (!store.has(pid)) store.set(pid, new Map());
     store.get(pid).set(acctKey(acct), entry);
-    if (loading || !deps) return;
+    if (loading || !diskStore) return;
     dirty = true;
     if (!timer) { timer = setTimeout(persist, saveMs); if (timer.unref) timer.unref(); }
   }

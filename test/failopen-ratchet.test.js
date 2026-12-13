@@ -145,7 +145,6 @@ const SYNC_BASELINE = {
   'cron-driver.js': 16,   // AUDITED — 15 left: emit() wrappers, warn wrapper, abort on stale lease / E-STOP (ratcheted down: the fire loop's swallowed throw now records a real failure, bug-sweep 2026-08-28)
   'cron-lock.js': 4,   // AUDITED — 4 left: fd close / unlink / release teardown
   'deliverable-store.js': 2,   // AUDITED — 2 left: fd close in finally, stat size default (the journal read is persist's tagged read: a locked journal is a refusal, never empty)
-  'domain-store.js': 1,
   'durable-store.js': 1,   // AUDITED — 1 left: saveJsonVerified's mkdir before a write that fails loudly itself (set()'s now notes; the read/write primitives moved to persist/, which starts at 0)
   'edgetts.js': 3,
   'environment.js': 15,
@@ -179,7 +178,7 @@ const SYNC_BASELINE = {
   'providers/codex-auth.js': 2,
   'providers/codex-token-store.js': 1,
   'providers/codex.js': 2,
-  'providers/liveprices.js': 3,
+  'providers/liveprices.js': 1,
   'providers/oauth-device.js': 2,
   'providers/prices.js': 1,
   'providers/provider.js': 5,
