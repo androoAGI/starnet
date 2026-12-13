@@ -773,7 +773,7 @@ const WorkflowsWindow = (() => {
         const cron=World.startFacts?.()?.cron;
         if (!cron?.enabled || cron.halted || cron.degraded) return '';
         const times=(cron.jobs||[]).filter(j=>j.runsLine && j.enabled && j.state!=='completed' &&
-          j.dockId===l.steps[0]?.id && j.nextRunAt).map(j=>new Date(j.nextRunAt).getTime()).filter(t=>t>Date.now());
+          j.dockId===l.steps[0]?.id && j.nextFireAt).map(j=>new Date(j.nextFireAt).getTime()).filter(t=>t>Date.now());
         return times.length?'Next '+new Date(Math.min(...times)).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       },
       routine(l) {
