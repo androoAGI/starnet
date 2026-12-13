@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "6af8e139a71a83d254266b0136875446a7d10fef",
-    "pathSetSha256": "2799c1ccd5b45c9d48d23239a56006a6dbddd6d1e0519ed5d2d5a925dee499fa",
+    "sourceCommit": "4d61229c2971c471f96d158622bc55674655cd24",
+    "pathSetSha256": "1e87f1322f5d2493821b6ba280a56871fafa0785e7fc31e35b9b77266a709cd8",
     "files": [
       {
         "path": "INSTALL.md",
@@ -1662,9 +1662,19 @@
         "sha256": "d27036fd149593a4dfbbb45e5b7e1a4805e121a1c953627c6efd63f32e8f79f4"
       },
       {
+        "path": "frontend/css/app-features.css",
+        "bytes": 161115,
+        "sha256": "fcb3e3549d4aecb198817e9d4e984d6d9de5076288b5fe5e7dd0b5817bb8b12c"
+      },
+      {
+        "path": "frontend/css/app-windows.css",
+        "bytes": 121290,
+        "sha256": "be6aa22c8e4a591295da19aa7b63379bd3ba84a69f72b94fb5ad73c42ad2d3c3"
+      },
+      {
         "path": "frontend/css/app.css",
-        "bytes": 442163,
-        "sha256": "3fdf219c13b92ce654a182070cf9587a45184ebd0d3d00f1abf08aa84bb6be6b"
+        "bytes": 160524,
+        "sha256": "0b546af758368639da61f0c9fd369a94c4c5f7fcc36b768d92eb96738e658e5b"
       },
       {
         "path": "frontend/css/asciifx.css",
@@ -1998,13 +2008,13 @@
       },
       {
         "path": "frontend/dev/session-indicators.html",
-        "bytes": 4099,
-        "sha256": "5848ee6029be8d16ff70fee94322ef9493f0cfea67c384dc828ba0f0c7681283"
+        "bytes": 4206,
+        "sha256": "009fbd62d0cf0cae93aa29c4cf1bb0d042ee64c8638190ae902990fa07317f38"
       },
       {
         "path": "frontend/index.html",
-        "bytes": 106482,
-        "sha256": "9dbbd942fe20cc92a65073b471aa596498d60e306bd76030c492df20680e8b25"
+        "bytes": 106585,
+        "sha256": "b64b17f6afa60ef96509102b5e870c18cbe01b2b346fb05d24a9564cb91f36a1"
       },
       {
         "path": "frontend/js/arcade.js",
