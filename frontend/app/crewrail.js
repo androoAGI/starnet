@@ -24,10 +24,22 @@ const CrewRail = (() => {
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
     menu.innerHTML='<div class="cf-nav">'+button('rooms','All rooms')+'</div><div id="cf-rooms"></div>'+
-      '<div class="cf-access">'+button('find','Find chats','Search all sessions and transcripts')+
-      button('projects','Projects','Projects and trusted folders')+'</div>'+
-      button('needs','Needs you')+button('back','‹ Back to crew');
+      button('back','‹ Back to crew')+'<div class="cf-access">'+
+      button('projects','','Projects and trusted folders')+'</div>'+button('needs','Needs you');
     left.prepend(menu);
+    const search=$('ws-search'), access=menu.querySelector('.cf-access');
+    access.querySelector('button').innerHTML=RailIcons.svg('folder');
+    // Keep the native search input, results, shortcuts and delegated-message
+    // opening path. Only the field stays fixed when the list scrolls.
+    const box=$('ws-rail-search');
+    box.after($('ws-search-results'));
+    access.prepend(box);
+    search.title='Search all sessions and transcripts';
+    search.addEventListener('click',()=>{ if(!mode) browse('find'); });
+    search.addEventListener('input',()=>{
+      if(!mode && search.value.trim()) browse('find');
+      else if(mode==='find' && !search.value) back(null,true);
+    },true);
     rooms=$('cf-rooms');
     stack=document.createElement('div');
     stack.id='cf-stack';
@@ -35,8 +47,10 @@ const CrewRail = (() => {
     stack.append($('crew'),$('ws-wrap'));
     tools=document.createElement('div');
     tools.id='cf-tools';
-    tools.innerHTML=button('bench','⊞','View work on the Bench')+
-      button('pin','◇','Keep this agent expanded')+button('profile','ⓘ','Agent dossier');
+    tools.innerHTML=button('bench','','View work on the Bench')+
+      button('pin','','Keep this agent expanded')+button('profile','','Agent dossier');
+    for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']])
+      tools.querySelector('[data-cf='+key+']').innerHTML=RailIcons.svg(icon);
     $('ws-wrap').prepend(tools);
     menu.after($('ws-needs'));
     left.addEventListener('click',click,true);
@@ -56,7 +70,7 @@ const CrewRail = (() => {
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
         (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
         document.querySelector('#terms .term:not(.term-min-hidden)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
-      if(event.target===$('ws-search') && event.target.value) return;
+      if(event.target===search && !mode && search.value) return;
       event.preventDefault();event.stopPropagation();
       if(mode) back();
       else if(waiting) {waiting=false;sync();}
@@ -100,7 +114,7 @@ const CrewRail = (() => {
     App.refreshRail(); sync();
     if(!quiet) requestAnimationFrame(()=>{
       const row=go && $('workstreams').querySelector('.ws-row.sel');
-      (row || menu.querySelector('[data-cf="find"]')).focus({preventScroll:true});
+      (row || (p?.all ? $('ws-search') : menu.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
       row?.scrollIntoView({block:'nearest'});
     });
   }
@@ -144,13 +158,16 @@ const CrewRail = (() => {
       return;
     }
     const a=current(), action=b.dataset.cf;
+    // Let the original session owner create it, then leave the keyboard
+    // in COMMS so the next keystroke goes into the new conversation.
+    if(b.id==='ws-new') requestAnimationFrame(()=>$('chat-input')?.focus());
     if(action==='rooms') rooms.hidden=!rooms.hidden;
     if(action==='room') {
       rooms.hidden=true;
       RoomScope.setRoom(b.dataset.room||null,{pan:true});
       menu.querySelector('[data-cf=rooms]').focus();
     }
-    if(action==='projects'||action==='find') browse(action);
+    if(action==='projects') browse(action);
     if(action==='back') back();
     if(action==='needs') {waiting=!waiting;if(waiting)NeedsYou.render();}
     if(action==='pin' && a) { if(pins.has(a)) pins.delete(a); else pins.add(a); }
@@ -217,6 +234,7 @@ const CrewRail = (() => {
     const needs=typeof NeedsYou==='undefined'?[]:NeedsYou.items();
     if(!needs.length) waiting=false;
     left.classList.toggle('cf-browse',!!mode);
+    left.classList.toggle('cf-projects',mode==='projects');
     left.classList.toggle('cf-wait',waiting);
     menu.querySelector('[data-cf=back]').hidden=!mode;
     const asks=menu.querySelector('[data-cf=needs]');
@@ -227,6 +245,8 @@ const CrewRail = (() => {
     const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
     const selected=shown.find(r=>r.dataset.agentId===aid);
     left.classList.toggle('cf-expanded',!!selected);
+    const search=$('ws-search'), hint=selected || mode?'Search chats':'Chats';
+    if(search.placeholder!==hint) search.placeholder=hint;
     shown.forEach((row,i)=>{
       const id=row.dataset.agentId, n=row.hasAttribute('data-rs-overseer')?0:i+1;
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
@@ -250,18 +270,15 @@ const CrewRail = (() => {
       if(mode || selected) dock.prepend(add);
       else dock.append(add);
     }
-    if(mode) {
-      delete add.dataset.cf;
-      add.removeAttribute('aria-label');
-      setText(add,'+ NEW');
-    } else {
-      add.dataset.cf=selected?'write':'new';
-      add.setAttribute('aria-label',selected?'New chat with '+name(aid):'New chat');
-      setText(add,selected?'+ New chat':'+');
-    }
+    if(mode) delete add.dataset.cf;
+    else add.dataset.cf=selected?'write':'new';
+    const label=selected && !mode?'New chat with '+name(aid):'New chat';
+    add.title=label;
+    add.setAttribute('aria-label',label);
+    setText(add,'+');
     if(selected) {
       const pin=tools.querySelector('[data-cf=pin]');
-      pin.setAttribute('aria-pressed',String(pins.has(aid)));setText(pin,pins.has(aid)?'◆':'◇');
+      pin.setAttribute('aria-pressed',String(pins.has(aid)));
       if(!mode && lastFocus!==aid) {
         selected.scrollIntoView({block:'nearest'});lastFocus=aid;
         const top=selected.getBoundingClientRect().top, frame=stack.getBoundingClientRect();

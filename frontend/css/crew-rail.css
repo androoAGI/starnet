@@ -10,7 +10,17 @@
 }
 #screen-game #left.cf-on #cf-menu {flex:none; padding:6px 7px 3px; display:grid; gap:5px;}
 #cf-menu .cf-nav, #cf-menu .cf-access, #cf-tools {display:flex; align-items:center; gap:4px; min-width:0;}
-#cf-menu .cf-nav > :first-child, #cf-menu .cf-access > :first-child, #cf-tools > :first-child {flex:1;}
+#cf-menu .cf-nav > :first-child, #cf-menu .cf-access #ws-rail-search {flex:1;min-width:0;}
+#screen-game #left.cf-on #cf-menu #ws-rail-search {padding:0;}
+#screen-game #left.cf-on #cf-menu #ws-search {min-width:0;width:100%;}
+#screen-game #left.cf-on #cf-menu .cf-access #ws-rail-search label::after {display:none;}
+#screen-game #left.cf-on #cf-menu .cf-access #ws-search::placeholder {color:var(--text);opacity:.85;}
+#screen-game #left.cf-on #cf-stack #ws-search-results:not(:empty) {max-height:none;min-height:0;flex:auto;}
+#screen-game #left.cf-on #cf-stack .ws-search-hit {white-space:normal;overflow-wrap:anywhere;}
+#screen-game #left.cf-on #cf-stack .ws-head .ws-view {display:none;}
+#screen-game #left.cf-projects .ws-head::before {content:'Projects';color:var(--cf-lit);font:19px/1 'VT323',monospace;}
+#screen-game #left.cf-on :is(#cf-menu,#cf-tools) .rail-ico {display:block;margin:auto;width:16px;height:16px;}
+#screen-game #left.cf-on #cf-stack #cf-tools #ws-new {flex:none;width:28px;line-height:1;font-size:22px;margin-right:auto;}
 #screen-game #left.cf-on :is(#cf-menu,#cf-tools,[data-cf-pinned]) button {
   appearance:none; font:17px/1 'VT323',monospace; text-transform:none; color:var(--cf-lit);
   background:var(--cf-cap); border:1px solid transparent; border-radius:7px; box-shadow:var(--vx-cap-shadow);
@@ -18,7 +28,7 @@
   overflow:hidden; text-overflow:ellipsis; letter-spacing:normal;
 }
 #screen-game #left.cf-on :is(#cf-menu,#cf-tools,[data-cf-pinned]) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);filter:brightness(1.17);}
-#screen-game #left.cf-on #cf-menu :is([data-cf=rooms],[data-cf=find]) {text-align:left; padding-left:9px;}
+#screen-game #left.cf-on #cf-menu [data-cf=rooms] {text-align:left; padding-left:9px;}
 #screen-game #left.cf-on #cf-menu [data-cf=rooms] {background:var(--cf-card);border-color:var(--cf-rim);}
 #screen-game #left.cf-on #cf-menu [data-cf=new] {width:26px;font-size:20px;}
 #screen-game #left.cf-on.cf-expanded #cf-menu [data-cf=new], #screen-game #left.cf-on .cf-nav.cf-single {display:none;}
@@ -44,8 +54,10 @@
 }
 #screen-game #left.cf-on :is(#cf-menu,#cf-tools) [hidden],
 #screen-game #left.cf-on :is(#crew-vresizer,#ws-agent-filter,#crew-sum:not(h3 *)),
-#screen-game #left.cf-browse :is(.cf-nav,.cf-access,#cf-rooms,#cf-tools,#crew,#crew-search-wrap,#crew-search-empty,[data-cf-pinned]),
-#screen-game #left.cf-on:not(.cf-browse) :is(.ws-head,#ws-rail-search,#ws-kind-filter),
+#screen-game #left.cf-browse :is(.cf-nav,[data-cf=projects],#cf-rooms,#cf-tools,#crew,#crew-search-wrap,#crew-search-empty,[data-cf-pinned]),
+#screen-game #left.cf-projects .cf-access,
+#screen-game #left.cf-on:not(.cf-projects) .ws-head,
+#screen-game #left.cf-on:not(.cf-browse) #ws-kind-filter,
 #screen-game #left.cf-on:not(.cf-wait) #ws-needs,
 #screen-game #left.cf-on:not(.cf-expanded):not(.cf-browse) :is(#workstreams,#cf-tools),
 #screen-game #left.cf-browse .cf-detail {display:none!important;}
@@ -101,6 +113,13 @@
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-agent-group {grid-area:group;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-dot {grid-area:dot;align-self:center;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-pin {grid-area:pin;}
+#screen-game #left.cf-on #cf-stack #workstreams .ws-pin {
+  width:15px;height:15px;background:none;clip-path:none;opacity:1;overflow:visible;
+}
+#screen-game #left.cf-on #cf-stack #workstreams .ws-pin :is(.ws-menu-glyph,svg) {
+  display:block; width:15px;height:15px;color:var(--gold);fill:none;stroke:currentColor;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;
+}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-kebab {grid-area:meta;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-runs {grid-row:4;grid-column:2/-1;justify-self:start;position:static;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .cf-detail:not([hidden]) {

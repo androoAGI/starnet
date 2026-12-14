@@ -19,40 +19,44 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   --deck-screen: color-mix(in srgb,var(--vx-core) 76%,white);
   --deck-muted: color-mix(in srgb,var(--vx-core) 58%,#82909e);
 
-  /* Room selector with a full-width display and matching cap pair below. */
+  /* Room display, one always-visible finder and a folder key. */
   & #left.cf-on #cf-menu {
-    gap: 7px; padding: 10px 13px 1px;
-    & .cf-nav, & .cf-access {
-      gap: 4px; padding: 4px; border-radius: 18px;
+    grid-template-columns: minmax(0,1fr); gap: 8px; padding: 10px 14px 1px;
+    & .cf-nav {
+      gap: 4px; padding: 4px; border-radius: 11px;
       background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
     }
     & .cf-nav.cf-single, & #cf-rooms[hidden] { display: none; }
-    & .cf-nav { border-radius: 11px; }
     & [data-cf=rooms] {
       height: 27px; min-height: 27px; padding: 1px 9px; border-radius: 7px;
       color: var(--vx-core); font-size: 17px; letter-spacing: 1px;
       background: var(--vx-lcd); box-shadow: var(--vx-well-shadow); border: 0;
       text-shadow: 0 0 6px rgba(var(--ph-rgb),.45);
     }
-    & .cf-access button, & [data-cf=back], & [data-cf=needs] {
-      min-height: 27px; border: 0; border-radius: 6px; font-size: 17px;
+    & [data-cf=back], & [data-cf=needs] {
+      min-height: 33px; border: 0; border-radius: 11px; font-size: 17px;
       color: var(--vx-core); text-align: center; padding: 2px 5px;
       background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
     }
-    & .cf-access button:first-child { flex: 1.2; border-radius: 14px 5px 5px 14px; }
-    & .cf-access [data-cf=projects] { flex: 1; }
-    & .cf-access button:last-child { border-radius: 5px 14px 14px 5px; }
-    & [data-cf=back], & [data-cf=needs] { border-radius: 16px; }
-    & .cf-access:has([data-cf=new]) {
-      gap: 3px;
-      & [data-cf=find], & [data-cf=projects] { font-size: 16px; padding-inline: 1px; }
+    & [data-cf=back]:hover { background: var(--vx-cap-hot); }
+    & .cf-access { gap: 7px; margin: 0 2px 3px; }
+    & #ws-rail-search {
+      padding: 0; margin: 0; flex: 1 1 0; min-width: 0;
+      & label::before { left: 9px; width: 14px; height: 14px; margin-top: -7px; }
+      & #ws-search {
+        height: 30px; padding: 0 4px 0 29px; border-radius: 8px; corner-shape: round;
+        font: 17px/1 'VT323', monospace; letter-spacing: 0;
+        box-shadow: var(--vx-lcd-shadow),0 0 0 1px #030407,0 0 0 2px #646c76,0 1px 0 2px #d1d5da;
+        &:focus { box-shadow: var(--vx-lcd-shadow),0 0 0 1px var(--vx-core),0 0 0 2px #727d88; }
+        &::placeholder { color: var(--deck-muted) !important; opacity: 1; }
+      }
     }
-    & .cf-access #ws-new[data-cf=new] {
-      min-width: 27px; flex: none; padding: 0; font-size: 20px;
-      background: var(--deck-plate); box-shadow: var(--deck-plate-shadow); color: var(--vx-ink);
-      text-shadow: var(--deck-print); border: 0; border-radius: 6px 14px 14px 6px; min-height: 27px;
+    & .cf-access :is([data-cf=projects],#ws-new) {
+      display: grid; place-items: center; flex: none; width: 28px; height: 28px;
+      padding: 0; border: 0; border-radius: 50%; color: var(--vx-ink);
+      background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
+      &:hover { background: var(--vx-knob-hot); }
     }
-    & .cf-access button:hover, & [data-cf=back]:hover { background: var(--vx-cap-hot); }
     & [data-cf=needs], & #cf-rooms [aria-pressed=true] {
       color: var(--vx-ink-hot); text-shadow: var(--deck-print);
       background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
@@ -65,6 +69,27 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & #cf-rooms button:not([aria-pressed=true]):hover { background: var(--vx-cap-hot); }
   }
 
+  & #left.cf-on #cf-stack #ws-search-results:not(:empty) {
+    margin: 1px 4px 6px; background: var(--vx-lcd); box-shadow: var(--vx-well-shadow);
+    border-radius: 9px; padding: 4px;
+    & .ws-search-hit {
+      padding: 8px; color: var(--deck-screen); line-height: 1.1;
+      & b, & small { white-space: normal; overflow-wrap: anywhere; display: block; }
+      & small { color: var(--deck-muted); margin-top: 3px; }
+      &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); border-radius: 6px; }
+    }
+  }
+  & #left.cf-on :is(#cf-menu,#cf-stack #cf-tools) #ws-new {
+    position: relative; font-size: 0 !important; line-height: 0 !important; text-shadow: none;
+    &::before {
+      content: ''; position: absolute; inset: 0; margin: auto;
+      width: 12px; height: 12px; color: #05080b;
+      background: linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat,
+        linear-gradient(currentColor,currentColor) center / 2px 100% no-repeat;
+      filter: drop-shadow(0 1px #ffffff73);
+    }
+  }
+
   /* Agent faceplates and counters. Leave all running and question lamps intact. */
   & #left.cf-on:not(.cf-browse) #cf-stack {
     padding: 4px 6px 8px;
@@ -72,20 +97,19 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     /* VECTOR deliberately flattens default rail rows with !important.
        Scope the metal faceplates to the grouped rail and keep wait states. */
     & #crew > .crew-row {
-      padding: 3px 37px 3px 6px !important; margin: 2px 0 !important;
-      min-height: 48px; border: 0; border-radius: 24px 12px 12px 24px !important; corner-shape: round;
+      padding: 3px 37px 3px 6px !important; margin: 1px 0 !important;
+      min-height: 46px; border: 0; border-radius: 10px !important; corner-shape: round;
       &:not(.asking) {
-        background: var(--vx-veilg),linear-gradient(#393f49,#1e242d 30%,#101319 56%,#1a1f26) !important;
-        box-shadow: inset 0 1px #ffffff57,inset 0 -1px #000b,0 0 0 1px #060709,0 2px 3px #0008 !important;
+        background: linear-gradient(90deg,#353d4655,transparent 80%) !important;
+        box-shadow: inset 0 -1px #000b,0 1px 0 #ffffff12 !important;
       }
     }
     & #crew > .crew-row:not(.asking):is(:hover,:focus-visible) {
       background: linear-gradient(180deg,#fff2,transparent 55%),linear-gradient(90deg,#38404b,#171d25) !important;
     }
     & #crew > .crew-row[aria-expanded=true]:not(.asking) {
-      background: var(--vx-litg),linear-gradient(180deg,#fff3,transparent 44%),
-        linear-gradient(90deg,rgba(var(--ph-rgb),.32),#12171e 92%) !important;
-      box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.55),0 0 0 1px #05070a !important;
+      background: var(--vx-veilg),linear-gradient(180deg,#454d59,#262e39 42%,#12171e 54%,#1e252d) !important;
+      box-shadow: inset 0 1px #ffffff59,0 0 0 1px #05070a !important;
     }
     & #crew .crew-portrait {
       margin-left: -2px; border-radius: 50%; background: var(--vx-knob);
@@ -95,8 +119,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & #crew .crew-status, & #crew .crew-clock { letter-spacing: .6px; font-size: 15px; }
     & #crew .cf-count {
       right: 5px; padding: 3px 4px; min-width: 29px; text-align: center;
-      background: var(--vx-well); box-shadow: var(--vx-well-shadow);
-      color: var(--deck-screen); border-radius: 6px; font-size: 16px;
+      color: var(--deck-muted); border-radius: 6px; font-size: 16px;
     }
     & #crew .rs-ovr-tag { letter-spacing: .3px; }
     & #crew .cf-count.cf-alert { color: var(--gold); box-shadow: var(--vx-well-shadow), inset 0 0 0 1px var(--gold); }
@@ -110,21 +133,21 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
     & #ws-wrap { gap: 4px; }
     & #ws-wrap #cf-tools {
-      display: flex; gap: 3px; padding: 0; margin: 0;
-      & button { margin: 0; border: 0; height: 26px; min-height: 26px; }
+      display: flex; gap: 2px; padding: 0 2px; margin: 0;
+      & button {
+        display: grid; place-items: center; padding: 0; width: 27px; min-width: 25px;
+        height: 27px; min-height: 27px; flex: none; margin: 0; border: 0;
+        color: #c2cbd5; background: none; box-shadow: none; border-radius: 6px;
+        &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); color: white; }
+        &[aria-pressed=true] { color: var(--vx-core); background: var(--vx-lcd); }
+      }
       & #ws-new {
-        border-radius: 8px 5px 5px 8px; font-size: 17px; line-height: 26px;
-        padding: 0 1px; letter-spacing: 0; color: var(--vx-ink);
-        background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
-        text-transform: none; text-shadow: var(--deck-print);
+        width: 26px; min-width: 26px; height: 26px; min-height: 26px;
+        margin-right: auto; font-size: 0; letter-spacing: 0;
+        border-radius: 50%; color: var(--vx-ink); text-shadow: var(--deck-print);
+        background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
+        &:hover { background: var(--vx-knob-hot); }
       }
-      & button:not(#ws-new) {
-        display: inline-grid; place-items: center; padding: 0; width: 24px; min-width: 24px; flex: none;
-        color: var(--vx-ink); text-shadow: var(--deck-print); font-size: 17px;
-        background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); border-radius: 50%;
-      }
-      & button:not(#ws-new):hover { background: var(--vx-knob-hot); }
-      & button[aria-pressed=true] { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
     }
     & #ws-wrap #workstreams {
       margin: 0 !important; padding: 3px 0; border-radius: 7px;
@@ -136,10 +159,29 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       & .ws-title { color: var(--deck-screen); font-size: 18px; line-height: 1.03; }
       & .cf-detail { margin-top: 3px; font-size: 15px; line-height: 1; color: var(--deck-muted); }
     }
+    & #ws-wrap #workstreams > .ws-row:not(.renaming) {
+      /* Reserve the same small slot before hover to keep the title still. */
+      & .ws-kebab {
+        display: block; width: 19px; height: 22px; padding: 0; border-radius: 5px;
+        opacity: 0; background: none; font-size: 0; color: #c3cfdb;
+        &::after {
+          content: ''; display: block; margin: auto; width: 3px; height: 3px;
+          border-radius: 50%; background: currentColor; box-shadow: 5px 0,-5px 0;
+        }
+        &:hover { background: var(--vx-cap-hot); color: white; }
+      }
+      &:is(.sel,:hover,:focus-within) .ws-kebab { opacity: 1; }
+      @media (hover: none) { & .ws-kebab { opacity: 1; } }
+    }
+    @container vx-rail (max-width: 180px) {
+      & #ws-wrap #cf-tools {
+        gap: 1px; padding-inline: 0;
+        & button { width: 24px; min-width: 21px; }
+      }
+    }
     & #ws-wrap #workstreams > .ws-row.sel:not(.attn) {
-      background: var(--vx-litg), linear-gradient(180deg,#ffffff30,transparent 48%),
-        linear-gradient(90deg,rgba(var(--ph-rgb),.55),rgba(var(--ph-rgb),.23)) !important;
-      box-shadow: inset 3px 0 var(--cf-ink),inset 0 1px #ffffff4d,inset 0 -1px #0009 !important;
+      background: linear-gradient(90deg,color-mix(in srgb,var(--cf-ink) 16%,#0e1115),#16191d 98%) !important;
+      box-shadow: inset 3px 0 var(--cf-ink),inset 0 1px #ffffff21,inset 0 -1px #0009 !important;
     }
     & [data-cf-pinned] button { text-align: left; padding: 4px 8px; }
     & [data-cf-pinned] button:hover { background: var(--vx-cap-hot); }
@@ -502,8 +544,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     /* Work occupies the chat area on phones. Keep the two-step route and
        output in view without moving the dock or shrinking the keys. */
     & #terms .term.wfw-win.ws-docked:not(.term-min-hidden) {
-      height: min(calc(58vh * var(--sn-unzoom,1)),370px) !important;
-      max-height: calc(58vh * var(--sn-unzoom,1)) !important;
+      &:not(.gd-sized):is(.gd-docked,:not(.gd-sheet)) {
+        height: min(calc(58vh * var(--sn-unzoom,1)),420px) !important;
+        max-height: calc(var(--term-band) - 20px) !important;
+      }
       & .term-body { padding-inline: 8px; }
       & .ws-strip .ws-toolbar:has(#ws-name) {
         flex-wrap: wrap;
@@ -520,4 +564,29 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
   }
+}
+
+/* Row menus are mounted under body, outside the screen's token scope. */
+html body.vx:not(.hud-mode):not(.vx-b) > .ws-menu[role=menu] {
+  min-width: 182px; max-height: calc(100vh * var(--sn-unzoom,1) - 16px);
+  overflow: auto; padding: 8px; gap: 1px; border-radius: 13px; corner-shape: round;
+  background: linear-gradient(180deg,#363e49,#151a21 12px,#090c11 70%,#151b21);
+  box-shadow: inset 0 1px #ffffff66,inset 0 0 0 2px #121519,0 0 0 1px #000,
+    0 0 0 2px #858e9a,0 -1px 0 2px #eee,0 0 0 3px #090b0f,0 12px 30px #000c;
+  & .ws-menu-item[role=menuitem] {
+    min-height: 33px; gap: 11px; padding: 5px 10px; font: 18px/1.1 'VT323',monospace;
+    text-transform: none; letter-spacing: .2px; text-shadow: none;
+    & .ws-menu-glyph svg { stroke-width: 1.45; stroke-linejoin: round; stroke-linecap: round; }
+  }
+  & .ws-menu-item[role=menuitem]:not(.armed) {
+    background: transparent; border: 0; box-shadow: none; border-radius: 6px;
+    &:not(.danger) { color: #e1e6ec; }
+    &:not(.danger) .ws-menu-glyph { color: #a8b8c9; }
+    &:not(.danger):is(:hover,:focus-visible) {
+      color: #17100a; background: linear-gradient(#fff0c8,#f1b153 54%,#cb8031);
+      box-shadow: inset 0 1px #fff9,0 1px 3px #0009;
+      & .ws-menu-glyph { color: inherit; }
+    }
+  }
+  & .ws-menu-sep { margin: 4px 5px; background: linear-gradient(#010204,#424b56); }
 }

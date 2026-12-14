@@ -5175,7 +5175,7 @@ const App = (() => {
       const tip = railRowTip(w, st);
       return '<li class="' + rowClass(w, st, activeId) + '" data-id="' + U.esc(w.id) + '"' + runAttr + ' tabindex="' + (w.id === railFocusId ? '0' : '-1') + '" role="option" aria-selected="' + (w.id === activeId ? 'true' : 'false') + '" aria-posinset="' + (i + 1) + '" aria-setsize="' + rows.length + '" aria-label="' + U.esc(railRowLabel(w, st)) + '" aria-keyshortcuts="Shift+F10" title="' + U.esc(tip) + '">' +
         '<span class="' + st.dot + '" aria-hidden="true"></span>' +
-        (w.pinned ? '<span class="ws-pin" aria-hidden="true">★</span>' : '') +
+        (w.pinned ? '<span class="ws-pin" aria-hidden="true">' + rowMenuIcon('pin') + '</span>' : '') +
         '<span class="ws-agent' + (w.conversationMode === 'group' ? ' ws-agent-group' : '') + '" aria-hidden="true"' + railAgentColorAttr(w) + '>' + railAgentFaces(w) + railAgentLine(w) + '</span>' +
         '<span class="ws-title">' + U.esc(title) + '</span>' + runsKey +
         '<span class="ws-meta">' + U.esc(st.meta) + '</span>' +
@@ -5452,15 +5452,15 @@ const App = (() => {
      its label's line. The ✎ ★ ⤓ ⇲ ✕ they replace were fallback-font symbols on another baseline, and both exports shared one. */
   const ROW_MENU_PATHS = {
     rename: 'M3 13l1-3 7-7 2 2-7 7zM9.5 4.5l2 2',
-    pin: 'M4 2h8v12l-4-3-4 3z',
-    unpin: 'M4 2h8v12l-4-3-4 3zM2 2l12 12',
+    pin: 'M9.5 1.8l4.7 4.7-1.9.4-3.2 3.2-.3 2.8-5.7-5.7 2.8-.3 3.2-3.2zM6 10l-4.2 4.2',
+    unpin: 'M9.5 1.8l4.7 4.7-1.9.4-3.2 3.2-.3 2.8-5.7-5.7 2.8-.3 3.2-3.2zM6 10l-4.2 4.2M2 2l12 12',
     markdown: 'M3 2h7l3 3v9H3zM10 2v3h3M5 8h6M5 11h4',
     json: 'M6 2H5L4 3v3.5L3 8l1 1.5V13l1 1h1M10 2h1l1 1v3.5L13 8l-1 1.5V13l-1 1h-1',
     archive: 'M2 3h12v3H2zM3 6v8h10V6M6 9h4',
     unarchive: 'M2 3h12v3H2zM3 6v8h10V6M8 13V8.5M6 10.5l2-2 2 2',
     open: 'M2 8h8M7 5l3 3-3 3M11 2h3v12h-3',
     comms: 'M2 3h12v9H7l-3 2v-2H2zM5 6h6M5 9h4',
-    delete: 'M4 4l8 8M12 4l-8 8'
+    delete: 'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8l.6-10M6.6 7v4M9.4 7v4'
   };
   const rowMenuIcon = name => '<span class="ws-menu-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="' + (ROW_MENU_PATHS[name] || '') + '"/></svg></span>';
   function openWsMenu(id, x, y, returnEl) {
