@@ -54,8 +54,74 @@ function equipment(t){
 const feeds={pilot:['nav','rack'],station:['rack','utility'],machine:['utility'],
  robot:['controller','utility'],controller:['rack'],tray:['pilot','station','rack','machine','robot']};
 const directions=[[0,-1],[-1,0],[1,0],[0,1]];
+// The original Home looms, in native art pixels (48 per tile). Origins
+// follow the console or desk. Each cable needs its own second endpoint.
+// The right and left bends at the off-centre starmap are deliberately different.
+const looms={
+ rack:[93,166,93,216,120,241,129,275,129,339],
+ cabinet:[55,176,53,247,56,303,72,331,115,356],
+ chart:[138,362,165,400,204,414,246,416,293,418,322,446,357,456,393,427,418,401],
+ chartEast:[138,362,165,400,204,414,246,416,293,418,322,446,357,456,401,427,441,401],
+ case:[145,555,148,514,128,479,91,461]
+};
+function fitLoom(G,source,kind,mirror,match,ports,clear){
+ const {p,id}=source,desk=kind==='case',shape=looms[kind];
+ const originX=(p.x+(mirror?p.w:0))*12,originY=p.y*12;
+ const points=[];
+ for(let i=0;i<shape.length;i+=2){
+   const dx=(shape[i]-(desk?72:24))/4,dy=(shape[i+1]-(desk?540:300))/4;
+   points.push([originX+(mirror?-dx:dx),originY+dy]);
+ }
+ const reverse=kind==='rack'||kind==='cabinet';
+ const end=reverse?points[0]:points.at(-1);
+ // Fit the original two plugs independently. Moving either machine a
+ // few tiles bends the middle of the run without moving the other plug.
+ const radius=desk?1:reverse?2:3;
+ let target,dx=0,dy=0,best=Infinity;
+ for(let j=-radius;j<=radius;j++)for(let i=-radius;i<=radius;i++){
+   const d=i*i+j*j;
+   if(d>=best||d>radius*radius)continue;
+   const x=Math.floor(end[0]/12)+i,y=Math.floor(end[1]/12)+j;
+   if(zone(G,x,y)!==id)continue;
+   const peer=ports.get(y*G.COLS+x);
+   if(!peer||!match.includes(peer.p.t))continue;
+   best=d;target=peer;dx=i*12;dy=j*12;
+ }
+ if(!target)return;
+ // Keep the starmap connector and its corner cover fixed to the
+ // table even when the old endpoint still lands somewhere on its top.
+ const chart=!desk&&!reverse;
+ if(chart){
+   if(target.p.w!==3||target.p.h!==2)return;
+   dx=(target.p.x-p.x-(mirror?-8:7))*12;
+   dy=(target.p.y-p.y-1)*12;
+   if(Math.abs(dx)>36||Math.abs(dy)>24)return;
+ }
+ if(dx||dy)for(let i=0;i<points.length;i++){
+   const u=i/(points.length-1),t=reverse?1-u:u,k=t*t*(3-2*t);
+   const blend=chart?Math.min(1,i/5):k;
+   points[i][0]+=dx*blend;
+   // Let the first bend drop beside the seat, clear of its wheels.
+   points[i][1]+=dy*(chart&&dy>0?Math.min(1,i):blend);
+ }
+ // Do not bridge a missing corner, a doorway, or newly placed furniture.
+ const cells=new Set();
+ for(let i=1;i<points.length;i++){
+   const [x,y]=points[i-1],[u,v]=points[i],steps=Math.ceil(Math.hypot(u-x,v-y)/2);
+   for(let j=0;j<=steps;j++){
+     const col=Math.floor((x+(u-x)*j/steps)/12),row=Math.floor((y+(v-y)*j/steps)/12);
+     const k=row*G.COLS+col;
+     if(zone(G,col,row)!==id)return;
+     if(ports.get(k)===source||ports.get(k)===target)continue;
+     if(!clear(k,col,row,target.p))return;
+     cells.add(k);
+   }
+ }
+ return {cells,target,run:{from:p.t,to:target.p.t,kind,mirror,points:reverse?points.reverse():points}};
+}
+
 function connections(G){
- const stops=new Set(),ports=new Map(),sources=[];
+ const stops=new Set(),grates=new Set(),seatRails=new Set(),ports=new Map(),sources=[];
  const key=(x,y)=>y*G.COLS+x;
  for(const [x,y,u,v] of G.doorDefs||[]){stops.add(key(x,y));stops.add(key(u,v))}
  for(const b of G.belts||[])stops.add(key(b.x,b.y));
@@ -63,7 +129,7 @@ function connections(G){
    if(p.mount==='wall'||p.mount==='surface')continue;
    const id=zone(G,p.x,p.y);
    if(id==null||G.isCorridor?.(id)||G.interiorOf?.(id)==='plain')continue;
-   const type=equipment(p.t);
+   const type=p.t==='equipment_case'?'case':equipment(p.t);
    // The guide is a hollow perimeter. Actual floor fittings occupy their
    // tiles even where navigation deliberately allows feet to pass.
    if(!type&&p.block===false&&!/^(?:deck_light|floor_grille|floor_grate|industrial_floorvent|cablerun|hazardpad|rug(?:_.+)?|.+_rug)$/.test(p.t))continue;
@@ -75,17 +141,51 @@ function connections(G){
        if(type!=='tray'||!ports.has(k))ports.set(k,source);
        source.tiles.push({x,y});
      }
+     else if(p.t==='floor_grate')grates.add(k);
+     else if(p.t==='podchair')seatRails.add(k);
      else stops.add(k);
    }
    if(type)sources.push(source);
  }
  // Route clients first, then feed the hub. Stable spatial ordering keeps
  // save/reload and moving an unrelated prop from swapping connections.
- const order={pilot:0,robot:1,machine:2,station:3,controller:4,tray:5,nav:6,rack:7,utility:8};
+ const order={pilot:0,robot:1,machine:2,station:3,controller:4,tray:5,nav:6,rack:7,utility:8,case:9};
  sources.sort((a,b)=>order[a.type]-order[b.type]||Number(b.p.t==='pilot_station')-Number(a.p.t==='pilot_station')||
    a.p.y-b.p.y||a.p.x-b.p.x||a.p.t.localeCompare(b.p.t));
  const runs=new Map();
+ const connected=new Set();
+ const clear=(k,x,y)=>!ports.has(k)&&!stops.has(k)&&!G.blockedTiles?.has(x+','+y);
  for(const source of sources){
+   const {p,id}=source;
+   if(p.r||p.m||p.w!==3)continue;
+   const loom=(kind,mirror,...types)=>{
+     // The recessed channel at the starmap passes under the operator's
+     // seat rails and grille. No other prop can occupy its route.
+     const recessed=kind==='chart'||kind==='chartEast';
+     const free=(k,x,y,table)=>clear(k,x,y)||(recessed&&seatRails.has(k)&&!stops.has(k)&&!ports.has(k)
+       &&y===table.y+1&&x===(mirror?table.x+table.w:table.x-1));
+     const fit=fitLoom(G,source,kind,mirror,types,ports,free);
+     if(!fit)return;
+     for(const k of fit.cells)stops.add(k);
+     connected.add(source);connected.add(fit.target);
+     if(!runs.has(id))runs.set(id,[]);
+     runs.get(id).push(fit.run);
+     return true;
+   };
+   if(p.t==='duty_console_w'||p.t==='duty_console_e'){
+     const east=p.t==='duty_console_e';
+     loom('rack',east,'transceiver_rack','patch_rack');
+     loom('cabinet',east,'server_cab_w','server_cab_e');
+     loom(east?'chartEast':'chart',east,'starmap_table','holo_table');
+   }else if(p.t==='desk'||p.t==='desk2'){
+     if(!loom('case',false,'equipment_case'))loom('case',true,'equipment_case');
+   }
+ }
+ for(const k of grates)stops.add(k);
+ for(const k of seatRails)stops.add(k);
+ for(const source of sources){
+   if(connected.has(source)||source.type==='case')continue;
+
    const {id,type,tiles,p}=source;
    const mates=feeds[type]||[];
    const seen=new Set(),queue=[];
@@ -153,85 +253,92 @@ function connections(G){
  return runs;
 }
 
-// One set of stroked paths per visible room, retained with the geometry.
-// No per-room bitmap, atlas limit or work on a settled World camera.
-function harness(runs){
- const layers=[];
- function layer(c,w=0){
-   const path=new Path2D();
-   layers.push({path,c,w});return path;
- }
- const core=layer('#080f19bf',5.4);
- layers.push({path:core,c:'#47545f',w:4.52},{path:core,c:'#0b1420',w:4.08});
- const leads=[layer('#76858d',.91),layer('#a37040',.94),layer('#476978',.92)];
- const shine=layer('#dfd6ba8f',.32);
- const edge=layer('#0a121b'),steel=layer('#52616a'),lip=layer('#9daca8'),inset=layer('#24303c'),pin=layer('#d4a564');
- for(const {points} of runs){
-   const last=points.length-1;
-   // Give the leads a little play between restraints, inside the clear
-   // 12px lane. Keep the metal ends square to the edge of each machine.
-   const bow=(points[0][0]+points[0][1])%24<12?1.85:-1.85;
-   const slack=points.map(([x,y],i)=>{
-     if(!i||i===last)return [x,y];
-     const a=points[i-1],b=points[i+1];
-     const k=Math.sin(i*Math.PI/last)*bow;
-     return [x+(a[0]===b[0]?k:0),y+(a[1]===b[1]?k:0)];
-   });
-   // Offset each strand before rounding corners so the stripes stay parallel.
-   for(const [path,d] of [[core,0],[leads[0],-1.27],[leads[1],0],[leads[2],1.27],[shine,-.29]]){
-     const line=slack.map(([x,y],i)=>{
-       const a=points[Math.max(0,i-1)],b=points[Math.min(last,i+1)];
-       return [x-Math.sign(b[1]-a[1])*d,y+Math.sign(b[0]-a[0])*d];
-     });
-     path.moveTo(...line[0]);
-     for(let i=1;i<last;i++){
-       const [x,y]=line[i],[u,v]=line[i+1];
-       path.quadraticCurveTo(x,y,(x+u)/2,(y+v)/2);
-     }
-     path.lineTo(...line[last]);
-   }
-   function clip(x,y,horizontal,plug){
-     const box=(path,a,b,w,h)=>horizontal?path.rect(x+a,y+b,w,h):path.rect(x+b,y+a,h,w);
-     const l=plug?1.97:1.32,r=plug?3.35:2.93;
-     box(edge,-l-.48,-r-.38,2*l+.96,2*r+1);
-     box(steel,-l,-r,2*l,2*r);
-     box(lip,-l,-r,.46,2*r);box(lip,-l,-r,2*l,.44);
-     box(inset,-l+.6,-1.87,2*l-1.2,3.74);
-     box(pin,-.48,-.9,.85,1.8);
-     if(plug){
-       box(lip,-l+.31,-r+.61,.36,2*r-1.22);
-       box(edge,.68,-1.6,.48,3.2);
-     }
-     for(const s of [-1,1])box(lip,-.35,s*(r-.72)-.33,.66,.66);
-   }
-   for(const i of [0,last]){
-     const [x,y]=points[i];
-     clip(x,y,y===points[i?last-1:1][1],true);
-   }
-   // A retaining strap needs a flat seat, never straddle an elbow.
-   for(let i=2;i<=last-2;i++){
-     const [x,y]=slack[i],a=points[i-1],b=points[i+1];
-     if(a[0]!==b[0]&&a[1]!==b[1])continue;
-     clip(x,y,a[1]===b[1],false);
-     i+=2;
+// Convert a tile route into a relaxed loom. Round a turn within its
+// reserved tile, then let the same spline as the fitted runs wrap it.
+function flex(points){
+ const pts=[],last=points.length-1;
+ const add=(x,y)=>pts.push(x*4,y*4);
+ const bow=(points[0][0]+points[0][1])%24<12?1.9:-1.9;
+ add(...points[0]);
+ for(let i=1;i<last;i++){
+   const [x,y]=points[i],a=points[i-1],b=points[i+1];
+   if(a[0]===b[0]||a[1]===b[1]){
+     const d=bow*Math.sin(i*Math.PI/last);
+     add(x+(a[0]===b[0]?d:0),y+(a[1]===b[1]?d:0));
+   }else{
+     const dx=Math.sign(a[0]-x)+Math.sign(b[0]-x),dy=Math.sign(a[1]-y)+Math.sign(b[1]-y);
+     add(x+(a[0]-x)*.45,y+(a[1]-y)*.45);
+     add(x+dx*1.25,y+dy*1.25);
+     add(x+(b[0]-x)*.45,y+(b[1]-y)*.45);
    }
  }
- return layers;
+ add(...points[last]);
+ return pts;
 }
-function drawServices(g,G,view){
+
+function serviceRuns(G){
  const layout=index(G);
- if(!layout.runs)layout.runs=connections(G);
- for(const [id,runs] of layout.runs){
+ return layout.runs||(layout.runs=connections(G));
+}
+function paintServices(g,r,runs,close){
+ g.save();
+ try{
+   g.scale(.25,.25);
+   render(g,r.name,close,false,runs);
+ }finally{g.restore()}
+}
+// Keep the overview sparse. Reuse one bounded raster per occupied patch,
+// independent of the total number of rooms. Close-ups are painted directly
+// into the existing pair of 4x detail surfaces.
+function patches(runs){
+ const parts=new Map(),W=216,H=132;
+ for(const run of runs){
+   const xs=run.points.map(p=>p[0]),ys=run.points.map(p=>p[1]);
+   const x1=Math.min(...xs)-8,x2=Math.max(...xs)+8,y1=Math.min(...ys)-8,y2=Math.max(...ys)+8;
+   for(let i=Math.floor(x1/W);i<=Math.floor(x2/W);i++)for(let j=Math.floor(y1/H);j<=Math.floor(y2/H);j++){
+     const key=i+','+j;
+     if(!parts.has(key))parts.set(key,{l:(i+1)*W,t:(j+1)*H,r:i*W,b:j*H,runs:[]});
+     const p=parts.get(key);
+     p.l=Math.max(i*W,Math.min(p.l,Math.floor(x1)));p.r=Math.min((i+1)*W,Math.max(p.r,Math.ceil(x2)));
+     p.t=Math.max(j*H,Math.min(p.t,Math.floor(y1)));p.b=Math.min((j+1)*H,Math.max(p.b,Math.ceil(y2)));
+     p.runs.push(run);
+   }
+ }
+ return [...parts.values()].filter(p=>p.r>p.l&&p.b>p.t);
+}
+function drawServices(g,G,view,scale){
+ const layout=index(G),rendered=layout.rendered;
+ const density=scale>2?4:scale>1.25?2:1;
+ const discard=p=>{
+   if(rendered.delete(p)){
+     layout.area-=p.cv.width*p.cv.height;
+     p.cv.width=p.cv.height=1;p.cv=null;
+   }
+ };
+ for(const [id,runs] of serviceRuns(G)){
    const r=layout.rooms.get(id);
    if(!r||view&&(r.x>=view.x+view.w||r.y>=view.y+view.h||r.x+r.w<view.x||r.y+r.h<view.y))continue;
-   if(!r.cables)r.cables=harness(runs);
-   g.save();
-   g.lineJoin='round';g.lineCap='round';
-   for(const {path,c,w} of r.cables){
-     if(w){g.lineWidth=w;g.strokeStyle=c;g.stroke(path)}
-     else{g.fillStyle=c;g.fill(path)}
+   if(!r.patches)r.patches=patches(runs);
+   for(const p of r.patches){
+     if(view&&(p.l>=view.x+view.w||p.t>=view.y+view.h||p.r<view.x||p.b<view.y))continue;
+     const w=p.r-p.l,h=p.b-p.t;
+     if(p.cv&&p.density!==density)discard(p);
+     if(!p.cv){
+       const area=w*h*density*density;
+       while(rendered.size&&layout.area+area>1572864)discard(rendered.values().next().value);
+       const cv=document.createElement('canvas');
+       cv.width=w*density;cv.height=h*density;
+       const pen=cv.getContext('2d');
+       if(!pen)continue;
+       pen.setTransform(density,0,0,density,-p.l*density,-p.t*density);
+       paintServices(pen,r,p.runs,density===4);
+       cv.addEventListener?.('contextlost',()=>{if(p.cv===cv)discard(p)},{once:true});
+       p.cv=cv;p.density=density;rendered.add(p);layout.area+=area;
+     }
+     g.save();g.imageSmoothingEnabled=true;
+     g.globalAlpha*=r.alpha;
+     g.drawImage(p.cv,p.l,p.t,w,h);g.restore();
    }
-   g.restore();
  }
 }
 
@@ -283,7 +390,7 @@ function index(G){
    const sign=room.id===a?1:-1;
    room.doors.push({x:(x+nx+1)*6,y:(y+ny+1)*6,dx:(nx-x)*sign,dy:(ny-y)*sign});
  }
- saved={rooms,glass,seats};
+ saved={rooms,glass,seats,area:0,rendered:new Set()};
  layouts.set(G,saved);
  return saved;
 }
@@ -385,13 +492,13 @@ function decorate(g,G,r,close=false){
    }
  }finally{g.restore()}
 }
-function floor(g,G,view,scale=1,deferServices=false){
+function floor(g,G,view,scale=1){
  if(!on || G?.TILE!==12 || typeof IndustrialTextures==='undefined' || !IndustrialTextures.enabled())return;
  for(const r of index(G).rooms.values()){
    if(!r.name||view&&(r.x>=view.x+view.w||r.y-33>=view.y+view.h||r.x+r.w<view.x||r.y+r.h<view.y))continue;
    decorate(g,G,r);
  }
- if(!deferServices&&scale>=1)drawServices(g,G,view);
+ if(scale>=1)drawServices(g,G,view,scale);
 }
 function createFocus() {
  if (!on) return null;
@@ -470,6 +577,12 @@ function createFocus() {
        g.setTransform(S,0,0,S,-room.x*S,-room.y*S);
        if(!StationBake.paintDeckDetail(g,geo,room.rect))throw Error('Missing deck material');
        if(room.name)decorate(g,geo,room.owner,true);
+       const leads=serviceRuns(geo).get(room.owner.id);
+       if(leads){
+         g.save();
+         g.globalAlpha*=room.owner.themed?room.owner.alpha:.82;
+         paintServices(g,room.owner,leads,true);g.restore();
+       }
        g.resetTransform();
        feather(g,W,H);
      } finally {g.restore()}
@@ -528,7 +641,7 @@ function createFocus() {
  function layers(ctx,f,base,moving=false){
    base(ctx,moving);
    const view={x:-f.panX/f.scale,y:-f.panY/f.scale,w:f.width/f.scale,h:f.height/f.scale};
-   floor(ctx,geo,view,f.scale,true);
+   floor(ctx,geo,view,Math.min(2,f.scale));
    if(primary?.cv||secondary?.cv){
      ctx.save();
      ctx.imageSmoothingEnabled=true;
@@ -538,7 +651,7 @@ function createFocus() {
      if(secondary?.cv)ctx.drawImage(secondary.cv,secondary.x,secondary.y,secondary.w,secondary.h);
      ctx.restore();
    }
-   if(f.scale>=1)drawServices(ctx,geo,view);
+
  }
  function draw(ctx,f,base){
    if(!geo || !IndustrialTextures.enabled())return base(ctx);
@@ -576,7 +689,7 @@ function createFocus() {
  return {draw,reset,stats:()=>({builds,totalMs,maxMs,failures:detailFallbacks,hits,composites,viewBytes:still?still.width*still.height*4:0,rooms:rooms.length,bytes:slots.reduce((n,s)=>n+s.cv.width*s.cv.height*4,0),
    visible:[primary,secondary].filter(r=>r?.cv).map(r=>r.name)})};
 }
-function render(g,n,close=false,sill=false){
+function render(g,n,close=false,sill=false,runs=null){
  let seed=4981234;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
@@ -618,8 +731,134 @@ function render(g,n,close=false,sill=false){
  const shade=(x,y,w,h)=>rect(x,y,w,h,grad(x,y,0,h,'#050e18ad','#0d202500'));
  const cool=n==='HELM'||n==='HYDROPONICS';
  const key=cool?ice:warm;
- // Direction of the scrape follows the actual entrance, with the
- // metallic sill and the worn paint on the walking side of the seal.
+ // Cable bundles in deck coordinates. Curves are sampled only during the room bake.
+ function services(){
+  g.save();g.lineJoin='round';g.lineCap='round';
+  const copper='#b57740',water='#529092',armour='#687787',power='#c78936',rubber='#34404d',air='#8aa6a1';
+  function cable(pts,cols=[armour,copper,rubber],w=6,clips=[.26,.74],channel=false){
+    w*=n==='FABRICATION'?.8:.76;const spacing=w+1.9;const knots=[];for(let i=0;i<pts.length;i+=2)knots.push([pts[i],pts[i+1]]);
+    const path=[],r=(cols.length*spacing)/2;
+    let len=0;
+    function add(x,y){
+      const prev=path.at(-1);
+      if(prev)len+=Math.hypot(x-prev.x,y-prev.y);
+      path.push({x,y,len});
+    }
+    for(let i=1;i<knots.length;i++){
+      const p=knots[i-2]||knots[i-1],q=knots[i-1],z=knots[i],f=knots[i+1]||z;
+      const steps=Math.max(6,Math.ceil(Math.hypot(q[0]-z[0],q[1]-z[1])/4));
+      for(let a=0;a<steps;a++){
+        const t=a/steps,s=t*t*(3-2*t),l=.44*t*(1-t)*(1-t),h=.44*t*t*(1-t);
+        const interp=j=>q[j]+(z[j]-q[j])*s+l*(z[j]-p[j])-h*(f[j]-q[j]);
+        add(interp(0),interp(1));
+      }
+    }
+    add(...knots.at(-1));
+    for(let i=0;i<path.length;i++){
+      const a=path[i-1]||path[i],b=path[i+1]||path[i];
+      path[i].angle=Math.atan2(b.y-a.y,b.x-a.x);
+    }
+    const stroke=(d,dx,dy,c,width)=>{
+      g.beginPath();
+      for(const p of path)g.lineTo(p.x+dx-d*Math.sin(p.angle),p.y+dy+d*Math.cos(p.angle));
+      g.lineWidth=width;g.strokeStyle=c;g.stroke();
+    };
+    stroke(0,1,4,'#050b12a0',r*2+8);
+    if(channel){stroke(0,0,0,'#596670',r*2+6);stroke(0,0,-1,'#1a2532',r*2+4)}
+    // A recessed shoulder catches light on the far lip. Dark gaps between
+    // the insulated lines keep small bundles legible through the scanlines.
+    if(close){
+      stroke(0,1.5,4.4,'#04081172',r*2+8);
+      if(channel){
+        stroke(0,0,0,'#15202a',r*2+8);
+        stroke(0,-.5,-.5,'#849392',r*2+6);
+        stroke(0,0,0,'#1a242c',r*2+3.8)
+      }
+    }
+    stroke(0,0,0,'#0c121d',r*2+2.5);
+    cols.forEach((c,i)=>{
+      const d=(i-(cols.length-1)*.5)*spacing;
+      stroke(d,0,0,c,w);
+      if(close){
+        stroke(d,0,.18*w,'#050e1c8c',w*.60);
+        stroke(d,-.12*w,-.19*w,'#e2e2cc6b',Math.max(1.1,w*.23));
+        // A short ferrule on either side of the retaining clips, flush
+        // with the run. Keep identification bands off the short harnesses.
+        if(len>93){
+          for(const at of [11+i*2,len-12-i*2]){
+            const p=path.find(v=>v.len>=at);
+            turn(p.x-d*Math.sin(p.angle),p.y+d*Math.cos(p.angle),p.angle,()=>{
+              rect(-4,-w*.55,8,w*1.1,'#0c151d');
+              rect(-3,-w*.56,5.6,w,'#75868b');
+              rect(-2,-w*.52,3,w*.32,'#becabe');
+              rect(3,-w*.45,2,w*.93,i===0?'#e5ad61':'#80989d')
+            })
+          }
+        }
+      }else{
+        stroke(d,1,1.2,'#07121c6a',w*.57);stroke(d,-.6,-1.2,'#ffe8c874',w*.24)
+      }
+    });
+    // Caps and ferrules sit under the equipment at both ends.
+    for(const p of [path[0],path[path.length-1]])turn(p.x,p.y,p.angle,()=>{
+      plate(-7,-r-4,14,r*2+8,3);
+      rect(-3,-r,6,r*2,"#202c39");
+    });
+    for(const f of clips){
+      const p=path.find(x=>x.len>=f*len);
+      turn(p.x,p.y,p.angle,()=>{
+        g.scale(.78,1);const s=r+(channel?5:2);
+        rect(-7,-s,14,s*2+1,'#08121a');
+        rect(-5,-s+1,10,s*2-2,grad(0,-s,0,s*2,'#364352','#75838b','#414e5a','#6e7879','#374048'));
+        rect(-5,-s+1,1.6,s*2-2,'#c2c4b7');rect(3,-s+1,1.7,s*2-2,'#17232e');
+        if(close){
+          rect(-4,-s+3,1.6,s*2-6,'#d6dece8a');
+          rect(2,-s+3,1,s*2-6,'#12212cb3');
+          rect(-2,-1,5,2,channel?'#f4bf68':'#9db2bd')
+        }
+        if(s>10)for(const j of [s-4,-s+4])bolt(0,j);
+      });
+    }
+  }
+  function cover(x,y,a,w=46,h=36,paint=false){
+    turn(x,y,a,()=>{g.scale(.88,.88);plate(-w/2,-h/2,w,h,4,'#394653','#798389');
+     mesh(-w/2+7,-h/2+6,w-14,h-12,6);
+     if(paint)stripes(-w/2+4,h/2-8,w-8,6,'#d79a43',7);
+     for(let j of [-1,1])bolt(j*(w/2-5),0)
+    })
+  }
+  for(const {kind,mirror,points} of runs){
+   g.save();
+   if(kind){
+     // Use the same local orientation as the authored bundle, including
+     // the offsets for ferrules, highlights, retaining straps and covers.
+     const rear=kind==='rack'||kind==='cabinet',base=looms[kind];
+     const knots=rear?points.slice().reverse():points;
+     const [x,y]=knots[0];
+     const shape=knots.flatMap(([u,v])=>[base[0]+(u-x)*(mirror?-4:4),base[1]+(v-y)*4]);
+     g.translate(x*4,y*4);
+     if(mirror)g.scale(-1,1);
+     g.translate(-shape[0],-shape[1]);
+     if(kind==='rack')cable(shape,[rubber,armour,copper],6,[.27,.68],true);
+     else if(kind==='cabinet')cable(shape,[armour,copper],5,[.27,.57,.84]);
+     else if(kind==='case')cable(shape,[rubber,copper],4,[.37,.72]);
+     else{
+       cable(shape,[armour,copper,water],5,[.16,.38,.72],true);
+       cover(shape[12]-6,shape[13]-5,0,42,30);
+     }
+   }else{
+     const pts=flex(points);
+     const long=points.length>=5;
+     if(long)cable(pts,[rubber,armour,copper],6,[.27,.68],true);
+     else cable(pts,[armour,copper],5,points.length>3?[.27,.73]:[.5]);
+   }
+   g.restore();
+  }
+
+  g.restore();
+ }
+ if(runs){services();return}
+ // The direction of each scuff follows the door.
  function threshold(){
 
   const factory=n==='FABRICATION',clean=n==='MEDICAL'||n==='BIOLOGY';

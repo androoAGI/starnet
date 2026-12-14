@@ -7,9 +7,6 @@ const vm = require('node:vm');
 const queue = [], masks = [], fills = [], detail = [];
 const paths=[],wallDraws=[];
 class Path {
-  moveTo(...p){ paths.push(p); }
-  quadraticCurveTo(...p){ assert.ok(p.every(Number.isFinite)); }
-  lineTo(...p){ assert.ok(p.every(Number.isFinite)); }
   constructor() { this.rects=[]; }
   rect(...bounds) { this.rects.push(bounds); }
 }
@@ -18,6 +15,7 @@ function canvas() {
   const gradient=()=>({addColorStop(){}});
   const ctx=new Proxy({
     globalAlpha:1, createLinearGradient:gradient, createRadialGradient:gradient,
+    lineTo(...p){ assert.ok(p.every(Number.isFinite)); paths.push(p); },
     save(){ stack.push(this.globalAlpha); },
     restore(){ assert.ok(stack.length); this.globalAlpha=stack.pop(); },
     drawImage(source){ fills.push(this.globalAlpha); if(source.width===864&&source.height===132)wallDraws.push(source); },
@@ -142,12 +140,35 @@ plate.floor(g,station('auto','bridge'),view);
 assert.equal(wallDraws.length,0,'auto keeps a single wall texture');
 plate.floor(g,station('helm'),view);
 assert.equal(wallDraws.length,1,'explicit theme draws the native detail strip');
+// Rebuild the reference bundles from individual placed props at an
+// arbitrary origin, without a room name, preset id or interior theme.
+const props=[
+ ['server_cab_w',0,0],['transceiver_rack',1,0],['duty_console_w',0,3,3,2],
+ ['server_cab_e',17,0],['transceiver_rack',16,0],['duty_console_e',15,3,3,2],
+ ['desk',1,8,3],['desk',14,8,3],['equipment_case',0,6,2],['equipment_case',16,6,2],
+ ['podchair',3,4],['podchair',14,4],['podchair',6,5],['podchair',10,5],['starmap_table',7,4,3,2]
+].map(([t,x,y,w=1,h=1])=>({t,x:x+4,y:y+3,w,h}));
+const home={...station('auto'),COLS:26,ROWS:18,props,zoneGrid:[],doorDefs:[]};
+for(let y=3;y<14;y++)for(let x=4;x<22;x++)home.zoneGrid[y*26+x]=id;
+const bundles=plan(home);
+assert.deepEqual(Array.from(bundles,c=>c.kind),['rack','cabinet','chart','rack','cabinet','chartEast','case','case']);
+assert.deepEqual(Array.from(bundles[2].points.flat()),[138,362,165,400,204,414,246,416,293,418,322,446,357,456,393,427,418,401]
+  .map((n,i)=>i%2?36+(n-156)/4:48+(n-24)/4));
+assert.equal(plan({...home,props:props.filter(p=>p.t!=='starmap_table')}).filter(c=>c.kind?.startsWith('chart')).length,0);
+assert.equal(plan({...home,belts:[{x:8,y:8}]}).filter(c=>c.kind?.startsWith('chart')).length,1);
+const moved=plan({...home,props:props.map(p=>p.t==='duty_console_w'?{...p,y:5}:p)});
+const lead=moved.find(c=>c.kind==='chart');
+assert.ok(lead,'the same loom flexes with the console');
+assert.deepEqual(lead.points.at(-1),bundles[2].points.at(-1),'table plug stays fixed');
+assert.equal(lead.points[0][1],bundles[2].points[0][1]-12,'the other plug moves with the console');
+assert.deepEqual(moved.find(c=>c.kind==='chartEast'),bundles[5],'opposite side untouched');
+
 const before=paths.length;
 const editor=station('auto','hab',[desk]);
-plate.floor(g,editor,view);
+plate.floor(g,editor,view,2);
 assert.ok(paths.length>before,'editor draws cables without a preset');
 const drawn=paths.length;
-plate.floor(g,editor,view);
+plate.floor(g,editor,view,2);
 assert.equal(paths.length,drawn,'no path rebuild per frame');
 focus.reset(editor,{baseCv:{}});
 focus.draw(g,camera,()=>{});
