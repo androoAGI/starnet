@@ -25,7 +25,7 @@ const CrewRail = (() => {
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
     menu.innerHTML='<div class="cf-nav">'+button('rooms','All rooms')+'</div><div id="cf-rooms"></div>'+
       '<div class="cf-access">'+button('find','Find chats','Search all sessions and transcripts')+
-      button('projects','Projects','Projects and trusted folders')+button('new','+','New chat')+'</div>'+
+      button('projects','Projects','Projects and trusted folders')+'</div>'+
       button('needs','Needs you')+button('back','‹ Back to crew');
     left.prepend(menu);
     rooms=$('cf-rooms');
@@ -35,7 +35,7 @@ const CrewRail = (() => {
     stack.append($('crew'),$('ws-wrap'));
     tools=document.createElement('div');
     tools.id='cf-tools';
-    tools.innerHTML=button('write','+ New chat')+button('bench','⊞','View work on the Bench')+
+    tools.innerHTML=button('bench','⊞','View work on the Bench')+
       button('pin','◇','Keep this agent expanded')+button('profile','ⓘ','Agent dossier');
     $('ws-wrap').prepend(tools);
     menu.after($('ws-needs'));
@@ -150,7 +150,6 @@ const CrewRail = (() => {
       RoomScope.setRoom(b.dataset.room||null,{pan:true});
       menu.querySelector('[data-cf=rooms]').focus();
     }
-    if(action==='new'||action==='write') start(a);
     if(action==='projects'||action==='find') browse(action);
     if(action==='back') back();
     if(action==='needs') {waiting=!waiting;if(waiting)NeedsYou.render();}
@@ -244,11 +243,25 @@ const CrewRail = (() => {
       } else if(pins.has(id)) group.set(id,{mine,index:n*2+1});
     });
     paintPins(group);
+    // Move the original control. The walkthrough, keyboard and COMMS owner
+    // all need the very same New action even when the rail is collapsed.
+    const add=$('ws-new'), dock=mode ? $('ws-addproject').parentNode : selected ? tools : menu.querySelector('.cf-access');
+    if(add.parentNode!==dock) {
+      if(mode || selected) dock.prepend(add);
+      else dock.append(add);
+    }
+    if(mode) {
+      delete add.dataset.cf;
+      add.removeAttribute('aria-label');
+      setText(add,'+ NEW');
+    } else {
+      add.dataset.cf=selected?'write':'new';
+      add.setAttribute('aria-label',selected?'New chat with '+name(aid):'New chat');
+      setText(add,selected?'+ New chat':'+');
+    }
     if(selected) {
       const pin=tools.querySelector('[data-cf=pin]');
       pin.setAttribute('aria-pressed',String(pins.has(aid)));setText(pin,pins.has(aid)?'◆':'◇');
-      const add=tools.querySelector('[data-cf=write]');
-      add.setAttribute('aria-label','New chat with '+name(aid));
       if(!mode && lastFocus!==aid) {
         selected.scrollIntoView({block:'nearest'});lastFocus=aid;
         const top=selected.getBoundingClientRect().top, frame=stack.getBoundingClientRect();
