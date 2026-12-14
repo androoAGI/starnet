@@ -160,6 +160,7 @@ function crewExamples(list,data) {
   piece('icon_set','Shop icons','Choose a consistent weight for the store icons.','Use a two-pixel stroke with rounded joins at 24 pixels.',29);
   piece('cart_copy','Cart copy','Give me a shorter label for the shopping cart.','Try “View bag” for compact layouts.',32);
   piece('code_sample','Poster layout','Keep the gallery readable on small displays.','The sample grid now adapts to the available width.',4,'gallery.css','.prints { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:1rem; }','kai');
+  piece('print_check','Print checklist','Make a print checklist.','Confirm the crop, dimensions and color profile.',67).lane='shipped';
   return runs;
 }
 
@@ -172,6 +173,7 @@ async function start() {
   fs.mkdirSync(data);
   const { save, roster, run } = fixture({ prewired: false });
   const examples = crewExamples(save.doc.workstreams, data);
+  save.doc.activeId = 'ws_etsy_posters';
   save.doc.agent.model = 'starnet/offline-workstation-demo';
   for (const a of [...save.doc.agents, ...roster.agents]) a.model = save.doc.agent.model;
   for (const [name, obj] of Object.entries({ 'agent.save.json': save, 'agent.roster.json': roster,
