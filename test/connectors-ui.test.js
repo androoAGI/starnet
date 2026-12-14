@@ -241,6 +241,21 @@ function fakeStack(tools) {
   A.ok(savedCard.includes('Setup saved.') && !savedCard.includes('✓ connected'), 'saved configuration does not assert live connectivity');
   const newCard = renderCatalog({ id: 'fixture', name: 'Fixture', installed: false, blurb: 'test' }, 0);
   A.ok(newCard.includes('data-cc-act="add"') && !newCard.includes('MANAGE SERVICE'), 'new service still offers its actual setup action');
+  const gmail = renderCatalog({ id: 'gmail-app-password', name: 'Gmail', authType: 'apikey', appPassword: true, blurb: 'Read and send mail' });
+  const disclosure = gmail.slice(gmail.indexOf('<details class="cc-details">'), gmail.indexOf('</details>'));
+  A.ok(disclosure.includes('data-cc-addr=') && disclosure.includes('data-cc-key='), 'Gmail summary owns both setup inputs');
+  A.eq((disclosure.match(/data-g-acct=/g) || []).length, 2, 'both Google steps use the chosen account');
+  A.ok(disclosure.indexOf('never sent to StarNet Managed') > 0 &&
+    disclosure.indexOf('never sent to StarNet Managed') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
+  const platform = { id: 'github', name: 'GitHub', catalogId: 'platform:github', platformApi: true, authType: 'apikey', envVar: 'GITHUB_API_KEY' };
+  const renderGroup = vm.runInNewContext('(' + A.fnBody(station, 'function ccGroupHTML(') + ')', {
+    ccCard: renderCatalog, esc: String, ccDefaultOpen: () => true, ccAlternatives: new Map([['github', platform]])
+  });
+  const group = renderGroup({ category: 'Popular', connectors: [{ id: 'github', name: 'GitHub', authType: 'oauth', url: 'github', deviceFlow: true }] });
+  A.ok(group.includes('data-cc-act="signin" data-id="github"') && group.includes('data-cc-act="key" data-id="github"') &&
+    group.includes('data-cc-act="platform" data-id="platform:github"'), 'GitHub code, token and API actions keep distinct handlers');
+  A.ok(group.includes('class="cc-api-label"') && !group.includes('<details class="cc-alternatives"'), 'GitHub exposes the API option without a second setup fold');
+  A.ok(group.indexOf('data-cc-act="signin"') < group.indexOf('data-cc-act="key"'), 'sign-in cancellation targets the primary button');
   const popularGroups = vm.runInNewContext('(' + A.fnBody(station, 'function ccPopularGroups(') + ')');
   const inputGroups = [{ category: 'Productivity', connectors: [
     { id: 'gmail', url: 'google', releaseDeferred: true },

@@ -15,6 +15,9 @@
   // parks here until ccRefresh has rendered the cards (the window builds async).
   let ccJumpPending = null;
   function ccFlash(target) {
+    // An API result can live under the same service as a sign-in connector.
+    const parent = target.closest('.cc-service');
+    if (parent && target === parent.lastElementChild) parent.querySelector('.cc-details').open = true;
     for (let p = target.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') p.open = true; }
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.remove('cc-jump'); void target.offsetWidth;
@@ -1375,7 +1378,7 @@
     function ccSeal(e) {
       return '<span class="cc-brand' + (e.id === 'spod' ? ' cc-brand-wide' : '') + '" aria-hidden="true">' + (ClassIcons.brandIcon(e) || esc(e.name.slice(0, 2).toUpperCase())) + '</span>';
     }
-    function ccCard(e, ci) {
+    function ccCard(e, ci, paired = false) {
       const cardId = e.catalogId || e.id;
       const chip = e.platformApi && e.unattendedSupported === false
         ? ['', 'manual setup', 'var(--gold)']
@@ -1415,15 +1418,17 @@
       const keyField = e.appPassword
         // address FIRST: both Google links then open as that account (authuser), so a browser signed in to several
         // Google accounts never mints the password on the wrong one (the #1 cause of "Gmail did not accept")
-        ? '<div class="cc-key cc-apppw" style="display:none"><div class="mc-hint">1. Your Gmail address:</div>' +
-            '<input type="text" inputmode="email" class="key-input" data-cc-addr="' + esc(cardId) + '" aria-label="Gmail address" placeholder="you@gmail.com" autocomplete="off" spellcheck="false">' +
-            '<div class="mc-hint">2. Turn on 2-Step Verification for that account. <a data-g-acct="https://myaccount.google.com/signinoptions/two-step-verification" href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">2-Step Verification ↗</a>' +
-            '<br>3. Create an app password (any name, for example StarNet). <a data-g-acct="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" href="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" target="_blank" rel="noopener">Create app password ↗</a>' +
-            '<br>Both links open Google as the address above.' +
-            '<br>4. Paste the 16-letter app password, then choose CONNECT.</div>' +
-            '<input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="Google app password" placeholder="16-letter app password" autocomplete="off" spellcheck="false">' +
-            '<div class="mc-hint">This uses an app password, not Google sign-in. StarNet talks to Gmail directly from this computer (IMAP and SMTP); the password is saved with your other connector credentials on this computer and never shown again.' +
-            ' Mail read through this connection is never sent to StarNet Managed. On a work or school account, an administrator can turn app passwords off. Remove the connection or revoke the app password in your Google account at any time.</div></div>'
+        ? '<div class="cc-key cc-apppw" style="display:none"><label>1. Gmail address' +
+            '<input type="text" inputmode="email" class="key-input" data-cc-addr="' + esc(cardId) + '" aria-label="Gmail address" placeholder="you@gmail.com" autocomplete="off" spellcheck="false"></label>' +
+            '<div>2. For this account, <a data-g-acct="https://myaccount.google.com/signinoptions/two-step-verification" href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">enable 2-Step Verification ↗</a> then ' +
+            '<a data-g-acct="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" href="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" target="_blank" rel="noopener">create an app password ↗</a>.</div>' +
+            '<label>3. Paste the 16-letter app password' +
+            '<input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="Google app password" placeholder="16-letter app password" autocomplete="off" spellcheck="false"></label>' +
+            '<div class="mc-hint">StarNet saves the password on this computer. Mail read here is never sent to StarNet Managed.</div>' +
+            '<details class="cc-help"><summary>Account help &amp; privacy</summary>' +
+              '<div class="mc-hint">Both links use the address above. Work or school administrators can disable app passwords. StarNet uses IMAP and SMTP directly and never displays the saved password again. Remove the connection in Connected or revoke the app password in Google.</div>' +
+              '<div class="mc-hint">' + esc(e.blurb) + '</div>' + origin +
+            '</details></div>'
         : (e.authType === 'apikey' || e.deviceFlow) && !e.platformApi
         ? '<div class="cc-key" style="display:none"><div class="mc-hint">1. Open your ' + esc(e.name) + ' account and create an API key or token. ' + (e.homepage ? '<a href="' + esc(e.homepage) + '" target="_blank" rel="noopener">Open ' + esc(e.name) + ' ↗</a>' : '') + '<br>2. Paste it below, then choose CONNECT.</div><input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="' + esc(e.name) + ' API key or token" placeholder="' + esc(e.name) + ' API key / token" autocomplete="off" spellcheck="false">' +
             '<div class="mc-hint">Stored locally by the sidecar, sent as ' + keyDelivery + ', never displayed again.</div></div>'
@@ -1451,8 +1456,8 @@
         : e.deviceFlow ? 'Enter the short code on GitHub, then return here.'
         : e.authType === 'oauth' ? (e.url ? 'Sign in in your browser, then return here to check the connection.' : 'Connect through the service shown below.')
         : e.local ? 'Start the local service first, then connect.' : 'No account credentials needed.';
-      // A single disclosure owns the service info. Keep the action and form outside it so
-      // folding the description never strands an in-progress sign-in or hides a password field.
+      // The summary owns both info and setup. OAuth stays outside it so Cancel is
+      // always reachable. An API-only filter still needs a complete standalone row.
       const brief = {
         'gmail-app-password': 'Read, draft & send mail', notion: 'Pages & databases', github: 'Repositories & issues',
         canva: 'Designs', linear: 'Issues & projects', stripe: 'Payments & invoices', asana: 'Tasks & projects',
@@ -1460,21 +1465,26 @@
       };
       const warning = e.releaseDeferred || e.signInAvailable === false || e.signInHeld || e.unattendedSupported === false;
       const note = warning ? chip[1] : e.installed ? 'Setup saved' : e.local ? 'Local service' : brief[cardId] || chip[1];
+      const codeSignIn = e.deviceFlow && !warning && !e.installed;
       const name = e.id === 'gmail-app-password' && !e.installed ? 'Gmail' : e.name;
       return '<div class="cc-card' + (e.installed ? ' cc-on' : '') + '" data-id="' + esc(cardId) + '"' + alias +
           ' data-auth="' + esc(e.authType || 'none') + '" data-installed="' + (e.installed ? '1' : '0') + '"' +
           ' style="--ci:' + (ci || 0) + '" role="group" aria-label="' + esc(e.name) + '">' +
+          (paired ? '<div class="cc-api-label"><b>' + esc(e.name) + ' API</b>' +
+            (warning || e.installed ? '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '">' + esc(note) + '</span>' : '') +
+            platformMeta + '</div>' : '') +
           '<details class="cc-details"><summary aria-label="Connection details for ' + esc(e.name) + ' — ' + esc(note) + '">' +
             '<span class="cc-head">' + ccSeal(e) + '<span class="cc-identity"><b>' + esc(name) + '</b></span></span>' +
             '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '">' + esc(note) + '</span></summary>' +
             '<div class="cc-details-body">' +
-              '<span class="cc-chip" style="color:' + chip[2] + '">' + esc(e.appPassword ? e.name : chip[1]) + '</span>' +
+              (codeSignIn ? '' : '<span class="cc-chip" style="color:' + chip[2] + '">' + esc(e.appPassword ? e.name : chip[1]) + '</span>') +
               '<div class="cc-blurb">' + esc(e.blurb) + '</div>' +
-              '<div class="mc-hint cc-setup-hint">' + esc(setupHint) + '</div>' +
-              clientField + origin + presets + platformMeta + home +
-            '</div></details>' + keyField +
-          '<div class="cc-acts">' + action + '</div>' +
-          (e.deviceFlow && !e.installed ? '<button class="bb sm cc-token" data-cc-act="key" data-id="' + esc(cardId) + '">Use a personal access token instead</button>' : '') +
+              (codeSignIn && e.blurb ? '' : '<div class="mc-hint cc-setup-hint">' + esc(setupHint) + '</div>') +
+              clientField + presets + platformMeta + '<div class="cc-source">' + origin + home + '</div>' +
+            '</div>' + keyField + '</details>' +
+          '<div class="cc-acts">' + action +
+            (e.deviceFlow && !e.installed ? '<button class="bb sm cc-token" data-cc-act="key" data-id="' + esc(cardId) + '">USE PERSONAL ACCESS TOKEN</button>' : '') +
+          '</div>' +
         '</div>';
     }
     function ccGroupHTML(g) {
@@ -1484,7 +1494,7 @@
           '<span class="sec-tag">' + g.connectors.length + '</span><span class="sec-r"></span><span class="sec-nd"></span></summary>' +
         '<div class="cc-grid">' + g.connectors.map((e, i) => {
           const alternate = ccAlternatives.get(e.catalogId || e.id);
-          return alternate ? '<div class="cc-service">' + ccCard(e, i) + '<details class="cc-alternatives"><summary>' + (alternate.installed ? 'Manage the ' : 'Set up the ') + esc(e.name) + ' API</summary>' + ccCard(alternate, i) + '</details></div>' : ccCard(e, i);
+          return alternate ? '<div class="cc-service">' + ccCard(e, i) + ccCard(alternate, i, true) + '</div>' : ccCard(e, i);
         }).join('') + '</div></details>';
     }
     // Editorial picks, not a claim about measured customer usage. Move rather than duplicate
@@ -1619,6 +1629,19 @@
       const head = ev.target.closest('summary'); const g = head && head.parentElement;
       if (g && g.matches('details.cc-group')) ccFoldOpen.set(g.dataset.cat, !g.open);
     });
+    // Folding setup must hide the form and turn CONNECT back into the opener.
+    // Never allow a later tap on the collapsed row to submit a hidden credential.
+    ccListEl.addEventListener('toggle', ev => {
+      const details = ev.target;
+      if (!details.matches('details.cc-details') || details.open) return;
+      const wrap = details.querySelector('.cc-key-open');
+      if (!wrap) return;
+      wrap.classList.remove('cc-key-open');
+      wrap.style.display = 'none';
+      const btn = details.closest('.cc-card').querySelector('button[data-cc-act="key"]');
+      btn.textContent = btn.dataset.idleLabel;
+      btn.classList.remove('refit-primary');
+    }, true);
     // SEARCH BEATS THE TIER FILTER. The console search (stationui doFilter) marks a matching card
     // `.con-hit`, but a card this filter set `hidden` stays display:none — so searching "stripe" with
     // "▸ no setup" active lit the CATALOG rail and showed NOTHING (probed live: hit:true, painted:false).
@@ -1852,7 +1875,15 @@
         const input = wrap && wrap.querySelector('input[data-cc-key]');
         const addrIn = wrap && wrap.querySelector('input[data-cc-addr]');
         // the class (not the inline style) is what menu-glass.css's :has() keys on: a :has() reading [style] re-checks on every inline-style write in the page
-        if (wrap && wrap.style.display === 'none') { wrap.style.display = ''; wrap.classList.add('cc-key-open'); btn.textContent = '▶ CONNECT'; if (addrIn || input) (addrIn || input).focus(); sfx('tick'); return; }
+        const details = card && card.querySelector('.cc-details');
+        if (wrap && (!details.open || wrap.style.display === 'none')) {
+          details.open = true;
+          wrap.style.display = ''; wrap.classList.add('cc-key-open');
+          if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent;
+          btn.textContent = 'CONNECT'; btn.classList.add('refit-primary');
+          if (addrIn || input) (addrIn || input).focus();
+          sfx('tick'); return;
+        }
         let token = ((input && input.value) || '').trim();
         if (addrIn) {
           const addr = (addrIn.value || '').trim();
