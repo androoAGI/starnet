@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ae46b7b7f9ee0703c4850e85fcfcd09114245419",
+    "sourceCommit": "fa204bc8847ffcf38619bbc6f01fbba1d04d9d3a",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -1523,8 +1523,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 170969,
-        "sha256": "330da16b5b903bc57774841453c0c1f9a9b2b887ebe292e95e635b9925b4a132"
+        "bytes": 172359,
+        "sha256": "55a764cb17b8d41e40c7a90d858d0753e77d390055b56bcc88e120e23558a362"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -1793,8 +1793,8 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 29162,
-        "sha256": "a641a917326670a6f89edb7b2584f1cb02cbafb50cd1a8d93460179cf5aa4e31"
+        "bytes": 29248,
+        "sha256": "71dcbc8d0bb334d5c2dde1f2da585d1cb222bee43a795ca473412170471607da"
       },
       {
         "path": "frontend/css/crew-rail.css",
@@ -1978,8 +1978,8 @@
       },
       {
         "path": "frontend/css/service-rows.css",
-        "bytes": 5492,
-        "sha256": "862799cab5dce7f075abbdc363d28b68b7b608c016a3bf4eb4df8a279762125a"
+        "bytes": 7535,
+        "sha256": "1b72674fec7238c79653d19b60232e2140fe38e1345ddaac375c0d37f967a7c5"
       },
       {
         "path": "frontend/css/settings.css",
