@@ -3042,12 +3042,11 @@ body:has(#terms > .term:not(.term-min-hidden)) #nav-coach { visibility: hidden; 
 }
 .ws-title { flex: 1; min-width: 0; font-size: 14px; color: var(--ph); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-row.sel .ws-title { color: var(--ph-bright); }
-/* Give long titles a second line in compact mode. Reveal the full title when selected. */
+/* Wrap the actual title even before selection. Changing sessions should
+   not change row heights or scroll the next title out of reach. */
 body:not(.rows-inbox) #workstreams > .ws-row > .ws-title {
-  white-space: normal; overflow-wrap: anywhere; line-height: 1.05;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.05; text-overflow: clip;
 }
-body:not(.rows-inbox) #workstreams > .ws-row:is(.sel,:focus-within) > .ws-title { display: block; text-overflow: clip; }
 /* The dot carries unread state. Keep the bright title without a second spark. */
 .ws-row.unread .ws-title { color: var(--ph-bright); }
 /* compact right-edge meta: live elapsed while busy (bright / gold when it needs you), a dim "last worked" stamp when idle */
