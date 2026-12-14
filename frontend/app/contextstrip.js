@@ -14,9 +14,14 @@ const ContextStrip = (() => {
     facts.set(k,{...facts.get(k),[type]:type==='check'?p.passed:compact(p.objective)});
     if (facts.size>200) facts.delete(facts.keys().next().value);
   }
+  function forget(runIds) {
+    for (const key of facts.keys()) if (runIds.has(JSON.parse(key)[0])) facts.delete(key);
+  }
   function watch() {
     if (watching) return;
     watching=true;
+    const log=document.getElementById('chat-log');
+    log?.addEventListener('scroll',()=>{if (log.querySelector('[data-live-ask]')) CrewRail.sync();},{passive:true});
     for (const [topic,type] of [['taskbrief.settled','goal'],['verify.result','check']]) {
       U.bus.on(topic,p=>{remember(type,p);CrewRail.sync();});
     }
@@ -49,6 +54,7 @@ const ContextStrip = (() => {
     const waiting=attn ? compact(attn.kind==='question' ? attn.what : NeedsYou.lineOf(attn)) : state.attn ? state.meta : '';
     const live=busy ? liveTool(w) || state.status || 'Working' : '';
     const files=filesFor(w,rid);
+    for(const f of files) f.live=busy;
     const latest=Workstreams.latestVisibleMessage(w);
     const reply=!busy && latest?.role==='assistant' && (!latest.sourceRunId || latest.sourceRunId===rid) ? App.railReceipt(w) : '';
     const failed=!busy && w.lastRunOk===false;
@@ -65,7 +71,8 @@ const ContextStrip = (() => {
     const m=snapshot(w,needs);
     const history=Workstreams.needsHydration(w)?null:Workstreams.visibleMessages(w);
     const first=history ? history.find(t=>t.role==='user' && compact(t.content) && !Workstreams.isLowSignal(t.content)) : w.historyDigest?.firstUser;
-    const request=first && !Workstreams.isLowSignal(first.content) ? compact(first.content) : '';
+    const step=first && typeof GoalLoop!=='undefined' ? GoalLoop.stepOfTurn(first) : null;
+    const request=first && !Workstreams.isLowSignal(first.content) ? compact(step ?? first.content) : '';
     const fact=facts.get(JSON.stringify([m.rid,w.agentId || 'agent'])) || {};
     const long=(history?.length ?? w.historyDigest?.count ?? 0)>=6;
     const goal=fact.goal || request;
@@ -81,10 +88,10 @@ const ContextStrip = (() => {
     return {...m,label,goal,visible,check:fact.check};
   }
   function image(f) {
-    return Chat.workspaceFileRefs(f.aid,'return:'+f.rid,f.root || undefined).image(f.path);
+    return Chat.workspaceFileRefs(f.aid,(f.live?'writing:':'return:')+f.rid,f.root || undefined).image(f.path);
   }
   function open(f) {
-    if (visual(f.path)) Chat.openLightbox(()=>image(f),leaf(f.path),{revoke:false});
+    if (visual(f.path)) Chat.openLightbox(()=>Chat.fileBlobUrl(f.path,f.aid,f.root || undefined),leaf(f.path),{revoke:true});
     else Chat.openFile(f.path,f.aid,f.root || undefined);
   }
   function thumbnail(img,f) {
@@ -110,7 +117,7 @@ const ContextStrip = (() => {
     const sig=m?.visible?JSON.stringify([w.id,m.rid,m.attn?.key,m.waiting,m.goal,m.label,m.files,m.check,expanded]):'';
     if (sig===signature) return;
     signature=sig; host.hidden=!sig;
-    if (!sig) {host.replaceChildren();return;}
+    if (!sig) {host.onclick=null;host.replaceChildren();return;}
     const focused=host.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     const more=m.files.length>1 || m.goal;
     const heading=m.waiting || m.goal;
@@ -140,6 +147,23 @@ const ContextStrip = (() => {
     };
     if (focused) (Array.from(host.querySelectorAll('button')).find(n=>n.dataset.action===focused) || host.querySelector('button'))?.focus({preventScroll:true});
   }
-  function render(w,needs) {watch(); draw(w,w && model(w,needs));}
-  return {render,model,detail,remember,thumbnail,open,review,visual};
+  function render(w,needs) {
+    watch();
+    const m=w && model(w,needs);
+    // Keep a single visible answer target. Only add Review when the real
+    // question or permission card is away from the reader's viewport.
+    const id=m?.attn?.p?.promptId, log=id && document.getElementById('chat-log');
+    if (log) {
+      const card=Array.from(log.querySelectorAll('[data-clarify-prompt],[data-consent-prompt]'))
+        .find(n=>(n.dataset.clarifyPrompt || n.dataset.consentPrompt)===String(id));
+      if (card) {
+        const bounds=log.getBoundingClientRect(), rect=card.getBoundingClientRect();
+        if (rect.height>0 && rect.top>=bounds.top-1 && rect.bottom<=bounds.bottom+1) {
+          m.attn=null; m.waiting='';m.visible=!!(m.files.length || m.check!=null);
+        }
+      }
+    }
+    draw(w,m);
+  }
+  return {render,model,detail,remember,forget,thumbnail,open,review,visual};
 })();

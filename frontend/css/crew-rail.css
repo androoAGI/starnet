@@ -101,7 +101,8 @@
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-agent-group {grid-area:group;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-dot {grid-area:dot;align-self:center;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-pin {grid-area:pin;}
-#screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > :is(.ws-kebab,.ws-runs) {grid-area:meta;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-kebab {grid-area:meta;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .ws-runs {grid-row:4;grid-column:2/-1;justify-self:start;position:static;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row > .cf-detail:not([hidden]) {
   grid-area:info; display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical; overflow:hidden;overflow-wrap:anywhere;
   font:15px/1.05 'VT323', monospace; white-space:normal; text-transform:none; color:var(--text); margin-top:3px;

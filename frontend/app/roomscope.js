@@ -425,10 +425,10 @@
     return rooms().find(r => r.id === activeRoom) || null;
   }
 
-  function matchesWorkstream(w) {
+  function matchesWorkstream(w,strictRoom=false) {
     if (!activeRoom) return true;
     // An explicit click on the pinned overseer opens their station-wide chats without losing the room.
-    if (hooks.getAgentFilter && hooks.getAgentFilter() === 'agent') return true;
+    if (strictRoom!==true && hooks.getAgentFilter && hooks.getAgentFilter() === 'agent') return true;
     const rs = rooms();
     const validRooms = new Set(rs.map(r => r.id));
     const cur = rs.find(r => r.id === activeRoom);
@@ -591,7 +591,7 @@
     init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom,
-    belongsToRoom: matchesWorkstream,
+    belongsToRoom: w=>matchesWorkstream(w), strictlyInRoom: w=>matchesWorkstream(w,true),
     sessionOptions,
     conveyorApproachTile,
     pickFloorRoom,

@@ -67,12 +67,12 @@ const CrewRail = (() => {
     left.classList.add('cf-on');
   }
   function choose(aid) {
-    if(aid!==current()) App.filterRailByAgent(aid);
+    if(aid!==current()) App.filterRailByAgent(aid,true);
     else sync();
   }
   function talk(aid) {
     if(!left?.classList.contains('cf-on')) return false;
-    if(mode) back();
+    if(mode) back(null,true);
     if(!RoomScope.showsAgent(aid)) RoomScope.setRoom(RoomScope.roomOfAgent(aid),{pan:false});
     choose(aid);
     const w=Workstreams.list().filter(w=>(w.agentId||'agent')===aid && w.conversationMode!=='group' &&
@@ -86,19 +86,37 @@ const CrewRail = (() => {
     if(mode) back();
     waiting=true; sync();
   }
-  function back() {
-    const p=previous; previous=null;
+  function back(picked,quiet=false) {
+    const p=previous, active=Workstreams.active();
+    const go=picked || (p && p.ws!==active?.id ? active : null);
+    previous=null;
     mode=''; waiting=false;
     const search=$('ws-search');
     if(search?.value) {search.value='';search.dispatchEvent(new Event('input'));}
     App.setRailView('sessions');
-    if(p && p.all && !RoomScope.activeRoomId() && p.room && RoomScope.rooms().some(r=>r.id===p.room)) RoomScope.setRoom(p.room,{pan:false});
-    if(p?.aid && RoomScope.showsAgent(p.aid)) choose(p.aid);
+    if(!go && p && p.all && !RoomScope.activeRoomId() && p.room && RoomScope.rooms().some(r=>r.id===p.room)) RoomScope.setRoom(p.room,{pan:false});
+    if(go) reveal(go);
+    else if(p?.aid && RoomScope.showsAgent(p.aid)) choose(p.aid);
     App.refreshRail(); sync();
-    requestAnimationFrame(()=>menu.querySelector('[data-cf="find"]').focus({preventScroll:true}));
+    if(!quiet) requestAnimationFrame(()=>{
+      const row=go && $('workstreams').querySelector('.ws-row.sel');
+      (row || menu.querySelector('[data-cf="find"]')).focus({preventScroll:true});
+      row?.scrollIntoView({block:'nearest'});
+    });
+  }
+  // Open the very same stream, including shares and delegated results.
+  function reveal(w,aid=w.agentId || 'agent') {
+    if(mode) back(w,true);
+    if(!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
+    choose(aid);
+    if(!RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
+  }
+  function found(id) {
+    const w=Workstreams.get(id);
+    if(mode && w && Workstreams.activeId()===id) back(w);
   }
   function browse(which) {
-    previous={aid:current(),room:RoomScope.activeRoomId(),all:which==='find'};
+    previous={aid:current(),room:RoomScope.activeRoomId(),all:which==='find',ws:Workstreams.activeId()};
     mode=which; rooms.hidden=true; waiting=false;
     if(which==='find' && RoomScope.activeRoomId()) RoomScope.setRoom(null,{pan:false});
     App.setRailView(which==='projects'?'projects':'sessions');
@@ -106,7 +124,7 @@ const CrewRail = (() => {
     requestAnimationFrame(()=>{ if(which==='find') $('ws-search').focus(); });
   }
   function start(aid) {
-    if(mode) back();
+    if(mode) back(null,true);
     if(aid && !RoomScope.showsAgent(aid)) RoomScope.setRoom(RoomScope.roomOfAgent(aid),{pan:true});
     if(aid) choose(aid);
     $('ws-new').click(); $('chat-input')?.focus();
@@ -114,7 +132,14 @@ const CrewRail = (() => {
   function click(e) {
     const b=e.target.closest('button[data-cf]');
     if(!b) {
-      if (e.target.closest('#ws-needs button')) {waiting=false; sync();}
+      if (e.target.closest('#ws-needs [data-ny-act=open]')) {
+        waiting=false;
+        const active=Workstreams.activeId();
+        requestAnimationFrame(()=>{
+          if(Workstreams.activeId()!==active && Workstreams.active()) reveal(Workstreams.active());
+          sync();
+        });
+      }
       if(e.target.closest('#ws-tab-sessions,#ws-tab-projects')) sync();
       return;
     }
@@ -182,7 +207,8 @@ const CrewRail = (() => {
     if(!left) mount();
     const active=Workstreams.active(), aid=current();
     const openSearch=$('crew-search')?.value?.trim();
-    if(!initialized && active && rows().length && !aid && App.railView()==='sessions') {
+    if(!initialized && !rows().length) return;
+    if(!initialized && active && !aid && App.railView()==='sessions') {
       initialized=true;
       const owner=active.agentId||'agent';
       if(rowFor(owner) && RoomScope.showsAgent(owner)) {choose(owner);return;}
@@ -198,7 +224,7 @@ const CrewRail = (() => {
     asks.hidden=!needs.length || !!mode;
     asks.setAttribute('aria-expanded',String(waiting));setText(asks,'?  Needs you · '+needs.length+(waiting?' ▴':' ▾'));
     paintRooms();
-    const group=new Map(), list=Workstreams.list(), filtered=list.filter(w=>RoomScope.belongsToRoom(w));
+    const group=new Map(), list=Workstreams.list(), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));
     const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
     const selected=shown.find(r=>r.dataset.agentId===aid);
     left.classList.toggle('cf-expanded',!!selected);
@@ -243,5 +269,5 @@ const CrewRail = (() => {
     }
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);
   }
-  return {sync,talk,attention,start,choose,nested:()=>!!left && !mode};
+  return {sync,talk,attention,start,choose,found,reveal,nested:()=>!!left && !mode};
 })();
