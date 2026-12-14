@@ -148,7 +148,9 @@ for (const o of [undefined, { cancelSource: 'estop_by_run' }]) {
   const sys = rd('frontend/app/systems.js'), idx = rd('frontend/index.html'), con = rd('frontend/app/windows/connectors.js');
   const ui = rd('frontend/app/stationui.js'), places = rd('frontend/app/places.js');
   A.ok(/tip: 'Models, keys, permissions, spending & more'/.test(sys), 'SETTINGS dock tip names what Settings holds, and says there is more');
-  A.ok(/id="bb-system"[^>]+data-family="system"[^>]+title="Settings, notifications, updates and the Field Manual"/.test(idx)
+  const top = idx.slice(idx.indexOf('<header id="topbar"'), idx.indexOf('</header>', idx.indexOf('<header id="topbar"')));
+  A.ok(top.includes('id="tb-notifs"') && top.includes('id="nf-badge"') && idx.split('id="nf-badge"').length === 2, 'only the top bar owns the notification count');
+  A.ok(/id="bb-system"[^>]+data-family="system"[^>]+title="Settings, updates and the Field Manual"/.test(idx)
     && /id: 'settings', k: 'settings'/.test(ui), 'the System button names Settings and its tab leads to the settings window');
   A.ok(!/Keys, models, voice, data|keys, models, voice, data/.test(sys + idx), 'the old "keys, models, voice, data" line is gone');
   A.ok(!/in <b>MCP CONNECTORS<\/b>|in <b>KEYS<\/b>|in TOOLSETS:|'CATALOG' : 'MCP CONNECTORS'/.test(con), 'ABILITIES copy names no retired tab (MCP CONNECTORS, KEYS, TOOLSETS)');

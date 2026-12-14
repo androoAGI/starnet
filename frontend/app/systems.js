@@ -42,7 +42,7 @@ const Systems = (() => {
     { id: 'manual', label: 'FIELD MANUAL', group: 'system', terms: ['manual'], start: true, tip: 'First mission, controls and the station handbook' },
     { id: 'settings', label: 'SETTINGS', group: 'system', sel: '#bb-system', terms: ['settings'], start: true, tip: 'Models, keys, permissions, spending & more' },
     { id: 'updates', label: 'UPDATES', group: 'system', terms: ['updates'], start: true, tip: 'Version and release notes' },
-    { id: 'notifs', label: 'NOTIFICATIONS', group: 'system', terms: ['notifs'], start: true, tip: 'Alerts and unread events' }
+    { id: 'notifs', label: 'NOTIFICATIONS', group: 'top bar', terms: ['notifs'], start: true, tip: 'Alerts and unread events' }
   ];
   const BY_ID = new Map(LIST.map(s => [s.id, s]));
   const BY_TERM = new Map();

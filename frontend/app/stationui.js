@@ -981,10 +981,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const fam = familyOf(key);
       const item = document.querySelector('#bottombar [data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('#bottombar [data-family="' + fam + '"]') : null);
       const grpBtn = item?.closest('.bb-group')?.querySelector('.bb-grp') || (['automation','deliverables','workflows','tasks'].includes(key) ? $('#bb-work') : null);
-      const target = (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
+      const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
-    addChip(key);
+    if (key !== 'notifs') addChip(key);   // the bell itself restores its tray
     syncScrim();   // all-minimized → scrim fades; dock .active stays (open slot kept)
     syncBB();
   }
@@ -1110,7 +1110,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     ] },
     system: { label: 'SYSTEM', first: 'settings', tabs: [
       { id: 'settings', k: 'settings', label: 'SETTINGS', tip: 'Models, permissions, appearance and preferences' },
-      { id: 'notifs', k: 'notifs', label: 'NOTIFICATIONS', badge: 'nf-badge', tip: 'Requests and recent events' },
       { id: 'updates', k: 'updates', label: 'UPDATES', badge: 'up-badge', tip: 'Version, release notes and updates' },
       { id: 'manual', k: 'manual', label: 'FIELD MANUAL', tip: 'First steps, controls and station handbook' }
     ] }
@@ -1518,6 +1517,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w._isBuilding = () => building;   // the render contract: invalidate() owes a mid-build poke to this build's one follow-up
     const paint = (swap) => {
       const keep = swap === false ? captureForms() : null;   // background poke: preserve what the Commander typed
+      // If a tray action replaces its own button, keep Tab and Escape inside the tray.
+      if (key === 'notifs' && body.contains(document.activeElement)) w.focus({ preventScroll: true });
       const outerScope = buildScope; buildScope = w._scope;   // scopeOf() inside this build (a console pane is built detached) is this window's
       try { builder(body); } finally { buildScope = outerScope; }
       if (keep && (keep.length || keep.reveal.length)) restoreForms(keep);
@@ -1658,6 +1659,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return buildScope || DEAD_SCOPE;
   }
   function syncBB() {
+    const bell = $('#tb-notifs');
+    if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
     document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
     $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
     document.querySelectorAll('#bottombar [data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
@@ -3978,6 +3981,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return { open: !minimized[key] && w.isConnected, key, title: (BUILDERS[key] || [])[0] || key, section: consoleSection[key] || null };
   }
   function showTerm(key, section) {
+    if (key === 'settings' && section === 'notifs') return showTerm('notifs', 'alerts');
     if (key === 'work') key = 'tasks';
     const al = TERM_ALIAS[key];
     openTerm(key, section);
@@ -8122,7 +8126,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     bind('#ntp-cronDigest', 'cronDigest');
     bind('#ntp-sound', 'sound');
     const test = body.querySelector('#ntp-test');
-    if (test) test.addEventListener('click', () => notify('test notification — this is what a ping looks like', 'good', 'runComplete'));
+    if (test) test.addEventListener('click', () => notify('Test notification', 'good', undefined, { transient: true }));
   }
 
   // P1-9 ADVANCED runtime knobs — fetch the server's current + effective values, render an editable form, POST
@@ -8404,8 +8408,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const awakeDesktop = !!(typeof KeepAwake !== 'undefined' && KeepAwake.isDesktop && KeepAwake.isDesktop());
     const awakeChecked = awakeDesktop && !!s.keepComputerAwake;
     const lifecycleDesktop = !!(typeof Lifecycle !== 'undefined' && Lifecycle.isDesktop && Lifecycle.isDesktop());
-    if (!s.notifyPrefs) s.notifyPrefs = notifyDefaults();   // defensive: an old save may predate P1-8
-    const npf = k => s.notifyPrefs[k] !== false;            // per-category checked-state (default on)
     // ── SECTION FRAGMENTS ──────────────────────────────────────────────────────────────────
     // Each fragment is the EXACT markup the monolithic panel used, regrouped under a console section.
     // The inner <h4 class="ms-h"> sub-headers stay (they read as sub-labels within a section and every
@@ -8751,19 +8753,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">— awakening pulse (needs TERMINAL AUDIO on)</span></label>' +
       '<div class="dim">Turn off the hum and heartbeat to keep just the clicks and chimes.</div>' +
       '<span class="msg" id="appearance-msg" aria-live="polite"></span>';
-    const secNotifs =
-      // NOTIFICATIONS — per-category on/off + a notification sound toggle (P1-8). Each is HONORED at emit time in
-      // notify(): a muted category is dropped before it ever reaches the panel/toast (not decorative).
-      '<h4 class="ms-h ez-main">NOTIFICATIONS</h4>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-runComplete"' + (npf('runComplete') ? ' checked' : '') + '> RUN COMPLETE <span class="dim">a run saved or made something</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-needsApproval"' + (npf('needsApproval') ? ' checked' : '') + '> NEEDS APPROVAL <span class="dim">an agent is waiting on your yes or no</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-cronDigest"' + (npf('cronDigest') ? ' checked' : '') + '> AWAY REPORT <span class="dim">what your agents did while you were away</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-sound"' + (npf('sound') ? ' checked' : '') + '> SOUND <span class="dim">a chime on each ping (TERMINAL AUDIO must be on too)</span></label>' +
-      // CLEAR NOTIFICATIONS lives WITH the notification controls (it was buried in SYSTEM ›  STATION DATA). Armed
-      // 2-click confirm + a "cleared ✓" line so the wipe answers "did that stick?".
-      '<div class="set-save"><button class="bb xs" id="ntp-test">TEST NOTIFICATION</button>' +
-        '<button class="bb sm danger" id="set-clear">CLEAR NOTIFICATIONS</button></div>' +
-      '<span class="msg" id="notifs-msg" aria-live="polite"></span>';
     const secSystem =
       // "POWER" — this header held only KEEP COMPUTER AWAKE, so "SCHEDULED TASKS" mislabelled it.
       '<h4 class="ms-h">POWER</h4>' +
@@ -8831,7 +8820,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // P1.5 build provenance — the git commit this desktop binary was compiled from. Hidden until resolved (and
       // stays hidden in a plain browser, where there is no binary to prove). Populated in wireDiagnostics().
       '<div id="diag-build" class="dim" style="margin-top:6px;font-size:11px" hidden></div>' +
-      // CLEAR NOTIFICATIONS moved to the NOTIFICATIONS section (where it belongs); this is now just the about note.
       '<h4 class="ms-h">ABOUT</h4>' +
       '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under SESSIONS in COMMS.</p>';
 
@@ -8954,11 +8942,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
       { id: 'appearance', label: 'LOOK & SOUND', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
-      // NAV CONDENSE (2026-08-04) — two label renames, ids untouched (remembered-section keys + wiring
-      // bind to the id): 'NOTIFICATIONS' collided with the SYSTEM-dock NOTIFICATIONS panel (inbox vs
-      // preferences — same word, two doors), and a 'SYSTEM' section inside SETTINGS inside the SYSTEM
-      // dock read as a loop.
-      { id: 'notifs', label: 'ALERTS', glyph: '◔', desc: 'Pick what pings you. Changes save right away.', build: frag(secNotifs) },
       // STARNET REMOTE: pair a phone and drive the station from anywhere (app/remote-devices.js owns the pane)
       { id: 'remote', label: 'REMOTE', glyph: '▯', desc: 'Pair your phone and control this station from anywhere.', build: el => { if (typeof RemoteDevices !== 'undefined') RemoteDevices.mount(el, arrangeSettingsPane); else el.textContent = 'Remote is not available in this build.'; } },
       // BROWSER: where the station browser lives — built-in / a Chrome window (YOUR CHROME is not offered yet; app/outputbrowser.js owns the pane)
@@ -9010,7 +8993,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     wireFallbackChain(host);
     wireTierModels(host);
     wireVoiceChatModel(host);
-    wireNotifyPrefs(host);
     wireAdvanced(host);
     wireBackup(host);
     wireDiagnostics(host);
@@ -10208,17 +10190,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (PermissionsStore.refresh) Promise.resolve(PermissionsStore.refresh()).then(repaintPerm).catch(() => {});
     }
     if (typeof Updates !== 'undefined' && Updates.wireSettings) Updates.wireSettings(host);
-    // two-step arm/confirm — no native dialogs inside the phosphor terminal
-    const clr = host.querySelector('#set-clear');
-    if (clr) ArmConfirm.wire(clr, {
-      armedLabel: '✕ CONFIRM CLEAR', restLabel: 'CLEAR NOTIFICATIONS', timeoutMs: 4000,
-      onArm: () => sfx('bad'),
-      onConfirm: () => {
-        const n = store.notifs.length;
-        store.notifs = []; save(); badges(); rerender('notifs'); sfx('bad');
-        flashSaved(host.querySelector('#notifs-msg'), '✓ cleared ' + n + ' notification' + (n === 1 ? '' : 's'), true);
-      }
-    });
   }
 
   /* ============== NOTIFICATIONS — driven by real harness events ============== */
@@ -10309,7 +10280,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!go) return false;
     if (go.ws && typeof Workstreams !== 'undefined' && Workstreams.get && !Workstreams.get(go.ws)) { toast('that session was deleted', 'warn'); return false; }   // the bell stays: it opened nothing
     if (go.ws && typeof App !== 'undefined' && App.openWorkstream) { App.openWorkstream(go.ws); if (open.notifs) workConversation('notifs'); return true; }   // the session is the point: step the bell aside, keep a way back
-    if (go.term) { openTerm(go.term, go.section); return true; }
+    if (go.term) {
+      openTerm(go.term, go.section);
+      if (open.notifs && go.term !== 'notifs' && open[go.term]) {
+        closeTerm('notifs');
+        shown(go.term);
+        open[go.term].focus();
+      }
+      return true;
+    }
     return false;
   }
   function openNotif(rec, go) {
@@ -10517,9 +10496,38 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     save(); badges(); if (open.notifs) invalidate('notifs', null, { fresh: true });
     return true;
   }
+  function buildAlertPrefs(body) {
+    const prefs = store.settings.notifyPrefs || notifyDefaults();
+    const checked = key => prefs[key] !== false ? ' checked' : '';
+    const canClear = store.notifs.some(shownInHistory);
+    body.innerHTML = '<section class="nf-prefs">' +
+      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ INBOX</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
+      '<label><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
+      '<label><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
+      '<label><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
+      '<label><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
+      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">TEST ALERT</button>' +
+      '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
+      '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
+    body.querySelector('#nf-back').addEventListener('click', () => {
+      showTerm('notifs');
+      body.querySelector('[data-ez-go="settings-alerts"]')?.focus();
+    });
+    wireNotifyPrefs(body);
+    const clr = body.querySelector('#nf-history');
+    if (canClear) ArmConfirm.wire(clr, {
+      armedLabel: 'CONFIRM CLEAR', restLabel: 'CLEAR HISTORY', timeoutMs: 4000,
+      onArm: () => sfx('bad'),
+      onConfirm: () => {
+        const result = notifsClear();
+        flashSaved(body.querySelector('#notifs-msg'), 'Cleared ' + result.cleared + ' from history');
+      }
+    });
+  }
   function buildNotifs(body) {
     pruneLegacyNotifs();
     reapDeadPrompts();
+    if (consoleSection.notifs === 'alerts') return buildAlertPrefs(body);
     let backfilled = false;
     store.notifs.forEach(n => { if (!n.id) { n.id = uid('n'); backfilled = true; } });
     if (backfilled) save();
@@ -10575,13 +10583,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button type="button" data-nf-view="all" aria-pressed="' + (notifView === 'all') + '">All · ' + (rest.length + nWaiting) + '</button>' +
       '<button type="button" data-nf-view="unread" aria-pressed="' + (notifView === 'unread') + '">New · ' + (unread + nWaiting) + '</button></div>' +
       '<button class="bb sm" id="nf-clear"' + (!unread ? ' disabled' : '') + '>MARK ALL READ</button></div>' +
-      '<div class="nf-list">' + (rows.length ? rows.map(row).join('') : (typeof EasyPlay !== 'undefined' && EasyPlay.notifEmpty) ? EasyPlay.notifEmpty(notifView) : '<div class="empty-state"><span class="es-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></svg></span><b>' + (notifView === 'unread' ? 'You’re all caught up' : 'Nothing yet') + '</b><span>' + (notifView === 'unread' ? 'Switch to All to see earlier ones.' : 'When an agent needs your OK, or work finishes while you’re elsewhere, it lands here.') + '</span></div>') + '</div>' + ((typeof EasyPlay !== 'undefined' && EasyPlay.notifDoors) ? EasyPlay.notifDoors() : '');
+      '<div class="nf-list">' + (rows.length ? rows.map(row).join('') : nWaiting ? '' : (typeof EasyPlay !== 'undefined' && EasyPlay.notifEmpty) ? EasyPlay.notifEmpty(notifView) : '<div class="empty-state"><span class="es-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></svg></span><b>' + (notifView === 'unread' ? 'You’re all caught up' : 'Nothing yet') + '</b><span>' + (notifView === 'unread' ? 'Switch to All to see earlier ones.' : 'When an agent needs your OK, or work finishes while you’re elsewhere, it lands here.') + '</span></div>') + '</div>' + ((typeof EasyPlay !== 'undefined' && EasyPlay.notifDoors) ? EasyPlay.notifDoors() : '');
     body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
       notifView = b.dataset.nfView; buildNotifs(body);
       const selected = body.querySelector('[data-nf-view="' + notifView + '"]'); if (selected) selected.focus();
     }));
     body.querySelector('#nf-clear').addEventListener('click', () => {
-      store.notifs.forEach(n => { if (!isWaiting(n)) n.read = true; }); save(); rerender('notifs'); badges(); sfx('click');
+      notifsMarkRead(); sfx('click');
     });
     body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
       // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
@@ -10608,8 +10616,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   // The bell counts what's worth looking at: everyone still waiting on you + anything new that finished or broke.
   /* NOTIFICATIONS FROM CHAT (station.control notifications.read / notifications.clear, 2026-10-05): the MARK ALL READ and
-     CLEAR NOTIFICATIONS keys' own effect — except that an agent can NEVER read or clear a NEEDS YOU entry, so an agent can
-     never hide the approval it is waiting on. `saved` is the localStorage write's own answer, never assumed. */
+     CLEAR HISTORY buttons preserve NEEDS YOU so a pending approval can never be hidden. `saved` is the localStorage write's own answer, never assumed. */
   function notifsMarkRead() {
     let marked = 0;
     store.notifs.forEach(n => { if (!isWaiting(n) && !n.read) { n.read = true; marked++; } });
@@ -10637,6 +10644,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const n = store.notifs.filter(x => x && x.kind && !(NY && isWaiting(x)) && (isWaiting(x) || !x.read)).length + (NY ? NY.items().length : 0);
     // the open NOTIFICATIONS window follows the live list (an ask answered on the rail, a STEP-IN handed back)
     if (NY && NY.listShape) { const sh = NY.listShape(); if (lastLiveShape !== null && sh !== lastLiveShape && open.notifs) invalidate('notifs', null, { fresh: true }); lastLiveShape = sh; }
+    const bell = $('#tb-notifs');
+    if (bell) {
+      const label = n ? 'Notifications, ' + n + ' waiting or unread' : 'Notifications';
+      if (bell.getAttribute('aria-label') !== label) bell.setAttribute('aria-label', label);
+    }
     const b = $('#nf-badge');
     if (b) { const t = n ? String(n) : ''; if (b.textContent !== t) b.textContent = t; const d = n ? 'inline-block' : 'none'; if (b.style.display !== d) b.style.display = d; }
   }
@@ -11854,6 +11866,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const pct = s.total ? Math.round(s.online * 100 / s.total) : 0;
     // the tile wears the SAME icon as its dock button (our own static markup — an SVG instrument icon, or a glyph)
     const glyphOf = id => {
+      if (id === 'notifs') return RailIcons.svg('bell');
       const def = Systems.LIST.find(x => x.id === id);
       const b = def && def.group ? document.querySelector('#bottombar [data-group="' + def.group + '"] .bb-gi') : null;
       if (!b) return '◇';
@@ -11875,7 +11888,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button type="button" class="q-star q-sys' + (x.online ? ' q-star-reached' : ' q-sys-off') + (x.fresh ? ' q-sys-fresh' : '') + '" data-sys="' + esc(x.id) + '" data-tip="'
         + esc(x.tip + (x.online ? '' : ' — open to try it now')) + '">'
         + '<span class="q-star-glyph" aria-hidden="true">' + glyphOf(x.id) + '</span><span>' + esc(x.label) + '</span><small>'
-        + (x.online ? (x.fresh ? 'NEW · ' : '') + esc(x.group.toUpperCase()) + ' DOCK' : esc(x.how || 'open to explore')) + '</small></button>').join('')
+        + (x.online ? (x.fresh ? 'NEW · ' : '') + (x.id === 'notifs' ? 'TOP-RIGHT BELL' : esc(x.group.toUpperCase()) + ' DOCK') : esc(x.how || 'open to explore')) + '</small></button>').join('')
       + '</div>'
       + (staged ? '<p class="sub dim">Open any feature here. New ones light up as you use the station.</p>'
         + '<div class="q-journey-actions"><button type="button" class="bb sm q-sys-all">SHOW EVERYTHING</button></div>' : '')
@@ -13040,6 +13053,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (e.key === 'ArrowDown') { const first = $('#crew .crew-row:not([hidden])'); if (first) { e.preventDefault(); first.focus(); } }
       };
     }
+    const bell = $('#tb-notifs');
+    if (bell) {
+      bell.insertAdjacentHTML('afterbegin', RailIcons.svg('bell'));
+      bell.addEventListener('click', () => {
+        if (!open.notifs) consoleSection.notifs = 'inbox';
+        toggleTerm('notifs', ...BUILDERS.notifs);
+      });
+      // An outside press dismisses the bell without consuming the next action.
+      document.addEventListener('pointerdown', ev => {
+        const tray = open.notifs;
+        if (tray && !minimized.notifs && tray.classList.contains('gd-docked') &&
+            !bell.contains(ev.target) && !tray.contains(ev.target)) closeTerm('notifs');
+      }, true);
+    }
     document.querySelectorAll('#bottombar [data-term]').forEach(b =>
       b.addEventListener('click', () => {
         const k = b.dataset.term, def = BUILDERS[k];
@@ -13101,10 +13128,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     setTimeout(() => { if (pane && pane.isConnected && pane.scrollTop === landed) land(); }, 700);
   }
   function openTerm(key, section) {
-    if (key === 'work') key = 'tasks'; // compatibility for old saved links; the station remains home
+    if (key === 'settings' && section === 'notifs') return openTerm('notifs', 'alerts');
+    if (key === 'work') key = 'tasks';
     const al = TERM_ALIAS[key];
     if (al) { section = (section && al.map[section]) || al.section; key = al.term; }
     const def = BUILDERS[key]; if (!def) return;
+    if (key === 'notifs' && !section) section = 'inbox';
     const sal = section && SECTION_ALIAS[key] && SECTION_ALIAS[key][section];
     if (sal) { section = sal[0]; revealInTerm(key, sal[1]); }   // the scroll runs after this open/rerender below
     // the old NIGHT SHIFT settings section is part of AUTONOMY now (ONE WORD: AUTONOMY) — an old link still lands.

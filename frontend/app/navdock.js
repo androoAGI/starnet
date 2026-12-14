@@ -219,13 +219,7 @@
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeAll(null); });
   window.addEventListener('resize', () => groups.forEach(g => clampMenu(g)));
 
-  /* ---------- reflect live state onto the collapsed trigger ----------
-     A group underlines its trigger while one of its panels is open (mirrors stationui's
-     .bb.active), and the SYSTEM trigger mirrors the pending NOTIFS COUNT into its own chip
-     so the badge isn't buried inside a closed menu. NOTE: never probe the in-menu badge via
-     offsetParent — a closed .bb-menu is display:none, so offsetParent is null exactly when
-     the mirror matters; read the textContent + inline display that stationui.badges() writes. */
-  const nfBadge = document.getElementById('nf-badge');
+  // The System badge is for verified updates only. The bell owns its count.
   const upBadge = document.getElementById('up-badge');   // updates.js paints NEW while a verified update is armed
   const sysBadge = document.getElementById('bb-sys-badge');
   function syncGroupState() {
@@ -243,27 +237,17 @@
       const handoff = chip.closest('[data-stepin]');
       if (handoff) handoff.hidden = !value;
     });
-    if (nfBadge) {
-      const sys = bar.querySelector('.bb-group[data-group="system"]');
-      const notifs = (nfBadge.style.display !== 'none' && nfBadge.textContent) ? nfBadge.textContent : '';
-      // an armed update also lights the collapsed SYSTEM trigger — the notif count wins the chip when both apply
-      const update = !!(upBadge && upBadge.style.display !== 'none' && upBadge.textContent);
-      const n = notifs || (update ? 'NEW' : '');
-      if (sys) sys.classList.toggle('has-alert', !!n);
-      // guard the writes: this runs inside a MutationObserver on the bar's subtree, and an
-      // unconditional textContent set replaces the text node even when the value is identical —
-      // a new mutation record every pass = an infinite observer loop that pegs the main thread.
-      if (sysBadge) {
-        if (sysBadge.textContent !== n) sysBadge.textContent = n;
-        if (sysBadge.hidden === !!n) sysBadge.hidden = !n;
-        const label = notifs ? 'unread notifications' : (update ? 'a StarNet update is ready' : 'unread notifications');
-        if (sysBadge.getAttribute('aria-label') !== label) sysBadge.setAttribute('aria-label', label);
-      }
+    const sys = bar.querySelector('.bb-group[data-group="system"]');
+    const update = !!(upBadge && upBadge.style.display !== 'none' && upBadge.textContent);
+    if (sys) sys.classList.toggle('has-alert', update);
+    // Guard writes inside the observer on this same subtree.
+    if (sysBadge) {
+      const text = update ? 'NEW' : '';
+      if (sysBadge.textContent !== text) sysBadge.textContent = text;
+      if (sysBadge.hidden === update) sysBadge.hidden = !update;
     }
   }
 
-  // stationui toggles .bb.active and the nf-badge imperatively — observe the bar so the
-  // collapsed triggers stay truthful without coupling the two files together.
   document.addEventListener('starnet:family-mounted', event => {
     const { nav, tabs } = event.detail;
     for (const tab of tabs) {

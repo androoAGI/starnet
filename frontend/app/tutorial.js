@@ -1213,7 +1213,7 @@ const Tutorial = (() => {
         + '<div><b>BUILD</b><span>Enter Build Mode to lay out rooms, equipment and conveyor lines.</span></div>'
         + '<div><b>CONNECT</b><span>Give agents tools and services in Abilities or set up messaging in Channels.</span></div>'
         + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + New app.</span></div>'
-        + '<div><b>SYSTEM</b><span>Change settings, check notifications and updates or open the Field Manual.</span></div></div>'
+        + '<div><b>SYSTEM</b><span>Change settings, check for updates or open the Field Manual.</span></div></div>'
         + '<h3 class="fm-subhead">ANYWHERE</h3><p class="fm-note">The first four keys work from any screen. <kbd>Esc</kbd> and <kbd>Shift + F10</kbd> act on what has focus, so read their rows before you press them in COMMS.</p>'
         + '<dl class="fm-keys">' + keyRows(anywhere) + '</dl><dl class="fm-keys fm-keys-wide">' + keyRows(onFocus) + '</dl>'
         + '<h3 class="fm-subhead">BUILD MODE</h3><p class="fm-note">These keys work while BUILD MODE is open and you are not typing in a field. In the <b>Conveyors</b> tab, <kbd>1</kbd>–<kbd>8</kbd> pick a conveyor piece from its hotbar instead (BAY, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP); <kbd>0</kbd> and <kbd>9</kbd> work in every tab.</p>'
@@ -1279,7 +1279,7 @@ const Tutorial = (() => {
     }
     return '<p class="fm-lead">When the station stalls, follow the evidence. Start with the message beside the job.</p>'
       + fmEntry('NO REPLY', 'Check the connection', 'Open <b>SYSTEM › SETTINGS › AI &amp; MODELS</b> and check the selected provider’s sign-in or key. Check the agent’s model in COMMS. Read the error before retrying; a missing connection needs fixing first.')
-      + fmEntry('WAITING', 'Look for a decision', 'Return to the job’s COMMS session: <b>NEEDS YOU</b> at the top of SESSIONS lists every job waiting on you (also <b>NOTIFICATIONS › NEEDS YOU</b>). Answer a context question or approve or deny the pending action. An unanswered question is not a running tool.')
+      + fmEntry('WAITING', 'Look for a decision', 'Open the top-right bell for notifications. In COMMS, <b>NEEDS YOU</b> at the top of SESSIONS lists every job waiting on you (also <b>NOTIFICATIONS › NEEDS YOU</b>). Answer a context question or approve or deny the pending action. An unanswered question is not a running tool.')
       + fmEntry('MISSING TOOL', 'Check ability &amp; reach', 'Inspect the agent in <b>CREW › AGENTS</b>. In <b>CONNECT › ABILITIES</b>, check toolsets and connector status. Equipment, permissions, service sign-in, and operating-system access each affect what can run.')
       + fmEntry('COLD LINE', 'Inspect feed, bay, and route', 'In BUILD MODE, check the inbox feed, bay assignment, assigned agent workstation, and belt connections. A sample crate moving does not establish that a real job ran.')
       + fmEntry('WHERE IS IT?', 'Find the session or output', 'Return to <b>COMMS › Sessions</b> for the conversation. Open <b>WORK › RESULTS › FILES &amp; REVIEWS</b> for generated files and apps. Check <b>TASKS</b> if it was planned board work.')

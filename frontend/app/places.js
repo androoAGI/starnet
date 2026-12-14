@@ -70,12 +70,12 @@
     P('settings-permissions', 'SYSTEM › SETTINGS › PERMISSIONS', 'access and approval rules for the station or one agent', { term: 'settings', section: 'permissions' }),
     P('settings-spending', 'SYSTEM › SETTINGS › USAGE', 'spending caps, recorded usage, and interrupted runs to settle', { term: 'settings', section: 'budget' }),
     P('settings-look', 'SYSTEM › SETTINGS › LOOK & SOUND', 'lighting, colour, CRT effects, sound, agent voices and HINTS', { term: 'settings', section: 'appearance' }),
-    P('settings-alerts', 'SYSTEM › SETTINGS › ALERTS', 'what pings the Commander and whether it chimes', { term: 'settings', section: 'notifs' }),
+    P('settings-alerts', 'TOP-RIGHT BELL › ALERT SETTINGS', 'what pings the Commander and whether it chimes', { term: 'notifs', section: 'alerts' }),
     P('settings-remote', 'SYSTEM › SETTINGS › REMOTE', 'pair a phone and control the station from anywhere', { term: 'settings', section: 'remote' }),
     P('settings-browser', 'SYSTEM › SETTINGS › BROWSER', 'where the station browser runs, and RESET STATION BROWSER when it is stuck', { term: 'settings', section: 'browser' }),
     P('settings-app', 'SYSTEM › SETTINGS › APP & BACKUP', 'startup, runtime limits, backups, updates, troubleshooting and ERASE EVERYTHING', { term: 'settings', section: 'system' }),
     P('needs-you', 'SESSIONS › NEEDS YOU', 'every approval, question and decision waiting on the Commander, at the top of SESSIONS (also NOTIFICATIONS › NEEDS YOU)', { fn: 'needs-you' }),
-    P('notifications', 'SYSTEM › NOTIFICATIONS', 'everything that happened and what is waiting on the Commander', { term: 'notifs' }),
+    P('notifications', 'TOP-RIGHT BELL › NOTIFICATIONS', 'everything that happened and what is waiting on the Commander', { term: 'notifs' }),
     P('updates', 'SYSTEM › UPDATES', 'check for and install a StarNet update', { term: 'updates' }),
     P('field-manual', 'SYSTEM › FIELD MANUAL', 'the Commander\'s guide to StarNet', { term: 'manual' })
   ]);

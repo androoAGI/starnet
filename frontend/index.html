@@ -609,6 +609,7 @@
           <div class="tb-link-copy"><span id="sig" title="local sidecar uplink">UPLINK <b aria-hidden="true">▂▄▆█</b></span><span id="status-pill">ONLINE</span></div>
           <span id="save-dot" title="autosave">●</span>
         </div>
+        <button id="tb-notifs" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" data-tip="Notifications" data-hint="notification"><span id="nf-badge" aria-hidden="true" style="display:none"></span></button>
       </div>
     </div>
   </header>
@@ -767,13 +768,12 @@
       <button class="bb-grp" id="bb-apps" type="button" data-term="apps" data-hint="apps" title="Open an app or make a new one"><span class="bb-gi">▦</span>APPS</button>
     </div>
     <div class="bb-group" data-group="system">
-      <button class="bb-grp" id="bb-system" type="button" data-family="system" data-hint="system" title="Settings, notifications, updates and the Field Manual"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="unread notifications" hidden></span></button>
+      <button class="bb-grp" id="bb-system" type="button" data-family="system" data-hint="system" title="Settings, updates and the Field Manual"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="A StarNet update is ready" hidden></span></button>
     </div>
     <!-- Stable badge sources for dock and tab indicators, including while their windows are closed. -->
     <div hidden>
       <span id="si-badge" style="display:none"></span>
       <span id="up-badge" style="display:none"></span>
-      <span id="nf-badge"></span>
     </div>
     <!-- WIDGET RAIL (widgets.js) — the bottom bar's dead middle; #term-strip (stationui.js) docks
          AFTER this, just before .bb-right, so minimized-window chips keep their own room -->

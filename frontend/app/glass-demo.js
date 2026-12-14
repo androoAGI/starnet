@@ -62,10 +62,11 @@
     w.style.willChange = '';
   }
   function moveSheet(w, s, showing, done = () => {}) {
+    const travel = s.bell ? '0 -12px' : '0 64px';
     const current = s.motion ? getComputedStyle(w) : null;
     const from = current
       ? {translate:current.translate, opacity:current.opacity}
-      : {translate:showing ? '0 64px' : '0 0', opacity:showing ? 0 : 1};
+      : {translate:showing ? travel : '0 0', opacity:showing ? 0 : 1};
     cancelMotion(w,s);
     s.exiting = !showing;
     w.inert = !showing;
@@ -76,7 +77,7 @@
     const style = getComputedStyle(w);
     const duration = parseFloat(style.getPropertyValue('--t-med')) || 220;
     w.style.willChange = 'translate, opacity';
-    const animation = w.animate([from, {translate:showing ? '0 0' : '0 64px', opacity:showing ? 1 : 0}], {
+    const animation = w.animate([from, {translate:showing ? '0 0' : travel, opacity:showing ? 1 : 0}], {
       duration, easing:style.getPropertyValue(showing ? '--ease-out' : '--ease-soft').trim() || 'ease-out', fill:'both'
     });
     s.motion = animation;
@@ -141,6 +142,13 @@
     const h = s.expanded ? available : Math.min(available, Math.max(220, s.height || preferred));
     w.style.animation = 'none'; w.style.transform = 'none';
     const geometry = {left:b.x+'px',top:(b.bottom-h)+'px',width:b.width+'px',height:h+'px',maxWidth:b.width+'px',maxHeight:available+'px'};
+    // Notifications drop from the top-right bell. The same registered window
+    // keeps its live list, shortcuts, resize, maximize and focus behavior.
+    if (s.bell && !s.expanded) {
+      const z = zoom(), right = (innerWidth - 10) / z, width = Math.min(452, (innerWidth - 20) / z);
+      Object.assign(geometry, { left:(right-width)+'px', top:b.top+'px', width:width+'px',
+        maxWidth:width+'px', height:Math.min(available, Math.max(220, s.height || 530))+'px' });
+    }
     Object.entries(geometry).forEach(([key,value]) => { if(w.style[key] !== value) w.style[key] = value; });
     w.classList.add('term-moved','gd-docked');
     if (work) w.classList.toggle('gd-sized', !!s.height || s.expanded);
@@ -153,7 +161,7 @@
     if (states.has(w) || w.classList.contains('pw')) return;
     const head = w.querySelector('.term-head'); if (!head) return;
     const saved = w._readDockState ? w._readDockState() : {};
-    const s = {docked:true,expanded:saved.expanded === true,height:Number.isFinite(saved.height) && saved.height > 0 ? saved.height : null}; states.set(w,s);
+    const s = {docked:true,bell:w.classList.contains('notifs-win'),expanded:saved.expanded === true,height:Number.isFinite(saved.height) && saved.height > 0 ? saved.height : null}; states.set(w,s);
     const remember = () => { if (w._saveDockState) w._saveDockState(s); };
     w.classList.add('gd-sheet');
     w._fitDockedSheet = () => { if (!s.docked) return false; seat(w,s); return true; };
@@ -191,7 +199,7 @@
     const pull = document.createElement('button'); pull.className='gd-pull'; pull.type='button';
     pull.setAttribute('aria-label','Resize panel height. Drag or use arrow keys.');
     pull.title = 'Drag up or down to resize · Double-click to reset';
-    head.append(pull);
+    (s.bell ? w : head).append(pull);
     let drag = null;
     pull.addEventListener('mousedown',e=>e.stopPropagation());
     pull.addEventListener('dblclick',e=>{
@@ -205,7 +213,7 @@
     });
     pull.addEventListener('pointermove',e=>{
       if(!drag)return;
-      s.height=Math.max(220,drag.h+(drag.y-e.clientY)/zoom());seat(w,s);
+      s.height=Math.max(220,drag.h+(s.bell ? -1 : 1)*(drag.y-e.clientY)/zoom());seat(w,s);
     });
     const finish=()=>{if(drag)remember();drag=null;};pull.addEventListener('pointerup',finish);pull.addEventListener('pointercancel',finish);
     pull.addEventListener('keydown',e=>{
@@ -213,7 +221,7 @@
       e.preventDefault();e.stopPropagation();s.docked=true;
       if(e.key==='Home'){s.expanded=false;s.height=220;}
       else if(e.key==='End'){s.expanded=true;}
-      else {s.expanded=false;s.height=Math.max(220,w.getBoundingClientRect().height/zoom()+(e.key==='ArrowUp'?40:-40));}
+      else {s.expanded=false;s.height=Math.max(220,w.getBoundingClientRect().height/zoom()+((e.key==='ArrowUp') !== s.bell ? 40 : -40));}
       seat(w,s);remember();
     });
     head.addEventListener('mousedown',e=>{

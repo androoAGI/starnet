@@ -41,7 +41,7 @@
     commander:    'you — the person who directs the station, grants authority, and judges its work.',
     work:         'the workflows and results for this room. Start a workflow, plan a task or check your automations.',
     build:        'opens BUILD MODE to lay out rooms, place equipment and connect conveyor lines.',
-    system:       'opens SETTINGS alongside NOTIFICATIONS, UPDATES and the FIELD MANUAL. Agent history and restore points live in each agent’s Record tab.',
+    system:       'opens SETTINGS, UPDATES and the FIELD MANUAL. Agent history and restore points live in each agent’s Record tab.',
     workstream:   'the saved conversation behind a COMMS session (one row under SESSIONS); planned task conversations also appear as cards on WORK › TASKS.',
     orchestrator: 'the lead agent you talk to first — new agents inherit its model unless you pick another.',
     overseer:     'your first agent; it leads and delegates — and holds the shared gear any specialist can draw on.',

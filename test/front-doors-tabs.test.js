@@ -82,7 +82,8 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
   A.eq(Object.keys(ctx.families).sort(), ['connect', 'crew', 'system'], 'only the three multi-view docks have tabs');
   A.eq(tabs('crew'), [['agents', 'agents'], ['recruit', 'marketplace'], ['commander', 'commander']], 'Crew tabs keep their routes');
   A.eq(tabs('connect'), [['abilities', 'connectors'], ['channels', 'messaging']], 'Abilities and Channels use separate windows');
-  A.eq(tabs('system'), [['settings', 'settings'], ['notifs', 'notifs'], ['updates', 'updates'], ['manual', 'manual']], 'all four System destinations survive');
+  A.eq(tabs('system'), [['settings', 'settings'], ['updates', 'updates'], ['manual', 'manual']], 'System has only settings, updates and help');
+  A.eq(ctx.familyOf('notifs'), null, 'the bell does not activate a dock family');
   ctx.toggleFamily('connect');
   ctx.toggleFamily('system');
   ctx.toggleFamily('crew');

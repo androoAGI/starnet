@@ -173,7 +173,7 @@ const NY = require('../frontend/app/needsyou.js');
   const badge = { textContent: '', style: { display: '' } };
   const body = { innerHTML: '', querySelectorAll: () => [], querySelector: () => ({ addEventListener() {} }) };
   const ctx = {
-    NeedsYou: NY, store: { notifs: [
+    NeedsYou: NY, consoleSection: {}, store: { notifs: [
       // covered by a live row: the bell's stored entries for an approval (prompt), STEP-IN, extensions, loop reviews
       { id: 'n1', kind: 'needs', txt: 'VEX needs approval', prompt: 'bg1', key: 'needs:home', read: false, t: NOW - 50000 },
       { id: 'n2', kind: 'needs', txt: 'STEP-IN: MIRA', key: 'stepin-h1', read: false, t: NOW - 40000 },

@@ -35,6 +35,7 @@ for (const f of fs.readdirSync(path.join(__dirname, '..', 'frontend', 'app')).co
 const aliases = new Set([...ui.slice(ui.indexOf('const TERM_ALIAS = {'), ui.indexOf('function openTerm(')).matchAll(/^\s{4}([a-z]+):\s*\{ term:/gm)].map(m => m[1]));
 const sectionIds = src => new Set([...src.matchAll(/\{ id: '([a-z-]+)', label:/g)].map(m => m[1]));
 const sections = {
+  notifs: new Set(['inbox', 'alerts']),
   settings: sectionIds(ui.slice(ui.indexOf("{ id: 'providers', label: 'AI & MODELS'"), ui.indexOf("mountConsole(body, 'settings'"))),
   connectors: new Set([...sectionIds(read('frontend/app/windows/connectors.js')), ...sectionIds(ui.slice(ui.indexOf("{ id: 'market', label: 'SKILL MARKET'") - 10, ui.indexOf("{ id: 'library', label: 'SKILLS'") + 60))]),
   automation: new Set(['routines', 'routines-create', 'loops', 'loops-start', 'away']),
@@ -53,6 +54,8 @@ for (const [k, al] of Object.entries(sectionAlias.connectors || {})) {
   ok(sections.connectors.has(al.section), 'merged section ' + k + ' lands on a real section (' + al.section + ')');
   ok(blockSrc.indexOf('id="' + al.anchor + '"') >= 0 || blockSrc.indexOf("block('" + al.anchor + "'") >= 0, 'merged section ' + k + ' scrolls to a block that exists (#' + al.anchor + ')');
 }
+ok(/consoleSection.notifs === 'alerts'\) return buildAlertPrefs/.test(ui), 'alert settings are rendered by the bell');
+ok(!sections.settings.has('notifs') && Places.get('settings-alerts').open.term === 'notifs', 'alert preferences no longer live under System');
 const autoSrc = read('frontend/app/windows/automation.js');
 for (const s of sections.automation) ok(autoSrc.indexOf("'" + s + "'") >= 0, 'the AUTOMATION console still has section ' + s);
 ok(/openTerm\('quests', 'progress'\)/.test(ui), 'QUESTS still opens on PROGRESS');

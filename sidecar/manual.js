@@ -66,7 +66,7 @@ const NAV_REST =
   '- WORK opens this room’s workflows. NEW WORKFLOW opens the steps. Pick an agent and describe each task. RUN ONCE keeps the result. SAVE keeps the steps. REPEAT schedules the workflow or gives one agent an UNTIL COMPLETE goal. TEMPLATES includes the TASK LIBRARY. ' +
   'WORK › TASKS opens the project board. Cards are real workstreams and assigning one hands the work to an agent in COMMS. ' +
   'WORK › RESULTS › FILES & REVIEWS shows TO REVIEW on top for away runs and workflow jobs waiting for the Commander\'s rating. Files are in the library and chats are rated in COMMS.\n' +
-  '- The DOCK has CREW (AGENTS, RECRUIT, YOU), WORK, BUILD (opens BUILD MODE), CONNECT, APPS and SYSTEM (SETTINGS, NOTIFICATIONS, UPDATES, FIELD MANUAL). ' +
+  '- The DOCK has CREW (AGENTS, RECRUIT, YOU), WORK, BUILD (opens BUILD MODE), CONNECT, APPS and SYSTEM (SETTINGS, UPDATES, FIELD MANUAL). ' +
   'Open QUESTS from YOU and AWAY WORK from an agent’s settings. RECRUIT opens the Recruitment Bay.\n' +
   '- CONNECT › ABILITIES: **the one place external platforms get connected**, and the home ' +
   'of everything agents can do. It opens on SERVICES (one-click connectors to vetted services), followed by CONNECTED (connected services, ' +
@@ -222,8 +222,8 @@ const CONCEPTS =
   '- QUESTS [quests] / PROGRESS [progress] / TROPHIES [trophies]: quests are personal goals, goal steps and floor gaps; progress ' +
   'is the station level and the systems that came online (nothing is ever locked); trophies are real completions only. You: ' +
   'quest.update; station.control quest.dismiss / quest.later. Trap: attest_complete only PROPOSES — the Commander confirms.\n' +
-  '- NOTIFICATIONS [notifications]: NEEDS YOU (the same list as at the top of SESSIONS [needs-you]: everything waiting on the Commander, on top until answered), finished results, and alerts; ' +
-  'what pings is set in SETTINGS › ALERTS [settings-alerts]. You: station.show opens it; station.control notifications.read / ' +
+  '- NOTIFICATIONS [notifications] opens from the top-right bell. NEEDS YOU (the same list as at the top of SESSIONS [needs-you]: everything waiting on the Commander, on top until answered), finished results, and alerts; ' +
+  'choose what pings in the bell’s ALERT SETTINGS [settings-alerts]. You: station.show opens it; station.control notifications.read / ' +
   'notifications.clear (a NEEDS YOU entry always stays).\n' +
   '- ABILITIES [abilities]: everything agents can use, in one list — SERVICES [find-a-service], CONNECTED (services, and API ' +
   'KEYS [api-connections]), SKILL MARKET [skill-market] (with ADD FROM A LINK), SKILLS (with LEARNED SKILLS), TOOLS (built-in ' +

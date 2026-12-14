@@ -65,6 +65,7 @@ const EasyPlay = (() => {
     if (door) {
       // a door out of the FIELD MANUAL closes the manual first, as its own doors do: it never covers the place it opened
       if (door.closest('.fm-body') && typeof StationUI !== 'undefined' && StationUI.closeTerm) { try { StationUI.closeTerm('manual'); } catch (_) { /* not open */ } }
+      if (door.dataset.ezGo !== 'settings-alerts' && door.closest('.notifs-win') && typeof StationUI !== 'undefined') StationUI.closeTerm('notifs');
       go(door.dataset.ezGo);
       // a door that names a card inside the place (SPENDING LIMITS inside USAGE) lands with that card open, as the chat's own door does
       const rv = door.dataset.ezReveal;
@@ -159,8 +160,8 @@ const EasyPlay = (() => {
       + '</div>';
   }
   function notifDoors() {
-    return '<nav class="ezp-doors" aria-label="Related places"><button type="button" class="bb sm" data-ez-go="settings-alerts">CHOOSE WHAT PINGS YOU</button>'
-      + '<button type="button" class="bb sm" data-ez-go="deliverables">SEE FINISHED WORK</button></nav>';
+    return '<nav class="ezp-doors" aria-label="Related places"><button type="button" class="bb sm" data-ez-go="settings-alerts">ALERT SETTINGS</button>'
+      + '<button type="button" class="bb sm" data-ez-go="deliverables">FINISHED WORK</button></nav>';
   }
 
   /* ================= QUESTS ================= */
