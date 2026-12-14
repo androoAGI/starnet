@@ -5,7 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const queue = [], masks = [], fills = [], detail = [];
+const paths=[],wallDraws=[];
 class Path {
+  moveTo(...p){ paths.push(p); }
+  quadraticCurveTo(...p){ assert.ok(p.every(Number.isFinite)); }
+  lineTo(...p){ assert.ok(p.every(Number.isFinite)); }
   constructor() { this.rects=[]; }
   rect(...bounds) { this.rects.push(bounds); }
 }
@@ -16,7 +20,7 @@ function canvas() {
     globalAlpha:1, createLinearGradient:gradient, createRadialGradient:gradient,
     save(){ stack.push(this.globalAlpha); },
     restore(){ assert.ok(stack.length); this.globalAlpha=stack.pop(); },
-    drawImage(){ fills.push(this.globalAlpha); },
+    drawImage(source){ fills.push(this.globalAlpha); if(source.width===864&&source.height===132)wallDraws.push(source); },
     clip(path){ if(path)masks.push(path); },
     isContextLost(){return false;}
   },{get:(obj,key)=>key in obj ? obj[key] : ()=>{}});
@@ -88,4 +92,70 @@ for(const style of ['lounge','home','quarters','fabrication','galley','medical',
 }
 assert.equal(plate.stats.rooms.length,9);
 assert.ok(detail.length>=9);
-console.log('interior finishes: nine styles, geometry masks, detail bounds, lighting reset and plain mode OK');
+
+// Props-only projections replace the cable plan independently of the base bake.
+const id='user-room-522';
+const plan=geo=>plate.connections(geo).get(id)||[];
+const feed=props=>plan(station('auto','hab',props));
+const units=[desk,{t:'desk2',x:7,y:9,w:1,h:3,r:1,m:1}];
+assert.equal(feed([]).length,0);
+for(const t of ['desk','desk2','console','consoleL','pixelrig','bench','workbench','df_desk','microscope_desk',
+  'nurse_desk','crt_testbench','inspect_bench','admin_desk','analyst_desk','tech_desk',
+  'news_proof_desk','supervisor_desk','senior_desk','hwtest_desk']){
+  assert.equal(feed([{...desk,t}])[0].to,'wall',t);
+}
+assert.equal(feed([{t:'chair',x:4,y:6}]).length,0);
+assert.equal(feed([{...desk,mount:'wall'}]).length,0);
+assert.equal(plan(plain).length,0);
+assert.deepEqual(Array.from(feed(units),r=>r.from),['desk','desk2']);
+assert.equal(feed([desk])[0].to,'wall');
+assert.equal(JSON.stringify(feed(units)),JSON.stringify(feed([...units].reverse())));
+assert.notDeepEqual(feed([desk])[0].points,feed([{...desk,y:9}])[0].points);
+assert.equal(feed([{...desk,x:7,y:13}]).length,0,'hallway');
+for(const [from,to] of [['pilot_station','holo_table'],['desk','flight_recorder'],['duty_console_w','patch_rack'],['robot_arm','operator_terminal'],['cnc_mill','generator']]){
+  const run=feed([{t:from,x:5,y:8,w:2,h:1},{t:to,x:9,y:8,w:1,h:1}]).find(r=>r.from===from);
+  assert.equal(run.to,to,from);
+}
+const corner=station('helm','bridge',[{...desk,x:7,y:6},{t:'patch_rack',x:10,y:9}]);
+corner.belts=[{x:7,y:7}];
+corner.blockedTiles=new Set(['7,8']);
+corner.props.push({t:'deck_light',x:9,y:8,block:false});
+const cornerRun=plan(corner).find(r=>r.from==='desk');
+assert.equal(cornerRun.to,'patch_rack');
+for(const [x,y] of cornerRun.points){
+  const i=Math.floor(x/12),j=Math.floor(y/12);
+  assert.equal(corner.zoneGrid[j*22+i],id,'concave void');
+  assert.ok(!['7,7','7,8','9,8'].includes(i+','+j),'avoid occupied tiles');
+}
+const isolated=station('helm','bridge',[{t:'desk',x:7,y:11}]);
+isolated.blockedTiles=new Set(['6,11','8,11','7,10']);
+assert.equal(plan(isolated).length,0,'the only exit is a door');
+const fleet=station('helm','bridge');
+fleet.COLS=360;fleet.ROWS=12;fleet.zoneGrid=[];fleet.props=[];
+for(let i=0;i<30;i++){
+  for(let y=1;y<10;y++)for(let x=1;x<11;x++)fleet.zoneGrid[y*360+12*i+x]='r'+i;
+  fleet.props.push({x:12*i+3,y:4,t:'desk',w:3,h:1},{x:12*i+8,y:6,t:'patch_rack'});
+}
+assert.equal(plate.connections(fleet).size,30,'all rooms wired including the last');
+wallDraws.length=0;
+plate.floor(g,station('auto','bridge'),view);
+assert.equal(wallDraws.length,0,'auto keeps a single wall texture');
+plate.floor(g,station('helm'),view);
+assert.equal(wallDraws.length,1,'explicit theme draws the native detail strip');
+const before=paths.length;
+const editor=station('auto','hab',[desk]);
+plate.floor(g,editor,view);
+assert.ok(paths.length>before,'editor draws cables without a preset');
+const drawn=paths.length;
+plate.floor(g,editor,view);
+assert.equal(paths.length,drawn,'no path rebuild per frame');
+focus.reset(editor,{baseCv:{}});
+focus.draw(g,camera,()=>{});
+assert.equal(paths.length,drawn,'live camera reuses editor geometry when shared');
+focus.reset(plain,{baseCv:{}});
+focus.draw(g,camera,()=>{});
+assert.equal(paths.length,drawn,'no stale routes on plain floors');
+focus.reset(auto,{baseCv:{}});
+assert.doesNotThrow(()=>plate.bench(g,inventory[4],{name:'Nova'},{occupied:true}));
+
+console.log('interior finishes: nine styles, native walls, prop routes, geometry masks, detail bounds and lighting reset OK');

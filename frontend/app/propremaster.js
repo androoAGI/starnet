@@ -1771,130 +1771,6 @@ const PropRemaster = (() => {
     }
   }
 
-  // Pack only the narrow strips under the conduits. Their fixtures and
-  // retainers are rasterised once, under the floor markings and shadows.
-  function wireDecks(geo){
-    if(!projectionReview || !geo?.zoneGrid || !geo.props || !geo.zones || typeof Path2D==='undefined')return null;
-    const decks=new Map(),plans=[];
-    let height=0,width=0;
-    for(const p of geo.props){
-      if(!/^(?:pilot_station|holo_table|cable_tray|patch_rack|transceiver_rack|duty_console_[we]|desk|flight_recorder)$/.test(p.t)||p.mount||p.m)continue;
-      const zone=geo.zoneGrid[p.y*geo.COLS+p.x];
-      if(zone==null || geo.isCorridor?.(zone) || geo.interiorOf?.(zone)==='plain')continue;
-      if(!decks.has(zone))decks.set(zone,[]);
-      decks.get(zone).push(p);
-    }
-    for(const [zone,props] of decks){
-      if(height>=600)break;
-      if(!geo.zones[zone] || props.length<2)continue;
-      const strips=[];
-      const layers=[];
-      const layer=(color,width=0)=>{
-        const path=new Path2D();layers.push([path,color,width]);return path;
-      };
-      const trench=layer('#788083',5.35);
-      layers.push([trench,'#1b232b',4.85],[trench,'#49525c',4.12],[trench,'#0c161f',3.6]);
-      const wires=[layer('#859291',.56), layer('#ba8049',.72),layer('#55788c',.65)];
-      const shadow=layer('#111e28'),cap=layer('#4f5c67'),lip=layer('#919990'),inset=layer('#2c3741'),stud=layer('#bd9d66');
-      const clamp=(u,v,len)=>{
-        const l=u-len/2;
-        shadow.rect(l-.45,v-3.16,len+1,6.52);
-        cap.rect(l,v-2.78,len,5.58);lip.rect(l,v-2.78,len,.44);lip.rect(l,v-2.78,.4,5.4);
-        inset.rect(l+.25,v+2.2,len-.25,.5);
-        if(len>4)for(let j=0;j<3;j++)inset.rect(l+1,v-1.17+j*.95,len-2,.49);
-        for(const k of [-2.26,1.57])stud.rect(u-.39,v+k,.8,.7);
-      };
-      const cx=p=>p.x*12+p.w*6,cy=p=>p.y*12+p.h*6;
-      const near=(p,sign,type,reach,rise)=>{
-        let found,best=Infinity;
-        for(const q of props){
-          if(!type.includes(q.t))continue;
-          const dx=(cx(q)-cx(p))*sign,dy=Math.abs(cy(q)-cy(p));
-          if(dx<5||dx>reach||dy>rise)continue;
-          const d=dx+dy*2;
-          if(d<best){found=q;best=d;}
-        }
-        return found;
-      };
-      const join=(x,y,ex,ey)=>{
-        const dx=ex-x,run=Math.abs(dx),s=Math.sign(dx);
-        if(run<7)return;
-        // No bridge over a wall, hull cutout or a neighboring room.
-        for(let j=Math.floor((Math.min(y,ey)-4)/12);j<=Math.floor((Math.max(y,ey)+4)/12);j++)
-          for(let i=Math.floor((Math.min(x,ex)-4)/12);i<=Math.floor((Math.max(x,ex)+4)/12);i++)
-            if(i<0 || i>=geo.COLS || geo.zoneGrid[j*geo.COLS+i]!==zone)return;
-        const x0=Math.floor(Math.min(x,ex)),y0=Math.floor(Math.min(y,ey))-4;
-        const w=Math.ceil(Math.max(x,ex))-x0,h=Math.ceil(Math.max(y,ey))+4-y0;
-        if(height+h+2>600)return;
-        strips.push({x:x0,y:y0,w,h,row:height+1});
-        height+=h+2;width=Math.max(width,w);
-        const span=Math.min(9,run*.39);
-        const trace=(path,d)=>{
-          const a=x+dx*.5-s*span,b=x+dx*.5+s*span;
-          path.moveTo(x,y+d);path.lineTo(a,y+d);
-          path.bezierCurveTo(a+s*span*1.18,y+d,b-s*span*1.18,ey+d,b,ey+d);
-          path.lineTo(ex,ey+d);
-        };
-        trace(trench,0);
-        for(let j=0;j<3;j++)trace(wires[j],(j-1)*1.16);
-        if(run>12){clamp(x+s*3.15,y,2.25);clamp(ex-s*3.15,ey,2.25);}
-        if(run>26)clamp(x+s*7.5,y,4.95);
-      };
-      for(const p of props){
-        if(p.t==='holo_table'){
-          for(const sign of [-1,1]){
-            const pilot=near(p,sign,['pilot_station'],46,21);
-            if(!pilot||pilot.r)continue;
-            const px=cx(pilot),py=pilot.y*12+pilot.h*12-1;
-            join(cx(p)+sign*10,cy(p)+7,px,py);
-            const tray=near(pilot,sign,['cable_tray'],68,19);
-            if(tray&&!tray.r)join(px,py,cx(tray)-sign*(tray.w*6-3),tray.y*12+8);
-          }
-        }else if(p.t.startsWith('duty_console_')){
-          const sign=p.t.endsWith('_w')?-1:1,rack=near(p,sign,['patch_rack','transceiver_rack'],46,16);
-          if(rack)join(cx(p)-sign*6,cy(p)+3,cx(rack),cy(rack)+2);
-        }else if(p.t==='desk'&&(p.r===1||p.r===3)){
-          const sign=p.r===3?-1:1,recorder=near(p,sign,['flight_recorder'],52,30);
-          if(recorder)join(cx(p),cy(p)+13,cx(recorder),cy(recorder)-4);
-        }
-      }
-      if(strips.length)plans.push({bounds:geo.zones[zone],strips,layers});
-    }
-    if(!plans.length)return null;
-    // Bound the shared sheet even for hand-built maps with dozens of helms.
-    const density=Math.max(1,Math.min(3,Math.floor(Math.sqrt(65536/(width*height)))));
-    let atlas;
-    function bake(){
-      const sheet=canvas(width*density,height*density),g=sheet.getContext('2d');
-      if(!g)return null;
-      g.lineCap='butt';g.lineJoin='round';
-      for(const {strips,layers} of plans)for(const {x,y,w,h,row} of strips){
-        g.save();g.scale(density,density);g.translate(-x,row-y);
-        g.beginPath();g.rect(x,y,w,h);g.clip();
-        for(const [path,color,weight] of layers){
-          if(weight){g.strokeStyle=color;g.lineWidth=weight;g.stroke(path);}
-          else{g.fillStyle=color;g.fill(path);}
-        }
-        g.restore();
-      }
-      sheet.addEventListener?.('contextlost',()=>{atlas=null;},{once:true});
-      return sheet;
-    }
-    return (g,f)=>{
-      if(f.scale<1 || !remasterOn())return;
-      for(const {bounds:b,strips} of plans){
-        const unit=f.scale*12;
-        if((b.x2+1)*unit+f.panX<0 || (b.y2+1)*unit+f.panY<0 ||
-          b.x1*unit+f.panX>f.width || b.y1*unit+f.panY>f.height)continue;
-        if(!atlas)atlas=bake();
-        if(!atlas)return;
-        g.save();g.imageSmoothingEnabled=false;
-        for(const {x,y,w,h,row} of strips)g.drawImage(atlas,0,row*density,w*density,h*density,x,y,w,h);
-        g.restore();
-      }
-    };
-  }
-
   async function prepare(key,v,preloaded,replacing=null,generation=0) {
     try {
       let machineLayers=null;
@@ -2907,7 +2783,7 @@ const PropRemaster = (() => {
     await prepare(key,v,im);
     return entries.has(key);
   }
-  return Object.freeze({ready,detailFinish:closeUp,frontCouch:()=>closeUp&&entries.get('couch:s')?.frontCouch===true,enabled,draw,paintDeck,wireDecks,deskBackRise,ensure,ensureProps,preloadAll,whenDemandIdle,lastChange:()=>changeAt,registerRuntime,restore,whenRecovered,drawForeground,emitter,screenEmission,viewGeometry,hitTest,isProjection:()=>projectionReview,revision:()=>revision,
+  return Object.freeze({ready,detailFinish:closeUp,frontCouch:()=>closeUp&&entries.get('couch:s')?.frontCouch===true,enabled,draw,paintDeck,deskBackRise,ensure,ensureProps,preloadAll,whenDemandIdle,lastChange:()=>changeAt,registerRuntime,restore,whenRecovered,drawForeground,emitter,screenEmission,viewGeometry,hitTest,isProjection:()=>projectionReview,revision:()=>revision,
     status:()=>({views:Array.from(entries.keys()),catalog:catalog.size,lazyProps,failures:failures.slice(),pixels:pixelBudget,lost:[...entries.values()].filter(e=>e.lost).length,recovering:repairing.size+repairQueue.size,
       recoveryBytes:[...entries.values()].reduce((n,e)=>n+e.recoveryPixels.data.byteLength+(e.foregroundPixels?.data.byteLength||0)+(e.offPixels?.data.byteLength||0),0)}),
     // Pure contracts exposed for deterministic headless geometry validation.

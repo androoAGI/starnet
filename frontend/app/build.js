@@ -7625,7 +7625,7 @@ const Build = (() => {
   function rebake() {
     // Prop-only edits still replace geometry: collision, mounts and capability
     // routing must see the new objects even when the environment pixels survive.
-    if (bakeDirty || !cache || projectionDirty) cacheGeo = station.projectGeometry();
+    if (!cache || projectionDirty || (bakeDirty && !bakeVisibleOnly)) cacheGeo = station.projectGeometry();
     if (bakeDirty || !cache) {
       const visibleRect = visibleBakeRect(cacheGeo);
       cache = StationBake.bakeIncremental
@@ -7806,7 +7806,7 @@ const Build = (() => {
     }
     if (StationBake.drawBase) StationBake.drawBase(ctx, cache, ox, oy, drawVisibleRect);
     else ctx.drawImage(cache.baseCv, ox, oy);
-    if (typeof MeridianPlate !== 'undefined') { ctx.save(); ctx.translate(ox,oy); MeridianPlate.floor(ctx,cacheGeo,drawVisibleRect); ctx.restore(); }
+    if (typeof MeridianPlate !== 'undefined') { ctx.save(); ctx.translate(ox,oy); MeridianPlate.floor(ctx,cacheGeo,drawVisibleRect,zoom); ctx.restore(); }
     voiceBegin();   // one-voice law: every text layer below REGISTERS; the arbiter paints at the end
     drawLayer('grid', () => drawGrid(t));
     drawLayer('conveyor', () => drawConveyor(now, t));   // belts (floor) → props → boxes ride on top

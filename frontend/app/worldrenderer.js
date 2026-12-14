@@ -143,7 +143,7 @@ const WorldRenderer = (() => {
   }
   function create(options) {
     options = options || {};
-    let geometry = null, wiring = null, baked = null, lighting = null, frame = null, preparedLight = null, presentationFixtures = [];
+    let geometry = null, baked = null, lighting = null, frame = null, preparedLight = null, presentationFixtures = [];
     const floorDetail = !classic && typeof MeridianPlate !== 'undefined'
       ? MeridianPlate.createFocus() : null;
     let fixedRig = false;
@@ -167,7 +167,6 @@ const WorldRenderer = (() => {
         floorDetail?.reset(geometry, baked);
         const projection = typeof PropRemaster !== 'undefined' && PropRemaster.isProjection?.();
         fixedRig = !!projection;
-        wiring = projection && PropRemaster.wireDecks?.(geometry);
         const fill = baked.lamps || baked.flickers || [], practical = baked.wallFixtures || [];
         presentationFixtures = projection ? stationFixtures(geometry, fill, practical, frame.hung) : fill.concat(practical);
         if (canLight()) {
@@ -202,7 +201,6 @@ const WorldRenderer = (() => {
       if (baked && baked.baseCv) {
         if (floorDetail) floorDetail.draw(ctx,frame,staticGround);
         else staticGround(ctx);
-        if (wiring) wiring(ctx, frame);
       }
     }
     function drawEntities(ctx, items) {
@@ -259,7 +257,7 @@ const WorldRenderer = (() => {
     function dispose() {
       floorDetail?.reset();
       if (lighting && lighting.dispose) lighting.dispose();
-      wiring = null; presentationFixtures = []; lighting = null; geometry = null; baked = null; frame = null; preparedLight = null; lightKnobs = '';
+      presentationFixtures = []; lighting = null; geometry = null; baked = null; frame = null; preparedLight = null; lightKnobs = '';
       elapsed = []; durations = []; lightDurations = []; lastStart = 0;
     }
     return { begin, drawBase, prepareLight, sampleLight, drawEntities, drawGrounding, drawAtmosphere, drawLight, finish, stats, dispose };

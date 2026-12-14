@@ -37,6 +37,204 @@ function resolve(G,id,types) {
  for(const [name,keys] of signatures)if(keys.some(t=>types?.has(t)))return name;
  return defaults[G.kindOf?.(id)]||'';
 }
+// Deck services are visual only. A projection already contains rotated
+// footprints and local door/belt coordinates. Never write back into the model.
+function equipment(t){
+ if(/^(?:holo_table|holotable|starmap_table|bridge_tacticaltable)$/.test(t))return 'nav';
+ if(/^(?:pilot_station|helm_console|copilot_console|bridge_consolebank)$/.test(t))return 'pilot';
+ if(/^(?:patch_rack|transceiver_rack|server_cab_[we]|server_closet|flight_recorder|radar_cabinet|gigs_servercart)$/.test(t))return 'rack';
+ if(/^(?:generator|pump_cabinet|pressure_tower|turbine_housing|cooling_tower|o2_scrubber)$/.test(t))return 'utility';
+ if(/^(?:cnc_mill|lathe|hydraulic_press|weld_bench|fabricator|pump_bench|grow_tower|hydro_bed|vat|diag_scanner|cryo_pod|bread_oven|range_island|dishwasher|treadmill)$/.test(t))return 'machine';
+ if(t==='cable_tray'||t==='industrial_cabletray')return 'tray';
+ if(/^(?:robot_arm|weld_robot)$/.test(t))return 'robot';
+ if(/^(?:operator_terminal|control_pedestal)$/.test(t))return 'controller';
+ if(t!=='wall_console' && (/^(?:desk2?|consoleL?|pixelrig|workbench|bench|crt_testbench|inspect_bench|plugin_terminal|comms_dish|manifest_terminal|vitals_tower)$/.test(t)
+    || /(?:_desk|_console(?:_[we])?)$/.test(t)))return 'station';
+}
+const feeds={pilot:['nav','rack'],station:['rack','utility'],machine:['utility'],
+ robot:['controller','utility'],controller:['rack'],tray:['pilot','station','rack','machine','robot']};
+const directions=[[0,-1],[-1,0],[1,0],[0,1]];
+function connections(G){
+ const stops=new Set(),ports=new Map(),sources=[];
+ const key=(x,y)=>y*G.COLS+x;
+ for(const [x,y,u,v] of G.doorDefs||[]){stops.add(key(x,y));stops.add(key(u,v))}
+ for(const b of G.belts||[])stops.add(key(b.x,b.y));
+ for(const p of G.props||[]){
+   if(p.mount==='wall'||p.mount==='surface')continue;
+   const id=zone(G,p.x,p.y);
+   if(id==null||G.isCorridor?.(id)||G.interiorOf?.(id)==='plain')continue;
+   const type=equipment(p.t);
+   // The guide is a hollow perimeter. Actual floor fittings occupy their
+   // tiles even where navigation deliberately allows feet to pass.
+   if(!type&&p.block===false&&!/^(?:deck_light|floor_grille|floor_grate|industrial_floorvent|cablerun|hazardpad|rug(?:_.+)?|.+_rug)$/.test(p.t))continue;
+   const source=type?{p,id,type,uses:0,tiles:[]}:null;
+   for(let y=p.y;y<p.y+(p.h||1);y++)for(let x=p.x;x<p.x+(p.w||1);x++){
+     const k=key(x,y);
+     if(type){
+       // A flat tray can legally share space with a machine.
+       if(type!=='tray'||!ports.has(k))ports.set(k,source);
+       source.tiles.push({x,y});
+     }
+     else stops.add(k);
+   }
+   if(type)sources.push(source);
+ }
+ // Route clients first, then feed the hub. Stable spatial ordering keeps
+ // save/reload and moving an unrelated prop from swapping connections.
+ const order={pilot:0,robot:1,machine:2,station:3,controller:4,tray:5,nav:6,rack:7,utility:8};
+ sources.sort((a,b)=>order[a.type]-order[b.type]||Number(b.p.t==='pilot_station')-Number(a.p.t==='pilot_station')||
+   a.p.y-b.p.y||a.p.x-b.p.x||a.p.t.localeCompare(b.p.t));
+ const runs=new Map();
+ for(const source of sources){
+   const {id,type,tiles,p}=source;
+   const mates=feeds[type]||[];
+   const seen=new Set(),queue=[];
+   if(type==='tray'&&tiles.every(a=>ports.get(key(a.x,a.y))!==source))continue;
+   const midX=p.x+((p.w||1)-1)/2,midY=p.y+((p.h||1)-1)/2;
+   const distance=a=>Math.abs(a.x-midX)+Math.abs(a.y-midY);
+   tiles.sort((a,b)=>distance(a)-distance(b));
+   // Pick the rear of the unit on tied routes, leaving the operator's
+   // side clear. Multiple starts let a turned or wide unit use either end.
+   const back=[0,2,3,1][(p.r||0)&3];
+   for(const i of [back,...[0,1,2,3].filter(j=>j!==back)]){
+     const [dx,dy]=directions[i];
+     for(const a of tiles)if(ports.get(key(a.x,a.y))===source)visit(a,dx,dy,1);
+   }
+   function visit(prev,dx,dy,d){
+     const x=prev.x+dx,y=prev.y+dy,k=key(x,y);
+     if(zone(G,x,y)!==id||stops.has(k)||ports.has(k)||seen.has(k)||G.blockedTiles?.has(x+','+y))return;
+     seen.add(k);
+     queue.push({x,y,prev,d,dx,dy});
+   }
+   let best=null,score=Infinity,tap;
+   // A local breadth-first search. A wall socket is preferable to
+   // crossing the entire room for a distant panel. No global room cap.
+   for(let j=0;j<queue.length;j++){
+     const a=queue[j];
+     if(a.d>score)break;
+     if(!tap||(tap.d===1&&a.d===2))tap=a;
+     for(const [dx,dy] of directions){
+       const x=a.x+dx,y=a.y+dy,k=key(x,y),z=zone(G,x,y);
+       if(z==null){
+         if(type!=='tray'&&a.d<=6){
+           const turn=a.dx!==dx||a.dy!==dy;
+           const cost=a.d+4+(turn ? .6 : 0);
+           if(cost<score){best={a,dx,dy,end:'wall'};score=cost}
+         }
+         continue;
+       }
+       if(z!==id||stops.has(k))continue;
+       const mate=ports.get(k);
+       if(mate){
+         const rank=mates.indexOf(mate.type);
+         if(rank<0||mate.uses>=(mate.type==='nav'?4:3))continue;
+         const cost=a.d+rank*1.5+mate.uses*.35;
+         if(cost<score){best={a,dx,dy,end:mate.p.t,mate};score=cost}
+       }else if(a.d<(mates.length?8:6)&&a.d<score)visit(a,dx,dy,a.d+1);
+     }
+   }
+   if(!best){
+     if(!tap||type==='tray')continue;
+     best={a:tap,dx:0,dy:0,end:'socket'};
+   }
+   const {a,dx,dy,end,mate}=best;
+   if(mate)mate.uses++;
+   const cells=[];
+   for(let b=a;b.prev;b=b.prev){cells.push(b);stops.add(key(b.x,b.y))}
+   cells.reverse();
+   const first=cells[0],points=[];
+   const point=(b,u,v)=>points.push([b.x*12+6+u,b.y*12+6+v]);
+   point(first,-9*first.dx,-9*first.dy);
+   for(const b of cells)point(b,0,0);
+   if(dx||dy)point(a,dx*(mate?9:3.5),dy*(mate?9:3.5));
+   if(!runs.has(id))runs.set(id,[]);
+   runs.get(id).push({from:p.t,to:end,points});
+ }
+ return runs;
+}
+
+// One set of stroked paths per visible room, retained with the geometry.
+// No per-room bitmap, atlas limit or work on a settled World camera.
+function harness(runs){
+ const layers=[];
+ function layer(c,w=0){
+   const path=new Path2D();
+   layers.push({path,c,w});return path;
+ }
+ const core=layer('#080f19bf',5.4);
+ layers.push({path:core,c:'#47545f',w:4.52},{path:core,c:'#0b1420',w:4.08});
+ const leads=[layer('#76858d',.91),layer('#a37040',.94),layer('#476978',.92)];
+ const shine=layer('#dfd6ba8f',.32);
+ const edge=layer('#0a121b'),steel=layer('#52616a'),lip=layer('#9daca8'),inset=layer('#24303c'),pin=layer('#d4a564');
+ for(const {points} of runs){
+   const last=points.length-1;
+   // Give the leads a little play between restraints, inside the clear
+   // 12px lane. Keep the metal ends square to the edge of each machine.
+   const bow=(points[0][0]+points[0][1])%24<12?1.85:-1.85;
+   const slack=points.map(([x,y],i)=>{
+     if(!i||i===last)return [x,y];
+     const a=points[i-1],b=points[i+1];
+     const k=Math.sin(i*Math.PI/last)*bow;
+     return [x+(a[0]===b[0]?k:0),y+(a[1]===b[1]?k:0)];
+   });
+   // Offset each strand before rounding corners so the stripes stay parallel.
+   for(const [path,d] of [[core,0],[leads[0],-1.27],[leads[1],0],[leads[2],1.27],[shine,-.29]]){
+     const line=slack.map(([x,y],i)=>{
+       const a=points[Math.max(0,i-1)],b=points[Math.min(last,i+1)];
+       return [x-Math.sign(b[1]-a[1])*d,y+Math.sign(b[0]-a[0])*d];
+     });
+     path.moveTo(...line[0]);
+     for(let i=1;i<last;i++){
+       const [x,y]=line[i],[u,v]=line[i+1];
+       path.quadraticCurveTo(x,y,(x+u)/2,(y+v)/2);
+     }
+     path.lineTo(...line[last]);
+   }
+   function clip(x,y,horizontal,plug){
+     const box=(path,a,b,w,h)=>horizontal?path.rect(x+a,y+b,w,h):path.rect(x+b,y+a,h,w);
+     const l=plug?1.97:1.32,r=plug?3.35:2.93;
+     box(edge,-l-.48,-r-.38,2*l+.96,2*r+1);
+     box(steel,-l,-r,2*l,2*r);
+     box(lip,-l,-r,.46,2*r);box(lip,-l,-r,2*l,.44);
+     box(inset,-l+.6,-1.87,2*l-1.2,3.74);
+     box(pin,-.48,-.9,.85,1.8);
+     if(plug){
+       box(lip,-l+.31,-r+.61,.36,2*r-1.22);
+       box(edge,.68,-1.6,.48,3.2);
+     }
+     for(const s of [-1,1])box(lip,-.35,s*(r-.72)-.33,.66,.66);
+   }
+   for(const i of [0,last]){
+     const [x,y]=points[i];
+     clip(x,y,y===points[i?last-1:1][1],true);
+   }
+   // A retaining strap needs a flat seat, never straddle an elbow.
+   for(let i=2;i<=last-2;i++){
+     const [x,y]=slack[i],a=points[i-1],b=points[i+1];
+     if(a[0]!==b[0]&&a[1]!==b[1])continue;
+     clip(x,y,a[1]===b[1],false);
+     i+=2;
+   }
+ }
+ return layers;
+}
+function drawServices(g,G,view){
+ const layout=index(G);
+ if(!layout.runs)layout.runs=connections(G);
+ for(const [id,runs] of layout.runs){
+   const r=layout.rooms.get(id);
+   if(!r||view&&(r.x>=view.x+view.w||r.y>=view.y+view.h||r.x+r.w<view.x||r.y+r.h<view.y))continue;
+   if(!r.cables)r.cables=harness(runs);
+   g.save();
+   g.lineJoin='round';g.lineCap='round';
+   for(const {path,c,w} of r.cables){
+     if(w){g.lineWidth=w;g.strokeStyle=c;g.stroke(path)}
+     else{g.fillStyle=c;g.fill(path)}
+   }
+   g.restore();
+ }
+}
+
 function index(G){
  if(!G)return null;
  let saved=layouts.get(G);
@@ -60,8 +258,9 @@ function index(G){
    const x=z.x1*12,y=z.y1*12,w=(z.x2-z.x1+1)*12,h=(z.y2-z.y1+1)*12;
    // Automatic finish is a light glaze. The deck's own material and
    // painted colours remain visible, even with a deliberately chosen fit.
-   const alpha=Object.hasOwn(styles,G.interiorOf?.(id))?.87:.46;
-   rooms.set(id,{id,z,x,y,w,h,name,alpha,tiles:[],doors:[]});
+   const themed=Object.hasOwn(styles,G.interiorOf?.(id));
+   const alpha=themed ? .87 : .46;
+   rooms.set(id,{id,z,x,y,w,h,name,alpha,themed,tiles:[],doors:[]});
  }
  for(const rect of G.allRects||[])rooms.get(rect.z)?.tiles.push(rect);
  for(const p of G.props||[]){
@@ -123,12 +322,31 @@ function tile(name,sill=false){
  const cache=sill?sills:atlas;
  if(cache.has(name))return cache.get(name);
  const cv=document.createElement('canvas');
- cv.width=sill?208:432;cv.height=sill?88:330;
+ cv.width=sill?208:432;cv.height=sill?88:264;
  const g=cv.getContext('2d');
  if(!g)return null;
- if(sill)g.translate(104,78);
- else{g.scale(.5,.5);g.translate(0,132);}
- render(g,name,false,sill);
+ if(sill){
+   g.translate(104,78);render(g,name,false,true);
+ }else if(extra[name]){
+   g.scale(.5,.5);render(g,name,true);
+ }else{
+   // Keep the long, shallow wall at native resolution. Only the overview
+   // floor is reduced. Close floor patches are still made on demand.
+   const source=document.createElement('canvas');
+   source.width=864;source.height=660;
+   const pen=source.getContext('2d');
+   if(!pen)return null;
+   pen.translate(0,132);render(pen,name,false);
+   const wall=document.createElement('canvas');
+   wall.width=864;wall.height=132;
+   const top=wall.getContext('2d');
+   if(!top)return null;
+   top.drawImage(source,0,0);
+   wall.addEventListener?.('contextlost',()=>cache.delete(name),{once:true});
+   cv.wall=wall;
+   g.drawImage(source,0,132,864,528,0,0,432,264);
+   source.width=source.height=1;
+ }
  cv.addEventListener?.('contextlost',()=>cache.delete(name),{once:true});
  cache.set(name,cv);
  stats.bakes++;
@@ -148,10 +366,12 @@ function decorate(g,G,r,close=false){
    // stretch of circular fittings without repeating a room's centrepiece.
    const width=Math.max(w,h*1.16),height=Math.max(h,w*.44);
    const left=x+(w-width)*.5,top=y+(h-height)*.5;
-   if(!close)g.drawImage(cv,0,0,432,66,x,y-33,w,33);
+   // Auto keeps the actual wall material. Blending a second pattern
+   // of translucent wall ribs over it makes both sets look out of focus.
+   if(cv?.wall&&r.themed)g.drawImage(cv.wall,x,y-33,w,33);
    g.save();g.beginPath();g.rect(x,y,w,h);g.clip();
    if(!close){
-     g.drawImage(cv,0,66,432,264,left,top,width,height);
+     g.drawImage(cv,left,top,width,height);
    }else{
      g.save();g.translate(left,top);g.scale(width/864,height/528);
      render(g,name,true);g.restore();
@@ -165,12 +385,13 @@ function decorate(g,G,r,close=false){
    }
  }finally{g.restore()}
 }
-function floor(g,G,view){
+function floor(g,G,view,scale=1,deferServices=false){
  if(!on || G?.TILE!==12 || typeof IndustrialTextures==='undefined' || !IndustrialTextures.enabled())return;
  for(const r of index(G).rooms.values()){
    if(!r.name||view&&(r.x>=view.x+view.w||r.y-33>=view.y+view.h||r.x+r.w<view.x||r.y+r.h<view.y))continue;
    decorate(g,G,r);
  }
+ if(!deferServices&&scale>=1)drawServices(g,G,view);
 }
 function createFocus() {
  if (!on) return null;
@@ -306,15 +527,18 @@ function createFocus() {
  let still=null,stable=0,valid=false,composites=0,hits=0;
  function layers(ctx,f,base,moving=false){
    base(ctx,moving);
-   floor(ctx,geo,{x:-f.panX/f.scale,y:-f.panY/f.scale,w:f.width/f.scale,h:f.height/f.scale});
-   if(!primary?.cv&&!secondary?.cv)return;
-   ctx.save();
-   ctx.imageSmoothingEnabled=true;
-   ctx.imageSmoothingQuality=moving||f.scale>=S?'low':'high';
-   if(f.scale<2.5)ctx.globalAlpha*=Math.max(0,(f.scale-1.8)/.7);
-   if(primary?.cv)ctx.drawImage(primary.cv,primary.x,primary.y,primary.w,primary.h);
-   if(secondary?.cv)ctx.drawImage(secondary.cv,secondary.x,secondary.y,secondary.w,secondary.h);
-   ctx.restore();
+   const view={x:-f.panX/f.scale,y:-f.panY/f.scale,w:f.width/f.scale,h:f.height/f.scale};
+   floor(ctx,geo,view,f.scale,true);
+   if(primary?.cv||secondary?.cv){
+     ctx.save();
+     ctx.imageSmoothingEnabled=true;
+     ctx.imageSmoothingQuality=moving||f.scale>=S?'low':'high';
+     if(f.scale<2.5)ctx.globalAlpha*=Math.max(0,(f.scale-1.8)/.7);
+     if(primary?.cv)ctx.drawImage(primary.cv,primary.x,primary.y,primary.w,primary.h);
+     if(secondary?.cv)ctx.drawImage(secondary.cv,secondary.x,secondary.y,secondary.w,secondary.h);
+     ctx.restore();
+   }
+   if(f.scale>=1)drawServices(ctx,geo,view);
  }
  function draw(ctx,f,base){
    if(!geo || !IndustrialTextures.enabled())return base(ctx);
@@ -394,195 +618,6 @@ function render(g,n,close=false,sill=false){
  const shade=(x,y,w,h)=>rect(x,y,w,h,grad(x,y,0,h,'#050e18ad','#0d202500'));
  const cool=n==='HELM'||n==='HYDROPONICS';
  const key=cool?ice:warm;
- // Cable bundles in deck coordinates. Curves are sampled only during the room bake.
- function services(){
-  g.save();g.translate(-24,n==='HOME'?-156:-144);g.lineJoin='round';g.lineCap='round';
-  const copper='#b57740',water='#529092',armour='#687787',power='#c78936',rubber='#34404d',air='#8aa6a1';
-  function cable(pts,cols=[armour,copper,rubber],w=6,clips=[.26,.74],channel=false){
-    w*=n==='FABRICATION'?.8:.76;const spacing=w+1.9;const knots=[];for(let i=0;i<pts.length;i+=2)knots.push([pts[i],pts[i+1]]);
-    const path=[],r=(cols.length*spacing)/2;
-    let len=0;
-    function add(x,y){
-      const prev=path.at(-1);
-      if(prev)len+=Math.hypot(x-prev.x,y-prev.y);
-      path.push({x,y,len});
-    }
-    for(let i=1;i<knots.length;i++){
-      const p=knots[i-2]||knots[i-1],q=knots[i-1],z=knots[i],f=knots[i+1]||z;
-      const steps=Math.max(6,Math.ceil(Math.hypot(q[0]-z[0],q[1]-z[1])/4));
-      for(let a=0;a<steps;a++){
-        const t=a/steps,s=t*t*(3-2*t),l=.44*t*(1-t)*(1-t),h=.44*t*t*(1-t);
-        const interp=j=>q[j]+(z[j]-q[j])*s+l*(z[j]-p[j])-h*(f[j]-q[j]);
-        add(interp(0),interp(1));
-      }
-    }
-    add(...knots.at(-1));
-    for(let i=0;i<path.length;i++){
-      const a=path[i-1]||path[i],b=path[i+1]||path[i];
-      path[i].angle=Math.atan2(b.y-a.y,b.x-a.x);
-    }
-    const stroke=(d,dx,dy,c,width)=>{
-      g.beginPath();
-      for(const p of path)g.lineTo(p.x+dx-d*Math.sin(p.angle),p.y+dy+d*Math.cos(p.angle));
-      g.lineWidth=width;g.strokeStyle=c;g.stroke();
-    };
-    stroke(0,1,4,'#050b12a0',r*2+8);
-    if(channel){stroke(0,0,0,'#596670',r*2+6);stroke(0,0,-1,'#1a2532',r*2+4)}
-    // A recessed shoulder catches light on the far lip. Dark gaps between
-    // the insulated lines keep small bundles legible through the scanlines.
-    if(close){
-      stroke(0,1.5,4.4,'#04081172',r*2+8);
-      if(channel){
-        stroke(0,0,0,'#15202a',r*2+8);
-        stroke(0,-.5,-.5,'#849392',r*2+6);
-        stroke(0,0,0,'#1a242c',r*2+3.8)
-      }
-    }
-    stroke(0,0,0,'#0c121d',r*2+2.5);
-    cols.forEach((c,i)=>{
-      const d=(i-(cols.length-1)*.5)*spacing;
-      stroke(d,0,0,c,w);
-      if(close){
-        stroke(d,0,.18*w,'#050e1c8c',w*.60);
-        stroke(d,-.12*w,-.19*w,'#e2e2cc6b',Math.max(1.1,w*.23));
-        // A short ferrule on either side of the retaining clips, flush
-        // with the run. Keep identification bands off the short harnesses.
-        if(len>93){
-          for(const at of [11+i*2,len-12-i*2]){
-            const p=path.find(v=>v.len>=at);
-            turn(p.x-d*Math.sin(p.angle),p.y+d*Math.cos(p.angle),p.angle,()=>{
-              rect(-4,-w*.55,8,w*1.1,'#0c151d');
-              rect(-3,-w*.56,5.6,w,'#75868b');
-              rect(-2,-w*.52,3,w*.32,'#becabe');
-              rect(3,-w*.45,2,w*.93,i===0?'#e5ad61':'#80989d')
-            })
-          }
-        }
-      }else{
-        stroke(d,1,1.2,'#07121c6a',w*.57);stroke(d,-.6,-1.2,'#ffe8c874',w*.24)
-      }
-    });
-    // End in a bulkhead socket even if a player moves the machine away.
-    for(const p of [path[0],path[path.length-1]])turn(p.x,p.y,p.angle,()=>{
-      plate(-7,-r-4,14,r*2+8,3);
-      rect(-3,-r,6,r*2,"#202c39");
-    });
-    for(const f of clips){
-      const p=path.find(x=>x.len>=f*len);
-      turn(p.x,p.y,p.angle,()=>{
-        g.scale(.78,1);const s=r+(channel?5:2);
-        rect(-7,-s,14,s*2+1,'#08121a');
-        rect(-5,-s+1,10,s*2-2,grad(0,-s,0,s*2,'#364352','#75838b','#414e5a','#6e7879','#374048'));
-        rect(-5,-s+1,1.6,s*2-2,'#c2c4b7');rect(3,-s+1,1.7,s*2-2,'#17232e');
-        if(close){
-          rect(-4,-s+3,1.6,s*2-6,'#d6dece8a');
-          rect(2,-s+3,1,s*2-6,'#12212cb3');
-          rect(-2,-1,5,2,channel?'#f4bf68':'#9db2bd')
-        }
-        if(s>10)for(const j of [s-4,-s+4])bolt(0,j);
-      });
-    }
-  }
-  function cover(x,y,a,w=46,h=36,paint=false){
-    turn(x,y,a,()=>{g.scale(.88,.88);plate(-w/2,-h/2,w,h,4,'#394653','#798389');
-     mesh(-w/2+7,-h/2+6,w-14,h-12,6);
-     if(paint)stripes(-w/2+4,h/2-8,w-8,6,'#d79a43',7);
-     for(let j of [-1,1])bolt(j*(w/2-5),0)
-    })
-  }
-  if(n==='FABRICATION'){
-   // Press hydraulics, drive and reclaim. Keep the transfer rails and the main aisle clear.
-   cable([333,163,334,197,302,227,304,267,337,299,337,341],[armour,power,rubber],7,[.23,.48,.76],true);
-   cable([477,161,477,198,461,221,435,234,428,263,446,295,447,329],[rubber,copper],5,[.22,.68]);
-   cable([575,164,575,202,592,225,586,251,553,272,546,310],[copper,armour,water],7,[.29,.68],true);
-   cable([700,216,700,245,729,270,759,290,775,331],[power,rubber],5,[.28,.74]);
-   cable([585,362,602,393,646,407,673,431,674,480],[armour,power,rubber],6,[.27,.76],true);
-   cable([784,361,790,388,773,416,742,443,741,476],[armour,copper],5,[.25,.79]);
-   // Service box with a recessed lid on the power run.
-   if(close)turn(675,460,Math.PI/2,()=>{
-     plate(-14,-12,29,27,4,'#414d57','#9ca6a4');
-     rect(-10,-8,21,15,'#131e26');rect(-9,-7,19,13,'#48545a');
-     rect(-6,-4,13,2,'#c89557');rect(-6,0,8,1.7,'#151c24');
-     for(const x of [-9,9])bolt(x,10)
-   });
-   cover(672,426,1.22,40,39,true);cover(432,255,1.48,32,32);
-   cable([318,363,344,394,373,397,408,378,427,353],[rubber,power],4.6,[.31,.73]);
-   cable([500,359,508,392,539,397,567,387,584,353],[rubber,copper],4.5,[.4,.74]);
-  }
-  if(n==='HELM'){
-   for(let m=0;m<2;m++){
-    g.save();if(m){g.translate(912,0);g.scale(-1,1)}
-    cable([263,168,263,197,283,214,316,225,352,225,381,204,382,168],[armour,copper,rubber],5,[.23,.73]);
-    cable([353,222,361,246,m?336:362,281,m?316:354,316,m?312:354,341],[rubber,water],5,[.25,.64],true);
-    cover(m?350:361,260,m?2.19:Math.PI/2,37,26);
-    cable([180,309,184,352,161,378,132,394,106,437],[rubber,armour],4,[.24,.73]);
-    g.restore()
-   }
-  }
-  if(n==='HYDROPONICS'){
-   cable([403,163,402,192,375,211,334,212,306,232,306,292],[water,copper],7,[.29,.72],true);
-   cable([538,161,539,195,560,213,586,222,596,253,596,292],[armour,copper],7,[.28,.72],true);
-   cable([467,172,469,205,445,222,379,230,360,251,340,287],[rubber,water],4,[.28,.64]);
-   for(let m=0;m<2;m++){
-    g.save();if(m){g.translate(864,0);g.scale(-1,1)}
-    cable([81,158,81,193,107,208,165,208,203,218,214,265],[copper,armour],5,[.24,.53,.82]);
-    cable([102,362,105,391,133,403,202,403,249,403,301,423,386,434],[copper,water,rubber],5,[.2,.49,.83],true);
-    cover(217,403,0,47,29);
-    cable([271,348,260,371,246,388,244,403],[armour],6,[.51]);
-    g.restore()
-   }
-  }
-  if(n==='LOUNGE'){
-   cable([46,539,56,510,88,504,111,518,145,529,202,515,224,507,238,529,239,542],[rubber,copper],4,[.23,.76]);
-   cable([233,543,242,523,252,518,276,524,284,554],[rubber],4,[.41]);
-   cable([729,167,727,201,744,214,786,214,812,207,850,214],[copper,rubber],4,[.31,.75]);
-   cable([768,172,766,201,751,226,742,254,744,293],[rubber],4,[.59]);
-  }
-  if(n==='BIOLOGY'){
-   cable([374,170,375,205,354,229,327,245,324,275,336,338],[armour,water,copper],6,[.27,.72],true);
-   cable([473,166,473,199,449,225,449,257,439,311],[water,rubber],6,[.35,.71]);
-   cable([552,171,550,204,522,227,519,264,531,333],[air,copper,water],6,[.34,.61],true);
-   cable([578,356,612,356,645,330,685,314,699,299],[rubber,water],5,[.25,.72]);
-   cable([286,354,247,354,215,333,197,313,167,311],[rubber,copper],5,[.17,.74]);
-   cable([111,172,114,215,140,246,141,293],[rubber,armour],5,[.33,.69],true);
-   cover(524,244,1.78,38,37);cover(337,241,2.48,40,36)
-  }
-  if(n==='MEDICAL'){
-   cable([433,167,431,204,403,230,403,267,405,303],[air,water,armour],5,[.27,.66],true);
-   cable([474,163,478,209,499,234,503,282,498,312],[rubber,water],5,[.24,.71],true);
-   cover(406,247,1.75,42,35);
-   for(let m=0;m<2;m++){
-    g.save();if(m){g.translate(912,0);g.scale(-1,1)}
-    cable([49,172,49,224,61,250,104,259,146,257,173,261,193,293,193,335],[air,water],4,[.22,.53,.77],true);
-    cable([98,256,94,281,94,322],[armour],5,[.36]);
-    g.restore()
-   }
-  }
-  if(n==='HOME'){
-   for(let m=0;m<2;m++){
-    g.save();if(m){g.translate(912,0);g.scale(-1,1)}
-    cable([93,166,93,216,120,241,129,275,129,339],[rubber,armour,copper],6,[.27,.68],true);
-    cable([55,176,53,247,56,303,72,331,115,356],[armour,copper],5,[.27,.57,.84]);
-    cable([138,362,165,400,204,414,246,416,293,418,322,446,357,456,m?401:393,427,m?441:418,401],[armour,copper,water],5,[.16,.38,.72],true);
-    cover(351,451,0,42,30);
-    cable([145,555,148,514,128,479,91,461],[rubber,copper],4,[.37,.72]);g.restore()
-   }
-  }
-  if(n==='GALLEY'){
-    cable([279,172,280,211,304,237,346,261,362,306,365,334],[armour,copper],6,[.25,.66],true);
-    cable([548,171,548,206,565,235,565,263,541,310],[armour,water],6,[.33,.77],true);
-    cable([797,168,799,196,792,224,771,261,765,289],[water,armour],4,[.27,.76],true);
-    cover(333,253,.5,43,31);cover(566,247,Math.PI/2,43,30);
-    if(!close)for(let x of [158,638]){plate(x,436,121,15,3);mesh(x+6,439,108,8,7)}
-  }
-  if(n==='QUARTERS'){
-    cable([421,166,427,201,460,213,534,213,586,215,629,221,661,214],[air,copper],4,[.22,.54,.81],true);
-    cable([94,161,92,209,114,227,141,236,143,269],[rubber,copper],4,[.29,.7]);
-    cable([766,166,766,210,772,243,769,288,768,332],[rubber,armour],4,[.31,.7],true);
-    cable([809,543,793,547,748,551,718,540,707,523],[rubber],4,[.34,.7]);
-  }
-  g.restore()
- }
  // Direction of the scrape follows the actual entrance, with the
  // metallic sill and the worn paint on the walking side of the seal.
  function threshold(){
@@ -735,7 +770,11 @@ function render(g,n,close=false,sill=false){
  }
 
  if(sill){threshold();return}
- if(extra[n]){if(close)finishDeck();services();return}
+ if(extra[n]){
+   if(close)finishDeck();
+   if(n==='GALLEY')for(let x of [158,638]){plate(x,436,121,15,3);mesh(x+6,439,108,8,7)}
+   return;
+ }
  // The service crown is lit from below. Keep the three ceiling fixtures clear.
  rect(0,-132,864,157,grad(0,-132,0,157,'#101820af','#0d182145','#13151e70'));
  rect(0,-132,864,15,'#121d28');
@@ -903,7 +942,6 @@ function render(g,n,close=false,sill=false){
  }
 
  if(close)finishDeck();
- services();
  // One engineered threshold and latch design across the hull.
  for(let i=0;i<2;i++){
    g.save();if(i){g.translate(864,0);g.scale(-1,1)}
@@ -919,12 +957,12 @@ function render(g,n,close=false,sill=false){
 const badges=new WeakMap();
 function bench(g,p,agent,live){
  const backing=active?.glass.get(p.id);if(!on||!agent?.name||!backing||backing.x!==p.x||backing.y!==p.y)return;
- const active=!!live?.occupied;
+ const occupied=!!live?.occupied;
  let tag=badges.get(agent);
  if(!tag||tag.name!==agent.name||tag.color!==agent.color){
    tag={name:agent.name,color:agent.color};badges.set(agent,tag)
  }
- const role=active?'lit':'idle';let img=tag[role];
+ const role=occupied?'lit':'idle';let img=tag[role];
  if(!img){
   img=document.createElement('canvas');img.width=144;img.height=195;
   const a=img.getContext('2d');a.scale(6,6);
@@ -939,7 +977,7 @@ function bench(g,p,agent,live){
   a.fillStyle='#94b3b87a';a.fillRect(-10,2.1,20,.25);a.fillStyle=c;
   for(let i=0;i<2;i++)a.fillRect(-9.5+i*.95,-1.45,.63,2.9);
   a.textAlign='center';a.textBaseline='middle';a.fillStyle='#d1d8c8';a.font='bold 3.85px "VT323","Consolas", monospace';a.fillText(agent.name.toUpperCase(),.6,.32,14.4);a.restore();
-  if(active){
+  if(occupied){
    const x=11,y=21.25;
    const low=a.createRadialGradient(x,y,1,x,y,10.7);low.addColorStop(0,'#ffbe6666');low.addColorStop(1,'#f9952700');
    a.fillStyle=low;a.fillRect(0,10,22,22);
@@ -948,11 +986,11 @@ function bench(g,p,agent,live){
   tag[role]=img;
  }
  g.save();g.imageSmoothingEnabled=true;g.drawImage(img,p.x*12,p.y*12-22.7,24,32.5);g.restore();
- if(active)stats.lampHits++;
+ if(occupied)stats.lampHits++;
 }
 function rest(p){return on?active?.seats.get(p.id):null}
 function pool(p){if(on&&active?.glass.has(p.id))return {x:p.x*12+12,y:p.y*12+5,r:37,a:patina ? .264:.355,c:[255,190,108]}}
-return {floor,bench,rest,pool,stats,on,createFocus,panelRole}
+return {floor,bench,rest,pool,stats,on,createFocus,panelRole,connections}
 })();
 
 if(typeof module!=='undefined'&&module.exports)module.exports=MeridianPlate;

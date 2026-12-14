@@ -513,7 +513,8 @@ const IndustrialTextures = (() => {
     const pigments = wall ? {
       service:'#70d5db', pipework:'#ea9c44', utility:'#df9136',
       bulkhead:'#92b6db', pressure:'#8fced5', panelled:'#93b7c8',
-      plating:'#c5c7bb', ribbed:'#7899ad', braced:'#e39b54', machinery:'#cf8559'
+      plating:'#c5c7bb', ribbed:'#7899ad', braced:'#e39b54', machinery:'#cf8559',
+      courses:'#9aafa9', radiator:'#9db5c4', acoustic:'#86a1a9', insulation:'#bfa67a'
     } : {
       tread:'#e8a049', cargo:'#e8a049', treadway:'#e8a049', flightdeck:'#97d2ea',
       tile:'#72d1cc', alloy:'#80c5d2', maggrid:'#91aee8', spine:'#8ebed6'
@@ -555,6 +556,67 @@ const IndustrialTextures = (() => {
         bar(27,7,42,8,'#0a131dde');bar(29,9,38,3,ink+'b3');
         bar(30,9,23,1,'#ceeaffdf');bar(54,8,2,6,'#142133');
         bar(32,90,32,3,'#acb5b978');
+      }
+      // The top rail also wraps the narrow returns and curved corners.
+      // Cut the gasket, splice plates and screw heads into the material once.
+      bar(0,0,96,1.3,'#08111c');
+      bar(0,1.3,96,.9,'#9eafba');
+      bar(0,2.2,96,2.9,'#344454');
+      bar(0,5.1,96,1.2,'#111c28');
+      for (const x of [4,72]) {
+        bar(x,1,20,5.6,'#141d28');
+        bar(x+.9,1.2,18,4.5,'#536675');
+        bar(x+1,1.2,17,.8,'#afbec0');
+        for (const k of [2,15]) {
+          bar(x+k,2.3,2.4,2.7,'#18222b');
+          bar(x+k+.25,2.3,1.45,1.1,'#abbac0');
+        }
+      }
+      // Recessed edge flanges run behind the centre equipment. Leave the
+      // painted field and the legible features of each wall type exposed.
+      for (let i=0;i<2;i++) {
+        g.save();
+        if (i) { g.translate(96,0); g.scale(-1,1); }
+        const a=strong?25:17;
+        plate([a,11,a+3,12,11,34,11,66,18,81,17,84,8,67,8,33],'#0a1620cf');
+        plate([a,11,a+1.3,11,8,33,8,68,7,67,7,32],'#99aebb');
+        for (const y of [16,78]) {
+          const x=y===16?a-7:10;
+          bar(x-2,y-2,5,5,'#0a1522');
+          bar(x-1.3,y-1.4,3.5,3.4,'#718597');
+          bar(x-1.3,y-1.5,3.5,1.1,'#c4cac2');
+          bar(x,y-.4,1,1.6,'#253040');
+        }
+        g.restore();
+      }
+      if (strong || /panelled|ribbed/.test(id)) {
+        // A pair of recessed service hatches, with continuous split
+        // lines and a short brushed edge beside each release catch.
+        for(const y of [22,50]){
+          bar(23,y,50,.95,'#9fb8c7aa');bar(23,y+.95,50,1.6,'#081523d4');
+          for(const x of [23,69]){
+            bar(x,y+3,2,13,'#09141dbd');bar(x+.4,y+3,.74,12,'#8e9fa794');
+            bar(x-1,y+5,4,6,'#162131');bar(x-1,y+5,4,1,'#9baeb6');
+            bar(x,y+7,2,2,'#a5885d');
+          }
+          bar(29,y+5,11,1,'#b6c7cd96');bar(29,y+7,6,.9,'#8da1ac98');
+        }
+      }
+      if (strong || /service|machinery|panelled|ribbed/.test(id)) {
+        // Separate the kick rail from the inspection grille. A dark lip
+        // above each vent gives the slots depth under the station lights.
+        bar(22,76,52,11,'#82939a90');
+        bar(22,75,52,11,'#0b1521ed');
+        for(let i=0;i<11;i++){
+          const x=24+i*3.4;
+          bar(x,76.5,1.65,8,'#394857');
+          bar(x,76.5,.77,6.4,'#7f9098');
+        }
+        bar(64,77,8,7,'#455462');
+        bar(65,78,6,2,ink);
+        bar(65,81,3,1.1,'#0e1924');
+        bar(18,88,60,1,'#9eb4bec2');
+        bar(18,89,60,1.6,'#09121cb3');
       }
     } else {
       // Broken inlay corners define a bay without a grid over the floor.
