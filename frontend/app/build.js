@@ -376,8 +376,7 @@ const Build = (() => {
     running = true;
     if (typeof SFX !== 'undefined') SFX.open();
     raf = requestAnimationFrame(frame);
-    /* the BUILD menu's own tooltip, armed under a pointer that did not move after the click, used to sit on the glass for the whole
-       session: BUILD MODE opens OVER that button, so its pointerout never fires. The station tooltip hides on a scroll signal. */
+    // Opening Build covers its dock key, so dismiss the tooltip even without a pointerout.
     try { document.dispatchEvent(new Event('scroll')); } catch (_) {}
   }
 

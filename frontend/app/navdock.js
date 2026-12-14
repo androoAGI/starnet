@@ -264,7 +264,27 @@
 
   // stationui toggles .bb.active and the nf-badge imperatively — observe the bar so the
   // collapsed triggers stay truthful without coupling the two files together.
-  document.addEventListener('starnet:family-mounted', syncGroupState);
+  document.addEventListener('starnet:family-mounted', event => {
+    const { nav, tabs } = event.detail;
+    for (const tab of tabs) {
+      if (!tab.badge) continue;
+      const chip = document.createElement('span');
+      chip.className = 'fam-count';
+      chip.dataset.famBadge = tab.badge;
+      nav.querySelector('[data-fam-tab="' + tab.id + '"]').appendChild(chip);
+    }
+    if (nav.dataset.family === 'crew') {
+      const take = document.createElement('button');
+      take.className = 'bb sm fam-stepin'; take.textContent = 'STEP-IN ';
+      take.type = 'button'; take.hidden = true; take.dataset.stepin = '';
+      const chip = document.createElement('span');
+      chip.className = 'fam-count';
+      chip.dataset.famBadge = 'si-badge'; take.appendChild(chip);
+      take.addEventListener('click', () => StationUI.showTerm('stepin'));
+      nav.after(take);
+    }
+    syncGroupState();
+  });
   const mo = new MutationObserver(syncGroupState);
   mo.observe(bar, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   syncGroupState();

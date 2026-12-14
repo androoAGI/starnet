@@ -1149,8 +1149,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const fam = FAMILIES[famId];
     const nav = mkEl('nav', 'fam-tabs'); nav.dataset.family = famId;
     nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', fam.label);
-    // The window uses its stable family name and the lit tab says which part is showing,
-    // so the title never changes under the Commander as they move between tabs
     const titleEl = w.querySelector('.term-title'); if (titleEl) titleEl.textContent = fam.label;
     const plate = w.querySelector('.term-foot-k'); if (plate) plate.textContent = fam.label;
     const x = w.querySelector('.term-x'); if (x) x.setAttribute('aria-label', 'Close ' + fam.label);
@@ -1158,21 +1156,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button type="button" role="tab" class="fam-tab" data-fam-tab="' + esc(t.id) + '" data-tip="' + esc(t.tip) + '">' + esc(t.label) + '</button>').join('');
     const head = w.querySelector('.term-head'); if (!head) return;
     head.after(nav);
-    for (const tab of fam.tabs) {
-      if (!tab.badge) continue;
-      const chip = mkEl('span', 'fam-count');
-      chip.dataset.famBadge = tab.badge;
-      nav.querySelector('[data-fam-tab="' + tab.id + '"]').appendChild(chip);
-    }
-    if (famId === 'crew') {
-      const take = mkEl('button', 'bb sm fam-stepin', 'STEP-IN ');
-      take.type = 'button'; take.hidden = true; take.dataset.stepin = '';
-      const chip = mkEl('span', 'fam-count');
-      chip.dataset.famBadge = 'si-badge'; take.appendChild(chip);
-      take.addEventListener('click', () => showTerm('stepin'));
-      nav.after(take);
-    }
-    document.dispatchEvent(new CustomEvent('starnet:family-mounted'));
+    document.dispatchEvent(new CustomEvent('starnet:family-mounted', { detail: { nav, tabs: fam.tabs } }));
     nav.querySelectorAll('[data-fam-tab]').forEach(b => b.addEventListener('click', () => {
       const tab = fam.tabs.find(t => t.id === b.dataset.famTab); if (tab) { sfx('click'); switchFamilyTab(key, famId, tab); }
     }));
@@ -1182,7 +1166,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (i < 0 || n < 0) return;
       ev.preventDefault(); bs[n].focus();
     });
-    // a section change inside the window (AUTOMATION's own rail) moves the lit tab with it
     w.addEventListener('click', () => setTimeout(() => syncFamilyTabs(w, key), 0));
     syncFamilyTabs(w, key);
   }
@@ -1196,10 +1179,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // a tab click: the next window takes the current one's place (spot, size, docked height), the current one closes
   function switchFamilyTab(fromKey, famId, tab) {
     const w = open[fromKey];
-    /* UNSAVED WORK SURVIVES A TAB CLICK (sweep 2026-10-02). The first click on another tab with an unsaved draft arms the
-       guard and switches nothing; a second click within 3s discards and switches (it used to CLOSE the whole menu).
-       The lit tab again is a no-op (RECIPES used to close + reopen and drop the recipe in progress), and a tab in the
-       SAME window (AUTOMATE's SCHEDULES / GOAL LOOPS / AWAY WORK) meets the same guard (a half-typed schedule vanished). */
+    // First click warns, second click discards. Clicking the current tab never discards.
     const lit = familyActiveTab(famId, fromKey);
     if (tab.k === fromKey && lit && lit.id === tab.id) return;
     if (w && windowDirty(w) && !w._closeArmed) {
@@ -6401,18 +6381,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const addProvider = active === 'codex' ? 'openrouter' : active;
     const hasAddProvider = keys.some(k => k.provider === addProvider);
     if (!keys.length) return (cardOffersAdd(addProvider) || !providerAcceptsKey(addProvider)) ? '<div class="key-empty"><p>' + ADD_ON_CARD + '</p></div>' : addKeyHtml(addProvider, true);
-/*
-    if (!keys.length) {
-      // reachable in-session via REMOVE — let the user reconnect right here, no CONNECT-screen round-trip.
-      return '<div class="key-empty">' +
-        '<p>No API keys connected. Paste a key here to reconnect — it stays on this machine.</p>' +
-        '<div class="key-edit">' +
-        '<input type="password" class="key-input" id="key-in-new" placeholder="paste ' + esc(provName(active)) + ' key…" autocomplete="off" spellcheck="false">' +
-        '<button class="bb sm" data-act="add">SAVE</button>' +
-        '</div></div>';
-    }
-    return keys.map((k, i) => {
-*/
     const rows = keys.map((k, i) => {
       // The credential row follows the same truth contract as the provider card above. Selection is useful context,
       // but ACTIVE is reserved for a selected model whose endpoint/credential probe proved it can run.
@@ -6529,44 +6497,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   // edit-in-place / guarded remove for a stored key. Mirrors the CLEAR arm/confirm pattern
   // (no native dialogs inside the phosphor terminal). All writes go through the Harness store.
-  // Keep each provider's existing key editor, account status and recovery actions together.
-  // An unknown provider stays visible in the fallback list, even when no matching card exists.
-  const managedProviders = new Set();
-  function groupProviderAccounts(el) {
-    const list = el.querySelector('.prov-list');
-    const keys = el.querySelector('.key-list');
-    if (!list || !keys) return;
-    const cards = new Map(Array.from(list.querySelectorAll('.prov-card[data-provider]'), card => [card.dataset.provider, card]));
-    for (const account of keys.querySelectorAll('[data-key-owner]')) {
-      const id = account.dataset.keyOwner, card = cards.get(id);
-      if (!card) continue;
-      const key = card.querySelector('.prov-manage');
-      if (key) { card.nextElementSibling.appendChild(account); continue; }
-      const box = mkEl('div', 'key-list provider-management');
-      box.id = 'provider-management-' + id;
-      box.appendChild(account);
-      card.after(box);
-      const manage = mkEl('button', 'bb sm prov-addkey prov-manage', 'MANAGE');
-      manage.type = 'button';
-      manage.setAttribute('aria-label', 'Manage ' + provName(id));
-      manage.setAttribute('aria-controls', box.id);
-      const show = on => {
-        box.hidden = !on;
-        manage.setAttribute('aria-expanded', String(on));
-      };
-      show(managedProviders.has(id) || !!account.querySelector('.expired, .codex-inline:not([hidden])'));
-      manage.addEventListener('click', ev => {
-        ev.stopPropagation();
-        if (box.hidden) managedProviders.add(id); else managedProviders.delete(id);
-        show(box.hidden);
-      });
-      card.appendChild(manage);
-    }
-    if (!keys.children.length) keys.hidden = true;
-    const heading = keys.previousElementSibling;
-    if (heading && heading.matches('.ms-h')) heading.remove();
-    list.querySelectorAll('.prov-way[data-group="key"] .prov-card, .key-row').forEach(row => { row.dataset.search = 'api keys'; });
-  }
   function wireKeyActions(body) {
     body.querySelectorAll('.key-acts button, .key-edit button').forEach(b => {
       b.addEventListener('click', () => {
@@ -8488,11 +8418,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<h4 class="ms-h">API KEYS</h4>' +
       '<div class="key-list">' + keysHtml() + '</div>' +
       '<p class="set-about">Your keys stay on this computer, always masked; the desktop app keeps them in the system keychain when it can.</p>' +
-      // org P05: model keys live here; a SERVICE key lives in CONNECT › ABILITIES › CONNECTED › API KEYS — one door, the
-      // places.js api-connections target (live walk 10-14: the door used to open the catalog, so no key reached the place the
-      // sentence named). Gmail and Notion are SIGN IN catalog connectors (sidecar/mcp/catalog.js authType 'oauth') that an
-      // API key cannot connect, so the line says they connect from SERVICES — the neighbouring section of the window this key
-      // opens. The key sits OUTSIDE the .set-about prose: that paragraph's 0.55 reading-dim greyed it into a disabled-looking key.
+      // Service keys and sign-ins live in Connect, outside the model provider list.
       '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it.</p>' +
       '<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS</button></div>' +
       // STORE / MANAGED CREDITS — rendered ONLY when the sidecar reports a configured credits backend (/api/credits).
@@ -8912,7 +8838,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // Keep every control mounted and reachable; group existing nodes without replacing their IDs.
     function arrangeSettingsPane(el) {
       el.classList.add('settings-pane');
-      groupProviderAccounts(el);
+      if (typeof EasyPanel !== 'undefined') EasyPanel.groupProviderAccounts(el, provName);
       const nodes = Array.from(el.children);
       let group = null;
       const groups = [];
@@ -8925,9 +8851,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         group.appendChild(node);
       });
-      // The groups become a LIST OF CARDS that open in place (easypanel.js): the cards are the index, so the old row of
-      // jump chips is gone. Every control keeps its node, its id and its wiring.
-      if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
+          if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
       el.querySelectorAll('label.set-row, label.set-check').forEach(label => {
         const input = label.querySelector('input[type="checkbox"]');
         if (!input) return;
@@ -13137,14 +13061,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     badges();
   }
 
-  // OPEN (never toggle-closed) a dock term by key — used by deep links like the COMMS error chip that
-  // points a beginner at Settings (fix your model key) or SKILLS (enable a capability). No-op if unknown;
-  // if the panel is already open it's left as-is rather than closed.
-  // NAV CONDENSE (2026-08-04): ROUTINES + LOOPS merged into the one AUTOMATION window. The old term
-  // keys live on as deep-link aliases so every existing openTerm('routines'|'loops') caller (and any
-  // future one) lands on its old content — the matching SECTION of the merged console. An explicit
-  // section arg from a caller is honored by namespacing it the way the lanes now name their panes
-  // ('create' → 'routines-create', 'start'/'active' → 'loops-start'/'loops').
+  // Explicit links keep their target section. Older names still resolve to the same controls.
   const TERM_ALIAS = {
     routines: { term: 'automation', section: 'routines', map: { active: 'routines', create: 'routines-create' } },
     schedules: { term: 'automation', section: 'routines', map: { active: 'routines', create: 'routines-create' } },
@@ -13200,13 +13117,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // minimized → restore, not duplicate. A door that moves an open menu window to another section (AWAY WORK while
     // SCHEDULES shows) lights that section's tab too — the strip otherwise only followed clicks inside the window
     if (open[key]) { if (minimized[key]) restoreTerm(key); if (section) { rerender(key); syncFamilyTabs(open[key], key); } return; }
-    // ONE MENU: a link to a sibling of a menu window that is already showing (OUTBOX → DELIVERABLES, ABILITIES →
-    // CHANNELS, a schedule draft while WORKFLOWS is up) switches that window's tab in place — never a second window
+    // Swap a clean sibling in place. Leave a dirty one available for the user to finish.
     const fam = familyOf(key);
     const sib = fam && Object.keys(open).find(k => k !== key && open[k] && !minimized[k] && !open[k]._closing && familyOf(k) === fam);
-    // name the window (toKey): the sheet is seated the moment its frame mounts (SEAT BEFORE BUILD), so the source's spot,
-    // size and docked height must be carried BEFORE it opens — carried after, a deep link (TASKS' ▸ DELIVERABLES) opened
-    // at the sibling's own dock height and the tab switch snapped (0.14.1 review)
     if (sib && !windowDirty(open[sib])) { swapInPlace(sib, () => toggleTerm(key, def[0], def[1], def[2]), key); return; }
     toggleTerm(key, def[0], def[1], def[2]);
   }
