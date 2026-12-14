@@ -38,6 +38,44 @@ const CrewRail = (() => {
     return '<button type="button" data-cf="'+action+'"'+(tip?' title="'+esc(tip)+'" aria-label="'+esc(tip)+'"':'')+'>'+esc(label)+'</button>';
   }
   function setText(node,value) { if(node.textContent!==value) node.textContent=value; }
+  let menuTrigger;
+  function closeActions(restore=false) {
+    if(!menuTrigger) return;
+    const trigger=menuTrigger;
+    menuTrigger=null;
+    tools.remove();
+    trigger.setAttribute('aria-expanded','false');
+    document.removeEventListener('pointerdown',outsideActions,true);
+    document.removeEventListener('keydown',actionKey,true);
+    window.removeEventListener('resize',placeActions);
+    document.removeEventListener('focusin',outsideActions,true);
+    if(restore===true && trigger.isConnected) trigger.focus({preventScroll:true});
+  }
+  // StarNet can announce a layout pass even at the same window size.
+  // Keep the menu attached to the agent through those notifications.
+  function placeActions() {
+    const row=menuTrigger?.closest('.crew-row');
+    if(!row?.isConnected || row.hidden) {closeActions();return;}
+    // A background viewport can briefly report no layout rectangles.
+    if(!row.getClientRects().length) return;
+    const r=row.getBoundingClientRect(), rect=tools.getBoundingClientRect(), zoom=U.uiZoom();
+    const x=Math.min(innerWidth-rect.width-6,r.right-rect.width);
+    const y=r.bottom+rect.height+8>innerHeight?r.top-rect.height-4:r.bottom+4;
+    tools.style.left=Math.max(6,x)/zoom+'px';
+    tools.style.top=Math.max(6,Math.min(innerHeight-rect.height-6,y))/zoom+'px';
+  }
+  function outsideActions(e) {
+    if(!tools.contains(e.target) && !menuTrigger.contains(e.target)) closeActions();
+  }
+  function actionKey(e) {
+    if(e.key==='Escape') {e.preventDefault();e.stopPropagation();closeActions(true);return;}
+    if(e.key==='Tab') {closeActions(true);return;}
+    if(e.key!=='ArrowUp' && e.key!=='ArrowDown') return;
+    e.preventDefault();e.stopPropagation();
+    const items=Array.from(tools.querySelectorAll('button'));
+    const i=items.indexOf(document.activeElement);
+    items[(i+(e.key==='ArrowUp'?-1:1)+items.length)%items.length].focus();
+  }
   function mount() {
     left=$('left');
     menu=document.createElement('nav');
@@ -75,17 +113,20 @@ const CrewRail = (() => {
     stack.append($('crew'),$('ws-wrap'));
     tools=document.createElement('div');
     tools.id='cf-tools';
-    tools.setAttribute('popover','auto');
-    tools.setAttribute('role','group');
+    // Same body-level menu and keyboard behavior as session actions.
+    tools.className='ws-menu';
+    tools.setAttribute('role','menu');
+    tools.addEventListener('click',click);
     tools.innerHTML=button('profile','Agent dossier')+button('bench','Open Bench')+button('pin','Keep open');
     for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']]) {
       const item=tools.querySelector('[data-cf='+key+']');
-      item.insertAdjacentHTML('afterbegin',RailIcons.svg(icon));
+      item.className='ws-menu-item';
+      item.setAttribute('role','menuitem');
+      item.insertAdjacentHTML('afterbegin','<span class="ws-menu-glyph">'+RailIcons.svg(icon)+'</span>');
     }
     menu.append(access);
-    left.append(tools);
     stack.addEventListener('scroll',()=>{
-      if(tools.matches(':popover-open')) tools.hidePopover();
+      closeActions();
       if(tail && !stack.getAnimations({subtree:true}).some(a=>a.transitionProperty==='grid-template-rows')) reserveEnd();
     },{passive:true});
     stack.addEventListener('transitionend',e=>{
@@ -210,20 +251,24 @@ const CrewRail = (() => {
     if(action==='options') {
       e.stopPropagation();
       const id=b.closest('.crew-row').dataset.agentId;
-      if(tools.matches(':popover-open') && menuAgent===id) {tools.hidePopover();return;}
+      if(menuTrigger===b) {closeActions(true);return;}
+      closeActions();
+      menuTrigger=b;
+      b.setAttribute('aria-expanded','true');
       menuAgent=id;
       tools.setAttribute('aria-label',name(id)+' actions');
       const pin=tools.querySelector('[data-cf=pin]');
-      pin.setAttribute('aria-pressed',String(pins.has(id)));
       pin.lastChild.textContent=pins.has(id)?'Unpin chats':'Pin chats open';
-      tools.showPopover({source:b});
-      const r=b.getBoundingClientRect(), rect=tools.getBoundingClientRect(), zoom=U.elZoom?.(tools)||1;
-      tools.style.left=Math.max(6,Math.min(innerWidth-rect.width-6,r.right-rect.width))/zoom+'px';
-      tools.style.top=Math.max(6,r.bottom+rect.height+8>innerHeight?r.top-rect.height-4:r.bottom+4)/zoom+'px';
+      document.body.append(tools);
+      document.addEventListener('pointerdown',outsideActions,true);
+      document.addEventListener('keydown',actionKey,true);
+      window.addEventListener('resize',placeActions);
+      document.addEventListener('focusin',outsideActions,true);
+      placeActions();
       tools.querySelector('button').focus({preventScroll:true});
       return;
     }
-    if(tools.contains(b)) tools.hidePopover();
+    if(tools.contains(b)) closeActions(action==='pin');
     // Let the original session owner create it, then leave the keyboard
     // in COMMS so the next keystroke goes into the new conversation.
     if(b.id==='ws-new') requestAnimationFrame(()=>$('chat-input')?.focus());
@@ -408,6 +453,7 @@ const CrewRail = (() => {
   function render() {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
+    if(menuTrigger && !menuTrigger.isConnected) closeActions();
     const active=Workstreams.active(), aid=current();
     const openSearch=$('crew-search')?.value?.trim();
     if(!initialized && !rows().length) return;
