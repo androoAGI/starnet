@@ -15,28 +15,61 @@ const HullFittings=(()=>{
     im.src='assets/meridian-'+['shift-crown','shift-ribs','keel'][i]+'.webp';
     return im;
   }
+  // Atlas columns face in pairs. The service hatch is drawn in the reverse
+  // order to the pressure pipes and radiators. Each run starts at a different
+  // height and finishes at the same lower saddle (y=416).
+  const ribs={pipe:[0,5],hatch:[4,1],cooling:[2,3]};
   function shape(slot,key,flip){
-    const [kind,,row,lo,hi]=M.parts[key],len=slot.span*12,px=slot.px*12,py=slot.py*12;
+    const [kind,,row]=M.parts[key],len=slot.span*12,px=slot.px*12,py=slot.py*12;
     let atlas,sx,sy,sw,sh,w,h,x,y,mirror=!!flip;
     if(kind==='n'){
       atlas=0;sy=row*216;sh=216;
-      const short=slot.span<9;
-      sx=short?lo:0;sw=short?hi-lo:672;
-      w=Math.min(len,sw/3);h=Math.min(72,sh*w/sw*(short?1:1.17));
+      // Shrink the complete rack on short roofs. Cropping through the base
+      // left half number plates and sliced the cables off both ends.
+      sx=0;sw=672;w=Math.min(len,216);h=w/3;
       x=px-w/2;y=py-26-h;
     }else if(kind==='s'){
       atlas=2;sx=0;sy=row*164;sw=576;sh=164;
       w=Math.min(len,218);h=w*sh/sw;
       x=px-w/2;y=py+35;
     }else{
-      const west=slot.edge==='w';
-      atlas=1;sx=(west?row:5-row)*84;
-      sy=52;sw=84;sh=400;
-      h=Math.min(154,len);w=Math.min(28,Math.max(16,h*sw/sh));
-      x=west?px-w-1:px+1;y=py-h/2;
-      // A reversed side run turns along the wall, keeping its sockets against the hull.
+      const west=slot.edge==='w',column=ribs[key][west?0:1];
+      atlas=1;sx=column*84;sw=84;sy=56+24*(column%3);sh=417-sy;
+      // Keep the paired connectors flat against the seven-pixel side wall.
+      // Scale the complete assembly as a unit, with clearance for both collars.
+      h=Math.min(sh/3,(slot.rail??len)-6);w=h*sw/sh;
+      const reach=7-w*.22;
+      x=west?px-reach-w:px+reach;
+      y=py-h/2+(slot.rise||0);
     }
     return {atlas,row,sx,sy,sw,sh,x,y,w,h,mirror};
+  }
+  // Exposed floor tiles can still be hidden by the neighbour's skirt or
+  // raised wall. Fit the rack to the visible straight rail between them.
+  // Keep the saved mount coordinates unchanged when a corridor comes and goes.
+  function fitRail(G,s){
+    const east=s.edge==='e',first=s.py-s.span/2,end=first+s.span;
+    const occupied=y=>{
+      if(y<0||y>=G.ROWS)return false;
+      for(let i=0;i<3;i++){
+        const x=east?s.px+i:s.px-i-1;
+        if(x>=0&&x<G.COLS&&G.zoneGrid[G.idx(x,y)]!=null)return true;
+      }
+      return false;
+    };
+    // Side walls sit half a wall above the floor. Inset the whole assembly
+    // from the two chamfers, even for an upside-down installation.
+    let top=first*12-14,bottom=end*12-14;
+    for(let y=first-1;y>=first-5;y--){
+      if(occupied(y)){top=Math.max(top,(y+1)*12+40);break}
+    }
+    for(let y=end;y<=end+1;y++){
+      if(occupied(y)){bottom=Math.min(bottom,y*12-30);break}
+    }
+    s.rail=bottom-top;
+    s.rise=(top+bottom)/2-s.py*12;
+    if(!s.mount&&s.rail<66)s.part='empty';
+    return s.rail>=30;
   }
   function layout(G){
     let plan=cache.get(G);
@@ -46,7 +79,12 @@ const HullFittings=(()=>{
       // a horizontal and a vertical run can otherwise intersect in the same vacuum.
       const buckets=new Map(), blocked=new Set();
       for(const s of plan.all){
-        const a=shape(s,({n:'mast',s:'tanks',w:'pipe',e:'pipe'})[s.edge],false);
+        const side=s.edge==='w'||s.edge==='e';
+        if(side&&!fitRail(G,s)){blocked.add(s);continue}
+        // Whatever the device, a side mount can take the entire rail and
+        // reaches at most 29 pixels from the deck. Reserve it for future edits.
+        const a=side?{x:s.px*12-(s.edge==='w'?29:0),y:s.py*12+s.rise-s.rail/2,w:29,h:s.rail}
+          :shape(s,s.edge==='n'?'mast':'tanks',false);
         const cells=[];
         for(let x=Math.floor(a.x/192);x<=Math.floor((a.x+a.w)/192);x++)
           for(let y=Math.floor(a.y/192);y<=Math.floor((a.y+a.h)/192);y++)cells.push(x+','+y);
@@ -86,7 +124,7 @@ const HullFittings=(()=>{
     if(mirror){
       ctx.restore();
       // Keep the number plate readable on a flipped rack.
-      if(atlas===0&&sw===672){
+      if(atlas===0){
         const [a,b,c,d]=plates[row];
         ctx.drawImage(im,a,sy+b,c,d,x+(sw-a-c)*w/sw,y+b*h/sh,c*w/sw,d*h/sh);
       }
@@ -109,6 +147,8 @@ const HullFittings=(()=>{
     if(!im)return;
     function paint(){
       const ctx=cv.getContext('2d');if(!ctx)return;
+      // Show the device rather than a hairline at thumbnail scale.
+      if(type==='x'){a.sy+=Math.round((a.sh-144)/2);a.sh=144;a.h=a.w*a.sh/a.sw}
       const z=Math.min(cv.width/a.w,cv.height/a.h);
       ctx.drawImage(im,a.sx,a.sy,a.sw,a.sh,(cv.width-a.w*z)/2,(cv.height-a.h*z)/2,a.w*z,a.h*z);
     }

@@ -14,17 +14,15 @@ const RoomFinish = (() => {
   };
   const interiors = ['auto','plain','fabrication','helm','lounge','hydroponics','medical','home','biology','galley','quarters'];
   const decks = ['Inherit','Plain','Foundry','Helm','Lounge','Hydro','Medical','Home','Biology','Galley','Quarters'];
-  // The first eight pieces use the original roof assemblies at native proportions.
-  // Short wall sections take the instrument and a narrow section of its mounting rail.
   const parts = {
-    relay:    ['n','Relay',0,42,255],
-    solar:    ['n','Solar',1,203,415],
-    array:    ['n','Arrays',2,26,232],
-    mast:     ['n','Mast',3,309,386],
-    cabin:    ['n','Cabin',4,68,252],
-    skylight: ['n','Habitat',5,163,313],
-    hoist:    ['n','Crane',6,217,412],
-    dish:     ['n','Dish',7,222,352],
+    relay:    ['n','Relay',0],
+    solar:    ['n','Solar',1],
+    array:    ['n','Arrays',2],
+    mast:     ['n','Mast',3],
+    cabin:    ['n','Cabin',4],
+    skylight: ['n','Habitat',5],
+    hoist:    ['n','Crane',6],
+    dish:     ['n','Dish',7],
     pipe:     ['x','Pipes',0],
     hatch:    ['x','Hatch',1],
     cooling:  ['x','Vents',2],
@@ -37,6 +35,14 @@ const RoomFinish = (() => {
     medical:'relay',biology:'solar',hydroponics:'array',galley:'mast',quarters:'cabin',
     lounge:'skylight',fabrication:'hoist',helm:'dish',home:'relay',
     bridge:'dish',lab:'solar',hab:'skylight',factory:'hoist',storage:'mast'
+  };
+  // Port, starboard and keel equipment follow the room's purpose. These
+  // choices survive re-numbering on import and edits to unrelated walls.
+  const equipment = {
+    relay:['cooling','hatch','tanks'], solar:['pipe','cooling','beacon'],
+    array:['pipe','pipe','cells'], mast:['hatch','pipe','tanks'],
+    cabin:['hatch','cooling','beacon'], skylight:['cooling','hatch','tanks'],
+    hoist:['pipe','cooling','cells'], dish:['cooling','hatch','thrust']
   };
   const has = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
   const canMount = (k,e) => k==='empty' || (has(parts,k) && parts[k][0]===((e==='e'||e==='w')?'x':e));
@@ -100,7 +106,7 @@ const RoomFinish = (() => {
       const z=G.zones[id];if(!z)continue;
       const f=G.finishOf?.(id)||{},family=schemes[f.interior]||schemes[G.kindOf?.(id)]||'relay';
       const list=[];rooms.set(id,list);
-      let seed=17;for(let i=0;i<id.length;i++)seed=(seed*31+id.charCodeAt(i))>>>0;
+      const kit=equipment[family];
       for(const [edge,dx,dy] of directions){
         const side=!!dx,minU=side?z.y1:z.x1,maxU=side?z.y2:z.x2,minV=side?z.x1:z.y1,maxV=side?z.x2:z.y2;
         for(let v=minV;v<=maxV;v++){
@@ -120,12 +126,17 @@ const RoomFinish = (() => {
               for(let j=0;j<count;j++){
                 const a=start+Math.floor(j*span/count),b=start+Math.floor((j+1)*span/count),center=(a+b)/2;
                 const px=side?v+(dx>0?1:0):center,py=side?center:v+(dy>0?1:0);
-                const variation=(seed+list.length+j+(dx>0?1:0))>>>0;
+                const spanHere=b-a;
                 let part;
-                if(side)part=['pipe','hatch','cooling'][variation%3];
-                else if(dy>0)part=['beacon','tanks','cells','thrust'][variation%4];
-                else part=j===0?family:['solar','mast','relay','array'][(seed+j)%4];
-                const slot={id,edge,px,py,span:b-a,part:f.bare?'empty':part,flip:false,
+                if(side){
+                  part=kit[dx<0?0:1];
+                  if(j%2)part=part==='pipe'?'cooling':'pipe';
+                }
+                else if(dy>0)part=j%2?(kit[2]==='cells'?'beacon':'cells'):kit[2];
+                else part=j%2?(family==='solar'?'mast':'solar'):family;
+                // Keep short spans available for deliberate manual placements.
+                // Automatic gear needs enough wall for the device and its feet.
+                const slot={id,edge,px,py,span:spanHere,part:f.bare||spanHere<6?'empty':part,flip:false,
                   x:Math.round((px-z.x1)*4096/(z.x2-z.x1+1)),y:Math.round((py-z.y1)*4096/(z.y2-z.y1+1))};
                 list.push(slot);all.push(slot);
               }

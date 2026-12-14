@@ -108,4 +108,60 @@ const destination=WM.create();
 assert.ok(destination.replaceLayout(starter.doc).ok);
 assert.equal(new Set(destination.rooms().map(r=>r.finish?.interior).filter(Boolean)).size,9);
 assert.ok(destination.props().every(p=>Sprites.spec(p.t)));
-console.log('room-finish.test: OK');
+// A docked rib has two closed clamps, even when flipped. Inspect the actual
+// painted alpha just outside the wall so reversed columns and open pipe ends
+// cannot pass by reporting the correct bounding box.
+async function verifyMounts(){
+  const {createCanvas,loadImage}=require('@napi-rs/canvas');
+  const image=await loadImage(require.resolve('../frontend/assets/meridian-shift-ribs.webp'));
+  const cv=createCanvas(120,144),c=cv.getContext('2d');
+  for(const edge of ['w','e'])for(const key of ['hatch','pipe','cooling'])for(const flip of [false,true]){
+    c.clearRect(0,0,120,144);
+    const a=Art.shape({edge,px:5,py:6,span:11},key,flip);
+    Art.blit(c,a,image,0,true);
+    const data=c.getImageData(0,0,120,144).data;
+    const ink=(x,y)=>data[4*(x+y*120)+3]>128;
+    const wall=edge==='w'?52:67,sign=edge==='w'?-1:1;
+    for(const end of [0,1]){
+      let contact=0;
+      for(let i=0;i<Math.ceil(a.h*.12);i++){
+        const y=end?Math.floor(a.y+a.h)-1-i:Math.ceil(a.y)+i;
+        if(ink(wall,y)&&ink(wall+sign*3,y))contact++;
+      }
+      assert.ok(contact>=4,key+' '+edge+' flip '+flip+' missing clamp '+end);
+    }
+    assert.ok(Math.abs(a.w/a.h-a.sw/a.sh)<.001,'no distortion for '+key);
+  }
+}
+{
+  const station=WM.create(),home=station.rooms()[0],room=home.rects[0];
+  const sides=()=>Art.layout(station.projectGeometry()).rooms.get(home.id).filter(s=>s.edge==='e'||s.edge==='w').map(s=>s.part);
+  const original=sides();
+  assert.ok(station.addRoom({kind:'lab',rect:{...room,y1:room.y1-8,y2:room.y1-1}}).ok);
+  assert.deepEqual(sides(),original,'joining a room above preserves both side devices');
+  const small={x1:36,y1:5,x2:40,y2:9};
+  assert.ok(station.addRoom({kind:'lab',rect:small}).ok);
+  const tiny=station.roomAt(37,7),mounts=()=>Art.layout(station.projectGeometry()).rooms.get(tiny);
+  assert.ok(mounts().length===4&&mounts().every(m=>!m.art),'tight edges default to bare');
+  for(const s of mounts()){
+    const part=({n:'dish',s:'tanks',w:'hatch',e:'pipe'})[s.edge];
+    assert.ok(station.setFinish(tiny,{edge:s.edge,x:s.x,y:s.y,part}).ok);
+  }
+  assert.ok(mounts().every(s=>s.art&&s.art.w<=60&&s.art.h<=60),'small manual fittings still fit');
+  assert.equal(mounts().find(s=>s.edge==='n').art.sw,672,'complete rack, including both ends');
+}
+{
+  const station=WM.create();
+  const room=station.rooms()[0],box=room.rects[0];
+  const x=box.x2+1,y=box.y1+4;
+  assert.ok(station.placeHallway({rect:{x1:x,x2:x+6,y1:y,y2:y+1}}).ok);
+  const G=station.projectGeometry();
+  const east=Art.layout(G).rooms.get(room.id).filter(s=>s.edge==='e');
+  assert.ok(east.length,'short uncovered ends still have a socket');
+  for(const s of east){
+    const a=Art.shape(s,'hatch',false);
+    const top=(y-G.origin.ty)*12-30,bottom=(y+2-G.origin.ty)*12+40;
+    assert.ok(a.y+a.h<=top||a.y>=bottom,'the hallway wall and skirt stay clear');
+  }
+}
+verifyMounts().then(()=>console.log('room-finish.test: OK')).catch(e=>{console.error(e);process.exitCode=1});
