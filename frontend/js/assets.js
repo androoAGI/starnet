@@ -245,12 +245,8 @@ const SPRITES = (() => {
     if (!raw || !Array.isArray(raw.color) || raw.color.length < 3) return null;
     const strength = Math.round(clamp01(raw.strength) * 6) / 6;
     if (!strength) return null;
-    // Quantize the visible tint. The face and rim both scale by strength,
-    // so dim bounce can share more frames at the same displayed precision
-    // as a full lamp (about 5 levels per channel on the rim, 3 on the face).
-    const step = Math.round(24 / strength);
     const color = raw.color.slice(0, 3).map(n =>
-      Math.min(255, Math.round(Math.max(0, Math.min(255, Number(n) || 0)) / step) * step));
+      Math.min(255, Math.round(Math.max(0, Math.min(255, Number(n) || 0)) / 24) * 24));
     const dx = Number(raw.dx), dy = Number(raw.dy);
     const angle = Number.isFinite(dx) && Number.isFinite(dy) && Math.hypot(dx, dy) > 0.001
       ? Math.atan2(dy, dx) : -2.2;

@@ -62,10 +62,20 @@ const HullPalette = (() => {
   function hit(G,w) {
     if (!G||!w||tab!=='hull') return null;
     const [x,y]=local(G,w);
-    return HullFittings.layout(G).all.find(s=>{
-      const a=s.art;
-      return a && x*12>=a.x && x*12<a.x+a.w && y*12>=a.y && y*12<a.y+a.h;
+    // Let an equipment tap land on its mounting rail, including the raised wall
+    // between the roof and the first tile. An actual piece wins at a corner.
+    const all=HullFittings.layout(G).all;
+    return all.find(s=>contains(s.art,x,y)) || all.find(s=>{
+      if (s.edge==='n'||s.edge==='s') {
+        const d=s.edge==='n'?s.py-y:y-s.py;
+        return d>=0 && d<=3 && Math.abs(x-s.px)<=s.span/2;
+      }
+      const d=s.edge==='w'?s.px-x:x-s.px;
+      return d>=0 && d<=1 && Math.abs(y-s.py)<=s.span/2;
     });
+  }
+  function contains(a,x,y) {
+    return a && x*12>=a.x && x*12<a.x+a.w && y*12>=a.y && y*12<a.y+a.h;
   }
   function pick(G,id,w) {
     const [x,y]=local(G,w);
@@ -73,7 +83,7 @@ const HullPalette = (() => {
     for (const s of HullFittings.layout(G).rooms.get(id)||[]) {
       if (part==='turn'||part==='empty' ? !s.art : !RoomFinish.canMount(part,s.edge)) continue;
       const a=s.art;
-      const d=a && x*12>=a.x && x*12<a.x+a.w && y*12>=a.y && y*12<a.y+a.h ? 0 : Math.hypot(x-s.px,y-s.py);
+      const d=contains(a,x,y) ? 0 : Math.hypot(x-s.px,y-s.py);
       if (d<dist) { nearest=s; dist=d; }
     }
     return nearest;

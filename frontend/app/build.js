@@ -6177,13 +6177,7 @@ const Build = (() => {
     clipGhostMemo = null; sfx('click');
     flashTip(ev, 'TURNED · ' + (dupe.rot * 90) + ' DEGREES', true);
   }
-  // the group's card: up to three of them in the art well, how many and what, then the three things a group can do
-  /* ---------- THE ROOM CARD (2026-10-01 build-mode upgrade, phase 2) ----------
-     A selected room: its deck in the art well, its name (type to rename — Enter or leaving the field saves it), its size, then
-     (a drag on its floor moves it, everything on it riding along — SELECT MOVES, 10-11), RESIZE (its gold handles: drag an edge out to grow it, in to shrink it — WorldModel.resizeRoom,
-     everything on it must still stand on it, one undo), FLOOR (arms SURFACE), FURNISH (a whole furnished room in one click: the
-     station builder's own refurnish — its furniture cleared, the style laid, floor and walls too; lines and agents' desks stay;
-     one undo), CLEAR (its furniture goes; lines and desks stay) and DELETE (the spawn room is protected). */
+  // Room controls share the model's undo history. Furnishing preserves desks and workflow lines.
   function selectRoom(rid) {
     const rm = rid ? station.roomById(rid) : null;
     selectedPropId = null; groupIds = []; selBelts = null; positionOpen = false; furnishOpen = false; roomDelArmedAt = 0; roomAsk = null; sendCutArm = null;
@@ -6240,15 +6234,16 @@ const Build = (() => {
     }
     return out;
   }
-  function furnishRoom(rm, sid, ev, confirmed) {
+  function furnishRoom(rm, profile, ev, confirmed) {
+    const sid = (typeof RoomFinish !== 'undefined' && RoomFinish.presets[profile]?.[0]) || profile;
     if (!rm.name) { sfx('bad'); flashTip(ev, 'name this room first — then FURNISH it'); return; }
     const before = new Set(station.props().map(p => p.id)), was = station.props().filter(p => station.roomAt(p.x, p.y) === rm.id).map(p => Object.assign({}, p));
-    if (!runRoomEdit({ refurnish: { room: rm.name, style: (typeof RoomFinish !== 'undefined' && RoomFinish.presets[sid]?.[0]) || sid } }, ev, { kind: 'furnish', sid }, confirmed)) return;
+    if (!runRoomEdit({ refurnish: { room: rm.name, style: sid } }, ev, { kind: 'furnish', sid: profile }, confirmed)) return;
     furnishOpen = false;
     was.filter(p => !station.propById(p.id)).forEach(p => vanishProp(p));
     landProps(station.props().filter(p => !before.has(p.id)).sort((a, b) => a.y - b.y || a.x - b.x).map(p => p.id), 28);   // the new room drops in, piece by piece
     renderSelection(); flashUndo();
-    sfx('chime'); flashTip(ev, 'furnished as ' + styleLabel(sid).toLowerCase() + ' · floor and walls too · one Undo puts it back', true);
+    sfx('chime'); flashTip(ev, 'furnished as ' + styleLabel(profile).toLowerCase() + ' · floor and walls too · one Undo puts it back', true);
   }
   function clearRoom(rm, ev, confirmed) {
     if (!rm.name) { sfx('bad'); flashTip(ev, 'name this room first — then CLEAR it'); return; }
@@ -6404,10 +6399,12 @@ const Build = (() => {
     if (furnishOpen && !corridor && plain && furnishReady()) {
       const grid = document.createElement('div'); grid.className = 'refit-furnish-grid'; grid.setAttribute('aria-label', 'Furnish this room as');
       const presets = typeof RoomFinish !== 'undefined' ? RoomFinish.presets : {};
-      for (const sid of [...Object.keys(presets), ...(RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS))]) {
-        const rec = RoomStyles.ROOMS[presets[sid]?.[0] || sid]; if (!rec) continue;
+      const menu = Object.keys(presets);
+      for (const sid of RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS)) menu.push(sid);
+      for (const sid of menu) {
+        const rec = presets[sid] ? {about:presets[sid][2]} : RoomStyles.ROOMS[sid]; if (!rec) continue;
         const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'refit-furnish-tile'; tile.dataset.style = sid;
-        tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + (presets[sid]?.[2] || rec.about));
+        tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + rec.about);
         const art = document.createElement('span'); art.className = 'refit-furnish-art'; tile.appendChild(art);
         const icon = presets[sid]?.[1] || styleIcon(sid), sp = propSpec(icon);
         propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 });

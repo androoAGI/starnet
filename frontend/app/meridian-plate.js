@@ -176,7 +176,7 @@ function createFocus() {
  if (!on) return null;
  const S=4, slots=[];
  let rooms=[],geo, primary=null, secondary=null, prevX,prevY,prevScale,prevW,prevH;
- let delay=0, idle=0, builds=0, totalMs=0, maxMs=0, failures=0;
+ let delay=0, idle=0, builds=0, totalMs=0, maxMs=0, detailFallbacks=0;
  function cancel(){
    if(delay)clearTimeout(delay);
    if(idle)cancelIdleCallback(idle);
@@ -200,7 +200,7 @@ function createFocus() {
        const w=Math.min(dx,r.x2-x+1),h=Math.min(dy,r.y2-y+1);
        if(w<3||h<4)continue;
        const rect={z:r.z,x1:x,y1:y,x2:x+w-1,y2:y+h-1};
-       rooms.push({owner,rect,name:owner.name,x:x*12,y:y*12,w:w*12,h:h*12,cv:null,failed:false});
+       rooms.push({owner,rect,name:owner.name,x:x*12,y:y*12,w:w*12,h:h*12,cv:null,detailUnavailable:false});
      }
    }
  }
@@ -257,13 +257,13 @@ function createFocus() {
      const dt=performance.now()-started;
      totalMs+=dt;maxMs=Math.max(maxMs,dt);
    }catch(e){
-     room.failed=true;failures++;
+     room.detailUnavailable=true;detailFallbacks++;
      console.warn('Keeping station deck',room.name,e);
    }
  }
  function pending(){
-   if(primary&&!primary.cv&&!primary.failed)return primary;
-   if(secondary&&!secondary.cv&&!secondary.failed)return secondary;
+   if(primary&&!primary.cv&&!primary.detailUnavailable)return primary;
+   if(secondary&&!secondary.cv&&!secondary.detailUnavailable)return secondary;
  }
  function fill(){
    idle=0;
@@ -271,7 +271,7 @@ function createFocus() {
    if(document.hidden){prevScale=null;return}
    if(!room)return;
    build(room);
-   if((room.cv || room.failed) && pending())queue();
+   if((room.cv || room.detailUnavailable) && pending())queue();
  }
  function queue(){
    // One surface per idle slot, after the camera settles on a new room.
@@ -349,7 +349,7 @@ function createFocus() {
    }else ctx.drawImage(still,0,0);
    ctx.restore();
  }
- return {draw,reset,stats:()=>({builds,totalMs,maxMs,failures,hits,composites,viewBytes:still?still.width*still.height*4:0,rooms:rooms.length,bytes:slots.reduce((n,s)=>n+s.cv.width*s.cv.height*4,0),
+ return {draw,reset,stats:()=>({builds,totalMs,maxMs,failures:detailFallbacks,hits,composites,viewBytes:still?still.width*still.height*4:0,rooms:rooms.length,bytes:slots.reduce((n,s)=>n+s.cv.width*s.cv.height*4,0),
    visible:[primary,secondary].filter(r=>r?.cv).map(r=>r.name)})};
 }
 function render(g,n,close=false,sill=false){
@@ -380,7 +380,7 @@ function render(g,n,close=false,sill=false){
    rect(x,y,w,h,grad(x,y,0,h,'#03090fda','#040a1200','#040a125c'))
  }
  function stamp(t,x,y,size,c,s=.8,align='center'){
-   g.save();g.translate(x,y);g.scale(1,s);g.font='900 '+size+'px "Consolas","Courier New",monospace';g.textAlign=align;g.textBaseline='middle';g.fillStyle=c;g.fillText(t,0,0);g.restore()
+   g.save();g.translate(x,y);g.scale(1,s);g.font='900 '+size+'px "VT323","Consolas","Courier New",monospace';g.textAlign=align;g.textBaseline='middle';g.fillStyle=c;g.fillText(t,0,0);g.restore()
  }
  function light(x,y,w,c){
    pool(x+w/2,y+1,w*1.9,w*1.4,c+'67');rect(x-4,y-4,w+8,13,'#101821');rect(x-2,y-3,w+4,8,'#4d5654');rect(x,y,w,5,c);rect(x+2,y,w-4,2,'#fffbdf')
@@ -938,7 +938,7 @@ function bench(g,p,agent,live){
   a.save();a.translate(13.6,7.8);a.scale(.685,.88);a.fillStyle='#142126b3';a.fillRect(-10,-2.15,20,4.45);
   a.fillStyle='#94b3b87a';a.fillRect(-10,2.1,20,.25);a.fillStyle=c;
   for(let i=0;i<2;i++)a.fillRect(-9.5+i*.95,-1.45,.63,2.9);
-  a.textAlign='center';a.textBaseline='middle';a.fillStyle='#d1d8c8';a.font='bold 3.85px "Consolas", monospace';a.fillText(agent.name.toUpperCase(),.6,.32,14.4);a.restore();
+  a.textAlign='center';a.textBaseline='middle';a.fillStyle='#d1d8c8';a.font='bold 3.85px "VT323","Consolas", monospace';a.fillText(agent.name.toUpperCase(),.6,.32,14.4);a.restore();
   if(active){
    const x=11,y=21.25;
    const low=a.createRadialGradient(x,y,1,x,y,10.7);low.addColorStop(0,'#ffbe6666');low.addColorStop(1,'#f9952700');
