@@ -56,6 +56,8 @@ const Conveyor = (() => {
       const f = DIRV[from];
       if (map.get(key(b.x - f[0], b.y - f[1])) === from) incoming.push(from);
     }
+    // A projected workstation can feed directly into a bend on tile one.
+    if (LANE_ORDER.includes(b.entry) && !incoming.includes(b.entry)) incoming.push(b.entry);
     const sink = !map.has(key(b.x + v[0], b.y + v[1]));
     return { dir, incoming, source: !incoming.length, sink };
   }

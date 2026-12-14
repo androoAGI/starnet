@@ -2772,7 +2772,7 @@ const World = (() => {
     camLock=null;camLerp=null;camUserAt=performance.now();
     if(!room){fitCamera();scale=Math.min(scale*.90,cv.height*.76/cache.H);panX=(cv.width-cache.W*scale)/2;panY=cv.height*.57-cache.H*scale/2;}
     else{
-      const r=room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
+      const r=(typeof FloorRoutes!=='undefined' && FloorRoutes.reviewRects?.()) || room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
       const y1=Math.min(...r.map(v=>v.y1)),y2=Math.max(...r.map(v=>v.y2))+1;
       const left=(x1-geo.origin.tx)*T-10,top=(y1-geo.origin.ty)*T-StationBake.WALL.up-8;
       const w=(x2-x1)*T+20,h=(y2-y1)*T+StationBake.WALL.up+StationBake.WALL.skirt+16;

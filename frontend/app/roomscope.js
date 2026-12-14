@@ -158,7 +158,8 @@
     for (const desk of geo.props) {
       const hot = desk.id === hover;
       if (!desk.agentId || (desk.t !== 'desk' && desk.t !== 'desk2') || (overview && !hot)) continue;
-      if (zone && (desk.x < zone.x1 || desk.x > zone.x2 || desk.y < zone.y1 || desk.y > zone.y2)) continue;
+      if (zone && (desk.x < zone.x1 || desk.x > zone.x2 || desk.y < zone.y1 || desk.y > zone.y2)
+          && !(typeof FloorRoutes!=='undefined' && FloorRoutes.visibleDesk?.(desk.id))) continue;
       const body = bodyOf(desk.agentId);
       if (!body?.name || body.working || geo.props.some(p => p.deskId === desk.id)) continue;
       // The name is already over this operator's active bay. Retain desk
@@ -168,16 +169,22 @@
       const name = Array.from(String(body.name).trim().toUpperCase());
       const label = (name.length > 12 ? name.slice(0, 11).join('') + '…' : name.join('')) + (hot ? ' · OPEN DESK' : ' ›');
       const w = ctx.measureText(label).width + 12 * px;
-      const cx = (desk.x + desk.w / 2) * T, x = cx - w / 2, y = desk.y * T - T - h;
-      if (deskSigns.some(b => overlaps(x, y, w, b)) || geo.props.some(p => p !== desk &&
-          x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T)) continue;
+      const cx = (desk.x + desk.w / 2) * T, y = desk.y * T - T - h;
+      // If a belt runs straight up the desk, keep the label beside it.
+      // Keep its inner edge anchored when the hover label gets wider.
+      const gap = T * desk.w / 2 + 2 * px;
+      const x = [cx - w / 2, cx + gap, cx - gap - w].find(x =>
+        !(typeof FloorRoutes !== 'undefined' && FloorRoutes.coversRoute?.(x, y, w, h)) &&
+        !deskSigns.some(b => overlaps(x, y, w, b)) && !geo.props.some(p => p !== desk &&
+          x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T));
+      if (x === undefined) continue;
       deskSigns.push({ desk, geo, room, x, y, w, h, left: desk.x * T, right: (desk.x + desk.w) * T, top: desk.y * T });
       ctx.fillStyle = hot ? '#302416' : '#0c1015';
       ctx.fillRect(x, y, w, h);
       ctx.lineWidth = px; ctx.strokeStyle = hot ? '#ffcc78' : '#746141';
       ctx.strokeRect(x, y, w, h);
       ctx.fillStyle = hot ? '#ffe3af' : '#e6c899';
-      ctx.fillText(label, cx, y + h / 2);
+      ctx.fillText(label, x + w / 2, y + h / 2);
     }
     ctx.restore();
   }
@@ -324,7 +331,7 @@
       if (!z) continue;
       const x = z.x1 * T, y = z.y1 * T, w = (z.x2 - z.x1 + 1) * T, h = (z.y2 - z.y1 + 1) * T;
       const isFocus = focusRoomId && r.id === focusRoomId;
-      if (focusRoomId && !isFocus) {
+      if (focusRoomId && !isFocus && !(typeof FloorRoutes!=='undefined' && FloorRoutes.visibleRoom?.(r.id))) {
         ctx.fillStyle = 'rgba(4, 6, 10, 0.36)';
         ctx.fillRect(x, y, w, h);
       }

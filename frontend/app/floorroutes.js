@@ -2,11 +2,11 @@
    the state. No demo traffic, physics callbacks or duplicate station props. */
 const FloorRoutes = (() => {
   'use strict';
-  let chosen='', step=0, moving=false, engine, scene, frame, draft=null, highlightOnly=false;
+  let chosen='', step=0, moving=false, engine, scene, frame, draft=null, highlightOnly=false, review=null;
   const pulses=new Map(), owns=id=>/^wf_[a-f0-9]{24}_d[0-5]$/.test(id);
   function focus(line,i=0) {
     if(!line?.route) return false;
-    chosen=line.key; step=i; draft=null; highlightOnly=false;
+    chosen=line.key; step=i; draft=null; highlightOnly=false; review=line.route;
     const room=line.route.rooms[i] || line.roomId;
     moving=true;
     try {
@@ -19,7 +19,20 @@ const FloorRoutes = (() => {
     const row={id:'preview',mode:'draft',tasks:d.tasks.map(t=>({aid:t.aid}))};
     const route={row,...WorkRoutes.geometry(st,row)};
     focus({key:row.id,route,roomId:d.room},d.i);
-    draft={route,st,seq:st.getSeq()};
+    draft={route,st,seq:st.getSeq(),replaces:d.key};
+  }
+  // Camera scope is independent of the selected room's sessions. Include
+  // the actual turns and both ends without zooming out to the whole station.
+  function reviewRects() {
+    if(!moving || !review || new Set(review.rooms.filter(Boolean)).size<2) return null;
+    const points=review.desks.filter(Boolean).concat(review.segments.flatMap(s=>s.tiles),review.ports);
+    return points.map(p=>({x1:p.x-3,y1:p.y-2,x2:p.x+(p.w||1)+2,y2:p.y+(p.h||1)+1}));
+  }
+  function visibleRoom(id) {
+    return !!review && (review.rooms.includes(id) || review.segments.some(s=>s.room===id));
+  }
+  function visibleDesk(id) {
+    return !!review && review.desks.some(p=>p?.id===id);
   }
   function placed(p) {
     if (!owns(p.dockId)) return false;
@@ -39,6 +52,7 @@ const FloorRoutes = (() => {
     };
     // Shared tiles draw once. A selected route determines their direction.
     for (const r of [...list].sort((a,b)=>Number(a.row.id===chosen)-Number(b.row.id===chosen))) {
+      if (r.row.id===draft?.replaces) continue;
       if (r.row.mode==='saved') for (const p of r.desks) {
         if(!p) continue;
         const a=local(p);
@@ -48,14 +62,32 @@ const FloorRoutes = (() => {
       for(const s of r.segments) for(const t of s.tiles) {
         const p=local(t);
         collect.set(key(p),p); register(p,r,'d'+s.to);
+        if(r.row.id===chosen) ports.delete(key(p));
       }
       for(const t of r.ports) {
         const p=local(t);
         ports.set(key(p),{...p,id:r.row.id});
+        if(r.row.id===chosen && !p.other) collect.delete(key(p));
         register(p,r,t.kind==='IN'?'in':t.kind==='OUT'?'out':'d'+(t.i+(t.kind==='TO'?1:-1)));
       }
     }
-    return {list,origin,chosen,hits,ports,desks,belts:Array.from(collect.values()),local};
+    return {list,origin,chosen,draft,hits,ports,desks,belts:Array.from(collect.values()),local};
+  }
+  // Check the same canvas footprint used for pointer hits, including the
+  // temporary route that has no permanent tiles yet.
+  function coversTrack(x,y,w,h) {
+    if (!frame || !scene) return false;
+    const {T}=frame;
+    for (let a=Math.floor(x/T);a*T<x+w;a++) for (let b=Math.floor(y/T);b*T<y+h;b++) {
+      if (scene.hits.has(a+','+b)) return true;
+    }
+    return frame.show.some(({r})=>!r.fits && r.segments.some(s=>s.tiles.some(t=>{
+      const p=scene.local(t);
+      return p.x*T<x+w && (p.x+1)*T>x && p.y*T<y+h && (p.y+1)*T>y;
+    })));
+  }
+  function coversRoute(x,y,w,h) {
+    return coversTrack(x,y,w,h) || !!frame?.labels.some(b=>x<b.x+b.w && x+w>b.x && y<b.y+b.h && y+h>b.y);
   }
   function hit(wp) {
     if(!wp || !scene || !frame) return null;
@@ -93,18 +125,25 @@ const FloorRoutes = (() => {
   }
   function draw(ctx,st,geo,T,scale,now,reduced) {
     if(!st?.getSeq || !draft && !st.doc()?.meta?.workflows?.length) { scene=frame=null; return; }
-    if(draft && (st!==draft.st || st.getSeq()!==draft.seq)) draft=null;
+    if (draft && st!==draft.st) draft=review=null;
+    if (draft && st.getSeq()!==draft.seq) {
+      const row=draft.route.row;
+      review={row,...WorkRoutes.geometry(st,row)};
+      draft={...draft,seq:st.getSeq(),route:review};
+    }
     const list=WorkRoutes.routes(st,Pipeline);
-    if(!scene || scene.list!==list || scene.chosen!==chosen || scene.origin!==geo.origin) scene=project(list,geo.origin);
-    const live={}, hot=new Set(), show=[];
+    if(!scene || scene.list!==list || scene.chosen!==chosen || scene.draft!==draft || scene.origin!==geo.origin) {
+      scene=project(list,geo.origin);
+      if(review && !draft) review=list.find(r=>r.row.id===chosen) || null;
+    }
+    const live={}, show=[];
     for(const [id,p] of pulses) if(performance.now()-p.at>1650) pulses.delete(id);
     for(const r of list) {
       const id=r.row.id, pulse=pulses.get(id);
-      if(!['saved','once'].includes(r.row.mode) && !pulse) continue;
+      if(id===draft?.replaces || (!['saved','once'].includes(r.row.mode) && !pulse)) continue;
       const active=!!pulse || r.row.tasks.some((t,i)=>['working','waiting'].includes(World.bayLive?.(id+'_d'+i)?.state));
-      if(active) hot.add(id);
       if(!active && chosen!==id) continue;
-      if(active) for (const s of r.segments) for(const t of s.tiles) live[key(scene.local(t))]=true;
+      if(active && r.fits) for (const s of r.segments) for(const t of s.tiles) live[key(scene.local(t))]=true;
       show.push({r,active,pulse});
     }
     if(draft) show.push({r:draft.route,active:false});
@@ -113,7 +152,11 @@ const FloorRoutes = (() => {
       if(!engine) engine=Conveyor.create();
       engine.drawBelts(ctx,reduced?0:now,T,scene.belts,live);
     }
-    for(const p of scene.ports.values()) port(ctx,p.x*T,p.y*T,T,p,p.id===chosen || hot.has(p.id));
+  }
+  function arrow(ctx,t,T) {
+    ctx.save();ctx.translate((t.x+.5)*T,(t.y+.5)*T);ctx.rotate(({E:0,S:1,W:2,N:3})[t.dir]*Math.PI/2);
+    ctx.beginPath();ctx.moveTo(-T*.1,-T*.15);ctx.lineTo(T*.1,0);ctx.lineTo(-T*.1,T*.15);ctx.stroke();
+    ctx.restore();
   }
   function overlay(ctx) {
     if(!frame || !scene) return;
@@ -130,34 +173,73 @@ const FloorRoutes = (() => {
     }
     const pt=p=>[(p.x+(p.w||1)/2)*T,(p.y+(p.h||1)/2)*T];
     ctx.save();
+    // The floor lighting can make idle steel disappear. Keep its lamps
+    // legible even in the overview without adding motion to an idle line.
+    if (!chosen && scene.belts.length) {
+      ctx.save();
+      ctx.strokeStyle='#ffce89a8';ctx.lineWidth=Math.min(T*.12,px);
+      for (const t of scene.belts) arrow(ctx,t,T);
+      ctx.restore();
+    }
+    for(const p of scene.ports.values()) {
+      const x=p.x*T, y=p.y*T;
+      if (!p.other) {
+        port(ctx,x,y,T,p,p.id===chosen);
+        continue;
+      }
+      ctx.save(); ctx.translate(x+T/2,y+T/2);
+      ctx.rotate(({E:0,S:1,W:2,N:3})[p.dir]*Math.PI/2);
+      ctx.fillStyle='#80e7fa';
+      for (const side of [-1,1]) ctx.fillRect(-.36*T,side*.4*T-px,T*.72,px*2);
+      ctx.restore();
+    }
     for(const {r,active,pulse} of show) {
       const color=active?'#85ffcb':'#ffd18b';
       const seats=r.desks.map(p=>p && local(p));
       ctx.lineWidth=1.3*px; ctx.strokeStyle=color;
-      // The lighting pass can swallow dark steel at overview zoom. Edge
-      // lights identify the chosen track without implying a moving job.
-      if(r.fits) {
-        ctx.save();
-        for(const s of r.segments) for(const tile of s.tiles) {
-          const [x,y]=pt(local(tile));
-          ctx.save(); ctx.translate(x,y);
-          ctx.rotate(({E:0,S:1,W:2,N:3})[tile.dir]*Math.PI/2);
-          ctx.globalAlpha=active ? .86 : .64;
-          ctx.fillStyle=color;
-          for(const sign of [-1,1]) ctx.fillRect(-T*.49,T*.42*sign-px*.5,T*.98,px);
-          ctx.beginPath();ctx.moveTo(-T*.075,-T*.13);ctx.lineTo(T*.075,0);ctx.lineTo(-T*.075,T*.13);ctx.stroke();
-          ctx.restore();
-        }
-        ctx.restore();
+      // Group by handoff, never by room. The corridor, draft, click path
+      // and crate must all visit the same tile centers in the same order.
+      const legs=new Map();
+      for (const s of r.segments) {
+        if (!legs.has(s.to)) legs.set(s.to,[]);
+        for(const tile of s.tiles) legs.get(s.to).push(local(tile));
       }
-      if(!r.fits && (active || r.row.mode==='draft')) {
-        ctx.save(); ctx.setLineDash([4*px,4*px]); ctx.globalAlpha=.85;
-        ctx.lineDashOffset=reduced || !active?0:-(performance.now()/52%8)*px;
-        for(let i=1;i<seats.length;i++) {
-          if(!seats[i-1] || !seats[i]) continue;
-          const [x,y]=pt(seats[i-1]), [u,v]=pt(seats[i]);
-          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
-          if (active) frame.links.push({x,y,u,v,ids:new Map([[r.row.id,r.row.id+'_d'+i]])});
+      for (const [to,path] of legs) {
+        ctx.save();
+        if(r.fits) {
+          // Highlight the steel rails above the light map. Meet each bend
+          // at its miter, leaving the original rollers and corners visible.
+          const direction={E:[1,0],W:[-1,0],S:[0,1],N:[0,-1]};
+          ctx.globalAlpha=active ? .92 : .74;
+          ctx.lineWidth=Math.min(T*.12,px);
+          for (const offset of [-T*.39,T*.39]) {
+            ctx.beginPath();
+            let prev=direction[path[0].entry || path[0].dir];
+            for (let i=0;i<path.length;i++) {
+              const tile=path[i], [x,y]=pt(tile), [a,b]=prev, [u,v]=direction[tile.dir];
+              if(!i) ctx.moveTo(x-a*T/2-b*offset,y-b*T/2+a*offset);
+              if(a!==u || b!==v) ctx.lineTo(x-(b+v)*offset,y+(a+u)*offset);
+              if(i===path.length-1) ctx.lineTo(x+u*T/2-v*offset,y+v*T/2+u*offset);
+              prev=direction[tile.dir];
+            }
+            ctx.stroke();
+          }
+          for (const t of path) arrow(ctx,t,T);
+        } else if(active || r.row.mode==='draft') {
+          ctx.setLineDash([4*px,3*px]); ctx.globalAlpha=.95;
+          ctx.lineDashOffset=reduced || !active?0:-(performance.now()/52%7)*px;
+          ctx.beginPath();
+          const ids=new Map([[r.row.id,r.row.id+'_d'+to]]);
+          let [x,y]=pt(path[0]);
+          ctx.moveTo(x,y);
+          if (path.length===1) ctx.lineTo(x+px,y);
+          for(const p of path.slice(1)) {
+            const [u,v]=pt(p);
+            ctx.lineTo(u,v);
+            if(active) frame.links.push({x,y,u,v,ids});
+            x=u; y=v;
+          }
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -165,16 +247,12 @@ const FloorRoutes = (() => {
         const p=seats[step];
         ctx.strokeRect(p.x*T-1,p.y*T-1,p.w*T+2,p.h*T+2);
       }
-      if(pulse) {
-        const pieces=r.segments.filter(s=>s.to===pulse.i).map(s=>s.tiles.map(local));
-        if(!pieces.length && seats[pulse.i-1] && seats[pulse.i]) pieces.push([seats[pulse.i-1],seats[pulse.i]]);
-        const t=(reduced ? .8 : Math.min(.999,(performance.now()-pulse.at)/1650))*pieces.length;
-        const path=pieces[Math.floor(t)];
-        if(path?.length) {
-          const offset=(t%1)*(path.length-1), f=offset%1;
-          const [x,y]=pt(path[Math.floor(offset)]), [u,v]=pt(path[Math.ceil(offset)]);
-          Conveyor.drawCrate(ctx,x+(u-x)*f,y+(v-y)*f,'product');
-        }
+      const path=pulse && legs.get(pulse.i);
+      if(path?.length) {
+        const t=reduced ? .8 : Math.min(1,Math.max(0,(performance.now()-pulse.at)/1650));
+        const offset=t*(path.length-1), f=offset%1;
+        const [x,y]=pt(path[Math.floor(offset)]), [u,v]=pt(path[Math.ceil(offset)]);
+        Conveyor.drawCrate(ctx,x+(u-x)*f,y+(v-y)*f,'product');
       }
       if(r.row.id===chosen) for(const p of r.ports) {
         const [x,y]=pt(local(p));
@@ -188,10 +266,12 @@ const FloorRoutes = (() => {
         const gap=3*px;
         const overlaps=b=>box.x<b.x+b.w+gap && box.x+box.w+gap>b.x &&
           box.y<b.y+b.h+gap && box.y+box.h+gap>b.y;
-        const free=()=>!frame.labels.some(overlaps) && !reserved.some(overlaps);
+        const free=()=>!frame.labels.some(overlaps) && !reserved.some(overlaps) &&
+          !coversTrack(box.x,box.y,box.w,box.h);
         const side=p.kind==='TO'?-1:1;
-        const dx=(14+w/2)*px;
-        if (p.other) box.y-=14*px;
+        const dx=(w/2-7)*px;
+        if (p.kind==='TO') box.y=y-T*.6-box.h;
+        else if (p.kind==='FROM') box.y=y+T*.6;
         for (;;) {
           box.x=x-box.w/2+(p.other?side*dx:0);
           if (free()) break;
@@ -204,12 +284,12 @@ const FloorRoutes = (() => {
         frame.labels.push(box);
         ctx.translate(box.x+box.w/2,box.y); ctx.scale(px,px);
         ctx.fillStyle='#0c1015f0';ctx.fillRect(-w/2,0,w,17);
-        ctx.fillStyle=color;ctx.fillText(label,0,1,w-8);ctx.restore();
+        ctx.fillStyle=p.other?'#96edff':color;ctx.fillText(label,0,1,w-8);ctx.restore();
       }
     }
     ctx.restore();
   }
-  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,moving:()=>moving,
-    highlight(key){draft=null; chosen=key; step=0; highlightOnly=true;},
-    clear(){chosen='';step=0; draft=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
+  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,reviewRects,visibleRoom,visibleDesk,coversRoute,moving:()=>moving,
+    highlight(key){draft=review=null; chosen=key; step=0; highlightOnly=true;},
+    clear(){chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();

@@ -43,7 +43,8 @@ const WorkflowStrip = (() => {
       if (next) receipt=null;
       d = next; oldRoom = scope();
       open({view:'strip',line:d?.key || null,job:null,step:null,msg:null,fix:null,scrollTo:'.ws-strip'},from);
-      if (d?.key && line()?.route && projection()) projection().focus(line(),d.i);
+      if (auto() && d.dirty && projection()) projection().preview(floor().st,d);
+      else if (d?.key && line()?.route && projection()) projection().focus(line(),d.i);
       else if (d?.key && line()) ui.locate(line());
       else if (R && d && !d.pick) projection()?.preview(floor().st,d);
       else projection()?.clear();
@@ -334,7 +335,7 @@ const WorkflowStrip = (() => {
       const roomsUsed=[...new Set(l.route?.rooms || [l.roomId])];
       return '<div class="ws-options">'+top+
         '<b>'+esc(roomsUsed.map(roomName).join(' → '))+'</b>'+
-        (l.route?'<div>'+esc(reusable(l)?l.route.fits?'Shares existing workstations. Move a desk in Build to reroute.':'No clear path. Runs use temporary links until space opens.':'One-time runs leave the floor unchanged.')+'</div>':'')+
+        (l.route?'<div>'+esc(reusable(l)?l.route.fits?'Shares existing workstations. Move a desk in Build to reroute.':'No clear path for a conveyor. You can still run these steps in Work.':'One-time runs leave the floor unchanged.')+'</div>':'')+
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
           return '<button data-history="'+esc(j.id)+'">'+esc(date)+' · '+esc(j.status)+' ›</button>';
@@ -409,7 +410,11 @@ const WorkflowStrip = (() => {
       });
     }
     function roomBox() {
-      if (d.key) return '<span class="ws-room">'+esc(roomName(line()?.route?.rooms[d.i] || d.room))+'</span>';
+      if (d.key) {
+        const desk=auto() && d.dirty && R.desk(floor().st,d.tasks[d.i].aid);
+        const room=desk?floor().st.roomAt(desk.x,desk.y):line()?.route?.rooms[d.i];
+        return '<span class="ws-room">'+esc(roomName(room || d.room))+'</span>';
+      }
       const missing=!rooms().some(r=>r.id===d.room);
       return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id)+'"'+(r.id===d.room?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
     }
@@ -475,7 +480,7 @@ const WorkflowStrip = (() => {
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
         proof.web ? 'Web results recorded.' : 'No web results verified. Check access before relying on this answer.' : '';
       const hint=!auto() || timing || live || preview?'':routine && d.dirty?'Check the saved schedule before editing.':
-        reusable(l) && !l.route.fits?(l.ready.ready?'Room full · Runs here without a conveyor.':'Assign each agent a computer in Build.'):'';
+        reusable(l) && !l.route.fits?(l.ready.ready?'No clear path · You can still run this in Work.':'Assign each agent a computer in Build.'):'';
       const note=d.bad?d.note:ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):

@@ -52,9 +52,72 @@ const cross=change(st,{...version(saved.row),...toRoom},'saved');
 const route=R.routes(st,P)[0];
 assert.ok(route.fits);
 assert.notEqual(...route.rooms);
+// Reproduce adding Sage to the saved Etsy example. A pair of isolated
+// wall stubs used to satisfy the per-room checks without crossing a door.
+{
+  const s=fresh(), g=s.projectGeometry(), row={...plan,tasks:[...plan.tasks,toRoom.tasks[0]],mode:'saved'};
+  const project=R.geometry(s,row);
+  assert.ok(project.fits);
+  const leg=r=>r.segments.filter(t=>t.to===2).flatMap(t=>t.tiles);
+  const path=leg(project);
+  const center=p=>[(p.x-g.origin.tx+.5)*g.TILE,(p.y-g.origin.ty+.5)*g.TILE];
+  assert.ok(path.some(t=>s.roomById(s.roomAt(t.x,t.y))?.kind==='corridor'));
+  const moves={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]};
+  for(const [i,t] of path.entries()) {
+    assert.ok(!s.props().some(p=>t.x>=p.x && t.x<p.x+(p.w||1) && t.y>=p.y && t.y<p.y+(p.h||1)));
+    if (!i) continue;
+    const prev=path[i-1];
+    assert.deepEqual([t.x-prev.x,t.y-prev.y], moves[prev.dir]);
+    assert.ok(g.clearFootSegment(...center(prev),...center(t)));
+  }
+  for(const mode of ['draft','once']) {
+    const temp=R.geometry(s,{...row,mode});
+    assert.deepEqual(leg(temp),path);
+    assert.ok(!temp.fits && !temp.ports.length);
+  }
+  const by=project.ports.filter(p=>p.other);
+  assert.ok(by.every(p=>path.some(t=>t.x===p.x && t.y===p.y)));
+  const mid=path[Math.floor(path.length/2)];
+  assert.ok(s.addProp({t:'plant',x:mid.x,y:mid.y,block:true}).ok);
+  const detour=R.geometry(s,row);
+  assert.ok(detour.fits && !leg(detour).some(t=>t.x===mid.x && t.y===mid.y));
+  const closed=s.serialize();
+  closed.props.push({id:'lock',t:'airlock',x:29,y:20,w:1,h:1,door:'closed'});
+  const sealed=WM.create(closed);
+  assert.equal(R.geometry(sealed,row).fits,false);
+  assert.equal(R.geometry(sealed,{...row,mode:'draft'}).segments.length,0);
+}
 assert.deepEqual(route.ports.map(p=>p.kind),['IN','OUT','TO','FROM']);
 for(const seg of route.segments) for(const t of seg.tiles) assert.equal(st.roomAt(t.x,t.y),seg.room);
 assert.throws(()=>dispatch(st).dockOf('orion',first),/workflow-changed/);
+// Every two- and three-computer ordering in the starter station, including
+// going back through the same passage in the opposite direction.
+{
+  const s=fresh(), g=s.projectGeometry();
+  const ids=s.props().filter(p=>p.agentId && s.capForProp(p.t)==='computer').map(p=>p.agentId);
+  const center=p=>[(p.x-g.origin.tx+.5)*g.TILE,(p.y-g.origin.ty+.5)*g.TILE];
+  const inside=(p,desk)=>p.x>=desk.x && p.x<desk.x+desk.w && p.y>=desk.y && p.y<desk.y+desk.h;
+  const advance=(p,dir,n)=>({x:p.x+n*({W:-1,E:1}[dir]||0),y:p.y+n*({N:-1,S:1}[dir]||0)});
+  for (const a of ids) for(const b of ids) if(a!==b) for(const c of [null,...ids]) if (c!==b) {
+    const chain=[a,b,c].filter(Boolean);
+    const line=R.geometry(s,{tasks:chain.map(aid=>({aid})),mode:'saved'});
+    assert.ok(line.fits,chain.join(' -> '));
+    const used=new Set();
+    for(let i=1;i<chain.length;i++) {
+      const tiles=line.segments.filter(seg=>seg.to===i).flatMap(seg=>seg.tiles);
+      assert.ok(inside(advance(tiles[0],tiles[0].entry,-1),line.desks[i-1]));
+      assert.ok(inside(advance(tiles.at(-1),tiles.at(-1).dir,1),line.desks[i]));
+      for (const [k,p] of tiles.entries()) {
+        const key=p.x+','+p.y;
+        assert.ok(!used.has(key));
+        used.add(key);
+        if(k) assert.ok(g.clearFootSegment(...center(tiles[k-1]),...center(p)));
+      }
+    }
+  }
+  const loop=change(s,{...plan,tasks:[plan.tasks[0],{aid:'kai',text:'Check links.'},plan.tasks[1]]},'saved');
+  assert.equal(loop.grow,null);
+}
 const reduced=change(st,{...version(cross.row),tasks:[plan.tasks[1]]},'saved');
 assert.equal(R.routes(st,P)[0].segments.length,0);
 assert.equal(dispatch(st).agentOfDock(next),null);
@@ -156,6 +219,20 @@ function machineCheck() {
       assert.equal(opened,id+['_in','_out','_d1','_d0'][i]);
     });
   }
+  const path=R.routes(transfer,P)[0].segments.flatMap(s=>s.tiles);
+  const index=path.findIndex(t=>transfer.roomById(transfer.roomAt(t.x,t.y))?.kind==='corridor');
+  assert.ok(index>0);
+  const mid=point(path[index]);
+  let now=0, crate;
+  ctx.performance={now:()=>now};
+  ctx.Conveyor.drawCrate=(_,x,y)=>{ crate={x,y}; };
+  assert.ok(f.placed({kind:'chain',from:'orion',dockId:id+'_d1',lineId:id}));
+  now=1650*index/(path.length-1);
+  f.draw(ink,transfer,{origin},12,1,now,false);
+  f.overlay(ink);
+  assert.ok(Math.hypot(crate.x-mid.x,crate.y-mid.y)<.001);
+  assert.ok(f.coversRoute(mid.x-1,mid.y-1,2,2));
+  assert.ok(!f.coversRoute(0,0,5,5));
 }
 machineCheck();
 async function scheduleCheck() {
