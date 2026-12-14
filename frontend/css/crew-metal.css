@@ -1,0 +1,523 @@
+/* VECTOR A | The room rail, COMMS return point and two docked windows.
+   Use the station's seats, lamps and displays. Other skins keep the base layouts.
+   The silver keys and their recessed channel match VECTOR's CREW and NEEDS YOU heads. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
+  --deck-plate:
+    var(--vx-keyg),
+    radial-gradient(ellipse 30% 40% at 22% 22%, #fff, transparent),
+    linear-gradient(180deg,#f4f7fa,#e9edf1 26%,#c3cad2 50%,#8f98a3 74%,#6b747f);
+  --deck-plate-shadow: inset 0 -1px rgba(255,255,255,.5), inset 0 1px #fff,
+    inset 0 -8px 7px -4px rgba(5,8,10,.85), inset -6px 0 6px -5px rgba(5,8,10,.6),
+    inset 5px 0 6px -5px rgba(5,8,10,.3), 0 0 0 1px #050608, 0 2px 3px rgba(0,0,0,.7);
+  --deck-channel: linear-gradient(180deg,rgba(0,0,0,.9),transparent 5px),
+    linear-gradient(180deg,#05070a,#0d1116 60%,#161b21);
+  --deck-rim: var(--vx-lip2),0 0 0 1px #000,0 0 0 2px #bcc5cf,0 1px 0 2px #eef2f6,0 0 0 3px #2a3037;
+  --deck-ribs: repeating-linear-gradient(90deg,#05070b 0 2px,#68717d 2px 3px,transparent 3px 6px);
+  --deck-dial-shadow: var(--vx-veil),inset 1px 1px 1px #fff9,inset -1px -2px 2px #0009,
+    0 0 0 1px #010204,0 1px 0 1px #ffffff40,0 2px 3px #0009;
+  --deck-print: 0 1px var(--vx-ink-hi);
+  --deck-screen: color-mix(in srgb,var(--vx-core) 76%,white);
+  --deck-muted: color-mix(in srgb,var(--vx-core) 58%,#82909e);
+
+  /* Room selector with a full-width display and matching cap pair below. */
+  & #left.cf-on #cf-menu {
+    gap: 7px; padding: 10px 13px 1px;
+    & .cf-nav, & .cf-access {
+      gap: 4px; padding: 4px; border-radius: 18px;
+      background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+    }
+    & .cf-nav.cf-single, & #cf-rooms[hidden] { display: none; }
+    & .cf-nav { border-radius: 11px; }
+    & [data-cf=rooms] {
+      height: 27px; min-height: 27px; padding: 1px 9px; border-radius: 7px;
+      color: var(--vx-core); font-size: 17px; letter-spacing: 1px;
+      background: var(--vx-lcd); box-shadow: var(--vx-well-shadow); border: 0;
+      text-shadow: 0 0 6px rgba(var(--ph-rgb),.45);
+    }
+    & .cf-access button, & [data-cf=back], & [data-cf=needs] {
+      min-height: 27px; border: 0; border-radius: 6px; font-size: 17px;
+      color: var(--vx-core); text-align: center; padding: 2px 5px;
+      background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+    }
+    & .cf-access button:first-child { flex: 1.2; border-radius: 14px 5px 5px 14px; }
+    & .cf-access [data-cf=projects] { flex: 1; }
+    & .cf-access button:last-child { border-radius: 5px 14px 14px 5px; }
+    & [data-cf=back], & [data-cf=needs] { border-radius: 16px; }
+    & .cf-access:has([data-cf=new]) {
+      gap: 3px;
+      & [data-cf=find], & [data-cf=projects] { font-size: 16px; padding-inline: 1px; }
+    }
+    & .cf-access #ws-new[data-cf=new] {
+      min-width: 27px; flex: none; padding: 0; font-size: 20px;
+      background: var(--deck-plate); box-shadow: var(--deck-plate-shadow); color: var(--vx-ink);
+      text-shadow: var(--deck-print); border: 0; border-radius: 6px 14px 14px 6px; min-height: 27px;
+    }
+    & .cf-access button:hover, & [data-cf=back]:hover { background: var(--vx-cap-hot); }
+    & [data-cf=needs], & #cf-rooms [aria-pressed=true] {
+      color: var(--vx-ink-hot); text-shadow: var(--deck-print);
+      background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
+    }
+    & #cf-rooms:not([hidden]) {
+      margin: 0 3px 2px; padding: 5px; border-radius: 9px;
+      background: var(--vx-lcd); box-shadow: var(--deck-rim);
+    }
+    & #cf-rooms button { letter-spacing: .5px; }
+    & #cf-rooms button:not([aria-pressed=true]):hover { background: var(--vx-cap-hot); }
+  }
+
+  /* Agent faceplates and counters. Leave all running and question lamps intact. */
+  & #left.cf-on:not(.cf-browse) #cf-stack {
+    padding: 4px 6px 8px;
+    scrollbar-gutter: stable;
+    /* VECTOR deliberately flattens default rail rows with !important.
+       Scope the metal faceplates to the grouped rail and keep wait states. */
+    & #crew > .crew-row {
+      padding: 3px 37px 3px 6px !important; margin: 2px 0 !important;
+      min-height: 48px; border: 0; border-radius: 24px 12px 12px 24px !important; corner-shape: round;
+      &:not(.asking) {
+        background: var(--vx-veilg),linear-gradient(#393f49,#1e242d 30%,#101319 56%,#1a1f26) !important;
+        box-shadow: inset 0 1px #ffffff57,inset 0 -1px #000b,0 0 0 1px #060709,0 2px 3px #0008 !important;
+      }
+    }
+    & #crew > .crew-row:not(.asking):is(:hover,:focus-visible) {
+      background: linear-gradient(180deg,#fff2,transparent 55%),linear-gradient(90deg,#38404b,#171d25) !important;
+    }
+    & #crew > .crew-row[aria-expanded=true]:not(.asking) {
+      background: var(--vx-litg),linear-gradient(180deg,#fff3,transparent 44%),
+        linear-gradient(90deg,rgba(var(--ph-rgb),.32),#12171e 92%) !important;
+      box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.55),0 0 0 1px #05070a !important;
+    }
+    & #crew .crew-portrait {
+      margin-left: -2px; border-radius: 50%; background: var(--vx-knob);
+      box-shadow: var(--deck-dial-shadow); border: 0;
+    }
+    & #crew .crew-name { letter-spacing: 1px; font-size: 19px; }
+    & #crew .crew-status, & #crew .crew-clock { letter-spacing: .6px; font-size: 15px; }
+    & #crew .cf-count {
+      right: 5px; padding: 3px 4px; min-width: 29px; text-align: center;
+      background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+      color: var(--deck-screen); border-radius: 6px; font-size: 16px;
+    }
+    & #crew .rs-ovr-tag { letter-spacing: .3px; }
+    & #crew .cf-count.cf-alert { color: var(--gold); box-shadow: var(--vx-well-shadow), inset 0 0 0 1px var(--gold); }
+    & #crew [aria-expanded=true] .cf-count:not(.cf-alert) { color: var(--vx-core); }
+
+    /* One inset playlist per open group. No stacked cards or second scroll rail. */
+    & #ws-wrap, & [data-cf-pinned] {
+      margin: 3px 2px 8px !important; padding: 5px 4px !important;
+      border: 0; border-radius: 12px;
+      background: var(--deck-channel) !important; box-shadow: var(--deck-rim) !important;
+    }
+    & #ws-wrap { gap: 4px; }
+    & #ws-wrap #cf-tools {
+      display: flex; gap: 3px; padding: 0; margin: 0;
+      & button { margin: 0; border: 0; height: 26px; min-height: 26px; }
+      & #ws-new {
+        border-radius: 8px 5px 5px 8px; font-size: 17px; line-height: 26px;
+        padding: 0 1px; letter-spacing: 0; color: var(--vx-ink);
+        background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
+        text-transform: none; text-shadow: var(--deck-print);
+      }
+      & button:not(#ws-new) {
+        display: inline-grid; place-items: center; padding: 0; width: 24px; min-width: 24px; flex: none;
+        color: var(--vx-ink); text-shadow: var(--deck-print); font-size: 17px;
+        background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); border-radius: 50%;
+      }
+      & button:not(#ws-new):hover { background: var(--vx-knob-hot); }
+      & button[aria-pressed=true] { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
+    }
+    & #ws-wrap #workstreams {
+      margin: 0 !important; padding: 3px 0; border-radius: 7px;
+      background: var(--vx-lcd) !important; box-shadow: var(--vx-well-shadow) !important;
+    }
+    & #ws-wrap #workstreams > .ws-row {
+      padding: 6px 7px !important; margin: 0 !important; border-radius: 0 !important;
+      border: 0; column-gap: 5px;
+      & .ws-title { color: var(--deck-screen); font-size: 18px; line-height: 1.03; }
+      & .cf-detail { margin-top: 3px; font-size: 15px; line-height: 1; color: var(--deck-muted); }
+    }
+    & #ws-wrap #workstreams > .ws-row.sel:not(.attn) {
+      background: var(--vx-litg), linear-gradient(180deg,#ffffff30,transparent 48%),
+        linear-gradient(90deg,rgba(var(--ph-rgb),.55),rgba(var(--ph-rgb),.23)) !important;
+      box-shadow: inset 3px 0 var(--cf-ink),inset 0 1px #ffffff4d,inset 0 -1px #0009 !important;
+    }
+    & [data-cf-pinned] button { text-align: left; padding: 4px 8px; }
+    & [data-cf-pinned] button:hover { background: var(--vx-cap-hot); }
+  }
+
+  & #left.cf-on:not(.cf-browse):not(.cf-expanded) #cf-stack #ws-wrap { display: none; }
+
+  /* Split the laptop header at the same point on both sides. Leave enough
+     space for the portrait, agent selector, status and both round keys. */
+  @media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+    @container (min-width: 440px) {
+      & #left.cf-on ~ #chat-panel > h3 { padding-right: 48% !important; }
+      & #left.cf-on ~ #chat-panel #comms-idbar { margin-left: 52% !important; }
+      & #left.cf-on ~ #chat-panel > h3 #comms-title .comms-session {
+        letter-spacing: .5px; text-indent: calc(-2ch - 1px); margin-left: 17px;
+      }
+    }
+  }
+
+  /* COMMS. Top line is the request display, bottom is the actual media key.
+     The file and its Open endcap remain one click target. */
+  & #chat-panel #cf-context, & #chat-panel #chat-handoff:not([hidden]) {
+    margin: 7px 16px 9px; padding: 5px; border-radius: 12px; border: 0;
+    background: var(--deck-channel); box-shadow: var(--deck-rim);
+    font-size: 18px; line-height: 1.08;
+  }
+  & #chat-panel #cf-context {
+    & .cf-brief { padding: 0; }
+    & [data-action=goal] {
+      text-align: left; background: var(--vx-lcd); color: var(--deck-screen); border: 0;
+      box-shadow: var(--vx-well-shadow); border-radius: 8px;
+      padding: 6px 11px; overflow-wrap: anywhere;
+      & b { letter-spacing: 1.2px; color: var(--ph); font-size: 16px; }
+      &:hover { box-shadow: inset 0 0 0 1px var(--ph),var(--vx-well-shadow); }
+    }
+    &:not(.cf-full) [data-action=goal] { max-height: calc(2.16em + 12px); }
+    & .cf-brief + .cf-files { margin-top: 5px; }
+    & .cf-open {
+      gap: 10px; border: 0; padding: 4px 6px 4px 8px; min-height: 38px;
+      background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); border-radius: 7px;
+      &:hover { background: var(--vx-cap-hot); }
+      & span { color: var(--deck-screen); font-size: 18px; }
+      & img { width: 64px; height: 32px; box-shadow: var(--deck-rim); margin: 1px 2px; border-radius: 4px; }
+      & b {
+        flex: none; padding: 5px 12px; font-size: 16px; letter-spacing: 1px;
+        background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
+        text-shadow: var(--deck-print); color: var(--vx-ink); border-radius: 6px;
+      }
+      &:is(:hover,:focus-visible) b { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
+    }
+    & [data-action=more] { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); }
+  }
+  & #chat-panel :is(.cmsg-repeat,#chat-handoff button) {
+    padding: 4px 10px; border: none; border-radius: 7px;
+    background: var(--vx-cap); color: var(--vx-core); box-shadow: var(--vx-cap-shadow);
+    &:hover { background: var(--vx-cap-hot); }
+  }
+
+  /* Bench: a bank of six numbered screens in the station's deck. */
+  & #terms .term.cf-bench:not(.pw) .cb-page {
+    --cb-trim: 4px;
+    gap: 9px;
+    & .cb-scopes, & .cb-bar {
+      flex: none; align-items: center;
+      min-height: 38px; padding: var(--cb-trim); gap: 4px; border-radius: 19px;
+      background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+    }
+    & .cb-scopes { scrollbar-width: thin; }
+    & :is(.cb-scopes,.cb-bar) button {
+      min-height: 30px; border: 0; border-radius: 6px; padding: 2px 9px;
+      font-size: 17px; background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+      &:hover { background: var(--vx-cap-hot); }
+      &:first-child { border-radius: 15px 6px 6px 15px; }
+      &:last-child { border-radius: 6px 15px 15px 6px; }
+      &[aria-pressed=true] { color: var(--vx-ink-hot); text-shadow: var(--deck-print); background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); }
+    }
+    & .cb-scopes button { flex: 1 0 auto; text-align: center; }
+    & .cb-bar {
+      background: var(--vx-capsule);
+      & > span {
+        flex: 1; color: var(--deck-muted); background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+        text-transform: uppercase; letter-spacing: 1px; padding: 6px 11px; border-radius: 5px; font-size: 16px;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      & [data-cb=new] {
+        background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
+        color: var(--vx-ink); text-shadow: var(--deck-print); padding-inline: 13px;
+      }
+    }
+    & .cb-grid { gap: 10px; padding: 3px; }
+    & .cb-tile, & .cb-empty {
+      border-radius: 13px; padding: 6px; border: none;
+      background: var(--vx-veilg),linear-gradient(180deg,#aeb6c1,#404957 15px,#171c24 37px,#222833 84%,#505964 97%,#252b32);
+      box-shadow: var(--vx-veil),inset 0 1px 0 #dfe5eb,inset 0 -1px 0 #000,0 0 0 1px #050608,0 2px 3px #000b;
+    }
+    & .cb-tile {
+      & header {
+        padding: 2px 7px 2px 2px; min-height: 27px; gap: 7px;
+        background: var(--deck-channel); box-shadow: var(--vx-read-shadow); border-radius: 9px 9px 4px 4px;
+        & span {
+          padding: 3px 7px; font-size: 17px; line-height: 1; letter-spacing: 1px;
+          background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
+          color: var(--vx-ink); text-shadow: var(--deck-print); border-radius: 7px 4px 4px 4px;
+        }
+        & b { font-size: 17px; letter-spacing: 1px; color: color-mix(in srgb,var(--cb-hue) 75%,white); }
+        & em { font-size: 15px; }
+        & em:empty { width: 27px; height: 9px; background: var(--deck-ribs); }
+      }
+      & .cb-face {
+        background: var(--vx-lcd); box-shadow: var(--vx-well-shadow); color: var(--deck-screen);
+        border: none; border-radius: 5px; padding: 10px; margin: 5px 0; gap: 6px;
+        & strong { color: var(--deck-screen); line-height: 1; font-size: 22px; }
+        & .cb-reply { color: var(--deck-muted); line-height: 1.04; }
+        & img:not([hidden]) ~ .cb-reply { max-height: 1.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        & img:not([hidden]) { flex: 1 1 0; min-height: 0; }
+        & .cb-path { font-size: 16px; flex: none; }
+        & img { max-height: 124px; border-radius: 3px; }
+        &:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--cb-hue),var(--vx-well-shadow); }
+      }
+      & footer {
+        flex: none; display: flex; gap: 4px;
+        & button {
+          border: none; padding: 2px 5px; flex: 1; text-align: center; min-height: 27px;
+          font-size: 17px; border-radius: 5px; background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+          &:first-child { border-bottom-left-radius: 9px; }
+          &:last-child { border-bottom-right-radius: 9px; }
+          &:hover { background: var(--vx-cap-hot); }
+          &.cb-highlight { background: var(--vx-cap-on); color: var(--vx-ink-hot); box-shadow: var(--vx-cap-on-shadow); }
+        }
+      }
+      &.cb-wait header span { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
+    }
+    @container (max-width: 680px) {
+      & .cb-scopes button { padding-inline: 5px; font-size: 16px; }
+      & .cb-grid { gap: 7px; }
+      & .cb-tile .cb-face { padding: 7px; font-size: 17px; }
+      & .cb-tile .cb-face strong { font-size: 20px; }
+      & .cb-tile header { gap: 5px; }
+    }
+  }
+
+  /* Work stays docked. Running, editing and reading use the same transport. */
+  & #terms .term.wfw-win:not(.pw) .ws-strip {
+    --ws-gap: 6px;
+    padding: 5px 3px 6px;
+    & button, & .ws-output .ws-actions > button {
+      border: 0; border-radius: 6px; color: var(--vx-core);
+      background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+      &:enabled:hover { background: var(--vx-cap-hot); filter: none; }
+    }
+    & button:is(.ws-primary:enabled,.ws-on,[aria-pressed=true]),
+    & .ws-output .ws-actions > button[aria-pressed=true] {
+      color: var(--vx-ink-hot); text-shadow: var(--deck-print); border: 0;
+      background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
+      &:enabled:hover { filter: brightness(1.09); }
+    }
+    & .ws-timer fieldset {
+      border: 0; border-radius: 10px; background: var(--vx-lcd); box-shadow: var(--vx-well-shadow);
+      padding-inline: 10px;
+      & legend { color: var(--deck-screen); padding-inline: 6px; letter-spacing: .5px; }
+      & .wf-row { gap: 4px; }
+    }
+    & .ws-toolbar, & .ws-links {
+      gap: 4px; padding: 4px; border: 0; border-radius: 16px;
+      background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+      & button:first-child { border-radius: 13px 5px 5px 13px; }
+      & button:last-child { border-radius: 5px 13px 13px 5px; }
+    }
+    & .ws-toolbar {
+      & button { min-height: 30px; }
+      & strong, & #ws-name {
+        min-width: 0; flex: 1; padding: 3px 9px; height: 31px; min-height: 31px;
+        background: var(--vx-lcd) !important; box-shadow: var(--vx-well-shadow) !important;
+        color: var(--deck-screen); border: 0; border-radius: 6px; line-height: 25px;
+      }
+      & strong { letter-spacing: 1px; font-size: 21px; }
+      & strong:first-child { border-radius: 13px 5px 5px 13px; padding-left: 12px; }
+      & strong:last-child { border-radius: 5px 13px 13px 5px; }
+      & #ws-room { border: 0; padding-left: 7px; padding-right: 23px; min-height: 31px; }
+      & > span { padding: 7px; margin: 0; border-radius: 5px; color: var(--deck-muted); background: var(--vx-well); box-shadow: var(--vx-well-shadow); }
+      & [data-strip=options] {
+        width: 30px; min-height: 30px; border-radius: 50% !important;
+        background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); color: var(--vx-ink); text-shadow: var(--deck-print);
+        &:hover { background: var(--vx-knob-hot); }
+      }
+    }
+    & .ws-links {
+      background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow);
+      & button { padding-inline: 13px; }
+      &::before {
+        order: 1; content: ''; flex: 1; height: 10px; margin-inline: 10px;
+        background: var(--deck-ribs); opacity: .65; pointer-events: none;
+      }
+      & button:last-child { order: 2; }
+    }
+    & .ws-list, & .ws-choices, & .ws-options {
+      border-radius: 10px; background: var(--vx-lcd); box-shadow: var(--vx-well-shadow);
+      padding: 6px; gap: 5px; color: var(--deck-screen);
+    }
+    & .ws-list:has(.ws-empty:only-child) { align-content: safe center; }
+    & .ws-empty {
+      padding-block: 5px; color: var(--deck-muted);
+      & b { color: var(--deck-screen); }
+      & .ws-example {
+        background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
+        color: var(--vx-ink); text-shadow: var(--deck-print); border-radius: 15px; padding-inline: 17px;
+        &:hover { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
+      }
+    }
+    & :is(.ws-list,.ws-choices) > button {
+      background: var(--vx-tile); box-shadow: var(--vx-tile-shadow); border-radius: 7px;
+      & b { color: var(--deck-screen); }
+      & small { color: var(--deck-muted); }
+      &:hover { background: var(--vx-tile-hot); }
+      &:is(.ws-recent,.ws-review) { background: var(--vx-pick); box-shadow: var(--vx-pick-shadow); color: var(--vx-core); }
+    }
+
+    & .ws-track, & .ws-pick {
+      border-radius: 12px; padding: 5px; gap: 6px; background: var(--deck-channel);
+      box-shadow: var(--vx-read-shadow),inset 0 0 0 1px #66717d;
+      scrollbar-width: thin;
+    }
+    & .ws-track .ws-link { color: var(--vx-core); }
+    & .ws-track .ws-tile b {
+      color: color-mix(in srgb,var(--crew-ink,var(--vx-core)) 73%,white); text-shadow: 0 1px 2px #000;
+    }
+    & .ws-track .ws-tile .ws-porthole { width: 24px; height: 24px; }
+    & .ws-track .ws-tile small { color: var(--deck-screen); }
+    & .ws-porthole { border-radius: 50%; }
+    & .ws-tile, & .ws-pick button {
+      border-radius: 8px; padding: 4px 10px 4px 7px; min-height: 36px;
+      background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+      &[aria-pressed=true] {
+        --tone: var(--crew-ink,var(--vx-core));
+        color: var(--deck-screen); text-shadow: none;
+        background: linear-gradient(180deg,color-mix(in srgb,var(--tone) 25%,transparent),transparent 75%),var(--vx-cap);
+        box-shadow: inset 0 0 0 1px var(--tone),inset 0 -3px var(--tone),var(--vx-cap-shadow);
+      }
+    }
+    & .ws-pick button { color: color-mix(in srgb,var(--crew-ink,var(--vx-core)) 80%,white); }
+    & .ws-track .ws-add { padding-inline: 10px; border-radius: 9px; }
+    & #ws-purpose, & .ws-output {
+      background: var(--vx-lcd); border: 0; border-radius: 10px;
+      box-shadow: var(--vx-well-shadow); color: var(--deck-screen);
+    }
+    & :is(#ws-name,#ws-purpose):enabled:not([readonly]):is(:hover,:focus) {
+      outline: 1px solid var(--vx-core); outline-offset: -1px;
+    }
+    & .ws-output {
+      & .ws-actions {
+        padding: 3px 4px; gap: 4px; border-radius: 9px 9px 3px 3px;
+        background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow); border: none;
+      }
+      & .ws-tools { padding-bottom: 0; }
+      & .ws-value { color: var(--deck-screen); }
+    }
+    @container workstrip (max-width: 625px) {
+      & .ws-toolbar { gap: 3px; }
+      & .ws-toolbar button { padding-inline: 6px; font-size: 16px; }
+      & .ws-toolbar #ws-name { padding-inline: 6px; font-size: 18px; }
+      & .ws-tile, & .ws-pick button { gap: 5px; padding-inline: 6px; }
+      & .ws-track, & .ws-pick { gap: 4px; }
+    }
+    @media (max-height: 820px) {
+      --ws-gap: 4px;
+      padding-block: 3px 8px;
+      & .ws-pick, & .ws-track { padding-block: 4px; }
+      & .ws-tile, & .ws-pick button { padding-block: 3px; min-height: 33px; }
+      /* Fit five output lines above the bottom lip at 720p. */
+      &:has(> .ws-output) {
+        --ws-gap: 3px;
+        & .ws-toolbar { padding-block: 3px; }
+        & #ws-purpose { min-height: 31px; padding-block: 5px; }
+        & .ws-output .ws-value { padding-block: 4px; line-height: 1; }
+      }
+    }
+  }
+
+  /* Results shares the same metal selector, portrait lens and inset readout. */
+  & #terms .term.wfw-win:not(.pw) .wfw .wh {
+    padding: 0 3px 9px; gap: 6px;
+    & .wh-controls {
+      padding-inline: 0; padding-bottom: 1px; position: sticky; top: 0; z-index: 1;
+      background: var(--deck-channel);
+      & .ws-toolbar strong { min-width: 110px; flex-basis: 110px; }
+    }
+    & .wh-entry {
+      background: var(--vx-tile); box-shadow: var(--vx-tile-shadow);
+      border: none; border-radius: 10px; padding: 7px 10px; gap: 10px;
+      & .wfw-av {
+        border-radius: 50%; background: var(--vx-well); box-shadow: var(--deck-rim);
+        border: 0; margin-inline: 3px;
+      }
+      & .wh-col { gap: 2px; }
+      & .wh-col strong { font-size: 20px; color: var(--deck-screen); }
+      & .wh-excerpt { color: var(--deck-muted); }
+      & b {
+        display: grid; place-items: center; width: 26px; height: 26px; flex: none;
+        background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); border-radius: 50%;
+        color: var(--vx-ink); text-shadow: var(--deck-print); font-size: 22px;
+      }
+      &:is(:hover,:focus-visible) {
+        background: var(--vx-tile-hot);
+        & b { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
+      }
+    }
+    & .wh-answer, & .wh-files {
+      background: var(--vx-lcd); box-shadow: var(--vx-well-shadow); color: var(--deck-screen);
+      border: none; border-radius: 10px; line-height: 1.16;
+    }
+    @container workstrip (max-width: 625px) {
+      & .wh-controls .ws-toolbar strong { font-size: 18px; letter-spacing: .4px; }
+    }
+  }
+
+  /* Phones stack the station over COMMS. While context is present, give
+     the transcript first claim on the space below the minimum floor. */
+  @media (max-width: 600px) {
+    &.active:not(.comms-expanded):has(#cf-context:not([hidden])) {
+      grid-template-rows: calc(46px * var(--cz))
+        minmax(max(calc(110px * var(--cz)),100px),min(31%,calc(100% - 118px * var(--cz) - 454px)))
+        minmax(0,1fr) auto;
+    }
+    & #chat-panel #cf-context {
+      margin: 4px 13px 6px; padding: 3px; font-size: 16px;
+      & .cf-brief + .cf-files { margin-top: 3px; }
+      & [data-action=goal] { padding: 3px 7px; }
+      & .cf-open { padding: 3px 4px; gap: 6px; min-height: 30px; }
+      & .cf-open b { padding: 3px 7px; }
+      & .cf-open img { width: 46px; height: 22px; }
+      &:not(.cf-full) [data-action=goal] {
+        display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+    }
+    & #chat-panel:has(#cf-context:not([hidden])) > h3 { min-height: 32px; margin-block: 7px 1px; }
+    & #chat-panel:has(#cf-context:not([hidden])) #comms-idbar { padding-block: 2px !important; }
+    /* At very short heights share the top metal rail like the laptop. */
+    @media (max-height: 615px) {
+      & #chat-panel:has(#cf-context:not([hidden])):not(:has(#comms-idbar.ph-project)) {
+        & > h3 {
+          flex: none; height: 43px; padding-right: 55% !important;
+          &::after { width: 41%; }
+          & #comms-title:has(.comms-session) {
+            flex-direction: column; align-items: start; line-height: 1; font-size: 17px;
+            & .comms-session {
+              max-width: 100%; margin-left: 0; letter-spacing: .4px; text-indent: calc(-2ch - .8px);
+              color: var(--vx-ink); text-shadow: var(--deck-print); line-height: 1.05;
+            }
+          }
+        }
+        & #comms-idbar {
+          height: 42px; margin: -44px 0 2px 45% !important;
+          padding: 0 14px 0 0 !important; gap: 4px !important;
+          & .comms-portrait { zoom: .78; }
+        }
+        & #chat-log { margin-bottom: 3px; }
+        & #cf-context.cf-full { max-height: 15vh; }
+      }
+    }
+    /* Work occupies the chat area on phones. Keep the two-step route and
+       output in view without moving the dock or shrinking the keys. */
+    & #terms .term.wfw-win.ws-docked:not(.term-min-hidden) {
+      height: min(calc(58vh * var(--sn-unzoom,1)),370px) !important;
+      max-height: calc(58vh * var(--sn-unzoom,1)) !important;
+      & .term-body { padding-inline: 8px; }
+      & .ws-strip .ws-toolbar:has(#ws-name) {
+        flex-wrap: wrap;
+        & #ws-name { flex: 1 0 calc(100% - 170px); }
+        & #ws-room, & .ws-room { max-width: min(35%,108px); }
+        & .ws-clock { flex: 1 0 90px; max-width: none; }
+        & [data-strip=run] { flex: 1 0 auto; }
+        & [data-strip=save] { flex-grow: 1; }
+      }
+      & .ws-strip .ws-track {
+        scrollbar-width: thin; padding-inline: 4px; gap: 3px;
+        & .ws-tile { font-size: 16px; padding-inline: 4px; gap: 3px; }
+        & .ws-add { font-size: 16px; padding-inline: 5px; }
+      }
+    }
+  }
+}
