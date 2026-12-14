@@ -6,7 +6,7 @@ const CrewRail = (() => {
   const esc = s => U.esc(String(s || ''));
   const name = id => App.agentName(id) || id;
   const pins = new Set();
-  let left, stack, menu, rooms, tools, mode='', waiting=false, queued=false, lastFocus, roomKey, previous, initialized=false;
+  let left, stack, menu, rooms, tools, access, mode='', waiting=false, queued=false, lastFocus, roomKey, previous, initialized=false;
   const rows=()=>Array.from($('crew').querySelectorAll('.crew-row[data-agent-id]'));
   const rowFor=aid=>rows().find(r=>r.dataset.agentId===aid);
   const current=()=>App.railAgentFilter();
@@ -24,17 +24,26 @@ const CrewRail = (() => {
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
     menu.innerHTML='<div class="cf-nav">'+button('rooms','All rooms')+'</div><div id="cf-rooms"></div>'+
-      button('back','‹ Back to crew')+'<div class="cf-access">'+
-      button('projects','','Projects and trusted folders')+'</div>'+button('needs','Needs you');
-    left.prepend(menu);
-    const search=$('ws-search'), access=menu.querySelector('.cf-access');
+      button('back','‹ Back to crew')+button('needs','Needs you');
+    left.querySelector('h3').after(menu);
+    access=document.createElement('div');
+    access.className='cf-access';
+    access.innerHTML=button('projects','','Projects and trusted folders');
     access.querySelector('button').innerHTML=RailIcons.svg('folder');
-    // Keep the native search input, results, shortcuts and delegated-message
-    // opening path. Only the field stays fixed when the list scrolls.
-    const box=$('ws-rail-search');
+    // Keep a single search input even when the roster folds away. Results
+    // take the list's place, while the field stays in the session header.
+    const search=$('ws-search'), box=$('ws-rail-search');
     box.after($('ws-search-results'));
     access.prepend(box);
     search.title='Search all sessions and transcripts';
+    // Keep a single real placeholder, sized to the space left after the
+    // magnifier and the folder / new chat keys when the rail is resized.
+    search.placeholder='Chats';
+    if(typeof ResizeObserver==='function') new ResizeObserver(([entry])=>{
+      const width=entry.contentRect.width;
+      const hint=width>=222?'Search sessions + transcripts':width>=114?'Search sessions':width>=85?'Search chats':'Chats';
+      if(search.placeholder!==hint) search.placeholder=hint;
+    }).observe(search);
     search.addEventListener('click',()=>{ if(!mode) browse('find'); });
     search.addEventListener('input',()=>{
       if(!mode && search.value.trim()) browse('find');
@@ -47,11 +56,12 @@ const CrewRail = (() => {
     stack.append($('crew'),$('ws-wrap'));
     tools=document.createElement('div');
     tools.id='cf-tools';
-    tools.innerHTML=button('bench','','View work on the Bench')+
-      button('pin','','Keep this agent expanded')+button('profile','','Agent dossier');
+    tools.innerHTML='<div class="cf-bank"><button type="button" data-cf="sessions" class="cf-sessions" title="Jump to this agent’s sessions">Sessions</button>'+
+      button('bench','','View work on the Bench')+button('pin','','Keep this agent expanded')+
+      button('profile','','Agent dossier')+'</div>';
     for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']])
       tools.querySelector('[data-cf='+key+']').innerHTML=RailIcons.svg(icon);
-    $('ws-wrap').prepend(tools);
+    $('ws-wrap').prepend(tools,access);
     menu.after($('ws-needs'));
     left.addEventListener('click',click,true);
     left.addEventListener('keydown',key);
@@ -114,7 +124,7 @@ const CrewRail = (() => {
     App.refreshRail(); sync();
     if(!quiet) requestAnimationFrame(()=>{
       const row=go && $('workstreams').querySelector('.ws-row.sel');
-      (row || (p?.all ? $('ws-search') : menu.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
+      (row || (p?.all ? $('ws-search') : access.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
       row?.scrollIntoView({block:'nearest'});
     });
   }
@@ -167,6 +177,7 @@ const CrewRail = (() => {
       RoomScope.setRoom(b.dataset.room||null,{pan:true});
       menu.querySelector('[data-cf=rooms]').focus();
     }
+    if(action==='sessions') focusSessions();
     if(action==='projects') browse(action);
     if(action==='back') back();
     if(action==='needs') {waiting=!waiting;if(waiting)NeedsYou.render();}
@@ -181,13 +192,18 @@ const CrewRail = (() => {
     if(action==='bench' && typeof CrewBench!=='undefined') CrewBench.open(a);
     sync();
   }
+  function focusSessions() {
+    const target=$('workstreams').querySelector('[tabindex="0"]') || $('ws-new');
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest'});
+  }
   function key(e) {
     const row=e.target.closest('#crew .crew-row');
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
       choose(row.dataset.agentId);
-      requestAnimationFrame(()=>($('workstreams').querySelector('[tabindex="0"]') || tools.firstChild).focus());
+      requestAnimationFrame(focusSessions);
     } else if(e.key==='ArrowLeft') {
       if(row && row.dataset.agentId===current()) choose(null);
       else rowFor(current())?.focus();
@@ -245,8 +261,6 @@ const CrewRail = (() => {
     const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
     const selected=shown.find(r=>r.dataset.agentId===aid);
     left.classList.toggle('cf-expanded',!!selected);
-    const search=$('ws-search'), hint=selected || mode?'Search chats':'Chats';
-    if(search.placeholder!==hint) search.placeholder=hint;
     shown.forEach((row,i)=>{
       const id=row.dataset.agentId, n=row.hasAttribute('data-rs-overseer')?0:i+1;
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
@@ -265,11 +279,8 @@ const CrewRail = (() => {
     paintPins(group);
     // Move the original control. The walkthrough, keyboard and COMMS owner
     // all need the very same New action even when the rail is collapsed.
-    const add=$('ws-new'), dock=mode ? $('ws-addproject').parentNode : selected ? tools : menu.querySelector('.cf-access');
-    if(add.parentNode!==dock) {
-      if(mode || selected) dock.prepend(add);
-      else dock.append(add);
-    }
+    const add=$('ws-new'), dock=mode ? $('ws-addproject').parentNode : selected ? tools : access;
+    if(add.parentNode!==dock) dock.append(add);
     if(mode) delete add.dataset.cf;
     else add.dataset.cf=selected?'write':'new';
     const label=selected && !mode?'New chat with '+name(aid):'New chat';
@@ -281,8 +292,13 @@ const CrewRail = (() => {
       pin.setAttribute('aria-pressed',String(pins.has(aid)));
       if(!mode && lastFocus!==aid) {
         selected.scrollIntoView({block:'nearest'});lastFocus=aid;
-        const top=selected.getBoundingClientRect().top, frame=stack.getBoundingClientRect();
-        if(top+145>frame.bottom) stack.scrollTop+=Math.min(top-frame.top,top+145-frame.bottom);
+        // Include the first conversation after the controls at any text
+        // scale. Keep the chosen agent visible on very short screens.
+        const frame=stack.getBoundingClientRect(), top=selected.getBoundingClientRect().top;
+        const first=$('workstreams').querySelector('.ws-row') || access;
+        const missing=first.getBoundingClientRect().bottom+5-frame.bottom;
+        const zoom=U.elZoom?.(stack) || 1;
+        if(missing>0) stack.scrollTop+=Math.max(0,Math.min(top-frame.top,missing))/zoom;
       }
     } else lastFocus=null;
     const model=typeof ContextStrip!=='undefined'?ContextStrip:null;
@@ -295,6 +311,9 @@ const CrewRail = (() => {
         if(!detail) {detail=document.createElement('span');detail.className='cf-detail';row.append(detail);}
         const text=model.detail(w,needs);
         setText(detail,text);detail.hidden=!text;
+        // The file preview can already include this exact relative time.
+        const age=row.querySelector('.ws-meta')?.textContent;
+        row.classList.toggle('cf-stamped',!!age && text.endsWith(' · '+age));
       }
     }
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);

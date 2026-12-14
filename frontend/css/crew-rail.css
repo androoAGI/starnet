@@ -8,42 +8,43 @@
   display:flex; flex:1 1 0; flex-direction:column; min-height:0; overflow:auto; overflow-x:hidden;
   margin:0 3px 6px; padding:3px; scrollbar-width:thin; border-radius:10px;
 }
-#screen-game #left.cf-on #cf-menu {flex:none; padding:6px 7px 3px; display:grid; gap:5px;}
-#cf-menu .cf-nav, #cf-menu .cf-access, #cf-tools {display:flex; align-items:center; gap:4px; min-width:0;}
-#cf-menu .cf-nav > :first-child, #cf-menu .cf-access #ws-rail-search {flex:1;min-width:0;}
-#screen-game #left.cf-on #cf-menu #ws-rail-search {padding:0;}
-#screen-game #left.cf-on #cf-menu #ws-search {min-width:0;width:100%;}
-#screen-game #left.cf-on #cf-menu .cf-access #ws-rail-search label::after {display:none;}
-#screen-game #left.cf-on #cf-menu .cf-access #ws-search::placeholder {color:var(--text);opacity:.85;}
+#screen-game #left.cf-on #cf-menu {flex:none; padding:6px 12px 3px; display:grid; gap:5px;grid-template-columns:minmax(0,1fr);}
+#cf-menu .cf-nav, #ws-wrap .cf-access, #cf-tools, #cf-tools .cf-bank {display:flex; align-items:center; gap:4px; min-width:0;}
+#cf-menu .cf-nav > :first-child, #ws-wrap .cf-access #ws-rail-search, #cf-tools .cf-bank {flex:1;min-width:0;}
+#screen-game #left.cf-on .cf-access #ws-rail-search {padding:0;}
+#screen-game #left.cf-on .cf-access #ws-search {min-width:0;width:100%;}
+/* This rail already supplies a short placeholder. Suppress the glass skin's
+   synthesized label on narrow displays so it never overprints the input. */
+#screen-game #left.cf-on #cf-stack .cf-access #ws-rail-search label::after {content:none;}
+#screen-game #left.cf-on #cf-stack .cf-access #ws-search::placeholder {color:var(--text)!important;opacity:.85;}
 #screen-game #left.cf-on #cf-stack #ws-search-results:not(:empty) {max-height:none;min-height:0;flex:auto;}
 #screen-game #left.cf-on #cf-stack .ws-search-hit {white-space:normal;overflow-wrap:anywhere;}
 #screen-game #left.cf-on #cf-stack .ws-head .ws-view {display:none;}
 #screen-game #left.cf-projects .ws-head::before {content:'Projects';color:var(--cf-lit);font:19px/1 'VT323',monospace;}
-#screen-game #left.cf-on :is(#cf-menu,#cf-tools) .rail-ico {display:block;margin:auto;width:16px;height:16px;}
-#screen-game #left.cf-on #cf-stack #cf-tools #ws-new {flex:none;width:28px;line-height:1;font-size:22px;margin-right:auto;}
-#screen-game #left.cf-on :is(#cf-menu,#cf-tools,[data-cf-pinned]) button {
+#screen-game #left.cf-on :is(.cf-access,#cf-tools) .rail-ico {display:block;margin:auto;width:16px;height:16px;}
+#screen-game #left.cf-on #cf-stack :is(#cf-tools,.cf-access) #ws-new {flex:none;width:28px;line-height:1;font-size:22px;padding:0;}
+#screen-game #left.cf-on :is(#cf-menu,.cf-access,#cf-tools,[data-cf-pinned]) button {
   appearance:none; font:17px/1 'VT323',monospace; text-transform:none; color:var(--cf-lit);
   background:var(--cf-cap); border:1px solid transparent; border-radius:7px; box-shadow:var(--vx-cap-shadow);
   min-height:28px; padding:3px 6px; cursor:pointer; min-width:0; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; letter-spacing:normal;
 }
-#screen-game #left.cf-on :is(#cf-menu,#cf-tools,[data-cf-pinned]) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);filter:brightness(1.17);}
+#screen-game #left.cf-on :is(#cf-menu,.cf-access,#cf-tools,[data-cf-pinned]) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);filter:brightness(1.17);}
 #screen-game #left.cf-on #cf-menu [data-cf=rooms] {text-align:left; padding-left:9px;}
 #screen-game #left.cf-on #cf-menu [data-cf=rooms] {background:var(--cf-card);border-color:var(--cf-rim);}
-#screen-game #left.cf-on #cf-menu [data-cf=new] {width:26px;font-size:20px;}
-#screen-game #left.cf-on.cf-expanded #cf-menu [data-cf=new], #screen-game #left.cf-on .cf-nav.cf-single {display:none;}
-#screen-game #left.cf-on #cf-menu {padding:8px 12px 2px;gap:4px;}
-#screen-game #left.cf-on #cf-menu .cf-access button {padding:3px 5px;font-size:16px;}
+#screen-game #left.cf-on .cf-nav.cf-single {display:none;}
+#screen-game #left.cf-on #cf-stack .cf-access {flex:none;padding:4px;gap:6px;}
+#screen-game #left.cf-on #cf-stack .cf-access button {flex:none;padding:3px 5px;font-size:16px;}
 #screen-game #left.cf-on #cf-menu [data-cf=rooms] {text-transform:uppercase;letter-spacing:.6px;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams {margin:0!important;width:100%!important;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row {border-radius:6px!important;}
 #screen-game #left.cf-on #ws-needs {margin:0 11px;}
-#screen-game #left.cf-on #cf-stack #cf-tools button {font-size:16px;}
-#screen-game #left.cf-on #cf-stack #cf-tools [data-cf=write] {font-size:16px;padding-inline:0;}
-#screen-game #left.cf-on #cf-stack #cf-tools {gap:3px;padding-left:1px;}
-#screen-game #left.cf-on #cf-stack #ws-wrap {border-radius:0;}
-#screen-game #left.cf-on #cf-stack #crew .crew-row .crew-name {padding-right:0;}
-#screen-game #left.cf-on #cf-stack #crew .crew-row .crew-name .crew-room {display:none!important;}
+#screen-game #left.cf-on #cf-stack #cf-tools {gap:5px;}
+#screen-game #left.cf-on #cf-stack #cf-tools .cf-sessions {
+  flex:1; min-width:0; text-align:center; font:16px/1 'VT323',monospace; text-transform:uppercase;
+  color:var(--cf-lit); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+#screen-game #left.cf-on:not(.cf-expanded):not(.cf-browse) #cf-stack #ws-wrap {order:-1!important;}
 #cf-rooms {max-height:min(24vh,180px);overflow:auto;padding:2px;}
 #screen-game #left.cf-on #cf-rooms button, #screen-game #left.cf-on [data-cf-pinned] button {
   display:block; width:100%; text-align:left; white-space:normal; overflow-wrap:anywhere; background:transparent;
@@ -67,7 +68,6 @@
   padding-right:29px!important; min-height:46px; border-radius:8px;
 }
 #screen-game #left.cf-on #cf-stack #crew > .crew-row[aria-expanded=true] {background:rgba(var(--ph-rgb),.08); box-shadow:inset 0 0 0 1px var(--cf-rim);}
-#screen-game #left.cf-on #crew .crew-room {display:none!important;}
 #screen-game #left.cf-on #crew .cf-count {
   position:absolute;right:7px;top:50%;transform:translateY(-50%);font:16px/1 'VT323',monospace;
   color:var(--text); pointer-events:none;
@@ -79,9 +79,8 @@
 #screen-game #left.cf-on #crew .crew-step {overflow-wrap:anywhere;white-space:normal;max-height:none;}
 #screen-game #left.cf-on #crew .crew-row:hover .cf-count {visibility:hidden;}
 #screen-game #left.cf-on #crew .crew-row .cf-count {right:5px;}
-#screen-game #left.cf-on #cf-tools {flex:none; padding:3px 2px 6px 5px;}
-#screen-game #left.cf-on #cf-tools button {padding:2px; min-width:25px; font-size:17px;}
-#screen-game #left.cf-on #cf-tools :is([data-cf=bench],[data-cf=profile]) {font-size:20px;}
+#screen-game #left.cf-on #cf-tools {flex:none;padding:3px;}
+#screen-game #left.cf-on #cf-tools button {padding:2px;min-width:23px;}
 #screen-game #left.cf-on #cf-tools [aria-pressed=true] {color:var(--cf-ink);}
 #screen-game #left.cf-on #cf-stack #ws-wrap {width:100%;margin:0;min-height:0;box-sizing:border-box;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack #ws-wrap,
@@ -89,7 +88,6 @@
   height:auto!important; max-height:none!important; flex:none!important; overflow:visible!important;
   box-shadow:none!important; background:none!important; border:0; padding:0;
 }
-#screen-game #left.cf-on:not(.cf-browse) #cf-stack #ws-wrap,
 #screen-game #left.cf-on #cf-stack [data-cf-pinned] {
   width:auto!important; border-left:2px solid var(--cf-ink,var(--ph)); margin:0 2px 5px 11px!important; padding:0 0 0 3px!important;
 }
@@ -101,7 +99,7 @@
   padding:7px 6px!important; margin:2px 0!important; min-height:0!important; height:auto;
   background:var(--cf-card);border:1px solid transparent; border-radius:7px;
 }
-#screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row.sel {
+body:not(.vx) #screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-row.sel {
   background:linear-gradient(100deg,color-mix(in srgb,var(--cf-ink) 19%,transparent),transparent), var(--cf-card)!important;
   box-shadow:inset 0 0 0 1px var(--cf-ink)!important; text-shadow:none;
 }
@@ -127,6 +125,5 @@
   font:15px/1.05 'VT323', monospace; white-space:normal; text-transform:none; color:var(--text); margin-top:3px;
 }
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack .ws-agent-empty {display:none;}
-#screen-game #left.cf-on.cf-expanded #cf-stack #ws-wrap:has(#workstreams .ws-agent-empty) #cf-tools {padding-top:6px;}
 #screen-game #left.cf-on.cf-browse > h3 {display:none!important;}
 #screen-game:has(#left.cf-on) #room-picker {display:none!important;}
