@@ -206,6 +206,29 @@ async function loadMechanisms(names) {
 
 (async () => {
   await loadMechanisms(['robot_arm','weld_robot']);
+  // At each legal edge both return rails must extend under the computer.
+  // Check the actual paint with the station's remaster, including cache hits.
+  for (let edge=0; edge<4; edge++) {
+    const g=Canvas.createCanvas(108,108).getContext('2d');
+    g.setTransform(6,0,0,6,54,54);
+    Arm.tray(g,edge);
+    const pixels=()=>Buffer.from(g.getImageData(0,0,108,108).data);
+    const steel=pixels();
+    assert.ok(new Set(new Uint32Array(steel.buffer,steel.byteOffset,steel.length/4)).size>150);
+    const a=edge*Math.PI/2;
+    for (const y of [-4,4]) for (const x of [5.75,6,6.5,7]) {
+      const u=x*Math.cos(a)-y*Math.sin(a);
+      const v=x*Math.sin(a)+y*Math.cos(a)-(edge%2?0:1.65);
+      assert.ok(g.getImageData(54+6*u,54+6*v,1,1).data[3]>225,'flush joint on edge '+edge);
+    }
+    g.save(); Arm.trayLamp(g,edge,true,true); g.restore();
+    const intake=pixels();
+    assert.notDeepEqual(intake,steel);
+    g.clearRect(-9,-9,18,18); Arm.tray(g,edge);
+    assert.deepEqual(pixels(),steel);
+    g.save(); Arm.trayLamp(g,edge,false,true); g.restore();
+    assert.notDeepEqual(pixels(),intake);
+  }
   const cv = Canvas.createCanvas(336, 288), ctx = cv.getContext('2d');
   const engine = Conveyor.create();
   ctx.setTransform(6, 0, 0, 6, -102 * 6, -24 * 6);

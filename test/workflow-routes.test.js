@@ -181,8 +181,35 @@ function machineCheck() {
   const code=require('node:fs').readFileSync(require.resolve('../frontend/app/floorroutes'),'utf8');
   const f=require('node:vm').runInNewContext(code+'\nFloorRoutes',ctx);
   const ink={save(){},restore(){},translate(){},scale(){},fillRect(){}}, origin={tx:-3,ty:-2};
-  const p=R.routes(s,P)[0].ports.find(p=>p.kind==='IN');
+  const line=R.routes(s,P)[0], p=line.ports.find(p=>p.kind==='IN');
+  const casts=[], lamps=[];
+  ctx.WorkstationArm={tray(_,edge){casts.push(edge);},trayLamp(_,edge,input){lamps.push([edge,input]);}};
+  ctx.window={devicePixelRatio:1};
+  Object.assign(ink,{rotate(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}});
   f.draw(ink,s,{origin},12,1,0,false);
+  const edges=line.ports.map(t=>{
+    const d=line.desks[t.i];
+    return t.x<d.x?0:t.x>=d.x+d.w?2:t.y<d.y?1:3;
+  });
+  assert.deepEqual(casts,edges,'shared desk hardware painted once before lighting');
+  assert.deepEqual(lamps,[]);
+  f.overlay(ink);
+  assert.deepEqual(lamps,[[edges[0],true],[edges[1],false]]);
+  assert.deepEqual(casts,edges,'only the lenses draw over the floor');
+  // A selected workflow follows actual dock height, without reserving
+  // space for an unrelated room focus or a detached window.
+  const dock={offsetHeight:372};
+  ctx.document={querySelector:()=>dock};
+  ctx.RoomScope={activeRoomId:()=>line.rooms[0]};
+  let share;
+  ctx.World.frameReviewRoom=()=>{
+    assert.ok(f.moving() && f.reviewRects().length);
+    share=f.reviewShare({clientHeight:600});
+  };
+  f.focus({key:id,route:line});
+  assert.ok(Math.abs(share-220/600)<.001);
+  assert.equal(f.reviewShare({clientHeight:600}),null);
+  f.clear();
   const point=p=>({x:(p.x-origin.tx+.5)*12,y:(p.y-origin.ty+.5)*12});
   assert.equal(f.click(point(p)),true);
   assert.equal(choices.get(id),id+'_in');

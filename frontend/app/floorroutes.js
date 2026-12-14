@@ -4,15 +4,49 @@ const FloorRoutes = (() => {
   'use strict';
   let chosen='', step=0, moving=false, engine, scene, frame, draft=null, highlightOnly=false, review=null;
   const pulses=new Map(), owns=id=>/^wf_[a-f0-9]{24}_d[0-5]$/.test(id);
+  let watcher, resizeTimer;
+  const panel=()=>typeof document!=='undefined' && document.querySelector('#terms .ws-docked.gd-docked:not(.term-min-hidden)');
+  function reviewShare(cv) {
+    const sheet=moving && panel();
+    if(!sheet || !cv.clientHeight || !sheet.offsetHeight) return null;
+    return Math.max(.15,1-(sheet.offsetHeight+8)/cv.clientHeight);
+  }
+  function stopWatching() {
+    watcher?.disconnect(); watcher=null;
+    if(resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer=null;
+  }
+  function frameRoom(room,select=false) {
+    moving=true;
+    try {
+      if (select && RoomScope.activeRoomId()!==room) RoomScope.setRoom(room,{pan:false});
+      World.frameReviewRoom?.(room);
+    }
+    finally { moving=false; }
+  }
+  function watchSize(room) {
+    stopWatching();
+    const sheet=panel();
+    if(!sheet || typeof ResizeObserver==='undefined') return;
+    // Wait for a drag to settle. Avoid serializing the floor on every
+    // pointer event and leave manual pan/zoom alone between resizes.
+    let height=sheet.offsetHeight;
+    watcher=new ResizeObserver(()=>{
+      if(height===sheet.offsetHeight) return;
+      height=sheet.offsetHeight;
+      if(resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer=setTimeout(()=>{
+        if(review && sheet===panel() && RoomScope.activeRoomId()===room) frameRoom(room);
+      },110);
+    });
+    watcher.observe(sheet);
+  }
   function focus(line,i=0) {
     if(!line?.route) return false;
     chosen=line.key; step=i; draft=null; highlightOnly=false; review=line.route;
     const room=line.route.rooms[i] || line.roomId;
-    moving=true;
-    try {
-      if (RoomScope.activeRoomId()!==room) RoomScope.setRoom(room,{pan:false});
-      World.frameReviewRoom?.(room);
-    } finally { moving=false; }
+    frameRoom(room,true);
+    watchSize(room);
     return true;
   }
   function preview(st,d) {
@@ -24,9 +58,12 @@ const FloorRoutes = (() => {
   // Camera scope is independent of the selected room's sessions. Include
   // the actual turns and both ends without zooming out to the whole station.
   function reviewRects() {
-    if(!moving || !review || new Set(review.rooms.filter(Boolean)).size<2) return null;
+    if(!moving || !review) return null;
     const points=review.desks.filter(Boolean).concat(review.segments.flatMap(s=>s.tiles),review.ports);
-    return points.map(p=>({x1:p.x-3,y1:p.y-2,x2:p.x+(p.w||1)+2,y2:p.y+(p.h||1)+1}));
+    if(!points.length) return null;
+    // Leave a little more headroom for the floating names and progress
+    // signs. The wall skirt already supplies clearance below the route.
+    return points.map(p=>({x1:p.x-2,y1:p.y-3,x2:p.x+(p.w||1)+1,y2:p.y+(p.h||1)-1}));
   }
   function visibleRoom(id) {
     return !!review && (review.rooms.includes(id) || review.segments.some(s=>s.room===id));
@@ -66,6 +103,13 @@ const FloorRoutes = (() => {
       }
       for(const t of r.ports) {
         const p=local(t);
+        // An endpoint must face its own computer, including a rerouted
+        // socket on the short edge of a multi-tile desk. Thresholds follow
+        // the belt instead and have no workstation hardware.
+        if(!p.other) {
+          const seat=r.desks[t.i];
+          p.edge=t.x<seat.x ? 0 : t.x>=seat.x+(seat.w||1) ? 2 : t.y<seat.y ? 1 : 3;
+        }
         ports.set(key(p),{...p,id:r.row.id});
         if(r.row.id===chosen && !p.other) collect.delete(key(p));
         register(p,r,t.kind==='IN'?'in':t.kind==='OUT'?'out':'d'+(t.i+(t.kind==='TO'?1:-1)));
@@ -109,19 +153,13 @@ const FloorRoutes = (() => {
     if (ids.size>1 && (highlightOnly || !ids.has(chosen))) return WorkflowsWindow.chooseRoutes(new Map(ids));
     return WorkflowsWindow.openMachine(ids.get(chosen)||ids.values().next().value);
   }
-  function port(ctx,x,y,T,p,lit) {
-    // A recessed steel receiver with a direction lamp, inset in one floor tile.
-    const c=p.kind==='IN'||p.kind==='FROM'?'#76dffa':'#ffbe62';
-    ctx.save(); ctx.translate(x,y); ctx.scale(T/12,T/12);
-    ctx.fillStyle='#090e13'; ctx.fillRect(0,1,12,11);
-    ctx.fillStyle='#36444b'; ctx.fillRect(1,0,10,10);
-    ctx.fillStyle='#788384'; ctx.fillRect(1,0,10,1);
-    ctx.fillStyle='#151c23'; ctx.fillRect(2,2,8,7);
-    ctx.fillStyle='#526060'; ctx.fillRect(2,9,8,1);
-    ctx.fillStyle=c; ctx.globalAlpha=lit?1:.72;
-    ctx.fillRect(2,1,8,1);
-    if (p.kind==='FROM'||p.kind==='TO') { ctx.fillRect(4,4,4,1); ctx.fillRect(4,6,4,1); }
-    else for(let i=0;i<3;i++) ctx.fillRect(3+i,3+(p.kind==='IN'?i:2-i),6-2*i,1);
+  function port(ctx,T,p,lights) {
+    if (typeof WorkstationArm==='undefined') return;
+    ctx.save();
+    ctx.translate((p.x+.5)*T,(p.y+.5)*T);
+    ctx.scale(T/12,T/12);
+    if(lights) WorkstationArm.trayLamp(ctx,p.edge,p.kind==='IN',p.id===chosen);
+    else WorkstationArm.tray(ctx,p.edge);
     ctx.restore();
   }
   function draw(ctx,st,geo,T,scale,now,reduced) {
@@ -153,6 +191,9 @@ const FloorRoutes = (() => {
       if(!engine) engine=Conveyor.create();
       engine.drawBelts(ctx,reduced?0:now,T,scene.belts,live);
     }
+    // A receiver is part of the machine. The desk covers its flange and
+    // a passing agent occludes the steel, just as on the main console.
+    for (const p of scene.ports.values()) if(!p.other) port(ctx,T,p,false);
   }
   function arrow(ctx,t,T) {
     ctx.save();ctx.translate((t.x+.5)*T,(t.y+.5)*T);ctx.rotate(({E:0,S:1,W:2,N:3})[t.dir]*Math.PI/2);
@@ -185,7 +226,7 @@ const FloorRoutes = (() => {
     for(const p of scene.ports.values()) {
       const x=p.x*T, y=p.y*T;
       if (!p.other) {
-        port(ctx,x,y,T,p,p.id===chosen);
+        port(ctx,T,p,true);
         continue;
       }
       ctx.save(); ctx.translate(x+T/2,y+T/2);
@@ -275,8 +316,31 @@ const FloorRoutes = (() => {
         if (vertical) box.y=y-box.h/2;
         else if (p.kind==='TO') box.y=y-T*.6-box.h;
         else if (p.kind==='FROM') box.y=y+T*.6;
+        // Keep a receiver name beside its actual tray. At room scale a
+        // centered name can hit the adjacent belt, then drift past the
+        // opposite computer looking for a free row.
+        const edge=scene.ports.get(key(local(p)))?.edge;
+        let seated=false;
+        if(!p.other && (edge===0 || edge===2)) {
+          const direction=edge===0?-1:1;
+          // At low zoom two reserved nameplates can leave no space above
+          // or below the receiver. Stay level with it and extend a leader.
+          box.y=y-box.h/2;
+          for(let extra=0;extra<=72*px;extra+=6*px) {
+            box.x=x-box.w/2+direction*(T*.5+box.w/2+gap+extra);
+            if(!free()) continue;
+            if(extra) {
+              ctx.save();ctx.lineWidth=px;ctx.strokeStyle=p.kind==='IN'?'#76b3bd':'#c79759';
+              ctx.beginPath();ctx.moveTo(x+direction*T*.5,y);
+              ctx.lineTo(x+direction*(T*.5+gap+extra),y);ctx.stroke();ctx.restore();
+            }
+            seated=true;
+            break;
+          }
+          if(!seated) box.y=y+T*.55;
+        }
         const preferred=box.y;
-        for (let n=0;;n++) {
+        for (let n=0;!seated;n++) {
           // Search outward on both sides of a threshold. Dropping rows in
           // only one direction can push a sign out of the room entirely.
           if (p.other) box.y=preferred+(n%2?-1:1)*Math.ceil(n/2)*(gap+box.h)/(vertical?3:1);
@@ -290,13 +354,15 @@ const FloorRoutes = (() => {
         }
         frame.labels.push(box);
         ctx.translate(box.x+box.w/2,box.y); ctx.scale(px,px);
+        const ink=p.other?'#96edff':p.kind==='IN'?'#9ee6ed':'#ffce87';
         ctx.fillStyle='#0c1015f0';ctx.fillRect(-w/2,0,w,17);
-        ctx.fillStyle=p.other?'#96edff':color;ctx.fillText(label,0,1,w-8);ctx.restore();
+        ctx.fillStyle='#62605b';ctx.fillRect(-w/2,0,w,1);
+        ctx.fillStyle=ink;ctx.fillText(label,0,1,w-8);ctx.restore();
       }
     }
     ctx.restore();
   }
-  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,reviewRects,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
-    highlight(key){draft=review=null; chosen=key; step=0; highlightOnly=true;},
-    clear(){chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
+  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
+    highlight(key){stopWatching();draft=review=null; chosen=key; step=0; highlightOnly=true;},
+    clear(){stopWatching();chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();

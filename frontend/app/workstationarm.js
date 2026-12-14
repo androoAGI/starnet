@@ -12,6 +12,7 @@
   const graphite = '#282425', metal = '#676059', rim = '#beb19c', shadow = '#19191b';
   const ready = Object.freeze({ x: 33.1, y: -.45, gap: 5.8 });
   let kit, idle, primed, moving, shell;
+  const trays = [];
 
   function surface(w, h) {
     const c = document.createElement('canvas');
@@ -39,6 +40,7 @@
       const robot = stock('robot_arm', 240, 342), weld = stock('weld_robot', 240, 221);
       if (robot && weld) {
         kit = { robot, weld };
+        trays.length = 0;
         idle = primed = shell = null;   // discard the untextured first paint
       }
     }
@@ -298,5 +300,76 @@
     ctx.drawImage(shell.canvas,-6,-17,36,36);
     for (const a of [-2.5, 25]) strip(ctx,a,12.16,1.5,.8,lamp);
   }
-  return { draw, surround, rest, ready };
+  // A sidecar on the computer's existing footprint. In tray coordinates +x
+  // always points into the desk. The return rails tuck under its outer edge.
+  // Cache the four bearings separately so the ground shadow stays south.
+  function buildTray(edge) {
+    const g = surface(18,18);
+    g.translate(9,9);
+    const turn = edge * Math.PI / 2;
+    const side = !(edge % 2);
+    // Align the top deck with the front edge of the console. A vertical
+    // socket stays centered on its tile when the rail meets a short end.
+    if (side) g.translate(0,-1.65);
+    g.save();
+    g.translate(.28,2.05);
+    g.rotate(turn);
+    plate(g,-5.7,-5.1,13.1,10.5,1.4,'rgba(5,4,6,.58)');
+    g.restore();
+    // A continuous lower housing, lit from above, under the roller bed.
+    g.save();
+    g.translate(0,1.23);
+    g.rotate(turn);
+    casting(g,-5.4,-4.8,12.9,9.9,1.08);
+    g.restore();
+    g.rotate(turn);
+    casting(g,-5.52,-4.95,13.1,9.95,.93);
+    plate(g,-4.6,-3.4,12.3,6.72,.33,'#100f10');
+    // Axles, inset metal rollers and the dark loading throat.
+    for (let x=-3.6; x<6.7; x+=1.66) {
+      strip(g,x,-3.22,1.27,6.4,'#353234');
+      strip(g,x+.19,-2.95,.79,5.9,'#736e65');
+      strip(g,x+.38,-2.83,.22,5.65,'#bdb4a2');
+      for (const y of [-2.85,2.22]) strip(g,x-.04,y,1.34,.52,graphite);
+    }
+    for (const y of [-5.04,3.06]) {
+      casting(g,-4.76,y,12.48,2.09,.4);
+      bolt(g,-3.8,y+.87); bolt(g,4.77,y+.87);
+      strip(g,-2.7,y+.59,5.9,.8,'#191718');
+      strip(g,-2.42,y+.82,2.5,.28,'#bb8646');
+      strip(g,1.54,y+.82,1.1,.28,'#bba47b');
+    }
+    // Outboard bumper and recessed indicator underneath the direction lens.
+    casting(g,-5.57,-3.83,2.1,7.64,.54);
+    bolt(g,-4.54,-2.9); bolt(g,-4.54,2.65);
+    plate(g,-5.12,-2.23,1.23,4.46,.25,'#11151a');
+    plate(g,-2.36,-2.46,5.28,4.92,.66,'#524c42');
+    plate(g,-2.16,-2.26,4.88,4.45,.54,'#101215');
+    return g.canvas;
+  }
+  function tray(ctx, edge) {
+    if (typeof document === 'undefined' || !ctx.drawImage) return;
+    materials();
+    const mount = trays[edge] || (trays[edge] = buildTray(edge));
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(mount,-9,-9,18,18);
+  }
+  // Only the glass and the direction marks emit light. The loader, axles
+  // and rails receive the same room lighting as the rest of the computer.
+  function trayLamp(ctx, edge, intake, selected) {
+    if (!(edge % 2)) ctx.translate(0,-1.65);
+    ctx.rotate(edge * Math.PI / 2);
+    const color = intake ? '#83e3ed' : '#ffc067';
+    ctx.globalAlpha = selected ? 1 : .82;
+    strip(ctx,-4.86,-1.93,.68,3.86,color);
+    ctx.translate(.28,0);
+    if (!intake) ctx.rotate(Math.PI);
+    ctx.strokeStyle = color; ctx.lineWidth = .47; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const x of [-1.48,.1]) {
+      ctx.moveTo(x,-1.25); ctx.lineTo(x+1.25,0); ctx.lineTo(x,1.25);
+    }
+    ctx.stroke();
+  }
+  return { draw, surround, tray, trayLamp, rest, ready };
 });

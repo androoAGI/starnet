@@ -2763,7 +2763,6 @@ const World = (() => {
     panX = (cv.width - W * scale) / 2; panY = (cv.height - H * scale) / 2;
     fitW = cv.width; fitH = cv.height;   // remember the size this fit framed — resize() treats a degenerate-size fit as "never fit"
   }
-  // Room framing for the local composition review; no simulation/geometry edit.
   function frameReviewRoom(id){
     const strip=typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();
     if(!cache||!geo||!station||!cv)return false;
@@ -2776,8 +2775,9 @@ const World = (() => {
       const y1=Math.min(...r.map(v=>v.y1)),y2=Math.max(...r.map(v=>v.y2))+1;
       const left=(x1-geo.origin.tx)*T-10,top=(y1-geo.origin.ty)*T-StationBake.WALL.up-8;
       const w=(x2-x1)*T+20,h=(y2-y1)*T+StationBake.WALL.up+StationBake.WALL.skirt+16;
-      scale=clampz(Math.min(cv.width*.86/w,cv.height*(strip ? .51 : .72)/h),MINZ,MAXZ);
-      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*(strip ? .285 : .56)-(top+h/2)*scale;
+      const share=strip && typeof FloorRoutes!=='undefined' ? FloorRoutes.reviewShare?.(cv) : null;
+      scale=clampz(Math.min(cv.width*.86/w,cv.height*(share ? share*.94 : strip ? .51 : .72)/h),MINZ,MAXZ);
+      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*(share ? share/2 : strip ? .285 : .56)-(top+h/2)*scale;
     }
     return true;
   }
