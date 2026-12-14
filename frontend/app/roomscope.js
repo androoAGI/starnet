@@ -169,15 +169,18 @@
       const name = Array.from(String(body.name).trim().toUpperCase());
       const label = (name.length > 12 ? name.slice(0, 11).join('') + '…' : name.join('')) + (hot ? ' · OPEN DESK' : ' ›');
       const w = ctx.measureText(label).width + 12 * px;
-      const cx = (desk.x + desk.w / 2) * T, y = desk.y * T - T - h;
+      const cx = (desk.x + desk.w / 2) * T, above = desk.y * T - T - h;
       // If a belt runs straight up the desk, keep the label beside it.
       // Keep its inner edge anchored when the hover label gets wider.
       const gap = T * desk.w / 2 + 2 * px;
-      const x = [cx - w / 2, cx + gap, cx - gap - w].find(x =>
+      const beside = desk.y * T - h / 2;
+      const plate = [[cx - w / 2, above], [cx + gap, above], [cx - gap - w, above],
+        [cx + gap, beside], [cx - gap - w, beside]].find(([x,y]) =>
         !(typeof FloorRoutes !== 'undefined' && FloorRoutes.coversRoute?.(x, y, w, h)) &&
         !deskSigns.some(b => overlaps(x, y, w, b)) && !geo.props.some(p => p !== desk &&
           x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T));
-      if (x === undefined) continue;
+      if (!plate) continue;
+      const [x,y] = plate;
       deskSigns.push({ desk, geo, room, x, y, w, h, left: desk.x * T, right: (desk.x + desk.w) * T, top: desk.y * T });
       ctx.fillStyle = hot ? '#302416' : '#0c1015';
       ctx.fillRect(x, y, w, h);
@@ -350,8 +353,15 @@
       const px = Math.max(10, Math.round(13 / Math.max(0.65, scale || 1)));
       ctx.font = px + 'px VT323, monospace';
       const tw = ctx.measureText(label).width + 12, th = px + 6;
-      const lx = x + w * 0.5 - tw * 0.5, ly = y - th - 4;
-      signs.push({ id: r.id, x: lx, y: ly, w: tw, h: th });
+      const middle = x + (w - tw) / 2, ly = y - th - 4;
+      const routes = typeof FloorRoutes !== 'undefined' && FloorRoutes;
+      // A northbound belt passes the centre of the wall. Keep the room
+      // name on a solid section and reserve it before painting port names.
+      const lx = [middle, x + w - tw - 4, x + 4].find(left =>
+        !routes?.coversRoute?.(left, ly, tw, th)) ?? middle;
+      const plate = { id: r.id, x: lx, y: ly, w: tw, h: th };
+      signs.push(plate);
+      routes?.reserveRoom?.(plate);
       ctx.fillStyle = isFocus ? 'rgba(10, 12, 18, 0.92)' : 'rgba(8, 10, 14, 0.72)';
       ctx.fillRect(lx, ly, tw, th);
       ctx.strokeStyle = isFocus ? ph : 'rgba(255, 255, 255, 0.22)';
@@ -359,7 +369,7 @@
       ctx.strokeRect(lx, ly, tw, th);
       ctx.fillStyle = isFocus ? ph : 'rgba(235, 228, 212, 0.78)';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, x + w * 0.5, ly + th * 0.52);
+      ctx.fillText(label, lx + tw * 0.5, ly + th * 0.52);
     }
     ctx.restore();
   }

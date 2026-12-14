@@ -233,6 +233,17 @@ function machineCheck() {
   assert.ok(Math.hypot(crate.x-mid.x,crate.y-mid.y)<.001);
   assert.ok(f.coversRoute(mid.x-1,mid.y-1,2,2));
   assert.ok(!f.coversRoute(0,0,5,5));
+  const vertical=fresh();
+  change(vertical,{...plan,tasks:[...plan.tasks,{aid:'kai',text:'Check links.'}]},'saved');
+  ctx.window.devicePixelRatio=1;
+  f.finish(id);
+  tags.length=0;
+  f.draw(ink,vertical,{origin},12,.88,0,true);
+  f.overlay(ink);
+  const north=R.routes(vertical,P)[0].ports.find(t=>t.kind==='TO');
+  const name=tags.find(t=>t.t==='TO CODE LAB');
+  assert.equal(north.dir,'N');
+  assert.ok(Math.abs(name.y+8/.88-point(north).y)<12,'the label stays next to the vertical doorway');
 }
 machineCheck();
 async function scheduleCheck() {

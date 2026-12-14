@@ -87,7 +87,8 @@ const FloorRoutes = (() => {
     })));
   }
   function coversRoute(x,y,w,h) {
-    return coversTrack(x,y,w,h) || !!frame?.labels.some(b=>x<b.x+b.w && x+w>b.x && y<b.y+b.h && y+h>b.y);
+    const overlaps=b=>x<b.x+b.w && x+w>b.x && y<b.y+b.h && y+h>b.y;
+    return coversTrack(x,y,w,h) || !!frame && (frame.labels.some(overlaps) || frame.roomLabels.some(overlaps));
   }
   function hit(wp) {
     if(!wp || !scene || !frame) return null;
@@ -147,7 +148,7 @@ const FloorRoutes = (() => {
       show.push({r,active,pulse});
     }
     if(draft) show.push({r:draft.route,active:false});
-    frame={T,scale,st,show,reduced,links:[],labels:[]};
+    frame={T,scale,st,show,reduced,links:[],labels:[],roomLabels:[]};
     if(scene.belts.length) {
       if(!engine) engine=Conveyor.create();
       engine.drawBelts(ctx,reduced?0:now,T,scene.belts,live);
@@ -165,7 +166,7 @@ const FloorRoutes = (() => {
     // Desk signs are painted after the conveyor pass. Reserve their strip so
     // an incoming room name cannot disappear behind the receiving agent.
     const unit=1/Math.max(.6,scale);
-    const reserved=[];
+    const reserved=frame.roomLabels.slice();
     if (chosen && show.some(a=>a.r.row.id===chosen && a.r.ports.length)) for(const p of st.props()) {
       if(!p.agentId || (p.t!=='desk' && p.t!=='desk2')) continue;
       const desk=local(p), cx=(desk.x+(p.w||1)/2)*T;
@@ -177,7 +178,7 @@ const FloorRoutes = (() => {
     // legible even in the overview without adding motion to an idle line.
     if (!chosen && scene.belts.length) {
       ctx.save();
-      ctx.strokeStyle='#ffce89a8';ctx.lineWidth=Math.min(T*.12,px);
+      ctx.strokeStyle='#ffcf8ad9';ctx.lineWidth=Math.min(T*.12,px);
       for (const t of scene.belts) arrow(ctx,t,T);
       ctx.restore();
     }
@@ -269,10 +270,16 @@ const FloorRoutes = (() => {
         const free=()=>!frame.labels.some(overlaps) && !reserved.some(overlaps) &&
           !coversTrack(box.x,box.y,box.w,box.h);
         const side=p.kind==='TO'?-1:1;
-        const dx=(w/2-7)*px;
-        if (p.kind==='TO') box.y=y-T*.6-box.h;
+        const vertical=p.other && (p.dir==='N' || p.dir==='S');
+        const dx=vertical ? box.w/2+T*.6+gap : (w/2-7)*px;
+        if (vertical) box.y=y-box.h/2;
+        else if (p.kind==='TO') box.y=y-T*.6-box.h;
         else if (p.kind==='FROM') box.y=y+T*.6;
-        for (;;) {
+        const preferred=box.y;
+        for (let n=0;;n++) {
+          // Search outward on both sides of a threshold. Dropping rows in
+          // only one direction can push a sign out of the room entirely.
+          if (p.other) box.y=preferred+(n%2?-1:1)*Math.ceil(n/2)*(gap+box.h)/(vertical?3:1);
           box.x=x-box.w/2+(p.other?side*dx:0);
           if (free()) break;
           if (p.other) {
@@ -289,7 +296,7 @@ const FloorRoutes = (() => {
     }
     ctx.restore();
   }
-  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,reviewRects,visibleRoom,visibleDesk,coversRoute,moving:()=>moving,
+  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,reviewRects,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
     highlight(key){draft=review=null; chosen=key; step=0; highlightOnly=true;},
     clear(){chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();
