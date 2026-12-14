@@ -83,14 +83,19 @@ async function mockProvider() {
       console.log('[demo provider] received style example = ' + example + ', received sample bakery brief = ' + bakery);
       const revision = /shorten it to two sentences|edit the draft for clarity/i.test(raw) && /Thanks for joining us/.test(request);
       if (revision) console.log('[demo provider] received the first email draft for revision');
+      // The offline cross-room walkthrough checks that step three actually
+      // received Luna's design output before offering a sample review.
+      const review=/Three printable wall art concepts/i.test(request) && /review all three designs and recommend one/i.test(raw);
       const findings=/linen, clay and ink/i.test(request);
       const etsy=/\betsy\b/i.test(request);
       if (findings) console.log('[demo provider] Design step received the Etsy sample findings');
-      if (!email && !revision && !etsy && !findings && !(example && (flowers || bakery))) {
+      if (!review && !email && !revision && !etsy && !findings && !(example && (flowers || bakery))) {
         res.writeHead(422, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { message: 'Offline demo. This request needs a connected model. No live work was done.' } }));
       }
-      const content = '[Scripted demo]\n' + (findings
+      const content = '[Scripted demo]\n' + (review
+        ? 'Pick the linen horizon. The single ink line reads clearly at thumbnail size and scales to a larger print. Try a landscape and a square crop.'
+        : findings
         ? 'Three printable wall art concepts\n1. Linen horizon with a thin ink shoreline.\n2. Terracotta arches on warm cream.\n3. A botanical triptych in charcoal and clay.'
         : etsy ? 'Sample Etsy brief for Luna\nPalette: linen, clay and ink. Direction: printable landscape sets, organic shapes and botanical line art. Fictional examples, no live sales data.'
         : revision

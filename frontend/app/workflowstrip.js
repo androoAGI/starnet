@@ -31,7 +31,9 @@ const WorkflowStrip = (() => {
     const compact = t => String(t || '').replace(/\s+/g,' ').trim();
     const title = l => l.name || 'Workflow';
     const start = l => l ? ui.nextRun?.(l) || (ui.starts(l) || 'Checking…').replace(/^by hand only$/, 'Manual').replace(/^by hand · /,'') : 'Manual';
-    const face = (a,w=27) => thumb(a,w,Math.round(w*1.23),'ws-face');
+    // Use the station portrait, framed on the head like the Crew rail.
+    const face = (a,w=30) => '<span class="ws-porthole" aria-hidden="true"'+crewInk(a)+'>'+
+      thumb(a,w*2,Math.round(w*2.5),'ws-portrait')+'</span>';
     const warn = s => { d.note = s; d.bad = true; paint(); };
     function park() {
       if (d && d.dirty) drafts.set(d.slot,d);
@@ -275,11 +277,11 @@ const WorkflowStrip = (() => {
       const add=(key,r,title,tasks,status,timing,action,routeKey=key)=>{
         if ((roomId && r!==roomId && !f.lines.find(l=>l.key===routeKey)?.route?.rooms.includes(roomId)) ||
             (matchKeys && !matchKeys.has(routeKey))) return;
-        const route=tasks.map(t=>t.aid?name(t.aid):'Choose agent').join(' → ');
+        const route=tasks.map(t=>t.aid?'<span'+crewInk(t.aid)+'>'+esc(name(t.aid))+'</span>':'Choose agent').join(' → ');
         const recent=show?.key===key;
         const flag=checking.has(key) ? (checking.get(key).state==='saving'?'Saving…':'Check save') : status;
         rows.push({recent, html:'<button type="button" '+action+'="'+esc(key)+'"'+(recent?' class="ws-recent"':'')+'>'+
-          face(tasks[0]?.aid)+'<span><b>'+esc(title)+'</b><small>'+esc(route)+'</small></span>'+
+          face(tasks[0]?.aid)+'<span><b>'+esc(title)+'</b><small class="ws-chain">'+route+'</small></span>'+
           '<span>'+esc(r?roomName(r):'Multiple rooms')+(timing?'<small>'+esc(timing)+'</small>':'')+'</span>'+
           '<span>'+esc(flag)+' ›</span></button>'});
       };
@@ -352,11 +354,11 @@ const WorkflowStrip = (() => {
       const editable=!running() && !d.locked;
       return '<div class="ws-track">'+d.tasks.map((t,i)=>{
         const active=i===d.i && d.mode!=='final', choose=active && editable;
-        const label=status(t,l), state=label.startsWith('✓')?'✓':label;
+        const label=status(t,l), state=label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
         const detail=esc(describe(t,i,label,choose));
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'" title="'+detail+'"'+crewInk(t.aid)+'>'+
-          face(t.aid,23)+'<b>'+(i+1)+' · '+esc(name(t.aid))+'</b>'+(choose?'<span aria-hidden="true">'+(d.pick?'▴':'▾')+'</span>':'')+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'" title="'+(choose?'Change agent':label==='Waiting'?'Waiting':esc(compact(t.text)))+'"'+crewInk(t.aid)+'>'+
+          face(t.aid,26)+'<b>'+(i+1)+' · '+esc(name(t.aid))+'</b>'+(choose?'<span aria-hidden="true">'+(d.pick?'▴':'▾')+'</span>':'')+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
       }).join('<b class="ws-link" aria-hidden="true">→</b>')+
         (d.locked && d.job && !d.dirty ? btn('final','Result',d.mode==='final'?'ws-on':''):'')+
@@ -488,7 +490,7 @@ const WorkflowStrip = (() => {
         d.dirty && l && !once ? (routine ? 'Changes affect future runs. Check the saved schedule and its request in Schedules.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
-      return '<section class="ws-strip'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':'')+'">'+header+
+      return '<section class="ws-strip'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():cards(l)+(d.mode==='final' && d.job && !d.dirty?output():editor(t,live)))+
@@ -559,7 +561,8 @@ const WorkflowStrip = (() => {
         if (!l) return;
         const {row,fits}=l.route;
         const message=!fits ? l.ready.ready?'✓ Saved in Work. Run without a conveyor.':'✓ Saved in Work. Assign the missing computer before running.' : d.grow ?
-          '✓ Saved. Expanded '+d.grow.name+' by '+d.grow.n+ (d.grow.n===1?' tile.':' tiles.') : '✓ Saved in '+roomName(l.roomId)+'. Nothing was run.';
+          '✓ Saved. Expanded '+d.grow.name+' by '+d.grow.n+ (d.grow.n===1?' tile.':' tiles.') :
+          new Set(l.route.rooms).size>1?'✓ Saved in Work. Nothing was run.':'✓ Saved in '+roomName(l.roomId)+'. Nothing was run.';
         return saved(l.key,{workflow:row,message,grow:d.grow},l.roomId);
       }
       const before=d.pendingId;

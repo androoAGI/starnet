@@ -275,6 +275,7 @@ async function exerciseStrip() {
   assert.doesNotMatch(draftView,/data-assign-strip=|>Draft<|>Change agent</);
   assert.match(draftView,/aria-expanded="false"/);
   assert.match(draftView,/ws-writing/);
+  assert.match(draftView,/ws-porthole/);
   click(offline,{pos:'0'});
   assert.match(offline.html(floor()),/data-assign-strip="luna"/);
   click(offline,{assignStrip:'luna'});
@@ -319,7 +320,9 @@ async function exerciseStrip() {
   assert.match(html(),/Research wall art/);
   assert.match(html(),/>▶ Run</);
   assert.doesNotMatch(html(),/New workflow|Run once|ws-writing/);
+  assert.match(html(),/ws-ready/);
   click(offline,{strip:'home'});
+  assert.match(html(),/ws-chain/);
   assert.ok(html().indexOf('Etsy research')>=0 && html().indexOf('Etsy research')<html().indexOf(live.name));
   click(offline,{route:etsy.key});
   await new Promise(setImmediate);
