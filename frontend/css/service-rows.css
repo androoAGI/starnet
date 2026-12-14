@@ -1,4 +1,37 @@
 /* Connect > Services. Scope these rules to the catalog; Skill Market uses the same card classes. */
+/* Inside Connect the tabs, filters and service keys share one quiet glass
+   surface. Keep the station hardware and the other windows' caps unchanged. */
+#screen-game #terms .term:has(> .fam-tabs[data-family="connect"]) {
+  & .fam-tabs, & #cc-filters, & #cc-list {
+    --vx-seat: rgba(0, 0, 0, .2);
+    --vx-seat-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .2);
+    --vx-cap: rgba(var(--ph-rgb), .045);
+    --vx-cap-hot: rgba(var(--ph-rgb), .15);
+    --vx-cap-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .32);
+    --vx-cap-on: var(--ph);
+    --vx-cap-on-shadow: none;
+    & button { text-shadow: none !important; }
+  }
+  & .con-rail-item {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    &:is(:hover, :focus-visible) {
+      background: rgba(var(--ph-rgb), .1) !important;
+      border-color: rgba(var(--ph-rgb), .45) !important;
+    }
+    &:is(.active, [aria-selected="true"]) {
+      background: var(--ph) !important;
+      color: #020604 !important;
+    }
+  }
+  & :is(.fam-tab, .con-rail-item, .cc-filter, #cc-list .bb):focus-visible {
+    outline: 2px solid var(--ph-bright) !important; outline-offset: 1px;
+  }
+}
+#terms #cc-list .cc-card { translate: none; }
+
 #terms .cc-heading {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 6px; margin-bottom: 5px;
