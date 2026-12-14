@@ -1,0 +1,52 @@
+/* A compact extension of the COMMS glass, independent of transcript scroll. */
+#cf-context, .cf-bench {
+  --cf-bright:var(--vx-core,var(--ph-bright));
+  --cf-dim:var(--text);
+  --cf-edge:rgba(var(--ph-rgb),.26);
+  --cf-bg:var(--vx-well,var(--panel));
+  --cf-surface:var(--vx-cap,var(--panel));
+  --cf-action:var(--vx-cap-on,var(--ph));
+  --cf-shadow:var(--vx-cap-shadow,none);
+  --cf-action-ink:var(--vx-ink,var(--ink,#090a0a));
+  font:18px/1.1 'VT323',monospace; color:var(--cf-bright); letter-spacing:normal;
+}
+#screen-game #cf-context {
+  flex:0 0 auto; margin:4px 11px; border-radius:9px; padding:6px 9px;
+  background:linear-gradient(110deg,rgba(var(--ph-rgb),.075),transparent),var(--cf-bg);
+  border:1px solid var(--cf-edge); max-height:min(26vh,192px);overflow:auto;
+  scrollbar-width:thin; overflow-wrap:anywhere;
+}
+#screen-game #cf-context.cf-alert {border-color:var(--ph);}
+#screen-game #cf-context[hidden], #cf-context [hidden], .cf-bench [hidden] {display:none!important;}
+#cf-context button, .cf-bench button {
+  display:block;flex:none; margin:0; font:inherit; letter-spacing:inherit; text-align:left;
+  color:inherit; text-transform:none; appearance:none; cursor:pointer; border-radius:6px;
+  padding:4px 7px; border:1px solid transparent; background:transparent; box-shadow:none;
+}
+#cf-context button:is(:hover,:focus-visible), .cf-bench button:is(:hover,:focus-visible) {
+  color:var(--cf-bright); background:rgba(var(--ph-rgb),.12); border-color:var(--ph);
+}
+#cf-context .cf-brief, #cf-context .cf-files, #cf-context .cf-open {
+  display:flex; align-items:center; gap:5px; min-width:0; max-width:100%;
+}
+#cf-context .cf-open, #cf-context [data-action=goal] {flex:1; min-width:0; padding:3px 4px; white-space:normal;}
+#cf-context:not(.cf-full) [data-action=goal] {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  max-height:calc(2.2em + 8px);
+}
+#cf-context .cf-open span {min-width:0;flex:1;}
+#cf-context:not(.cf-full) .cf-open span {white-space:nowrap; text-overflow:ellipsis; overflow:hidden;}
+#cf-context .cf-open img {width:68px; height:36px; object-fit:contain; border-radius:4px; background:rgba(0,0,0,.26);}
+#cf-context b, #cf-context .cf-check {color:var(--ph);font-weight:normal;}
+#cf-context .cf-brief b {text-transform:uppercase; margin-right:6px;font-size:.9em;}
+#cf-context .cf-open b, #cf-context [data-action=more] {white-space:nowrap;}
+#cf-context .cf-original, #cf-context .cf-check {padding:3px 5px;}
+#cf-context.cf-full .cf-files {flex-direction:column;align-items:stretch;}
+#cf-context button.cf-review, .cf-bench button.cb-highlight {
+  background:var(--cf-action);color:var(--cf-action-ink);box-shadow:var(--vx-cap-on-shadow);text-shadow:none;
+}
+#cf-context button.cf-review:hover, .cf-bench button.cb-highlight:hover {filter:brightness(1.14);}
+#cf-context [data-action=less] {font-size:16px;color:var(--ph);}
+@media (max-height:750px) {
+  #screen-game #cf-context {padding:4px 6px;font-size:17px;}
+}

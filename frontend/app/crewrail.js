@@ -39,13 +39,15 @@ const CrewRail = (() => {
       button('pin','◇','Keep this agent expanded')+button('profile','ⓘ','Agent dossier');
     $('ws-wrap').prepend(tools);
     menu.after($('ws-needs'));
-    left.addEventListener('click',click);
+    left.addEventListener('click',click,true);
     left.addEventListener('keydown',key);
     // A solo agent still has conversations. Keep the original dossier on
     // right click and Shift+F10, plus the visible info key in the group.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
-      if(!row || !left.classList.contains('cf-on') || mode || row.classList.contains('asking') || rows().length!==1) return;
+      if(!row || !left.classList.contains('cf-on') || mode) return;
+      if(row.classList.contains('asking')) { choose(row.dataset.agentId); return; }
+      if(rows().length!==1) return;
       if(event.target.closest('button')) return;
       event.stopPropagation();
       App.filterRailByAgent(row.dataset.agentId);
@@ -105,6 +107,7 @@ const CrewRail = (() => {
   }
   function start(aid) {
     if(mode) back();
+    if(aid && !RoomScope.showsAgent(aid)) RoomScope.setRoom(RoomScope.roomOfAgent(aid),{pan:true});
     if(aid) choose(aid);
     $('ws-new').click(); $('chat-input')?.focus();
   }
@@ -206,7 +209,7 @@ const CrewRail = (() => {
       row.style.order=n*2;
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
-      setText(badge,(alert?'? ': '')+mine.length+(row===selected?' ▾':pins.has(id)?' ◆':' ▸'));
+      setText(badge,(alert?'? ': '')+mine.length+(alert?'':row===selected?' ▾':pins.has(id)?' ◆':' ▸'));
       badge.classList.toggle('cf-alert',alert);
       row.setAttribute('aria-expanded',String(row===selected||pins.has(id)));
       if(row===selected) {

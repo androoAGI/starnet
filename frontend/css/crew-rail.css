@@ -60,8 +60,13 @@
   position:absolute;right:7px;top:50%;transform:translateY(-50%);font:16px/1 'VT323',monospace;
   color:var(--text); pointer-events:none;
 }
-#screen-game #left.cf-on #crew .cf-alert {color:var(--cf-lit);background:var(--panel);padding:3px;}
+#screen-game #left.cf-on #crew .cf-alert {color:var(--ph);font-size:17px;line-height:1.05;}
+#screen-game #left.cf-on #crew .crew-row:has(.cf-alert) {padding-right:37px!important;}
+#screen-game #left.cf-on #crew .crew-row:has(.cf-alert) .crew-clock {display:none!important;}
+#screen-game #left.cf-on #crew .crew-main {min-width:0;}
+#screen-game #left.cf-on #crew .crew-step {overflow-wrap:anywhere;white-space:normal;max-height:none;}
 #screen-game #left.cf-on #crew .crew-row:hover .cf-count {visibility:hidden;}
+#screen-game #left.cf-on #crew .crew-row .cf-count {right:5px;}
 #screen-game #left.cf-on #cf-tools {flex:none; padding:3px 2px 6px 5px;}
 #screen-game #left.cf-on #cf-tools button {padding:2px; min-width:25px; font-size:17px;}
 #screen-game #left.cf-on #cf-tools :is([data-cf=bench],[data-cf=profile]) {font-size:20px;}
