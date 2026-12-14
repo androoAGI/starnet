@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "fa204bc8847ffcf38619bbc6f01fbba1d04d9d3a",
+    "sourceCommit": "70a18de9e03e29158916d340d77a4f95f16729e9",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -463,8 +463,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 19735,
-        "sha256": "eb7dbee56de71f1964e6354459a3e07464e29e9ebc9b0a7ca3b7943aa2731512"
+        "bytes": 19873,
+        "sha256": "019eefc3ee3fd3dd8b4ed4f313f51fd65d4f5b691dbe0b58d6c0b8644d5e20e3"
       },
       {
         "path": "frontend/app/easy-usage.js",
@@ -548,13 +548,13 @@
       },
       {
         "path": "frontend/app/glass-demo.js",
-        "bytes": 15988,
-        "sha256": "d41b7c433735025c9d089851fbf1bb4a06db2c6710ed56b96f928828f324790e"
+        "bytes": 16606,
+        "sha256": "dd3c5fda22c8a322d7e089541c6a1d8e9c6ebc6485200316c9bcf0f4604cadf6"
       },
       {
         "path": "frontend/app/glossary.js",
-        "bytes": 10080,
-        "sha256": "34114083f886853b3be9e2483cff56371e70445149954a277f7d9e881ada96d3"
+        "bytes": 10056,
+        "sha256": "c31e5a5a05da316d7e3c4c654077b8200b2ebfe85ee6efcbab91f4e689c24d43"
       },
       {
         "path": "frontend/app/goalloop.js",
@@ -748,8 +748,8 @@
       },
       {
         "path": "frontend/app/navdock.js",
-        "bytes": 18158,
-        "sha256": "f101e3575bf7f203d99f3ca061b08c1eb2bb34cbaa04858b82dbecff7d7eea0f"
+        "bytes": 16767,
+        "sha256": "8719e3a7e69b7566697e0ad3aadb64bbced7e966607da3d881259fcaa51211fe"
       },
       {
         "path": "frontend/app/needsyou.js",
@@ -828,8 +828,8 @@
       },
       {
         "path": "frontend/app/places.js",
-        "bytes": 11837,
-        "sha256": "2fb07e5908f1320fb2bdebc68e17a641c424147a2372cd1df9db07842a0550d3"
+        "bytes": 11846,
+        "sha256": "ea23a1a77a62bee98ad988160b9309c9e4639d16aaf6a19c8b176e0235f1082d"
       },
       {
         "path": "frontend/app/planpreview.js",
@@ -1308,8 +1308,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1051720,
-        "sha256": "16012c1cc2ef191d2dee7bf923ee3c5a4d86ac8616d1f43eebb5a6f8d1e3be77"
+        "bytes": 1052341,
+        "sha256": "882a8077e929ef7ae3d642d888e0f30f8afff5827034330bc47166b36ba828af"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1348,8 +1348,8 @@
       },
       {
         "path": "frontend/app/systems.js",
-        "bytes": 16690,
-        "sha256": "797db98d005bba139bce153101e3fad5dcc91928249b875386ab507861de18ae"
+        "bytes": 16691,
+        "sha256": "8c01b9e513490351454c04ea4272a0c4b0410683e114e8cd2f5fbff945a44b6a"
       },
       {
         "path": "frontend/app/taskconversation.js",
@@ -1433,8 +1433,8 @@
       },
       {
         "path": "frontend/app/tutorial.js",
-        "bytes": 108473,
-        "sha256": "5efb4f52483677de4442c3127c19cc37b63e1319228972eb0981117a4094f04a"
+        "bytes": 108475,
+        "sha256": "7247863de7cedf6e9d75adebcc668c525c1318170180deaec0fcc6c02b69c394"
       },
       {
         "path": "frontend/app/typefloor.js",
@@ -2013,8 +2013,8 @@
       },
       {
         "path": "frontend/css/topbar.css",
-        "bytes": 5709,
-        "sha256": "d364c8f83c8356bbffd55ddd47535683171449859396467c90c10863d04b7d48"
+        "bytes": 7092,
+        "sha256": "ab3f88808a9e58b1684f800f36eb81b653854fb697300d5a1cf0cd1162513727"
       },
       {
         "path": "frontend/css/tutorial.css",
@@ -2023,8 +2023,8 @@
       },
       {
         "path": "frontend/css/utility-menus.css",
-        "bytes": 17801,
-        "sha256": "e892f435c854cfdb85e4177bebe240bd2fdf33cc4b1b4311326d5724fa73cfcd"
+        "bytes": 19238,
+        "sha256": "efcb6c3b3fee19d43384ea3e8d2fc2997dbde205027c692d8665ee59f8063fa1"
       },
       {
         "path": "frontend/css/vector.css",
@@ -2113,8 +2113,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102075,
-        "sha256": "a05ab80aa33e62b55b97b27d8410fc7c317648adc6b5feb1f2a54dfda0c70e68"
+        "bytes": 102275,
+        "sha256": "12d12fea18da995cd77149b8745e6b0016c69836950d28b77bd2306a87cef349"
       },
       {
         "path": "frontend/js/arcade.js",
