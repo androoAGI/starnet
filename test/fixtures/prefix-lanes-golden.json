@@ -2,45 +2,45 @@
  "about": "sha256 of the five calls test/prefix-lanes.e2e.test.js captures with every prefix-lane switch OFF (whole request, system text, tools array; claude-cli: system prompt file, argv, stdin), per platform (the prompt names the host shell). Re-record (--update) only on the base, or when a default byte changes on purpose for a reason outside these lanes, and say so in that commit.",
  "platforms": {
   "win32": {
-   "recordedAt": "dca59db0d",
+   "recordedAt": "8f9a3fe75",
    "calls": {
     "comms": {
-     "request": "10c750fd01226e0ae186671b024ff28cb439ecc10576362d2ca5650d553d1cdf",
-     "system": "b21cac3abb8caf6378a8649792d25b1eb06c949ab7d3c8cab6c4f1e6c42fb6e7",
-     "tools": "1387338e93fb0a3322004fc878a10a24af7ee93a50478d96ad962ac70ecf6b00",
-     "systemBytes": 32332,
+     "request": "df73baee14c3732af70e9ad5e9ab7f0b62bc6042c7e693942e03dc9c73f53939",
+     "system": "7abdf8dc3a6573eb87c1d8534f2c8518f9b56e571d354b3d5aed4a0395405b8f",
+     "tools": "8b14d775732845a461760865835211383873fe7f2568847ae5dc0867f35d04bf",
+     "systemBytes": 32331,
      "tools_": 70,
-     "toolBytes": 58081
+     "toolBytes": 58075
     },
     "cartless": {
-     "request": "9cc8dc3d2ffa100e3562a2b16944c4a88d6397d3bcfeccef4bf6a17df156132b",
-     "system": "682750ae01cdcdd1b6779fb27aef884cea9b9f835f586e4edb7a981ddd488950",
-     "tools": "f437d5eb4edf3d1c3913ee35ebf9f07c459fdbd50ddf3ac6908d5cbaffb740c3",
-     "systemBytes": 42668,
+     "request": "e4f0e34f3e26e223db95a929d2f204156880dad0e12f979bcd1987b6a2fef042",
+     "system": "3c6bbcb157a96265ae3ec92edc8ebdd3b296f64289ff866cb1c283f13ea317de",
+     "tools": "d48f5ac890d952b0195df9956595288ccd9f5b90fea5465e679e62860ab8ef11",
+     "systemBytes": 42667,
      "tools_": 60,
-     "toolBytes": 48107
+     "toolBytes": 48101
     },
     "lead": {
-     "request": "d3e797739f2d29fdb2a41d2beacc65f8e8b2829e6411cb3398a3408ac43a6d5f",
-     "system": "66c4c8e1efd5e91c1368bb19a0e9b9806ccd171d398b307f84871ee4b6f464ca",
-     "tools": "7eb134e4348cfee899784e8d6ede59374a139c2c21d5ef6160dca3dd0d906061",
-     "systemBytes": 35584,
+     "request": "898211f3252a80d6fdddb4fbe086052d6e3059e447448984417ca31011b97ce1",
+     "system": "f68453aaa83ab49251ba12ba098475e515b944022d3885cf6cd45e366391ebe5",
+     "tools": "2b7a3b912270a96deef910688faec45170c949a6385a36ec38b4a923b8645a06",
+     "systemBytes": 35583,
      "tools_": 75,
-     "toolBytes": 63219
+     "toolBytes": 63213
     },
     "worker": {
-     "request": "aac2e853a5939a650f942db0a632d029f477cafef3f02f1a90bd11a409ac7a90",
+     "request": "8c6bd5be57b051e3d2d1a1c7d9ea1e7c56f1b13d85b980b9c63e10f9e0fbdfe9",
      "system": "e6bc66568fa46fc87f331b93cf69c836d3fe2d89afc3610516c847cd1acaaf65",
-     "tools": "87ebd6226b4716af5e18cb1787269c0c7bc09fe4a2b02816913a74809074bda8",
+     "tools": "4fd16aff9ea6e3b24c568c6a68aa03e87b275f785bdfde4a65bca7f1b03475bb",
      "systemBytes": 11329,
      "tools_": 45,
-     "toolBytes": 37350
+     "toolBytes": 37344
     },
     "cli": {
-     "system": "be4e92abdf6c99c24ee02d1b9ace6c6e4d9b776d911d9c0a2df674a4d94f5715",
+     "system": "e930b8f252869b6d6e5e616377aff1ad15629b41321efa84e0f2ec998d31ff30",
      "argv": "b74623aca53de677ba136f3fd6e264fcb92385012dff623aa1fb6b21046b1cd2",
      "stdin": "1af0aa51db1365d932cc61cd41c8127b0d0068a047eb294223afc0cc63dabb17",
-     "systemBytes": 87625
+     "systemBytes": 87618
     }
    }
   }
