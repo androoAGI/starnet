@@ -2886,12 +2886,9 @@ const Build = (() => {
   function presetPreviewHTML(item, doc) {
     const guide = StationTemplates.guides && StationTemplates.guides[item.id];
     const rooms = item.rooms + (item.rooms === 1 ? ' room' : ' rooms');
-    if (!guide) {
-      const gear = starterGearSteps(doc.props), placed = gear.filter(step => step.done).length;
-      const tools = gear.length ? ' · ' + placed + '/' + gear.length + ' starter tools' : '';
-      return '<span><b>' + esc(item.name) + '</b> · ' + rooms + ' · ' + doc.props.length + ' props' + tools + '</span>'
-        + '<span class="station-build-need">' + (placed < gear.length ? 'Add the tools you need in Build. ' : '') + 'Your backdrop stays the same. Change it in Settings → Look &amp; Sound.</span>';
-    }
+    if (!guide && typeof HullPalette !== 'undefined')
+      return HullPalette.lookPreview(esc(item.name), rooms, doc.props.length, starterGearSteps(doc.props));
+    if (!guide) return '<span><b>' + esc(item.name) + '</b> · ' + rooms + ' · ' + doc.props.length + ' props</span><span class="station-build-need">Rooms and furniture only; add a line from the Lines shelf whenever you want one.</span>';
     const steps = Object.values(guide.roles).map(r => r.name);
     return '<span><b>' + esc(item.name) + '</b> · ' + rooms + '</span>'
       + '<span class="station-build-flow">' + guide.flow.map(esc).join(' <i>→</i> ') + '</span>'

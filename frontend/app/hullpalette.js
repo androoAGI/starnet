@@ -135,6 +135,13 @@ const HullPalette = (() => {
     }
     ctx.restore();
   }
+  function lookPreview(escapedName, rooms, count, gear) {
+    const placed = gear.filter(step => step.done).length;
+    const tools = gear.length ? ' · ' + placed + '/' + gear.length + ' starter tools' : '';
+    const hint = placed < gear.length ? 'Add the tools you need in Build. ' : '';
+    return '<span><b>' + escapedName + '</b> · ' + rooms + ' · ' + count + ' props' + tools + '</span>'
+      + '<span class="station-build-need">' + hint + 'Your backdrop stays the same. Change it in Settings → Look &amp; Sound.</span>';
+  }
   // Fetch layout data only when Presets opens. Use the import cleaner,
   // confirmation and backup path, and leave local backdrop settings alone.
   async function preset(dialog,addCard,preview) {
@@ -163,5 +170,5 @@ const HullPalette = (() => {
     tab=target;
     if (tab==='hull') part='relay';
   }
-  return {panel,active,apply,hit,hint,ghost,preset,open};
+  return {panel,active,apply,hit,hint,ghost,preset,lookPreview,open};
 })();

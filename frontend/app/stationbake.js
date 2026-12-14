@@ -114,8 +114,8 @@ const StationBake = (() => {
     let p = wallPalCache && wallPalCache.get(z);
     if (p) return p;
     const base = (G && G.wallBaseOf && G.wallBaseOf(z)) || '#3a3b41';
-    p = { base, face: shade(base, WALL_TONE.face), top: shade(base, WALL_TONE.top), cap: shade(base, WALL_TONE.cap),
-      domestic: !!(finishes && !finishes.shipExterior(hullMatOf(z), wallMatOf(z))) };
+    p = { base, face: shade(base, WALL_TONE.face), top: shade(base, WALL_TONE.top), cap: shade(base, WALL_TONE.cap) };
+    if (finishes && !finishes.shipExterior(hullMatOf(z), wallMatOf(z))) p.trim = p.top;
     if (!wallPalCache) wallPalCache = new Map();
     wallPalCache.set(z, p);
     return p;
@@ -195,13 +195,12 @@ const StationBake = (() => {
 
   // Machined cover strips keep the existing cap palette, silhouette and bright
   // outer edge. Only the inner channel, panel joints and captive fixings change.
-  function crownMachining(b, x, y, w, h, pal, vertical = false) {
+  function crownMachining(b, x, y, w, h, color, vertical = false, trim = null) {
     if (!remastered()) return;
-    const color = pal.cap;
     // Keep the painted wall cap and its bevel through the corners of a
     // house. The machined strip carries steel clips and hazard markings.
-    if (pal.domestic) {
-      b.fillStyle = pal.top;
+    if (trim) {
+      b.fillStyle = trim;
       if (vertical) b.fillRect(x + w - 1, y, 1, h);
       else b.fillRect(x, y + h - 1, w, 1);
       return;
@@ -225,9 +224,9 @@ const StationBake = (() => {
       else if (p === 2 || p === period - 3) put(a, mid, 1, fixing);
     }
   }
-  function crownPlate(b, x, y, w, h, pal, vertical = false) {
-    crown(b, x, y, w, h, pal.cap);
-    crownMachining(b, x, y, w, h, pal, vertical);
+  function crownPlate(b, x, y, w, h, color, vertical = false, trim = null) {
+    crown(b, x, y, w, h, color);
+    crownMachining(b, x, y, w, h, color, vertical, trim);
   }
 
   /* live-tunable lighting — the CRT LAB (crtlab.js, dev-gated) writes these and calls
@@ -989,7 +988,7 @@ const StationBake = (() => {
     // NORTH-LIP-CROWN-END
     // lit crown — opaque cap band, 1px lighter top edge, 1px darker seam beneath. Kept BRIGHT:
     // after the ambient bake this continuous line defines the wall height at any zoom.
-    crownPlate(b, X, topY - capH, T, capH, pal);
+    crownPlate(b, X, topY - capH, T, capH, pal.cap, false, pal.trim);
     crown(b, X, topY - capH, T, 1, shade(pal.cap, 0.30));                          // 1px lighter top edge
     b.fillStyle = shade(pal.cap, -0.45); b.fillRect(X, topY - 1, T, 1);            // 1px darker seam beneath
     // THE FACE — per material
@@ -1290,7 +1289,7 @@ const StationBake = (() => {
           b.fillStyle = c;
           if (!missesCanvas(cx0, y0, cx1, yEnd)) {
             b.fillRect(cx0, y0, cx1 - cx0, yEnd - y0);
-            if (c === pal.cap) crownMachining(b, cx0, y0, cx1 - cx0, yEnd - y0, pal, w > h);
+            if (c === pal.cap) crownMachining(b, cx0, y0, cx1 - cx0, yEnd - y0, c, w > h, pal.trim);
             if (textureMap && strip && strip.hi)
               IndustrialTextures.wallPatch(b, cx0, y0, cx1 - cx0, yEnd - y0, strip, textureMap);
           }
@@ -1537,7 +1536,7 @@ const StationBake = (() => {
         }
         if (e.exterior) {
           b.fillStyle = shellEdge; b.fillRect(X, Y + T, T, Math.max(out, cw + 2));   // outer hull band
-          crownPlate(b, X, Y + T + 1, T, cw, pal);                                 // the wall's LIT TOP SURFACE
+          crownPlate(b, X, Y + T + 1, T, cw, pal.cap, false, pal.trim);                                 // the wall's LIT TOP SURFACE
           crown(b, X, Y + T + cw, T, 1, crownLit);                                // lit outer edge
           b.fillStyle = crownSeam; b.fillRect(X, Y + T, T, 1);                    // dark seam under the crown
         } else {
@@ -1550,7 +1549,7 @@ const StationBake = (() => {
           const side = Math.max(out, cw + 2, Math.round(WALL.side));   // the hull band under the crown — one width, corridors included (see sideCapW)
           b.fillStyle = shellEdge; b.fillRect(X - side, Y, side, T);       // outer hull band — the ROOM'S shell
           b.fillStyle = 'rgba(0,0,0,0.35)'; b.fillRect(X - side, Y, 1, T);
-          crownPlate(b, X - 1 - cw, Y, cw, T, pal, true);                         // the wall's LIT TOP SURFACE
+          crownPlate(b, X - 1 - cw, Y, cw, T, pal.cap, true, pal.trim);                         // the wall's LIT TOP SURFACE
           crown(b, X - 1 - cw, Y, 1, T, crownLit);                         // lit outer edge
           b.fillStyle = crownSeam; b.fillRect(X - 1, Y, 1, T);             // dark seam under the crown
         }
@@ -1561,7 +1560,7 @@ const StationBake = (() => {
           const side = Math.max(out, cw + 2, Math.round(WALL.side));   // the hull band under the crown — one width, corridors included (see sideCapW)
           b.fillStyle = shellEdge; b.fillRect(X + T, Y, side, T);
           b.fillStyle = 'rgba(0,0,0,0.35)'; b.fillRect(X + T + side - 1, Y, 1, T);
-          crownPlate(b, X + T + 1, Y, cw, T, pal, true);
+          crownPlate(b, X + T + 1, Y, cw, T, pal.cap, true, pal.trim);
           crown(b, X + T + cw, Y, 1, T, crownLit);
           b.fillStyle = crownSeam; b.fillRect(X + T, Y, 1, T);
         }
