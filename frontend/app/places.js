@@ -25,8 +25,8 @@
   const PLACES = Object.freeze([
     // ---- WORK ----
     P('tasks', 'WORK › TASKS', 'the task board: planned work as cards; assigning a card hands it to an agent', { term: 'tasks' }),
-    P('deliverables', 'DELIVERABLES', 'everything the crew finished, with its files', { term: 'deliverables' }),
-    P('to-review', 'DELIVERABLES › TO REVIEW', 'away runs and workflow jobs waiting for the Commander\'s rating (chats are rated in COMMS), at the top of DELIVERABLES', { term: 'outbox' }),
+    P('deliverables', 'WORK › RESULTS › FILES & REVIEWS', 'everything the crew finished, with its files', { term: 'deliverables' }),
+    P('to-review', 'WORK › RESULTS › FILES & REVIEWS › TO REVIEW', 'away runs and workflow jobs waiting for the Commander\'s rating (chats are rated in COMMS)', { term: 'outbox' }),
     P('recipes', 'TEMPLATES › TASK LIBRARY', 'ready-made jobs to start in one click', { fn: 'recipes' }),
     P('workflows', 'WORK', 'conveyor lines of agents on the floor: send a job down a line, see each line\'s output', { term: 'workflows' }),
     P('schedules', 'WORK › AUTOMATIONS › SCHEDULES', 'routines: any job on a schedule (StarNet\'s own scheduler, never OS cron)', { term: 'automation', section: 'routines' }),
@@ -38,9 +38,9 @@
     P('progress', 'QUESTS › PROGRESS', 'station level, systems coming online, the goal constellation', { term: 'quests', section: 'progress' }),
     P('trophies', 'TROPHY CASE', 'trophies the station has earned', { term: 'trophies' }),
     // ---- BUILD / CONNECT ----
-    P('build-mode', 'BUILD MODE', 'the full-screen station builder: rooms, decks, props (a prop in an agent\'s room grants a power)', { fn: 'build' }),
+    P('build-mode', 'BUILD', 'opens BUILD MODE: rooms, decks, props (a prop in an agent\'s room grants a power)', { fn: 'build' }),
     P('abilities', 'CONNECT › ABILITIES', 'the one place platforms get connected, and everything agents can do', { term: 'connectors' }),
-    P('find-a-service', 'CONNECT › ABILITIES › APPS', 'one-click connectors to vetted services, searchable by name', { term: 'connectors', section: 'catalog' }),
+    P('find-a-service', 'CONNECT › ABILITIES › SERVICES', 'one-click connectors to vetted services, searchable by name', { term: 'connectors', section: 'catalog' }),
     P('connected-services', 'CONNECT › ABILITIES › CONNECTED', 'connected MCP services: status, reconnect, attach one by URL', { term: 'connectors', section: 'mcp' }),
     P('api-connections', 'CONNECT › ABILITIES › CONNECTED › API KEYS', 'API keys for any platform, listed or not (the universal fallback)', { term: 'connectors', section: 'keys' }),
     P('built-in-abilities', 'CONNECT › ABILITIES › TOOLS', 'each built-in ability and its kill-switch', { term: 'connectors', section: 'toolsets' }),
@@ -51,7 +51,7 @@
     P('skill-exchange', 'CONNECT › ABILITIES › SKILL MARKET › ADD FROM A LINK', 'inspect and install open SKILL.md procedures', { term: 'connectors', section: 'exchange' }),
     P('extensions', 'CONNECT › ABILITIES › EXTENSIONS', 'the Commander\'s own hooks and plugins', { term: 'connectors', section: 'extensions' }),
     P('channels', 'CONNECT › CHANNELS', 'message agents from Telegram, Discord, Slack, Matrix or Signal', { term: 'messaging' }),
-    P('apps', 'APPS', 'the station\'s own apps, built by the crew', { term: 'apps' }),
+    P('apps', 'APPS', 'describe a first app, open one the crew built or choose + New app', { term: 'apps' }),
     P('browser', 'BROWSER', 'the station browser agents use', { term: 'browser' }),
     P('saved-sign-ins', 'STEP-IN', 'take the wheel of an agent\'s browser; the sign-ins agents reuse', { term: 'stepin' }),
     // ---- CREW ----
@@ -64,20 +64,20 @@
     P('agent-desk', 'an agent\'s DESK', 'the agent\'s desk screen: what it is working on right now', { desk: true }),
     P('you', 'CREW › YOU', 'the Commander\'s own dossier: about you, aims, preferences, what agents are told', { term: 'commander' }),
     // ---- SYSTEM ----
-    P('settings', 'SETTINGS', 'every station setting', { term: 'settings' }),
-    P('settings-ai', 'SETTINGS › AI & MODELS', 'AI providers, their keys and sign-ins, default and fallback models, StarNet credits (the STORE: balance, top up)', { term: 'settings', section: 'providers' }),
-    P('settings-autonomy', 'SETTINGS › AUTONOMY', 'when agents work on their own, and what they did while you were away', { term: 'settings', section: 'autonomy' }),
-    P('settings-permissions', 'SETTINGS › PERMISSIONS', 'access and approval rules for the station or one agent', { term: 'settings', section: 'permissions' }),
-    P('settings-spending', 'SETTINGS › USAGE', 'spending caps, recorded usage, and interrupted runs to settle', { term: 'settings', section: 'budget' }),
-    P('settings-look', 'SETTINGS › LOOK & SOUND', 'lighting, colour, CRT effects, sound, agent voices and HINTS', { term: 'settings', section: 'appearance' }),
-    P('settings-alerts', 'SETTINGS › ALERTS', 'what pings the Commander and whether it chimes', { term: 'settings', section: 'notifs' }),
-    P('settings-remote', 'SETTINGS › REMOTE', 'pair a phone and control the station from anywhere', { term: 'settings', section: 'remote' }),
-    P('settings-browser', 'SETTINGS › BROWSER', 'where the station browser runs, and RESET STATION BROWSER when it is stuck', { term: 'settings', section: 'browser' }),
-    P('settings-app', 'SETTINGS › APP & BACKUP', 'startup, runtime limits, backups, updates, troubleshooting and ERASE EVERYTHING', { term: 'settings', section: 'system' }),
+    P('settings', 'SYSTEM › SETTINGS', 'every station setting', { term: 'settings' }),
+    P('settings-ai', 'SYSTEM › SETTINGS › AI & MODELS', 'AI providers, their keys and sign-ins, default and fallback models, StarNet credits (the STORE: balance, top up)', { term: 'settings', section: 'providers' }),
+    P('settings-autonomy', 'SYSTEM › SETTINGS › AUTONOMY', 'when agents work on their own, and what they did while you were away', { term: 'settings', section: 'autonomy' }),
+    P('settings-permissions', 'SYSTEM › SETTINGS › PERMISSIONS', 'access and approval rules for the station or one agent', { term: 'settings', section: 'permissions' }),
+    P('settings-spending', 'SYSTEM › SETTINGS › USAGE', 'spending caps, recorded usage, and interrupted runs to settle', { term: 'settings', section: 'budget' }),
+    P('settings-look', 'SYSTEM › SETTINGS › LOOK & SOUND', 'lighting, colour, CRT effects, sound, agent voices and HINTS', { term: 'settings', section: 'appearance' }),
+    P('settings-alerts', 'SYSTEM › SETTINGS › ALERTS', 'what pings the Commander and whether it chimes', { term: 'settings', section: 'notifs' }),
+    P('settings-remote', 'SYSTEM › SETTINGS › REMOTE', 'pair a phone and control the station from anywhere', { term: 'settings', section: 'remote' }),
+    P('settings-browser', 'SYSTEM › SETTINGS › BROWSER', 'where the station browser runs, and RESET STATION BROWSER when it is stuck', { term: 'settings', section: 'browser' }),
+    P('settings-app', 'SYSTEM › SETTINGS › APP & BACKUP', 'startup, runtime limits, backups, updates, troubleshooting and ERASE EVERYTHING', { term: 'settings', section: 'system' }),
     P('needs-you', 'SESSIONS › NEEDS YOU', 'every approval, question and decision waiting on the Commander, at the top of SESSIONS (also NOTIFICATIONS › NEEDS YOU)', { fn: 'needs-you' }),
-    P('notifications', 'NOTIFICATIONS', 'everything that happened and what is waiting on the Commander', { term: 'notifs' }),
-    P('updates', 'UPDATES', 'check for and install a StarNet update', { term: 'updates' }),
-    P('field-manual', 'FIELD MANUAL', 'the Commander\'s guide to StarNet', { term: 'manual' })
+    P('notifications', 'SYSTEM › NOTIFICATIONS', 'everything that happened and what is waiting on the Commander', { term: 'notifs' }),
+    P('updates', 'SYSTEM › UPDATES', 'check for and install a StarNet update', { term: 'updates' }),
+    P('field-manual', 'SYSTEM › FIELD MANUAL', 'the Commander\'s guide to StarNet', { term: 'manual' })
   ]);
 
   const BY_ID = Object.create(null);

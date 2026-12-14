@@ -71,8 +71,9 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // (with API KEYS), SKILL MARKET (with ADD FROM A LINK), SKILLS (with LEARNED SKILLS), TOOLS (with COMPUTER CONTROL), EXTENSIONS — so
 // NAVIGATION, CONNECTING, TROUBLESHOOTING and CONCEPTS name those places instead of INSTALLED / DISCOVER / CREATE (-32; the inline
 // CONNECTING rule got 17 bytes SHORTER).
-A.eq(full.length, 27658, 'room workflows, repeated work, task library, results and agent settings match the current navigation');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'bc3565b11bb8928430601466bc3c6990083ab37d8cb310e38d1facdedf85313f',
+// The six direct buttons, Services and Files & reviews replace the grouped dock paths (+163).
+A.eq(full.length, 27821, 'room workflows, repeated work, task library, results and agent settings match the current navigation');
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'cdb28fe0b64d6000308ddbcd8d8510bc1cfa3cfdb7d3cee4a1c33951b2b22467',
   'the whole manual matches the reviewed Work navigation text');
 
 // ---- B. the sections partition the manual ----

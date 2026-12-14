@@ -95,14 +95,15 @@ const EasyPlay = (() => {
       ['Can I talk instead of type?', 'Yes. Use the microphone in COMMS. Voices are chosen in SYSTEM › SETTINGS › LOOK & SOUND.', { go: 'settings-look', label: 'OPEN LOOK & SOUND' }],
       ['How much can an agent do without asking me?', 'SYSTEM › SETTINGS › PERMISSIONS decides what runs without asking. FULL POWER covers the whole computer.', { go: 'settings-permissions', label: 'OPEN PERMISSIONS' }]
     ] },
-    { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs, connect apps', qa: [
-      ['Where does finished work go?', 'WORK › RESULTS › FILES & REVIEWS keeps every file and app your agents made. Press OPEN on one.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }],
+    { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs and create apps', qa: [
+      ['Where does finished work go?', 'Open WORK › RESULTS › FILES & REVIEWS to check finished work. Choose OPEN to see a file.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }],
       ['An agent is waiting on me. Where?', 'NEEDS YOU at the top of SESSIONS lists every job waiting on you. NOTIFICATIONS shows the same list.', { go: 'notifications', label: 'OPEN NOTIFICATIONS' }],
       ['How do I make a job repeat by itself?', 'Open a workflow in WORK. Choose REPEAT to set a schedule or give one agent a goal. Check or pause it in WORK › AUTOMATIONS.', { go: 'workflows', label: 'OPEN WORK' }],
-      ['How do I connect my mail, calendar or chat apps?', 'Apps let an agent work with your services. Channels let you message it from another platform. The guide walks you through both.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
+      ['How do I make an app?', 'Open APPS and describe what you want. If you already have an app, choose + New app first.', { go: 'apps', label: 'OPEN APPS' }],
+      ['How do I connect my mail, calendar or chat apps?', 'Use CONNECT › ABILITIES › SERVICES for mail and calendars. Use CONNECT › CHANNELS to chat from another platform.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
     ] },
     { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [
-      ['What is BUILD MODE for?', 'It is where you shape the station: add rooms, place equipment, and lay conveyor lines that pass work from agent to agent.', { open: 'refit', label: 'ENTER BUILD MODE' }],
+      ['What is BUILD MODE for?', 'Choose BUILD to add rooms, place equipment and lay conveyor lines that pass work between agents.', { open: 'refit', label: 'ENTER BUILD MODE' }],
       ['What does equipment do?', 'A prop gives the station an ability: a dish searches the web, a cabinet reads and writes files, a workbench runs commands. Decoration grants nothing.', { chapter: 'GEAR', label: 'READ: GEAR' }],
       ['What is a conveyor line?', 'A repeatable job. Work arrives at an INBOX, an agent does one step at each BAY, and the result leaves at the OUTBOX.', { chapter: 'LINES', label: 'READ: LINES' }],
       ['Which keys does it use?', 'Every key is listed in one chapter, with the ones that work on any screen.', { chapter: 'CONTROLS', label: 'READ: CONTROLS' }]
@@ -112,9 +113,9 @@ const EasyPlay = (() => {
       ['Do levels unlock anything?', 'No. Tiers give titles and frames only. Every tool works from the first minute.', { chapter: 'PROGRESS', label: 'READ: PROGRESS' }]
     ] },
     { id: 'fix', icon: 'search', name: 'SOMETHING IS WRONG', line: 'Quick checks when the station stalls', qa: [
-      ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in BUILD › CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
+      ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
       ['My conveyor line does nothing.', 'In BUILD MODE check four things: the INBOX has a source, each BAY has an agent, that agent has a workstation, and the belts connect.', { chapter: 'HELP', label: 'READ: HELP' }],
-      ['I cannot find a result.', 'Look in COMMS › Sessions for the conversation, and in DELIVERABLES for files and apps.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }]
+      ['I cannot find a result.', 'Find the chat in COMMS › Sessions and the files in WORK › RESULTS › FILES & REVIEWS. Open APPS for apps your crew built.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }]
     ] }
   ];
   function doorHtml(d) {

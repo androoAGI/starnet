@@ -146,9 +146,9 @@ const NeedsYou = (() => {
      deleted it (adopt refuses the tombstone). Read only: the session is adopted by the click, never by a render. */
   function buildPlace(m) {
     const W = typeof WorkshopStore !== 'undefined' ? WorkshopStore : null;
-    if (!W || typeof W.ensureSession !== 'function' || !has(App, 'openWorkstream')) return 'DELIVERABLES';
+    if (!W || typeof W.ensureSession !== 'function' || !has(App, 'openWorkstream')) return 'FILES & REVIEWS';
     const sid = W.sessionIdOf ? W.sessionIdOf(m.runId) : 'workshop-' + m.runId;
-    if (Workstreams.isDeleted && Workstreams.isDeleted(sid)) return 'DELIVERABLES';
+    if (Workstreams.isDeleted && Workstreams.isDeleted(sid)) return 'FILES & REVIEWS';
     const ws = Workstreams.get ? Workstreams.get(sid) : null;
     if (ws) return titleOf(ws);
     return W.sessionTitleOf ? W.sessionTitleOf(m) : String(m.title || 'a build');

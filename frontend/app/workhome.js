@@ -1,4 +1,4 @@
-/* Room results. Show the same records as the Library and confirmed chat replies. */
+/* Room results. Show the same records as Files & reviews and confirmed chat replies. */
 const WorkHome = (() => {
   'use strict';
   const compact = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -86,7 +86,7 @@ const WorkHome = (() => {
       const [lib, recent] = await Promise.allSettled([read('/api/deliverables', 'items'), read('/api/runs?agent=*&limit=100', 'runs')]);
       if (token !== seq || !active()) return;
       loading = false;
-      error = [lib.status === 'rejected' && 'the library', recent.status === 'rejected' && 'recent replies'].filter(Boolean).join(' and ');
+      error = [lib.status === 'rejected' && 'Files & reviews', recent.status === 'rejected' && 'recent replies'].filter(Boolean).join(' and ');
       const runs = recent.value || [];
       rooms = new Map(runs.map(r => [r.runId, ws(r.streamId)?.roomId]));
       const cache = new Map();
@@ -124,7 +124,7 @@ const WorkHome = (() => {
         + '<div class="wf-row">' + (body ? key('copy', 'COPY TEXT', 'bb sm') : '')
         + (typeof RepeatWork !== 'undefined' && RepeatWork.eligible(r) ? key('repeat', 'TURN INTO WORKFLOW', 'bb sm') : '')
         + (r.jobId ? key('details', 'OPEN JOB', 'bb sm') : r.status === 'chat' ? key('chat', 'OPEN CHAT', 'bb sm') : '')
-        + (files.length || (!r.jobId && r.status !== 'chat') ? key('files', r.status === 'pending' ? 'REVIEW IN LIBRARY' : 'OPEN IN LIBRARY', 'bb sm') : '') + '</div></section>';
+        + (files.length || (!r.jobId && r.status !== 'chat') ? key('files', r.status === 'pending' ? 'REVIEW IN FILES &amp; REVIEWS' : 'OPEN IN FILES &amp; REVIEWS', 'bb sm') : '') + '</div></section>';
     }
 
     function html(f) {
