@@ -331,6 +331,7 @@ const Build = (() => {
     buildDOM();
     if (opts.world && opts.world.stop) opts.world.stop();       // freeze the live sim
     document.body.classList.add('refit-on');
+    document.getElementById('bb-build')?.classList.add('active');
     updateSafetyClearance();
     unsub = station.onChange(p => {
       projectionDirty = true;
@@ -398,6 +399,7 @@ const Build = (() => {
     wfHighlightId = null; wfPaused = null;
     finCardEl = null; finComp = null; finSig = '';   // the card's DOM dies with root below
     document.body.classList.remove('refit-on');
+    document.getElementById('bb-build')?.classList.remove('active');
     document.body.style.removeProperty('--refit-dock-clearance');
     if (root && root.parentNode) root.parentNode.removeChild(root);
     root = cv = ctx = tip = hintEl = undoBtn = redoBtn = null;
@@ -3240,7 +3242,7 @@ const Build = (() => {
         (sr?.view ? '<div class="example-result">'+finSampleHTML(sr.view)+finOnwardHTML(sr)+(sr.output?'<details><summary>Read the finished result</summary><pre>'+esc(sr.output)+'</pre></details>':'')+'</div>' : '')+
         /* NEXT: USE IT FOR REAL — one click to the Inbox's own settings in the Workflow panel (what starts it; the working
            folder a software line builds in), instead of a sentence about where to click */
-        '<section class="example-next"><h4>Use it for real</h4><p>'+(software ? 'Choose the project folder the Builder works in, and when the line runs: on a schedule or from a chat app.' : 'Choose when the line runs: on a schedule or from a chat app.')+' Finished work lands in its OUTBOX and is also filed in DELIVERABLES.</p>'+
+        '<section class="example-next"><h4>Use it for real</h4><p>'+(software ? 'Choose the project folder the Builder works in, and when the line runs: on a schedule or from a chat app.' : 'Choose when the line runs: on a schedule or from a chat app.')+' Finished work lands in its OUTBOX and is also filed in FILES &amp; REVIEWS.</p>'+
         (e.inboxId ? '<button type="button" class="bb" data-example-inbox'+(pending?' disabled':'')+'>'+(software ? 'OPEN THE INBOX: FOLDER + START' : 'OPEN THE INBOX: HOW IT STARTS')+'</button>' : '')+'</section>';
       body.querySelectorAll('[data-example-agent]').forEach(select => { select.onchange = () => {
         const propId = select.dataset.exampleAgent;
@@ -4094,7 +4096,7 @@ const Build = (() => {
     if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">no sidecar — can\'t list connectors here.</div>'; return; }
     fetch('/api/connectors').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
       const list = (j && j.connectors) || [];
-      if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">No connected services yet — add one first in <b>BUILD › CONNECT › ABILITIES</b> (APPS for the catalog, or CONNECTED › Add a service by its address), then come back and bind it here.</div>'; return; }
+      if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">Add a service in <b>CONNECT › ABILITIES › SERVICES</b> or use <b>CONNECTED</b> to add one by address. Then return here to link it.</div>'; return; }
       rowsEl.innerHTML = list.map(c => {
         const sel = (c.id === p.connectorId), scls = STATE_CLASS[c.state] || '';
         const meta = c.toolCount ? (c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's')) : (c.state || 'idle');

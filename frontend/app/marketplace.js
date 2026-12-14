@@ -468,7 +468,7 @@ const Marketplace = (() => {
   function subtitle() {
     // ORG P22 — ONE LANGUAGE: a new agent is RECRUITED from a CLASS; rewriting an existing agent is a RE-SPEC.
     if (ctx && ctx.mode === 'pick') return ctx.summon
-      ? ('Recruit a new agent onto your crew — it gets its own session'
+      ? ('Recruit a new agent onto your crew — it gets its own chat'
          + (ctx.concurrentCap > 0 ? ' · up to ' + ctx.concurrentCap + ' run at once' : ''))
       : 'Choose a class for your agent';
     const who = (ctx && ctx.agentName) || 'your agent';
@@ -562,7 +562,7 @@ const Marketplace = (() => {
   }
   // the nameplate + the close button's aria-label follow the tab, exactly like syncSub does for the subtitle.
   function syncTitle() {
-    const win = root && root.closest('.term'); if (!win) return;
+    const win = root && root.closest('.term'); if (!win || win.querySelector('.fam-tabs')) return;
     win.querySelector('.term-title').textContent = plainTitle();
     win.querySelector('.term-x').setAttribute('aria-label', 'Close ' + plainTitle());
     win.querySelector('.term-foot-k').textContent = plainTitle();
@@ -903,7 +903,7 @@ const Marketplace = (() => {
       : dup ? 'duplicate name — recruiting needs a second confirmation; the agent id will remain unique'
       : 'blank uses the proposed default: ' + summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null);
     return '<div class="mkt-skinbar mkt-namebar"><label class="mkt-skinlabel" for="mkt-summon-name">NAME</label>' +
-      '<input class="mkt-in" id="mkt-summon-name" type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
+      '<input class="mkt-in" id="mkt-summon-name" data-draft type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
       '<div class="mkt-name-meta"><span class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + used + ' / ' + max + '</span></div></div>';
   }
 

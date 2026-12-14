@@ -1,0 +1,88 @@
+/* Connect > Services. Scope these rules to the catalog; Skill Market uses the same card classes. */
+#terms .cc-heading {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px; margin-bottom: 5px;
+}
+#terms .cc-heading .con-sec-head { margin: 0 !important; padding: 0 !important; min-height: 36px !important; }
+#terms .cc-heading .platform-guide { margin: 0 !important; padding: 0 !important; }
+#terms .cc-heading .platform-guide[open] { flex-basis: 100%; padding: 12px !important; }
+#terms .cc-heading .platform-guide > summary { padding: 6px 13px !important; font-size: 16px !important; }
+#terms #cc-filters { margin: 0 !important; box-sizing: border-box; width: 100%; padding: 4px; gap: 4px; }
+#terms #cc-filters button { flex: auto; font-size: 16px !important; min-height: 34px; padding: 6px 10px !important; }
+
+#terms #cc-list { margin-top: 5px !important; row-gap: 8px !important; }
+#terms #cc-list .cc-group > summary { margin: 0 0 4px !important; min-height: 22px; }
+#terms #cc-list .cc-grid {
+  grid-template-columns: minmax(0, 1fr); padding: 0; gap: 4px;
+  container: services / inline-size;
+}
+#terms #cc-list .cc-service { min-width: 0; }
+#terms #cc-list .cc-service:not(:has(.cc-card:not([hidden]))) { display: none; }
+
+/* Let the action take its real height, including multiline warnings and extra recovery keys. */
+#terms #cc-list .cc-card:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) 161px; align-items: center;
+  min-height: 0 !important; padding: 1px 8px 1px 12px !important;
+  gap: 0 10px !important; border-radius: 9px !important;
+}
+#terms #cc-list .cc-card > .cc-details {
+  min-height: 0 !important; margin: 0 !important; padding: 0 !important;
+  min-width: 0; border: 0 !important;
+}
+#terms #cc-list .cc-details > summary {
+  display: flex; gap: 12px; min-height: 45px !important; padding: 0 !important; margin: 0 !important;
+  height: auto !important; line-height: 1.1; box-sizing: border-box;
+}
+#terms #cc-list .cc-head { flex-wrap: nowrap; margin: 0 !important; gap: 12px; min-height: 0; flex: 0 1 160px; min-width: 0; }
+#terms #cc-list .cc-brand { width: 34px; height: 34px; flex: 0 0 34px; padding: 6px; border-radius: 7px; }
+#terms #cc-list .cc-brand-wide { width: 54px; flex-basis: 54px; }
+#terms #cc-list .cc-identity b { font-size: 21px !important; line-height: 1.1; letter-spacing: .4px; color: var(--ph-bright) !important; }
+#terms #cc-list .cc-brief {
+  color: color-mix(in srgb, var(--ph) 58%, var(--ph-bright)); font-size: 17.5px !important;
+  min-width: 0; overflow-wrap: anywhere; line-height: 1.1;
+}
+#terms #cc-list .cc-brief.cc-warning { color: var(--gold) !important; }
+#terms #cc-list .cc-acts {
+  min-height: 0; margin: 0 !important; padding: 4px 0; flex-wrap: wrap; justify-content: flex-end; gap: 4px;
+}
+#terms #cc-list .cc-acts > button {
+  width: min(161px, 100%); min-height: 36px; box-sizing: border-box; white-space: normal;
+  overflow-wrap: anywhere; font-size: 16px !important; padding: 6px 8px !important;
+}
+
+/* The name opens the complete service description and alternate setup methods.
+   Keep a matching alternate visible if the active filter or search omits its primary. */
+#terms #cc-list .cc-service > .cc-card:not([hidden]):not(.con-miss):has(> .cc-details:not([open])) + .cc-alternatives:not([open]):not(:has(.con-hit)) { display: none; }
+#terms #cc-list .cc-alternatives { padding: 3px 7px !important; margin: 5px 0 2px !important; border-radius: 8px !important; }
+#terms #cc-list .cc-alternatives > summary { font-size: 16px !important; }
+#terms #cc-list .cc-token { grid-column: 1 / -1; margin: 0 0 8px !important; white-space: normal; justify-self: end; }
+#terms #cc-list .cc-details:not([open]) ~ .cc-token { display: none; }
+#terms #cc-list .cc-key.cc-key-open ~ .cc-token { display: block; white-space: normal; }
+#terms #cc-list .cc-details[open] > summary { border-bottom: 1px solid rgba(var(--ph-rgb), .18); }
+#terms #cc-list .cc-details-body { margin: 5px 0; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+#terms #cc-list .cc-details-body .cc-blurb { display: block; color: var(--ph-bright); overflow: visible; }
+#terms #cc-list .cc-details-body .cc-chip { white-space: normal; }
+#terms #cc-list .cc-details-body :is(.cc-chip, .cc-home, .mc-hint) { font-size: 16px !important; color: var(--ph-bright) !important; margin: 0; }
+
+/* Expanded descriptions and setup always have the full pane width. */
+#terms #cc-list .cc-details[open],
+#terms #cc-list .cc-details[open] ~ .cc-acts,
+#terms #cc-list .cc-key.cc-key-open,
+#terms #cc-list .cc-key.cc-key-open ~ .cc-acts { grid-column: 1 / -1; }
+#terms #cc-list .cc-key { padding: 8px 12px; gap: 7px; }
+#terms #cc-list .cc-key input { width: 100%; box-sizing: border-box; }
+#terms #cc-list .cc-key .mc-hint { color: var(--ph-bright) !important; font-size: 16px !important; }
+#terms #cc-list .cc-key .mc-hint a { color: var(--ph) !important; }
+
+@container services (max-width: 560px) {
+  #terms #cc-list .cc-head { flex: 1 1 auto; }
+  #terms #cc-list .cc-brief:not(.cc-warning) { display: none; }
+  #terms #cc-list .cc-warning { flex: 0 1 100px; }
+}
+@container services (max-width: 435px) {
+  #terms #cc-list .cc-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #terms #cc-list .cc-details > summary { flex-wrap: wrap; row-gap: 3px; }
+  #terms #cc-list .cc-head { flex-basis: 75%; }
+  #terms #cc-list .cc-warning { flex-basis: 100%; }
+  #terms #cc-list .cc-acts > button { flex-grow: 1; }
+}

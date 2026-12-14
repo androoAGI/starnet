@@ -1,10 +1,6 @@
-/* STARNET — navdock.js : the grouped bottom-bar navigation.
-   The 13 station panels were a flat, undifferentiated row of cryptic glyphs. They're now
-   regrouped (in index.html) into 4 labelled docks — CREW / WORK / BUILD / SYSTEM — each a
-   .bb-grp trigger that opens a .bb-menu popover of its items. The item buttons keep their
-   original id / data-term, so stationui/app handlers fire unchanged; this file only manages
-   the popover open/close + reflects each group's live state (a panel open under it, or a
-   pending notification) onto the collapsed trigger so nothing important hides in a closed menu. */
+/* Six direct dock actions. StationUI owns windows, App owns Build, and Work opens here.
+   Shared keyboard traversal, coach, active lights and live badges stay on the bar.
+   Optional legacy groups with a popover use the existing focus and viewport behavior. */
 'use strict';
 
 (() => {
@@ -161,7 +157,7 @@
       ev.stopPropagation();
       closeAll(null);
       dismissCoach();
-      if (typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.openHome();
+      if (g.dataset.group === 'work' && typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.openHome();
       if (ev.detail) primary.blur();
     });
     // ev.detail === 0 ⇒ the click was synthesized by Enter/Space on the trigger (keyboard); > 0 ⇒ real mouse.
@@ -234,8 +230,18 @@
   const sysBadge = document.getElementById('bb-sys-badge');
   function syncGroupState() {
     groups.forEach(g => {
-      const anyOpen = !!g.querySelector('.bb-menu .bb.active, #bb-work.active');
+      const anyOpen = !!g.querySelector('.bb-grp.active, .bb-menu .bb.active');
       g.classList.toggle('has-active', anyOpen);
+    });
+    // Family badges share the same sources as the dock. A handoff stays outside the tab
+    // switcher so that switching Crew tabs can never hand back control of the browser.
+    document.querySelectorAll('[data-fam-badge]').forEach(chip => {
+      const src = document.getElementById(chip.dataset.famBadge);
+      const value = src && src.style.display !== 'none' ? src.textContent : '';
+      if (chip.textContent !== value) chip.textContent = value;
+      chip.hidden = !value;
+      const handoff = chip.closest('[data-stepin]');
+      if (handoff) handoff.hidden = !value;
     });
     if (nfBadge) {
       const sys = bar.querySelector('.bb-group[data-group="system"]');
@@ -258,6 +264,7 @@
 
   // stationui toggles .bb.active and the nf-badge imperatively — observe the bar so the
   // collapsed triggers stay truthful without coupling the two files together.
+  document.addEventListener('starnet:family-mounted', syncGroupState);
   const mo = new MutationObserver(syncGroupState);
   mo.observe(bar, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   syncGroupState();

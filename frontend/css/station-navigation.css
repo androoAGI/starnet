@@ -1,0 +1,56 @@
+/* Six fixed destinations. Keep the station chrome, widget rail and minimized windows. */
+#terms .term .fam-tabs { flex-shrink: 0; }
+#terms .term .fam-tabs > button { min-width: 0; }
+#terms .term .fam-count:not([hidden]) {
+  display: inline-block; margin-inline-start: .5em; padding: 1px 5px; border-radius: 6px;
+  color: var(--gold); border: 1px solid currentColor; line-height: 1.1;
+}
+#terms .term .fam-stepin:not([hidden]) { flex: none; align-self: center; color: var(--gold); }
+#terms .term .fam-stepin[hidden] { display: none; }
+#terms .term.agent-dossier .con-rail-top:has(.ag-item:only-child) { display: none; }
+#terms .term.agent-dossier .ag-list { max-height: 17vh; }
+#terms .term:has(> .fam-tabs) .con-search-in { font-size: 16px; }
+#terms .term:has(> .fam-tabs) .con-rail-list .con-rail-item { min-height: 32px; }
+#terms .term:has(> .fam-tabs) .con-sec-body { margin-top: 0; }
+/* Keep section headings in search results, where the section switcher no longer identifies each hit. */
+@media (min-width: 761px) {
+  #terms .term:has(> .fam-tabs) .term-console-body:not(.con-searching) .con-sec > .con-sec-head,
+  #terms .term.agent-dossier .term-console-body:not(.con-searching) .con-sec > .con-sec-desc { display: none; }
+}
+@media (max-width: 600px) {
+  html body:not(.hud-mode) #screen-game #bottombar { flex-wrap: wrap; }
+  html body:not(.hud-mode) #screen-game #bottombar > .bb-group:not([hidden]) { flex: 0 0 33.333%; }
+}
+@media (max-width: 760px) {
+  #terms .term .fam-tabs[data-family=system] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The management row belongs to its provider, and search includes actions in a closed row. */
+#terms .settings-console .provider-management:not([hidden]),
+#terms .settings-console .con-searching .provider-management:has(.con-hit) {
+  display: block !important; margin: 0 0 6px; min-width: 0;
+}
+#terms .settings-console .provider-management[hidden] { display: none; }
+#terms .settings-console .provider-account { display: grid; gap: 6px; min-width: 0; }
+#terms .settings-console .prov-manage[aria-expanded=true] { color: var(--ph-bright); }
+
+
+
+/* One scrollable section row leaves room for the selected controls even on a phone. */
+@media (max-width: 680px) {
+  #terms .term.console:has(> .fam-tabs) .term-body.term-console-body { flex-direction: column; }
+  #terms .term.console:has(> .fam-tabs) .con-rail {
+    flex: 0 0 auto; width: 100%; min-height: 0; max-height: 42%; overflow: auto;
+  }
+  #terms .term.console:has(> .fam-tabs) .con-rail-list {
+    display: flex; flex-flow: row nowrap; overflow: auto; flex: 0 0 auto; gap: 3px; padding: 3px;
+  }
+  #terms .term.console:has(> .fam-tabs) .con-rail-list > .con-rail-item {
+    flex: 0 0 auto; width: auto; padding: 6px 9px; white-space: nowrap; min-height: 38px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  #terms .term.console:has(> .fam-tabs) .con-rail-item > .con-rail-glyph { display: none; }
+  #terms .term.console:has(> .fam-tabs) .con-pane { min-height: 0; width: 100%; flex: 1 1 auto; }
+  #terms .term.agent-dossier .ag-list { flex-direction: row; overflow-x: auto; max-height: 50px; }
+  #terms .term.agent-dossier .ag-item { flex: none; }
+}

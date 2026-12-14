@@ -979,7 +979,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // hand focus to the dock GROUP trigger (always visible), NOT the in-menu item (it lives in a
       // display:none popover when the dock is closed — focusing a hidden node silently drops to <body>).
       const fam = familyOf(key);
-      const item = document.querySelector('.bb[data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('.bb[data-family="' + fam + '"]') : null);
+      const item = document.querySelector('#bottombar [data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('#bottombar [data-family="' + fam + '"]') : null);
       const grpBtn = item?.closest('.bb-group')?.querySelector('.bb-grp') || (['automation','deliverables','workflows','tasks'].includes(key) ? $('#bb-work') : null);
       const target = (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
@@ -1076,6 +1076,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function windowDirty(w) {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
     return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]'))
+      || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
       || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
@@ -1093,14 +1094,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     clearTimeout(w._closeArmTimer);
     w._closeArmTimer = setTimeout(() => { if (!w) return; w._closeArmed = false; w._closeArmTimer = 0; const b = w.querySelector('.term-unsaved-bar'); if (b) b.remove(); }, 3000);
   }
-  // Work is a room directory. Only Connect needs sibling tabs.
+
+  // Only entry from a closed dock uses these defaults. Explicit sections and restored drafts take precedence.
   const FAMILIES = {
-    connect: { label: 'CONNECT', tabs: [
-      { id: 'abilities', k: 'connectors', label: 'ABILITIES', tip: 'Tools, apps, connectors and skills your agents can use' },
+    crew: { label: 'CREW', first: 'agents', tabs: [
+      { id: 'agents', k: 'agents', label: 'AGENTS', tip: 'Your crew, their memory and settings' },
+      { id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or change a class',
+        is: () => typeof Marketplace !== 'undefined' && Marketplace.currentIntent() === 'recruit',
+        open: () => App.openSummonBay() },
+      { id: 'commander', k: 'commander', label: 'YOU', tip: 'Your profile, briefing and progress' }
+    ] },
+    connect: { label: 'CONNECT', first: 'abilities', tabs: [
+      { id: 'abilities', k: 'connectors', section: 'catalog', label: 'ABILITIES', tip: 'Services, tools and skills your agents can use' },
       { id: 'channels', k: 'messaging', label: 'CHANNELS', tip: 'Talk to your agents from Telegram, Slack, Discord' }
+    ] },
+    system: { label: 'SYSTEM', first: 'settings', tabs: [
+      { id: 'settings', k: 'settings', label: 'SETTINGS', tip: 'Models, permissions, appearance and preferences' },
+      { id: 'notifs', k: 'notifs', label: 'NOTIFICATIONS', badge: 'nf-badge', tip: 'Requests and recent events' },
+      { id: 'updates', k: 'updates', label: 'UPDATES', badge: 'up-badge', tip: 'Version, release notes and updates' },
+      { id: 'manual', k: 'manual', label: 'FIELD MANUAL', tip: 'First steps, controls and station handbook' }
     ] }
   };
-  // which menu a window belongs to (marketplace counts only while it is the RECIPES library, not the recruit bay)
+  // which menu a window belongs to (only the recruit intent on the shared marketplace)
   function familyOf(key) {
     for (const id of Object.keys(FAMILIES)) {
       if (FAMILIES[id].tabs.some(t => t.k === key && (!t.is || t.is()))) return id;
@@ -1134,7 +1149,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const fam = FAMILIES[famId];
     const nav = mkEl('nav', 'fam-tabs'); nav.dataset.family = famId;
     nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', fam.label);
-    // the window is named for its MENU (MY WORK / AUTOMATE / CONNECT) — the lit tab says which part is showing,
+    // The window uses its stable family name and the lit tab says which part is showing,
     // so the title never changes under the Commander as they move between tabs
     const titleEl = w.querySelector('.term-title'); if (titleEl) titleEl.textContent = fam.label;
     const plate = w.querySelector('.term-foot-k'); if (plate) plate.textContent = fam.label;
@@ -1143,6 +1158,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button type="button" role="tab" class="fam-tab" data-fam-tab="' + esc(t.id) + '" data-tip="' + esc(t.tip) + '">' + esc(t.label) + '</button>').join('');
     const head = w.querySelector('.term-head'); if (!head) return;
     head.after(nav);
+    for (const tab of fam.tabs) {
+      if (!tab.badge) continue;
+      const chip = mkEl('span', 'fam-count');
+      chip.dataset.famBadge = tab.badge;
+      nav.querySelector('[data-fam-tab="' + tab.id + '"]').appendChild(chip);
+    }
+    if (famId === 'crew') {
+      const take = mkEl('button', 'bb sm fam-stepin', 'STEP-IN ');
+      take.type = 'button'; take.hidden = true; take.dataset.stepin = '';
+      const chip = mkEl('span', 'fam-count');
+      chip.dataset.famBadge = 'si-badge'; take.appendChild(chip);
+      take.addEventListener('click', () => showTerm('stepin'));
+      nav.after(take);
+    }
+    document.dispatchEvent(new CustomEvent('starnet:family-mounted'));
     nav.querySelectorAll('[data-fam-tab]').forEach(b => b.addEventListener('click', () => {
       const tab = fam.tabs.find(t => t.id === b.dataset.famTab); if (tab) { sfx('click'); switchFamilyTab(key, famId, tab); }
     }));
@@ -1160,8 +1190,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function openFamilyTab(famId, tab) {
     rememberFamilyTab(famId, tab.id);
     if (tab.open) { tab.open(); return; }
-    if (open[tab.k] && tab.section) { consoleSection[tab.k] = tab.section; rerender(tab.k); syncFamilyTabs(open[tab.k], tab.k); if (minimized[tab.k]) restoreTerm(tab.k); return; }
-    openTerm(tab.k, tab.section);
+    showTerm(tab.k, windowDirty(open[tab.k]) ? undefined : tab.section);
     if (open[tab.k]) syncFamilyTabs(open[tab.k], tab.k);
   }
   // a tab click: the next window takes the current one's place (spot, size, docked height), the current one closes
@@ -1173,7 +1202,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        SAME window (AUTOMATE's SCHEDULES / GOAL LOOPS / AWAY WORK) meets the same guard (a half-typed schedule vanished). */
     const lit = familyActiveTab(famId, fromKey);
     if (tab.k === fromKey && lit && lit.id === tab.id) return;
-    if (w && windowDirty(w) && !w._closeArmed) { requestCloseTerm(fromKey); return; }   // arms only: a dirty window never closes on a first click
+    if (w && windowDirty(w) && !w._closeArmed) {
+      requestCloseTerm(fromKey);
+      const warning = w.querySelector('.term-unsaved-bar');
+      if (warning) warning.textContent = 'Unsaved changes. Choose the tab again to discard, or save first.';
+      return;
+    }   // arms only: a dirty window never closes on a first click
     if (tab.k === fromKey) { openFamilyTab(famId, tab); return; }
     swapInPlace(fromKey, () => openFamilyTab(famId, tab), tab.k);
   }
@@ -1204,9 +1238,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (k && open[k] && termPos[fromKey]) { carry(k); placeTerm(open[k], k); if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock(); }
     }
   }
-  // the dock button of a menu: open its last-used tab — or, like every dock button, raise / close what is showing.
-  // A menu's FIRST open lands on its `first` tab when it names one (MY WORK opens on DELIVERABLES: the TASKS board
-  // stays empty after plain COMMS work, org pass 10-14 #45/#46); the tab ORDER, aliases and deep links never change.
+  // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
     const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
@@ -1218,11 +1250,26 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     const min = Object.keys(open).find(k => open[k] && minimized[k] && familyOf(k) === famId);
     if (min) { restoreTerm(min); return; }
-    const last = !fam.first && store.famLast && store.famLast[famId];   // a menu with a `first` always opens there: MY WORK goes straight to finished work (Andrew 12-07)
-    openFamilyTab(famId, fam.tabs.find(t => t.id === last) || (fam.first && fam.tabs.find(t => t.id === fam.first)) || fam.tabs[0]);
+    if (famId === 'crew') {
+      if (!present.length && typeof App !== 'undefined' && App.currentAgent?.()) { App.openSummonBay(); return; }
+      const focus = typeof App !== 'undefined' && (App.railAgentFilter?.() || App.currentAgent?.()?.id);
+      const i = present.findIndex(a => a.id === focus);
+      if (i >= 0) sel = i;
+      consoleSection.agents = 'brief';
+    }
+    const last = !fam.first && store.famLast && store.famLast[famId];
+    openFamilyTab(famId, fam.tabs.find(t => t.id === (fam.first || last)) || fam.tabs[0]);
   }
 
   function toggleTerm(key, title, builder, opts) {
+    // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
+    if (key === 'marketplace' && familyOf(key) === 'crew') {
+      const sibling = ['agents', 'commander'].find(k => open[k] && !minimized[k]);
+      if (sibling && !windowDirty(open[sibling])) {
+        swapInPlace(sibling, () => toggleTerm(key, title, builder, opts), key);
+        return;
+      }
+    }
     // a minimized window's dock button RESTORES it; a BURIED visible window is RAISED (not closed); only the
     // topmost visible window toggles closed (through the unsaved-draft guard). This kills the "clicked the dock to
     // reach my panel and it vanished" trap when several windows are stacked.
@@ -1334,7 +1381,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     $('#terms').appendChild(w);
     open[key] = w;
     placeTerm(w, key);   // land in a cascaded slot (or its remembered spot) — never dead-center pile-up
-    mountFamilyTabs(w, key);   // ONE MENU: a window that belongs to MY WORK / AUTOMATE / CONNECT carries that menu's tabs
+    mountFamilyTabs(w, key);
     // SEAT BEFORE BUILD (10-26 window-open lag): the dock seats a sheet from its own MutationObserver, which runs after this
     // function returns — after the builder filled the window and w.focus() had laid all of it out at the CSS default width,
     // so the dock's width then laid it all out a second time. Seated now, while the window is still an empty frame, its
@@ -1354,7 +1401,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // dirty-tracking for the unsaved-draft close guard: any keystroke into a textarea (CONFIG file / memory /
     // commander belief editor) flags THAT textarea modified. Delegated once per window; the flag rides the
     // textarea element, which a save/cancel rerender destroys — so it can never go stale.
-    w.addEventListener('input', ev => { const t = ev.target; if (t && t.tagName === 'TEXTAREA') t.dataset.dirty = '1'; });
+    w.addEventListener('input', ev => { const t = ev.target; if (t && (t.tagName === 'TEXTAREA' || t.type === 'password')) t.dataset.dirty = '1'; });
     head.addEventListener('mousedown', ev => {
       if (ev.target === x) return;   // header controls handle their own clicks
       // Bake the window's CURRENT VISUAL position into explicit left/top before dragging. A freshly
@@ -1631,9 +1678,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return buildScope || DEAD_SCOPE;
   }
   function syncBB() {
-    document.querySelectorAll('.bb[data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
+    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
     $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
-    document.querySelectorAll('.bb[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
+    document.querySelectorAll('#bottombar [data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -3755,10 +3802,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'config', label: 'CONFIG', glyph: '▣', desc: 'Change how this agent works.',
         build: elx => { elx.innerHTML = agConfig(a); if (typeof EasyDossier !== 'undefined') EasyDossier.config(elx); } }
     ], {
-      // tabsTop: the five section tabs (BRIEF/GROWTH/RECORD/MEMORY/CONFIG) render as a horizontal strip at the
-      // top of the right pane; the left rail becomes the agent roster full-height (railTop below).
-      tabsTop: true,
-      search: true, searchPlaceholder: 'search dossier…',
+      search: true, searchPlaceholder: 'Search dossier…',
       railTop: (top) => {
         // ROSTER: keep the exact .ag-list / .ag-item class names; upgrade the rows premium (color dot, name,
         // and a cheap live status hint driven by the same run state the crew panel reads).
@@ -3771,7 +3815,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<span class="ag-item-dot" style="color:' + esc(x.color) + '">●</span>' +
             '<span class="ag-item-nm">' + esc(x.name) + '</span>' + hint(x) + '</div>').join('') +
           '</div>';
-        const pick = (it) => { sel = +it.dataset.i; delete agEdit['__name']; sfx('click'); rerender('agents'); };
+        const pick = (it) => {
+          if (+it.dataset.i === sel) return;
+          if (windowDirty(dossierWindow)) { notify('Save or discard your changes before switching agents.'); return; }
+          sel = +it.dataset.i; delete agEdit['__name']; sfx('click'); rerender('agents');
+        };
         top.querySelectorAll('.ag-item').forEach(it => {
           it.addEventListener('click', () => pick(it));
           it.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(it); } });
@@ -3928,7 +3976,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (open.desk) { if (minimized.desk) restoreTerm('desk'); rerender('desk'); } else openTerm('desk');
     return true;
   }
-  function openAgent(i) { sel = i; if (open.agents) { if (minimized.agents) restoreTerm('agents'); rerender('agents'); } else toggleTerm('agents', 'AGENT DOSSIER', buildAgents, { console: true, className: 'dossier' }); }
+  function openAgent(i, section) {
+    if (open.agents && windowDirty(open.agents)) {
+      showTerm('agents');
+      if (sel !== i) notify('Save or discard your changes before switching agents.');
+      return;
+    }
+    sel = i;
+    showTerm('agents', section || 'brief');
+  }
 
   /* SHOW A PLACE (station.show, 2026-10-04 — the agent puts a window in front of the Commander). Opens through the
      window's own door (openTerm: aliases, the ONE MENU tab swap, a minimized window restored), then RAISES it when
@@ -3952,10 +4008,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const i = present.findIndex(x => x && x.id === agentId);
     if (i < 0) return { open: false, key: desk ? 'desk' : 'agents' };
     if (desk) return openDesk(agentId) ? shown('desk') : { open: false, key: 'desk' };
-    if (section) consoleSection.agents = section;
-    openAgent(i);
+    openAgent(i, section);
     const out = shown('agents');
     out.agent = (present[sel] && present[sel].id) || null;
+    if (out.agent !== agentId || (section && out.section !== section)) out.open = false;
     return out;
   }
 
@@ -5398,7 +5454,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // hunting HERE, but this board only holds queued directives — finished routine/away runs are
       // readable sessions in COMMS and collectable on the OUTBOX. Shown only when the board is empty
       // (that's exactly when the hunt strands); openTerm('outbox') is the one-click door.
-      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ DELIVERABLES</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ RECIPES</button> has ready-made jobs.' : '') + '</div>');
+      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ FILES &amp; REVIEWS</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ RECIPES</button> has ready-made jobs.' : '') + '</div>');
     // entrance motion belongs to USER-initiated opens only — a background data poke must not re-animate.
     // (body persists across rebuilds, so the class must be actively toggled both ways.)
     body.classList.toggle('kb-live-refresh', live);
@@ -6461,7 +6517,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<span class="dim">up to 8 · scoped only to ' + esc(provName(k.provider)) + ' · a failed save keeps your previous spare keys or reports an incomplete rollback</span>' +
         '</div>' +
         baseBlock;
-    });
+    }).map((html, i) => '<div class="provider-account" data-key-owner="' + esc(keys[i].provider) + '">' + html + '</div>');
     if (providerAcceptsKey(addProvider) && !hasAddProvider && !cardOffersAdd(addProvider)) rows.push(addKeyHtml(addProvider, false));
     // org P04: the selected provider's card holds its ＋ ADD KEY, but API KEYS still says the selected provider has no key yet
     // (only when addProvider IS the selection: under CHATGPT it is the openrouter stand-in, which is not selected).
@@ -6473,6 +6529,44 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   // edit-in-place / guarded remove for a stored key. Mirrors the CLEAR arm/confirm pattern
   // (no native dialogs inside the phosphor terminal). All writes go through the Harness store.
+  // Keep each provider's existing key editor, account status and recovery actions together.
+  // An unknown provider stays visible in the fallback list, even when no matching card exists.
+  const managedProviders = new Set();
+  function groupProviderAccounts(el) {
+    const list = el.querySelector('.prov-list');
+    const keys = el.querySelector('.key-list');
+    if (!list || !keys) return;
+    const cards = new Map(Array.from(list.querySelectorAll('.prov-card[data-provider]'), card => [card.dataset.provider, card]));
+    for (const account of keys.querySelectorAll('[data-key-owner]')) {
+      const id = account.dataset.keyOwner, card = cards.get(id);
+      if (!card) continue;
+      const key = card.querySelector('.prov-manage');
+      if (key) { card.nextElementSibling.appendChild(account); continue; }
+      const box = mkEl('div', 'key-list provider-management');
+      box.id = 'provider-management-' + id;
+      box.appendChild(account);
+      card.after(box);
+      const manage = mkEl('button', 'bb sm prov-addkey prov-manage', 'MANAGE');
+      manage.type = 'button';
+      manage.setAttribute('aria-label', 'Manage ' + provName(id));
+      manage.setAttribute('aria-controls', box.id);
+      const show = on => {
+        box.hidden = !on;
+        manage.setAttribute('aria-expanded', String(on));
+      };
+      show(managedProviders.has(id) || !!account.querySelector('.expired, .codex-inline:not([hidden])'));
+      manage.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (box.hidden) managedProviders.add(id); else managedProviders.delete(id);
+        show(box.hidden);
+      });
+      card.appendChild(manage);
+    }
+    if (!keys.children.length) keys.hidden = true;
+    const heading = keys.previousElementSibling;
+    if (heading && heading.matches('.ms-h')) heading.remove();
+    list.querySelectorAll('.prov-way[data-group="key"] .prov-card, .key-row').forEach(row => { row.dataset.search = 'api keys'; });
+  }
   function wireKeyActions(body) {
     body.querySelectorAll('.key-acts button, .key-edit button').forEach(b => {
       b.addEventListener('click', () => {
@@ -8397,9 +8491,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // org P05: model keys live here; a SERVICE key lives in CONNECT › ABILITIES › CONNECTED › API KEYS — one door, the
       // places.js api-connections target (live walk 10-14: the door used to open the catalog, so no key reached the place the
       // sentence named). Gmail and Notion are SIGN IN catalog connectors (sidecar/mcp/catalog.js authType 'oauth') that an
-      // API key cannot connect, so the line says they connect from APPS — the neighbouring section of the window this key
+      // API key cannot connect, so the line says they connect from SERVICES — the neighbouring section of the window this key
       // opens. The key sits OUTSIDE the .set-about prose: that paragraph's 0.55 reading-dim greyed it into a disabled-looking key.
-      '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from APPS beside it.</p>' +
+      '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it.</p>' +
       '<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS</button></div>' +
       // STORE / MANAGED CREDITS — rendered ONLY when the sidecar reports a configured credits backend (/api/credits).
       // When credits aren't wired this stays an empty node (no dead card, no fake balance — the honesty law). wireCredits
@@ -8699,9 +8793,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-srow="' + v + '" title="' + why + '">' + name + '</button>';
       }).join('') +
       '</div>' +
-      // STATION DOCK (systems.js) — GROW WITH ME adds dock buttons as the station is used; SHOW EVERYTHING puts every
-      // system in the dock now. Either way every window opens from every other door; this only shapes the dock.
-      '<div class="set-row"><span class="dim">STATION DOCK — GROW WITH ME adds a dock button the first time you need it; SHOW EVERYTHING puts every system in the dock now</span></div>' +
+      // The six launchers stay fixed. This preference controls progressive system discovery.
+      '<div class="set-row"><span class="dim">STATION DOCK — GROW WITH ME introduces features as you use the station. SHOW EVERYTHING marks them all as discovered.</span></div>' +
       '<div class="set-themes" id="set-stationdock">' +
       [['staged', 'GROW WITH ME'], ['all', 'SHOW EVERYTHING']].map(([v, name]) => {
         const cur = (typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? 'staged' : 'all';
@@ -8819,6 +8912,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // Keep every control mounted and reachable; group existing nodes without replacing their IDs.
     function arrangeSettingsPane(el) {
       el.classList.add('settings-pane');
+      groupProviderAccounts(el);
       const nodes = Array.from(el.children);
       let group = null;
       const groups = [];
@@ -8930,8 +9024,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'providers', label: 'AI & MODELS', glyph: '⌁', desc: 'Pick the AI your agents think with. One is enough.', build: el => frag(secProviders() + secModels)(el) },
       // ONE WORD: AUTONOMY — the dial and what it did while you were away are one section (the old NIGHT SHIFT
       // section folded in; openTerm maps its id here so an old deep link still lands).
-      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'How much your agents do on their own.', build: frag(secAutonomy + secAwayActivity) },
-      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'What your agents may do without asking you.', build: frag(secPermissions) },
+      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'What can run while you’re away? These settings apply to the station.', build: frag(secAutonomy + secAwayActivity) },
+      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'When should agents ask first? This choice also changes the station’s autonomy.', build: frag(secPermissions) },
       { id: 'budget', label: 'USAGE', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
@@ -8959,7 +9053,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     ];
     // ONE PLAIN LIST (Andrew 10-02): no intent-group buttons — a few natural pairs share a page instead (AI & MODELS,
     // LOOK & SOUND); every old section id still lands through SETTINGS_ALIAS in openTerm.
-    const host = mountConsole(body, 'settings', sections, { search: true, searchPlaceholder: 'search settings…' });
+    const host = mountConsole(body, 'settings', sections, { search: true, searchPlaceholder: 'Search' });
     sectionsOf(body)['*'] = scheduleSettingsRepaint;   // invalidate('settings') takes the coalesced, scroll-keeping repaint
     if (settingsWindow) settingsWindow._refreshProviderStatus = () => {
       const pane = host.querySelector('.con-sec[data-section="providers"] .con-sec-body');
@@ -11491,7 +11585,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + '<span class="sub dim">' + (latest.source === 'commander' ? 'You reported this action' : 'Recorded work completion') + ' · ' + esc(qrRel(latest.doneAt)) + '</span>' : '<p>This is a step you chose toward ' + esc(goal.text) + '.</p>')
       + (latest ? '<div class="q-return-actions">' + jump('progress', 'VIEW PROGRESS')
         + (latestWork && latestWork.runId ? '<button class="consent-btn q-step-outputs" data-run="' + esc(latestWork.runId) + '" data-label="' + esc(latest.text) + '">OPEN THIS STEP’S OUTPUTS</button>'
-          : latest.source !== 'commander' ? '<button class="consent-btn q-go" data-dest="deliverables">OPEN DELIVERABLES</button>' : '') + '</div>' : '') + '</details>';
+          : latest.source !== 'commander' ? '<button class="consent-btn q-go" data-dest="deliverables">OPEN FILES &amp; REVIEWS</button>' : '') + '</div>' : '') + '</details>';
     const action = next && !brief.inFlight
       ? '<button class="consent-btn q-arc-accept" data-gid="' + esc(goal.id) + '" data-mid="' + esc(next.id) + '">START THIS STEP</button>' : '';
     return '<section class="q-return-card" aria-label="Your next move"><span class="q-ns-eyebrow">YOUR NEXT MOVE · ' + brief.progress.done + ' / ' + brief.progress.total + ' PLANNED STEPS</span>'
@@ -11837,7 +11931,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the tile wears the SAME icon as its dock button (our own static markup — an SVG instrument icon, or a glyph)
     const glyphOf = id => {
       const def = Systems.LIST.find(x => x.id === id);
-      const b = def && def.sel ? document.querySelector('#bottombar ' + def.sel + ' .bb-i') : null;
+      const b = def && def.group ? document.querySelector('#bottombar [data-group="' + def.group + '"] .bb-gi') : null;
       if (!b) return '◇';
       const svg = b.querySelector('svg');
       return svg ? svg.outerHTML : esc(b.textContent || '◇');
@@ -11855,11 +11949,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + (staged ? '<div class="arc-bar q-bar"><div class="q-bar-fill" style="width:' + pct + '%"></div></div>' : '')
       + '<div class="q-star-map q-sys-map">' + s.list.map(x =>
         '<button type="button" class="q-star q-sys' + (x.online ? ' q-star-reached' : ' q-sys-off') + (x.fresh ? ' q-sys-fresh' : '') + '" data-sys="' + esc(x.id) + '" data-tip="'
-        + esc(x.tip + (x.online ? '' : ' — it already works; open it now and it joins your dock')) + '">'
+        + esc(x.tip + (x.online ? '' : ' — open to try it now')) + '">'
         + '<span class="q-star-glyph" aria-hidden="true">' + glyphOf(x.id) + '</span><span>' + esc(x.label) + '</span><small>'
-        + (x.online ? (x.fresh ? 'NEW · ' : '') + esc(x.group.toUpperCase()) + ' DOCK' : esc(x.how || 'not in your dock yet')) + '</small></button>').join('')
+        + (x.online ? (x.fresh ? 'NEW · ' : '') + esc(x.group.toUpperCase()) + ' DOCK' : esc(x.how || 'open to explore')) + '</small></button>').join('')
       + '</div>'
-      + (staged ? '<p class="sub dim">Your dock grows as you use the station. Every system already works: open any of them here.</p>'
+      + (staged ? '<p class="sub dim">Open any feature here. New ones light up as you use the station.</p>'
         + '<div class="q-journey-actions"><button type="button" class="bb sm q-sys-all">SHOW EVERYTHING</button></div>' : '')
       + '</div></details>';
   }
@@ -11871,7 +11965,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (strip) strip.addEventListener('click', ev => { if (!ev.defaultPrevented) sysFoldUser = !root.open; });
     root.querySelectorAll('.q-sys').forEach(b => b.addEventListener('click', () => { sfx('click'); Systems.openSystem(b.dataset.sys); }));
     const all = root.querySelector('.q-sys-all');
-    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('Every station system is in your dock now. SETTINGS › LOOK & SOUND › STATION DOCK switches it back.', '', undefined, { transient: true }); });
+    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('All features marked as discovered. Change this in SETTINGS › LOOK & SOUND › STATION DOCK.', '', undefined, { transient: true }); });
   }
   // repaint ONLY the systems block of an open quest log — never the whole window (drafts live there)
   function refreshSystems() {
@@ -12056,7 +12150,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           + '<ol class="q-history-line">' + (events.length ? events.map(e => '<li><span class="q-ns-eyebrow">' + esc(e.label.toUpperCase()) + '</span><time>' + esc(e.at ? new Date(e.at).toLocaleDateString() : '') + '</time><p>' + esc(e.text) + '</p></li>').join('') : '<li>The plan is saved. Results and reflections will appear as you work.</li>') + '</ol>'
           + '<button class="consent-btn q-goal-review" data-gid="' + esc(g.id) + '">REFLECT WITH MY CREW</button></details>';
       }).join('')
-      + '<div class="q-journey-actions"><button class="consent-btn q-journey-export">EXPORT JOURNEY NOTES</button><button class="consent-btn q-go" data-dest="deliverables">OPEN DELIVERABLES</button></div><p class="sub dim">Plans, possibilities, and reflections are saved on this device. Export includes those notes; output files remain in your library.</p></div>';
+      + '<div class="q-journey-actions"><button class="consent-btn q-journey-export">EXPORT JOURNEY NOTES</button><button class="consent-btn q-go" data-dest="deliverables">OPEN FILES &amp; REVIEWS</button></div><p class="sub dim">Plans, possibilities, and reflections are saved on this device. Export includes those notes; output files remain in your library.</p></div>';
   }
 
   // Stores can repaint synchronously during a write. Resolve submitted fields by their stable ids,
@@ -12946,7 +13040,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the same reason the dossier does: a never-moved window is CSS-centred, so a content-fit box would re-centre
     // itself every time a card's details drawer opens — the row you just clicked would slide out from under you.
     // The `dlv` class owns that height; the card list scrolls inside it.
-    deliverables:['DELIVERABLES',         body => {
+    deliverables:['FILES & REVIEWS',         body => {
       if (typeof Deliverables !== 'undefined') Deliverables.mount(body);
       // TO REVIEW (the old OUTBOX): finished runs waiting for your verdict, above the library — hidden when none
       const lib = body.querySelector('.dlv'), host = mkEl('section', 'dlv-review');
@@ -13022,7 +13116,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (e.key === 'ArrowDown') { const first = $('#crew .crew-row:not([hidden])'); if (first) { e.preventDefault(); first.focus(); } }
       };
     }
-    document.querySelectorAll('.bb[data-term]').forEach(b =>
+    document.querySelectorAll('#bottombar [data-term]').forEach(b =>
       b.addEventListener('click', () => {
         const k = b.dataset.term, def = BUILDERS[k];
         if (def) toggleTerm(k, def[0], def[1], def[2]);
@@ -13038,8 +13132,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (b.hasAttribute('data-open-progress')) openTerm('quests', 'progress');
       else openTerm('trophies');
     });
-    // ONE MENU dock buttons (MY WORK / AUTOMATE / CONNECT): open the menu's last-used tab
-    document.querySelectorAll('.bb[data-family]').forEach(b => b.addEventListener('click', () => toggleFamily(b.dataset.family)));
+    // Direct dock keys for sibling tabs.
+    document.querySelectorAll('#bottombar [data-family]').forEach(b => b.addEventListener('click', () => toggleFamily(b.dataset.family)));
     badges();
   }
 
@@ -13192,7 +13286,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // Following work should uncover the destination and preserve the source's scroll/draft.
   // Reuse the window manager's suspension, never destroy a form to follow a link.
-  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
+  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
   let workTrail = [];
   function navigateWork(from, to, section, back, workflowName) {
     const alias = TERM_ALIAS[to];

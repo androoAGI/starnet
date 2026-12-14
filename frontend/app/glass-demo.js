@@ -7,6 +7,7 @@
     crew: '<path d="M5 2h5v5H5zM3 14v-4h9v4M12 3h2v4M14 10h1v4"/>',
     work: '<path d="M3 2h10v12H3zM6 5h4M6 8h4M6 11h2"/>',
     build: '<path d="M2 2h8l4 3-2 2-3-2H2zM6 5v9h3V5"/>',
+    connect: '<path d="M4 1v4M9 1v4M2 5h9v5H2zM6 10v4h8V9"/>',
     system: '<path d="M4 4h8v8H4zM6 6h4v4H6zM6 1v3M10 1v3M6 12v3M10 12v3M1 6h3M1 10h3M12 6h3M12 10h3"/>',
     apps: '<path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/>'
   };
@@ -133,9 +134,10 @@
     const rosterNeed = rosterBody ? w.offsetHeight - rosterBody.clientHeight + rosterBody.scrollHeight : 0;
     // The rail windows (CONNECT, SETTINGS, the dossiers, MY WORK, AUTOMATE …) are pages you read and pick from: at 56% a
     // newcomer met a ~470px porthole onto thousands of px, and CONNECT showed its intro but not one service (UX night 10-25).
-    // NOTIFICATIONS stays a short sheet: it is a log you glance at.
-    const reading = w.classList.contains('console') && !w.classList.contains('notifs-win');
-    const preferred = w.classList.contains('cf-bench') ? Math.min(670,available*.94) : catalog ? Math.max(available * .75, w.offsetHeight - catalog.offsetHeight + 260) : page ? available * .82 : work ? available * .8 : roster ? Math.max(available * .8, rosterNeed) : reading ? available * .8 : available * .56;
+    // Sibling tabs keep an identical reading height, even on short lists or in the Recruitment Bay.
+    const family = !!w.querySelector('.fam-tabs');
+    const reading = family || (w.classList.contains('console') && !w.classList.contains('notifs-win'));
+    const preferred = w.classList.contains('cf-bench') ? Math.min(670,available*.94) : catalog && !family ? Math.max(available * .75, w.offsetHeight - catalog.offsetHeight + 260) : page ? available * .82 : work ? available * .8 : roster ? Math.max(available * .8, rosterNeed) : reading ? available * .8 : available * .56;
     const h = s.expanded ? available : Math.min(available, Math.max(220, s.height || preferred));
     w.style.animation = 'none'; w.style.transform = 'none';
     const geometry = {left:b.x+'px',top:(b.bottom-h)+'px',width:b.width+'px',height:h+'px',maxWidth:b.width+'px',maxHeight:available+'px'};

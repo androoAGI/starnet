@@ -27,22 +27,22 @@ const Systems = (() => {
      jobs = finished jobs after which it comes online on its own; how = the one short line QUESTS shows while it
      is offline; tip = what it is (the hover tip, never a sentence under a tile). */
   const LIST = [
-    { id: 'agents', label: 'AGENTS', group: 'crew', sel: '.bb[data-term="agents"]', terms: ['agents', 'logbook', 'rewind'], start: true, tip: 'Each crew member’s dossier — config, memory, record' },
-    { id: 'recruit', label: 'RECRUIT', group: 'crew', sel: '#bb-recruit', words: ['RECRUIT', 'RECRUITMENT BAY'], start: true, tip: 'Pick a class, or re-spec your agent' },
-    { id: 'commander', label: 'YOU', group: 'crew', sel: '.bb[data-term="commander"]', terms: ['commander'], start: true, tip: 'What the station has learned about you' },
-    { id: 'stepin', label: 'STEP-IN', group: 'crew', sel: '.bb[data-term="stepin"]', terms: ['stepin'], words: ['STEP-IN'], how: 'when an agent needs you to take its browser', tip: 'Take an agent’s browser when it needs you to sign in' },
+    { id: 'agents', label: 'AGENTS', group: 'crew', sel: '#bb-crew', terms: ['agents', 'logbook', 'rewind'], start: true, tip: 'Each crew member’s dossier — config, memory, record' },
+    { id: 'recruit', label: 'RECRUIT', group: 'crew', words: ['RECRUIT', 'RECRUITMENT BAY'], start: true, tip: 'Pick a class, or re-spec your agent' },
+    { id: 'commander', label: 'YOU', group: 'crew', terms: ['commander'], start: true, tip: 'What the station has learned about you' },
+    { id: 'stepin', label: 'STEP-IN', group: 'crew', terms: ['stepin'], words: ['STEP-IN'], how: 'when an agent needs you to take its browser', tip: 'Take an agent’s browser when it needs you to sign in' },
     // ONE MENU (2026-10-01): MY WORK / AUTOMATE / CONNECT are each one dock button over several windows (stationui
     // FAMILIES) — every member window's key is listed in terms, so opening any of them by any door counts.
     { id: 'mywork', label: 'WORK', group: 'work', sel: '#bb-work', terms: ['tasks', 'work', 'deliverables', 'outbox'], start: true, tip: 'Tasks, finished work, work to rate, and ready-made jobs' },
     { id: 'automate', label: 'AUTOMATIONS', group: 'work', terms: ['workflows', 'automation', 'routines', 'loops'], words: ['AUTOMATE', 'AUTOMATION', 'AUTOMATIONS', 'WORKFLOWS', 'WORKFLOW', 'ROUTINE', 'ROUTINES', 'CONVEYOR'], jobs: 3, crew: 2, how: 'when you ask for something on a schedule', tip: 'Check schedules and review work toward a goal' },
     { id: 'quests', label: 'QUESTS', group: 'crew', terms: ['quests'], start: true, tip: 'Small steps toward your goals, and your progress' },
     { id: 'refit', label: 'BUILD MODE', group: 'build', sel: '#bb-build', start: true, tip: 'Rooms, gear and workflow lines' },
-    { id: 'connect', label: 'CONNECT', group: 'build', sel: '#bb-connect', terms: ['connectors', 'skills', 'messaging'], words: ['ABILITIES', 'CHANNELS'], start: true, tip: 'Services your agents use, and where you message them' },
-    { id: 'newapp', label: 'NEW APP', group: 'build', sel: '#bb-newapp-build', start: true, tip: 'Describe anything and your crew builds it in its own window' },
-    { id: 'manual', label: 'FIELD MANUAL', group: 'system', sel: '.bb[data-term="manual"]', terms: ['manual'], start: true, tip: 'First mission, controls and the station handbook' },
-    { id: 'settings', label: 'SETTINGS', group: 'system', sel: '.bb[data-term="settings"]', terms: ['settings'], start: true, tip: 'Models, keys, permissions, spending & more' },
-    { id: 'updates', label: 'UPDATES', group: 'system', sel: '.bb[data-term="updates"]', terms: ['updates'], start: true, tip: 'Version and release notes' },
-    { id: 'notifs', label: 'NOTIFICATIONS', group: 'system', sel: '.bb[data-term="notifs"]', terms: ['notifs'], start: true, tip: 'Alerts and unread events' }
+    { id: 'connect', label: 'CONNECT', group: 'connect', sel: '#bb-connect', terms: ['connectors', 'skills', 'messaging'], words: ['ABILITIES', 'CHANNELS'], start: true, tip: 'Services your agents use, and where you message them' },
+    { id: 'newapp', label: 'APPS', group: 'apps', sel: '#bb-apps', terms: ['apps'], words: ['NEW APP', 'APPS'], start: true, tip: 'Describe anything and your crew builds it in its own window' },
+    { id: 'manual', label: 'FIELD MANUAL', group: 'system', terms: ['manual'], start: true, tip: 'First mission, controls and the station handbook' },
+    { id: 'settings', label: 'SETTINGS', group: 'system', sel: '#bb-system', terms: ['settings'], start: true, tip: 'Models, keys, permissions, spending & more' },
+    { id: 'updates', label: 'UPDATES', group: 'system', terms: ['updates'], start: true, tip: 'Version and release notes' },
+    { id: 'notifs', label: 'NOTIFICATIONS', group: 'system', terms: ['notifs'], start: true, tip: 'Alerts and unread events' }
   ];
   const BY_ID = new Map(LIST.map(s => [s.id, s]));
   const BY_TERM = new Map();
@@ -109,10 +109,10 @@ const Systems = (() => {
       if (state && state.fresh.includes(s.id) && isOnline(s.id)) b.setAttribute('data-fresh', ''); else b.removeAttribute('data-fresh');
     });
     document.querySelectorAll('#bottombar .bb-group').forEach(g => {
-      g.classList.toggle('has-fresh', !!g.querySelector('.bb-menu .bb[data-fresh]:not([hidden])'));
+      g.classList.toggle('has-fresh', LIST.some(item => item.group === g.dataset.group && state && state.fresh.includes(item.id) && isOnline(item.id)));
     });
     const coachAll = document.getElementById('nav-coach-all');
-    if (coachAll) coachAll.hidden = !staged();
+    if (coachAll) coachAll.hidden = !staged() || LIST.every(s => isOnline(s.id));
     if (typeof StationUI !== 'undefined' && StationUI.refreshSystems) { try { StationUI.refreshSystems(); } catch (_) {} }
   }
 
@@ -242,6 +242,9 @@ const Systems = (() => {
     opened(id);
     if (id === 'quests' && typeof StationUI !== 'undefined') return StationUI.openTerm('quests');
     if (id === 'automate' && typeof WorkflowsWindow !== 'undefined') return WorkflowsWindow.openActivity();
+    if (id === 'recruit' && typeof App !== 'undefined') return App.openSummonBay();
+    if (id === 'newapp' && typeof AppsUI !== 'undefined') return AppsUI.openNew();
+    if (['commander', 'stepin', 'manual', 'updates', 'notifs', 'settings', 'agents'].includes(id) && typeof StationUI !== 'undefined') return StationUI.showTerm(id);
     const b = itemOf(s);
     if (b) { try { b.click(); } catch (_) {} }
   }

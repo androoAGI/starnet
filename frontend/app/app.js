@@ -1438,8 +1438,7 @@ const App = (() => {
   // <current agent> (deploySpecialty). The old split (ROSTER=deploy door, SUMMON=new-agent door)
   // was two dock buttons opening the same screen; the verbs now live on the card, not the dock.
   let concurrentCap = null;   // server MAX_CONCURRENT_AGENTS (how many agents RUN at once) — fetched once, kept honest
-  // the ONE recruit door. Wired directly to a click handler (#bb-recruit), so it takes NO arguments — an
-  // optional first param would receive the DOM event. Deep-links pass through openClassDossier instead.
+  // Crew’s Recruit tab and class links use the same bay, with the agent and limits supplied here.
   function openSummonBay() { openSummonBayWith(null); }
   // INTENT OFFER deep-link: open the same bay already focused on ONE class's dossier (the class a COMMS offer
   // named). Without this the accept dumps the Commander on the roster's default card and they have to hunt for
@@ -4238,9 +4237,6 @@ const App = (() => {
     }
     // WORK › AUTOMATE › WORKFLOWS (2026-09-30) is its own docked window (frontend/app/windows/workflows.js, data-term="workflows"): the dock binds it
     // like every other window — it no longer opens Build Mode. The full editor is that window's EDIT WORKFLOW key.
-    const bbRecruit = el('bb-recruit');
-    if (bbRecruit) bbRecruit.onclick = openSummonBay;   // the ONE recruit door — bay carries both verbs (summon new / deploy to current)
-
     const bbMissions = el('bb-missions');
     if (bbMissions) bbMissions.onclick = () => openDeployBay('recipes');   // straight to the RECIPES (mission) library tab
     if (typeof StationUI !== 'undefined') {

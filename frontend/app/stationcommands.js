@@ -1266,7 +1266,7 @@ const StationCommands = (() => {
       const out = await Places.open(place, { ui: StationUI, agentId: ag && ag.id,
         build: typeof Build !== 'undefined' ? Build : null, app: typeof App !== 'undefined' ? App : null, market: typeof Marketplace !== 'undefined' ? Marketplace : null });
       if (ag && out) out.agentName = ag.name || ag.id;
-      if (!out || !out.open) throw new Error(place.words + ' did not open on the Commander\'s screen' + (o.term === 'apps' ? ' (no app exists yet)' : '') + '; tell them where it is instead');
+      if (!out || !out.open) throw new Error(place.words + ' did not open on the Commander\'s screen' + '; tell them where it is instead');
       return Object.assign({ place: place.id, words: place.words }, out);
     },
 

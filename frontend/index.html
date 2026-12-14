@@ -84,6 +84,9 @@
 <link rel="stylesheet" href="css/phone.css"><!-- PHONE: the station in one hand — upright one column (≤600px wide), on its side two (≤500px tall), CREW as a drawer; places only, a desk-sized window never matches it -->
 <link rel="stylesheet" href="css/laptop.css"><!-- LAPTOP: the insides of the panels at a laptop-sized window (the CREW rail, COMMS, every window's title bar and console rail sit tighter); places only, a desk-sized window never matches it -->
 <link rel="stylesheet" href="css/crew-metal.css">
+<link rel="stylesheet" href="css/station-navigation.css">
+<link rel="stylesheet" href="css/service-rows.css">
+<link rel="stylesheet" href="css/apps-home.css">
 <link rel="stylesheet" href="css/vector.css"><!-- VECTOR: StarNet's identity (2026-11-08) — vector-phosphor screens in a dark-chrome chassis; repaints existing surfaces only, loaded last on purpose -->
 
 </head>
@@ -747,63 +750,30 @@
   </aside>
 
   <footer id="bottombar">
-    <!-- The panels regrouped into 4 labelled docks; each .bb-grp opens a popover of its items.
-         Every item button keeps its original id / data-term so all existing handlers survive.
-         LABEL LAW (UX audit 2026-07-04): a button's label must match (or prefix) the title of the
-         window it opens, and no glyph repeats between a group trigger and any item. Menu items are
-         TWO-LINE: <span.bb-i>glyph</span><span.bb-tx><b>NAME</b><small>what it opens</small></span> —
-         the description column is the presentation, not a tooltip. Glyphs live in fixed-width spans
-         (.bb-gi / .bb-i) because raw glyph text pulls uneven fallback-font metrics and visibly
-         misaligns the bar. data-group keys are internal — never rename them (dockglow, navdock,
-         tutorial select on them); only the visible text is fair game.
-         ONE RECRUIT DOOR: the old ROSTER (deploy-to-current) + SUMMON (new agent) both opened the
-         same Recruitment Bay in different modes — now a single #bb-recruit opens the bay once, and
-         the class dossier offers BOTH verbs (summon new / deploy to current). -->
+    <!-- Stable positions, including an empty app library. Each key opens its destination directly. -->
     <div class="bb-group" data-group="crew">
-      <button class="bb-grp" data-hint="crew" aria-haspopup="menu" aria-expanded="false" title="Your agents — dossiers, recruitment, and your own Commander file"><span class="bb-gi">☻</span>CREW<span id="bb-crew-stepin-badge" class="bb-grp-badge" aria-label="agents waiting for you in STEP-IN" hidden></span></button>
-      <div class="bb-menu" role="menu">
-        <button class="bb" data-term="agents"><span class="bb-i">◉</span><span class="bb-tx"><b>AGENTS</b><small>each crew member's dossier — config, memory, record</small></span></button>
-        <button class="bb" id="bb-recruit" data-hint="recruit"><span class="bb-i">＋</span><span class="bb-tx"><b>RECRUIT</b><small>pick a class, or re-spec your agent</small></span></button>
-        <button class="bb" data-term="commander"><span class="bb-i">◈</span><span class="bb-tx"><b>YOU</b><small>what the station has learned about you</small></span></button>
-        <!-- STEP-IN shows ONLY while an agent is waiting for you (stepin.js badge); saved sign-ins live in SETTINGS › BROWSER -->
-        <button class="bb" data-term="stepin" hidden><span class="bb-i">⇆</span><span class="bb-tx"><b>STEP-IN</b><small>take an agent's browser when it needs you to sign in — and your saved sign-ins</small></span><span id="si-badge" class="badge" style="display:none"></span></button>
-      </div>
+      <button class="bb-grp" id="bb-crew" type="button" data-family="crew" data-hint="crew" title="Your agents, recruitment and your own profile"><span class="bb-gi">☻</span>CREW<span id="bb-crew-stepin-badge" class="bb-grp-badge" aria-label="agents waiting for you in Step-In" hidden></span></button>
     </div>
     <div class="bb-group" data-group="work">
       <button class="bb-grp" id="bb-work" type="button" data-hint="work" title="Room workflows, tasks and results"><span class="bb-gi">▤</span>WORK</button>
     </div>
     <div class="bb-group" data-group="build">
-      <button class="bb-grp" data-hint="build" aria-haspopup="menu" aria-expanded="false" title="Shape the station — Build Mode, abilities and channels, new apps"><span class="bb-gi">⚒</span>BUILD</button>
-      <div class="bb-menu" role="menu">
-        <button class="bb" id="bb-build" data-hint="refit"><span class="bb-i">⌂</span><span class="bb-tx"><b>BUILD MODE</b><small>rooms, corridors, gear &amp; workflow lines</small></span></button>
-        <!-- ONE MENU (front doors, 2026-10-01; back in BUILD 10-02 — Andrew): CONNECT = one window with tabs ABILITIES (the agents' tools OUT — toolsets,
-             connectors, skills) · CHANNELS (YOUR way in — Telegram, Slack, Discord). Two tabs, never one card grid. -->
-        <button class="bb" id="bb-connect" data-family="connect" data-hint="connect"><span class="bb-i">⇄</span><span class="bb-tx"><b>CONNECT</b><small>services your agents use, and where you message them</small></span></button>
-        <!-- APPS: the way to the FIRST app (the APPS dock itself only appears once one exists) -->
-        <button class="bb" id="bb-newapp-build" data-hint="app"><span class="bb-i">＋</span><span class="bb-tx"><b>NEW APP</b><small>a dashboard, tracker, tool or game, built for you</small></span></button>
-      </div>
+      <button class="bb-grp" id="bb-build" type="button" data-hint="refit" title="Build mode — edit rooms, gear and workflow lines"><span class="bb-gi">⚒</span>BUILD</button>
     </div>
-    <!-- APPS (2026-09-29): HIDDEN until the Commander has an app (frontend/app/apps.js syncDock). Then: one entry per
-         app (filled in by apps.js), plus NEW APP and the manage window. -->
-    <div class="bb-group" data-group="apps" hidden>
-      <button class="bb-grp" data-hint="apps" aria-haspopup="menu" aria-expanded="false" title="Your apps — open one, or describe a new one"><span class="bb-gi">▦</span>APPS</button>
-      <div class="bb-menu" role="menu">
-        <div id="bb-apps-items" class="bb-apps-items"></div>
-        <button class="bb" id="bb-newapp" data-hint="app"><span class="bb-i">＋</span><span class="bb-tx"><b>NEW APP</b><small>a dashboard, tracker, tool or game, built for you</small></span></button>
-        <button class="bb" data-term="apps" data-hint="app"><span class="bb-i">▦</span><span class="bb-tx"><b>MANAGE APPS</b><small>refresh, rename or delete the apps your crew built for you</small></span></button>
-      </div>
+    <div class="bb-group" data-group="connect">
+      <button class="bb-grp" id="bb-connect" type="button" data-family="connect" data-hint="connect" title="Services your agents use and where you message them"><span class="bb-gi">⇄</span>CONNECT</button>
+    </div>
+    <div class="bb-group" data-group="apps">
+      <button class="bb-grp" id="bb-apps" type="button" data-term="apps" data-hint="apps" title="Open an app or make a new one"><span class="bb-gi">▦</span>APPS</button>
     </div>
     <div class="bb-group" data-group="system">
-      <button class="bb-grp" data-hint="system" aria-haspopup="menu" aria-expanded="false" title="Station systems — manual, settings, updates, notifications"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="unread notifications" hidden></span></button>
-      <div class="bb-menu" role="menu">
-        <!-- NAV CONDENSE 2: LOGBOOK + RESTORE are per-agent and live in the AGENTS dossier
-             (LOGBOOK / RESTORE tabs); openTerm keeps the old keys as deep links. UPDATES stays
-             its own window (Andrew's call — check-it-now, not a setting). -->
-        <button class="bb" data-term="manual" data-hint="manual"><span class="bb-i">§</span><span class="bb-tx"><b>FIELD MANUAL</b><small>first mission, controls &amp; station handbook</small></span></button>
-        <button class="bb" data-term="settings" data-hint="settings"><span class="bb-i">⚙</span><span class="bb-tx"><b>SETTINGS</b><small>models, keys, permissions, spending &amp; more</small></span></button>
-        <button class="bb" data-term="updates" data-hint="update"><span class="bb-i">↑</span><span class="bb-tx"><b>UPDATES</b><small>version &amp; release notes</small></span><span id="up-badge" class="badge" style="display:none"></span></button>
-        <button class="bb" data-term="notifs" data-hint="notification"><span class="bb-i">▲</span><span class="bb-tx"><b>NOTIFICATIONS</b><small>alerts &amp; unread events</small></span><span id="nf-badge" class="badge"></span></button>
-      </div>
+      <button class="bb-grp" id="bb-system" type="button" data-family="system" data-hint="system" title="Settings, notifications, updates and the Field Manual"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="unread notifications" hidden></span></button>
+    </div>
+    <!-- Stable badge sources for dock and tab indicators, including while their windows are closed. -->
+    <div hidden>
+      <span id="si-badge" style="display:none"></span>
+      <span id="up-badge" style="display:none"></span>
+      <span id="nf-badge"></span>
     </div>
     <!-- WIDGET RAIL (widgets.js) — the bottom bar's dead middle; #term-strip (stationui.js) docks
          AFTER this, just before .bb-right, so minimized-window chips keep their own room -->
@@ -826,9 +796,9 @@
 
   <!-- one-time coach teaching the new grouped-dock model; dismissed on first dock open / ✕ (navdock.js) -->
   <div id="nav-coach" class="nav-coach" hidden>
-    <span>Everything you run lives in these <b>docks</b>&nbsp;— click one to open it. Talk to your agent in <b>COMMS ▸</b></span>
-    <!-- systems.js: a fresh station's dock grows as it is used; a returning power user can have it all now -->
-    <button id="nav-coach-all" class="nav-coach-x" data-tip="Bring every station system online in the dock now" hidden>SHOW EVERYTHING</button>
+    <span>Choose a button below to get started. Talk to your agent in <b>COMMS ▸</b></span>
+    <!-- systems.js: feature discovery can be skipped without moving a dock button -->
+    <button id="nav-coach-all" class="nav-coach-x" data-tip="Mark every station feature as discovered" hidden>SHOW EVERYTHING</button>
     <button id="nav-coach-x" class="nav-coach-x" aria-label="dismiss hint">GOT IT ✕</button>
     <span class="nav-coach-arrow">▾</span>
   </div>
