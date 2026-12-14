@@ -104,13 +104,13 @@ function buildStation(model) {
     stats: { xp: 40, level: 2, lifetimeXp: 40, confidence: 65, samples: 3, counters: {}, milestones: [] }
   });
 
-  const hero = mkAgent('agent', 'NOVA', '#5ad0ff', 'approved_android', 'Station Overseer', 'Oversee the station, chat freely with the Commander, and coordinate specialists across rooms.');
+  const hero = mkAgent('agent', 'NOVA', '#5ad0ff', 'blank', 'Station Overseer', 'Oversee the station, chat freely with the Commander, and coordinate specialists across rooms.');
   const crew = [
-    mkAgent('kai', 'KAI', '#e8a63e', 'approved_blank_amber', 'Full-Stack Engineer (Code Lab)', 'Build reliable backend & frontend features in Code Lab.'),
-    mkAgent('vega', 'VEGA', '#5caeff', 'approved_blank_blue', 'QA & Reliability Tester (Code Lab)', 'Verify builds, write tests, and catch regressions in Code Lab.'),
-    mkAgent('luna', 'LUNA', '#f08ab8', 'approved_astronaut', 'Web Designer (Design Deck)', 'Craft landing pages, UI polish, and daily web design jobs in Design Deck.'),
-    mkAgent('orion', 'ORION', '#6ce09e', 'approved_blank_green', 'Visual Crafter (Design Deck)', 'Design layouts, color systems, and visual assets in Design Deck.'),
-    mkAgent('sage', 'SAGE', '#c89bff', 'approved_alien', 'Research Analyst (Research Bay)', 'Investigate markets, competitors, and technical docs in Research Bay.')
+    mkAgent('kai', 'KAI', '#e8a63e', 'blank_amber', 'Full-Stack Engineer (Code Lab)', 'Build reliable backend & frontend features in Code Lab.'),
+    mkAgent('vega', 'VEGA', '#5caeff', 'blank_blue', 'QA & Reliability Tester (Code Lab)', 'Verify builds, write tests, and catch regressions in Code Lab.'),
+    mkAgent('luna', 'LUNA', '#f08ab8', 'astronaut', 'Web Designer (Design Deck)', 'Craft landing pages, UI polish, and daily web design jobs in Design Deck.'),
+    mkAgent('orion', 'ORION', '#6ce09e', 'blank_green', 'Visual Crafter (Design Deck)', 'Design layouts, color systems, and visual assets in Design Deck.'),
+    mkAgent('sage', 'SAGE', '#c89bff', 'alien', 'Research Analyst (Research Bay)', 'Investigate markets, competitors, and technical docs in Research Bay.')
   ];
 
   const mkWs = (id, title, agentId, roomId, userMsg, replyMsg, minsAgo) => ({

@@ -4,6 +4,18 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {ok,eq,report}=require('./_assert.js');
 const Workstreams=require('../frontend/app/workstreams.js');
 const load=(file,name,ctx)=>vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../frontend/app',file+'.js'),'utf8')+'\n'+name,ctx);
+// A new demo saves selectable skin IDs. Existing demo saves used sprite
+// folders, which must resolve to the same faces without doubling the picker.
+const skins=load('data-shim','DATA.SKINS',{});
+const {doc}=require('../dev/seed-rooms-proto').buildStation('test/model').save;
+const roster=[doc.agent,...doc.agents];
+const picks=Object.keys(skins);
+eq(roster.map(a=>a.skin),['blank','blank_amber','blank_blue','astronaut','blank_green','alien'],'demo crew identity');
+for(const {skin} of roster) {
+  ok(picks.includes(skin),'selectable skin '+skin);
+  const set=skins[skin].set;
+  ok(skins[set]===skins[skin] && !picks.includes(set),'legacy portrait without duplicate '+skin);
+}
 const calls=[];
 const env={
   Workstreams,
