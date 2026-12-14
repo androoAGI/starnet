@@ -97,6 +97,25 @@ const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(
 const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
 });
+// A stale expanded filter cannot conceal the search row on a single-room station.
+const choices={hidden:false},caption={},trigger={
+  querySelector:()=>caption,classList:{toggle(k,v){this[k]=v;}},
+  setAttribute(k,v){this[k]=v;}
+};
+let roomList=[{id:'one',name:'Design'}], activeRoom='one';
+const paintRooms=vm.runInNewContext(['setText','paintRooms'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\npaintRooms',{
+  rooms:choices, RoomScope:{rooms:()=>roomList,activeRoomId:()=>activeRoom},
+  menu:{querySelector:()=>trigger},roomKey:null,esc:s=>s
+});
+paintRooms();
+ok(trigger.hidden && choices.hidden,'one room hides both the key and the open list');
+roomList.push({id:'two',name:'Research'});
+activeRoom=null;
+paintRooms();
+eq([trigger.hidden,caption.textContent,trigger['aria-expanded']],[false,'All rooms','false'],'room picker without a text arrow');
+activeRoom='two';choices.hidden=false;
+paintRooms();
+eq([caption.textContent,trigger.classList['cf-scoped'],trigger['aria-expanded']],['Research',true,'true'],'current room and scope are explicit');
 rail.holdRow('other');
 eq(stack.style['--cf-tail'],undefined,'opening another agent never nudges the list');
 rail.holdRow('sage');

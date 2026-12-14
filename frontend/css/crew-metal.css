@@ -23,14 +23,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
      selected agent's session group shares the scroll surface with it. */
   & #left.cf-on #cf-menu {
     gap: 7px; padding: 2px var(--vx-gut) 5px;
-    & .cf-nav.cf-single, & #cf-rooms[hidden] { display: none; }
-    & [data-cf=rooms], & [data-cf=back], & [data-cf=needs] {
+    & [data-cf=back], & [data-cf=needs] {
       min-height: 28px; padding: 2px 10px; border: 0; border-radius: 14px;
       font-size: 16px; letter-spacing: 1px; color: var(--vx-core);
       background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
       &:hover { background: var(--vx-cap-hot); }
     }
-    & [data-cf=rooms] { text-align: center; }
     & [data-cf=needs], & #cf-rooms [aria-pressed=true] {
       color: var(--vx-ink-hot); text-shadow: var(--deck-print);
       background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
@@ -68,12 +66,33 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         }
       }
     }
-    & .cf-access :is(#ws-new,[data-cf=projects]) {
+    & .cf-access #ws-new, & .cf-access button {
       position: relative; display: grid; place-items: center; flex: none;
       width: 28px; height: 28px; min-height: 28px; min-width: 28px;
       padding: 0; border: 0; border-radius: 50%; color: var(--vx-ink);
       background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
       &:hover { background: var(--vx-knob-hot); }
+    }
+    & .cf-access [data-cf=rooms]:is(.cf-scoped,[aria-expanded=true]) {
+      background: var(--vx-cap-on); color: var(--vx-ink-hot); box-shadow: var(--vx-cap-on-shadow);
+    }
+    @container vx-rail (min-width: 332px) {
+      & .cf-access [data-cf=rooms] {
+        display: flex; width: auto; max-width: 37%; gap: 6px; padding-inline: 7px;
+        background: transparent; box-shadow: none; color: var(--deck-muted);
+        font-size: 16px; letter-spacing: .4px; text-transform: uppercase;
+        &:hover { color: var(--vx-core); background: var(--vx-cap-hot); border-radius: 7px; }
+        & .rail-ico { display: none; }
+        & span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        &::after {
+          content: ''; flex: none; width: 5px; height: 5px;
+          border-right: 1.5px solid; border-bottom: 1.5px solid; transform: translateY(-2px) rotate(45deg);
+        }
+        &[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
+        &:is(.cf-scoped,[aria-expanded=true]) {
+          color: var(--vx-core); background: var(--vx-well); border-radius: 7px; box-shadow: var(--vx-well-shadow);
+        }
+      }
     }
     & .cf-access #ws-new {
       font-size: 0 !important; line-height: 0 !important;
@@ -87,6 +106,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
   }
   & #left.cf-on:not(.cf-browse) #cf-stack {
+    --cf-name-x: 72px;
     margin: 4px var(--vx-gut) 12px; padding: 4px 0; border-radius: 12px;
     background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
     /* Use the same phosphor scrollbar as the original glass roster.
@@ -95,7 +115,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     /* Leave the station's porthole, LED, selected, working and waiting
        states to VECTOR. The count sits below the level, beside status. */
     & #crew > .crew-row {
-      padding: 6px 12px !important; min-height: 62px; gap: 13px;
+      display: grid; grid-template-columns: var(--cf-name-x) minmax(0,1fr);
+      padding: 6px 12px 6px 0 !important; min-height: 62px; gap: 0;
+      & .crew-portrait { justify-self: center; margin: 0 !important; }
+      &[aria-expanded=true] { margin-bottom: 0 !important; border-radius: 0 !important; }
       /* Only the name and level use the full width. Reserve the lower
          right corner for the count, even with an Overseer or live step. */
       & .crew-main { padding-right: 34px; }
@@ -108,18 +131,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
       &[aria-expanded=true] .cf-count { color: var(--vx-core); }
     }
-    & .cf-page { background: rgba(0,0,0,.14); }
-    & .cf-page button[data-cf=pinned] {
-      color: var(--deck-screen); background: transparent !important; box-shadow: none !important;
-      &:is(:hover,:focus-visible) { background: rgba(var(--ph-rgb),.12) !important; }
-      &.sel {
-        background: var(--vx-litg),linear-gradient(#ffffff38,transparent 50%),
-          linear-gradient(90deg,rgba(var(--ph-rgb),.62),rgba(var(--ph-rgb),.34)) !important;
-        box-shadow: inset 0 1px #ffffff59,inset 0 -1px #0007 !important;
-        & :is(.ws-title,.cf-detail) { color: #fff; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9); }
-      }
-      & .ws-dot { width: 7px; height: 7px; border-radius: 50%; }
-      & .ws-dot.seen { opacity: .18; }
+    /* Live and background chats use one full-width tray and the portrait's column. */
+    & .cf-clip {
+      background: rgba(0,0,0,.32);
+      box-shadow: inset 0 3px 5px -4px #000, inset 0 -1px rgba(255,255,255,.07);
     }
     & #ws-wrap, & #ws-wrap #workstreams {
       margin: 0 !important; padding: 0 !important; border: 0;
@@ -127,10 +142,25 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       background: none !important; box-shadow: none !important;
     }
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-      padding: 6px 7px !important; margin: 0 !important; border-radius: 0 !important;
-      border: 0; column-gap: 6px;
-      & .ws-title { color: var(--deck-screen); font-size: 18px; line-height: 1.05; }
-      & .cf-detail { margin-top: 2px; font-size: 15px; line-height: 1.04; color: var(--deck-muted); }
+      grid-template-columns: var(--cf-name-x) minmax(0,1fr) auto auto;
+      padding: 6px 7px 6px 0 !important; margin: 0 !important; border-radius: 0 !important;
+      border: 0; column-gap: 0; font: 18px/1.05 'VT323',monospace;
+      & .ws-dot { justify-self: center; width: 7px; height: 7px; border-radius: 50%; }
+      & .ws-dot.seen { opacity: .24; }
+      &:not(.attn) {
+        background: transparent !important; box-shadow: none !important;
+        &:is(:hover,:focus-visible) { background: rgba(var(--ph-rgb),.055) !important; }
+        &.sel {
+          background: linear-gradient(90deg,rgba(var(--ph-rgb),.14),rgba(var(--ph-rgb),.05)) !important;
+          box-shadow: inset 3px 0 var(--vx-node) !important;
+          & :is(.ws-title,.cf-detail) { color: #fff; text-shadow: 0 0 5px rgba(var(--ph-rgb),.42); }
+        }
+      }
+      & .ws-title {
+        color: var(--deck-screen); font-size: var(--sn-rail-title,17px) !important;
+        letter-spacing: normal; line-height: 1.05;
+      }
+      & .cf-detail { margin-top: 2px; font-size: var(--cf-detail-size,15px); line-height: 1.04; color: var(--deck-muted); }
       &:not(.sel) .ws-dot:is(.seen,.unseen) ~ .cf-detail:not([hidden]) { -webkit-line-clamp: 1; }
     }
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row:not(.renaming) {
@@ -160,19 +190,28 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   /* The compact rail uses the same key order and the native laptop portrait. */
   @container vx-rail (max-width: 252px) {
     & #left.cf-on:not(.cf-browse) #cf-stack {
+      --cf-name-x: 52px;
       & #crew > .crew-row {
-        min-height: 49px; padding: 5px 8px 5px 11px !important; gap: 8px;
+        min-height: 49px; padding: 5px 8px 5px 0 !important;
+        & .crew-portrait { zoom: .6667 !important; }
         & .cf-count { right: 8px; bottom: 7px; }
         & .crew-room { display: none; }
       }
-      & .cf-page { margin: 1px 0 5px 8px; padding-left: 3px; }
-      & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 5px 3px !important; column-gap: 3px; }
+      & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 5px 3px 5px 0 !important; }
     }
     & #left.cf-on #cf-menu .cf-access {
-      gap: 6px;
+      gap: 5px;
       & #ws-rail-search #ws-search { padding-left: 25px; height: 30px; letter-spacing: 0; }
       & #ws-rail-search label::before { left: 7px; width: 14px; }
     }
+  }
+
+  @container vx-rail (max-width: 202px) {
+    & #left.cf-on #cf-menu .cf-access #ws-rail-search {
+      & label::before { display: none; }
+      & #ws-search { padding: 0 4px 0 10px; }
+    }
+    & #left.cf-on:not(.cf-browse) #cf-stack .cf-stamped { --cf-detail-size: 14px; }
   }
 
   /* Split the laptop header at the same point on both sides. Leave enough

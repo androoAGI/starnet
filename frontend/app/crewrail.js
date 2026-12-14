@@ -80,13 +80,16 @@ const CrewRail = (() => {
     left=$('left');
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
-    menu.innerHTML='<div class="cf-nav">'+button('rooms','All rooms')+'</div><div id="cf-rooms"></div>'+
+    menu.innerHTML='<div id="cf-rooms"></div>'+
       button('back','‹ Back to crew')+button('needs','Needs you');
     left.querySelector('h3').after(menu);
     access=document.createElement('div');
     access.className='cf-access';
-    access.innerHTML=button('projects','','Projects and trusted folders');
-    access.querySelector('button').innerHTML=RailIcons.svg('folder');
+    access.innerHTML=button('rooms','')+button('projects','','Projects and trusted folders');
+    const filter=access.querySelector('[data-cf=rooms]');
+    filter.setAttribute('aria-controls','cf-rooms');
+    filter.innerHTML=RailIcons.svg('grid')+'<span></span>';
+    access.querySelector('[data-cf=projects]').innerHTML=RailIcons.svg('folder');
     // Keep a single search input even when the roster folds away. Results
     // take the list's place, while the field stays in the session header.
     const search=$('ws-search'), box=$('ws-rail-search');
@@ -124,7 +127,7 @@ const CrewRail = (() => {
       item.setAttribute('role','menuitem');
       item.insertAdjacentHTML('afterbegin','<span class="ws-menu-glyph">'+RailIcons.svg(icon)+'</span>');
     }
-    menu.append(access);
+    rooms.before(access);
     stack.addEventListener('scroll',()=>{
       closeActions();
       if(tail && !stack.getAnimations({subtree:true}).some(a=>a.transitionProperty==='grid-template-rows')) reserveEnd();
@@ -163,7 +166,7 @@ const CrewRail = (() => {
       event.preventDefault();event.stopPropagation();
       if(mode) back();
       else if(waiting) {waiting=false;sync();}
-      else {rooms.hidden=true;sync();}
+      else {rooms.hidden=true;menu.querySelector('[data-cf=rooms]').focus();sync();}
     },true);
     new MutationObserver(sync).observe($('crew'),{childList:true});
     rooms.hidden=true;
@@ -339,11 +342,15 @@ const CrewRail = (() => {
   function paintRooms() {
     const list=RoomScope.rooms(), id=RoomScope.activeRoomId();
     const trigger=menu.querySelector('[data-cf=rooms]');
-    menu.querySelector('.cf-nav').classList.toggle('cf-single',list.length<2);
     trigger.hidden=list.length<2;
+    if(trigger.hidden) rooms.hidden=true;
     const active=list.find(r=>r.id===id);
-    setText(trigger,(rooms.hidden?'▸ ':'▾ ')+(active?.name || 'All rooms'));
-    trigger.title=active?.name || 'All rooms'; trigger.setAttribute('aria-expanded',String(!rooms.hidden));
+    const label=active?.name || 'All rooms';
+    setText(trigger.querySelector('span'),label);
+    trigger.title='Filter by room · '+label;
+    trigger.setAttribute('aria-label',trigger.title);
+    trigger.classList.toggle('cf-scoped',!!active);
+    trigger.setAttribute('aria-expanded',String(!rooms.hidden));
     const sig=JSON.stringify([id,list.map(r=>[r.id,r.name])]);
     if(sig===roomKey) return;
     roomKey=sig;
@@ -360,10 +367,13 @@ const CrewRail = (() => {
       row?.querySelector('.ws-kebab')?.click();
     });
   }
+  let trayCount=0;
   function drawer(id) {
     if(drawers.has(id)) return drawers.get(id);
     const root=document.createElement('div');
     root.className='cf-drawer';
+    root.id='cf-tray-'+(++trayCount);
+    root.setAttribute('role','group');
     root.dataset.owner=id;
     root.innerHTML='<div class="cf-clip"><div class="cf-page"></div></div>';
     const page=root.firstChild.firstChild;
@@ -426,7 +436,6 @@ const CrewRail = (() => {
     for(const [id,group] of groups) {
       const d=drawer(id);
       d.root.style.order=group.index;
-      d.root.style.setProperty('--cf-ink',group.color);
       if(id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
       if(!d.root.classList.contains('cf-open')) {
@@ -500,7 +509,14 @@ const CrewRail = (() => {
         row.insertAdjacentHTML('beforeend',button('options','',name(id)+' actions'));
         row.querySelector('[data-cf=options]').setAttribute('aria-haspopup','true');
       }
-      if(open) group.set(id,{mine,index:n*2+1,color:row.querySelector('.crew-name')?.style.color||'var(--ph)'});
+      // The row is a button. Keep interactive chats outside it, but
+      // expose one disclosure and its tray to assistive technology.
+      if(open) {
+        const tray=drawer(id).root;
+        tray.setAttribute('aria-label','Chats with '+name(id));
+        row.setAttribute('aria-controls',tray.id);
+        group.set(id,{mine,index:n*2+1});
+      } else row.removeAttribute('aria-controls');
     });
     paintDrawers(group,selected,needs);
     // Move the original control. The walkthrough, keyboard and COMMS owner
