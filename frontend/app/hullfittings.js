@@ -4,7 +4,6 @@
 const HullFittings=(()=>{
   const M=typeof RoomFinish!=='undefined'?RoomFinish:require('./roomfinish.js');
   const cache=new WeakMap(),images=[];
-  const LEDs=[[456,54],[552,79],[273,40],[350,68],[287,78],[128,65],[503,26],[418,41]];
   const plates=[[255,139,86,43],[66,138,88,44],[370,142,91,44],[233,139,90,42],
     [99,146,83,42],[399,139,93,44],[212,141,89,42],[74,140,86,42]];
   function art(i){
@@ -135,7 +134,7 @@ const HullFittings=(()=>{
     }
     return plan;
   }
-  function blit(ctx,r,im,now,still){
+  function blit(ctx,r,im){
     const {atlas,row,sx,sy,sw,sh,x,y,w,h,mirror}=r;
     if(mirror){
       ctx.save();
@@ -143,14 +142,6 @@ const HullFittings=(()=>{
       else{ctx.translate(2*x+w,0);ctx.scale(-1,1)}
     }
     ctx.drawImage(im,sx,sy,sw,sh,x,y,w,h);
-    if(atlas===0&&!still){
-      const led=LEDs[row];
-      if(led[0]>=sx&&led[0]<sx+sw&&Math.sin(now*.0029+row*1.38)>.78){
-        const a=x+(led[0]-sx)*w/sw,b=y+led[1]*h/sh;
-        ctx.fillStyle='#ff613c';ctx.fillRect(a-.92,b-.56,1.84,1.12);
-        ctx.fillStyle='#f660343d';ctx.fillRect(a-2,b-1.5,4,3);
-      }
-    }
     if(mirror){
       ctx.restore();
       // Keep the number plate readable on a flipped rack.
@@ -160,7 +151,7 @@ const HullFittings=(()=>{
       }
     }
   }
-  function draw(ctx,G,scale,panX,panY,width,height,now,still){
+  function draw(ctx,G,scale,panX,panY,width,height){
     if(!G?.zoneGrid||!G.ROOM_IDS||!G.idx||!scale)return;
     const plan=layout(G),l=-panX/scale,r=(width-panX)/scale,t=-panY/scale,b=(height-panY)/scale;
     ctx.save();ctx.imageSmoothingEnabled=true;
@@ -168,7 +159,7 @@ const HullFittings=(()=>{
       const a=slot.art;
       if(!a||a.x>r||a.y>b||a.x+a.w<l||a.y+a.h<t)continue;
       const im=art(a.atlas);
-      if(im?.naturalWidth)blit(ctx,a,im,now,still);
+      if(im?.naturalWidth)blit(ctx,a,im);
     }
     ctx.restore();
   }

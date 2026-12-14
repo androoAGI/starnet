@@ -208,6 +208,40 @@ async function verifyHullContact(){
       }
       assert.equal(tested.size,Object.keys(Finish.parts).length);
     }
+    // Check the painted surface on a newly drawn
+    // 18x25 HAB, including both east brackets and the first exposed lamp.
+    const copy=WM.create();
+    assert.ok(copy.addRoom({kind:'hab',rect:{x1:24,y1:0,x2:41,y2:24}}).ok);
+    const room=copy.roomAt(24,0),base=copy.projectGeometry(),edge=Art.layout(base).rooms.get(room).filter(s=>s.edge==='e');
+    assert.deepEqual(edge.map(s=>s.part),['hatch','pipe']);
+    assert.equal(edge[0].art.sx,84);
+    for(const s of edge)assert.ok(s.art.sy+s.art.sh<=417,'no pipe tails below the saddle');
+    const fixture=(G)=>{
+      const cv=Bake.bake(G).baseCv,z=G.zones[room];
+      const data=cv.getContext('2d').getImageData((31-G.origin.tx)*12-8,(z.y2+1)*12+20,16,7).data;
+      let amber=0;
+      for(let i=0;i<data.length;i+=4)if(data[i]>155&&data[i+1]>88&&data[i+2]<145)amber++;
+      return amber;
+    };
+    assert.ok(fixture(base)>=4,'exposed plate carries a warm running light');
+    assert.ok(copy.setHull(room,{mat:'stone'}).ok);
+    assert.equal(fixture(copy.projectGeometry()),0,'building materials omit the lamp');
+    copy.undo();
+    assert.ok(copy.placeHallway({rect:{x1:29,x2:32,y1:25,y2:32}}).ok);
+    assert.equal(fixture(copy.projectGeometry()),0,'hallway connection removes the lamp');
+    copy.undo();
+    assert.ok(fixture(copy.projectGeometry())>=4,'undo re-exposes the complete lamp');
+    for(const flip of [false,true]){
+      const rack=Art.shape({edge:'n',span:18,px:9,py:10},'relay',flip);
+      const at=t=>{
+        ctx.clearRect(0,0,cv.width,cv.height);
+        Art.blit(ctx,rack,sheets[0],t,false);
+        return ctx.getImageData(0,0,cv.width,cv.height).data;
+      };
+      const painted=at(0);
+      assert.ok(painted.some(Boolean),'roof artwork drawn');
+      assert.deepEqual(at(540),painted,'no timed flash over the painted lens');
+    }
   }finally{Object.assign(global,previous)}
 }
 {

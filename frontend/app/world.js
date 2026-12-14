@@ -7612,7 +7612,7 @@ const World = (() => {
         { x: 0, y: 0, w: cache.baseCv.width, h: cache.baseCv.height });
     }
 
-    if (typeof HullFittings !== 'undefined') HullFittings.draw(ctx,geo,scale,panX,panY,cv.width,cv.height,now,reduceMotion());
+    if (typeof HullFittings !== 'undefined') HullFittings.draw(ctx,geo,scale,panX,panY,cv.width,cv.height);
     if (sceneRenderer) {
       sceneRenderer.begin({ geo, cache, hung: WALL_HUNG, now, scale, panX, panY, width: cv.width, height: cv.height, reducedMotion: reduceMotion() });
       sceneRenderer.drawBase(ctx);
@@ -7892,7 +7892,6 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    effects && WorldEffects.drawNavLights(now, ctx, cache, reduceMotion());   // small running lights on validated exterior armour mounts
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)

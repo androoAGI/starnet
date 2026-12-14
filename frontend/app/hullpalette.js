@@ -119,7 +119,7 @@ const HullPalette = (() => {
     if (s) {
       const a=part==='empty'?s.art:HullFittings.shape(s,part==='turn'?s.part:part,part==='turn'&&!s.flip);
       const im=HullFittings.art(a.atlas);
-      if (im?.naturalWidth&&part!=='empty') HullFittings.blit(ctx,a,im,0,true);
+      if (im?.naturalWidth&&part!=='empty') HullFittings.blit(ctx,a,im);
       ctx.strokeStyle=part==='empty'?'#ff8974':'#face80'; ctx.lineWidth=1.5;
       ctx.strokeRect(a.x,a.y,a.w,a.h);
     } else {

@@ -733,7 +733,7 @@ const StationBake = (() => {
   };
   const { MAT_PITCH, matOf, paintDeck, bakeDeck, bakeCorridorFloor } = _loadPart('createDeck', './stationbake-deck.js')(_env);
   const { WALL_RECIPES, WALL_EDGES, faceStrip, stripAt, bakeSideFace, syncStripCache } = _loadPart('createWallCraft', './stationbake-wallcraft.js')(_env);
-  const { HULL_RECIPES, hullStation, hullPal, hullMatOf, hullEdge, hullLit, hullRampExposure, bakeHullExtrusion, bakeInterstitialShadow, hullNavLights, sampleHull, resetHullPalCache } = _loadPart('createHull', './stationbake-hull.js')(_env);
+  const { HULL_RECIPES, hullStation, hullPal, hullMatOf, hullEdge, hullLit, hullRampExposure, bakeHullExtrusion, bakeInterstitialShadow, sampleHull, resetHullPalCache } = _loadPart('createHull', './stationbake-hull.js')(_env);
 
 
   /* World II has a separate spatial light map. Its architectural floor shade is
@@ -2603,16 +2603,16 @@ const StationBake = (() => {
     return path;
   }
 
-  // `chunk`: a BUILD MODE chunk keeps only its canvases and lists (bakeChunk) — the nav lights, interior clip path and door
+  // `chunk`: a BUILD MODE chunk keeps only its canvases and lists (bakeChunk) — the interior clip path and door
   // occluders are whole-station parts (stitchWhole builds them from the stitched pixels), so a chunk skips their readbacks
   function bakeViewport(geo, viewport, chunk) {
     if (!setBakeState(geo, viewport)) return blankBake(geo);
     const baseCv = buildBase();
     const { lightCv, interiorCv, flickers, lamps } = buildLightMap();
     const inside = !chunk && interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, CW, CH).data : null;
-    const navLights = chunk ? [] : hullNavLights(baseCv, interiorCv, inside), interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
+    const interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
     const doorOccluders = chunk ? [] : buildDoorOccluders(baseCv);
-    return { baseCv, lightCv, interiorCv, interiorPath, navLights, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
+    return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
       viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
   }
 
@@ -2883,7 +2883,7 @@ const StationBake = (() => {
      had just painted every chunk of it. When its chunk set covers the floor exactly — every chunk present, in this frame,
      each showing the wall-fixture housings this floor's plan puts in its rect NOW (furniture reaches the bake only
      through that plan; every other edit re-baked the chunks it reaches) — the chunks are stitched into one whole-station bake instead: 1:1 copies of their canvases and dense plates, plus the
-     parts only a whole bake has (door occluders, nav lights, the interior clip), built from the stitched pixels. Anything
+     parts only a whole bake has (door occluders and the interior clip), built from the stitched pixels. Anything
      less returns null and the world bakes as before. */
   // the housings a bake paints into one chunk rect (WorldSurface.paintFixtures' own cull), as a comparable key
   const paintedIn = (fx, c) => (fx || []).filter(f => !(f.fixtureX + 5 <= c.x || f.fixtureX - 5 >= c.x + c.w || f.fixtureY + 6 <= c.y || f.fixtureY - 2 >= c.y + c.h))
@@ -2911,9 +2911,9 @@ const StationBake = (() => {
     viewportRects = unique([].concat(...cells.map(c => c.glassRects)), v => 'g' + v.x + ',' + v.y + ',' + v.w + ',' + v.h);
     lampPos = []; wallFixtures = plan;
     const inside = interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, W, H).data : null;
-    const navLights = hullNavLights(baseCv, interiorCv, inside), interiorPath = interiorLightPath(interiorCv, inside);
+    const interiorPath = interiorLightPath(interiorCv, inside);
     const doorOccluders = buildDoorOccluders(baseCv);
-    return { baseCv, lightCv, interiorCv, interiorPath, navLights, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
+    return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
       flickers: baked.flickers, lamps: baked.lamps, wallFixtures, viewport: { x: 0, y: 0, w: geo.W, h: geo.H },
       doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
   }

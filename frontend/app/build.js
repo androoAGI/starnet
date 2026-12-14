@@ -7801,7 +7801,7 @@ const Build = (() => {
     const drawVisibleRect = visibleBakeRect(cacheGeo);
     if (typeof HullFittings !== 'undefined') {
       ctx.save(); ctx.translate(ox,oy);
-      HullFittings.draw(ctx,cacheGeo,zoom,panX+ox*zoom,panY+oy*zoom,cv.width,cv.height,now,typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      HullFittings.draw(ctx,cacheGeo,zoom,panX+ox*zoom,panY+oy*zoom,cv.width,cv.height);
       ctx.restore();
     }
     if (StationBake.drawBase) StationBake.drawBase(ctx, cache, ox, oy, drawVisibleRect);

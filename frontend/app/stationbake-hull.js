@@ -1,4 +1,4 @@
-/* STARNET — stationbake-hull.js : exterior hull skins, palettes, skirt extrusion & nav lights.
+/* STARNET — stationbake-hull.js : exterior hull skins, palettes, skirt extrusion & running lights.
    Loaded before frontend/app/stationbake.js; wired via StationBakeParts.createHull(env). */
 (function (root) {
   'use strict';
@@ -1196,6 +1196,7 @@
           recipe.veins(mg, pal, CW, CH2, VX, VY - M, skirtTops(sil, CW, CH2));
         }
         panelSeam(mg, CW, CH2, VX, recipe.seam == null ? SHARED_SEAM : recipe.seam);
+        paintRunningLights(mg, grp, VX, VY - M, CH2);
         fg.globalCompositeOperation = 'source-atop';
         fg.drawImage(marks, bounds.x, bounds.y);
         fg.globalCompositeOperation = 'source-over';
@@ -1335,58 +1336,47 @@
     b.globalCompositeOperation = 'source-over';
   }
 
-  // Navigation fixtures sit in the flat front armour panels. Keep them well
-  // clear of corner bevels, corridor mouths, panel seams and the wall crown.
-  // Validate the entire housing since neighbouring rooms can hide a panel.
-  function hullNavLights(baseCv, interiorCv, preInside) {
-    const { G, T, VX, VY, CW, CH } = env;
-    const result = [];
-    // Navigation hardware belongs to spacecraft cladding, not masonry, timber,
-    // plaster, glass buildings or hedges. Filter before joining facade runs so
-    // an adjacent spacecraft room cannot place a beacon on a civilian shell.
-    const spacecraft = new Set(['station', 'monocoque', 'thermal', 'heatsink', 'truss', 'louver', 'ceramic']);
-    const eligible = G.allRects.filter(r => !G.isCorridor(r.z) && spacecraft.has(hullMatOf(r.z)));
-    if (!eligible.length) return result;
-    if (!baseCv.getContext('2d').getImageData) return result;
-    const base = baseCv.getContext('2d').getImageData(0,0,CW,CH).data;
-    const inside = preInside || interiorCv.getContext('2d').getImageData(0,0,CW,CH).data;
-    const skirt = Math.max(4,Math.round(WALL.skirt));
-    const onShell = (x,y) => {
-      for(let yy=y-2;yy<=y+2;yy++)for(let xx=x-2;xx<=x+2;xx++) {
-        const px=xx-VX, py=yy-VY;
-        if(px<0||py<0||px>=CW||py>=CH)return false;
-        const i=(py*CW+px)*4+3;
-        if(base[i]<250||inside[i]>0)return false;
-        const tx=Math.floor(xx/T),ty=Math.floor(yy/T);
-        if(tx>=0&&ty>=0&&tx<G.COLS&&ty<G.ROWS&&G.zoneGrid[G.idx(tx,ty)]!=null)return false;
+  // A steady, louvred marker inside a cladding bay, painted with the armour.
+  // Coordinates follow the two 48px bays in IndustrialTextures.shell. Test
+  // clearance in the full station so crossing a chunk seam never cuts a lamp.
+  const spacecraft = new Set(['station','monocoque','thermal','heatsink','truss','louver','ceramic']);
+  function paintRunningLights(g, group, vx, vy, height) {
+    const { G, T, CW } = env;
+    if (!G.zoneGrid || !G.idx || T !== 12 || WALL.skirt < 28 || !spacecraft.has(hullMatOf(group.z))) return;
+    function exposed(tx, ty, id) {
+      // The whole bay must be on the same wall. Leave six empty rows for
+      // the lower panel, its light spill and the raised wall of a neighbour.
+      if (tx < 2 || tx + 1 >= G.COLS) return false;
+      for (let x = tx - 2; x < tx + 2; x++) {
+        if (G.zoneGrid[G.idx(x, ty)] !== id) return false;
+        for (let y = ty + 1; y <= ty + 6 && y < G.ROWS; y++) {
+          if (G.zoneGrid[G.idx(x, y)] != null) return false;
+        }
       }
       return true;
-    };
-    // Adjacent room rectangles can form one continuous facade; do not double
-    // the lamps merely because the builder split that room into two shapes.
-    const fronts=[];
-    for(const r of eligible.slice().sort((a,b)=>a.y2-b.y2||a.x1-b.x1)){
-      const previous=fronts[fronts.length-1];
-      if(previous&&previous.y2===r.y2&&r.x1<=previous.x2+1)previous.x2=Math.max(previous.x2,r.x2);
-      else fronts.push({x1:r.x1,x2:r.x2,y2:r.y2});
     }
-    for(const r of fronts) {
-      if(skirt<24)continue;
-      const left=(r.x1+1)*T+8,right=r.x2*T-8;
-      if(right-left<10)continue;
-      // Centre the housing between the strake's rivet lip and its lower seam.
-      const y=(r.y2+1)*T+pad+STRAKE+6;
-      const centres=[];
-      for(let x=19+Math.ceil((left-19)/28)*28;x<=right;x+=28)if(onShell(x,y))centres.push(x);
-      const targets=right-left>=100?[left+(right-left)*0.25,left+(right-left)*0.75]:[(left+right)/2];
-      for(let i=0;i<targets.length;i++){
-        const x=centres.slice().sort((a,b)=>Math.abs(a-targets[i])-Math.abs(b-targets[i]))
-          .find(x=>!result.some(l=>Math.hypot(l.x-x,l.y-y)<36));
-        if(x==null)continue;
-        result.push({x,y,red:targets.length>1&&i===0,phase:((x*37+y*61)%100+100)%100/100});
+    for (const r of group.rects) {
+      if (G.isCorridor(r.z)) continue;
+      const y = (r.y2 + 1) * T + pad + 16 - vy;
+      if (y + 6 < 0 || y - 4 >= height) continue;
+      // One lit bay per pair. Never cross a pressure seam or corner bevel.
+      for (let tx = 2 + 8 * Math.ceil((r.x1 - 2) / 8); tx <= r.x2; tx += 8) {
+        const x = tx * T - vx;
+        if (x + 10 < 0 || x - 10 >= CW || !exposed(tx, r.y2, r.z)) continue;
+        // Recess, brushed upper lip, captive screws and a split amber lens.
+        g.fillStyle = '#070b12'; g.fillRect(x-8,y-2,16,5);
+        g.fillStyle = '#334052'; g.fillRect(x-7,y-2,14,1);
+        g.fillStyle = '#536173'; g.fillRect(x-6,y-2,6,.5);
+        g.fillStyle = '#202b37'; g.fillRect(x-7,y-1,14,3);
+        g.fillStyle = '#080c13'; g.fillRect(x-5,y-1,10,3);
+        g.fillStyle = '#758290'; g.fillRect(x-7,y,1,1); g.fillRect(x+6,y,1,1);
+        g.fillStyle = '#d9823530'; g.fillRect(x-5,y,10,2);
+        g.fillStyle = '#b46932'; g.fillRect(x-4,y,8,1.5);
+        g.fillStyle = '#f3bd74'; g.fillRect(x-4,y,8,.7);
+        g.fillStyle = '#442f23'; g.fillRect(x-.5,y,1,1.5);
+        g.fillStyle = '#e8914114'; g.fillRect(x-6,y+2,12,1);
       }
     }
-    return result;
   }
 
   /* HULL SAMPLE — the exterior counterpart of sampleWall, and the one that has to work hardest,
@@ -1432,7 +1422,7 @@
     return {
       HULL_RECIPES, hullStation, hullPalOf, hullPal, hullMatOf, hullKeyOf, hullEdge,
       hullLit, hullRampExposure, fadeBands, rampBands, bakeHullExtrusion, bakeInterstitialShadow,
-      hullNavLights, sampleHull, resetHullPalCache
+      sampleHull, resetHullPalCache
     };
   }
 

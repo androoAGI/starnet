@@ -1,29 +1,6 @@
 /* Ambient and wake effects. World owns the clock and render order. Only bloom retains scratch canvases. */
 'use strict';
 const WorldEffects = (() => {
-  /* Hull beacons use bake-validated mount points on the exterior skirt.
-     Placement and housing are static; only a small lens changes intensity. */
-  function drawNavLights(now, ctx, cache, reduced) {
-    if (!cache || !cache.navLights || !cache.navLights.length) return;
-    const still = reduced;
-    ctx.save();
-    try {
-      for (const l of cache.navLights) {
-        const x=l.x,y=l.y;
-        ctx.globalCompositeOperation='source-over';
-        ctx.fillStyle='#0b1119';ctx.fillRect(x-2,y-2,5,5);
-        ctx.fillStyle='#26333f';ctx.fillRect(x-1,y-2,3,1);
-        ctx.fillStyle='#101924';ctx.fillRect(x-2,y-1,1,3);
-        const t=still?0.5:((now/(l.red?1400:2200)+l.phase)%1);
-        const on=still?0.55:(t<0.14?1:t<0.34?1-0.7*(t-0.14)/0.2:0.3);
-        const c=l.red?'255,70,60':'255,190,90';
-        ctx.globalCompositeOperation='lighter';
-        ctx.fillStyle='rgba('+c+','+(0.10*on).toFixed(3)+')';ctx.fillRect(x-1,y-1,3,3);
-        ctx.fillStyle='rgba('+c+','+(0.9*on).toFixed(3)+')';ctx.fillRect(x,y,2,2);
-      }
-    } finally {ctx.restore();}
-  }
-
   /* ---- PHOSPHOR BLOOM (world overhaul, 2026-09-03) ----
      A CRT's bright pixels bleed into their neighbours; ours stopped dead at the pixel edge, which is the
      single biggest reason the feed read as "a canvas" rather than "a tube". This is a soft-threshold bloom
@@ -239,5 +216,5 @@ const WorldEffects = (() => {
     ctx.globalCompositeOperation = 'source-over'; ctx.textBaseline = 'alphabetic'; ctx.setTransform(scale, 0, 0, scale, panX, panY);   // restore the baseline we changed, so later text drawers don't inherit 'top'
   }
 
-  return { drawNavLights, drawBloom, drawDust, drawKindle, drawAwakenLight, drawDawnBloom, drawFlood };
+  return { drawBloom, drawDust, drawKindle, drawAwakenLight, drawDawnBloom, drawFlood };
 })();
