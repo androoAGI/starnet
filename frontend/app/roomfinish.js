@@ -101,7 +101,8 @@ const RoomFinish = (() => {
     const all=[],rooms=new Map(),grid=G.zoneGrid,cols=G.COLS,rows=G.ROWS;
     const at=(x,y)=>x>=0&&x<cols&&y>=0&&y<rows?grid[G.idx(x,y)]:null;
     // Only exterior runs with clear space beyond the raised wall get sockets.
-    // The wall and skirt intrude 30 and 40 pixels into vertical gaps.
+    // HullFittings fits the artwork to the remaining clearance between
+    // the two painted hull edges, including the lip and the plate ring.
     for(const id of G.ROOM_IDS){
       const z=G.zones[id];if(!z)continue;
       const f=G.finishOf?.(id)||{},family=schemes[f.interior]||schemes[G.kindOf?.(id)]||'relay';

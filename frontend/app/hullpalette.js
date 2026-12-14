@@ -65,25 +65,37 @@ const HullPalette = (() => {
     // Let an equipment tap land on its mounting rail, including the raised wall
     // between the roof and the first tile. An actual piece wins at a corner.
     const all=HullFittings.layout(G).all;
-    return all.find(s=>contains(s.art,x,y)) || all.find(s=>{
+    return touched(all,x,y) || all.find(s=>{
       if (s.edge==='n'||s.edge==='s') {
         const d=s.edge==='n'?s.py-y:y-s.py;
-        return d>=0 && d<=3 && Math.abs(x-s.px)<=s.span/2;
+        return d>=0 && d<=(s.edge==='s'?4:3) && Math.abs(x-s.px)<=s.span/2;
       }
       const d=s.edge==='w'?s.px-x:x-s.px;
       return d>=0 && d<=1 && Math.abs(y-s.py)<=s.span/2;
     });
   }
-  function contains(a,x,y) {
-    return a && x*12>=a.x && x*12<a.x+a.w && y*12>=a.y && y*12<a.y+a.h;
+  // Build supplies whole tiles. A small fitting can be narrower than a
+  // tile, or start beyond its centre. Prefer a direct hit, then allow a
+  // tile that intersects the artwork before falling back to the rail.
+  function touched(slots,x,y) {
+    const px=x*12,py=y*12;
+    let partial=null;
+    for (const s of slots) {
+      const a=s.art;
+      if (!a) continue;
+      if (px>=a.x && px<a.x+a.w && py>=a.y && py<a.y+a.h) return s;
+      if (!partial && px+6>a.x && px-6<a.x+a.w && py+6>a.y && py-6<a.y+a.h) partial=s;
+    }
+    return partial;
   }
   function pick(G,id,w) {
     const [x,y]=local(G,w);
+    const slots=HullFittings.layout(G).rooms.get(id)||[],target=touched(slots,x,y);
     let nearest=null,dist=Infinity;
-    for (const s of HullFittings.layout(G).rooms.get(id)||[]) {
+    for (const s of slots) {
       if (part==='turn'||part==='empty' ? !s.art : !RoomFinish.canMount(part,s.edge)) continue;
-      const a=s.art;
-      const d=contains(a,x,y) ? 0 : Math.hypot(x-s.px,y-s.py);
+      if (s===target) return s;
+      const d=Math.hypot(x-s.px,y-s.py);
       if (d<dist) { nearest=s; dist=d; }
     }
     return nearest;

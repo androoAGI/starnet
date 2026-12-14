@@ -160,8 +160,83 @@ async function verifyMounts(){
   assert.ok(east.length,'short uncovered ends still have a socket');
   for(const s of east){
     const a=Art.shape(s,'hatch',false);
-    const top=(y-G.origin.ty)*12-30,bottom=(y+2-G.origin.ty)*12+40;
+    const top=(y-G.origin.ty)*12-36,bottom=(y+2-G.origin.ty)*12+47;
     assert.ok(a.y+a.h<=top||a.y>=bottom,'the hallway wall and skirt stay clear');
   }
 }
-verifyMounts().then(()=>console.log('room-finish.test: OK')).catch(e=>{console.error(e);process.exitCode=1});
+// Measure the opaque artwork against the real station silhouette. Counting
+// sockets alone misses equipment buried behind a small room's wall or skirt.
+async function verifyHullContact(){
+  const {createCanvas,loadImage}=require('@napi-rs/canvas');
+  const sheets=await Promise.all(['shift-crown','shift-ribs','keel'].map(name=>
+    loadImage(require.resolve('../frontend/assets/meridian-'+name+'.webp'))));
+  const cv=createCanvas(240,152),ctx=cv.getContext('2d');
+  const previous={document:global.document,U:global.U};
+  try{
+    global.document={createElement:()=>createCanvas(1,1)};
+    global.U={hash:()=>17,shade:c=>c};
+    const Bake=require('../frontend/app/stationbake.js');
+    for(const n of [3,6,11,18]){
+      const station=WM.create(),id=station.spawnRoomId();
+      assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:n-1,y2:n-1}).ok);
+      const G=station.projectGeometry(),hull=Bake.bake(G).baseCv;
+      const mask=hull.getContext('2d').getImageData(0,0,hull.width,hull.height).data;
+      const solid=(x,y)=>x>=0&&x<hull.width&&y>=0&&y<hull.height&&mask[(y*hull.width+x)*4+3]>128;
+      const tested=new Set();
+      for(const s of Art.layout(G).all)for(const key of Object.keys(Finish.parts)){
+        if(!Finish.canMount(key,s.edge))continue;
+        for(const flip of [false,true]){
+          const a=Art.shape(s,key,flip),x0=Math.floor(a.x),y0=Math.floor(a.y);
+          const w=Math.ceil(a.w)+1,h=Math.ceil(a.h)+1;
+          ctx.clearRect(0,0,w,h);
+          ctx.save();ctx.translate(-x0,-y0);Art.blit(ctx,a,sheets[a.atlas],0,true);ctx.restore();
+          const ink=ctx.getImageData(0,0,w,h).data;
+          let total=0,visible=0,touch=0;
+          for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+            if(ink[4*(y*w+x)+3]<=128)continue;
+            total++;
+            const X=x+x0,Y=y+y0;
+            if(solid(X,Y))continue;
+            visible++;
+            if(solid(X-1,Y)||solid(X+1,Y)||solid(X,Y-1)||solid(X,Y+1))touch++;
+          }
+          const label=[n,s.edge,key,flip].join(' ');
+          assert.ok(visible>total/2,label+' hidden behind hull');
+          assert.ok(touch>=2,label+' detached from hull');
+          tested.add(key);
+        }
+      }
+      assert.equal(tested.size,Object.keys(Finish.parts).length);
+    }
+  }finally{Object.assign(global,previous)}
+}
+{
+  const station=WM.create();
+  for(const gap of [11,12]){
+    const y=11+gap;
+    assert.ok(station.addRoom({kind:'factory',rect:{x1:0,x2:17,y1:y,y2:y+8}}).ok);
+    const G=station.projectGeometry(),rack=Art.layout(G).rooms.get(station.roomAt(1,y)).find(s=>s.edge==='n');
+    assert.ok(rack.art.y>=(11-G.origin.ty)*12+47,'crane clears the next room');
+    station.undo();
+  }
+}
+for(const edge of ['n','s']){
+  const station=WM.create(),y=edge==='n'?16:0,arm=edge==='n'?0:9;
+  assert.ok(station.addRoom({kind:'bridge',rects:[
+    {x1:30,x2:51,y1:y,y2:y+8},{x1:30,x2:37,y1:arm,y2:arm+15},{x1:44,x2:51,y1:arm,y2:arm+15}
+  ]}).ok);
+  const G=station.projectGeometry(),s=Art.layout(G).rooms.get(station.roomAt(31,y)).find(s=>s.edge===edge&&s.span===6);
+  assert.ok(s.art.x>=(38-G.origin.tx)*12+7&&s.art.x+s.art.w<=(44-G.origin.tx)*12-7,'both return walls clear');
+}
+{
+  const station=WM.create(),id=station.spawnRoomId();
+  assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:2,y2:2}).ok);
+  const s=Art.layout(station.projectGeometry()).all.find(s=>s.edge==='s');
+  assert.ok(station.setFinish(id,{edge:s.edge,x:s.x,y:s.y,part:'thrust'}).ok);
+  const G=station.projectGeometry();
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullpalette.js'),'utf8');
+  const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art});
+  palette.open('hull');
+  assert.equal(palette.hit(G,{tx:1,ty:6})?.part,'thrust','tap on the first visible row of a small thruster');
+}
+verifyMounts().then(verifyHullContact).then(()=>console.log('room-finish.test: OK')).catch(e=>{console.error(e);process.exitCode=1});
